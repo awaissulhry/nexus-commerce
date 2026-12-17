@@ -239,7 +239,6 @@
     "WorkOrder": "Work order"
   },
   "list": {
-    "activeFilters": "Filters in use",
     "clear": "Clear filters",
     "countAtLeast": "At least {count} holds (the newest)",
     "countReading": "Reading…",
@@ -259,15 +258,14 @@
     "printTags": "Print hold tags of this view",
     "printTagsHint_one": "{count} tag on paper, in a new tab",
     "printTagsHint_other": "{count} tags on paper, in a new tab",
-    "removeFilter": "Remove the filter {name}",
     "rows": "Rows: {view}",
     "rowsHeading": "Saved views",
-    "scope": "one record",
     "scopeRecord": "One record's holds",
     "showMore": "Show more",
     "table": "Holds",
     "search": "Find a hold number…",
-    "noNumber": "No hold number in this view contains “{q}”."
+    "noNumber": "No hold number in this view contains “{q}”.",
+    "removeScope": "Take the one record out"
   },
   "move": {
     "asked": "Asked at",

@@ -9,7 +9,7 @@ import { BRANDS, GRAINS, ROWS } from '../demo/fixtures'
 import type { LooksState } from '../gallery/gallery-model'
 import { designScreen } from './fixtures'
 import { StylesListView } from './view/StylesListView'
-import { agreedText, CHIP_VIEWS, isTypeId, CODE_TRIES, codeFromName, codeTry, familyWords, isStyleCode, marginHintKey, productCardOf, productColumns, protectionWords, READY_LOOK, revisionWords, sizesWords, STATUS_LOOK, thingsBefore, thingsBeforeRelease, typeChoiceOf, typeWords, whoQuery, withTypeChoice } from './list-model'
+import { agreedText, CHIP_VIEWS, isTypeId, CODE_TRIES, codeFromName, codeTry, familyWords, isStyleCode, marginHintKey, productCardOf, productColumns, protectionWords, READY_LOOK, revisionWords, sizesWords, STATUS_LOOK, thingsBefore, thingsBeforeRelease, filtersOf, rowsQuery, searchOf, STYLE_BAR, typeChoiceOf, typeWords, withTypeChoice } from './list-model'
 import { PHONE_LIST_QUERY } from './use-phone'
 
 /**
@@ -123,23 +123,41 @@ describe('the phone cards at 375 px', () => {
 
 // ---- owb-pd5 step 5.0 (pd4s s.1) + owb-pd-lm1 (A1): the type chips — "Our range" / "Made for a customer" send `family=`, a type `productType` ----
 describe('the chip rows of the card (prototype prodList)', () => {
-  const none = { view: 'open' as const, q: '', type: '', ppe: '', brand: '', family: '' as const }
+  const none = { view: 'open' as const, q: '', type: '', ppe: '', brand: '', family: '' as const, f: '' }
+  const [GLOVES, HOODIE, SEED, OTHER] = ['1', '2', 'a', 'b'].map((n) => `0190f0e2-6666-7000-8000-00000000000${n}`) as [string, string, string, string]
   it('the status chips are the saved views, in the prototype order', () => {
     expect([...CHIP_VIEWS]).toEqual(['open', 'drafts', 'waiting', 'active', 'archived'])
   })
   it('ONE type choice at a time: a family clears the type, a type clears the family and the customer', () => {
-    expect(whoQuery(withTypeChoice(none, 'family:OUR_RANGE'))).toEqual({ family: 'OUR_RANGE' })
-    expect(whoQuery(withTypeChoice(none, 'family:FOR_CUSTOMER'))).toEqual({ family: 'FOR_CUSTOMER' })
+    expect(rowsQuery(withTypeChoice(none, 'family:OUR_RANGE')).f).toBe('family:OUR_RANGE')
+    expect(rowsQuery(withTypeChoice(none, 'family:FOR_CUSTOMER')).f).toBe('family:FOR_CUSTOMER')
     expect(withTypeChoice({ ...none, family: 'OUR_RANGE' }, 'type:JACKET')).toMatchObject({ type: 'JACKET', family: '', brand: '' })
     expect(withTypeChoice({ ...none, type: 'JACKET', brand: 'p1' }, 'all')).toMatchObject({ type: '', family: '', brand: '' })
-    expect(whoQuery(withTypeChoice(none, 'family:NOPE'))).toEqual({})
+    expect(rowsQuery(withTypeChoice(none, 'family:NOPE')).f).toBeUndefined()
   })
   it('the pressed chip reads back; a customer from the address presses "Made for a customer"', () => {
     expect(typeChoiceOf(none)).toBe('all')
-    expect(typeChoiceOf({ ...none, type: 'GLOVES' })).toBe('type:GLOVES')
+    expect(typeChoiceOf({ ...none, type: GLOVES })).toBe(`type:${GLOVES}`)
     expect(typeChoiceOf({ ...none, family: 'OUR_RANGE' })).toBe('family:OUR_RANGE')
-    expect(typeChoiceOf({ ...none, brand: 'p1' })).toBe('family:FOR_CUSTOMER')
-    expect(whoQuery({ ...none, brand: 'p1' })).toEqual({ brandPartyId: 'p1' })
+    expect(typeChoiceOf({ ...none, brand: SEED })).toBe('family:FOR_CUSTOMER')
+    expect(rowsQuery({ ...none, brand: SEED }).f).toBe(`customer:${SEED}`)
+  })
+  it('N33: older links show in the bar; several values at once; a chip takes the place of what the bar asked, its number counts under the rest', () => {
+    const old = filtersOf(new URLSearchParams(`view=waiting&type=${GLOVES}&brand=${SEED}&ppe=CATEGORY_II&q=race`))
+    expect(STYLE_BAR.term(old)).toBe(`type:${GLOVES};ppe:CATEGORY_II;customer:${SEED};status:READY`)
+    expect(STYLE_BAR.counts(old)).toBe(`type:${GLOVES};ppe:CATEGORY_II;customer:${SEED}`)
+    // Two types and a season: no chip of the type row is pressed, the address keeps all of it and reads it back.
+    const picked = { ...old, ...STYLE_BAR.change(old, `type:${GLOVES},${HOODIE};season:FW27;status:ACTIVE`) }
+    expect(picked).toMatchObject({ view: 'active', type: null, brand: null, ppe: null, f: `type:${GLOVES},${HOODIE};season:FW27` })
+    expect(typeChoiceOf(picked)).toBe('')
+    expect(filtersOf(new URLSearchParams(searchOf(picked).slice(1)))).toMatchObject({ view: 'active', q: 'race', f: picked.f })
+    // A chip of the row: its choice alone, the season stays. A status chip: the bar's status goes.
+    expect(withTypeChoice(picked, `type:${HOODIE}`)).toMatchObject({ type: HOODIE, f: 'season:FW27' })
+    expect(STYLE_BAR.view({ ...none, view: 'all', f: 'status:DRAFT,ACTIVE;season:FW27' }, 'archived')).toEqual({ view: 'archived', f: 'season:FW27' })
+    // A status asked looks in every product; two customers are "Made for a customer".
+    expect(rowsQuery({ ...none, f: 'status:ARCHIVED' })).toEqual({ status: 'ALL', q: '', f: 'status:ARCHIVED' })
+    expect(rowsQuery(none)).toEqual({ status: 'OPEN', q: '', f: undefined })
+    expect(typeChoiceOf({ ...none, f: `customer:${SEED},${OTHER}` })).toBe('family:FOR_CUSTOMER')
   })
   it('the status chip and the revision in words', () => {
     // owb-pd-wf2 (W10, pin moved): Active is the design's green — the grid's emerald tone on the success pill.

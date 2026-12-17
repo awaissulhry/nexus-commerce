@@ -11,8 +11,11 @@ import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { usePageKeys } from '../../../_shared/buying/hooks'
-import { KINDS, type ExceptionKind, type PlanningException } from '../api'
-import { ackHeld, acknowledgeable, impactOf, kindTone, NAMESPACE, ownerWords, resolveHeld, selectHeld, sentenceOf, snoozeHeld, statusTone, statusWords, TILES, VIEWS, visibleRows, whatOf, type ExceptionsView as ViewName, type Words } from '../model'
+import type { PlanningException } from '../api'
+// N33: the filter bar.
+import { EXCEPTION_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning'
+import { listFilter } from '../../../../list-frame/filters/model'
+import { ackHeld, acknowledgeable, EXCEPTIONS_BAR, impactOf, kindTone, NAMESPACE, ownerWords, resolveHeld, ROW_VIEWS, selectHeld, sentenceOf, snoozeHeld, statusTone, statusWords, supplyLateOn, TILES, whatOf, type ExceptionsView as ViewName, type Words } from '../model'
 import type { ExceptionsActions, ExceptionsModel } from '../view-model'
 import { ExceptionDetail } from './ExceptionDetail'
 import { ExceptionDialogs } from './ExceptionDialogs'
@@ -65,7 +68,7 @@ function ExceptionsScreen({ model, actions }: { model: ExceptionsModel; actions?
   useEffect(() => setSelected(model.selected ?? []), [model.selected])
 
   const list = model.list.status === 'ready' ? model.list.value : null
-  const rows = useMemo(() => (list ? visibleRows(model.rows, model.controls.view, model.controls.q, model.endOfToday) : null), [list, model.rows, model.controls.view, model.controls.q, model.endOfToday])
+  const rows = list ? model.rows : null // N33: the API searches and filters, over every page
   const rowsKey = rows?.map((row) => row.id).join(',') ?? ''
   useEffect(() => setSelected((current) => current.filter((id) => rowsKey.includes(id))), [rowsKey])
   const picked = (rows ?? []).filter((row) => selected.includes(row.id))
@@ -169,12 +172,18 @@ function ExceptionsScreen({ model, actions }: { model: ExceptionsModel; actions?
     }),
   ]
 
+  const bar = listFilter(EXCEPTION_FILTERS, {
+    term: EXCEPTIONS_BAR.term(model.controls),
+    onTerm: (term) => actions?.onFilter?.(term),
+    words: { kind: (value) => t(`kind.${value}`), status: (value) => t(value === 'SNOOZED' ? 'view.snoozed' : `status.${value}`) },
+    labels: { kind: t('col.type'), owner: t('col.owner') },
+  })
   const tileView = TILES.find((tile) => tile.view === model.controls.view)?.view ?? null
   let state: ReactNode = undefined
   if (model.list.status === 'error') {
     state = <EmptyState title={t('error.title')} description={t(model.list.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  } else if (rows && rows.length === 0) {
-    const filtered = model.controls.q.trim() !== '' || model.controls.kind !== null || model.controls.view !== 'queue'
+  } else if (rows && rows.length === 0 && (model.controls.f === '' || model.controls.q.trim() !== '')) {
+    const filtered = model.controls.q.trim() !== '' || model.controls.view !== 'queue'
     state = filtered ? (
       <EmptyState
         title={t('empty.noMatch.title')}
@@ -183,10 +192,9 @@ function ExceptionsScreen({ model, actions }: { model: ExceptionsModel; actions?
           <Button
             size="sm"
             onClick={() => {
+              typed.current = false
               setQuery('')
-              actions?.onSearch?.('')
-              actions?.onKind?.(null)
-              actions?.onView?.('queue')
+              actions?.onClear?.()
             }}
           >
             {t('common.clearFilters')}
@@ -266,10 +274,10 @@ function ExceptionsScreen({ model, actions }: { model: ExceptionsModel; actions?
                 ? [
                     {
                       label: late('supplyLate.tile'),
-                      value: model.supplyLate.list.status === 'ready' ? String(model.supplyLate.list.value.tile) : '—',
+                      value: list && model.supplyLate.list.status !== 'error' ? String(list.tiles.supplyLate) : '—', // N33: as the other tiles, the rows it opens
                       hint: late(model.supplyLate.list.status === 'error' ? 'supplyLate.tileError' : 'supplyLate.tileHint'),
                       onClick: () => actions?.supplyLate?.onTile?.(),
-                      active: model.controls.kind === 'SUPPLY_LATE' && model.controls.view === 'queue',
+                      active: supplyLateOn(model.controls),
                     },
                   ]
                 : [],
@@ -280,6 +288,7 @@ function ExceptionsScreen({ model, actions }: { model: ExceptionsModel; actions?
       <ListFrame<PlanningException>
         label={t('list.label')}
         rows={state ? [] : rows}
+        filter={bar}
         rowId={(row) => row.id}
         columns={columns}
         count={rows ? t('list.count', { count: rows.length }) : '—'}
@@ -300,17 +309,9 @@ function ExceptionsScreen({ model, actions }: { model: ExceptionsModel; actions?
         tools={
           <span className="fw-px-inline">
             <Select size="sm" aria-label={t('view.label')} value={model.controls.view} onChange={(event) => actions?.onView?.(event.target.value as ViewName)}>
-              {VIEWS.map((view) => (
+              {(ROW_VIEWS.includes(model.controls.view) ? ROW_VIEWS : [...ROW_VIEWS, model.controls.view]).map((view) => (
                 <option key={view} value={view}>
                   {t(`view.${view}`)}
-                </option>
-              ))}
-            </Select>
-            <Select size="sm" aria-label={t('kind.label')} value={model.controls.kind ?? ''} onChange={(event) => actions?.onKind?.((event.target.value || null) as ExceptionKind | null)}>
-              <option value="">{t('kind.all')}</option>
-              {KINDS.map((kind) => (
-                <option key={kind} value={kind}>
-                  {t(`kind.${kind}`)}
                 </option>
               ))}
             </Select>

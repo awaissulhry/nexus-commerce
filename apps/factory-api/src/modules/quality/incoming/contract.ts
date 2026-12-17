@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { CHECK_OUTCOMES, INCOMING_LIMITS, MARK_KINDS, NEXT_STEPS, UNIT_DECISIONS } from '@nexus/factory-domain/quality/incoming/rules'
 import { CERTIFICATE_CHECKS, COMPONENT_KINDS, COMPONENT_LIMITS, ROLL_UNIT_LIMITS } from '@nexus/factory-domain/quality/incoming/units'
@@ -306,7 +307,7 @@ const componentParams = input({ inspectionId: id(), seq: z.coerce.number().int()
 // ---- routes -------------------------------------------------------------------------------------------------------------
 
 export const listContract = defineContract({
-  querystring: input({ status: status.optional(), lotId: id().optional(), subcontractReceiptId: id().optional(), cursor: id().optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }),
+  querystring: input({ status: status.optional(), lotId: id().optional(), subcontractReceiptId: id().optional(), /** N33: the filter bar's term (office). */ f: filterTerm(), cursor: id().optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }),
   response: {
     200: output({
       items: z.array(
@@ -328,6 +329,8 @@ export const listContract = defineContract({
           decision: quantities.nullable(),
           inspectorKind: z.enum(['FLOOR', 'OFFICE']).nullable(),
           dueAt: instant().nullable(),
+          /** N33: when it was decided (the list's Decided column and its filter). */
+          decidedAt: instant().nullable(),
           /** B-W2b-213: a rule opened it (openedByTriggerId). */
           openedByRule: z.boolean(),
           createdAt: instant(),

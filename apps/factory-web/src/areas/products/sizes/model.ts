@@ -1,5 +1,7 @@
 import { BODY_MEASURE_UNITS, MAX_MEASURE_POINTS, MAX_SCALE_SIZES, MEASURE_POINT, SCALE_CODE, SIZE_CODE } from '@nexus/factory-domain/product/sizes/rules'
 import { csvOf, type LibraryCan } from '../library/model'
+import { SIZE_SCALE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { addressBar, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
 import type { BodyMeasures, ScaleQuery, ScaleRow, ScaleView, SizeView } from './api'
 
 /**
@@ -20,9 +22,31 @@ export const viewQuery = (view: ScaleListView): ScaleQuery => (view === 'archive
 export interface ScaleFilters {
   view: ScaleListView
   q: string
+  /** N33: the filter bar's own term (`?f=`). */
+  f: string
 }
-export const NO_FILTERS: ScaleFilters = { view: 'open', q: '' }
-export const isFiltered = (filters: ScaleFilters): boolean => filters.view !== 'open' || filters.q.trim() !== ''
+export const NO_FILTERS: ScaleFilters = { view: 'open', q: '', f: '' }
+
+export const filtersOf = (params: Pick<URLSearchParams, 'get'> | null): ScaleFilters => ({ view: viewOf(params?.get('view')), q: params?.get('q') ?? '', f: termOfAddress(params) })
+
+export function searchOf(filters: ScaleFilters): string {
+  const search = new URLSearchParams()
+  if (filters.view !== 'open') search.set('view', filters.view)
+  if (filters.q.trim()) search.set('q', filters.q.trim())
+  if (filters.f) search.set('f', filters.f)
+  const text = search.toString()
+  return text ? `?${text}` : ''
+}
+
+/** N33: the bar above the size scales; the archived ones are its Status. */
+export const SCALE_BAR = addressBar<typeof SIZE_SCALE_FILTERS, ScaleFilters>(SIZE_SCALE_FILTERS, { views: { key: 'view', field: 'status', states: { archived: 'ARCHIVED' }, all: 'all', base: 'open' } })
+export const MENU_VIEWS = SCALE_VIEWS.filter((view) => view !== 'archived')
+
+/** The list's query: a status asked in the bar looks in every scale. */
+export function listQuery(filters: ScaleFilters): ScaleQuery {
+  const f = SCALE_BAR.term(filters)
+  return { ...(valuesIn(SIZE_SCALE_FILTERS, f, 'status').length > 0 ? { status: 'ALL' } : viewQuery(filters.view)), q: filters.q, f: f || undefined }
+}
 
 /** Sizes typed or pasted in order: commas, semicolons, spaces or new lines between them; upper-cased, each once. */
 export function parseSizes(text: string): string[] {

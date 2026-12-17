@@ -14,7 +14,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { dayAt, money, quantity } from '../../../../_shared/buying/model'
 import type { OrderRow } from '../../api'
-import { KIT_TONE, ORDER_VIEWS, piecesLine, say, STATUS_TONE, TILES, type OrderView } from '../../model'
+import { KIT_TONE, piecesLine, ROW_VIEWS, say, STATUS_TONE, TILES, type OrderView } from '../../model'
 import type { SubcontractingActions, SubcontractingModel } from '../list-model'
 import { NewOrderDialog } from './NewOrderDialog'
 import { StockSection } from './StockSection'
@@ -25,6 +25,9 @@ import '../../../../_shared/buying/buying.css'
 import '../../subcontracting.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../../lib/i18n/rights'
+// N33: the filter bar above the orders.
+import { SUBCONTRACT_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { listFilter } from '../../../../../list-frame/filters/model'
 
 export type { SubcontractingActions, SubcontractingModel } from '../list-model'
 
@@ -137,16 +140,13 @@ function Page({ model, actions }: { model: SubcontractingModel; actions?: Subcon
           <MetricStrip
             metrics={TILES.map((tile) => {
               // B-W2b-344: the Balance open count is the open balances' read ('—' while it is not known, or failed).
-              const value = model.counts ? tile.count({ ...model.counts, balanceOpen: model.balances.value?.counts.balanceOpen ?? null }) : null
+              const value = model.counts ? tile.count({ ...model.counts, balanceOpen: model.balanceTile === undefined ? (model.balances.value?.counts.balanceOpen ?? null) : model.balanceTile /* N33 */ }) : null
               const shown = value === null ? '—' : String(value)
               const view = tile.view
               return {
                 label: t(`tile.${tile.id}`),
                 value: shown,
-                onClick: () => {
-                  actions?.onShow?.('orders')
-                  actions?.onView?.(model.view === view && model.show === 'orders' ? 'open' : view)
-                },
+                onClick: () => actions?.onView?.(model.view === view && model.show === 'orders' ? 'open' : view),
                 active: model.show === 'orders' && tileView === view,
                 ...((tile.id === 'late' || tile.id === 'balance') && value ? { accent: 'var(--nds-danger)' } : {}),
                 ...(tile.id === 'balance' && model.balances.problem ? { hint: depth('tile.balanceFailed') } : {}),
@@ -319,10 +319,12 @@ function OrdersSection({ model, actions, ownKeys, onHelp }: { model: Subcontract
     ]
   }, [t, depth, locale, model.prefix, model.can.cost, model.can.workOrders, model.timeZone, model.balances.value, open])
 
-  const filtered = model.q.trim() !== '' || model.view !== 'open'
+  // N33: with only the bar on, the frame says "No rows with these filters" itself.
+  const bar = listFilter(SUBCONTRACT_FILTERS, { term: model.filter ?? '', onTerm: (term) => actions?.onFilter?.('f', term), words: { status: (value) => t(`status.${value}`) } })
+  const filtered = model.q.trim() !== '' || (model.view !== 'open' && !bar.term)
   const state = model.rows.problem ? (
     <EmptyState title={t('list.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : items && items.length === 0 ? (
+  ) : items && items.length === 0 && bar.term && !filtered ? undefined /* N33 */ : items && items.length === 0 ? (
     filtered ? (
       <EmptyState
         title={t('list.noMatch.title')}
@@ -332,8 +334,7 @@ function OrdersSection({ model, actions, ownKeys, onHelp }: { model: Subcontract
             size="sm"
             onClick={() => {
               setQuery('')
-              actions?.onSearch?.('')
-              actions?.onView?.('open')
+              actions?.onClear?.()
             }}
           >
             {t('common.clearFilters')}
@@ -377,13 +378,15 @@ function OrdersSection({ model, actions, ownKeys, onHelp }: { model: Subcontract
         }
         tools={
           <Select size="sm" aria-label={t('list.viewLabel')} value={model.view} onChange={(event) => actions?.onView?.(event.target.value as OrderView)}>
-            {ORDER_VIEWS.map((view) => (
+            {/* N33: one status is the bar's; the saved row of one status (an old link) is named here while it is on. */}
+            {(ROW_VIEWS.includes(model.view) ? ROW_VIEWS : [...ROW_VIEWS, model.view]).map((view) => (
               <option key={view} value={view}>
                 {t(`view.${view}`)}
               </option>
             ))}
           </Select>
         }
+        filter={bar}
         selection={{
           selected,
           onChange: setSelected,

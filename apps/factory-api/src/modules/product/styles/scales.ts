@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import type { AddSizesBody, CreateScaleBody, ListScalesQuery, ReorderSizesBody, ScaleRow, ScaleView, UpdateScaleBody, UpdateSizeBody } from '@nexus/factory-domain/product/sizes/contracts'
@@ -46,6 +46,9 @@ import {
   type ScaleRowData,
   type SizeRowData,
 } from './store'
+// N33: the filter bar above the list.
+import { SIZE_SCALE_FILTERS, yesNo } from '@nexus/factory-domain/views/filters/lists/products'
+import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 
 /**
  * The size scale library (A2 SCR-049, size scales tab; features PRD-047, PRD-022): scales with their ordered sizes and
@@ -138,12 +141,25 @@ async function viewWith(client: FactoryClient | CommandTx, scaleId: string): Pro
 
 // ---- reads --------------------------------------------------------------------------------------------------------------
 
+const scaleWall = (actor: Actor): Prisma.SizeScaleWhereInput => scopeWhere(actor, PRODUCT_STYLES_VIEW, SCALE_SCOPE) as Prisma.SizeScaleWhereInput
+
+/** N33: what the filter bar asks. */
+const barWhere = (actor: Actor, term: string | undefined): Prisma.SizeScaleWhereInput =>
+  filterWhere<typeof SIZE_SCALE_FILTERS, Prisma.SizeScaleWhereInput>(SIZE_SCALE_FILTERS, asksOf(actor, SIZE_SCALE_FILTERS, term), {
+    status: ({ values }) => ({ status: { in: [...values] as ('ACTIVE' | 'ARCHIVED')[] } }),
+    used: ({ values }) => {
+      const used = yesNo(values)
+      return used === undefined ? {} : { styles: used ? { some: {} } : { none: {} } }
+    },
+  })
+
 /** The scales the caller may see, by code (SCR-049). */
 export async function listScales(caller: CommandCaller, query: ListScalesQuery): Promise<{ scales: ScaleRow[]; nextCursor: string | null; count: number }> {
   const context = contextOf(caller)
   const search = query.q?.trim()
   const filters: Prisma.SizeScaleWhereInput[] = [
-    scopeWhere(actorOf(context), PRODUCT_STYLES_VIEW, SCALE_SCOPE) as Prisma.SizeScaleWhereInput,
+    scaleWall(actorOf(context)),
+    barWhere(actorOf(context), query.f),
     query.status === 'ALL' ? {} : { status: query.status },
     search ? { OR: [{ code: { contains: search, mode: 'insensitive' } }, { name: { contains: search, mode: 'insensitive' } }] } : {},
     query.companyId ? { OR: [{ companyId: query.companyId }, { companyId: null }] } : {},

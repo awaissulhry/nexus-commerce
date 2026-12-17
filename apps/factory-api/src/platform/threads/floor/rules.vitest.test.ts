@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { ASK_TO } from '@nexus/factory-domain/production/baskets/signals'
 import { CHAT_ASK_CODE, chatFileKindOf, EVERYBODY_KEY, excerptAround, excerptOf, FLOOR_CHAT_LIMITS, FLOOR_MENTIONS, FLOOR_SEARCH_KINDS, floorChatKeyOf, floorChatOrder, floorFaceOf, keyTextOf, messageKindOf, searchHit, searchWordsOf, voiceSecondsKept } from './rules'
+// Session 5 (Owner round 2026-12-17, N23): a chat with the brand the office opened with the floor (`bridge:<groupId>`).
+import { bridgeFaceOf, FLOOR_CHAT_REFUSALS, FLOOR_FACES } from './rules'
+// Session 5 (Owner round 2026-12-17, N24): team rooms and papers.
+import { bridgeTitleOnFloor, CHAT_FILE_KINDS, holdsName, keptFileName } from './rules'
+import { FLOOR_PAPER_TYPES } from '@nexus/factory-domain/threads/chat/floor-chat'
+import { FILE_KINDS, KIND_RULES } from '../../files/rules'
 
 /**
  * owr-s5-1 — the floor chat's pure rules (written, not run: Owner rule, checks at the end). The list order is the prototype's
@@ -17,6 +23,33 @@ describe('keys', () => {
     expect(keyTextOf({ kind: 'EVERYBODY' })).toBe('everybody')
     expect(keyTextOf({ kind: 'BASKET', bundleId: 'b1' })).toBe('b1')
   })
+
+  it('session 5 N23: `bridge:<groupId>` is a chat with the brand; any other `bridge:` is no chat; the key goes back as it came', () => {
+    const group = '00000000-0000-4000-8000-0000000000bb'
+    expect(floorChatKeyOf(`bridge:${group}`)).toEqual({ kind: 'BRIDGE', groupId: group })
+    expect(floorChatKeyOf(`bridge:${group.toUpperCase()}`)).toEqual({ kind: 'BRIDGE', groupId: group })
+    for (const raw of ['bridge:', 'bridge:x', `bridge:${group}x`, `Bridge:${group}`, `bridge: ${group}`, `bridge:${group}/..`]) expect(floorChatKeyOf(raw), raw).toBeNull()
+    expect(keyTextOf({ kind: 'BRIDGE', groupId: group })).toBe(`bridge:${group}`)
+    // The key fits the route's 64 characters.
+    expect(keyTextOf({ kind: 'BRIDGE', groupId: group }).length).toBeLessThanOrEqual(64)
+  })
+
+  it('session 5 N24: `team:<teamId>` is a team\'s room; any other `team:` is no chat; the key goes back as it came', () => {
+    const team = '00000000-0000-4000-8000-0000000000cc'
+    expect(floorChatKeyOf(`team:${team}`)).toEqual({ kind: 'TEAM', teamId: team })
+    expect(floorChatKeyOf(`team:${team.toUpperCase()}`)).toEqual({ kind: 'TEAM', teamId: team })
+    for (const raw of ['team:', 'team:x', `team:${team}x`, `Team:${team}`, `team: ${team}`]) expect(floorChatKeyOf(raw), raw).toBeNull()
+    expect(keyTextOf({ kind: 'TEAM', teamId: team })).toBe(`team:${team}`)
+    expect(keyTextOf({ kind: 'TEAM', teamId: team }).length).toBeLessThanOrEqual(64)
+    // A bare uuid stays a basket's key.
+    expect(floorChatKeyOf(team)).toEqual({ kind: 'BASKET', bundleId: team })
+  })
+
+  it('session 5 N24: the @ is refused in a team room, in words (the team reads it already)', () => {
+    expect(FLOOR_CHAT_REFUSALS.NO_MENTION_TEAM.code).toBe('NO_MENTION_TEAM')
+    expect(FLOOR_CHAT_REFUSALS.NO_MENTION_TEAM.message.length).toBeGreaterThan(0)
+    expect(FLOOR_CHAT_REFUSALS.NOT_A_CHAT_FILE.message).toMatch(/PDF/)
+  })
 })
 
 describe('faces — the floor allow-list', () => {
@@ -24,8 +57,12 @@ describe('faces — the floor allow-list', () => {
     expect(floorFaceOf({ authorKind: 'WORKER', authorId: reader.actorId, authorName: 'Made-up Omar' }, reader)).toEqual({ face: 'YOU', name: null })
   })
 
-  it('an office person and the system\'s own note are "Office", never a name', () => {
-    expect(floorFaceOf({ authorKind: 'USER', authorId: 'u1', authorName: 'Made-up Sam Sales' }, reader)).toEqual({ face: 'OFFICE', name: null })
+  // Pin moved (session 5 N24, to the new truth: "Office · <first name>"): an office person is "Office" with their FIRST name only.
+  it('an office person is "Office" with the first word of their name only; the system\'s own note is "Office", nameless', () => {
+    expect(floorFaceOf({ authorKind: 'USER', authorId: 'u1', authorName: 'Made-up Sam Sales' }, reader)).toEqual({ face: 'OFFICE', name: 'Made-up' })
+    expect(floorFaceOf({ authorKind: 'USER', authorId: 'u1', authorName: 'Sam Sales' }, reader)).toEqual({ face: 'OFFICE', name: 'Sam' })
+    expect(floorFaceOf({ authorKind: 'USER', authorId: 'u1', authorName: null }, reader)).toEqual({ face: 'OFFICE', name: null })
+    expect(floorFaceOf({ authorKind: 'USER', authorId: 'u1', authorName: '   ' }, reader)).toEqual({ face: 'OFFICE', name: null })
     expect(floorFaceOf({ authorKind: 'SYSTEM', authorId: null, authorName: null }, reader)).toEqual({ face: 'OFFICE', name: null })
   })
 
@@ -49,6 +86,43 @@ describe('faces — the floor allow-list', () => {
   })
 })
 
+// ---- session 5 (Owner round 2026-12-17, N23; Q1 = A): a chat with the brand (a bridge) ------------------------------------------------
+describe('session 5 N23 — the faces of a chat with the brand', () => {
+  const me = { actorId: reader.actorId }
+
+  it('the reader\'s own post is "You"; another floor person of the chat reads by the name the brand reads too (written on the post)', () => {
+    expect(bridgeFaceOf({ authorKind: 'WORKER', authorId: reader.actorId, authorName: 'Team leader · Cutting' }, me)).toEqual({ face: 'YOU', name: null })
+    expect(bridgeFaceOf({ authorKind: 'WORKER', authorId: 'w2', authorName: 'Team leader · Sewing' }, me)).toEqual({ face: 'WORKER', name: 'Team leader · Sewing' })
+    expect(bridgeFaceOf({ authorKind: 'WORKER', authorId: 'w2', authorName: null }, me)).toEqual({ face: 'FLOOR', name: null })
+  })
+
+  // Pin moved (session 5 N24, to the new truth): the office writer is "Office · <first name>" in a chat with the brand too.
+  it('a person of the brand is CUSTOMER by the name they post under; the office is "Office" with a first name, the system nameless', () => {
+    expect(bridgeFaceOf({ authorKind: 'PARTY', authorId: null, authorName: 'Made-up Bea Buyer' }, me)).toEqual({ face: 'CUSTOMER', name: 'Made-up Bea Buyer' })
+    expect(bridgeFaceOf({ authorKind: 'USER', authorId: 'u1', authorName: 'Sam Sales' }, me)).toEqual({ face: 'OFFICE', name: 'Sam' })
+    expect(bridgeFaceOf({ authorKind: 'SYSTEM', authorId: null, authorName: null }, me)).toEqual({ face: 'OFFICE', name: null })
+  })
+
+  it('no face ever carries an id; CUSTOMER is a face of the contract', () => {
+    for (const author of [
+      { authorKind: 'WORKER', authorId: reader.actorId, authorName: 'x' },
+      { authorKind: 'WORKER', authorId: 'w2', authorName: 'y' },
+      { authorKind: 'PARTY', authorId: null, authorName: 'z' },
+      { authorKind: 'USER', authorId: 'u1', authorName: 'q' },
+    ]) {
+      const face = bridgeFaceOf(author, me)
+      expect(Object.keys(face).sort()).toEqual(['face', 'name'])
+      expect(FLOOR_FACES).toContain(face.face)
+    }
+  })
+
+  it('the refusals of a chat with the brand say what to do, in words', () => {
+    expect(FLOOR_CHAT_REFUSALS.NAMES_OTHER_CUSTOMER.code).toBe('NAMES_OTHER_CUSTOMER')
+    expect(FLOOR_CHAT_REFUSALS.NO_MENTION_HERE.code).toBe('NO_MENTION_HERE')
+    for (const refusal of [FLOOR_CHAT_REFUSALS.NAMES_OTHER_CUSTOMER, FLOOR_CHAT_REFUSALS.NO_MENTION_HERE]) expect(JSON.stringify(refusal)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/)
+  })
+})
+
 describe('the list order (prototype floorThreads)', () => {
   it('"Floor · everybody" first, then the newest talk; a chat with no message after every chat with one; equal ones keep their order', () => {
     const rows = [
@@ -68,19 +142,42 @@ describe('the list order (prototype floorThreads)', () => {
     ]
     expect(floorChatOrder(rows)[0]!.key).toBe('everybody')
   })
+
+  // Session 5 N24 (the design's floor-chats list: "My team" under the brand chats, the factory's after): the team rooms come right after
+  // "Floor · everybody", newest talk first among them, whatever the baskets and bridges say.
+  it('session 5 N24: the team rooms right after "Floor · everybody", then the rest by their last message', () => {
+    const rows = [
+      { key: 'b1', kind: 'BASKET' as const, lastAt: '2026-12-17T10:00:00.000Z' },
+      { key: 'team:b', kind: 'TEAM' as const, lastAt: null },
+      { key: 'bridge:x', kind: 'BRIDGE' as const, lastAt: '2026-12-17T11:00:00.000Z' },
+      { key: 'everybody', kind: 'EVERYBODY' as const, lastAt: null },
+      { key: 'team:a', kind: 'TEAM' as const, lastAt: '2026-12-17T08:00:00.000Z' },
+    ]
+    expect(floorChatOrder(rows).map((row) => row.key)).toEqual(['everybody', 'team:a', 'team:b', 'bridge:x', 'b1'])
+  })
 })
 
 describe('what a message is', () => {
-  it('voice before photo before words', () => {
+  // Session 5 N24: + a paper (FILE) after a photo.
+  it('voice before photo before a paper before words', () => {
     expect(messageKindOf(['PHOTO', 'AUDIO'])).toBe('VOICE')
     expect(messageKindOf(['PHOTO'])).toBe('PHOTO')
+    expect(messageKindOf(['FILE', 'PHOTO'])).toBe('PHOTO')
+    expect(messageKindOf(['FILE'])).toBe('FILE')
     expect(messageKindOf([])).toBe('TEXT')
   })
 
-  it('the chat takes a picture or a sound, nothing else', () => {
+  // Pin moved (session 5 N24, to the new truth: "PDF and other files are allowed in floor chats"): a paper is an ATTACHMENT.
+  it('the chat takes a picture, a sound or a paper (PDF, Word/Excel, CSV, text) — never a video, a design file or a page', () => {
     expect(chatFileKindOf('image/jpeg')).toBe('PHOTO')
     expect(chatFileKindOf(' Audio/WebM ')).toBe('AUDIO')
-    for (const type of ['application/pdf', 'video/mp4', 'text/plain']) expect(chatFileKindOf(type), type).toBeNull()
+    for (const type of ['application/pdf', 'text/plain', 'text/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']) expect(chatFileKindOf(type), type).toBe('ATTACHMENT')
+    for (const type of ['video/mp4', 'text/html', 'application/postscript', 'application/zip', 'application/javascript']) expect(chatFileKindOf(type), type).toBeNull()
+  })
+
+  it('session 5 N24: every paper the chat takes is one the files platform takes as an ATTACHMENT (its KIND_RULES)', () => {
+    for (const type of Object.keys(FLOOR_PAPER_TYPES)) expect(KIND_RULES.ATTACHMENT.contentTypes, type).toContain(type)
+    for (const kind of CHAT_FILE_KINDS) expect(FILE_KINDS).toContain(kind)
   })
 
   it('an excerpt is one line, cut with "…" at its length', () => {
@@ -112,8 +209,9 @@ describe('owr-s5-7 — search, pure', () => {
     expect(searchWordsOf('x'.repeat(300))).toHaveLength(FLOOR_CHAT_LIMITS.searchWords)
   })
 
-  it('the floor filters on PHOTO and VOICE only (KIND_F without "@ You"; the floor chat carries no other file)', () => {
-    expect([...FLOOR_SEARCH_KINDS]).toEqual(['PHOTO', 'VOICE'])
+  // Pin moved (session 5 N24, to the new truth): the floor chat carries papers now, so "Files" (FILE) is a search kind.
+  it('the floor filters on PHOTO, VOICE and FILE (KIND_F without "@ You")', () => {
+    expect([...FLOOR_SEARCH_KINDS]).toEqual(['PHOTO', 'VOICE', 'FILE'])
   })
 
   it('a hit: the words in the text in any case, and the kind when one is picked (chatHits)', () => {
@@ -165,3 +263,37 @@ describe('owr-s5-9 — the length a voice note keeps', () => {
   })
 })
 // ---- end owr-s5-9 step 2
+
+describe('session 5 N23, lead\'s review — the name a floor upload is kept under', () => {
+  it('in a chat with the brand the server names a photo and a voice message; a paper keeps its own for the office', () => {
+    const sent = 'Made-up Other Brand.x'
+    expect(keptFileName({ kind: 'PHOTO', contentType: 'image/jpeg', originalName: sent }, true)).toBe('photo.jpg')
+    expect(keptFileName({ kind: 'AUDIO', contentType: 'audio/webm', originalName: sent }, true)).toBe('voice-message.webm')
+    expect(keptFileName({ kind: 'ATTACHMENT', contentType: 'application/pdf', originalName: sent }, true)).toBe(sent)
+  })
+  it('in a room or a basket\'s chat every file keeps the sent name (no brand reads there)', () => {
+    for (const kind of CHAT_FILE_KINDS) expect(keptFileName({ kind, contentType: 'image/jpeg', originalName: 'bench.jpg' }, false), kind).toBe('bench.jpg')
+  })
+})
+
+describe('session 5 N23, lead\'s review — the title of a chat with the brand on the floor', () => {
+  const brand = { legalName: 'Made-up Racing S.r.l.', tradeName: 'Café Moto' }
+  it('the customer\'s legal or trade name in it: no title (the floor\'s page writes the CODE and the order, or "All orders")', () => {
+    for (const name of ['Made-up Racing — floor', 'Made-up Racing S.r.l. — reparto', 'made up RACING 2027', 'MADEUP-RACING', 'Suits for Cafe  Moto — floor', 'cafémoto', 'Tutti gli ordini Café Moto — reparto']) expect(bridgeTitleOnFloor(name, brand), name).toBeNull()
+  })
+  it('any other name is read as the office typed it', () => {
+    for (const name of ['All orders — floor', 'Tutti gli ordini — reparto', 'Knee sliders 2027 — floor', 'Racing suits — floor', 'Moto gloves — floor']) expect(bridgeTitleOnFloor(name, brand), name).toBe(name)
+    expect(bridgeTitleOnFloor('Gloves — floor', { legalName: 'Made-up Racing S.r.l.', tradeName: null })).toBe('Gloves — floor')
+  })
+  it('a short name counts only as whole words; a name in another script too; nobody\'s name is never found', () => {
+    expect(holdsName('AGV gloves', 'AGV')).toBe(true)
+    expect(holdsName('a.g.v. gloves', 'AGV')).toBe(true)
+    expect(holdsName('Bagvest 2027', 'AGV')).toBe(false)
+    expect(holdsName('دستانے لاہور موٹو', 'لاہور موٹو')).toBe(true)
+    expect(holdsName('Gloves', '')).toBe(false)
+    expect(holdsName('Gloves', null)).toBe(false)
+  })
+  it('a customer that cannot be read: no title at all (fails closed)', () => {
+    expect(bridgeTitleOnFloor('Knee sliders 2027 — floor', undefined)).toBeNull()
+  })
+})

@@ -9,7 +9,7 @@ import { controlsOf, cutPlanHeld, leatherCan, readProblemOf } from '../model'
 import { CutPlanPrintView, type CutPlanPrintModel } from './view/CutPlanPrintView'
 
 /**
- * `/w/<company>/planning/leather/print?site=&tile=&feas=&q=` (SCR-252-print; design planning.leather tab:cut-plan "Printed for
+ * `/w/<company>/planning/leather/print?site=&tile=&q=&f=` (SCR-252-print; design planning.leather tab:cut-plan "Printed for
  * the cutting room with the filters at the top"): the need list read once with the page's own filters, drawn for paper. A
  * new tab from the page's ⋯ Print cut plan (a plain link cannot send the company header, so the page reads it).
  */

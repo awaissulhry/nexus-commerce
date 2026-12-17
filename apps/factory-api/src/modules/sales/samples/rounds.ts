@@ -3,10 +3,10 @@ import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/over
 import { passChecks } from '../../../platform/overrides/overrides'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
-import type { CancelRoundBody, CreateRoundBody, MoveRoundBody, RoundListQuery, RoundView, UpdateRoundBody } from '@nexus/factory-domain/sales/samples/contracts'
+import type { CancelRoundBody, CreateRoundBody, MoveRoundBody, RoundListQuery, RoundRow, RoundView, UpdateRoundBody } from '@nexus/factory-domain/sales/samples/contracts'
 import { SALES_SAMPLES_MANAGE, SALES_SAMPLES_VIEW } from '@nexus/factory-domain/sales/samples/permissions'
 import {
   BOARD_LANES,
@@ -26,14 +26,17 @@ import {
   testZonesRefusal,
   type RoundTile,
   type SampleCell,
+  type SampleDecision,
   type SampleKind,
   type SampleStage,
 } from '@nexus/factory-domain/sales/samples/rules'
+import { SAMPLE_FILTERS, yesNo } from '@nexus/factory-domain/views/filters/lists/products' // N33
 import { relativeRange } from '@nexus/factory-domain/views/quick/relative'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { allocateNumber } from '../../../platform/numbering/allocate'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where' // N33
 import { followInCommand } from '../../../platform/threads/followers'
 import { asDay, badBody, databaseRefusal, dayOrNull, may, officeOf, officeRound, readRoundRow, refuse, ROUND_COLUMNS, roundRowsOf, roundViewOf, type Reader, type RoundData } from './store'
 
@@ -67,12 +70,37 @@ export async function readRound(caller: CommandCaller, roundId: string): Promise
 
 // ---- the list ----------------------------------------------------------------------------------------------------------
 
+/** The list's own wall: the companies and customers the reader reaches (an internal round is the company's). */
+export const roundWall = (actor: Actor): Prisma.SampleRoundWhereInput => scopeWhere(actor, SALES_SAMPLES_VIEW, { company: 'companyId', party: { field: 'partyId', nullable: true } }) as Prisma.SampleRoundWhereInput
+
+/** N33: what the filter bar asks. */
+function barWhere(context: OfficeContext, term: string | undefined, today: BusinessDate): Prisma.SampleRoundWhereInput {
+  const me = context.actorId
+  return filterWhere<typeof SAMPLE_FILTERS, Prisma.SampleRoundWhereInput>(SAMPLE_FILTERS, asksOf(actorOf(context), SAMPLE_FILTERS, term), {
+    customer: ({ values }) => ({ partyId: { in: [...values] } }),
+    internal: ({ values }) => (yesNo(values) === undefined ? {} : yesNo(values) ? { partyId: null } : { partyId: { not: null } }),
+    kind: ({ values }) => ({ kind: { in: [...values] as SampleKind[] } }),
+    stage: ({ values }) => ({ stage: { in: [...values] as SampleStage[] } }),
+    due: (ask) => dayWhere<Prisma.SampleRoundWhereInput>(ask, { today, column: (value) => ({ dueDate: value }), open: OPEN }),
+    product: ({ values }) => ({ styleId: { in: [...values] } }),
+    decision: ({ values }) => ({ decision: { in: [...values] as SampleDecision[] } }),
+    owner: ({ values }) => ({
+      OR: [
+        ...(values.includes('me') ? [{ createdById: me }] : []),
+        ...(values.includes('other') ? [{ AND: [{ createdById: { not: null } }, { createdById: { not: me } }] }] : []),
+        ...(values.includes('none') ? [{ createdById: null }] : []),
+      ],
+    }),
+  })
+}
+
 /** The filters but the tile and the stage, over what the caller may see. */
-function baseWhere(context: OfficeContext, query: RoundListQuery): Prisma.SampleRoundWhereInput {
+function baseWhere(context: OfficeContext, query: RoundListQuery, today: BusinessDate): Prisma.SampleRoundWhereInput {
   const q = query.q?.trim()
   return {
     AND: [
-      scopeWhere(actorOf(context), SALES_SAMPLES_VIEW, { company: 'companyId', party: { field: 'partyId', nullable: true } }) as Prisma.SampleRoundWhereInput,
+      roundWall(actorOf(context)),
+      barWhere(context, query.f, today),
       query.kind ? { kind: query.kind } : {},
       query.styleId ? { styleId: query.styleId } : {},
       query.revisionId ? { revisionId: query.revisionId } : {},
@@ -120,19 +148,33 @@ function tileWhere(tile: RoundTile, today: BusinessDate): Prisma.SampleRoundWher
   }
 }
 
+const LIST_ORDER: Prisma.SampleRoundOrderByWithRelationInput[] = [{ dueDate: { sort: 'asc', nulls: 'last' } }, { createdAt: 'desc' }, { id: 'desc' }]
+
+/** N33: the same rounds for the list's file, every one of them, a page at a time (the screen shows the first 200). */
+export async function roundsForFile(caller: CommandCaller, query: RoundListQuery, skip: number, take: number): Promise<RoundRow[]> {
+  const today = todayNow()
+  const where = roundsWhere(officeOf(caller), query, today)
+  return caller.withClient(async (db) => roundRowsOf(db, await db.sampleRound.findMany({ where, select: ROUND_COLUMNS, orderBy: LIST_ORDER, skip, take }), today))
+}
+export const countRounds = (caller: CommandCaller, query: RoundListQuery): Promise<number> => caller.withClient((db) => db.sampleRound.count({ where: roundsWhere(officeOf(caller), query, todayNow()) }))
+
+const roundsWhere = (context: OfficeContext, query: RoundListQuery, today: BusinessDate): Prisma.SampleRoundWhereInput => ({
+  AND: [baseWhere(context, query, today), tileWhere(query.tile ?? 'ALL', today), query.stage ? { stage: query.stage } : {}],
+})
+
 /** GET /sales/samples/rounds: the earliest due first (none last), then the newest. */
 export async function listRounds(caller: CommandCaller, query: RoundListQuery) {
   const context = officeOf(caller)
   const today = todayNow()
   const tile = query.tile ?? 'ALL'
   const limit = query.limit ?? LIST_LIMIT
-  const base = baseWhere(context, query)
+  const base = baseWhere(context, query, today)
   const stage = query.stage ? { stage: query.stage } : {}
   return caller.withClient(async (db) => {
     const rows = await db.sampleRound.findMany({
       where: { AND: [base, tileWhere(tile, today), stage] },
       select: ROUND_COLUMNS,
-      orderBy: [{ dueDate: { sort: 'asc', nulls: 'last' } }, { createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: LIST_ORDER,
       take: limit + 1,
     })
     const counts = {} as Record<RoundTile, number>

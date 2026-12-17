@@ -2,7 +2,7 @@ import { CHECKLIST_GROUPS, CHECKLIST_ITEMS, computedResult, type ChecklistGroup,
 import { isFourEyesLoosening, type FourEyesRule, type ReleaseCheckCode, type SecondPersonReason } from '@nexus/factory-domain/quality/release/rules'
 import type { Lot } from '../_shared/lots'
 import type { IncomingRow, InlineKind, InlineRow, WorkOrderPlans } from './depth/api'
-import type { DepthCan, KindFilter } from './depth/model'
+import type { DepthCan } from './depth/model'
 import type { AmendmentsState } from './depth/use-amendments'
 import type { FinalDepthState } from './depth/use-final-depth'
 import type { LiveState, Notice, QualityCan, Read } from '../_shared/model'
@@ -683,8 +683,10 @@ export interface InspectionsListModel {
   readonly due?: DueState | null
   /** Design cases: the focused row, the keys panel open. */
   readonly focusRow?: number
-  /** B-W2b-127: the kind chips (`?kind=`), the W2b rights, the incoming and in-line reads (null: this view does not read them). */
-  readonly kind?: KindFilter
+  /** N33: the filter bar's own term (`?f=`); a factory of one site has no site to pick. */
+  readonly f?: string
+  readonly oneSite?: boolean
+  /** B-W2b-127: the W2b rights, the incoming and in-line reads (null: this view or the filters read none). */
   readonly depth?: DepthCan
   readonly incoming?: Read<readonly IncomingRow[]> | null
   readonly inline?: Read<readonly InlineRow[]> | null

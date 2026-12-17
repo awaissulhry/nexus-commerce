@@ -7,7 +7,11 @@ import { LOSS_DRIFT_POINTS, LOSS_MIN_CUTS, LOSS_WINDOW_DAYS, lossOfYield, lossPr
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
 import { yieldFigures, yieldTotals } from '@nexus/factory-domain/production/yield/rules'
 import { Dec, HUNDRED, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
+import { YIELD_FILTERS, YIELD_VALUES } from '@nexus/factory-domain/views/filters/lists/planning'
+import { rowTest } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
+import { asksOf } from '../../../platform/list-filters/where'
 import { readLines } from '../../product/bom/store'
 import { liveEntries, yieldEntries, type EntryRow } from '../../production/yield/views'
 import { everyPartySiteFor, officeContextOf, seesCost } from '../access'
@@ -49,6 +53,8 @@ export interface StyleYield {
   readonly last: StoredDecision | null
   /** The leather the cuts used (one article: its standard cost and currency), for the extra loss's value. */
   readonly leather: { readonly id: string; readonly currency: string; readonly standardCost: Prisma.Decimal | null } | null
+  /** N33: every leather the cuts used. */
+  readonly leathers: { readonly id: string; readonly code: string; readonly name: string }[]
 }
 
 /** Per style (of `styleIds`, else every style the site cut in the window): the figures and the proposal. */
@@ -62,7 +68,7 @@ export async function styleYields(db: Reader, site: SiteRow, from: Date, styleId
   const orderOf = new Map(orders.map((order) => [order.id, order]))
   const styles = new Map((await db.style.findMany({ where: { id: { in: unique(entries.map((entry) => orderOf.get(entry.workOrderId)?.styleId)) } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]))
   const hideItems = new Map((await db.hide.findMany({ where: { id: { in: unique(entries.map((entry) => entry.hideId)) } }, select: { id: true, itemId: true } })).map((row) => [row.id, row.itemId]))
-  const items = new Map((await db.item.findMany({ where: { id: { in: unique([...hideItems.values()]) } }, select: { id: true, baseUom: true, currency: true, ...(withCost ? { standardCost: true } : {}) } })).map((row) => [row.id, row as typeof row & { standardCost?: Prisma.Decimal | null }]))
+  const items = new Map((await db.item.findMany({ where: { id: { in: unique([...hideItems.values()]) } }, select: { id: true, code: true, name: true, baseUom: true, currency: true, ...(withCost ? { standardCost: true } : {}) } })).map((row) => [row.id, row as typeof row & { standardCost?: Prisma.Decimal | null }]))
   const decisions = await decisionsOf(db, site.id, [...styles.keys()])
   for (const style of [...styles.values()].sort((a, b) => a.code.localeCompare(b.code))) {
     const mine = entries.filter((entry) => orderOf.get(entry.workOrderId)?.styleId === style.id)
@@ -104,6 +110,7 @@ export async function styleYields(db: Reader, site: SiteRow, from: Date, styleId
       proposal: lossProposal({ cuts, actualLossPct, plannedLossPct: planned.lossPct, last }),
       last,
       leather: leather ? { id: leather.id, currency: leather.currency, standardCost: leather.standardCost ?? null } : null,
+      leathers: usedItems.flatMap((itemId) => items.get(itemId) ?? []).map(({ id, code, name }) => ({ id, code, name })),
     })
   }
   return out
@@ -114,8 +121,9 @@ const extraLoss = (row: StyleYield): string | null =>
   row.actualLossPct === null || row.plannedLossPct === null ? null : q4(Dec.max(ZERO, new Dec(row.actualArea).times(new Dec(row.actualLossPct).minus(row.plannedLossPct)).div(HUNDRED)))
 
 /** GET /planning/leather/yield?siteId */
-export async function leatherYield(caller: CommandCaller, query: { readonly siteId: string }) {
+export async function leatherYield(caller: CommandCaller, query: { readonly siteId: string; readonly f?: string | undefined }) {
   const context = officeContextOf(caller)
+  const asks = asksOf(actorOf(context), YIELD_FILTERS, query.f) // N33
   const withCost = seesCost(context)
   return caller.withClient(async (client) => {
     const db = client as Reader
@@ -126,6 +134,7 @@ export async function leatherYield(caller: CommandCaller, query: { readonly site
       const cost = withCost && row.leather?.standardCost ? row.leather.standardCost.toString() : null
       return {
         style: row.style,
+        leathers: row.leathers,
         revision: row.revision,
         draft: row.draft,
         hides: row.hides,
@@ -143,7 +152,7 @@ export async function leatherYield(caller: CommandCaller, query: { readonly site
         currency: row.leather?.currency ?? null,
       }
     })
-    return { site: siteViewOf(site), from: toUtcIso(from), minCuts: LOSS_MIN_CUTS, driftPoints: LOSS_DRIFT_POINTS, maxLossPct: MAX_LOSS_PCT, rows }
+    return { site: siteViewOf(site), from: toUtcIso(from), minCuts: LOSS_MIN_CUTS, driftPoints: LOSS_DRIFT_POINTS, maxLossPct: MAX_LOSS_PCT, rows: rows.filter(rowTest<typeof YIELD_FILTERS, YieldRowView>(YIELD_FILTERS, asks, YIELD_VALUES, '')) }
   })
 }
 

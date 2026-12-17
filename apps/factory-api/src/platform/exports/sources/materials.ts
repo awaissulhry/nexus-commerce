@@ -3,13 +3,15 @@ import { PRODUCT_MATERIALS_VIEW } from '@nexus/factory-domain/product/materials/
 import { decimalText } from '@nexus/factory-domain/views/exports'
 import type { ListMaterialsFilters } from '../../../modules/product/materials/contract'
 import { listMaterials } from '../../../modules/product/materials/materials'
-import { defineExportSource } from '../source'
+import { MATERIAL_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { readTerm } from '@nexus/factory-domain/views/filters/spec'
+import { barTermWith, defineExportSource } from '../source'
 
 /**
  * Products › Materials & trims (SCR-047, `/products/materials`): the export of the list as the screen shows it. The
  * address is the list's own (apps/factory-web areas/products/materials MaterialsPage filtersOf + model.ts listQuery):
- * `?view=open|leather|textiles|trims|protectors|labels|missingCost|crvi|ppe|archived|all` (nothing: open = the active
- * materials), `?kind=` (one kind, narrowed inside the view's kinds) and `?q=`. Read through the module's listMaterials
+ * `?view=open|leather|textiles|trims|protectors|labels|missingCost|crvi|ppe|unused|archived|all` (nothing: open = the active
+ * materials), `?kind=` (one kind, narrowed inside the view's kinds), `?q=` and (N33) the filter bar's `?f=`. Read through the module's listMaterials
  * (product.materials.view, its companies), which also counts the view before the run. The standard cost is the cost
  * grain (a decimal per base unit, as the record keeps it): absent from the file without it; listMaterials refuses the
  * "Missing cost" view to a person without the grain, in words.
@@ -41,8 +43,8 @@ function viewFilters(view: string): Partial<Query> & Pick<Query, 'status'> {
       return { status: 'ACTIVE', requiresCrViTest: true }
     case 'ppe':
       return { status: 'ACTIVE', ppeComponent: true }
-    case 'archived':
-      return { status: 'ARCHIVED' }
+    case 'unused':
+      return { status: 'ACTIVE', used: false }
     case 'all':
       return { status: 'ALL' }
     default:
@@ -62,11 +64,13 @@ export const materials = defineExportSource<Query, Row>({
   listKey: 'products.materials',
   permission: PRODUCT_MATERIALS_VIEW,
   query(address) {
-    const base = viewFilters(address.get('view') ?? 'open')
+    const view = address.get('view') ?? 'open'
+    const base = viewFilters(view)
     const kind = address.get('kind')
-    const narrowed = isKind(kind) ? (base.kind ? (base.kind.includes(kind) ? [kind] : base.kind) : [kind]) : base.kind
-    const q = address.get('q')?.trim().slice(0, 100) || undefined
-    return { ...base, kind: narrowed, q }
+    const f = barTermWith(address, MATERIAL_FILTERS, { kind: isKind(kind) && (base.kind?.includes(kind) ?? true) ? kind : undefined, status: view === 'archived' ? 'ARCHIVED' : undefined })
+    // N33: a state asked looks in every material, not only in the active ones the list starts with.
+    const status = readTerm(MATERIAL_FILTERS, f, () => true).asks.has('status') ? 'ALL' : base.status
+    return { ...base, kind: base.kind, status, q: address.get('q')?.trim().slice(0, 100) || undefined, f }
   },
   async read(caller, query, cursor, limit) {
     const page = await listMaterials(caller, { ...query, cursor: cursor ?? undefined, limit })
@@ -98,6 +102,8 @@ export const materials = defineExportSource<Query, Row>({
         return parts.length > 0 ? parts.join(', ') : null
       },
     },
+    approval: { value: (row, words) => (row.approval ? words(`approval.${row.approval}`) : null) },
+    usedIn: { value: (row) => row.usedInStyles ?? null },
     status: { value: (row, words) => words(`status.${row.status}`) },
   },
   reimport: { importer: 'product.materials', key: (row) => ({ code: row.code }) },
@@ -145,6 +151,10 @@ export const materials = defineExportSource<Query, Row>({
       'list.noSupplier': 'Nessun fornitore predefinito',
       'list.crvi': 'Cr VI {limit}',
       'list.ppe': 'Componente DPI',
+      'approval.PENDING': 'In attesa',
+      'approval.APPROVED': 'Approvato',
+      'approval.CONDITIONAL': 'Con condizione',
+      'approval.BLOCKED': 'Bloccato',
       'status.ACTIVE': 'Attivo',
       'status.ARCHIVED': 'Archiviato',
     },
@@ -191,6 +201,10 @@ export const materials = defineExportSource<Query, Row>({
       'list.noSupplier': 'No default supplier',
       'list.crvi': 'Cr VI {limit}',
       'list.ppe': 'PPE component',
+      'approval.PENDING': 'Pending',
+      'approval.APPROVED': 'Approved',
+      'approval.CONDITIONAL': 'Conditional',
+      'approval.BLOCKED': 'Blocked',
       'status.ACTIVE': 'Active',
       'status.ARCHIVED': 'Archived',
     },

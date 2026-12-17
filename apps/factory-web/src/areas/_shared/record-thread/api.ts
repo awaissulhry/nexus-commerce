@@ -45,6 +45,7 @@ export const officeMessageSchema = messageSchema.extend({
   deletedText: z.string().nullable().optional().catch(undefined),
   floor: z.object({ workOrderId: z.string(), workOrderNumber: z.string(), basketCode: z.string().nullable() }).nullable().optional().catch(undefined),
   authorFaceKey: z.string().nullable().optional().catch(undefined),
+  floorKind: z.enum(['UPDATE', 'QUESTION']).nullable().optional().catch(undefined), // session 5 N24: what a floor post is
   skippedAttachments: z.array(skippedSchema).optional(),
   // F-SA-265 (B-SA-061): office only — the part of its order the message is about (null: none, or a work order out of the reader's reach).
   about: z.object({ kind: z.string(), id: z.string() }).nullable().optional(),

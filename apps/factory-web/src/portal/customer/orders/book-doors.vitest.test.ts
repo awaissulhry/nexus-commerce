@@ -150,7 +150,7 @@ describe('owr-s2-7 step 1 — the New order window and the sheet’s bulk band',
 
   it('the window keeps Ship to when the book is off (no right, the preview, a shut book): forCustomer only while the book is ready', () => {
     expect(read('../neworder/NewOrderPage.tsx')).toContain("forCustomer: draftBook.model.state === 'ready' ?")
-    expect(read('../../../lib/order-draft/view/DraftWindow.tsx')).toMatch(/\{model\.forCustomer \? \([\s\S]*?<Field label=\{t\('row\.shipTo'\)\}/)
+    expect(read('../../../lib/order-draft/view/OrderTop.tsx')).toMatch(/\{model\.forCustomer \? \([\s\S]*?<Field label=\{t\('top\.deliver'\)\}/)
   })
 
   it('the bulk band "For your customer…": held with no sent or confirmed order picked; says how many went', () => {

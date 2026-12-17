@@ -381,5 +381,20 @@ describe('B-PR-10 the wall asks whose records a CAPA answers, with the CAPA perm
     expect(listed).toContain(capaId)
     expect((await call('capaP2', 'GET', `/quality/capa/${capaId}`)).status).toBe(200)
   })
+
+  it('N33: the filter bar of Corrective actions narrows the list and its tiles; its choices stop at the same wall', async () => {
+    const f = (term: string) => `f=${encodeURIComponent(term)}`
+    const ids = async (session: string, term: string) => ((await ok(session, 'GET', `/quality/capa?view=all&${f(term)}`)).capas as Json[]).map((row) => row.id)
+    const choices = async (session: string, field: string) => ((await ok(session, 'GET', `/list-filters/quality.capa/${field}`)).choices as Json[]).map((choice) => choice.value)
+    expect(await ids('viewer', `customer:${seeded.customerId}`)).toContain(seeded.eightDId)
+    expect(await ids('viewer', `customer:${seeded.customerId};type:CAPA`)).not.toContain(seeded.eightDId)
+    expect(await ids('viewer', 'source:Nonconformance')).toEqual(expect.arrayContaining([ofP1, capaId]))
+    const all = (await ok('viewer', 'GET', `/quality/capa/counts?${f('type:CAPA')}`)).tiles.open + (await ok('viewer', 'GET', `/quality/capa/counts?${f('type:EIGHT_D')}`)).tiles.open
+    expect(all).toBe((await ok('viewer', 'GET', '/quality/capa/counts')).tiles.open)
+    expect(await ids('capaP2', `customer:${seeded.customerId}`)).toEqual([])
+    expect(await choices('viewer', 'customer')).toContain(seeded.customerId)
+    expect(await choices('capaP2', 'customer')).not.toContain(seeded.customerId)
+    expect((await call('viewer', 'GET', `/quality/capa?${f('colour:NERO')}`)).status).toBe(400)
+  })
 })
 // ── end fix-pr-2 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────

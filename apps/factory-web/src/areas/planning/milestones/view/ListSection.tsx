@@ -5,6 +5,7 @@ import { CheckCheck } from 'lucide-react'
 import { CellAction, EmptyState } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
+import type { ListFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import { usePageKeys } from '../../../_shared/buying/hooks'
@@ -15,14 +16,14 @@ const focusedRowId = (): string | null => (typeof document === 'undefined' ? nul
 
 /**
  * Milestones as a list (design planning.milestones sec:calendar "List"; the shared list frame): order, milestone, customer,
- * planner (a gate's, named inside it — never a filter, a group or a total), target, actual, state, late. Enter opens the
+ * planner (a gate's, named inside it — never a group or a total; N33 the page's filter bar may ask for it), target, actual, state, late. Enter opens the
  * milestone's dialog; d marks the focused gate done; ticked gates: Mark done N (a gate that may not be marked done now cannot
  * be ticked, the reason on its box). ⌘-click on the order opens the sales order in a new tab.
  */
-export function ListSection({ model, actions, words }: { model: MilestonesModel; actions?: MilestonesActions; words: Words }) {
+export function ListSection({ model, actions, words, bar }: { model: MilestonesModel; actions?: MilestonesActions; words: Words; bar: ListFilter }) {
   const { t, locale } = words
   const world = model.world.status === 'ready' ? model.world.value : null
-  const rows = useMemo(() => (world ? visibleRows(rowsOf(world), model.controls) : null), [world, model.controls])
+  const rows = useMemo(() => (world ? visibleRows(rowsOf(world), model.controls, world.today) : null), [world, model.controls])
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
   const rowsKey = rows?.map((row) => row.id).join(',') ?? ''
   useEffect(() => setSelected((current) => current.filter((id) => rowsKey.includes(id))), [rowsKey])
@@ -102,18 +103,12 @@ export function ListSection({ model, actions, words }: { model: MilestonesModel;
         title={t('empty.noMatch.title')}
         description={t('empty.noMatch.body')}
         action={
-          <Button
-            size="sm"
-            onClick={() => {
-              actions?.onSearch?.('')
-              actions?.onTile?.(null)
-            }}
-          >
+          <Button size="sm" onClick={() => actions?.onClear?.()}>
             {t('common.clearFilters')}
           </Button>
         }
       />
-    ) : (
+    ) : bar.term ? undefined : (
       <EmptyState title={t('calendar.empty')} description={t('empty.body')} />
     )
   }
@@ -140,6 +135,7 @@ export function ListSection({ model, actions, words }: { model: MilestonesModel;
       onHelp={() => actions?.onKeys?.()}
       onOpen={(row) => actions?.onOpen?.(row.id)}
       state={state}
+      filter={bar /* N33: drawn above the tiles */}
       focusRow={model.focusRow}
       keysOpen={model.keysOpen}
     />

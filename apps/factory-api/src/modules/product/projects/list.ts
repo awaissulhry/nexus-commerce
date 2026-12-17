@@ -2,9 +2,13 @@ import type { Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PROJECT_LIMITS, STATUS_WORDS, targetStateOf, targetWords, type ProjectStatus } from '@nexus/factory-domain/projects/rules'
+import type { Actor } from '@nexus/factory-domain/core/permissions'
+import { PROJECT_FILTERS, yesNo } from '@nexus/factory-domain/views/filters/lists/products'
+import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { linkedViewsOf } from './links'
 import { peopleOf } from './members'
 import { dayOf, mayRead, officeOf, PROJECT_COLUMNS, readableProject, readableWhere, type ProjectRow, type Reader } from './store'
@@ -47,6 +51,8 @@ export interface ProjectListQuery {
   readonly seasonCode?: string | undefined
   readonly target?: (typeof PROJECT_TARGETS)[number] | undefined
   readonly q?: string | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
   readonly sort?: ProjectSort | undefined
   readonly cursor?: string | undefined
   readonly limit?: number | undefined
@@ -60,11 +66,13 @@ function monthEnd(day: string): string {
 }
 
 /** The list's own filter (beside the reader's scope). */
-function filterOf(query: ProjectListQuery, now: string): Prisma.ProjectWhereInput {
+function filterOf(actor: Actor, query: ProjectListQuery, now: string): Prisma.ProjectWhereInput {
+  const asks = asksOf(actor, PROJECT_FILTERS, query.f)
   const view = query.view ?? 'MINE'
   const clauses: Prisma.ProjectWhereInput[] = []
   if (view === 'ACTIVE' || view === 'ON_HOLD' || view === 'CLOSED') clauses.push({ status: view })
-  if (view === 'MINE') clauses.push({ status: { not: 'CLOSED' } })
+  // N33: a status asked in the bar looks in every project I am in, the closed ones too.
+  if (view === 'MINE' && !asks.has('status')) clauses.push({ status: { not: 'CLOSED' } })
   if (query.companyId && isUuid(query.companyId)) clauses.push({ companyId: query.companyId })
   if (query.outside === 'none') clauses.push({ partyId: null })
   else if (query.partyId && isUuid(query.partyId)) clauses.push({ partyId: query.partyId })
@@ -74,8 +82,20 @@ function filterOf(query: ProjectListQuery, now: string): Prisma.ProjectWhereInpu
   if (query.target === 'THIS_MONTH') clauses.push({ targetDate: { gte: new Date(`${now.slice(0, 8)}01T00:00:00.000Z`), lte: new Date(`${monthEnd(now)}T00:00:00.000Z`) } })
   const q = query.q?.trim()
   if (q) clauses.push({ OR: [{ number: { contains: q, mode: 'insensitive' } }, { name: { contains: q, mode: 'insensitive' } }] })
-  return clauses.length === 0 ? {} : { AND: clauses }
+  clauses.push(barWhere(asks, now))
+  return { AND: clauses }
 }
+
+const barWhere = (asks: ReadonlyMap<string, Ask>, now: string): Prisma.ProjectWhereInput =>
+  filterWhere<typeof PROJECT_FILTERS, Prisma.ProjectWhereInput>(PROJECT_FILTERS, asks, {
+    customer: ({ values }) => ({ partyId: { in: [...values] } }),
+    internal: ({ values }) => (yesNo(values) === undefined ? {} : { partyId: yesNo(values) ? null : { not: null } }),
+    status: ({ values }) => ({ status: { in: [...values] as ProjectStatus[] } }),
+    lead: ({ values }) => ({ leadId: { in: [...values] } }),
+    due: (ask) => dayWhere<Prisma.ProjectWhereInput>(ask, { today: now, column: (targetDate) => (targetDate ? { targetDate } : { id: { in: [] } }), open: { status: { not: 'CLOSED' } } }),
+    season: ({ values }) => ({ seasonCode: { in: [...values] } }),
+    linked: ({ values }) => ({ links: { some: { recordType: { in: [...values] } } } }),
+  })
 
 const STATUS_ORDER: Readonly<Record<string, number>> = { ACTIVE: 0, ON_HOLD: 1, CLOSED: 2 }
 
@@ -138,22 +158,22 @@ export async function listRowsOf(db: Reader, meId: string, rows: readonly Projec
   })
 }
 
-/** GET /projects */
-export async function listProjects(caller: CommandCaller, query: ProjectListQuery): Promise<{ rows: ProjectListRow[]; count: number; next: string | null; complete: boolean }> {
+/** GET /projects. `most`: how many projects are read (the file reads past the page's limit). */
+export async function listProjects(caller: CommandCaller, query: ProjectListQuery, most: number = PROJECT_LIMITS.list): Promise<{ rows: ProjectListRow[]; count: number; next: string | null; complete: boolean }> {
   const context = officeOf(caller)
   const actor = actorOf(context)
   const now = today()
   const limit = Math.min(Math.max(query.limit ?? 50, 1), 200)
-  const offset = query.cursor && /^\d{1,4}$/.test(query.cursor) ? Number(query.cursor) : 0
+  const offset = query.cursor && /^\d{1,5}$/.test(query.cursor) ? Number(query.cursor) : 0
   return caller.withClient(async (db) => {
     const scope = readableWhere(actor)
-    const own = filterOf(query, now)
+    const own = filterOf(actor, query, now)
     // MINE: the projects I am in (any reason; muted ones too: the row says so).
-    const mineIds = (query.view ?? 'MINE') === 'MINE' ? (await db.recordFollower.findMany({ where: { recordType: 'Project', userId: context.actorId }, select: { recordId: true }, take: PROJECT_LIMITS.list })).map((row) => row.recordId) : null
+    const mineIds = (query.view ?? 'MINE') === 'MINE' ? (await db.recordFollower.findMany({ where: { recordType: 'Project', userId: context.actorId }, select: { recordId: true } })).map((row) => row.recordId) : null
     const where: Prisma.ProjectWhereInput = { AND: [scope, own, ...(mineIds ? [{ id: { in: mineIds } }] : [])] }
-    const read = await db.project.findMany({ where, orderBy: [{ targetDate: 'asc' }, { id: 'asc' }], take: PROJECT_LIMITS.list + 1, select: PROJECT_COLUMNS })
-    const complete = read.length <= PROJECT_LIMITS.list
-    const visible = read.slice(0, PROJECT_LIMITS.list).filter((row) => mayRead(actor, row))
+    const read = await db.project.findMany({ where, orderBy: [{ targetDate: 'asc' }, { id: 'asc' }], take: most + 1, select: PROJECT_COLUMNS })
+    const complete = read.length <= most
+    const visible = read.slice(0, most).filter((row) => mayRead(actor, row))
     let ordered = visible
     if ((query.sort ?? 'TARGET') === 'TARGET') ordered = [...visible].sort((a, b) => (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9) || a.targetDate.getTime() - b.targetDate.getTime() || a.id.localeCompare(b.id))
     let rows: ProjectListRow[]

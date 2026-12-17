@@ -1,7 +1,9 @@
 'use client'
 
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Mail } from 'lucide-react'
+import { Clock, Mail } from 'lucide-react'
+import { isFloorFaceKey, PAPER_WAITS_WORDS } from '@nexus/factory-domain/threads/chat/floor-bridge' // session 5 N23
+import { FLOOR_KIND_WORDS } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
 import { Banner } from '@nexus/ui/components'
 import { messagesFor } from '../../../i18n/messages'
 import { I18nProvider, useLocale, useT } from '../../../i18n/provider'
@@ -19,6 +21,7 @@ import { quietLineOf } from '../quiet' // owb-po6.4
 import { partnerFeedOf, partnerMenuOf, partnerPinsOf, partnerRowOf, partnerUnreadOf, partnerWho, type PartnerFeedMessage, type PartnerKind, type PartnerNames, type PortalPin, type PortalThreadMessage } from '../model'
 import { PartnerComposer, type PartnerComposerActions, type PartnerComposerModel } from './PartnerComposer'
 import { PartnerHead, type PartnerWidth } from './PartnerHead'
+import { KindTag } from '../../parts/FloorMarks' // session 5 N24
 import { usePanelPlace } from '../../head/panel-place' // owr-s1-5: the profile door in the chat panel
 import '../../record-thread.css'
 import '../partner.css'
@@ -204,9 +207,30 @@ function Column({ model, actions }: { model: PartnerColumnModel; actions?: Partn
               <MessageRow
                 message={partnerRowOf(message, { names, tones, label: words(email ? 'row.labelEmail' : 'row.label', { who, time }), pinned: pinned.has(message.id), locale /* owr-s1-c2 */ })}
                 context={{ tones }}
-                actions={{ onJump: quotes ? actions?.onJump : undefined, onOpenFile: open, ...(onPerson && message.source.authorFaceKey ? { onFace: () => onPerson(message.source.authorFaceKey as string) } : {}) }}
+                actions={{ onJump: quotes ? actions?.onJump : undefined, onOpenFile: open, ...(onPerson && message.source.authorFaceKey && !isFloorFaceKey(message.source.authorFaceKey) /* session 5 N23: no profile */ ? { onFace: () => onPerson(message.source.authorFaceKey as string) } : {}) }}
                 run={row.run}
                 flash={shell.flashOf(message.id)}
+                // Session 5 (N23 N24; picture portal-bridge): what a floor post is, and a paper of theirs that waits for the office.
+                top={message.source.floorKind ? <KindTag kind={message.source.floorKind} label={FLOOR_KIND_WORDS[message.source.floorKind][locale === 'it' ? 'it' : 'en']} /> : null}
+                {...(message.source.fileWaits
+                  ? {
+                      lines: {
+                        words: [],
+                        end: [
+                          {
+                            key: 'waits',
+                            draw: (foot: ReactNode) => (
+                              <p className="fw-rt-bline is-quiet is-waits" role="note">
+                                <Clock size={13} aria-hidden />
+                                <span>{PAPER_WAITS_WORDS.portal[locale === 'it' ? 'it' : 'en']}</span>
+                                {foot}
+                              </p>
+                            ),
+                          },
+                        ],
+                      },
+                    }
+                  : {})}
                 menu={{ rows: partnerMenuOf(message.source, { reply: canReply && Boolean(actions?.onReply), delete: Boolean(actions?.onDelete) && (actions?.mayDelete?.(message.source) ?? false) }), onPick: (action) => (action === 'reply' ? reply(message.id) : action === 'copyText' ? copy(message) : action === 'delete' ? actions?.onDelete?.(message.id) : undefined) }}
                 // The portal's foot: a mail on an email only — never a lock, a globe or a tick (everything here is in the portal).
                 foot={{ marks: email ? <FootIcon word={card('foot.email')} icon={<Mail size={13} aria-hidden />} /> : null }}

@@ -179,29 +179,8 @@
     }
   },
   "filter": {
-    "party": "Azienda esterna",
-    "anyParty": "Ogni azienda esterna",
-    "officeOnly": "Solo interni",
-    "thisParty": "Questa azienda",
     "customers": "Clienti",
     "suppliers": "Fornitori e terzisti",
-    "targetLabel": "Data obiettivo",
-    "anyTarget": "Ogni data obiettivo",
-    "target": {
-      "OVERDUE": "In ritardo",
-      "THIS_MONTH": "Scadono questo mese"
-    },
-    "season": "Stagione",
-    "anySeason": "Ogni stagione",
-    "leadChip": "Responsabile: {name}",
-    "leadChipPlain": "Un responsabile",
-    "thisLead": "questo responsabile",
-    "clearLead": "Togli il filtro responsabile {name}",
-    "seasonChip": "Stagione {code}",
-    "clearSeason": "Togli il filtro stagione {code}",
-    "officeChip": "solo interni",
-    "partyChip": "azienda esterna {name}",
-    "partyChipPlain": "un’azienda esterna",
     "searchChip": "ricerca “{q}”"
   },
   "bulk": {
@@ -294,5 +273,18 @@
     "Inquiry": "questa richiesta",
     "Shipment": "questa spedizione",
     "MeasurementProfile": "questo profilo di misura"
+  },
+  "linkedKind": {
+    "Style": "Prodotto",
+    "SampleRound": "Giro campione",
+    "Quote": "Preventivo",
+    "SalesOrder": "Ordine",
+    "PurchaseOrder": "Ordine d’acquisto",
+    "SubcontractOrder": "Ordine di lavorazione",
+    "ChangeRequest": "Richiesta di modifica",
+    "Certificate": "Certificato",
+    "Inquiry": "Richiesta",
+    "Shipment": "Spedizione",
+    "MeasurementProfile": "Profilo di misura"
   }
 }

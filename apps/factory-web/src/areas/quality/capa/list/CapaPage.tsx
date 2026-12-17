@@ -17,11 +17,12 @@ import {
   openCapa,
   sourcePreview,
   type CapaCounts,
+  type CapaQuery,
   type CapaRow,
   type CapaStatus,
   type Person,
 } from '../api'
-import { addressOf, addressText, capaCan, closeLinesOfRow, emptyNewDraft, HOME_ADDRESS, newBodyOf, readProblem, recordHref, refusalOf, todayOf, type CapaAddress, type SourcePick } from '../model'
+import { addressOf, addressText, CAPA_BAR, capaCan, closeLinesOfRow, countsQuery, emptyNewDraft, HOME_ADDRESS, newBodyOf, queryOf, readProblem, recordHref, refusalOf, todayOf, type CapaAddress, type SourcePick } from '../model'
 import { CapaMessages, type CapaNotice } from '../parts'
 import type { CloseDialogModel } from '../view/CloseCapaDialog'
 import type { CapaListModel, ListDialog } from './view-model'
@@ -65,13 +66,17 @@ function Container() {
   const [notice, setNotice] = useState<CapaNotice | null>(null)
   const cursor = useRef<string | null>(null)
   const readId = useRef(0)
-  const query = useMemo(() => ({ view: address.view, type: address.mode === 'board' ? null : address.type, priority: address.priority, q: address.q }), [address.view, address.type, address.priority, address.q, address.mode])
+  const countsId = useRef(0)
+  const queryKey = JSON.stringify(queryOf(address))
+  const countsKey = JSON.stringify(countsQuery(address))
+  const query = useMemo(() => JSON.parse(queryKey) as CapaQuery, [queryKey])
 
   const readCounts = useCallback(() => {
-    capaCounts(api)
-      .then(setCounts)
-      .catch(() => setCounts(null))
-  }, [api])
+    const id = ++countsId.current
+    capaCounts(api, JSON.parse(countsKey) as CapaQuery)
+      .then((tiles) => id === countsId.current && setCounts(tiles))
+      .catch(() => id === countsId.current && setCounts(null))
+  }, [api, countsKey])
 
   const load = useCallback(async () => {
     if (!can.view) return
@@ -98,12 +103,15 @@ function Container() {
 
   const more = useCallback(async () => {
     if (!cursor.current) return
+    const id = readId.current
     try {
       const page = await listCapas(api, query, cursor.current)
+      if (id !== readId.current) return
       cursor.current = page.nextCursor
       setRows((now) => ({ items: [...(now.items ?? []), ...page.capas.filter((row) => !now.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null }))
       setPeople((now) => [...(now ?? []), ...page.people.filter((person) => !now?.some((seen) => seen.id === person.id))])
     } catch (error) {
+      if (id !== readId.current) return
       setNotice({ say: { key: readProblem(error) }, tone: 'danger' })
     }
   }, [api, query])
@@ -262,10 +270,10 @@ function Container() {
     <CapaListView
       model={model}
       actions={{
-        onView: (view) => go({ view }),
+        onView: (view) => go(CAPA_BAR.view(address, view)),
+        onFilter: (term) => go(CAPA_BAR.change(address, term)),
         onSearch: (q) => go({ q }),
         onType: (type) => go({ type }),
-        onPriority: (priority) => go({ priority }),
         onMode: (mode) => go({ mode }),
         onClearFilters: () => go({ ...HOME_ADDRESS, mode: address.mode }),
         onRetry: () => void load(),

@@ -47,8 +47,7 @@
     "setsArchived_one": "{count} branding set archived.",
     "setsArchived_other": "{count} branding sets archived."
   },
-  "view": { "active": "Active", "unused": "Unused", "archived": "Archived", "all": "All colours" },
-  "setsView": { "all": "All sets", "active": "Sets in use", "archived": "Archived sets" },
+  "view": { "active": "Active", "unused": "Unused", "all": "All colours" },
   "status": { "ACTIVE": "Active", "ARCHIVED": "Archived" },
   "setStatus": { "ACTIVE": "In use", "ARCHIVED": "Archived" },
   "system": { "PANTONE": "Pantone", "RAL": "RAL", "NCS": "NCS", "OWN": "Our own" },
@@ -59,15 +58,7 @@
     "elsewhere": "Used where you cannot see"
   },
   "filter": {
-    "view": "Rows",
-    "systemLabel": "Colour system",
-    "familyLabel": "Family",
-    "allSystems": "All systems",
-    "allFamilies": "All families",
-    "system": "System: {system}",
-    "family": "Family: {family}",
-    "ignored": "Not applied: {value}",
-    "sets": "Branding sets shown"
+    "view": "Rows"
   },
   "col": {
     "swatch": "Swatch",

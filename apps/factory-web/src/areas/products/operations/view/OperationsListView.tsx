@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Archive, Download, PencilLine, Plus, RotateCcw, Search, Upload } from 'lucide-react'
 import { Field, MetricStrip } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Pill, Select, TokenChip } from '@nexus/ui/primitives'
+import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { PageRefused } from '../../../../list-frame/ListRefused' // gh-b-34 (VS9)
@@ -24,7 +24,10 @@ import type { MinutesActions, MinutesModel } from '../depth/model'
 import type { WaitingActions, WaitingModel } from '../depth/use-waiting'
 import { SmvFromList } from '../depth/view/SmvFromList'
 import { WaitingList } from '../depth/view/WaitingList'
-import { archiveHeld, createHeld, isFiltered, NO_FILTERS, OPERATION_TILES, OPERATION_VIEWS, reactivateHeld, STATUS_TONE, WORK_CENTRE_KINDS, type OperationDraft, type OperationFilters, type OperationTile, type WorkCentreKind } from '../model'
+import { archiveHeld, createHeld, MENU_VIEWS, NO_FILTERS, OPERATION_BAR, OPERATION_TILES, reactivateHeld, STATUS_TONE, WORK_CENTRE_KINDS, type OperationDraft, type OperationFilters, type OperationListView, type OperationTile, type WorkCentreKind } from '../model'
+// N33: the filter bar above the list.
+import { OPERATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { listFilter } from '../../../../list-frame/filters/model'
 
 export interface NewOperationModel {
   draft: OperationDraft
@@ -219,8 +222,17 @@ function OperationsList({ model, actions }: { model: OperationsListViewModel; ac
     ]
   }, [t, td, locale, recordHref, canPropose])
 
-  const filtered = isFiltered(model.filters)
-  const state = showsState(model.rows.problem, items)
+  const bar = listFilter(OPERATION_FILTERS, {
+    term: OPERATION_BAR.term(model.filters),
+    onTerm: (term) => actions?.onFilters?.({ ...model.filters, ...OPERATION_BAR.change(model.filters, term) }),
+    words: { department: (value) => t(`department.${value}`), status: (value) => t(`status.${value}`) },
+    labels: { used: t('operations.list.usedFilter'), minutes: t('operations.col.smv') },
+  })
+  const onView = (view: OperationListView) => actions?.onFilters?.({ ...model.filters, ...OPERATION_BAR.view(model.filters, view) })
+
+  const filtered = model.filters.q.trim() !== '' || (model.filters.view !== 'open' && model.filters.view !== 'archived')
+  // N33: only the bar is on and finds nothing: the list frame says so, with its Clear.
+  const state = showsState(model.rows.problem, items) && (filtered || !!model.rows.problem || !bar.term)
     ? listState({
         problem: model.rows.problem,
         rows: items,
@@ -277,7 +289,7 @@ function OperationsList({ model, actions }: { model: OperationsListViewModel; ac
               label: t(`operations.tile.${tile}`),
               value: count === null || count === undefined ? '—' : String(count),
               hint: t(`operations.tileHint.${tile}`),
-              onClick: () => actions?.onFilters?.({ ...model.filters, view: model.filters.view === tile ? 'open' : tile }),
+              onClick: () => onView(model.filters.view === tile ? 'open' : tile),
               active: model.filters.view === tile,
             }
           }),
@@ -288,7 +300,7 @@ function OperationsList({ model, actions }: { model: OperationsListViewModel; ac
                   label: td('waiting.tile'),
                   value: model.waiting.count === null ? '—' : String(model.waiting.count),
                   hint: td('waiting.tileHint'),
-                  onClick: () => actions?.onFilters?.({ ...model.filters, view: model.filters.view === 'smv' ? 'open' : 'smv' }),
+                  onClick: () => onView(model.filters.view === 'smv' ? 'open' : 'smv'),
                   active: model.filters.view === 'smv',
                 },
               ]
@@ -297,28 +309,6 @@ function OperationsList({ model, actions }: { model: OperationsListViewModel; ac
       />
       {/* B-W2b-235: Propose SMV change from the SMV cell, and its notice. */}
       <SmvFromList model={model.smvChange ?? null} notice={model.smvNotice} actions={actions?.smvChange} onClose={() => actions?.onProposeSmv?.(null)} onDismissNotice={() => actions?.onDismissSmvNotice?.()} />
-      {filtered && (
-        <div className="fw-lib-chips" aria-label={t('list.activeFilters')}>
-          {model.filters.view !== 'open' && (
-            <TokenChip removeLabel={t('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, view: 'open' })}>
-              {viewLabel(model.filters.view)}
-            </TokenChip>
-          )}
-          {model.filters.kind && (
-            <TokenChip removeLabel={t('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, kind: '' })}>
-              {t(`department.${model.filters.kind}`)}
-            </TokenChip>
-          )}
-          {model.filters.q.trim() && (
-            <TokenChip removeLabel={t('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, q: '' })}>
-              {t('list.chipSearch', { q: model.filters.q.trim() })}
-            </TokenChip>
-          )}
-          <Button size="sm" variant="quiet" onClick={() => actions?.onFilters?.(NO_FILTERS)}>
-            {t('list.clearAll')}
-          </Button>
-        </div>
-      )}
       {model.filters.view === 'smv' && model.waiting ? (
         // B-W2b-235: the tile's view — the SMV changes waiting for approval, Approve N.
         <WaitingList model={model.waiting} actions={actions?.waiting} prefix={model.prefix} userId={model.userId ?? null} selected={model.waitingSelected} confirmOpen={model.waitingConfirm} />
@@ -344,24 +334,15 @@ function OperationsList({ model, actions }: { model: OperationsListViewModel; ac
             />
           }
           tools={
-            <>
-              <Select size="sm" aria-label={t('list.viewFilter')} value={model.filters.view} onChange={(event) => actions?.onFilters?.({ ...model.filters, view: event.target.value as OperationFilters['view'] })}>
-                {OPERATION_VIEWS.map((view) => (
-                  <option key={view} value={view}>
-                    {viewLabel(view)}
-                  </option>
-                ))}
-              </Select>
-              <Select size="sm" aria-label={t('operations.list.departmentFilter')} value={model.filters.kind} onChange={(event) => actions?.onFilters?.({ ...model.filters, kind: event.target.value as OperationFilters['kind'] })}>
-                <option value="">{t('operations.list.allDepartments')}</option>
-                {WORK_CENTRE_KINDS.map((kind) => (
-                  <option key={kind} value={kind}>
-                    {t(`department.${kind}`)}
-                  </option>
-                ))}
-              </Select>
-            </>
+            <Select size="sm" aria-label={t('list.viewFilter')} value={model.filters.view === 'archived' ? 'all' : model.filters.view} onChange={(event) => onView(event.target.value as OperationListView)}>
+              {MENU_VIEWS.map((view) => (
+                <option key={view} value={view}>
+                  {viewLabel(view)}
+                </option>
+              ))}
+            </Select>
           }
+          filter={bar}
           selection={{
             selected,
             onChange: setSelected,

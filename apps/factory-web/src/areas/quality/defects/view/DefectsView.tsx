@@ -23,7 +23,6 @@ import {
   type DefectsModel,
   type DispositionField,
   type LibraryRow,
-  type LibraryView,
   type NewDefectDraft,
   type NewDispositionDraft,
 } from '../model'
@@ -39,7 +38,7 @@ import { DEFECT_NAMESPACES, DefectsNotice, isTyping } from './parts'
 import '../defects.css'
 
 export interface DefectsActions {
-  onAddress?: (change: { view?: LibraryView; q?: string; open?: string | null }) => void
+  onAddress?: (change: { f?: string; q?: string; open?: string | null }) => void
   onSelect?: (ids: readonly string[]) => void
   onShowUpdates?: () => void
   onRetry?: () => void
@@ -112,7 +111,7 @@ function Defects({ model, actions }: { model: DefectsModel; actions?: DefectsAct
   const canManage =
     address.tab === 'defects' ? (library?.canManage ?? false) : address.tab === 'dispositions' ? (dispositions?.canManage ?? false) : address.tab === 'causes' ? (causes?.canManage ?? false) : address.tab === 'grades' ? (grades?.canManage ?? false) : true
   const held = manageHeld(canManage)
-  const rows = useMemo(() => libraryRows(library, address.view, address.q), [library, address.view, address.q])
+  const rows = useMemo(() => libraryRows(library, address.f, address.q), [library, address.f, address.q])
   const dialog = model.dialog
   const open = address.tab === 'defects' ? findCode(library, address.open) : null
   const latest = useRef({ model, actions, held })
@@ -274,7 +273,7 @@ function Defects({ model, actions }: { model: DefectsModel; actions?: DefectsAct
             marks={model.marks}
             thumbs={model.thumbs}
             selected={model.selected}
-            view={address.view}
+            term={address.f}
             q={address.q}
             updates={model.updates}
             starterMissing={starterMissing}
@@ -288,8 +287,9 @@ function Defects({ model, actions }: { model: DefectsModel; actions?: DefectsAct
               onSelect: actions?.onSelect,
               onBulkActive: (active) => (active ? actions?.onBulkActive?.(true) : actions?.onRetire?.(model.selected)),
               onExport: (ids) => actions?.onExportLibrary?.(ids),
-              onView: (view) => actions?.onAddress?.({ view }),
+              onFilter: (f) => actions?.onAddress?.({ f }),
               onSearch: (q) => actions?.onAddress?.({ q }),
+              onClear: () => actions?.onAddress?.({ q: '', f: '' }),
               onShowUpdates: actions?.onShowUpdates,
               onKeys: () => actions?.onDialog?.({ kind: 'keys' }),
               onStarter: actions?.onStarter,

@@ -19,6 +19,7 @@ import { orderWallHolds } from '../order-wall'
 import { mayOnThread, type WallScope } from '../records'
 import { contextOf, officeRecord } from '../threads'
 import { facesOf, type FaceBook } from './faces'
+import { floorPeopleOf, type FloorChatOrder } from './faces' // session 5 N23: the floor people of a chat with the floor
 
 /**
  * THE one people read of a chat (owr- S1 THE CHAT, owr-s1-1 step 4; LF2 plan/S1-contract.md § 2; _owr-s1-common settled 6: "the
@@ -43,6 +44,9 @@ import { facesOf, type FaceBook } from './faces'
  * (owr-s1-2 writes them): the office — the owner (threads.groups.manage) on any group and order, sales (threads.groups.manageOwn) on
  * orders and on a group it made; the portal — portal.chatGroups.manage on its party's groups, portal.orderPeople.manage on its
  * orders; never on a deleted group, never in General; the maker of a group is never taken out.
+ * Session 5 N23 (Owner round 2026-12-17, Q1 = A): a group the office opened with the floor (a bridge) lists its floor people too, each by
+ * the shown name the office gave them (faces.floorPeopleOf: key `floor:<member row id>`, "Factory floor", no account: never mentionable,
+ * never taken out here); on the portal nobody is added or taken out of it (the office picks: BRIDGE_OFFICE_PICKS).
  */
 
 type Reader = FactoryClient | CommandTx
@@ -53,6 +57,11 @@ export interface ChatPeopleAnswer {
   readonly people: ChatPerson[]
   readonly everybody: boolean
   readonly may: { readonly addPeople: boolean }
+  /**
+   * Session 5 N23 (screens): the chat is one the office opened with the floor; the order it is about — on the office its number, on the
+   * portal the customer's own reference (else the number). Absent: any other chat.
+   */
+  readonly floorChat?: { readonly orderRef: string | null }
 }
 
 export interface ChatKeyRef {
@@ -109,6 +118,16 @@ function answerOf(kind: ChatKind, userIds: readonly string[], book: FaceBook, op
   return { kind, people, everybody: kind === 'GENERAL', may: { addPeople: kind !== 'GENERAL' && options.addPeople } }
 }
 
+/** Session 5 N23: a bridge's answer — its floor people after the factory's office people (never mentionable, never taken out here). */
+function withFloorPeople(answer: ChatPeopleAnswer, floor: { readonly faces: readonly Face[]; readonly order: FloorChatOrder | null }, portal: boolean): ChatPeopleAnswer {
+  const people = portal ? answer.people.map((person) => ({ ...person, mayTakeOut: false })) : [...answer.people]
+  const floorPeople: ChatPerson[] = floor.faces.map((face) => ({ ...face, madeIt: false, mentionable: false, mayTakeOut: false }))
+  const firstCustomer = people.findIndex((person) => person.side === 'CUSTOMER')
+  people.splice(firstCustomer === -1 ? people.length : firstCustomer, 0, ...floorPeople)
+  const orderRef = (portal ? floor.order?.customerRef?.trim() : null) || floor.order?.number || null
+  return { ...answer, people, may: { addPeople: portal ? false : answer.may.addPeople }, floorChat: { orderRef } }
+}
+
 /** The office may add people here: the owner any group and order; sales the orders and a group it made; never a deleted group. */
 function officeMayAdd(actor: Actor, userId: string, kind: ChatKind, scope: ScopedRecord, group: { readonly createdById: string; readonly deleted: boolean } | null): boolean {
   if (kind === 'GENERAL') return false
@@ -148,7 +167,9 @@ export async function officeChatPeople(caller: CommandCaller, key: ChatKeyRef): 
       const group = await client.chatGroup.findUnique({ where: { id: key.id }, select: { createdById: true, deletedAt: true } })
       if (!group) throw notFound()
       const ids = unique((await client.chatGroupMember.findMany({ where: { groupId: key.id, endedAt: null }, orderBy: [{ addedAt: 'asc' }, { id: 'asc' }], select: { userId: true } })).map((row) => row.userId))
-      return answerOf(kind, ids, await facesOf(client, reader, ids, now), { makerId: group.createdById, addPeople: officeMayAdd(actor, office.actorId, kind, scope, { createdById: group.createdById, deleted: group.deletedAt !== null }) })
+      const answer = answerOf(kind, ids, await facesOf(client, reader, ids, now), { makerId: group.createdById, addPeople: officeMayAdd(actor, office.actorId, kind, scope, { createdById: group.createdById, deleted: group.deletedAt !== null }) })
+      const floor = await floorPeopleOf(client, key.id) // session 5 N23
+      return floor.bridge ? withFloorPeople(answer, floor, false) : answer
     }
     // GENERAL: a customer or brand the reader may view.
     const party = await client.party.findFirst({ where: { id: key.id, roles: { hasSome: ['CUSTOMER', 'BRAND'] } }, select: { id: true } })
@@ -200,7 +221,9 @@ export async function portalChatPeople(request: FastifyRequest, key: ChatKeyRef)
     }
     if (kind === 'GROUP') {
       const group = opened.group!
-      return answerOf(kind, opened.portalIds, await facesOf(db, facing, opened.portalIds, now), { makerId: group.createdById, addPeople: group.deletedAt === null && can(caller.actor, PORTAL_CHAT_GROUPS_MANAGE, opened.scope) })
+      const answer = answerOf(kind, opened.portalIds, await facesOf(db, facing, opened.portalIds, now), { makerId: group.createdById, addPeople: group.deletedAt === null && can(caller.actor, PORTAL_CHAT_GROUPS_MANAGE, opened.scope) })
+      const floor = await floorPeopleOf(db, key.id) // session 5 N23: in the tenant's scope (the partner role reads no bridge table)
+      return floor.bridge ? withFloorPeople(answer, floor, true) : answer
     }
     const ids = [...(await factoryPeopleOf(db, partyId)).map((person) => person.userId), ...opened.portalIds]
     return answerOf(kind, ids, await facesOf(db, facing, ids, now), { makerId: null, addPeople: false })

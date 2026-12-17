@@ -16,7 +16,7 @@ import { BasketPageView, type BasketPageViewModel } from '../basket/page/view/Ba
 import { STEPS_READY } from '../basket/steps'
 import { chatRowSchema, listSchema, messageSchema, messagesSchema, pinnedSchema, readOlderMessages, searchResultSchema } from './api'
 import { readAll, sendWaiting } from './FloorChatHost'
-import { BASKET_ID, CASES, designScreen, FOUND_VOICE, HIT_PHOTO, ROWS } from './fixtures'
+import { BASKET_ID, BRIDGE_KEY, CASES, designScreen, FOUND_VOICE, HIT_PHOTO, ROWS, TALK } from './fixtures'
 import { jumpStepOf, JUMP_PAGES, voiceLengthOf } from './model'
 import { EMPTY_BOOK } from './seen'
 import { chatTabOf, floorChat } from './store'
@@ -89,7 +89,10 @@ describe('every floor chat design case draws in it and en, Urdu right to left', 
     expect(html).toContain('aria-label="Open the basket"')
     expect(html).toContain('href="/floor/basket/B-0405"')
     expect(html).toContain('1 unread message')
-    expect(html).toContain('placeholder="Write a message"')
+    // Pin moved (session 5 of the round 12-17, design floor-bridge): the box says "Write…"; a screen reader still hears "Write a message".
+    expect(html).toContain('placeholder="Write…"')
+    expect(html).toContain('aria-label="Write a message"')
+    expect(html).toContain('aria-label="Send a file"')
     expect(html).toContain('aria-label="Send a photo"')
     expect(html).toContain('aria-label="Record a voice message"')
     // The mic stands where Send stands while the box is empty (prototype v2.css :549); typing shows Send.
@@ -132,7 +135,7 @@ describe('every floor chat design case draws in it and en, Urdu right to left', 
   it('Urdu: right to left, the floor\'s own words', () => {
     const html = draw({ view: CASES.chat, ur: true }, 'en')
     expect(html).toContain('dir="rtl"')
-    expect(html).toContain('placeholder="پیغام لکھیں"')
+    expect(html).toContain('placeholder="لکھیں…"')
     expect(html).toContain('ٹوکری کھولیں')
   })
 })
@@ -145,7 +148,7 @@ describe('the rest (prototype chat.js:140, :198, :204): the recording strip, the
     expect(html).toContain('Recording…')
     expect(html).toContain('aria-label="Stop and delete the recording"')
     expect(html).toContain('aria-label="Send the voice message"')
-    expect(html).not.toContain('placeholder="Write a message"')
+    expect(html).not.toContain('placeholder="Write…"')
     // No voice window any more: the floor's window opens for the camera only.
     expect(html).not.toContain('A voice message for')
   })
@@ -223,7 +226,8 @@ describe('walls: no person id, no customer name, no price in what the page reads
     expect(row).not.toHaveProperty('price')
     const message = messageSchema.parse({ id: 'm1', at: '2026-11-30T10:00:00.000Z', face: 'WORKER', name: 'Omar Demo', kind: 'TEXT', text: 'Hi', cut: false, files: [], quote: null, mention: null, erased: false, authorId: 'w-1', userId: 'u-1', amount: 3 })
     // Pin moved (owr-s5-20 step 9, to the new truth): and `department` (a named worker's; null here: a server before it).
-    expect(Object.keys(message).sort()).toEqual(['at', 'cut', 'department', 'erased', 'face', 'files', 'id', 'kind', 'mention', 'name', 'quote', 'text'])
+    // Pin moved (session 5 N24, to the new truth): and `floorKind` (Update · Question; null here: a server before it).
+    expect(Object.keys(message).sort()).toEqual(['at', 'cut', 'department', 'erased', 'face', 'files', 'floorKind', 'id', 'kind', 'mention', 'name', 'quote', 'text'])
     expect(message.department).toBeNull()
     expect(listSchema.parse({ chats: [] })).toEqual({ chats: [] })
   })
@@ -310,6 +314,64 @@ describe('the gate: OFF = no tab and today\'s four basket tiles (Notes); ON = th
   })
 })
 
+// ---- session 5 of the Owner round 2026-12-17 (N23 N24; design floor-chats, floor-bridge) --------------------------------------------
+describe('session 5 — the list in three parts, a chat with the brand, Update · Question, a paper, a reply', () => {
+  it('the three parts in the design\'s order, each with its heading; the customer CODE names the brand\'s chat; a closed one says so', () => {
+    const html = draw({ view: CASES.parts }, 'en').replaceAll('<!-- -->', '')
+    const at = ['Brand chats (the office is in them)', 'SEED-C1 · Knee sliders 2027', 'My team', 'Team Tilde', 'Factory</h3>', 'Floor · everybody'].map((words) => html.indexOf(words))
+    expect(at.every((index) => index > 0), at.join()).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    expect(html).toContain('fw-cp-tone-violet')
+    expect(html).toContain('fw-cp-tone-pink')
+    expect(html).toContain('<b>Customer:</b> Can you send a photo of the logo?')
+    expect(html).toContain('<b>Office · Sam:</b> Closed on 15/12')
+    expect(html).toMatch(/is-dashed[^>]*>Closed</)
+    // No brand chat and no team room: the rows alone, no heading (as before).
+    expect(draw({ view: CASES.list }, 'en')).not.toContain('fw-fchat-part')
+  })
+
+  it('a chat with the brand: the banner, who in words, what a message is, a paper by its type and what waits; no @', () => {
+    const html = draw({ view: CASES.brand }, 'en')
+    expect(html).toContain('The office opened this chat and reads all of it. No prices here.')
+    expect(html).toContain('Bianca · Customer')
+    expect(html).toContain('Office · Sam')
+    expect(html).not.toContain('Bianca Demo')
+    expect(html.match(/Waits for the office/g)).toHaveLength(2)
+    expect(html).toContain('aria-label="Open the file: PDF"')
+    expect(html).toContain('Customer · Office · you')
+    expect(html).not.toContain('aria-label="Mention the designer or the team leader"')
+    expect(html).toMatch(/aria-pressed="true"[^>]*><span class="t"><svg(?:(?!<\/svg>)[^])*<\/svg>Update</)
+    expect(html.match(/fw-rt-quick/g)!.length).toBe(6)
+    expect(html).not.toContain('fw-rt-msg-more')
+  })
+
+  it('a reply stands above the box with who and what, × lets it go; a closed chat has no composer and no Reply', () => {
+    const reply = draw({ view: CASES.brandReply }, 'en')
+    expect(reply).toContain('aria-label="Reply to Bianca · Customer"')
+    expect(reply).toContain('aria-label="Do not reply to it"')
+    const closed = draw({ view: CASES.brandClosed }, 'en')
+    expect(closed).toContain('The office closed this chat. You can still read it.')
+    expect(closed).not.toContain('<textarea')
+    expect(closed).not.toContain('fw-rt-quick')
+  })
+
+  it('a text that waited goes with what it is and what it answers (no network: the act is queued)', async () => {
+    const bodies: unknown[] = []
+    const api = {
+      get: async () => undefined,
+      request: async (_method: string, _path: string, options: { body?: unknown; schema?: { parse: (value: unknown) => unknown } }) => {
+        bodies.push(options.body)
+        const answer = { key: BRIDGE_KEY, messageId: 'm-1', at: '2026-11-30T10:00:00.000Z', ask: null }
+        return options.schema ? options.schema.parse(answer) : answer
+      },
+    } as unknown as ApiClient
+    const waiting = { clientEventId: 'demo-waiting-0009', key: BRIDGE_KEY, text: 'On the left side too?', mention: null, floorKind: 'QUESTION' as const, replyTo: { id: TALK[0]!.id, face: 'CUSTOMER' as const, name: 'Bianca Demo', text: 'x' }, at: '2026-11-30T10:00:00.000Z' }
+    floorChat.reset({ person: 'w-1', book: { ...EMPTY_BOOK, waiting: [waiting] } })
+    await sendWaiting(api)
+    expect(bodies).toEqual([{ clientEventId: waiting.clientEventId, text: waiting.text, floorKind: 'QUESTION', replyToMessageId: TALK[0]!.id, occurredAt: waiting.at }])
+  })
+})
+
 describe('right to left: logical properties only; the back chevron flips', () => {
   it('the page\'s CSS has no left / right, no raw colour; the chevron rule stands', () => {
     const css = readFileSync(new URL('./chat.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
@@ -323,6 +385,9 @@ describe('right to left: logical properties only; the back chevron flips', () =>
     expect(css).toMatch(/\.fw-fchat-play \{[^}]*inline-size: 56px;[^}]*block-size: 56px;/)
     expect(css).toMatch(/\.fw-fchat-chip,\n\.fw-fchat-from \{\n {2}min-block-size: 48px;/)
     expect(css).toMatch(/\.fw-fchat-atr \{[^}]*min-block-size: 56px;/)
+    // Session 5: the paper's row and the Reply button 48
+    expect(css).toMatch(/\.fw-fchat-paper-open \{[^}]*min-block-size: 48px;/)
+    expect(css).toMatch(/\.fw-fchat \.fw-rt-tools \.fw-rt-quick \{[^}]*inline-size: 48px;\n {2}block-size: 48px;/)
     expect(css).toMatch(/\.fw-fchat-q \{\n {2}min-block-size: 48px;/)
     expect(css).toMatch(/\.fw-fchat \.fw-rt-pinbar \{\n {2}min-block-size: 48px;/)
     expect(css).toMatch(/\.fw-fchat \.fw-rt-cx-row\.is-recording \{\n {2}min-block-size: 56px;/)
@@ -501,7 +566,7 @@ describe('owr-s5-8 — older messages, and search hits as the design draws them'
   it('a hit\'s file keeps only its fields (never an uploaded name, never a store key); a server before owr-s5-8 reads as no photo', () => {
     const base = { key: BASKET_ID, messageId: 'm1', text: 'Hi', face: 'OFFICE', name: null, kind: 'PHOTO', at: '2026-11-30T10:00:00.000Z' }
     const found = searchResultSchema.parse({ ...base, file: { ...HIT_PHOTO, originalName: 'Made-up Mario.jpg', storageKey: 't/x', durationSeconds: 6 } })
-    expect(Object.keys(found.file!).sort()).toEqual(['expiresAt', 'id', 'kind', 'seconds', 'src'])
+    expect(Object.keys(found.file!).sort()).toEqual(['expiresAt', 'id', 'kind', 'seconds', 'src', 'type']) // session 5 N24: and what a paper is (PDF …)
     expect(searchResultSchema.parse(base).file).toBeNull()
   })
 })

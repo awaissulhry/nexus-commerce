@@ -602,7 +602,7 @@ export function DefectsPage() {
 
   // ---- export ----
   const exportLibrary = (ids: readonly string[] | null) => {
-    const rows = libraryRows(library.value, ids ? 'all' : address.view, ids ? '' : address.q).filter((row) => !ids || ids.includes(row.id))
+    const rows = libraryRows(library.value, ids ? '' : address.f, ids ? '' : address.q).filter((row) => !ids || ids.includes(row.id))
     const lines = [csvLine(LIBRARY_CSV_HEAD.map((key) => t(key))), ...rows.map((row) => csvLine(libraryCsvRow(row, t, (zone) => zoneWords(zone, locale))))]
     downloadText(`defect-library-${new Date().toISOString().slice(0, 10)}.csv`, lines.join('\n'))
   }

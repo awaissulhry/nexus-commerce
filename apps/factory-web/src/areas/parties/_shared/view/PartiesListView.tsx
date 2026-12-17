@@ -2,17 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Archive, ArrowUpDown, Ban, Building2, ChevronDown, MoreHorizontal, Search, ShieldCheck, X } from 'lucide-react'
+import { Archive, ArrowUpDown, Ban, Building2, ChevronDown, MoreHorizontal, Search, ShieldCheck } from 'lucide-react'
 import { EmptyState, Menu, MetricStrip, type MenuItemDef, type Metric } from '@nexus/ui/components'
 import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, FilterChip, Input, Skeleton } from '@nexus/ui/primitives'
+import { Button, Input, Skeleton } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ListFrame, type ListColumnGroup } from '../../../../list-frame/ListFrame' // owr-s2-10c: + ListColumnGroup
 import { useListSearch } from '../../../../list-frame/search/use-list-search' // F-SA-223
 import type { ListKey } from '../../../../list-frame/model'
 import type { ListCards } from '../../../../list-frame/w2b/model' // F-CL-101: a side's phone card
 import type { ExportAbout } from '../../../../list-frame/tools/ListToolsBar' // F-CL-202
-import { PARTY_KINDS, PARTY_TAX_MODES, type PartyKind, type PartyRow, type PartySort, type PartyWorkGroup, type TaxMode } from '../api'
+import type { PartyRow, PartySort, PartyWorkGroup } from '../api'
 import { barOf, sharedActsOf, whyNotOf, type BarAct, type SharedActId } from '../bar' // F-CL-103
 import {
   BULK_MAX,
@@ -29,7 +29,6 @@ import {
   viesApplies,
   viewsOf, // F-CL-101
   type ListDialog,
-  type ListFilters,
   type ListView,
   type NewPartyDraft,
   type PartiesListModel,
@@ -46,7 +45,6 @@ export interface PartiesListActions {
   onSort?: (sort: PartySort) => void
   /** F-CL-202: the band's door left (an empty list's Clear). */
   onWork?: (group: PartyWorkGroup | null) => void
-  onFilters?: (filters: ListFilters) => void
   onMore?: () => void
   onRetry?: () => void
   onShowUpdates?: () => void
@@ -74,18 +72,17 @@ export interface PartiesListActions {
  * SCR-032 Customers and SCR-056 Suppliers (design sales.customers / purchasing.suppliers, 00 §2.1): the list of one
  * side of the party record, on the ONE list frame (src/list-frame, Owner rule 2026-10-29). The head (one sentence,
  * Updated, New), the saved-filter tiles (Suppliers; each a named view), then the frame: count, search, Views ▾ (the side's
- * views, its saved views, Customise), Filters ▾, the filter chips and ⋯ — swapped for the bulk actions while rows are
+ * views, its saved views, Customise), the filter bar (N33) and ⋯ — swapped for the bulk actions while rows are
  * selected — the grid with the header select-all box and shift-click ranges, and the footer with Show more and the keys
  * icon. Fetches nothing: the container (PartiesList.tsx) reads and writes. F-CL-101 (customers list plan §2, K12): an act
  * the reader has no right for is not drawn; one Views ▾; the keys only in the footer's icon; an empty view says its own words.
  */
 /**
- * B-W2b-334: a side's own list parts (Suppliers, areas/purchasing/suppliers/list): tiles after the side's own, a view of
- * its own drawn in place of the grid while it is on (its own list frame), bulk actions after Export N.
+ * B-W2b-334: a side's own list parts (Suppliers, areas/purchasing/suppliers/list): tiles after the side's own, bulk
+ * actions after Export N.
  */
 export interface ListDepth {
   readonly tiles?: readonly Metric[]
-  readonly body?: ReactNode
   /**
    * F-CL-103 (13-backend §8.2): the side's own acts on a selection, each with its place (Customers: Add task 10, Set supervisor 20;
    * Suppliers: Request documents 20) — merged with the shared VIES · Block · Archive into the bar "3 + More ▾". An act the reader
@@ -313,9 +310,7 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
 
   if (!can.view) return <NoAccess title={t(`${side}.noAccess.title`)} body={t(`${side}.noAccess.body`)} />
 
-  const filterCount = (model.filters.kind ? 1 : 0) + (model.filters.taxMode ? 1 : 0)
   const workChip = model.work && depth?.workChip ? depth.workChip : null // F-CL-202
-  const barred = side === 'customers' // N33: the filter bar above the grid holds what Filters ▾ and the chips held (Suppliers: with their own list)
 
   // ---- the tiles ----
   const tile = (id: TileId) => {
@@ -335,32 +330,10 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
   // F-CL-101 (K12, settle T10): ONE Views ▾ — the side's views on top of the frame's Views ▾ (its saved views, Customise); Rows ▾ went.
   const views = viewsOf(side, model.view)
   const builtInViews = { items: views.ids.map((id) => ({ id, label: t(`view.${id}`) })), active: views.active, onPick: (id: string) => actions?.onView?.(views.ids.find((view) => view === id) ?? 'open') }
-  const filterItems: MenuItemDef[] = [
-    { id: 'kind', heading: true, label: t('field.kind') },
-    ...PARTY_KINDS.map((kind) => ({
-      id: `kind-${kind}`,
-      label: t(`kind.${kind}`),
-      checked: model.filters.kind === kind,
-      onSelect: () => actions?.onFilters?.({ ...model.filters, kind: model.filters.kind === kind ? null : (kind as PartyKind) }),
-    })),
-    { id: 'sep', separator: true },
-    { id: 'mode', heading: true, label: t('field.taxMode') },
-    ...PARTY_TAX_MODES.map((mode) => ({
-      id: `mode-${mode}`,
-      label: t(`taxMode.${mode}`),
-      checked: model.filters.taxMode === mode,
-      onSelect: () => actions?.onFilters?.({ ...model.filters, taxMode: model.filters.taxMode === mode ? null : (mode as TaxMode) }),
-    })),
-  ]
   // F-SA-225: the view's file is the frame's Export ▾ (the export job: exports/sources/parties.ts), never a CSV made here.
   // F-CL-101 (P0-B2, settle T15): ⋯ holds only the customers' re-check (hidden without parties.vies); with nothing in it there is no ⋯.
   const moreItems: MenuItemDef[] =
     side === 'customers' && can.vies ? [{ id: 'recheck', label: t('list.recheckAll'), onSelect: () => actions?.onRecheckAll?.(), description: t('list.recheckAllHint', { max: BULK_MAX }) }] : []
-  const chip = (key: string, label: string, onRemove: () => void) => (
-    <FilterChip key={key} pressed onClick={onRemove} aria-label={t('list.removeFilter', { name: label })}>
-      {label} <X size={12} aria-hidden />
-    </FilterChip>
-  )
   // F-CL-203 (K4, settle T3): a side's Sort ▾ — the order in words ("Most urgent first"), the rule under each choice; the server's
   // cap said above the rows when it kept the code order.
   const sort = model.sort ?? null
@@ -375,21 +348,8 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
       items={sort.choices.map((choice) => ({ id: `sort-${choice}`, label: c(`sort.${choice}`), checked: choice === sort.value, ...(choice === 'name' ? {} : { description: c(`sort.${choice}Hint`) }), onSelect: () => actions?.onSort?.(choice) }))}
     />
   ) : null
-  // F-CL-101 (K12): the chips row holds the real filters only (the view is the Views ▾ label, the search is its field); Clear all with ≥ 2.
-  const filtersMenu = barred ? null : <Menu label={filterCount > 0 ? t('list.filtersCount', { count: filterCount }) : t('list.filters')} items={filterItems} />
+  // N33: the filter bar above the grid holds what Filters ▾ and its chips held.
   const cappedNote = sort && sortCapped(sort) ? <span className="fw-pty-hint">{c('sort.capped')}</span> : null
-  const chipsRow =
-    !barred && filterCount > 0 ? (
-        <span className="fw-pty-chips" aria-label={t('list.activeFilters')}>
-          {model.filters.kind && chip('kind', t(`kind.${model.filters.kind}`), () => actions?.onFilters?.({ ...model.filters, kind: null }))}
-          {model.filters.taxMode && chip('mode', t(`taxMode.${model.filters.taxMode}`), () => actions?.onFilters?.({ ...model.filters, taxMode: null }))}
-          {filterCount >= 2 && (
-            <Button size="sm" variant="quiet" onClick={() => actions?.onFilters?.({})}>
-              {t('list.clearAll')}
-            </Button>
-          )}
-        </span>
-    ) : null
   const searchField = (
     <Input
       size="sm"
@@ -402,16 +362,14 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
   )
   const moreMenu = moreItems.length > 0 ? <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('list.more') }} items={moreItems} /> : null
   // owr-s2-10b step 1 (O8): on the design's face today's extras live in ONE closed "More"; a filter or a search that is on keeps it open.
-  const leanHeld = filterCount > 0 || model.query.trim() !== '' || lean?.open === true
+  const leanHeld = model.query.trim() !== '' || lean?.open === true
   const leanMoreShown = moreOpen || leanHeld
   // owr-s2-32 step 1b: New customer and the ⋯ re-check moved into the page's ONE More actions menu (leanMenu, below).
   const tools = lean ? (
     leanMoreShown ? (
       <span className="fw-pty-lean-more" id="fw-pty-lean-more">
         {searchField}
-        {filtersMenu}
         {sortMenu}
-        {chipsRow}
         {lean.moreTools}
         {headActions}
         <Freshness asOf={model.asOf} live={model.live} />
@@ -419,10 +377,8 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
     ) : null
   ) : (
     <>
-      {filtersMenu}
       {sortMenu}
       {cappedNote}
-      {chipsRow}
     </>
   )
   // owr-s2-32 step 1b (look C-O8; prototype rec.js:257 sheetbar "4 customers · Most urgent first"): no "More ▾" in the count bar — the
@@ -522,7 +478,7 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
 
   // ---- states in place of the grid (the toolbar stays) ----
   // F-CL-101 (P0-B1, K12): an empty list names what is empty — the search, the chips, the view ("No blocked customers.") — with ONE Clear.
-  const empty = emptyWordsOf(side, model.view, model.filters, model.query)
+  const empty = emptyWordsOf(side, model.view, model.query)
   const clearButton = (label: string, onClick: () => void) => (
     <Button size="sm" onClick={onClick}>
       {label}
@@ -544,8 +500,6 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
       <EmptyState title={workChip.empty} action={clearButton(c('empty.clear'), () => actions?.onWork?.(null))} />
     ) : empty.kind === 'search' ? (
       <EmptyState title={c(empty.key, { q: empty.q })} action={clearButton(c('empty.clearSearch'), () => actions?.onQuery?.(''))} />
-    ) : empty.kind === 'filters' ? (
-      <EmptyState title={c(empty.key)} action={clearButton(c('empty.clear'), () => actions?.onFilters?.({}))} />
     ) : empty.kind === 'view' ? (
       <EmptyState title={c(empty.key, { view: t(`view.${empty.view}`) })} action={clearButton(c('empty.clear'), () => actions?.onView?.('open'))} />
     ) : (
@@ -595,8 +549,6 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
       <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} />
       {tiles.length > 0 && <MetricStrip metrics={tiles} />}
 
-      {/* B-W2b-334: a side's own view in place of the grid (Suppliers: Documents expiring in 30 days). */}
-      {depth?.body ?? (
       <ListFrame<PartyRow>
         label={t(`${side}.table`)}
         rows={model.rows.problem ? [] : model.rows.items}
@@ -648,7 +600,6 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
         {...(depth?.exportAbout ? { exportAbout: depth.exportAbout } : {}) /* F-CL-202: what the file holds */}
         {...(depth?.customiseAbout ? { customiseAbout: depth.customiseAbout } : {}) /* F-CL-301: the side's own lines in Customise */}
       />
-      )}
 
       <NewPartyModal
         side={side}

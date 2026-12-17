@@ -4,7 +4,9 @@ import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { PARTY_KINDS, type PartyRole } from '@nexus/factory-domain/parties/rules'
 import { PARTY_TAX_MODES } from '@nexus/factory-domain/parties/tax'
 import { listParties } from '../../../modules/parties/parties'
+import { documentCountsOf } from '../../../modules/purchasing/qualification/vault' // N33
 import { barTerm, defineExportSource, type ExportColumn } from '../source'
+import { SUPPLIER_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing' // N33
 import { CUSTOMER_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
 // B-CL-007 (customers list): the band's door holds in the file — the work term, and the sales module's work reader registered in
 // this process too (the worker runs the files; as sales-orders.ts loads customer-urgency through the orders module).
@@ -63,7 +65,7 @@ function queryOf(side: Side, address: URLSearchParams): Query {
     ...(isKind(kind) ? { kind } : {}),
     ...(Object.hasOwn(VIEW_KIND, view) ? { kind: VIEW_KIND[view]! } : {}),
     ...(isTaxMode(taxMode) ? { taxMode } : {}),
-    ...(side === 'customers' ? { f: barTerm(address, CUSTOMER_FILTERS) } : {}), // N33: the filter bar (Suppliers: with their own list)
+    f: barTerm(address, side === 'customers' ? CUSTOMER_FILTERS : SUPPLIER_FILTERS), // N33: the filter bar
     ...(isWorkGroup(work) ? { work } : {}), // B-CL-007: the file stays in code order (no sort): the screen's rows, by code
     q,
   }
@@ -95,7 +97,7 @@ function sdiWords(row: Row, words: (code: string) => string): string {
 }
 
 /** The columns both sides share, by the frame's column ids. */
-function sharedColumns(side: Side): Record<string, ExportColumn<Row>> {
+function sharedColumns<R extends Row>(side: Side): Record<string, ExportColumn<R>> {
   return {
     name: { value: (row) => `${row.tradeName ?? row.legalName} · ${row.code}${row.tradeName && row.tradeName !== row.legalName ? ` · ${row.legalName}` : ''}` },
     roles: { value: (row, words) => row.roles.map((role) => words(`role.${role}`)).join(', ') },
@@ -136,6 +138,11 @@ const WORDS = {
     'sdi.set': 'Presente',
     'sdi.missing': 'Mancante',
     'sdi.notNeeded': 'Non serve',
+    'documents.valid': 'validi',
+    'documents.expiring': 'in scadenza',
+    'documents.expired': 'scaduti',
+    'documents.missing': 'mancanti',
+    'documents.none': 'Nessuno richiesto',
     cannotInvoice: 'Non ancora fatturabile',
     noIdentity: 'Nessuna identità fiscale',
   },
@@ -169,6 +176,11 @@ const WORDS = {
     'sdi.set': 'Set',
     'sdi.missing': 'Missing',
     'sdi.notNeeded': 'Not needed',
+    'documents.valid': 'valid',
+    'documents.expiring': 'expiring',
+    'documents.expired': 'expired',
+    'documents.missing': 'missing',
+    'documents.none': 'None asked',
     cannotInvoice: "Can't invoice yet",
     noIdentity: 'No tax identity',
   },
@@ -177,6 +189,24 @@ const WORDS = {
 async function readParties(caller: Parameters<typeof listParties>[0], query: Query, cursor: string | null, limit: number) {
   const page = await listParties(caller, { ...query, cursor: cursor ?? undefined, limit })
   return { rows: page.parties, next: page.nextCursor }
+}
+
+type DocumentCounts = Readonly<Record<(typeof DOCUMENT_COUNTS)[number], number>>
+type SupplierRow = Row & { readonly documents: DocumentCounts | null }
+const DOCUMENT_COUNTS = ['valid', 'expiring', 'expired', 'missing'] as const
+
+/** N33: the suppliers' rows with their Documents column (the screen's counts), so a file of "Documents: expiring" says how many. */
+async function readSuppliers(caller: Parameters<typeof listParties>[0], query: Query, cursor: string | null, limit: number) {
+  const { rows, next } = await readParties(caller, query, cursor, limit)
+  const ids = rows.map((row) => row.id)
+  const counts = await caller.withClient(async (client) => documentCountsOf(client, await client.party.findMany({ where: { id: { in: ids } }, select: { id: true, supplierKinds: true } }), businessDate(new Date())))
+  return { rows: rows.map((row): SupplierRow => ({ ...row, documents: counts.get(row.id) ?? null })), next }
+}
+
+/** "valid: 2 · expiring: 1" — what the Documents column's pills say; nothing held or asked: "None asked". */
+export function documentsWords(documents: DocumentCounts | null, words: (code: string) => string): string {
+  const parts = DOCUMENT_COUNTS.filter((state) => (documents?.[state] ?? 0) > 0).map((state) => `${words(`documents.${state}`)}: ${documents![state]}`)
+  return parts.length > 0 ? parts.join(' · ') : words('documents.none')
 }
 
 const countParties = async (caller: Parameters<typeof listParties>[0], query: Query): Promise<number> => (await listParties(caller, { ...query, limit: 1 })).count
@@ -199,15 +229,16 @@ export const customers = defineExportSource<Query, Row>({
   words: WORDS,
 })
 
-export const suppliers = defineExportSource<Query, Row>({
+export const suppliers = defineExportSource<Query, SupplierRow>({
   listKey: 'purchasing.suppliers',
   permission: PARTIES_VIEW,
   query: (address) => queryOf('suppliers', address),
-  read: readParties,
+  read: readSuppliers,
   count: countParties,
   columns: {
     ...sharedColumns('suppliers'),
     vat: { value: (row, words) => (row.vies.state !== 'NOT_APPLICABLE' ? `${row.vatNumber ?? row.fiscalCode ?? '—'} · ${viesWords(row, words)}` : (row.vatNumber ?? row.fiscalCode)) },
+    documents: { value: (row, words) => documentsWords(row.documents, words) }, // N33
   },
   reimport,
   words: WORDS,

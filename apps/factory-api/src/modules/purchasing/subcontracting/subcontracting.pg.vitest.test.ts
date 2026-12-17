@@ -332,6 +332,20 @@ describe('the kit out with its DDT for work on our behalf (SCM-140), stock at th
     expect(toSend.items.map((row: Json) => row.id)).not.toContain(order.id)
   })
 
+  it('N33: the filter bars of the orders and of the stock at the workshop narrow the rows, the tiles and the choices alike', async () => {
+    const list = async (f: string) => (await ok('planner', 'GET', `/purchasing/subcontracting/orders?open=false&f=${encodeURIComponent(f)}`)).items as Json[]
+    const counts = (f: string) => ok('planner', 'GET', `/purchasing/subcontracting/orders/counts?f=${encodeURIComponent(f)}`)
+    expect((await list(`workshop:${A.P2};status:AT_WORKSHOP`)).length).toBe((await counts(`workshop:${A.P2}`)).atWorkshops)
+    const [first] = await list('status:AT_WORKSHOP')
+    expect((await list(`service:${first!.services[0].code};workOrder:${first!.workOrder.id}`)).map((row) => row.id)).toContain(first!.id)
+    expect((await call('planner', 'GET', '/purchasing/subcontracting/orders?f=kit:x')).statusCode).toBe(400)
+    const stock = await ok('buyer', 'GET', '/purchasing/subcontracting/stock')
+    const material = stock.rows[0].item.id as string
+    expect((await ok('buyer', 'GET', `/purchasing/subcontracting/stock?f=material:${material}`)).rows).toEqual(stock.rows.filter((row: Json) => row.item.id === material))
+    expect(((await ok('buyer', 'GET', '/list-filters/purchasing.subcontracting.2/material')).choices as Json[]).map((choice) => choice.value)).toContain(material)
+    expect(((await ok('buyer', 'GET', '/list-filters/purchasing.subcontracting/service')).choices as Json[]).map((choice) => choice.value)).toContain(first!.services[0].code)
+  })
+
   it("shows our stock at the workshop (still ours: its value only with the cost grain)", async () => {
     const buyer = await ok('buyer', 'GET', `/purchasing/subcontracting/stock?partyId=${A.P2}`)
     const sent = order.kitLines.find((line: Json) => line.item.id === A.lining)

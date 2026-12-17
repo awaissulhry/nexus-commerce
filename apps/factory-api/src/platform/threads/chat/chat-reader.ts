@@ -20,6 +20,7 @@ import { mayOnThread, type WallScope } from '../records'
 import { officeRecord } from '../threads'
 import { conversationRowsOf, officeRowReader, portalChatThreads, portalRowReader, readableChatThreads, unreadOf, type ChatRef, type ChatThread, type ConversationRow } from './conversations'
 import { facesOf, type FaceBook } from './faces'
+import { floorMemberFacesOf } from './faces' // session 5 N23: a floor person of a chat with the floor, by their shown name
 
 /**
  * owr-s1-3 (S1 the chat, server B): how owr-s1-3's routes (search, voice, small previews, profiles, mentions) read a chat, on server A's
@@ -212,19 +213,23 @@ export interface AuthoredRow {
 /**
  * Each message's author as a face: an office person by its id (the portal's: read in the tenant's scope), a portal post by who posted it
  * (its audit row: a portal post carries no author id), a mail sender by the mail's name, and "The factory" for a SYSTEM line, a floor
- * worker or anyone the reader may not name (A's facesOf: a factory person not given to the brand, never a floor person).
+ * worker or anyone the reader may not name (A's facesOf: a factory person not given to the brand, never a floor person). Session 5 N23:
+ * a floor person's post in a chat the office opened with the floor (a bridge) is their face by the shown name (faces.floorMemberFacesOf;
+ * the portal: its own customer's chats only).
  */
 export async function messageFacesOf(reader: ChatReader, rows: readonly AuthoredRow[]): Promise<Map<string, Face>> {
   const out = new Map<string, Face>()
   if (rows.length === 0) return out
   const users = rows.filter((row) => row.authorKind === 'USER')
   const posts = rows.filter((row) => row.authorKind === 'PARTY' && row.channel === 'PORTAL')
-  const { authorOf, posterOf } = await inTenant(reader, async (client) => {
+  const workers = rows.filter((row) => row.authorKind === 'WORKER').map((row) => row.id)
+  const { authorOf, posterOf, floor } = await inTenant(reader, async (client) => {
     const unknown = users.filter((row) => row.authorId === undefined).map((row) => row.id)
     const read = unknown.length > 0 ? await client.message.findMany({ where: { id: { in: unknown } }, select: { id: true, authorId: true } }) : []
     const authorOf = new Map<string, string | null>([...users.filter((row) => row.authorId !== undefined).map((row) => [row.id, row.authorId ?? null] as const), ...read.map((row) => [row.id, row.authorId] as const)])
     const audits = posts.length > 0 ? await client.auditLog.findMany({ where: { recordType: 'Message', recordId: { in: posts.map((row) => row.id) }, action: POST_ACTION }, select: { recordId: true, actorId: true } }) : []
-    return { authorOf, posterOf: new Map(audits.map((row) => [row.recordId, row.actorId] as const)) }
+    const floor = workers.length > 0 ? await floorMemberFacesOf(client, workers, reader.door === 'portal' ? reader.partyId : null) : new Map<string, Face>()
+    return { authorOf, posterOf: new Map(audits.map((row) => [row.recordId, row.actorId] as const)), floor }
   })
   const book = await facesFor(reader, [...authorOf.values(), ...posterOf.values()])
   for (const row of rows) {
@@ -235,7 +240,7 @@ export async function messageFacesOf(reader: ChatReader, rows: readonly Authored
       const id = posterOf.get(row.id)
       out.set(row.id, (id ? book.of(id) : null) ?? senderFace(row.authorName))
     } else {
-      out.set(row.id, book.hidden('system'))
+      out.set(row.id, floor.get(row.id) ?? book.hidden('system'))
     }
   }
   return out

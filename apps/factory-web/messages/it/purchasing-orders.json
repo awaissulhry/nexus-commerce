@@ -379,5 +379,13 @@
       "noThreadsBody": "Questa vista elenca gli ordini il cui fornitore ha scritto per ultimo. Serve il diritto di leggere le conversazioni: chiedi a un amministratore.",
       "all": "Tutti gli ordini"
     }
+  },
+  "bar": {
+    "confirmation": {
+      "LINK": "Dal link di conferma",
+      "PORTAL": "Nel portale fornitori",
+      "OFFICE": "Registrato in ufficio",
+      "NONE": "Non confermato"
+    }
   }
 }

@@ -12,10 +12,10 @@ import { designScreen as profileScreen } from '../../../../portal/supplier/profi
 import { changeHeld as portalHeld, draftProblems, ibanProblem, masked } from '../../../../portal/supplier/profile/bank/model'
 import { designScreen as listScreen } from '../fixtures'
 import { designScreen as recordScreen } from '../record/fixtures'
-import { expiringRows } from '../list/view/ExpiringSection'
+import { expiringTerm, onlyExpiring, SUPPLIERS_BAR, withExpiring } from '../list/bar'
 import { importHeldOf } from '../list/SupplierImport'
 import { acceptUpload, askForDocuments, callBack, CATEGORIES, KINDS, PILLS, readBank, readProfile, RECEIVES, saveProfile, setReceives, STANDING_CODES, STATUSES, TANNAGE_CODES, verifyBank } from './api'
-import { ACTIVE_ACCOUNT, ALL_CAN, CHANGES, ME, profileOf, READ_CAN, summaryOf, vaultOf, WAITING_CALL, WAITING_CHECK } from './demo'
+import { ACTIVE_ACCOUNT, ALL_CAN, CHANGES, ME, profileOf, READ_CAN, vaultOf, WAITING_CALL, WAITING_CHECK } from './demo'
 import {
   acceptProblem,
   callBackHeld,
@@ -190,14 +190,21 @@ describe('bank details (SCM-007)', () => {
 })
 
 describe('the list (documents column, the tile’s view, Request documents)', () => {
-  it('says what each supplier holds, and joins the expiring ones to their names', () => {
+  it('says what each supplier holds', () => {
     expect(documentsCell({ partyId: 'p', code: 'C', valid: 2, expiring: 1, expired: 0, missing: 0 })?.tone).toBe('warning')
     expect(documentsCell({ partyId: 'p', code: 'C', valid: 2, expiring: 0, expired: 0, missing: 1 })?.tone).toBe('danger')
     expect(documentsCell({ partyId: 'p', code: 'C', valid: 0, expiring: 0, expired: 0, missing: 0 })).toBeNull()
-    const summary = summaryOf(SUPPLIERS.map((row) => ({ id: row.id, code: row.code })))
-    const rows = expiringRows(summary.suppliers, null)
-    expect(rows).toHaveLength(summary.expiringIn30Days)
-    expect(rows.every((row) => row.docs.expiring > 0)).toBe(true)
+  })
+
+  it('N33 the filter bar: the tile picks "Documents: expiring" in it; an old ?docs=expiring reads so; one status is its own view', () => {
+    const here = { f: '', view: 'open' as const, kind: null, taxMode: null, work: null }
+    expect(expiringTerm('country:IT')).toBe('country:IT;documents:EXPIRING')
+    expect(onlyExpiring('country:IT;documents:EXPIRING')).toBe(true)
+    expect(onlyExpiring('documents:EXPIRING,EXPIRED')).toBe(false)
+    expect(expiringTerm('country:IT;documents:EXPIRING', false)).toBe('country:IT')
+    expect(withExpiring(new URLSearchParams('docs=expiring&q=conceria'))).toBe('?q=conceria&f=documents%3AEXPIRING')
+    expect(SUPPLIERS_BAR.change(here, 'status:BLOCKED;supplierKind:TANNERY')).toEqual({ view: 'blocked', kind: null, taxMode: null, f: 'supplierKind:TANNERY' })
+    expect(SUPPLIERS_BAR.counts({ ...here, view: 'active', taxMode: 'EU_B2B', f: 'documents:MISSING' })).toBe('documents:MISSING;taxMode:EU_B2B')
   })
 
   it('holds Request documents without the right, with nothing selected or too many', () => {

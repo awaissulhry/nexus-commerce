@@ -8,10 +8,9 @@ import { blankNewParty, failed, loaded, loading, partyName, SIDES, type PartiesL
 import { SuppliersView } from './view/SuppliersView'
 // B-W2b-334: the list's W2b parts (made-up data in depth/demo.ts).
 import type { SupplierDocuments } from './depth/api'
-import { ALL_CAN, READ_CAN, summaryOf, supplierRowsOf, TODAY } from './depth/demo'
+import { ALL_CAN, READ_CAN, summaryOf, TODAY } from './depth/demo'
 import { failedRead, LOADING, NS, ready, requestHeld, type DepthCan, type Read } from './depth/model'
 import { useDocumentsColumn } from './list/columns'
-import { ExpiringSection } from './list/view/ExpiringSection'
 import { ImportButton } from './list/view/ImportButton'
 import { RequestDialog, type RequestRun } from './list/view/RequestDialog'
 import './depth/depth.css'
@@ -25,11 +24,10 @@ const rows = SUPPLIERS.map(rowOf)
 const list = (over: Partial<PartiesListModel> = {}) => listModel('suppliers', over)
 const pick = (...codes: string[]) => rows.filter((row) => codes.includes(row.code)).map((row) => row.id)
 
-/** B-W2b-334: a list case's W2b parts (the documents summary, the expiring view, a selection's Request documents). */
+/** B-W2b-334: a list case's W2b parts (the documents summary, the expiring tile, a selection's Request documents). */
 interface ListDepthCase {
   summary: Read<ReturnType<typeof summaryOf>>
   expiring?: boolean
-  expiringSelected?: readonly string[]
   run?: RequestRun | null
   can?: DepthCan
 }
@@ -58,12 +56,7 @@ function DepthList({ list, w2b }: { list: ReturnType<typeof useDesignList>; w2b:
       columns,
       headActions: can.manage ? createElement(ImportButton, { label: t('import.suppliers'), held: null }) : null, // F-CL-101: hidden without the right
       depth: {
-        tiles: [{ label: t('tile.expiring'), value: summary ? String(summary.expiringIn30Days) : w2b.summary.status === 'loading' ? '…' : '—', hint: w2b.summary.status === 'error' ? t('tile.unknown') : t('tile.expiringHint'), active: w2b.expiring === true }],
-        body: w2b.expiring
-          ? createElement(ExpiringSection, {
-              model: { summary: summary ? ready(summary.suppliers) : w2b.summary.status === 'error' ? failedRead(w2b.summary.problem) : LOADING, suppliers: ready(supplierRowsOf(SUPPLIERS)), can, prefix: '/w/DEMO', ...(w2b.expiringSelected ? { selected: w2b.expiringSelected } : {}) },
-            })
-          : null,
+        tiles: [{ label: t('tile.expiring'), value: summary ? String(summary.expiringIn30Days) : w2b.summary.status === 'loading' ? '…' : '—', hint: w2b.summary.status === 'error' ? t('tile.unknown') : t('tile.expiringHint'), active: w2b.expiring === true /* N33: pressed, the tile picks Documents: expiring in the filter bar */ }],
         // F-CL-103: Request documents is a bar act (order 20), not drawn without the right to ask.
         acts: can.ask ? [{ id: 'request', order: 20, label: t('list.request', { count: selected.length }), icon: createElement(FileQuestion, { size: 13, 'aria-hidden': true }), held: held ? t(held.key, held.params) : null, run: () => undefined }] : [],
       },
@@ -119,12 +112,10 @@ export const designScreen = defineDesignScreen<SuppliersCase>({
     { id: 'block', label: 'Block a supplier', model: list({ dialog: { kind: 'block', partyIds: pick('TESSITURA-ESEMPIO') } }) },
     { id: 'all-selected', label: 'Every loaded row selected (header box)', model: list({ selected: rows.map((row) => row.id) }) },
     { id: 'archive', label: 'Archive a supplier', model: list({ dialog: { kind: 'archive', partyIds: pick('PROTEZIONI-PROVA') } }) },
-    { id: 'w2b-334-list', label: 'W2b: Import, the Documents column, Documents expiring in 30 days', model: w2b(), note: 'The tile is a saved view; the column says valid · expiring · expired · missing per supplier.' },
+    { id: 'w2b-334-list', label: 'W2b: Import, the Documents column, Documents expiring in 30 days', model: w2b(), note: 'The tile picks Documents: expiring in the filter bar; the column says valid · expiring · expired · missing per supplier.' },
     { id: 'w2b-334-selection', label: 'W2b: a selection — Request documents (N)', model: w2b({}, { selected: pick('CONCERIA-DEMO', 'TESSITURA-ESEMPIO', 'TERZISTA-DEMO') }) },
     { id: 'w2b-334-selection-held', label: 'W2b: Request documents held (no right to ask partners)', model: w2b({ can: READ_CAN }, { selected: pick('CONCERIA-DEMO'), can: { view: true, manage: false, block: false, vies: false } }) },
-    { id: 'w2b-334-expiring', label: 'W2b: the tile pressed — suppliers with documents expiring in 30 days', model: w2b({ expiring: true }) },
-    { id: 'w2b-334-expiring-selection', label: 'W2b: the expiring view, rows picked (Request documents, Export)', model: w2b({ expiring: true, expiringSelected: expiringIds.slice(0, 2) }) },
-    { id: 'w2b-334-expiring-empty', label: 'W2b: no document expires in 30 days', model: w2b({ expiring: true, summary: ready({ suppliers: SUMMARY.suppliers.map((row) => ({ ...row, expiring: 0 })), expiringIn30Days: 0 }) }) },
+    { id: 'w2b-334-expiring', label: 'W2b: the tile pressed — suppliers with documents expiring in 30 days', model: w2b({ expiring: true }, { rows: loaded(rows.filter((row) => expiringIds.includes(row.id))), total: expiringIds.length }) },
     { id: 'w2b-334-request', label: 'W2b: Request documents from 3 suppliers (a due day)', model: w2b({ run: run() }) },
     { id: 'w2b-334-request-done', label: 'W2b: Request documents — asked, one waiting already, one refused', model: w2b({ run: run({ sending: false, done: true, results: run().targets.map((target, index) => ({ id: target.id, name: target.name, outcome: index === 0 ? ('asked' as const) : index === 1 ? ('already' as const) : ('refused' as const), ...(index > 1 ? { problem: 'problem.forbidden' } : {}) })) }) }) },
     { id: 'w2b-334-docs-loading', label: 'W2b: the documents summary loading', model: w2b({ summary: LOADING }) },

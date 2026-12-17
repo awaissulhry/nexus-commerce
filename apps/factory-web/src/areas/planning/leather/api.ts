@@ -22,6 +22,8 @@ const lot = z.object({ key: z.string(), lotId: z.string(), lotCode: z.string(), 
 export const needRowSchema = z.object({
   id: z.string(),
   order: z.object({ id: z.string(), number: z.string() }),
+  // N33: the order's customer; null or left out: a sample of our own.
+  customer: named.nullable().optional(),
   // B-W2b-GB29 (G222): a sample work order of no order line (its round in `order`); null or left out: an order line.
   sample: z.object({ workOrderId: z.string(), workOrderNumber: z.string(), roundId: z.string().nullable(), roundNumber: z.string().nullable() }).nullable().optional(),
   orderLine: z.object({ id: z.string(), seq: z.number(), dueDate: z.string().nullable() }),
@@ -65,6 +67,8 @@ export type LeatherNeed = z.infer<typeof needSchema>
 export const protectorRowSchema = z.object({
   id: z.string(),
   order: z.object({ id: z.string(), number: z.string() }),
+  // N33: the order's customer; null or left out: a sample of our own.
+  customer: named.nullable().optional(),
   orderLine: z.object({ id: z.string(), seq: z.number(), dueDate: z.string().nullable() }),
   style: named,
   colourway: named.nullable(),
@@ -83,6 +87,8 @@ export type LeatherProtectors = z.infer<typeof protectorsSchema>
 
 export const yieldRowSchema = z.object({
   style: named,
+  // N33: the leathers the cuts used.
+  leathers: z.array(named).optional(),
   revision: z.object({ id: z.string(), revision: z.number() }).nullable(),
   draft: z.object({ id: z.string(), revision: z.number(), version: z.number() }).nullable(),
   hides: z.number(),

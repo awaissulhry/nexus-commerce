@@ -224,7 +224,7 @@ export interface PartyQuery {
   work?: PartyWorkGroup
   sort?: PartySort
   band?: boolean
-  /** N33: the filter bar's term (Customers). */
+  /** N33: the filter bar's term. */
   f?: string | undefined
   limit?: number
   cursor?: string | null

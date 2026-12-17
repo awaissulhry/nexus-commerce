@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { money } from '@nexus/factory-domain/money/marked'
 import { CHECKLIST_CODES, DEFECT_CLASSES, INSPECTION_RESULTS, INSPECTION_STATUSES, MAX_DEFECT_LINES, NOTE_MAX, REASON_MAX } from '@nexus/factory-domain/quality/final/rules'
@@ -377,6 +378,8 @@ export const listInspectionsContract = defineContract({
     overdue: flag.optional(),
     /** B-W2b-127 (design qi-grid "Amended results"): a correction of its signed result was countersigned. */
     amended: flag.optional(),
+    /** N33: the filter bar's term (`quality.inspections`; every read of the page answers it). */
+    f: filterTerm(),
     limit,
   }),
   response: {
@@ -479,6 +482,8 @@ export const listReleasesContract = defineContract({
     reversed: flag.optional(),
     /** Taken-back garments still on hold (Q3 (a)). */
     onHold: flag.optional(),
+    /** N33: the filter bar's term. */
+    f: filterTerm(),
     limit,
   }),
   response: { 200: output({ releases: z.array(releaseOut) }) },

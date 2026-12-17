@@ -209,7 +209,7 @@ const orderCounts = { MINE_TO_APPROVE: 1, TO_RELEASE: 1, RELEASED_THIS_MONTH: 1,
 export function readOf(requests: RequestRow[] = REQUESTS, orders: OrderRow[] = ORDERS, waiting: SmvWaiting[] | null = SMV, complete = true): ChangesRead {
   const requestList: RequestList = { rows: requests, counts: requestCounts, complete }
   const orderList: OrderList = { rows: orders, counts: orderCounts, complete }
-  return { requests: requestList, orders: orderList, smv: waiting ? { rows: waiting, count: waiting.length } : null, smvFailed: false }
+  return { requests: requestList, orders: orderList, smv: waiting ? { rows: waiting, count: waiting.length, mine: waiting.filter((one) => one.mayDecide).length } : null, smvFailed: false }
 }
 
 export const RELEASED: ReleasedList = {

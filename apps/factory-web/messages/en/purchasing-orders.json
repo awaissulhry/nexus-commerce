@@ -379,5 +379,13 @@
       "noThreadsBody": "This view lists the orders whose supplier wrote last. It needs the right to read conversations: ask an administrator.",
       "all": "Every order"
     }
+  },
+  "bar": {
+    "confirmation": {
+      "LINK": "On the confirm link",
+      "PORTAL": "In the supplier portal",
+      "OFFICE": "Recorded in the office",
+      "NONE": "Not confirmed"
+    }
   }
 }

@@ -57,12 +57,12 @@ export const PLAN_ROWS: PlanRow[] = [
 export const PLANS: PlansAnswer = {
   plans: PLAN_ROWS,
   truncated: false,
-  counts: { byStage: { INCOMING: 1, CUTTING: 1, IN_LINE: 1, END_OF_LINE: 1, FINAL: 1, RETURN: 1 }, waitingApproval: 1 },
+  counts: { waitingApproval: 1 },
   canManage: true,
   canApprove: true,
 }
 
-export const PLANS_EMPTY: PlansAnswer = { ...PLANS, plans: [], counts: { byStage: {}, waitingApproval: 0 } }
+export const PLANS_EMPTY: PlansAnswer = { ...PLANS, plans: [], counts: { waitingApproval: 0 } }
 
 export const STARTER: Starter[] = [
   { code: 'INC-LEATHER', stage: 'INCOMING', name: { it: 'Pelle in arrivo, pelle per pelle', en: 'Incoming leather, hide by hide' }, checks: 6, missing: true },

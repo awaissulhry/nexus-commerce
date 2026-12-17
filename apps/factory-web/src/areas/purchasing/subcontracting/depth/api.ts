@@ -280,9 +280,9 @@ export const balancesSchema = z.object({ asOf: z.string(), items: z.array(openBa
 export type OpenBalances = z.infer<typeof balancesSchema>
 
 /** The jobs with kit material still open; `open: true` only those whose pieces are all back (the tile's saved filter). */
-export function openBalances(api: ApiClient, query: { open?: boolean; siteId?: string; partyId?: string } = {}, signal?: AbortSignal): Promise<OpenBalances> {
+export function openBalances(api: ApiClient, query: { open?: boolean; siteId?: string; partyId?: string; /* N33 */ q?: string; f?: string } = {}, signal?: AbortSignal): Promise<OpenBalances> {
   return api.get('/purchasing/subcontracting/balances', {
-    query: { ...(query.open ? { open: 'true' } : {}), ...(query.siteId ? { siteId: query.siteId } : {}), ...(query.partyId ? { partyId: query.partyId } : {}) },
+    query: { ...(query.open ? { open: 'true' } : {}), ...(query.siteId ? { siteId: query.siteId } : {}), ...(query.partyId ? { partyId: query.partyId } : {}), ...(query.q?.trim() ? { q: query.q.trim() } : {}), ...(query.f ? { f: query.f } : {}) },
     schema: balancesSchema,
     ...(signal ? { signal } : {}),
   })

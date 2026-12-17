@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Archive, Download, Plus, Search } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Pill, Select, TokenChip } from '@nexus/ui/primitives'
+import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
@@ -13,7 +13,10 @@ import { useT } from '../../../../lib/i18n/provider'
 import { isPageKey, keepLoaded, type LibraryCan, type Notice } from '../../library/model'
 import { Freshness, KeysDialog, LibraryMessages, listState, NoticeBanner, PageHead, showsState } from '../../library/parts'
 import type { ScaleRow } from '../api'
-import { archiveHeld, badSizes, createHeld, isFiltered, NO_FILTERS, parseSizes, SCALE_VIEWS, sizesText, STATUS_TONE, type NewScaleDraft, type ScaleFilters } from '../model'
+import { archiveHeld, badSizes, createHeld, NO_FILTERS, parseSizes, sizesText, STATUS_TONE, type NewScaleDraft, type ScaleFilters, MENU_VIEWS, SCALE_BAR } from '../model'
+// N33: the filter bar above the list.
+import { SIZE_SCALE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { listFilter } from '../../../../list-frame/filters/model'
 // B-W2b-240: the view switch (Size scales · Points of measure · Grade rules) and Import (W2b).
 import { LibrarySwitch, type LibrarySwitchActions, type LibrarySwitchModel } from '../depth/view/LibrarySwitch'
 
@@ -156,8 +159,15 @@ function SizesList({ model, actions }: { model: SizesListViewModel; actions?: Si
     ]
   }, [t, recordHref])
 
-  const filtered = isFiltered(model.filters)
-  const state = showsState(model.rows.problem, items)
+  const bar = listFilter(SIZE_SCALE_FILTERS, {
+    term: SCALE_BAR.term(model.filters),
+    onTerm: (term) => actions?.onFilters?.({ ...model.filters, ...SCALE_BAR.change(model.filters, term) }),
+    words: { status: (value) => t(`status.${value}`) },
+    labels: { used: t('sizes.list.usedFilter') },
+  })
+  const filtered = model.filters.q.trim() !== ''
+  // N33: only the bar is on and finds nothing: the list frame says so, with its Clear.
+  const state = showsState(model.rows.problem, items) && (filtered || !!model.rows.problem || !bar.term)
     ? listState({
         problem: model.rows.problem,
         rows: items,
@@ -191,23 +201,6 @@ function SizesList({ model, actions }: { model: SizesListViewModel; actions?: Si
         }
       />
       <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} />
-      {filtered && (
-        <div className="fw-lib-chips" aria-label={t('list.activeFilters')}>
-          {model.filters.view !== 'open' && (
-            <TokenChip removeLabel={t('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, view: 'open' })}>
-              {t(`sizes.view.${model.filters.view}`)}
-            </TokenChip>
-          )}
-          {model.filters.q.trim() && (
-            <TokenChip removeLabel={t('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, q: '' })}>
-              {t('list.chipSearch', { q: model.filters.q.trim() })}
-            </TokenChip>
-          )}
-          <Button size="sm" variant="quiet" onClick={() => actions?.onFilters?.(NO_FILTERS)}>
-            {t('list.clearAll')}
-          </Button>
-        </div>
-      )}
       <ListFrame<ScaleRow>
         label={t('sizes.list.tableLabel')}
         rows={state ? [] : items}
@@ -229,14 +222,15 @@ function SizesList({ model, actions }: { model: SizesListViewModel; actions?: Si
           />
         }
         tools={
-          <Select size="sm" aria-label={t('list.viewFilter')} value={model.filters.view} onChange={(event) => actions?.onFilters?.({ ...model.filters, view: event.target.value as ScaleFilters['view'] })}>
-            {SCALE_VIEWS.map((view) => (
+          <Select size="sm" aria-label={t('list.viewFilter')} value={model.filters.view === 'open' ? 'open' : 'all'} onChange={(event) => actions?.onFilters?.({ ...model.filters, ...SCALE_BAR.view(model.filters, event.target.value as ScaleFilters['view']) })}>
+            {MENU_VIEWS.map((view) => (
               <option key={view} value={view}>
                 {t(`sizes.view.${view}`)}
               </option>
             ))}
           </Select>
         }
+        filter={bar}
         selection={{
           selected,
           onChange: setSelected,

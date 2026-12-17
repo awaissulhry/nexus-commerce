@@ -1,3 +1,4 @@
+import { filterTerm } from '../../views/filters/term' // N33
 import { z } from 'zod'
 import { businessDate, id, input, instant, output, overrideField } from '../../core/contracts'
 import {
@@ -85,6 +86,8 @@ export const requestListQuery = input({
   changeOrderId: id().optional(),
   companyId: id().optional(),
   q: z.string().trim().min(1).max(100).optional(),
+  /** N33: the filter bar's term. */
+  f: filterTerm(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
 })
 export type RequestListQuery = z.output<typeof requestListQuery>
@@ -273,6 +276,8 @@ export const orderListQuery = input({
   styleId: id().optional(),
   companyId: id().optional(),
   q: z.string().trim().min(1).max(100).optional(),
+  /** N33: the filter bar's term. */
+  f: filterTerm(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
 })
 export type OrderListQuery = z.output<typeof orderListQuery>

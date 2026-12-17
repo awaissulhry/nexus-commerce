@@ -1,7 +1,7 @@
 import type { LiveState } from '../../_shared/buying/hooks'
 import type { PlanningSite } from '../board/api'
 import type { LeatherNeed, LeatherProtectors, LeatherYield } from './api'
-import type { FeasibilityFilter, LeatherCan, LeatherControls, ShadeOption, Tile } from './model'
+import type { LeatherCan, LeatherControls, ShadeOption, Tile } from './model'
 
 /** One read's state: a failed read is never drawn as empty. */
 export type Loaded<T> = { readonly status: 'loading' } | { readonly status: 'ready'; readonly value: T } | { readonly status: 'error'; readonly problem: string }
@@ -48,8 +48,11 @@ export interface LeatherModel {
 export interface LeatherActions {
   onSite?: (siteId: string) => void
   onTile?: (tile: Tile | null) => void
-  onFeasibility?: (feas: FeasibilityFilter) => void
   onSearch?: (q: string) => void
+  /** N33: the filter bar of the need (`f`), the protectors (`f2`) or the yield (`f3`). */
+  onFilter?: (bar: 'f' | 'f2' | 'f3', term: string) => void
+  /** Every row again: no tile, no search (a bar has its own Clear). */
+  onClear?: () => void
   onRetry?: (section: 'need' | 'protectors' | 'yield') => void
   onShowUpdates?: () => void
   onRun?: () => void

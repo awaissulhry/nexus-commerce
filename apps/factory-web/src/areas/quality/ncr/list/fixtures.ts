@@ -5,7 +5,9 @@ import { STEP_UP_CLOSED } from '../../_shared/hooks'
 import { inShell, PREFIX, ROLE_PERMISSIONS, uid, type RoleCase } from '../../_shared/fixtures'
 import type { EscalatePreview, NcrSummary } from '../api'
 import { COMPANY_ID, CONTAINMENT_SETTINGS, COUNTS, DEFECTS, LANES, NOW, PEOPLE, PREFILL, PREFILL_BUNDLE, PREFILL_DEFECTS, RECORD_READY, ROWS, SITES } from '../demo/fixtures'
-import { checksSay, containmentDraftOf, factsOfRecord, ncrCan, ncrQueryOf, type NcrCan, type NcrView } from '../model'
+import { checksSay, containmentDraftOf, factsOfRecord, NCR_BAR, ncrCan, ncrQueryOf, type NcrCan, type NcrListAddress, type NcrView } from '../model'
+import { NCR_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
+import { readTerm, rowTest, type RowValues } from '@nexus/factory-domain/views/filters/spec'
 import { escalateModelOf, withPreview, type EscalateModel } from '../view/EscalateDialog'
 import { draftOf, EMPTY_DRAFT, type ListDialog, type NcrListModel } from './view-model'
 import { NcrListView } from './view/NcrListView'
@@ -91,11 +93,27 @@ interface DesignModel {
   readonly model: NcrListModel
 }
 
-const viewRows = (view: NcrView) => {
-  const query = ncrQueryOf({ view, q: '', siteId: null })
+/** What the made-up rows answer to the bar (a row names no customer). */
+const VALUES: RowValues<typeof NCR_FILTERS, NcrSummary> = {
+  stage: (row) => row.stage,
+  severity: (row) => row.severity,
+  customer: () => null,
+  supplier: (row) => row.supplier?.id,
+  product: (row) => row.style?.id,
+  defect: (row) => row.defect?.id,
+  owner: (row) => row.ownerId,
+  due: (row) => ({ day: row.containmentDueAt?.slice(0, 10), open: row.stage === 'OPEN' }),
+  found: (row) => row.foundOn.slice(0, 10),
+  site: (row) => row.siteId,
+}
+
+const viewRows = (view: NcrView, more: Partial<NcrListAddress> = {}) => {
+  const address = { view, q: '', siteId: null, f: '', ...more }
+  const query = ncrQueryOf(address)
+  const passes = rowTest<typeof NCR_FILTERS, NcrSummary>(NCR_FILTERS, readTerm(NCR_FILTERS, NCR_BAR.term(address), () => true).asks, VALUES, NOW.slice(0, 10))
   return ROWS.filter((row) => {
+    if (!passes(row)) return false
     if (query.open === false) return true
-    if (query.stage?.length) return query.stage.includes(row.stage)
     if (row.stage === 'CLOSED' || row.stage === 'CANCELLED') return false
     if (query.ownerId === 'me') return row.ownerId === PEOPLE[0]!.id
     if (query.severity) return row.severity === query.severity
@@ -113,7 +131,7 @@ const list = (over: Partial<NcrListModel> = {}, role: Role = 'owner'): DesignMod
   model: {
     prefix: PREFIX,
     can: can(role),
-    address: { view: 'open', q: '', siteId: null, mode: 'list' },
+    address: { view: 'open', q: '', siteId: null, f: '', mode: 'list' },
     sites: SITES,
     rows: { items: viewRows('open'), truncated: false, problem: null },
     lanes: { items: LANES, problem: null },
@@ -132,7 +150,7 @@ const list = (over: Partial<NcrListModel> = {}, role: Role = 'owner'): DesignMod
   },
 })
 
-const board = (over: Partial<NcrListModel> = {}, role: Role = 'owner'): DesignModel => list({ address: { view: 'open', q: '', siteId: null, mode: 'board' }, ...over }, role)
+const board = (over: Partial<NcrListModel> = {}, role: Role = 'owner'): DesignModel => list({ address: { view: 'open', q: '', siteId: null, f: '', mode: 'board' }, ...over }, role)
 
 const newDialog = (over: Partial<Extract<ListDialog, { kind: 'new' }>> = {}): ListDialog => ({ kind: 'new', draft: EMPTY_DRAFT, from: null, defects: DEFECTS, containment: { hours: 24 }, busy: false, notice: null, ...over })
 const fromRecord = { recordType: 'Inspection', recordId: PREFILL.fromId }
@@ -166,7 +184,7 @@ function NcrDesign({ model: design }: { model: DesignModel }) {
   const model: NcrListModel = {
     ...design.model,
     address,
-    rows: design.model.rows.items && address.view !== design.model.address.view ? { items: viewRows(address.view), truncated: false, problem: null } : design.model.rows,
+    rows: design.model.rows.items && (address.view !== design.model.address.view || address.f !== '' || address.siteId) ? { items: viewRows(address.view, address), truncated: false, problem: null } : design.model.rows,
     dialog,
     close,
     escalate,
@@ -176,7 +194,8 @@ function NcrDesign({ model: design }: { model: DesignModel }) {
     createElement(NcrListView, {
       model,
       actions: {
-        onView: (view: NcrView) => setAddress((current) => ({ ...current, view })),
+        onView: (view: NcrView) => setAddress((current) => ({ ...current, ...NCR_BAR.view(current, view) })),
+        onFilter: (term: string) => setAddress((current) => ({ ...current, ...NCR_BAR.change(current, term) })),
         onMode: (mode: 'list' | 'board') => setAddress((current) => ({ ...current, mode })),
         onNew: () => setDialog(newDialog()),
         onNewDraft: (patch) => setDialog((current) => (current?.kind === 'new' ? { ...current, draft: { ...current.draft, ...patch } } : current)),
@@ -217,12 +236,13 @@ export const designScreen = defineDesignScreen<DesignModel>({
   view: NcrDesign,
   cases: [
     { id: 'list', label: 'Owner: the open NCRs, the tiles, the rows and the list', model: list(), note: 'A tile is a saved row; its rows show in the toolbar. The footer icon holds the keys.' },
-    { id: 'tile-overdue', label: 'Tile pressed: containment overdue', model: list({ address: { view: 'overdue', q: '', siteId: null, mode: 'list' }, rows: { items: viewRows('overdue'), truncated: false, problem: null } }) },
-    { id: 'tile-waiting', label: 'Tile pressed: waiting disposition (quantity not yet decided)', model: list({ address: { view: 'waiting', q: '', siteId: null, mode: 'list' }, rows: { items: viewRows('waiting'), truncated: false, problem: null } }) },
-    { id: 'tile-critical', label: 'Tile pressed: critical open', model: list({ address: { view: 'critical', q: '', siteId: null, mode: 'list' }, rows: { items: viewRows('critical'), truncated: false, problem: null } }) },
-    { id: 'tile-closed', label: 'Tile pressed: closed (every closed NCR, newest first)', model: list({ address: { view: 'closed', q: '', siteId: null, mode: 'list' }, rows: { items: viewRows('closed'), truncated: false, problem: null } }) },
-    { id: 'rows-mine', label: 'Rows: mine', model: list({ address: { view: 'mine', q: '', siteId: null, mode: 'list' }, rows: { items: viewRows('mine'), truncated: false, problem: null } }) },
-    { id: 'rows-supplier', label: 'Rows: supplier NCRs', model: list({ address: { view: 'supplier', q: '', siteId: null, mode: 'list' }, rows: { items: viewRows('supplier'), truncated: false, problem: null } }) },
+    { id: 'tile-overdue', label: 'Tile pressed: containment overdue', model: list({ address: { view: 'overdue', q: '', siteId: null, f: '', mode: 'list' }, rows: { items: viewRows('overdue'), truncated: false, problem: null } }) },
+    { id: 'tile-waiting', label: 'Tile pressed: waiting disposition (quantity not yet decided)', model: list({ address: { view: 'waiting', q: '', siteId: null, f: '', mode: 'list' }, rows: { items: viewRows('waiting'), truncated: false, problem: null } }) },
+    { id: 'tile-critical', label: 'Tile pressed: critical open', model: list({ address: { view: 'critical', q: '', siteId: null, f: '', mode: 'list' }, rows: { items: viewRows('critical'), truncated: false, problem: null } }) },
+    { id: 'tile-closed', label: 'Tile pressed: closed (every closed NCR, newest first)', model: list({ address: { view: 'closed', q: '', siteId: null, f: '', mode: 'list' }, rows: { items: viewRows('closed'), truncated: false, problem: null } }) },
+    { id: 'rows-mine', label: 'Rows: mine', model: list({ address: { view: 'mine', q: '', siteId: null, f: '', mode: 'list' }, rows: { items: viewRows('mine'), truncated: false, problem: null } }) },
+    { id: 'rows-supplier', label: 'Rows: supplier NCRs', model: list({ address: { view: 'supplier', q: '', siteId: null, f: '', mode: 'list' }, rows: { items: viewRows('supplier'), truncated: false, problem: null } }) },
+    { id: 'filters', label: 'N33: two filters in the bar', model: list({ address: { view: 'open', q: '', siteId: null, f: 'severity:CRITICAL,MAJOR;stage:OPEN', mode: 'list' }, rows: { items: viewRows('all', { f: 'severity:CRITICAL,MAJOR;stage:OPEN' }), truncated: false, problem: null } }) },
     { id: 'all-sites', label: 'Two sites, all of them: the Site column and filter', model: list({ sites: [...SITES, { ...SITES[0]!, id: '0190f0e2-2222-7000-8000-000000000002', code: 'DEMO-B', name: 'Demo second plant', locations: [] }] }) },
     { id: 'board', label: 'Board: lanes Open → Contained → Decided → Closed, cards with the decided bar', model: board(), note: 'Drag a card, or focus it and press Space, then ← → and Enter.' },
     { id: 'board-refused', label: 'Board: a move refused, the reason in words', model: board({ notice: { say: { key: 'board.notMoved', params: { number: 'NCR-DEMO-0037' } }, tone: 'danger', detail: ['No containment action is done yet: do one first (hold the stock, check the work in progress …).'] } }) },
@@ -257,7 +277,7 @@ export const designScreen = defineDesignScreen<DesignModel>({
     { id: 'loading', label: 'Loading', model: list({ rows: { items: null, truncated: false, problem: null }, counts: null, asOf: null, live: 'connecting' }) },
     { id: 'error', label: "The API didn't answer (never an empty list; tiles say —)", model: list({ rows: { items: null, truncated: false, problem: 'problem.unavailable' }, counts: null, asOf: null, live: 'offline' }) },
     { id: 'empty', label: 'First day: no NCR yet', model: list({ rows: { items: [], truncated: false, problem: null }, counts: { open: 0, containmentOverdue: 0, waitingDisposition: 0, criticalOpen: 0, closedThisMonth: 0, mine: 0 } }) },
-    { id: 'filtered-empty', label: 'A row with nothing in it (Clear filters)', model: list({ address: { view: 'critical', q: 'zip', siteId: null, mode: 'list' }, rows: { items: [], truncated: false, problem: null } }) },
+    { id: 'filtered-empty', label: 'A row with nothing in it (Clear filters)', model: list({ address: { view: 'critical', q: 'zip', siteId: null, f: '', mode: 'list' }, rows: { items: [], truncated: false, problem: null } }) },
     // ---- B-W2b-17 ------------------------------------------------------------------------------------------------------
     { id: 'w2b-new-from-defects', label: 'W2b New NCR from 2 picked defect lines of an inspection (the lines it took; its title in the reader\'s words)', model: list({ dialog: newDialog({ from: { ...fromRecord, prefill: PREFILL_DEFECTS, problem: null }, draft: draftOf(PREFILL_DEFECTS, EMPTY_DRAFT), containment: { hours: 48 } }) }), note: 'The address carries &defects=<id>,<id> (Inspections › Defects › Create NCR from N defects).' },
     { id: 'w2b-new-title-parts', label: 'W2b New NCR from a bundle: the prefilled title worded from its parts in the reader\'s language', model: list({ dialog: newDialog({ from: { recordType: 'Bundle', recordId: PREFILL_BUNDLE.fromId, prefill: PREFILL_BUNDLE, problem: null }, draft: draftOf(PREFILL_BUNDLE, EMPTY_DRAFT) }) }) },

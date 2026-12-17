@@ -355,10 +355,11 @@ describe('the gate ON at A1', () => {
     expect(response.body).not.toContain('Bianchi')
   })
 
-  it('a voice message over 2 minutes is refused (400 refusal/VOICE_TOO_LONG); a file that is neither picture nor sound too', async () => {
+  it('a voice message over 2 minutes is refused (400 refusal/VOICE_TOO_LONG); a file that is neither picture, sound nor paper too', async () => {
     const voice = { originalName: 'note.webm', contentType: 'audio/webm', sizeBytes: 2048, sha256: 'b'.repeat(64) }
     expect(refusalOf(await no('worker', 'POST', `/floor/chat/${A.bundle1}/files`, { ...voice, durationSeconds: 121 }, 400))).toBe('refusal/VOICE_TOO_LONG')
-    expect(refusalOf(await no('worker', 'POST', '/floor/chat/everybody/files', { originalName: 'x.pdf', contentType: 'application/pdf', sizeBytes: 10, sha256: 'c'.repeat(64) }, 409))).toBe('refusal/NOT_A_CHAT_FILE')
+    // Pin moved (session 5 N24, to the new truth): a PDF is a chat file now (platform/threads/floor/team-room.pg); a zip still is not.
+    expect(refusalOf(await no('worker', 'POST', '/floor/chat/everybody/files', { originalName: 'x.zip', contentType: 'application/zip', sizeBytes: 10, sha256: 'c'.repeat(64) }, 409))).toBe('refusal/NOT_A_CHAT_FILE')
   })
 
   it('words that look like a price are refused (the floor never reads money); an empty message too', async () => {
@@ -747,7 +748,8 @@ describe('owr-s5-8 — older messages: GET /floor/chat/:key/messages?before=', (
     expect(byId.get(shown)).toMatchObject({ kind: 'PHOTO', file: { id: photo, kind: 'PHOTO', src: expect.any(String), expiresAt: expect.any(String) } })
     // Pin moved (owr-s5-21, to the new truth): the file of a hit says `seconds` since owr-s5-9 (asserted null for this photo below); this
     // line was never reached before (the store refused the link at its rate limit, see beforeAll).
-    expect(Object.keys(byId.get(shown)!.file).sort()).toEqual(['expiresAt', 'id', 'kind', 'seconds', 'src'])
+    // Session 5 N24: + `type` (a paper's short type; null for a photo).
+    expect(Object.keys(byId.get(shown)!.file).sort()).toEqual(['expiresAt', 'id', 'kind', 'seconds', 'src', 'type'])
     // The same file the chat's own read gives for that message.
     const inChat = (await ok('lead', 'GET', `/floor/chat/${A.bundle1}/messages`)).messages.find((message: Json) => message.id === shown)
     expect(inChat.files.map((file: Json) => file.id)).toEqual([byId.get(shown)!.file.id])

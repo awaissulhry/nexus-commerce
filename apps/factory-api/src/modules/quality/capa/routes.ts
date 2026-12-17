@@ -37,7 +37,7 @@ import { addSources, escalationPreview, removeSource } from './sources'
  */
 export default defineRoutes('quality.capa', manifest, async (app) => {
   app.get('/quality/capa', { schema: listContract }, async (request) => listCapas(request, request.query))
-  app.get('/quality/capa/counts', { schema: countsContract }, async (request) => capaCounts(request))
+  app.get('/quality/capa/counts', { schema: countsContract }, async (request) => capaCounts(request, request.query))
   app.get('/quality/capa/people', { schema: peopleContract }, async (request) => capaPeople(request, request.query))
   app.get('/quality/capa/escalate', { schema: escalateContract }, async (request) => escalationPreview(request, request.query))
   app.post('/quality/capa', { schema: openContract }, async (request, reply) => reply.code(201).send(await openCapa(request, request.body, idempotencyKeyFrom(request))))

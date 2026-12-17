@@ -152,6 +152,13 @@ export const getLotContract = defineContract({
   },
 })
 
+/** Ids with commas. */
+const idList = z
+  .string()
+  .max(4000)
+  .transform((text) => text.split(','))
+  .pipe(z.array(id()).max(100))
+
 export const listLotsContract = defineContract({
   querystring: input({
     companyId: id().optional(),
@@ -159,6 +166,9 @@ export const listLotsContract = defineContract({
     status: lotStatus.optional(),
     /** Lots on hold (QUARANTINE or BLOCKED; Owner answer Q3 (a)). */
     onHold: z.enum(['true', 'false']).optional(),
+    /** N33: any of these suppliers, at any of these sites (ids with commas: Quality › Inspections' bar over the lots on hold). */
+    supplierIds: idList.optional(),
+    siteIds: idList.optional(),
     q: z.string().trim().max(60).optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),

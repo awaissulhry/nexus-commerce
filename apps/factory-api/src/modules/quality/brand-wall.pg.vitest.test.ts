@@ -293,6 +293,70 @@ describe('a person limited to customer B (office.p2) never meets customer A', { 
     await ok('office.p2', 'GET', `/quality/ncr/prefill?recordType=WorkOrder&recordId=${w.b.workOrderId}`)
   })
 
+  it('N33: the filter bar of Inspections narrows the final, in-line and reversed rows inside the wall, and its choices hold no customer of A', async () => {
+    const f = (term: string) => `f=${encodeURIComponent(term)}`
+    const finals = async (session: string, term: string) => idsOf((await ok(session, 'GET', `/quality/inspections?limit=200&${f(term)}`)).inspections)
+    const checks = async (session: string, term: string) => idsOf((await ok(session, 'GET', `/quality/inprocess/checks?siteId=${w.siteId}&${f(term)}`)).checks)
+    const choices = async (session: string, field: string) => ((await ok(session, 'GET', `/list-filters/quality.inspections/${field}`)).choices as Json[]).map((choice) => choice.value as string)
+    expect(await finals('office.all', `customer:${w.b.partyId}`)).toEqual([bRows.inspectionId])
+    const open = await finals('office.all', `status:OPEN;customer:${w.a.partyId}`)
+    expect(open).toContain(quality.openInspectionId)
+    expect(open).not.toContain(quality.passedInspectionId)
+    expect(await finals('office.all', 'kind:INLINE')).toEqual([])
+    expect(await checks('office.all', `kind:INLINE;customer:${w.b.partyId}`)).toContain(bRows.checkId)
+    expect(await checks('office.all', `customer:${w.b.partyId}`)).not.toContain(aRows.checkId)
+    expect(idsOf((await ok('office.all', 'GET', `/quality/releases?limit=200&${f(`customer:${w.b.partyId}`)}`)).releases)).toEqual([])
+    // B's person asks A: nothing, and no choice of theirs names A.
+    expect(await finals('office.p2', `customer:${w.a.partyId}`)).toEqual([])
+    expect(await checks('office.p2', `workOrder:${quality.production.workOrderId}`)).toEqual([])
+    expect(await choices('office.p2', 'customer')).toEqual([w.b.partyId])
+    expect(await choices('office.p2', 'workOrder')).toEqual([w.b.workOrderId])
+    expect(await choices('office.all', 'customer')).toEqual(expect.arrayContaining([w.a.partyId, w.b.partyId]))
+    // The supplier of an incoming lot needs the right to incoming inspections; a field the list does not have is refused.
+    expect((await call('office.p2', 'GET', `/quality/inspections?${f(`supplier:${w.b.partyId}`)}`)).status).toBe(403)
+    expect((await call('office.all', 'GET', `/quality/inspections?${f('colour:NERO')}`)).status).toBe(400)
+  })
+
+  it('N33: the filter bar of Holds: customers are whose goods are held, the tiles count under the bar, and nobody asks past the wall', async () => {
+    const f = (term: string) => `f=${encodeURIComponent(term)}`
+    const holds = async (session: string, term: string) => idsOf((await ok(session, 'GET', `/quality/holds?status=ALL&${f(term)}`)).holds)
+    const open = async (session: string, term: string) => ((await ok(session, 'GET', `/quality/holds/counts?${f(term)}`)).counts as Json).open
+    const choices = async (session: string, field: string) => ((await ok(session, 'GET', `/list-filters/quality.holds/${field}`)).choices as Json[]).map((choice) => choice.value as string)
+    expect((await holds('office.all', `customer:${w.b.partyId}`)).sort()).toEqual([bRows.holdId, aRows.bothHoldId].sort())
+    expect(await holds('office.all', `customer:${w.a.partyId},${w.b.partyId}`)).toEqual(expect.arrayContaining([aRows.holdId, bRows.holdId, aRows.bothHoldId]))
+    expect(await open('office.all', `customer:${w.b.partyId}`)).toBe(2)
+    expect(await holds('office.all', `subject:Lot;customer:${w.b.partyId}`)).toEqual([])
+    // B's person: one's own only, whatever is asked; no choice names A.
+    expect(await holds('office.p2', `customer:${w.a.partyId}`)).toEqual([])
+    expect(await open('office.p2', `customer:${w.a.partyId}`)).toBe(0)
+    expect(await choices('office.p2', 'customer')).toEqual([w.b.partyId])
+    expect(await choices('office.all', 'customer')).toEqual(expect.arrayContaining([w.a.partyId, w.b.partyId]))
+    expect((await call('office.all', 'GET', `/quality/holds?${f('colour:NERO')}`)).status).toBe(400)
+  })
+
+  it('N33: the filter bar of Nonconformances: list, board and tiles under one term, inside the wall', async () => {
+    const f = (term: string) => `f=${encodeURIComponent(term)}`
+    const ncrs = async (session: string, term: string) => idsOf((await ok(session, 'GET', `/quality/ncr?open=false&${f(term)}`)).items)
+    const counts = async (session: string, term: string) => (await ok(session, 'GET', `/quality/ncr/counts?${f(term)}`)).counts as Json
+    const choices = async (session: string, field: string) => ((await ok(session, 'GET', `/list-filters/quality.ncr/${field}`)).choices as Json[]).map((choice) => choice.value as string)
+    expect(await ncrs('office.all', `customer:${w.b.partyId}`)).toEqual([bRows.ncrId])
+    expect(await ncrs('office.all', `customer:${w.a.partyId};stage:OPEN`)).toContain(holdsSeed.openNcrId)
+    expect(await ncrs('office.all', `customer:${w.b.partyId};stage:CLOSED`)).toEqual([])
+    expect((await counts('office.all', `customer:${w.b.partyId}`)).open).toBe(1)
+    // The tile "Critical" takes the bar's severity out, as its press does.
+    expect((await counts('office.all', 'severity:MINOR')).criticalOpen).toBe((await counts('office.all', '')).criticalOpen)
+    const board = (await ok('office.all', 'GET', `/quality/ncr/board?${f(`customer:${w.b.partyId}`)}`)).lanes as Json[]
+    expect(board.flatMap((lane) => idsOf(lane.cards))).toEqual([bRows.ncrId])
+    // Waiting disposition: the list and its tile are the same rows.
+    expect(idsOf((await ok('office.all', 'GET', '/quality/ncr?waiting=true')).items)).toHaveLength((await counts('office.all', '')).waitingDisposition as number)
+    // B's person: one's own only, whatever is asked; no choice names A.
+    expect(await ncrs('office.p2', `customer:${w.a.partyId}`)).toEqual([])
+    expect((await counts('office.p2', `customer:${w.a.partyId}`)).open).toBe(0)
+    expect(await choices('office.p2', 'customer')).toEqual([w.b.partyId])
+    expect(await choices('office.all', 'customer')).toEqual(expect.arrayContaining([w.a.partyId, w.b.partyId]))
+    expect((await call('office.all', 'GET', `/quality/ncr?${f('colour:NERO')}`)).status).toBe(400)
+  })
+
   it('no answer B’s person got names A: not its names, codes, orders, work orders, inspections, releases, holds, NCRs or ids', () => {
     expect(seenByB.length).toBeGreaterThan(25)
     const found = seenByB.flatMap((entry) => findMarkers(entry.body, aMarkers).map((marker) => `${entry.url} → ${marker}`))

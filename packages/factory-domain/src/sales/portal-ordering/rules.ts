@@ -154,6 +154,9 @@ export function lineShapeProblems(line: LineInput): string[] {
   return out
 }
 
+/** Session 2 PR 2: a size outside the style's list ("54 long") is asked as it is typed — a notice, no error: the factory decides at Confirm. */
+const madeToOrderWords = (size: string, styleCode: string): Words => ({ it: `La taglia ${size} non è nell'elenco di ${styleCode}: si fa su ordinazione e la fabbrica la conferma.`, en: `Size ${size} is not in the list of ${styleCode}: it is made to order, and the factory confirms it.` })
+
 /** The problems of a line against the catalogue today (the price only for a person who sees prices). */
 export function lineProblems(line: { readonly id: string; readonly sizes: readonly SizeAsk[]; readonly unitPriceShown: string | null }, facts: LineFacts | null, seesPrices: boolean): Problem[] {
   if (facts === null || !facts.sold) {
@@ -165,7 +168,7 @@ export function lineProblems(line: { readonly id: string; readonly sizes: readon
   if (line.sizes.length === 0) out.push(problem('NO_SIZES', { it: 'La riga non chiede nessuna taglia.', en: 'The line asks no size.' }, line.id))
   if (facts.colourwayActive) {
     for (const ask of line.sizes) {
-      if (!facts.offered.includes(ask.size)) out.push(problem('SIZE_NOT_OFFERED', { it: `La taglia ${ask.size} non è offerta per ${facts.styleCode}.`, en: `Size ${ask.size} is not offered for ${facts.styleCode}.` }, line.id, ask.size))
+      if (!facts.offered.includes(ask.size)) out.push(problem('SIZE_NOT_OFFERED', madeToOrderWords(ask.size, facts.styleCode), line.id, ask.size))
     }
   }
   if (seesPrices && facts.priceNow !== null && (line.unitPriceShown === null || !samePrice(line.unitPriceShown, facts.priceNow))) {
@@ -204,9 +207,12 @@ export function headerProblems(facts: DraftHeaderFacts, today: BusinessDate): Pr
 /**
  * od-s s.4 (order start; the Owner's change of 2026-11-25 10:12, addendum R1: "we should not keep any requirements at all"): whether a
  * problem holds the Send. Only an INVALID value does (a date in the past, an archived address, a style no longer sold, a colour
- * discontinued, a size not offered, sizes that do not add up to the total, made to measure switched off, a garment type gone, too
+ * discontinued, sizes that do not add up to the total, made to measure switched off, a garment type gone, too
  * many lines, a price shown that is no longer today's — the customer takes today's price first: what is sent is what was shown); a
  * MISSING one never does (no line, no sizes, no total, no people — the office's Confirm window asks them).
+ * Session 2 PR 2 (the Owner's round of 2026-12-17: most sizes are custom; Size takes own words): a size outside the style's list never
+ * holds it either, on a line or on a person — the customer asks it, the office decides at Confirm (a size of the scale:
+ * SIZE_NOT_IN_RANGE, passed with a reason; words the scale does not have: PR 3 of this session makes the line in one size and keeps them).
  */
 export const SEND_HOLDING: Readonly<Record<ProblemCode, boolean>> = Object.freeze({
   NO_LINES: false,
@@ -215,7 +221,7 @@ export const SEND_HOLDING: Readonly<Record<ProblemCode, boolean>> = Object.freez
   SHIP_TO_ARCHIVED: true,
   STYLE_NOT_SOLD: true,
   COLOUR_DISCONTINUED: true,
-  SIZE_NOT_OFFERED: true,
+  SIZE_NOT_OFFERED: false,
   NO_SIZES: false,
   PRICE_CHANGED: true,
   NO_TOTAL: false,
@@ -415,12 +421,11 @@ export function customLineProblems(line: CustomLineFacts): Problem[] {
     if (line.quantity === null) out.push(problem('NO_TOTAL', { it: 'Indicate quanti pezzi in tutto (le taglie possono seguire).', en: 'Say how many pieces in all (the sizes may follow).' }, line.id))
     else if (line.sizes.length > 0 && sum !== line.quantity) out.push(problem('SIZES_NOT_TOTAL', { it: `Le taglie fanno ${sum} pezzi, il totale dice ${line.quantity}.`, en: `The sizes add up to ${sum} pieces, the total says ${line.quantity}.` }, line.id))
   }
-  // A size a style does not have: on the line (a described one's split) or on a person (its size).
+  // A size the style's list does not have: on the line (a described one's split) or on a person (its size). Told, never a stop (SEND_HOLDING).
   if (line.style !== null && line.style.sold && line.style.range.length > 0) {
     const code = line.style.code
-    const words = (size: string): Words => ({ it: `La taglia ${size} non è nella scala di ${code}.`, en: `Size ${size} is not in the range of ${code}.` })
-    for (const ask of line.sizes) if (!line.style.range.includes(ask.size)) out.push(problem('SIZE_NOT_OFFERED', words(ask.size), line.id, ask.size))
-    for (const person of line.people) if (person.size !== null && !line.style.range.includes(person.size)) out.push(problem('SIZE_NOT_OFFERED', words(person.size), line.id, person.size, person.id))
+    for (const ask of line.sizes) if (!line.style.range.includes(ask.size)) out.push(problem('SIZE_NOT_OFFERED', madeToOrderWords(ask.size, code), line.id, ask.size))
+    for (const person of line.people) if (person.size !== null && !line.style.range.includes(person.size)) out.push(problem('SIZE_NOT_OFFERED', madeToOrderWords(person.size, code), line.id, person.size, person.id))
   }
   return out
 }

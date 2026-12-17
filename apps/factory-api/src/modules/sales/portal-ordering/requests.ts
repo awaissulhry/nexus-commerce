@@ -938,6 +938,8 @@ async function changeSentHeader(writer: DraftWriter, row: RequestRow, version: n
 
 export interface NewLine extends LineInput, OwnPriced /* B-CP-076 */ {
   readonly sourceOrderLineId?: string | null | undefined
+  /** Session 2 PR 2 (N5): a past order's line of the customer's own design that is not offered today (./reorder): written as a described row. */
+  readonly ownDesign?: boolean | undefined
 }
 
 /** The lines asked, checked against the catalogue today: each style sold, the colour available, every size offered. */
@@ -991,7 +993,14 @@ export async function addLinesInCommand(tools: CommandTools, row: RequestRow, li
   const kept: { lineId: string; size: string }[] = []
   for (const [index, line] of lines.entries()) {
     const key = `${line.styleId}|${line.colourwayId}`
-    const same = byKey.get(key)
+    // The customer's own design, not offered today: a row of its own (never merged into a catalogue line, never a price). The same past
+    // line copied again is kept as it is, as its sizes would be on a catalogue line.
+    const copied = line.ownDesign && line.sourceOrderLineId ? existing.find((entry) => entry.sourceOrderLineId === line.sourceOrderLineId) : undefined
+    if (copied) {
+      for (const ask of line.sizes) kept.push({ lineId: copied.id, size: ask.size })
+      continue
+    }
+    const same = line.ownDesign ? undefined : byKey.get(key)
     if (same) {
       if (!merge) throw new ValidationError('This style and colour is already on the request: change its sizes there.', [{ path: `body/lines/${index}`, message: `Already on line ${same.seq}: change its sizes there.` }])
       const fresh = line.sizes.filter((ask) => !same.sizes.has(ask.size))
@@ -1009,6 +1018,11 @@ export async function addLinesInCommand(tools: CommandTools, row: RequestRow, li
     if (lineCount >= ORDERING_LIMITS.lines) throw new ValidationError(`At most ${ORDERING_LIMITS.lines} lines per request.`, [{ path: 'body/lines', message: `At most ${ORDERING_LIMITS.lines} lines per request.` }]) // B-CP-005: every line
     lineCount += 1 // B-CP-005
     seq += 1
+    if (line.ownDesign) {
+      const described = { kind: 'DESCRIBED' as const, styleId: line.styleId, colourwayId: line.colourwayId, quantity: line.sizes.reduce((sum, ask) => sum + ask.quantity, 0), sizes: line.sizes, note: line.note ?? null, sizing: 'STANDARD' as const }
+      added.push(await insertCustomLine(tx, row, described, seq, actorId, now, line.sourceOrderLineId ?? null))
+      continue
+    }
     const id = await insertLine(tx, row, line, seq, prices.get(key) ?? null, actorId, now)
     added.push(id)
     byKey.set(key, { id, seq, sizes: new Set(line.sizes.map((ask) => ask.size)) })

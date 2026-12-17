@@ -3,7 +3,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import type { CommandCaller } from '../../core/command'
 import { systemContext } from '../outbox/system'
 import { EVERY_PARTY_MARKER } from '../../modules/quality/wall'
-import { contentOwnerOf, contentShownTo, outsidePartyOf, walledForOutside, type ContentOwner } from './content-wall'
+import { contentOwnerOf, contentShownTo, outsidePartyOf, plainFloorNames, walledForOutside, type ContentOwner, type NamedFile } from './content-wall'
 
 /**
  * fix-wall-1 (the brand wall; W25 / T25): the pure part of the one rule for portal and link file reads — a reader of customer B
@@ -68,5 +68,57 @@ describe('walledForOutside: only portal and link readers are walled', () => {
     expect(await walledForOutside(partner, ids)).toEqual(new Set(ids))
     expect(await walledForOutside(partner, [])).toEqual(new Set())
     expect(outsidePartyOf({ audience: 'link', tenantId, linkId: newId(), partyId: B, record: { type: 'SalesOrder', id: newId() }, grants: [], requestId: 'x' })).toBe(B)
+  })
+})
+
+// Session 5 N23 (lead's review, the brand wall): the one rule of every portal read that names a file of a chat with the floor.
+describe('plainFloorNames: the brand reads a floor person’s file under a plain name', () => {
+  const group = newId()
+  const file = (over: Partial<NamedFile> = {}): NamedFile => ({ id: newId(), recordType: 'ChatGroup', recordId: group, contentType: 'application/pdf', visibility: ['OFFICE', 'FLOOR', 'PARTNER'], originalName: 'Cut plan Made-up Other Brand.pdf', ...over })
+  const store = (messages: readonly { authorKind: string; attachmentFileIds: string[] }[]) => {
+    const asked: { recordIds: string[]; fileIds: string[] }[] = []
+    const client = {
+      message: {
+        findMany: async ({ where }: { where: { thread: { is: { recordType: string; recordId: { in: string[] } } }; attachmentFileIds: { hasSome: string[] } } }) => {
+          asked.push({ recordIds: where.thread.is.recordId.in, fileIds: where.attachmentFileIds.hasSome })
+          return messages.filter((row) => row.attachmentFileIds.some((id) => where.attachmentFileIds.hasSome.includes(id)))
+        },
+      },
+    }
+    return { asked, client: client as never }
+  }
+
+  it('a paper the office let out, a photo, a voice message: what it is and its ending, never the uploaded name', async () => {
+    const paper = file()
+    const photo = file({ contentType: 'image/jpeg', originalName: 'Made-up Other Brand sleeve.jpg' })
+    const voice = file({ contentType: 'audio/webm', originalName: 'Made-up Other Brand.webm' })
+    const { client } = store([{ authorKind: 'WORKER', attachmentFileIds: [paper.id, photo.id, voice.id] }])
+    const read = await plainFloorNames(client, [paper, photo, voice])
+    expect(read.map((one) => [one.id, one.originalName])).toEqual([[paper.id, 'document.pdf'], [photo.id, 'photo.jpg'], [voice.id, 'voice-message.webm']])
+    expect(JSON.stringify(read)).not.toContain('Other Brand')
+    expect(paper.originalName).toBe('Cut plan Made-up Other Brand.pdf') // the office's row stays as it is
+  })
+
+  it('the brand’s own paper and the office’s keep their names, also when shown to the floor', async () => {
+    const brand = file({ originalName: 'size-list.pdf' })
+    const office = file({ visibility: ['OFFICE', 'PARTNER'], originalName: 'proforma-note.pdf' })
+    const { client } = store([{ authorKind: 'PARTY', attachmentFileIds: [brand.id] }, { authorKind: 'USER', attachmentFileIds: [office.id] }])
+    expect((await plainFloorNames(client, [brand, office])).map((one) => one.originalName)).toEqual(['size-list.pdf', 'proforma-note.pdf'])
+  })
+
+  it('a newer version of a floor paper is the floor’s too (the message names the first one); one on no message: by the floor’s mark', async () => {
+    const first = newId()
+    const newer = file({ seriesId: first })
+    const loose = file()
+    const { client, asked } = store([{ authorKind: 'WORKER', attachmentFileIds: [first] }])
+    expect((await plainFloorNames(client, [newer, loose])).map((one) => one.originalName)).toEqual(['document.pdf', 'document.pdf'])
+    expect(asked).toEqual([{ recordIds: [group], fileIds: [newer.id, first, loose.id] }])
+  })
+
+  it('no file of a chat group: nothing is read, nothing changes', async () => {
+    const order = file({ recordType: 'SalesOrder' })
+    const client = { message: { findMany: () => Promise.reject(new Error('no read is expected here')) } } as never
+    expect(await plainFloorNames(client, [order])).toEqual([order])
+    expect(await plainFloorNames(client, [])).toEqual([])
   })
 })

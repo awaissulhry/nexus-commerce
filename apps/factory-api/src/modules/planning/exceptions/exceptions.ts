@@ -3,15 +3,20 @@ import { daysFrom, plusDays } from '@nexus/factory-domain/calendars/dates'
 import { daysOf } from '@nexus/factory-domain/calendars/working-time'
 import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayRange, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { EXCEPTION_LABELS, type ExceptionKind } from '@nexus/factory-domain/planning/exceptions/detect'
 import { acknowledgeProblem, EXCEPTION_STATUSES, isSnoozed, resolveProblems, snoozeProblems, workingAgeOf, type ExceptionStatus } from '@nexus/factory-domain/planning/exceptions/lifecycle'
 import { PLANNING_EXCEPTIONS_MANAGE } from '@nexus/factory-domain/planning/exceptions/permissions'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
+import { EXCEPTION_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning'
+import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { ownerKey, workingCalendarsFor } from '../../../platform/calendars/service'
+import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
+import { everyPartyActor } from '../../production/work-orders/scope'
 import { assertEveryPartyAt, assertMayAt, everyPartySiteFor, officeContextOf } from '../access'
 import type { Reader } from '../store'
 
@@ -163,9 +168,43 @@ export interface ListExceptionsQuery {
   readonly kind?: ExceptionKind | undefined
   readonly mine?: boolean | undefined
   readonly snoozed?: boolean | undefined
+  readonly snoozedToday?: boolean | undefined
+  readonly q?: string | undefined
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit?: number | undefined
 }
+
+// ── N33: the filter bar ──
+type Where = Prisma.PlanningExceptionWhereInput
+
+/** The exceptions a person sees over all their sites: only where they reach every customer (B-PR-10), as the list asks of its site. The bar's choices come from these. */
+export const exceptionWall = (actor: Actor): Where => scopeWhere(everyPartyActor(actor, PLANNING_VIEW), PLANNING_VIEW, { company: 'companyId', site: 'siteId' }) as Where
+
+const snoozedAt = (now: Date): Where => ({ snoozedAt: { not: null }, OR: [{ snoozedUntil: null }, { snoozedUntil: { gt: now } }] })
+const OPEN_STATES = ['NEW', 'ACKNOWLEDGED'] as const satisfies readonly ExceptionStatus[]
+
+/** The bar's where. `lineIds`: the order lines of the orders asked (a past-due exception names its line, not its order). */
+function barWhere(asks: ReadonlyMap<string, Ask>, lineIds: readonly string[], now: Date, zone: string) {
+  return filterWhere<typeof EXCEPTION_FILTERS, Where>(EXCEPTION_FILTERS, asks, {
+    kind: ({ values }) => ({ kind: { in: values as ExceptionKind[] } }),
+    status: ({ values }) => ({ OR: [{ status: { in: values.filter((value) => value !== 'SNOOZED') as ExceptionStatus[] } }, ...(values.includes('SNOOZED') ? [{ status: { in: [...OPEN_STATES] }, AND: [snoozedAt(now)] }] : [])] }),
+    owner: ({ values }) => ({ ownerId: { in: [...values] } }),
+    raised: (ask) => dayWhere<Where>(ask, { today: businessDate(now, zone), column: (firstSeenAt) => ({ firstSeenAt: firstSeenAt ?? undefined }), zone }) as Where,
+    order: ({ values }) => ({ OR: [{ requirement: { is: { peggings: { some: { salesOrderLine: { is: { orderId: { in: [...values] } } } } } } } }, { recordType: 'SalesOrderLine', recordId: { in: [...lineIds] } }] }),
+    material: ({ values }) => ({ itemId: { in: [...values] } }),
+  })
+}
+
+/** The numbers an exception says (facts): the page searches them as it draws them. */
+const SAID = ['orderNumber', 'workOrderNumber', 'purchaseOrderNumber', 'laneCode', 'workshopCode'] as const
+function searchWhere(q: string | undefined): Where {
+  if (!q) return {}
+  const has = { contains: q, mode: 'insensitive' as const }
+  const named = { is: { OR: [{ code: has }, { name: has }] } }
+  return { OR: [{ item: named }, { itemColour: named }, ...SAID.map((fact): Where => ({ facts: { path: [fact], string_contains: q, mode: 'insensitive' } }))] }
+}
+// ── end N33 ──
 
 /** GET /planning/exceptions: the site's queue (open by default), newest sighting first, with its tiles. */
 export async function listExceptions(caller: CommandCaller, query: ListExceptionsQuery) {
@@ -178,25 +217,34 @@ export async function listExceptions(caller: CommandCaller, query: ListException
   const now = serverClock.now()
   const limit = query.limit ?? 50
   return caller.withClient(async (db) => {
-    const snoozedNow: Prisma.PlanningExceptionWhereInput = { snoozedAt: { not: null }, OR: [{ snoozedUntil: null }, { snoozedUntil: { gt: now } }] }
+    const snoozedNow = snoozedAt(now)
+    const { end } = businessDayRange(businessDate(now, site.timezone), site.timezone)
+    const endsToday: Where = { snoozedAt: { not: null }, snoozedUntil: { gt: now, lte: end } }
+    // N33: the bar and the search, on the page and on the tiles.
+    const asks = asksOf(actorOf(context), EXCEPTION_FILTERS, query.f)
+    const orderIds = choiceOf(asks, 'order')
+    const lineIds = orderIds ? (await db.salesOrderLine.findMany({ where: { orderId: { in: [...orderIds] } }, select: { id: true } })).map((line) => line.id) : []
+    const inside = (...without: string[]): Where => ({ AND: [barWhere(new Map([...asks].filter(([key]) => !without.includes(key))), lineIds, now, site.timezone), searchWhere(query.q)] })
     const where: Prisma.PlanningExceptionWhereInput = {
       AND: [
         { siteId: site.id, status: { in: statuses as ExceptionStatus[] } },
         query.kind ? { kind: query.kind } : {},
         query.mine ? { ownerId: context.actorId } : {},
         query.snoozed === true ? snoozedNow : query.snoozed === false ? { NOT: snoozedNow } : {},
+        query.snoozedToday ? endsToday : {},
+        inside(),
       ],
     }
     const rows = await db.planningException.findMany({ where, select: COLUMNS, orderBy: [{ lastSeenAt: 'desc' }, { id: 'asc' }], take: limit + 1, ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}) })
     const page = rows.slice(0, limit)
-    // The tiles: the open queue, never the page.
-    const open = { siteId: site.id, status: { in: ['NEW', 'ACKNOWLEDGED'] as ExceptionStatus[] } }
-    const { end } = businessDayRange(businessDate(now, site.timezone), site.timezone)
+    // The tiles: the open queue, never the page. N33: each under the bar and the search, without the field it picks itself.
+    const open: Where = { siteId: site.id, status: { in: [...OPEN_STATES] } }
     const tiles = {
-      open: await db.planningException.count({ where: open }),
-      new: await db.planningException.count({ where: { siteId: site.id, status: 'NEW' } }),
-      mine: await db.planningException.count({ where: { ...open, ownerId: context.actorId } }),
-      snoozedUntilToday: await db.planningException.count({ where: { ...open, snoozedAt: { not: null }, snoozedUntil: { gt: now, lte: end } } }),
+      open: await db.planningException.count({ where: { AND: [open, inside('status')] } }),
+      new: await db.planningException.count({ where: { AND: [{ siteId: site.id, status: 'NEW' }, inside('status')] } }),
+      mine: await db.planningException.count({ where: { AND: [open, { ownerId: context.actorId }, inside('status', 'owner')] } }),
+      snoozedUntilToday: await db.planningException.count({ where: { AND: [open, endsToday, inside('status')] } }),
+      supplyLate: await db.planningException.count({ where: { AND: [open, { kind: 'SUPPLY_LATE' }, { NOT: snoozedNow }, inside('status', 'kind')] } }),
     }
     const latest = await db.planningRun.findFirst({ where: { siteId: site.id, status: 'DONE' }, select: { id: true, finishedAt: true }, orderBy: [{ finishedAt: 'desc' }, { id: 'desc' }] })
     return {

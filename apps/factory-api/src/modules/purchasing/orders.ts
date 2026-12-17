@@ -4,7 +4,7 @@ import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, Validati
 import { isCurrencyCode } from '@nexus/factory-domain/core/money'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { cancellationMail, purchaseOrderDocumentNumber } from '@nexus/factory-domain/purchasing/document'
 import { draftProblem, isPurchaseParty, ordersContactOf, supplierLanguageOf, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
@@ -57,6 +57,11 @@ import type { OfficeContext } from '../../core/context'
 // B-W2b-305: a waiting order's request is withdrawn when the order is cancelled.
 import { withdrawPending } from '../../platform/approvals/engine'
 import { waitingRowsOf } from '../../platform/threads/waiting-list' // B-TH-047
+// N33: the filter bar above the list.
+import type { Actor } from '@nexus/factory-domain/core/permissions'
+import { PURCHASE_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import type { Ask } from '@nexus/factory-domain/views/filters/spec'
+import { asksOf, choiceOf, dayWhere, filterWhere, numberRange } from '../../platform/list-filters/where'
 
 /**
  * Purchase orders (B-W1-30; SCM-050, SCM-053; A2 SCR-058 "Purchase orders", SCR-059 the record): the list, the record, a
@@ -300,6 +305,8 @@ export interface ListOrdersQuery {
   readonly pastConfirmBy?: boolean | undefined
   /** B-TH-047: only orders whose conversation waits on us (the supplier wrote last). */
   readonly supplierReplies?: boolean | undefined
+  /** N33: the filter bar's term (factory-domain views/filters, PURCHASE_ORDER_FILTERS). */
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit: number
 }
@@ -332,9 +339,9 @@ export interface ExpectedLine {
  * confirmed, with changes proposed, partly received), the line neither cancelled nor closed short nor received in full;
  * each expected on its confirmed date, else its need date (LATE before today, THIS_WEEK to Sunday, LATER).
  */
-export async function expectedLinesOf(client: Prisma.TransactionClient, filters: readonly Prisma.PurchaseOrderWhereInput[], today: string): Promise<{ lines: ExpectedLine[]; complete: boolean }> {
+export async function expectedLinesOf(client: Prisma.TransactionClient, filters: readonly Prisma.PurchaseOrderWhereInput[], today: string, /* N33: only these lines */ only: Prisma.PurchaseOrderLineWhereInput = {}): Promise<{ lines: ExpectedLine[]; complete: boolean }> {
   const rows = await client.purchaseOrderLine.findMany({
-    where: { cancelledAt: null, closedShortAt: null, purchaseOrder: { AND: [...filters, { status: { in: [...EXPECTING_STATUSES] } }] } },
+    where: { AND: [{ cancelledAt: null, closedShortAt: null, purchaseOrder: { AND: [...filters, { status: { in: [...EXPECTING_STATUSES] } }] } }, only] },
     orderBy: [{ needDate: 'asc' }, { id: 'asc' }],
     take: EXPECTED_LINES_READ + 1,
     select: { id: true, purchaseOrderId: true, seq: true, itemId: true, itemColourId: true, uom: true, quantity: true, baseQuantity: true, confirmedQuantity: true, needDate: true, confirmedDate: true, areaTolerancePct: true, purchaseOrder: { select: { companyId: true, partyId: true } } },
@@ -381,11 +388,8 @@ export async function expectedLinesOf(client: Prisma.TransactionClient, filters:
 const ordersWith = (lines: readonly ExpectedLine[], state: DeliveryState): string[] => [...new Set(lines.filter((line) => line.state === state).map((line) => line.purchaseOrderId))]
 
 function listFiltersOf(caller: CommandCaller, query: Pick<ListOrdersQuery, 'companyId' | 'siteId' | 'partyId' | 'q'>): Prisma.PurchaseOrderWhereInput[] {
-  const context = officeContextOf(caller)
-  const scope = scopeWhere(actorOf(context), PURCHASING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.PurchaseOrderWhereInput
   return [
-    scope,
-    orderPartyWhere(actorOf(context)), // gh-c WS-PU-4, WS-PU-6: an order naming a customer the person does not reach is not listed
+    orderWall(actorOf(officeContextOf(caller))), // gh-c WS-PU-4, WS-PU-6: an order naming a customer the person does not reach is not listed
     query.companyId ? { companyId: query.companyId } : {},
     query.siteId ? { siteId: query.siteId } : {},
     query.partyId ? { partyId: query.partyId } : {},
@@ -393,18 +397,57 @@ function listFiltersOf(caller: CommandCaller, query: Pick<ListOrdersQuery, 'comp
   ]
 }
 
+// ---- N33: the filter bar ----------------------------------------------------------------------------------------------------
+/** The orders this person's list holds: their companies, sites and suppliers, and no customer they do not reach (the choices of the bar are read through it too). */
+export const orderWall = (actor: Actor): Prisma.PurchaseOrderWhereInput => ({ AND: [scopeWhere(actor, PURCHASING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.PurchaseOrderWhereInput, orderPartyWhere(actor)] })
+
+/** What the bar's plain fields ask of an order. `status` stands apart: the tiles pick it themselves, so they count under the rest. */
+export function orderColumnsWhere(asks: ReadonlyMap<string, Ask>, today: BusinessDate): { rest: Prisma.PurchaseOrderWhereInput; status: Prisma.PurchaseOrderWhereInput } {
+  const states = choiceOf(asks, 'status')
+  return {
+    rest: filterWhere<typeof PURCHASE_ORDER_FILTERS, Prisma.PurchaseOrderWhereInput>(PURCHASE_ORDER_FILTERS, asks, {
+      supplier: ({ values }) => ({ partyId: { in: [...values] } }),
+      status: null,
+      confirmation: ({ values }) => ({ OR: [{ confirmedVia: { in: values.filter((value) => value !== 'NONE') as ('LINK' | 'PORTAL' | 'OFFICE')[] } }, ...(values.includes('NONE') ? [{ confirmedVia: null }] : [])] }),
+      expectedOn: null,
+      ordered: (ask) => dayWhere<Prisma.PurchaseOrderWhereInput>(ask, { today, column: (orderDate) => (orderDate ? { orderDate } : { id: { in: [] } }) }),
+      material: ({ values }) => ({ lines: { some: { cancelledAt: null, itemId: { in: [...values] } } } }),
+      site: ({ values }) => ({ siteId: { in: [...values] } }),
+      madeBy: ({ values }) => ({ createdById: { in: [...values] } }),
+      net: (ask) => ({ netAmount: numberRange(ask) }),
+    }),
+    status: states ? { status: { in: [...states] as PurchaseOrderStatus[] } } : {},
+  }
+}
+
+/** The bar's where, beside `base` (the list's own where, its wall first). The expected day is worked out from the open lines, so those orders are found first, by id. */
+export async function orderBarWhere(client: Prisma.TransactionClient, actor: Actor, term: string | undefined, base: readonly Prisma.PurchaseOrderWhereInput[], today: BusinessDate): Promise<{ rest: Prisma.PurchaseOrderWhereInput; status: Prisma.PurchaseOrderWhereInput }> {
+  const asks = asksOf(actor, PURCHASE_ORDER_FILTERS, term)
+  const { rest, status } = orderColumnsWhere(asks, today)
+  const expected = asks.get('expectedOn')
+  if (expected?.kind !== 'day') return { rest, status }
+  const days = dayWhere<Prisma.PurchaseOrderLineWhereInput>(expected, { today, column: (day) => (day ? { OR: [{ confirmedDate: day }, { confirmedDate: null, needDate: day }] } : { id: { in: [] } }) })
+  const found = await expectedLinesOf(client, [...base, rest], today, days)
+  if (!found.complete) throw new ValidationError(`More than ${EXPECTED_LINES_READ.toLocaleString('en-US')} open lines are expected then: add a supplier or a shorter time.`, [{ path: 'query/f', message: 'expectedOn: too many lines.' }])
+  return { rest: { AND: [rest, { id: { in: [...new Set(found.lines.map((line) => line.purchaseOrderId))] } }] }, status }
+}
+// ---- end N33
+
 /**
  * purchasing.view: the orders the caller reaches (scopeWhere: company, site, supplier), newest first, with the tiles
  * "Where POs stand": drafts to send, waiting for the supplier, not confirmed after 48 hours, declined; B-W2a-52: due this
- * week and late (orders with an open line expected so), and past their confirm-by time.
+ * week and late (orders with an open line expected so), and past their confirm-by time. N33: the rows and the tiles stand under the
+ * filter bar; its status narrows the rows only, because each tile picks its own.
  */
 export async function listOrders(caller: CommandCaller, query: ListOrdersQuery) {
-  const filters = listFiltersOf(caller, query)
+  const base = listFiltersOf(caller, query)
   const now = serverClock.now()
   const today = businessDate(now)
   const waitingLongWhere: Prisma.PurchaseOrderWhereInput = { status: 'SENT', sentAt: { lt: new Date(now.getTime() - WAITING_MS) } }
   const pastConfirmByWhere: Prisma.PurchaseOrderWhereInput = { status: 'SENT', confirmBy: { lte: now } }
   return caller.withClient(async (client) => {
+    const bar = await orderBarWhere(client as unknown as Prisma.TransactionClient, actorOf(officeContextOf(caller)), query.f, base, today) // N33
+    const filters = [...base, bar.rest]
     const expected = await expectedLinesOf(client as unknown as Prisma.TransactionClient, filters, today)
     const late = ordersWith(expected.lines, 'LATE')
     const thisWeek = ordersWith(expected.lines, 'THIS_WEEK')
@@ -415,7 +458,7 @@ export async function listOrders(caller: CommandCaller, query: ListOrdersQuery) 
     const repliedWhere: Prisma.PurchaseOrderWhereInput = query.supplierReplies ? { id: { in: replied } } : {}
     // ---- end B-TH-047
     const rows = await client.purchaseOrder.findMany({
-      where: { AND: [...filters, query.status ? { status: query.status } : {}, query.waitingOver48h ? waitingLongWhere : {}, query.pastConfirmBy ? pastConfirmByWhere : {}, dueWhere, repliedWhere, query.cursor ? { id: { lt: query.cursor } } : {}] },
+      where: { AND: [...filters, bar.status, query.status ? { status: query.status } : {}, query.waitingOver48h ? waitingLongWhere : {}, query.pastConfirmBy ? pastConfirmByWhere : {}, dueWhere, repliedWhere, query.cursor ? { id: { lt: query.cursor } } : {}] },
       orderBy: { id: 'desc' },
       take: query.limit + 1,
       select: { id: true, number: true, companyId: true, siteId: true, partyId: true, status: true, revision: true, currency: true, orderDate: true, requestedDate: true, netAmount: true, sentAt: true, confirmBy: true, confirmedAt: true, confirmedVia: true, confirmedByName: true, declinedAt: true, createdById: true, updatedAt: true, version: true },

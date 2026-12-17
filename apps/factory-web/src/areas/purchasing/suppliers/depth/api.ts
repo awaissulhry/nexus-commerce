@@ -400,11 +400,6 @@ export type SupplierDocuments = DocumentsSummary['suppliers'][number]
 export const readDocumentsSummary = (api: ApiClient, companyId: string | null, signal?: AbortSignal) =>
   api.get('/purchasing/suppliers/documents-summary', { query: companyId ? { companyId } : {}, schema: summarySchema, ...signalOf(signal) })
 
-const supplierRow = z.object({ id: z.string(), code: z.string(), name: z.string(), kinds: z.array(z.enum(SUPPLIER_KINDS)), status: z.enum(SUPPLIER_STATUSES), country: z.string() })
-export type SupplierRow = z.infer<typeof supplierRow>
-export const readSuppliers = (api: ApiClient, companyId: string | null, signal?: AbortSignal) =>
-  api.get('/purchasing/suppliers', { query: { limit: 200, ...(companyId ? { companyId } : {}) }, schema: z.object({ suppliers: z.array(supplierRow), nextCursor: z.string().nullable() }), ...signalOf(signal) })
-
 /** "Request documents": an UPLOAD_DOCUMENT request on the supplier itself (its portal's Home; `made` false: one waits already). */
 export const askForDocuments = (api: ApiClient, partyId: string, body: { dueAt: string | null; companyId?: string }, idempotencyKey: string) =>
   api.post(`/partners/${enc(partyId)}/tasks`, { body: { kind: 'UPLOAD_DOCUMENT', recordType: 'Party', recordId: partyId, ...body }, idempotencyKey, schema: z.object({ made: z.boolean() }) })

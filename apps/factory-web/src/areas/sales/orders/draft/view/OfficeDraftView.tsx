@@ -1,28 +1,31 @@
 'use client'
 
+import type { DraftGridHost } from '../../../../../lib/lines-grid/draft/DraftLinesGrid'
+import { shownGridOf } from '../../../../../lib/lines-grid/draft/model'
 import type { ReactNode } from 'react'
 import { useBandSlot } from '../../../../../shell/office/band-slot' // owb-of-lm20
 import { BandDoorsContext } from '../../record/band/view/BandDoors' // owb-of-lm20
 import Link from 'next/link'
-import { Check, CheckCircle2, Info, PencilLine, Plus, Send, Shirt } from 'lucide-react'
-import { Banner, Card, SummaryTable, Tabs, type MenuItemDef } from '@nexus/ui/components'
+import { Check, PencilLine, Send } from 'lucide-react'
+import { Banner, Field, Tabs, type MenuItemDef } from '@nexus/ui/components'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import type { SaveStatusState } from '@nexus/ui/components/SaveStatus/index'
-import { Button, Skeleton } from '@nexus/ui/primitives'
+import { Button, Input, Skeleton } from '@nexus/ui/primitives'
 import { Combobox, useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
-import { draftTitleOf, draftViewOf, productRowsOf, rowProductOf, stillOpenEntries, type HeaderDraft, type HeaderField, type ProductRow } from '../../../../../lib/order-draft/model'
+import { draftTitleOf, draftViewOf, productRowsOf, stillOpenEntries, type HeaderDraft, type HeaderField, type ProductRow } from '../../../../../lib/order-draft/model'
 import { draftLineWaitsOf, draftPriceToSetOf } from '../../../../../lib/order-draft/waits' // owr-s1-f4d: the request's waits (both doors)
 import { draftAsksCountOf, requestWaitsOf } from '../../record/overview/request-waits' // owr-s1-f4d: P's rows of a Draft / Sent order
 import { requestHeadOf, requestTitleOf } from '../request-title' // owr-s2-39a step 1: the band's ONE title · owr-s2-42 item 3: its number + subject
 import { sheetLineHrefOf } from '../../list/office-sheet/sheet-link' // owr-s1-f4b (F4): "Open the sheet" names the line; owr-s1-fx18: a draft with no number → the sheet's Drafts
-import type { DraftRecord, SavedBy } from '../../../../../lib/order-draft/schema'
+import type { DraftFile, DraftRecord, SavedBy } from '../../../../../lib/order-draft/schema'
 import { useDraftWords } from '../../../../../lib/order-draft/words'
 import { DraftPage } from '../../../../../lib/order-draft/view/DraftPage'
 import { ContinueDrafts, useContinueLine } from '../../../../../lib/order-draft/view/ContinueDrafts'
-import { ACCEPT, type FilesBoxActions, type UploadRow } from '../../../../../lib/order-draft/view/files'
+import { ACCEPT, FilesBox, type FilesBoxActions, type UploadRow } from '../../../../../lib/order-draft/view/files'
 import type { ProductsTableActions } from '../../../../../lib/order-draft/view/ProductsTable'
 import type { OrderLinesActions } from '../../../../../lib/order-lines/view/OrderLinesTable' // owr-s2-fl2 row 9
+import type { LinePrices, ModelStyle } from '../../../../../lib/order-lines/model'
 import { OptionsWindow, PiecesWindow, RowFilesWindow, type OptionsWindowActions, type PiecesMode, type PiecesWindowActions } from '../../../../../lib/order-draft/view/RowWindows'
 import { PersonDialog, type PersonDialogActions } from '../../../../../lib/order-draft/view/PeopleRoster'
 import { personProblems, draftFilesOf, customLinesOf, uploadsOpenOf, draftMailName, filesAddHeld, type PersonDraft } from '../../../../../lib/order-draft/model'
@@ -33,7 +36,7 @@ import type { ScaleOption, StyleDetail } from '../../../inquiries/api'
 import type { StyleDraftDraft } from '../../../inquiries/model'
 import type { DraftRow } from '../../../customers/record/drafts/api'
 import type { ConfirmAnswer, OfficeRead } from '../api'
-import { cardAsksOf, textOrderOf } from '../confirm-model'
+import { textOrderOf } from '../confirm-model'
 // ---- owb-of5 step 1 (L3; design § 5i): the order band on the Draft / Sent page — Back that says where it goes, the picture, "number ·
 // subject", ONE state chip (the base's StateChip, L9), ONE main button Confirm the order… ----
 import { orderLifeOf } from '@nexus/factory-domain/sales/order-life'
@@ -61,15 +64,14 @@ import { TabLink } from '../../../../../lib/tab-link/TabLink' // owb-of-lm14
 import { DraftOverview } from './DraftOverview' // owb-of-lm14: the order page's Overview for a Draft/Sent order
 import { SentLines } from './SentLines' // owr-s2-27b: a SENT order's Lines tab as the design
 import './office-draft.css'
-import { formatMoney } from '../../../../../lib/i18n/format'
 
 /**
- * The office's draft order page (THE SIMPLE ORDER START, od-w2.1–w2.2; R1; 10-design-r1 § 3.7 / § 4): the SAME shared page the portal
- * draws (`DraftPage kind="office"`: the office's voice), in the office's record frame with the draft's office thread (office notes
- * allowed). The start: the customer picked above the mail (one customer: the brand wall), "Continue a draft of {customer}", the quiet
- * links (Type a catalogue order now · a prospect → New request in Incoming). The host cards in ONE row under Still open: Confirm order
- * (what its window will ask, per row; a custom size makes a quote), Design work (Make style draft — today's Incoming window — and the
- * styles made), Price (the price grain only: the customer's own price per row; no cost, no margin). "Missing" lives only in the window.
+ * The office's draft order page (THE SIMPLE ORDER START, od-w2.1–w2.2; R1; 10-design-r1 § 3.7 / § 4): its page
+ * (lib/order-draft `DraftPage`, the office's voice), in the office's record frame with the draft's office thread (office notes
+ * allowed). The start: the customer picked first (one customer: the brand wall), "Continue a draft of {customer}", the quiet
+ * links (Type a catalogue order now · a prospect → New request in Incoming). Session 2 PR 2 (design 2): the Lines tab is the mail's fields and THE
+ * lines grid, full width; its host cards went — Confirm is the band's button (its window asks what is missing), Make style draft… is in
+ * the band's More ▾, the customer's prices are the grid's price columns (the price grain only).
  */
 
 export interface OfficeDraftModel {
@@ -90,9 +92,11 @@ export interface OfficeDraftModel {
   stale: boolean
   staleBy: SavedBy | null
   notice: string | null
-  styles: readonly { id: string; code: string; name: string }[] | null
+  styles: readonly ModelStyle[] | null
   saving: readonly string[]
   uploads: readonly UploadRow[]
+  /** The message and the attachments stand over the lines (the start, a draft without a message of the customer's). */
+  letter?: boolean
   piecesWin: { row: ProductRow; mode: PiecesMode; total: string; cells: Record<string, number>; busy: boolean; failed: string | null } | null
   optionsWin: { row: ProductRow; topic: string; typed: string; addHeld: string | null; busy: boolean; failed: string | null } | null
   filesRow: ProductRow | null
@@ -106,8 +110,6 @@ export interface OfficeDraftModel {
   /** owb-of-wf3 (the design's canEditOrder): a SENT order this reader may add a line to (orders.manage over it: the server's right);
    * owb-of-wf5: and whose lines it changes and takes out (owr-s2-27b: on its Lines tab, the order page's face — SentLines). */
   sentAdds?: boolean
-  /** owr-s2-fl6 (row 9 on a DRAFT; prototype rec.js:385): "Add a column…" / "Columns · n…" on a DRAFT's lines (orders.manage). */
-  draftColumns?: boolean
   /** owr-s2-fl4 (full list row 10): Restrict on the floor of the Draft / Sent order (DraftOverview's `restrict`); null: not read. */
   restrict?: { readonly now: { readonly by: string; readonly at: string } | null; readonly may: boolean; readonly busy: boolean; readonly onRestrict: (restricted: boolean) => void } | null
   /** owb-of5: the band of a Draft or Sent order (owb-of1's read; null: not read, or before of1 — the band reads the draft itself). */
@@ -121,6 +123,8 @@ export interface OfficeDraftModel {
   mayPeople?: boolean
   /** owr-buildc-f6 (row 20): this reader reads prices (money.price AND pricelists.view): Linked records' "Agreed prices <year> ›". */
   agreedPrices?: boolean
+  /** Session 2 PR 2: the session's price right (money.price: what `seesPrices` of a draft's answer says), for the start, before a draft exists. */
+  priceRight?: boolean
   /** owb-of5: the band's picture — the batch read, the save door (null: this reader may not change it), the draft's files that may be it. */
   picture?: { read: ReadPictures | null; save: SaveOrderPicture | null; choices: readonly PictureChoice[]; /* owr-s2-13 (step 3) */ upload?: PictureUpload | null } | null
   /**
@@ -147,11 +151,14 @@ export interface OfficeDraftActions {
   table?: ProductsTableActions
   /** owr-s2-fl2 (full list row 9; rec.js:385): the customer's own columns on the Sent lines ("Add a column…" and a line's value). */
   ownColumns?: Pick<OrderLinesActions, 'onOwnValue' | 'onColumns'>
+  /** Session 2 PR 2: the draft's lines on THE grid (lib/lines-grid) — the page's write door; absent: the lines only show (a design case). */
+  grid?: DraftGridHost
+  /** Session 2 PR 2: the grid's ⋯ and windows (Copy row, Take out, Put it back, a line by person's window, Add a column…). */
+  lines?: OrderLinesActions
   pieces?: PiecesWindowActions
   options?: OptionsWindowActions
   rowFiles?: FilesBoxActions & { onClose?: () => void }
   person?: PersonDialogActions
-  onStillOpen?: (rowId: string | null) => void
   confirm?: ConfirmActions
   style?: { onOpen?: () => void; onDraft?: (patch: Partial<StyleDraftDraft>) => void; onSubmit?: () => void; onClose?: () => void }
 }
@@ -215,9 +222,30 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
       <Link href={sheetHref}>{f('owr.sentLines.openSheet')}</Link>
     </Button>
   ) : null
+  // MONEY WALL: the price columns only for a person whose read carries the prices (`seesPrices`); before the first save, for one whose
+  // session holds that same right (nothing is typed or shown in them then). The office types no price here.
+  const prices: LinePrices | null = (record ? record.seesPrices : model.priceRight === true)
+    ? { currency: record?.request.currency ?? 'EUR', edit: false, byLine: Object.fromEntries((record ? [...record.request.lines, ...customLinesOf(record.request)] : []).map((line) => [line.id, { list: line.priceNow ?? null, own: line.brandUnitPrice ?? null }] as const)) }
+    : null
+  // The order's picture stands beside the fields on a draft's Lines (design 2), in the band on the other tabs and on a SENT order.
+  const pictureTile =
+    record && model.picture ? (
+      <BandPicture
+        source="portalOrder"
+        recordId={record.request.id}
+        number={headNumber ?? f('owr.band.draft')}
+        subject={requestHeadOf(model.band, record.request).subject /* owr-s2-39a step 1: the picture window says the band's title (OrderPictureWindowView's ONE rule) */}
+        version={model.band?.version ?? record.request.version}
+        fileId={model.band?.picture?.fileId ?? null}
+        read={model.picture.read}
+        save={model.picture.save}
+        choices={model.picture.choices}
+        upload={model.picture.upload ?? null /* owr-s2-13 (step 3): a reference of the request, then used */}
+        onSaved={actions?.onPictureSaved}
+      />
+    ) : null
   const page = (
     <DraftPage
-      kind="office"
       model={{
         draft: record ? draftViewOf(record) : null,
         today: model.today,
@@ -225,18 +253,17 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         headerErrors: model.headerErrors,
         save: model.save,
         writeHeld,
-        addAddressHeld: writeHeld,
         problem: model.problem,
         stale: model.stale,
         staleBy: model.staleBy,
         notice: model.notice ? { lines: [model.notice], undo: false } : null,
         offlineSince: null,
         styles: model.styles,
-        saving: model.saving,
         uploads: model.uploads,
         keys: [{ keys: ['⌘', '↵'], words: t('cf.go') }],
-        customer: model.customer?.name ?? null,
-        columnsDoor: model.draftColumns === true, // owr-s2-fl6
+        customer: customerName,
+        letter: model.letter ?? record === null,
+        prices,
       }}
       actions={{
         onHeader: actions?.onHeader,
@@ -245,33 +272,28 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         onRetrySave: actions?.onRetrySave,
         onDismissNotice: actions?.onDismissNotice,
         files: actions?.files,
-        table: actions?.table,
-        ownColumns: actions?.ownColumns, // owr-s2-fl6: the same window and port as the Sent lines
-        onStillOpen: (entry) => actions?.onStillOpen?.(entry.rowId),
+        ...(actions?.lines ? { lines: actions.lines } : {}),
       }}
+      grid={actions?.grid ?? shownGridOf(record?.request ?? null)}
       onSendKey={() => (model.mayConfirm && record ? actions?.confirm?.onOpen?.() : undefined)}
       slots={{
-        above: start ? (
-          <Card padded>
-            <div className="fw-od-section">
-              <span id="od-customer" className="fw-od-label">
-                {t('start.customer')}
-              </span>
-              {/* od-fx8 W-08: a reader (no orders.manage) starts nothing: said in words, and no customer is read. */}
-              {model.writeHeld ? (
-                <p className="fw-od-held">{model.writeHeld}</p>
-              ) : start.customers.state === 'error' ? (
-                <p className="fw-od-held">{t('refusal.other')}</p>
-              ) : (
-                <Combobox options={start.customers.rows.map((row) => ({ value: row.id, label: row.label }))} value={start.partyId ?? ''} labelledBy="od-customer" onChange={(value) => actions?.onCustomer?.(value)} />
-              )}
-              {model.writeHeld ? null : <p className="fw-od-quiet">{start.partyId ? t('start.customerHint') : t('start.customerHeld')}</p>}
-            </div>
-          </Card>
-        ) : textOrder ? (
-          // owb-of5 step 2 (design § 5g; prototype rec.js notice): ONE notice — an order that came as text: read it, pick each line's product, then confirm.
-          <Banner tone="info" title={f('text.notice')} action={openSheet /* owr-s1-f4b (row 17) */} />
-        ) : null,
+        // owb-of5 step 2 (design § 5g; prototype rec.js notice): ONE notice — an order that came as text: read it, pick each line's product, then confirm.
+        above: textOrder ? <Banner tone="info" title={f('text.notice')} action={openSheet /* owr-s1-f4b (row 17) */} /> : null,
+        // The start picks the customer first (one customer: the brand wall); a reader (no orders.manage) starts nothing, said in words (W-08).
+        ...(start
+          ? {
+              customer: (
+                <Field label={<span id="od-customer">{t('start.customer')}</span>} hint={model.writeHeld ?? (start.customers.state === 'error' ? t('refusal.other') : start.partyId ? undefined : t('start.customerHeld'))}>
+                  {model.writeHeld ? (
+                    <Input value="" readOnly />
+                  ) : (
+                    <Combobox options={start.customers.rows.map((row) => ({ value: row.id, label: row.label }))} value={start.partyId ?? ''} labelledBy="od-customer" onChange={(value) => actions?.onCustomer?.(value)} />
+                  )}
+                </Field>
+              ),
+            }
+          : {}),
+        picture: pictureTile,
         continueSlot: start ? (
           <ContinueDrafts
             title={t('start.continue', { customer: customerName })}
@@ -294,7 +316,6 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             }
           />
         ) : null,
-        cards: record ? <HostCards model={model} actions={actions} record={record} /> : null,
         actionBar: record ? <ConfirmButton model={model} actions={actions} rows={productRowsOf(record.request).length} /> : null,
         dialogs: <Windows model={model} actions={actions} record={record} />,
       }}
@@ -369,9 +390,13 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   const tabHrefOf = (id: RecordTab) => (id === 'overview' ? pageHref : `${pageHref}&tab=${id}`)
   const tabLabel = (id: RecordTab) => (id === 'overview' ? f('lm.draft.overview') : id === 'lines' ? f('lm.draft.lines') : f(`owr.draftTabs.${id}`))
   // owr-s2-27b (the Owner's D12 rule: ONE main button in the band, the extra acts in its More actions — on the order pages placed in Order
-  // facts' More ▾, owb-of-lm20): a SENT order's "Make style draft…", a working act with no place in the design and no other door (a
-  // Draft's is the Design work card of its draft form; Incoming's is an inquiry's), for who may make one (product.styles.manage).
-  const bandMore: MenuItemDef[] = record.request.status === 'SENT' && model.mayStyles ? [{ id: 'style-draft', label: f('owr.styleDraft.make'), onSelect: () => actions?.style?.onOpen?.() }] : []
+  // facts' More ▾, owb-of-lm20): "Make style draft…" of a Draft and a Sent order, for who may make one (product.styles.manage); Session 2
+  // PR 2: a Draft's Design work card is gone with the other cards of its Lines tab (design 2).
+  const bandMore: MenuItemDef[] = model.mayStyles ? [{ id: 'style-draft', label: f('owr.styleDraft.make'), onSelect: () => actions?.style?.onOpen?.() }] : []
+  // Session 2 PR 2: the order's own files of a draft are kept on its Files tab (add, take out, Logo); a line's files in the grid.
+  const isDraft = record.request.status === 'DRAFT'
+  const allFiles = [...(record.request.files?.logos ?? []), ...(record.request.files?.references ?? []), ...(record.request.files?.sheets ?? [])]
+  const ownFiles = isDraft ? allFiles.filter((file) => file.lineId === null) : []
   const body = model.picture ? (
     <BandDoorsContext.Provider value={{ live: shellSlot.status, more: bandMore, moreLabel: to('record.more') }}>
       <div className="fw-dov-tabs">
@@ -387,7 +412,12 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
       {tab === 'lines' ? (
         linesBody
       ) : tab !== 'overview' ? (
-        <DraftTab tab={tab} open={model.band?.open.count ?? 0} files={[...(record.request.files?.logos ?? []), ...(record.request.files?.references ?? []), ...(record.request.files?.sheets ?? [])].filter((file) => file.originalName !== null).map((file) => ({ id: file.id, name: file.originalName! }))} />
+        <DraftTab
+          tab={tab}
+          open={model.band?.open.count ?? 0}
+          files={allFiles.filter((file) => file.originalName !== null && !ownFiles.includes(file)).map((file) => ({ id: file.id, name: file.originalName! }))}
+          own={isDraft ? { count: ownFiles.length, box: <OwnFiles model={model} record={record} files={ownFiles} actions={actions?.files} /> } : null}
+        />
       ) : (
         <>
           {textOrder ? <Banner tone="info" title={f('text.notice')} action={openSheet /* owr-s1-f4b (row 17) */} /> : null}
@@ -455,25 +485,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         ...(model.picture ? { design: true, doorsOnPage: true, chatInBand: true, ref: model.customer?.name, ...(bandTags.length > 0 ? { meta: <BandTags tags={bandTags} /> } : {}) } : { meta: model.customer ? <span className="fw-od-quiet">{model.customer.name}</span> : undefined }),
         // owb-of5 (L9): ONE state chip — the order's life (Draft · Sent …) through the base's orderLifeOf and StateChip.
         status: <StateChip life={life.life} note={life.note} />,
-        ...(model.picture
-          ? {
-              picture: (
-                <BandPicture
-                  source="portalOrder"
-                  recordId={record.request.id}
-                  number={number ?? f('owr.band.draft')}
-                  subject={subject /* owr-s2-39a step 1: the picture window says the band's title (OrderPictureWindowView's ONE rule) */}
-                  version={model.band?.version ?? record.request.version}
-                  fileId={model.band?.picture?.fileId ?? null}
-                  read={model.picture.read}
-                  save={model.picture.save}
-                  choices={model.picture.choices}
-                  upload={model.picture.upload ?? null /* owr-s2-13 (step 3): a reference of the request, then used */}
-                  onSaved={actions?.onPictureSaved}
-                />
-              ),
-            }
-          : {}),
+        ...(pictureTile && !(tab === 'lines' && record.request.status === 'DRAFT') ? { picture: pictureTile } : {}),
         // owr-s2-4 step 5 (O14; prototype rec.js orderBand: Chat · faces · Confirm the order…): the request's followers as faces, the
         // People window listing them (an office person or the customer's own).
         ...(model.picture && model.band?.people
@@ -503,113 +515,36 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   )
 }
 
-/** The office's own cards: Confirm order, Design work, Price (the price grain only). */
-function HostCards({ model, actions, record }: { model: OfficeDraftModel; actions?: OfficeDraftActions; record: DraftRecord }) {
+/** A draft's own files on its Files tab: add one (drop it, or pick it), take one out, mark a logo. */
+function OwnFiles({ model, record, files, actions }: { model: OfficeDraftModel; record: DraftRecord; files: readonly DraftFile[]; actions?: FilesBoxActions }) {
   const { t } = useDraftWords()
-  const say = useT('sales-inquiries')
-  const rows = productRowsOf(record.request)
-  const asks = cardAsksOf(record.request.stillOpen, rows, t) // od-fx8 W-05: what the ORDER still lacks (od-fx7 confirmReady)
-  const custom = rows.find((row) => row.sizing === 'MADE_TO_MEASURE')
-  const styles = model.office?.request.styles ?? []
+  const cap = filesAddHeld(record.request, { preview: false, offline: false, busy: false })
   return (
-    <>
-      <Card padded>
-        <section className="fw-od-section" aria-labelledby="od-confirm-title">
-          <h2 id="od-confirm-title" className="fw-od-h2">
-            {t('cf.title')}
-          </h2>
-          <p className="fw-od-quiet">{t('cf.body')}</p>
-          <span className="fw-od-label">{t('cf.asksTitle')}</span>
-          {asks.length === 0 ? (
-            <p className="fw-od-quiet">
-              <CheckCircle2 size={14} aria-hidden /> {t('cf.nothingAsked')}
-            </p>
-          ) : (
-            <ul className="fw-od-notes">
-              {asks.map((ask) => (
-                <li key={ask.id}>
-                  <strong>{ask.label}</strong>: {ask.needs.map((key) => t(key)).join(', ')}
-                </li>
-              ))}
-            </ul>
-          )}
-          {custom ? (
-            <p className="fw-od-quiet">
-              <Info size={14} aria-hidden /> {t('cf.quote', { seq: custom.seq })}
-            </p>
-          ) : null}
-          <p className="fw-od-quiet">
-            <Info size={14} aria-hidden /> {t('cf.choices')}
-          </p>
-          <ConfirmButton model={model} actions={actions} rows={rows.length} className="fw-od-hostgo" variant="secondary" />
-        </section>
-      </Card>
-      <Card padded>
-        <section className="fw-od-section" aria-labelledby="od-design-title">
-          <h2 id="od-design-title" className="fw-od-h2">
-            {t('dw.title')}
-          </h2>
-          {styles.length === 0 ? (
-            <p className="fw-od-quiet">{t('dw.none')}</p>
-          ) : (
-            <ul className="fw-od-notes">
-              {styles.map((style) => (
-                <li key={style.id}>
-                  <Shirt size={14} aria-hidden /> {t('line.styleDraft', { code: style.code, name: style.name, status: STYLE_STATUS_WORDS.has(style.status) ? t(`dw.status.${style.status}`) : '' })}
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="fw-od-quiet">{t('dw.seen')}</p>
-          <span>
-            {/* od-fx8 W-06 (plan 6.4 a): held ONLY by the styles right — the Production manager presses it while reading the order. */}
-            <Button variant="secondary" heldReason={model.mayStyles ? null : say('held.needs', { right: say('right.product.styles.manage') })} onClick={() => actions?.style?.onOpen?.()}>
-              <Plus size={14} aria-hidden /> {t('dw.make')}
-            </Button>
-          </span>
-        </section>
-      </Card>
-      {record.seesPrices && rows.length > 0 ? <PriceCard record={record} rows={rows} /> : null}
-    </>
+    <FilesBox
+      logo
+      model={{
+        files,
+        logos: (record.request.files?.logos ?? []).map((file) => file.id),
+        uploading: model.uploads.filter((row) => !row.lineId),
+        open: uploadsOpenOf(record.request),
+        addHeld: model.writeHeld ?? (cap ? t(cap) : null),
+        removeHeld: model.writeHeld,
+        draftName: draftMailName(record.request, t),
+        dropKey: 'mail.drop',
+        accept: [...new Set([...ACCEPT.REFERENCE.split(','), ...ACCEPT.SHEET.split(',')])].join(','),
+      }}
+      actions={actions}
+    />
   )
 }
 
-/** The ONE "Confirm order…" button (it opens the window; od-fx8 W-26: the window's final button says "as a quote"): in its card, and
- * (od-w2.6) in the page's sticky bar on a phone. */
-// owb-of5: the band holds the page's ONE filled button (Confirm the order…); the host card's own door is a plain button now.
-function ConfirmButton({ model, actions, rows, className, variant = 'primary' }: { model: OfficeDraftModel; actions?: OfficeDraftActions; rows: number; className?: string; variant?: 'primary' | 'secondary' }) {
+/** "Confirm order…" in the page's sticky bar on a phone (od-w2.6): it opens THE Confirm window. The band holds the page's ONE filled button. */
+function ConfirmButton({ model, actions, rows }: { model: OfficeDraftModel; actions?: OfficeDraftActions; rows: number }) {
   const { t } = useDraftWords()
   return (
-    <Button variant={variant} heldReason={model.writeHeld ?? (rows === 0 ? t('cf.noRows') : !model.mayConfirm ? t('save.readonly') : null)} onClick={() => actions?.confirm?.onOpen?.()} {...(className ? { className } : {})}>
+    <Button variant="primary" heldReason={model.writeHeld ?? (rows === 0 ? t('cf.noRows') : !model.mayConfirm ? t('save.readonly') : null)} onClick={() => actions?.confirm?.onOpen?.()}>
       {t('cf.go')}
     </Button>
-  )
-}
-
-const STYLE_STATUS_WORDS: ReadonlySet<string> = new Set(['DRAFT', 'ACTIVE', 'ARCHIVED'])
-
-/** Price (the price grain only): the customer's own price per row; a new style has no list price — it is typed at Confirm. */
-function PriceCard({ record, rows }: { record: DraftRecord; rows: readonly ProductRow[] }) {
-  const { t, locale } = useDraftWords()
-  const own = (rowId: string): string | null => record.request.lines.find((line) => line.id === rowId)?.brandUnitPrice ?? customLinesOf(record.request).find((line) => line.id === rowId)?.brandUnitPrice ?? null
-  const money = (value: string | null) => (value === null ? '—' : formatMoney(Number(value), record.request.currency, locale))
-  return (
-    <Card padded className="fw-od-pricecard">
-      <section className="fw-od-section" aria-labelledby="od-price-title">
-        <h2 id="od-price-title" className="fw-od-h2">
-          {t('pm.title')}
-        </h2>
-        <SummaryTable
-          label={t('pm.theirs')}
-          density="roomy"
-          stackOnPhone
-          columns={[t('col.product'), t('pm.theirs')]}
-          align={['left', 'right']}
-          rows={rows.map((row) => ({ id: row.id, cells: [<span key="p" className="fw-od-wrap">{`${row.seq} · ${rowProductOf(row) ?? t('state.OPEN')}`}</span>, money(own(row.id))] }))}
-        />
-        <p className="fw-od-quiet">{t('pm.noList')}</p>
-      </section>
-    </Card>
   )
 }
 

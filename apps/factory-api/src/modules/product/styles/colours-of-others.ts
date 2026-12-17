@@ -1,6 +1,9 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
 
+/** The colours a customer may have, as a read's condition: everyone's, and those made for it (the rule of `coloursOfOthers`, the other way round). */
+export const coloursFor = (partyId: string) => ({ OR: [{ brandPartyId: null }, { brandPartyId: partyId }] }) satisfies Prisma.ColourwayWhereInput
+
 /**
  * s2-lines-tabs (the brand wall, D7): a colour made for one customer on a product of our range (Colourway.brandPartyId) is that customer's
  * only — its code, its name and its pictures are on nothing another customer, or a person nobody knows (a public page), may read.

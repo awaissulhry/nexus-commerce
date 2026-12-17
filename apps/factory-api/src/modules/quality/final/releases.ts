@@ -27,6 +27,7 @@ import { serverClock } from '../../../core/time'
 import { asTenantSystem, assertFloorReady } from '../../production/serials/facts'
 import { readCells, type LabelHeader } from '../../production/serials/store'
 import { holdOnRelease } from '../holds/checks'
+import { releaseBar } from '../inspections-bar' // N33
 import { benchHolds } from './bench-hold'
 import { finalWorkOrder, inspectorOf, mayOn, officeOf, postedBy, signerOf } from './access'
 // B-PR-06: the brand wall (a release per cell follows its cell's work order).
@@ -299,6 +300,8 @@ export interface ReleaseQuery {
   readonly reversed?: boolean | undefined
   /** Garments taken back and still on hold (no inspection passed since). */
   readonly onHold?: boolean | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
   readonly limit: number
 }
 
@@ -318,6 +321,7 @@ export async function listReleases(caller: CommandCaller, query: ReleaseQuery) {
         ...(query.partyId ? { workOrderSize: { is: { workOrder: { is: { partyId: query.partyId } } } } } : {}),
         ...(query.reversed || query.onHold ? { reversals: { some: {} } } : {}),
       },
+      releaseBar(context, query.f),
     ],
   }
   return caller.withClient(async (db) => {

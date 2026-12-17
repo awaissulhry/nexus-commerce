@@ -1,18 +1,22 @@
 import type { Prisma } from '@nexus/factory-db'
 import { InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { CreateGroupBody, GroupListView, GroupView, ListGroupsQuery, StatusBody, UpdateGroupBody } from '@nexus/factory-domain/product/options/contracts'
 import { defaultPicks, groupPicksProblems, kindChangeProblem, offerPicksProblems, type OptionGroupKind, type Picks } from '@nexus/factory-domain/product/options/rules'
 import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { assertMayManage, contextOf, countsOf, GROUP_COLUMNS, GROUP_SCOPE, groupRowViewOf, groupViewInTx, groupViewOf, invalid, namesOf, optionsGuarded, prefixed, readGroup } from './store'
+// N33: the filter bar above the list.
+import { OPTION_FILTERS, yesNo } from '@nexus/factory-domain/views/filters/lists/products'
+import { asksOf, choiceOf, filterWhere } from '../../../platform/list-filters/where'
+import { styleWall } from '../styles/styles'
 
 /**
  * Option groups (B-W2b-229; PRD-206; design products.options: the grid, New option group, the record's header):
  *
- *   GET   /product/option-groups[?status&companyId&kind&q&outsideCertificate]   product.styles.view: every group the caller
+ *   GET   /product/option-groups[?status&companyId&kind&q&outsideCertificate&f]   product.styles.view: every group the caller
  *                                                    may see with its counts, and the tiles' counts (all; with a value
  *                                                    outside the certificate)
  *   GET   /product/option-groups/:groupId            product.styles.view: the record (values, rules, effects, styles)
@@ -27,13 +31,29 @@ import { assertMayManage, contextOf, countsOf, GROUP_COLUMNS, GROUP_SCOPE, group
 
 const words = (value: Record<string, string> | null | undefined): Record<string, string> | null => (value && Object.keys(value).length > 0 ? value : null)
 
+/** N33: the groups a reader may see, and the products they read that offer one of them now (the bar's choices). */
+const groupWall = (actor: Actor): Prisma.OptionGroupWhereInput => scopeWhere(actor, PRODUCT_STYLES_VIEW, GROUP_SCOPE) as Prisma.OptionGroupWhereInput
+export const offeringStyles = (actor: Actor): Prisma.StyleWhereInput => ({ AND: [styleWall(actor), { optionGroups: { some: { status: 'ACTIVE', group: groupWall(actor) } } }] })
+
 /** GET /product/option-groups */
 export async function listGroups(caller: CommandCaller, query: ListGroupsQuery): Promise<GroupListView> {
   const context = contextOf(caller)
+  const actor = actorOf(context)
+  // N33: the tile "outside its certificate" counts under the bar without that one field, so its number is its press.
+  const asks = asksOf(actor, OPTION_FILTERS, query.f)
+  const takesOutside = yesNo(choiceOf(asks, 'outside') ?? [])
+  const bar = filterWhere<typeof OPTION_FILTERS, Prisma.OptionGroupWhereInput>(OPTION_FILTERS, asks, {
+    kind: ({ values }) => ({ kind: { in: [...values] as OptionGroupKind[] } }),
+    status: ({ values }) => ({ status: { in: [...values] as ('ACTIVE' | 'ARCHIVED')[] } }),
+    // Only through a product the person reads: a hidden product's id finds nothing.
+    product: ({ values }) => ({ styles: { some: { status: 'ACTIVE', styleId: { in: [...values] }, style: styleWall(actor) } } }),
+    outside: null,
+  })
   const contains = (text: string) => ({ contains: text, mode: 'insensitive' as const })
   const base: Prisma.OptionGroupWhereInput = {
     AND: [
-      scopeWhere(actorOf(context), PRODUCT_STYLES_VIEW, GROUP_SCOPE) as Prisma.OptionGroupWhereInput,
+      groupWall(actor),
+      bar,
       query.status === 'ALL' ? {} : { status: query.status },
       query.companyId ? { OR: [{ companyId: query.companyId }, { companyId: null }] } : {},
       query.kind ? { kind: query.kind } : {},
@@ -41,7 +61,8 @@ export async function listGroups(caller: CommandCaller, query: ListGroupsQuery):
     ],
   }
   const outside: Prisma.OptionGroupWhereInput = { values: { some: { status: 'ACTIVE', effects: { some: { kind: 'CERTIFICATE' } } } } }
-  const where: Prisma.OptionGroupWhereInput = query.outsideCertificate === undefined ? base : { AND: [base, query.outsideCertificate ? outside : { NOT: outside }] }
+  const narrowed = [query.outsideCertificate, takesOutside].flatMap((asked) => (asked === undefined ? [] : [asked ? outside : { NOT: outside }]))
+  const where: Prisma.OptionGroupWhereInput = { AND: [base, ...narrowed] }
   return caller.withClient(async (client) => {
     const rows = await client.optionGroup.findMany({ where, select: GROUP_COLUMNS, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
     const counts = await countsOf(

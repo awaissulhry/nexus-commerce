@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ApiClient } from '../../../../lib/api/client'
 import { useLiveChanges } from '../../../../record-panels/live'
 import { createPom, getPom, listPoms, lookAtPomPicture, setPomStatus, updatePom, uploadPomPicture, clearPomPicture, type PomRow, type PomView } from './api'
-import { cellProblem, csvOf, depthProblem, markKey, pomBody, pomCellPatch, pomPatchOf, readProblemOf, statusQuery, type CellMark, type DepthCan, type DepthFilters, type Locale, type PomCell, type PomDraft } from './model'
+import { cellProblem, csvOf, depthProblem, markKey, pomBody, pomCellPatch, pomPatchOf, pomQuery, readProblemOf, type CellMark, type DepthCan, type DepthFilters, type Locale, type PomCell, type PomDraft } from './model'
 import type { PomsViewModel, PomsActions, PomDialog } from './view/PomsView'
 
 /**
@@ -41,7 +41,7 @@ export function usePoms({ api, filters, enabled, can, companyId, locale, words }
     const mine = ++seq.current
     setRows((current) => ({ ...current, items: null, problem: null }))
     try {
-      const page = await listPoms(api, { q: filters.q, kind: filters.kind ?? undefined, status: statusQuery(filters.status) })
+      const page = await listPoms(api, pomQuery(filters))
       if (mine !== seq.current) return
       setRows({ items: page.points, more: page.nextCursor !== null, count: page.count, problem: null })
       setCursor(page.nextCursor)
@@ -51,7 +51,7 @@ export function usePoms({ api, filters, enabled, can, companyId, locale, words }
     } catch (error) {
       if (mine === seq.current) setRows({ items: null, more: false, count: null, problem: readProblemOf(error) })
     }
-  }, [api, enabled, filters.q, filters.kind, filters.status])
+  }, [api, enabled, filters.q, filters.kind, filters.status, filters.f])
 
   useEffect(() => {
     void load()
@@ -139,12 +139,15 @@ export function usePoms({ api, filters, enabled, can, companyId, locale, words }
     onShowUpdates: () => void load(),
     onMore: () => {
       if (!cursor) return
-      listPoms(api, { q: filters.q, kind: filters.kind ?? undefined, status: statusQuery(filters.status), cursor })
+      // N33: an answer for older filters never comes under the new ones.
+      const mine = seq.current
+      listPoms(api, { ...pomQuery(filters), cursor })
         .then((page) => {
+          if (mine !== seq.current) return
           setRows((current) => ({ items: [...(current.items ?? []), ...page.points], more: page.nextCursor !== null, count: page.count, problem: null }))
           setCursor(page.nextCursor)
         })
-        .catch((error: unknown) => setNotice({ key: readProblemOf(error), tone: 'danger' }))
+        .catch((error: unknown) => mine === seq.current && setNotice({ key: readProblemOf(error), tone: 'danger' }))
     },
     onCell: (point, cell, text) => {
       const key = markKey(point.id, cell)

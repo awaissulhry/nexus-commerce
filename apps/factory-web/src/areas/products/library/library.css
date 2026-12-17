@@ -27,7 +27,6 @@
 }
 
 .fw-lib-actions,
-.fw-lib-chips,
 .fw-lib-inline,
 .fw-lib-tags {
   display: inline-flex;
@@ -39,10 +38,6 @@
 
 .fw-lib-actions {
   gap: var(--nds-space-8);
-}
-
-.fw-lib-chips {
-  display: flex;
 }
 
 .fw-lib-hint {

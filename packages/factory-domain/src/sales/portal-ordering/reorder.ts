@@ -50,6 +50,20 @@ export interface ReorderPlan {
   readonly notices: readonly ReorderNotice[]
 }
 
+/**
+ * A past line of the customer's OWN design that its catalogue does not offer today (not priced yet, back with the factory): it is copied
+ * as a described row with the sizes it had — never "no longer sold", never a price (the office prices it). Its colour must still be one of
+ * the design's: else the customer chooses another, as for any line.
+ */
+export function ownDesignPlan(past: PastLine, colour: { readonly name: string; readonly active: boolean }): ReorderPlan {
+  if (past.kind === 'MADE_TO_MEASURE') return reorderPlan(past, null, false)
+  if (!colour.active) return { addable: false, needsColour: true, sizes: past.sizes, notices: [colourGone(colour.name)] }
+  return { addable: past.sizes.length > 0, needsColour: false, sizes: past.sizes, notices: past.sizes.length > 0 ? [] : [NO_SIZES_LEFT] }
+}
+
+const colourGone = (name: string): ReorderNotice => ({ code: 'COLOUR_DISCONTINUED', words: { it: `${name} non è più disponibile: scegliete un altro colore`, en: `${name} is discontinued: choose another colour` } })
+const NO_SIZES_LEFT: ReorderNotice = { code: 'NO_SIZES_LEFT', words: { it: 'Nessuna delle sue taglie è ancora offerta.', en: 'None of its sizes is offered any more.' } }
+
 export function reorderPlan(past: PastLine, facts: ReorderFacts | null, seesPrices: boolean): ReorderPlan {
   const notices: ReorderNotice[] = []
   if (past.kind === 'MADE_TO_MEASURE') {
@@ -66,7 +80,7 @@ export function reorderPlan(past: PastLine, facts: ReorderFacts | null, seesPric
     notices.push({ code: 'REVISION_CHANGED', words: { it: `Ora prodotto alla revisione ${facts.revisionNow} (era ${past.revision})`, en: `Now made to revision ${facts.revisionNow} (was ${past.revision})` } })
   }
   if (!facts.colourwayActive) {
-    notices.push({ code: 'COLOUR_DISCONTINUED', words: { it: `${facts.colourwayName} non è più disponibile: scegliete un altro colore`, en: `${facts.colourwayName} is discontinued: choose another colour` } })
+    notices.push(colourGone(facts.colourwayName))
     return { addable: false, needsColour: true, sizes: past.sizes, notices }
   }
   const kept = past.sizes.filter((row) => facts.offered.includes(row.size))
@@ -75,7 +89,7 @@ export function reorderPlan(past: PastLine, facts: ReorderFacts | null, seesPric
     notices.push({ code: 'SIZES_DROPPED', words: { it: `Taglie non più offerte, lasciate fuori: ${dropped.join(', ')}`, en: `Sizes no longer offered, left out: ${dropped.join(', ')}` } })
   }
   if (kept.length === 0) {
-    notices.push({ code: 'NO_SIZES_LEFT', words: { it: 'Nessuna delle sue taglie è ancora offerta.', en: 'None of its sizes is offered any more.' } })
+    notices.push(NO_SIZES_LEFT)
     return { addable: false, needsColour: false, sizes: [], notices }
   }
   return { addable: true, needsColour: false, sizes: kept, notices }
