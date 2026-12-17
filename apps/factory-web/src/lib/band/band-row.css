@@ -129,9 +129,15 @@ html .fw-office-subheader .fw-rcf-dband .fw-rcf-pic .fw-rpic {
   }
 
   /* A portal band with no back link and no picture: its title shares the first row with the button (never a row of its own under an
-     empty one). */
+     empty one). It asks for its own width, so the pill beside it goes to the next line when both do not fit; whole words wrap, a word
+     never breaks to make room for the pill. */
   html .fw-pband .nds-workspace-subheader .nds-detailhdr.dense .nds-detailhdr-title:not(:has(> .back, > .fw-pband-pic)) h1 {
-    flex: 1 1 0;
+    flex: 0 1 auto;
+  }
+
+  /* … and never more than the first row has beside the button's room (the spacer above + the gap), or it would go under an empty row. */
+  html .fw-pband .nds-workspace-subheader:has(> .nds-workspace-subheader-toggle) .nds-detailhdr.dense .nds-detailhdr-title:not(:has(> .back, > .fw-pband-pic)) h1 {
+    max-width: calc(100% - (var(--nds-secondary-nav-toggle-w) - var(--nds-space-16)));
   }
 
   /* A band that stands alone (a page outside the person's areas) has no button: no room kept for one. */
