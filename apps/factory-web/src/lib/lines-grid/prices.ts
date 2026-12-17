@@ -1,0 +1,78 @@
+import { formatLegalMoney } from '../i18n/format'
+import type { Locale } from '../i18n/locales'
+
+/**
+ * Session 2 PR 2 (O2, O5) — the grid's money, pure. MONEY WALL: the price columns (Brand price · Same? · Factory price · Line total)
+ * exist only when the host passes price data (a person with the price right); without it the grid has no such column and writes no
+ * amount. "Same?" is money data too: it is said only from the two prices a price holder already reads.
+ *
+ * `gridMoney` is THE ONE function every amount of the grid goes through (the factory's one money writer, lib/i18n/format.ts). Session
+ * 1's money privacy (`lib/money-privacy`: <Money>, formatMoneyPrivate, useMoneyHidden) swaps in HERE, in one place.
+ */
+export function gridMoney(amount: string | number | null | undefined, currency: string, locale: Locale, options: { readonly signed?: boolean } = {}): string {
+  if (amount === null || amount === undefined || amount === '') return ''
+  const value = typeof amount === 'number' ? amount : Number(amount)
+  if (!Number.isFinite(value)) return ''
+  const written = formatLegalMoney(options.signed ? Math.abs(value) : value, currency, locale)
+  if (!options.signed) return written
+  return value > 0 ? `+${written}` : value < 0 ? `−${written}` : written
+}
+
+/** A decimal amount as whole cents ("545.5" → 54550); null when it is not an amount. */
+export function centsOf(amount: string | null | undefined): number | null {
+  if (amount === null || amount === undefined) return null
+  const plain = amount.trim()
+  if (!/^-?\d+(\.\d+)?$/.test(plain)) return null
+  return Math.round(Number(plain) * 100)
+}
+
+/** The line's price check: the same, a difference (factory − brand), no brand price, or no factory price yet. */
+export type PriceCheck = { readonly kind: 'same' } | { readonly kind: 'differs'; readonly diff: string } | { readonly kind: 'noBrand' } | { readonly kind: 'noFactory' }
+
+/**
+ * Same? (O5; lead's rule 12-17): the difference is ALWAYS the factory price − the brand price, on BOTH doors (office and portal) —
+ * never "ours − theirs" from the reader's side. Brand € 545.00 beside factory € 560.00 reads "≠ +15.00" for the office and for the
+ * customer alike.
+ */
+export function priceCheckOf(brand: string | null | undefined, factory: string | null | undefined): PriceCheck {
+  const brandCents = centsOf(brand)
+  const factoryCents = centsOf(factory)
+  if (brandCents === null) return { kind: 'noBrand' }
+  if (factoryCents === null) return { kind: 'noFactory' }
+  const diff = factoryCents - brandCents
+  return diff === 0 ? { kind: 'same' } : { kind: 'differs', diff: (diff / 100).toFixed(2) }
+}
+
+/** The check's words: "✓ same" · "≠ +€ 15.00" · "— no brand price" · "— no factory price" (`t` = the grid's catalogue). */
+export function priceCheckWords(check: PriceCheck, currency: string, locale: Locale, t: (key: string, params?: Record<string, string | number>) => string): string {
+  if (check.kind === 'differs') return t('price.differs', { diff: gridMoney(check.diff, currency, locale, { signed: true }) })
+  return t(`price.${check.kind}`)
+}
+
+/** The line total of a price and its pieces (an amount string, two places); null without either. */
+export function lineTotalOf(price: string | null | undefined, pieces: number | null | undefined): string | null {
+  const cents = centsOf(price)
+  if (cents === null || pieces === null || pieces === undefined || !Number.isFinite(pieces)) return null
+  return ((cents * pieces) / 100).toFixed(2)
+}
+
+/** The bar's and the foot's counts: how many lines are the same, differ, have no brand price. */
+export function priceCheckCounts(checks: readonly PriceCheck[]): { readonly same: number; readonly differ: number; readonly noBrand: number } {
+  return {
+    same: checks.filter((check) => check.kind === 'same').length,
+    differ: checks.filter((check) => check.kind === 'differs').length,
+    noBrand: checks.filter((check) => check.kind === 'noBrand').length,
+  }
+}
+
+// ---- the Status column (O1) --------------------------------------------------------------------------------------------------------
+export const LINE_STATES = ['CONFIRMED', 'NEW', 'CHANGE', 'COUNTER', 'NOT_ASKED', 'REFUSED', 'TAKEN_OUT'] as const
+export type LineState = (typeof LINE_STATES)[number]
+export type StateTone = 'success' | 'warning' | 'info' | 'neutral'
+
+/** A state as the cell draws it: its words' key, its tone, and the office's verb on a waiting row (Confirm… / Answer…). */
+export function stateFaceOf(state: LineState, door: 'office' | 'portal'): { readonly words: string; readonly tone: StateTone; readonly verb: 'confirm' | 'answer' | null } {
+  const tone: StateTone = state === 'CONFIRMED' ? 'success' : state === 'NOT_ASKED' ? 'info' : state === 'REFUSED' || state === 'TAKEN_OUT' ? 'neutral' : 'warning'
+  const verb = door === 'office' ? (state === 'NEW' ? 'confirm' : state === 'CHANGE' || state === 'COUNTER' ? 'answer' : null) : null
+  return { words: `state.${state}`, tone, verb }
+}

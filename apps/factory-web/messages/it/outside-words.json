@@ -194,5 +194,85 @@
     "pdf": {
       "previewUnavailable": "L'anteprima delle pagine non è disponibile su questo dispositivo. Scaricate il documento per leggerlo."
     }
+  },
+  "lines-grid": {
+    "save": {
+      "failed": "Non salvato: la connessione non ha risposto. Riprovate.",
+      "refusedRows_one": "{count} riga non salvata: puntate la sua cella per sapere perché",
+      "refusedRows_other": "{count} righe non salvate: puntate le loro celle per sapere perché"
+    },
+    "list": {
+      "otherHint": "usate parole vostre",
+      "otherWords": "usate parole vostre: “{words}”",
+      "none": "Nessun risultato: scrivete le vostre parole e scegliete Altro."
+    },
+    "cell": {
+      "choose": "Scegliete o scrivete…"
+    },
+    "row": {
+      "copy": "Copiate la riga",
+      "takeOut": "Togliete",
+      "askPrice": "Chiedete un prezzo",
+      "copyN": "Copiate la riga {n}",
+      "takeOutN": "Togliete la riga {n}"
+    },
+    "bar": {
+      "addLines": "Aggiungete righe"
+    },
+    "columns": {
+      "title": "Personalizzate le colonne · questo ordine",
+      "namesHint": "Date a una colonna un nome vostro.",
+      "own": "{name} (vostra)",
+      "add": "Aggiungete una colonna…"
+    },
+    "state": {
+      "COUNTER": "Controproposta · tocca a voi"
+    },
+    "band": {
+      "yours": "Vostre"
+    },
+    "draft": {
+      "catalogueProduct": "Una riga del catalogo tiene il suo prodotto: toglietela e aggiungetene un’altra.",
+      "severalSizes": "Questa riga ha più taglie: cambiatele nella sua finestra delle taglie.",
+      "severalSizesHint": "Più taglie: aprite la finestra delle taglie (Invio).",
+      "sizeFirst": "Scegliete prima la taglia."
+    },
+    "col": {
+      "yourPrice": "Il vostro prezzo"
+    }
+  },
+  "product-cell": {
+    "sub": {
+      "yourDesign": "Vostro modello",
+      "yourWords": "Parole vostre"
+    },
+    "group": {
+      "own": "I vostri modelli"
+    },
+    "new": {
+      "pickKind": "Scegliete il tipo…",
+      "picture": "Immagine (se volete)",
+      "enough": "Bastano un nome e un tipo. È un vostro modello: lo vedete solo voi e la fabbrica.",
+      "add": "Aggiungete alla riga",
+      "needName": "Scrivete prima un nome.",
+      "needKind": "Scegliete prima il tipo.",
+      "failed": "Il prodotto non è stato creato: riprovate."
+    }
+  },
+  "files-cell": {
+    "cell": {
+      "open": "{label}: {words}. Aprite i file"
+    },
+    "window": {
+      "paste": "Trascinate qui i file, incollateli (⌘V) o sceglieteli.",
+      "removedHint": "Restano nello storico; rimettetene uno per usarlo di nuovo."
+    },
+    "file": {
+      "renameSame": "Scrivete prima un nome nuovo.",
+      "failed": "Non caricato: riprovate."
+    },
+    "refused": {
+      "oldOffice": "Non aggiunto: i vecchi file Excel (.xls) e Word (.doc) non sono accettati. Salvatelo come .xlsx o .docx, o come PDF."
+    }
   }
 }

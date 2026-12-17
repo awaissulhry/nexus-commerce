@@ -194,5 +194,85 @@
     "pdf": {
       "previewUnavailable": "The page preview is not available on this device. Download the document to read it."
     }
+  },
+  "lines-grid": {
+    "save": {
+      "failed": "Not saved: the connection failed. Try again.",
+      "refusedRows_one": "{count} row not saved: point at its cell to see why",
+      "refusedRows_other": "{count} rows not saved: point at their cells to see why"
+    },
+    "list": {
+      "otherHint": "use your own words",
+      "otherWords": "use your own words: “{words}”",
+      "none": "Nothing found: type your own words and choose Other."
+    },
+    "cell": {
+      "choose": "Choose or type…"
+    },
+    "row": {
+      "copy": "Copy row",
+      "takeOut": "Take out",
+      "askPrice": "Ask for a price",
+      "copyN": "Copy row {n}",
+      "takeOutN": "Take out row {n}"
+    },
+    "bar": {
+      "addLines": "Add lines"
+    },
+    "columns": {
+      "title": "Customise columns · this order",
+      "namesHint": "Give a column your own name.",
+      "own": "{name} (yours)",
+      "add": "Add a column…"
+    },
+    "state": {
+      "COUNTER": "Counter-offer · your turn"
+    },
+    "band": {
+      "yours": "Yours"
+    },
+    "draft": {
+      "catalogueProduct": "A line from the catalogue keeps its product: take it out and add another.",
+      "severalSizes": "This line has several sizes: change them in its sizes window.",
+      "severalSizesHint": "Several sizes: open the sizes window (Enter).",
+      "sizeFirst": "Choose the size first."
+    },
+    "col": {
+      "yourPrice": "Your price"
+    }
+  },
+  "product-cell": {
+    "sub": {
+      "yourDesign": "Your design",
+      "yourWords": "Your words"
+    },
+    "group": {
+      "own": "Your designs"
+    },
+    "new": {
+      "pickKind": "Choose the kind…",
+      "picture": "Picture (if you want)",
+      "enough": "A name and a kind are enough. It is your own design: only you and the factory see it.",
+      "add": "Add to the line",
+      "needName": "Write a name first.",
+      "needKind": "Choose the kind first.",
+      "failed": "The product was not made: try again."
+    }
+  },
+  "files-cell": {
+    "cell": {
+      "open": "{label}: {words}. Open the files"
+    },
+    "window": {
+      "paste": "Drop files here, paste them (⌘V) or choose them.",
+      "removedHint": "Kept for the record; put one back to use it again."
+    },
+    "file": {
+      "renameSame": "Type a new name first.",
+      "failed": "Did not go up: try again."
+    },
+    "refused": {
+      "oldOffice": "Not added: old Excel (.xls) and Word (.doc) files are refused. Save it as .xlsx or .docx, or as a PDF."
+    }
   }
 }

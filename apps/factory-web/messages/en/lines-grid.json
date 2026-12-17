@@ -1,0 +1,134 @@
+{
+  "band": {
+    "state": "Status",
+    "what": "What",
+    "howMany": "How many",
+    "filesDelivery": "Files & delivery",
+    "yours": "Yours",
+    "price": "Price"
+  },
+  "save": {
+    "idle": "Autosave on",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "failed": "Not saved: the connection failed. Try again.",
+    "refusedRows_one": "{count} row not saved: point at its cell to see why",
+    "refusedRows_other": "{count} rows not saved: point at their cells to see why"
+  },
+  "paste": {
+    "leftOut": "Pasted, without: {columns}"
+  },
+  "list": {
+    "search": "Search",
+    "keys": "↑↓ Enter",
+    "more": "Not in the list",
+    "new": "New…",
+    "newHint": "a name and a kind",
+    "other": "Other",
+    "otherHint": "use your own words",
+    "otherWords": "use your own words: “{words}”",
+    "none": "Nothing found: type your own words and choose Other."
+  },
+  "cell": {
+    "choose": "Choose or type…"
+  },
+  "row": {
+    "copy": "Copy row",
+    "takeOut": "Take out",
+    "history": "History",
+    "askPrice": "Ask for a price",
+    "more": "More for this row",
+    "actions": "Row actions",
+    "copyN": "Copy row {n}",
+    "takeOutN": "Take out row {n}"
+  },
+  "bar": {
+    "columns": "Columns",
+    "columnsHidden_one": "Columns · {count} hidden",
+    "columnsHidden_other": "Columns · {count} hidden",
+    "addLines": "Add lines"
+  },
+  "foot": {
+    "rows_one": "{count} row",
+    "rows_other": "{count} rows",
+    "rowsEmpty_one": "{count} row · empty rows are never sent",
+    "rowsEmpty_other": "{count} rows · empty rows are never sent",
+    "prices": "Prices · differ: {differ} · no brand price: {noBrand}"
+  },
+  "keys": {
+    "move": "Move between cells",
+    "edit": "Type in a cell, or open its list",
+    "next": "Next cell",
+    "cancel": "Leave the cell as it was",
+    "copy": "Copy cells",
+    "paste": "Paste from Excel (many rows at once)",
+    "copyRow": "Copy the row",
+    "clear": "Clear the cells",
+    "tick": "Tick the row",
+    "files": "Open the row's files"
+  },
+  "empty": "No lines yet.",
+  "cards": {
+    "listTitle": "{column} · line {n}"
+  },
+  "columns": {
+    "title": "Customise columns · this order",
+    "list": "Columns",
+    "namesHint": "Give a column your own name.",
+    "own": "{name} (yours)",
+    "rename": "Name of the column {name}",
+    "add": "Add a column…",
+    "keptHere": "Kept in this browser."
+  },
+  "price": {
+    "same": "✓ same",
+    "differs": "≠ {diff}",
+    "noBrand": "— no brand price",
+    "noFactory": "— no factory price"
+  },
+  "state": {
+    "CONFIRMED": "Confirmed",
+    "NEW": "New · waits",
+    "CHANGE": "Change · waits",
+    "COUNTER": "Counter-offer · the customer’s turn",
+    "NOT_ASKED": "Not asked yet",
+    "REFUSED": "Refused",
+    "TAKEN_OUT": "Taken out",
+    "verb": {
+      "confirm": "Confirm…",
+      "answer": "Answer…"
+    }
+  },
+  "name": "Lines",
+  "col": {
+    "product": "Product",
+    "colour": "Colour",
+    "size": "Size",
+    "pieces": "Pieces",
+    "files": "Files",
+    "yourPrice": "Your price",
+    "brandPrice": "Brand price",
+    "same": "Same?",
+    "factoryPrice": "Factory price",
+    "lineTotal": "Line total"
+  },
+  "own": {
+    "yes": "Yes",
+    "no": "No"
+  },
+  "draft": {
+    "catalogueProduct": "A line from the catalogue keeps its product: take it out and add another.",
+    "catalogueColour": "A line from the catalogue takes a colour from its list.",
+    "noColours": "This product has no colours to choose.",
+    "people_one": "{count} person",
+    "people_other": "{count} people",
+    "mtm": "Made to measure",
+    "severalSizes": "This line has several sizes: change them in its sizes window.",
+    "severalSizesHint": "Several sizes: open the sizes window (Enter).",
+    "pieces": "Pieces: a whole number from 1 to {max}.",
+    "sizeFirst": "Choose the size first.",
+    "notOffered": "{size} is not a size of this product: {sizes}.",
+    "notSaved": "Not saved: see the message above the lines.",
+    "price": "A price: a number such as 545.00."
+  }
+}

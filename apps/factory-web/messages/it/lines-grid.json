@@ -1,0 +1,134 @@
+{
+  "band": {
+    "state": "Stato",
+    "what": "Cosa",
+    "howMany": "Quanti",
+    "filesDelivery": "File e consegna",
+    "yours": "Proprie",
+    "price": "Prezzo"
+  },
+  "save": {
+    "idle": "Salvataggio automatico",
+    "saving": "Salvataggio…",
+    "saved": "Salvato",
+    "failed": "Non salvato: la connessione non ha risposto. Riprova.",
+    "refusedRows_one": "{count} riga non salvata: punta la sua cella per sapere perché",
+    "refusedRows_other": "{count} righe non salvate: punta le loro celle per sapere perché"
+  },
+  "paste": {
+    "leftOut": "Incollato, senza: {columns}"
+  },
+  "list": {
+    "search": "Cerca",
+    "keys": "↑↓ Invio",
+    "more": "Non in elenco",
+    "new": "Nuovo…",
+    "newHint": "un nome e un tipo",
+    "other": "Altro",
+    "otherHint": "usa parole tue",
+    "otherWords": "usa parole tue: “{words}”",
+    "none": "Nessun risultato: scrivi le tue parole e scegli Altro."
+  },
+  "cell": {
+    "choose": "Scegli o scrivi…"
+  },
+  "row": {
+    "copy": "Copia la riga",
+    "takeOut": "Togli",
+    "history": "Storia",
+    "askPrice": "Chiedi un prezzo",
+    "more": "Altro per questa riga",
+    "actions": "Azioni della riga",
+    "copyN": "Copia la riga {n}",
+    "takeOutN": "Togli la riga {n}"
+  },
+  "bar": {
+    "columns": "Colonne",
+    "columnsHidden_one": "Colonne · {count} nascosta",
+    "columnsHidden_other": "Colonne · {count} nascoste",
+    "addLines": "Aggiungi righe"
+  },
+  "foot": {
+    "rows_one": "{count} riga",
+    "rows_other": "{count} righe",
+    "rowsEmpty_one": "{count} riga · le righe vuote non partono mai",
+    "rowsEmpty_other": "{count} righe · le righe vuote non partono mai",
+    "prices": "Prezzi · diversi: {differ} · senza prezzo del brand: {noBrand}"
+  },
+  "keys": {
+    "move": "Spostarsi tra le celle",
+    "edit": "Scrivere in una cella, o aprire il suo elenco",
+    "next": "Cella seguente",
+    "cancel": "Lasciare la cella com’era",
+    "copy": "Copiare le celle",
+    "paste": "Incollare da Excel (molte righe insieme)",
+    "copyRow": "Copiare la riga",
+    "clear": "Svuotare le celle",
+    "tick": "Spuntare la riga",
+    "files": "Aprire i file della riga"
+  },
+  "empty": "Ancora nessuna riga.",
+  "cards": {
+    "listTitle": "{column} · riga {n}"
+  },
+  "columns": {
+    "title": "Personalizza le colonne · questo ordine",
+    "list": "Colonne",
+    "namesHint": "Dai a una colonna un nome tuo.",
+    "own": "{name} (tua)",
+    "rename": "Nome della colonna {name}",
+    "add": "Aggiungi una colonna…",
+    "keptHere": "Resta in questo browser."
+  },
+  "price": {
+    "same": "✓ uguale",
+    "differs": "≠ {diff}",
+    "noBrand": "— nessun prezzo del brand",
+    "noFactory": "— nessun prezzo della fabbrica"
+  },
+  "state": {
+    "CONFIRMED": "Confermata",
+    "NEW": "Nuova · in attesa",
+    "CHANGE": "Modifica · in attesa",
+    "COUNTER": "Controproposta · tocca al cliente",
+    "NOT_ASKED": "Non ancora chiesta",
+    "REFUSED": "Rifiutata",
+    "TAKEN_OUT": "Tolta",
+    "verb": {
+      "confirm": "Conferma…",
+      "answer": "Rispondi…"
+    }
+  },
+  "name": "Righe",
+  "col": {
+    "product": "Prodotto",
+    "colour": "Colore",
+    "size": "Taglia",
+    "pieces": "Pezzi",
+    "files": "File",
+    "yourPrice": "Il vostro prezzo",
+    "brandPrice": "Prezzo del brand",
+    "same": "Uguale?",
+    "factoryPrice": "Prezzo fabbrica",
+    "lineTotal": "Totale riga"
+  },
+  "own": {
+    "yes": "Sì",
+    "no": "No"
+  },
+  "draft": {
+    "catalogueProduct": "Una riga del catalogo tiene il suo prodotto: toglila e aggiungine un’altra.",
+    "catalogueColour": "Una riga del catalogo prende un colore dal suo elenco.",
+    "noColours": "Questo prodotto non ha colori da scegliere.",
+    "people_one": "{count} persona",
+    "people_other": "{count} persone",
+    "mtm": "Su misura",
+    "severalSizes": "Questa riga ha più taglie: cambiale nella sua finestra delle taglie.",
+    "severalSizesHint": "Più taglie: apri la finestra delle taglie (Invio).",
+    "pieces": "Pezzi: un numero intero da 1 a {max}.",
+    "sizeFirst": "Scegli prima la taglia.",
+    "notOffered": "{size} non è una taglia di questo prodotto: {sizes}.",
+    "notSaved": "Non salvato: vedi il messaggio sopra le righe.",
+    "price": "Un prezzo: un numero come 545,00."
+  }
+}

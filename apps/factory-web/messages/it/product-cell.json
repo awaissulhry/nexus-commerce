@@ -1,0 +1,34 @@
+{
+  "other": "Altro",
+  "sub": {
+    "yourDesign": "Modello del cliente",
+    "range": "Gamma della fabbrica",
+    "yourWords": "Parole del cliente"
+  },
+  "group": {
+    "own": "I modelli del cliente",
+    "range": "La gamma della fabbrica"
+  },
+  "summary": {
+    "more_one": "{first} +{count} altro",
+    "more_other": "{first} +{count} altri"
+  },
+  "list": {
+    "newHint": "un nome e un tipo"
+  },
+  "new": {
+    "title": "Nuovo prodotto",
+    "name": "Nome",
+    "kind": "Tipo",
+    "pickKind": "Scegli il tipo…",
+    "kindHint": "I tipi della fabbrica: {kinds}",
+    "picture": "Immagine (se vuoi)",
+    "enough": "Bastano un nome e un tipo. È un modello del cliente: lo vedono solo il cliente e la fabbrica.",
+    "cancel": "Annulla",
+    "add": "Aggiungi alla riga",
+    "needName": "Scrivi prima un nome.",
+    "tooLong": "Un nome di 120 caratteri al massimo.",
+    "needKind": "Scegli prima il tipo.",
+    "failed": "Il prodotto non è stato creato: riprova."
+  }
+}

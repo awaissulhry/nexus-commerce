@@ -1,0 +1,204 @@
+/* Session 2 PR 2 — the lines grid (lib/lines-grid): layout only, the design system's semantic tokens. */
+.fw-lg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  min-height: 420px;
+  /* the rows' tick boxes square, as the orders sheet's */
+  --nds-grid-checkbox-radius: var(--nds-radius-xs);
+}
+.fw-lg-bar {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-lg-title {
+  font-size: var(--nds-font-size-md);
+}
+.fw-lg-count,
+.fw-lg-quiet,
+.fw-lg-foot {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-lg-save {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  white-space: nowrap;
+}
+.fw-lg-save.is-saved,
+.fw-lg-save.is-idle {
+  color: var(--nds-success-text);
+}
+.fw-lg-save.is-refused {
+  color: var(--nds-danger-text);
+  white-space: normal;
+}
+
+/* a cell: its words (one line, a second line under them), the ▾ of a list at rest */
+.fw-lg-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+}
+.fw-lg-cell.is-num {
+  justify-content: flex-end;
+}
+.fw-lg-cell.is-door {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.fw-lg-cell.is-door .fw-lg-celltext {
+  text-decoration: underline dotted;
+}
+.fw-lg-cellwords {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+  line-height: 1.2;
+}
+.fw-lg-cell.is-num .fw-lg-cellwords {
+  align-items: flex-end;
+}
+.fw-lg-celltext,
+.fw-lg-cellsub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-lg-cellsub {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+.fw-lg-cell.is-own .fw-lg-celltext {
+  font-style: italic;
+}
+.fw-lg-cell.is-placeholder {
+  color: var(--nds-text-3);
+}
+.fw-lg-chevron {
+  flex: none;
+  color: var(--nds-text-3);
+}
+.ag-cell.fw-lg-td.is-refused {
+  box-shadow: inset 0 -2px 0 var(--nds-danger);
+}
+.fw-lg-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+}
+
+/* the list in the cell */
+.fw-lg-listeditor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  min-width: 300px;
+  padding: var(--nds-space-8);
+  background: var(--nds-surface);
+}
+.fw-lg-listsearch {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.fw-lg-listsearch > :nth-child(2) {
+  flex: 1 1 auto;
+}
+
+/* the Columns window's names */
+.fw-lg-names {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+.fw-lg-name {
+  display: grid;
+  grid-template-columns: minmax(96px, 1fr) minmax(120px, 2fr);
+  align-items: center;
+  gap: var(--nds-space-8);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* the phone: one card per row */
+.fw-lg-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+.fw-lg-cardsbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.fw-lg-cardsright {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  margin-inline-start: auto;
+}
+.fw-lg-cardhead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-lg-cardhead > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.fw-lg-cardfields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--nds-space-8) var(--nds-space-12);
+  margin: var(--nds-space-8) 0 0;
+}
+.fw-lg-cardfield {
+  min-width: 0;
+}
+.fw-lg-cardfield dt {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+.fw-lg-cardfield dd {
+  margin: 0;
+  min-width: 0;
+}
+.fw-lg-cardpick {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.fw-lg-cardacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-4);
+  margin-top: var(--nds-space-8);
+}
