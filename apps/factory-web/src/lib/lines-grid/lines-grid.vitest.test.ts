@@ -389,6 +389,11 @@ describe('a row taken out here and not sent yet (PR 4, G1 and G2)', () => {
     expect(bar(row('L1', true), row('L2', false), row('L3', true))).toMatch(/Take out 1.*Put back 2/)
     expect(bar(row('L1', true))).not.toMatch(/Take out/)
   })
+  it('G11: "Copy 6" beside them, where the host copies rows; a row taken out here is not copied', () => {
+    const bar = (over: Partial<GridRowActions<Line>>, ...rows: GridRow<Line>[]) => drawn(createElement(TickedBar<Line>, { rows, actions: { ...actions, ...over }, untick: () => undefined }))
+    expect(bar({ onCopyMany: () => undefined }, row('L1', false), row('L2', false), row('L3', true))).toMatch(/Copy 2.*Take out 2.*Put back 1/)
+    expect(bar({}, row('L1', false))).not.toContain('Copy')
+  })
   it('the bar with nothing to send any more still offers Undo, and no Review', () => {
     const bar = (act: string | null) => drawn(createElement(ChangesBar, { words: '1 new row taken out', act, held: null, onUndo: () => undefined, onDiscard: () => undefined, onReview: () => undefined }))
     expect(bar(null)).toMatch(/1 new row taken out.*Undo.*Discard/)

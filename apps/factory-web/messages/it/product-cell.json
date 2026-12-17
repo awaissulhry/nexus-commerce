@@ -1,5 +1,6 @@
 {
   "other": "Altro",
+  "openPicture": "L'immagine di {name}, in grande",
   "sub": {
     "yourDesign": "Modello del cliente",
     "range": "Gamma della fabbrica",

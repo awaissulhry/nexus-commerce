@@ -89,6 +89,8 @@
     "addLines": "Aggiungi righe",
     "ticked_one": "{count} riga spuntata",
     "ticked_other": "{count} righe spuntate",
+    "copy_one": "Copia {count}",
+    "copy_other": "Copia {count}",
     "takeOut_one": "Togli {count}",
     "takeOut_other": "Togli {count}",
     "putBack_one": "Rimetti {count}",

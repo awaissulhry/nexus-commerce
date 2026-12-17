@@ -223,6 +223,8 @@
     "bar": {
       "addLines": "Add lines",
       "none": "No line yet: type in a row, or paste rows from Excel",
+      "copy_one": "Copy {count}",
+      "copy_other": "Copy {count}",
       "takeOut_one": "Take out {count}",
       "takeOut_other": "Take out {count}",
       "putBack_one": "Put back {count}",

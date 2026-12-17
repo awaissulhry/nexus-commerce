@@ -47,6 +47,8 @@ export interface RowMaterials {
 /** A door's Lines tab of a confirmed order, as the grid needs it. */
 export interface OrderGridHost {
   readonly door: 'office' | 'portal'
+  /** Opens the picture of a line of the order large (`from` gets the focus back); null: this one has none to open. */
+  readonly pictureOf?: (row: TypedLine) => ((from: HTMLElement | null) => void) | null
   /** The office's door: the customer's name; the portal: null. */
   readonly customer: string | null
   /** The order's lines and the new lines asked, with what is typed on them (`rowsWithTyped`). */
@@ -171,7 +173,9 @@ function Grid(host: OrderGridHost): ReactElement {
         pinned: 'left',
         width: 250,
         alwaysShown: true,
-        renderer: ({ row }) => <ProductCell face={productFaceOfRow(row.line)} owner={host.customer} />,
+        renderer: ({ row }) => <ProductCell face={productFaceOfRow(row.line)} owner={host.customer} onPicture={(row.line && now.current.pictureOf?.(row.line)) || undefined} />,
+        // F2 / Enter, as its other windows: the product of a line of the order is not typed over.
+        onOpen: ({ line }) => line && now.current.pictureOf?.(line)?.(null),
         // A line of the order keeps its product: another one is a new line.
         editable: (row) => row === null || (!isOrderLine(row) && now.current.heldOf(row, 'product') === null),
         heldWhy: (row) => (row === null ? null : isOrderLine(row) ? gridRowWords('KIND_CHANGE')[locale] : now.current.heldOf(row, 'product')),
@@ -311,7 +315,7 @@ function Grid(host: OrderGridHost): ReactElement {
     return out
     // What a cell reads of the host it reads when it is asked (`now`): the columns are made again only when what they are changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [t, pc, locale, door, products, productOptions, deliverOptions, delivers, byPerson, materials, own, prices, onNewProduct, onNewAddress, makesNew, host.customer, !!host.cellHintOf])
+  }, [t, pc, locale, door, products, productOptions, deliverOptions, delivers, byPerson, materials, own, prices, onNewProduct, onNewAddress, makesNew, host.customer, !!host.cellHintOf, !!host.pictureOf])
 
   const { onPutBack } = host
   const inRows = (picked: readonly GridRow<TypedLine>[]) => picked.flatMap((row) => (row.line ? [row.line] : []))

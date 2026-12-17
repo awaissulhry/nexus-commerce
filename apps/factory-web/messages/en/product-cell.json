@@ -1,5 +1,6 @@
 {
   "other": "Other",
+  "openPicture": "The picture of {name}, large",
   "sub": {
     "yourDesign": "The customer’s design",
     "range": "Factory range",

@@ -311,19 +311,27 @@ function Lines(host: PortalLinesHost): ReactElement {
     if (stays) return say(stays)
     if (whole.size > 0) now.current.onTakeOutLines([...whole])
   }
-  const copy = (row: TypedLine) => {
+  const copy = (picked: readonly TypedLine[]) => {
     if (newHeld !== null) return say(newHeld)
-    const cells = { ...copiedCellsOf(row, t) }
-    const colour = cells.colour
-    if (colour?.kind === 'pick' && colour.value === OWN_COLOUR) {
-      // The order names the colour; the product's own list has it.
-      const same = styles.find((style) => style.id === row.product?.id)?.colours?.find((entry) => entry.name.trim().toLowerCase() === colour.label.trim().toLowerCase())
-      cells.colour = same ? { kind: 'pick', value: same.id, label: same.name } : { kind: 'words', text: colour.label }
-    }
-    lines.type([{ key: newRowKey(), cells }], () => null)
+    const copies = picked.map((row) => {
+      const cells = { ...copiedCellsOf(row, t) }
+      const colour = cells.colour
+      if (colour?.kind === 'pick' && colour.value === OWN_COLOUR) {
+        // The order names the colour; the product's own list has it.
+        const same = styles.find((style) => style.id === row.product?.id)?.colours?.find((entry) => entry.name.trim().toLowerCase() === colour.label.trim().toLowerCase())
+        cells.colour = same ? { kind: 'pick', value: same.id, label: same.name } : { kind: 'words', text: colour.label }
+      }
+      return { key: newRowKey(), cells }
+    })
+    lines.type(copies, () => null)
   }
   const mayNew = may.ask && writes && newHeld === null
   const mockupOf = (row: TypedLine) => record.lines.find((line) => line.id === row.lineId)?.mockup ?? null
+  /** The line's own design, large: its picture in the cell shows it small. */
+  const pictureOf = (row: TypedLine) => {
+    const mockup = mockupOf(row)
+    return mockup?.fileId ? (from: HTMLElement | null) => now.current.onMockup({ fileId: mockup.fileId!, name: mockup.name }, from) : null
+  }
   const more: GridRowActions<TypedLine>['more'] = ({ line }) => {
     const mockup = line ? mockupOf(line) : null
     return mockup?.fileId ? [{ id: 'design', label: t('row.openDesign'), onSelect: () => now.current.onMockup({ fileId: mockup.fileId!, name: mockup.name }, null) }] : []
@@ -332,7 +340,7 @@ function Lines(host: PortalLinesHost): ReactElement {
     may.ask && writes && !shipped
       ? {
           more,
-          ...(mayNew ? { onCopy: ({ line }: GridRow<TypedLine>) => line && copy(line) } : {}),
+          ...(mayNew ? { onCopy: (row: GridRow<TypedLine>) => copy(linesOf([row])), onCopyMany: (rows: readonly GridRow<TypedLine>[]) => copy(linesOf(rows)) } : {}),
           onTakeOut: (row) => takeOut(linesOf([row])),
           onTakeOutMany: (rows) => takeOut(linesOf(rows)),
           takeOutHeld: ({ line }) => (line ? takeOutHeld(line) : null),
@@ -441,6 +449,7 @@ function Lines(host: PortalLinesHost): ReactElement {
           materials={materials}
           addresses={(rules.read?.addresses ?? []).map((address) => ({ id: address.id, name: null, line: address.label, isDefault: false, state: 'OK' }))}
           offerOf={ruleOf}
+          pictureOf={pictureOf}
           materialsOf={productMaterials}
           newProduct={newProduct}
           heldOf={heldOf}

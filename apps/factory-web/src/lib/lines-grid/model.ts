@@ -266,6 +266,8 @@ export interface LinesGridColumn<R> {
 /** The ⋯ of a row: Copy row · Take out · History (the host gives those it offers), then the host's own. */
 export interface GridRowActions<R> {
   readonly onCopy?: (row: GridRow<R>) => void
+  /** The ticked rows copied as new ones, all in one step ("Copy 6": every size of a colour at once). */
+  readonly onCopyMany?: (rows: readonly GridRow<R>[]) => void
   readonly onTakeOut?: (row: GridRow<R>) => void
   /** The ticked rows at once ("Take out 3"); `takeOutCount`: how many rows go with them (a line by person goes with all its people). */
   readonly onTakeOutMany?: (rows: readonly GridRow<R>[]) => void

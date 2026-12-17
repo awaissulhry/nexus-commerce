@@ -27,6 +27,7 @@ import { customerNameOf } from '../../../../../lib/order-cells/customer-name'
 import { ownColumnsOfRecord } from '../../../../../lib/order-lines/model'
 import type { OwnValue } from '../../../../../lib/order-lines/schema'
 import { WithMessages } from '../../../../../record-panels/i18n'
+import { useRecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import type { Order, OrderLine } from '../../api'
 import { amendHeld, cellFloorsOf, reopenHeld } from '../../daily-model'
 import { NAMESPACE as DEPTH } from '../../depth/model'
@@ -73,6 +74,8 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
   const f = useFlowWords()
   const locale = useLocale()
   const tab = model.linesTab ?? null
+  // A line's picture opens in the page's ONE viewer, as its files do.
+  const openFiles = useRecordFrame()?.openFiles
   const acts = actions?.linesTab
   const { can } = model
   const reads = tab?.reads ?? NO_LINES_READS
@@ -286,11 +289,14 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
     const closed = new Set(free.flatMap((row) => (row.lineId && !typed.includes(row) ? [row.lineId] : [])))
     if (closed.size > 0) actions?.onDialog?.({ kind: 'closeLines', lineIds: [...closed] })
   }
-  const copy = (row: TypedLine) => {
-    const cells = { ...copiedCellsOf(row, g) }
-    if (cells.product?.kind !== 'pick') return tell(g('order.newFromList'))
-    if (row.madeToMeasure) delete cells.size
-    lines.type([{ key: newRowKey(), cells }], () => null)
+  const copy = (picked: readonly TypedLine[]) => {
+    const copies = picked.flatMap((row) => {
+      const cells = { ...copiedCellsOf(row, g) }
+      if (row.madeToMeasure) delete cells.size
+      return cells.product?.kind === 'pick' ? [{ key: newRowKey(), cells }] : []
+    })
+    if (copies.length > 0) lines.type(copies, () => null)
+    if (copies.length < picked.length) tell(g('order.newFromList'))
   }
   const more: NonNullable<GridRowActions<TypedLine>['more']> = ({ line: row }) => {
     if (!row) return []
@@ -303,9 +309,16 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
     const product = acts?.onProduct ? [{ id: 'product', label: g('row.openProduct'), held: null, onSelect: () => acts.onProduct?.(line.styleId) }] : []
     return [...product, ...notes, ...items.map((item) => ({ id: item.id, label: String(item.label), held: item.disabled ? String(item.description ?? '') : null, onSelect: () => item.onSelect?.() }))]
   }
+  const pictureOf = (row: TypedLine) => {
+    const line = lineOf(order, row)
+    const file = line?.picture
+    if (!file || !openFiles) return null
+    const name = [row.product?.code, row.product?.name].filter(Boolean).join(' · ')
+    return (from: HTMLElement | null) => openFiles({ files: [{ id: file.fileId, name, contentType: file.contentType }], fileId: file.fileId, returnTo: from })
+  }
   const rowsIn = (rows: readonly GridRow<TypedLine>[]) => rows.flatMap((row) => (row.line ? [row.line] : []))
   const rowActions: GridRowActions<TypedLine> = writes
-    ? { more, onCopy: ({ line }) => line && copy(line), onTakeOut: (row) => takeOut(rowsIn([row])), onTakeOutMany: (rows) => takeOut(rowsIn(rows)), takeOutHeld: ({ line }) => (line ? takeOutHeld(line) : null) }
+    ? { more, onCopy: (row) => copy(rowsIn([row])), onCopyMany: (rows) => copy(rowsIn(rows)), onTakeOut: (row) => takeOut(rowsIn([row])), onTakeOutMany: (rows) => takeOut(rowsIn(rows)), takeOutHeld: ({ line }) => (line ? takeOutHeld(line) : null) }
     : { more }
 
   // ---- files: an asked line's own stand here; a line's are in the Files tab ------------------------------------------------------------------------
@@ -468,6 +481,7 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
           styles={reads.products}
           materials={materials}
           addresses={reads.addresses}
+          {...(openFiles ? { pictureOf } : {})}
           offerOf={(row) => {
             const style = row.product?.id ? styleOf(row.product.id) : null
             return style ? { colours: coloursOf(style), sizes: sizesOfStyle(style, row.typed.colour?.kind === 'pick' ? row.typed.colour.value : row.colour?.id) } : null
