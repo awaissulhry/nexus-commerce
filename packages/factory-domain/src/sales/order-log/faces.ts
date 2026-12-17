@@ -132,6 +132,13 @@ export const SENT_LINE_ADDED_ACTION = 'portalOrdering.addSentLine'
 export const SENT_LINE_CHANGED_ACTION = 'portalOrdering.changeSentLine'
 export const SENT_LINE_REMOVED_ACTION = 'portalOrdering.removeSentLine'
 /**
+ * s2-sent-lines (session 2 PR 4 of 2026-12-17): the office put a line taken out of a SENT request back (after { seq, line: its words }), or
+ * changed how many people a made-to-measure row of it is for (before / after { seq, people: how many }; never a name). The customer's news
+ * as the two above: on its ALLOW-list, not own-rows-only.
+ */
+export const SENT_LINE_PUT_BACK_ACTION = 'portalOrdering.putBackSentLine'
+export const SENT_PEOPLE_CHANGED_ACTION = 'portalOrdering.changeSentPeople'
+/**
  * owb-of-wf5: the office changed the subject or the wanted day of a SENT request (requests.ts changeHeader, its SENT branch). OFFICE only:
  * the design's log rows "Subject" and "Wanted date" are not on P_WHAT (the customer reads the new subject and day on its order itself),
  * so it is on no customer list and reads "A change" (OTHER) in the office's log.
@@ -178,6 +185,8 @@ export const ORDER_LOG_ACTIONS = [
   'LINES_ADDED',
   'LINE_CHANGED',
   'LINE_TAKEN_OUT',
+  // s2-sent-lines: a line taken out put back — on the customer's ALLOW-list when the office did it on a SENT order.
+  'LINE_PUT_BACK',
   'PEOPLE_CHANGED',
   'PRICES_TAKEN',
   'FILE_ADDED',
@@ -256,6 +265,7 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   LINES_ADDED: 'list-plus',
   LINE_CHANGED: 'pencil-line',
   LINE_TAKEN_OUT: 'list-minus',
+  LINE_PUT_BACK: 'undo-2', // s2-sent-lines: an icon the log already draws
   PEOPLE_CHANGED: 'users',
   PRICES_TAKEN: 'tag',
   FILE_ADDED: 'paperclip',
@@ -324,6 +334,9 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   [SENT_LINE_CHANGED_ACTION]: 'LINE_CHANGED', // owb-of-wf5
   'portalOrdering.removeLine': 'LINE_TAKEN_OUT',
   [SENT_LINE_REMOVED_ACTION]: 'LINE_TAKEN_OUT', // owb-of-wf5
+  'portalOrdering.putBackLine': 'LINE_PUT_BACK', // s2-sent-lines: a draft's, the office's log only
+  [SENT_LINE_PUT_BACK_ACTION]: 'LINE_PUT_BACK', // s2-sent-lines
+  [SENT_PEOPLE_CHANGED_ACTION]: 'PEOPLE_CHANGED', // s2-sent-lines
   'portalOrdering.addPeople': 'PEOPLE_CHANGED',
   'portalOrdering.changePerson': 'PEOPLE_CHANGED',
   'portalOrdering.removePerson': 'PEOPLE_CHANGED',
@@ -441,6 +454,8 @@ export const CUSTOMER_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   SENT_LINE_CHANGED_ACTION, // owb-of-wf5: the office's change of a SENT order's line (never own-rows-only: the factory wrote it)
   'portalOrdering.removeLine',
   SENT_LINE_REMOVED_ACTION, // owb-of-wf5: the office took a line out of a SENT order (never own-rows-only)
+  SENT_LINE_PUT_BACK_ACTION, // s2-sent-lines: the office put a line of a SENT order back (never own-rows-only)
+  SENT_PEOPLE_CHANGED_ACTION, // s2-sent-lines: the office changed how many people a row of a SENT order is for (never own-rows-only)
   'portalOrdering.upload',
   'portalOrdering.send',
   TAKE_BACK_ACTION,

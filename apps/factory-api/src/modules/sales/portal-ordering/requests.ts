@@ -45,7 +45,7 @@ import { portalReader } from '../portal-orders/access'
 import { factsOf, factsOfLine, readCatalogue, type CustomerCatalogue } from './catalogue'
 import { choiceLeatherOf, requestLineLeathersOf } from './choice-leather' // owr-b-78: the line's leather from its material choice; owr-b-83 (F16, S7): its name
 // owr-s4-1 (S4's price swap, S2's yes 2026-11-30): a line's price is the ONE price function's (its leather, the pieces of its key).
-import { requestLinePricesOf } from '../../pricing/portal'
+import { requestLinePricesOf, requestLineUnitPricesOf, type LinePrice } from '../../pricing/portal'
 // od-s s.2 (order start, 13-backend § 2): every draft command takes ONE writer (the portal's session, or an office person over the
 // draft's company and customer); the party reads name the writer's party (W1); who saved it (W2); who stamps the price (W4).
 import { portalWriter, type DraftWriter } from './writer'
@@ -78,15 +78,16 @@ import { portalUploadWords } from '@nexus/factory-domain/threads/partner/uploads
 import { outsideUploadsWords, outsideUploadsWordsIn } from '../../../platform/files/multipart/outside'
 // B-CP-075: every kind of line, the people of a by-person line, the parts sent later, who saved it last, a 409 that names them.
 import { StaleVersionError } from '../../../core/command'
-import { PEOPLE_LIMITS, PEOPLE_WORDS, personRow, personShapeProblems, type PersonInput } from '@nexus/factory-domain/sales/portal-ordering/people'
+import { isBlankPerson, PEOPLE_LIMITS, PEOPLE_WORDS, personRow, personShapeProblems, type PersonInput } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { customLineProblems, draftStaleWords, MTM_CLOSED_WORDS, type CustomLineInput, type CustomLineKind } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { markEdited, PERSON_COLUMNS, readPeople, type PersonRow } from './store'
 import { checkCustomLine, colleagueNameOf, customLineData, customLineFactsOf, customLineView, insertCustomLine, isCustomLine, isDraftSheet, madeToMeasureOf, ownSheetOf, piecesOfLine, problemView, sheetLinesOf, sheetsOnTheOrder, type MadeToMeasure } from './people'
 // B-CP-076 (customer page plan 11 §1.3 D3): "Your price" — the customer's own net unit price per line, the price grain.
 import { ownPriceView, type OwnPriced } from './people'
+import { priceNowOf } from './price-now' // s2-lines-tabs (PR 4)
 // owb- po1.2 (order workflow, "Take it back"): the base's audit action (order-log faces) and the customer's words.
 import { SENT_LINE_ADDED_ACTION, TAKE_BACK_ACTION } from '@nexus/factory-domain/sales/order-log/faces' // owb-of-wf3: + the office's line on a SENT order
-import { SENT_HEADER_CHANGED_ACTION, SENT_LINE_CHANGED_ACTION, SENT_LINE_REMOVED_ACTION } from '@nexus/factory-domain/sales/order-log/faces' // owb-of-wf5
+import { SENT_HEADER_CHANGED_ACTION, SENT_LINE_CHANGED_ACTION, SENT_LINE_PUT_BACK_ACTION, SENT_LINE_REMOVED_ACTION, SENT_PEOPLE_CHANGED_ACTION /* s2-sent-lines: + put back, people */ } from '@nexus/factory-domain/sales/order-log/faces' // owb-of-wf5
 import { takeBackCodeOf, takeBackProblem, TAKE_BACK_WORDS, type TakeBackRefusal } from '@nexus/factory-domain/sales/portal-ordering/take-back'
 // owb- po1.3 (order workflow): copy a line, take it out (soft), put it back; a line's material (settle 4: its choices or colourway).
 import { LINE_MOVE_WORDS, materialOf, removedLineWords } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
@@ -308,8 +309,10 @@ const sizesOf = (line: LineRow): SizeAsk[] => line.sizes.map((row) => ({ size: r
 /** One line as the customer sees it. */
 // B-CP-005: a catalogue line (its style, colourway, sizes offered and list price); the other kinds are B-CP-075's.
 // owr-s4-1: `price` = the line's price from the one price function (its leather, the pieces of its key over the request).
-function lineView(line: CatalogueLineRow, catalogue: CustomerCatalogue, source: SourceFacts | null, seesPrices: boolean, price?: string | null) {
-  const facts = factsOfLine(catalogue, line.styleId, line.colourwayId, price)
+// s2-lines-tabs (PR 4): + where that price comes from (./price-now).
+function lineView(line: CatalogueLineRow, catalogue: CustomerCatalogue, source: SourceFacts | null, seesPrices: boolean, price?: LinePrice | null) {
+  const facts = factsOfLine(catalogue, line.styleId, line.colourwayId, price === undefined ? undefined : (price?.unitPrice ?? null))
+  const now = priceNowOf(price, facts?.priceNow ?? null)
   const style = catalogue.styles.get(line.styleId)
   const code = catalogue.codes.get(line.styleId)
   const colourway = catalogue.colourways.get(line.colourwayId)
@@ -333,7 +336,8 @@ function lineView(line: CatalogueLineRow, catalogue: CustomerCatalogue, source: 
     colours: style ? style.colourways.filter((entry) => entry.available).map((entry) => ({ id: entry.id, code: entry.code, name: entry.name })) : [],
     pieces,
     unitPriceShown: asMoney('price', shown === null ? null : priceShown(shown)),
-    priceNow: asMoney('price', facts?.priceNow ? priceShown(facts.priceNow) : null),
+    priceNow: asMoney('price', now.priceNow),
+    priceSource: asMoney('price', now.priceSource), // s2-lines-tabs (PR 4)
     amount: asMoney('price', lineAmount(shown, pieces)),
     note: line.note,
     source: source ? { orderLineId: source.orderLineId, orderId: source.orderId, orderNumber: source.orderNumber, yourNumber: source.yourNumber /* B-TH-304 */, customerRef: source.customerRef, orderDate: source.orderDate } : null,
@@ -381,14 +385,15 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const sources = await sourcesOf(writer, lines)
   const addresses = await shipToAddresses(writer)
   // owr-s4-1: each line's price from the one price function — drafts and SENT requests read it live (R16 a).
-  const linePrices = await writer.inTenant((db) => requestLinePricesOf(db, row, day, catalogue.chain.levels, listed))
+  const linePrices = await writer.inTenant((db) => requestLineUnitPricesOf(db, row, day, catalogue.chain.levels, listed))
   // owr-b-83 (F16, S7): each line's LEATHER by name, read as Confirm reads it (its written leather, else its material choice for its own
   // style: ./choice-leather requestLineLeathersOf) — in the tenant's scope (the partner role cannot read option values), for this request's
-  // own lines only (read above). `material` stays as it was (settle 4: the choice, else the colourway); a name only, never its id.
+  // own lines only (read above). `material` stays as it was (settle 4: the choice, else the colourway). s2-lines-tabs (PR 4): + its value's id,
+  // which the customer's agreed prices name it by already ("Ask for a price": pricing/portal-agreed.ts `ref`).
   const leathers = await writer.inTenant((db) => requestLineLeathersOf(db, lines))
-  const leatherOf = (lineId: string): { name: string } | null => {
+  const leatherOf = (lineId: string): { name: string; valueId: string } | null => {
     const leather = leathers.get(lineId)
-    return leather ? { name: leather.name } : null
+    return leather ? { name: leather.name, valueId: leather.valueId } : null
   }
   const views = listed.map((line) => ({ ...lineView(line, catalogue, line.sourceOrderLineId ? (sources.get(line.sourceOrderLineId) ?? null) : null, writer.seesPrices, linePrices.get(line.id)), leather: leatherOf(line.id) }))
   const linePictures = await linePicturesOf(writer, row.partyId, [...listed, ...custom]) // owb-po-lms2
@@ -410,20 +415,26 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   // owr-s2-9b (S4's yes to walk 106 a, shared-asks 07:13): a custom line that names a product (and its colour) reads `priceNow` through the
   // ONE price function (agreedOrListPrice: its leather, the pieces of its key over the request), as a catalogue line does; a garment type
   // with no product stays without (plan.md: an agreed price is a product + material's).
-  const priced = custom.flatMap((line) => (line.styleId && line.colourwayId ? [{ id: line.id, styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: line.materialValueId, sizes: [{ quantity: piecesOfLine(line, people) }] }] : []))
-  const customPrices = priced.length > 0 ? await writer.inTenant((db) => requestLinePricesOf(db, row, day, catalogue.chain.levels, priced)) : new Map<string, string | null>()
-  const customPriceNow = (line: (typeof custom)[number]): string | null => {
-    if (!line.styleId || !line.colourwayId || !customPrices.has(line.id)) return null
-    const facts = factsOfLine(catalogue, line.styleId, line.colourwayId, customPrices.get(line.id))
-    return facts?.priceNow ? priceShown(facts.priceNow) : null
+  const priced = custom.flatMap((line) => (line.styleId && line.colourwayId ? [{ id: line.id, styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: line.materialValueId, sizes: [{ quantity: piecesOfLine(line, people) }], handUnitPrice: line.handUnitPrice }] : []))
+  const customPrices = priced.length > 0 ? await writer.inTenant((db) => requestLineUnitPricesOf(db, row, day, catalogue.chain.levels, priced)) : new Map<string, LinePrice | null>()
+  // s2-lines-tabs (PR 4): our price typed by hand comes first here too (the Prices page, Confirm) — also on a line with no product yet.
+  const customPriceNow = (line: (typeof custom)[number]) => {
+    if (line.handUnitPrice !== null) return priceNowOf({ unitPrice: line.handUnitPrice.toString(), source: 'HAND' }, null)
+    if (!line.styleId || !line.colourwayId || !customPrices.has(line.id)) return priceNowOf(null, null)
+    const price = customPrices.get(line.id) ?? null
+    return priceNowOf(price, factsOfLine(catalogue, line.styleId, line.colourwayId, price?.unitPrice ?? null)?.priceNow ?? null)
   }
-  const customViews = custom.map((line) => ({ ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */, priceNow: asMoney('price', customPriceNow(line)) }))
+  const customViews = custom.map((line) => {
+    const now = customPriceNow(line)
+    return { ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */, priceNow: asMoney('price', now.priceNow), priceSource: asMoney('price', now.priceSource) }
+  })
   // s3-files (N11, N31; contract § 4, the request twin): + who sent each file and what the reader may change on it.
   const fileActs = await writer.inTenant((db) => requestFileActsOf(db, writer, row, stored))
   const fileView = (file: Parameters<typeof draftFileView>[0]) => ({ ...draftFileView(file, sheetsLocked && file.category === 'MEASUREMENTS'), ...(fileActs.get(file.id) ?? {}) })
   const removedFiles = await removedFilesOf(writer, row, lines.map((line) => line.id)) // s3-files (N11)
-  // owb- po1.3: a draft's lines taken out, to put back (a sent or decided request lists none: its lines are frozen).
-  const removedLines = draft ? await removedLinesOf(writer, row) : []
+  // owb- po1.3: a draft's lines taken out, to put back. s2-sent-lines: and in the office's read of a SENT request those taken out since it
+  // was sent (removedLinesOf); the customer's read of a sent request, and any decided one, lists none.
+  const removedLines = officeAdds ? await removedLinesOf(writer, row) : []
   // owr-s2-9 (web C's ask, walk 106): the leathers the customer may pick on a draft (names only; ./materials.ts); none once sent.
   // owr-s1-f4s (G2): + the office's read of a SENT request (officeAdds, above); the customer's read of a sent request carries none.
   const materials = officeAdds ? await writer.inTenant((db) => materialsOf(db, row.partyId, writer.locale)) : []
@@ -1190,7 +1201,7 @@ async function catalogueToCustomSize(writer: DraftWriter, row: RequestRow, line:
  */
 export async function removeLine(writer: DraftWriter, requestId: string, lineId: string, version: number, idempotencyKey?: string) {
   // owb-of-wf5 (prototype rec.js mayOut, oplus.js lineRemove: draft · sent; never the last line): a SENT request for the office too —
-  // never its last live line (409, the design's words); no "Put it back" there (the design has none: the log keeps what it was).
+  // never its last live line (409, the design's words). s2-sent-lines: the office puts it back there too (putBackLine).
   const row = await editableRequest(writer, requestId)
   await onEdit(writer, { draft: 'portalOrdering.removeLine', sent: SENT_LINE_REMOVED_ACTION }, row, version, { requestId, lineId, version }, idempotencyKey, async (tools) => {
     const line = await ownLine(tools.tx, row, lineId) // a live line (one already taken out is not found)
@@ -1215,9 +1226,14 @@ export async function pictureOf(scoped: DraftWriter['scoped'], fileId: string | 
 // ---- end owb- po1.5
 
 // ---- owb- po1.3 (order workflow; design § 5zi B "Copy · take away … Put it back") ----------------------------------------------------
-/** A draft's lines taken out, as the "Put it back" rows show them (the style's name in the tenant's scope, else the line's words). */
+/**
+ * A draft's lines taken out, as the "Put it back" rows show them (the style's name in the tenant's scope, else the line's words).
+ * s2-sent-lines: of a SENT request only those taken out since it was sent — what the customer took out of its own draft, and the empty
+ * rows its Send dropped (empty-rows.ts, at that very time), are no line the factory puts back.
+ */
 async function removedLinesOf(writer: DraftWriter, row: RequestRow): Promise<{ id: string; seq: number; words: string; removedAt: string }[]> {
-  const removed = await writer.scoped((client) => readRemovedLines(client, [row.id]))
+  const all = await writer.scoped((client) => readRemovedLines(client, [row.id]))
+  const removed = row.status === 'DRAFT' ? all : all.filter((line) => row.sentAt !== null && line.removedAt !== null && line.removedAt > row.sentAt)
   if (removed.length === 0) return []
   const styleIds = [...new Set(removed.flatMap((line) => (line.styleId ? [line.styleId] : [])))]
   const styles = styleIds.length === 0 ? new Map<string, string>() : await writer.inTenant(async (db) => new Map((await db.style.findMany({ where: { id: { in: styleIds }, OR: [{ brandPartyId: null }, { brandPartyId: row.partyId }] }, select: { id: true, code: true, name: true } })).map((style) => [style.id, `${style.code} ${style.name}`.trim()])))
@@ -1287,17 +1303,20 @@ export async function copyLine(writer: DraftWriter, requestId: string, lineId: s
 /**
  * POST /portal/order-requests/:id/lines/:lineId/put-back {version} (and the office's twin) — a line taken out comes back in its own
  * place, as it was (sizes, choices, people, files, own values never left). A line that is on the draft: 409 in words; another draft's
- * or customer's: not found.
+ * or customer's: not found. s2-sent-lines: the office puts a line back on a SENT request too (the confirmed order's right, as it takes one
+ * out there; the database lets nothing else of the line change with it) — the customer's news, with the line's words
+ * (SENT_LINE_PUT_BACK_ACTION); the customer itself puts back on its DRAFT only.
  */
 export async function putBackLine(writer: DraftWriter, requestId: string, lineId: string, version: number, idempotencyKey?: string) {
-  const row = await ownDraft(writer, requestId)
-  await onDraft(writer, 'portalOrdering.putBackLine', row, version, { requestId, lineId, version }, idempotencyKey, async (tools) => {
+  const row = await editableRequest(writer, requestId)
+  const sentWords = row.status === 'SENT' ? { line: (await removedLinesOf(writer, row)).find((line) => line.id === lineId)?.words ?? null, afterSend: true } : {} // s2-sent-lines: the history says which line
+  await onEdit(writer, { draft: 'portalOrdering.putBackLine', sent: SENT_LINE_PUT_BACK_ACTION }, row, version, { requestId, lineId, version }, idempotencyKey, async (tools) => {
     const line = isUuid(lineId) ? await tools.tx.portalOrderRequestLine.findFirst({ where: { id: lineId, requestId: row.id }, select: { id: true, seq: true, removedAt: true } }) : null
     if (!line) throw new NotFoundError('Line not found.')
     if (line.removedAt === null) throw new InvalidStateError(LINE_MOVE_WORDS.NOT_TAKEN_OUT[writer.locale])
     await assertRoomForLine(tools.tx, row, writer.locale)
     await tools.tx.portalOrderRequestLine.update({ where: { id: line.id }, data: { removedAt: null, removedById: null, version: { increment: 1 } }, select: { id: true } })
-    tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { lineId: line.id, seq: line.seq, takenOut: true }, after: { lineId: line.id, seq: line.seq, putBack: true } })
+    tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { lineId: line.id, seq: line.seq, takenOut: true }, after: { lineId: line.id, seq: line.seq, putBack: true, ...sentWords } })
     return null
   })
   return requestView(writer, (await ownRequest(writer, requestId))!)
@@ -1671,8 +1690,15 @@ export async function changeCustomLine(writer: DraftWriter, requestId: string, l
   await onEdit(writer, { draft: 'portalOrdering.changeCustomLine', sent: SENT_LINE_CHANGED_ACTION }, row, body.version, { requestId, lineId, ...body }, idempotencyKey, async (tools) => {
     const { tx, now } = tools
     const current = await ownCustomLine(tx, row, lineId)
-    const people = await tx.portalOrderRequestPerson.count({ where: { lineId } })
-    if (current.byPerson && next.byPerson === false && people > 0) throw new InvalidStateError(`Line ${current.seq} has its people: take them off before it stops being by person.`)
+    if (current.byPerson && next.byPerson === false) {
+      const roster = await tx.portalOrderRequestPerson.findMany({ where: { lineId }, select: PERSON_COLUMNS })
+      if (roster.some((person) => !isBlankPerson(person))) throw new InvalidStateError(`Line ${current.seq} has its people: take them off before it stops being by person.`)
+      // s2-sent-lines: people counted but never filled in (a number typed on a made-to-measure row) go with it, as in the grid's write (rows.ts).
+      if (roster.length > 0) {
+        await tx.portalOrderRequestPerson.deleteMany({ where: { id: { in: roster.map((person) => person.id) }, lineId } })
+        if (row.status === 'SENT') tools.audit({ action: SENT_PEOPLE_CHANGED_ACTION, recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { lineId, seq: current.seq, people: roster.length }, after: { lineId, seq: current.seq, people: 0, afterSend: true } })
+      }
+    }
     if (body.sizes !== undefined || toMtm) {
       await tx.portalOrderRequestSize.deleteMany({ where: { lineId } })
       const asked = toMtm ? [] : (body.sizes ?? [])

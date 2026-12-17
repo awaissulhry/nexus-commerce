@@ -21,6 +21,7 @@ const CHIP_OF: Readonly<Partial<Record<OrderLogAction, Exclude<LogChip, 'all'>>>
   LINES_ADDED: 'lines',
   LINE_CHANGED: 'lines',
   LINE_TAKEN_OUT: 'lines',
+  LINE_PUT_BACK: 'lines', // s2-sent-lines
   PRICES_TAKEN: 'lines',
   PROMISE_MOVED: 'dates',
   DELIVER_TO: 'dates',

@@ -2,7 +2,7 @@ import { orderLifeOf, type OrderLife } from '../order-life'
 import type { SalesOrderStatus } from '../orders/orders'
 import type { RequestStatus } from '../portal-ordering/rules'
 import { ACTION_ICONS, actionFaceOf, customerMayRead, PICTURE_SET_ACTION, STEP_ACTIONS, whoFaceOf, type FaceGate, type LogAudience, type LogDoor, type OrderLogAction, type WhoOfRow } from './faces'
-import { FILE_ASK_ACCEPT_ACTION, FILE_ASK_ACTION, FILE_ASK_AGAIN_ACTION, FILE_ASK_ANSWER_ACTION, FILE_ASK_WITHDRAW_ACTION, LINE_ASK_CHANGED_ACTION, LINE_ASK_CONFIRMED_ACTION, LINE_ASK_REFUSED_ACTION, LINE_ASK_WITHDRAWN_ACTION, LINE_ASKED_ACTION, LINE_DETAILS_CHANGED_ACTION, LINE_SHIP_TO_CHANGED_ACTION } from './faces' // owr-s2-2 P10; owr-s2-9b: + accept, again
+import { FILE_ASK_ACCEPT_ACTION, FILE_ASK_ACTION, FILE_ASK_AGAIN_ACTION, FILE_ASK_ANSWER_ACTION, FILE_ASK_WITHDRAW_ACTION, LINE_ASK_CHANGED_ACTION, LINE_ASK_CONFIRMED_ACTION, LINE_ASK_REFUSED_ACTION, LINE_ASK_WITHDRAWN_ACTION, LINE_ASKED_ACTION, LINE_DETAILS_CHANGED_ACTION, LINE_SHIP_TO_CHANGED_ACTION, SENT_LINE_PUT_BACK_ACTION, SENT_PEOPLE_CHANGED_ACTION } from './faces' // owr-s2-2 P10; owr-s2-9b: + accept, again
 
 /**
  * The ONE order log's builder (owb- order workflow, b3.1; research R-base D): the AuditLog rows of ONE order's records (the
@@ -122,6 +122,9 @@ function lifeValue(recordType: string, status: unknown): LogValue | null {
   return null
 }
 
+/** s2-sent-lines: a number of people, said as a count. */
+const countValue = (value: unknown): LogValue | null => (typeof value === 'number' && Number.isInteger(value) ? { kind: 'COUNT', n: value } : null)
+
 const dateValue = (value: unknown): LogValue | null => (typeof value === 'string' && DAY.test(value) ? { kind: 'DATE', date: value.slice(0, 10) } : null)
 /** owr-s2-2: a named text field of a row (1 to 200 characters shown), else none. */
 const textValue = (value: unknown): LogValue | null => (typeof value === 'string' && value.trim() !== '' ? { kind: 'TEXT', text: value.trim().slice(0, 200) } : null)
@@ -139,9 +142,13 @@ function lineDetailsValue(value: Record<string, unknown>): LogValue | null {
   return typeof value.seq === 'number' && parts.length > 0 ? textValue([String(value.seq), ...parts].join(' · ')) : null
 }
 
-/** s2-lines-tabs: a line's own address changed names its line (its number), never the address; every other row its record. */
+/**
+ * s2-lines-tabs: a line's own address changed names its line (its number), never the address; s2-sent-lines: so do a line of a SENT order
+ * put back and a new number of its people. Every other row its record.
+ */
+const LINE_NAMED_ACTIONS: ReadonlySet<string> = new Set([LINE_SHIP_TO_CHANGED_ACTION, SENT_LINE_PUT_BACK_ACTION, SENT_PEOPLE_CHANGED_ACTION])
 const lineNamed = (row: Pick<LogAuditRow, 'action' | 'after'>): { readonly kind: LogSubjectKind; readonly label: string } | null => {
-  const seq = row.action === LINE_SHIP_TO_CHANGED_ACTION ? record(row.after).seq : null
+  const seq = LINE_NAMED_ACTIONS.has(row.action) ? record(row.after).seq : null
   return typeof seq === 'number' ? { kind: 'LINE', label: String(seq) } : null
 }
 
@@ -160,6 +167,9 @@ export function valuesOf(row: Pick<LogAuditRow, 'action' | 'recordType' | 'befor
   if (row.action === FILE_ASK_AGAIN_ACTION) return { from: textValue(after.what), to: textValue(after.why) }
   // s2-lines-tabs: a new line asked after Confirm, what it said before and after; a refusal says the factory's words.
   if (row.action === LINE_DETAILS_CHANGED_ACTION) return { from: lineDetailsValue(before), to: lineDetailsValue(after) }
+  // s2-sent-lines: a line put back says its own words; a made-to-measure row how many people it was for and is for now (never who).
+  if (row.action === SENT_LINE_PUT_BACK_ACTION) return { from: null, to: textValue(after.line) }
+  if (row.action === SENT_PEOPLE_CHANGED_ACTION) return { from: countValue(before.people), to: countValue(after.people) }
   if (row.action === LINE_ASKED_ACTION) return { from: null, to: askedLineValue(after) }
   if (row.action === LINE_ASK_CHANGED_ACTION || row.action === LINE_ASK_CONFIRMED_ACTION) return { from: askedLineValue(before), to: askedLineValue(after) }
   if (row.action === LINE_ASK_WITHDRAWN_ACTION) return { from: askedLineValue(after), to: null }
