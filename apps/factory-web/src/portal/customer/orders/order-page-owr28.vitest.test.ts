@@ -226,7 +226,7 @@ describe('S2-5 — the New order window: the mail part on top, the lines under i
   const css = read('../../../lib/order-draft/order-draft.css')
   it('the body fills the window without its own padding and scrolls as one; the lines have no side gutters', () => {
     expect(css).toContain('.nds-modal.full.fw-wsh-full > .nds-modal-b:has(> .fw-wsh-body > .fw-odw) { display: flex; flex-direction: column; padding: 0; overflow: hidden; }')
-    expect(css).toContain('.fw-odw > :not(.fw-odw-lines) { margin: var(--nds-space-12) var(--nds-space-16) 0; }')
+    expect(css).toContain('.fw-odw > :not(.fw-odw-lines) { margin: var(--nds-space-14) 18px 0; }')
     expect(css).not.toMatch(/fw-odw-(main|side|panel)\b/)
   })
 })

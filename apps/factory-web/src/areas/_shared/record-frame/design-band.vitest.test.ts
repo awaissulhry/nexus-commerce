@@ -148,7 +148,8 @@ describe('owb-of-lm20: the band\'s former doors stay on the page', () => {
     // owr-b-73 (END RUN 10 row 8; pin moved): owr-s2-f1 (#2624) adds the Draft / Sent band flags as the band's meta after `ref`.
     expect(draft).toContain('...(model.picture ? { design: true, doorsOnPage: true, chatInBand: true, ref: model.customer?.name, ...(bandTags.length > 0 ? { meta: <BandTags tags={bandTags} /> } : {}) }')
     expect(draft).toContain("<BandDoorsContext.Provider value={{ live: shellSlot.status, more: bandMore, moreLabel: to('record.more') }}>")
-    expect(draft).toContain("const bandMore: MenuItemDef[] = record.request.status === 'SENT' && model.mayStyles ? [{ id: 'style-draft', label: f('owr.styleDraft.make'), onSelect: () => actions?.style?.onOpen?.() }] : []")
+    // Session 2 PR 2 (pin moved on purpose): a DRAFT has it too (its card under the old lines table is gone with the table).
+    expect(draft).toContain("const bandMore: MenuItemDef[] = model.mayStyles ? [{ id: 'style-draft', label: f('owr.styleDraft.make'), onSelect: () => actions?.style?.onOpen?.() }] : []")
     const overview = read('../../sales/orders/draft/view/DraftOverview.tsx')
     expect(overview).toContain("<BandDoorsRow />\n              <CardInfo title={f('lm.draft.facts')}>{f('owr.info.facts')}</CardInfo>")
     expect(code('../../sales/orders/draft/view/DraftOverview.tsx')).not.toMatch(/Print|Keyboard/)
