@@ -201,6 +201,15 @@ describe('SWITCHES: the brand\'s Admin decides', { timeout: SLOW_TEST_TIMEOUT_MS
     expect(read.history[0]).toMatchObject({ id: first.id, sharedByName: 'ada.admin', endedByName: 'ada.admin', endedAt: expect.any(String) })
   })
 
+  it('two presses at once: both answered as shared, one row', async () => {
+    const [one, two] = await Promise.all([call(browsers.admin, 'POST', '/portal/designer-shares', { what: 'END_CUSTOMER' }), call(browsers.admin, 'POST', '/portal/designer-shares', { what: 'END_CUSTOMER' })])
+    expect([one.status, two.status], text([one.body, two.body])).toEqual([201, 201])
+    const open = await admin<{ id: string }>(`SELECT id FROM "DesignerShare" WHERE what = 'END_CUSTOMER' AND "endedAt" IS NULL AND "recordId" IS NULL`)
+    expect(open).toHaveLength(1)
+    expect(one.body.always.map((row: Json) => row.id)).toEqual(two.body.always.map((row: Json) => row.id))
+    await stop((one.body.always as Json[]).find((row) => row.what === 'END_CUSTOMER')!)
+  })
+
   it('another brand reads none, stops none and shares no order of this one', async () => {
     const mine = await share('PRICE', onOrder(so1))
     expect((await ok(browsers.other, '/portal/designer-shares')).history).toEqual([])

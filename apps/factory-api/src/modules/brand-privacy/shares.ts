@@ -117,6 +117,13 @@ const auditedOn = (reader: Reader, row: { readonly recordType: string | null; re
   row.recordType && row.recordId ? { recordType: row.recordType, recordId: row.recordId } : { recordType: 'Party', recordId: reader.scope.partyId }
 
 /** POST /portal/designer-shares {what, recordType?, recordId?}. */
+/** The database refused a second row where one may be open (Prisma P2002; PostgreSQL 23505, also inside a driver's error). */
+const isUniqueViolation = (error: unknown): boolean => {
+  const code = (value: unknown) => (value as { code?: unknown } | null)?.code
+  const cause = (error as { cause?: unknown } | null)?.cause
+  return code(error) === 'P2002' || code(error) === '23505' || code(cause) === '23505' || (cause as { originalCode?: unknown } | null)?.originalCode === '23505'
+}
+
 export async function share(app: FastifyInstance, request: FastifyRequest, body: RecordOfOne & { readonly what: DesignerShareWhat }, idempotencyKey: string | undefined) {
   const reader = adminOf(request)
   const asked = body.recordType && body.recordId ? { recordType: body.recordType, recordId: body.recordId } : null
@@ -128,13 +135,18 @@ export async function share(app: FastifyInstance, request: FastifyRequest, body:
     return client.designerShare.findFirst({ where: { AND: [{ partyId, what: body.what, endedAt: null }, on] }, select: { id: true } })
   })
   if (!already) {
-    await commandOn(app, request, { name: DESIGNERS_SHARE_ACTION, idempotencyKey, input: body }, async ({ tx, now, audit }) => {
-      const id = newId()
-      const record = { recordType: asked?.recordType ?? null, recordId: asked?.recordId ?? null }
-      await tx.designerShare.create({ data: { id, partyId, what: body.what, ...record, createdAt: now, updatedAt: now, createdById: reader.session.userId }, select: { id: true } })
-      audit({ ...auditedOn(reader, record), companyId, after: { shareId: id, what: body.what } })
-      return { id }
-    })
+    try {
+      await commandOn(app, request, { name: DESIGNERS_SHARE_ACTION, idempotencyKey, input: body }, async ({ tx, now, audit }) => {
+        const id = newId()
+        const record = { recordType: asked?.recordType ?? null, recordId: asked?.recordId ?? null }
+        await tx.designerShare.create({ data: { id, partyId, what: body.what, ...record, createdAt: now, updatedAt: now, createdById: reader.session.userId }, select: { id: true } })
+        audit({ ...auditedOn(reader, record), companyId, after: { shareId: id, what: body.what } })
+        return { id }
+      })
+    } catch (error) {
+      // Two presses at once: the guards' one-open index refused the second. The share is open: the answer says so.
+      if (!isUniqueViolation(error)) throw error
+    }
   }
   return request.withClient((client) => answerOf(client, reader, asked ?? {}))
 }

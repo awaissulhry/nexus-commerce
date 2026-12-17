@@ -1035,7 +1035,8 @@ function OrderContainer({ id }: { id: string }) {
   }
 
   // B-W2b-170: "Copy tracking link" — a new link to the shipment's branded tracking page (its address in this answer only).
-  const linkHeld = preview ? t('shipments.copyLinkPreview') : offline ? t('held.offline') : null
+  // N22 (session 6): the brand's Admin hides the addresses from this person: a tracking link shows where the goods go.
+  const linkHeld = preview ? t('shipments.copyLinkPreview') : record && isHiddenAddress(record.order.shipTo) ? t('shipments.copyLinkHidden') : offline ? t('held.offline') : null
   const copyTrackingLink = (shipmentId: string) => {
     if (linkHeld) return
     makeTrackingLink(api, id, shipmentId, newIdempotencyKey())
@@ -1047,7 +1048,7 @@ function OrderContainer({ id }: { id: string }) {
           setTimeout(() => setCopied((current) => (current === `link:${shipmentId}` ? null : current)), 2000)
         })
       })
-      .catch((error: unknown) => setNotice({ tone: 'danger', key: isApiError(error) && error.kind === 'conflict' ? 'shipments.copyLinkTooMany' : 'shipments.copyLinkFailed' }))
+      .catch((error: unknown) => setNotice({ tone: 'danger', key: isApiError(error) && error.kind === 'conflict' ? 'shipments.copyLinkTooMany' : isApiError(error) && error.kind === 'forbidden' ? 'shipments.copyLinkHidden' : 'shipments.copyLinkFailed' }))
   }
 
   // ── owb-po6.1: the ONE lines table — asks after Confirm (through today's change request) and own values (at once) ─────────
