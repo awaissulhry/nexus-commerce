@@ -395,3 +395,19 @@ body {
 .nds-endstate .nds-endstate-title:focus-visible {
   outline: none;
 }
+
+/* N18 (the Owner, 2026-12-17: one eye button that hides every amount on the screen, for privacy; lib/money-privacy): ONLY while the
+   person hides the amounts (`<html data-fw-money="hidden">`, set by the shell's MoneyMask; both doors load this sheet, the floor never
+   sets it). The screen mask writes every amount as `••••` (and every figure inside a `fw-money` element: a margin %, an unmarked amount),
+   changing text only; what text cannot carry is drawn here:
+   - a money FIELD (`fw-money-input` on the input, or on a grid cell whose editor opens in it: a price or a cost being typed) shows
+     discs instead of its value — it still takes typing;
+   - a document page's picture (the portal's document preview) is blurred.
+   Files are never masked: an export, a PDF and a printed paper keep the amounts (a file is a deliberate act; the eye is not a right). */
+html[data-fw-money='hidden'] :is(input.fw-money-input, .fw-money-input input) {
+  -webkit-text-security: disc;
+}
+
+html[data-fw-money='hidden'] .fw-pdp-image {
+  filter: blur(var(--nds-space-12));
+}

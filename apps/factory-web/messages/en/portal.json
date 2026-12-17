@@ -26,7 +26,11 @@
     "auditRoom": "Audit room"
   },
   "top": {
-    "home": "{name} portal: Home"
+    "home": "{name} portal: Home",
+    "money": {
+      "hide": "Hide amounts",
+      "tip": "For privacy: every amount on the screen shows as •••• on this device until you show it again. Exports and printed papers keep the amounts."
+    }
   },
   "search": {
     "label": "Search orders, documents and more",

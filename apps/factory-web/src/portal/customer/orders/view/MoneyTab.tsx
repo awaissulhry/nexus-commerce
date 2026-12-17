@@ -391,7 +391,7 @@ function NoticeWindow({ window, money, stepLabel, totals, order, actions }: { wi
       {mode === 'part' ? (
         <Field label={page('money.field.amount')} error={problem && window.problem !== 'money.problem.day' ? problem : undefined}>
           {/* owr-s2-39a step 3 (look round 7 M-53; P/app.js:70 the first field, a date skipped): "Another amount" opens on the amount. */}
-          <Input inputMode="decimal" value={draft.amount} placeholder="0" prefix={mark || undefined} affix="outside" fieldClassName="fw-pord-amt" onChange={(event) => set({ amount: event.target.value })} data-autofocus="true" />
+          <Input inputMode="decimal" value={draft.amount} placeholder="0" prefix={mark || undefined} affix="outside" fieldClassName="fw-pord-amt" className="fw-money-input" onChange={(event) => set({ amount: event.target.value })} data-autofocus="true" />
         </Field>
       ) : problem && window.problem !== 'money.problem.day' ? (
         <Banner tone="warning" title={problem} />

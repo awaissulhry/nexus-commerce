@@ -70,7 +70,7 @@ export function PriceTab({ quote, model, depth, pricing }: { quote: QuoteDetail;
           ...(grains.cost && grains.margin ? [money(line.marginAmount, currency, locale)] : []),
           ...(grains.margin
             ? [
-                <span key="m" className="fw-q-inline">
+                <span key="m" className="fw-q-inline fw-money" /* N18: hides with the amounts */>
                   {percent(line.marginPct, locale)}
                   {lineTone === 'danger' ? <Tag tone="danger">{t('price.negative')}</Tag> : lineTone === 'warning' ? <Tag tone="warning">{t('lines.belowFloor')}</Tag> : null}
                 </span>,
@@ -83,6 +83,7 @@ export function PriceTab({ quote, model, depth, pricing }: { quote: QuoteDetail;
   return (
     <div className="fw-q-stack">
       <MetricStrip
+        className="fw-money" /* N18: the margin figures hide with the amounts (lib/money-privacy) */
         metrics={[
           { label: t('price.tile.net'), value: money(current.netAmount, currency, locale) },
           ...(grains.cost ? [{ label: t('price.tile.cost'), value: current.costComplete ? money(current.costAmount, currency, locale) : '—', hint: current.costComplete ? undefined : t('summary.costIncomplete') }] : []),

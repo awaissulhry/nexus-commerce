@@ -40,7 +40,7 @@ export function MarginStrip({ detail, can }: { detail: OrderMargin; can: Pick<Ma
       ? [{ label: t('strip.difference'), value: <span className={`fw-fmg-tone is-${changeTone(detail.marginChange)}`}>{signed(detail.marginChange ?? null, detail.currency, locale)}</span>, hint: t('strip.differenceHint') } satisfies Metric]
       : []),
   ]
-  return <MetricStrip metrics={metrics} minTileWidth={170} />
+  return <MetricStrip metrics={metrics} minTileWidth={170} className="fw-money" /* N18: its margin figures hide with the amounts */ />
 }
 
 /** A decimal the API writes as text ("24.50"), as a number; null when not known. */
@@ -57,13 +57,16 @@ export function MarginMeter({ quoted, now, allowed = true }: { quoted: string | 
   const ds = useDsWords()
   const against = (value: string, mark: string) => t('meter.label', { now: value, quoted: mark })
   return (
-    <DsMarginMeter
-      value={numberOf(now)}
-      target={numberOf(quoted)}
-      allowed={allowed}
-      format={(value) => pctText(String(value), locale)}
-      labels={{ ...ds.marginMeter, underTarget: against, onTarget: against, plain: (value) => t('meter.noQuoted', { now: value }), targetMark: (mark) => t('meter.quotedMark', { quoted: mark }) }}
-    />
+    // N18: the meter's margin figures hide with the amounts (lib/money-privacy).
+    <div className="fw-money">
+      <DsMarginMeter
+        value={numberOf(now)}
+        target={numberOf(quoted)}
+        allowed={allowed}
+        format={(value) => pctText(String(value), locale)}
+        labels={{ ...ds.marginMeter, underTarget: against, onTarget: against, plain: (value) => t('meter.noQuoted', { now: value }), targetMark: (mark) => t('meter.quotedMark', { quoted: mark }) }}
+      />
+    </div>
   )
 }
 
@@ -109,20 +112,23 @@ export function BarList({ bars, label, onPick, active }: { bars: readonly Bar[];
   const ds = useDsWords()
   if (bars.length === 0) return <p className="fw-fmg-muted">{t('by.empty')}</p>
   return (
-    <DsBarList
-      label={label}
-      format={(value) => pctText(String(value), locale)}
-      labels={ds.barList}
-      {...(onPick ? { onPick } : {})}
-      active={active ?? null}
-      items={bars.map((bar) => ({
-        id: bar.id,
-        label: bar.label,
-        sub: bar.sub ? `${bar.sub} · ${t('by.orders', { count: bar.orders })}` : t('by.orders', { count: bar.orders }),
-        value: numberOf(bar.pct),
-        ...(pctTone(bar.pct) === 'danger' ? { tone: 'danger' as const } : {}),
-      }))}
-    />
+    // N18: the bars' margin figures hide with the amounts (lib/money-privacy); names and codes stay.
+    <div className="fw-money">
+      <DsBarList
+        label={label}
+        format={(value) => pctText(String(value), locale)}
+        labels={ds.barList}
+        {...(onPick ? { onPick } : {})}
+        active={active ?? null}
+        items={bars.map((bar) => ({
+          id: bar.id,
+          label: bar.label,
+          sub: bar.sub ? `${bar.sub} · ${t('by.orders', { count: bar.orders })}` : t('by.orders', { count: bar.orders }),
+          value: numberOf(bar.pct),
+          ...(pctTone(bar.pct) === 'danger' ? { tone: 'danger' as const } : {}),
+        }))}
+      />
+    </div>
   )
 }
 
@@ -146,7 +152,7 @@ export function ProfitBridge({ detail, can }: { detail: OrderMargin; can: Pick<M
             ) : row.kind === 'margin' ? (
               <span className="fw-fmg-inline">
                 {moneyText(row.amount, detail.currency, locale)}
-                {can.margin && <Pill tone={pctTone(detail.estimateMarginPct)}>{pctText(detail.estimateMarginPct ?? null, locale)}</Pill>}
+                {can.margin && <Pill tone={pctTone(detail.estimateMarginPct)} className="fw-money" /* N18 */>{pctText(detail.estimateMarginPct ?? null, locale)}</Pill>}
               </span>
             ) : (
               moneyText(row.amount, detail.currency, locale)
@@ -182,7 +188,8 @@ export function MarginLinesByStage({ detail, can }: { detail: OrderMargin; can: 
           </span>,
           ...(can.price ? [moneyText(line.value ?? null, detail.currency, locale)] : []),
           ...(can.cost ? [moneyText(line.estimateCost ?? null, detail.currency, locale), moneyText(line.actualCost ?? null, detail.currency, locale)] : []),
-          ...(can.margin ? [pctText(line.quotedMarginPct ?? null, locale), <Pill key="p" tone={pctTone(line.estimateMarginPct)}>{pctText(line.estimateMarginPct ?? null, locale)}</Pill>] : []),
+          // N18: the margin figures hide with the amounts (lib/money-privacy).
+          ...(can.margin ? [<span key="q" className="fw-money">{pctText(line.quotedMarginPct ?? null, locale)}</span>, <Pill key="p" tone={pctTone(line.estimateMarginPct)} className="fw-money">{pctText(line.estimateMarginPct ?? null, locale)}</Pill>] : []),
         ],
       }))}
     />
@@ -242,7 +249,7 @@ export function MarginLines({ detail, can }: { detail: OrderMargin; can: Pick<Ma
       ) : (
         moneyText(line.unitEstimateCost ?? null, detail.currency, locale)
       )
-    return <span className="fw-fmg-ol-b">{orderLinePct(line.estimateMarginPct, locale)}</span>
+    return <span className="fw-fmg-ol-b fw-money" /* N18: hides with the amounts */>{orderLinePct(line.estimateMarginPct, locale)}</span>
   }
   return (
     <div className="fw-fmg-ol">

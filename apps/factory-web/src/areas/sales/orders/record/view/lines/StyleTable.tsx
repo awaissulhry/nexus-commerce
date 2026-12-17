@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight, FileImage, Lock, MessageSquare, Plus, Ruler 
 import { Card, Menu } from '@nexus/ui/components'
 import { Button, InfoTip, Input, Tag } from '@nexus/ui/primitives'
 import { Textarea } from '../../../../../../lib/i18n/ds-parts'
-import { formatDate, formatMoney, formatNumber } from '../../../../../../lib/i18n/format'
+import { formatBareMoney, formatDate, formatMoney } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { RecordPicture } from '../../../../../../lib/record-picture/view/RecordPicture'
 import { useRecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
@@ -101,8 +101,9 @@ export interface LinesOwn {
 
 type Translate = (key: string, params?: Record<string, string | number>) => string
 
-const amountText = (minor: number | null, locale: 'it' | 'en'): string => (minor === null ? '—' : formatNumber(minor / 100, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
-const priceText = (price: string | null, locale: 'it' | 'en'): string => (price === null ? '—' : formatNumber(Number(price), locale, { minimumFractionDigits: 2, maximumFractionDigits: 4 }))
+// N18: the older face's amounts without a mark, written by the money writer's bare twin (noted, so the eye hides them).
+const amountText = (minor: number | null, locale: 'it' | 'en'): string => (minor === null ? '—' : formatBareMoney(minor / 100, locale))
+const priceText = (price: string | null, locale: 'it' | 'en'): string => (price === null ? '—' : formatBareMoney(Number(price), locale, { maximumFractionDigits: 4 }))
 /** owr-s2-37a step 2 (prototype rec.js:378 `num(it.price)` = eur()): a unit price as the design writes money — "€ 560", "€ 12.3456". */
 const designPrice = (price: string | null, currency: string, locale: 'it' | 'en'): string => (price === null ? '—' : formatMoney(Number(price), currency, locale, { maximumFractionDigits: 4 }))
 
@@ -131,6 +132,7 @@ function Box({ id, label, value, decimal, onType, below, above, invalid, describ
       id={id}
       size="xs"
       fieldClassName="fw-lt-box"
+      className={decimal ? 'fw-money-input' : undefined} /* N18: the price box (the only decimal one) hides its typed value with the amounts */
       leadingIcon={lead}
       inputMode={decimal ? 'decimal' : 'numeric'}
       autoComplete="off"

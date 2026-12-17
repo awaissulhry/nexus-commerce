@@ -1,5 +1,5 @@
 import { isApiError } from '../../../lib/api/errors'
-import { formatNumber } from '../../../lib/i18n/format'
+import { formatBareMoney, formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { BridgeReason, CostedStatus, CostingMethod, LedgerEntry, MethodView, WorkOrderCost, WorkOrderCostRow, WorkOrderCostsQuery } from './api'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
@@ -221,7 +221,7 @@ export const reasonHeld = (reason: string): Phrase | null => (reason.trim().leng
 /** Minor units with the currency (`1.234,50 €`); '—' when unknown. */
 export function moneyText(minor: number | null | undefined, currency: string | null, locale: Locale): string {
   if (minor === null || minor === undefined) return '—'
-  if (!currency) return formatNumber(minor / 100, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  if (!currency) return formatBareMoney(minor / 100, locale) // N18: noted, so the eye hides it
   return formatNumber(minor / 100, locale, { style: 'currency', currency })
 }
 

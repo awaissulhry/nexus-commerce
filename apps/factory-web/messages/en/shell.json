@@ -319,6 +319,10 @@
       "labelNew_one": "Chat, {count} new message",
       "labelNew_other": "Chat, {count} new messages",
       "open": "Open or close the chat"
+    },
+    "money": {
+      "hide": "Hide amounts",
+      "tip": "For privacy: every amount on the screen shows as •••• on this device until you show it again. Exports and printed papers keep the amounts."
     }
   },
   "banner": {

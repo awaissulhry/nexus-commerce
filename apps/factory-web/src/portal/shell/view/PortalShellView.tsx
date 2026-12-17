@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useBackPlace } from '../../../lib/record-frame/use-back'
 import { portalBackOf } from '../back'
 import { useRememberPlace } from '../../../lib/record-frame/place-names'
-import { Bell, Camera, Keyboard, LogOut, MessageCircleQuestion, MessageSquare, MoreHorizontal, Palette, Search, ShieldCheck, UserRound, Users, Mail } from 'lucide-react'
+import { Bell, Camera, Eye, EyeOff, Keyboard, LogOut, MessageCircleQuestion, MessageSquare, MoreHorizontal, Palette, Search, ShieldCheck, UserRound, Users, Mail } from 'lucide-react'
 import { Banner, Menu, SearchTrigger, Tabs, type MenuItemDef } from '@nexus/ui/components'
 import { BottomBar, type BottomBarLinkProps } from '@nexus/ui/components/BottomBar/index'
 import { RefPair } from '@nexus/ui/components/RefPair/index'
@@ -36,6 +36,7 @@ import '../portal-shell.css'
 import '../../../lib/band/band-row.css' // N17: the header row of both doors
 import '../../../lib/people-picture/person-tone.css' // owr-b-62: the person's own colour
 import { personToneClass } from '../../../lib/people-picture/model'
+import { useMoneyHidden } from '../../../lib/money-privacy/use-money-hidden' // N18: the eye
 
 /**
  * SCR-027 — the portal frame (B-W2b-173; design portal.frame, archetype §2.8; SCM-101): every portal page sits in it, at
@@ -99,6 +100,11 @@ export interface PortalShellViewModel {
   chat?: { readonly count: number | null; readonly open: boolean; /** owb-po6.4: the band's record's new messages (null: no band chat). */ readonly here?: number | null; /** owr-s1-4: the panel's id (aria-controls). */ readonly panelId?: string } | null
   /** owb-po-lm5: on a phone, the places the bottom bar no longer holds (no More): rows of the person menu. Absent or empty: none. */
   phonePlaces?: readonly PhonePlace[]
+  /**
+   * N18 (the Owner, 2026-12-17): the eye that hides or shows every amount on the screen (lib/money-privacy), for a person who holds
+   * `money.price` (eye.ts `portalMoneyEye`). Absent or false: no eye.
+   */
+  moneyEye?: boolean
 }
 
 /** The company's first letter for the logo tile (the design's square "S"). */
@@ -140,6 +146,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   // N17 (the Owner, 2026-12-17: "not aligned, especially when you scroll"): no fold — the band keeps its height while the page scrolls
   // (it folded 48 → 32 px around 44 px buttons and jumped near the top); lib/band/band-row.css draws its one row.
   const brand = model.brand ? checkBranding(model.brand) : null
+  const money = useMoneyHidden() // N18
   const nav = useMemo(() => translatePortalNav(model.nav, t), [model.nav, t])
   const phoneBar = useMemo(() => phoneBarOf(nav).bar, [nav])
   const place = portalPlace(nav, model.path)
@@ -390,6 +397,17 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
             </div>
           ) : null}
           <div className="fw-ptop-utility">
+            {/* N18: the eye before Chat — ONE name (a toggle's name never changes), pressed while the amounts are hidden (a phone keeps it in the bar). */}
+            {model.moneyEye ? (
+              <ToolbarButton
+                className="fw-ptop-money"
+                icon={money.hidden ? <EyeOff size={18} /> : <Eye size={18} />}
+                label={t('top.money.hide')}
+                description={t('top.money.tip')}
+                active={money.hidden}
+                onClick={money.toggle}
+              />
+            ) : null}
             {/* owb-po-lm5 (design `chatTopBtn('portal')`): Chat WITH its word and a red count badge (on a phone: the icon and the badge). */}
             {model.chat ? (
               <Button size="sm" variant="secondary" className="fw-ptop-chat" aria-label={model.chat.count ? t('chat.labelNew', { count: model.chat.count }) : t('chat.title')} aria-pressed={model.chat.open} {...(model.chat.panelId ? { 'aria-controls': model.chat.panelId } : {})} title={t('chat.open')} onClick={() => onOpen?.('chat')}>

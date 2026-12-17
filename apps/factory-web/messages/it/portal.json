@@ -26,7 +26,11 @@
     "auditRoom": "Sala revisione"
   },
   "top": {
-    "home": "Portale {name}: Home"
+    "home": "Portale {name}: Home",
+    "money": {
+      "hide": "Nascondi gli importi",
+      "tip": "Per la privacy: ogni importo sullo schermo appare come •••• su questo dispositivo finché non lo mostrate di nuovo. Esportazioni e documenti stampati mantengono gli importi."
+    }
   },
   "search": {
     "label": "Cerca ordini, documenti e altro",

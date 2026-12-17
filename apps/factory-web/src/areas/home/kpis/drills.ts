@@ -1,5 +1,5 @@
 import { isApiError, issuePath } from '../../../lib/api/errors'
-import { formatDate, formatNumber } from '../../../lib/i18n/format'
+import { formatBareMoney, formatDate, formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { DrillAnswer, DrillName, DrillRecord, DrillRef } from './api'
 import { DRILL_NAMES } from './api'
@@ -239,7 +239,7 @@ export function drillView(answer: DrillAnswer, t: Translate, locale: Locale): Dr
     }
     case 'wip': {
       const data = answer.data
-      const money = (value: number | null, currency: string | null) => (value === null ? dash : currency ? formatNumber(value / 100, locale, { style: 'currency', currency }) : formatNumber(value / 100, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+      const money = (value: number | null, currency: string | null) => (value === null ? dash : currency ? formatNumber(value / 100, locale, { style: 'currency', currency }) : formatBareMoney(value / 100, locale)) // N18: the bare one noted for the eye
       const withValue = data.overall.value !== null
       return {
         asOf: data.asOf,
@@ -332,7 +332,7 @@ export function drillView(answer: DrillAnswer, t: Translate, locale: Locale): Dr
     }
     case 'margin': {
       const data = answer.data
-      const money = (value: number | null) => (value === null ? dash : data.currency ? formatNumber(value / 100, locale, { style: 'currency', currency: data.currency }) : formatNumber(value / 100, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+      const money = (value: number | null) => (value === null ? dash : data.currency ? formatNumber(value / 100, locale, { style: 'currency', currency: data.currency }) : formatBareMoney(value / 100, locale)) // N18: the bare one noted for the eye
       const pts = (value: string | null) => (value === null ? dash : t('records.points', { value: `${Number(value) > 0 ? '+' : ''}${dec(value)}` }))
       const withValue = data.overall.value !== null
       const withAmounts = data.overall.quotedMargin !== null

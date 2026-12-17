@@ -177,6 +177,7 @@ export function RatesWindow({ model, actions }: { model: RatesWindowModel; actio
                           inputMode="decimal"
                           prefix="€"
                           affix="outside"
+                          className="fw-money-input"
                           maxLength={8}
                           value={row.cpm}
                           aria-label={t('rates.cpmOf', { name: row.dept.shortName })}
