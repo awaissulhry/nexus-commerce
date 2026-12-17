@@ -180,9 +180,12 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
   const onPrice = useCallback(
     async (row: AgreedRow, cell: AgreedCell, text: string): Promise<boolean> => {
       const typed = priceTyped(text)
-      if (typed.kind === 'bad' || typed.kind === 'unclear') {
-        if (typed.kind === 'bad') say(refusalToastOf('price', door))
-        else sayUnclear(typed)
+      if (typed.kind === 'unclear') {
+        sayUnclear(typed)
+        return false
+      }
+      if (typed.kind === 'bad') {
+        say(refusalToastOf('price', door))
         return false
       }
       // owr-s4-2's final Shape: a stored price is never emptied ("A price stays once it is typed: type another price instead.").
@@ -214,9 +217,12 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
   const onAskSend = useCallback(
     async (row: AgreedRow, cell: AgreedCell, text: string): Promise<boolean> => {
       const typed = wishTyped(text)
-      if (typed.kind === 'bad' || typed.kind === 'unclear') {
-        if (typed.kind === 'bad') say(refusalToastOf('wish', door))
-        else sayUnclear(typed)
+      if (typed.kind === 'unclear') {
+        sayUnclear(typed)
+        return false
+      }
+      if (typed.kind === 'bad') {
+        say(refusalToastOf('wish', door))
         return false
       }
       const ok = await run({ kind: 'ask', cells: [{ ref: { styleId: row.styleId, materialValueId: row.materialValueId }, stepId: cell.stepId }], wish: typed.kind === 'empty' ? null : typed.value, bulk: false }, cellKey(row, cell.stepId))
@@ -240,9 +246,12 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
   const onStepUpTo = useCallback(
     async (step: AgreedStep, index: number, text: string): Promise<boolean> => {
       const typed = stepTyped(text, sheetRef.current.steps, index)
-      if (typed.kind === 'bad' || typed.kind === 'unclear') {
-        if (typed.kind === 'bad') say(refusalToastOf('step', door))
-        else sayUnclear(typed, true)
+      if (typed.kind === 'unclear') {
+        sayUnclear(typed, true)
+        return false
+      }
+      if (typed.kind === 'bad') {
+        say(refusalToastOf('step', door))
         return false
       }
       if (typed.kind === 'same') return true
