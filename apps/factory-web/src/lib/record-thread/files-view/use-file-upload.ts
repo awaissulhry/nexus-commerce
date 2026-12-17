@@ -227,6 +227,25 @@ export function useFileUpload(
     confirm: () => {
       if (upload && !busy) void sendUploads(upload, uploadFiles)
     },
+    /**
+     * s3-files (N31 "nothing to fill in"): files dropped, pasted or chosen go at once — on the first place (the order), each as its own
+     * kind and name, seen by the office only (sharing is "Send to the customer"; the server marks a price paper by its name).
+     */
+    sendNow: (dropped: readonly File[]) => {
+      if (busy || dropped.length === 0) return
+      const { choices, places } = latest.current
+      const place = places?.[0]
+      const ask: UploadAsk = {
+        files: dropped.map((file) => ({ name: file.name, sizeBytes: file.size })),
+        kind: (choices.kinds.includes('ATTACHMENT') ? 'ATTACHMENT' : choices.kinds[0]) as FileKind,
+        audience: START_AUDIENCE as UploadAsk['audience'],
+        kinds: choices.kinds,
+        audiences: place?.audiences ?? choices.audiences,
+        byFile: true,
+        ...(places && place ? { places, place: place.key } : {}),
+      }
+      void sendUploads(ask, dropped)
+    },
     cancel,
     dismiss: () => setOutcome(NO_OUTCOME),
   }

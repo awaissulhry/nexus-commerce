@@ -71,6 +71,9 @@ export const draftFileSchema = z.object({
   status: z.string(),
   version: z.number(),
   createdAt: z.string(),
+  // s3-files (Session 3 PR 1, contract § 4 / § 9 "request twin"): who sent it and what this reader may change on it (absent: nothing)
+  from: z.object({ side: z.enum(['CUSTOMER', 'FACTORY']).nullable().optional().catch(undefined), name: z.string().nullable().optional().catch(undefined) }).optional().catch(undefined),
+  canChange: z.object({ rename: z.boolean(), replace: z.boolean(), remove: z.boolean() }).optional().catch(undefined),
 })
 export type DraftFile = z.infer<typeof draftFileSchema>
 

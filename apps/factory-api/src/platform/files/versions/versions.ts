@@ -3,7 +3,7 @@ import type { FileCategory, Prisma } from '@nexus/factory-db'
 import { FILES_MANAGE, FILES_READ, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { isCurrentVersion, newVersionRefusal, nextVersionNo, restoreRefusal, seriesRootOf, uploadingRefusal } from '@nexus/factory-domain/files/versions/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -46,6 +46,7 @@ import type { FilesRuntime } from '../service'
 import { walledForOutside } from '../content-wall' // fix-wall-1
 import { pricedFileProblem } from '@nexus/factory-domain/files/priced' // B-CP-014
 import { seriesOf, supersedeEarlierVersions } from './supersede'
+import { looksPriced } from '@nexus/factory-domain/files/priced-name' // s3-files (N31)
 import { fileLivePartyId } from '../record-scope' // B-SA-002
 
 /**
@@ -133,7 +134,7 @@ export async function planNewVersion(
   const current = series.find(isCurrentVersion) ?? named
   const inherited = await inheritedOf(caller, current.id)
   // B-TH-003 (WALL-G02): a version shared outside reaches the series' record's own party only.
-  const sharing: Sharing = await withRecordParty(
+  const asked: Sharing = await withRecordParty(
     caller,
     named,
     input.visibility === undefined
@@ -142,8 +143,12 @@ export async function planNewVersion(
   )
   const contentType = normaliseContentType(input.contentType)
   const originalName = cleanFileName(input.originalName)
+  // s3-files (owner round 2026-12-17, N31; contract § 6): an office version whose name looks like a price paper is born priced (and so
+  // leaves the floor's sharing: the floor never sees money).
+  const pricedByName = context.audience === 'office' && looksPriced(input.originalName)
+  const sharing: Sharing = pricedByName ? { ...asked, visibility: asked.visibility.filter((audience) => audience !== 'FLOOR'), floorSiteId: null } : asked
   // B-CP-014: a version of a priced series is priced (and so never shared with a floor).
-  const priced = named.priced || series.some((version) => version.priced)
+  const priced = named.priced || series.some((version) => version.priced) || pricedByName
   const pricedProblem = pricedFileProblem({ priced, visibility: sharing.visibility })
   const problems: Issue[] = [
     ...problemsOf(named.kind as FileKind, contentType),
@@ -179,7 +184,7 @@ export async function lockSeries(tx: CommandTools['tx'], root: string): Promise<
  * INSIDE the command: the series checked again under its lock, then the version written PENDING_UPLOAD under `storageKey`
  * with the series' next number, and its audit row.
  */
-export async function insertNewVersion(tools: Pick<CommandTools, 'tx' | 'audit' | 'now' | 'context'>, plan: VersionPlan, storageKey: string): Promise<OfficeRow> {
+export async function insertNewVersion(tools: Pick<CommandTools, 'tx' | 'audit' | 'now' | 'context'>, plan: VersionPlan, storageKey: string, /* s3-files */ action = 'files.requestVersion'): Promise<OfficeRow> {
   const { tx, now, context } = tools
   await lockSeries(tx, plan.root)
   const series = await seriesOf(tx, plan.root)
@@ -215,7 +220,7 @@ export async function insertNewVersion(tools: Pick<CommandTools, 'tx' | 'audit' 
     },
     select: SELECT_FOR.office,
   })
-  tools.audit({ action: 'files.requestVersion', recordType: 'StoredFile', recordId: id, companyId: plan.companyId, after: { ...audited(row), seriesId: plan.root, versionNo, ...(plan.category ? { category: plan.category } : {}) } })
+  tools.audit({ action, recordType: 'StoredFile', recordId: id, companyId: plan.companyId, after: { ...audited(row), seriesId: plan.root, versionNo, ...(plan.category ? { category: plan.category } : {}) } })
   return row
 }
 
@@ -224,11 +229,14 @@ export const versionKeyOf = (context: ReturnType<typeof contextOf>, plan: Pick<V
   storageKeyFor({ tenantId: tenantOf(context), companyId: plan.companyId, kind: plan.kind, now, random: randomUUID() })
 
 /** POST /files/:fileId/versions: the new version announced, and its presigned PUT. */
-export async function requestNewVersion(runtime: FilesRuntime, caller: CommandCaller, fileId: string, input: NewVersionInput, idempotencyKey?: string) {
+// s3-files (owner round 2026-12-17, N11): `commandName` — the customer's own file from its portal, as the tenant's system (its own audit
+// action: the person's row is the module's, modules/sales/file-acts).
+export async function requestNewVersion(runtime: FilesRuntime, caller: CommandCaller, fileId: string, input: NewVersionInput, idempotencyKey?: string, options: { readonly commandName?: Permission } = {}) {
   const plan = await planNewVersion(caller, fileId, input)
-  const { result } = await command(caller, { name: 'files.requestVersion', idempotencyKey, input: { fileId, ...input } }, async (tools) => {
+  const name: Permission = options.commandName ?? 'files.requestVersion'
+  const { result } = await command(caller, { name, idempotencyKey, input: { fileId, ...input } }, async (tools) => {
     const storageKey = versionKeyOf(tools.context, plan, tools.now)
-    const row = await insertNewVersion(tools, plan, storageKey)
+    const row = await insertNewVersion(tools, plan, storageKey, name)
     return { file: viewOf(row), storageKey }
   })
   const upload = await storeCall(() =>

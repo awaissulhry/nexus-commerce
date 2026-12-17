@@ -1,0 +1,310 @@
+import { createHash } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import type { FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { FACTORY_PERMISSIONS } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { newId } from '@nexus/factory-domain/core/ids'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
+// The factory-db seeds are no package export: a test reads them where they live.
+import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
+import { seed as seedFiles } from '../../../../../../packages/factory-db/seed/files'
+import { seed as seedNumbering } from '../../../../../../packages/factory-db/seed/numbering'
+import { seed as seedProduction } from '../../../../../../packages/factory-db/seed/production'
+import { seed as seedShipping } from '../../../../../../packages/factory-db/seed/shipping'
+import { seedFile } from '../../../../../../packages/factory-db/src/seed-files'
+import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { buildApp } from '../../../core/app'
+import { testAuthenticator } from '../../../core/context'
+import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { useAbuseGuard } from '../../../platform/abuse/guard'
+import { usePortalOptions } from '../../../platform/auth/portal/service'
+import { freshGuard, mailedCode, portalBrowser, portalWorld } from '../../../platform/auth/portal/testing/portal'
+import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
+import { startHarness, type Browser, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
+import { findMarkers, markersOf, productionTwoBrands, twoBrandIds, twoBrandSessions, type Marker, type ProductionTwoBrands } from '../../production/testing/two-brands'
+
+/**
+ * s3-files (owner round 2026-12-17, Session 3 PR 1, N11 / N31; contract § 8) — files like Gmail on an order's files, through the real
+ * app on the local stack: the seeds up to shipping, the production two-brand harness (Brand Alpha = the seeds' customer P1, Brand Beta
+ * = the threads' second brand), both portals on, each brand's buyer signed in by code. On Alpha's order: the factory's file shared with
+ * Alpha, an office-only file, and Alpha's own file (uploaded from Alpha's portal). The brand wall on every new route, the customer's own
+ * file only (D2), Remove hiding the file from every list (both doors, the zip, the generic list, the download) and Put back bringing it
+ * back, the quiet lines (none for an office-only file), the person's Delete of a removed file refused, the bytes kept, and an office
+ * upload named like a price paper born priced. Every name is made up. Run with
+ * `node scripts/factory/run-pg-tests.mjs modules/sales/file-acts/file-acts`.
+ */
+
+let h: Harness
+let officeApp: FastifyInstance
+let w: ProductionTwoBrands
+let tenant: TestTenant
+const NS = 's3-file-acts'
+const ids = twoBrandIds(NS)
+const T = ids.tenantId
+const companyA = seedUuid(NS, 'company:A')
+const OFFICE_PERMISSIONS = FACTORY_PERMISSIONS.all.filter((definition) => definition.link === undefined && definition.partner === undefined).map((definition) => definition.name) as Permission[]
+const SESSIONS = twoBrandSessions(T, ids.a, ids.b, OFFICE_PERMISSIONS)
+
+type Json = Record<string, any>
+const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]> => (await h.db.admin.query(sql, values)).rows as R[]
+
+const people = { alpha: 'ada.buyer@s3files-alpha.example.com', beta: 'bea.buyer@s3files-beta.example.com' }
+const browsers = {} as Record<keyof typeof people, Browser>
+const seenByB: { url: string; body: unknown }[] = []
+let aMarkers: Marker[] = []
+const files = { factory: '', officeOnly: '', own: '' }
+
+async function partnerPerson(email: string, partyId: string, roleKeys: string[]): Promise<void> {
+  await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, async (client) => {
+    const id = newId()
+    await client.user.create({ data: { id, email, displayName: email.split('@')[0]!, locale: 'en', status: 'ACTIVE', audience: 'PARTNER', partyId, partnerKind: 'CUSTOMER' }, select: { id: true } })
+    for (const roleKey of roleKeys) {
+      const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: T, key: roleKey } }, select: { id: true } })
+      await client.roleAssignment.create({ data: { id: newId(), userId: id, roleId: role.id, allCompanies: true, partyIds: [partyId], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+    }
+  })
+}
+
+async function signedIn(email: string): Promise<Browser> {
+  const browser = await portalBrowser(h)
+  h.clock.advance(61_000)
+  expect((await browser.post('/portal/signin/start', { tenant: NS, company: 'SCA', email })).status).toBe(200)
+  await h.auth.settled()
+  const answer = await browser.post('/portal/signin/code', { tenant: NS, company: 'SCA', email, code: mailedCode(h, email)!.code })
+  expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+  const terms = await browser.get('/portal/terms?locale=en')
+  expect((await browser.post('/portal/first-visit', { noticeId: terms.body.notice.id, noticeLocale: terms.body.notice.locale, sha256: terms.body.notice.sha256 })).status).toBe(200)
+  return browser
+}
+
+const refusalOf = (body: Json): Json => {
+  const { requestId: _requestId, ...error } = (body.error ?? {}) as Json
+  return error
+}
+const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
+const pdf = (text: string): Buffer => Buffer.from(`%PDF-1.4\n% made-up file of the s3-files test: ${text}\n%%EOF\n`)
+
+async function get(who: keyof typeof people, url: string, status = 200): Promise<Json> {
+  const answer = await browsers[who].get(url)
+  if (who === 'beta') seenByB.push({ url, body: answer.body })
+  expect(answer.status, `${who} ${url}: ${JSON.stringify(answer.body).slice(0, 400)}`).toBe(status)
+  return answer.body as Json
+}
+const post = async (who: keyof typeof people, url: string, body: unknown = {}) => {
+  const answer = await browsers[who].send('POST', url, body, { headers: { 'idempotency-key': `s3files-${newId()}` } })
+  if (who === 'beta') seenByB.push({ url, body: answer.body })
+  return answer
+}
+const office = async (method: 'GET' | 'POST' | 'DELETE', url: string, payload?: unknown) => {
+  const answer = await officeApp.inject({ method, url, headers: { 'x-test-session': 'office.all', ...(method === 'GET' ? {} : { 'idempotency-key': `s3files-${newId()}` }) }, ...(payload === undefined ? {} : { payload: payload as object }) })
+  return { status: answer.statusCode, body: answer.json() as Json }
+}
+const portalFiles = (orderId: string, removed = false) => `/portal/sales-orders/${orderId}/files${removed ? '?removed=true' : ''}`
+const officeFiles = (orderId: string, removed = false) => `/sales/orders/${orderId}/files${removed ? '?removed=true' : ''}`
+const everyFile = (answer: Json): Json[] => (answer.groups as Json[]).flatMap((group) => group.files as Json[])
+const listed = (answer: Json): string[] => everyFile(answer).map((file) => file.id as string)
+const quietLines = async (key: string, fileId: string): Promise<number> =>
+  (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Message" WHERE "eventKey" = $1 AND "eventArgs"->>'fileId' = $2`, [key, fileId]))[0]!.n
+
+let minute = 0
+async function fileOn(recordType: string, recordId: string, originalName: string, sharedWith?: string): Promise<string> {
+  const id = newId()
+  const at = new Date(Date.now() - 60 * 60_000 + ++minute * 60_000)
+  await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, (client) =>
+    client.storedFile.create({
+      data: seedFile(T, {
+        id,
+        companyId: companyA,
+        recordType,
+        recordId,
+        kind: 'DOCUMENT',
+        originalName,
+        contentType: 'application/pdf',
+        sizeBytes: 2048,
+        storeAccountId: seedUuid(NS, 'files:account:r2'),
+        storageKey: `t/${T}/c/${companyA}/2026/${newId()}`,
+        status: 'AVAILABLE',
+        availableAt: at,
+        visibility: sharedWith ? ['OFFICE', 'PARTNER'] : ['OFFICE'],
+        ...(sharedWith ? { partyId: sharedWith } : {}),
+        createdAt: at,
+        updatedAt: at,
+      }),
+      select: { id: true },
+    }),
+  )
+  return id
+}
+
+beforeAll(async () => {
+  h = await startHarness('s3_file_acts')
+  h.clock.set(new Date())
+  usePortalOptions({ answerFloorMs: 0 })
+  await seedCore({ db: h.database, namespace: NS })
+  await seedFiles({ db: h.database, namespace: NS })
+  await seedShipping({ db: h.database, namespace: NS })
+  await seedProduction({ db: h.database, namespace: NS })
+  await seedNumbering({ db: h.database, namespace: NS })
+  tenant = { id: T, slug: NS, companies: [{ id: companyA, code: 'SCA' }] }
+  const actorId = newId()
+  await h.database.withScope({ audience: 'office', tenantId: T, actorId }, async (client) => {
+    await applySystemRoleChanges(client, await systemRoleChanges(client), { now: h.clock.now(), actorId })
+  })
+  officeApp = await buildApp(
+    { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
+    { database: h.database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session']) as keyof typeof SESSIONS] ?? null) },
+  )
+  w = await productionTwoBrands({ db: h.db, database: h.database, app: officeApp, namespace: NS })
+  await h.database.withScope({ audience: 'office', tenantId: T, actorId }, async (client) => {
+    for (const partyId of [ids.a, ids.b]) {
+      const settings = await client.portalSettings.findUnique({ where: { id: partyId }, select: { id: true, version: true } })
+      if (settings) await client.portalSettings.update({ where: { id: partyId }, data: { portalOn: true, version: settings.version + 1 }, select: { id: true } })
+      else await client.portalSettings.create({ data: { id: partyId, partyId, portalOn: true }, select: { id: true } })
+    }
+  })
+  files.factory = await fileOn('SalesOrder', w.a.salesOrderId, 'T-S3F-A factory sheet.pdf', ids.a)
+  files.officeOnly = await fileOn('SalesOrder', w.a.salesOrderId, 'T-S3F-A office notes.pdf')
+
+  await portalWorld(h, tenant)
+  freshGuard(h)
+  await partnerPerson(people.alpha, ids.a, ['customer-buyer', 'partner-upload'])
+  await partnerPerson(people.beta, ids.b, ['customer-buyer', 'partner-upload'])
+  for (const person of Object.keys(people) as (keyof typeof people)[]) browsers[person] = await signedIn(people[person])
+
+  // Alpha's own file: "Add a file…" from Alpha's portal (announce, the bytes, confirm).
+  const bytes = pdf('alpha own')
+  const announced = await post('alpha', portalFiles(w.a.salesOrderId), { originalName: 'T-S3F-A own logo.pdf', contentType: 'application/pdf', sizeBytes: bytes.length, sha256: sha(bytes), group: 'ORDER' })
+  expect(announced.status, JSON.stringify(announced.body)).toBe(201)
+  const put = await h.app.inject({ method: 'PUT', url: announced.body.upload.url, headers: announced.body.upload.headers, payload: bytes })
+  expect(put.statusCode, put.body).toBeLessThan(300)
+  expect((await post('alpha', `${portalFiles(w.a.salesOrderId)}/${announced.body.file.id}/complete`)).status).toBe(200)
+  files.own = announced.body.file.id
+
+  aMarkers = [
+    ...(await markersOf(h.db, ids.a)),
+    ...Object.values(files).map((text) => ({ label: 'A file id', text })),
+    ...['T-S3F-A factory sheet.pdf', 'T-S3F-A office notes.pdf', 'T-S3F-A own logo.pdf'].map((text) => ({ label: 'A file', text })),
+    { label: 'A order', text: w.a.salesOrderId },
+  ]
+}, 300_000)
+
+beforeEach(() => {
+  freshGuard(h)
+})
+
+afterAll(async () => {
+  useAbuseGuard(undefined)
+  usePortalOptions({})
+  await officeApp?.close()
+  await h?.close()
+})
+
+describe('s3-files: files like Gmail on an order (contract § 8)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('both lists say who sent each file and what the reader may change (§ 4): the customer only its own files', async () => {
+    const portal = everyFile(await get('alpha', portalFiles(w.a.salesOrderId)))
+    const own = portal.find((file) => file.id === files.own)
+    const factory = portal.find((file) => file.id === files.factory)
+    expect(own).toMatchObject({ from: { type: 'SalesOrder', side: 'CUSTOMER' }, canChange: { rename: true, replace: true, remove: true } })
+    expect(factory).toMatchObject({ from: { type: 'SalesOrder', side: 'FACTORY', name: 'The factory' }, canChange: { rename: false, replace: false, remove: false } })
+    const officeRead = await office('GET', officeFiles(w.a.salesOrderId))
+    expect(officeRead.status, JSON.stringify(officeRead.body).slice(0, 300)).toBe(200)
+    const byId = new Map(everyFile(officeRead.body).map((file) => [file.id as string, file]))
+    expect(byId.get(files.own)).toMatchObject({ from: { side: 'CUSTOMER' }, canChange: { remove: true } })
+    expect(byId.get(files.factory)).toMatchObject({ from: { side: 'FACTORY' }, canChange: { rename: true, replace: true, remove: true } })
+  })
+
+  it('the brand wall: Beta gets 404 on Alpha’s file on every new route, word for word an unknown id; and on Alpha’s ?removed=true', async () => {
+    const unknown = newId()
+    const routes = [
+      (fileId: string) => post('beta', `/portal/files/${fileId}/remove`, {}),
+      (fileId: string) => post('beta', `/portal/files/${fileId}/put-back`, {}),
+      (fileId: string) => post('beta', `/portal/files/${fileId}/rename`, { name: 'x.pdf' }),
+      (fileId: string) => post('beta', `/portal/files/${fileId}/versions`, { originalName: 'x.pdf', contentType: 'application/pdf', sizeBytes: 10, sha256: 'a'.repeat(64) }),
+      (fileId: string) => post('beta', `/portal/files/${fileId}/complete`, {}),
+    ]
+    for (const route of routes) {
+      for (const fileId of [files.own, files.factory, files.officeOnly]) {
+        const answer = await route(fileId)
+        const blank = await route(unknown)
+        expect([answer.status, blank.status]).toEqual([404, 404])
+        expect(refusalOf(answer.body as Json)).toEqual(refusalOf(blank.body as Json))
+      }
+    }
+    expect((await browsers.beta.get(portalFiles(w.a.salesOrderId, true))).status).toBe(404)
+  })
+
+  it('D2: the customer never changes the factory’s file (403 in words); nothing changed', async () => {
+    for (const [url, body] of [
+      [`/portal/files/${files.factory}/remove`, {}],
+      [`/portal/files/${files.factory}/rename`, { name: 'T-S3F renamed.pdf' }],
+      [`/portal/files/${files.factory}/versions`, { originalName: 'x.pdf', contentType: 'application/pdf', sizeBytes: 10, sha256: 'a'.repeat(64) }],
+    ] as const) {
+      const answer = await post('alpha', url, body)
+      expect(answer.status, `${url}: ${JSON.stringify(answer.body)}`).toBe(403)
+    }
+    expect(await admin(`SELECT status::text AS status FROM "StoredFile" WHERE id = $1`, [files.factory])).toEqual([{ status: 'AVAILABLE' }])
+  })
+
+  it('Remove hides the file from every list (both doors, ?removed, the generic list, the zip, the download); Put back brings it back', async () => {
+    const removed = await post('alpha', `/portal/files/${files.own}/remove`, { reason: 'Made-up: a wrong logo' })
+    expect(removed.status, JSON.stringify(removed.body)).toBe(200)
+    expect(removed.body.file).toMatchObject({ id: files.own, status: 'REMOVED' })
+    // The bytes stay: the row keeps its key.
+    expect((await admin(`SELECT status::text AS status, "storageKey" IS NOT NULL AS kept FROM "StoredFile" WHERE id = $1`, [files.own]))[0]).toEqual({ status: 'REMOVED', kept: true })
+    expect(listed(await get('alpha', portalFiles(w.a.salesOrderId)))).not.toContain(files.own)
+    const portalRemoved = everyFile(await get('alpha', portalFiles(w.a.salesOrderId, true)))
+    expect(portalRemoved.map((file) => file.id)).toEqual([files.own])
+    expect(portalRemoved[0]).toMatchObject({ status: 'REMOVED', removedAt: expect.any(String), removedBy: { side: 'CUSTOMER' }, canPutBack: true })
+    expect(listed((await office('GET', officeFiles(w.a.salesOrderId))).body)).not.toContain(files.own)
+    const officeRemoved = everyFile((await office('GET', officeFiles(w.a.salesOrderId, true))).body)
+    expect(officeRemoved.map((file) => file.id)).toEqual([files.own])
+    expect(officeRemoved[0]).toMatchObject({ status: 'REMOVED', removedBy: { side: 'CUSTOMER' }, canPutBack: true })
+    const generic = await office('GET', `/files?recordType=SalesOrder&recordId=${w.a.salesOrderId}`)
+    expect(JSON.stringify(generic.body)).not.toContain(files.own)
+    expect((await office('GET', `/files/${files.own}/download`)).status).toBeGreaterThanOrEqual(400)
+    const zip = await post('alpha', `${portalFiles(w.a.salesOrderId)}/zip`)
+    expect(zip.status).toBe(200)
+    expect(Number(zip.response.headers['x-files']) + Number(zip.response.headers['x-missing'])).toBe((await get('alpha', portalFiles(w.a.salesOrderId))).total)
+    // One quiet line, naming the (unpriced) file; the person's own row for the order log.
+    expect(await quietLines('quiet.fileRemoved', files.own)).toBe(1)
+    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'portal.files.remove' AND "recordId" = $1 AND audience = 'PARTNER'`, [files.own]))[0]!.n).toBe(1)
+
+    const back = await post('alpha', `/portal/files/${files.own}/put-back`, {})
+    expect(back.status, JSON.stringify(back.body)).toBe(200)
+    expect(back.body.file).toMatchObject({ id: files.own, status: 'AVAILABLE' })
+    expect(listed(await get('alpha', portalFiles(w.a.salesOrderId)))).toContain(files.own)
+    expect(listed((await office('GET', officeFiles(w.a.salesOrderId))).body)).toContain(files.own)
+    expect(everyFile(await get('alpha', portalFiles(w.a.salesOrderId, true)))).toEqual([])
+    expect(await quietLines('quiet.filePutBack', files.own)).toBe(1)
+  })
+
+  it('the office removes an office-only file with no quiet line; its Delete of an order’s file removes; a removed file is never deleted by a person', async () => {
+    const removed = await office('DELETE', `/files/${files.officeOnly}?reason=Made-up%20reason`)
+    expect(removed.status, JSON.stringify(removed.body)).toBe(200)
+    expect(await admin(`SELECT status::text AS status FROM "StoredFile" WHERE id = $1`, [files.officeOnly])).toEqual([{ status: 'REMOVED' }])
+    expect(await quietLines('quiet.fileRemoved', files.officeOnly)).toBe(0)
+    // Removed already: the person's Delete (either route) refuses; the row stays REMOVED.
+    expect((await office('DELETE', `/files/${files.officeOnly}`)).status).toBe(409)
+    expect((await office('POST', `/files/${files.officeOnly}/delete-document`, { version: 1, reason: 'Made-up reason' })).status).toBe(409)
+    expect(await admin(`SELECT status::text AS status FROM "StoredFile" WHERE id = $1`, [files.officeOnly])).toEqual([{ status: 'REMOVED' }])
+    // The privacy package and the erasure read REMOVED files (their rows are still the person's data).
+    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "StoredFile" WHERE id = $1 AND status IN ('AVAILABLE', 'REMOVED')`, [files.officeOnly]))[0]!.n).toBe(1)
+    const back = await office('POST', `/files/${files.officeOnly}/put-back`, {})
+    expect(back.status, JSON.stringify(back.body)).toBe(200)
+    expect(await admin(`SELECT status::text AS status FROM "StoredFile" WHERE id = $1`, [files.officeOnly])).toEqual([{ status: 'AVAILABLE' }])
+  })
+
+  it('§ 6: an office upload named like a price paper ("listino.pdf") is born priced and never shared with a floor', async () => {
+    const bytes = pdf('listino')
+    const answer = await office('POST', '/files', { companyId: companyA, recordType: 'SalesOrder', recordId: w.a.salesOrderId, kind: 'DOCUMENT', originalName: 'listino.pdf', contentType: 'application/pdf', sizeBytes: bytes.length, sha256: sha(bytes) })
+    expect(answer.status, JSON.stringify(answer.body).slice(0, 300)).toBe(201)
+    expect(await admin(`SELECT priced FROM "StoredFile" WHERE id = $1`, [answer.body.file.id])).toEqual([{ priced: true }])
+  })
+
+  it('nothing Beta’s buyer got names Alpha', () => {
+    expect(seenByB.length).toBeGreaterThan(0)
+    const found = seenByB.flatMap((entry) => findMarkers(entry.body, aMarkers).map((marker) => `${entry.url} → ${marker}`))
+    expect(found).toEqual([])
+  })
+})

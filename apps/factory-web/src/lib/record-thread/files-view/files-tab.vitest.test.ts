@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { dayWords } from './day' // fx5w (W-11)
 import { LOCALES } from '../../i18n/locales'
 import { createTranslator, messagesFor } from '../../i18n/messages'
 import { render, textOf } from '../parts/testing'
@@ -171,71 +170,62 @@ describe('F-OF-101: the counted line and the answers', () => {
   })
 })
 
-describe('F-OF-101: the body drawn — groups that flow, blocks with doors, folds, the counted line, the tech pack\'s mark', () => {
+// s3-files (owner round 12-17, N11 + N31 "Files like Gmail"; contract § 7): the body draws ONE list of tiles — no groups, no block doors, no
+// "who can see"; the counted line stays (said once), a paper kept by law is a tile that says so (never chosen).
+describe('F-OF-101 → s3-files: the body drawn — ONE list of tiles, the counted line, a paper kept by law said on its tile', () => {
   const draw = (locale: 'it' | 'en', place: 'tab' | 'window' = 'tab') =>
     render(createElement(OrderFilesBody, { model: { read: READ, problem: null, selected: [], canShare: true }, party: { name: 'Seed Customer One' }, place, actions: { orderHrefOf: (record) => orderFileHrefOf(record, { prefix: '/w/SEED', id: ORDER.id, companyId: 'company-a' }) } }), locale)
 
-  it('in both languages, with no key on screen', () => {
+  it('in both languages, with no key on screen; no group, no door on screen', () => {
     for (const locale of LOCALES) {
       const html = draw(locale)
       const t = createTranslator(locale, messagesFor(locale, ['record-thread-files-view'])['record-thread-files-view']!)
-      for (const words of [t('order.group.SHIPMENTS'), t('order.group.INVOICES'), t('order.openOn', { record: 'WO-0041' }), t('order.openOn', { record: 'SEED-SH-0011' }), t('order.openOnChanges'), t('order.older.show', { count: 1 }), t('order.techPack.named', { n: 2 }), t('order.techPack.newer'), t('counted.priced', { count: 2 }), t('counted.sheets', { count: 1 }), t('counted.role', { count: 1 }), t('order.leftOut', { count: 4 }), t('keep.until', { date: dayWords('2036-12-31T00:00:00Z', locale) /* fx5w (W-11) */ }), t('version.earlier', { count: 2 })]) {
+      for (const words of [t('counted.priced', { count: 2 }), t('counted.sheets', { count: 1 }), t('counted.role', { count: 1 }), t('order.leftOut', { count: 4 }), t('order.state.ANNULLED'), t('order.state.REPLACED')]) {
         expect(textOf(html), `${locale}: ${words}`).toContain(words)
       }
-      expect(textOf(html)).not.toMatch(/\b(order|counted|answer|tab|held|group)\.[a-zA-Z]/)
-      // The read's "Shipments & invoices" is never drawn: the web splits it.
-      expect(textOf(html)).not.toContain(locale === 'en' ? 'Shipments & invoices' : 'Spedizioni e fatture')
+      expect(textOf(html)).not.toMatch(/\b(order|counted|answer|tab|held|group|tiles)\.[a-zA-Z]/)
+      for (const gone of [t('order.group.SHIPMENTS'), t('order.group.INVOICES'), t('order.openOn', { record: 'WO-0041' }), t('order.openOnChanges'), locale === 'en' ? 'Shipments & invoices' : 'Spedizioni e fatture']) expect(textOf(html), gone).not.toContain(gone)
     }
   })
 
-  it('P0-B1: no "+ N you cannot open" under a group; a folded paper is not drawn until asked', () => {
-    const html = draw('en')
+  it('P0-B1: no "+ N you cannot open" under a tile; a paper kept by law is a tile after its papers, never chosen', () => {
+    const html = draw('en', 'window')
     expect(html).not.toContain('you cannot open</p>')
-    expect(html).not.toContain('data-card-id="ddt-143"')
-    expect(html).toContain('aria-expanded="false"')
+    const ddt = html.slice(html.indexOf('data-card-id="ddt-143"'), html.indexOf('</li>', html.indexOf('data-card-id="ddt-143"')))
+    expect(ddt).toContain('Annulled — kept by law')
+    expect(ddt).not.toContain('type="checkbox"')
+    expect(html.indexOf('data-card-id="ddt-144"')).toBeLessThan(html.indexOf('data-card-id="ddt-143"'))
   })
 
-  it('the doors are real links to the source\'s own page; a change request\'s to this order\'s Changes tab; the order\'s own files have none', () => {
+  it('no door on a tile (no groups); the source pages\' addresses stay the helper\'s', () => {
     const html = draw('en')
-    expect(html).toMatch(/href="\/w\/SEED\/[^"]*wo-41/)
-    expect(html).toContain(`href="/w/SEED/sales/orders/${ORDER.id}?tab=changes"`)
+    expect(html).not.toMatch(/href="\/w\/SEED/)
     expect(orderFileHrefOf({ type: 'SalesOrder', id: ORDER.id, label: ORDER.number }, { prefix: '/w/SEED', id: ORDER.id, companyId: null })).toBeNull()
     expect(orderFileHrefOf({ type: 'SalesOrderLine', id: 'l1', label: 'line 1' }, { prefix: '/w/SEED', id: ORDER.id, companyId: null })).toBeNull()
   })
 
-  it('one anchor per group on the tab (#files-SHIPMENTS …), none in the thread\'s window; the groups one under the other (owr-s2-11)', () => {
-    const tab = draw('en')
-    for (const key of ['ORDER', 'LINES', 'TECH_PACK', 'REQUESTS', 'PRODUCTION', 'SHIPMENTS', 'INVOICES']) expect(tab, key).toContain(`id="files-${key}"`)
-    expect(draw('en', 'window')).not.toContain('id="files-')
-    expect(tab).toContain('class="fw-of-groups"')
-    expect(tab).toMatch(/--fw-of-n:\s*2/)
+  it('one list of tiles on the tab and in the window — no group anchors', () => {
+    for (const place of ['tab', 'window'] as const) {
+      const html = draw('en', place)
+      expect(html).not.toContain('id="files-')
+      expect(html).not.toContain('class="fw-of-groups"')
+      expect(html.split('class="fw-ft-tiles').length - 1, place).toBe(1)
+    }
   })
 
-  it('the card: the name opens the ONE viewer through one button (the preview clicks it); plain text, not a link\'s blue', () => {
+  it('the tile: the preview is the ONE open button (data-row, named); the name plain text; tokens only', () => {
     const html = draw('en')
-    expect(html).toContain('class="fw-rtv-card-open" data-row="carton"')
-    const css = readFileSync(new URL('./view/files-tab.css', import.meta.url), 'utf8')
-    expect(css).toContain('.fw-of-body .fw-rtv-card-name { color: var(--nds-text); }')
-    // owr-s2-11 (M-59, walk 58; prototype dl.js fileRow — moved on purpose: a big card turning sideways at 300 px): a compact row, two per line.
-    expect(css).toContain('.fw-of-body .fw-rtv-cards.fw-of-cards { grid-template-columns: repeat(2, minmax(0, 1fr));')
-    // owr-s2-27 (look round 3 M-59, the pin moved): ONE low row — the 40 px tile, the words, the row's end (chip, Download, ⋯).
-    expect(css).toContain('.fw-of-card-in { display: grid; grid-template-columns: 40px minmax(10rem, 1fr) auto;') // owr-b-77 (F17 W5, pin moved): the name keeps 10rem
-    expect(css).toContain('.fw-of-groups { container: fb / inline-size; display: flex; flex-direction: column;')
-    expect(css).toContain('text-transform: uppercase;')
+    expect(html).toContain('class="fw-ft-pv" data-row="carton" aria-label="Open carton.pdf"')
+    const css = readFileSync(new URL('./view/files-tiles.css', import.meta.url), 'utf8')
+    expect(css).toContain('.fw-ft-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));')
+    expect(css).toContain('.fw-ft-name { display: block; max-width: 100%; color: var(--nds-text);')
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,6}\b/)
   })
 
-  // owr-b-77 (F17 W5; P dl.js fileRow — every card shows its name): the measurement sheet's tag is short (its whole sentence on hover),
-  // an "also on …" tag shortens with "…", and the name column keeps 10rem, so no tag squeezes a name away.
-  it('W5: every card keeps its name — the short body-data tag, the also-on tags truncate', () => {
-    const view = readFileSync(new URL('./view/FilesView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain("{file.bodyData && <Tag tone=\"warning\" title={fileWords('sheet.recorded')}>{fileWords('sheet.recordedShort')}</Tag>}")
-    expect(view).toContain("<Tag key={`${other.type}:${other.id}`} tone=\"neutral\" truncate title={t('order.alsoOn', { record: other.label })}>")
-    for (const locale of LOCALES) {
-      const words = createTranslator(locale, messagesFor(locale, ['record-thread-files'])['record-thread-files']!)
-      expect(words('sheet.recordedShort').length, locale).toBeLessThan(20)
-      expect(words('sheet.recorded').length, locale).toBeGreaterThan(words('sheet.recordedShort').length)
-    }
+  it('W5 → s3-files: every tile keeps its whole name — it wraps, never cut', () => {
+    const css = readFileSync(new URL('./view/files-tiles.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.fw-ft-name \{[^}]*overflow-wrap: anywhere;/)
+    expect(css).not.toMatch(/\.fw-ft-name \{[^}]*text-overflow: ellipsis/)
   })
 })
 
@@ -246,7 +236,7 @@ describe('F-OF-101: the tab\'s layout — the Production kit in place, one answe
     expect(tab).toContain("import { Section } from '../../../../../lib/record-sections/Kit'") // owb-b5 (w5.1): the kit moved to lib, unchanged
     expect(tab).toContain('<div className="fw-pt fw-of">')
     // owr-s2-16 (pin moved to owr-s2-13's truth, #2329): the body gets the order's subject too (the Add a file window's second line).
-    expect(tab).toContain('<OrderFilesBody model={{ ...files, subject: model.flow?.subject ?? null }}')
+    expect(tab).toContain('<OrderFilesBody model={{ ...files, subject: model.flow?.subject ?? null, changedAfterPrint: order.customerFileChangedAfterPrint?.fileId ?? null }}') // s3-files
     expect(tab).toContain("t('info.keys')")
     expect(source('../../record-sections/Kit.tsx')).toContain('export function Section({ id, title, answer, asOf, buttons, info, more, icon, tone, count, tags, children }: { id: string /* owb-b5 (w5.1)')
     expect(() => source('../../../areas/sales/orders/record/view/production/Kit.tsx')).toThrow()
@@ -273,14 +263,12 @@ describe('F-OF-102: the true chip — Office only · Customer · Floor · Link, 
     expect(chipMarksOf({ audience: 'CUSTOMER_CAN_SEE', audiences: [] })).toEqual(['office'])
   })
 
-  it('drawn in the dock\'s words, in both languages', () => {
+  it('s3-files (N31: no "who can see" on screen): no audience chip on a tile, in either language', () => {
     const read: OrderFilesRead = { ...READ, groups: [{ key: 'ORDER', words: { en: 'Order & thread', it: 'Ordine e conversazione' }, files: [file('floor', { audiences: ['FLOOR'] }), file('link', { audiences: ['LINK'] })], leftOut: 0, measurementsLeftOut: 0 }], total: 2 }
     for (const locale of LOCALES) {
       const f = createTranslator(locale, messagesFor(locale, ['record-thread-files'])['record-thread-files']!)
       const text = textOf(render(createElement(OrderFilesBody, { model: { read, problem: null, selected: [], canShare: true }, party: null }), locale))
-      expect(text).toContain(f('audience.floor'))
-      expect(text).toContain(f('audience.link'))
-      expect(text).not.toContain(f('audience.office'))
+      for (const chip of [f('audience.floor'), f('audience.link'), f('audience.office')]) expect(text, chip).not.toContain(chip)
     }
   })
 })
@@ -317,8 +305,7 @@ describe('F-OF-102: files held by the virus scan — the reader\'s own as a card
       const card = html.slice(html.indexOf('data-held-id="h1"'), html.indexOf('</li>', html.indexOf('data-held-id="h1"')))
       for (const words of ['SEED-JKT-02 pattern size 52.pdf', t('card.addedByYou'), t('keep.scanPending'), t('card.checking')]) expect(textOf(card), `${locale}: ${words}`).toContain(words)
       for (const never of ['data-row', 'type="checkbox"', 'data-card-id', t('card.download')]) expect(card, never).not.toContain(never)
-      expect(textOf(html)).toContain(t('group.checking', { count: 1 }))
-      expect(textOf(html)).toContain(t('held.checking', { count: 2 }))
+      expect(textOf(html)).toContain(t('held.checking', { count: 2 })) // s3-files: no group head — the counted line says it once
     }
   })
 })
@@ -340,18 +327,20 @@ describe('F-OF-102: the small bugs — "1 file", one Clear, Share hidden without
 
   // F-OF-303 (L7): "Who can see N…" replaced "Share N own" — hidden without files.manage (or Read-only); held with words when nothing chosen
   // is the order's own (or a line's) file the read gives at a version (B-OF-001).
-  it('F6-B5 / P0-B3 / L7: "Who can see N…" is hidden without the right; with it, held with words until a chosen own file has its version', () => {
+  // s3-files (N11; contract § 7): the bar is "Download N · Remove N" — Remove only for the chosen files the reader may remove (the read's
+  // `canChange`; before it says so, today's own acts), only where the host removes; no "Who can see N…" any more.
+  it('s3-files: the bar says Download N · Remove N (only what may be removed, only with the door); no "Who can see N…"', () => {
     const may = { upload: true, delete: true, share: true, ask: false, askCustomer: false }
-    const bar = (model: Partial<Parameters<typeof OrderFilesBody>[0]['model']>, read: OrderFilesRead = READ) => render(createElement(OrderFilesBody, { model: { read, problem: null, selected: ['carton'], canShare: true, ...model }, party: { name: 'Seed Customer One' } }))
-    expect(bar({ may: { ...may, share: false } })).not.toContain('Who can see')
-    expect(bar({ may, readOnly: true })).not.toContain('Who can see')
-    expect(chosenOwn(true)).not.toContain('own with Seed Customer One')
-    expect(bar({ may })).toContain('Who can see 0…')
     const versioned = { ...READ, groups: [{ ...READ.groups[0]!, files: [file('carton', { version: 3, versions: 2 })] }] }
-    expect(bar({ may }, versioned)).toContain('Who can see 1…')
-    // Delete N… sits in the bar's ⋯ (files.delete; the whole documents, with a reason): its door is there, named in words.
-    expect(bar({ may }, versioned)).toContain('aria-label="More actions for the chosen files"')
-    expect(bar({ may: { ...may, delete: false } }, versioned)).not.toContain('More actions for the chosen files')
+    const bar = (model: Partial<Parameters<typeof OrderFilesBody>[0]['model']>, read: OrderFilesRead = versioned, remove = true) => render(createElement(OrderFilesBody, { model: { read, problem: null, selected: ['carton'], canShare: true, ...model }, party: { name: 'Seed Customer One' }, actions: remove ? { onTilesRemove: () => undefined } : {} }))
+    expect(bar({ may })).toContain('Download 1')
+    expect(bar({ may })).toContain('Remove 1')
+    expect(bar({ may }, versioned, false)).not.toContain('Remove 1')
+    expect(bar({ may: { ...may, delete: false } })).not.toContain('Remove 1')
+    expect(bar({ may, readOnly: true })).not.toContain('Remove 1')
+    const said = { ...READ, groups: [{ ...READ.groups[0]!, files: [file('carton', { canChange: { rename: false, replace: false, remove: false } })] }] }
+    expect(bar({ may }, said)).not.toContain('Remove 1')
+    for (const gone of ['Who can see', 'More actions for the chosen files']) expect(bar({ may }), gone).not.toContain(gone)
   })
 
   it('the Files window on any record: "1 file"; Share, Make office only and Delete hidden without their right (F6-B5)', () => {
@@ -405,8 +394,9 @@ describe('F-OF-103 → owr-s2-13: Add a file… — the ONE upload, the design\'
     expect(view).not.toContain("t('upload.subtitle'")
   })
 
-  // fx5w (W-12, fx5s): a shipment's block head says when it left and its DDT; W-13: Download is an icon at S, its name kept for readers.
-  it('a shipment block head: "SEED-SH-0011 · Shipped 12 Nov · DDT 144/2026" (each part only when given); Download\'s word hides at S', () => {
+  // fx5w (W-12, fx5s): a shipment's block head (the pure rule stays); s3-files: no block head on screen — the DDT paper is a tile; Download is
+  // an icon on every tile, its name kept for readers.
+  it('a shipment block head: "SEED-SH-0011 · Shipped 12 Nov · DDT 144/2026" (the rule); on screen a tile per paper; Download an icon', () => {
     const ship = { type: 'Shipment', id: 'sh-11', label: 'SEED-SH-0011' }
     const ddtPaper = file('ddt-paper', { from: { type: 'Ddt', id: 'ddt-144', label: 'DDT 144/2026', shipment: { id: 'sh-11', label: 'SEED-SH-0011', shippedOn: '2026-11-12', ddtNumber: '144/2026' } } })
     const read: OrderFilesRead = { ...READ, groups: [{ key: 'SHIPMENTS', words: { en: 'Shipments & invoices', it: 'Spedizioni e fatture' }, files: [file('pod', { from: ship }), ddtPaper], leftOut: 0, measurementsLeftOut: 0 }], total: 2 }
@@ -414,14 +404,9 @@ describe('F-OF-103 → owr-s2-13: Add a file… — the ONE upload, the design\'
     expect(block.head).toEqual({ label: 'SEED-SH-0011', door: ship, shipment: { shippedOn: '2026-11-12', ddtNumber: '144/2026' } })
     const bare = orderSectionsOf({ ...read, groups: [{ ...read.groups[0]!, files: [file('pod', { from: ship })] }] }).find((section) => section.key === 'SHIPMENTS')!.blocks[0]!
     expect(bare.head).toEqual({ label: 'SEED-SH-0011', door: ship })
-    for (const locale of LOCALES) {
-      const t = createTranslator(locale, messagesFor(locale, ['record-thread-files-view'])['record-thread-files-view']!)
-      const text = textOf(render(createElement(OrderFilesBody, { model: { read, problem: null, selected: [], canShare: false }, party: null }), locale))
-      expect(text).toContain(t('order.block.shipped', { date: dayWords('2026-11-12', locale) }))
-      expect(text).toContain(t('order.block.ddt', { number: '144/2026' }))
-    }
-    const css = readFileSync(new URL('./view/files-tab.css', import.meta.url), 'utf8')
-    expect(css).toContain('.fw-of-dl-word { display: none; }')
+    const html = render(createElement(OrderFilesBody, { model: { read, problem: null, selected: [], canShare: false }, party: null }), 'en')
+    for (const id of ['pod', 'ddt-paper']) expect(html).toContain(`data-card-id="${id}"`)
+    expect(html).toContain('aria-label="Download ddt-paper.pdf"')
     expect(readFileSync(new URL('./view/FilesView.tsx', import.meta.url), 'utf8')).toContain("aria-label={t('card.downloadOf', { name: file.name })}")
   })
 
@@ -470,15 +455,17 @@ describe('F-OF-103 → owr-s2-13: Add a file… — the ONE upload, the design\'
     expect(uploadRefusalOf(new ApiError('internal', 500, 'internal', ''))).toEqual({ ns: 'records', key: 'files.problem.failed' })
   })
 
-  it('the body: Add files… in the order\'s thread window (the tab\'s is in its head), hidden without the right and on the customer\'s face; the outcome said', () => {
+  it('the body: Add files and the drop line (drop, paste, choose) — hidden without the right; the portal\'s by its host; the outcome said', () => {
     const t = createTranslator('en', messagesFor('en', ['record-thread-files-view'])['record-thread-files-view']!)
     const may = { upload: true, delete: false, share: false, ask: false, askCustomer: false }
-    const draw = (model: Partial<Parameters<typeof OrderFilesBody>[0]['model']>, place: 'tab' | 'window' = 'window') => render(createElement(OrderFilesBody, { model: { read: READ, problem: null, selected: [], canShare: false, ...model }, party: { name: 'Seed Customer One' }, place, actions: { onOrderAdd: () => undefined } }))
-    expect(textOf(draw({ may }))).toContain(t('files.add'))
-    expect(textOf(draw({ may }, 'tab'))).not.toContain(t('files.add'))
-    expect(textOf(draw({ may: { ...may, upload: false } }))).not.toContain(t('files.add'))
-    expect(textOf(draw({ may, face: 'customer' }))).not.toContain(t('files.add'))
-    // The window's upload is drawn by the body (tab AND window); the outcome: refused with why, held by the scan with its names (F5-B6).
+    const draw = (model: Partial<Parameters<typeof OrderFilesBody>[0]['model']>, place: 'tab' | 'window' = 'window', add = true) => render(createElement(OrderFilesBody, { model: { read: READ, problem: null, selected: [], canShare: false, ...model }, party: { name: 'Seed Customer One' }, place, actions: add ? { onOrderAdd: () => undefined } : {} }))
+    expect(textOf(draw({ may }))).toContain(t('tiles.add'))
+    expect(textOf(draw({ may }, 'tab'))).not.toContain(t('tiles.add')) // the tab's sits in its head
+    for (const place of ['tab', 'window'] as const) for (const words of [t('tiles.drop'), t('tiles.dropPhone'), t('tiles.choose')]) expect(textOf(draw({ may }, place)), words).toContain(words)
+    expect(textOf(draw({ may: { ...may, upload: false } }))).not.toContain(t('tiles.choose'))
+    expect(textOf(draw({ may, face: 'customer' }))).toContain(t('tiles.choose')) // the portal: its host gives the door only to who may add
+    expect(textOf(draw({ may, face: 'customer' }, 'window', false))).not.toContain(t('tiles.choose'))
+    // "Upload for this ask" keeps its window, drawn by the body; the outcome: refused with why, held by the scan with its names (F5-B6).
     expect(textOf(draw({ may, upload: ask() }))).toContain(t('add.where')) // owr-s2-13: the design's "Add a file"
     const said = textOf(draw({ may, uploadOutcome: { refused: [{ name: 'macro.exe', reason: 'This kind of file does not take this type.' }], held: ['Size spec v3.pdf'] } }))
     for (const words of ['macro.exe', 'This kind of file does not take this type.', t('upload.heldTitle', { count: 1 }), 'Size spec v3.pdf', t('keep.scanPending')]) expect(said, words).toContain(words)

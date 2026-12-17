@@ -173,8 +173,10 @@ export function requestFilesReadOf(record: DraftRecord, ownNumber: string, group
     sizeBytes: file.sizeBytes,
     versionNo: 1,
     at: file.createdAt,
-    from: { type: 'PortalOrderRequest', id: request.id, label: null },
+    // s3-files (Session 3 PR 1): the sender ("from you" / "from the factory") and the tile's acts, as the request read gives them
+    from: { type: 'PortalOrderRequest', id: request.id, label: null, ...(file.from?.side ? { side: file.from.side } : {}), ...(file.from?.name ? { name: file.from.name } : {}) },
     line: file.lineId && seqOf.has(file.lineId) ? { id: file.lineId, seq: seqOf.get(file.lineId)! } : null,
+    ...(file.canChange ? { canChange: file.canChange } : {}),
   })
   const order = files.filter(({ file }) => !file.lineId || !seqOf.has(file.lineId)).map(row)
   const lines = files.filter(({ file }) => file.lineId && seqOf.has(file.lineId)).map(row)

@@ -40,6 +40,8 @@ import { useFileOn, useOnTargets } from './use-on'
 // B-CP-014: mark a file as showing prices.
 import { setPricedContract } from './contract'
 import { setPriced } from './files'
+// s3-files (owner round 2026-12-17, N11): an order's files are removed, not deleted; their acts speak in the order's chat.
+import { isFamilyFile, officeRemoveFile, officeRenameQuiet, officeReplacedQuiet } from '../../modules/sales/file-acts/acts'
 
 /**
  * Files on R2 (platform part; plan A1 §3.6, features COL-045, COL-050): announce an upload, confirm it, list a record's
@@ -73,7 +75,9 @@ export default defineRoutes('files', manifest, async (app) => {
   })
 
   app.post('/files/:fileId/complete', { schema: completeUploadContract }, async (request) => {
-    return { file: await completeUpload(processFiles(), request, request.params.fileId, idempotencyKeyFrom(request)) }
+    const file = await completeUpload(processFiles(), request, request.params.fileId, idempotencyKeyFrom(request))
+    await officeReplacedQuiet(request, file) // s3-files (N11): an office's new version of an order's file the customer opens: its quiet line
+    return { file }
   })
 
   app.get('/files', { schema: listFilesContract }, async (request) => {
@@ -106,6 +110,8 @@ export default defineRoutes('files', manifest, async (app) => {
   })
 
   app.delete('/files/:fileId', { schema: deleteFileContract }, async (request) => {
+    // s3-files (N11; contract § 1): the office's Delete of an order's file removes it (the bytes stay; Put back brings it back).
+    if (await isFamilyFile(request, request.params.fileId)) return { file: (await officeRemoveFile(request, request.params.fileId, { reason: request.query.reason }, idempotencyKeyFrom(request))).file }
     return { file: await deleteFile(processFiles(), request, request.params.fileId, request.query, idempotencyKeyFrom(request)) }
   })
 
@@ -118,8 +124,12 @@ export default defineRoutes('files', manifest, async (app) => {
     return reply.code(201).send({ file: await restoreVersion(processFiles(), request, request.params.fileId, idempotencyKeyFrom(request)) })
   })
   // B-OF-010 / B-OF-011 (order files tab): delete a whole document with a reason; rename as a new version.
-  app.post('/files/:fileId/delete-document', { schema: deleteDocumentContract }, async (request) => deleteDocument(processFiles(), request, request.params.fileId, request.body, idempotencyKeyFrom(request)))
-  app.post('/files/:fileId/rename', { schema: renameFileContract }, async (request, reply) => reply.code(201).send({ file: await renameFile(processFiles(), request, request.params.fileId, request.body, idempotencyKeyFrom(request)) }))
+  // s3-files (N11; contract § 1): the office's Delete of an order's document removes it instead (every version and its copies on the order).
+  app.post('/files/:fileId/delete-document', { schema: deleteDocumentContract }, async (request) =>
+    (await isFamilyFile(request, request.params.fileId)) ? officeRemoveFile(request, request.params.fileId, { reason: request.body.reason }, idempotencyKeyFrom(request)) : deleteDocument(processFiles(), request, request.params.fileId, request.body, idempotencyKeyFrom(request)),
+  )
+  // s3-files: + the quiet chat line of an order's file the customer opens.
+  app.post('/files/:fileId/rename', { schema: renameFileContract }, async (request, reply) => reply.code(201).send({ file: await renameFile(processFiles(), request, request.params.fileId, request.body, idempotencyKeyFrom(request), { also: officeRenameQuiet }) }))
 
   // B-W2b-160 (COL-047): open in the browser (a picture or a PDF), else a download; 60 seconds.
   app.get('/files/:fileId/preview', { schema: previewContract }, async (request) => ({

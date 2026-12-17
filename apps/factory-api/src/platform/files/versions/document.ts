@@ -1,9 +1,10 @@
 import { FILES_DELETE, FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { isCurrentVersion, nextVersionNo, seriesRootOf, uploadingRefusal } from '@nexus/factory-domain/files/versions/rules'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
-import { command, StaleVersionError, type CommandCaller, type CommandTx } from '../../../core/command'
+import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { FileView } from '../contract'
 import { audited, checkSite, contextOf, mayWrite, prepareFileCopy, readOfficeReached, SELECT_FOR, tenantOf, viewOf, type OfficeRow } from '../files'
@@ -90,10 +91,21 @@ export async function deleteDocument(runtime: FilesRuntime, caller: CommandCalle
   return result
 }
 
+/**
+ * s3-files (owner round 2026-12-17, N11): how a module renames — the customer's own file from its portal runs it as the tenant's system
+ * over the order's company and party (`commandName`: its own audit action, the person's row is the module's), and the office's rename of
+ * an order's file writes its quiet chat line inside the same command (`also`).
+ */
+export interface RenameOptions {
+  readonly commandName?: Permission
+  readonly also?: (tools: CommandTools, made: OfficeRow, old: OfficeRow) => Promise<void>
+}
+
 /** POST /files/:fileId/rename — the current version copied as the next one under the new name. */
-export async function renameFile(runtime: FilesRuntime, caller: CommandCaller, fileId: string, input: { readonly version: number; readonly name: string }, idempotencyKey?: string): Promise<FileView> {
+export async function renameFile(runtime: FilesRuntime, caller: CommandCaller, fileId: string, input: { readonly version: number; readonly name: string }, idempotencyKey?: string, options: RenameOptions = {}): Promise<FileView> {
   const context = contextOf(caller)
-  if (context.audience !== 'office') throw new NotFoundError('File not found.')
+  // s3-files: + the system acting for a portal's own file (modules/sales/file-acts checked the person, the file and its owner).
+  if (context.audience !== 'office' && context.audience !== 'system') throw new NotFoundError('File not found.')
   const old = await readOfficeReached(caller, fileId)
   mayWrite(caller, FILES_UPLOAD, { companyId: old.companyId, floorSiteId: null, partyId: null })
   assertGenericPath(old.recordType, old.kind, {})
@@ -124,7 +136,7 @@ export async function renameFile(runtime: FilesRuntime, caller: CommandCaller, f
     floorSiteId: sharing.floorSiteId,
     partyId: sharing.partyId,
   })
-  const { result } = await command(caller, { name: 'files.rename', idempotencyKey, input: { fileId, ...input } }, async (tools) => {
+  const { result } = await command(caller, { name: options.commandName ?? 'files.rename', idempotencyKey, input: { fileId, ...input } }, async (tools) => {
     const { tx, now } = tools
     await lockSeries(tx, root)
     const fresh = await seriesOf(tx, root)
@@ -171,6 +183,7 @@ export async function renameFile(runtime: FilesRuntime, caller: CommandCaller, f
     tools.audit({ recordType: 'StoredFile', recordId: id, companyId: row.companyId, after: { ...audited(row), seriesId: root, versionNo, renamedFrom: { fileId: old.id, name: old.originalName, versionNo: old.versionNo } } })
     tools.emit({ type: 'file.available', subject: id, companyId: row.companyId, payload: { fileId: id, recordType: row.recordType, recordId: row.recordId, kind: row.kind, partyId: await fileLivePartyId(tx, tenantOf(tools.context), row) } })
     await supersedeEarlierVersions(tools, id)
+    if (options.also) await options.also(tools, row as OfficeRow, old) // s3-files
     return viewOf(row)
   })
   return result

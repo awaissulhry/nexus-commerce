@@ -785,7 +785,13 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_inspection_plans_w2b_guards`), each its newest body with the marked lines),
    `…_serial_blocks_random_guards` (the brand wall, guard only: a GARMENT_SERIAL block starts at a random free place and overlaps no
    block of its kind, the other kinds still start above the highest; it redefines numbering's `factory_number_block_guard` from
-   `…_leather_stock_w2b_guards`):
+   `…_leather_stock_w2b_guards`), `…_files_removed_guards` (Session 3 PR 1, N11 "files like Gmail"; after the generated schema
+   folder — FileStatus REMOVED: REDEFINES `factory_stored_file_guard` (from `…_customer_page_guards`: AVAILABLE ↔ REMOVED, REMOVED →
+   DELETED for the system purges, a removed file keeps its availableAt and is never shared more widely) and the six link functions an
+   order file reaches, REMOVED beside DELETED: `factory_order_brand_price_guard` (`…_customer_page_guards`), `factory_file_ask_guard`
+   (`…_order_files_guards`), `factory_order_picture_check` and `factory_shipment_warehouse_leg_guard` (`…_order_workflow_guards`),
+   `factory_scan_code_placement_guard` (`…_order_structures_guards`), `factory_measurement_page_placement_guard`
+   (`…_owr_s3_measurement_placement_guards`)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

@@ -20,7 +20,7 @@ export const evidenceView = output({
   contentType: z.string(),
   sizeBytes: z.number().int(),
   /** MISSING: the id names no file the caller can read (deleted for good, or another company's). */
-  status: z.enum(['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED', 'DELETED', 'MISSING']),
+  status: z.enum(['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED', 'DELETED', 'REMOVED' /* s3-files */, 'MISSING']),
   expiresOn: businessDate().nullable(),
   /** The record the file belongs to (a certificate, a lot, this claim). */
   recordType: z.string().nullable(),

@@ -219,7 +219,7 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
   app.get('/sales/orders/:orderId/milestones', { schema: orderMilestonesContract }, async (request) => orderMilestones(ordersReader(request), request.params.orderId))
 
   // B-SA-036 (Sales page plan N9, P14): the order's files by source group, and the walled opening of one.
-  app.get('/sales/orders/:orderId/files', { schema: orderFilesContract }, async (request) => orderFiles(ordersReader(request), request.params.orderId))
+  app.get('/sales/orders/:orderId/files', { schema: orderFilesContract }, async (request) => orderFiles(ordersReader(request), request.params.orderId, request.query)) // s3-files: + ?removed=true
   app.post('/sales/orders/:orderId/files/:fileId/open', { schema: openOrderFileContract }, async (request) => openOrderFile(ordersReader(request), request.params.orderId, request.params.fileId, request.body, idempotencyKeyFrom(request)))
   // B-OP-050 (order page plan N7, R-14): the small previews and PDF links of the cards in view (≤ 24 ids, ≤ 8 addresses a call).
   app.post('/sales/orders/:orderId/files/previews', { schema: orderFilePreviewsContract }, async (request) => orderFilePreviews(ordersReader(request), request.params.orderId, request.body))

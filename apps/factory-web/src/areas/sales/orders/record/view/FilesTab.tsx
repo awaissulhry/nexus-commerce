@@ -3,17 +3,19 @@
 import { useState, type ReactNode } from 'react'
 import { sectionMarkOf } from '../marks' // owb-of-lm2: the design's section marks (owr-s2-27: the answer line's tone is the design's own, files-answer.ts)
 import { AnswerLine } from '../../../../../lib/record-sections/Kit' // owb-of-lm8
-import { Download, FileArchive, FileText, Image as ImageIcon, Plus, ShieldAlert } from 'lucide-react'
+import { Download, FileArchive, FileText, Image as ImageIcon, ShieldAlert } from 'lucide-react'
 import type { MenuItemDef } from '@nexus/ui/components'
 import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { dayWords } from '../../../../../lib/record-thread/files-view/day' // fx5w (W-11): the app's day words
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import { FILES_VIEW_NS, OrderFilesBody, ORDER_FILES_NS, type FilesViewActions } from '../../../../../lib/record-thread/files-view/view/FilesView'
+import { AddFilesButton, FILES_VIEW_NS, OrderFilesBody, ORDER_FILES_NS, type FilesViewActions } from '../../../../../lib/record-thread/files-view/view/FilesView'
+import { AfterPrintNotice } from './AfterPrintNotice' // s3-files (N31): the customer changed a file after the print
+import { printAgainShownOf } from '../print/model' // s3-files: the notice's Print again… by the door's ONE rule
 import type { OrderFilesModel } from '../../../../../lib/record-thread/files-view/model'
 // F-OF-101 (order FILES tab, 10-design §1–§5): the tab's one answer, the Files section's answer and its counted line, from the same read.
-import { filesAnswerOf, orderChoosableOf, orderCountedOf, orderSectionsOf, tabAnswerOf, type OrderFilesRead } from '../../../../../lib/record-thread/files-view/model'
+import { filesAnswerOf, orderChoosableOf, orderCountedOf, orderFilesOf, orderSectionsOf, tabAnswerOf, type OrderFilesRead } from '../../../../../lib/record-thread/files-view/model'
 import { useRecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import type { Order } from '../../api'
 import type { SectionId } from '../production/layout'
@@ -49,7 +51,7 @@ import type { AskWaitLine } from '../../../../../lib/record-thread/files-view/as
  * keys, nowhere else); the counted line, the groups and the upload window are the body's (the same in the order's thread window).
  * Draws its model; reads nothing.
  */
-export function FilesTab({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: { readonly files?: FilesViewActions; /* owb-of6 */ readonly flow?: OrderFlowActions } }) {
+export function FilesTab({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: { readonly files?: FilesViewActions; /* owb-of6 */ readonly flow?: OrderFlowActions; /* s3-files: after "Seen" */ readonly onReload?: () => void } }) {
   const frame = useRecordFrame()
   const files: OrderFilesModel = model.files ?? { read: null, problem: null, selected: [], canShare: false }
   const showMessage = (messageId: string) => {
@@ -76,11 +78,23 @@ export function FilesTab({ order, model, actions }: { order: Order; model: Order
     <WithMessages namespaces={ORDER_FILES_NS}>
       <div className="fw-pt fw-of">
         {files.read && !files.problem && <FilesHead read={files.read} marked={model.flow} waits={waits.length} />}
+        {/* s3-files (N31; picture 14): the customer changed a file after the print — above "Waiting for files", until Seen. */}
+        <AfterPrintNotice
+          change={order.customerFileChangedAfterPrint}
+          orderId={order.id}
+          companyId={order.companyId}
+          customer={party?.name ?? null}
+          files={files.read ? orderFilesOf(files.read) : null}
+          mayPrintAgain={printAgainShownOf({ status: order.status, printedAt: order.chain.printedAt }, !!model.can.printStart)}
+          see={actions?.files?.onFileChangeSeen}
+          onSeen={actions?.onReload}
+        />
         <div className={`fw-of-z${asks ? ' has-asks' : ''}`}>
           {asks && <AsksSection read={asks.read} state={asks.state} actions={actions?.files} customer={party?.name ?? null} marked={model.flow} waits={waits} />}
           <FilesSection files={files} party={party} actions={actions?.files} zip={model.flow?.zip ?? null} onZip={actions?.flow?.onZip} onPicture={picture ? () => setPictureOpen(true) : undefined} flow={!!model.flow}>
             {/* owr-s2-13 (M-59): the windows' second line is "<number> · <subject>" (the subject the customer gave). */}
-            <OrderFilesBody model={{ ...files, subject: model.flow?.subject ?? null }} party={party} actions={{ ...actions?.files, onOrderMessage: showMessage }} />
+            {/* s3-files: the tile the notice names says "Changed after the print"; the viewer's Download all is the head's ONE zip. */}
+            <OrderFilesBody model={{ ...files, subject: model.flow?.subject ?? null, changedAfterPrint: order.customerFileChangedAfterPrint?.fileId ?? null }} party={party} actions={{ ...actions?.files, onOrderMessage: showMessage, ...(actions?.flow?.onZip ? { onDownloadAll: actions.flow.onZip } : {}) }} />
           </FilesSection>
         </div>
       </div>
@@ -200,13 +214,8 @@ function FilesSection({ files, party, actions, zip = null, onZip, onPicture, flo
           </Button>,
         ]
       : []),
-    ...(files.may?.upload && actions?.onOrderAdd && !files.problem
-      ? [
-          <Button key="add" size="sm" onClick={() => actions?.onOrderAdd?.([])}>
-            <Plus size={14} aria-hidden /> {t('files.add')}
-          </Button>,
-        ]
-      : []),
+    // s3-files (N31; picture 14): "Add files" opens the device's chooser — the files go at once on the order, nothing to fill in.
+    ...(files.may?.upload && actions?.onOrderAdd && !files.problem ? [<AddFilesButton key="add" label={t('tiles.add')} held={files.busy ? t('upload.busy') : null} onFiles={(picked) => actions?.onOrderAdd?.(picked)} />] : []),
   ]
   const info = (
     <>

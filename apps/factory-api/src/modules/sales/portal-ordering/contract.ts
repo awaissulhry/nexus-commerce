@@ -57,7 +57,22 @@ const ownPriceText = () => z.string().regex(/^\d{1,12}(\.\d{1,6})?$/, 'A price o
 
 // ---- B-CP-072 (customer page plan C5): a draft's files, as the customer reads them -------------------------------------------
 // od-s s.2: on the office's draft page a measurement sheet the reader may not open (no sales.measurements.view) is `locked`, nameless.
-const draftFile = output({ id: id(), lineId: id().nullable(), originalName: z.string().nullable(), kind: z.string(), contentType: z.string(), sizeBytes: z.number().int(), status: z.string(), version, createdAt: at, locked: z.boolean() })
+// s3-files (N11, N31; contract § 4, the request twin): + who sent it (`from`: the customer's own file, by its person's name, or the factory's)
+// and what the reader may change on it (`canChange`; the portal: its own files only) — on the request read (absent elsewhere).
+const draftFile = output({
+  id: id(),
+  lineId: id().nullable(),
+  originalName: z.string().nullable(),
+  kind: z.string(),
+  contentType: z.string(),
+  sizeBytes: z.number().int(),
+  status: z.string(),
+  version,
+  createdAt: at,
+  locked: z.boolean(),
+  from: output({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string() }).optional(),
+  canChange: output({ rename: z.boolean(), replace: z.boolean(), remove: z.boolean() }).optional(),
+})
 const draftFiles = output({ logos: z.array(draftFile), references: z.array(draftFile), sheets: z.array(draftFile) })
 // ---- end B-CP-072
 

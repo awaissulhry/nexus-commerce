@@ -91,6 +91,7 @@ import { nextLineSeq, readAllLines, readRemovedLines } from './store'
 import { choicesData } from './people'
 // owb- po1.4 (order workflow): the customer's own columns on the draft (the ONE reader).
 import { NO_OWN_COLUMNS, ownColumnsOf } from '../own-columns/read'
+import { requestFileActsOf } from '../file-acts/acts' // s3-files (N11, N31)
 
 /**
  * The customer's order requests in the portal (B-W2b-190; SAL-074 "portal orders arrive as requests", the draft of
@@ -411,7 +412,9 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
     return facts?.priceNow ? priceShown(facts.priceNow) : null
   }
   const customViews = custom.map((line) => ({ ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */, priceNow: asMoney('price', customPriceNow(line)) }))
-  const fileView = (file: Parameters<typeof draftFileView>[0]) => draftFileView(file, sheetsLocked && file.category === 'MEASUREMENTS')
+  // s3-files (N11, N31; contract § 4, the request twin): + who sent each file and what the reader may change on it.
+  const fileActs = await writer.inTenant((db) => requestFileActsOf(db, writer, { companyId: row.companyId, partyId: row.partyId }, stored))
+  const fileView = (file: Parameters<typeof draftFileView>[0]) => ({ ...draftFileView(file, sheetsLocked && file.category === 'MEASUREMENTS'), ...(fileActs.get(file.id) ?? {}) })
   // owb- po1.3: a draft's lines taken out, to put back (a sent or decided request lists none: its lines are frozen).
   const removedLines = draft ? await removedLinesOf(writer, row) : []
   // owr-s2-9 (web C's ask, walk 106): the leathers the customer may pick on a draft (names only; ./materials.ts); none once sent.

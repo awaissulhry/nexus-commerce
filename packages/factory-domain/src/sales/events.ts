@@ -443,4 +443,16 @@ export const events = [
     payload: z.strictObject({ depositRequestId: z.uuid(), orderId: z.uuid(), number: z.string(), partyId: z.uuid(), milestoneIds: z.array(z.uuid()) }),
     live: { ...orderLive, fields: ['depositRequestId', 'orderId', 'number', 'partyId' /* F-CM-S1 */] },
   }),
+  // ---- s3-files (owner round 2026-12-17, Session 3 PR 1, N11): the customer replaced, removed or put back one of its own files on a
+  // printed, open order (a rename is a quiet chat line only). The change-note writer (sales.orderChangeNotes) tells the office (a note,
+  // the bell) and the floor of the line's open work orders ("Line n: the design changed. Check before you cut."); the order's notice
+  // and its list chip "File changed after print" read it. Ids only: never the file's name, never a person.
+  defineEvent({
+    type: 'sales_order.customer_file_changed',
+    context: 'sales',
+    description: 'The customer replaced, removed or put back one of its own files on an order after the order was printed.',
+    payload: z.strictObject({ orderId: z.uuid(), fileId: z.uuid(), act: z.enum(['REPLACED', 'REMOVED', 'PUT_BACK']), lineId: z.uuid().nullable(), partyId: livePartyId() }),
+    live: { ...orderLive, fields: ['orderId', 'fileId', 'act', 'lineId'] },
+  }),
+  // ---- end s3-files
 ] as const

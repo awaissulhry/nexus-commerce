@@ -22,7 +22,10 @@
 // YYYY-MM-DD: "changed the promised date: 12 Dec → 19 Dec"), quiet.fileShared { fileName }, quiet.ownColumnAdded { columnName }; a line
 // written before has none and reads as before. + quiet.fileAskedAgain { by, actorId, what, why }: "asked again for the file “X”: why",
 // only for an ask between the customer and the factory; `what` and `why` cut to 100 characters by the writer (quietArgsFit).
-export const QUIET_LINE_KEYS = ['quiet.pictureSet', 'quiet.lineAdded', 'quiet.lineChanged', 'quiet.lineTakenOut', 'quiet.ownColumnAdded', 'quiet.promiseSet', 'quiet.fileShared', 'quiet.personAdded', 'quiet.personTakenOut', 'quiet.fileAskedAgain'] as const
+// s3-files (owner round 2026-12-17, Session 3 PR 1, N11/N31): + a file both sides open renamed { by, actorId, from?, to? }, replaced by a
+// new version { by, actorId, fileName? }, removed { by, actorId, fileName? } or put back { by, actorId, fileName? } — written only when
+// the file's visibility includes PARTNER; a priced file carries no name (the web says "a file").
+export const QUIET_LINE_KEYS = ['quiet.pictureSet', 'quiet.lineAdded', 'quiet.lineChanged', 'quiet.lineTakenOut', 'quiet.ownColumnAdded', 'quiet.promiseSet', 'quiet.fileShared', 'quiet.personAdded', 'quiet.personTakenOut', 'quiet.fileAskedAgain', 'quiet.fileRenamed', 'quiet.fileReplaced', 'quiet.fileRemoved', 'quiet.filePutBack'] as const
 export type QuietLineKey = (typeof QUIET_LINE_KEYS)[number]
 
 export const QUIET_SIDES = ['CUSTOMER', 'FACTORY'] as const
@@ -68,6 +71,10 @@ export const QUIET_LINE_BODY: Readonly<Record<QuietLineKey, string>> = Object.fr
   'quiet.personAdded': 'A person was added to the chat.',
   'quiet.personTakenOut': 'A person was taken out of the chat.',
   'quiet.fileAskedAgain': 'A file was asked for again.',
+  'quiet.fileRenamed': 'A file was renamed.',
+  'quiet.fileReplaced': 'A file was replaced by a new version.',
+  'quiet.fileRemoved': 'A file was removed.',
+  'quiet.filePutBack': 'A file was put back.',
 })
 
 /** owr-s1-2: the argument that names the person a quiet line is about (added, taken out): a face in every feed, never an argument on the portal. */

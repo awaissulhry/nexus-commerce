@@ -287,11 +287,12 @@ describe('owr-s2-39a step 7 — a file card\'s day as dd/mm on both doors (P/fil
   })
   it('the cards of the ONE files view (the office order\'s Files tab and the portal\'s: OrderFilesBody) write it', () => {
     const view = read('../../../lib/record-thread/files-view/view/FilesView.tsx')
-    expect(view).toContain('ddmmOf(file.at, locale)].filter(Boolean).join(\' · \')')
+    // s3-files (pin moved): the tile's line is "from <who> · day · size"
+    expect(view).toContain('ddmmOf(file.at, locale), sizeWords(file.sizeBytes, locale)].filter(Boolean).join(\' · \')')
     expect(view).toContain('ddmmOf(held.at, locale)')
     expect(view).toContain('ddmmOf(sheet.createdAt, locale)')
     expect(view).not.toContain('dayWords(file.at, locale)')
-    expect(read('../../../portal/customer/orders/view/DocumentsTab.tsx')).toContain("import { OrderFilesBody } from '../../../../lib/record-thread/files-view/view/FilesView'")
+    expect(read('../../../portal/customer/orders/view/DocumentsTab.tsx')).toMatch(/import \{[^}]*\bOrderFilesBody\b[^}]*\} from '\.\.\/\.\.\/\.\.\/\.\.\/lib\/record-thread\/files-view\/view\/FilesView'/) // s3-files: with AddFilesButton
   })
 })
 

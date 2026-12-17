@@ -20,6 +20,8 @@ import { partnerLabelsOf } from '../../../platform/portal/tasks/partner-label'
 import { askWordsOf } from '../customer-file-asks/contract'
 import { portalViewsOf } from '../customer-file-asks/portal'
 import { LISTED_WHERE, PORTAL_ASK_COLUMNS } from '../customer-file-asks/views'
+// s3-files (N11, N31): the sender, the acts and the remove of each file (modules/sales/file-acts).
+import { NO_CHANGE, portalCanChange, portalSendersOf, removedFactsOf, THE_FACTORY, type CanChange, type ListedFile, type RemovedFacts } from '../file-acts/acts'
 
 /**
  * B-SA-037 (Sales page plan N9, P14, R6, R7; 13-backend B11 "Portal face"; 13 §9.9): GET /portal/sales-orders/:orderId/files — the
@@ -63,7 +65,8 @@ export const CUSTOMER_FILE_GROUP_WORDS: Readonly<Record<CustomerFileGroup, { rea
 /** At most this many own files of one order are read (an order has far fewer). */
 const FILES_MAX = 500
 
-const PORTAL_FILE_SELECT = { id: true, recordType: true, recordId: true, kind: true, category: true, originalName: true, contentType: true, sizeBytes: true, versionNo: true, availableAt: true, createdAt: true } as const
+// s3-files: + seriesId, sha256, updatedAt (who sent it, what the person may change, when a removed file went).
+const PORTAL_FILE_SELECT = { id: true, recordType: true, recordId: true, kind: true, category: true, originalName: true, contentType: true, sizeBytes: true, versionNo: true, availableAt: true, createdAt: true, seriesId: true, sha256: true, updatedAt: true } as const
 
 export interface PortalOrderFile {
   readonly id: string
@@ -85,6 +88,9 @@ export interface PortalOrderFile {
    */
   readonly inThread: { readonly messageId: string } | null
 }
+
+/** s3-files (N11; contract § 4): the extra facts of one of the order's own files (not a library document). */
+type OwnFileRow = ListedFile & { readonly updatedAt: Date }
 
 /**
  * The group of a library entry: delivery documents with the shipments, finance documents (invoices, deposit invoices, credit notes)
@@ -114,7 +120,13 @@ export function groupOfEntry(entry: Pick<LibraryEntry, 'group' | 'for'>): Custom
   }
 }
 
-export async function portalOrderFiles(app: FastifyInstance, request: FastifyRequest, orderId: string, now: Date) {
+/**
+ * s3-files (N11, N31; contract § 4): + each file's sender (`from.side` YOU-or-the-factory, `from.name`), what the person may change on it
+ * (`canChange`: its own files only), and `?removed=true` — the order's REMOVED files shared with the customer instead (the same walls;
+ * `status`, `removedAt`, `removedBy`: its own person by name or "The factory", `canPutBack`), no library documents.
+ */
+export async function portalOrderFiles(app: FastifyInstance, request: FastifyRequest, orderId: string, now: Date, query: { readonly removed?: 'true' | 'false' | undefined } = {}) {
+  const removed = query.removed === 'true'
   const reader = portalReader(app, request)
   // The partner read first: another customer's order is as unknown as a wrong id.
   const order = await partnerOrder(request, reader, orderId)
@@ -123,7 +135,7 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
     const requests = await client.orderChangeRequest.findMany({ where: { orderId: order.id }, select: { id: true } })
     const files = await client.storedFile.findMany({
       where: {
-        status: 'AVAILABLE',
+        status: removed ? 'REMOVED' : 'AVAILABLE', // s3-files (N11)
         supersededAt: null,
         visibility: { has: 'PARTNER' },
         // B-OF-005 (order files tab; P2-B1): a customer person who does not see prices is not told a priced file exists (left out,
@@ -146,8 +158,10 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
   const lineOf = new Map(own.lines.map((line) => [line.id, line]))
   const orderLabel = customerRefOf('ORDER', order.customerSeq) ?? order.customerRef
   const byId = new Map<string, PortalOrderFile>()
+  const ownRowsShown: OwnFileRow[] = [] // s3-files
   for (const file of own.files) {
     if (walled.has(file.id)) continue
+    ownRowsShown.push(file) // s3-files
     const line = file.recordType === 'SalesOrderLine' ? (lineOf.get(file.recordId) ?? null) : null
     const group: CustomerFileGroup = file.recordType === 'SalesOrderLine' ? 'LINES' : file.recordType === 'OrderChangeRequest' ? 'REQUESTS' : 'ORDER'
     byId.set(file.id, {
@@ -182,8 +196,9 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
     }
   }
   // The order's entries of the customer-documents library (by the person's own document rights; walled there too).
-  const library = await readLibrary(app, request, now)
-  for (const entry of visibleEntries(library)) {
+  // s3-files: never on ?removed=true (a library document is never removed).
+  const library = removed ? null : await readLibrary(app, request, now)
+  for (const entry of library ? visibleEntries(library) : []) {
     if (!entry.orderIds.includes(order.id) || entry.replacedById !== null) continue
     const group = groupOfEntry(entry)
     for (const ref of entry.files) {
@@ -238,10 +253,30 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
   const mayAdd = !reader.session.preview && can(reader.actor, PORTAL_UPLOAD, place) && !CLOSED_ORDER.has(order.status)
   const may = { add: mayAdd, ask: mayAdd, zip: files.length > 0 }
   // ---- end owb-po-lms1
+  // ---- s3-files (N11, N31; contract § 4): who sent each of the order's own files, what the person may change, who removed it (read as
+  // the tenant: the partner role reads no creator; this party's files only, already walled above).
+  const acts = await reader.inTenant(async (client) => ({
+    senders: await portalSendersOf(client, reader.session.partyId, ownRowsShown),
+    change: removed || CLOSED_ORDER.has(order.status) ? new Map<string, CanChange>() : await portalCanChange(client, { preview: reader.session.preview, actor: reader.actor }, place, ownRowsShown),
+    putBack: removed && !CLOSED_ORDER.has(order.status) ? await portalCanChange(client, { preview: reader.session.preview, actor: reader.actor }, place, ownRowsShown) : new Map<string, CanChange>(),
+    removedFacts: removed ? await removedFactsOf(client, 'portal', reader.session.partyId, ownRowsShown) : new Map<string, RemovedFacts>(),
+  }))
+  const actsOf = (file: Pick<PortalOrderFile, 'id' | 'from'>) => {
+    const sender = acts.senders.get(file.id)
+    const facts = acts.removedFacts.get(file.id)
+    const change = acts.change.get(file.id) ?? NO_CHANGE
+    return {
+      from: { ...file.from, ...(sender ? { side: sender.side, name: sender.name } : { side: 'FACTORY' as const, name: THE_FACTORY }) },
+      ...(removed
+        ? { status: 'REMOVED' as const, ...(facts ? { removedAt: toUtcIso(facts.removedAt), removedBy: facts.removedBy } : {}), canPutBack: acts.putBack.get(file.id)?.remove ?? false }
+        : { canChange: { rename: change.rename, replace: change.replace, remove: change.remove } }),
+    }
+  }
+  // ---- end s3-files
   const groups = CUSTOMER_FILE_GROUPS.map((key) => ({
     key,
     words: CUSTOMER_FILE_GROUP_WORDS[key],
-    files: files.filter((file) => file.group === key).map(({ group: _group, at, documentKind, ...file }) => ({ ...file, documentKind, documentWords: documentKind ? KIND_RULES[documentKind].words : null, at: toUtcIso(at) })),
+    files: files.filter((file) => file.group === key).map(({ group: _group, at, documentKind, ...file }) => ({ ...file, ...actsOf(file) /* s3-files */, documentKind, documentWords: documentKind ? KIND_RULES[documentKind].words : null, at: toUtcIso(at) })),
   }))
   return {
     asOf: toUtcIso(now),
@@ -260,6 +295,8 @@ const words = output({ it: z.string(), en: z.string() })
 
 export const portalOrderFilesContract = defineContract({
   params: input({ orderId: id() }),
+  // s3-files (N11; contract § 4): ?removed=true — the order's removed files only.
+  querystring: input({ removed: z.enum(['true', 'false']).optional() }),
   response: {
     200: output({
       asOf: instant(),
@@ -282,10 +319,19 @@ export const portalOrderFilesContract = defineContract({
               sizeBytes: z.number().int(),
               versionNo: z.number().int(),
               at: instant(),
-              from: output({ type: z.string(), id: id(), label: z.string().nullable() }),
+              // s3-files (contract § 4, § 9): + who sent it — CUSTOMER: the customer's own file (its person by name), FACTORY: "The factory".
+              from: output({ type: z.string(), id: id(), label: z.string().nullable(), side: z.enum(['CUSTOMER', 'FACTORY']).optional(), name: z.string().optional() }),
               line: output({ id: id(), seq: z.number().int() }).nullable(),
               /** owr-s2-c6: the chat message this file came with (the customer reads it); null: none. */
               inThread: output({ messageId: id() }).nullable(),
+              // ---- s3-files (N11, N31; contract § 4): what the person may change (its own files of an order still going; portal.upload,
+              // never a preview); on ?removed=true instead: the status, when and by whom it was removed, and whether it may be put back.
+              canChange: output({ rename: z.boolean(), replace: z.boolean(), remove: z.boolean() }).optional(),
+              status: z.enum(['REMOVED']).optional(),
+              removedAt: instant().optional(),
+              removedBy: output({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string() }).optional(),
+              canPutBack: z.boolean().optional(),
+              // ---- end s3-files
             }),
           ),
         }),

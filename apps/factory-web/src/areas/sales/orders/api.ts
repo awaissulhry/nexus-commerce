@@ -804,6 +804,13 @@ export const orderSchema = z.object({
   // Absent: an older answer.
   confirmedAt: instant.nullable().optional(),
   // ---- end owr-buildc-f5f6s
+  // s3-files (N31; contract § 5): the customer changed a file after the print (its act, the file, when) — the Files tab's ONE notice until
+  // "Seen" (`POST /sales/orders/:orderId/file-change-seen`); null: none. Absent or unreadable (an older server): no notice.
+  customerFileChangedAfterPrint: z
+    .object({ at: z.string(), act: z.string(), fileId: z.string(), fileName: z.string().nullable().optional(), by: z.string().nullable().optional() })
+    .nullable()
+    .optional()
+    .catch(null),
 })
 export type Order = z.infer<typeof orderSchema>
 export type ChainInvoice = Order['chain']['invoices'][number]

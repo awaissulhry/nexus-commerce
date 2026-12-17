@@ -70,20 +70,16 @@ describe('M-40 Files — an invoice of the order sits in "Invoices & credit note
     expect(sections.find((section) => section.key === 'INVOICES')!.words).toBeNull()
   })
 
-  it('drawn in both languages: the group heads in the design’s words, the invoice under its own head', () => {
+  // s3-files (owner round 12-17, N31 "Files like Gmail"; pin moved on purpose): ONE list of tiles, no group heads — the walk keeps the
+  // sections' order (the order's file, the DDT, then the invoice).
+  it('drawn in both languages: one list in the sections\' order, no group heads', () => {
     for (const locale of ['en', 'it'] as const) {
       const named = withGroupWords(read, (key) => (key === 'ORDER' ? (locale === 'en' ? 'Your order' : 'Il vostro ordine') : key))
       const html = render(createElement(OrderFilesBody, { model: { read: named, problem: null, selected: [], canShare: false, face: 'customer' }, party: null, actions: {} }), locale)
       const text = textOf(html)
-      const shipments = text.indexOf(locale === 'en' ? 'Shipments' : 'Spedizioni')
-      const invoices = text.indexOf(locale === 'en' ? 'Invoices & credit notes' : 'Fatture e note di credito')
-      expect(shipments, 'Shipments head').toBeGreaterThan(-1)
-      expect(invoices, 'Invoices head').toBeGreaterThan(shipments)
-      // The invoice comes after its own head, the DDT before it.
-      expect(text.indexOf('IT00000000001_00001.xml')).toBeGreaterThan(invoices)
-      expect(text.indexOf('DDT-2026-0144.pdf')).toBeGreaterThan(shipments)
-      expect(text.indexOf('DDT-2026-0144.pdf')).toBeLessThan(invoices)
-      expect(text).not.toContain(locale === 'en' ? 'Shipments & invoices' : 'Spedizioni e fatture')
+      for (const head of locale === 'en' ? ['Shipments', 'Invoices & credit notes', 'Shipments & invoices'] : ['Spedizioni', 'Fatture e note di credito', 'Spedizioni e fatture']) expect(text, head).not.toContain(head)
+      expect([...html.matchAll(/data-card-id="([^"]+)"/g)].map((match) => match[1])).toEqual(['f1', 'f2', 'f3'])
+      expect(text.indexOf('DDT-2026-0144.pdf')).toBeLessThan(text.indexOf('IT00000000001_00001.xml'))
     }
   })
 })

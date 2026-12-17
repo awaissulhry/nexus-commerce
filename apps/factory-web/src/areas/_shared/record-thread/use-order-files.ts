@@ -18,7 +18,11 @@ import type { OrderFilesMay, UploadPlace } from '../../../lib/record-thread/file
 import { uploadChoices } from '../../../record-panels/model'
 import { useFileAsks } from './use-file-asks' // F-OF-201: "Waiting for files"
 import { storeUrl } from '../../../record-panels/store'
-import { openOrderFile, readOrderFiles } from './api'
+import { openOrderFile, readOrderFiles, readRemovedOrderFiles } from './api'
+// s3-files (N11, N31): Remove (with Undo) and Put back, the "Removed (n)" read, the ONE list's ⋯ acts
+import { putBackFile, removeFile, seeFileChange } from './file-acts-api'
+import { removedStateOf, useTileRemoval } from '../../../lib/record-thread/files-view/use-tile-removal'
+import type { RemovedFile } from '../../../lib/record-thread/files-view/tiles'
 import type { OrderFile } from '../../../lib/record-thread/files-view/model' // owr-s4-f9 (row 55)
 // F-OF-301 … F-OF-303: the acts on the order's OWN files (the order's and its lines') through the ONE acts hook the dock uses too.
 import { cardKindOf, isOrderOwn, visibilityOf } from '../../../lib/record-thread/files-view/model'
@@ -108,6 +112,8 @@ export function useOrderFiles(
   const wanted = useRef(enabled)
   wanted.current = enabled
 
+  // s3-files (contract § 4): "Removed (n)" — the same read with `?removed=true`, read with the list each time (null: not read yet).
+  const [removed, setRemoved] = useState<{ readonly files: readonly RemovedFile[]; readonly problem: boolean } | null>(null)
   const load = useCallback(() => {
     if (!orderId) return
     const mine = ++turn.current
@@ -120,6 +126,9 @@ export function useOrderFiles(
         readFor.current = null
         setProblem(isApiError(error) && error.kind === 'forbidden' ? 'forbidden' : 'read')
       })
+    readRemovedOrderFiles(api, orderId)
+      .then((answer) => mine === turn.current && setRemoved(removedStateOf({ files: answer.groups.flatMap((group) => group.files) })))
+      .catch((error: unknown) => mine === turn.current && setRemoved(removedStateOf({ failed: isApiError(error) && (error.kind === 'unavailable' || error.kind === 'internal') ? 'passing' : 'quiet' })))
   }, [api, orderId])
 
   // Read once, when first wanted (and for another order); kept while the page stays (`keep`), else read again each time it is wanted.
@@ -239,6 +248,15 @@ export function useOrderFiles(
     onCleared: () => setSelected([]),
   })
   // ---- end F-OF-301
+  // ---- s3-files (N11): Remove — no "are you sure" (it can come back): "File removed · Undo"; Put back from "Removed (n)" or the Undo ----
+  const removal = useTileRemoval({
+    remove: (fileId) => removeFile(api, fileId),
+    putBack: (fileId) => putBackFile(api, fileId),
+    reload: load,
+    notify: setActNotice,
+    onRemoved: (fileIds) => setSelected((now) => now.filter((id) => !fileIds.includes(id))),
+  })
+  // ---- end s3-files
 
   const actions: FilesViewActions = {
     onRetry: load,
@@ -276,14 +294,38 @@ export function useOrderFiles(
       setActNotice(null)
       if (act === 'versions') return input.onVersions?.(fileId)
       if (act === 'useOn') return fileActs.openUseOn([fileId])
-      if (act === 'details' || act === 'rename') return fileActs.openAct(act, [fileId])
+      // s3-files (N31: no "who can see", no prices choice on the order's lists): the viewer's "Versions and details…" shows the versions only.
+      if (act === 'details') return fileActs.actActions.onActChange({ kind: 'details', fileId, name: '', reason: '', only: 'versions' })
+      if (act === 'rename') return fileActs.openAct(act, [fileId])
     },
+    // ---- s3-files (N11, N31): the ONE list's ⋯ — Rename… (today's window), Replace… (the versions window: its versions and a new one),
+    // Versions… (the page's depth), Send to the customer (today's share), Has prices (today's mark); Remove and Put back; Download all
+    // (the host's zip, when it has one).
+    onTileAct: (act, fileId) => {
+      setActNotice(null)
+      if (act === 'rename') return fileActs.openAct('rename', [fileId])
+      if (act === 'replace') return fileActs.actActions.onActChange({ kind: 'details', fileId, name: '', reason: '', only: 'versions' })
+      if (act === 'versions') return input.onVersions?.(fileId)
+      if (act === 'send') return void fileActs.bulk('share', [fileId])
+      if (act === 'prices') {
+        const file = read ? orderFilesOf(read).find((one) => one.id === fileId) : undefined
+        if (file) void fileActs.markPriced(fileId, !file.priced)
+      }
+    },
+    onTilesRemove: (fileIds) => {
+      setActNotice(null)
+      removal.remove(fileIds)
+    },
+    onPutBack: removal.putBack,
+    ...(orderId ? { onFileChangeSeen: () => seeFileChange(api, orderId) } : {}), // the after-print notice's [Seen] (contract § 5)
+    // ---- end s3-files
     ...fileActs.actActions, // F-OF-303: the windows' fields and act
     onActNoticeDismiss: () => setActNotice(null), // F-OF-304
     orderUseOn: fileActs.useOn.actions, // B-TH-231: "Use on another record…" (the window the dock draws, here drawn by the body)
     // ---- end F-OF-302
     // ---- F-OF-103: "Add files…" — the ONE upload window (the order or one of its lines) ----
-    onOrderAdd: (files) => upload.open(files),
+    // s3-files (N31): files dropped, pasted or chosen go at once on the order (nothing to fill in); none: the "Add a file" window as before.
+    onOrderAdd: (files) => (files.length > 0 ? upload.sendNow(files) : upload.open(files)),
     // owr-s2-f3c (F3b; P files.js:30): "Attach a mockup" — the picked file onto that line as its ARTWORK (the configurator's own upload:
     // announced, stored, confirmed), the files and the order read again; only for who may (no door otherwise).
     ...(input.attachMockup && orderId
@@ -326,6 +368,10 @@ export function useOrderFiles(
     acts: { ...fileActs.acts, notice: actNotice, party: partyId ? (input.partyName ?? null) : null },
     useOn: fileActs.useOn.model,
     ...(input.canSeePrices !== undefined ? { seesPrices: input.canSeePrices } : {}), // owr-s2-13 (M-59): "Prices" only with the grain
+    // s3-files (N11): "Removed (n)", the last Remove's Undo, the files being removed or put back now
+    removed,
+    undo: removal.undo,
+    moving: removal.moving,
   }
   return { model, actions, reload: again }
 }

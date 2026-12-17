@@ -44,7 +44,8 @@
     "PENDING_UPLOAD": "caricamento in corso",
     "AVAILABLE": "pronto",
     "QUARANTINED": "trattenuto dal controllo antivirus",
-    "DELETED": "eliminato"
+    "DELETED": "eliminato",
+    "REMOVED": "rimosso"
   },
   "list": {
     "title": "Istruzioni di lavoro",

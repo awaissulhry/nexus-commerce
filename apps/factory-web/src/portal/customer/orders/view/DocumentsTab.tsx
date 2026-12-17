@@ -19,7 +19,7 @@ import { Loading, PricesNote } from './parts'
 import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView'
 import { AnswerLine, rich, Row, RowGroup, Section } from './sections'
 // F-SA-238: the order's shared files, grouped like the office's Files tab — the SAME body (lib/record-thread files-view), its customer face.
-import { OrderFilesBody } from '../../../../lib/record-thread/files-view/view/FilesView'
+import { AddFilesButton, OrderFilesBody } from '../../../../lib/record-thread/files-view/view/FilesView'
 import { orderFilesOf } from '../../../../lib/record-thread/files-view/model'
 import { fileOpenOf } from '../file-open' // owr-s1-f14a: a shared file in the ONE viewer, a library document as before
 import './order-tabs.css'
@@ -77,7 +77,10 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
         <Download size={14} aria-hidden /> {page('filesTab.files.downloadAll')}
       </Button>
     ) : null,
-    acts?.may.add && actions?.onAddFile ? (
+    // s3-files (N31; picture 15): "Add files" opens the device's chooser — the files go at once on your order, nothing to fill in.
+    acts?.may.add && actions?.onAddFiles ? (
+      <AddFilesButton key="add" label={page('filesTab.files.addFiles')} held={acts.held ?? (acts.adding ? page('filesTab.files.adding') : null)} onFiles={(picked) => actions.onAddFiles?.(picked)} />
+    ) : acts?.may.add && actions?.onAddFile ? (
       <Button key="add" size="sm" variant="secondary" heldReason={acts.held} onClick={() => actions.onAddFile?.()}>
         <Plus size={14} aria-hidden /> {page('filesTab.files.add')}
       </Button>
@@ -93,11 +96,16 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
       ) : null}
       <Waiting asks={asks} lines={waitingLines /* owr-s1-ordwait: each with what it waits for (a mockup and / or its sizes) */} acts={acts} actions={actions} />
       <Section id="files" title={page('filesTab.files.title')} icon={<FileText aria-hidden />} tone="blue" count={total || null} answer={read && total === 0 ? page('filesTab.files.empty') : undefined} buttons={doors} info={page('filesTab.files.info')}>
-        {total > 0 || files.problem ? (
+        {total > 0 || files.problem || (files.removed?.files?.length ?? 0) > 0 ? (
           <OrderFilesBody
-            model={{ ...files, read: read ? withGroupWords(read, (key) => page(`filesTab.files.group.${key}`)) : null }}
+            model={{ ...files, busy: !!files.busy || !!acts?.adding, read: read ? withGroupWords(read, (key) => page(`filesTab.files.group.${key}`)) : null }}
             party={null}
             actions={{
+              ...actions?.fileTiles, // s3-files: tick boxes, Remove / Put back, Rename… / Replace…, previews (files-tiles.ts)
+              // s3-files: Download N — each chosen file saved as the viewer saves it; Download all — the ONE zip; drop, paste or choose — at once.
+              ...(actions?.onViewerDownload ? { onOrderBulk: (bulk: 'download' | 'whoCanSee' | 'delete', ids: readonly string[]) => (bulk === 'download' ? ids.forEach((fileId) => actions.onViewerDownload?.(fileId)) : undefined) } : {}),
+              ...(acts?.may.zip && actions?.onDownloadAll ? { onDownloadAll: actions.onDownloadAll } : {}),
+              ...(acts?.may.add && !acts.held && actions?.onAddFiles ? { onOrderAdd: actions.onAddFiles } : {}),
               onRetry: actions?.onRetryFiles,
               onOrderMessage: actions?.onOrderMessage, // owr-s2-c6: "Show in the chat" on a file that came with a message
               onOrderOpen: (fileId, mode, opener) => {

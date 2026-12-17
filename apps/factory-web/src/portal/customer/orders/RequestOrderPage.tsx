@@ -37,6 +37,7 @@ import { useOrderFileViewer } from '../../../lib/record-thread/files-view/use-or
 import { FileViewer } from '../../../lib/record-thread/popups/view/FileViewer'
 import { useOrderBook } from './book-doors'
 import { useFilesTabActs, type FilesTabPort, type PortalFilesSide } from './files-tab'
+import { usePortalFileTiles } from './files-tiles' // s3-files (Session 3 PR 1): the ONE list's acts on a Draft / Sent order too
 import { useMockupBig } from '../../../lib/order-lines/mockup-big' // owr-s4-f2b: moved to lib
 import { useMockupSheets } from './mockup-sheets'
 import { useDesignWindow } from './use-design-window' // owr-s1-r5-4: the confirmed order's ONE design window, on the request's waiting artwork
@@ -288,6 +289,8 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
     readAsks()
   }, [onRead, readAsks])
   const filesActs = useFilesTabActs({ api, orderId: id, side, held, reload: reloadFiles, port: filesPort })
+  // s3-files: Rename… · Replace… · Remove (Undo) where the request read's `canChange` says yes; the request read has no "Removed (n)".
+  const fileTiles = usePortalFileTiles({ api, orderId: id, read: filesRead, reload: reloadFiles, held, removedFold: false })
   // H8 (P/dl.js fileViewer): a file opens in the ONE viewer (← / → over every file, Download); a card's download saves it.
   const listed = useMemo(() => (filesRead ? orderShownFilesOf(orderSectionsOf(filesRead, 'customer')) : null), [filesRead])
   const openFile = useCallback(async (fileId: string, mode: 'preview' | 'download') => {
@@ -388,7 +391,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
             sheets,
             book: book.model,
             held,
-            files: { read: filesRead, asks: side.asks, acts: filesActs.model, viewer: viewer.model, picture: shown.may.picture },
+            files: { read: filesRead, asks: side.asks, acts: filesActs.model, viewer: viewer.model, picture: shown.may.picture, tiles: fileTiles.model },
           }
         : null,
     design: design.model({ ...designFrame, sheets }), // owr-s1-r5-4
@@ -415,6 +418,8 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
           design: design.actions,
           ...filesActs.actions,
           files: {
+            ...fileTiles.actions, // s3-files: + the chosen tiles' "Download N", each file as its Download
+            onOrderBulk: (bulk: 'download' | 'whoCanSee' | 'delete', ids: readonly string[]) => (bulk === 'download' ? ids.forEach((fileId) => downloadFile(fileId)) : undefined),
             onOrderOpen: (fileId, mode, opener) => (mode === 'preview' ? viewer.openAt(fileId, opener ?? null) : downloadFile(fileId)),
             onViewerIndex: viewer.onIndex,
             onViewerClose: viewer.onClose,

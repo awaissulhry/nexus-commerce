@@ -123,6 +123,8 @@ export interface FilesActsModel {
   readonly againWindow?: AgainWindow | null
   readonly accepting?: readonly string[]
   readonly zipping: boolean
+  /** s3-files (N31): files dropped, pasted or chosen are being added (at once, nothing to fill in). */
+  readonly adding?: boolean
   /** The last act's outcome (a key of `filesTab.*`: add.done, zipFailed), or null. */
   readonly said: string | null
   /** Why a door waits (a preview, offline: words), or null. */
@@ -132,6 +134,8 @@ export interface FilesActsModel {
 
 export interface FilesActs {
   readonly onAddFile: () => void
+  /** s3-files (N31; picture 15): files dropped, pasted or chosen — each goes at once on your order (nothing to fill in). */
+  readonly onAddFiles?: (files: File[]) => void
   readonly onDownloadAll: () => void
   readonly onAddPick: (file: File | null) => void
   /** owr-s1-p3 (FINISH PORTAL H6): "Attach a mockup" on a line that waits — the add window, set to that line, the file its mockup. */
@@ -224,6 +228,35 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
     }
   }, [api, orderId, askWin, reload, port])
 
+  // s3-files (N31): files dropped, pasted or chosen — each on your order at once, under its own name; one that fails is said once.
+  const [adding, setAdding] = useState(false)
+  const addNow = useCallback(
+    async (files: readonly File[]) => {
+      if (held || !may.add || adding || files.length === 0) return
+      setAdding(true)
+      setSaid(null)
+      let failed = false
+      for (const file of files) {
+        try {
+          if (port) await port.add(file, { group: 'ORDER', lineId: null }, file.name)
+          else {
+            const bytes = await file.arrayBuffer()
+            const contentType = file.type || 'application/octet-stream'
+            const { file: announced, upload } = await announcePortalOrderFile(api, orderId, { originalName: file.name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes), group: 'ORDER' })
+            await putToStore(upload, new Blob([bytes], { type: contentType }))
+            await completePortalOrderFile(api, orderId, announced.id)
+          }
+        } catch {
+          failed = true
+        }
+      }
+      setAdding(false)
+      setSaid(failed ? 'add.failed' : 'add.done')
+      reload()
+    },
+    [api, orderId, held, may.add, adding, port, reload],
+  )
+
   const send = useCallback(async () => {
     if (!win || win.busy) return
     const file = picked.current
@@ -249,6 +282,7 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
   }, [api, orderId, win, reload, port])
 
   const actions: FilesActs = {
+    onAddFiles: (files) => void addNow(files),
     onAddFile: () => {
       if (held || !may.add) return
       picked.current = null
@@ -324,5 +358,5 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
     onAgainSend: () => void sendAgain(),
     onAgainClose: () => setAgainWin((current) => (current?.busy ? current : null)),
   }
-  return { model: { window: win, askWindow: askWin, withdrawing, againWindow: againWin, accepting, zipping, said, held, may }, actions }
+  return { model: { window: win, askWindow: askWin, withdrawing, againWindow: againWin, accepting, zipping, adding, said, held, may }, actions }
 }
