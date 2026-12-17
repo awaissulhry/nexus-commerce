@@ -2,6 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can } from '@nexus/factory-domain/core/permissions'
+import { seesPrices } from '@nexus/factory-domain/files/priced'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
 import type { LinePick } from '@nexus/factory-domain/sales/configurator/rules'
@@ -32,8 +33,9 @@ import { approveWaitingInCommand } from '../portal-ordering/address-check'
 import { choiceLeatherOf } from '../portal-ordering/choice-leather'
 import { assertBrandWall, didYouMean, makeOtherProductsInCommand, mayMakeProducts, ownProductsOf, type NewProductInput } from '../other-products/make'
 import { sizeFactsOf } from '../other-products/sizes'
+import { askFilesOf } from './files'
 import { refuseInCommand } from './refuse'
-import { ASK_FILE_RECORD, askView, cellsOfAsk, choicesOfAsk, fileRecordsOf, ownValuesOf, readAskFiles, readAskNames, readAsks, type AskRow, type Reader } from './store'
+import { ASK_FILE_RECORD, askView, cellsOfAsk, choicesOfAsk, fileRecordsOf, ownValuesOf, readAskNames, readAsks, type AskRow, type Reader } from './store'
 
 /**
  * s2-lines-tabs (session 2 PR 3, the Owner's plan 2026-12-17: O1, N10, D9) — the office's side of the new lines a customer asks for after
@@ -68,7 +70,8 @@ async function listOf(caller: CommandCaller, order: OrderRow, now: Date) {
   const seesSheets = can(actor, SALES_MEASUREMENTS_VIEW, { companyId: order.companyId, partyId: order.partyId })
   return caller.withClient(async (client) => {
     const asks = await readAsks(client, order.id)
-    const files = await readAskFiles(client, asks.map((ask) => ask.id))
+    const here = <R>(work: (db: typeof client) => Promise<R>): Promise<R> => work(client)
+    const files = await askFilesOf({ door: 'office', preview: false, actor, seesPrices: seesPrices(actor), scoped: here, inTenant: here }, order, asks)
     const names = await readAskNames(client, asks)
     const people = await askersOf(client, asks)
     const sizes = await sizeFactsOf(client, asks.flatMap((ask) => (ask.styleId !== null ? [ask.styleId] : [])))
@@ -87,7 +90,7 @@ async function listOf(caller: CommandCaller, order: OrderRow, now: Date) {
         const facts = line.styleId === null ? undefined : sizes.get(line.styleId)
         const made = ask.status === 'ASKED' && facts ? sizeOnLine(line.size, facts) : null
         return {
-          ...askView(ask, { all, names, files, seesSheets }),
+          ...askView(ask, { all, names, ...files, seesSheets }),
           askedBy: ask.createdById === null ? null : (people.get(ask.createdById) ?? null),
           /** The size its line is made in when its own is none of the product's (the words stay on the line); null: as asked. */
           madeAs: made && made.words !== null ? { size: made.size, words: made.words } : null,

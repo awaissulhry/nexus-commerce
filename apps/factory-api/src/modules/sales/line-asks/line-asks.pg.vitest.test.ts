@@ -15,6 +15,8 @@ import { freshGuard, mailedCode, portalBrowser, portalWorld, type PortalWorld } 
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Browser, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { cancelOrder } from '../orders/moves'
+import { officePutBackFile, officeRemoveFile } from '../file-acts/acts'
+import { FILE_ACT_REFUSALS } from '../file-acts/rules'
 import { confirmAsks, officeAsks, refuseAsk } from './office'
 
 /**
@@ -30,7 +32,11 @@ import { confirmAsks, officeAsks, refuseAsk } from './office'
  *   - AN END STATE NEVER CHANGES: a refused or withdrawn ask stays with its words; it is asked again as a NEW ask
  *   - CONFIRM: exactly one order line, the customer's note and address on it, its files MOVED with their category, the history written;
  *     a second confirm (the same key, or another at once) makes no second line
- *   - the database: an ask is never deleted, its files go to no other customer's record
+ *   - FILES LIKE GMAIL (session 3's routes): the customer takes out, puts back and renames its own files of an ask, never what the factory
+ *     took out, never on an ask refused or withdrawn and not asked again; customer B: "File not found."; a file taken out goes to the line
+ *     and can be put back there
+ *   - the database: an ask is never deleted, its files go to no other customer's record; session 3's file guard (…_files_removed_guards)
+ *     holds every other change beside the move's own trigger (…_s2_files_move_guards)
  */
 
 let h: Harness
@@ -108,6 +114,7 @@ async function upload(askId: string, part: string, name: string): Promise<string
   return announced.file.id as string
 }
 const fileRow = (id: string) => one(`SELECT "recordType" AS type, "recordId" AS record, category::text AS category, "partyId" AS party, visibility::text[] AS visibility FROM "StoredFile" WHERE id = $1`, [id])
+const statusOf = async (id: string): Promise<string> => (await one<{ status: string }>('SELECT status::text AS status FROM "StoredFile" WHERE id = $1', [id])).status
 const lineCount = async () => Number((await one<{ n: string }>(`SELECT count(*) AS n FROM "SalesOrderLine" WHERE "orderId" = $1`, [orderId])).n)
 
 beforeAll(async () => {
@@ -208,6 +215,44 @@ describe('the customer asks (O1, N10)', { timeout: SLOW_TEST_TIMEOUT_MS }, () =>
   })
 })
 
+describe('the files of an ask (session 3: files like Gmail)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const shown = async (askId: string): Promise<Json> => (await ok('buyer', 'GET', asksUrl())).asks.find((entry: Json) => entry.id === askId)
+
+  it('the customer takes out, puts back and renames its own; customer B finds nothing', async () => {
+    const mine = await ask('files')
+    const file = await upload(mine.id, 'REFERENCE', 'files.pdf')
+    expect((await shown(mine.id)).files).toMatchObject([{ id: file, from: { side: 'CUSTOMER' }, canChange: { remove: true } }])
+    for (const act of ['remove', 'put-back', 'rename']) {
+      const refused = await call('other', 'POST', `/portal/files/${file}/${act}`, act === 'rename' ? { version: 1, name: 'x.pdf' } : {})
+      expect([refused.status, refused.body.error?.message], act).toEqual([404, 'File not found.'])
+    }
+    await ok('buyer', 'POST', `/portal/files/${file}/remove`, {})
+    expect(await shown(mine.id)).toMatchObject({ files: [], filesCount: 0, removedFiles: [{ id: file, removedBy: { side: 'CUSTOMER' }, canPutBack: true }] })
+    await ok('buyer', 'POST', `/portal/files/${file}/put-back`, {})
+    const back = await shown(mine.id)
+    expect([back.files.map((entry: Json) => entry.id), back.removedFiles]).toEqual([[file], []])
+    const renamed = await ok('buyer', 'POST', `/portal/files/${file}/rename`, { version: back.files[0].version, name: 'a better name.pdf' }, 201)
+    expect((await shown(mine.id)).files).toMatchObject([{ id: renamed.file.id, originalName: 'a better name.pdf' }])
+  })
+
+  it('what the factory took out only the factory puts back; nothing changes on a refused ask until it is asked again', async () => {
+    const mine = await ask('files-factory')
+    const file = await upload(mine.id, 'REFERENCE', 'files-factory.pdf')
+    const caller = office(['orders.view', 'orders.manage', 'files.read', 'files.upload', 'files.delete'])
+    await officeRemoveFile(caller, file, { reason: 'Made-up: not for this line' })
+    expect((await shown(mine.id)).removedFiles).toMatchObject([{ id: file, removedBy: { side: 'FACTORY', name: 'The factory' }, canPutBack: false }])
+    const refused = await call('buyer', 'POST', `/portal/files/${file}/put-back`, {})
+    expect([refused.status, refused.body.error?.message]).toEqual([409, FILE_ACT_REFUSALS.FACTORY_REMOVED.en])
+    await officePutBackFile(caller, file)
+    await refuseAsk(office(), orderId, mine.id, { version: mine.version, reason: 'Not this season' }, undefined, h.clock)
+    const ended = await call('buyer', 'POST', `/portal/files/${file}/remove`, {})
+    expect([ended.status, ended.body.error?.message]).toEqual([409, FILE_ACT_REFUSALS.ENDED_ASK.en])
+    const again = await ok('buyer', 'POST', `${asksUrl()}/${mine.id}/again`, {}, 201)
+    await ok('buyer', 'POST', `/portal/files/${file}/remove`, {})
+    expect(await shown(again.askId)).toMatchObject({ files: [], removedFiles: [{ id: file, canPutBack: true }] })
+  })
+})
+
 describe('the factory answers', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('confirm makes exactly one line with the customer\'s note and address, moves its files with their category and writes the history', async () => {
     const mine = await ask('confirm', { note: 'Name on the collar', shipToAddressId: address })
@@ -231,6 +276,23 @@ describe('the factory answers', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect((await confirmAsks(office(), orderId, body, key, h.clock)).confirmed.lines).toEqual(done.confirmed.lines)
     expect((await thrown(confirmAsks(office(), orderId, body, newId(), h.clock))).code).toBe('invalid_state')
     expect(await lineCount()).toBe(before + 1)
+  })
+
+  it('a file taken out goes to the line with the others, stays taken out, is not named as moved, and is put back there', async () => {
+    const mine = await ask('confirm-out')
+    const kept = await upload(mine.id, 'LOGO', 'kept.pdf')
+    const out = await upload(mine.id, 'REFERENCE', 'out.pdf')
+    await ok('buyer', 'POST', `/portal/files/${out}/remove`, {})
+    const done = await confirmAsks(office(), orderId, { askCustomer: false, asks: [{ askId: mine.id, version: mine.version }] }, newId(), h.clock)
+    const lineId = done.confirmed.lines[0]!.lineId
+    expect(await fileRow(out)).toMatchObject({ type: 'SalesOrderLine', record: lineId, party: P1 })
+    expect(await statusOf(out)).toBe('REMOVED')
+    const row = await one<{ files: Json[] }>(`SELECT after->'files' AS files FROM "AuditLog" WHERE "recordId" = $1 AND action = 'orders.lineAskConfirmed' AND after->>'askId' = $2`, [orderId, mine.id])
+    expect(row.files.map((file) => file.fileId)).toEqual([kept])
+    const gone = await ok('buyer', 'GET', `/portal/sales-orders/${orderId}/files?removed=true`)
+    expect(gone.groups.flatMap((group: Json) => group.files).find((file: Json) => file.id === out)).toMatchObject({ canPutBack: true })
+    await ok('buyer', 'POST', `/portal/files/${out}/put-back`, {})
+    expect(await statusOf(out)).toBe('AVAILABLE')
   })
 
   it('two confirms at once make one line', async () => {
@@ -277,6 +339,35 @@ describe('the database holds the move of a file', { timeout: SLOW_TEST_TIMEOUT_M
     if (foreign) await expect(move('SalesOrderLine', foreign.id)).rejects.toThrow(/never changes/)
     await move('SalesOrderLine', line)
     await expect(move('OrderLineAsk', mine.id)).rejects.toThrow(/never changes/)
+  })
+
+  // The trigger of …_s2_files_move_guards split in two, with session 3's function (…_files_removed_guards): the move passes beside the
+  // guard, every other change of the same file, taken out or not, still meets it.
+  it('a file taken out moves as it is; the guard still holds its put back, its sharing, its bytes, its delete and a new file', async () => {
+    const mine = await ask('move-out')
+    const file = await upload(mine.id, 'REFERENCE', 'move-out.pdf')
+    const line = (await one<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1`, [orderId])).id
+    const set = (what: string, values: unknown[] = []) => admin(`UPDATE "StoredFile" SET ${what}, version = version + 1 WHERE id = $1`, [file, ...values])
+    await set(`status = 'REMOVED'`)
+    const wider = `visibility = ARRAY['OFFICE','PARTNER','LINK']::"FileAudience"[]`
+    await expect(set(wider)).rejects.toThrow(/never shared more widely/)
+    // A move that also puts the file back, or shares it, is no move: the guard refuses the record's change.
+    const there = `"recordType" = 'SalesOrderLine', "recordId" = $2`
+    await expect(set(`${there}, status = 'AVAILABLE'`, [line])).rejects.toThrow(/never changes/)
+    await expect(set(`${there}, ${wider}`, [line])).rejects.toThrow(/never changes/)
+    await set(there, [line])
+    expect(await fileRow(file)).toMatchObject({ type: 'SalesOrderLine', record: line })
+    expect(await statusOf(file)).toBe('REMOVED')
+    await expect(set(wider)).rejects.toThrow(/never shared more widely/)
+    await expect(set(`sha256 = repeat('b', 64)`)).rejects.toThrow(/never changes/)
+    await set(`status = 'AVAILABLE'`)
+    await expect(set(`status = 'PENDING_UPLOAD'`)).rejects.toThrow(/cannot move from/)
+    await expect(admin('DELETE FROM "StoredFile" WHERE id = $1', [file])).rejects.toThrow(/never deleted/)
+    // The insert side of the split: a new file is never born taken out.
+    const born = `INSERT INTO "StoredFile" SELECT (jsonb_populate_record(f, jsonb_build_object('id', gen_random_uuid(), 'status', 'REMOVED', 'storageKey', f."storageKey" || '-copy'))).* FROM "StoredFile" f WHERE id = $1`
+    await expect(admin(born, [file])).rejects.toThrow(/a new file is PENDING_UPLOAD or AVAILABLE/)
+    const triggers = await admin<{ name: string; body: string }>(`SELECT tgname AS name, pg_get_triggerdef(oid) AS body FROM pg_trigger WHERE tgrelid = '"StoredFile"'::regclass AND tgname IN ('StoredFile_guard', 'StoredFile_guard_change') ORDER BY tgname`)
+    expect(triggers.map((trigger) => [trigger.name, trigger.body.includes('factory_stored_file_guard()')])).toEqual([['StoredFile_guard', true], ['StoredFile_guard_change', true]])
   })
 })
 

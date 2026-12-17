@@ -28,6 +28,7 @@ import { checkCustomLine, choicesData, madeToMeasureOf, type MadeToMeasure } fro
 import type { GridRowBody } from '../portal-ordering/rows'
 import { partnerOrder, portalReader, type PortalReader } from '../portal-orders/access'
 import type { PortalOrderRow } from '../portal-orders/store'
+import { askFilesOf } from './files'
 import { ASK_FILE_COLUMNS, ASK_FILE_RECORD, ASK_FILES_MAX, askFileView, askView, cellsOfAsk, ownValuesOf, readAsk, readAskFiles, readAskNames, readAsks, type AskRow, type OwnValues } from './store'
 
 /**
@@ -107,7 +108,8 @@ const moveRefused = (place: AskPlace, row: AskRow, move: 'WITHDRAW' | 'ASK_AGAIN
 
 async function listOf(request: FastifyRequest, place: AskPlace, now: Date) {
   const asks = await request.withClient((client) => readAsks(client, place.order.id))
-  const files = await request.withClient((client) => readAskFiles(client, asks.map((ask) => ask.id)))
+  const { reader } = place
+  const files = await askFilesOf({ door: 'portal', preview: reader.session.preview, actor: reader.actor, seesPrices: reader.seesPrices, scoped: (work) => request.withClient(work), inTenant: (work) => reader.inTenant(work) }, place.order, asks)
   const names = await place.reader.inTenant((db) => readAskNames(db, asks))
   const all = new Map(asks.map((ask) => [ask.id, ask]))
   const verdict = await verdictOf(place, now)
@@ -116,7 +118,7 @@ async function listOf(request: FastifyRequest, place: AskPlace, now: Date) {
     orderId: place.order.id,
     /** Whether the order takes a new line now, and why not. */
     newLines: verdict,
-    asks: asks.map((ask) => ({ ...askView(ask, { all, names, files, seesSheets: true }), mine: ask.createdById === place.reader.session.userId })),
+    asks: asks.map((ask) => ({ ...askView(ask, { all, names, ...files, seesSheets: true }), mine: ask.createdById === place.reader.session.userId })),
   }
 }
 

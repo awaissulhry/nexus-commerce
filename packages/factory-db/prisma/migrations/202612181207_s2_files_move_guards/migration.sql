@@ -5,7 +5,8 @@
 -- order line) made from it. Its category stays (a measurement sheet stays MEASUREMENTS and never reaches a floor), and so do its customer,
 -- its audience, its price lock and its bytes.
 --
--- The content guard of a file (factory_stored_file_guard) says the record of a file never changes. It stays as it is, word for word, and holds
+-- The content guard of a file (factory_stored_file_guard, its newest body in …_files_removed_guards) says the record of a file never changes.
+-- It stays as it is, word for word, and holds
 -- for every other write: only its trigger is split, so the ONE move below passes beside it and nothing else does.
 --
 -- NEW here:
@@ -13,8 +14,9 @@
 --                                 new-line ask (OrderLineAsk) to a sales order or its line, and from an order line to another (a split's line
 --                                 that moved whole to its new order), not by the partner role, with nothing else of the
 --                                 file changed (its version goes up by one), and to a record of the SAME customer (a customer's file never
---                                 reaches another customer's order). Every version of a series moves in one write, a deleted one too, so a
---                                 later version still belongs to its first one's record.
+--                                 reaches another customer's order). Every version of a series moves in one write, a deleted or a removed
+--                                 one too (as it is: the move changes no status), so a later version still belongs to its first one's
+--                                 record.
 --   StoredFile_guard              dropped and made again in two: StoredFile_guard (INSERT, DELETE) and StoredFile_guard_change (UPDATE, all but
 --                                 that move), both the same function.
 

@@ -24,7 +24,8 @@ const named = output({ id: id(), code: z.string(), name: z.string() })
 const version = z.number().int().min(1)
 const issue = output({ path: z.string(), message: z.string() })
 
-export const askFile = output({
+const fileSide = output({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string() })
+const askFileFields = {
   id: id(),
   /** The ask it was added to (an ask made "again" shows the earlier one's files too). */
   askId: id(),
@@ -38,7 +39,15 @@ export const askFile = output({
   version: z.number().int(),
   createdAt: instant(),
   locked: z.boolean(),
+}
+export const askFile = output({
+  ...askFileFields,
+  /** On the lists: who sent it, and what the reader may change on it (session 3's routes …/files/:fileId/…). */
+  from: fileSide.optional(),
+  canChange: output({ rename: z.boolean(), replace: z.boolean(), remove: z.boolean() }).optional(),
 })
+/** A file taken out (its bytes kept), the last one first: by whom, when, and whether the reader may put it back. */
+const removedAskFile = output({ ...askFileFields, removedAt: instant(), removedBy: fileSide, canPutBack: z.boolean() })
 
 /** One new line the customer asks for (one grid row: one product in ONE size). */
 const askFields = {
@@ -75,6 +84,7 @@ const askFields = {
   missing: z.array(output({ code: z.enum(ASK_MISSING), words })),
   files: z.array(askFile),
   filesCount: z.number().int(),
+  removedFiles: z.array(removedAskFile),
 }
 
 const portalAsk = output({ ...askFields, /** This person asked it. */ mine: z.boolean() })

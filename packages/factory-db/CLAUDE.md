@@ -821,6 +821,9 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_s2_change_ask_guards` (the same PR, plan item 8, no schema folder of its own: it redefines `factory_order_change_request_line_guard`
    from `…_order_apply_guards`, its newest body word for word but the lines marked `s2-lines-tabs` (a CHANGE may ask a line's note,
    material or address in one row with no size); NEW `factory_order_change_request_adds_to` (a change that takes a waiting one in)),
+   `…_s2_order_line_taken_out` (the same PR: its column `SalesOrderLine.takenOut` and, in the same folder, `factory_sales_order_line_guard`
+   redefined from `…_owr_s4_ov4c_price_to_follow`, its newest body: a line an order change takes out is closed whole, net and VAT 0; its put back gets
+   its money back, also on a PARTLY_SHIPPED order),
    `…_s2_files_move_guards` (the same PR, no schema folder: NEW `factory_stored_file_moves`, true only for the office's move of a file from
    an order request, its line or a new-line ask to the order or line of the same customer made from it; the `StoredFile_guard` trigger is
    split in two, `StoredFile_guard` (insert, delete) and `StoredFile_guard_change` (update, all but that move): the function

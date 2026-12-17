@@ -36,7 +36,7 @@ import { mayOnThread } from '../../../platform/threads/records'
 import { draftFilesByPart } from '@nexus/factory-domain/sales/portal-ordering/draft-files'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 // B-CP-075: the lines of the customer's own kinds, their people, the parts it sends later, who saved it last.
-import { customLineFactsOf, customLineView, isCustomLine, madeToMeasureOf, piecesOfLine, problemView, sheetLinesOf, type MadeToMeasure, type SheetOf } from './people'
+import { customLineFactsOf, customLineView, isCustomLine, madeToMeasureOf, piecesOfLine, problemView, sheetLinesOf, sheetsOnTheOrder, type MadeToMeasure, type SheetOf } from './people'
 import { customLineProblems } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { readPeople, type PersonRow } from './store'
 import { gridFieldsOf } from './store' // s2-grid
@@ -474,7 +474,9 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
   const customCatalogue = customStyles.length === 0 ? catalogue : await caller.withClient((client) => readCatalogue(client, { companyId: row.companyId, partyId: row.partyId, day, styleIds: [...listed.map((line) => line.styleId), ...customStyles] }))
   const mtm = custom.length === 0 ? { open: false, garmentTypes: [] } : await caller.withClient((client) => madeToMeasureOf(client, row.companyId, row.partyId))
   const sheetsLocked = !can(actor, SALES_MEASUREMENTS_VIEW, scope)
-  const sheetNames = new Map(stored.map((file) => [file.id, file.originalName]))
+  // s2-lines-tabs: + the sheets that went to the order with their row at Confirm.
+  const moved = await caller.withClient((client) => sheetsOnTheOrder(client, row, people, stored))
+  const sheetNames = new Map([...stored, ...moved].map((file) => [file.id, file.originalName]))
   const sheetOf: SheetOf = (fileId) => (sheetNames.has(fileId) ? { id: fileId, originalName: sheetsLocked ? null : sheetNames.get(fileId)!, locked: sheetsLocked } : null)
   const sheetLines = sheetLinesOf(stored)
   // owb- po1.3 (settle 4), the office twin of the portal's view: + each custom line's material (its "Material" choice, else its colourway).
