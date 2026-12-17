@@ -24,7 +24,7 @@ import { withdrawOpenInCancel } from '../../../platform/approvals-out/office'
 export type WhoAsks = 'WINDOW' | 'HERE'
 export type AskAgain = (tools: CommandTools, done?: { /** The version this change put back. */ readonly putBack?: number }) => Promise<void>
 
-const NOTHING_LEFT = { en: 'Nothing is left to accept on this order: no answer is needed.', it: 'Su questo ordine non resta nulla da accettare: non serve una vostra risposta.' } as const satisfies Record<ApprovalLocale, string>
+const NOTHING_LEFT: Record<ApprovalLocale, string> = { en: 'Nothing is left to accept on this order: no answer is needed.', it: 'Su questo ordine non resta nulla da accettare: non serve una vostra risposta.' }
 
 /** Before the command: the step, or null — an order that waits for nothing asks nothing more than its window does. */
 export async function askAgainStep(caller: CommandCaller, context: OfficeContext, order: OrderRow, who: WhoAsks): Promise<AskAgain | null> {

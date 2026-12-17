@@ -379,7 +379,7 @@ export interface AskToWrite {
 }
 
 /** A request's APPROVAL link and its audit row, inside an open command (the ask's; a quiet ask's when its mail goes: ./quiet-mail.ts). */
-export async function makeLinkInCommand(tools: Pick<CommandTools, 'tx' | 'now' | 'audit'>, link: { readonly id: string; readonly tokenHash: string; readonly companyId: string; readonly partyId: string; readonly requestId: string; readonly email: string | null; readonly contactId: string | null; readonly createdById: string | null }): Promise<void> {
+export async function makeLinkInCommand(tools: Pick<CommandTools, 'tx' | 'now' | 'audit'>, link: { readonly id: string; readonly tokenHash: string; readonly companyId: string; readonly partyId: string; readonly requestId: string; readonly email: string | null; readonly contactId: string | null; readonly createdById: string }): Promise<void> {
   const { now } = tools
   // owr-ov-a7 (BLOCKS A50): the link outlives the due day (a late answer is taken); answered or withdrawn, it is revoked.
   const expiresAt = approvalLinkExpiresAt(now)

@@ -28,7 +28,7 @@ async function open(check: LinkAskedAgainCheck, link: Partial<typeof row> = {}, 
       work(scope.audience === 'platform' ? { tenant: { findUnique: async () => ({ status: given.tenant ?? 'ACTIVE' }) } } : { oneOffLink: { findUnique: async () => ({ ...row, ...link }) } }),
   } as unknown as FactoryDatabase
   const request = { headers: { [LINK_HEADER]: given.token ?? token } } as unknown as FastifyRequest
-  const error = await linkAuthenticator({ database, clock: { now: () => NOW } as never })(request).then(
+  const error = await Promise.resolve(linkAuthenticator({ database, clock: { now: () => NOW } as never })(request)).then(
     () => null,
     (reason: { code: string; message: string; issues?: { path: string }[] }) => reason,
   )

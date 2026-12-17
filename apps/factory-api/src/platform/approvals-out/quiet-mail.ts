@@ -14,7 +14,7 @@ import { partnerRecordWords, partnerRefsOf } from '../portal/tasks/partner-label
 import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { makeLinkInCommand } from './office'
 import { adapterOf } from './records'
-import { localeOf, lockRequest, RECORD } from './store'
+import { localeOf, lockRequest } from './store'
 
 /**
  * The mail of a quiet ask (factory-domain approvals-out/quiet; ./office.ts AskToWrite.quiet): the worker's handler on
@@ -37,7 +37,7 @@ export async function mailQuietAsk(caller: CommandCaller, event: Pick<EventEnvel
   const now = clock.now()
   const facts = await caller.withClient(async (client) => {
     const request = await client.approvalRequest.findUnique({ where: { id: requestId }, select: { status: true, kind: true, companyId: true, partyId: true, contactId: true, recordType: true, recordId: true, question: true, dueAt: true, createdById: true } })
-    if (!request || request.status !== 'OPEN' || !request.contactId) return null
+    if (!request || request.status !== 'OPEN' || !request.contactId || !request.createdById) return null
     const { companyId, partyId, recordId, recordType } = request
     const kind = request.kind as ApprovalKind
     const contact = await client.partyContact.findFirst({ where: { id: request.contactId, partyId, status: 'ACTIVE' }, select: { email: true, language: true } })
@@ -46,7 +46,7 @@ export async function mailQuietAsk(caller: CommandCaller, event: Pick<EventEnvel
     if (!contact || !to || !record || (await noticeMailedTo(client, tenantId, { kind: KIND_RULES[kind].task, companyId, partyId }, now)).has(to)) return null
     const party = await client.party.findUnique({ where: { id: partyId }, select: { language: true } })
     const company = await client.company.findUnique({ where: { id: companyId }, select: { legalName: true, tradeName: true } })
-    const asker = request.createdById ? await client.user.findUnique({ where: { id: request.createdById }, select: { id: true, displayName: true, email: true } }) : null
+    const asker = await client.user.findUnique({ where: { id: request.createdById }, select: { id: true, displayName: true, email: true } })
     const refs = await partnerRefsOf(client, partyId, [{ type: recordType, id: recordId }], [])
     const locale = localeOf(contact.language ?? party?.language)
     return {
