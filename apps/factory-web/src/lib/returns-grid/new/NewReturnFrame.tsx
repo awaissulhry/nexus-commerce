@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactElement, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import { Maximize2, Paperclip, Pencil, Plus, Send, Trash2, Undo2, X } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Spinner } from '@nexus/ui/primitives'
@@ -10,6 +10,7 @@ import type { Translate } from '../../i18n/messages'
 import { NotSavedWindow } from '../../lines-grid/draft/NotSavedWindow'
 import { useSettledLines } from '../../lines-grid/draft/use-settled-lines'
 import type { LinesGridDoor } from '../../lines-grid/view/LinesGrid'
+import { windowKeyOf } from '../../window-shell/model'
 import { WindowShell, type WindowAct } from '../../window-shell/view/WindowShell'
 import { say, type Door } from '../model'
 import { refusalWordsOf } from '../refusals'
@@ -138,6 +139,14 @@ export function NewReturnFrame(props: NewReturnFrameProps): ReactElement {
     props.onSent({ id: outcome.sent.id, number: outcome.sent.number })
     if (outcome.left === 0) onClose()
   }
+  // In a cell the grid takes Enter for itself, so ⌘ Enter is read before it: the cell being typed ends, then the case goes.
+  const sendKey = (event: KeyboardEvent) => {
+    const held = offline || !desk.ready ? 'held' : null
+    if (windowKeyOf(event.nativeEvent, { acts: asking === null && picking === null, held, busy: sending !== null }) !== 'act') return
+    event.preventDefault()
+    event.stopPropagation()
+    void send()
+  }
   const discard = async () => {
     setAsking(null)
     setRefused([])
@@ -229,6 +238,7 @@ export function NewReturnFrame(props: NewReturnFrameProps): ReactElement {
           onPhotos={addPhotos}
           onAddFromOrders={() => setPicking({ find: '' })}
           onDoor={onDoor}
+          onKey={sendKey}
           end={asking ? null : before}
         />
       </WindowShell>
@@ -276,12 +286,14 @@ interface BodyProps extends Omit<NewReturnFrameProps, 'onClose' | 'onSent' | 'on
   readonly onPhotos: (rowKey: string | null, files: readonly File[]) => void
   readonly onAddFromOrders: () => void
   readonly onDoor: NewLinesHost['onDoor']
+  /** A key in the rows, before the grid has it (⌘ Enter sends). */
+  readonly onKey?: (event: KeyboardEvent) => void
   /** A phone: what the foot has no room for. */
   readonly end: ReactNode
 }
 
 /** The window's body (exported for the tests: a server render draws no dialog). */
-export function NewReturnBody({ door, desk, seesPrices, offline, t, locale, customers, onCustomersAgain, lines, held, refused, noAnswer, rest, onPhotos, onAddFromOrders, onDoor, end }: BodyProps): ReactElement {
+export function NewReturnBody({ door, desk, seesPrices, offline, t, locale, customers, onCustomersAgain, lines, held, refused, noAnswer, rest, onPhotos, onAddFromOrders, onDoor, onKey, end }: BodyProps): ReactElement {
   const { draft } = desk
   const [over, setOver] = useState(false)
   const file = useRef<HTMLInputElement>(null)
@@ -368,7 +380,7 @@ export function NewReturnBody({ door, desk, seesPrices, offline, t, locale, cust
           />
         </div>
       </div>
-      <section className="fw-rgr-new-lines" aria-label={t('new.window.linesLabel')}>
+      <section className="fw-rgr-new-lines" aria-label={t('new.window.linesLabel')} onKeyDownCapture={onKey}>
         {lines({ door, desk, seesPrices, t, locale, held, ordersHeld: door === 'office' && draft.customer === null ? t('new.needs.customer') : null, onAddFromOrders, onPhotos, onDoor })}
       </section>
       {end && <div className="fw-rgr-new-phoneend">{end}</div>}
@@ -380,10 +392,21 @@ function CustomerField({ desk, t, customers, onAgain, still }: { readonly desk: 
   const { draft } = desk
   const sold = draft.rows.some((row) => row.item?.kind === 'SOLD')
   return (
-    <div className="nds-field fw-rgr-field-customer">
-      <span className="fw-rgr-field-k" id="fw-rgr-new-customer">
-        {t('new.window.customer')}
-      </span>
+    <Field
+      className="fw-rgr-field-customer"
+      label={<span id="fw-rgr-new-customer">{t('new.window.customer')}</span>}
+      hint={customers === 'none' ? t('new.window.customers.none') : !still && sold && draft.customer !== null ? t('new.window.customers.takes') : undefined}
+      error={
+        customers === 'failed' ? (
+          <span role="alert">
+            {t('new.window.customers.failed')}{' '}
+            <Button size="sm" onClick={onAgain}>
+              {t('new.pick.again')}
+            </Button>
+          </span>
+        ) : undefined
+      }
+    >
       {still || typeof customers === 'string' ? (
         <Input aria-labelledby="fw-rgr-new-customer" readOnly disabled value={draft.customer?.name ?? ''} placeholder={customers === 'reading' ? t('new.window.customers.reading') : undefined} />
       ) : (
@@ -398,16 +421,6 @@ function CustomerField({ desk, t, customers, onAgain, still }: { readonly desk: 
           }}
         />
       )}
-      {customers === 'failed' && (
-        <span className="fw-rgr-field-say" role="alert">
-          {t('new.window.customers.failed')}{' '}
-          <Button size="sm" onClick={onAgain}>
-            {t('new.pick.again')}
-          </Button>
-        </span>
-      )}
-      {customers === 'none' && <span className="fw-rgr-field-say">{t('new.window.customers.none')}</span>}
-      {!still && sold && draft.customer !== null && <span className="fw-rgr-field-say">{t('new.window.customers.takes')}</span>}
-    </div>
+    </Field>
   )
 }

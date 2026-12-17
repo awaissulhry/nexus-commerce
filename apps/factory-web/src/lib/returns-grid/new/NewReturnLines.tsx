@@ -287,19 +287,18 @@ function ItemCell({ row, host, needed }: { readonly row: DraftRow; readonly host
         <span className="fw-prs-muted">{needed}</span>
       </span>
     )
+  // The order alone, as the sheet says it (its date is in the list and on hover): both do not fit the cell.
+  const order = item.kind === 'SOLD' && item.item.order ? say(item.item.order.label, locale) : null
+  const came = item.kind === 'SOLD' && item.item.deliveredOn ? t('new.pick.delivered', { date: formatDate(item.item.deliveredOn, { locale }) }) : null
   return (
-    <span className="fw-rgr-pcell">
+    <span className="fw-rgr-pcell" title={[itemWords(item), order, came].filter(Boolean).join(' · ')}>
       {picture}
       <span className="fw-rgr-two">
         <span className="fw-prs-ell">
           {item.kind === 'FREE' && <span className="fw-rgr-free">{t('item.free')} </span>}
           {itemWords(item)}
         </span>
-        <span className="fw-rgr-sub">
-          {item.kind === 'FREE'
-            ? t(`item.freeWords.${door}`)
-            : [item.item.order && say(item.item.order.label, locale), item.item.deliveredOn && t('new.pick.delivered', { date: formatDate(item.item.deliveredOn, { locale }) })].filter(Boolean).join(' · ')}
-        </span>
+        <span className="fw-rgr-sub">{item.kind === 'FREE' ? t(`item.freeWords.${door}`) : (order ?? came)}</span>
       </span>
     </span>
   )
