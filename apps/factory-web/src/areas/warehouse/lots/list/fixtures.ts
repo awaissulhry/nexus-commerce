@@ -37,6 +37,7 @@ function listCase(role: RoleCase, over: Partial<LotsListModel> = {}, view?: LotV
       q: '',
       sites: [SITE, SITE_SOUTH],
       siteId: null,
+      f: '',
       rows: { items: LOT_ROWS, more: false, problem: null },
       counts: LOT_COUNTS,
       asOf: NOW,

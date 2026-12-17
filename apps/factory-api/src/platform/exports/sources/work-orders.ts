@@ -2,7 +2,8 @@ import { WORK_ORDER_STATUSES, type WorkOrderStatus } from '@nexus/factory-domain
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { isRelativeDay } from '@nexus/factory-domain/views/quick/relative'
 import { listWorkOrders, type ListQuery } from '../../../modules/production/work-orders/work-orders'
-import { defineExportSource, /* B-PR-09: shared by the walled lists */ partyTerm } from '../source'
+import { barTerm, defineExportSource, /* B-PR-09: shared by the walled lists */ partyTerm } from '../source'
+import { WORK_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/production' // N33
 // B-PR-34: the list by risk — its sort and computed filters in the address, the risk, waiting-on and blocked-by cells in words.
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { HEALTH_REASON_CODES } from '@nexus/factory-domain/production-brand/health'
@@ -113,6 +114,7 @@ export const workOrders = defineExportSource<Omit<ListQuery, 'cursor' | 'limit'>
       mixed: address.get('mixed') === 'true' ? true : undefined,
       // F-PR-04: the Overview's "No customer" row.
       noCustomer: address.get('noCustomer') === 'true' ? true : undefined,
+      f: barTerm(address, WORK_ORDER_FILTERS), // N33: the filter bar's
     }
     const view = address.get('view') ?? (address.get('late') === 'true' ? 'late' : (address.get('status') ?? 'open'))
     if (view === 'late') return { late: true, q, due, rush, partyId, ...ranked }

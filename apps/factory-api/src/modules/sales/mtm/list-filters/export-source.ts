@@ -2,7 +2,8 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import type { ProfilesQuery } from '@nexus/factory-domain/sales/mtm/contracts'
-import { defineExportSource } from '../../../../platform/exports/source'
+import { barTerm, defineExportSource } from '../../../../platform/exports/source'
+import { RIDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
 import { listProfiles } from '../profiles'
 
 /**
@@ -41,6 +42,7 @@ export const mtmProfiles = defineExportSource<Query, Row>({
       ...(q ? { q } : {}),
       ...(/^[A-Z][A-Z0-9_-]{0,39}$/.test(garment) ? { garmentType: garment } : {}),
       ...(isUuid(customer) ? { partyId: customer } : {}),
+      f: barTerm(address, RIDER_FILTERS), // N33
     }
   },
   async read(caller, query, cursor, limit) {

@@ -15,7 +15,7 @@ import type { PrintDialogModel } from '../depth/model'
  * permission: the page says which one).
  */
 
-const ADDRESS: ListAddress = { siteId: null, archived: false, q: '' }
+const ADDRESS: ListAddress = { siteId: null, archived: false, q: '', f: '' }
 
 function base(role: RoleCase, over: Partial<LocationsListModel> = {}): { role: RoleCase; model: LocationsListModel } {
   const can = locationsCan(ROLE_PERMISSIONS[role])
@@ -84,6 +84,7 @@ export const designScreen = defineDesignScreen<{ role: RoleCase; model: Location
     { id: 'archived-shown', label: 'Show archived: the archived mezzanine, struck through, read only', model: base('warehouse', { sites: { status: 'ready', items: [NORTH_ALL] }, site: NORTH_ALL, address: { ...ADDRESS, archived: true } }) },
     { id: 'search', label: 'Search “A-0”: the two bins of rack A (a scanned bin label finds its place)', model: base('warehouse', { address: { ...ADDRESS, q: 'A-0' } }) },
     { id: 'no-match', label: 'Search with no match: “No rows match” + Clear filters', model: base('warehouse', { address: { ...ADDRESS, q: 'XYZ' } }) },
+    { id: 'n33-filtered-empty', label: 'N33: the bar asks blocked bins and there is none: “No rows with these filters” + Clear', model: base('warehouse', { address: { ...ADDRESS, f: 'kind:BIN;status:BLOCKED;stock:empty' } }) },
     { id: 'selection', label: 'Two places selected: Export 2 (CSV)', model: base('warehouse', { selected: [LOCATIONS.binA1.id, LOCATIONS.binA2.id] }) },
     { id: 'two-sites', label: 'Two sites: the site picker', model: base('warehouse', { sites: { status: 'ready', items: [NORTH, SOUTH] } }) },
     { id: 'empty', label: 'A site with no places yet: New location · Import locations', model: base('warehouse', { sites: { status: 'ready', items: [EMPTY_SITE] }, site: EMPTY_SITE }) },

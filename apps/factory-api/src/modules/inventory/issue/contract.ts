@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { businessDate, defineContract, id, input, instant, output, overrideField, quantity } from '@nexus/factory-domain/core/contracts'
 import { notMoney } from '@nexus/factory-domain/money/marked'
@@ -325,6 +326,8 @@ export const pickListsContract = defineContract({
     q: z.string().trim().max(80).optional(),
     /** B-PR-05: one customer's work orders (inside the caller's reach: another customer's gives none). */
     partyId: id().optional(),
+    /** N33: the filter bar. */
+    f: filterTerm(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
     cursor: z.string().regex(/^\d+$/).optional(),
   }),
@@ -332,7 +335,7 @@ export const pickListsContract = defineContract({
     200: output({
       asOf: instant(),
       sites: z.array(output({ id: id(), code: z.string(), name: z.string() })),
-      /** The saved rows' counts (after the search): to pick today, waiting for material, kits complete, no pick list yet, all. */
+      /** The saved rows' counts (after the search and the filter bar): to pick today, waiting for material, kits complete, no pick list yet, all. */
       tiles: output({ today: z.number().int(), waiting: z.number().int(), complete: z.number().int(), toCreate: z.number().int(), all: z.number().int() }),
       rows: z.array(
         output({

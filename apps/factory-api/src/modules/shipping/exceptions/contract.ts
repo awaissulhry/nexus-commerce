@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { TRACKING_EXCEPTION_KINDS } from '@nexus/factory-domain/shipping/exceptions/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 /** Tracking problems (B-W2b-398; LOG-063). Codes only: the screens say them in the reader's language. No money, no person. */
 
@@ -26,7 +27,7 @@ export const shipmentProblemsContract = defineContract({
 })
 
 export const listProblemsContract = defineContract({
-  querystring: input({ siteId: id().optional(), open: z.enum(['true', 'false']).optional() }),
+  querystring: input({ siteId: id().optional(), open: z.enum(['true', 'false']).optional(), /** N33: the Shipments page's filter bar, over the shipments. */ f: filterTerm() }),
   response: {
     200: output({
       problems: z.array(problem.extend({ shipment: output({ id: id(), number: z.string(), status: z.string(), siteId: id(), carrierName: z.string().nullable(), expectedDeliveryAt: instant().nullable() }) })),

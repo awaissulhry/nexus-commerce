@@ -1,3 +1,6 @@
+// N33: the filter bar.
+import { SALES_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import { asksOf, choiceOf, dayWhere, filterWhere, numberRange } from '../../../platform/list-filters/where'
 import { handStepOf, shownStepWhere, standingStepsOf } from './step-read' // N16: the step shown (the ONE read)
 import type { Prisma } from '@nexus/factory-db'
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -121,6 +124,8 @@ export interface ListFilters {
   /** The orders at this level of OUR priority (SalesOrder.priorityLevel): the list, the totals and the file. */
   readonly priority?: SalesOrderPriorityLevel | undefined
   // ── end B-CL-005 ──
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
 }
 
 export interface ListQuery extends ListFilters {
@@ -183,7 +188,7 @@ export function whereOf(context: OfficeContext, filters: ListFilters, today: Bus
       filters.promiseFrom ? { promiseDate: { gte: asDay(filters.promiseFrom) } } : {},
       filters.promiseTo ? { promiseDate: { lte: asDay(filters.promiseTo) } } : {},
       filters.q ? searchWhere(context, filters.q) : {}, // B-TH-057 (ORD-G07)
-      filters.brand ? { lines: { some: { style: { brandPartyId: filters.brand === 'own' ? null : filters.brand } } } } : {}, // B-TH-225
+      filters.brand ? labelWhere(context, filters.brand) : {}, // B-TH-225; N33: another's label keeps no order, as in the bar
       filters.currency ? { currency: filters.currency } : {}, // B-TH-058
       filters.customerUrgency ? customerUrgencyWhere(filters.customerUrgency) : {}, // B-TH-059 (agreement T10)
       filters.kind === 'mtm' ? MTM_WHERE : {}, // B-SA-020
@@ -234,6 +239,32 @@ async function customWhere(client: Reader, context: OfficeContext, cf: string | 
   return { AND: [match.include ? { id: { in: [...match.include] } } : {}, match.exclude.size > 0 ? { id: { notIn: [...match.exclude] } } : {}] }
 }
 
+// ── N33 ──
+/** The orders with a style of this label: named only to who may read it, as the Brand cell names it (row-extras.ts); another's label keeps no order. */
+const labelWhere = (context: OfficeContext, brand: string): Prisma.SalesOrderWhereInput =>
+  brand === 'own'
+    ? { lines: { some: { style: { brandPartyId: null } } } }
+    : { OR: [{ partyId: brand, lines: { some: { style: { brandPartyId: brand } } } }, { lines: { some: { style: { brandParty: { AND: [scopeWhere(actorOf(context), ORDERS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput, { id: brand }] } } } } }] }
+
+/** The filter bar (`f`): "late" is the list's own late (not shipped yet); a site is one of its lines' or of its work orders', as the Site cell says. */
+function barWhere(context: OfficeContext, f: string | undefined, today: BusinessDate): Prisma.SalesOrderWhereInput {
+  const asks = asksOf(actorOf(context), SALES_ORDER_FILTERS, f)
+  if (choiceOf(asks, 'brand')?.some((brand) => brand !== 'own' && !isUuid(brand))) throw new ValidationError('A filter of this list is not valid.', [{ path: 'query/f', message: 'brand: expected ids, or own.' }])
+  return filterWhere<typeof SALES_ORDER_FILTERS, Prisma.SalesOrderWhereInput>(SALES_ORDER_FILTERS, asks, {
+    customer: ({ values }) => ({ partyId: { in: [...values] } }),
+    status: ({ values }) => shownStepWhere(values as readonly SalesOrderStatus[]), // N16: the step SHOWN, as the list's own status
+    brand: ({ values }) => ({ OR: values.map((brand) => labelWhere(context, brand)) }),
+    product: ({ values }) => ({ lines: { some: { styleId: { in: [...values] } } } }),
+    promised: (ask) => dayWhere<Prisma.SalesOrderWhereInput>(ask, { today, column: (promiseDate) => ({ promiseDate }), open: { status: { in: [...OPEN_STATUSES] } } }),
+    ordered: (ask) => dayWhere<Prisma.SalesOrderWhereInput>(ask, { today, column: (orderDate) => (orderDate ? { orderDate } : NO_ORDER) }),
+    site: ({ values }) => ({ lines: { some: { OR: [{ siteId: { in: [...values] } }, { workOrderSizes: { some: { workOrder: { siteId: { in: [...values] }, kind: { not: 'REPAIR' }, status: { not: 'CANCELLED' } } } } }] } } }),
+    priority: ({ values }) => ({ priorityLevel: { in: [...values] as SalesOrderPriorityLevel[] } }),
+    net: (ask) => ({ netAmount: numberRange(ask) }),
+  })
+}
+const NO_ORDER: Prisma.SalesOrderWhereInput = { id: { in: [] } }
+// ── end N33 ──
+
 // ── B-TH-058 / B-TH-059 ──
 /**
  * The whole filter of a view: the list's terms (whereOf), the custom field filter (`cf`), the ORDER_LATE_RISK reading
@@ -248,6 +279,7 @@ export async function viewWhere(client: Reader, context: OfficeContext, filters:
       await customWhere(client, context, filters.cf),
       filters.atRisk === 'true' ? atRiskWhere(await riskRulesOf(client), today) : {},
       filters.profile ? await profileWhere(client, context, filters.profile) : {}, // B-SA-021
+      barWhere(context, filters.f, today), // N33
     ],
   }
   // ── B-CP-018: the price check term narrows the terms' own orders (403 in words without the price grain; ≤ 2 000 checked) ──
@@ -509,7 +541,7 @@ const TILES = ['late', 'waitingForApproval', 'waitingForDeposit', 'inProduction'
  * state under the list's filters (scope, company, party, promise range, search), the board's lanes, and the tiles with
  * the filter each stands for.
  */
-export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilters, 'companyId' | 'partyId' | 'promiseFrom' | 'promiseTo' | 'q' | 'brand' /* B-TH-225 */ | 'cf' /* B-TH-057 */ | 'invoiced' | 'atRisk' | 'customerUrgency' | 'currency' /* B-TH-058 / B-TH-059 */ | 'shippedNotInvoiced' /* B-TH-244 */ | 'kind' /* B-SA-020 */ | 'profile' /* B-SA-021 */ | 'waiting' /* B-SA-070 */>) {
+export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilters, 'f' /* N33 */ | 'companyId' | 'partyId' | 'promiseFrom' | 'promiseTo' | 'q' | 'brand' /* B-TH-225 */ | 'cf' /* B-TH-057 */ | 'invoiced' | 'atRisk' | 'customerUrgency' | 'currency' /* B-TH-058 / B-TH-059 */ | 'shippedNotInvoiced' /* B-TH-244 */ | 'kind' /* B-SA-020 */ | 'profile' /* B-SA-021 */ | 'waiting' /* B-SA-070 */>) {
   const context = officeContextOf(caller)
   const today = todayNow()
   return caller.withClient(async (client) => {

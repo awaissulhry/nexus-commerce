@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, id, input, instant, output, overrideField, unitPrice } from '../../core/contracts'
 import { money } from '../../money/marked'
 import { PRODUCT_TYPES } from '../../product/styles/rules'
+import { filterTerm } from '../../views/filters/term' // N33
 import { MTM_LINE_CODES } from './codes'
 import { MTM_OFFICE_LIMITS, REVIEW_DECISIONS, REVIEW_STATUSES } from './rules'
 
@@ -77,6 +78,8 @@ export const profilesQuery = input({
   // (`outside`), or inside every one (`inside`); only the riders with a fitting this business week.
   range: z.enum(['outside', 'inside']).optional(),
   fittings: z.enum(['week']).optional(),
+  /** N33: the filter bar (views/filters/lists/sales RIDER_FILTERS); the tiles count under it, its review aside. */
+  f: filterTerm(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
 })

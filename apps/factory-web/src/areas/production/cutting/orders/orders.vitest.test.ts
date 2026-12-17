@@ -100,7 +100,7 @@ const ids = FABRIC.cells.map((cell) => cell.workOrderSizeId)
 describe('the list: cut orders beside the work orders’ leather cuts', () => {
   it('maps the saved filters onto the cut orders (held has none; waiting keeps planned and released)', () => {
     expect(orderViewOf('open')).toBe('open')
-    expect(orderViewOf('waiting')).toBe('open')
+    expect(orderViewOf('waiting')).toBe('waiting') // N33: the API's own view, so a page is never short
     expect(orderViewOf('cutting')).toBe('cutting')
     expect(orderViewOf('cut')).toBe('cut')
     expect(orderViewOf('held')).toBeNull()

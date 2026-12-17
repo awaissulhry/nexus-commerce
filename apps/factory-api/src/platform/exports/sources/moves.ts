@@ -4,13 +4,18 @@ import { STOCK_MOVE_REASONS } from '@nexus/factory-domain/inventory/ledger/moves
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { readLedger, type LedgerQuery } from '../../../modules/inventory/stock/ledger-read'
-import { defineExportSource, /* B-PR-10 */ everyCustomerRefusal } from '../source'
+import { barTermWith, defineExportSource, /* B-PR-10 */ everyCustomerRefusal } from '../source'
+// N33: the filter bar; the period by posting day.
+import { businessDate } from '@nexus/factory-domain/core/time'
+import { MOVE_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { readTerm, type ChoiceAsk } from '@nexus/factory-domain/views/filters/spec'
 
 /**
  * Warehouse › Movements (SCR-064, `/warehouse/moves`): the export of the ledger as the screen shows it. The address is
  * the list's own (apps/factory-web areas/warehouse/moves model.ts movesAddressOf / ledgerQueryOf): a stock key `?site=`
  * `?item=` `?colour=` `?lot=` `?hide=` `?location=`, `?reasons=A,B`, `?period=7d|30d|90d|365d|all` (default 30 days,
- * or the whole ledger once a key is named), `?note=with|without`, `?reversed=yes|no`, `?q=`, `?writeOffs=yes`. Read
+ * or the whole ledger once a key or a day is named), `?by=posting` (the period counts the days of the books), `?note=with|without`,
+ * `?reversed=yes|no`, `?dated=back|same`, `?q=`, `?writeOffs=yes`, and the filter bar's `?f=` (N33; the older terms read into it). Read
  * through the module's readLedger (inventory.stock.view, its companies and sites), a page at a time, newest first; the
  * row count comes from the ledger's own count before the run. The value is the cost grain: absent without it.
  *
@@ -41,21 +46,30 @@ export const moves = defineExportSource<Query, Row>({
   // B-PR-10: the warehouse is one stock for every customer (its rows name every customer's work orders): every customer only.
   refusal: everyCustomerRefusal(INVENTORY_STOCK_VIEW),
   query(address) {
-    const key = { itemId: idTerm(address, 'item'), lotId: idTerm(address, 'lot'), hideId: idTerm(address, 'hide'), locationId: idTerm(address, 'location') }
-    const keyed = !!(key.itemId || key.lotId || key.hideId || key.locationId)
+    // N33: the screen's older terms are fields of the bar (readLedger takes one material, lot, place or site as the stock key).
+    const one = (name: string, values: readonly string[]) => values.find((value) => value === address.get(name))
+    const f = barTermWith(address, MOVE_FILTERS, {
+      site: idTerm(address, 'site'),
+      material: idTerm(address, 'item'),
+      lot: idTerm(address, 'lot'),
+      place: idTerm(address, 'location'),
+      note: one('note', ['with', 'without']),
+      reversed: one('reversed', ['yes', 'no']),
+      dated: one('dated', ['back', 'same']),
+    })
+    const asks = readTerm(MOVE_FILTERS, f ?? '', () => true).asks
+    const hideId = idTerm(address, 'hide')
+    const keyed = !!hideId || ['material', 'lot', 'place'].some((field) => (asks.get(field) as ChoiceAsk | undefined)?.values.length === 1)
     const asked = address.get('period') ?? ''
-    const period = asked === 'all' || Object.hasOwn(PERIOD_DAYS, asked) ? asked : keyed ? 'all' : '30d'
-    const reasons = (address.get('reasons') ?? '').split(',').filter((reason) => (STOCK_MOVE_REASONS as readonly string[]).includes(reason))
-    const note = address.get('note')
-    const reversed = address.get('reversed')
+    const period = asked === 'all' || Object.hasOwn(PERIOD_DAYS, asked) ? asked : keyed || asks.has('date') ? 'all' : '30d'
+    const start = period === 'all' ? null : new Date(Date.now() - PERIOD_DAYS[period]! * 86_400_000)
+    const reasons = asks.has('reason') ? [] : (address.get('reasons') ?? '').split(',').filter((reason) => (STOCK_MOVE_REASONS as readonly string[]).includes(reason))
     const ledger: Omit<LedgerQuery, 'cursor' | 'limit'> = {
-      siteId: idTerm(address, 'site'),
-      ...key,
+      f,
+      hideId,
       itemColourId: idTerm(address, 'colour'),
       ...(reasons.length > 0 ? { reasons: reasons as unknown as NonNullable<LedgerQuery['reasons']> } : {}),
-      ...(note === 'with' ? { hasNote: true } : note === 'without' ? { hasNote: false } : {}),
-      ...(reversed === 'yes' ? { reversed: true } : reversed === 'no' ? { reversed: false } : {}),
-      ...(period === 'all' ? {} : { from: new Date(Date.now() - PERIOD_DAYS[period]! * 86_400_000).toISOString() }),
+      ...(start === null ? {} : address.get('by') === 'posting' ? { postedFrom: businessDate(start) } : { from: start.toISOString() }),
       ...(address.get('writeOffs') === 'yes' ? { writeOffs: true } : {}),
       q: (address.get('q') ?? '').trim().slice(0, 80) || undefined,
     }

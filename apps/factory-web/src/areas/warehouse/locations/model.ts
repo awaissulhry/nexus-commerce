@@ -2,12 +2,16 @@ import { LOCATION_CODE, normalizeLocationCode, wouldCycle } from '@nexus/factory
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { LocationKind, LocationView, PerUnit, SiteLocations, StockOverview, StockRow, Uom } from '../../_shared/stock/api'
 import { decimalValue, stockCan, type StockCan } from '../../_shared/stock/model'
+// N33: the filter bar.
+import { LOCATION_FILTERS, placeTest } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { readTerm, withAsk } from '@nexus/factory-domain/views/filters/spec'
+import { termOfAddress, valuesIn } from '../../../list-frame/filters/model'
 
 /**
  * Warehouse › Settings › Locations (SCR-065; design warehouse.locations), pure: what this person may do, the site's tree
  * as list rows with the stock each place holds (from the stock overview, never a stored figure), why a place cannot be
  * archived yet, where a place may move to, the new place's form and its problems, the record's stock with or without
- * the places inside, and the address (`?site=&archived=1&q=`, the record's `?tab=overview|stock`). The words are keys of
+ * the places inside, and the address (`?site=&archived=1&q=&f=`, the record's `?tab=overview|stock`). The words are keys of
  * `warehouse-locations` (prefix `lc.`); the shared stock words are `stock`'s. Blocks, bin labels, default locations and the
  * W2b kinds' rules are B-W2b-327's (`depth/`, words `warehouse-depth`).
  */
@@ -121,6 +125,15 @@ export function searchRows(rows: readonly PlaceRow[], q: string): PlaceRow[] {
   return rows.filter((row) => [row.location.code, row.location.name, ...row.above.map((entry) => entry.code)].some((text) => text.toLowerCase().includes(words)))
 }
 
+/**
+ * N33: the rows the bar keeps. The whole tree is here, so the test is honest; `cut`: the site holds more stock than one answer carries,
+ * so a place without a line is not said to be empty.
+ */
+export function barRows(rows: readonly PlaceRow[], term: string, cut: boolean): PlaceRow[] {
+  const { asks } = readTerm(LOCATION_FILTERS, term, () => true)
+  return rows.filter(placeTest<PlaceRow>(asks, (row) => row.location, (row) => (!row.stock ? null : row.stock.lines > 0 ? true : cut ? null : false)))
+}
+
 /** Where a place may move to: an active place of its site that is not itself or below it; null = the top of the site. */
 export function moveTargets(location: Pick<LocationView, 'id' | 'parentId'>, locations: readonly LocationView[]): LocationView[] {
   return locations.filter((other) => other.status === 'ACTIVE' && other.id !== location.id && other.id !== location.parentId && !wouldCycle(location.id, other.id, locations))
@@ -190,10 +203,23 @@ export interface ListAddress {
   siteId: string | null
   archived: boolean
   q: string
+  /** N33: the filter bar's term. */
+  f: string
+}
+
+/** Archived places are read when the switch is on, or when the bar asks for them (N33). */
+export const showsArchived = (address: Pick<ListAddress, 'archived' | 'f'>): boolean => address.archived || valuesIn(LOCATION_FILTERS, address.f, 'status').includes('ARCHIVED')
+/** The switch: off also takes Archived out of the bar, so it never says one thing and the list another. */
+export function archivedSwitched(address: Pick<ListAddress, 'f'>, show: boolean): Partial<ListAddress> {
+  if (show) return { archived: true }
+  const status = valuesIn(LOCATION_FILTERS, address.f, 'status')
+  if (!status.includes('ARCHIVED')) return { archived: false }
+  const rest = status.filter((value) => value !== 'ARCHIVED')
+  return { archived: false, f: withAsk(address.f, 'status', rest.length > 0 ? { kind: 'choice', values: rest } : null) }
 }
 
 export function listAddressOf(params: { get(name: string): string | null } | null): ListAddress {
-  return { siteId: params?.get('site') ?? null, archived: params?.get('archived') === '1', q: params?.get('q') ?? '' }
+  return { siteId: params?.get('site') ?? null, archived: params?.get('archived') === '1', q: params?.get('q') ?? '', f: termOfAddress(params) }
 }
 
 export function listQuery(address: ListAddress): string {
@@ -201,6 +227,7 @@ export function listQuery(address: ListAddress): string {
   if (address.siteId) query.set('site', address.siteId)
   if (address.archived) query.set('archived', '1')
   if (address.q.trim()) query.set('q', address.q.trim())
+  if (address.f) query.set('f', address.f)
   const text = query.toString()
   return text ? `?${text}` : ''
 }

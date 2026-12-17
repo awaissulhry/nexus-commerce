@@ -136,6 +136,8 @@ export interface ShipmentQuery {
   q?: string
   /** B-W2a-48: `open` = the intra-EU transport evidence still awaited or partial. */
   evidence?: EvidenceStatus | 'open' | null
+  /** N33: the filter bar. */
+  f?: string | undefined
   cursor?: string | null
   limit?: number
 }
@@ -147,6 +149,7 @@ export function listShipments(api: ApiClient, query: ShipmentQuery, signal?: Abo
       open: query.open === true ? 'true' : query.open === false ? 'false' : undefined,
       q: query.q?.trim() || undefined,
       evidence: query.evidence ?? undefined,
+      f: query.f || undefined,
       cursor: query.cursor ?? undefined,
       limit: query.limit ?? 50,
     },
@@ -246,6 +249,18 @@ export function readyToShipPage(api: ApiClient, query: { salesOrderId: string; c
   return api
     .get('/shipping/ready', { query: { salesOrderId: query.salesOrderId, together: '1', cursor: query.cursor ?? undefined }, schema: z.object({ orders: z.array(readyOrderSchema), nextCursor: z.string().nullable().optional() }), signal })
     .then((answer) => ({ orders: answer.orders, nextCursor: answer.nextCursor ?? null }))
+}
+
+// N33: Ready to ship reads every order the filter bar matches, page after page (it showed the first 100 as if they were all).
+export async function readyOrders(api: ApiClient, f?: string): Promise<ReadyOrder[]> {
+  const orders: ReadyOrder[] = []
+  let cursor: string | null = null
+  do {
+    const answer: { orders: ReadyOrder[]; nextCursor?: string | null | undefined } = await api.get('/shipping/ready', { query: { f: f || undefined, cursor: cursor ?? undefined, limit: 200 }, schema: z.object({ orders: z.array(readyOrderSchema), nextCursor: z.string().nullable().optional() }) })
+    orders.push(...answer.orders)
+    cursor = answer.nextCursor ?? null
+  } while (cursor)
+  return orders
 }
 
 // ---- the record -----------------------------------------------------------------------------------------------------------

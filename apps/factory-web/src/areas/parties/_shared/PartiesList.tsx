@@ -16,6 +16,7 @@ import { checkParty } from '../../admin/import/duplicates/api'
 import {
   BULK_MAX,
   bandTermsOf, // F-CL-201
+  barTermOf, // N33
   identityBody,
   identityWanted,
   listCanOf, // F-CL-101
@@ -44,10 +45,13 @@ import {
   type Loaded,
   type NewPartyDraft,
   type Notice,
+  type PartyAddress, // N33
   type Side,
+  type SideBar, // N33
   type TileId,
 } from './model'
 import { PartiesListView, type ListDepth } from './view/PartiesListView'
+import { termOfAddress } from '../../../list-frame/filters/model' // N33
 
 /**
  * B-W2b-334: a side's own list parts (Suppliers: the "Documents expiring in 30 days" tile and its view, Request documents
@@ -83,12 +87,12 @@ export type ListDepthSlot = (list: ListDepthArgs) => ListDepth
  * selection at a time (F-SA-225: Export ▾ and Export N go through the export job, the view's terms in the address), and listens to the live stream: changes wait behind "N updates · Show"
  * (rows never move under the cursor). `?view=` keeps the view in the address; `?new=1` opens New.
  */
-export function PartiesList({ side, headActions, columns, depth, sort, workTerm }: { side: Side; headActions?: (reload: () => void) => ReactNode; columns?: readonly ColDef<PartyRow>[]; depth?: ListDepthSlot; sort?: ListSort | null; workTerm?: boolean }) {
+export function PartiesList({ side, headActions, columns, depth, sort, workTerm, bar }: { side: Side; headActions?: (reload: () => void) => ReactNode; columns?: readonly ColDef<PartyRow>[]; depth?: ListDepthSlot; sort?: ListSort | null; workTerm?: boolean; /** N33: the side's filter bar; Suppliers keeps Filters ▾ until its own. */ bar?: SideBar }) {
   // F-CL-201 (13-backend §8.1): two static side options — `sort` (Sort ▾ and `?sort=`; absent: code order, no Sort ▾) and `workTerm`
   // (read and write `?work=`, the band's door); Suppliers passes neither and reads exactly as before.
   return (
     <WithMessages namespaces={['parties']}>
-      <PartiesListContainer side={side} headActions={headActions} columns={columns} depth={depth} sort={sort ?? null} workTerm={workTerm === true} />
+      <PartiesListContainer side={side} headActions={headActions} columns={columns} depth={depth} sort={sort ?? null} workTerm={workTerm === true} bar={bar ?? null} />
     </WithMessages>
   )
 }
@@ -97,7 +101,7 @@ const VIEWS = new Set<string>(['open', 'active', 'prospects', 'brands', 'riders'
 /** F-CL-101: no rows read yet — one empty list, the same between renders (a side's per-page read keys on it). */
 const EMPTY_ROWS: readonly PartyRow[] = []
 
-function PartiesListContainer({ side, headActions, columns, depth, sort, workTerm }: { side: Side; headActions?: (reload: () => void) => ReactNode; columns?: readonly ColDef<PartyRow>[]; depth?: ListDepthSlot; sort: ListSort | null; workTerm: boolean }) {
+function PartiesListContainer({ side, headActions, columns, depth, sort, workTerm, bar }: { side: Side; headActions?: (reload: () => void) => ReactNode; columns?: readonly ColDef<PartyRow>[]; depth?: ListDepthSlot; sort: ListSort | null; workTerm: boolean; bar: SideBar | null }) {
   const config = SIDES[side]
   const api = useOfficeApi()
   const session = useOfficeSession()
@@ -122,7 +126,11 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
   // F-CL-201: the order and the band's door, read from the address only for a side that asks for them.
   const sortValue: PartySort | null = sort ? sortOf(params?.get('sort'), sort) : null
   const work: PartyWorkGroup | null = workTerm ? workOf(params?.get('work')) : null
-  const terms = useMemo(() => viewQuery(config, view, filters, query), [config, view, filters, query])
+  // N33: with a filter bar, the kind and the tax mode of an older link are the bar's; the bar filters beside the view and the one group.
+  const f = bar ? termOfAddress(params) : ''
+  const address = useMemo<PartyAddress>(() => ({ f, view, kind: filters.kind ?? null, taxMode: filters.taxMode ?? null, work }), [f, view, filters, work])
+  const barTerm = bar ? barTermOf(bar, address) : ''
+  const terms = useMemo(() => (bar ? { ...viewQuery(config, view, {}, query), ...(barTerm ? { f: barTerm } : {}) } : viewQuery(config, view, filters, query)), [bar, barTerm, config, view, filters, query])
   const listQuery = useMemo(() => listQueryOf(terms, sortValue, work), [terms, sortValue, work])
   const bandTerms = useMemo(() => bandTermsOf(terms), [terms])
   const [sortedBy, setSortedBy] = useState<PartySort | null>(null)
@@ -205,7 +213,7 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
 
   // F-SA-225: one write of the address for a change of the view, the search or the chips (the other terms kept).
   // F-CL-201: + the band's door and the order (written only when it is not the side's fallback).
-  const writeAddress = (next: { view?: ListView; query?: string; filters?: ListFilters; work?: PartyWorkGroup | null; sort?: PartySort }) => {
+  const writeAddress = (next: { view?: ListView; query?: string; filters?: ListFilters; work?: PartyWorkGroup | null; sort?: PartySort; f?: string }) => {
     const search = new URLSearchParams(params?.toString() ?? '')
     const nextView = next.view ?? view
     const nextQuery = (next.query ?? query).trim()
@@ -218,6 +226,10 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
     else search.delete('kind')
     if (nextFilters.taxMode) search.set('taxMode', nextFilters.taxMode)
     else search.delete('taxMode')
+    // N33
+    const nextTerm = next.f ?? f
+    if (nextTerm) search.set('f', nextTerm)
+    else search.delete('f')
     // F-CL-201
     const nextWork = next.work === undefined ? work : next.work
     if (workTerm && nextWork) search.set('work', nextWork)
@@ -233,7 +245,15 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
   const changeView = (next: ListView) => {
     setRows(loading())
     setSelected([])
-    writeAddress({ view: next })
+    writeAddress({ view: next, ...(bar ? { f: bar.view(address, next).f ?? '' } : {}) }) // N33: a view of one status takes the bar's status's place
+  }
+  // N33: the bar changed: one write of the address, the older terms gone.
+  const changeBar = (term: string) => {
+    if (!bar) return
+    const next = { ...address, ...bar.change(address, term) }
+    setRows(loading())
+    setSelected([])
+    writeAddress({ view: next.view, filters: {}, work: workOf(next.work), f: next.f })
   }
 
   // F-CL-201: a band door pressed or left, and another order: one write of the address each.
@@ -405,12 +425,15 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
   const onMore = async () => {
     if (!cursor) return
     setLoadingMore(true)
+    const read = request.current // N33: a page of the old filter never comes under the new one
     try {
       const page = await listParties(api, { ...listQuery, cursor }) // F-CL-201: the same order and door
+      if (read !== request.current) return
       setRows((current) => loaded([...(current.items ?? []), ...page.parties]))
       setCursor(page.nextCursor)
       setTotal(page.count)
     } catch (error) {
+      if (read !== request.current) return
       setNotice({ key: problemKey(error), tone: 'danger' })
     } finally {
       setLoadingMore(false)
@@ -450,8 +473,9 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
         loadingMore,
         tiles,
         view,
-        filters,
+        filters: bar ? {} : filters,
         query,
+        ...(bar ? { filter: bar.filter(bar.term(address), changeBar), barOn: barTerm !== '' } : {}), // N33
         asOf,
         live,
         updates,
@@ -476,13 +500,7 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
         },
         onView: changeView,
         onSort: changeSort, // F-CL-203
-        onWork: changeWork, // F-CL-202: the chip's ✕
-        // F-CL-202: Clear all — the band's door and the chips in ONE write of the address.
-        onClearChips: () => {
-          setRows(loading())
-          setSelected([])
-          writeAddress({ filters: {}, work: null })
-        },
+        onWork: changeWork, // F-CL-202: an empty list's Clear
         onFilters: (next) => {
           setRows(loading())
           setSelected([])

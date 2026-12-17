@@ -11,7 +11,10 @@ import type { ListKey } from '../../../../../list-frame/model'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import type { CountRow } from '../../api'
-import { LIST_VIEWS, TILES, type ListView } from '../../model'
+import { ROW_VIEWS, TILES, type ListView } from '../../model'
+// N33: the filter bar above the list.
+import { COUNT_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { CountsMessages, KeysModal, KindTag, Money, NoCountsAccess, say, scopeText, StatusPill, useWords } from '../../parts'
 import type { CountsListActions, CountsListModel } from '../../view-model'
 import { NewCountDialog } from './NewCountDialog'
@@ -188,16 +191,21 @@ function CountsList({ model, actions }: { model: CountsListModel; actions?: Coun
 
   const tileView = TILES.find((tile) => tile.view === model.view)?.view ?? null
   const picked = (model.rows.items ?? []).filter((row) => selected.includes(row.id))
-  const filtered = model.q.trim() !== '' || model.view !== 'open' || model.siteId !== null
+  const bar = listFilter(COUNT_FILTERS, {
+    term: model.filter ?? '',
+    onTerm: (term) => actions?.onFilter?.(term),
+    words: { status: (value) => t(`status.${value}`), kind: (value) => t(`kind.${value}`) },
+    hide: model.sites.length > 1 ? [] : ['site'],
+  })
+  // With only the bar on, the frame says "No rows with these filters" itself.
+  const filtered = model.q.trim() !== '' || (model.view !== 'open' && !bar.term)
   const ownKeys: ListKey[] = [{ keys: ['c'], does: t('keys.new') }]
   const clearFilters = (
     <Button
       size="sm"
       onClick={() => {
         setQuery('')
-        actions?.onSearch?.('')
-        actions?.onView?.('open')
-        actions?.onSite?.(null)
+        actions?.onClear?.()
       }}
     >
       {t('stock:common.clearFilters')}
@@ -210,7 +218,7 @@ function CountsList({ model, actions }: { model: CountsListModel; actions?: Coun
   )
   const state = model.rows.problem ? (
     <EmptyState title={t('list.failed')} description={t(`stock:${model.rows.problem}`)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('stock:problem.retry')}</Button>} />
-  ) : model.rows.items && model.rows.items.length === 0 ? (
+  ) : model.rows.items && model.rows.items.length === 0 && !(bar.term && !filtered) ? (
     filtered ? (
       <EmptyState title={t('list.noMatch')} description={t('stock:common.noMatch')} action={clearFilters} />
     ) : (
@@ -235,22 +243,13 @@ function CountsList({ model, actions }: { model: CountsListModel; actions?: Coun
   const tools = (
     <>
       <Select size="sm" aria-label={t('list.viewLabel')} value={model.view} onChange={(event) => actions?.onView?.(event.target.value as ListView)}>
-        {LIST_VIEWS.map((view) => (
+        {/* N33: one state is the bar's; the view of one state (an old link) is named here while it is on. */}
+        {(ROW_VIEWS.includes(model.view) ? ROW_VIEWS : [...ROW_VIEWS, model.view]).map((view) => (
           <option key={view} value={view}>
             {t(`view.${view}`)}
           </option>
         ))}
       </Select>
-      {model.sites.length > 1 && (
-        <Select size="sm" aria-label={t('stock:common.site')} value={model.siteId ?? ''} onChange={(event) => actions?.onSite?.(event.target.value || null)}>
-          <option value="">{t('stock:common.allSites')}</option>
-          {model.sites.map((site) => (
-            <option key={site.id} value={site.id}>
-              {`${site.code} · ${site.name}`}
-            </option>
-          ))}
-        </Select>
-      )}
     </>
   )
 
@@ -317,6 +316,7 @@ function CountsList({ model, actions }: { model: CountsListModel; actions?: Coun
 
       <ListFrame<CountRow>
         label={t('list.tableLabel')}
+        filter={bar}
         rows={state ? [] : model.rows.items}
         rowId={(row) => row.id}
         columns={columns}

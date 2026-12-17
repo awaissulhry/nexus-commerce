@@ -2,6 +2,7 @@ import type { AnyExportSource } from '../source'
 import { purchaseOrders } from './purchase-orders'
 import { salesOrders } from './sales-orders'
 import { workOrders } from './work-orders'
+import { cutOrders } from './cut-orders' // N33: Production › Cutting, the cut orders and the cuts of one list
 // B-W2b-11: every W1 and W2a list (one file per list; a page's second frame is `<key>.2`).
 import { materials } from './materials'
 import { operations } from './operations'
@@ -92,6 +93,7 @@ export const EXPORT_SOURCES: readonly AnyExportSource[] = Object.freeze([
   salesOrders,
   purchaseOrders,
   workOrders,
+  cutOrders, // N33
   // B-W2b-11: products and parties.
   materials,
   operations,

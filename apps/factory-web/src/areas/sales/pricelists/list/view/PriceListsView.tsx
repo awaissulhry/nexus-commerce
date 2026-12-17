@@ -11,8 +11,10 @@ import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
 import { formatTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
-import { PRICE_LIST_KINDS, type PriceListRow } from '../../api'
-import { activeFilterCount, archiveReach, filtersOfTile, LIST_ROWS, LIST_TILES, NO_FILTERS, rowsShown, tileOf, tileValue } from '../../model'
+import { PRICE_LIST_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
+import { listFilter } from '../../../../../list-frame/filters/model' // N33
+import type { PriceListRow } from '../../api'
+import { archiveReach, barChange, barTerm, besideBar, filtersOfTile, LIST_ROWS, LIST_TILES, rowsPicked, rowsShown, tileOf, tileValue } from '../../model'
 import { Freshness, KeysModal, KindTag, NoListsAccess, PriceListsMessages, say, StatePill, useValidity, useWords } from '../../parts'
 import type { PriceListsActions, PriceListsViewModel } from '../list-model'
 import { NewPriceListDialog } from './NewPriceListDialog'
@@ -23,7 +25,7 @@ export type { PriceListsActions, PriceListsViewModel } from '../list-model'
  * SCR-106 — Price lists & contracts (Sales › Pricing; design sales.pricelists, 00 §2.1 list frame): the head (one
  * sentence, Updated + live state, New price list), ONE notice at a time, the saved-filter tiles (Active, Starting in 30
  * days, Expiring in 30 days: each a named filter whose chip lands in the toolbar), then the ONE list frame — count,
- * search, Rows ▾, Kind ▾, the chips, ⋯ — swapped for the bulk actions while lists are selected (Export N, Archive N held
+ * search, Rows ▾, the chips of a date tile and the search, ⋯, and the filter bar (N33) — swapped for the bulk actions while lists are selected (Export N, Archive N held
  * with its reason), the grid with the header select-all and shift ranges, and the footer with the keys icon. Prices are
  * not in this list (no amount column); a list's prices are its record's. Import prices is W2b. It fetches nothing.
  */
@@ -66,7 +68,8 @@ function PriceLists({ model, actions }: { model: PriceListsViewModel; actions?: 
   const shown = useMemo(() => rowsShown(model.rows.items, model.filters), [model.rows.items, model.filters])
   const rows = shown ?? []
   const picked = rows.filter((row) => model.selected.includes(row.id))
-  const filtered = activeFilterCount(model.filters) > 0
+  const filtered = besideBar(model.filters) > 0
+  const clearBeside = () => actions?.onFilters?.({ ...model.filters, soon: null, q: '' })
   const pressed = tileOf(model.filters)
   const manageHeld = model.can.manage ? null : t('held.noManage')
   const recordHref = useCallback((row: PriceListRow) => `${model.prefix}/sales/price-lists/${encodeURIComponent(row.id)}`, [model.prefix])
@@ -126,11 +129,7 @@ function PriceLists({ model, actions }: { model: PriceListsViewModel; actions?: 
 
   const rowsItems: MenuItemDef[] = [
     { id: 'heading', heading: true, label: t('list.rowsHeading') },
-    ...LIST_ROWS.map((rows) => ({ id: rows, label: t(`rows.${rows}`), checked: model.filters.rows === rows && !model.filters.soon, onSelect: () => actions?.onFilters?.({ ...model.filters, rows, soon: null }) })),
-  ]
-  const kindItems: MenuItemDef[] = [
-    { id: 'heading', heading: true, label: t('list.col.kind') },
-    ...PRICE_LIST_KINDS.map((kind) => ({ id: kind, label: t(`kind.${kind}`), checked: model.filters.kind === kind, onSelect: () => actions?.onFilters?.({ ...model.filters, kind: model.filters.kind === kind ? null : kind }) })),
+    ...LIST_ROWS.map((rows) => ({ id: rows, label: t(`rows.${rows}`), checked: model.filters.rows === rows && !model.filters.soon, onSelect: () => actions?.onFilters?.(rowsPicked(model.filters, rows)) })),
   ]
   const chip = (key: string, label: string, onRemove: () => void) => (
     <FilterChip key={key} pressed onClick={onRemove} aria-label={t('list.removeFilter', { name: label })}>
@@ -140,16 +139,10 @@ function PriceLists({ model, actions }: { model: PriceListsViewModel; actions?: 
   const tools = (
     <>
       <Menu label={t('list.rows', { rows: t(model.filters.soon ? `tile.${model.filters.soon}` : `rows.${model.filters.rows}`) })} items={rowsItems} />
-      <Menu label={model.filters.kind ? t('list.kindIs', { kind: t(`kind.${model.filters.kind}`) }) : t('list.kindAll')} items={kindItems} />
       {filtered && (
         <span className="fw-pl-chips" aria-label={t('list.activeFilters')}>
-          {model.filters.rows !== 'all' && chip('rows', t(`rows.${model.filters.rows}`), () => actions?.onFilters?.({ ...model.filters, rows: 'all' }))}
           {model.filters.soon && chip('soon', t(`tile.${model.filters.soon}`), () => actions?.onFilters?.({ ...model.filters, soon: null }))}
-          {model.filters.kind && chip('kind', t(`kind.${model.filters.kind}`), () => actions?.onFilters?.({ ...model.filters, kind: null }))}
           {model.filters.q.trim() && chip('q', `“${model.filters.q.trim()}”`, () => actions?.onFilters?.({ ...model.filters, q: '' }))}
-          <Button size="sm" variant="quiet" onClick={() => actions?.onFilters?.(NO_FILTERS)}>
-            {t('list.clearAll')}
-          </Button>
         </span>
       )}
     </>
@@ -186,12 +179,12 @@ function PriceLists({ model, actions }: { model: PriceListsViewModel; actions?: 
         </Button>
       }
     />
-  ) : shown && shown.length === 0 ? (
+  ) : shown && shown.length === 0 && (filtered || !barTerm(model.filters)) /* N33: only the bar on: the frame says it, with its Clear */ ? (
     filtered ? (
       <EmptyState
         title={t('list.noMatch')}
         action={
-          <Button size="sm" onClick={() => actions?.onFilters?.(NO_FILTERS)}>
+          <Button size="sm" onClick={clearBeside}>
             {t('list.clearAll')}
           </Button>
         }
@@ -288,6 +281,8 @@ function PriceLists({ model, actions }: { model: PriceListsViewModel; actions?: 
         onHelp={() => actions?.onDialog?.('help')}
         onOpen={(row) => actions?.onOpen?.(row.id)}
         state={state}
+        // N33: the customer, the state, the kind, the currency and the last day.
+        filter={listFilter(PRICE_LIST_FILTERS, { term: barTerm(model.filters), onTerm: (term) => actions?.onFilters?.(barChange(model.filters, term)), words: { state: (state) => t(`state.${state}`), kind: (kind) => t(`kind.${kind}`) } })}
         focusRow={model.focusRow}
       />
 

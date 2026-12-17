@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import { ARCHIVED_ROWS, canFor, inShell, NOW, PREFIX, ROWS, type RoleCase } from './demo/fixtures'
-import { EMPTY_NEW, rowsOfView, tileCounts, type ListAddress } from './model'
+import { EMPTY_NEW, tileCounts, type ListAddress, type ListView } from './model'
 import { InstructionsListView, type InstructionsListModel, type NewInstructionModel } from './view/InstructionsListView'
 
 /**
@@ -17,8 +17,11 @@ interface DesignModel {
   readonly model: InstructionsListModel
 }
 
-const address = (over: Partial<ListAddress> = {}): ListAddress => ({ view: 'active', q: '', creating: false, typed: false, ...over })
-const list = { instructions: ROWS, truncated: false, counts: { active: ROWS.length, archived: ARCHIVED_ROWS.length, drafts: 2 }, canManage: true }
+const address = (over: Partial<ListAddress> = {}): ListAddress => ({ view: 'active', q: '', creating: false, typed: false, f: '', ...over })
+/** The rows the API answers for each tile. */
+const rowsOf = (view: ListView) =>
+  view === 'archived' ? ARCHIVED_ROWS : ROWS.filter((row) => (view === 'drafts' ? row.draft !== null : view === 'missing' ? (row.current?.missingLanguages.length ?? 0) > 0 : view === 'unpublished' ? row.current === null : true))
+const list = { counts: { active: ROWS.length, archived: ARCHIVED_ROWS.length, drafts: rowsOf('drafts').length, missing: rowsOf('missing').length, unpublished: rowsOf('unpublished').length } }
 
 function page(over: Partial<InstructionsListModel> = {}, role: RoleCase = 'manager'): DesignModel {
   const view = over.address?.view ?? 'active'
@@ -28,7 +31,7 @@ function page(over: Partial<InstructionsListModel> = {}, role: RoleCase = 'manag
       prefix: PREFIX,
       can: canFor(role),
       address: address(),
-      rows: { items: view === 'archived' ? ARCHIVED_ROWS : rowsOfView(ROWS, view), truncated: false, problem: null },
+      rows: { items: rowsOf(view), truncated: false, problem: null },
       tiles: tileCounts(list),
       asOf: NOW,
       updates: 0,

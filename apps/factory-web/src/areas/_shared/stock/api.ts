@@ -51,6 +51,10 @@ const stockRowSchema = z.object({
   colour: named.nullable(),
   lot: z.object({ id: z.string(), code: z.string(), qualityStatus: quality }).nullable(),
   hide: z.object({ id: z.string(), code: z.string() }).nullable(),
+  /** N33: the material's kind, the lot's supplier, and whether the lot waits for its Cr VI result (the filter bar and the tile). */
+  materialKind: z.string().optional(),
+  supplier: named.nullable().optional(),
+  waitsCrVi: z.boolean().optional(),
   onHand: z.string(),
   held: z.string(),
   /** B-W2a-11: what a hide's own HIDE reservation holds of this row (other reservations hold a site's stock: `reservations`). */
@@ -94,6 +98,8 @@ export interface StockQuery {
   held?: boolean
   /** B-W2a-11: only the stock of a material and colour that open reservations hold (the Reserved tile). */
   reserved?: boolean
+  /** N33: the stock list's filter bar (its sites, materials, kinds and colours narrow the answer). */
+  f?: string | null
 }
 export const stockOverview = (api: ApiClient, query: StockQuery, signal?: AbortSignal) =>
   api.get('/inventory/stock', { query: clean({ ...query, held: query.held ? 'true' : undefined, reserved: query.reserved ? 'true' : undefined }), schema: overviewSchema, signal })
@@ -219,7 +225,9 @@ export const readLedger = (api: ApiClient, query: LedgerQuery, signal?: AbortSig
 
 const ledgerCountsSchema = z.object({ adjustments7d: z.number(), scraps30d: z.number(), counts30d: z.number(), reversals30d: z.number(), writeOffs30d: z.number().optional(), unvalued: z.number().optional() })
 export type LedgerCounts = z.infer<typeof ledgerCountsSchema>
-export const ledgerCounts = (api: ApiClient, siteId: string | null, signal?: AbortSignal) => api.get('/inventory/ledger/counts', { query: clean({ siteId }), schema: ledgerCountsSchema, signal })
+/** The Movements tiles; `under`: the stock they count (N33: a colour, a hide, the filter bar's term). */
+export const ledgerCounts = (api: ApiClient, under: { siteId?: string | null; itemColourId?: string | null; hideId?: string | null; f?: string | null }, signal?: AbortSignal) =>
+  api.get('/inventory/ledger/counts', { query: clean(under), schema: ledgerCountsSchema, signal })
 
 const moveDetailSchema = z.object({
   move: ledgerRowSchema.extend({ idempotencyKey: z.string(), receiptLineId: z.string().nullable(), workOrderId: z.string().nullable(), worker: z.string().nullable(), workerHidden: z.boolean().optional(), stationOnly: z.boolean() }),
@@ -317,6 +325,8 @@ export interface HideQuery {
   grade?: string | null
   shade?: string | null
   q?: string | null
+  /** N33: the filter bar. */
+  f?: string | null
   cursor?: string | null
   limit?: number
 }
@@ -405,6 +415,8 @@ export interface LotQuery {
   receivedFrom?: string | null
   receivedTo?: string | null
   q?: string | null
+  /** N33: the filter bar. */
+  f?: string | null
   cursor?: string | null
   limit?: number
 }

@@ -1,0 +1,151 @@
+import type { Prisma } from '@nexus/factory-db'
+import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
+import { SALES_INQUIRIES_VIEW } from '@nexus/factory-domain/sales/inquiries/permissions'
+import { ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
+import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
+import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
+import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
+import { QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
+import { SALES_SERVICE_VIEW } from '@nexus/factory-domain/sales/service/permissions'
+import { CUSTOMER_FILTERS, INCOMING_FILTERS, PRICE_LIST_FILTERS, QUOTE_FILTERS, RIDER_FILTERS, SALES_ORDER_FILTERS, SERVICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import { PARTY_SCOPE } from '../../../modules/parties/store'
+import { incomingWalls } from '../../../modules/sales/incoming/incoming'
+import { officeOf } from '../../../modules/sales/inquiries/store'
+import { riderWall } from '../../../modules/sales/mtm/profiles'
+import { officeOf as mtmOfficeOf } from '../../../modules/sales/mtm/store'
+import { officeContextOf as ordersDoor, seenOrdersOf } from '../../../modules/sales/orders/access'
+import { ordersUserIsOn, seesOwnOrdersOnly } from '../../../modules/sales/orders/on-the-order'
+import { priceListCustomers, priceListWall } from '../../../modules/sales/pricelists/lists'
+import { quoteWall } from '../../../modules/sales/quotes/list-terms'
+import { officeContextOf as quotesDoor } from '../../../modules/sales/quotes/store'
+import { officeOf as serviceOfficeOf } from '../../../modules/sales/service/access'
+import { caseWall } from '../../../modules/sales/service/list'
+import { choicesOf, filterSource, partyChoices, siteChoices, styleChoices, type ChoicesCaller, type ChoicesRead, type FilterChoice, type FilterSource } from '../source'
+
+/** N33 — the choices of the filter bars of Sales, each through the list's own door and wall. */
+
+/** The people the list's rows name as their owner (never the whole user list, which is the admins'). */
+const userChoices =
+  (wall: (actor: Actor) => Prisma.UserWhereInput): ChoicesRead =>
+  ({ db, actor }, ask) =>
+    choicesOf(
+      ask,
+      ({ search, ids }, take) =>
+        db.user.findMany({ where: { AND: [wall(actor), ids ? { id: { in: [...ids] } } : {}, search ? { displayName: { contains: search, mode: 'insensitive' } } : {}] }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], take, select: { id: true, displayName: true } }),
+      (row) => row.displayName,
+    )
+
+/** The same for rows that hold only the person's id (no relation to read through): the ids of the rows first. */
+const peopleOf =
+  (idsOf: (caller: ChoicesCaller) => Promise<readonly (string | null)[]>): ChoicesRead =>
+  async (caller, ask) => {
+    const ids = (await idsOf(caller)).filter((id): id is string => id !== null)
+    return userChoices(() => ({ id: { in: ids } }))(caller, ask)
+  }
+
+/** A country's or a language's name in this language, as the column says it; the code when it has none. */
+function nameOfCode(type: 'region' | 'language', code: string, lang: 'it' | 'en'): string {
+  try {
+    const name = new Intl.DisplayNames([lang], { type }).of(code) ?? code
+    return name.charAt(0).toLocaleUpperCase(lang) + name.slice(1)
+  } catch {
+    return code
+  }
+}
+
+/** The countries or languages the list's rows have, by their names in the reader's language (a short list: typing searches the names). */
+const namedCodes =
+  (type: 'region' | 'language', codesOf: (caller: ChoicesCaller) => Promise<readonly string[]>): ChoicesRead =>
+  async (caller, ask) => {
+    const needle = ask.q?.toLowerCase()
+    const choices = (await codesOf(caller))
+      .map((code): FilterChoice => ({ value: code, label: nameOfCode(type, code, 'en'), names: { en: nameOfCode(type, code, 'en'), it: nameOfCode(type, code, 'it') } }))
+      .filter((choice) => !needle || ask.picked.includes(choice.value) || [choice.value, ...Object.values(choice.names ?? {})].some((text) => text.toLowerCase().includes(needle)))
+      .sort((a, b) => a.label.localeCompare(b.label))
+    return { choices, more: false }
+  }
+
+/** The customers of the Customers list: its two roles, inside the reader's reach. */
+const customerWall = (actor: Actor): Prisma.PartyWhereInput => ({ AND: [scopeWhere(actor, PARTIES_VIEW, PARTY_SCOPE) as Prisma.PartyWhereInput, { roles: { hasSome: ['CUSTOMER', 'BRAND'] } }] })
+
+/** On one customer's page: their rows only. */
+const ofParty = (party: string | undefined) => (party ? { partyId: party } : {})
+
+/** The sales orders this person sees in the list: orders.view's, and for a designer the orders they are on (the list's own wall). */
+async function ordersOf({ db, actor, party }: ChoicesCaller): Promise<Prisma.SalesOrderWhereInput> {
+  const own = seesOwnOrdersOnly(actor.grants) && actor.tenantId && actor.userId ? await ordersUserIsOn(db, { tenantId: actor.tenantId, userId: actor.userId }) : null
+  return { AND: [seenOrdersOf(actor, own), ofParty(party)] }
+}
+const ofOrders =
+  (read: (orders: Prisma.SalesOrderWhereInput) => ChoicesRead): ChoicesRead =>
+  async (caller, ask) =>
+    read(await ordersOf(caller))(caller, ask)
+
+/** The labels on the garments of the orders seen: only the brands whose orders this person may see, or the customer of an order they see (the Brand cell names no other), and our own collection. */
+const labelChoices: ChoicesRead = async (caller, ask) => {
+  const orders = await ordersOf(caller)
+  const own: FilterChoice = { value: 'own', label: 'Own collection', names: { en: 'Own collection', it: 'Collezione propria' } }
+  const needle = ask.q?.toLowerCase()
+  const named = ask.picked.includes('own') || !needle || Object.values(own.names!).some((name) => name.toLowerCase().includes(needle))
+  const ours = named && (await caller.db.salesOrder.findFirst({ where: { AND: [orders, { lines: { some: { style: { brandPartyId: null } } } }] }, select: { id: true } })) !== null
+  const brands = await partyChoices((actor) => ({ AND: [{ OR: [scopeWhere(actor, ORDERS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput, { salesOrders: { some: orders } }] }, { brandStyles: { some: { salesOrderLines: { some: { order: orders } } } } }] }))(caller, { ...ask, picked: ask.picked.filter((value) => value !== 'own') })
+  return { ...brands, choices: [...(ours ? [own] : []), ...brands.choices] }
+}
+
+export const SALES_FILTERS: readonly FilterSource[] = [
+  // Incoming: the customers of any of its three kinds of row, each through that kind's own right (a change request's through its order).
+  filterSource(INCOMING_FILTERS, officeOf, SALES_INQUIRIES_VIEW, {
+    customer: partyChoices((actor) => ({
+      OR: [{ inquiries: { some: incomingWalls.request(actor) } }, { portalOrderRequests: { some: incomingWalls.catalogue(actor) } }, { salesOrders: { some: { changeRequests: { some: incomingWalls.change(actor) } } } }],
+    })),
+    owner: (caller, ask) => userChoices((actor) => ({ assignedInquiries: { some: { AND: [incomingWalls.request(actor), ofParty(caller.party)] } } }))(caller, ask),
+  }),
+  filterSource(QUOTE_FILTERS, quotesDoor, QUOTES_VIEW, {
+    customer: partyChoices((actor) => ({ quotes: { some: quoteWall(actor) } })),
+    madeBy: peopleOf(async ({ db, actor, party }) => (await db.quote.findMany({ where: { AND: [quoteWall(actor), ofParty(party)] }, distinct: ['createdById'], select: { createdById: true } })).map((quote) => quote.createdById)),
+  }),
+  filterSource(CUSTOMER_FILTERS, quotesDoor, PARTIES_VIEW, {
+    country: namedCodes('region', async ({ db, actor }) => (await db.party.findMany({ where: customerWall(actor), distinct: ['country'], select: { country: true } })).map((row) => row.country)),
+    language: namedCodes('language', async ({ db, actor }) => (await db.party.findMany({ where: customerWall(actor), distinct: ['language'], select: { language: true } })).map((row) => row.language)),
+  }),
+  filterSource(PRICE_LIST_FILTERS, quotesDoor, PRICE_LISTS_VIEW, {
+    customer: partyChoices((actor) => ({ AND: [priceListCustomers(actor), { priceList: priceListWall(actor) }] })),
+    currency: ({ db, actor }, ask) =>
+      choicesOf(
+        ask,
+        async ({ search, ids }, take) =>
+          (await db.priceList.findMany({ where: { AND: [priceListWall(actor), ids ? { currency: { in: [...ids] } } : {}, search ? { currency: { contains: search, mode: 'insensitive' } } : {}] }, distinct: ['currency'], orderBy: { currency: 'asc' }, take, select: { currency: true } })).map((row) => ({ id: row.currency })),
+        (row) => row.id,
+      ),
+  }),
+  filterSource(RIDER_FILTERS, mtmOfficeOf, SALES_MEASUREMENTS_VIEW, {
+    customer: partyChoices((actor) => ({ measurementProfiles: { some: riderWall(actor) } })),
+    // A garment type is its code, as the column says it; with the right to read the templates, their names beside it.
+    garment: async ({ db, actor }, ask) => {
+      const codes = (await db.measurementProfile.findMany({ where: riderWall(actor), distinct: ['garmentType'], select: { garmentType: true } })).map((row) => row.garmentType)
+      const names = holds(actor, PRODUCT_STYLES_VIEW) ? new Map((await db.measurementTemplate.findMany({ where: { code: { in: codes } }, select: { code: true, name: true, nameI18n: true } })).map((row) => [row.code, row])) : null
+      const needle = ask.q?.toLowerCase()
+      const choices = codes
+        .map((code): FilterChoice => {
+          const template = names?.get(code)
+          const other = Object.entries((template?.nameI18n ?? {}) as Record<string, unknown>).flatMap(([lang, name]) => (typeof name === 'string' ? [[lang, `${code} · ${name}`] as const] : []))
+          return { value: code, label: template ? `${code} · ${template.name}` : code, ...(other.length > 0 ? { names: Object.fromEntries(other) } : {}) }
+        })
+        .filter((choice) => !needle || ask.picked.includes(choice.value) || [choice.label, ...Object.values(choice.names ?? {})].some((text) => text.toLowerCase().includes(needle)))
+        .sort((a, b) => (a.value < b.value ? -1 : 1))
+      return { choices, more: false }
+    },
+  }),
+  filterSource(SALES_ORDER_FILTERS, ordersDoor, [ORDERS_VIEW, ORDERS_VIEW_OWN], {
+    customer: ofOrders((orders) => partyChoices(() => ({ salesOrders: { some: orders } }))),
+    brand: labelChoices,
+    product: ofOrders((orders) => styleChoices(() => ({ salesOrderLines: { some: { order: orders } } }))),
+    site: ofOrders((orders) => siteChoices(() => ({ OR: [{ salesOrderLines: { some: { order: orders } } }, { workOrders: { some: { kind: { not: 'REPAIR' }, status: { not: 'CANCELLED' }, sizes: { some: { salesOrderLine: { order: orders } } } } } }] }))),
+  }),
+  filterSource(SERVICE_FILTERS, serviceOfficeOf, SALES_SERVICE_VIEW, {
+    customer: partyChoices((actor) => ({ serviceCases: { some: caseWall(actor) } }), 'shown'),
+    owner: peopleOf(async ({ db, actor }) => (await db.serviceCase.findMany({ where: caseWall(actor), distinct: ['ownerId'], select: { ownerId: true } })).map((row) => row.ownerId)),
+    product: styleChoices((actor) => ({ serviceCases: { some: caseWall(actor) } })),
+  }),
+]

@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { DOWNGRADES, OPTIONS, OPTIONS_PIECE, ROWS, ROWS_WITH_SECOND, SECOND_TOTALS, canAs } from './demo/fixtures'
-import { addressOf, addressText, downgradeBody, downgradedOf, downgradeHeld, downgradeOpenHeld, downgradeRow, emptyDowngradeDraft, filterRows, pareto, tileValue, withDowngrades, writeProblem, type DowngradeDraft } from './model'
+import { addressOf, addressText, downgradeBody, downgradedOf, downgradeHeld, downgradeOpenHeld, downgradeRow, emptyDowngradeDraft, pareto, SCRAP_BAR, tileValue, withDowngrades, writeProblem, type DowngradeDraft } from './model'
 import { rightRef } from '../../../lib/i18n/rights'
 
 const manager = canAs('manager')
 const inspector = canAs('inspector')
-const TODAY = Date.parse('2026-10-29T23:00:00.000Z')
 const filled: DowngradeDraft = { quantity: '1', reasonCode: 'STAIN', note: '', target: 'SKU', itemId: '', toLocationId: OPTIONS.places[1]!.id, ppeConfirmed: true }
 
 describe('second quality rows (MES-133)', () => {
@@ -22,9 +21,7 @@ describe('second quality rows (MES-133)', () => {
   it('has a tile that is a saved filter, counting the period without withdrawn rows; the pareto never counts them twice', () => {
     expect(tileValue('downgraded', null, SECOND_TOTALS)).toBe('1')
     expect(tileValue('downgraded', null, null)).toBe('—')
-    const address = addressOf(new URLSearchParams('view=second'))
-    expect(filterRows(ROWS_WITH_SECOND, address, TODAY, 'en').every((row) => row.kind === 'SECOND')).toBe(true)
-    expect(addressOf(new URLSearchParams('kind=SECOND')).kind).toBe('SECOND')
+    for (const query of ['view=second', 'kind=SECOND']) expect(SCRAP_BAR.term(addressOf(new URLSearchParams(query)))).toBe('kind:SECOND') // N33: asked of the API
     const total = (rows: typeof ROWS) => pareto(rows, 'reason', 'en').reduce((sum, bar) => sum + bar.pieces, 0)
     expect(total(ROWS_WITH_SECOND)).toBe(total(ROWS))
   })
@@ -39,15 +36,15 @@ describe('second quality rows (MES-133)', () => {
 
 describe('why Second quality… is held, and what Downgrade sends', () => {
   it('holds a rework row, no right, a cut piece, and a row sent already', () => {
-    expect(downgradeOpenHeld(ROWS[0]!, ROWS_WITH_SECOND, manager)).toBeNull()
-    expect(downgradeOpenHeld(ROWS[5]!, ROWS_WITH_SECOND, manager)?.key).toBe('second.held.notScrap')
-    expect(downgradeOpenHeld(ROWS[0]!, ROWS_WITH_SECOND, inspector)).toMatchObject({ key: 'held.permission', params: { right: rightRef('production.downgrade') } })
-    expect(downgradeOpenHeld(ROWS[1]!, ROWS_WITH_SECOND, manager)).toMatchObject({ key: 'second.held.part', params: { part: 'sleeve' } })
+    expect(downgradeOpenHeld(ROWS[0]!, manager)).toBeNull()
+    expect(downgradeOpenHeld(ROWS[5]!, manager)?.key).toBe('second.held.notScrap')
+    expect(downgradeOpenHeld(ROWS[0]!, inspector)).toMatchObject({ key: 'held.permission', params: { right: rightRef('production.downgrade') } })
+    expect(downgradeOpenHeld(ROWS[1]!, manager)).toMatchObject({ key: 'second.held.part', params: { part: 'sleeve' } })
     // Row 4's hole went to second quality already (its one garment).
-    expect(downgradedOf(ROWS[3]!, ROWS_WITH_SECOND)).toBe(1)
-    expect(downgradeOpenHeld(ROWS[3]!, ROWS_WITH_SECOND, manager)?.key).toBe('second.held.covered')
+    expect(downgradedOf(ROWS[3]!)).toBe(1)
+    expect(downgradeOpenHeld(ROWS[3]!, manager)?.key).toBe('second.held.covered')
     // The withdrawn downgrade of row 7 frees its garment again.
-    expect(downgradedOf(ROWS[6]!, ROWS_WITH_SECOND)).toBe(0)
+    expect(downgradedOf(ROWS[6]!)).toBe(0)
   })
 
   it('checks the dialog as the API does, one reason at a time, in words', () => {

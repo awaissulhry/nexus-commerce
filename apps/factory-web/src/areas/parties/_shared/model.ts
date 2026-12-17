@@ -37,6 +37,7 @@ import type {
   WarningCode,
 } from './api'
 import { currencyPlaces, formatMoney } from '../../../lib/i18n/format'
+import { withoutField, type ListFilter } from '../../../list-frame/filters/model' // N33
 
 /**
  * Customers and suppliers (SCR-032, SCR-033, SCR-056, SCR-057), pure: ONE party record seen from two sides. Sales ›
@@ -905,6 +906,10 @@ export function bandTermsOf(query: PartyQuery): PartyQuery {
   delete terms.cursor
   delete terms.limit
   delete terms.band
+  // N33: the bar's work groups are the band's doors too.
+  const f = withoutField(terms.f ?? '', 'work')
+  if (f) terms.f = f
+  else delete terms.f
   return terms
 }
 // ---- end F-CL-201
@@ -983,7 +988,30 @@ export interface PartiesListModel {
   sort?: { readonly choices: readonly PartySort[]; readonly value: PartySort; readonly sortedBy: PartySort | null } | null
   work?: PartyWorkGroup | null
   // ---- end F-CL-201
+  /** N33: the side's filter bar (Customers; a side without one keeps Filters ▾ and its chips) and whether it filters beside the view. */
+  filter?: ListFilter | null
+  barOn?: boolean
 }
+
+/** N33: a side's list address as its filter bar reads it: the older terms (`?kind=`, `?taxMode=`, `?work=`, a view of one status) beside `f`. */
+export interface PartyAddress {
+  readonly f: string
+  readonly view: ListView
+  readonly kind: string | null
+  readonly taxMode: string | null
+  readonly work: string | null
+}
+
+/** N33: a side's filter bar: how its address reads into it and back, and the bar the frame draws. */
+export interface SideBar {
+  readonly term: (address: PartyAddress) => string
+  readonly change: (address: PartyAddress, next: string) => Partial<PartyAddress>
+  readonly view: (address: PartyAddress, next: string) => Partial<PartyAddress>
+  readonly filter: (term: string, onTerm: (term: string) => void) => ListFilter
+}
+
+/** N33: what the bar filters beside the view, the terms the list's read sends (the view and one work group go as their own terms). */
+export const barTermOf = (bar: Pick<SideBar, 'term'>, address: PartyAddress): string => bar.term({ ...address, view: 'open', work: null })
 
 export interface RecordCan {
   view: boolean

@@ -4,12 +4,14 @@ import { useMemo } from 'react'
 import Link from 'next/link'
 import { History } from 'lucide-react'
 import { Banner, Card, EmptyState, type TimelineStep } from '@nexus/ui/components'
-import { Button, Select, Skeleton } from '@nexus/ui/primitives'
-import { EDIT_KINDS, type EditKind } from '@nexus/factory-domain/production/labour/rules'
-import { DateField, Timeline } from '../../../../lib/i18n/ds-parts'
+import { Button, Skeleton } from '@nexus/ui/primitives'
+import { LABOUR_CHANGE_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { Timeline } from '../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { ListFilterBar, NoRowsWithFilters } from '../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../list-frame/filters/model'
 import type { LabourEdit } from '../api'
-import { addressText, editReason } from '../model'
+import { addressText, CHANGES_BAR, editReason, lineHidden } from '../model'
 import type { LabourActions, LabourModel } from './LabourView'
 import { ChangeList, dayText, useLabourT, useValueWords } from './parts'
 
@@ -17,7 +19,7 @@ const EDIT_TONE = { LABOUR_EDIT: 'info', SCAN_CORRECTION: 'info', ATTENDANCE_COR
 
 /**
  * Changes to labour records (design lb-audit, MES-204): every edit keeps before and after, who, when and why, newest first,
- * filtered by the page's line, the dates and the kind. `by` is who made the change (an office person or a team leader),
+ * filtered by the page's line and its own bar (kind, line, day). `by` is who made the change (an office person or a team leader),
  * never whose record it is: a row says only that someone is on it. Attendance changes appear only at sites whose ATTENDANCE
  * gate is on (the API's rule) and name no line.
  */
@@ -54,9 +56,18 @@ export function EditsTimeline({ model, actions }: { model: LabourModel; actions?
     [edits.items, locale, model.address, model.prefix, model.timeZone, t, words],
   )
 
+  // N33: without a day in the bar the list is the last two weeks' (the API says which days it read).
+  const bar = listFilter(LABOUR_CHANGE_FILTERS, {
+    term: CHANGES_BAR.term(model.address),
+    onTerm: (term) => actions?.onAddress?.(CHANGES_BAR.change(model.address, term)),
+    words: { kind: (value) => t(`editKind.${value}`) },
+    hide: lineHidden(model),
+  })
+
   let body
   if (edits.problem) body = <Banner tone="danger" title={t(edits.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
   else if (!edits.items) body = <Skeleton height={140} />
+  else if (edits.items.length === 0 && bar.term) body = <NoRowsWithFilters filter={bar} />
   else if (edits.items.length === 0) body = <EmptyState icon={<History size={22} aria-hidden />} title={t('edits.empty.title')} description={t('edits.empty.body')} />
   else body = <Timeline steps={steps} label={t('edits.title')} now={model.now} />
 
@@ -68,25 +79,9 @@ export function EditsTimeline({ model, actions }: { model: LabourModel; actions?
             <h2 className="fw-lb-h2">{t('edits.title')}</h2>
             <p className="fw-lb-hint">{t('edits.hint')}</p>
           </div>
-          <span className="fw-lb-filters">
-            <Select size="sm" aria-label={t('edits.kindLabel')} value={model.address.editKind ?? ''} onChange={(event) => actions?.onAddress?.({ editKind: (event.target.value || null) as EditKind | null })}>
-              <option value="">{t('edits.kindAll')}</option>
-              {EDIT_KINDS.map((kind) => (
-                <option key={kind} value={kind}>
-                  {t(`editKind.${kind}`)}
-                </option>
-              ))}
-            </Select>
-            <span className="fw-lb-date">
-              <span className="fw-lb-sub">{t('common.from')}</span>
-              <DateField ariaLabel={t('common.from')} value={model.address.editFrom ?? edits.from ?? ''} onChange={(value) => actions?.onAddress?.({ editFrom: value || null })} />
-            </span>
-            <span className="fw-lb-date">
-              <span className="fw-lb-sub">{t('common.to')}</span>
-              <DateField ariaLabel={t('common.to')} value={model.address.editTo ?? edits.to ?? ''} onChange={(value) => actions?.onAddress?.({ editTo: value || null })} />
-            </span>
-          </span>
+          {edits.from && edits.to && <span className="fw-lb-sub">{t('common.window', { from: dayText(edits.from, locale, model.timeZone), to: dayText(edits.to, locale, model.timeZone) })}</span>}
         </div>
+        <ListFilterBar filter={bar} />
         {body}
         {edits.more && (
           <div>

@@ -5,6 +5,7 @@ import { ALLOCATION_REFUSALS, ALLOCATION_WARNINGS } from '@nexus/factory-domain/
 import { MAX_STICKERS_PER_RUN, PLY_LIMITS } from '@nexus/factory-domain/production/cutorders/plies'
 import { CUT_ORDER_KINDS, CUT_ORDER_LIMITS, CUT_ORDER_STATUSES, CUT_TICKET_STATUSES, LAY_STATUSES, PLY_RUN_STATUSES } from '@nexus/factory-domain/production/cutorders/rules'
 import { MAX_TICKET_COPIES, TICKET_REFUSALS } from '@nexus/factory-domain/production/cutorders/tickets'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { printJobView } from '../../../platform/print/contract'
 import { CUT_ORDER_VIEWS } from './read'
 
@@ -193,6 +194,8 @@ export const listCutOrdersContract = defineContract({
     partyId: id().optional(),
     /** owr-s5-gh-office-p2 (glitch hunt S5-27): the cut orders with a line of this work order (the work order's Cutting & bundles). */
     workOrderId: id().optional(),
+    /** N33: the Cutting page's filter bar (factory-domain views/filters, CUTTING_FILTERS). */
+    f: filterTerm(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
     cursor: id().optional(),
   }),

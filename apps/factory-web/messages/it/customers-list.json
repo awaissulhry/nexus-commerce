@@ -194,6 +194,9 @@
     "truth": "Queste sono le colonne dell’elenco — è spuntato ciò che è sullo schermo. Le colonne d’identità sono nascoste all’inizio e restano qui (sono sempre nel file esportato).",
     "noOverdue": "Scaduto non è offerto: serve il permesso di vedere i prezzi."
   },
+  "filter": {
+    "overdue": "Pagamenti in ritardo"
+  },
   "lean": {
     "info": "Ogni cliente, con ciò che aspetta te e dove sono i suoi ordini. Un riquadro mostra i clienti con un ordine in quel gruppo.",
     "needs_one": "{count} cliente ti cerca ora.",

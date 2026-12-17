@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, grantsFor, scopeWhere, type Permission, type WhereClause } from '@nexus/factory-domain/core/permissions'
+import { can, grantsFor, scopeWhere, type Actor, type Permission, type WhereClause } from '@nexus/factory-domain/core/permissions'
 import { PRODUCTION_INSTRUCTIONS_VIEW } from '@nexus/factory-domain/production/instructions/permissions'
 import { asWords, type MediaKind, type Refusal, type VersionStatus, type Words } from '@nexus/factory-domain/production/instructions/rules'
 import type { CommandCaller } from '../../../core/command'
@@ -102,7 +102,9 @@ export function officeOf(caller: Pick<CommandCaller, 'factoryContext'>): OfficeC
 }
 
 export const may = (context: OfficeContext, permission: Permission, companyId: string): boolean => can(actorOf(context), permission, { companyId })
-export const viewWhere = (context: OfficeContext) => ({ AND: [scopeWhere(actorOf(context), PRODUCTION_INSTRUCTIONS_VIEW, { company: 'companyId' }), brandWhere(context)] })
+export const viewWhere = (context: OfficeContext) => instructionsOf(actorOf(context))
+/** N33: the same wall by its actor (the filter bar's choices). */
+export const instructionsOf = (actor: Actor) => ({ AND: [scopeWhere(actor, PRODUCTION_INSTRUCTIONS_VIEW, { company: 'companyId' }), brandWhere(actor)] })
 
 // ── B-PR-37 (production plan §2, the brand wall outside Production) ─────────────────────────────────────────────────────
 /**
@@ -111,8 +113,8 @@ export const viewWhere = (context: OfficeContext) => ({ AND: [scopeWhere(actorOf
  * collection (no brand) or of an operation on every style (no revision) is open to all. Per grant, so a grant's company
  * and its customers go together.
  */
-function brandWhere(context: OfficeContext): WhereClause {
-  const grants = grantsFor(actorOf(context), PRODUCTION_INSTRUCTIONS_VIEW)
+function brandWhere(actor: Actor): WhereClause {
+  const grants = grantsFor(actor, PRODUCTION_INSTRUCTIONS_VIEW)
   if (grants.every((grant) => grant.parties === 'all')) return {}
   return {
     OR: grants.map((grant) => ({

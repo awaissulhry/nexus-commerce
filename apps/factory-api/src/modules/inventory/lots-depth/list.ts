@@ -8,9 +8,10 @@ import { workOrderUses } from '@nexus/factory-domain/quality/lab/trace'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { officeContextOf } from '../ledger/access'
+import { wholeWarehouseContextOf } from '../ledger/access'
 import { decimalText, fixed, locatedBy, PARTY_SELECT, partyName, SCOPE } from '../stock/read-kit'
 import type { DepthRow } from './contract'
+import { lotBar } from '../stock/lots' // N33: the filter bar
 
 /**
  * Warehouse › Lots & traceability with its W2b columns (B-W2b-313; SCM-236 "depleted lots hidden by default but
@@ -67,6 +68,8 @@ export interface DepthListQuery {
   readonly finish?: string | undefined
   readonly origin?: string | undefined
   readonly q?: string | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
   /** B-W2b-320: only these lots (the rows of a W1 view, for their W2b columns). */
   readonly ids?: readonly string[] | undefined
   readonly cursor?: string | undefined
@@ -151,8 +154,10 @@ function rowOf(lot: LotData, figures: { onHand: string; hides: number; documents
 
 /** GET /inventory/lots-depth. */
 export async function listLotsDepth(caller: CommandCaller, query: DepthListQuery) {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller) // N33: as every other warehouse read (B-PR-10): a person limited to some customers gets the 403
   const scope: Prisma.LotWhereInput = { AND: [scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.LotWhereInput, query.siteId ? { siteId: query.siteId } : {}] }
+  const bar = lotBar(context, query.f) // N33
+  const tiles: Prisma.LotWhereInput = { AND: [scope, bar.tiles] }
   const until = new Date(`${addDays(businessDate(serverClock.now()), EXPIRING_DAYS)}T00:00:00Z`)
   const text = query.q?.trim()
   const lifecycles: readonly LotLifecycle[] = query.lifecycle ? [query.lifecycle] : query.view === 'DEPLETED' ? ['DEPLETED'] : query.view === 'ALL' ? LOT_LIFECYCLES : DEFAULT_LIST_LIFECYCLES
@@ -168,6 +173,7 @@ export async function listLotsDepth(caller: CommandCaller, query: DepthListQuery
     const filters: Prisma.LotWhereInput = {
       AND: [
         scope,
+        bar.rows, // N33
         { lifecycle: { in: [...lifecycles] } },
         query.itemId ? { itemId: query.itemId } : {},
         query.supplierId ? { supplierId: query.supplierId } : {},
@@ -189,8 +195,8 @@ export async function listLotsDepth(caller: CommandCaller, query: DepthListQuery
     const [figures, expiring, byLifecycle, scoped] = await Promise.all([
       figuresOf(client, shown.map((lot) => lot.id)),
       expiringOf(client, shown, until),
-      client.lot.groupBy({ by: ['lifecycle'], where: scope, _count: { _all: true } }),
-      client.lot.findMany({ where: scope, select: { id: true, parentLotId: true } }),
+      client.lot.groupBy({ by: ['lifecycle'], where: tiles, _count: { _all: true } }),
+      client.lot.findMany({ where: tiles, select: { id: true, parentLotId: true } }),
     ])
     const allExpiring = await expiringOf(client, scoped, until)
     return {

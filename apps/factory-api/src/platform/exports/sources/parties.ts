@@ -4,7 +4,8 @@ import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { PARTY_KINDS, type PartyRole } from '@nexus/factory-domain/parties/rules'
 import { PARTY_TAX_MODES } from '@nexus/factory-domain/parties/tax'
 import { listParties } from '../../../modules/parties/parties'
-import { defineExportSource, type ExportColumn } from '../source'
+import { barTerm, defineExportSource, type ExportColumn } from '../source'
+import { CUSTOMER_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
 // B-CL-007 (customers list): the band's door holds in the file — the work term, and the sales module's work reader registered in
 // this process too (the worker runs the files; as sales-orders.ts loads customer-urgency through the orders module).
 import { PARTY_WORK_GROUPS, type PartyWorkGroup } from '@nexus/factory-domain/parties/contracts'
@@ -62,6 +63,7 @@ function queryOf(side: Side, address: URLSearchParams): Query {
     ...(isKind(kind) ? { kind } : {}),
     ...(Object.hasOwn(VIEW_KIND, view) ? { kind: VIEW_KIND[view]! } : {}),
     ...(isTaxMode(taxMode) ? { taxMode } : {}),
+    ...(side === 'customers' ? { f: barTerm(address, CUSTOMER_FILTERS) } : {}), // N33: the filter bar (Suppliers: with their own list)
     ...(isWorkGroup(work) ? { work } : {}), // B-CL-007: the file stays in code order (no sort): the screen's rows, by code
     q,
   }

@@ -5,6 +5,7 @@ import { INQUIRY_SOURCES, INQUIRY_STATUSES } from '../inquiries/rules'
 // B-TH-235: what a request became (Sales › Reports' request figure opens Incoming with it).
 import { REQUEST_OUTCOMES } from '../inquiries/rules'
 import { INCOMING_CHANGE_KINDS, INCOMING_KINDS, INCOMING_LIMITS, INCOMING_TILES } from './rules'
+import { filterTerm } from '../../views/filters/term' // N33
 
 /**
  * Sales › Incoming's one read (B-TH-039; threads plan G2, L2-G07): GET /sales/incoming — requests, catalogue orders and change
@@ -50,6 +51,8 @@ export const incomingListQuery = input({
   cursor: z.string().min(1).max(500).optional(),
   /** B-TH-235: what a request became, as Sales › Reports' request figure counts it: only requests are listed then. */
   outcome: z.enum(REQUEST_OUTCOMES).optional(),
+  /** N33: the filter bar's term (factory-domain views/filters, INCOMING_FILTERS), beside every term above. */
+  f: filterTerm(),
 })
 export type IncomingListQuery = z.output<typeof incomingListQuery>
 

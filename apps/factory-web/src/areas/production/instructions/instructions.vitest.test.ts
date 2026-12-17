@@ -15,6 +15,7 @@ import { ACKS_HR, ANSWER_V2, ANSWER_V3, ME, RECORD, ROLE_PERMISSIONS, ROWS, VERS
 import { designScreen as listScreen } from './fixtures'
 import {
   approveHeld,
+  askOf,
   bandPrimary,
   changesOf,
   cleanWords,
@@ -27,6 +28,7 @@ import {
   instructionsCan,
   KNOWN_REFUSALS,
   languagesOf,
+  isFiltered,
   listAddressOf,
   listCsv,
   listQueryText,
@@ -40,13 +42,13 @@ import {
   problemsOf,
   recordAddressOf,
   recordQuery,
-  rowsOfView,
   saveBodyOf,
   sheetLanguageOf,
   sheetProblem,
   shownVersionId,
   siteShare,
   tileCounts,
+  WI_BAR,
   writeProblem,
   type Facts,
 } from './model'
@@ -57,6 +59,34 @@ import { designScreen as sheetScreen } from './sheet/fixtures'
 const params = (text: string) => new URLSearchParams(text)
 const manager = instructionsCan(ROLE_PERMISSIONS.manager)
 const facts = (over: Partial<Facts> = {}): Facts => ({ can: manager, me: ME, offline: false, ...over })
+
+describe('N33: the filter bar', () => {
+  const PARTY = '0195f0c0-0000-7000-8000-000000000002'
+  const of = (query: string) => listAddressOf(params(query))
+
+  it('an older link shows in the bar: the tile’s state and the one customer; its change leaves no older form beside it', () => {
+    const old = of(`view=drafts&party=${PARTY}`)
+    expect(WI_BAR.term(old)).toBe(`customer:${PARTY};status:DRAFT`)
+    const next = { ...old, ...WI_BAR.change(old, `customer:${PARTY};status:DRAFT,ARCHIVED;changed:this-week`) }
+    expect(listQueryText(next)).toBe(`?party=${PARTY}&f=${encodeURIComponent('status:DRAFT,ARCHIVED;changed:this-week')}`)
+    expect(of(listQueryText(next).slice(1))).toEqual(next)
+    expect({ ...of(''), ...WI_BAR.change(of(''), 'status:ARCHIVED') }).toMatchObject({ view: 'archived', f: '' })
+  })
+
+  it('a state the tile beside the bar can never show leaves that tile; another one filters inside it', () => {
+    expect(WI_BAR.change(of('view=missing'), 'status:ARCHIVED')).toMatchObject({ view: 'archived', f: '' })
+    expect(WI_BAR.change(of('view=unpublished'), 'status:IN_FORCE')).toMatchObject({ view: 'active', f: 'status:IN_FORCE' })
+    expect(WI_BAR.change(of('view=unpublished'), 'status:DRAFT')).not.toHaveProperty('view')
+  })
+
+  it('asks the API: the active ones until a state is picked, and a tile beside the bar', () => {
+    expect(askOf(of(''))).toEqual({ status: 'ACTIVE', q: '', f: undefined })
+    expect(askOf(of('view=archived'))).toEqual({ q: '', f: 'status:ARCHIVED' })
+    expect(askOf(of('view=missing&f=changed:today'))).toEqual({ status: 'ACTIVE', view: 'missing', q: '', f: 'changed:today' })
+    expect({ ...of('f=status:NONE'), ...WI_BAR.view(of('f=status:NONE'), 'missing') }).toMatchObject({ view: 'missing', f: '' })
+    expect([of('f=status:NONE'), of('view=archived'), of('view=missing'), of('q=x')].map(isFiltered)).toEqual([false, false, true, true])
+  })
+})
 
 describe('rights from the role templates', () => {
   it('the production manager writes and approves, never names; HR names, never writes; quality approves only', () => {
@@ -72,17 +102,15 @@ describe('rights from the role templates', () => {
 describe('the list', () => {
   it('reads and writes its address; unknown views fall back', () => {
     const address = listAddressOf(params('view=drafts&q=spalla&new=1'))
-    expect(address).toEqual({ view: 'drafts', q: 'spalla', creating: true, typed: false })
+    expect(address).toEqual({ view: 'drafts', q: 'spalla', creating: true, typed: false, f: '' })
     expect(listQueryText(address)).toBe('?view=drafts&q=spalla&new=1')
     expect(listAddressOf(params('view=nope')).view).toBe('active')
     expect(listQueryText(listAddressOf(params('')))).toBe('')
   })
 
-  it('the views and tiles come from the rows (drafts, a floor language missing, never published)', () => {
-    expect(rowsOfView(ROWS, 'drafts').map((row) => row.number)).toEqual(['WI-2026-0007', 'WI-2026-0004'])
-    expect(rowsOfView(ROWS, 'missing').map((row) => row.number)).toEqual(['WI-2026-0001', 'WI-2026-0006'])
-    expect(rowsOfView(ROWS, 'unpublished').map((row) => row.number)).toEqual(['WI-2026-0004'])
-    expect(tileCounts({ instructions: ROWS, truncated: false, counts: { active: 6, archived: 1, drafts: 2 }, canManage: true })).toEqual({ active: 6, drafts: 2, missing: 2, unpublished: 1, archived: 1 })
+  it('the tiles are the API’s counts of the whole list, also past the rows it sends', () => {
+    const counts = { active: 612, drafts: 2, missing: 2, unpublished: 1, archived: 1 }
+    expect(tileCounts({ counts })).toEqual(counts)
     expect(tileCounts(null).drafts).toBeNull()
   })
 

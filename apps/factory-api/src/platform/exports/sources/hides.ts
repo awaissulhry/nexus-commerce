@@ -3,14 +3,15 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { listHides, type HideQuery } from '../../../modules/inventory/stock/hides'
-import { defineExportSource, /* B-PR-10 */ everyCustomerRefusal } from '../source'
+import { HIDE_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse' // N33
+import { barTermWith, defineExportSource, /* B-PR-10 */ everyCustomerRefusal } from '../source'
 
 /**
  * Warehouse › Hides (SCR-200, `/warehouse/hides`): the export of the list as the screen shows it. The address is the
  * list's own (apps/factory-web areas/warehouse/hides model.ts hideViewOf / filtersOf / hideQuery): `?view=inStock|full|
  * partlyCut|remnants|quarantine|reserved|consumed|all` (or the API's own `?state=REMNANT|CONSUMED`, `?quality=QUARANTINE`,
  * `?reserved=true`, `?inStock=true`; nothing: the hides in stock), `?site=`, `?q=`, `?lot=`, `?grade=`, `?shade=`,
- * `?location=`. Read through the module's listHides (inventory.stock.view, its companies and sites), a page at a time.
+ * `?location=`, `?item=`, `?colour=`, `?f=` the filter bar (N33). Read through the module's listHides (inventory.stock.view, its companies and sites), a page at a time.
  * No money. Areas and what is left are decimals in the hide's unit of entry and the item's base unit (the screen names
  * the unit beside each number; the file writes the number).
  */
@@ -60,10 +61,9 @@ export const hides = defineExportSource<Query, Row>({
     return {
       ...VIEW_FILTER[viewOf(address)],
       siteId: idTerm(address, 'site'),
-      lotId: idTerm(address, 'lot'),
-      locationId: idTerm(address, 'location'),
-      grade: text(address, 'grade', 20),
-      shade: text(address, 'shade', 40),
+      // N33: the filter bar, with the older single terms read into it as the screen does (a bar of the leather dashboard sets
+      // `?item=&colour=`, which the file did not follow).
+      f: barTermWith(address, HIDE_FILTERS, { lot: address.get('lot'), place: address.get('location'), grade: address.get('grade'), shade: address.get('shade'), material: address.get('item'), colour: address.get('colour') }),
       q: text(address, 'q', 80),
     }
   },

@@ -184,6 +184,30 @@ describe('a person limited to customer B (office.p2) never meets customer A', { 
     expect(await exportRows('office.p2', `view=all&party=${w.a.partyId}`)).toEqual([])
   })
 
+  it('N33: the filter bar — its choices name only B’s rows, A’s ids answer nothing (picked or asked), and list, tiles and file agree', async () => {
+    const choices = async (session: string, field: string, query = '') => ((await ok(session, 'GET', `/list-filters/production.work-orders/${field}${query}`)).choices as Json[]).map((choice) => choice.value as string)
+    expect(await choices('office.all', 'customer')).toEqual(expect.arrayContaining([w.a.partyId, w.b.partyId]))
+    expect(await choices('office.p2', 'customer')).toEqual([w.b.partyId])
+    expect(await choices('office.p2', 'customer', `?picked=${w.a.partyId},${w.b.partyId}`)).toEqual([w.b.partyId])
+    expect(await choices('office.p2', 'customer', '?q=Seed%20Racing')).toEqual([])
+    expect(await choices('office.all', 'order')).toContain(w.a.salesOrderId)
+    expect(await choices('office.p2', 'order')).not.toContain(w.a.salesOrderId)
+    expect((await choices('office.p2', 'order', `?picked=${w.a.salesOrderId}`)).includes(w.a.salesOrderId)).toBe(false)
+    // Two customers at once; for B's person A's id finds nothing more.
+    const two = `&f=${encodeURIComponent(`customer:${w.a.partyId},${w.b.partyId}`)}`
+    expect(await listIds('office.all', two)).toEqual(expect.arrayContaining([w.a.workOrderId, w.b.workOrderId]))
+    expect(await listIds('office.all', two)).not.toContain(w.mixed.workOrderId)
+    expect(await listIds('office.p2', two)).toEqual(await listIds('office.p2'))
+    expect(await listIds('office.p2', `&f=customer:${w.a.partyId}`)).toEqual([])
+    expect(Object.values((await ok('office.p2', 'GET', `/production/work-orders/counts?f=customer:${w.a.partyId}`)).counts).every((n) => n === 0)).toBe(true)
+    expect(await exportRows('office.p2', `view=all&f=customer:${w.a.partyId}`)).toEqual([])
+    expect((await exportRows('office.all', `view=all&f=customer:${w.b.partyId}`)).map((row) => row.id)).toEqual([w.b.workOrderId])
+    // A field the list does not know is a plain 400 in the list and in the file, never a longer list.
+    expect((await call('office.all', 'GET', '/production/work-orders?f=price%3E%3D1')).status).toBe(400)
+    expect(() => workOrderExport.query(new URLSearchParams('f=price>=1'))).toThrow(/one of its filters is not known/)
+    expect((await call('office.all', 'GET', '/list-filters/production.work-orders/status')).status).toBe(404)
+  })
+
   it('cannot make a work order of A’s order lines, nor read their open lines; the bulk edit and Release N find no A row', async () => {
     const made = await call('office.p2', 'POST', '/production/work-orders', { siteId: w.siteId, lines: [{ salesOrderLineId: w.a.salesOrderLineId, sizes: [{ size: '54', quantity: 1 }] }] })
     expect(made.status, made.raw).toBe(404)
