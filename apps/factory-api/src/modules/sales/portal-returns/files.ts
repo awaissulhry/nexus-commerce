@@ -16,6 +16,7 @@ import { requireContext, SYSTEM_ACTOR_ID, type SystemContext } from '../../../co
 import { companyLegalOf } from '../../../platform/documents/documents'
 import { completeUpload, presignedView, requestUpload, storeCall, systemCallerOf } from '../../../platform/files/files'
 import { assertOutsideUploadsOpen } from '../../../platform/files/multipart/outside'
+import { LIVE_FILE_STATUS } from '../../../platform/files/live'
 import { normaliseContentType } from '../../../platform/files/rules'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { keyShownTo } from '../../../platform/files/thumbs/outside'
@@ -88,7 +89,7 @@ export async function announcePhoto(files: FilesRuntime, request: FastifyRequest
   assertOutsideUploadsOpen()
   photoProblems(body)
   const uploader = partyUploader(request, tenantId, place)
-  const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: target.type, recordId: target.id, partyId: place.partyId, kind: 'PHOTO', status: { not: 'DELETED' } } }))
+  const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: target.type, recordId: target.id, partyId: place.partyId, kind: 'PHOTO', status: LIVE_FILE_STATUS /* s4 (N30): not the ones taken out */ } }))
   if (held >= CASE_LIMITS.photos) throw new InvalidStateError(`It holds ${CASE_LIMITS.photos} of your photos already: write to us in the messages.`)
   const answer = await requestUpload(
     files,
@@ -99,12 +100,24 @@ export async function announcePhoto(files: FilesRuntime, request: FastifyRequest
   return { file: { id: answer.file.id, originalName: answer.file.originalName, sizeBytes: answer.file.sizeBytes, status: answer.file.status }, upload: answer.upload }
 }
 
-export async function completePhoto(files: FilesRuntime, request: FastifyRequest, tenantId: string, place: Place, targets: readonly PhotoTarget[], fileId: string, idempotencyKey?: string) {
+/** The photo a confirm brings, for the row that says who added it. */
+export interface AddedPhoto {
+  readonly fileId: string
+  readonly recordType: string
+  readonly recordId: string
+}
+
+/**
+ * The photo's bytes have come. s4 (N30): `own` writes the sender's own row first (whose photo it is: file-acts ownersOf), so no photo
+ * is ever shown without it; should the confirm fail after it, the next one finds the row there (its key is the photo).
+ */
+export async function completePhoto(files: FilesRuntime, request: FastifyRequest, tenantId: string, place: Place, targets: readonly PhotoTarget[], fileId: string, own: (added: AddedPhoto) => Promise<unknown>, idempotencyKey?: string) {
   const uploader = partyUploader(request, tenantId, place)
   const file = isUuid(fileId)
-    ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, partyId: place.partyId, kind: 'PHOTO', recordId: { in: targets.map((target) => target.id) } }, select: { id: true, recordType: true, recordId: true } }))
+    ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, partyId: place.partyId, kind: 'PHOTO', recordId: { in: targets.map((target) => target.id) } }, select: { id: true, recordType: true, recordId: true, status: true } }))
     : null
   if (!file || !targets.some((target) => target.type === file.recordType && target.id === file.recordId)) throw new NotFoundError('File not found.')
+  if (file.status === 'PENDING_UPLOAD') await own({ fileId: file.id, recordType: file.recordType, recordId: file.recordId })
   const view = await completeUpload(files, uploader, fileId, idempotencyKey)
   return { file: { id: view.id, originalName: view.originalName, sizeBytes: view.sizeBytes, status: view.status } }
 }

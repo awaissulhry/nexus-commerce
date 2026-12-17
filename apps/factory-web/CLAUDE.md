@@ -150,15 +150,19 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   Deactivate hands the leaver's assigned requests to the chosen colleague first, F14 —, the e-mail settings with ⌘S, the
   sessions), `view/` (`AccountCard`, `SettingsCards`, `ColleaguesSection` and `PeopleDialogs` with `prices={false}` for a
   supplier or workshop, C2). The customer's Account and the supplier's Profile both use it.
+- `src/lib/returns-grid/` — THE RETURNS SHEET, both doors (s4 N28–N30; catalogue `returns-grid`, CSS prefix `fw-rgr-`): `useReturnsGrid(door, tab, q)`
+  is the one read and the one writer, `ReturnsGridView` draws it (one row per line, both amounts pinned right, cards on a phone); `new/` is
+  "New return or claim" (the draft stays in the browser until Send or Discard: `keeper.ts`; one resumable Send: `send.ts`). Pages that mount
+  it: `src/portal/customer/returns/` and `src/areas/sales/returns/`.
 - `src/portal/customer/returns/` — the customer's Returns & claims (B-W2b-197 on B-W2b-192's API, SCR-187; catalogue
-  `portal-returns`, CSS prefix `fw-pret-`): `/p/<party>/returns?chip=&q=&start=RETURN|COMPLAINT&order=<id>` (the cases in
-  the list frame with Export N, the Quality role's complaints, "Start a return or claim": what you need, details, check and
-  send), `/returns/<id>` and `/returns/complaints/<id>` `?tab=request|status` (B-TH-275: the conversation docked, PL3; `CasePage.tsx`: Add photos, Cancel
-  this request?, the return label and credit note PDFs in a new tab, the case's thread). `RECORD_PAGES.ReturnAuthorisation`
-  and `.Complaint` open them; their partner views are in factory-api `platform/search/partner/views/`.
+  `portal-returns`, CSS prefix `fw-pret-`): `/p/<party>/returns?tab=&q=&start=RETURN|COMPLAINT|REPAIR&order=<id>` (the returns
+  sheet, under it the repairs and the Quality role's complaints), `/returns/<id>` and `/returns/complaints/<id>` `?tab=request|status`
+  (B-TH-275: the conversation docked, PL3; `CasePage.tsx`: Add photos, Cancel this request?, the return label and credit note PDFs in a
+  new tab, the case's thread). `RECORD_PAGES.ReturnAuthorisation` and `.Complaint` open them; their partner views are in factory-api
+  `platform/search/partner/views/`.
 - `src/portal/customer/returns/repair/` and `src/links/claim/types/repair/` — repairs and alterations from outside (B-W2b-342 on its
-  own API, factory-api `modules/sales/repairs-depth`; catalogue `returns-repair`): the start's third card "Repair or alteration"
-  (`StartParts.tsx`, its fields on the start's draft), "Your repairs" on Returns & claims (`RepairsSection.tsx`), the repair's page
+  own API, factory-api `modules/sales/repairs-depth`; catalogue `returns-repair`): "Ask for a repair or alteration" behind the
+  band's ⋯ (`RepairAsk.tsx`, `use-repair-ask.tsx`), "Your repairs" on Returns & claims (`RepairsSection.tsx`), the repair's page
   `/returns/repairs/<id>?tab=status|request` (SCR-358, `RepairPage.tsx`: the steps, where to send the garment, the estimate with
   Accept / Decline — prices only with the price grain —, the damage photos); on the claim link the REPAIR type (offered when GET
   /link/claim/repair says so; its steps, checks, body and draft part in `types/repair`). `RECORD_PAGES.RepairOrder` opens the page.
@@ -336,7 +340,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   type with factory-domain's `renderLabel` over the values the API's preview answers; CE mark, pictogram and care
   symbols are named stand-ins). Catalogues `certificates`, `labels`.
 - `src/links/public-doc/` + `app/(links)/doc/{page,[code]/page}.tsx` — the public DoC (B-W2b-166, SCR-102, catalogue `public-doc`): `/doc/<code>` (a batch's label QR or a style's address) and `/doc` (Type the code); no token, no session: `POST /public/doc/lookup` (a 429 `challenge` solved once, `pow.ts`), the declaration in the reader's language (navigator.languages first) in the PdfViewer, the PDFs' permanent `/api/public/doc/<code>/files/<id>` addresses for Download and the new tab.
-- B-W2b-357 — product-safety reports on screen (catalogue `safety-reports`): the form every door shares in `src/lib/safety-reports/` (`intake.ts` = factory-domain's intakeProblems by field and the body, `dialog.ts` + `use-dialog.ts` the outside dialog, `view/IntakeFields`, `view/ReportDialog`, `view/SafetyPhotos`, the label camera); links.doc › Report a problem in `src/links/public-doc/report/` (SCR-102-report: `GET /public/safety-reports/status`, closed said with whom to write to); the portal's Report a safety incident in `src/portal/customer/returns/safety/` (the band's ⋯ and the start's card, held with why; SCR-187-safety); the office in `src/areas/compliance/register/accidents/` — the accident log (SCR-422, `/compliance/register/accidents?view=toTell&told=&outcome=&from=&to=`, the register's ⋯ › Accident log), the reports (SCR-421, `/compliance/register/accidents/reports?view=&source=&q=&new=1`) and a report (SCR-421-record, `…/reports/<id>?tab=report|accident|photos&do=revise|told`; `RECORD_PAGES.ProductSafetyReport`). The injury only through `POST …/injury/open` into a ProtectedValue; never in a list, a CSV or an address.
+- B-W2b-357 — product-safety reports on screen (catalogue `safety-reports`): the form every door shares in `src/lib/safety-reports/` (`intake.ts` = factory-domain's intakeProblems by field and the body, `dialog.ts` + `use-dialog.ts` the outside dialog, `view/IntakeFields`, `view/ReportDialog`, `view/SafetyPhotos`, the label camera); links.doc › Report a problem in `src/links/public-doc/report/` (SCR-102-report: `GET /public/safety-reports/status`, closed said with whom to write to); the portal's Report a safety incident in `src/portal/customer/returns/safety/` (the band's ⋯, held with why; SCR-187-safety); the office in `src/areas/compliance/register/accidents/` — the accident log (SCR-422, `/compliance/register/accidents?view=toTell&told=&outcome=&from=&to=`, the register's ⋯ › Accident log), the reports (SCR-421, `/compliance/register/accidents/reports?view=&source=&q=&new=1`) and a report (SCR-421-record, `…/reports/<id>?tab=report|accident|photos&do=revise|told`; `RECORD_PAGES.ProductSafetyReport`). The injury only through `POST …/injury/open` into a ProtectedValue; never in a list, a CSV or an address.
 - `src/links/<task>/` — a one-off link's task page, in the Links view (`links/quote-accept`, SCR-099: the link landing
   opens it for a QUOTE_ACCEPT link with the same client; the token stays in its header; `links/pay`, SCR-199 (B-W2b-199):
   a PAYMENT link's invoice or deposit and a DEPOSIT_INFO link's deposit — the bank transfer, each field with Copy, and card

@@ -23,7 +23,8 @@ import { systemContext } from '../../../platform/outbox/system'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { aboveSoldError, answerByFor, createComplaintInCommand, createRequestInCommand, itemsOf, planRequest, refuse, returnableFor, type ClaimScope, type ComplaintBody, type ReturnRequestBody } from './create'
-import { announcePhoto, completePhoto, instructionsPdf, presignOpen, returnPhotoTarget, sharedFile, type OpenMode, type PhotoTarget, type PhotoUpload } from './files'
+import { announcePhoto, completePhoto, instructionsPdf, presignOpen, returnPhotoTarget, sharedFile, type AddedPhoto, type OpenMode, type PhotoTarget, type PhotoUpload } from './files'
+import { PHOTO_ADDED_BY_LINK_ACTION } from '../file-acts/rules'
 import { claimMail, claimRecordOf, makeClaimLinkInCommand, type ClaimRecordType } from './office'
 import { COMPLAINT_RECORD, LINE_RECORD, readComplaint, readLines, readReturn, RETURN_RECORD, type Place, type Reader } from './store'
 import { complaintRecord, listCases, returnReasons, returnRecord } from './views'
@@ -102,14 +103,14 @@ export async function linkClaim(app: FastifyInstance, request: FastifyRequest, l
     const party = await db.party.findUnique({ where: { id: link.partyId }, select: { language: true } })
     const only = await casesOfLink(db, link.id)
     const options = { seesPrices: false, readsComplaints: true, now }
-    const cases = await listCases(db, place, { chip: 'ALL' }, options, only)
+    const cases = await listCases(db, place, options, only)
     const complaints = []
-    for (const item of cases.items) {
+    for (const item of cases) {
       if (item.type !== 'COMPLAINT') continue
       const row = await readComplaint(db, place, item.id)
       if (row) complaints.push(await complaintRecord(db, place, row, { ...options, mayUpload: true }))
     }
-    return { record, scope, company, party, cases: cases.items, complaints, items: itemsOf(await returnableFor(db, place, scope, now), false), reasons: await returnReasons(db) }
+    return { record, scope, company, party, cases, complaints, items: itemsOf(await returnableFor(db, place, scope, now), false), reasons: await returnReasons(db) }
   })
   if (!page) throw linkUnavailable()
   return {
@@ -204,7 +205,13 @@ export async function linkClaimPhotoDone(files: FilesRuntime, request: FastifyRe
     const lines = await readLines(db, returns)
     return [...records, ...lines.map((line) => ({ type: LINE_RECORD, id: line.id }))] as PhotoTarget[]
   })
-  return completePhoto(files, request, link.tenantId, placeOf(link), targets, fileId, idempotencyKey)
+  // s4 (N30): the link's own row of the photo it adds (file-acts ownersOf: whose photo it is).
+  const own = (added: AddedPhoto) =>
+    linkCommand(request, { name: PHOTO_ADDED_BY_LINK_ACTION, idempotencyKey: `photo-added:${added.fileId}`, input: added }, async ({ audit }) => {
+      audit({ action: PHOTO_ADDED_BY_LINK_ACTION, recordType: 'OneOffLink', recordId: link.id, companyId: link.companyId, after: { ...added } })
+      return null
+    })
+  return completePhoto(files, request, link.tenantId, placeOf(link), targets, fileId, own, idempotencyKey)
 }
 
 /** POST /link/claim/files/:fileId/open {mode}: a file of a case this link opened (shared with the party), logged. */

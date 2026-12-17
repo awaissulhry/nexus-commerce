@@ -1,15 +1,29 @@
 /*
- * Sales › Returns & repairs (SCR-111, SCR-112; B-W2a-77) LAYOUT: the kind mark, the milestone tracker, the gate checklist,
+ * Sales › Returns & repairs (SCR-111, SCR-112; B-W2a-77) LAYOUT: the milestone tracker, the gate checklist,
  * the lines' editable cells and the dialogs' grids. The page frame, sections and forms are the shared quality layout
  * (areas/quality/_shared/quality.css); the controls are the design system's; this file places them with semantic tokens
  * only. No page sets a max-width (Owner rule 2026-10-29).
  */
 
-.fw-rr-kind {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-4);
-  white-space: nowrap;
+/* ---- s4 (N28): over the sheet, the one notice and the returns policy beside it (under it on a phone) ---- */
+.fw-rr-over {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--nds-space-8) var(--nds-space-12);
+}
+
+.fw-rr-notices {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.fw-rr-policy {
+  margin-inline-start: auto;
+}
+
+a.fw-rr-policy {
+  padding-block: var(--nds-space-6);
 }
 
 .fw-rr-ellipsis {
@@ -186,12 +200,6 @@
   border-radius: var(--nds-radius-md);
   border: 1px solid var(--nds-border);
   background: var(--nds-surface-sunken);
-}
-
-.fw-rr-settings-link {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-4);
 }
 
 /* ---- B-W2b-16: the Lines tab's head (the hint, Add lines) and the close's warnings before the click ---- */

@@ -155,14 +155,14 @@ export type SharedFile = Prisma.StoredFileGetPayload<{ select: typeof SHARED_FIL
 /**
  * The files of these records the party is shown (AVAILABLE, shared with its portal or its links): s4 (N30) the photos first in
  * their order (factory-domain files/order photoOrder: the main one first, then by place, then the oldest), then the other files
- * newest first.
+ * newest first. `status` REMOVED: the ones taken out (file-acts), past the same walls.
  */
-export async function sharedFilesOf(db: Reader, partyId: string, records: readonly { readonly type: string; readonly id: string }[]): Promise<SharedFile[]> {
+export async function sharedFilesOf(db: Reader, partyId: string, records: readonly { readonly type: string; readonly id: string }[], status: 'AVAILABLE' | 'REMOVED' = 'AVAILABLE'): Promise<SharedFile[]> {
   if (records.length === 0) return []
   const rows = await db.storedFile.findMany({
     where: {
       partyId,
-      status: 'AVAILABLE',
+      status,
       supersededAt: null,
       recordId: { in: [...new Set(records.map((record) => record.id))] },
       recordType: { in: [...new Set(records.map((record) => record.type))] },

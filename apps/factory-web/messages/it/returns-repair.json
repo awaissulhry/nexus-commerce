@@ -85,18 +85,19 @@
   },
   "portal": {
     "start": {
+      "title": "Chiedi una riparazione o una modifica",
       "typeBody": "Una riparazione dopo una caduta o per usura, o un cambio di vestibilità. Voi mandate il capo; noi prima vi mandiamo un preventivo.",
       "garment": "Il capo",
       "garmentHint": "Uno di quelli che vi abbiamo consegnato, o un altro capo con la matricola sulla sua etichetta.",
       "garmentPick": "Scegliete il capo",
       "garmentOther": "Un altro capo (con la matricola)",
-      "review": "La vostra richiesta di riparazione",
       "photosAfter": "Aggiungete almeno 2 foto del danno nella pagina della richiesta, dopo l'invio.",
       "send": "Invia la richiesta di riparazione",
       "sent": "Richiesta di riparazione {number} inviata",
       "sentPhotos": "Aggiungete le foto del danno nella pagina della richiesta: ci aiutano a preventivarlo.",
       "sentNext": "Mandateci il capo con un documento di trasporto (DDT). Vi mandiamo un preventivo prima di qualsiasi lavoro.",
-      "open": "Apri la riparazione"
+      "open": "Apri la riparazione",
+      "unsaved": "La vostra richiesta di riparazione non è ancora stata inviata."
     },
     "list": {
       "title": "Le vostre riparazioni",

@@ -1,4 +1,7 @@
+import { createElement } from 'react'
+import { Plus } from 'lucide-react'
 import type { MenuItemDef } from '@nexus/ui/components'
+import { returnsWordsFor } from '../../../lib/returns-grid/words'
 import type { PortalBand, PortalBandAction } from '../../shell/frame'
 import type { ComplaintRecord, ReturnRecord } from './api'
 import { caseHref, offersCancel, stateTone, stateWords, threadTypeOf, type RecordTab } from './model'
@@ -10,25 +13,34 @@ import type { ReturnWords } from './words'
  * them with "Ask a question"); the record's link tabs.
  */
 
+/** One of the list band's ⋯ items: its words, why it waits (held: it says so) and what it opens. */
+export interface ListAct {
+  readonly label: string
+  readonly held: string | null
+  readonly onOpen: () => void
+}
+
 export function listBandOf(input: {
   words: ReturnWords
   asOf: string | null
+  /** Why "New return or claim" waits (words), or null. */
   startHeld: string | null
   onStart?: () => void
-  /** B-W2b-357 (design h.more "Report a safety incident"): its words, why it waits (closed until the privacy notice), the dialog. */
-  safety?: { label: string; held: string | null; onOpen: () => void } | null
+  /** s4 (N28): "Ask for a repair or alteration" (./repair/RepairAsk). */
+  repair: ListAct
+  /** B-W2b-357 (design h.more "Report a safety incident"; closed until the privacy notice). */
+  safety: ListAct
 }): PortalBand {
-  const { t, time } = input.words
-  const start: PortalBandAction = { id: 'start', label: t('band.start'), variant: 'primary', heldReason: input.startHeld, onClick: () => input.onStart?.() }
-  // B-W2b-357: ⋯ › Report a safety incident (held with why while its door is closed).
-  const safety = input.safety ? [{ id: 'safety', label: input.safety.label, disabled: input.safety.held !== null, ...(input.safety.held ? { description: input.safety.held } : {}), onSelect: () => input.safety?.onOpen() } as MenuItemDef] : []
+  const { t, locale, time } = input.words
+  const sheet = returnsWordsFor(locale, 'outside') // s4 (N28): the new window's one name, as the sheet says it
+  const more = (id: string, act: ListAct): MenuItemDef => ({ id, label: act.label, disabled: act.held !== null, ...(act.held ? { description: act.held } : {}), onSelect: () => act.onOpen() })
   return {
     title: t('list.title'),
     status: input.asOf ? { label: t('band.updated', { time: time(input.asOf) }), tone: 'neutral' } : null,
-    actions: [start],
-    more: [...safety],
+    actions: [{ id: 'start', label: sheet('head.new'), variant: 'primary', size: 'lg', phone: 'band', icon: createElement(Plus, { size: 16, 'aria-hidden': true }), heldReason: input.startHeld, onClick: () => input.onStart?.() }],
+    more: [more('repair', input.repair), more('safety', input.safety)],
     keys: [
-      { keys: ['/'], words: t('keys.search') },
+      { keys: ['c'], words: sheet('keys.new') },
       { keys: ['↵'], words: t('keys.open') },
     ],
   }

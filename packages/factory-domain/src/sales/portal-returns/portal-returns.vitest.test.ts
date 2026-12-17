@@ -21,6 +21,7 @@ import {
   RECORDED_OUTCOMES_WANTED,
   ROW_WISHES,
   ROW_WISH_WORDS,
+  putBackHeld,
   rowHeld,
   rowWishWords,
   sentWords,
@@ -136,6 +137,9 @@ describe('what the customer sends', () => {
     expect(rowHeld('AUTHORISED')?.en).toBe('We have your request: rows no longer change here. Write to us in the messages.')
     expect(rowHeld('RECEIVED')?.it).toMatch(/Scriveteci nei messaggi/)
     expect(rowHeld('CANCELLED')?.en).toMatch(/closed already/)
+    // A row the factory took out is put back by the factory only.
+    expect(putBackHeld(true)).toBeNull()
+    expect(putBackHeld(false)).toEqual({ en: 'The factory took this row out: write to us in the messages.', it: 'La fabbrica ha tolto questa riga: scriveteci nei messaggi.' })
     expect(amountHeld('REQUESTED', false)).toBeNull()
     expect(amountHeld('AUTHORISED', false)).toBeNull()
     expect(amountHeld('INSPECTED', true)?.en).toMatch(/decided/)

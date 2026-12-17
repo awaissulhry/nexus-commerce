@@ -8,14 +8,15 @@ import type { PortalBand } from '../../shell/frame'
 import { portalNavFor } from '../../shell/nav/portal-nav'
 import type { PortalShellViewModel } from '../../shell/view/PortalShellView'
 import type { ThreadViewModel } from '../../shell/view/ThreadView'
-import type { CaseChip, CaseItem, CasesRead, ComplaintRecord, ComplaintsRead, ReturnableRead, ReturnRecord, Words } from './api'
+import type { ComplaintRecord, ComplaintsRead, ReturnableRead, ReturnRecord, Words } from './api'
 import { NS } from './model'
 import { returnWordsFor, type ReturnWords } from './words'
 
 /**
  * SCR-187's made-up world (B-W2b-197; PLAN §3.1): an invented maker (Pelletteria Esempio) and an invented customer (Brand
  * Alpha S.r.l., its buyer Anna Esempio), their own references BA-RES-…, our cases R-2026-00… and C-2026-00…, a touring jacket
- * and trousers by size. Never a real company, person, address or number. No money anywhere on this page.
+ * and trousers by size. Never a real company, person, address or number. The sheet's made-up cases live in
+ * lib/returns-grid/fixtures (s4 N28).
  */
 
 const HOUR = 3_600_000
@@ -63,85 +64,12 @@ export function shellOf(locale: Locale, band: PortalBand, over: Partial<PortalSh
 const day = (iso: string, locale: 'it' | 'en') => (locale === 'it' ? iso.split('-').reverse().join('/') : iso)
 const both = (en: (lang: 'it' | 'en') => string, it: (lang: 'it' | 'en') => string): Words => ({ en: en('en'), it: it('it') })
 
-// ── the cases ────────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── what it is about ─────────────────────────────────────────────────────────────────────────────────────────────────
 const JACKET = 'JKT-DEMO-01 Giacca Demo Touring'
 const TROUSERS = 'PNT-DEMO-02 Pantalone Demo Touring'
 
-function returnCase(n: number, state: ReturnCaseState, over: Partial<CaseItem> = {}): CaseItem {
-  const status = { REQUESTED: 'REQUESTED', SEND_IT_BACK: 'AUTHORISED', BACK_WITH_US: 'RECEIVED', INSPECTED: 'INSPECTED', DONE: 'CLOSED', NOT_ACCEPTED: 'REJECTED', CANCELLED: 'CANCELLED' }[state]
-  const open = ['REQUESTED', 'SEND_IT_BACK', 'BACK_WITH_US', 'INSPECTED'].includes(state)
-  return {
-    type: 'RETURN',
-    id: id(n),
-    number: `R-2026-00${30 + n}`,
-    yourRef: `BA-RES-${10 + n}`,
-    opened: at(-24 * (20 - n)),
-    status,
-    state,
-    words: RETURN_STATE_WORDS[state],
-    next: { forYou: false, code: 'DONE', words: { en: 'Closed.', it: 'Chiuso.' } },
-    open,
-    items: [{ description: JACKET, size: '52', serial: null, pieces: 2 }],
-    lines: 1,
-    pieces: 2,
-    lastUpdate: at(-24 * (10 - n)),
-    chips: open ? ['OPEN'] : ['CLOSED'],
-    ...over,
-  }
-}
-
 const due = dayAt(9)
 const answer = dayAt(2)
-
-export const CASES: readonly CaseItem[] = [
-  returnCase(1, 'SEND_IT_BACK', {
-    next: { forYou: true, code: 'SEND_IT_BACK', words: both((l) => `Print the return instructions and send it back by ${day(due, l)}.`, (l) => `Stampa le istruzioni di reso e rispediscilo entro il ${day(due, l)}.`) },
-    items: [
-      { description: JACKET, size: '52', serial: 'SN-DEMO-000123', pieces: 1 },
-      { description: TROUSERS, size: '50', serial: null, pieces: 2 },
-    ],
-    lines: 2,
-    pieces: 3,
-    chips: ['OPEN', 'WAITING'],
-  }),
-  returnCase(2, 'REQUESTED', { yourRef: null, next: { forYou: false, code: 'WE_DECIDE', words: both((l) => `We look at your request and answer by ${day(answer, l)}.`, (l) => `Esaminiamo la richiesta e rispondiamo entro il ${day(answer, l)}.`) } }),
-  {
-    type: 'COMPLAINT',
-    id: COMPLAINT_ID,
-    number: 'C-2026-0019',
-    yourRef: 'BA-QC-7',
-    opened: at(-24 * 12),
-    status: 'INVESTIGATING',
-    state: 'INVESTIGATING',
-    words: COMPLAINT_STATE_WORDS.INVESTIGATING,
-    next: { forYou: false, code: 'WE_INVESTIGATE', words: both((l) => `We look into it and answer by ${day(dayAt(4), l)}.`, (l) => `Lo analizziamo e rispondiamo entro il ${day(dayAt(4), l)}.`) },
-    open: true,
-    items: [{ description: JACKET, size: '54', serial: 'SN-DEMO-000777', pieces: null }],
-    lines: 1,
-    pieces: null,
-    lastUpdate: at(-30),
-    chips: ['OPEN'],
-  },
-  returnCase(3, 'BACK_WITH_US', { next: { forYou: false, code: 'WE_INSPECT', words: { en: 'We received the goods and are inspecting them.', it: 'Abbiamo ricevuto la merce e la stiamo controllando.' } } }),
-  returnCase(4, 'DONE', { items: [{ description: TROUSERS, size: '48', serial: null, pieces: 1 }] }),
-  returnCase(5, 'NOT_ACCEPTED', { next: { forYou: false, code: 'NOT_ACCEPTED', words: { en: 'Not accepted: worn after the return window.', it: 'Non accettato: indossato oltre il periodo di reso.' } } }),
-  returnCase(6, 'CANCELLED', { next: { forYou: false, code: 'CANCELLED', words: { en: 'Cancelled.', it: 'Annullato.' } } }),
-]
-
-const inChip = (chip: CaseChip, item: CaseItem) => chip === 'ALL' || item.chips.includes(chip)
-
-export function casesRead(chip: CaseChip = 'OPEN', items: readonly CaseItem[] | null = null, over: Partial<CasesRead> = {}): CasesRead {
-  const all = items ?? CASES
-  return {
-    chip,
-    chips: (['OPEN', 'WAITING', 'CLOSED', 'ALL'] as const).map((entry) => ({ chip: entry, count: all.filter((item) => inChip(entry, item)).length })),
-    items: all.filter((item) => inChip(chip, item)),
-    mayRequest: true,
-    readsComplaints: true,
-    asOf: at(0),
-    ...over,
-  }
-}
 
 export function complaintsRead(over: Partial<ComplaintsRead> = {}): ComplaintsRead {
   return {

@@ -85,18 +85,19 @@
   },
   "portal": {
     "start": {
+      "title": "Ask for a repair or alteration",
       "typeBody": "A repair after a fall or wear, or a change of fit. You send the garment; we send an estimate first.",
       "garment": "The garment",
       "garmentHint": "One of what we delivered, or another garment by the serial on its label.",
       "garmentPick": "Pick the garment",
       "garmentOther": "Another garment (by its serial)",
-      "review": "Your repair request",
       "photosAfter": "Add at least 2 photos of the damage on the request's page once it is sent.",
       "send": "Send the repair request",
       "sent": "Repair request {number} sent",
       "sentPhotos": "Add photos of the damage on the request's page: they help us estimate it.",
       "sentNext": "Send us the garment with a transport document (DDT). We send an estimate before any work.",
-      "open": "Open the repair"
+      "open": "Open the repair",
+      "unsaved": "Your repair request is not sent yet."
     },
     "list": {
       "title": "Your repairs",
