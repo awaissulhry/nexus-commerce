@@ -192,7 +192,9 @@ export interface ReadFacts {
 /** Every fact of one style revision for its DoC. */
 export async function readDeclarationFacts(db: Reader, input: FactsInput): Promise<ReadFacts> {
   const { style, revision } = input
-  const colourwayRows = await db.colourway.findMany({ where: { styleId: style.id, status: 'ACTIVE' }, select: { id: true, code: true, name: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
+  // s2-lines-tabs (the brand wall, D7): one paper for every customer (the portal's certificates, the public page): a colour made for one
+  // customer of a product of our range is never named on it, released or not.
+  const colourwayRows = await db.colourway.findMany({ where: { styleId: style.id, status: 'ACTIVE', brandPartyId: null }, select: { id: true, code: true, name: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
   const released = revision?.releasedColourwayIds ?? []
   const colourways = released.length > 0 ? colourwayRows.filter((row) => released.includes(row.id)) : colourwayRows
   const sizes = revision && revision.releasedSizes.length > 0 ? revision.releasedSizes : style.sizes

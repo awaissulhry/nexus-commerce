@@ -17,6 +17,11 @@ import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard, mailedCode, portalBrowser } from '../../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Browser, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { STYLE_SELECT } from '../../compliance/declarations/common'
+import { readDeclarationFacts } from '../../compliance/declarations/facts'
+import { orderImportAdapter } from '../order-import/importer'
+import { applyAmendment } from '../orders/amend'
+import { planManualOrder } from '../orders/manual'
 import { readCatalogue } from '../portal-ordering/catalogue'
 import { confirmRequest, type SentAcceptBody } from '../portal-ordering/office'
 import { otherRows } from './rows'
@@ -247,5 +252,52 @@ describe('a colour added at Confirm (D7)', { timeout: SLOW_TEST_TIMEOUT_MS }, ()
     expect(wall.message).toBe(OTHER_PRODUCT_WORDS.OTHER_CUSTOMER.en)
     await confirm(office(), theirs.id, { map: [{ lineId: theirs.lines[0]!, into: [{ styleId: range.id, newColour: { name: 'Alpha teal' } }] }] })
     expect(await admin('SELECT "brandPartyId" AS brand FROM "Colourway" WHERE "styleId" = $1 AND name = $2 ORDER BY "createdAt"', [range.id, 'Alpha teal'])).toEqual([{ brand: partyA }, { brand: partyB }])
+  })
+
+  it('BRAND WALL: no declaration names it, and no office order, amendment or sheet of customer B takes it', async () => {
+    const own = `"styleId" = (SELECT "styleId" FROM "Colourway" WHERE "brandPartyId" = $1 LIMIT 1)`
+    const teal = await one<{ id: string; styleId: string; code: string }>(`SELECT id, "styleId", code FROM "Colourway" WHERE "brandPartyId" = $1 AND name = 'Alpha teal'`, [partyA])
+    const everyones = await one<{ id: string; code: string }>(`SELECT id, code FROM "Colourway" WHERE ${own} AND "brandPartyId" IS NULL AND status = 'ACTIVE' ORDER BY code LIMIT 1`, [partyA])
+    const style = await one<{ code: string; sizes: string[] }>('SELECT code, sizes FROM "Style" WHERE id = $1', [teal.styleId])
+    const wall = `Line %s (${style.code}): this colour was made for another customer; it is made and sold for that customer only. Pick another colour.`
+    const day = businessDate(h.clock.now())
+
+    // The declaration of conformity of the product: one paper for every customer (the portal's certificates, the public page).
+    const printed = await office().withClient(async (client) => {
+      const row = await client.style.findUniqueOrThrow({ where: { id: teal.styleId }, select: STYLE_SELECT })
+      return (await readDeclarationFacts(client as never, { style: row, revision: null, companyId: companyA, marketCode: null, day })).facts.colourways.map((colourway) => colourway.id)
+    })
+    expect(printed).toContain(everyones.id)
+    expect(printed).not.toContain(teal.id)
+
+    // An order typed by the office.
+    const problems = async (partyId: string, colourwayId: string) => {
+      const plan = await office().withClient((client) => planManualOrder(client as never, { companyId: companyA, partyId, lines: [{ styleId: teal.styleId, colourwayId, sizes: [{ size: style.sizes[0]!, quantity: 1 }], unitPrice: '10' }] }, h.clock.now(), null))
+      return (Array.isArray(plan) ? plan : []).map((issue) => issue.message)
+    }
+    expect((await problems(partyB, teal.id)).join(' ')).toContain(wall.replace('%s', '10'))
+    expect((await problems(partyB, everyones.id)).join(' ')).not.toContain('made for another customer')
+    expect((await problems(partyA, teal.id)).join(' ')).not.toContain('made for another customer')
+
+    // A new line on customer B's order.
+    const theirs = await draft('bBuyer', [{ description: 'Made-up belt', sizes: [{ size: style.sizes[0]!, quantity: 1 }] }])
+    const made = await confirm(office(), theirs.id, { map: [{ lineId: theirs.lines[0]!, into: [{ styleId: teal.styleId, colourwayId: everyones.id }] }] })
+    const orderId = made.made.salesOrderId!
+    const version = (await one<{ version: number }>('SELECT version FROM "SalesOrder" WHERE id = $1', [orderId])).version
+    const kept = (await linesOf(orderId)).map((line) => ({ id: line.id as string }))
+    const amended = await thrown(applyAmendment(office(), orderId, { version, lines: [...kept, { styleId: teal.styleId, colourwayId: teal.id, sizes: [{ size: style.sizes[0]!, quantity: 1 }], unitPrice: '10' }] } as never))
+    expect(JSON.stringify(amended.issues)).toContain('this colour was made for another customer')
+    expect(await linesOf(orderId)).toHaveLength(kept.length)
+
+    // A sheet: customer B's finds no such colour, by its name or its code.
+    const codes = new Map((await admin<{ id: string; code: string }>('SELECT id, code FROM "Party" WHERE id = ANY($1::uuid[])', [[partyA, partyB]])).map((row) => [row.id, row.code]))
+    const sheet = async (partyId: string, colour: string) => {
+      const caller = office()
+      const row = { rowNumber: 1, action: 'CREATE', key: { order: 'S-1', style: style.code, colour, size: style.sizes[0] }, values: { customer: codes.get(partyId), quantity: 1, unitPrice: '10' } }
+      const answers = await caller.withClient((client) => orderImportAdapter.check!(client as never, [row] as never, { companyId: companyA } as never, { audience: 'office', tenantId: T, grants: [{ permissions: MAKES, companies: 'all', sites: 'all', parties: 'all' }] }))
+      return answers[0]!.map((issue) => issue.message)
+    }
+    for (const colour of ['Alpha teal', teal.code]) expect(await sheet(partyB, colour)).toEqual([`${style.code} has no active colour ${colour}.`])
+    expect((await sheet(partyA, 'Alpha teal')).join(' ')).not.toContain('has no active colour')
   })
 })

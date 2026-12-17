@@ -70,7 +70,7 @@ async function checkOrders(client: CommandTx, rows: readonly CheckRow[], company
     const all = (issue: RowIssue) => at.forEach((index) => answers[index]!.push(issue))
     if (refusedAt(answers, at)) continue
     const code = text(order.header.customer) ?? ''
-    const party = await client.party.findFirst({ where: { code: { equals: code, mode: 'insensitive' }, OR: [{ companyId: null }, { companyId }] }, select: { id: true, code: true, roles: true } })
+    const party = await client.party.findFirst({ where: { code: { equals: code, mode: 'insensitive' }, OR: [{ companyId: null }, { companyId }] }, select: { id: true, code: true, roles: true, teamPartyId: true /* s2-lines-tabs */ } })
     if (!party) {
       all({ column: 'customer', message: `No customer ${code} in this company.` })
       continue
@@ -105,7 +105,10 @@ async function checkOrders(client: CommandTx, rows: readonly CheckRow[], company
         rowsOf.forEach((index) => answers[index]!.push({ column: 'style', message: `No style ${line.style} in this company.` }))
         continue
       }
-      const colourways = await client.colourway.findMany({ where: { styleId: style.id, status: 'ACTIVE' }, select: { id: true, code: true, name: true } })
+      // s2-lines-tabs (the brand wall, D7): everyone's colours and this customer's own (or its team's: the rule PRIVATE_LABEL); a colour made
+      // for another customer reads as no colour of the style.
+      const own = [party.id, ...(party.teamPartyId ? [party.teamPartyId] : [])]
+      const colourways = await client.colourway.findMany({ where: { styleId: style.id, status: 'ACTIVE', OR: [{ brandPartyId: null }, { brandPartyId: { in: own } }] }, select: { id: true, code: true, name: true } })
       const colourway = colourways.find((row) => row.code.toLowerCase() === line.colour.toLowerCase()) ?? colourways.find((row) => row.name.toLowerCase() === line.colour.toLowerCase())
       if (!colourway) {
         rowsOf.forEach((index) => answers[index]!.push({ column: 'colour', message: `${style.code} has no active colour ${line.colour}.` }))
