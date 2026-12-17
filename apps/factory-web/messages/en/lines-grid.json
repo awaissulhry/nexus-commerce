@@ -27,7 +27,9 @@
       "send": "Send without them",
       "confirm": "Confirm without them",
       "close": "Close without them",
-      "leave": "Leave without them"
+      "leave": "Leave without them",
+      "ask": "Ask without them",
+      "save": "Save without them"
     },
     "back": "Go back"
   },
@@ -46,7 +48,11 @@
   },
   "cell": {
     "choose": "Choose or type…",
-    "notSaved": "Not saved: {words}"
+    "notSaved": "Not saved: {words}",
+    "was": "was {before}",
+    "askedSpoken": "{before} now, {after} asked",
+    "typedSpoken": "{after}, not saved yet. Now: {before}",
+    "nothing": "nothing"
   },
   "unclear": {
     "number": "Not clear. Write {whole} or {decimal}.",
@@ -87,7 +93,11 @@
     "differ_one": "Prices: {count} differs from {brand}’s",
     "differ_other": "Prices: {count} differ from {brand}’s",
     "differNone_one": "Prices: {count} differs from the brand’s",
-    "differNone_other": "Prices: {count} differ from the brand’s"
+    "differNone_other": "Prices: {count} differ from the brand’s",
+    "confirmed_one": "{count} confirmed",
+    "confirmed_other": "{count} confirmed",
+    "waits_one": "{count} new line waits",
+    "waits_other": "{count} new lines wait"
   },
   "foot": {
     "rows_one": "{count} row",
@@ -101,7 +111,11 @@
     "sent_one": "{count} row · one size per row · each change is saved at once and the customer sees it",
     "sent_other": "{count} rows · one size per row · each change is saved at once and the customer sees it",
     "others_one": "{count} line is “Other” (no product yet): at Confirm you pick its product",
-    "others_other": "{count} lines are “Other” (no product yet): at Confirm you pick their products"
+    "others_other": "{count} lines are “Other” (no product yet): at Confirm you pick their products",
+    "asks_one": "{count} row · one size per row · amber = asked, waits for the factory",
+    "asks_other": "{count} rows · one size per row · amber = asked, waits for the factory",
+    "reads_one": "{count} row · one size per row",
+    "reads_other": "{count} rows · one size per row"
   },
   "keys": {
     "move": "Move between cells",
@@ -138,7 +152,9 @@
     "allSizes_one": "its {count} size",
     "allSizes_other": "all {count} sizes",
     "allPeople_one": "its {count} person",
-    "allPeople_other": "all {count} people"
+    "allPeople_other": "all {count} people",
+    "atConfirm": "at Confirm",
+    "afterConfirm": "This line has no price yet: the factory sets it when it confirms the line."
   },
   "state": {
     "CONFIRMED": "Confirmed",
@@ -174,7 +190,8 @@
     "note": "Note",
     "person": "Person",
     "deliver": "Deliver to",
-    "total": "Total"
+    "total": "Total",
+    "status": "Status"
   },
   "own": {
     "yes": "Yes",
@@ -199,7 +216,9 @@
     "sizeNotMade": "This product is not made in size {size}. Add a new line for it, in your own words.",
     "piecesStay": "Write how many pieces. To have none of them, take the line out (⋯).",
     "colourFromList": "Pick one of this product’s colours. For another colour, add a new line.",
-    "materialStays": "Write the material you want instead."
+    "materialStays": "Write the material you want instead.",
+    "mtmStays": "This line is made for one person: its size and its pieces stay. For another person, add a line.",
+    "refusedStays": "The factory refused this line. Ask again (in Status), or add a new line."
   },
   "removed": {
     "title_one": "Taken out ({count})",
@@ -230,5 +249,22 @@
     "only": "Only for this line: it is not added to the address book. The factory packs this line apart.",
     "cancel": "Cancel",
     "use": "Use for this line"
+  },
+  "changes": {
+    "undo": "Undo",
+    "discard": "Discard",
+    "notAsked_one": "{count} change not asked yet",
+    "notAsked_other": "{count} changes not asked yet",
+    "notSaved_one": "{count} change not saved",
+    "notSaved_other": "{count} changes not saved",
+    "reviewAsk": "Review and ask…",
+    "reviewSave": "Review and save…"
+  },
+  "hint": {
+    "refused": "Refused by the factory.",
+    "refusedWhy": "Refused by the factory: “{reason}”",
+    "changeRefused": "The factory refused the change: the line stays as it was.",
+    "changeRefusedWhy": "The factory refused the change: “{reason}” The line stays as it was.",
+    "stays": "The row stays here."
   }
 }

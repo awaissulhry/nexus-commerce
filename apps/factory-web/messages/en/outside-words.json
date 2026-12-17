@@ -246,7 +246,9 @@
       "sizeNotMade": "This product is not made in size {size}. Add a new line for it, in your own words.",
       "piecesStay": "Write how many pieces. To have none of them, take the line out (⋯).",
       "colourFromList": "Pick one of this product’s colours. For another colour, add a new line.",
-      "materialStays": "Write the material you want instead."
+      "materialStays": "Write the material you want instead.",
+      "mtmStays": "This line is made for one person: its size and its pieces stay. For another person, add a line.",
+      "refusedStays": "The factory refused this line. Ask again (in Status), or add a new line."
     },
     "removed": {
       "putBack": "{line} · put it back"
@@ -277,9 +279,15 @@
         "send": "Send without them",
         "confirm": "Confirm without them",
         "close": "Close without them",
-        "leave": "Leave without them"
+        "leave": "Leave without them",
+        "ask": "Ask without them"
       },
       "back": "Go back"
+    },
+    "changes": {
+      "undo": "Undo",
+      "discard": "Discard",
+      "reviewAsk": "Review and ask…"
     }
   },
   "product-cell": {

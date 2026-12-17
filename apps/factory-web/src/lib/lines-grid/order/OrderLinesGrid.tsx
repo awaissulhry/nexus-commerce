@@ -1,0 +1,324 @@
+'use client'
+
+import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { gridRowWords } from '@nexus/factory-domain/sales/portal-ordering/grid'
+import { WithMessages } from '../../../record-panels/i18n'
+import type { CellFile } from '../../files-cell/model'
+import { FILES_CELL_NS } from '../../files-cell/model'
+import { FilesCell } from '../../files-cell/view/FilesCell'
+import { useLocale, useT } from '../../i18n/provider'
+import type { ShipToOption } from '../../order-draft/model'
+import type { ModelStyle } from '../../order-lines/model'
+import type { OwnColumn, OwnValue } from '../../order-lines/schema'
+import { PRODUCT_CELL_NS } from '../../product-cell/model'
+import { ProductCell } from '../../product-cell/view/ProductCell'
+import { ownColumnOf, priceColumnsOf } from '../columns'
+import { MTM_VALUE, MTM_WORDS } from '../draft/model'
+import { createRowProducts, type RowColour, type RowProductLine } from '../draft/row-product'
+import type { GridLayout } from '../labels'
+import { LINES_GRID_NS, type CellChange, type GridRowActions, type LinesGridColumn, type WriteRows } from '../model'
+import { gridMoney, priceCheckOf, stateFaceOf, type StateVerb } from '../prices'
+import { deliverOptionsOf, useCellWindows, useProductOptions, type NewProductDoor } from '../view/cell-windows'
+import { StateChip } from '../view/cells'
+import { LinesGrid, type LinesGridDoor } from '../view/LinesGrid'
+import { changeOf, nowWordsOf, ownWordsOf, productFaceOfRow, toneOf, type OrderCell } from './cells'
+import { isOrderLine } from './model'
+import type { TypedLine } from './typed'
+
+/** The prices of the order's lines by line id: only for a reader with the price right (the money wall: else there is no price column). */
+export interface OrderGridPrices {
+  readonly currency: string
+  readonly byLine: Readonly<Record<string, { readonly brand: string | null; readonly factory: string | null }>>
+  readonly typesBrand: boolean
+  readonly typesFactory: boolean
+  /** Under the factory price: where it comes from ("agreed", "this order only"). */
+  readonly source?: (row: TypedLine) => string | null
+}
+
+/** A door's Lines tab of a confirmed order, as the grid needs it. */
+export interface OrderGridHost {
+  readonly door: 'office' | 'portal'
+  /** The office's door: the customer's name; the portal: null. */
+  readonly customer: string | null
+  /** The order's lines and the new lines asked, with what is typed on them (`rowsWithTyped`). */
+  readonly rows: readonly TypedLine[]
+  readonly own: readonly OwnColumn[]
+  readonly ownValueOf: (row: TypedLine, columnId: string) => OwnValue['value']
+  readonly prices: OrderGridPrices | null
+  /** The products of this customer's list (the brand wall: its own designs and everybody's range). */
+  readonly styles: readonly ModelStyle[]
+  readonly materials: readonly string[]
+  readonly addresses: readonly ShipToOption[]
+  /** What a line of the order may become: its product's colours and sizes; null: not known (its own words only). */
+  readonly offerOf: (row: TypedLine) => { readonly colours: readonly RowColour[]; readonly sizes: readonly string[] } | null
+  readonly readColours?: (styleId: string) => Promise<readonly RowColour[]>
+  readonly newProduct?: NewProductDoor
+  /** Why this cell of this row takes no change now, in words with the way on; null: it does. */
+  readonly heldOf: (row: TypedLine, cell: string) => string | null
+  /** Absent: this reader only reads the lines. */
+  readonly onWrite?: WriteRows
+  /** Why nothing may be typed now (offline, a preview), else null. */
+  readonly heldWhy: string | null
+  /** New lines may be typed under the rows. */
+  readonly newRows: boolean
+  readonly files: {
+    /** A row's files; null: only how many there are. */
+    readonly of: (row: TypedLine) => readonly CellFile[] | null
+    readonly mayAdd: (row: TypedLine) => boolean
+    readonly onOpen: (row: TypedLine) => void
+  }
+  /** Who refused it, and why; what its new line still needs. */
+  readonly hintOf: (row: TypedLine) => string | null
+  /** Confirm… / Answer… / See… / Ask again, beside the state of a row. */
+  readonly onVerb?: (row: TypedLine, verb: StateVerb) => void
+  readonly actions: GridRowActions<TypedLine>
+  readonly layout: GridLayout
+  readonly onLayout?: (next: GridLayout) => void
+  readonly onAddColumn?: () => void
+  readonly count: string | null
+  readonly barAside?: ReactNode
+  readonly foot: ReactNode
+  readonly footAside?: ReactNode
+  readonly onDoor?: (door: LinesGridDoor | null) => void
+  readonly loading?: boolean
+}
+
+const idOf = (row: TypedLine): string => row.id
+
+/**
+ * Session 2 PR 4 (O1, N10; design 3 portal, 4 office) — a CONFIRMED order's lines on THE grid, both doors: Status first, then the draft's
+ * own columns, so the sheet reads the same before and after Confirm. What the customer asks stands in its cell, amber; what the office typed,
+ * blue, with "was …"; the new lines asked are amber rows; a refused one stays, struck. The host keeps what is typed and sends it ("Review and
+ * ask…", "Review and save…"): the grid writes nothing itself.
+ */
+export function OrderLinesGrid(host: OrderGridHost): ReactElement {
+  return (
+    <WithMessages namespaces={[LINES_GRID_NS, PRODUCT_CELL_NS, 'products', FILES_CELL_NS]}>
+      <Grid {...host} />
+    </WithMessages>
+  )
+}
+
+function Grid(host: OrderGridHost): ReactElement {
+  const t = useT(LINES_GRID_NS)
+  const pc = useT(PRODUCT_CELL_NS)
+  const locale = useLocale()
+  const { door, rows, styles, prices, own, materials, addresses } = host
+  const now = useRef(host)
+  now.current = host
+  const [products] = useState(() => createRowProducts({ styles: () => now.current.styles, read: () => now.current.readColours }))
+  const asProduct = (row: TypedLine | null): RowProductLine | null => {
+    if (!row) return null
+    const offer = isOrderLine(row) ? now.current.offerOf(row) : null
+    const style = row.product?.id ? now.current.styles.find((entry) => entry.id === row.product!.id) : undefined
+    return { product: row.product, colours: offer?.colours ?? [], offered: offer?.sizes ?? style?.sizes ?? [] }
+  }
+  const windows = useCellWindows(host.newProduct)
+  const { onNewProduct, onNewAddress } = windows
+  const productOptions = useProductOptions(styles)
+  const deliverOptions = useMemo(() => deliverOptionsOf(addresses, t('deliver.asOrder')), [addresses, t])
+  const makesNew = !!host.newProduct
+  // A reader who may not see where a line goes is told of none: the column is not there at all.
+  const delivers = rows.length === 0 || rows.some((row) => row.shipTo !== undefined)
+  const byPerson = rows.some((row) => row.person !== null)
+
+  const columns = useMemo<LinesGridColumn<TypedLine>[]>(() => {
+    const cell = (id: OrderCell) => ({
+      colId: id,
+      text: (row: TypedLine | null) => (row ? ownWordsOf(row, id, t) : ''),
+      editText: (row: TypedLine | null) => (row ? nowWordsOf(row, id, t) : ''),
+      change: (row: TypedLine) => changeOf(row, id, door, t),
+      editable: (row: TypedLine | null) => row === null || now.current.heldOf(row, id) === null,
+      heldWhy: (row: TypedLine | null) => (row ? now.current.heldOf(row, id) : null),
+    })
+    const out: LinesGridColumn<TypedLine>[] = [
+      {
+        colId: 'status',
+        band: 'state',
+        label: t('col.status'),
+        pinned: 'left',
+        width: door === 'office' ? 172 : 148,
+        text: (row) => (row ? t(`state.${row.state}`) : ''),
+        renderer: ({ row: { line } }) => {
+          if (!line) return null
+          const verb = stateFaceOf(line.state, door).verb
+          return <StateChip state={line.state} door={door} words={t(`state.${line.state}`)} {...(verb && now.current.onVerb ? { onVerb: () => now.current.onVerb?.(line, verb), verbWords: t(`state.verb.${verb}`) } : {})} />
+        },
+        hint: (row) => now.current.hintOf(row),
+      },
+      {
+        ...cell('product'),
+        band: 'what',
+        label: t('col.product'),
+        pinned: 'left',
+        width: 250,
+        alwaysShown: true,
+        renderer: ({ row }) => <ProductCell face={productFaceOfRow(row.line)} owner={host.customer} />,
+        // A line of the order keeps its product: another one is a new line.
+        editable: (row) => row === null || (!isOrderLine(row) && now.current.heldOf(row, 'product') === null),
+        heldWhy: (row) => (row === null ? null : isOrderLine(row) ? gridRowWords('KIND_CHANGE')[locale] : now.current.heldOf(row, 'product')),
+        edit: { kind: 'list', options: () => productOptions, words: true, ...(makesNew ? { onNew: onNewProduct, newHint: pc('list.newHint') } : {}) },
+        aliases: ['model', 'style', 'article', 'item', 'modello', 'articolo', 'prodotto'],
+      },
+      {
+        ...cell('material'),
+        band: 'what',
+        label: t('col.material'),
+        width: 130,
+        cardAt: 3,
+        nothing: '—',
+        edit: { kind: 'list', options: () => materialsOf(materials, now.current.rows).map((name) => ({ value: name, label: name })), words: true },
+        aliases: ['leather', 'fabric', 'materiale', 'pelle', 'tessuto'],
+      },
+      {
+        ...cell('colour'),
+        band: 'what',
+        label: t('col.colour'),
+        width: 108,
+        cardAt: 4,
+        ownWords: (row) => !!row && !row.colour && !!row.colourText,
+        nothing: '—',
+        edit: { kind: 'list', options: (row, cells) => products.colours(asProduct(row), cells).map((colour) => ({ value: colour.id, label: colour.name })), ready: (row, cells) => products.ready(asProduct(row), cells), words: true },
+        aliases: ['color', 'colore'],
+      },
+      {
+        ...cell('size'),
+        band: 'howMany',
+        label: t('col.size'),
+        width: 124,
+        cardAt: 1,
+        sub: (row) => (row?.sizeText && row.size ? `“${row.sizeText}”` : null),
+        ownWords: (row) => !!row?.size && !isOrderLine(row) && !(asProduct(row)?.offered ?? []).includes(row.size),
+        nothing: '—',
+        edit: {
+          kind: 'list',
+          options: (row, cells) => (products.offered(asProduct(row), cells)?.sizes ?? []).map((size) => ({ value: size, label: size })),
+          words: true,
+          chips: {
+            title: (row, cells) => {
+              const product = products.offered(asProduct(row), cells)
+              return product ? t('size.title', { product: product.name }) : t('size.titleNone')
+            },
+            more: (row) => (row && isOrderLine(row) ? [] : [{ value: MTM_VALUE, label: t('draft.mtm'), sub: t('size.mtmHint'), searchText: MTM_WORDS }]),
+            ownWords: t('size.own'),
+            ownWordsHint: t('size.ownHint'),
+            foot: t('size.foot'),
+          },
+        },
+        aliases: ['sizes', 'taglia', 'taglie'],
+      },
+      { ...cell('pieces'), band: 'howMany', label: t('col.pieces'), width: 78, number: true, cardAt: 2, edit: { kind: 'number', whole: true }, aliases: ['qty', 'quantity', 'pcs', 'pezzi', 'quantità', 'q.tà'] },
+      { ...cell('note'), band: 'howMany', label: t('col.note'), width: 120, cardAt: 8, edit: { kind: 'text' }, aliases: ['notes', 'remark', 'nota', 'note riga'] },
+      { colId: 'person', band: 'howMany', label: t('col.person'), width: 130, hiddenAtFirst: !byPerson, cardAt: 9, text: (row) => row?.person ?? '' },
+      {
+        colId: 'files',
+        band: 'filesDelivery',
+        label: t('col.files'),
+        width: 100,
+        cardAt: 20,
+        cardWide: true,
+        text: (row) => (row ? String((now.current.files.of(row)?.length ?? row.filesCount) || '') : ''),
+        renderer: ({ row: { line }, column }) => {
+          if (!line) return null
+          const files = now.current.files.of(line)
+          const mayAdd = now.current.files.mayAdd(line)
+          return <FilesCell files={files ?? []} {...(files === null ? { total: line.filesCount } : {})} mayAdd={mayAdd} label={column.label} {...(mayAdd || line.filesCount > 0 || (files?.length ?? 0) > 0 ? { onOpen: () => now.current.files.onOpen(line) } : {})} />
+        },
+        onOpen: (row) => row.line && now.current.files.onOpen(row.line),
+      },
+    ]
+    if (delivers)
+      out.push({
+        ...cell('deliver'),
+        band: 'filesDelivery',
+        label: t('col.deliver'),
+        width: 134,
+        cardAt: 10,
+        edit: { kind: 'list', options: () => deliverOptions, onNew: onNewAddress, newLabel: t('deliver.new'), newHint: t('deliver.newHint') },
+        aliases: ['delivery', 'ship to', 'address', 'consegna', 'destinazione'],
+      })
+    for (const column of own) {
+      const id = `own:${column.id}`
+      out.push({
+        ...ownColumnOf<TypedLine>(column, t, (row) => (row ? now.current.ownValueOf(row, column.id) : null)),
+        editable: (row) => row === null || now.current.heldOf(row, id) === null,
+        heldWhy: (row) => (row ? now.current.heldOf(row, id) : null),
+      })
+    }
+    if (prices) {
+      const of = (row: TypedLine) => (row.lineId ? prices.byLine[row.lineId] : undefined)
+      const factoryTyped = (row: TypedLine) => row.typed['price:factory']
+      // A line that is only asked has no price yet: the factory sets it when it confirms.
+      const held = (id: string) => ({
+        may: (row: TypedLine | null) => row !== null && isOrderLine(row) && now.current.heldOf(row, id) === null,
+        why: (row: TypedLine | null) => (row === null ? null : isOrderLine(row) ? now.current.heldOf(row, id) : t('price.afterConfirm')),
+      })
+      out.push(
+        ...priceColumnsOf<TypedLine>({
+          door,
+          currency: prices.currency,
+          locale,
+          t,
+          brand: (row) => of(row)?.brand ?? null,
+          factory: (row) => of(row)?.factory ?? null,
+          pieces: (row) => row.pieces,
+          check: (row) => (row.lineId ? priceCheckOf(of(row)?.brand ?? null, of(row)?.factory ?? null) : null),
+          brandSub: (row) => (row.rowsOfLine > 1 && of(row)?.brand ? t('price.allSizes', { count: row.rowsOfLine }) : null),
+          ...(prices.source ? { factorySub: prices.source } : {}),
+          factoryNothing: (row) => (isOrderLine(row) ? t(door === 'portal' ? 'price.toFollow' : 'price.toSet') : row.state === 'REFUSED' ? '—' : t('price.atConfirm')),
+          typesBrand: prices.typesBrand,
+          typesFactory: prices.typesFactory,
+          brandOf: held('price:brand'),
+          factoryOf: held('price:factory'),
+          factoryChange: (row): CellChange | null => {
+            const typed = factoryTyped(row)
+            return typed ? { tone: 'mine', before: gridMoney(of(row)?.factory ?? null, prices.currency, locale), after: typed.kind === 'number' && typed.value !== null ? gridMoney(typed.value, prices.currency, locale) : t('price.toSet') } : null
+          },
+        }),
+      )
+    }
+    return out
+    // What a cell reads of the host it reads when it is asked (`now`): the columns are made again only when what they are changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t, pc, locale, door, products, productOptions, deliverOptions, delivers, byPerson, materials, own, prices, onNewProduct, onNewAddress, makesNew, host.customer])
+
+  return (
+    <>
+      <LinesGrid<TypedLine>
+        name={t('name')}
+        title={t('name')}
+        count={host.count}
+        barAside={host.barAside}
+        lines={rows}
+        idOf={idOf}
+        columns={columns}
+        prices={prices !== null}
+        {...(host.onWrite ? { onWrite: host.onWrite } : {})}
+        heldWhy={host.heldWhy}
+        actions={host.actions}
+        rowTone={toneOf}
+        layout={host.layout}
+        {...(host.onLayout ? { onLayout: host.onLayout } : {})}
+        {...(host.onAddColumn ? { onAddColumn: host.onAddColumn } : {})}
+        emptyRows={host.newRows}
+        saved={null}
+        foot={host.foot}
+        footAside={host.footAside}
+        {...(host.onDoor ? { onDoor: host.onDoor } : {})}
+        loading={host.loading === true}
+      />
+      {windows.window}
+    </>
+  )
+}
+
+/** The materials a row may pick: the customer's, then the ones this order's rows name. */
+function materialsOf(offered: readonly string[], rows: readonly TypedLine[]): string[] {
+  const out: string[] = []
+  for (const word of [...offered, ...rows.flatMap((row) => (row.material ? [row.material] : []))]) {
+    const name = word.trim()
+    if (name !== '' && !out.some((entry) => entry.toLowerCase() === name.toLowerCase())) out.push(name)
+  }
+  return out
+}
+

@@ -246,7 +246,9 @@
       "sizeNotMade": "Questo prodotto non si fa nella taglia {size}. Aggiungete una riga nuova, con parole vostre.",
       "piecesStay": "Scrivete quanti pezzi. Per non averne nessuno, togliete la riga (⋯).",
       "colourFromList": "Scegliete uno dei colori di questo prodotto. Per un altro colore, aggiungete una riga nuova.",
-      "materialStays": "Scrivete il materiale che volete al suo posto."
+      "materialStays": "Scrivete il materiale che volete al suo posto.",
+      "mtmStays": "Questa riga è fatta per una persona: la sua taglia e i suoi pezzi restano. Per un’altra persona, aggiungete una riga.",
+      "refusedStays": "La fabbrica ha rifiutato questa riga. Chiedete di nuovo (nello Stato), o aggiungete una riga nuova."
     },
     "removed": {
       "putBack": "{line} · rimettetela"
@@ -277,9 +279,15 @@
         "send": "Inviate senza queste celle",
         "confirm": "Confermate senza queste celle",
         "close": "Chiudete senza salvarle",
-        "leave": "Uscite senza salvarle"
+        "leave": "Uscite senza salvarle",
+        "ask": "Chiedete senza queste celle"
       },
       "back": "Tornate indietro"
+    },
+    "changes": {
+      "undo": "Annullate",
+      "discard": "Scartate",
+      "reviewAsk": "Controllate e chiedete…"
     }
   },
   "product-cell": {

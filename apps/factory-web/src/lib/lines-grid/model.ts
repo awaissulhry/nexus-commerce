@@ -218,10 +218,14 @@ export interface LinesGridColumn<R> {
   readonly typedNumber?: (value: number) => string
   /** A second line under the words (a product's kind). */
   readonly sub?: (line: R | null) => string | null
+  /** What else there is to say of this cell (who refused it, and why): on hover, on keyboard focus, for a screen reader and on a phone's card. */
+  readonly hint?: (line: R) => string | null
+  /** What is asked or typed on this cell and is not the line's yet, drawn over the line's own value ("3 ⧗ 5", "was € 560.00"); null: nothing. */
+  readonly change?: (line: R) => CellChange | null
   /** The cell holds words of the person's own (drawn in italics: "Other", own size words). */
   readonly ownWords?: (line: R | null) => boolean
   /** What stands for "nothing here" on a line ("—", "As the order"), in quiet words; an empty row never says it. */
-  readonly nothing?: string
+  readonly nothing?: string | ((line: R) => string)
   readonly editable?: (line: R | null) => boolean
   /** Why the cell is held (a tooltip), when it is not editable. */
   readonly heldWhy?: (line: R | null) => string | null
@@ -264,6 +268,17 @@ export interface RowAct {
   readonly held?: string | null
   readonly onSelect: () => void
 }
+
+/** A cell whose value is not the line's yet: the customer asks for it (amber, the old value struck), or the reader typed it and did not save (blue, "was …"). */
+export interface CellChange {
+  readonly tone: 'asked' | 'mine'
+  /** What the line says now; '': nothing. */
+  readonly before: string
+  /** What is asked or typed; '': nothing any more. */
+  readonly after: string
+}
+/** A whole row that is not a line of the order: asked and waiting (amber), typed here and not sent (blue), refused or taken out (struck). */
+export type RowTone = 'asked' | 'mine' | 'struck'
 
 // ---- the cell's value through AG: one string (AG's editors report strings) ----------------------------------------------------------
 /** A list pick as the editor reports it. */

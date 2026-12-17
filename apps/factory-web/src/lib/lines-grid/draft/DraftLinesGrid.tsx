@@ -1,8 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Tag } from '@nexus/ui/primitives'
-import { Menu, Thumbnail } from '@nexus/ui/components'
+import { Menu } from '@nexus/ui/components'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useLocale, useT } from '../../i18n/provider'
 import type { OrderLinesActions, OrderLinesModel } from '../../order-lines/view/OrderLinesTable'
@@ -12,18 +12,16 @@ import type { DraftFile, GridRowInput } from '../../order-draft/schema'
 import type { LineHold, ShipToOption, StillOpenField } from '../../order-draft/model'
 import type { UploadRow } from '../../order-draft/view/files'
 import { FILES_CELL_NS, type CellFile } from '../../files-cell/model'
-import { productOptionsOf, PRODUCT_CELL_NS, PRODUCT_TYPES, type NewProduct, type NewProductKind, type ProductChoice, type ProductType } from '../../product-cell/model'
-import { kindIconOf, ProductCell, useKindWord } from '../../product-cell/view/ProductCell'
-import { NewProductWindow } from '../../product-cell/view/NewProductWindow'
-import { LINES_GRID_NS, newRowKey, type CellInput, type GridRow, type LinesGridColumn, type RowWrite } from '../model'
-import { plainNumber } from '../numbers'
+import { PRODUCT_CELL_NS } from '../../product-cell/model'
+import { ProductCell } from '../../product-cell/view/ProductCell'
+import { LINES_GRID_NS, newRowKey, type GridRow, type LinesGridColumn, type RowWrite } from '../model'
+import { ownColumnOf, priceColumnsOf } from '../columns'
 import { createRowProducts } from './row-product'
 import { type GridLayout } from '../labels'
-import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf, priceCheckWords } from '../prices'
+import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf } from '../prices'
 import { LinesGrid, type LinesGridDoor } from '../view/LinesGrid'
-import { PriceCheckChip } from '../view/cells'
-import { DeliverWindow } from './DeliverWindow'
-import { AS_ORDER, CELL_OF_FIELD, cellFilesOf, copyOfRow, draftGridLinesOf, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, shipToWords, sizesOutOf, takeOutOf, TYPED_ADDRESS, writeDraftRows, writeWithFactoryPrices, type DraftGridLine, type DraftGridRequest, type SaveFactoryPrice, type SaveGridRows, type SizeOut } from './model'
+import { deliverOptionsOf, useCellWindows, useProductOptions, type NewProductDoor } from '../view/cell-windows'
+import { CELL_OF_FIELD, cellFilesOf, copyOfRow, draftGridLinesOf, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, shipToWords, sizesOutOf, takeOutOf, writeDraftRows, writeWithFactoryPrices, type DraftGridLine, type DraftGridRequest, type SaveFactoryPrice, type SaveGridRows, type SizeOut } from './model'
 
 /** What a host gives the draft's grid beyond the lines' model and actions. */
 export interface DraftGridHost {
@@ -43,7 +41,7 @@ export interface DraftGridHost {
    */
   readonly readColours?: (styleId: string) => Promise<readonly { readonly id: string; readonly name: string }[]>
   /** New… in the product list; absent: no New…. */
-  readonly newProduct?: DraftNewProduct
+  readonly newProduct?: NewProductDoor
   /** The office types the factory's price in the grid (O2; its right and the price right); absent: it is only read. */
   readonly saveFactoryPrice?: SaveFactoryPrice
   /** A row's options that are no column of the grid (its choices beside the material), behind the ⋯. */
@@ -75,11 +73,6 @@ function useSame<T>(value: T): T {
   return kept.current
 }
 
-/** New…: the grid's small window (the factory's kinds; what it makes is the customer's own design), or a window of the host's own. */
-export type DraftNewProduct =
-  | { readonly kinds: () => Promise<readonly NewProductKind[]>; readonly make: (product: NewProduct) => Promise<string> }
-  | { readonly open: (typed: string) => Promise<{ readonly id: string; readonly name: string } | null> }
-
 export interface DraftGridFiles {
   readonly onAdd: (rowId: string, sheets: boolean, files: File[]) => void
   readonly onRemove?: (file: DraftFile) => void
@@ -109,7 +102,6 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
   const t = useT(LINES_GRID_NS)
   const pc = useT(PRODUCT_CELL_NS)
   const fc = useT(FILES_CELL_NS)
-  const kindWord = useKindWord()
   const locale = useLocale()
   const door = model.door ?? 'portal'
   const request = grid.request
@@ -176,63 +168,11 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
   const sheetsOnly = grid.files?.sheetsOnly ?? null
   const fileHeldOf = useCallback((line: DraftGridLine | null): string | null => (line?.sizing === 'MADE_TO_MEASURE' ? null : sheetsOnly), [sheetsOnly])
 
-  // ---- the small windows of a list (New product, Deliver this line to…): what they made comes back to the cell ------------------------
-  const [win, setWin] = useState<{ readonly kind: 'product' | 'address'; readonly typed: string; readonly busy: boolean; readonly refusal: string | null } | null>(null)
-  const answer = useRef<((input: CellInput | null) => void) | null>(null)
-  const closeWin = useCallback((input: CellInput | null) => {
-    answer.current?.(input)
-    answer.current = null
-    setWin(null)
-  }, [])
-  const ask = useCallback((kind: 'product' | 'address', typed: string) => {
-    answer.current?.(null)
-    setWin({ kind, typed, busy: false, refusal: null })
-    return new Promise<CellInput | null>((resolve) => {
-      answer.current = resolve
-    })
-  }, [])
-  const [kinds, setKinds] = useState<readonly NewProductKind[] | null>(null)
-  const productWindow = win?.kind === 'product'
-  useEffect(() => {
-    const host = now.current.grid.newProduct
-    if (!productWindow || kinds !== null || !host || !('kinds' in host)) return
-    host
-      .kinds()
-      .then(setKinds)
-      .catch(() => setKinds([]))
-  }, [productWindow, kinds])
-  const onNewProduct = useCallback(
-    async (_row: GridRow<DraftGridLine>, typed: string): Promise<CellInput | null> => {
-      const host = now.current.grid.newProduct
-      if (!host) return null
-      if ('kinds' in host) return ask('product', typed)
-      const made = await host.open(typed)
-      return made ? { kind: 'pick', value: made.id, label: made.name } : null
-    },
-    [ask],
-  )
-  const makeProduct = async (product: NewProduct) => {
-    const host = now.current.grid.newProduct
-    if (!host || !('kinds' in host)) return
-    setWin((was) => (was ? { ...was, busy: true, refusal: null } : was))
-    try {
-      closeWin({ kind: 'pick', value: await host.make(product), label: product.name })
-    } catch (error) {
-      const said = error instanceof Error && error.message ? error.message : pc('new.failed')
-      setWin((was) => (was ? { ...was, busy: false, refusal: said } : was))
-    }
-  }
-
-  const productOptions = useMemo(() => {
-    const typeOf = (word: string | null | undefined): ProductType | null => (word && (PRODUCT_TYPES as readonly string[]).includes(word) ? (word as ProductType) : null)
-    const pictureOf = new Map(styles.map((style) => [style.id, style.picture ?? null]))
-    const choices: ProductChoice[] = styles.map((style) => ({ id: style.id, name: style.name, code: style.code, kind: typeOf(style.productType), kindName: style.kindName ?? null, own: style.ownLabel }))
-    return productOptionsOf(choices, pc, kindWord, (choice) => <Thumbnail src={pictureOf.get(choice.id) ?? null} alt="" icon={kindIconOf(choice.kind, `${choice.kindName ?? ''} ${choice.name}`)} />)
-  }, [styles, pc, kindWord])
-  const deliverOptions = useMemo(
-    () => [{ value: AS_ORDER, label: t('deliver.asOrder') }, ...addresses.filter((address) => address.state === 'OK').map((address) => ({ value: address.id, label: address.name?.trim() || address.line, ...(address.name?.trim() ? { note: address.line } : {}), searchText: `${address.line}·${address.line.split(',')[0]}` }))],
-    [addresses, t],
-  )
+  // ---- the lists of a cell, and their small windows (New product, Deliver this line to…) ------------------------------------------------
+  const windows = useCellWindows(grid.newProduct)
+  const { onNewProduct, onNewAddress } = windows
+  const productOptions = useProductOptions(styles)
+  const deliverOptions = useMemo(() => deliverOptionsOf(addresses, t('deliver.asOrder')), [addresses, t])
   // The server leaves the line's address out for a reader who may not see it: the column then is not there at all.
   const delivers = lines.length === 0 || lines.some((line) => line.shipTo !== undefined)
   const byPersonWhy = useCallback((line: DraftGridLine | null) => (line?.byPerson ? t('draft.byPerson') : null), [t])
@@ -362,91 +302,30 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
         cardAt: 10,
         text: (line) => (line?.shipTo ? shipToWords(line.shipTo) : ''),
         nothing: t('deliver.asOrder'),
-        edit: { kind: 'list', options: () => deliverOptions, onNew: (_row, typed) => ask('address', typed), newLabel: t('deliver.new'), newHint: t('deliver.newHint') },
+        edit: { kind: 'list', options: () => deliverOptions, onNew: onNewAddress, newLabel: t('deliver.new'), newHint: t('deliver.newHint') },
         aliases: ['delivery', 'ship to', 'address', 'consegna', 'destinazione'],
       })
-    for (const column of own) {
-      const valueOf = (line: DraftGridLine | null) => (line ? (line.row.own[column.id] ?? null) : null)
-      out.push({
-        colId: `own:${column.id}`,
-        band: 'yours',
-        label: column.name,
-        own: true,
-        width: 130,
-        number: column.kind === 'NUMBER',
-        text: (line) => {
-          const value = valueOf(line)
-          if (value === null) return ''
-          if (column.kind === 'YES_NO') return value === true ? t('own.yes') : t('own.no')
-          return String(value)
-        },
-        ...(column.kind === 'NUMBER' ? { editText: (line: DraftGridLine | null) => plainNumber(String(valueOf(line) ?? '')) } : {}),
-        edit: column.kind === 'NUMBER' ? { kind: 'number' } : column.kind === 'YES_NO' ? { kind: 'list', options: () => [{ value: 'yes', label: t('own.yes') }, { value: 'no', label: t('own.no') }] } : column.kind === 'CHOICE' ? { kind: 'list', options: () => column.choices.map((choice) => ({ value: choice, label: choice })) } : { kind: 'text' },
-      })
-    }
+    for (const column of own) out.push(ownColumnOf<DraftGridLine>(column, t, (line) => (line ? (line.row.own[column.id] ?? null) : null)))
     if (prices) {
-      const currency = prices.currency
-      const byLine = (line: DraftGridLine | null) => (line ? prices.byLine[line.lineId] : undefined)
-      const checkOf = (line: DraftGridLine | null) => priceCheckOf(byLine(line)?.own ?? null, byLine(line)?.list ?? null)
-      // The customer types its own price; the office reads it (its route takes none).
-      const mayType = door === 'portal' && prices.edit && prices.ownPrice !== false
+      const byLine = (line: DraftGridLine) => prices.byLine[line.lineId]
       out.push(
-        {
-          colId: 'price:brand',
-          band: 'price',
-          label: door === 'portal' ? t('col.yourPrice') : t('col.brandPrice'),
-          pinned: 'right', // approved design: prices beside the ⋯ (check-row-actions ALLOW)
-          width: 108,
-          money: true,
-          number: true,
-          cardAt: 5,
-          text: (line) => gridMoney(byLine(line)?.own ?? null, currency, locale),
-          sub: (line) => (line && line.rowsOfLine > 1 ? t(line.person ? 'price.allPeople' : 'price.allSizes', { count: line.rowsOfLine }) : null),
-          nothing: '—',
-          ...(mayType ? { edit: { kind: 'number' as const }, editText: (line: DraftGridLine | null) => plainNumber(byLine(line)?.own ?? '', 2), typedNumber: (value: number) => gridMoney(value, currency, locale) } : {}),
-          aliases: ['price', 'unit price', 'prezzo', 'brand price'],
-        },
-        {
-          colId: 'price:same',
-          band: 'price',
-          label: t('col.same'),
-          pinned: 'right', // approved design: prices beside the ⋯ (check-row-actions ALLOW)
-          width: 134,
-          money: true,
-          cardJoins: 'price:brand',
-          text: (line) => (line ? priceCheckWords(checkOf(line), locale, t) : ''),
-          renderer: ({ row }) => <PriceCheckChip check={checkOf(row.line)} words={priceCheckWords(checkOf(row.line), locale, t)} />,
-        },
-        {
-          colId: 'price:factory',
-          band: 'price',
-          label: t('col.factoryPrice'),
-          pinned: 'right', // approved design: prices beside the ⋯ (check-row-actions ALLOW)
-          width: 112,
-          money: true,
-          number: true,
-          cardAt: 6,
-          text: (line) => gridMoney(byLine(line)?.list ?? null, currency, locale),
-          nothing: t(door === 'portal' ? 'price.toFollow' : 'price.toSet'),
-          ...(typesFactoryPrice ? { edit: { kind: 'number' as const }, editText: (line: DraftGridLine | null) => plainNumber(byLine(line)?.list ?? '', 2), typedNumber: (value: number) => gridMoney(value, currency, locale) } : {}),
-          aliases: ['factory price', 'our price', 'prezzo fabbrica', 'il nostro prezzo'],
-        },
-        {
-          colId: 'price:total',
-          band: 'price',
-          label: door === 'portal' ? t('col.total') : t('col.lineTotal'),
-          pinned: 'right', // approved design: prices beside the ⋯ (check-row-actions ALLOW)
-          width: 112,
-          money: true,
-          number: true,
-          cardAt: 7,
-          text: (line) => gridMoney(lineTotalOf(byLine(line)?.list ?? null, line?.pieces ?? null), currency, locale),
-          nothing: '—',
-        },
+        ...priceColumnsOf<DraftGridLine>({
+          door,
+          currency: prices.currency,
+          locale,
+          t,
+          brand: (line) => byLine(line)?.own ?? null,
+          factory: (line) => byLine(line)?.list ?? null,
+          pieces: (line) => line.pieces,
+          brandSub: (line) => (line.rowsOfLine > 1 ? t(line.person ? 'price.allPeople' : 'price.allSizes', { count: line.rowsOfLine }) : null),
+          // The customer types its own price; the office reads it (its route takes none), and types the factory's.
+          typesBrand: door === 'portal' && prices.edit && prices.ownPrice !== false,
+          typesFactory: typesFactoryPrice,
+        }),
       )
     }
     return out
-  }, [t, pc, products, productOptions, deliverOptions, delivers, offeredMaterials, byPersonWhy, people, onNewProduct, ask, own, prices, door, locale, grid.customer, makesNew, hasFiles, fileHeldOf, model.writeHeld, typesFactoryPrice])
+  }, [t, pc, products, productOptions, deliverOptions, delivers, offeredMaterials, byPersonWhy, people, onNewProduct, onNewAddress, own, prices, door, locale, grid.customer, makesNew, hasFiles, fileHeldOf, model.writeHeld, typesFactoryPrice])
 
   const onWrite = useCallback(
     (writes: readonly RowWrite[]) => {
@@ -584,8 +463,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
           onClose={() => setFilesFor(null)}
         />
       ) : null}
-      {productWindow ? <NewProductWindow startName={win.typed} kinds={kinds} busy={win.busy} refusal={win.refusal} onCancel={() => closeWin(null)} onAdd={(product) => void makeProduct(product)} /> : null}
-      {win?.kind === 'address' ? <DeliverWindow start={win.typed} onCancel={() => closeWin(null)} onUse={(address) => closeWin({ kind: 'pick', value: TYPED_ADDRESS, label: shipToWords(address), data: address })} /> : null}
+      {windows.window}
     </>
   )
 }

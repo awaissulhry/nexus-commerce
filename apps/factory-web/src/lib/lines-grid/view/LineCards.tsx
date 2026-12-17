@@ -6,9 +6,9 @@ import { Checkbox, Input } from '@nexus/ui/primitives'
 import { Card, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Modal } from '../../i18n/ds-parts'
 import { useT } from '../../i18n/provider'
-import { inputOfEdit, LINES_GRID_NS, type CellInput, type GridRow, type GridRowActions, type LinesGridColumn } from '../model'
+import { inputOfEdit, LINES_GRID_NS, type CellInput, type GridRow, type GridRowActions, type LinesGridColumn, type RowTone } from '../model'
 import { choicesOf } from '../choices'
-import { markOf, refusalOf, typedNumberOf, typedText, type GridCellContext } from './cells'
+import { ChangeWords, markOf, nothingOf, refusalOf, typedNumberOf, typedText, type GridCellContext } from './cells'
 import { ChipsCellEditor } from './ChipsCellEditor'
 import { ListCellEditor, type ListEditorWords } from './ListCellEditor'
 
@@ -47,6 +47,7 @@ export function LineCards<R>(props: {
   readonly barAside?: ReactNode
   readonly toolbarRight?: ReactNode
   readonly foot?: ReactNode
+  readonly rowTone?: (line: R) => RowTone | null
 }): ReactElement {
   const t = useT(LINES_GRID_NS)
   const [open, setOpen] = useState<{ readonly row: GridRow<R>; readonly column: LinesGridColumn<R> } | null>(null)
@@ -80,17 +81,19 @@ export function LineCards<R>(props: {
       </div>
       {props.rows.map((row, index) => {
         const menu = rowMenuOf(row, props.actions, t)
+        const tone = row.line ? (props.rowTone?.(row.line) ?? null) : null
         const value = (column: LinesGridColumn<R>, placeholder: string) => (
-          <CardValue row={row} column={column} may={may(row, column)} label={labelOf(column)} placeholder={placeholder} typed={typedOf(row)?.[column.colId]} refusal={refusalOf(row, column.colId, props.context) ?? markOf(row, column.colId, props.context)} onPick={() => setOpen({ row, column })} onInput={props.onInput} />
+          <CardValue changed={props.context.changed} row={row} column={column} may={may(row, column)} label={labelOf(column)} placeholder={placeholder} typed={typedOf(row)?.[column.colId]} refusal={refusalOf(row, column.colId, props.context) ?? markOf(row, column.colId, props.context)} onPick={() => setOpen({ row, column })} onInput={props.onInput} />
         )
         return (
-          <Card key={row.key} padded className="fw-lg-card" data-row={row.key}>
+          <Card key={row.key} padded className={`fw-lg-card${tone ? ` is-${tone}` : ''}`} data-row={row.key}>
             <div className="fw-lg-cardhead" data-col={head?.colId}>
               {props.ticks && row.line ? <Checkbox className="fw-lg-cardtick" aria-label={t('row.tickN', { n: index + 1 })} checked={props.ticks.ticked.includes(row.key)} onChange={(event) => props.ticks?.onTick(row.key, event.target.checked)} /> : null}
               {head ? value(head, t('cell.choose')) : null}
               {chip && row.line ? <span className="fw-lg-cardchip">{chip.renderer ? chip.renderer({ row, column: chip }) : chip.text(row.line)}</span> : null}
               {menu.length > 0 ? <Menu label={<MoreHorizontal size={16} aria-hidden />} items={menu} align="right" touch triggerProps={{ 'aria-label': t('row.moreN', { n: index + 1 }) }} /> : null}
             </div>
+            {chip && row.line && chip.hint?.(row.line) ? <p className="fw-lg-cardhint">{chip.hint(row.line)}</p> : null}
             <dl className="fw-lg-cardfields">
               {fields.map((column) => (
                 <div key={column.colId} data-col={column.colId} className={`fw-lg-cardfield${column.cardWide ? ' is-wide' : ''}`}>
@@ -120,13 +123,14 @@ export function LineCards<R>(props: {
 }
 
 /** One field of a card: a list opens the sheet; words and numbers are typed in place (written on leaving the field). */
-function CardValue<R>({ row, column, may, label, placeholder, typed, refusal, onPick, onInput }: { readonly row: GridRow<R>; readonly column: LinesGridColumn<R>; readonly may: boolean; readonly label: string; readonly placeholder: string; readonly typed: CellInput | undefined; readonly refusal: string | null; readonly onPick: () => void; readonly onInput: (row: GridRow<R>, columnId: string, input: CellInput) => void }): ReactElement {
+function CardValue<R>({ changed, row, column, may, label, placeholder, typed, refusal, onPick, onInput }: { readonly changed: GridCellContext['changed']; readonly row: GridRow<R>; readonly column: LinesGridColumn<R>; readonly may: boolean; readonly label: string; readonly placeholder: string; readonly typed: CellInput | undefined; readonly refusal: string | null; readonly onPick: () => void; readonly onInput: (row: GridRow<R>, columnId: string, input: CellInput) => void }): ReactElement {
   const [editing, setEditing] = useState<string | null>(null)
   const typedWords = typed ? typedText(typed) : null
   const number = typedNumberOf(typed)
   const text = typedWords === null ? column.text(row.line) : number !== null && column.typedNumber ? column.typedNumber(number) : typedWords
   const start = typedWords ?? (column.editText ?? column.text)(row.line)
   const sub = typed ? null : (column.sub?.(row.line) ?? null)
+  const change = typed || row.line === null ? null : (column.change?.(row.line) ?? null)
   const own = typed ? typed.kind === 'words' && column.edit?.kind === 'list' : (column.ownWords?.(row.line) ?? false)
   const reason = refusal ? (
     <span className="fw-lg-cardreason" role="alert">
@@ -134,12 +138,12 @@ function CardValue<R>({ row, column, may, label, placeholder, typed, refusal, on
     </span>
   ) : null
   const body =
-    column.renderer && row.line && !typed && !(column.alwaysShown && text === '') ? (
+    column.renderer && row.line && !typed && !change && !(column.alwaysShown && text === '') ? (
       column.renderer({ row, column })
     ) : (
-      <span className={`fw-lg-cellwords${own ? ' is-own' : ''}`}>
-        <span className={text ? 'fw-lg-celltext' : 'fw-lg-quiet'}>{text || (row.line && column.nothing) || (row.line && !may ? '—' : placeholder)}</span>
-        {sub ? <small className="fw-lg-cellsub">{sub}</small> : null}
+      <span className={`fw-lg-cellwords${own ? ' is-own' : ''}${change ? ` is-${change.tone}` : ''}`}>
+        {change ? <ChangeWords change={change} words={changed} /> : <span className={text ? 'fw-lg-celltext' : 'fw-lg-quiet'}>{text || nothingOf(column, row.line) || (row.line && !may ? '—' : placeholder)}</span>}
+        {sub && !change ? <small className="fw-lg-cellsub">{sub}</small> : null}
       </span>
     )
   const className = `fw-lg-cardpick${refusal ? ' is-refused' : ''}`

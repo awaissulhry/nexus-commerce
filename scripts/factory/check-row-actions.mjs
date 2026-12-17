@@ -38,10 +38,10 @@ const ALLOW = new Set([
   'apps/factory-web/src/areas/quality/capa/list/view/CapaListView.tsx|actions', // the number of CAPA actions, a number
   'apps/factory-web/src/areas/plant/incidents/view/IncidentsView.tsx|actions', // the incident's actions, words
   'apps/factory-web/src/areas/planning/leather/view/ProtectorsSection.tsx|substitute', // "none in stock" or "2 others in stock" under "Substitute": a value; its button is always held (not certified for the style)
-  'apps/factory-web/src/lib/lines-grid/draft/DraftLinesGrid.tsx|price:brand', // approved design: prices beside the ⋯
-  'apps/factory-web/src/lib/lines-grid/draft/DraftLinesGrid.tsx|price:same', // approved design: prices beside the ⋯
-  'apps/factory-web/src/lib/lines-grid/draft/DraftLinesGrid.tsx|price:factory', // approved design: prices beside the ⋯
-  'apps/factory-web/src/lib/lines-grid/draft/DraftLinesGrid.tsx|price:total', // approved design: prices beside the ⋯
+  'apps/factory-web/src/lib/lines-grid/columns.tsx|price:brand', // approved design: prices beside the ⋯
+  'apps/factory-web/src/lib/lines-grid/columns.tsx|price:same', // approved design: prices beside the ⋯
+  'apps/factory-web/src/lib/lines-grid/columns.tsx|price:factory', // approved design: prices beside the ⋯
+  'apps/factory-web/src/lib/lines-grid/columns.tsx|price:total', // approved design: prices beside the ⋯
 ])
 
 const posix = (path) => path.split(sep).join('/')

@@ -27,7 +27,9 @@
       "send": "Invia senza queste celle",
       "confirm": "Conferma senza queste celle",
       "close": "Chiudi senza salvarle",
-      "leave": "Esci senza salvarle"
+      "leave": "Esci senza salvarle",
+      "ask": "Chiedi senza queste celle",
+      "save": "Salva senza queste celle"
     },
     "back": "Torna indietro"
   },
@@ -46,7 +48,11 @@
   },
   "cell": {
     "choose": "Scegli o scrivi…",
-    "notSaved": "Non salvato: {words}"
+    "notSaved": "Non salvato: {words}",
+    "was": "era {before}",
+    "askedSpoken": "ora {before}, chiesto {after}",
+    "typedSpoken": "{after}, non ancora salvato. Ora: {before}",
+    "nothing": "niente"
   },
   "unclear": {
     "number": "Non è chiaro. Scrivi {whole} oppure {decimal}.",
@@ -87,7 +93,11 @@
     "differ_one": "Prezzi: {count} diverso da quello di {brand}",
     "differ_other": "Prezzi: {count} diversi da quelli di {brand}",
     "differNone_one": "Prezzi: {count} diverso da quello del brand",
-    "differNone_other": "Prezzi: {count} diversi da quelli del brand"
+    "differNone_other": "Prezzi: {count} diversi da quelli del brand",
+    "confirmed_one": "{count} confermata",
+    "confirmed_other": "{count} confermate",
+    "waits_one": "{count} riga nuova in attesa",
+    "waits_other": "{count} righe nuove in attesa"
   },
   "foot": {
     "rows_one": "{count} riga",
@@ -101,7 +111,11 @@
     "sent_one": "{count} riga · una taglia per riga · ogni modifica si salva subito e il cliente la vede",
     "sent_other": "{count} righe · una taglia per riga · ogni modifica si salva subito e il cliente la vede",
     "others_one": "{count} riga è “Altro” (ancora senza prodotto): alla conferma scegli il suo prodotto",
-    "others_other": "{count} righe sono “Altro” (ancora senza prodotto): alla conferma scegli i loro prodotti"
+    "others_other": "{count} righe sono “Altro” (ancora senza prodotto): alla conferma scegli i loro prodotti",
+    "asks_one": "{count} riga · una taglia per riga · ambra = chiesto, aspetta la fabbrica",
+    "asks_other": "{count} righe · una taglia per riga · ambra = chiesto, aspetta la fabbrica",
+    "reads_one": "{count} riga · una taglia per riga",
+    "reads_other": "{count} righe · una taglia per riga"
   },
   "keys": {
     "move": "Spostarsi tra le celle",
@@ -138,7 +152,9 @@
     "allSizes_one": "la sua taglia ({count})",
     "allSizes_other": "tutte le {count} taglie",
     "allPeople_one": "la sua persona ({count})",
-    "allPeople_other": "tutte le {count} persone"
+    "allPeople_other": "tutte le {count} persone",
+    "atConfirm": "alla conferma",
+    "afterConfirm": "Questa riga non ha ancora un prezzo: la fabbrica lo fissa quando conferma la riga."
   },
   "state": {
     "CONFIRMED": "Confermata",
@@ -174,7 +190,8 @@
     "note": "Nota",
     "person": "Persona",
     "deliver": "Consegna a",
-    "total": "Totale"
+    "total": "Totale",
+    "status": "Stato"
   },
   "own": {
     "yes": "Sì",
@@ -199,7 +216,9 @@
     "sizeNotMade": "Questo prodotto non si fa nella taglia {size}. Aggiungi una riga nuova, con parole tue.",
     "piecesStay": "Scrivi quanti pezzi. Per non averne nessuno, togli la riga (⋯).",
     "colourFromList": "Scegli uno dei colori di questo prodotto. Per un altro colore, aggiungi una riga nuova.",
-    "materialStays": "Scrivi il materiale che vuoi al suo posto."
+    "materialStays": "Scrivi il materiale che vuoi al suo posto.",
+    "mtmStays": "Questa riga è fatta per una persona: la sua taglia e i suoi pezzi restano. Per un’altra persona, aggiungi una riga.",
+    "refusedStays": "La fabbrica ha rifiutato questa riga. Chiedi di nuovo (nello Stato), o aggiungi una riga nuova."
   },
   "removed": {
     "title_one": "Tolte ({count})",
@@ -230,5 +249,22 @@
     "only": "Solo per questa riga: non entra nella rubrica. La fabbrica imballa questa riga a parte.",
     "cancel": "Annulla",
     "use": "Usa per questa riga"
+  },
+  "changes": {
+    "undo": "Annulla",
+    "discard": "Scarta",
+    "notAsked_one": "{count} modifica non ancora chiesta",
+    "notAsked_other": "{count} modifiche non ancora chieste",
+    "notSaved_one": "{count} modifica non salvata",
+    "notSaved_other": "{count} modifiche non salvate",
+    "reviewAsk": "Controlla e chiedi…",
+    "reviewSave": "Controlla e salva…"
+  },
+  "hint": {
+    "refused": "Rifiutata dalla fabbrica.",
+    "refusedWhy": "Rifiutata dalla fabbrica: “{reason}”",
+    "changeRefused": "La fabbrica ha rifiutato la modifica: la riga resta com’era.",
+    "changeRefusedWhy": "La fabbrica ha rifiutato la modifica: “{reason}” La riga resta com’era.",
+    "stays": "La riga resta qui."
   }
 }

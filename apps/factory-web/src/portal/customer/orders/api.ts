@@ -19,6 +19,8 @@ import { PRODUCTION_SHARE_LEVELS } from '@nexus/factory-domain/production-brand/
 // owb-po7: the life word of a sheet row and the own columns of its lines.
 import { LIFE_NOTE_KINDS, ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { ownColumnSchema, ownValueSchema } from '../../../lib/order-lines/schema'
+import { gridLineShape } from '../../../lib/lines-grid/order/schema'
+import { lineLayoutSchema, lineShipToSchema, type LineShipTo } from '../../../lib/order-draft/schema'
 import { SALES_LINE_KINDS } from '@nexus/factory-domain/sales/quotes/quotes' // pp-w1 (w1.4, O3-B1): + FEE, a charge line
 
 /**
@@ -270,6 +272,7 @@ const sizeRow = z.object({ size: z.string().nullable(), ordered: z.number(), shi
 const linePicture = z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() })
 
 export const orderLineSchema = z.object({
+  ...gridLineShape, // session 2 PR 4: what the Lines grid reads (the line's state, its own note, material, size and address in words)
   id: z.string(),
   seq: z.number(),
   // pp-w1 (w1.4, O3-B1): every kind the API sends — a charge line (FEE) no longer fails the whole page; Lines and the tab strip skip
@@ -374,6 +377,8 @@ export const orderRecordSchema = z.object({
     // complaints by kind (only for who reads them). Absent (an older answer): no row.
     labelWaits: z.number().int().min(0).optional().catch(undefined),
     openClaims: z.array(z.enum(['RETURN', 'COMPLAINT'])).optional().catch(undefined),
+    /** Session 2 PR 4: the Lines grid's columns on this order (both doors read it). */
+    lineLayout: lineLayoutSchema.nullable().optional().catch(undefined),
   }),
   // owb-po1.4: the order's own columns and their values (lib/order-lines' ONE schema); absent from an older answer.
   ownColumns: recordOwnColumnsSchema.optional().catch(undefined),
@@ -497,6 +502,10 @@ export const rulesSchema = z.object({
       sizes: z.array(z.object({ size: z.string(), quantity: z.number(), offered: z.boolean() })),
       change: verdict,
       cancel: verdict,
+      /** Session 2 PR 4: may the line's note, material and own address be asked to change (an older answer: as `change`). */
+      note: verdict.optional(),
+      material: verdict.optional(),
+      address: verdict.optional(),
       cancelFee: price,
       // F-PR-13 (B-PR-25): per size what the freeze rules hold now; whether the line may ship first and take each kind of sample.
       frozen: z.array(z.object({ size: z.string(), freeze })).optional(),
@@ -515,6 +524,8 @@ export const rulesSchema = z.object({
   addresses: z.array(address),
   noWithdrawal: words.nullable(),
   openRequestId: z.string().nullable(),
+  /** Session 2 PR 4: a change waits — one asked now is ADDED to it (the words before Send); null: it is asked alone. */
+  addsTo: z.object({ requestId: z.string(), words }).nullable().optional().catch(undefined),
   // F-PR-13 (B-PR-25): the production asks — each open or not by the customer's limits (RUSH only while its urgency switch is on),
   // what the rules say of it now and the one that waits; what the freeze rules hold of the order's date and delivery address.
   asks: z.array(z.object({ kind: z.enum(PRODUCTION_REQUEST_KINDS), words, open: z.boolean(), verdict: askVerdict, waitingRequestId: z.string().nullable() })).optional(),
@@ -547,6 +558,11 @@ export const changeRequestSchema = z.object({
   words,
   askedAt: z.string(),
   cells: z.array(z.object({ lineId: z.string(), seq: z.number(), style: named.nullable(), colourway: named.nullable(), size: z.string().nullable(), before: z.number(), asked: z.number() })),
+  /** Session 2 PR 4: what a change asks of a line as a whole, each with what the line says now (null: not asked). */
+  lineFields: z
+    .array(z.object({ lineId: z.string(), seq: z.number(), note: z.object({ now: z.string().nullable(), asked: z.string() }).nullable(), materialText: z.object({ now: z.string().nullable(), asked: z.string() }).nullable(), shipTo: z.object({ now: lineShipToSchema.nullable(), asked: lineShipToSchema.nullable(), addressId: z.string().nullable() }).nullable() }))
+    .optional()
+    .catch(undefined),
   wholeOrder: z.boolean(),
   requestedDate: z.string().nullable(),
   shipTo: address.nullable(),
@@ -582,7 +598,9 @@ export interface ChangeBody {
   readonly shipToAddressId?: string | null
   readonly note?: string | null
   /** F-PR-23b (B-PR-27a): a line in another colourway of its style (its sizes as the cells ask, else as they are). */
-  readonly colourways?: readonly { lineId: string; colourwayId: string }[]
+  readonly colourways?: readonly { lineId: string; /** null: its own colour again, where the change that waits asks another. */ colourwayId: string | null }[]
+  /** Session 2 PR 4: what a line should say as a whole (an absent key is not asked). */
+  readonly lineFields?: readonly { lineId: string; note?: string | null; materialText?: string; shipToAddressId?: string | null; shipTo?: LineShipTo }[]
 }
 export interface CancelBody {
   readonly kind: 'CANCEL'

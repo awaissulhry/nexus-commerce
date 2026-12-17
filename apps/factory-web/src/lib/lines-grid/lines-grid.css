@@ -414,3 +414,76 @@ button.fw-lg-chipsline {
   color: var(--nds-danger-text);
   font-size: var(--nds-font-size-sm);
 }
+
+/* PR 4 (design 3 and 4) — what is not the line's yet. Amber: the customer asks for it; blue: typed here and not saved. The whole row has a
+   bar on its left side, the changed cell its colour. A refused row and one taken out are struck, all but their state and their ⋯. */
+.fw-lg .ag-row.is-asked,
+.fw-lg-card.is-asked {
+  background-color: color-mix(in srgb, var(--nds-amber-soft) 55%, var(--nds-surface));
+  box-shadow: inset 3px 0 0 var(--nds-amber-600);
+}
+.fw-lg .ag-row.is-mine,
+.fw-lg-card.is-mine {
+  box-shadow: inset 3px 0 0 var(--nds-primary);
+}
+.fw-lg .ag-cell.is-asked:not(.ag-cell-range-selected) {
+  background-color: var(--nds-amber-soft);
+}
+.fw-lg .ag-cell.is-mine:not(.ag-cell-range-selected) {
+  background-color: var(--nds-primary-soft);
+}
+.fw-lg-cardpick .is-asked,
+.fw-lg .ag-cell.is-asked .fw-lg-celltext {
+  color: var(--nds-amber-text);
+}
+.fw-lg-was {
+  color: var(--nds-text-2);
+}
+.fw-lg-waits {
+  display: inline-block;
+  vertical-align: -1px;
+  color: var(--nds-amber-600);
+}
+.fw-lg .ag-row.is-struck .fw-lg-celltext,
+.fw-lg .ag-row.is-struck .fw-pc-text,
+.fw-lg-card.is-struck :is(.fw-lg-cardfields .fw-lg-celltext, .fw-pc-text) {
+  color: var(--nds-text-2);
+  text-decoration: line-through;
+}
+.fw-lg-cardhint {
+  margin: var(--nds-space-4) 0 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+/* the dark bar over the page's foot while something typed has not gone (design 3 and 4) */
+.fw-lg-changes {
+  position: sticky;
+  bottom: var(--nds-space-12);
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-12);
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-inline: auto;
+  padding: var(--nds-space-8) var(--nds-space-10) var(--nds-space-8) var(--nds-space-16);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-tip-bg);
+  color: var(--nds-tip-fg);
+  box-shadow: var(--nds-shadow-pop);
+}
+.fw-lg-changesacts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+.nds-btn.fw-lg-changesbtn {
+  border-color: var(--nds-tip-fg);
+  background: transparent;
+  color: var(--nds-tip-fg);
+}
+.nds-btn.fw-lg-changesbtn:hover {
+  opacity: 0.85;
+}

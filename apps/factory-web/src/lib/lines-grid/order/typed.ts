@@ -17,7 +17,7 @@ export type Typed = readonly TypedStep[]
 export type TypedCells = ReadonlyMap<string, RowCells>
 
 /** A line's colour, material, note and address are the line's: typed on one of its sizes, they are typed on all its rows. */
-const OF_THE_LINE: ReadonlySet<string> = new Set(['colour', 'material', 'note', 'deliver'])
+const OF_THE_LINE: ReadonlySet<string> = new Set(['colour', 'material', 'note', 'deliver', 'price:factory'])
 
 /** A write as a step: what is of the line goes on every row of it. */
 export function stepOf(writes: readonly RowWrite[], rows: readonly OrderGridLine[]): TypedStep {

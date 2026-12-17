@@ -1,6 +1,5 @@
 import type { ModelStyle } from '../../order-lines/model'
 import type { RowCells } from '../model'
-import type { DraftGridLine } from './model'
 
 /**
  * Session 2 PR 2 (the lead's point 5) — the product in a row NOW, pure: its line's, or the one just picked or pasted in the row and not
@@ -12,21 +11,28 @@ export interface RowColour {
   readonly name: string
 }
 
+/** What a row says of its product: the draft's own lines, and a confirmed order's. */
+export interface RowProductLine {
+  readonly product: { readonly id: string | null; readonly name: string } | null
+  readonly colours: readonly RowColour[]
+  readonly offered: readonly string[]
+}
+
 /** The product's id; null: none, or in words (Other). */
-export const productInRow = (line: Pick<DraftGridLine, 'product'> | null, cells?: RowCells): string | null => (cells?.product ? (cells.product.kind === 'pick' ? cells.product.value : null) : (line?.product?.id ?? null))
+export const productInRow = (line: Pick<RowProductLine, 'product'> | null, cells?: RowCells): string | null => (cells?.product ? (cells.product.kind === 'pick' ? cells.product.value : null) : (line?.product?.id ?? null))
 
 export interface RowProducts {
-  readonly colours: (line: DraftGridLine | null, cells?: RowCells) => readonly RowColour[]
+  readonly colours: (line: RowProductLine | null, cells?: RowCells) => readonly RowColour[]
   /** A read of the product's colours where they are not known yet (the office); null: they are, or there are none to read. */
-  readonly ready: (line: DraftGridLine | null, cells: RowCells) => Promise<unknown> | null
+  readonly ready: (line: RowProductLine | null, cells: RowCells) => Promise<unknown> | null
   /** The product's name and offered sizes; null: no product of the list. */
-  readonly offered: (line: DraftGridLine | null, cells?: RowCells) => { readonly name: string; readonly sizes: readonly string[] } | null
+  readonly offered: (line: RowProductLine | null, cells?: RowCells) => { readonly name: string; readonly sizes: readonly string[] } | null
 }
 
 export function createRowProducts(door: { readonly styles: () => readonly ModelStyle[]; readonly read: () => ((styleId: string) => Promise<readonly RowColour[]>) | undefined }): RowProducts {
   const known = new Map<string, readonly RowColour[]>()
   const reading = new Map<string, Promise<unknown>>()
-  const styleIn = (line: DraftGridLine | null, cells?: RowCells) => {
+  const styleIn = (line: RowProductLine | null, cells?: RowCells) => {
     const product = productInRow(line, cells)
     return product === null ? undefined : door.styles().find((style) => style.id === product)
   }

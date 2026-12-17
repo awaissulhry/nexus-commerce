@@ -1,10 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { DraftGridDoor } from './DraftLinesGrid'
+import type { LinesGridDoor } from '../view/LinesGrid'
 
 /** What the person is about to do with cells that are not saved. */
-export type LeavingAct = 'send' | 'confirm' | 'close' | 'leave'
+export type LeavingAct = 'send' | 'confirm' | 'close' | 'leave' | 'ask' | 'save'
+/** What of the grid it waits for (the draft's grid and a confirmed order's). */
+type SettlingDoor = Pick<LinesGridDoor, 'goToNew' | 'settle' | 'busy'>
 
 /** The question "2 cells are not saved: line 3 Size …" (NotSavedWindow): `answer(true)` goes on without them, `answer(false)` goes back. */
 export interface NotSavedAsk {
@@ -20,8 +22,8 @@ export interface NotSavedAsk {
  * Closing the tab or the browser asks in the browser's own words.
  */
 export function useSettledLines(): {
-  /** For `DraftGridHost.onDoor` (stable). */
-  readonly onDoor: (door: DraftGridDoor | null) => void
+  /** For the grid's `onDoor` (stable). */
+  readonly onDoor: (door: SettlingDoor | null) => void
   readonly settled: (act: LeavingAct) => Promise<boolean>
   /** To the first empty row, where the next line is typed: now, or once the grid is here (a link with `add=1`; stable). */
   readonly goToNew: () => void
@@ -29,9 +31,9 @@ export function useSettledLines(): {
   readonly busy: () => boolean
   readonly ask: NotSavedAsk | null
 } {
-  const door = useRef<DraftGridDoor | null>(null)
+  const door = useRef<SettlingDoor | null>(null)
   const wantsNew = useRef(false)
-  const onDoor = useCallback((next: DraftGridDoor | null) => {
+  const onDoor = useCallback((next: SettlingDoor | null) => {
     door.current = next
     if (next && wantsNew.current) {
       wantsNew.current = false
