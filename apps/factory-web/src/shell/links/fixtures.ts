@@ -51,6 +51,7 @@ export const designScreen = defineDesignScreen<LinkFrameViewModel>({
     },
     { id: 'used', label: 'Already used: Ask for a new link', model: { sender: SENDER, title: 'Quote Q-2026-0042', body: link('used'), renew: renew() } },
     { id: 'expired', label: 'Expired: Ask for a new link', model: { sender: SENDER, title: 'Quote Q-2026-0042', body: link('expired'), renew: renew() } },
+    { id: 'asked-again', label: 'The order changed again', model: { sender: SENDER, title: null, body: link('asked_again') } },
     { id: 'wrong-person', label: 'Wrong person', model: { sender: SENDER, title: 'Quote Q-2026-0042', body: link('wrong_person') } },
     { id: 'withdrawn', label: 'Withdrawn', model: { sender: PLAIN_SENDER, title: 'Purchase order PO-2026-0007', body: link('withdrawn') }, note: 'A sender without a logo: the name, no accent.' },
     {

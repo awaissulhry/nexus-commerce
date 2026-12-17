@@ -3,6 +3,8 @@ import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexu
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
+import { splitNotAcceptedWords, splitReasonWords } from '@nexus/factory-domain/sales/amendments/reasons' // s2-lines-tabs
+import { asksItself, linesToAccept } from '@nexus/factory-domain/sales/amendments/waiting' // s2-lines-tabs
 import { addressUseProblem } from '@nexus/factory-domain/parties/address-approval'
 import { planSplit, ORDERS_DEPTH_LIMITS, type SplitLineInput, type SplitPlan } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
@@ -12,10 +14,12 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { amendInCommand } from '../orders/amend'
 import { officeContextOf } from '../orders/access'
+import { askAgainStep } from '../orders/ask-again' // s2-lines-tabs
 import { officeOrder, recordAfter } from '../orders/moves'
 import { priceLines, scaledCost, type LineDraft } from '../orders/pricing'
 import { makeScheduleInCommand } from '../orders/schedule'
 import { asDay, hasOrderSeries, lockOrder, readLines, readOrder, type LineRecord } from '../orders/store'
+import { waitingWithPrices } from '../orders/waiting-changes' // s2-lines-tabs
 import { treatmentOfStored } from '../quotes/store'
 // B-CP-024 (customer page plan C3; review G5): the customer's prices follow the lines that move.
 import { carryBrandPricesOnSplit, type SplitCarry } from '../brand-prices/store'
@@ -38,7 +42,8 @@ import { piecesToFollow } from '@nexus/factory-domain/sales/orders/sizes-to-foll
  *      the accepted version's deposit stays with the first order), audit and sales_order.created
  *   3. the order keeps the rest: W2a's amendment (orders/amend.ts amendInCommand, its next revision with both snapshots, its
  *      totals, its OPEN payment steps made again; a line left with nothing is removed only when nothing refers to it), without
- *      a re-acceptance (the customer's whole stays the same), then sales_order.split. owr-s2-ov2b (BLOCKS A11, A13): a line whose
+ *      a re-acceptance (the customer's whole stays the same; s2-lines-tabs: what it had still to accept is asked on this version, or the
+ *      wait ends when nothing of it stays here: orders/ask-again.ts), then sales_order.split. owr-s2-ov2b (BLOCKS A11, A13): a line whose
  *      sizes are still to follow moves only sizes; its pieces to follow stay on this order (the amendment's `keptCounts`), with no
  *      size row when every known size moved — never dropped
  *   B-CP-024: between 2 and 3, the customer's prices follow the lines (brand-prices/store.ts carryBrandPricesOnSplit): a unit price
@@ -101,6 +106,7 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
   for (const [index, part] of body.parts.entries()) {
     if (part.customerRef && part.customerRef.trim().length > MAX_TEXT.customerRef) throw invalid([{ path: `body/parts/${index}/customerRef`, message: `At most ${MAX_TEXT.customerRef} characters.` }])
   }
+  const askAgain = await askAgainStep(caller, context, order, 'WINDOW') // s2-lines-tabs
   const { result } = await command(caller, { name: 'orders.split', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const today = businessDate(now)
@@ -120,6 +126,7 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
       if (part.promiseDate && part.promiseDate < today) throw invalid([{ path: `body/parts/${index}/promiseDate`, message: 'The promise date is today or later.' }])
       if (part.requestedDate && part.requestedDate < today) throw invalid([{ path: `body/parts/${index}/requestedDate`, message: 'The requested date is today or later.' }])
     }
+    const open = fresh.reapprovalNeededAt === null ? null : await waitingWithPrices(tx, fresh) // s2-lines-tabs: read before its prices move
     const byId = new Map(lines.map((line) => [line.id, line]))
     const treatment = treatmentOfStored(lines[0]!)
     const actorId = actorIdOf(tools)
@@ -284,7 +291,7 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
       fresh,
       {
         version: locked.version,
-        reason: reason ?? `Split: parts moved to ${made.map((entry) => entry.number).join(', ')}.`,
+        reason: reason ?? splitReasonWords(made.map((entry) => entry.number)),
         // A line no part names stays as it is; a line some sizes left keeps the rest (owr-s2-ov2b: one that kept only its pieces to follow
         // is named alone, `keptCounts` drops its size rows).
         lines: lines.filter((line) => remaining.has(line.id)).map((line) => (touched.has(line.id) && !keptCounts[line.id]?.noSizes ? { id: line.id, sizes: remaining.get(line.id)!.map((size) => ({ size: size.size, quantity: size.quantity })) } : { id: line.id })),
@@ -295,6 +302,14 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
     )
     const revision = (await tx.salesOrderAmendment.findUniqueOrThrow({ where: { id: amendment.amendmentId }, select: { revision: true } })).revision
     tools.emit({ type: 'sales_order.split', subject: fresh.id, companyId: fresh.companyId, payload: { orderId: fresh.id, number: fresh.number, newOrderIds: made.map((entry) => entry.id), newNumbers: made.map((entry) => entry.number), amendmentId: amendment.amendmentId, revision, partyId: fresh.partyId /* B-SA-001: the order row read under the lock; the parts keep its customer */ } })
+    // s2-lines-tabs: the new order has no version to ask about: both orders' history tells the office what the customer has not accepted.
+    const unaccepted = new Set(open ? linesToAccept(open.waiting, open.theirs) : [])
+    const since = open?.waiting.filter((change) => asksItself(change, open.waiting)).at(-1)?.revision ?? 0
+    for (const { id, number } of made.filter((entry) => carries.some((carry) => carry.toOrderId === entry.id && unaccepted.has(carry.fromLineId)))) {
+      for (const recordId of [fresh.id, id]) tools.audit({ action: 'orders.splitNotAccepted', recordType: 'SalesOrder', recordId, companyId: fresh.companyId, after: { revision: since, movedTo: id }, reason: splitNotAcceptedWords(since, number) })
+    }
+    // s2-lines-tabs: an order that waits for the customer's yes is another version now: asked again, or it stops waiting.
+    await askAgain?.(tools)
     return { orderId: fresh.id, amendmentId: amendment.amendmentId, revision, made }
   })
   const view = await recordAfter(caller, result.orderId)

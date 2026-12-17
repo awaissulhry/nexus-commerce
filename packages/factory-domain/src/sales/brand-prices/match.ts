@@ -101,6 +101,12 @@ export function brandAmountOf(row: Pick<BrandPriceRow, 'unitPrice' | 'netAmount'
 
 const sameCurrency = (a: CurrencyCode, b: CurrencyCode): boolean => isCurrencyCode(a) && a === b
 
+/** Whether our unit price of a line is the customer's own price of it: the amounts compared (its row may be a line total), one currency. */
+export function isCustomersPrice(row: Pick<BrandPriceRow, 'unitPrice' | 'netAmount' | 'currency'>, ours: { readonly unitPrice: string; readonly pieces: number; readonly currency: CurrencyCode }): boolean {
+  const theirs = sameCurrency(row.currency, ours.currency) ? brandAmountOf(row, ours.pieces, ours.currency) : null
+  return theirs !== null && theirs === brandAmountOf({ unitPrice: ours.unitPrice, netAmount: null }, ours.pieces, ours.currency)
+}
+
 /** The price check of one order (see the header). */
 export function priceCheckOf(input: PriceCheckInput): PriceCheck {
   const { currency } = input

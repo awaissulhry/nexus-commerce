@@ -102,6 +102,7 @@ const STATE_ICON: Record<LinkState, ReactNode> = {
   expired: <Clock3 size={28} aria-hidden />,
   wrong_person: <UserX size={28} aria-hidden />,
   withdrawn: <Link2Off size={28} aria-hidden />,
+  asked_again: <MailQuestion size={28} aria-hidden />,
   unavailable: <Link2Off size={28} aria-hidden />,
   missing: <MailQuestion size={28} aria-hidden />,
   error: <ShieldAlert size={28} aria-hidden />,

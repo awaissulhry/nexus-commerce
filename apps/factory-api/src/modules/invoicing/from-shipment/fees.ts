@@ -18,6 +18,7 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { passChecks } from '../../../platform/overrides/overrides'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { tenantOf } from '../../payments/locks'
+import { acceptedChangesOf } from '../../sales/orders/waiting-changes' // s2-lines-tabs
 import { feeLinesFor, feesBilledOf, lockFees } from '../../sales/price-waterfall/fee-invoicing'
 import { creditNoteInCommand } from '../credit-note/credit-note'
 import { decidedVat, insertDraft, type PreparedLine } from '../drafts'
@@ -84,8 +85,12 @@ interface ChangeFee {
   readonly key: string
 }
 
-/** The priced changes of these orders whose fee the customer accepted (the newest REVISED_ORDER request APPROVED). */
-async function acceptedChangeFees(db: CommandTx, orderIds: readonly string[]): Promise<ChangeFee[]> {
+/**
+ * The priced changes of these orders whose fee the customer accepted: its own REVISED_ORDER request APPROVED, or (s2-lines-tabs) a later
+ * version's whose page named the fee — the order is asked again when it changes before the answer. What a page named is kept at its ask
+ * (sales/orders/waiting-changes.ts acceptedChangesOf): a yes from before that never counts for an earlier version's fee.
+ */
+export async function acceptedChangeFees(db: CommandTx, orderIds: readonly string[]): Promise<ChangeFee[]> {
   if (orderIds.length === 0) return []
   const rows = await db.salesOrderAmendment.findMany({
     where: { orderId: { in: [...orderIds] }, feeAmount: { gt: 0 } },
@@ -93,11 +98,13 @@ async function acceptedChangeFees(db: CommandTx, orderIds: readonly string[]): P
     orderBy: [{ orderId: 'asc' }, { revision: 'asc' }],
   })
   if (rows.length === 0) return []
+  const accepted = new Set<string>()
+  for (const orderId of new Set(rows.map((row) => row.orderId))) for (const id of await acceptedChangesOf(db, orderId)) accepted.add(id)
   const requests = await db.approvalRequest.findMany({ where: { recordType: 'SalesOrderAmendment', recordId: { in: rows.map((row) => row.id) }, kind: 'REVISED_ORDER' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { recordId: true, status: true } })
   return rows
     .filter((row) => {
       const newest = requests.find((request) => request.recordId === row.id)
-      return !row.reacceptanceNeeded || newest?.status === 'APPROVED' || newest?.status === 'APPROVED_WITH_CHANGES'
+      return !row.reacceptanceNeeded || newest?.status === 'APPROVED' || newest?.status === 'APPROVED_WITH_CHANGES' || accepted.has(row.id)
     })
     .map((row) => ({ amendmentId: row.id, orderId: row.orderId, orderNumber: row.order.number, companyId: row.companyId, revision: row.revision, feeAmount: row.feeAmount!, currency: row.order.currency, key: changeFeeKey(row.order.number, row.revision) }))
 }

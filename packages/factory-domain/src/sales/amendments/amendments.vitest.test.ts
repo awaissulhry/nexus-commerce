@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, customerAsked, leftOutOf, nextRevision, snapshotOf, totalGoesUp, type AmendableLine, type SnapshotHeader, type SnapshotLine } from './amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
 import { AUTOMATIC_REASONS, isAutomaticReason, reasonOr } from './reasons' // B-OL-004
 import { putBackReasonWords, requestReasonWords, serverReasonOf, SERVER_REASON_CODES } from './reasons' // B-OC-012
+import { PRICE_REASONS, reasonForCustomer, splitReasonWords } from './reasons'
 
 const header: SnapshotHeader = { customerRef: 'PO-1', requestedDate: null, promiseDate: '2026-12-20', paymentTerms: 'Bonifico', currency: 'EUR', taxMode: 'IT_B2B', netAmount: 624_000, vatAmount: 137_280, grossAmount: 761_280 }
 const blk: SnapshotLine = {
@@ -249,3 +250,11 @@ describe('B-OC-012: serverReasonOf — the automatic words, an accepted request,
   })
 })
 // ── end B-OC-012 ──
+
+describe('the reason as the customer reads it', () => {
+  it('leaves out every reason the server wrote for the office; a typed one is said as typed', () => {
+    const ours = [...Object.values(AUTOMATIC_REASONS), ...Object.values(PRICE_REASONS), splitReasonWords(['SO-1', 'SO-2']), putBackReasonWords(2, 'CUSTOMER_REFUSED')]
+    expect(ours.map(reasonForCustomer)).toEqual(ours.map(() => ''))
+    expect(reasonForCustomer('Leather went up.')).toBe('Leather went up.')
+  })
+})
