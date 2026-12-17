@@ -110,7 +110,12 @@
     "forbidden": "Il tuo ruolo non ti permette di confermare questo ordine.",
     "gone": "Questa richiesta d’ordine non esiste più.",
     "invalid": "Qualcosa nella finestra non è stato accettato. Controlla ogni riga e il giorno promesso, poi conferma di nuovo.",
-    "readFailed": "Non è stato possibile leggere questo ordine. Chiudi e riprova."
+    "readFailed": "Non è stato possibile leggere questo ordine. Chiudi e riprova.",
+    "mtmReason": "Su misura, confermato come ordine.",
+    "madeNotes": "Guarda questi punti",
+    "madeRead": "OK",
+    "leftOutSize": "Riga {seq}: la taglia {size} non è più offerta ed è rimasta fuori dal preventivo.",
+    "leftOut": "La riga {seq} è rimasta fuori dal preventivo: aggiungila lì."
   },
   "cr": {
     "why": {

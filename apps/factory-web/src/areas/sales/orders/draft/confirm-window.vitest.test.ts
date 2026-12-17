@@ -8,7 +8,7 @@ import { describedLine, kindsRecord, TODAY } from '../../../../portal/customer/n
 import { ORDER_FLOW_NS } from '../record/flow-words'
 import { kindOptionsOf, linesStartOf } from '../confirm-row/model'
 import type { OtherRows } from './api'
-import { confirmBodyOf, confirmHeldOf, confirmLinesSaidOf, linesAskedOf, openDetailsOf, promiseProblemOf, promiseStartOf } from './confirm-model'
+import { anywayReasonOf, confirmBodyOf, confirmHeldOf, confirmLinesSaidOf, linesAskedOf, madeNotesOf, openDetailsOf, promiseProblemOf, promiseStartOf } from './confirm-model'
 
 /**
  * owb-of5 step 4 — THE Confirm window (design plan § 5g, § 5zl A; L1 pick A): the promised day (a past day refused in words, an empty
@@ -139,5 +139,33 @@ describe('Session 2 PR 4 (list point 11): a refusal of the Confirm says what was
     expect(view).toContain("title={why.length > 0 ? f('cr.notYet', { count: why.length }) : f(confirm.failed)}")
     expect(view).toContain('.filter((entry) => entry.lineId === null)')
     expect(read('./use-confirm-order.ts')).toContain('openLines(asked.filter((ask) => ask.mayChange && why.some((entry) => entry.lineId === ask.id)).map((ask) => ask.id))')
+  })
+})
+
+describe('Session 2 PR 4: what the order made says beside it', () => {
+  const said = { it: 'Riga 1: la taglia “54 long” si fa come taglia 54.', en: 'Line 1: the size “54 long” is made as size 54.' }
+  it('the server’s words in the reader’s language, each once, and what a quote left out', () => {
+    const made = { warnings: [said, said], dropped: [{ seq: 2, size: '58' }, { seq: 3, size: null }] }
+    for (const locale of LOCALES) {
+      const f = createTranslator(locale, CATALOGUE[locale][ORDER_FLOW_NS] ?? {})
+      const notes = madeNotesOf(made, locale, f)
+      expect(notes).toHaveLength(3)
+      expect(notes[0]).toBe(said[locale])
+      expect(notes.join(' ')).not.toMatch(/cf\.|[{}]/)
+      expect(notes[1]).toContain('58')
+      expect(madeNotesOf({ warnings: [], dropped: [] }, locale, f)).toEqual([])
+    }
+  })
+  it('the draft page says it where it says the number; another page’s window stays for it before it goes', () => {
+    expect(read('./view/OfficeDraftView.tsx')).toContain('<MadeNotes made={model.done} />')
+    expect(read('./ConfirmOrderWindow.tsx')).toContain('onDone: (made) => (made.warnings.length + made.dropped.length > 0 ? setMade(made) : finish(made)),')
+  })
+  it('a made-to-measure row as an order brings its reason; with any other warning the person writes one', () => {
+    const f = createTranslator('en', CATALOGUE.en[ORDER_FLOW_NS] ?? {})
+    expect(anywayReasonOf([{ code: 'MTM_AS_ORDER' }], f)).toBe('Made to measure, confirmed as an order.')
+    expect(anywayReasonOf([{ code: 'MTM_AS_ORDER' }, { code: 'SIZES_NOT_TOTAL' }], f)).toBe('')
+    expect(anywayReasonOf([], f)).toBe('')
+    expect(CATALOGUE.it[ORDER_FLOW_NS]?.['cf.mtmReason']).toBe('Su misura, confermato come ordine.')
+    expect(read('./view/ConfirmOrderWindowView.tsx')).toContain('reason={anywayReasonOf(anyway?.warnings ?? [], f)}')
   })
 })

@@ -75,7 +75,17 @@ export interface ConfirmBody {
   override?: OverrideInput
 }
 
-const confirmAnswer = z.object({ made: z.object({ as: z.enum(['ORDER', 'QUOTE']), salesOrderId: z.string().nullable(), quoteId: z.string().nullable(), number: z.string() }) })
+const confirmAnswer = z.object({
+  made: z.object({
+    as: z.enum(['ORDER', 'QUOTE']),
+    salesOrderId: z.string().nullable(),
+    quoteId: z.string().nullable(),
+    number: z.string(),
+    /** Session 2 PR 4: what the office reads beside what was made, in both languages; what a quote left out of the lines asked. */
+    warnings: z.array(z.object({ it: z.string(), en: z.string() })),
+    dropped: z.array(z.object({ seq: z.number().int(), size: z.string().nullable() })),
+  }),
+})
 export type ConfirmAnswer = z.infer<typeof confirmAnswer>
 
 /** owr-s2-fl4 (full list row 10): POST /sales/order-requests/:id/restrict — Restrict on the floor (or open it again) before Confirm. */

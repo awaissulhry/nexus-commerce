@@ -12,7 +12,7 @@ import { useDraftWords } from '../../../../../lib/order-draft/words'
 import { ConfirmLines, whyWords, type StyleChoice } from '../../confirm-row/view/ConfirmLines' // Session 2 PR 4: the ONE part that asks a line
 import { useFlowWords } from '../../record/flow-words'
 import { requestTitleOf } from '../request-title' // owr-s2-39a step 1: the ONE title (no first line's style as the subject)
-import { confirmAsOf, confirmHeldOf, confirmLinesSaidOf, openDetailsOf, promiseProblemOf, textOrderOf } from '../confirm-model'
+import { anywayReasonOf, confirmAsOf, confirmHeldOf, confirmLinesSaidOf, openDetailsOf, promiseProblemOf, textOrderOf } from '../confirm-model'
 import type { ConfirmActions, ConfirmOrderLines, ConfirmState } from '../use-confirm-order'
 import { YellowLine } from '../../../../../lib/record-sections/YellowLine' // owb-of7 step 4
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture' // owr-s2-4 step 5 (O13)
@@ -180,6 +180,7 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
         open={anyway !== null}
         onClose={() => actions?.onAnywayClose?.()}
         warnings={anyway?.warnings ?? []}
+        reason={anywayReasonOf(anyway?.warnings ?? [], f)}
         act={{ words: anyway?.body.as === 'QUOTE' ? t('cf.goQuote') : f('lm.confirm.act'), run: (override) => actions?.onAnyway?.(override), busy: confirm.busy }}
       />
     </>

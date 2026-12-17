@@ -130,6 +130,21 @@ export const designScreen = defineDesignScreen<Builder>({
       label: 'The Confirm was refused: why, at the line it is about',
       model: (locale) => model(confirmOf(recordOf(), locale, true, { failed: 'cf.invalid', why: [{ lineId: gloves.id, why: { key: 'cr.why.kind' } }, { lineId: null, why: { key: 'cr.why.address' } }] })),
     },
+    {
+      id: 'confirmed-notes',
+      label: 'Confirmed: the order’s number, and what was made otherwise than asked',
+      model: () =>
+        model({
+          done: {
+            as: 'ORDER',
+            salesOrderId: '0190f0e2-9999-7000-8000-000000000777',
+            quoteId: null,
+            number: 'SO-DEMO-0777',
+            warnings: [{ it: 'Riga 1: la taglia “54 long” non è nella scala del prodotto. La riga si fa come taglia 54 e tiene le parole “54 long”.', en: 'Line 1: the size “54 long” is not in the product’s scale. The line is made as size 54 and keeps the words “54 long”.' }],
+            dropped: [],
+          },
+        }),
+    },
     // owr-s2-ov2a (BLOCKS A8, A12; the override kit): "Confirm as order" on a custom-size row — the ONE 409 of warnings opens the ONE
     // "Do it anyway…" window over the Confirm window (made-up words, as the server says them).
     {

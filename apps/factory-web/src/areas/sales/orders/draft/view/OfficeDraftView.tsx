@@ -56,6 +56,7 @@ import type { RequestDesign } from '../use-request-design' // owr-s1-r5-3
 import { LinkOnce } from '../../../../../lib/link-once/LinkOnce' // owr-s1-r5-3: the design ask's link, once (gh-s1-ask-links)
 import type { ConfirmActions, ConfirmOrderLines, ConfirmState } from '../use-confirm-order'
 import { ConfirmOrderWindowView } from './ConfirmOrderWindowView'
+import { MadeNotes } from './MadeNotes'
 import { useFlowWords } from '../../record/flow-words'
 // ---- end owb-of5
 import { useSearchParams } from 'next/navigation' // owb-of-lm14
@@ -202,7 +203,9 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         next={quote ? [t('cf.quoteNext')] : []}
         actions={href ? [{ label: t(quote ? 'cf.openQuote' : 'cf.open'), href, variant: 'primary' as const }] : []}
         labels={ds.endState}
-      />
+      >
+        <MadeNotes made={model.done} />
+      </EndState>
     )
   }
 

@@ -1100,7 +1100,8 @@ export const acceptContract = defineContract({
         quoteId: id().nullable(),
         number: z.string(),
         dropped: z.array(output({ seq: z.number().int(), size: z.string().nullable(), reason: z.string() })),
-        warnings: z.array(z.string()),
+        /** s2-lines-tabs: what the order made says beside it ("54 long" is made as 54, a day cleared, a price not carried), in both languages. */
+        warnings: z.array(words),
         /** B-CP-077: the accept's ONE map — each request line (by id, and its place) and the order or quote lines made from it. */
         lines: z.array(output({ requestLineId: id(), requestSeq: z.number().int(), into: z.array(output({ lineId: id(), seq: z.number().int() })) })),
         /** B-CP-077: the customer's logos carried onto the lines made (on a line) or the order or quote itself (on the draft); and those not. */

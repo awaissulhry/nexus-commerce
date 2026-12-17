@@ -16,6 +16,7 @@ import { readStyleChoices } from '../confirm-row/api'
 import type { StyleChoice } from '../confirm-row/view/ConfirmLines'
 import { useConfirmOrder } from './use-confirm-order'
 import { ConfirmOrderWindowView } from './view/ConfirmOrderWindowView'
+import { MadeNotes } from './view/MadeNotes'
 import { pictureReader } from '../../../../lib/record-picture/api' // owr-s2-4 step 5 (O13)
 
 export interface ConfirmOrderWindowProps {
@@ -80,6 +81,11 @@ function ConfirmOrderContainer({ onClose, requestId, onConfirmed }: ConfirmOrder
     return () => abort.abort()
   }, [api, port, requestId])
 
+  const [made, setMade] = useState<ConfirmAnswer['made'] | null>(null)
+  const finish = (answer: ConfirmAnswer['made']) => {
+    onConfirmed?.(answer)
+    onClose()
+  }
   const confirm = useConfirmOrder({
     api,
     record,
@@ -89,10 +95,8 @@ function ConfirmOrderContainer({ onClose, requestId, onConfirmed }: ConfirmOrder
     locale,
     today,
     send: (body) => confirmDraft(api, requestId, { version: recordRef.current?.request.version ?? 0, ...body }),
-    onDone: (made) => {
-      onConfirmed?.(made)
-      onClose()
-    },
+    // What the order made says beside it is read before the window goes (Incoming and the sheet open the next order's right after).
+    onDone: (made) => (made.warnings.length + made.dropped.length > 0 ? setMade(made) : finish(made)),
     onReread: () => void port.read(requestId).then(setRecord).catch(() => undefined), // gh-s1-quote (D6): it changed meanwhile
   })
   // The window opens on the draft as soon as it is read.
@@ -108,6 +112,24 @@ function ConfirmOrderContainer({ onClose, requestId, onConfirmed }: ConfirmOrder
     if (confirm.state?.busy) return
     confirm.actions.onClose?.()
     onClose()
+  }
+  if (made) {
+    const read = () => finish(made)
+    return (
+      <Modal
+        open
+        size="md"
+        onClose={read}
+        title={t(made.as === 'QUOTE' ? 'cf.doneQuote' : 'cf.done', { number: made.number })}
+        footer={
+          <Button variant="primary" onClick={read}>
+            {f('cf.madeRead')}
+          </Button>
+        }
+      >
+        <MadeNotes made={made} />
+      </Modal>
+    )
   }
   if (!record || !confirm.state) {
     return (

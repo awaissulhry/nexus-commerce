@@ -71,6 +71,7 @@ import { requestMadeInCommand } from '../inquiries/order' // owr-s2-ov1c (BLOCKS
 // owr-s2-ov2a (BLOCKS A8, A9, A12 + S4's A20 / A21; the override kit): the Confirm's checks, asked in ONE 409 before anything is written.
 import { overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { confirmSendChecks, dateClearedWords, MTM_AS_ORDER, mtmAsOrderCheck } from '@nexus/factory-domain/sales/portal-ordering/office'
+import type { Words } from '@nexus/factory-domain/sales/change-requests/rules' // s2-lines-tabs: the answer's warnings in both languages
 import { isIssueList } from '@nexus/factory-domain/sales/quotes/quotes'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { targetStopIssues } from '../line-checks/target-overrides'
@@ -612,9 +613,9 @@ function bodyAsSent(sent: SentAcceptBody): AcceptBody | null {
 }
 
 /** Inside the command, before any of its checks: what the body makes, and the plain body. What it did is said beside the order made. */
-async function madeBodyIn(tools: CommandTools, current: RequestRow, sent: SentAcceptBody): Promise<{ readonly body: AcceptBody; readonly warnings: readonly string[] }> {
+async function madeBodyIn(tools: CommandTools, current: RequestRow, sent: SentAcceptBody): Promise<{ readonly body: AcceptBody; readonly warnings: readonly Words[] }> {
   const { targets, made } = await madeTargetsIn(tools, current, sent)
-  return { body: plainBodyOf(sent, targets, made.targets), warnings: made.warnings.map((words) => words.en) }
+  return { body: plainBodyOf(sent, targets, made.targets), warnings: made.warnings }
 }
 async function madeTargetsIn(tools: CommandTools, current: RequestRow, sent: SentAcceptBody) {
   const lines = await readLines(tools.tx, [current.id])
@@ -654,14 +655,14 @@ async function completesDesign(db: Reader, row: RequestRow, sent: SentAcceptBody
  * The Confirm's body (a draft's, a sent request's): the new products and colours first, then the customer's own draft designs that still lack
  * a colour or every size (own-design.ts). `checks`: the warning of what was added to them, for the Confirm's ONE 409.
  */
-async function madeConfirmBodyIn(tools: CommandTools, current: RequestRow, sent: SentAcceptBody): Promise<{ readonly body: AcceptBody; readonly warnings: readonly string[]; readonly checks: readonly CheckResult[] }> {
+async function madeConfirmBodyIn(tools: CommandTools, current: RequestRow, sent: SentAcceptBody): Promise<{ readonly body: AcceptBody; readonly warnings: readonly Words[]; readonly checks: readonly CheckResult[] }> {
   const { lines, people, targets, customer, made } = await madeTargetsIn(tools, current, sent)
   const { rows, unnamed } = designRowsOf(sent, targets, made.targets, lines, people)
   const { language } = await tools.tx.party.findUniqueOrThrow({ where: { id: current.partyId }, select: { language: true } })
   const designs = await completeDesignsInCommand(tools, customer, rows, language === 'it' ? 'it' : 'en')
   const body = plainBodyOf(sent, targets, made.targets.map((target, place) => ({ ...target, colourwayId: target.colourwayId ?? designs.colours.get(place) ?? null })))
   const madeColours = new Map(unnamed.flatMap((line, index) => { const colour = designs.colours.get(targets.length + index); return colour === undefined ? [] : [[line.id, colour] as const] }))
-  return { body: madeColours.size === 0 ? body : { ...body, madeColours }, warnings: made.warnings.map((words) => words.en), checks: designs.checks }
+  return { body: madeColours.size === 0 ? body : { ...body, madeColours }, warnings: made.warnings, checks: designs.checks }
 }
 
 // ---- B-CP-077 (customer page plan C5, 12 §9 B-CP-062; lead notes 1–2; review E3): the accept's ONE line map --------------------
@@ -885,7 +886,7 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
   if (current.shipToAddressId) await approveWaitingInCommand(tools, current.shipToAddressId, { type: 'PortalOrderRequest', id: current.id, number: current.number })
   let salesOrderId: string | null = null
   let quoteId: string | null = null
-  let made: { number: string; dropped: Dropped[]; warnings: string[] }
+  let made: { number: string; dropped: Dropped[]; warnings: Words[] }
   const requested = dayText(current.requestedDate)
   const customerNote = customerNoteWords(current.number, current.note) // S4-B1
   if (body.as === 'ORDER') {
@@ -926,7 +927,7 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
       prices: read.map((line) => ({ requestLineId: line.id, brandUnitPrice: priceOrNull(line.brandUnitPrice) })),
       map: lineMap.map((entry) => ({ requestLineId: entry.requestLineId, into: entry.into.map((line) => ({ lineId: line.lineId, pieces: pieces.get(line.lineId) ?? 0 })) })),
     })
-    if (carry.length > 0 && currency !== current.currency) made.warnings.push(`The customer's prices are in ${current.currency}, the order in ${currency}: they were not carried (a price is never converted).`)
+    if (carry.length > 0 && currency !== current.currency) made.warnings.push(pricesNotCarriedWords(current.currency, currency))
     else {
       for (const entry of carry) {
         const data = { id: newId(), companyId: current.companyId, partyId: current.partyId, salesOrderId: outcome.orderId, salesOrderLineId: entry.orderLineId, unitPrice: entry.unitPrice, netAmount: entry.netAmount, currency, source: 'PORTAL' as const, sourceFileId: null, note: null, enteredById: null, enteredAt: now }
@@ -1052,9 +1053,15 @@ export async function carryRestriction(tx: CommandTools['tx'], requestId: string
   await tx.salesOrder.update({ where: { id: orderId }, data: { floorRestricted: true, floorRestrictedAt: restriction.floorRestrictedAt, floorRestrictedById: restriction.floorRestrictedById }, select: { id: true } })
 }
 
+const logoNotCarriedWords = ({ name, reason }: CarriedArtwork['notCarried'][number]): Words => ({ it: `Il logo ${name} non è passato: ${reason.it}`, en: `The logo ${name} was not carried: ${reason.en}` })
+const pricesNotCarriedWords = (from: string, to: string): Words => ({
+  it: `I prezzi del cliente sono in ${from}, l’ordine in ${to}: non sono passati (un prezzo non si converte mai).`,
+  en: `The customer's prices are in ${from}, the order in ${to}: they were not carried (a price is never converted).`,
+})
+
 /** What the accept made, as the window reads it: its logos, and those not carried said in its warnings. */
 function madeView({ moved: _moved, ...result }: Awaited<ReturnType<typeof acceptInCommand>>, artwork: CarriedArtwork) {
-  return { ...result, warnings: [...result.warnings, ...artwork.notCarried.map((entry) => `The logo ${entry.name} was not carried: ${entry.reason}`)], artwork: { carried: artwork.carried.map((entry) => ({ ...entry })), notCarried: artwork.notCarried.map((entry) => ({ ...entry })) } }
+  return { ...result, warnings: [...result.warnings, ...artwork.notCarried.map(logoNotCarriedWords)].map((words) => ({ it: words.it, en: words.en })), artwork: { carried: artwork.carried.map((entry) => ({ ...entry })), notCarried: artwork.notCarried.map(({ sourceFileId, name, reason }) => ({ sourceFileId, name, reason: reason.en })) } }
 }
 
 /** `clock`: the routes pass the app's (B-W2b-F13b: a waiting ship-to approved here is never decided before it was asked). */

@@ -520,7 +520,7 @@ describe('owr-s2-ov2a: the Confirm passes the Send checks and a made-to-measure 
     const confirmed = await confirmRequest(office(), id, { ...body, override: { reason, codes: ['SIZES_NOT_TOTAL', 'MTM_AS_ORDER'] } })
     expect(confirmed.request.status).toBe('ACCEPTED')
     expect(confirmed.made).toMatchObject({ as: 'ORDER', quoteId: null, salesOrderId: expect.any(String) })
-    expect(confirmed.made.warnings).toContain(dateClearedWords(past))
+    expect(confirmed.made.warnings).toContainEqual(dateClearedWords(past))
     // The made-to-measure row is a style line by its people's base sizes (50 × 1, 52 × 2); the people stay on the request.
     const lines = await admin<{ id: string; kind: string; pieces: number }>('SELECT id, kind::text AS kind, quantity::int AS pieces FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq', [confirmed.made.salesOrderId])
     expect(lines.map((line) => [line.kind, line.pieces])).toEqual([['SIZE_GRID', 4], ['SIZE_GRID', 3]])

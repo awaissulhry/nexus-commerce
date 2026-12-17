@@ -22,7 +22,12 @@ describe('a size in own words on a catalogue line, at the office’s Confirm', (
     const { line, warnings, notNamed, problems } = confirmed(row({ sizes: [{ size: '54 long', quantity: 2 }] }))
     expect(notNamed).toEqual([])
     expect(line).toMatchObject({ kind: 'CATALOGUE', sizes: [{ size: '54', quantity: 2 }], sizeText: '54 long', note: 'Size asked: 54 long' })
-    expect(warnings).toEqual(['Line 1: the size “54 long” is not in the product’s scale. The line is made as size 54 and keeps the words “54 long”.'])
+    expect(warnings).toEqual([
+      {
+        it: 'Riga 1: la taglia “54 long” non è nella scala del prodotto. La riga si fa come taglia 54 e tiene le parole “54 long”.',
+        en: 'Line 1: the size “54 long” is not in the product’s scale. The line is made as size 54 and keeps the words “54 long”.',
+      },
+    ])
     expect(problems).toEqual([])
   })
 
@@ -39,7 +44,7 @@ describe('a size in own words on a catalogue line, at the office’s Confirm', (
     expect(line.sizes).toEqual([{ size: '50', quantity: 2 }, { size: '54', quantity: 2 }, { size: '52', quantity: 1 }])
     expect(line.sizeText).toBe('50 × 2, 54 long × 1, as the sample × 1, 54 × 1')
     expect(line.note).toContain('Size asked: 50 × 2, 54 long × 1, as the sample × 1, 54 × 1')
-    expect(warnings).toEqual([expect.stringContaining('“54 long”')])
+    expect(warnings.map((words) => words.en)).toEqual([expect.stringContaining('“54 long”')])
     expect(notNamed).toEqual([{ line: 'Line 1', words: 'as the sample', size: '52', guessed: 'BASE' }])
     expect(problems).toEqual([])
   })
