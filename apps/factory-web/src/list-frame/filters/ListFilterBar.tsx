@@ -43,6 +43,9 @@ export function ListFilterBar({ filter }: { filter: ListFilter }) {
 function useTerm({ term, onTerm }: ListFilter): [string, (next: string) => void] {
   const [own, setOwn] = useState(term)
   const sent = useRef<string[]>([])
+  // A typed date filters half a second later: by then the page may have another address (a tile was pressed).
+  const now = useRef({ own, onTerm })
+  now.current = { own, onTerm }
   useEffect(() => {
     const at = sent.current.findIndex((entry) => sameTerm(entry, term))
     if (at >= 0) sent.current = sent.current.slice(at + 1)
@@ -54,10 +57,10 @@ function useTerm({ term, onTerm }: ListFilter): [string, (next: string) => void]
   return [
     own,
     (next) => {
-      if (sameTerm(next, own)) return
+      if (sameTerm(next, now.current.own)) return
       sent.current = [...sent.current, next]
       setOwn(next)
-      onTerm(next)
+      now.current.onTerm(next)
     },
   ]
 }

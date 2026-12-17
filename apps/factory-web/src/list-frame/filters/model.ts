@@ -89,6 +89,8 @@ export interface StateViews<Address, Field extends string> {
   readonly states: Readonly<Record<string, string>>
   readonly all: string
   readonly base: string
+  /** A view beside the bar → the states it can never show ("Late" holds no closed row): one of them picked in the bar looks in every row. */
+  readonly excludes?: Readonly<Record<string, readonly string[]>>
 }
 
 export interface BarRules<Address, Field extends string> {
@@ -134,8 +136,8 @@ export function addressBar<const Spec extends ListFilterSpec, Address extends Ba
       }
       if (views) {
         const view = viewOf(address)
-        const beside = view !== views.all && view !== views.base && views.states[view] === undefined
         const picked = valuesIn(spec, next, views.field)
+        const beside = view !== views.all && view !== views.base && views.states[view] === undefined && !picked.some((state) => views.excludes?.[view]?.includes(state))
         const own = picked.length === 1 ? Object.keys(views.states).find((name) => views.states[name] === picked[0]) : undefined
         if (!beside) {
           const had = valuesIn(spec, term(address), views.field).length > 0

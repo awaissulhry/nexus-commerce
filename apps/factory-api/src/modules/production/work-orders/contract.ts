@@ -292,7 +292,7 @@ export const listContract = defineContract({
 
 export const countsContract = defineContract({
   // B-PR-03: one customer's counts, as the list's filter.
-  querystring: input({ siteId: id().optional(), partyId: id().optional(), /* N33: the filter bar's */ f: filterTerm() }),
+  querystring: input({ siteId: id().optional(), partyId: id().optional(), /* N33: the search's and the filter bar's */ q: z.string().trim().min(1).max(60).optional(), f: filterTerm() }),
   response: {
     200: output({
       /** Work orders the caller may see per state; `open` = draft + released + in progress; `late` = open past the due date. */

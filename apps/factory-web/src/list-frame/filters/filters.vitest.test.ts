@@ -7,7 +7,7 @@ import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { DAY_WORDS, listFilters } from '@nexus/factory-domain/views/filters/spec'
 import { ListFilterBar, NoRowsWithFilters } from './ListFilterBar'
 import { ListFilterContext, type ListFilterHost } from './host'
-import { boundText, fieldsFor, listFilter, olderWindow, rangeTyped, readFilter, unusable, windowTyped, withOlder } from './model'
+import { addressBar, boundText, fieldsFor, listFilter, olderWindow, rangeTyped, readFilter, unusable, windowTyped, withOlder } from './model'
 
 /**
  * N33 — the one filter bar: closed it says what is filtered with Clear; a field without its right is not drawn, and a link that uses
@@ -93,5 +93,20 @@ describe('N33 — what is typed', () => {
     expect(withOlder(SPEC, '', { due: olderWindow('2026-12-01', '2026-12-31') })).toBe('due>=2026-12-01;due<=2026-12-31')
     expect(withOlder(SPEC, '', { due: olderWindow(null, '2026-12-31') })).toBe('due<=2026-12-31')
     expect(withOlder(SPEC, '', { due: olderWindow(null, '') })).toBe('')
+  })
+})
+
+describe('N33 — a view beside the bar', () => {
+  interface Address {
+    f: string
+    view: string
+  }
+  const bar = addressBar<typeof SPEC, Address>(SPEC, { views: { key: 'view', field: 'status', states: { open: 'OPEN' }, all: 'all', base: 'mine', excludes: { late: ['DONE'] } } })
+
+  it('a state it can never show looks in every row; any other state filters beside it', () => {
+    expect(bar.change({ f: '', view: 'late' }, 'status:DONE').view).toBe('all')
+    expect(bar.change({ f: '', view: 'late' }, 'status:OPEN,DONE')).toMatchObject({ view: 'all', f: 'status:OPEN,DONE' })
+    expect(bar.change({ f: '', view: 'late' }, 'status:OPEN').view).toBeUndefined()
+    expect(bar.change({ f: '', view: 'late' }, 'due:today').view).toBeUndefined()
   })
 })

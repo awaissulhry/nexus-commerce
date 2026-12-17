@@ -1,6 +1,6 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { can } from '@nexus/factory-domain/core/permissions'
 import { INVENTORY_COUNTS_VIEW } from '@nexus/factory-domain/inventory/counts/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -10,7 +10,7 @@ import { differs } from '@nexus/factory-domain/inventory/counts/rules'
 import type { CountView, LineView } from './contract'
 import { siteLocations } from './ledger-at'
 import { COUNT_COLUMNS, readCount } from './store'
-import { barWhere, COUNT_SCOPE, countViews, factsOf, lineViews, listWhere, pageOfLines, scopeOf } from './views'
+import { countViews, factsOf, lineViews, listWhere, pageOfLines, scopeOf } from './views'
 
 /**
  * The counts' reads (B-W2a-15; design warehouse.counts): the list with its filters, the tiles, the adjustment reasons a
@@ -46,10 +46,10 @@ export async function listCounts(caller: CommandCaller, query: ListQuery): Promi
   })
 }
 
-/** The list's tiles (the same scope as the list). N33: under the filter bar too (`f`). */
-export async function countTiles(caller: CommandCaller, siteId: string | undefined, f?: string | undefined) {
+/** The list's tiles (the same scope as the list). N33: under the search and the filter bar too. */
+export async function countTiles(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly q?: string | undefined; readonly f?: string | undefined }) {
   const context = wholeWarehouseContextOf(caller)
-  const scope = { AND: [scopeWhere(actorOf(context), INVENTORY_COUNTS_VIEW, COUNT_SCOPE), siteId ? { siteId } : {}, barWhere(context, f)] }
+  const scope = listWhere(context, { siteId: query.siteId, q: query.q, f: query.f })
   return caller.withClient(async (client) => {
     const count = (where: object) => client.stockCount.count({ where: { AND: [scope, where] } })
     return {

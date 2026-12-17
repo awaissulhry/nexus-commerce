@@ -79,7 +79,7 @@ function CountsContainer() {
     if (!can.view) return
     const id = ++readId.current
     try {
-      const [page, counted] = await Promise.all([listCounts(api, { ...query, q, siteId, f, limit: PAGE }), countTiles(api, siteId, tilesUnder)])
+      const [page, counted] = await Promise.all([listCounts(api, { ...query, q, siteId, f, limit: PAGE }), countTiles(api, { siteId, q, f: tilesUnder })])
       if (id !== readId.current) return
       setRows({ items: page.counts.filter(keep), more: page.nextCursor !== null, problem: null })
       setCursor(page.nextCursor)
@@ -101,7 +101,7 @@ function CountsContainer() {
   const more = useCallback(async () => {
     if (!cursor) return
     try {
-      const page = await listCounts(api, { ...query, q, siteId, cursor, limit: PAGE })
+      const page = await listCounts(api, { ...query, q, siteId, f, cursor, limit: PAGE })
       setRows((current) => ({ items: [...(current.items ?? []), ...page.counts.filter(keep).filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
@@ -110,7 +110,7 @@ function CountsContainer() {
   }, [api, cursor, query, keep, q, siteId, f])
 
   const refreshTiles = useCoalesced(() => {
-    countTiles(api, siteId, tilesUnder)
+    countTiles(api, { siteId, q, f: tilesUnder })
       .then(setTiles)
       .catch(() => undefined)
   }, 1000)

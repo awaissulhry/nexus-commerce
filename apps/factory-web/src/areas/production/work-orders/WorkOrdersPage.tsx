@@ -132,8 +132,8 @@ function WorkOrdersContainer() {
       setRows({ items: null, more: false, problem: readProblem(error) })
     }
     // F-PR-03: the tiles follow the customer filter (one customer's counts), as Floor now's do.
-    // N33: and every other field of the filter bar.
-    countWorkOrders(api, undefined, undefined, countTermOf(asked))
+    // N33: and every other field of the filter bar, and the search.
+    countWorkOrders(api, undefined, undefined, countTermOf(asked), asked.q)
       .then((answer) => id === readId.current && setCounts(answer))
       .catch(() => id === readId.current && setCounts(null))
   }, [api, readKey])

@@ -161,7 +161,8 @@ export const listCounts = (api: ApiClient, query: CountQuery, signal?: AbortSign
     signal,
   })
 
-export const countTiles = (api: ApiClient, siteId: string | null, /* N33 */ f?: string, signal?: AbortSignal) => api.get('/inventory/stock-counts/counts', { query: clean({ siteId, f }), schema: tilesSchema, signal })
+/** N33: the tiles count under the search and the filter bar, as the rows. */
+export const countTiles = (api: ApiClient, under: { siteId: string | null; q?: string | null | undefined; f?: string | undefined }, signal?: AbortSignal) => api.get('/inventory/stock-counts/counts', { query: clean({ ...under, q: under.q?.trim() || null }), schema: tilesSchema, signal })
 
 export const countReasons = (api: ApiClient, signal?: AbortSignal) => api.get('/inventory/stock-counts/reasons', { schema: z.object({ reasons: z.array(reasonSchema) }), signal }).then((answer) => answer.reasons)
 

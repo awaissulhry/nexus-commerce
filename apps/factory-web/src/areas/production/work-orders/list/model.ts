@@ -99,7 +99,7 @@ export function termsOf(params: Params | null | undefined, modes: readonly ListM
 /** The bar beside this list's older terms: ONE customer stays `?party=` (the Production pages carry it to each other), ONE status its view. */
 const BAR = addressBar<typeof WORK_ORDER_FILTERS, ListTerms>(WORK_ORDER_FILTERS, {
   single: { customer: 'party' },
-  views: { key: 'view', field: 'status', states: Object.fromEntries(WORK_ORDER_STATUSES.filter((status) => (LIST_VIEWS as readonly string[]).includes(status)).map((status) => [status, status])), all: 'all', base: 'open' },
+  views: { key: 'view', field: 'status', states: Object.fromEntries(WORK_ORDER_STATUSES.filter((status) => (LIST_VIEWS as readonly string[]).includes(status)).map((status) => [status, status])), all: 'all', base: 'open', excludes: { late: ['COMPLETED', 'CLOSED', 'CANCELLED'] } },
   older: {
     due: (terms) => terms.due,
     waitingOn: (terms) => terms.waitingOn,

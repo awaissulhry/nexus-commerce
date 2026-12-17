@@ -74,7 +74,7 @@ import { countItems, countPlaces, countReasons, countTiles, listCounts, listLine
 export default defineRoutes('inventory.counts', manifest, async (app) => {
   app.get('/inventory/stock-counts', { schema: listCountsContract }, async (request) => listCounts(request, request.query))
 
-  app.get('/inventory/stock-counts/counts', { schema: countTilesContract }, async (request) => countTiles(request, request.query.siteId, request.query.f /* N33 */))
+  app.get('/inventory/stock-counts/counts', { schema: countTilesContract }, async (request) => countTiles(request, request.query))
 
   app.get('/inventory/stock-counts/reasons', { schema: reasonsContract }, async (request) => countReasons(request))
 

@@ -186,7 +186,7 @@ export const listCountsContract = defineContract({
 })
 
 export const countTilesContract = defineContract({
-  querystring: input({ siteId: id().optional(), /* N33: the filter bar's term */ f: filterTerm() }),
+  querystring: input({ siteId: id().optional(), /* N33: the search and the filter bar's term */ q: z.string().trim().min(1).max(80).optional(), f: filterTerm() }),
   response: {
     200: output({
       drafts: z.number().int(),

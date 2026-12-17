@@ -126,7 +126,7 @@ export function addressOf(params: { get(name: string): string | null } | null): 
 /** N33: the bar beside the older terms: ONE site stays `?site=` (New count starts with it), ONE state its saved row. */
 export const COUNT_BAR = addressBar<typeof COUNT_FILTERS, CountsAddress>(COUNT_FILTERS, {
   single: { site: 'siteId' },
-  views: { key: 'view', field: 'status', states: { drafts: 'DRAFT', counting: 'COUNTING', applied: 'APPLIED', signedOff: 'SIGNED_OFF', cancelled: 'CANCELLED' }, all: 'all', base: 'open' },
+  views: { key: 'view', field: 'status', states: { drafts: 'DRAFT', counting: 'COUNTING', applied: 'APPLIED', signedOff: 'SIGNED_OFF', cancelled: 'CANCELLED' }, all: 'all', base: 'open', excludes: { waiting: ['DRAFT', 'COUNTING', 'APPROVED', 'APPLIED', 'SIGNED_OFF', 'CANCELLED'], toApply: ['DRAFT', 'COUNTING', 'APPLIED', 'SIGNED_OFF', 'CANCELLED'], yearEnd: ['SIGNED_OFF', 'CANCELLED'] } },
 })
 /** The saved rows that are not one state: the Rows menu's (the states are the bar's). */
 export const ROW_VIEWS: readonly ListView[] = ['open', 'waiting', 'toApply', 'yearEnd', 'all']

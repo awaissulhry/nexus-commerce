@@ -203,8 +203,8 @@ const COMPUTED_FIELDS = ['waitingOn', 'risk', 'blockedBy', 'urgency', 'departmen
  * The filter bar's where, INSIDE `base` (the list's own where, its wall first): its plain fields as columns; its computed fields read
  * the rows those leave, light, and name the ones that pass. The list, its counts and its file ask through here, so they agree.
  */
-async function barWhere(client: Reader, context: ReturnType<typeof officeContextOf>, term: string | undefined, base: Prisma.WorkOrderWhereInput, today: BusinessDate): Promise<Prisma.WorkOrderWhereInput> {
-  const asks = asksOf(actorOf(context), WORK_ORDER_FILTERS, term)
+async function barWhere(client: Reader, context: ReturnType<typeof officeContextOf>, term: string | undefined, base: Prisma.WorkOrderWhereInput, today: BusinessDate, /* a field left out */ without?: 'risk' | 'waitingOn'): Promise<Prisma.WorkOrderWhereInput> {
+  const asks = new Map([...asksOf(actorOf(context), WORK_ORDER_FILTERS, term)].filter(([key]) => key !== without))
   if (asks.size === 0) return base
   const where: Prisma.WorkOrderWhereInput = {
     AND: [
@@ -445,23 +445,29 @@ async function listRowsOf(
  * tiles, SCR-073): draft, released not started, in progress, completed, and late (open past its due date). The same
  * scope as the list (its companies, sites and customers; one site, one customer when asked).
  */
-export async function countWorkOrders(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly partyId?: string | undefined; /* N33: the filter bar's */ readonly f?: string | undefined }) {
+export async function countWorkOrders(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly partyId?: string | undefined; /* N33: the search's and the filter bar's */ readonly q?: string | undefined; readonly f?: string | undefined }) {
   const context = officeContextOf(caller)
   const today = todayNow()
   // B-PR-03: the customer filter, as the list's.
-  const filter = { siteId: query.siteId, partyId: query.partyId }
+  const filter = { siteId: query.siteId, partyId: query.partyId, q: query.q }
   return caller.withClient(async (client) => {
     // N33: the tiles count the rows under the filter bar (its where read once, beside each tile's own terms).
-    const bar = query.f ? await barWhere(client, context, query.f, listWhere(context, filter, today), today) : {}
-    const counted = (terms: Omit<ListQuery, 'cursor' | 'limit'>): Prisma.WorkOrderWhereInput => ({ AND: [listWhere(context, terms, today), bar] })
+    const barOf = async (without?: 'risk' | 'waitingOn') => (query.f ? barWhere(client, context, query.f, listWhere(context, filter, today), today, without) : {})
+    const bar = await barOf()
+    const counted = (terms: Omit<ListQuery, 'cursor' | 'limit'>, under: Prisma.WorkOrderWhereInput = bar): Prisma.WorkOrderWhereInput => ({ AND: [listWhere(context, terms, today), under] })
     const byStatus = await client.workOrder.groupBy({ by: ['status'], where: counted(filter), _count: { _all: true } })
     const of = (status: WorkOrderStatus) => byStatus.find((row) => row.status === status)?._count._all ?? 0
     const late = await client.workOrder.count({ where: counted({ ...filter, late: true }) })
     // B-PR-34 (06-tree A.3 O-WOL-tiles "At risk", "Waiting on the customer"): over the open work orders, from the stored facts.
-    const open = await client.workOrder.findMany({ where: counted({ ...filter, open: true }), select: { id: true, status: true, dueDate: true, siteId: true, site: { select: { timezone: true } }, /* B-PR-42a */ partyId: true, sizes: SUPERVISOR_SELECT.sizes } })
-    const facts = [...(await riskFactsOf(client, open.map(riskRowOf), today)).values()]
-    const atRisk = facts.filter((fact) => fact.risk?.state === 'AT_RISK').length
-    const waitingOnCustomer = facts.filter((fact) => fact.waiting?.on === 'BRAND').length
+    const openUnder = (under?: Prisma.WorkOrderWhereInput) => client.workOrder.findMany({ where: counted({ ...filter, open: true }, under), select: { id: true, status: true, dueDate: true, siteId: true, site: { select: { timezone: true } }, /* B-PR-42a */ partyId: true, sizes: SUPERVISOR_SELECT.sizes } })
+    const open = await openUnder()
+    const factsOf = async (rows: typeof open) => [...(await riskFactsOf(client, rows.map(riskRowOf), today)).values()]
+    const facts = await factsOf(open)
+    // N33: these two are values of the bar's own fields: their press puts the value in the field's place, so they count without it.
+    const asks = asksOf(actorOf(context), WORK_ORDER_FILTERS, query.f)
+    const beside = async (key: 'risk' | 'waitingOn') => (asks.has(key) ? factsOf(await openUnder(await barOf(key))) : facts)
+    const atRisk = (await beside('risk')).filter((fact) => fact.risk?.state === 'AT_RISK').length
+    const waitingOnCustomer = (await beside('waitingOn')).filter((fact) => fact.waiting?.on === 'BRAND').length
     // B-PR-42a (the "Mine" tile): the open work orders whose production supervisor is the caller.
     const marks = await supervisorMarksOf(client, open.map(ordersOfRow), context.actorId)
     const mine = [...marks.values()].filter((mark) => mark === 'ME').length
