@@ -266,7 +266,7 @@ async function sourceGoodsOf(db: CommandTx, header: SourceHeader, language: Docu
       const returnRef = customerRefOf('RETURN', rma?.customerSeq)
       const orderRef = rma?.salesOrder ? customerOrderRefOf(rma.salesOrder) : null
       const lines = await db.returnLine.findMany({
-        where: { returnId: header.id },
+        where: { returnId: header.id, removedAt: null /* s4 (N28, review #11): a taken-out row never travels */ },
         select: { id: true, seq: true, description: true, serial: true, batchNumber: true, receivedQuantity: true, disposition: true, goodsOutcome: true },
         orderBy: [{ seq: 'asc' }, { id: 'asc' }],
       })

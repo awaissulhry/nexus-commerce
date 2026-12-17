@@ -36,6 +36,22 @@ import {
 import { claimFromTracking, linkClaim, linkClaimCase, linkClaimFile, linkClaimPhoto, linkClaimPhotoDone, linkInstructions, renewClaimLink, submitClaim } from './link'
 import { manifest } from './manifest'
 import { authoriseReturn, rejectReturn, sendClaimLink } from './office'
+// s4 (C1): the customer's rows while the request waits
+import { addRowsContract, changeRowContract, putBackRowContract, takeOutRowContract } from './contract'
+import { portalAddRows, portalChangeRow, portalPutBackRow, portalTakeOutRow } from './rows'
+// s4 (C2): the grid, a row's amounts, the photo order
+import {
+  portalAcceptAmountContract,
+  portalAmountContract,
+  portalAmountHistoryContract,
+  portalComplaintPhotoOrderContract,
+  portalGridContract,
+  portalPicturesContract,
+  portalReturnPhotoOrderContract,
+  portalTakeBackAmountContract,
+} from './contract'
+import { portalAcceptAmount, portalAmountHistory, portalSetAmount, portalTakeBackAmount } from './amounts'
+import { portalGrid, portalOrderComplaintPhotos, portalOrderReturnPhotos, portalPictures } from './grid'
 import {
   portalCancelReturn,
   portalCases,
@@ -111,4 +127,21 @@ export default defineRoutes('portal-returns', manifest, async (app) => {
   app.post('/sales/claim-links', { schema: claimLinkContract }, async (request, reply) => reply.code(201).send(await sendClaimLink(request, request.body)))
   app.post('/quality/complaints/:complaintId/answer/publish', { schema: publishAnswerContract }, async (request) => publishAnswer(processFiles(), request, request.params.complaintId, request.body, idempotencyKeyFrom(request)))
   app.post('/quality/complaints/:complaintId/share-eight-d', { schema: shareEightDContract }, async (request) => shareEightD(processFiles(), request, request.params.complaintId, request.body, idempotencyKeyFrom(request)))
+
+  // ---- s4 (C1; N28, N29): the customer's rows while the request waits (REQUESTED) ---------------------------------------
+  app.post('/portal/returns/:returnId/lines', { schema: addRowsContract }, async (request, reply) => reply.code(201).send(await portalAddRows(app, request, request.params.returnId, request.body, idempotencyKeyFrom(request))))
+  app.patch('/portal/returns/:returnId/lines/:lineId', { schema: changeRowContract }, async (request) => portalChangeRow(app, request, request.params.returnId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
+  app.post('/portal/returns/:returnId/lines/:lineId/take-out', { schema: takeOutRowContract }, async (request) => portalTakeOutRow(app, request, request.params.returnId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
+  app.post('/portal/returns/:returnId/lines/:lineId/put-back', { schema: putBackRowContract }, async (request) => portalPutBackRow(app, request, request.params.returnId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
+
+  // ---- s4 (C2; N28-N30): the grid and its pictures (static paths: Fastify matches them before /:returnId), a row's amount and
+  // its history, the photo order -------------------------------------------------------------------------------------------
+  app.get('/portal/returns/grid', { schema: portalGridContract }, async (request) => portalGrid(app, request, request.query))
+  app.post('/portal/returns/pictures', { schema: portalPicturesContract }, async (request) => portalPictures(app, request, request.body.returnIds))
+  app.put('/portal/returns/:returnId/lines/:lineId/amount', { schema: portalAmountContract }, async (request) => portalSetAmount(app, request, request.params.returnId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
+  app.post('/portal/returns/:returnId/lines/:lineId/amount/accept', { schema: portalAcceptAmountContract }, async (request) => portalAcceptAmount(app, request, request.params.returnId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
+  app.post('/portal/returns/:returnId/lines/:lineId/amount/take-back', { schema: portalTakeBackAmountContract }, async (request) => portalTakeBackAmount(app, request, request.params.returnId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
+  app.get('/portal/returns/:returnId/lines/:lineId/amounts', { schema: portalAmountHistoryContract }, async (request) => portalAmountHistory(app, request, request.params.returnId, request.params.lineId))
+  app.put('/portal/returns/:returnId/photos/order', { schema: portalReturnPhotoOrderContract }, async (request) => portalOrderReturnPhotos(app, request, request.params.returnId, request.body, idempotencyKeyFrom(request)))
+  app.put('/portal/complaints/:complaintId/photos/order', { schema: portalComplaintPhotoOrderContract }, async (request) => portalOrderComplaintPhotos(app, request, request.params.complaintId, request.body, idempotencyKeyFrom(request)))
 })

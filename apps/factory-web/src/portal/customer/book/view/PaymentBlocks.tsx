@@ -88,7 +88,7 @@ export function PaymentBlocks({ customers, context }: { customers: readonly Book
                           prefix="€"
                           inputMode="decimal"
                           maxLength={24}
-                          className="fw-bk-num"
+                          className="fw-bk-num fw-money-input"
                           cellKey={`${link.id}|sale`}
                           onCommit={(typed) => context.onSale(customer, link, typed)}
                         />

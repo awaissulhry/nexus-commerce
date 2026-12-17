@@ -133,7 +133,7 @@ export async function portalAskRemake(app: FastifyInstance, request: FastifyRequ
     remakeInCommand(tools, reader.place, NO_SCOPE, asked, body.fit, { via: 'PORTAL', personId: reader.session.userId, linkId: null }),
   )
   const answerBy = await reader.inTenant((db) => answerByFor(db, reader.place.companyId, now))
-  return { ...(await portalReturn(app, request, result.returnId)), sent: { number: result.ref, answerBy, words: remakeSentWords(result.ref, answerBy) } }
+  return { ...(await portalReturn(app, request, result.returnId)), sent: { number: result.ref, answerBy, words: remakeSentWords(result.ref, answerBy) }, lineIds: result.lineIds }
 }
 
 /** POST /link/claim/remake?language= */

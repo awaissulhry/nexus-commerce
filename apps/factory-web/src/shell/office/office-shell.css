@@ -149,6 +149,12 @@ body:has(.fw-office) > .fw-skip {
   color: var(--nds-chrome-fg-strong);
 }
 
+/* N18: the eye while the amounts are hidden (pressed, `aria-pressed`): the chrome's active chip, so it reads as on in both themes. */
+.fw-topbar .nds-tbtn[aria-pressed='true'] {
+  background: var(--nds-chrome-chip-active-bg);
+  color: var(--nds-chrome-chip-active-fg);
+}
+
 .fw-topbar .nds-menu-wrap > .nds-btn {
   height: var(--nds-topbar-slot-h);
   max-width: 100%;

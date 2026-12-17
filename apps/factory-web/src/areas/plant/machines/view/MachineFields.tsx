@@ -131,7 +131,7 @@ export function MachineFields({ draft, creating, sites, classes, suppliers, fiel
       )}
       {can.cost && (
         <Field label={t('machine.cost')} hint={t('machine.costHint')} error={costProblem ? t('machine.costProblem') : undefined}>
-          <Input value={draft.cost} inputMode="decimal" prefix="€" onChange={(event) => onDraft?.({ cost: event.target.value })} />
+          <Input value={draft.cost} inputMode="decimal" prefix="€" className="fw-money-input" onChange={(event) => onDraft?.({ cost: event.target.value })} />
         </Field>
       )}
       <Field label={t('machine.note')} className="wide">

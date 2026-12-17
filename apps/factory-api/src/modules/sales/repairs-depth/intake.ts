@@ -134,7 +134,7 @@ export async function garmentHistory(caller: CommandCaller, query: { readonly se
     const parties = new Map((await db.party.findMany({ where: { id: { in: [...new Set(seen.map((row) => row.partyId))] } }, select: { id: true, code: true, legalName: true } })).map((row) => [row.id, row]))
     const returns = can(actor, SALES_RETURNS_VIEW, {})
       ? await db.returnLine.findMany({
-          where: { OR: [{ serial }, { garmentSerial: serial }] },
+          where: { OR: [{ serial }, { garmentSerial: serial }], removedAt: null /* s4 (N28): a taken-out row is no history of the garment */ },
           select: { id: true, seq: true, reasonCode: true, disposition: true, receivedAt: true, createdAt: true, rma: { select: { id: true, number: true, status: true, companyId: true, partyId: true, requestedAt: true } } },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: DEPTH_LIMITS.history,

@@ -1,5 +1,5 @@
 import { isApiError } from '../../../lib/api/errors'
-import { formatNumber } from '../../../lib/i18n/format'
+import { formatBareMoney, formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { VALUATION_CATEGORIES, type CompanyMethod, type LayerKey, type Valuation, type ValuationCategory, type ValuationRow } from './api'
 
@@ -140,7 +140,7 @@ export function decimalText(value: string | null | undefined, locale: Locale, ma
 /** Minor units with the currency (`1.234,50 €`); '—' when unknown. */
 export function moneyText(minor: number | null | undefined, currency: string | null, locale: Locale): string {
   if (minor === null || minor === undefined) return '—'
-  if (!currency) return formatNumber(minor / 100, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  if (!currency) return formatBareMoney(minor / 100, locale) // N18: noted, so the eye hides it
   return formatNumber(minor / 100, locale, { style: 'currency', currency })
 }
 

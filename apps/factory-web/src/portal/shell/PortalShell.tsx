@@ -84,6 +84,9 @@ import { PortalThread } from './thread/PortalThread'
 import { DisplayView, MyAccessView, ShortcutsView, StillThereView, UnsavedGuardView, type ShortcutGroup } from './view/FrameDialogs'
 import { NotificationsView } from './view/NotificationsView'
 import { PortalShellView, type PortalDialog } from './view/PortalShellView'
+// N18: the eye that hides every amount (for a person with the price right) and its ONE screen mask.
+import { portalMoneyEye } from '../../lib/money-privacy/eye'
+import { MoneyMask } from '../../lib/money-privacy/MoneyMask'
 import { SearchView, type SearchViewModel } from './view/SearchView'
 import type { TaskRowState, TasksViewModel } from './view/TasksView'
 
@@ -136,6 +139,7 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
   const path = portalPathOf(pathname, prefix)
   const kinds = useMemo(() => kindsOf(me), [me])
   const can = useMemo(() => new Set(me.permissions), [me.permissions])
+  const moneyEye = portalMoneyEye(can) // N18: the portal's only money grain, money.price
   const brand = useMemo(() => (branding ? brandingTokensOf(branding, 'portal') : null), [branding])
 
   // ── the idle clock: each answer moves it (the API slides the idle end at most once a minute) ──
@@ -699,6 +703,7 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
       <PortalBandProvider set={setBand}>
         <PortalGuardProvider registry={registry}>
           <TasksContext.Provider value={{ model: tasksModel, onDone: (row) => void doneTask(row), onUndo: (row) => void undoDone(row), onRetry: () => void readTasksRef.current() }}>
+            {moneyEye && <MoneyMask person={me.user.id} />}
             <PortalShellView
               model={{
                 brand,
@@ -722,6 +727,7 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
                 pictures, // owb-po5.1: the band's order picture
                 phonePlaces, // owb-po-lm5
                 chat: can.has('threads.read') ? { count: chatCore.topCount, open: chat.open, here: chatHereCount, panelId: chats.panelId } : null, // owb-po5.4, owb-po6.4 · owr-s1-4: the panel's count and id
+                moneyEye, // N18
               }}
               onNavigate={(href) => leaveTo(href)}
               onOpen={open}

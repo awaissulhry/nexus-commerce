@@ -1,5 +1,5 @@
 import { isApiError, issuePath } from '../../../../lib/api/errors'
-import { formatNumber } from '../../../../lib/i18n/format'
+import { formatBareMoney, formatNumber } from '../../../../lib/i18n/format'
 import type { Locale } from '../../../../lib/i18n/locales'
 import type { MassChange, MassPreviewView, MaterialRow } from './api'
 
@@ -132,7 +132,7 @@ export function plainMoney(value: string | null | undefined, locale: Locale): st
   if (value === null || value === undefined) return '—'
   const number = Number(value)
   if (!Number.isFinite(number)) return '—'
-  return formatNumber(number, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return formatBareMoney(number, locale) // N18: noted, so the eye hides it
 }
 
 /** An order line's amount in minor units. */

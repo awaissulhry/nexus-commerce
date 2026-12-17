@@ -48,7 +48,8 @@ const BILLED_COLUMNS = { id: true, invoiceId: true, description: true, itemCode:
 
 /** The facts the plan needs: the lines, the invoice lines that billed them, the invoices, what credit notes name them. */
 async function factsOf(db: Reader, rma: ReturnRow, lock?: CommandTools) {
-  const rows = await db.returnLine.findMany({ where: { returnId: rma.id }, select: RETURN_LINE_COLUMNS, orderBy: { seq: 'asc' } })
+  // s4 (N28): a taken-out row credits nothing (never received, never decided: the guard).
+  const rows = await db.returnLine.findMany({ where: { returnId: rma.id, removedAt: null }, select: RETURN_LINE_COLUMNS, orderBy: { seq: 'asc' } })
   const named = rows.flatMap((row) => (row.invoiceLineId ? [row.invoiceLineId] : []))
   const billedRows = named.length > 0 ? await db.invoiceLine.findMany({ where: { id: { in: named } }, select: BILLED_COLUMNS }) : []
   // A line made from a shipment before its invoice: the newest issued TD01/TD24 line that billed its order line and size.

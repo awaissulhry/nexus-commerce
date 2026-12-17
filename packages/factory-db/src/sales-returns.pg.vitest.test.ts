@@ -380,7 +380,8 @@ describe('returns', () => {
     // The goods arrived: what comes back is fixed, no line is added or removed.
     await expect(admin(`UPDATE "ReturnLine" SET "reasonCode" = 'OTHER' WHERE id = $1`, [line])).rejects.toThrow(/what comes back is fixed/)
     await expect(newLine(rma)).rejects.toThrow(/what comes back is fixed/)
-    await expect(admin('DELETE FROM "ReturnLine" WHERE id = $1', [line])).rejects.toThrow(/what comes back is fixed/)
+    // s4 (returns grid): a line is never deleted, at any status: it is taken out and can be put back.
+    await expect(admin('DELETE FROM "ReturnLine" WHERE id = $1', [line])).rejects.toThrow(/never deleted/)
     // The receipt is kept as it was written; no receipt on a closed RMA.
     await expect(admin(`UPDATE "ReturnReceipt" SET note = 'x' WHERE id = $1`, [receipt])).rejects.toThrow(/append-only/)
     await expect(admin('DELETE FROM "ReturnReceipt" WHERE id = $1', [receipt])).rejects.toThrow(/append-only/)
