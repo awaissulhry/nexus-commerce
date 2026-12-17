@@ -3,6 +3,8 @@ import { ASK_TO_KINDS, CALL_FILE_LIMITS, NO_FLOOR_TYPES, type AskTo, type FloorA
 import type { CallRefusal } from '@nexus/factory-domain/production/calls/rules'
 // Session 5 (Owner round 2026-12-17, N23): a chat with the brand the office opened with the floor (`bridge:<groupId>`).
 import { bridgeKeyOf, groupIdOfBridgeKey } from '@nexus/factory-domain/threads/chat/floor-bridge'
+// Session 5 (Owner round 2026-12-17, N24): a team's room (`team:<teamId>`), the office writer's first name, the papers the floor takes.
+import { FLOOR_CHAT_WORDS, floorFileTypeOf, officeFirstName, teamIdOfTeamKey, teamKeyOf } from '@nexus/factory-domain/threads/chat/floor-chat'
 
 /**
  * The floor chat's rules, pure (owr-s5-1; lane owr- plan.md § 1 "Floor chat", D13; design order-workflow-2026-11-25 plan.md § 5d row 5,
@@ -10,10 +12,13 @@ import { bridgeKeyOf, groupIdOfBridgeKey } from '@nexus/factory-domain/threads/c
  *
  *   keys       "everybody" — the site's room ("Floor · everybody", chat.prisma FloorRoom) — or a basket's id (its chat lives on its
  *              work order's thread: Message.aboutKind 'Bundle'); session 5 N23: `bridge:<groupId>` — a chat with one brand that the
- *              office opened with the floor (chat.prisma ChatFloorBridge: the group's thread, its shared messages only)
- *   faces      ONE allow-list for the floor: "You" (the reader's own), "Office" (an office person, or the system's own note), a worker's
- *              name only where the site names workers, else nameless ("The floor"); never a person id, never the station's code
- *   the list   "Floor · everybody" first, then the chats by their last message, newest first (the prototype's floorThreads)
+ *              office opened with the floor (chat.prisma ChatFloorBridge: the group's thread, its shared messages only); session 5
+ *              N24: `team:<teamId>` — the room of one team (chat.prisma TeamRoom), for its leader, its workers and the office
+ *   faces      ONE allow-list for the floor: "You" (the reader's own), "Office" (an office person — session 5 N24: with their FIRST
+ *              name, "Office · Sam" — or the system's own note, nameless), a worker's name only where the site names workers, else
+ *              nameless ("The floor"); never a person id, never the station's code
+ *   the list   "Floor · everybody" first, then the reader's team rooms (N24), then the chats by their last message, newest first (the
+ *              prototype's floorThreads)
  *   the @      two roles, never a person: DESIGNER, TEAM_LEADER (core.js ASK_TO). On a basket's chat it ALSO sends today's ask (a
  *              help call of the code below, the message's words as its note); on "everybody" it is the chip only (no basket)
  *   limits     words, a page, the voice length of a call (CALL_FILE_LIMITS: 2 minutes), files per message
@@ -22,7 +27,16 @@ import { bridgeKeyOf, groupIdOfBridgeKey } from '@nexus/factory-domain/threads/c
 
 export const EVERYBODY_KEY = 'everybody'
 
-export type FloorChatKey = { readonly kind: 'EVERYBODY' } | { readonly kind: 'BASKET'; readonly bundleId: string } | { readonly kind: 'BRIDGE'; readonly groupId: string }
+export type FloorChatKey =
+  | { readonly kind: 'EVERYBODY' }
+  | { readonly kind: 'BASKET'; readonly bundleId: string }
+  | { readonly kind: 'BRIDGE'; readonly groupId: string }
+  // Session 5 N24: a team's room.
+  | { readonly kind: 'TEAM'; readonly teamId: string }
+
+/** The kinds of the list's rows. */
+export const FLOOR_CHAT_KINDS = ['EVERYBODY', 'BASKET', 'BRIDGE', 'TEAM'] as const
+export type FloorChatKind = (typeof FLOOR_CHAT_KINDS)[number]
 
 /** The chat a path's key names, or null (an unknown key reads as an unknown chat). */
 export function floorChatKeyOf(raw: string): FloorChatKey | null {
@@ -30,11 +44,14 @@ export function floorChatKeyOf(raw: string): FloorChatKey | null {
   // Session 5 N23: a chat with the brand (`bridge:<groupId>`).
   const groupId = groupIdOfBridgeKey(raw)
   if (groupId) return { kind: 'BRIDGE', groupId }
+  // Session 5 N24: a team's room (`team:<teamId>`).
+  const teamId = teamIdOfTeamKey(raw)
+  if (teamId) return { kind: 'TEAM', teamId }
   return isUuid(raw) ? { kind: 'BASKET', bundleId: raw } : null
 }
 
 /** The key as the answers carry it. */
-export const keyTextOf = (key: FloorChatKey): string => (key.kind === 'EVERYBODY' ? EVERYBODY_KEY : key.kind === 'BRIDGE' ? bridgeKeyOf(key.groupId) : key.bundleId)
+export const keyTextOf = (key: FloorChatKey): string => (key.kind === 'EVERYBODY' ? EVERYBODY_KEY : key.kind === 'BRIDGE' ? bridgeKeyOf(key.groupId) : key.kind === 'TEAM' ? teamKeyOf(key.teamId) : key.bundleId)
 
 export const FLOOR_CHAT_LIMITS = Object.freeze({
   /** The words of one message (the floor's own reads cut an office text here too: dispatch FLOOR_MESSAGES.text). */
@@ -45,7 +62,7 @@ export const FLOOR_CHAT_LIMITS = Object.freeze({
   excerpt: 140,
   /** The basket chats one list shows. */
   baskets: 100,
-  /** Photos and voice messages on one message. */
+  /** Photos, voice messages and (session 5 N24) papers on one message. */
   filesPerMessage: 4,
   /** A voice message runs at most two minutes (the floor's call rule). */
   voiceSeconds: CALL_FILE_LIMITS.voiceSeconds,
@@ -55,6 +72,8 @@ export const FLOOR_CHAT_LIMITS = Object.freeze({
   results: 50,
   /** owr-s5-7: the most messages one search looks at (newest first) before the floor's own checks. */
   searchLook: 400,
+  /** Session 5 N24: the team rooms one list shows (a worker is in one or two teams). */
+  teams: 10,
 })
 
 // ---- the @ ---------------------------------------------------------------------------------------------------------------------
@@ -79,13 +98,14 @@ export interface AuthorFacts {
 }
 
 /**
- * Who a message is from, as the floor reads it (the ONE allow-list): the reader's own → YOU; an office person → OFFICE; the
- * system's own floor note (SYSTEM with no name: an order change) → OFFICE; another worker → WORKER with the name only where the site
- * names workers now; anything else (a station's message, a worker where the site names nobody) → FLOOR, nameless.
+ * Who a message is from, as the floor reads it (the ONE allow-list): the reader's own → YOU; an office person → OFFICE with their first
+ * name only (session 5 N24: "Office · Sam"; factory-domain threads/chat/floor-chat officeFirstName — never a surname or an id); the
+ * system's own floor note (SYSTEM with no name: an order change) → OFFICE, nameless; another worker → WORKER with the name only where
+ * the site names workers now; anything else (a station's message, a worker where the site names nobody) → FLOOR, nameless.
  */
 export function floorFaceOf(author: AuthorFacts, reader: { readonly actorId: string; readonly namesWorkers: boolean }): { readonly face: FloorFace; readonly name: string | null } {
   if (author.authorKind === 'WORKER' && author.authorId !== null && author.authorId === reader.actorId) return { face: 'YOU', name: null }
-  if (author.authorKind === 'USER') return { face: 'OFFICE', name: null }
+  if (author.authorKind === 'USER') return { face: 'OFFICE', name: officeFirstName(author.authorName) }
   if (author.authorKind === 'SYSTEM' && author.authorName === null) return { face: 'OFFICE', name: null }
   if (author.authorKind === 'WORKER' && reader.namesWorkers && author.authorName) return { face: 'WORKER', name: author.authorName }
   return { face: 'FLOOR', name: null }
@@ -93,7 +113,7 @@ export function floorFaceOf(author: AuthorFacts, reader: { readonly actorId: str
 
 /**
  * Session 5 N23 — who a message of a chat with the brand (a bridge) is from, as its floor people read it: the reader's own → YOU; an
- * office person or the system → OFFICE (no name: the office writer's name on the floor is N24's); another floor person of the chat →
+ * office person → OFFICE with their first name (N24, as floorFaceOf), the system → OFFICE nameless; another floor person of the chat →
  * WORKER with the name the brand reads too (their shown name, written on the post); a person of the brand → CUSTOMER with the name they
  * post under. Never a person id; the brand's company name is never a message's (the list row says its CODE).
  */
@@ -101,18 +121,21 @@ export function bridgeFaceOf(author: AuthorFacts, reader: { readonly actorId: st
   if (author.authorKind === 'WORKER' && author.authorId !== null && author.authorId === reader.actorId) return { face: 'YOU', name: null }
   if (author.authorKind === 'WORKER') return author.authorName ? { face: 'WORKER', name: author.authorName } : { face: 'FLOOR', name: null }
   if (author.authorKind === 'PARTY') return { face: 'CUSTOMER', name: author.authorName }
+  if (author.authorKind === 'USER') return { face: 'OFFICE', name: officeFirstName(author.authorName) } // session 5 N24
   return { face: 'OFFICE', name: null }
 }
 
 // ---- what a message is -----------------------------------------------------------------------------------------------------------
 
-export const FLOOR_MESSAGE_KINDS = ['TEXT', 'PHOTO', 'VOICE'] as const
+// Session 5 N24: + FILE — a message with a paper (a PDF, a Word or Excel paper, a text) and no photo or voice.
+export const FLOOR_MESSAGE_KINDS = ['TEXT', 'PHOTO', 'VOICE', 'FILE'] as const
 export type FloorMessageKind = (typeof FLOOR_MESSAGE_KINDS)[number]
 
-/** A voice message when it carries a voice note, a photo when it carries a picture, else words. */
+/** A voice message when it carries a voice note, a photo when it carries a picture, a file when it carries a paper, else words. */
 export function messageKindOf(fileKinds: readonly string[]): FloorMessageKind {
   if (fileKinds.includes('AUDIO')) return 'VOICE'
   if (fileKinds.includes('PHOTO')) return 'PHOTO'
+  if (fileKinds.includes('FILE')) return 'FILE'
   return 'TEXT'
 }
 
@@ -127,11 +150,20 @@ export function voiceSecondsKept(durationSeconds: number | undefined): number | 
   return Math.min(FLOOR_CHAT_LIMITS.voiceSeconds, Math.max(1, Math.round(durationSeconds)))
 }
 
-/** The kind of a file sent in the chat by its type: a picture is a PHOTO, a sound an AUDIO voice message; anything else none. */
-export function chatFileKindOf(contentType: string): 'PHOTO' | 'AUDIO' | null {
+/** The file kinds (StoredFile.kind) a floor chat message carries: photos, voice messages and (session 5 N24) papers. */
+export const CHAT_FILE_KINDS = ['PHOTO', 'AUDIO', 'ATTACHMENT'] as const
+export type ChatFileKind = (typeof CHAT_FILE_KINDS)[number]
+
+/**
+ * The kind of a file sent in the chat by its type: a picture is a PHOTO, a sound an AUDIO voice message; session 5 N24: a paper the floor
+ * reads (factory-domain threads/chat/floor-chat FLOOR_PAPER_TYPES: a PDF, a Word or Excel paper, a CSV, a text) an ATTACHMENT; anything
+ * else (a video, a design file, a page, a script) none.
+ */
+export function chatFileKindOf(contentType: string): ChatFileKind | null {
   const type = contentType.trim().toLowerCase()
   if (type.startsWith('image/')) return 'PHOTO'
   if (type.startsWith('audio/')) return 'AUDIO'
+  if (floorFileTypeOf(type)) return 'ATTACHMENT'
   return null
 }
 
@@ -144,10 +176,10 @@ export function excerptOf(text: string, length: number = FLOOR_CHAT_LIMITS.excer
 // ---- search (owr-s5-7 step 3; prototype chat.js:80-104 chatSearching / chatHits / markQ, :93 chatSearchBar, :198, :204) -------------
 
 /**
- * The kinds a floor search filters on: the prototype's "Find in" chips on the floor (KIND_F without "@ You"). "All" is no kind; the
- * floor chat takes only photos and voice messages (chatFileKindOf), so a "Files" chip finds nothing and needs no server.
+ * The kinds a floor search filters on: the prototype's "Find in" chips on the floor (KIND_F without "@ You"). "All" is no kind; session 5
+ * N24: the floor chat takes papers too (chatFileKindOf), so "Files" (FILE) finds the messages with one.
  */
-export const FLOOR_SEARCH_KINDS = ['PHOTO', 'VOICE'] as const
+export const FLOOR_SEARCH_KINDS = ['PHOTO', 'VOICE', 'FILE'] as const
 export type FloorSearchKind = (typeof FLOOR_SEARCH_KINDS)[number]
 
 /** The words of a search, trimmed and cut (the prototype's `q.trim()`); null: no words. */
@@ -182,12 +214,14 @@ export function excerptAround(text: string, q: string | null, length: number = F
 // ---- the list --------------------------------------------------------------------------------------------------------------------
 
 /**
- * The prototype's floorThreads order: "Floor · everybody" first, then by the last message, newest first; a chat with no message
- * after every chat with one; equal ones keep the order they came in (the department's baskets, then the baskets with talk).
+ * The prototype's floorThreads order: "Floor · everybody" first, then (session 5 N24) the reader's team rooms ("My team", the design's
+ * floor-chats list), then by the last message, newest first; a chat with no message after every chat with one; equal ones keep the order
+ * they came in (the department's baskets, then the baskets with talk).
  */
-export function floorChatOrder<Row extends { readonly kind: 'EVERYBODY' | 'BASKET' | 'BRIDGE'; readonly lastAt: string | null }>(rows: readonly Row[]): Row[] {
+export function floorChatOrder<Row extends { readonly kind: FloorChatKind; readonly lastAt: string | null }>(rows: readonly Row[]): Row[] {
   const time = (row: Row) => (row.lastAt ? Date.parse(row.lastAt) : 0)
-  return [...rows].sort((a, b) => Number(b.kind === 'EVERYBODY') - Number(a.kind === 'EVERYBODY') || time(b) - time(a))
+  const rank = (row: Row) => (row.kind === 'EVERYBODY' ? 2 : row.kind === 'TEAM' ? 1 : 0)
+  return [...rows].sort((a, b) => rank(b) - rank(a) || time(b) - time(a))
 }
 
 // ---- refusals (409 refusal/<CODE>, the fix as the second issue; the floor's web words key on the code) -----------------------------
@@ -199,13 +233,16 @@ export const FLOOR_CHAT_REFUSALS = Object.freeze({
   NO_ASK_TILE: refusal('NO_ASK_TILE', NO_FLOOR_TYPES.ASK, 'Send it without the @, or ask the office to add the ask tiles.'),
   CHAT_CLOSED: refusal('CHAT_CLOSED', "This basket's chat is closed in the office.", 'Tell your team leader, or ask from the basket (Ask).'),
   NOT_THIS_CHAT: refusal('NOT_THIS_CHAT', 'That message is not in this chat.', 'Reply to a message of this chat.'),
-  FILE_NOT_HERE: refusal('FILE_NOT_HERE', 'A photo or a voice message of this chat goes with it.', 'Take the photo or record the voice message again in this chat.'),
-  NOT_A_CHAT_FILE: refusal('NOT_A_CHAT_FILE', 'The chat takes a photo or a voice message.', 'Send a picture (image/…) or a sound (audio/…).'),
+  FILE_NOT_HERE: refusal('FILE_NOT_HERE', 'A photo, a voice message or a file of this chat goes with it.', 'Send the photo, the voice message or the file again in this chat.'),
+  // Session 5 N24: papers too (a PDF, a Word or Excel paper, a text): factory-domain threads/chat/floor-chat (en · it · ur).
+  NOT_A_CHAT_FILE: refusal('NOT_A_CHAT_FILE', FLOOR_CHAT_WORDS.NOT_A_CHAT_FILE.en, FLOOR_CHAT_WORDS.NOT_A_CHAT_FILE_FIX.en),
   VOICE_TOO_LONG: refusal('VOICE_TOO_LONG', `A voice message runs at most ${FLOOR_CHAT_LIMITS.voiceSeconds / 60} minutes.`, 'Record a shorter one, or two.'),
   // ---- session 5 N23: a chat with the brand (a bridge).
   // The brand wall: the floor hears other brands' names and codes; a message naming another customer is never sent to this one.
   NAMES_OTHER_CUSTOMER: refusal('NAMES_OTHER_CUSTOMER', 'This message names another customer, and this chat is read by one customer only.', 'Take the other name out, or ask the office.'),
   // The @ roles call the floor's own people: a chat with the brand has none (Message_floor_mention).
   NO_MENTION_HERE: refusal('NO_MENTION_HERE', 'The @ calls the floor in a floor chat; this chat is with the customer.', 'Send it without the @.'),
+  // N24: a team room has its leader in it (and the database's Message_floor_mention takes no @ there).
+  NO_MENTION_TEAM: refusal('NO_MENTION_TEAM', FLOOR_CHAT_WORDS.NO_MENTION_TEAM.en, FLOOR_CHAT_WORDS.NO_MENTION_TEAM_FIX.en),
   // ---- end session 5
 } satisfies Record<string, CallRefusal>)

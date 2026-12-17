@@ -79,6 +79,9 @@ import { deletionsOf, maskedMessage, notHiddenFor } from './chat/deleted' // owr
 import { readsErasedText } from '@nexus/factory-domain/threads/chat/rules' // owr-s1-2 (D1 a): the Owner alone reads the old text
 // ---- owr-s1-3 (S1 the chat, server B): "For the floor" in the office order chat (s3.5) and the shared chat's @ (s3.2).
 import { basketCodesOf, floorLabelOf, floorThreadsOf, NO_FLOOR, type FloorThreads } from './chat/floor'
+// Session 5 (Owner round 2026-12-17, N24): what a floor post is (Update · Question), and the rooms the floor reads (the money wall).
+import { floorKindAllowed, isFloorReadRoom, OFFICE_FLOOR_WORDS, type FloorKind } from '@nexus/factory-domain/threads/chat/floor-chat'
+import { isFloorBridge } from './chat/bridge-walls'
 import { chatMentionIdsOf } from './chat/mentions'
 // ---- end owr-s1-3
 const NO_QUIET: ReadonlyMap<string, number> = new Map()
@@ -166,6 +169,8 @@ const MESSAGE_OFFICE = {
   // ---- B-SA-061: the part of its order it is about (the office's read; a portal or link reader is not given it here).
   aboutKind: true,
   aboutId: true,
+  // ---- session 5 N24: what a floor post is (Update · Question; the partner role reads no such column).
+  floorKind: true,
 } as const satisfies Prisma.MessageSelect
 type MessageRow = Prisma.MessageGetPayload<{ select: typeof MESSAGE_COMMON }> & {
   authorId?: string | null
@@ -177,6 +182,7 @@ type MessageRow = Prisma.MessageGetPayload<{ select: typeof MESSAGE_COMMON }> & 
   correctsMessageId?: string | null
   aboutKind?: string | null // B-SA-061
   aboutId?: string | null // B-SA-061
+  floorKind?: string | null // session 5 N24
 }
 
 const FILE_COMMON = {
@@ -316,6 +322,8 @@ function messageViewOf(row: MessageRow, attachments: ReadonlyMap<string, Attachm
     ...linksOf(row, links),
     // ---- B-SA-061: the part of its order it is about, as far as the reader may read it (the office's read only).
     ...('aboutKind' in row ? { about: aboutHeld.has(row.id) ? null : aboutOf(row) } : {}),
+    // ---- session 5 N24: office only — what a floor post is ("Update" · "Question"); null: a plain message.
+    ...('floorKind' in row ? { floorKind: row.floorKind === 'UPDATE' || row.floorKind === 'QUESTION' ? row.floorKind : null } : {}),
     at: toUtcIso(row.at),
   }
 }
@@ -933,6 +941,9 @@ export interface MessageInput {
   readonly basket?: BasketAbout | null | undefined
   readonly floorMention?: 'DESIGNER' | 'TEAM_LEADER' | null | undefined
   // ---- end owr-s5-1
+  // ---- session 5 N24: what a floor post is (Message.floorKind: UPDATE · QUESTION), only in a conversation of the floor (the database's
+  // Message_floor_kind: a floor room's, a team room's, a floor bridge's, or a work order's note for the floor). Never changed after.
+  readonly floorKind?: FloorKind | null | undefined
 }
 
 // ---- B-SA-051: a change note is a SYSTEM internal note on a sales order's thread (of that order) or on a work order's thread.
@@ -979,6 +990,8 @@ export async function writeMessage(tools: ThreadTools, thread: ThreadRow, input:
   if (input.basket && (input.about || input.basket.kind !== BASKET_ABOUT_KIND || thread.recordType !== BASKET_ABOUT_THREAD_TYPE || audience !== 'OFFICE')) throw new ApiError('internal_error', "A message is about a basket only in its work order's office notes.")
   if (input.floorMention && (input.direction !== 'INTERNAL_NOTE' || !(thread.recordType === 'FloorRoom' || (thread.recordType === BASKET_ABOUT_THREAD_TYPE && forFloor)))) throw new ApiError('internal_error', 'Only a floor chat message calls on a floor role.')
   // ---- end owr-s5-1
+  // ---- session 5 N24: Update / Question only in a conversation of the floor (the floor chat's routes say it first).
+  if (input.floorKind && !floorKindAllowed({ recordType: thread.recordType, forFloor, isBridge: thread.recordType === 'ChatGroup' && (await isFloorBridge(tools.tx, thread.recordId)) })) throw new ApiError('internal_error', 'Only a floor post says it is an update or a question.')
   const id = newId()
   const at = input.at ?? tools.now
   const row = await tools.tx.message.create({
@@ -1007,6 +1020,7 @@ export async function writeMessage(tools: ThreadTools, thread: ThreadRow, input:
       ...(input.about ? { aboutKind: input.about.kind, aboutId: input.about.id } : {}), // B-SA-061
       ...(input.basket ? { aboutKind: input.basket.kind, aboutId: input.basket.id } : {}), // owr-s5-1
       ...(input.floorMention ? { floorMention: input.floorMention } : {}), // owr-s5-1
+      ...(input.floorKind ? { floorKind: input.floorKind } : {}), // session 5 N24
     },
     select: MESSAGE_OFFICE,
   })
@@ -1191,6 +1205,18 @@ export function floorPriceHeld(bodyText: string): DomainError | null {
 }
 // ---- end B-TH-049
 
+/**
+ * Session 5 N24: the files of an office note in a room the floor reads — each shared with the floor (its FLOOR mark) and never priced (a
+ * priced file never has the mark: files pricedFileProblem; asked again here); else the words "share it with the floor first". A file
+ * attachmentProblems refused already (unknown, another record's) is not named twice.
+ */
+async function floorRoomFileProblems(tx: CommandTx, fileIds: readonly string[]): Promise<Issue[]> {
+  if (fileIds.length === 0) return []
+  const shared = new Set((await tx.storedFile.findMany({ where: { id: { in: [...fileIds] }, visibility: { has: 'FLOOR' }, priced: false }, select: { id: true } })).map((row) => row.id))
+  const known = new Set((await tx.storedFile.findMany({ where: { id: { in: [...fileIds] } }, select: { id: true } })).map((row) => row.id))
+  return fileIds.flatMap((fileId, index) => (known.has(fileId) && !shared.has(fileId) ? [{ path: `body/attachments/${index}`, message: OFFICE_FLOOR_WORDS.ROOM_FILE_NOT_FLOOR.en }] : []))
+}
+
 /** POST /threads/<type>/<id>/notes (threads.postNote): an internal note, the thread made with the first one. */
 export async function postNote(caller: CommandCaller, record: RecordRef, input: NoteInput, idempotencyKey?: string): Promise<{ thread: ThreadView; message: MessageView }> {
   // ---- B-SA-048 (review F-6): a note on a change request goes into its order's conversation (one place to talk).
@@ -1201,9 +1227,18 @@ export async function postNote(caller: CommandCaller, record: RecordRef, input: 
   if (context.audience !== 'office') throw new ForbiddenError()
   const actor = actorOf(context)
   const draft = { bodyText: cleanBody(input.body), mentions: uniqueIds(input.mentions), attachments: uniqueIds(input.attachments), forFloor: input.forFloor ?? false }
+  // ---- session 5 N24 (the lead's yes; research 4-chat § 5 "the leak"): the floor reads EVERY office note of a site's room ("Floor ·
+  // everybody") and of a team's room (floor/access.ts roomMessagesWhere) — so a note there is a note for the floor, ticked or not: the
+  // HARD floor price hold below (never "send it anyway"), no amount, and only files shared with the floor (never a priced one).
+  const floorRoom = isFloorReadRoom(record.type)
   // ---- B-TH-049: the amount's own problems (a whole number of cents, ISO 4217, never for the floor). B-SA-061: an about only on a
   // sales order's note.
-  const problems = [...noteProblems(draft), ...(input.amount ? amountProblems(input.amount, { forFloor: draft.forFloor }) : []), ...aboutShapeProblems(record.type, input.about, 'OFFICE')]
+  const problems = [
+    ...noteProblems(draft),
+    ...(input.amount ? amountProblems(input.amount, { forFloor: draft.forFloor }) : []),
+    ...(input.amount && floorRoom ? [{ path: 'body/amount', message: OFFICE_FLOOR_WORDS.ROOM_AMOUNT.en }] : []), // session 5 N24
+    ...aboutShapeProblems(record.type, input.about, 'OFFICE'),
+  ]
   if (problems.length > 0) throw new ValidationError('The note is not valid.', problems)
   const { scope, wallHolds } = await caller.withClient(async (client) => {
     const found = await officeRecord(client, record)
@@ -1213,12 +1248,14 @@ export async function postNote(caller: CommandCaller, record: RecordRef, input: 
   if (!mayOnThread(actor, THREADS_READ, record.type, scope) || !wallHolds) throw new NotFoundError('Record not found.')
   if (!mayOnThread(actor, THREADS_POST, record.type, scope)) throw new ForbiddenError()
   if (draft.forFloor && !noteMayGoToFloor(record.type)) throw new ValidationError('The note is not valid.', [{ path: 'body/forFloor', message: FLOOR_NOTE_REFUSAL }])
-  // ---- B-TH-049: a note for the floor that looks like it holds a price is held before it goes, with the reason.
-  const held = draft.forFloor ? floorPriceHeld(draft.bodyText) : null
+  // ---- B-TH-049: a note for the floor that looks like it holds a price is held before it goes, with the reason. Session 5 N24: a note in
+  // a room the floor reads is one (the leak: it was only warned once, NAMES_A_PRICE, and "send it anyway" put it on every tablet).
+  const forTheFloor = draft.forFloor || floorRoom
+  const held = forTheFloor ? floorPriceHeld(draft.bodyText) : null
   if (held) throw held
   // ---- end B-TH-049
   // ---- B-CP-020: an office note whose words look priced is held once (a note for the floor was held above, whatever the tick).
-  const priced = draft.forFloor ? null : pricesInWordsHeld(draft.bodyText, 'note', record.type, input.pricesInWordsOk)
+  const priced = forTheFloor ? null : pricesInWordsHeld(draft.bodyText, 'note', record.type, input.pricesInWordsOk)
   if (priced) throw priced
   // ---- end B-CP-020
   const links: MessageLinkInput = { replyToMessageId: input.replyToMessageId ?? null, correctsMessageId: input.correctsMessageId ?? null } // B-TH-050
@@ -1233,6 +1270,7 @@ export async function postNote(caller: CommandCaller, record: RecordRef, input: 
       if (thread.status !== 'OPEN') throw new InvalidStateError('This thread is closed; reopen it to write a note.')
       const issues = [
         ...(await attachmentProblems(tools.tx, context, thread, draft.attachments, 'OFFICE')),
+        ...(floorRoom ? await floorRoomFileProblems(tools.tx, draft.attachments) : []), // session 5 N24
         ...(await mentionProblems(tools.tx, context, thread, draft.mentions, tools.now)),
         ...(await messageLinkProblems(tools.tx, thread, links, { direction: 'INTERNAL_NOTE', channel: 'APP', forFloor: draft.forFloor })), // B-TH-050
         ...(await aboutProblems(tools.tx, actor, thread, input.about, 'OFFICE')), // B-SA-061

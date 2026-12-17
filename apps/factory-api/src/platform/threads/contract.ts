@@ -238,6 +238,9 @@ export const messageView = output({
    */
   authorFaceKey: z.string().nullable().optional(),
   // ---- end owr-s1-2
+  // ---- session 5 (Owner round 2026-12-17, N24): office only — what a floor post is ("Update" · "Question": Message.floorKind, set by the
+  // floor's composer in a floor room, a team room, a floor bridge or a basket's chat; never changed after); null: a plain message.
+  floorKind: z.enum(['UPDATE', 'QUESTION']).nullable().optional(),
   // ---- owr-s1-3 s3.5 (S1-contract § 4 "For the floor"): office only, an order's page read `withFloor` — a note of one of the order's work
   // orders for the floor (a floor note, or a basket's chat message: then `basketCode`, the design's "For the floor · B-<code>"). Absent:
   // a message of the order's own thread.
@@ -633,6 +636,44 @@ export const waitingContract = defineContract({
   },
 })
 // ---- end B-TH-047
+
+// ---- session 5 (Owner round 2026-12-17, N24): the floor's questions that wait on the office (waiting-list.ts listFloorQuestions) ----------
+const floorQuestionRowView = output({
+  messageId: id(),
+  /** The conversation: FloorRoom ("Floor · everybody"), TeamRoom, WorkOrder (a basket's chat) or ChatGroup (a chat with the brand). */
+  recordType: z.string(),
+  recordId: id(),
+  /** The conversation as a chip shows it. */
+  label: z.string(),
+  companyId: id().nullable(),
+  siteId: id().nullable(),
+  /** A basket's chat: the basket's code; null otherwise. */
+  basketCode: z.string().nullable(),
+  /** Who asked, as the office reads a floor worker (null where the site's PERFORMANCE gate keeps it back: `authorHidden`). */
+  authorName: z.string().nullable(),
+  authorHidden: z.boolean(),
+  excerpt: z.string(),
+  at: instant(),
+  /** Clock minutes since it was asked. */
+  minutes: z.number().int(),
+})
+export const floorQuestionsContract = defineContract({
+  querystring: input({
+    companyId: id().optional(),
+    siteId: id().optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+  }),
+  response: {
+    200: output({
+      rows: z.array(floorQuestionRowView),
+      /** Every question that waits and the reader may open (oldest first). */
+      count: z.number().int(),
+      /** false: more questions wait than one read keeps. */
+      complete: z.boolean(),
+    }),
+  },
+})
+// ---- end session 5 N24
 
 // ---- B-TH-076 (X-G01; PL5, O-REC-ANY.summary-F01, P-ANY.summary): one summary row for any record — its type in words, its label, its
 // state and its parent as a link; the office in its scope, the portal through the partner view only (404 in neutral words otherwise).

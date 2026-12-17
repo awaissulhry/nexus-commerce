@@ -9,6 +9,9 @@ import { actorOf, type FloorContext } from '../../../core/context'
 import { smallAddresses } from '../../../modules/product/images/small-pictures'
 // owr-s5-1 (file src): the floor files' short links.
 import { dispositionOf, PREVIEW_URL_SECONDS } from '@nexus/factory-domain/files/preview/rules'
+// Session 5 (Owner round 2026-12-17, N24): papers on the floor (a PDF opens in the browser, another paper downloads), Update / Question.
+import { previewModeOf } from '@nexus/factory-domain/files/preview/rules'
+import { floorFileTypeOf, floorPaperName, isFloorKind, type FloorFileType, type FloorKind } from '@nexus/factory-domain/threads/chat/floor-chat'
 import { isStorageKey } from '@nexus/factory-domain/files/keys'
 import { storeCall } from '../../files/files'
 import { processFiles } from '../../files/service'
@@ -20,6 +23,9 @@ import { scanSubjectFor } from '../../../modules/production/settings/subject'
 import { basketMessagesWhere, CHAT_NOT_FOUND, chatMessagesWhere, chatPlaceOf, floorChatCaller, givenTo, isLead, roomMessagesWhere, roomOf, threadOfPlace, type ChatPlace } from './access'
 // Session 5 (Owner round 2026-12-17, N23): the chats with the brand a worker is in (bridges).
 import { bridgeMessagesWhere, floorBridgesOf, type FloorBridge } from './access'
+// Session 5 N24: the team rooms a worker is in.
+import { floorTeamsOf, type FloorTeam } from './access'
+import { CHAT_FILE_KINDS, type FloorChatKind } from './rules'
 import { bridgeFileReachesFloor } from '@nexus/factory-domain/threads/chat/floor-bridge'
 import {
   excerptAround,
@@ -67,6 +73,11 @@ import {
  * CUSTOMER), its files read through the system view (the floor's own file wall keys on ONE site): a photo or a voice message of the chat,
  * any other file only with its FLOOR mark (factory-domain threads/chat/floor-bridge bridgeFileReachesFloor; the floor's file view shows
  * photos and voice messages), never a priced one. The list-wide search (no key) does not look in bridges; `key=bridge:<id>` does.
+ * Session 5 N24 (Owner round 2026-12-17, "a full chat for the team leader"): the reader's team rooms (`team:<teamId>`, kind TEAM: the team's
+ * name; access.floorTeamsOf — a worker in that team today) are rows of the list, right after "Floor · everybody", and the list-wide search
+ * looks in them; an office post shows "Office · <first name>" (rules.floorFaceOf); a post says what it is (`floorKind`: UPDATE · QUESTION);
+ * a paper (a PDF, a Word or Excel paper, a CSV, a text: kind FILE, its short type in `type`, never its name) reads as a photo does — shared
+ * with the FLOOR, never priced, not deleted; its link opens a PDF in the browser and downloads any other paper, under a plain name.
  * Every route asks the gate first (access.floorChatCaller). The floor role reads no thread, message or order: after the floor's
  * checks they are read through the tenant's system view, and nothing goes back but the floor's view: never a person id, a
  * customer's name, a price or an amount, a mail, an office note that is not for the floor.
@@ -76,12 +87,15 @@ import {
 
 export interface FileView {
   readonly id: string
-  readonly kind: 'PHOTO' | 'AUDIO'
-  /** A presigned GET that lives 60 seconds (the file's own short link, served inline): only for an AVAILABLE file; else null. */
+  /** Session 5 N24: + FILE — a paper (an ATTACHMENT file: a PDF, a Word or Excel paper, a CSV, a text). */
+  readonly kind: 'PHOTO' | 'AUDIO' | 'FILE'
+  /** A presigned GET that lives 60 seconds (the file's own short link; a photo, a voice note and a PDF inline, another paper as a download): only for an AVAILABLE file; else null. */
   readonly src: string | null
   readonly expiresAt: string | null
   /** owr-s5-9: a voice note's length in whole seconds (StoredFile.durationSeconds); null for a photo and for a voice kept before it. */
   readonly seconds: number | null
+  /** Session 5 N24: a paper's short type (PDF · DOC · SHEET · TEXT; never its name); null for a photo and a voice note. */
+  readonly type: FloorFileType | null
 }
 
 export interface QuoteView {
@@ -119,6 +133,8 @@ export interface FloorMessageView {
   readonly mention: FloorMention | null
   /** "This message was deleted": no words, no file, no quote. */
   readonly erased: boolean
+  /** Session 5 N24: "Update" · "Question" (Message.floorKind); null: a plain message (and a deleted one). */
+  readonly floorKind: FloorKind | null
 }
 
 export interface LastView {
@@ -129,6 +145,8 @@ export interface LastView {
   readonly mention: FloorMention | null
   readonly erased: boolean
   readonly at: string
+  /** Session 5 N24: "Update" · "Question"; null: a plain message (and a deleted one). */
+  readonly floorKind: FloorKind | null
 }
 
 export interface PictureView {
@@ -139,8 +157,8 @@ export interface PictureView {
 
 export interface ChatRowView {
   readonly key: string
-  readonly kind: 'EVERYBODY' | 'BASKET' | 'BRIDGE'
-  /** A basket's code; null for "Floor · everybody" (the web's words). */
+  readonly kind: FloorChatKind
+  /** A basket's code; a chat with the brand's name; session 5 N24: a team's name; null for "Floor · everybody" (the web's words). */
   readonly title: string | null
   /** A basket's customer CODE · what it is; null for "Floor · everybody" (the web's words). */
   readonly sub: string | null
@@ -186,6 +204,7 @@ const MESSAGE_COLUMNS = {
   attachmentFileIds: true,
   replyToMessageId: true,
   floorMention: true,
+  floorKind: true, // session 5 N24
   at: true,
 } as const satisfies Prisma.MessageSelect
 
@@ -243,6 +262,19 @@ interface StoredRow {
   readonly storageKey: string
 }
 
+/** Session 5 N24: how a file's short link serves it — a voice note and a photo inline, a paper inline when a browser shows it (a PDF), else as a download; never the uploaded name. */
+function servedAs(file: Pick<StoredRow, 'kind' | 'contentType'>): string {
+  if (file.kind === 'AUDIO') return dispositionOf('inline', 'voice-message')
+  if (file.kind === 'PHOTO') return dispositionOf('inline', 'photo')
+  return dispositionOf(previewModeOf(file.contentType), floorPaperName(file.contentType))
+}
+
+/** Session 5 N24: a stored file as the floor's view of it (a paper as FILE with its short type). */
+function fileViewOf(file: StoredRow & { readonly durationSeconds: number | null }, links: ReadonlyMap<string, { readonly src: string; readonly expiresAt: string }>): FileView {
+  const kind: FileView['kind'] = file.kind === 'AUDIO' ? 'AUDIO' : file.kind === 'PHOTO' ? 'PHOTO' : 'FILE'
+  return { id: file.id, kind, src: links.get(file.id)?.src ?? null, expiresAt: links.get(file.id)?.expiresAt ?? null, seconds: kind === 'AUDIO' ? (file.durationSeconds ?? null) : null, type: kind === 'FILE' ? floorFileTypeOf(file.contentType) : null }
+}
+
 /**
  * The short link of each AVAILABLE file (the floor's own files path: what the floor reads at GET /files/:id/preview): a presigned GET
  * of the file itself, 60 seconds, inline, made as the tenant's system caller (a floor caller presigns so, as the download does). The
@@ -263,7 +295,7 @@ async function linksOf(caller: CommandCaller, files: readonly StoredRow[]): Prom
           runtime.storage.presignDownload(store, file.storeAccountId, {
             key: file.storageKey,
             contentType: file.contentType,
-            disposition: dispositionOf('inline', file.kind === 'AUDIO' ? 'voice-message' : 'photo'),
+            disposition: servedAs(file), // session 5 N24: a paper too
             expiresInSeconds: PREVIEW_URL_SECONDS,
             now: runtime.clock.now(),
           }),
@@ -279,28 +311,24 @@ async function linksOf(caller: CommandCaller, files: readonly StoredRow[]): Prom
 }
 
 /**
- * What the floor may see of these messages: their files (photos and voice notes shared with the FLOOR, not deleted, read as the
- * floor: row-level security keeps them to its site; a link only for an AVAILABLE one), which were deleted for everyone, and whether
- * the site names workers.
+ * What the floor may see of these messages: their files (photos, voice notes and — session 5 N24 — papers shared with the FLOOR, not
+ * deleted, never priced, read as the floor: row-level security keeps them to its site; a link only for an AVAILABLE one), which were
+ * deleted for everyone, and whether the site names workers.
  */
 async function seenOf(caller: CommandCaller, context: FloorContext, rows: readonly MessageRow[], place?: ChatPlace | null): Promise<Seen> {
   if (place && 'bridge' in place) return bridgeSeenOf(caller, place.bridge, rows)
   const fileIds = [...new Set(rows.flatMap((row) => row.attachmentFileIds))]
   const files = await caller.withClient(async (db: Reader) => ({
     // owr-s5-9: + durationSeconds (the floor role reads it: a voice note's length).
-    files: fileIds.length === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: fileIds }, status: { not: 'DELETED' }, kind: { in: ['PHOTO', 'AUDIO'] }, visibility: { has: 'FLOOR' } }, select: { id: true, kind: true, status: true, contentType: true, storeAccountId: true, storageKey: true, durationSeconds: true } }),
+    // Session 5 N24: + papers (ATTACHMENT), never a priced file (a priced file never has the FLOOR mark: asked again here).
+    files: fileIds.length === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: fileIds }, status: { not: 'DELETED' }, kind: { in: [...CHAT_FILE_KINDS] }, visibility: { has: 'FLOOR' }, priced: false }, select: { id: true, kind: true, status: true, contentType: true, storeAccountId: true, storageKey: true, durationSeconds: true } }),
     namesWorkers: (await scanSubjectFor(db, context.siteId)) === 'WORKER',
   }))
   const links = await linksOf(caller, files.files)
   const ids = rows.map((row) => row.id)
   const erased = ids.length === 0 ? [] : await systemView(caller).withClient((db: Reader) => db.messageErasure.findMany({ where: { messageId: { in: ids } }, select: { messageId: true } }))
   return {
-    files: new Map(
-      files.files.map((file) => [
-        file.id,
-        { id: file.id, kind: file.kind as 'PHOTO' | 'AUDIO', src: links.get(file.id)?.src ?? null, expiresAt: links.get(file.id)?.expiresAt ?? null, seconds: file.kind === 'AUDIO' ? (file.durationSeconds ?? null) : null },
-      ]),
-    ),
+    files: new Map(files.files.map((file) => [file.id, fileViewOf(file, links)])),
     erased: new Set(erased.map((row) => row.messageId)),
     namesWorkers: files.namesWorkers,
     departments: await authorDepartmentsOf(caller, context, rows, files.namesWorkers),
@@ -323,12 +351,13 @@ async function bridgeSeenOf(caller: CommandCaller, bridge: FloorBridge, rows: re
       : await system.withClient((db: Reader) =>
           db.storedFile.findMany({ where: { id: { in: fileIds }, recordType: 'ChatGroup', recordId: bridge.groupId, status: { not: 'DELETED' } }, select: { id: true, kind: true, status: true, contentType: true, storeAccountId: true, storageKey: true, durationSeconds: true, visibility: true, priced: true } }),
         )
-  const files = stored.filter((file) => (file.kind === 'PHOTO' || file.kind === 'AUDIO') && bridgeFileReachesFloor({ kind: file.kind, visibility: file.visibility, priced: file.priced }))
+  // Session 5 N24: + papers (ATTACHMENT): with their FLOOR mark only (bridgeFileReachesFloor), never priced.
+  const files = stored.filter((file) => (CHAT_FILE_KINDS as readonly string[]).includes(file.kind) && bridgeFileReachesFloor({ kind: file.kind, visibility: file.visibility, priced: file.priced }))
   const links = await linksOf(caller, files)
   const ids = rows.map((row) => row.id)
   const erased = ids.length === 0 ? [] : await system.withClient((db: Reader) => db.messageErasure.findMany({ where: { messageId: { in: ids } }, select: { messageId: true } }))
   return {
-    files: new Map(files.map((file) => [file.id, { id: file.id, kind: file.kind as 'PHOTO' | 'AUDIO', src: links.get(file.id)?.src ?? null, expiresAt: links.get(file.id)?.expiresAt ?? null, seconds: file.kind === 'AUDIO' ? (file.durationSeconds ?? null) : null }])),
+    files: new Map(files.map((file) => [file.id, fileViewOf(file, links)])),
     erased: new Set(erased.map((row) => row.messageId)),
     namesWorkers: false,
     departments: new Map(),
@@ -337,6 +366,8 @@ async function bridgeSeenOf(caller: CommandCaller, bridge: FloorBridge, rows: re
 }
 
 const mentionOf = (row: Pick<MessageRow, 'floorMention'>): FloorMention | null => (isFloorMention(row.floorMention) ? row.floorMention : null)
+/** Session 5 N24: what a post is (Update · Question), or null. */
+const floorKindOf = (row: Pick<MessageRow, 'floorKind'>): FloorKind | null => (isFloorKind(row.floorKind) ? row.floorKind : null)
 
 function filesOf(row: MessageRow, seen: Seen): FileView[] {
   return row.attachmentFileIds.flatMap((id) => {
@@ -348,7 +379,7 @@ function filesOf(row: MessageRow, seen: Seen): FileView[] {
 function lastOf(row: MessageRow, seen: Seen, context: FloorContext): LastView {
   const erased = seen.erased.has(row.id)
   const face = faceFor(row, seen, context)
-  return { ...face, kind: erased ? 'TEXT' : messageKindOf(filesOf(row, seen).map((file) => file.kind)), text: erased ? '' : excerptOf(row.bodyText), mention: erased ? null : mentionOf(row), erased, at: toUtcIso(row.at) }
+  return { ...face, kind: erased ? 'TEXT' : messageKindOf(filesOf(row, seen).map((file) => file.kind)), text: erased ? '' : excerptOf(row.bodyText), mention: erased ? null : mentionOf(row), erased, at: toUtcIso(row.at), floorKind: erased ? null : floorKindOf(row) }
 }
 
 function messageOf(row: MessageRow, seen: Seen, context: FloorContext, quoted: ReadonlyMap<string, MessageRow>): FloorMessageView {
@@ -375,6 +406,7 @@ function messageOf(row: MessageRow, seen: Seen, context: FloorContext, quoted: R
     quote,
     mention: erased ? null : mentionOf(row),
     erased,
+    floorKind: erased ? null : floorKindOf(row), // session 5 N24
   }
 }
 
@@ -558,8 +590,41 @@ export async function floorChatList(caller: CommandCaller): Promise<{ readonly c
     }),
     // Session 5 N23: the chats with the brand this worker is in.
     ...(await bridgeRowsOf(caller, context)),
+    // Session 5 N24: the rooms of the teams this worker is in today.
+    ...(await teamRowsOf(caller, context)),
   ]
   return { chats: floorChatOrder(rows) }
+}
+
+/** Session 5 N24: the last message of each team room the reader is in (a room nobody wrote in yet: none), through the system view. */
+async function teamLastOf(caller: CommandCaller, teams: readonly FloorTeam[]): Promise<Map<string, MessageRow>> {
+  const roomIds = teams.flatMap((team) => (team.roomId ? [team.roomId] : []))
+  if (roomIds.length === 0) return new Map()
+  return systemView(caller).withClient(async (db: Reader) => {
+    const threads = await db.thread.findMany({ where: { recordType: 'TeamRoom', recordId: { in: roomIds } }, select: { id: true, recordId: true } })
+    const out = new Map<string, MessageRow>()
+    for (const thread of threads) {
+      const row = await db.message.findFirst({ where: roomMessagesWhere(thread.id), orderBy: [{ at: 'desc' }, { id: 'desc' }], select: MESSAGE_COLUMNS })
+      if (row) out.set(thread.recordId, row)
+    }
+    return out
+  })
+}
+
+/**
+ * Session 5 N24: the list's rows of the reader's team rooms (the design's "My team"): the team's name, its last message the floor reads
+ * (the site's name rule and the office's first name, as "Floor · everybody").
+ */
+async function teamRowsOf(caller: CommandCaller, context: FloorContext): Promise<ChatRowView[]> {
+  const teams = await floorTeamsOf(caller, context, FLOOR_CHAT_LIMITS.teams)
+  if (teams.length === 0) return []
+  const last = await teamLastOf(caller, teams)
+  const seen = await seenOf(caller, context, [...last.values()])
+  return teams.map((team) => {
+    const row = team.roomId ? last.get(team.roomId) : undefined
+    const one = row ? lastOf(row, seen, context) : null
+    return { key: keyTextOf({ kind: 'TEAM', teamId: team.id }), kind: 'TEAM' as const, title: team.name, sub: null, basketId: null, picture: null, last: one, lastAt: one?.at ?? null }
+  })
 }
 
 /** Session 5 N23: the most chats with the brand one list shows. */
@@ -603,7 +668,7 @@ export interface SearchQuery {
   readonly key?: string | undefined
 }
 
-/** A chat the search looks in: its key, its thread, its basket (null: "Floor · everybody"), and which of the thread's messages are its. */
+/** A chat the search looks in: its key, its thread, its basket (null: "Floor · everybody" or a team room), and which of the thread's messages are its. */
 interface SearchScope {
   readonly key: string
   readonly threadId: string
@@ -633,6 +698,8 @@ export async function floorChatSearch(caller: CommandCaller, query: SearchQuery 
   const place = one ? await chatPlaceOf(caller, context, one) : null
   if (q === null && kind === null) return { results: [] }
   const baskets = place ? [] : await listBaskets(caller, context)
+  // Session 5 N24: the list-wide search looks in the reader's team rooms too.
+  const teams = place ? [] : await floorTeamsOf(caller, context, FLOOR_CHAT_LIMITS.teams)
 
   const read = await systemView(caller).withClient(async (db: Reader) => {
     const scopes: SearchScope[] = []
@@ -643,6 +710,13 @@ export async function floorChatSearch(caller: CommandCaller, query: SearchQuery 
       const room = await roomOf(db, context.siteId)
       const roomThread = room ? await db.thread.findFirst({ where: { recordType: 'FloorRoom', recordId: room.id }, select: { id: true } }) : null
       if (roomThread) scopes.push({ key: EVERYBODY_KEY, threadId: roomThread.id, bundleId: null, where: roomMessagesWhere(roomThread.id) })
+      // Session 5 N24: the team rooms (after the room, before the baskets: the list's order).
+      const teamRooms = teams.flatMap((team) => (team.roomId ? [{ teamId: team.id, roomId: team.roomId }] : []))
+      const teamThreads = teamRooms.length === 0 ? [] : await db.thread.findMany({ where: { recordType: 'TeamRoom', recordId: { in: teamRooms.map((room) => room.roomId) } }, select: { id: true, recordId: true } })
+      for (const room of teamRooms) {
+        const thread = teamThreads.find((one) => one.recordId === room.roomId)
+        if (thread) scopes.push({ key: keyTextOf({ kind: 'TEAM', teamId: room.teamId }), threadId: thread.id, bundleId: null, where: roomMessagesWhere(thread.id) })
+      }
       const cells = baskets.length === 0 ? [] : await db.bundle.findMany({ where: { id: { in: baskets.map((basket) => basket.id) } }, select: { id: true, workOrderId: true } })
       const workOrderOf = new Map(cells.map((cell) => [cell.id, cell.workOrderId]))
       const threads = cells.length === 0 ? [] : await db.thread.findMany({ where: { recordType: 'WorkOrder', recordId: { in: [...new Set(cells.map((cell) => cell.workOrderId))] } }, select: { id: true, recordId: true } })
@@ -682,7 +756,8 @@ export async function floorChatSearch(caller: CommandCaller, query: SearchQuery 
     if (!searchHit({ text: row.bodyText, kind: messageKind }, { q, kind })) continue
     const face = faceFor(row, seen, context)
     // owr-s5-8: a photo hit draws its photo (chat.js:89): the message's first photo the floor may see, as the message view gives it.
-    const file = messageKind === 'PHOTO' ? (files.find((one) => one.kind === 'PHOTO') ?? null) : null
+    // Session 5 N24: a FILE hit its first paper (its short type, its link).
+    const file = messageKind === 'PHOTO' ? (files.find((one) => one.kind === 'PHOTO') ?? null) : messageKind === 'FILE' ? (files.find((one) => one.kind === 'FILE') ?? null) : null
     // owr-s5-9: a voice hit says its length (chat.js:90 "Voice · 0:06"): its first voice note's, as the bubble gives it; none kept → null.
     const seconds = messageKind === 'VOICE' ? (files.find((one) => one.kind === 'AUDIO')?.seconds ?? null) : null
     results.push({ key: scope.key, messageId: row.id, text: excerptAround(row.bodyText, q), ...face, kind: messageKind, at: toUtcIso(row.at), file, seconds })

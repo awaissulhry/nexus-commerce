@@ -224,7 +224,9 @@ describe('the floor door of a bridge', { timeout: SLOW_TEST_TIMEOUT_MS }, () => 
     expect(text).not.toMatch(/"(amount|currency|price)[A-Za-z]*"\s*:/i)
     expect(text).not.toContain('A person was added')
     expect(read.messages.find((message) => message.text === 'Made-up: please check the stitching.')).toMatchObject({ face: 'CUSTOMER' })
-    expect(read.messages.find((message) => message.text === 'Made-up: the office is on it.')).toMatchObject({ face: 'OFFICE', name: null })
+    // Session 5 N24: an office person shows as "Office · <first name>" ("Seed Owner" → Seed), never the surname.
+    expect(read.messages.find((message) => message.text === 'Made-up: the office is on it.')).toMatchObject({ face: 'OFFICE', name: 'Seed' })
+    expect(text).not.toContain('Seed Owner')
     expect(read.messages.find((message) => message.text.startsWith('Made-up: the sleeves are cut'))).toMatchObject({ face: 'YOU' })
     for (const marker of [world.people.buyer.id, world.officeId, ...A_NAMES]) expect(text).not.toContain(marker)
   })

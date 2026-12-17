@@ -77,11 +77,12 @@ describe('owr-s5-7 — the search and the pinned line, on their contracts', () =
     expect(Object.keys(answer.results[0]!).sort()).toEqual(['at', 'face', 'file', 'key', 'kind', 'messageId', 'name', 'seconds', 'text'])
   })
 
-  it('the query: words, PHOTO or VOICE, one chat; all optional (no words and no kind is an empty answer, not a 400)', () => {
+  // Pin moved (session 5 N24, to the new truth): the floor chat takes papers now, so "Files" (FILE) is a kind of the search.
+  it('the query: words, PHOTO, VOICE or FILE, one chat; all optional (no words and no kind is an empty answer, not a 400)', () => {
     const querystring = floorChatSearchContract.querystring!
     expect(querystring.parse({})).toEqual({})
     expect(querystring.parse({ q: 'patch', kind: 'VOICE', key: 'everybody' })).toEqual({ q: 'patch', kind: 'VOICE', key: 'everybody' })
-    expect(querystring.safeParse({ kind: 'FILE' }).success).toBe(false)
+    expect(querystring.parse({ kind: 'FILE' })).toEqual({ kind: 'FILE' })
     expect(querystring.safeParse({ kind: 'MENTIONS' }).success).toBe(false)
   })
 
@@ -126,11 +127,12 @@ describe('owr-s5-8 — a photo hit carries its photo, on the contract', () => {
   const parse = (extra: Record<string, unknown>) => floorChatSearchContract.response[200].parse({ results: [{ ...result, ...extra }] }).results[0]!
 
   // Pin moved (owr-s5-9 step 2, to the new truth): the file carries its length too (`seconds`, null for a photo).
-  it('`file` is the message view\'s file: id, kind, the short link and its end, its length — nothing more (never the uploaded name, never a store key)', () => {
-    const file = parse({ file: { id: '00000000-0000-4000-8000-0000000000f1', kind: 'PHOTO', src: 'https://example.com/photo?sig=x', expiresAt: '2026-11-30T08:01:00.000Z', seconds: null, originalName: 'Made-up Mario.jpg', storageKey: 't/x', durationSeconds: 6 } }).file
-    expect(Object.keys(file!).sort()).toEqual(['expiresAt', 'id', 'kind', 'seconds', 'src'])
+  // Pin moved (session 5 N24, to the new truth): and a paper's short type (`type`, null for a photo and a voice note).
+  it('`file` is the message view\'s file: id, kind, the short link and its end, its length, its type — nothing more (never the uploaded name, never a store key)', () => {
+    const file = parse({ file: { id: '00000000-0000-4000-8000-0000000000f1', kind: 'PHOTO', src: 'https://example.com/photo?sig=x', expiresAt: '2026-11-30T08:01:00.000Z', seconds: null, type: null, originalName: 'Made-up Mario.jpg', storageKey: 't/x', durationSeconds: 6 } }).file
+    expect(Object.keys(file!).sort()).toEqual(['expiresAt', 'id', 'kind', 'seconds', 'src', 'type'])
     // A photo still checked: no link.
-    expect(parse({ file: { id: '00000000-0000-4000-8000-0000000000f2', kind: 'PHOTO', src: null, expiresAt: null, seconds: null } }).file).toMatchObject({ src: null, expiresAt: null })
+    expect(parse({ file: { id: '00000000-0000-4000-8000-0000000000f2', kind: 'PHOTO', src: null, expiresAt: null, seconds: null, type: null } }).file).toMatchObject({ src: null, expiresAt: null })
   })
 
   it('`file` is always there (null for words and voice): the answer never leaves it out', () => {
@@ -151,10 +153,12 @@ describe('owr-s5-8 — a photo hit carries its photo, on the contract', () => {
 describe('owr-s5-9 — a voice message keeps its length, on the contracts', () => {
   const voice = { key: 'everybody', messageId: '00000000-0000-4000-8000-0000000000aa', text: '', face: 'WORKER', name: 'Made-up Tilde', kind: 'VOICE', at: '2026-11-30T08:00:00.000Z', file: null }
   const search = floorChatSearchContract.response[200]
-  const audio = { id: '00000000-0000-4000-8000-0000000000f3', kind: 'AUDIO', src: 'https://example.com/voice?sig=x', expiresAt: '2026-11-30T08:01:00.000Z' }
+  // Session 5 N24: + type (null for a voice note).
+  const audio = { id: '00000000-0000-4000-8000-0000000000f3', kind: 'AUDIO', src: 'https://example.com/voice?sig=x', expiresAt: '2026-11-30T08:01:00.000Z', type: null }
   // owr-f1-wall (the same one-line fixture fix as owr-f1-s1): `department` (null for an OFFICE face) — a message carries it since
   // owr-s5-20 step 9 (#2431, contract.ts authorDepartment).
-  const message = { id: '00000000-0000-4000-8000-0000000000ab', at: '2026-11-30T08:00:00.000Z', face: 'OFFICE', name: null, department: null, kind: 'VOICE', text: '', cut: false, quote: null, mention: null, erased: false }
+  // Session 5 N24: + floorKind (null: a plain message).
+  const message = { id: '00000000-0000-4000-8000-0000000000ab', at: '2026-11-30T08:00:00.000Z', face: 'OFFICE', name: null, department: null, kind: 'VOICE', text: '', cut: false, quote: null, mention: null, erased: false, floorKind: null }
 
   it('a voice hit says its length in whole seconds, 1 to 120; a voice kept before it says none (null); the field is always there', () => {
     expect(search.parse({ results: [{ ...voice, seconds: 6 }] }).results[0]!.seconds).toBe(6)
@@ -181,3 +185,54 @@ describe('owr-s5-9 — a voice message keeps its length, on the contracts', () =
   })
 })
 // ---- end owr-s5-9 step 2
+
+// ---- session 5 (Owner round 2026-12-17, N24: "a full chat for the team leader") ------------------------------------------------------
+describe('session 5 N24 — team rooms, Update / Question, papers, on the contracts', () => {
+  const at = '2026-12-17T09:00:00.000Z'
+  const base = { id: '00000000-0000-4000-8000-0000000000ac', at, face: 'OFFICE', name: 'Made-up Sam', department: null, kind: 'TEXT', text: 'Made-up: line 2 stops at 16:00', cut: false, files: [], quote: null, mention: null, erased: false }
+
+  it('the list knows TEAM (a team room by its key `team:<teamId>`, its team\'s name)', () => {
+    const list = floorChatListContract.response[200]
+    const row = { key: 'team:00000000-0000-4000-8000-0000000000a1', kind: 'TEAM', title: 'Made-up Molding', sub: null, basketId: null, picture: null, last: null, lastAt: null }
+    expect(list.parse({ chats: [row] }).chats[0]!.kind).toBe('TEAM')
+    expect(list.safeParse({ chats: [{ ...row, kind: 'GROUP' }] }).success).toBe(false)
+    // A last message says what it is (Update · Question) too.
+    const last = { face: 'WORKER', name: 'Made-up Tilde', kind: 'TEXT', text: 'Made-up: is the patch blue?', mention: null, erased: false, at, floorKind: 'QUESTION' }
+    expect(list.parse({ chats: [{ ...row, last, lastAt: at }] }).chats[0]!.last!.floorKind).toBe('QUESTION')
+  })
+
+  it('a message says what it is: UPDATE, QUESTION or null — always there, nothing else', () => {
+    const messages = floorChatMessagesContract.response[200]
+    for (const floorKind of ['UPDATE', 'QUESTION', null]) expect(messages.parse({ key: 'everybody', more: false, pinned: null, messages: [{ ...base, floorKind }] }).messages[0]!.floorKind).toBe(floorKind)
+    expect(messages.safeParse({ key: 'everybody', more: false, pinned: null, messages: [{ ...base, floorKind: 'ANSWER' }] }).success).toBe(false)
+    expect(messages.safeParse({ key: 'everybody', more: false, pinned: null, messages: [base] }).success).toBe(false)
+  })
+
+  it('the office writer is a face with at most a first name (no id, no role, no surname field)', () => {
+    const keys = propertiesOf(z.toJSONSchema(floorChatMessagesContract.response[200], { io: 'output', unrepresentable: 'any' }))
+    expect(keys.filter((key) => /surname|lastName|role|userId|authorId/i.test(key))).toEqual([])
+  })
+
+  it('a paper is a FILE with its short type (PDF · DOC · SHEET · TEXT), never its name; a post may carry it', () => {
+    const messages = floorChatMessagesContract.response[200]
+    const paper = { id: '00000000-0000-4000-8000-0000000000f5', kind: 'FILE', src: 'https://example.com/doc?sig=x', expiresAt: at, seconds: null, type: 'PDF', originalName: 'Made-up order SEED-C1.pdf' }
+    const read = messages.parse({ key: 'everybody', more: false, pinned: null, messages: [{ ...base, kind: 'FILE', floorKind: null, files: [paper] }] })
+    expect(Object.keys(read.messages[0]!.files[0]!).sort()).toEqual(['expiresAt', 'id', 'kind', 'seconds', 'src', 'type'])
+    expect(read.messages[0]!.files[0]!.type).toBe('PDF')
+    expect(messages.safeParse({ key: 'everybody', more: false, pinned: null, messages: [{ ...base, kind: 'FILE', floorKind: null, files: [{ ...paper, type: 'ZIP' }] }] }).success).toBe(false)
+  })
+
+  it('the post body takes `floorKind` (UPDATE or QUESTION, optional); the upload body is unchanged (a PDF is a content type)', () => {
+    const body = floorChatPostContract.body!
+    expect(body.parse({ clientEventId: 'made-up-0001', text: 'Made-up', floorKind: 'QUESTION' })).toMatchObject({ floorKind: 'QUESTION' })
+    expect(body.parse({ clientEventId: 'made-up-0002', text: 'Made-up' })).not.toHaveProperty('floorKind')
+    expect(body.safeParse({ clientEventId: 'made-up-0003', text: 'Made-up', floorKind: 'ANSWER' }).success).toBe(false)
+    const upload = floorChatFileContract.body!
+    expect(upload.parse({ originalName: 'Made-up.pdf', contentType: 'application/pdf', sizeBytes: 2048, sha256: 'c'.repeat(64) })).toMatchObject({ contentType: 'application/pdf' })
+  })
+
+  it('a team room\'s key fits the route\'s key', () => {
+    expect(floorChatMessagesContract.params!.parse({ key: 'team:00000000-0000-4000-8000-0000000000a1' })).toEqual({ key: 'team:00000000-0000-4000-8000-0000000000a1' })
+  })
+})
+// ---- end session 5 N24

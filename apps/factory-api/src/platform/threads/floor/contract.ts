@@ -4,35 +4,42 @@ import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 import { presignedView } from '../../files/contract'
 import { floorFileView } from '../../files/floor-view' // owr-f1-wall2: moved there (one floor file view)
 import { FLOOR_CHAT_LIMITS, FLOOR_FACES, FLOOR_MENTIONS, FLOOR_MESSAGE_KINDS, FLOOR_SEARCH_KINDS } from './rules'
+// Session 5 (Owner round 2026-12-17, N24): team rooms, Update / Question, papers.
+import { FLOOR_CHAT_KINDS } from './rules'
+import { FLOOR_FILE_TYPES, FLOOR_KINDS } from '@nexus/factory-domain/threads/chat/floor-chat'
 
 /**
  * The floor chat's routes (owr-s5-1; registered by modules/production/floornotes — the route loader does not look under
  * platform/threads, which has its own routes file). Floor only, floor.work at the device's own site; every route but the state asks
  * the site's FLOOR_CHAT gate first (409 `gate/FLOOR_CHAT`). No field carries money, a customer's name or a person's id: a face is
  * YOU · OFFICE · WORKER (a name only where the site names workers) · FLOOR (nameless); session 5 N23, in a chat with the brand (key
- * `bridge:<groupId>`) only: CUSTOMER (a person of the brand, by the name they post under) and WORKER by the shown name.
+ * `bridge:<groupId>`) only: CUSTOMER (a person of the brand, by the name they post under) and WORKER by the shown name. Session 5 N24: a
+ * team's room (key `team:<teamId>`, kind TEAM); OFFICE with the office writer's FIRST name only ("Office · Sam"); `floorKind` (UPDATE ·
+ * QUESTION) on a post; a paper (kind FILE: a PDF, a Word or Excel paper, a CSV, a text) with its short `type`, never its name.
  */
 
 const keyParams = input({ key: z.string().min(1).max(64) })
 const face = z.enum(FLOOR_FACES)
 const mention = z.enum(FLOOR_MENTIONS)
 const kind = z.enum(FLOOR_MESSAGE_KINDS)
+/** Session 5 N24: "Update" · "Question" (Message.floorKind); null: a plain message. */
+const floorKind = z.enum(FLOOR_KINDS)
 const picture = output({ fileId: id(), src: z.string(), expiresAt: instant().nullable() })
 const reminder = output({ code: z.string(), it: z.string(), en: z.string() })
 
 export const floorChatStateContract = defineContract({ response: { 200: output({ on: z.boolean() }) } })
 
-const lastView = output({ face, name: z.string().nullable(), kind, text: z.string(), mention: mention.nullable(), erased: z.boolean(), at: instant() })
+const lastView = output({ face, name: z.string().nullable(), kind, text: z.string(), mention: mention.nullable(), erased: z.boolean(), at: instant(), floorKind: floorKind.nullable() })
 
 export const floorChatListContract = defineContract({
   response: {
     200: output({
       chats: z.array(
         output({
-          /** "everybody", the basket's id, or `bridge:<groupId>` (session 5 N23): the key of GET/POST /floor/chat/:key/messages. */
+          /** "everybody", the basket's id, `bridge:<groupId>` (session 5 N23) or `team:<teamId>` (N24): the key of GET/POST /floor/chat/:key/messages. */
           key: z.string(),
-          kind: z.enum(['EVERYBODY', 'BASKET', 'BRIDGE']),
-          /** The basket's code; a chat with the brand's name (the office's words); null for "Floor · everybody" (the web's words). */
+          kind: z.enum(FLOOR_CHAT_KINDS),
+          /** The basket's code; a chat with the brand's name (the office's words); a team's name (N24); null for "Floor · everybody" (the web's words). */
           title: z.string().nullable(),
           /** The customer's CODE · what the basket is; a chat with the brand: the customer's CODE (· the order's number); null for "Floor · everybody". */
           sub: z.string().nullable(),
@@ -54,11 +61,13 @@ export const floorChatListContract = defineContract({
 const seconds = z.number().int().min(1).max(FLOOR_CHAT_LIMITS.voiceSeconds).nullable()
 
 /**
- * A photo or a voice message of a message: `src` is a presigned GET that lives 60 seconds (inline, served as "photo" or
- * "voice-message": never the uploaded name), only for an AVAILABLE file; null while it is being checked, or when the store cannot
- * give a link now (read the chat again for fresh links). owr-s5-9 `seconds`: a voice note's length (null for a photo).
+ * A photo, a voice message or (session 5 N24) a paper of a message: `src` is a presigned GET that lives 60 seconds (a photo, a voice
+ * message and a PDF inline, another paper as a download; served as "photo", "voice-message", "document.pdf", "sheet.xlsx" …: never the
+ * uploaded name), only for an AVAILABLE file; null while it is being checked, or when the store cannot give a link now (read the chat
+ * again for fresh links). owr-s5-9 `seconds`: a voice note's length (null for a photo or a paper). N24 `type`: a paper's short type
+ * (PDF · DOC · SHEET · TEXT), null for a photo and a voice message.
  */
-const fileRef = output({ id: id(), kind: z.enum(['PHOTO', 'AUDIO']), src: z.string().nullable(), expiresAt: instant().nullable(), seconds })
+const fileRef = output({ id: id(), kind: z.enum(['PHOTO', 'AUDIO', 'FILE']), src: z.string().nullable(), expiresAt: instant().nullable(), seconds, type: z.enum(FLOOR_FILE_TYPES).nullable() })
 const quoteView = output({ id: id(), face, name: z.string().nullable(), kind, text: z.string(), erased: z.boolean() })
 /**
  * owr-s5-20 step 9 (look S5-4 (1); P/chat.js chatBubble the name, then the person's department: "Petra Printer · Patch & print"): a
@@ -79,6 +88,8 @@ const messageView = output({
   quote: quoteView.nullable(),
   mention: mention.nullable(),
   erased: z.boolean(),
+  /** Session 5 N24: "Update" · "Question"; null: a plain message (and a deleted one). */
+  floorKind: floorKind.nullable(),
 })
 
 /**
@@ -103,8 +114,8 @@ export const floorChatMessagesContract = defineContract({
  * owr-s5-7 step 3 — search across the floor chats (prototype chat.js:93-104 chatSearchBar / chatHits / hitRow, :198 the list's
  * search, :204 the open chat's "Search in this chat"): the messages of the chats this device may read — the list's chats (GET
  * /floor/chat: "Floor · everybody" and its baskets, need to know applied), or the ONE chat `key` names (after its walls: 404 "Chat not
- * found." as its messages) — newest first, at most FLOOR_CHAT_LIMITS.results. `q`: words in the text, any case; `kind`: PHOTO or
- * VOICE ("Find in"); neither → no result (never an error). A message deleted for everyone never hits. "From anybody" and the "Chats ·
+ * found." as its messages) — newest first, at most FLOOR_CHAT_LIMITS.results. `q`: words in the text, any case; `kind`: PHOTO,
+ * VOICE or (session 5 N24) FILE ("Find in"); neither → no result (never an error). N24: the list's chats include the reader's team rooms. A message deleted for everyone never hits. "From anybody" and the "Chats ·
  * n" title matches are the device's (the list carries the titles). No person id, no customer name, no money.
  */
 export const floorChatSearchContract = defineContract({
@@ -151,9 +162,11 @@ export const floorChatPostBody = input({
   replyToMessageId: id().optional(),
   /** Photos and voice messages of this chat, confirmed (POST …/files, then …/complete). */
   fileIds: z.array(id()).max(FLOOR_CHAT_LIMITS.filesPerMessage).optional(),
-  /** "@ Designer" · "@ Team leader": on a basket's chat it also sends today's ask. */
+  /** "@ Designer" · "@ Team leader": on a basket's chat it also sends today's ask (never in a chat with the brand or a team room). */
   mention: mention.optional(),
   occurredAt: instant().optional(),
+  /** Session 5 N24: what the post is — "Update" (news) or "Question" (it waits in the office until an office person answers); left out: a plain message. */
+  floorKind: floorKind.optional(),
 })
 
 const postAnswer = output({ key: z.string(), messageId: id(), at: instant(), ask: output({ callId: id(), existing: z.boolean() }).nullable() })
@@ -171,7 +184,7 @@ export const floorChatFileContract = defineContract({
   params: keyParams,
   body: input({
     originalName: z.string().min(1).max(500),
-    /** A picture (image/…) or a sound (audio/…). */
+    /** A picture (image/…), a sound (audio/…) or (session 5 N24) a paper: a PDF, a Word or Excel paper, a CSV or a text. */
     contentType: z.string().min(1).max(200),
     sizeBytes: z.number().int().min(1),
     sha256: z.string(),

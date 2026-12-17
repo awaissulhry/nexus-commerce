@@ -30,6 +30,9 @@ export const manifest = defineManifest({
   // ---- B-TH-047: the conversations waiting on us across records (Customer replies, Supplier replies) — office only; each row also
   // asks its record type's own view permission over the record (factory-domain threads/view-gates).
   'GET /threads/waiting': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
+  // ---- session 5 (Owner round 2026-12-17, N24): the floor's questions no office person answered yet — office only; each row asks its
+  // conversation's walls and view gate (waiting-list.ts listFloorQuestions).
+  'GET /threads/floor-questions': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
   // ---- B-TH-076: one summary row for any record (type, label, state, parent) — the office in its scope (threads.read over the
   // record), a portal session through the record type's partner view only.
   'GET /records/:recordType/:recordId/summary': { audiences: ['office', 'partner'], permission: 'threads.read', scope: 'record' },
@@ -94,6 +97,11 @@ export const manifest = defineManifest({
   'POST /chat/bridges/:groupId/floor-people': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
   'DELETE /chat/bridges/:groupId/floor-people/:memberId': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
   // ---- end session 5
+  // ---- session 5 (N24): "Floor · everybody" and the team rooms in the office's chat panel (chat/floor-rooms.ts) — the thread rights over
+  // the room's company and site, every customer (no new permission); the gate FLOOR_CHAT open at the site.
+  'GET /chat/floor-rooms': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
+  'POST /chat/floor-rooms': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
+  // ---- end session 5 N24
   // ---- owr-s1-3 (owr- S1 the chat, server B; S1-contract § 4): search across the reader's own chats, the office's voice messages (the
   // handler also asks threads.post over the chat), small previews, the chat's and a person's profile, and "For the floor" from the office
   // order chat. Office routes check each chat with can() (record: the order wall, the group wall), portal routes through the record's

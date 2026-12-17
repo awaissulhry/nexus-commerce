@@ -2,8 +2,10 @@ import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
+import { serverClock } from '../../../core/time'
 import { legalGateFor, legalGateReader, requireLegalGate } from '../../../modules/people/privacy/gate'
 import { orderFactsOf } from '../../../modules/production/baskets/store'
 import { floorOf, systemView } from '../../../modules/production/scans/access'
@@ -27,9 +29,14 @@ import type { FloorChatKey } from './rules'
  *                of this worker at the device's own site), while its group is not deleted; else 404 "Chat not found." (a member of
  *                brand A's chat never opens brand B's). Its messages are the group thread's SHARED ones only (never an office note,
  *                never a mail still waiting, never an amount, never a quiet line)
+ *   a team room  session 5 N24 (Owner round 2026-12-17, "a full chat for the team leader"): the room of one team (`team:<teamId>`,
+ *                chat.prisma TeamRoom) — only for a worker who is in that team today (an ACTIVE team of the device's own site and a
+ *                TeamMember row of the worker's employee: since ≤ today ≤ until, in the site's calendar), leader or not; else 404 "Chat
+ *                not found." (a worker of team A never opens team B's room). Its messages are every office note of its thread in the
+ *                app (as the site's room); the room is made on its first use, in the writing command (ensureTeamRoom)
  * The floor role reads neither threads nor messages nor the order: those reads go through the tenant's system view AFTER these
  * checks (the floor notes' pattern), and nothing of them goes back but what the floor may see. The floor role has no grant on the
- * bridge tables: they are read the same way.
+ * bridge tables, the team rooms or People: they are read the same way.
  */
 
 export const CHAT_NOT_FOUND = 'Chat not found.'
@@ -202,6 +209,77 @@ export async function floorBridgesOf(caller: CommandCaller, context: FloorContex
  */
 export const bridgeMessagesWhere = (threadId: string): Prisma.MessageWhereInput => ({ threadId, audience: 'PARTNER', held: false, amount: null, eventKey: null })
 
+// ---- session 5 N24: a team's room -------------------------------------------------------------------------------------------------
+
+/** A team as its room's reader reaches it (its name for the list; never a person). */
+export interface FloorTeam {
+  readonly id: string
+  readonly name: string
+  readonly companyId: string
+  readonly siteId: string
+  /** The team's room, or null: not made yet (made with the first message or file). */
+  readonly roomId: string | null
+}
+
+export interface TeamRoomRow {
+  readonly id: string
+  readonly companyId: string
+  readonly siteId: string
+  readonly teamId: string
+}
+
+const TEAM_ROOM = { id: true, companyId: true, siteId: true, teamId: true } as const satisfies Prisma.TeamRoomSelect
+
+/** A team's room, or null (not made yet). */
+export async function teamRoomOf(db: Pick<Reader, 'teamRoom'>, teamId: string): Promise<TeamRoomRow | null> {
+  return db.teamRoom.findFirst({ where: { teamId }, select: TEAM_ROOM })
+}
+
+/**
+ * The teams this device's worker is in today at the device's site (an ACTIVE team, a TeamMember row of the worker's employee whose first
+ * day is reached and last one not passed, in the site's calendar), by name; at most `limit`. Read through the tenant's system view (the
+ * floor role reads no People and no room). A worker with no employee is in no team.
+ */
+export async function floorTeamsOf(caller: CommandCaller, context: FloorContext, limit: number, onlyTeamId?: string): Promise<FloorTeam[]> {
+  return systemView(caller).withClient(async (db: Reader) => {
+    const worker = await db.worker.findUnique({ where: { id: context.actorId }, select: { employeeId: true } })
+    if (!worker?.employeeId) return []
+    const site = await db.site.findUnique({ where: { id: context.siteId }, select: { timezone: true } })
+    const day = new Date(`${businessDate(serverClock.now(), site?.timezone)}T00:00:00.000Z`)
+    const rows = await db.teamMember.findMany({
+      where: { employeeId: worker.employeeId, siteId: context.siteId, since: { lte: day }, OR: [{ until: null }, { until: { gte: day } }], team: { status: 'ACTIVE', siteId: context.siteId }, ...(onlyTeamId ? { teamId: onlyTeamId } : {}) },
+      select: { team: { select: { id: true, name: true, companyId: true, siteId: true } } },
+    })
+    const teams = [...new Map(rows.map((row) => [row.team.id, row.team])).values()].sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1)).slice(0, limit)
+    if (teams.length === 0) return []
+    const rooms = new Map((await db.teamRoom.findMany({ where: { teamId: { in: teams.map((team) => team.id) } }, select: TEAM_ROOM })).map((room) => [room.teamId, room.id]))
+    return teams.map((team) => ({ id: team.id, name: team.name, companyId: team.companyId, siteId: team.siteId, roomId: rooms.get(team.id) ?? null }))
+  })
+}
+
+/** The team of a chat key, as this device's worker reaches it (in the team today at the device's site); else 404 "Chat not found.". */
+export async function floorTeamOf(caller: CommandCaller, context: FloorContext, teamId: string): Promise<FloorTeam> {
+  const team = (await floorTeamsOf(caller, context, 1, teamId))[0]
+  if (!team) throw new NotFoundError(CHAT_NOT_FOUND)
+  return team
+}
+
+/**
+ * A team's room inside a command, made when it has none (one per team: the unique key; two that race both insert with ON CONFLICT DO
+ * NOTHING and go on with the one that won), on the team's company and site. Made by the office (POST /chat/team-rooms, the person) or by
+ * the first floor message or file of the team (the tenant's system caller, no person). Never changed or removed (TeamRoom_guard).
+ */
+export async function ensureTeamRoom(tools: Pick<CommandTools, 'tx' | 'now' | 'audit'>, team: { readonly id: string; readonly companyId: string; readonly siteId: string }, createdById: string | null): Promise<TeamRoomRow> {
+  const found = await teamRoomOf(tools.tx, team.id)
+  if (found) return found
+  const id = newId()
+  await tools.tx.teamRoom.createMany({ data: [{ id, companyId: team.companyId, siteId: team.siteId, teamId: team.id, createdAt: tools.now, createdById }], skipDuplicates: true })
+  const room = await teamRoomOf(tools.tx, team.id)
+  if (!room) throw new NotFoundError('Team not found.')
+  if (room.id === id) tools.audit({ action: 'threads.teamRoom.open', recordType: 'TeamRoom', recordId: id, companyId: room.companyId, siteId: room.siteId, after: { teamId: room.teamId } })
+  return room
+}
+
 // ---- the thread of a chat ------------------------------------------------------------------------------------------------------------
 
 export type ChatPlace =
@@ -209,11 +287,14 @@ export type ChatPlace =
   | { readonly key: Extract<FloorChatKey, { kind: 'BASKET' }>; readonly basket: ChatBasket }
   // Session 5 N23: a chat with the brand.
   | { readonly key: Extract<FloorChatKey, { kind: 'BRIDGE' }>; readonly bridge: FloorBridge }
+  // Session 5 N24: a team's room.
+  | { readonly key: Extract<FloorChatKey, { kind: 'TEAM' }>; readonly team: FloorTeam }
 
 /** Where a key's messages live, after the floor's checks. */
 export async function chatPlaceOf(caller: CommandCaller, context: FloorContext, key: FloorChatKey): Promise<ChatPlace> {
   if (key.kind === 'EVERYBODY') return { key, room: await systemView(caller).withClient((db: Reader) => roomOf(db, context.siteId)) }
   if (key.kind === 'BRIDGE') return { key, bridge: await floorBridgeOf(caller, context, key.groupId) }
+  if (key.kind === 'TEAM') return { key, team: await floorTeamOf(caller, context, key.teamId) }
   return { key, basket: await chatBasketOf(caller, context, key.bundleId) }
 }
 
@@ -221,11 +302,13 @@ export async function chatPlaceOf(caller: CommandCaller, context: FloorContext, 
 export async function threadOfPlace(db: Pick<Reader, 'thread'>, place: ChatPlace): Promise<{ readonly id: string; readonly status: string } | null> {
   if ('room' in place) return place.room ? db.thread.findFirst({ where: { recordType: 'FloorRoom', recordId: place.room.id }, select: { id: true, status: true } }) : null
   if ('bridge' in place) return db.thread.findFirst({ where: { recordType: 'ChatGroup', recordId: place.bridge.groupId }, select: { id: true, status: true } })
+  if ('team' in place) return place.team.roomId ? db.thread.findFirst({ where: { recordType: 'TeamRoom', recordId: place.team.roomId }, select: { id: true, status: true } }) : null
   return db.thread.findFirst({ where: { recordType: 'WorkOrder', recordId: place.basket.workOrderId }, select: { id: true, status: true } })
 }
 
 /**
- * Which messages of a thread belong to a chat (Prisma where): the room's every office note in the app; a basket's — its work order's
+ * Which messages of a thread belong to a chat (Prisma where): the room's (and, session 5 N24, a team room's) every office note in the
+ * app; a basket's — its work order's
  * notes for the floor that are about this basket or about no basket (the work order's own floor notes; the prototype's floorMsgs
  * `!m.basket || m.basket === b.id`). Never a note with a typed amount (the price grain stays in the office), never a mail.
  * owr-s5-25 step 1: a floor note that names a basket (its Photo tile, the operation screen's "Photo or comment") is about that basket
@@ -241,4 +324,4 @@ export const basketMessagesWhere = (threadId: string, bundleId: string): Prisma.
 })
 
 export const chatMessagesWhere = (place: ChatPlace, threadId: string): Prisma.MessageWhereInput =>
-  'room' in place ? roomMessagesWhere(threadId) : 'bridge' in place ? bridgeMessagesWhere(threadId) : basketMessagesWhere(threadId, place.basket.id)
+  'room' in place || 'team' in place ? roomMessagesWhere(threadId) : 'bridge' in place ? bridgeMessagesWhere(threadId) : basketMessagesWhere(threadId, place.basket.id)

@@ -350,6 +350,15 @@ export const THREAD_RECORDS: Readonly<Record<string, RecordResolver>> = Object.f
     return room ? { companyId: room.companyId, siteId: room.siteId, partyId: null } : null
   },
   // ---- end owr-s5-1
+  // ---- session 5 (Owner round 2026-12-17, N24; chat.prisma TeamRoom): the room of one team — the team's company and site, never a party
+  // (the database's Thread_chat_record holds the same); NOT_SHAREABLE below. As "Floor · everybody": no wall party (the team may type any
+  // customer's code), so in the office only a person who reaches every customer reads it (mayOnThread). Written by the floor through
+  // platform/threads/floor, by the office through the notes route (the hard floor price hold: threads.ts postNote).
+  TeamRoom: async (client, id) => {
+    const room = await client.teamRoom.findUnique({ where: { id }, select: { companyId: true, siteId: true } })
+    return room ? { companyId: room.companyId, siteId: room.siteId, partyId: null } : null
+  },
+  // ---- end session 5
 })
 
 /**
@@ -393,8 +402,8 @@ export function mayOnThread(actor: Actor, permission: Permission, recordType: st
 // brand a work order is made for: B-PR-08a part 2): that is a WALL party — who in the office may read the thread — never the
 // thread's share party. threads.ts never sets it as the thread's party (ensureThread), refuses a shared message on them
 // (writeMessage: 409 refusal/NOT_SHAREABLE in words) and gives a portal or a link reader nothing (readThread: empty).
-// owr-s5-1: + 'FloorRoom' (the floor chat "Floor · everybody" is never shared with a customer).
-export const NOT_SHAREABLE: ReadonlySet<string> = new Set(['WorkOrder', 'QualityHold', 'Nonconformance', 'FloorRoom'])
+// owr-s5-1: + 'FloorRoom' (the floor chat "Floor · everybody" is never shared with a customer). Session 5 N24: + 'TeamRoom' (a team's room).
+export const NOT_SHAREABLE: ReadonlySet<string> = new Set(['WorkOrder', 'QualityHold', 'Nonconformance', 'FloorRoom', 'TeamRoom'])
 
 /** Whether a record type's thread may take a party and carry shared messages (every type but NOT_SHAREABLE's). */
 export const mayShare = (recordType: string): boolean => !NOT_SHAREABLE.has(recordType)
