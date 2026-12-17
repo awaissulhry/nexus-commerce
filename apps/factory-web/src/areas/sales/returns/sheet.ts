@@ -37,7 +37,7 @@ const TAB_OF_OLD_VIEW: ReadonlyMap<string, Tab> = new Map([
 /** Waiting for the goods: a return authorised, a repair waiting for its garment (the tile). */
 export const WAITING_STATES = ['AUTHORISED', 'AWAITING_GOODS'] as const
 /** The old views the bar says now; who reads no repair opens "Open returns" as every open case (a repair is nobody's term then). */
-const BAR_OF_OLD_VIEW: Readonly<Record<string, (repairs: boolean) => string>> = {
+const BAR_OF_OLD_VIEW: Readonly<Partial<Record<string, (repairs: boolean) => string>>> = {
   waiting: () => `status:${WAITING_STATES.join(',')}`,
   late: () => 'due:late',
   inRepair: () => 'status:IN_REPAIR',
@@ -73,7 +73,8 @@ export function addressOf(params: { get(name: string): string | null } | null, p
   const of = (name: string) => params?.get(name)?.trim() ?? ''
   const view = of('view')
   const asked = of('tab')
-  const old = BAR_OF_OLD_VIEW[view]
+  // Own keys only: `?view=constructor` is no view.
+  const old = Object.hasOwn(BAR_OF_OLD_VIEW, view) ? BAR_OF_OLD_VIEW[view] : undefined
   const named = isTab('office', asked) ? asked : (TAB_OF_OLD_VIEW.get(view) ?? HOME.tab)
   const tab = named === 'NOT_EQUAL' && !price ? HOME.tab : named
   // `?partyId=`: the customer page's Money overview writes its link so.

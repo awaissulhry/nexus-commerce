@@ -31,7 +31,8 @@ const today = '2026-12-17' as never
 const { client } = askOnlyClient()
 const office = (...permissions: string[]): Actor => ({ audience: 'office', tenantId: ID, grants: [{ permissions: permissions as never, companies: 'all', sites: 'all', parties: 'all' }] })
 
-const LISTS: readonly [ListFilterSpec, rights: string[], (caller: CommandCaller, f: string) => Promise<unknown>][] = [
+type Ask = (caller: CommandCaller, f: string) => Promise<unknown>
+const LISTS: readonly [ListFilterSpec, rights: string[], Ask][] = [
   [ORDER_SHEET_FILTERS, ['orders.view', 'workorders.view'], (caller, f) => orderSheet(caller, { f, life: 'all', limit: 10 } as never)],
   [BASKET_BOARD_FILTERS, ['workorders.view'], (caller, f) => basketsBoard(caller, { f } as never)],
   [STUCK_FILTERS, ['workorders.view'], (caller, f) => stuckBundles(caller, { f })],
@@ -43,7 +44,7 @@ const LISTS: readonly [ListFilterSpec, rights: string[], (caller: CommandCaller,
     (caller, f) => arrivedLate(caller, { view: 'open', f }),
     (caller, f) => listRepairs(caller, { view: 'all', f } as never),
     (caller, f) => repairCounts(caller, { f }),
-  ] satisfies ((caller: CommandCaller, f: string) => Promise<unknown>)[]).map((ask) => [RETURNS_FILTERS, ['sales.returns.view', 'sales.repairs.view'], ask] as const),
+  ] satisfies Ask[]).map((ask): [ListFilterSpec, string[], Ask] => [RETURNS_FILTERS, ['sales.returns.view', 'sales.repairs.view'], ask]),
 ]
 
 describe('N33 — the boards and the orders list', () => {

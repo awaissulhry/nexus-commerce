@@ -8,7 +8,7 @@ import { OPTIONAL_COLUMNS } from '../../../lib/returns-grid/model'
 import type { RepairRow } from './api'
 import { canFor, PEOPLE, PREFIX, REPAIR_COUNTS, REPAIR_ROWS, RETURN_COUNTS } from './demo/fixtures'
 import { returnsCan } from './model'
-import { addressOf, barMoved, caseItemsOf, casesCsv, countedUnder, hiddenAfter, hiddenFromStore, HOME, lateOf, movedTo, NO_REPAIRS, queryOf, returnsBar, repairCaseOf, repairNextOf, repairsIn, SHEET_VIEWS, shownRead, tilesOf, viewKeyOf, type SheetRepairs, type SheetView } from './sheet'
+import { addressOf, barMoved, caseItemsOf, casesCsv, countedUnder, hiddenAfter, hiddenFromStore, HOME, lateOf, movedTo, queryOf, returnsBar, repairCaseOf, repairNextOf, repairsIn, SHEET_VIEWS, shownRead, tilesOf, viewKeyOf, type SheetRepairs, type SheetView } from './sheet'
 
 /** s4 (N28) — Sales › Returns on THE RETURNS SHEET: the list's rules (its address, the repairs, the tiles, a case's ⋯, the CSV). */
 
@@ -48,6 +48,7 @@ describe('the address: a tab, one view inside Open, the search, the filter bar',
     for (const [view, to] of Object.entries(was)) expect(open(`view=${view}&q=RMA`), view).toEqual({ f: '', ...to, q: 'RMA', party: null })
     expect(open('')).toEqual(HOME)
     expect(open('view=nonsense&tab=nonsense')).toEqual(HOME)
+    expect(open('view=constructor')).toEqual(HOME)
   })
 
   it('an old view the bar says joins the bar beside what it asks already; who reads no repair opens "Open returns" as every open case', () => {
