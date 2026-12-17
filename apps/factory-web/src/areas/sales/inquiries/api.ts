@@ -216,7 +216,8 @@ export function listContacts(api: ApiClient, partyId: string, signal?: AbortSign
 }
 
 // B-TH-221: the brand a style is made for (null: the open range) — a request names only its own customer's private labels.
-const styleOption = z.object({ id: z.string(), code: z.string(), name: z.string(), sizes: z.array(z.string()), status: z.string(), brand: z.object({ id: z.string() }).nullable().optional() })
+// Session 2 PR 2 (the lines grid's Product list): its kind (the factory's own name of it, else its product type) and its main picture.
+const styleOption = z.object({ id: z.string(), code: z.string(), name: z.string(), sizes: z.array(z.string()), status: z.string(), brand: z.object({ id: z.string() }).nullable().optional(), productType: z.string().optional(), typeName: z.string().nullable().optional(), thumbnail: z.object({ fileId: z.string() }).nullable().optional() })
 export type StyleOption = z.infer<typeof styleOption>
 
 export function findStyles(api: ApiClient, q: string, signal?: AbortSignal): Promise<StyleOption[]> {
