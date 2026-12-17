@@ -7,15 +7,16 @@ import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { carrierKeyOf } from '@nexus/factory-domain/shipping/queue/cutoff'
 import { AT_RISK_QUEUE, earliestDay, riskOf, riskRank, willMiss, type QueueRisk } from '@nexus/factory-domain/shipping/queue/risk'
 import { SHIPMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
-import type { ChoiceAsk } from '@nexus/factory-domain/views/filters/spec'
+import { withAsk, type Ask } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { asksOf } from '../../../platform/list-filters/where'
+import { asksOf, choiceOf } from '../../../platform/list-filters/where'
 import { mayOn, officeContextOf } from '../access'
-import { notPlannedTest, queueTest } from '../shipments/filters' // N33
+import { notPlannedTest, queueTest, shipmentColumnsWhere } from '../shipments/filters' // N33
 import { readyToShip } from '../shipments/ready'
 import { factsOf, holdsInForceBy } from '../holds/store'
+import { carrierCards, dayTiles } from './cards'
 import { shipByLookup } from './promise'
 import { cutOffToday, siteDaysOf, type CutOffToday, type SiteDay } from './site-day'
 // B-OP-041 (order page N6, lines-derived): the orders a shipment carries.
@@ -51,17 +52,23 @@ const dayView = (day: SiteDay) => ({
   nextWorkingDay: day.nextWorkingDay,
 })
 
-/** The open shipments of the sites with their risk, as the queues read them. */
-async function openRows(caller: CommandCaller, siteIds: readonly string[], warnMinutes: number | undefined, now: Date, days: ReadonlyMap<string, SiteDay>) {
+/** What a read of the open shipments asks: the bar's columns (N33), so it is cut after them; `after`: the next ones of a file. */
+interface OpenAsk {
+  readonly asks?: ReadonlyMap<string, Ask> | undefined
+  readonly after?: string | undefined
+}
+
+/** The open shipments of the sites with their risk, as the queues read them: the first OPEN_LIMIT, `truncated` when there are more (`last`: where to go on). */
+async function openRows(caller: CommandCaller, siteIds: readonly string[], warnMinutes: number | undefined, now: Date, days: ReadonlyMap<string, SiteDay>, ask: OpenAsk = {}) {
   const context = officeContextOf(caller)
   const where: Prisma.ShipmentWhereInput = {
-    AND: [scopeWhere(actorOf(context), SHIPPING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.ShipmentWhereInput, { status: { in: ['DRAFT', 'PACKED'] }, siteId: { in: [...siteIds] } }],
+    AND: [scopeWhere(actorOf(context), SHIPPING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.ShipmentWhereInput, { status: { in: ['DRAFT', 'PACKED'] }, siteId: { in: [...siteIds] } }, ask.asks ? shipmentColumnsWhere(ask.asks, businessDate(now)) : {}, ask.after ? { id: { gt: ask.after } } : {}],
   }
   return caller.withClient(async (client) => {
-    const rows = await client.shipment.findMany({
+    const read = await client.shipment.findMany({
       where,
       orderBy: { id: 'asc' },
-      take: OPEN_LIMIT,
+      take: OPEN_LIMIT + 1,
       select: {
         id: true,
         number: true,
@@ -82,12 +89,14 @@ async function openRows(caller: CommandCaller, siteIds: readonly string[], warnM
         parcels: { select: { trackingNumber: true, labelledAt: true } },
       },
     })
-    const visible = rows.filter((row) => mayOn(context, SHIPPING_VIEW, row))
+    const truncated = read.length > OPEN_LIMIT
+    const page = read.slice(0, OPEN_LIMIT)
+    const visible = page.filter((row) => mayOn(context, SHIPPING_VIEW, row))
     const shipBy = await shipByLookup(client, visible.flatMap((row) => row.lines))
     const holds = await holdsInForceBy(client, visible.map((row) => row.id))
     // B-OP-041 (order page N6): every order each shipment carries, the first first (its lines' promises are read per line already).
     const ordersOf = await orderRefsOfShipments(client, visible)
-    return visible.map((row) => {
+    const rows = visible.map((row) => {
       const day = days.get(row.siteId)!
       const key = carrierKeyOf(row)
       const cutOff = cutOffToday(day, key, now)
@@ -126,9 +135,10 @@ async function openRows(caller: CommandCaller, siteIds: readonly string[], warnM
         holdReasons: reasons as ShipmentHoldReason[],
       }
     })
+    return { rows, truncated, last: page.at(-1)?.id }
   })
 }
-type QueueRow = Awaited<ReturnType<typeof openRows>>[number]
+export type QueueRow = Awaited<ReturnType<typeof openRows>>['rows'][number]
 
 const byUrgency = (a: QueueRow, b: QueueRow) =>
   riskRank(a.risk) - riskRank(b.risk) || (a.cutOff?.at ?? '9').localeCompare(b.cutOff?.at ?? '9') || (a.shipBy ?? '9').localeCompare(b.shipBy ?? '9') || a.number.localeCompare(b.number)
@@ -138,7 +148,7 @@ const isDue = (row: QueueRow, today: BusinessDate): boolean => row.shipBy !== nu
 export interface QueueQuery {
   readonly siteId: string
   readonly warnMinutes?: number | undefined
-  /** N33: the filter bar, over the rows. */
+  /** N33: the filter bar. */
   readonly f?: string | undefined
 }
 
@@ -153,58 +163,31 @@ async function siteDayFor(caller: CommandCaller, siteId: string, now: Date): Pro
 /**
  * GET /shipping/queue/today?siteId (shipping.view): what must leave the site today — the open shipments due today or
  * before, worst first — with one card per carrier (its cut-off today and how many are packed, still to pack, held, will
- * miss) and the day's tiles.
+ * miss) and the day's tiles. N33: all of it under the filter bar. A card's press takes the place of the bar's carriers, so the cards
+ * and tiles count without them: a card's number is the rows its press shows. Sites picked in the bar: what is due at each of them.
  */
 export async function shipToday(caller: CommandCaller, query: QueueQuery) {
   const now = serverClock.now()
   const day = await siteDayFor(caller, query.siteId, now)
-  const rows = await openRows(caller, [day.siteId], query.warnMinutes, now, new Map([[day.siteId, day]]))
-  const due = rows.filter((row) => isDue(row, day.today)).sort(byUrgency)
-  // N33: the bar is over the rows; the cards and tiles stay the site's whole day. Sites picked in the bar: what is due at each of them.
   const asks = asksOf(actorOf(officeContextOf(caller)), SHIPMENT_FILTERS, query.f)
-  const otherIds = ((asks.get('site') as ChoiceAsk | undefined)?.values ?? []).filter((id) => id !== day.siteId)
+  const otherIds = (choiceOf(asks, 'site') ?? []).filter((id) => id !== day.siteId)
   const others = otherIds.length > 0 ? await caller.withClient((client) => siteDaysOf(client, otherIds, now)) : new Map<string, SiteDay>()
-  const otherRows = others.size > 0 ? await openRows(caller, [...others.keys()], query.warnMinutes, now, others) : []
-  const shown = asks.size === 0 ? due : [...due, ...otherRows.filter((row) => isDue(row, others.get(row.siteId)!.today)).sort(byUrgency)].filter(queueTest(asks, day.today)).sort(byUrgency)
-  const cards = new Map<string, QueueRow[]>()
-  for (const row of due) cards.set(row.carrierKey, [...(cards.get(row.carrierKey) ?? []), row])
-  const carriers = [...cards.entries()]
-    .map(([key, list]) => {
-      const first = list[0]!
-      return {
-        key,
-        transportBy: first.transportBy,
-        carrierCode: first.carrierCode,
-        carrierName: first.carrierName,
-        cutOff: cutOffView(cutOffToday(day, key, now)),
-        shipments: list.length,
-        packed: list.filter((row) => row.status === 'PACKED').length,
-        toPack: list.filter((row) => row.status === 'DRAFT').length,
-        labelled: list.filter((row) => row.parcels > 0 && row.labelled === row.parcels).length,
-        held: list.filter((row) => row.held).length,
-        willMiss: list.filter((row) => row.willMiss).length,
-        parcels: list.reduce((sum, row) => sum + row.parcels, 0),
-        garments: list.reduce((sum, row) => sum + row.garments, 0),
-      }
-    })
-    .sort((a, b) => (a.cutOff?.at ?? '9').localeCompare(b.cutOff?.at ?? '9') || a.key.localeCompare(b.key))
+  const days = new Map<string, SiteDay>([[day.siteId, day], ...others])
+  const read = async (bar: ReadonlyMap<string, Ask>) => {
+    const open = await openRows(caller, [...days.keys()], query.warnMinutes, now, days, { asks: bar })
+    const rows = open.rows.filter(queueTest(bar, day.today))
+    return { open: rows.length, due: rows.filter((row) => isDue(row, days.get(row.siteId)!.today)).sort(byUrgency), truncated: open.truncated }
+  }
+  const board = await read(new Map([...asks].filter(([key]) => key !== 'carrier')))
+  // The bar's own carriers: read on their own when the board's read was cut, else they are among its rows.
+  const shown = asks.has('carrier') ? (board.truncated ? await read(asks) : { ...board, due: board.due.filter(queueTest(asks, day.today)) }) : board
   return {
     site: dayView(day),
     now: toUtcIso(now),
-    carriers,
-    tiles: {
-      dueToday: due.length,
-      toPack: due.filter((row) => row.status === 'DRAFT').length,
-      packed: due.filter((row) => row.status === 'PACKED').length,
-      held: due.filter((row) => row.held).length,
-      atRisk: due.filter((row) => AT_RISK_QUEUE.includes(row.risk)).length,
-      willMiss: due.filter((row) => row.willMiss).length,
-      late: due.filter((row) => row.risk === 'LATE').length,
-      /** Open shipments due later or with no promise known (not in today's queue). */
-      notDue: rows.length - due.length,
-    },
-    shipments: shown,
-    truncated: rows.length >= OPEN_LIMIT || otherRows.length >= OPEN_LIMIT,
+    carriers: carrierCards(board.due),
+    tiles: dayTiles(board.due, board.open),
+    shipments: shown.due,
+    truncated: board.truncated,
   }
 }
 
@@ -233,12 +216,15 @@ export async function atRisk(caller: CommandCaller, query: AtRiskQuery) {
     : (await caller.withClient((client) => client.site.findMany({ select: { id: true, companyId: true }, orderBy: { code: 'asc' } }))).filter((site) => mayOn(context, SHIPPING_VIEW, { companyId: site.companyId, siteId: site.id })).slice(0, MAX_SITES).map((site) => site.id)
   if (query.siteId) await siteDayFor(caller, query.siteId, now)
   const days = await caller.withClient((client) => siteDaysOf(client, siteIds, now))
-  const rows = (await openRows(caller, [...days.keys()], query.warnMinutes, now, days)).filter((row) => AT_RISK_QUEUE.includes(row.risk)).filter(queueTest(asks, businessDate(now))).sort(byUrgency)
+  const open = await openRows(caller, [...days.keys()], query.warnMinutes, now, days, { asks })
+  const rows = open.rows.filter((row) => AT_RISK_QUEUE.includes(row.risk)).filter(queueTest(asks, businessDate(now))).sort(byUrgency)
+  // N33: the orders' own read asks the bar's fields it has (its pages are cut after them); a state or a day left finds no order here (`plannable`).
+  const readyTerm = withAsk(withAsk(query.f ?? '', 'status', null), 'shipped', null) || undefined
   const orders: Awaited<ReturnType<typeof readyToShip>>['orders'] = []
   for (const siteId of days.keys()) {
     let cursor: string | undefined
     for (let page = 0; page < READY_PAGES; page++) {
-      const ready = await readyToShip(caller, { siteId, cursor, warnMinutes: query.warnMinutes })
+      const ready = await readyToShip(caller, { siteId, cursor, warnMinutes: query.warnMinutes, f: readyTerm })
       orders.push(...ready.orders.filter((order) => AT_RISK_QUEUE.includes(order.risk) && plannable(order)))
       if (!ready.nextCursor) break
       cursor = ready.nextCursor
@@ -257,21 +243,31 @@ export async function atRisk(caller: CommandCaller, query: AtRiskQuery) {
     shipments: rows,
     /** Orders with released garments due and on no shipment yet: not packed by the cut-off. */
     notPlanned: orders.map((order) => ({ salesOrderId: order.salesOrderId, number: order.number, customerRef: order.customerRef, partyCode: order.party.code, partyName: order.party.legalName, siteId: order.shipBy?.siteId ?? null, shipBy: order.shipBy?.day ?? null, cutOff: order.shipBy?.cutOff ?? null, risk: order.risk, garments: order.cells.reduce((sum, cell) => sum + cell.shippable, 0) })),
+    /** More open shipments than one read takes. */
+    truncated: open.truncated,
   }
 }
 
 /**
  * N33, the Export file: the shipments the page's two worked-out grids show under the bar. Ship today: what is due today or before, at
- * every site of the reader (the screen shows one site at a time, and the file every one unless the address names a site).
+ * every site of the reader (the screen shows one site at a time, and the file every one unless the address names a site). The file is
+ * never cut: it reads the open shipments on to the last one.
  */
 export async function queueShipmentIds(caller: CommandCaller, grid: 'today' | 'atRisk', f: string | undefined): Promise<string[]> {
   const context = officeContextOf(caller)
   const now = serverClock.now()
   const asks = asksOf(actorOf(context), SHIPMENT_FILTERS, f)
   const sites = (await caller.withClient((client) => client.site.findMany({ select: { id: true, companyId: true }, orderBy: { code: 'asc' } }))).filter((site) => mayOn(context, SHIPPING_VIEW, { companyId: site.companyId, siteId: site.id }))
-  const days = await caller.withClient((client) => siteDaysOf(client, sites.slice(0, MAX_SITES).map((site) => site.id), now))
-  const rows = await openRows(caller, [...days.keys()], undefined, now, days)
-  return rows.filter((row) => (grid === 'atRisk' ? AT_RISK_QUEUE.includes(row.risk) : isDue(row, days.get(row.siteId)!.today))).filter(queueTest(asks, businessDate(now))).map((row) => row.id)
+  const days = await caller.withClient((client) => siteDaysOf(client, sites.map((site) => site.id), now))
+  const test = queueTest(asks, businessDate(now))
+  const found: string[] = []
+  let after: string | undefined
+  for (;;) {
+    const open = await openRows(caller, [...days.keys()], undefined, now, days, { asks, after })
+    found.push(...open.rows.filter((row) => (grid === 'atRisk' ? AT_RISK_QUEUE.includes(row.risk) : isDue(row, days.get(row.siteId)!.today)) && test(row)).map((row) => row.id))
+    if (!open.truncated) return found
+    after = open.last
+  }
 }
 
 /**
@@ -283,6 +279,7 @@ export async function shipmentsAtRiskFor(caller: CommandCaller): Promise<{ rows:
   const now = serverClock.now()
   const sites = (await caller.withClient((client) => client.site.findMany({ select: { id: true, companyId: true }, orderBy: { code: 'asc' } }))).filter((site) => mayOn(context, SHIPPING_VIEW, { companyId: site.companyId, siteId: site.id }))
   const days = await caller.withClient((client) => siteDaysOf(client, sites.slice(0, MAX_SITES).map((site) => site.id), now))
-  const rows = (await openRows(caller, [...days.keys()], undefined, now, days)).filter((row) => AT_RISK_QUEUE.includes(row.risk)).sort(byUrgency)
-  return { rows, complete: sites.length <= MAX_SITES && rows.length < OPEN_LIMIT }
+  const open = await openRows(caller, [...days.keys()], undefined, now, days)
+  const rows = open.rows.filter((row) => AT_RISK_QUEUE.includes(row.risk)).sort(byUrgency)
+  return { rows, complete: sites.length <= MAX_SITES && !open.truncated }
 }

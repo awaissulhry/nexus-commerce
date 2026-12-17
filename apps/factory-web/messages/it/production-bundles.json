@@ -127,7 +127,12 @@
     "export_one": "Esporta {count} (CSV)",
     "export_other": "Esporta {count} (CSV)",
     "fileName": "fasci",
-    "keysTitle": "Tasti di questo elenco"
+    "keysTitle": "Tasti di questo elenco",
+    "noneYet": {
+      "title": "Nessun risultato tra i fasci più recenti",
+      "body": "I fasci più vecchi non sono ancora stati controllati.",
+      "older": "Controlla i più vecchi"
+    }
   },
   "reprint": {
     "asPdf": "Nessuna stampante: un PDF in questo browser",

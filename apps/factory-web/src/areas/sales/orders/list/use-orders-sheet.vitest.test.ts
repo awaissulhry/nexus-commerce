@@ -304,6 +304,10 @@ describe('N33: the filter bar of the Orders sheet', () => {
     expect([written().get('party'), written().get('status'), written().get('priority'), written().get('f')]).toEqual([GAMMA, 'SHIPPED', 'HIGH', null])
     draw(mtm, written().toString()).actions.onBar?.('')
     expect([...written().keys()].sort()).toEqual(['kind', 'segment']) // the bar cleared: the list as it opens
+    draw(mtm, 'late=true').actions.onBar?.('status:SHIPPED,CLOSED')
+    expect([written().get('late'), written().get('rows')]).toEqual([null, 'all']) // no late order is shipped: every order
+    draw(mtm, 'late=true').actions.onBar?.('status:READY,IN_PRODUCTION')
+    expect(written().get('late')).toBe('true')
   })
 
   it('a tile takes the place of the bar’s state and keeps the rest; a phase’s door stands alone; By promise week takes none along', () => {

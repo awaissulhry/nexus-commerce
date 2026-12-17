@@ -70,7 +70,6 @@ import {
  * database rule is said in words first (MeasurementProfile_portal_guard, _review_check, the unique revision).
  */
 
-const LIST_CAP = 5000
 const FIVE_MINUTES = 5 * 60 * 1000
 
 const invalid = (issues: Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The measurements cannot be saved like this.', issues)
@@ -118,7 +117,7 @@ export async function listProfiles(caller: CommandCaller, query: ProfilesQuery) 
     ],
   }
   return caller.withClient(async (db) => {
-    const all = await db.measurementProfile.findMany({ where, select: PROFILE_SELECT, orderBy: [{ partyId: 'asc' }, { riderName: 'asc' }, { garmentType: 'asc' }, { revision: 'desc' }], take: LIST_CAP })
+    const all = await db.measurementProfile.findMany({ where, select: PROFILE_SELECT, orderBy: [{ partyId: 'asc' }, { riderName: 'asc' }, { garmentType: 'asc' }, { revision: 'desc' }] }) // N33: every rider: the filters and the tiles come after
     const chains = new Map<string, ProfileRow[]>()
     for (const row of all) chains.set(keyOf(row), [...(chains.get(keyOf(row)) ?? []), row])
     // N33: the rider's next fitting is read for every rider only when the bar asks it.

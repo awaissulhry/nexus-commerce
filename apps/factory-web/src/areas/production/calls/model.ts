@@ -1,4 +1,4 @@
-import { CALL_KINDS, CALL_LIMITS, CALL_TILES, CALL_VIEWS, RESOLUTION_CODE, type CallKind, type CallStatus, type CallTile, type CallView } from '@nexus/factory-domain/production/calls/rules'
+import { CALL_KINDS, CALL_LIMITS, CALL_TILES, CALL_VIEWS, OPEN_CALL_STATUSES, RESOLUTION_CODE, type CallKind, type CallStatus, type CallTile, type CallView } from '@nexus/factory-domain/production/calls/rules'
 // N33: the filter bar above the list.
 import { CALL_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
 import { addressBar, termOfAddress, valuesIn, withoutField } from '../../../list-frame/filters/model'
@@ -66,7 +66,7 @@ export interface CallsAddress {
 /** N33: the bar beside the older terms: ONE customer stays `?party=`, ONE kind `?kind=`. The inbox holds the open calls: a status picked in the bar looks in every call. */
 export const CALL_BAR = addressBar<typeof CALL_FILTERS, CallsAddress>(CALL_FILTERS, {
   single: { customer: 'party', kind: 'kind' },
-  views: { key: 'view', field: 'status', states: {}, all: 'all', base: 'open' },
+  views: { key: 'view', field: 'status', states: {}, all: 'all', base: 'open', excludes: { closed: OPEN_CALL_STATUSES } },
 })
 
 /** The bar changed: with a status asked, no tile beside it (a tile is a state of its own: two at once would show no row). */

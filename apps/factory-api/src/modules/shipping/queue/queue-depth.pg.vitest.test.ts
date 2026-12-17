@@ -423,7 +423,7 @@ describe('N33: the filter bar above every grid of Shipments (`?f=`) and its choi
   const term = (f: string) => encodeURIComponent(f)
   const idsOf = (answer: Json) => (answer.shipments as Json[]).map((row) => row.id)
 
-  it('asks the worked-out ship-by day, the carrier and the order of every shipment; Ship today keeps its whole cards', async () => {
+  it('asks the worked-out ship-by day, the carrier and the order of every shipment; Ship today\'s cards count what their press shows', async () => {
     const late = idsOf(await ok('viewer', 'GET', `/shipping/shipments?f=${term('shipBy:late')}`))
     expect(late).toContain(ids.s2)
     expect(late).not.toContain(ids.s2b)
@@ -434,7 +434,19 @@ describe('N33: the filter bar above every grid of Shipments (`?f=`) and its choi
     const whole = await ok('viewer', 'GET', `/shipping/queue/today?siteId=${A.siteA1}`)
     const own = await ok('viewer', 'GET', `/shipping/queue/today?siteId=${A.siteA1}&f=${term('carrier:SENDER')}`)
     expect(own.shipments.every((row: Json) => row.carrierKey === 'SENDER')).toBe(true)
+    // The bar's carriers leave the cards (each is one); every other field narrows them, and a card's number is the rows of its press.
+    expect(own.carriers).toEqual(whole.carriers)
     expect(own.tiles).toEqual(whole.tiles)
+    const bar = `shipBy:late;customer:${ids.party}`
+    const late2 = await ok('viewer', 'GET', `/shipping/queue/today?siteId=${A.siteA1}&f=${term(bar)}`)
+    expect(late2.tiles.dueToday).toBe(late2.shipments.length)
+    expect(late2.tiles.dueToday).toBeLessThanOrEqual(whole.tiles.dueToday)
+    for (const card of late2.carriers as Json[]) {
+      const pressed = await ok('viewer', 'GET', `/shipping/queue/today?siteId=${A.siteA1}&f=${term(`${bar};carrier:${card.key}`)}`)
+      expect(pressed.shipments).toHaveLength(card.shipments)
+    }
+    expect((await ok('viewer', 'GET', `/shipping/queue/today?siteId=${A.siteA1}&f=${term('status:SHIPPED')}`)).carriers).toEqual([])
+    expect((await ok('viewer', 'GET', `/shipping/queue/at-risk?f=${term('shipBy:late')}`)).truncated).toBe(false)
     expect(idsOf(await ok('viewer', 'GET', `/shipping/queue/at-risk?f=${term('shipBy:late')}`))).toContain(ids.s2)
     expect((await ok('viewer', 'GET', `/shipping/queue/at-risk?f=${term('carrier:none')}`)).notPlanned).toEqual([])
     expect((await refused('viewer', 'GET', `/shipping/shipments?f=${term('colour:red')}`, undefined, 400)).issues[0].path).toContain('query/f')

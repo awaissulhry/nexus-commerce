@@ -143,7 +143,7 @@ export async function listCalls(caller: CommandCaller, query: ListQuery) {
 }
 
 /** GET /production/calls/counts. */
-export async function callCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly lineId?: string | undefined; readonly partyId?: string | undefined; /* N33 */ readonly f?: string | undefined }) {
+export async function callCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly lineId?: string | undefined; readonly partyId?: string | undefined; /* N33 */ readonly f?: string | undefined; readonly q?: string | undefined }) {
   const context = officeOf(caller)
   const now = new Date()
   const asks = asksOf(actorOf(context), CALL_FILTERS, query.f) // N33
@@ -151,8 +151,8 @@ export async function callCounts(caller: CommandCaller, query: { readonly siteId
     const sites = await sitesInScope(db, context, PRODUCTION_CALLS_VIEW)
     const zone = await zoneOf(db, query.siteId)
     const today = businessDayRange(businessDate(now, zone), zone)
-    // B-PR-04a (the brand wall): the tiles count only the calls the caller reaches.
-    const base: Prisma.HelpCallWhereInput = { AND: [{ siteId: { in: query.siteId ? sites.filter((id) => id === query.siteId) : sites }, ...(query.lineId ? { lineId: query.lineId } : {}) }, callWall(context, PRODUCTION_CALLS_VIEW, query.partyId), barWhere(asks, businessDate(now, zone), zone) /* N33 */] }
+    // B-PR-04a (the brand wall): the tiles count only the calls the caller reaches. N33: under the bar and the search, so a tile's number is what its press shows.
+    const base: Prisma.HelpCallWhereInput = { AND: [{ siteId: { in: query.siteId ? sites.filter((id) => id === query.siteId) : sites }, ...(query.lineId ? { lineId: query.lineId } : {}) }, callWall(context, PRODUCTION_CALLS_VIEW, query.partyId), barWhere(asks, businessDate(now, zone), zone), await searchWhere(db, query.q)] }
     const count = (tile: CallTile) => db.helpCall.count({ where: { AND: [base, tileWhere(tile, now, today)] } })
     const answered = await db.helpCall.findMany({ where: { AND: [base, tileWhere('ANSWERED_TODAY', now, today)] }, select: { sentAt: true, seenAt: true } })
     return {

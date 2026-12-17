@@ -88,9 +88,9 @@ function Container() {
     try {
       const ask = askOf(address, Date.now())
       // B-W2b-126: the downgrades are their own read; a failed one leaves the scrap rows (its tile says "—").
-      const [page, whole, open, downgrades] = await Promise.all([getScrap(api, ask.list), address.group ? getScrap(api, ask.chart) : null, openReductions(api).catch(() => [] as Replacement[]), getDowngrades(api, ask.second).catch(() => null)])
+      const [page, whole, open, downgrades, pressed] = await Promise.all([getScrap(api, ask.list), address.group ? getScrap(api, ask.chart) : null, openReductions(api).catch(() => [] as Replacement[]), getDowngrades(api, ask.second).catch(() => null), ask.secondPressed ? getDowngrades(api, ask.secondPressed).catch(() => null) : null])
       if (id !== readId.current) return
-      setRows({ items: withDowngrades(page.rows, downgrades?.downgrades ?? null), problem: null })
+      setRows({ items: withDowngrades(page.rows, (ask.secondPressed ? pressed : downgrades)?.downgrades ?? null), problem: null })
       setChart((whole ?? page).rows)
       setTiles((whole ?? page).tiles)
       setSecond(downgrades?.garments ?? null)

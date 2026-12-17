@@ -14,6 +14,7 @@ import { EXPORT_SOURCES } from './sources'
 import { REPORT_CODE_WORDS, reportCell, reportListKey } from './sources/reports'
 import { moves } from './sources/moves' // N33
 import { salesOrders } from './sources/sales-orders' // B-TH-008
+import { transfers } from './sources/transfers' // N33
 import { sheetName } from './writer' // B-TH-008
 import { withCustomFields } from '../fields/exports' // fix wave 2: the wrapped source keeps the column rights
 
@@ -268,5 +269,21 @@ describe('N33: the movements file reads the bar and every older term of its scre
     expect(books.ledger.postedFrom).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     expect(books.ledger.from).toBeUndefined()
     expect(() => query('item=not-an-id')).toThrow()
+  })
+})
+
+describe('N33: the transfers file reads an older link as its screen does', () => {
+  const query = (address: string) => transfers.query(new URLSearchParams(address))
+
+  it('a received transfer of an older link is one with a difference open or with none; the bar’s own state stays as it is', () => {
+    expect(query('status=RECEIVED')).toMatchObject({ f: 'status:RECEIVED,CLOSED' })
+    expect(query('status=SHIPPED&f=differences:true')).toMatchObject({ f: 'differences:true;status:IN_TRANSIT' })
+    expect(query('status=RECEIVED&f=status:CLOSED')).toMatchObject({ f: 'status:CLOSED' })
+    expect(query('status=NOPE').f).toBeUndefined()
+  })
+
+  it('a term the file cannot follow is refused in words, beside an older status too', () => {
+    expect(() => query('status=RECEIVED&f=wrong:1')).toThrow('one of its filters is not known')
+    expect(() => query('status=RECEIVED&f=;;nonsense')).toThrow('one of its filters is not known')
   })
 })

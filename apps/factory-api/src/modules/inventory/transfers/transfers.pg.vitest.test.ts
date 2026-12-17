@@ -375,6 +375,11 @@ describe('a receipt in two parts, a line sent back, a draft cancelled, the list'
     expect((cancelled.rows as Json[]).map((row) => row.status)).toEqual(['CANCELLED', 'CANCELLED'])
     expect(cancelled.counts).toMatchObject({ ALL: 2, WITH_DIFFERENCES: 0 })
     expect((await read('manager', 'differences:true')).rows).toEqual([])
+    // The bar's states are the column's words: received with a difference open, closed with none.
+    expect((await read('manager', 'status:RECEIVED')).rows).toEqual([])
+    const received = (await ok(call('manager', 'GET', '/inventory/transfer-orders?status=RECEIVED'))).rows as Json[]
+    expect(received.length).toBeGreaterThan(0)
+    expect(((await read('manager', 'status:CLOSED')).rows as Json[]).map((row) => row.id)).toEqual(received.map((row) => row.id))
     const lining = (await read('manager', `material:${ids.lining}`)).rows as Json[]
     expect(lining.map((row) => row.id)).toContain(transfer.id)
     // The receiver sees only what comes to its site, whatever the bar asks.

@@ -1,9 +1,10 @@
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import type { ListQuery, TransferRow } from '@nexus/factory-domain/inventory/transfers/contracts'
-import { TRANSFER_LIMITS, TRANSFER_STATUSES, TRANSFER_TILES } from '@nexus/factory-domain/inventory/transfers/rules'
+import { TRANSFER_LIMITS, TRANSFER_TILES, transferLifecycle } from '@nexus/factory-domain/inventory/transfers/rules'
 import { listTransfers } from '../../../modules/inventory/transfers/transfers'
-import { TRANSFER_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
+import { TRANSFER_FILTERS, withTransferStatus } from '@nexus/factory-domain/views/filters/lists/shipping'
+import { FILTER_TERM } from '@nexus/factory-domain/views/filters/term'
 import { barTermWith, defineExportSource } from '../source'
 
 /**
@@ -23,23 +24,17 @@ type Row = TransferRow
 const oneOf = <T extends string>(values: readonly T[], value: string | null): T | undefined => ((values as readonly string[]).includes(value ?? '') ? (value as T) : undefined)
 const siteOf = (value: string | null): string | undefined => (value && isUuid(value) ? value : undefined)
 
-/** The screen's state of a row (web transfers model.ts lifecycleOf). */
-function lifecycleOf(row: Pick<Row, 'status' | 'differences'>): string {
-  if (row.status === 'SHIPPED') return 'IN_TRANSIT'
-  if (row.status === 'RECEIVED') return row.differences > 0 ? 'RECEIVED' : 'CLOSED'
-  return row.status
-}
-
 const siteText = (site: Row['from'], interCompany: boolean): string => [site.code, site.name && site.name !== site.code ? site.name : null, interCompany ? site.companyName : null].filter(Boolean).join(' · ')
 
 export const transfers = defineExportSource<Query, Row>({
   listKey: 'warehouse.transfers',
   permission: INVENTORY_STOCK_VIEW,
   query(address) {
+    const bar = new URLSearchParams({ [FILTER_TERM]: withTransferStatus(address.get(FILTER_TERM) ?? '', address.get('status')) })
     const q = address.get('q')?.trim().slice(0, TRANSFER_LIMITS.search)
     return {
       ...(oneOf(TRANSFER_TILES, address.get('tile')) ? { tile: oneOf(TRANSFER_TILES, address.get('tile')) } : {}),
-      f: barTermWith(address, TRANSFER_FILTERS, { status: oneOf(TRANSFER_STATUSES, address.get('status')), from: siteOf(address.get('from')), to: siteOf(address.get('to')) }),
+      f: barTermWith(bar, TRANSFER_FILTERS, { from: siteOf(address.get('from')), to: siteOf(address.get('to')) }),
       ...(q ? { q } : {}),
     }
   },
@@ -52,7 +47,7 @@ export const transfers = defineExportSource<Query, Row>({
     from: { value: (row) => siteText(row.from, row.interCompany) },
     to: { value: (row) => siteText(row.to, row.interCompany) },
     // A late one (in transit, expected before today) says so beside its state; the expected day stays a date of the file.
-    status: { value: (row, words) => (row.late ? `${words(`lifecycle.${lifecycleOf(row)}`)} · ${words('row.late')}` : words(`lifecycle.${lifecycleOf(row)}`)) },
+    status: { value: (row, words) => (row.late ? `${words(`lifecycle.${transferLifecycle(row.status, row.differences)}`)} · ${words('row.late')}` : words(`lifecycle.${transferLifecycle(row.status, row.differences)}`)) },
     lines: { value: (row) => row.lines },
     shipOn: { value: (row) => (row.shipOn ? { day: row.shipOn } : null) },
     expectedOn: { value: (row) => (row.expectedOn ? { day: row.expectedOn } : null) },

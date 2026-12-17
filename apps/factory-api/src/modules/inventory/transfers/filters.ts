@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
-import { IN_TRANSIT_STATUSES, type TransferStatus } from '@nexus/factory-domain/inventory/transfers/rules'
+import { IN_TRANSIT_STATUSES, type TransferLifecycle } from '@nexus/factory-domain/inventory/transfers/rules'
 import { TRANSFER_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { today } from './store'
@@ -14,11 +14,19 @@ export const transfersOf = (actor: Actor): Prisma.TransferOrderWhereInput => {
   return { OR: [{ fromSite: { is: seen } }, { toSite: { is: seen } }] }
 }
 
+/** The rows whose column says this state (rules `transferLifecycle`). */
+function stateWhere(state: TransferLifecycle, withDifferences: readonly string[]): Prisma.TransferOrderWhereInput {
+  if (state === 'IN_TRANSIT') return { status: 'SHIPPED' }
+  if (state === 'RECEIVED') return { status: 'RECEIVED', id: { in: [...withDifferences] } }
+  if (state === 'CLOSED') return { status: 'RECEIVED', id: { notIn: [...withDifferences] } }
+  return { status: state }
+}
+
 /** `withDifferences`: the transfers whose difference waits to be settled (worked out from their lines by the read). */
 export function transferBarWhere(actor: Actor, f: string | undefined, withDifferences: readonly string[]): Prisma.TransferOrderWhereInput {
   const day = today()
   return filterWhere<typeof TRANSFER_FILTERS, Prisma.TransferOrderWhereInput>(TRANSFER_FILTERS, asksOf(actor, TRANSFER_FILTERS, f), {
-    status: (ask) => ({ status: { in: [...ask.values] as TransferStatus[] } }),
+    status: (ask) => ({ OR: ask.values.map((state) => stateWhere(state as TransferLifecycle, withDifferences)) }),
     from: (ask) => ({ fromSiteId: { in: [...ask.values] } }),
     to: (ask) => ({ toSiteId: { in: [...ask.values] } }),
     material: (ask) => ({ lines: { some: { itemId: { in: [...ask.values] } } } }),

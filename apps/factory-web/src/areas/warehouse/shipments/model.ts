@@ -12,7 +12,7 @@ import { SHIPMENT_STATUSES } from './api'
 import type { BackPlace } from '../../../lib/record-frame/back'
 // N33: the filter bar above every grid of the list.
 import { SHIPMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
-import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
+import { addressBar, termOfAddress, withoutField } from '../../../list-frame/filters/model'
 
 /**
  * The shipping office screens' pure rules (SCR-066 the shipments list, SCR-067 a shipment; B-W1-46 … 49 part 2): what a
@@ -169,11 +169,23 @@ export const addressOf = (params: { get(name: string): string | null } | null): 
   f: termOfAddress(params),
 })
 
+/** N33: the states a view beside the bar never holds (Open and At risk: not left yet; the other two: what travelled). */
+const GONE = ['SHIPPED', 'DELIVERED', 'RETURNED', 'CANCELLED'] as const satisfies readonly ShipmentStatus[]
+const NOT_GONE = ['DRAFT', 'PACKED', 'CANCELLED'] as const satisfies readonly ShipmentStatus[]
+
 /** N33: the bar beside the older terms: ONE carrier stays `?carrier=` (its cut-off card is pressed), ONE site `?site=` (its cards are read), ONE state its rows view. */
 export const SHIPMENT_BAR = addressBar<typeof SHIPMENT_FILTERS, ShipmentsAddress>(SHIPMENT_FILTERS, {
   single: { carrier: 'carrier', site: 'site' },
-  views: { key: 'rows', field: 'status', states: Object.fromEntries(SHIPMENT_STATUSES.map((status) => [status, status])), all: 'all', base: 'today' },
+  views: { key: 'rows', field: 'status', states: Object.fromEntries(SHIPMENT_STATUSES.map((status) => [status, status])), all: 'all', base: 'today', excludes: { open: GONE, atRisk: GONE, evidence: NOT_GONE, exceptions: NOT_GONE } },
 })
+
+/** N33: Ship today under the bar, as a cut-off card's press asks it (another view's state goes): the cards and the day's tiles count under this. */
+export const todayAddress = (address: ShipmentsAddress): ShipmentsAddress => (address.rows === 'today' ? address : { ...address, ...SHIPMENT_BAR.view(address, 'today') })
+/** A cut-off card pressed: today's rows of that carrier in place of the bar's own carriers and of a search (null, pressed again: every carrier). */
+export function cardPress(address: ShipmentsAddress, carrier: string | null): ShipmentsAddress {
+  const today = todayAddress(address)
+  return { ...today, q: carrier ? '' : address.q, carrier, f: withoutField(today.f, 'carrier') }
+}
 
 /** `?rows=` (default the ship-today queue). */
 export function rowsFromAddress(params: { get(name: string): string | null } | null): RowView {

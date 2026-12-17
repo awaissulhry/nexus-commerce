@@ -32,6 +32,8 @@ export interface ChoicesAsk {
 export interface ChoicesCaller {
   readonly db: FactoryClient
   readonly actor: Actor
+  /** The one customer whose page the list is on (a customer's Work tab): only their rows give choices. It can only narrow. */
+  readonly party?: string | undefined
 }
 
 export interface Choices {

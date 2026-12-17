@@ -5,7 +5,7 @@ import { businessDate, parseInstant } from '@nexus/factory-domain/core/time'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { QUALITY_HOLDS_VIEW } from '@nexus/factory-domain/quality/holds/permissions'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
-import type { ExportLocale } from '@nexus/factory-domain/views/exports'
+import { EXPORT_LIMITS, type ExportLocale } from '@nexus/factory-domain/views/exports'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { stockOverview } from '../../../modules/inventory/stock/stock'
@@ -222,7 +222,9 @@ export const stock = defineExportSource<Query, Row>({
     const context = caller.factoryContext
     const actor = context ? actorOf(context) : null
     const locale: ExportLocale = options?.locale ?? 'it'
-    const overview = await stockOverview(caller, { siteId: query.siteId, ...(query.asOf ? { asOf: query.asOf } : {}), f: query.f })
+    // N33: the place, the supplier, the quality and Reserved are filtered below, so the file reads every row first, never only the screen's.
+    const overview = await stockOverview(caller, { siteId: query.siteId, ...(query.asOf ? { asOf: query.asOf } : {}), f: query.f }, EXPORT_LIMITS.maxRows)
+    if (overview.truncated) throw new ValidationError(`More than ${EXPORT_LIMITS.maxRows} rows of stock: choose a site or a material first.`, [{ path: 'query', message: 'Narrow the list by its site or its material.' }])
     const readsHolds = !query.asOf && !!actor && holds(actor, QUALITY_HOLDS_VIEW)
     const [held, reasons] = await Promise.all([
       readsHolds ? listHolds(caller, { status: 'ACTIVE', ...(query.siteId ? { siteId: query.siteId } : {}) }).then((answer) => answer.holds) : Promise.resolve([]),

@@ -252,7 +252,7 @@ export function addressOf(params: { get(name: string): string | null }): ListAdd
   if (address.tile !== CUSTOMER_REPLIES) return address
   // N33: "Customer replies" lists conversations: they have a customer, no kind, state, source or days — such a filter is not kept beside them.
   const customers = valuesIn(INCOMING_FILTERS, address.f, 'customer')
-  return { ...besideBar(address), party: address.party, f: withAsk('', 'customer', customers.length > 0 ? { kind: 'choice', values: customers } : null) }
+  return { ...besideBar(address), party: address.party, q: '', outcome: null, f: withAsk('', 'customer', customers.length > 0 ? { kind: 'choice', values: customers } : null) }
 }
 
 export function addressText(address: ListAddress): string {
@@ -304,7 +304,7 @@ export const INCOMING_BAR = addressBar<typeof INCOMING_FILTERS, ListAddress>(INC
 })
 
 /** The saved rows that are states of their own: a State picked in the bar leaves them for every row (both at once would show none). */
-const STATE_ROWS: readonly ListTile[] = ['NEW', 'WAITING_CUSTOMER', 'QUOTED', 'ORDERED', 'DECLINED', 'NOT_AN_ORDER', 'LOST', 'TO_ANSWER', 'ENDED']
+const STATE_ROWS: readonly ListTile[] = ['MINE', 'QUOTED_THIS_WEEK', 'NEW', 'WAITING_CUSTOMER', 'QUOTED', 'ORDERED', 'DECLINED', 'NOT_AN_ORDER', 'LOST', 'TO_ANSWER', 'ENDED']
 
 /** The bar changed. */
 export const barChange = (address: ListAddress, term: string): Partial<ListAddress> => ({

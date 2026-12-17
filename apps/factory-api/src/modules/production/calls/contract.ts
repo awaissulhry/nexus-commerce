@@ -257,7 +257,7 @@ export const listCallsContract = defineContract({
 
 export const countsContract = defineContract({
   // B-PR-04a: partyId = the calls on one customer's work orders (inside the caller's reach).
-  querystring: input({ siteId: id().optional(), lineId: id().optional(), partyId: id().optional(), f: filterTerm() /* N33 */ }),
+  querystring: input({ siteId: id().optional(), lineId: id().optional(), partyId: id().optional(), /* N33: the filter bar and the search, as the list */ f: filterTerm(), q: z.string().trim().min(1).max(FILTER_LIMITS.search).optional() }),
   response: {
     200: output({
       tiles: output({ OPEN: z.number().int(), WAITING: z.number().int(), ANSWERED_TODAY: z.number().int() }),

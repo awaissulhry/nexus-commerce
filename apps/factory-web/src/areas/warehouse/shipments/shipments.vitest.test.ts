@@ -38,6 +38,8 @@ import {
   readyChecks,
   addressOf,
   SHIPMENT_BAR,
+  cardPress,
+  todayAddress,
   rowsFromAddress,
   rowsQuery,
   shipmentsCsv,
@@ -97,6 +99,22 @@ describe('N33: the filter bar above every grid of Shipments', () => {
     expect(SHIPMENT_BAR.change(at(''), 'status:PACKED,SHIPPED')).toMatchObject({ rows: 'all', f: 'status:PACKED,SHIPPED' })
     expect(SHIPMENT_BAR.change(at('rows=atRisk'), 'status:PACKED')).toEqual({ carrier: null, site: null, f: 'status:PACKED' })
     expect(SHIPMENT_BAR.view(at('rows=all&f=status:PACKED,SHIPPED;site:' + A), 'DRAFT')).toEqual({ rows: 'DRAFT', f: `site:${A}` })
+  })
+
+  it('a state a view can never hold leaves that view: no bar that only says "no rows"', () => {
+    expect(SHIPMENT_BAR.change(at('rows=open'), 'status:SHIPPED')).toMatchObject({ rows: 'SHIPPED', f: '' })
+    expect(SHIPMENT_BAR.change(at('rows=atRisk'), 'status:PACKED,SHIPPED')).toMatchObject({ rows: 'all', f: 'status:PACKED,SHIPPED' })
+    expect(SHIPMENT_BAR.change(at('rows=exceptions'), 'status:DRAFT')).toMatchObject({ rows: 'DRAFT' })
+    expect(SHIPMENT_BAR.change(at('rows=exceptions'), 'status:SHIPPED,DELIVERED')).not.toHaveProperty('rows')
+  })
+
+  it('a cut-off card counts exactly what its press asks: Ship today under the bar, its carrier in place of the bar\'s', () => {
+    const bar = `carrier:gls,brt;customer:${A};status:PACKED,SHIPPED`
+    expect(SHIPMENT_BAR.term(todayAddress(at(`rows=all&f=${bar}`)))).toBe(`carrier:gls,brt;customer:${A}`)
+    expect(cardPress(at(`rows=all&q=SH&f=${bar}`), 'SENDER')).toEqual({ rows: 'today', q: '', carrier: 'SENDER', site: null, f: `customer:${A}` })
+    // On Ship today itself the bar stays whole, its state too.
+    expect(cardPress(at(`f=${bar}`), 'SENDER')).toMatchObject({ rows: 'today', f: `customer:${A};status:PACKED,SHIPPED` })
+    expect(cardPress(at(`carrier=gls&site=${A}`), null)).toMatchObject({ rows: 'today', carrier: null, site: A, f: '' })
   })
 
   it('one site or carrier stays its own address term, two go into the bar; the address reads back as it was written', () => {

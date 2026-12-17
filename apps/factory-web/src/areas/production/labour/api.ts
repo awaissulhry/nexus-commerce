@@ -66,7 +66,7 @@ export interface Scope {
 const where = (scope: Scope) => ({ siteId: scope.siteId ?? undefined, lineId: scope.lineId ?? undefined })
 
 /** The tiles: what waits per kind; counts of records, never of people. */
-export const labourCounts = (api: ApiClient, scope: Scope, f?: string) => api.get('/production/labour/counts', { query: { ...where(scope), f: f || undefined }, schema: countsSchema })
+export const labourCounts = (api: ApiClient, scope: Scope, f?: string, q?: string) => api.get('/production/labour/counts', { query: { ...where(scope), f: f || undefined, q: q?.trim() || undefined }, schema: countsSchema })
 
 /** ONE queue, oldest first: corrections, disputes, off-standard blocks, line days ready to close. */
 export const labourInbox = (api: ApiClient, scope: Scope, ask: { q: string; f: string; limit: number }) =>

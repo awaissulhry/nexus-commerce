@@ -635,7 +635,9 @@ describe('F-SA-277: the Incoming list lifted — the locked container, the page 
     const address = at({ tile: 'ALL', party: OTHER, q: 'jacket', open: ROWS[0]!.id, tab: 'files' })
     expect(incomingLocked({}, address)).toBe(address)
     expect(incomingAddress('/w/DEMO/sales/incoming', address)).toBe(`/w/DEMO/sales/incoming${addressText(address)}`)
-    expect(incomingAddress('/w/DEMO/sales/incoming', HOME_ADDRESS)).toBe('/w/DEMO/sales/incoming')
+    // N33: no term left: the address still says it is this list, never the Sent orders' card (which the bare path opens).
+    expect(incomingAddress('/w/DEMO/sales/incoming', HOME_ADDRESS)).toBe('/w/DEMO/sales/incoming?all=1')
+    expect(incomingAddress('/w/DEMO/sales/incoming', { ...HOME_ADDRESS, f: 'customer:a,b' })).toBe('/w/DEMO/sales/incoming?f=customer%3Aa%2Cb')
     const page = readFileSync(new URL('./InquiriesPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain('useInquiriesList({ basePath: PAGE_PATH })')
     expect(page.split('\n').length).toBeLessThan(40)
@@ -1053,6 +1055,9 @@ describe('N33: the filter bar of Incoming', () => {
     const two = { ...HOME_ADDRESS, ...barChange(HOME_ADDRESS, `customer:${party},${other};state:NEW,SENT`) }
     expect(two).toMatchObject({ tile: 'ALL', party: null, f: `customer:${party},${other};state:NEW,SENT` })
     expect(barChange(at({ tile: 'NEW' }), 'state:QUOTED')).toMatchObject({ tile: 'ALL' })
+    expect(barChange(at({ tile: 'MINE' }), 'state:DECLINED')).toMatchObject({ tile: 'ALL' }) // Mine holds no declined request
+    // Customer replies are conversations: no search and no outcome of a request stays beside them.
+    expect(addressOf(new URLSearchParams(`tile=CUSTOMER_REPLIES&q=Rossi&outcome=LOST&party=${party}`))).toMatchObject({ q: '', outcome: null, party })
     expect({ ...two, ...tileChange(two, 'WAITING_US') }).toMatchObject({ tile: 'WAITING_US', f: `customer:${party},${other}` })
     expect(narrowTo(two, 'kind', 'REQUEST')).toMatchObject({ f: `customer:${party},${other};state:NEW,SENT;kind:REQUEST` })
   })

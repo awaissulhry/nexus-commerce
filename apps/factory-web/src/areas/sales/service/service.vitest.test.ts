@@ -110,6 +110,8 @@ describe('the address: the tiles and saved rows are the API’s `view`, one chip
     expect(SERVICE_BAR.counts(several)!.split(';').sort()).toEqual(['cover:UNKNOWN', 'kind:WARRANTY,REPAIR']) // the tiles count under the rest of the bar
     expect(SERVICE_BAR.change(several, '')).toEqual({ view: 'open', kind: null, cover: null, f: '' }) // cleared: the list as it opens
     expect(SERVICE_BAR.change({ ...HOME_ADDRESS, view: 'mine' }, 'status:NEW')).toEqual({ kind: null, cover: null, f: 'status:NEW' }) // Mine stays beside it
+    expect(SERVICE_BAR.change({ ...HOME_ADDRESS, view: 'mine' }, 'status:CLOSED')).toMatchObject({ view: 'closed', f: '' }) // Mine holds no closed case
+    expect(SERVICE_BAR.change({ ...HOME_ADDRESS, view: 'waiting' }, 'status:NEW,OPEN')).toMatchObject({ view: 'all' })
   })
 
   it('an unknown count is "—", never 0', () => {

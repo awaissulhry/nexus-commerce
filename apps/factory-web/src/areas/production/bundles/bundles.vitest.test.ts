@@ -1,10 +1,15 @@
 import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { FINDINGS, permissionsOf, ROWS, SUMMARY, TILES } from './fixtures'
+import { bundleTiles } from './api'
+import { designScreen, FINDINGS, permissionsOf, ROWS, SUMMARY, TILES } from './fixtures'
 import { RECORD } from './record/fixtures'
 import { ticketLabel } from '@nexus/factory-domain/production/bundles/ticket'
 import { addressOf, addressText, askOf, BUNDLE_BAR, BUNDLE_TILES, BUNDLE_VIEWS, bundlesCanOf, bundleTabOf, csvCell, findingSelectable, isBundleChange, nextWords, oneHit, patternsState, placeWords, reasonOk, reprintHeld, reviewHeld, reviewManyHeld, seenWords, stuckTile, stuckWords, ticketLayout, ticketOf, viewOfAddress, viewQuery, voidHeld, whoHeld, whoProblem, whoShowHeld } from './model'
 import { ApiError } from '../../../lib/api/errors'
+import { messagesFor } from '../../../lib/i18n/messages'
+import { I18nProvider } from '../../../lib/i18n/provider'
 import { rightRef } from '../../../lib/i18n/rights'
 
 const params = (query: string) => new URLSearchParams(query)
@@ -67,6 +72,26 @@ describe('N33 the filter bar', () => {
     expect(BUNDLE_BAR.counts(next)).toBe('size:48')
     expect(BUNDLE_BAR.view(next, 'stuck')).toEqual({ view: 'stuck', f: 'size:48' })
     expect(viewQuery('all', '', null, null, undefined, next.f).f).toBe(next.f)
+  })
+
+  it('a place that "No scan" or "On hold" can never show leaves that view', () => {
+    expect(BUNDLE_BAR.change(at('stuck=true'), 'place:QUALITY')).toMatchObject({ view: 'quality', f: '' })
+    expect(BUNDLE_BAR.change(at('place=QUALITY&hold=1'), 'place:LINE,FINISHED')).toMatchObject({ view: 'all', f: 'place:LINE,FINISHED' })
+    expect(BUNDLE_BAR.change(at('stuck=true'), 'place:LINE')).not.toHaveProperty('view')
+  })
+
+  it('the tiles count under the search too', async () => {
+    const asked: unknown[] = []
+    const api = { get: async (path: string, options: { query: unknown }) => (asked.push([path, options.query]), TILES) }
+    await bundleTiles(api as never, 'site-1', undefined, P, 'size:48', ' BN-1 ')
+    expect(asked).toEqual([['/production/bundles/tiles', { siteId: 'site-1', partyId: P, f: 'size:48', q: 'BN-1' }]])
+  })
+
+  it('nothing among the newest bundles is not "no rows": the older ones are offered', () => {
+    const html = (id: string) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['production-bundles', 'production', 'lists', 'records', 'shell', 'ds-words']) }, createElement(designScreen.view, { model: designScreen.cases.find((entry) => entry.id === id)!.model })))
+    expect(html('none-yet')).toContain('Look at the older ones')
+    expect(html('none-yet')).not.toContain('No rows match these filters')
+    expect(html('no-match')).toContain('No rows match these filters')
   })
 })
 

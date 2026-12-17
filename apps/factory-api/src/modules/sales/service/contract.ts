@@ -173,7 +173,7 @@ export const listContract = defineContract({
 
 export const countsContract = defineContract({
   /** N33: the filter bar the list is under: the tiles count the rows it leaves. */
-  querystring: input({ f: filterTerm() }),
+  querystring: input({ f: filterTerm(), q: z.string().max(100).optional(), serial: z.string().max(CASE_LIMITS.label).optional() }),
   response: {
     200: output({
       /** The tiles (design service.tiles): new, waiting for the customer, waiting for a part. */

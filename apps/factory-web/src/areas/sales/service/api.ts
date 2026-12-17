@@ -198,7 +198,7 @@ const countsAnswer = z.object({
 })
 export type CaseCounts = z.infer<typeof countsAnswer>
 /** `f` (N33): the filter bar without its status: each tile picks its own. */
-export const caseCounts = (api: ApiClient, f?: string, signal?: AbortSignal): Promise<CaseCounts> => api.get('/sales/service/cases/counts', { query: clean({ f: f || null }), schema: countsAnswer, signal })
+export const caseCounts = (api: ApiClient, { f, q, serial }: { readonly f?: string | undefined; readonly q?: string; readonly serial?: string } = {}, signal?: AbortSignal): Promise<CaseCounts> => api.get('/sales/service/cases/counts', { query: clean({ f: f || null, q: q?.trim() || null, serial: serial || null }), schema: countsAnswer, signal })
 
 /** Who may own a case of the company (sales.service.manage there). */
 export const caseOwners = (api: ApiClient, companyId: string, signal?: AbortSignal): Promise<Person[]> =>

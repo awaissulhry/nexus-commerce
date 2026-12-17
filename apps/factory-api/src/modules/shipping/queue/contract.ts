@@ -80,7 +80,7 @@ const queueRowSchema = output({
 })
 
 export const shipTodayContract = defineContract({
-  /** N33 `f`: the filter bar over the day's rows (a site picked in it: those sites' rows); the cards and tiles stay the site's whole day. */
+  /** N33 `f`: the filter bar over the day (a site picked in it: those sites' rows). The cards and tiles count without the bar's carriers: a card's press picks its own. */
   querystring: input({ siteId: id(), warnMinutes, f: filterTerm() }),
   response: {
     200: output({
@@ -133,6 +133,8 @@ export const atRiskContract = defineContract({
           garments: z.number().int(),
         }),
       ),
+      /** N33: more open shipments under the bar than one read takes (1,000): `shipments` and `tiles` are the first ones'. */
+      truncated: z.boolean(),
     }),
   },
 })

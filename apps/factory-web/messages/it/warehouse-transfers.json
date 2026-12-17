@@ -95,13 +95,6 @@
     "add": "Aggiungi da giacenza",
     "receive": "Ricevi"
   },
-  "status": {
-    "DRAFT": "Bozza",
-    "SHIPPED": "Spedito",
-    "PARTLY_RECEIVED": "Ricevuto in parte",
-    "RECEIVED": "Ricevuto",
-    "CANCELLED": "Annullato"
-  },
   "lifecycle": {
     "DRAFT": "Bozza",
     "IN_TRANSIT": "In viaggio",

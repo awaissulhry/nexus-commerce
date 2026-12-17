@@ -89,7 +89,7 @@ function Container() {
       if (id !== readId.current) return
       setRows({ items: null, more: false, problem: readProblem(error) })
     }
-    bundleTiles(api, siteId, undefined, partyId, countsTerm)
+    bundleTiles(api, siteId, undefined, partyId, countsTerm, address.q)
       .then((answer) => id === readId.current && setTiles(answer))
       .catch(() => id === readId.current && setTiles(null))
   }, [api, can.view, address.view, address.q, siteId, prefix, router, partyId, f, countsTerm])
@@ -120,7 +120,7 @@ function Container() {
 
   // Live: rows never move under the cursor; the tiles and the counts follow at once.
   const refresh = useCoalesced(() => {
-    bundleTiles(api, siteId, undefined, partyId, countsTerm)
+    bundleTiles(api, siteId, undefined, partyId, countsTerm, address.q)
       .then(setTiles)
       .catch(() => undefined)
     loadSummary()

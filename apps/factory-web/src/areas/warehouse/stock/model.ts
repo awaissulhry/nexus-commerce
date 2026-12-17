@@ -126,10 +126,9 @@ export const STOCK_BAR = {
     const tile = [...(address.tile ? [address.tile] : []), ...STOCK_TILES].find(says) ?? null
     return { ...out, tile, f: tile ? withoutField(rest ?? '', TILE_ASKS[tile]!.field) : rest }
   },
-  /** A tile pressed or put off: the bar's word for the same thing goes; below minimum keeps what its own rows can say. */
+  /** A tile pressed keeps the bar it is counted under (underTiles), so its number is its rows; below minimum keeps what its own rows can say. */
   tile(address: StockAddress, tile: StockTile | null): Partial<StockAddress> {
-    const ask = tile ? TILE_ASKS[tile] : undefined
-    return { tile, f: tile === 'low' ? onlyKeyFields(address.f) : ask ? withoutField(address.f, ask.field) : address.f }
+    return { tile, f: tile === 'low' ? onlyKeyFields(address.f) : tile ? underTiles(address) : address.f }
   },
 }
 
@@ -327,11 +326,12 @@ export interface StockNotice {
 /** The notices of the page, the most serious first (design st-notice: one at a time, the rest behind "n more"). */
 export function stockNotices(counts: LotCounts | null, truncated: boolean, unvalued: number | null, overReserved = 0): StockNotice[] {
   const notices: StockNotice[] = []
+  // N33: first, because the bar, the search and the tiles then look in a part of the rows.
+  if (truncated) notices.push({ id: 'truncated', tone: 'warning', key: 'st.notice.truncated' })
   if (overReserved > 0) notices.push({ id: `overReserved:${overReserved}`, tone: 'warning', key: 'st.notice.overReserved', params: { count: overReserved }, tile: 'reserved' })
   if (counts && counts.crViFailed > 0) notices.push({ id: `crViFailed:${counts.crViFailed}`, tone: 'danger', key: 'st.notice.crViFailed', params: { count: counts.crViFailed } })
   if (counts && counts.waitingCrVi > 0) notices.push({ id: `crvi:${counts.waitingCrVi}`, tone: 'warning', key: 'st.notice.crVi', params: { count: counts.waitingCrVi }, tile: 'crvi' })
   if (counts && counts.quarantine > 0) notices.push({ id: `quarantine:${counts.quarantine}`, tone: 'info', key: 'st.notice.quarantine', params: { count: counts.quarantine }, tile: 'quarantine' })
-  if (truncated) notices.push({ id: 'truncated', tone: 'warning', key: 'st.notice.truncated' })
   if (unvalued !== null && unvalued > 0) notices.push({ id: `unvalued:${unvalued}`, tone: 'info', key: 'st.notice.unvalued', params: { count: unvalued } })
   return notices
 }

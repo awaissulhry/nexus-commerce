@@ -56,6 +56,17 @@ describe('the list: which grid, the search state, the CSV (SCR-590 / SCR-591)', 
     expect(() => searchSchema.parse(ready(caseOf(searchScreen, 'serial').list.depth!.search!))).not.toThrow()
   })
 
+  it('N33: cards the bar emptied say so, and At risk says when it did not read every open shipment', () => {
+    const html = (list: Parameters<typeof ShipmentsListView>[0]['model']) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', NAMESPACES) }, createElement(queueScreen.view as never, { model: { role: 'warehouse', list } })))
+    const nothing = caseOf(queueScreen, 'nothing').list
+    expect(html(nothing)).toContain('Nothing to ship today')
+    expect(html({ ...nothing, depth: { ...nothing.depth!, cardsFiltered: true } })).toContain('Nothing to ship today with these filters')
+    const risk = caseOf(queueScreen, 'at-risk').list
+    const words = 'Only the first 1,000 open shipments are read here'
+    expect(html(risk)).not.toContain(words)
+    expect(html({ ...risk, depth: { ...risk.depth!, atRisk: { state: 'ready', value: { ...ready(risk.depth!.atRisk), truncated: true } } } })).toContain(words)
+  })
+
   it('the CSV names each row', () => {
     const today = ready(caseOf(queueScreen, 'today').list.depth!.today)
     const csv = queueCsv(today.shipments.slice(1, 2), { header: (column) => column, status: (status) => status, risk: (risk) => risk, hold: (reason) => reason })

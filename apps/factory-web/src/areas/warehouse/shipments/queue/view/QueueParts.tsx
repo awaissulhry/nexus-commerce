@@ -83,7 +83,7 @@ function CutOffs({ model, actions, cardExtra }: { model: QueueDepthModel; action
       {closed && <Banner tone="warning" title={closed} />}
       {today.carriers.length === 0 ? (
         <p className="fw-sh-hint fw-sh-cutoff-none" role="status">
-          <Timer size={14} aria-hidden /> {t('today.nothing')}
+          <Timer size={14} aria-hidden /> {t(model.cardsFiltered ? 'today.nothingFiltered' /* N33 */ : 'today.nothing')}
         </p>
       ) : (
         <div className="fw-sh-cutoffs">
@@ -302,6 +302,7 @@ function RowsGrid({ model, actions, search, filter, tools, keys, onHelp, selecti
         onOpen={(row) => actions?.onOpen?.(row.id)}
         state={state}
       />
+      {atRisk && model.atRisk.state === 'ready' && model.atRisk.value.truncated && <p className="fw-sh-hint">{t('grid.truncated')}</p>}
       {atRisk && model.atRisk.state === 'ready' && <NotPlannedCard rows={model.atRisk.value.notPlanned} model={model} actions={actions} />}
     </>
   )

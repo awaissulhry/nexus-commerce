@@ -43,8 +43,10 @@ export interface QueueDepthModel {
   readonly siteId: string | null
   /** The chosen site's whole day (the cut-off cards), its rows under the filter bar. */
   readonly today: Read<ShipToday>
-  /** N33: the bar changed and the day's rows for it are still being read (the cards stay). */
+  /** N33: the bar changed and the day's answer to it is still being read (the cards before it stay until then). */
   readonly rowsStale?: boolean | undefined
+  /** N33: the bar narrows the cards and tiles (its carriers do not: each card is one). */
+  readonly cardsFiltered?: boolean | undefined
   readonly atRisk: Read<AtRisk>
   readonly exceptions: Read<ProblemList>
   /** The search's pages so far (null: no search). */

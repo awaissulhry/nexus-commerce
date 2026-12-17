@@ -272,9 +272,29 @@ describe('N33: the filter bars above the lists (`?f=`) and their choices keep th
     expect((await bundles('office.all', `order:${ofA.workOrder.id}`)).every((row) => row.workOrder.id === ofA.workOrder.id)).toBe(true)
     expect(await bundles('office.p2', `order:${ofA.workOrder.id}`)).toEqual([])
     expect((await choices('office.p2', 'production.bundles', 'order')).map((row) => row.value)).not.toContain(ofA.workOrder.id)
-    // The tiles count the rows of the bar.
+    // The tiles count the rows of the bar, and of the search.
     const tiles = await ok('office.all', `/production/bundles/tiles?${f(`order:${ofA.workOrder.id}`)}`)
     expect(tiles.active).toBeLessThanOrEqual((await ok('office.all', '/production/bundles/tiles')).active)
+    expect((await ok('office.all', `/production/bundles/tiles?q=${ofA.code}`)).active).toBeLessThanOrEqual(1)
+    expect((await ok('office.all', '/production/bundles/tiles?q=NO-SUCH-TICKET')).active).toBe(0)
+    // The customer filter finds what the Customer column says, the cells' customer on a work order that names none too.
+    const named = new Map((await choices('office.all', 'production.bundles', 'customer')).map((row) => [row.label, row.value]))
+    for (const code of new Set(all.flatMap((row) => (row.customerCode ? [row.customerCode] : [])))) {
+      const own = all.filter((row) => row.customerCode === code).map((row) => row.id)
+      expect((await bundles('office.all', `customer:${named.get(code)}`)).map((row) => row.id), code).toEqual(own)
+      expect(((await ok('office.all', `/production/bundles?limit=200&partyId=${named.get(code)}`)).bundles as Json[]).map((row) => row.id), code).toEqual(own)
+    }
+    // One bundle a page: every match once, and the last page says it is the last.
+    const live = all.find((row) => row.status === 'ACTIVE')!
+    const paged: string[] = []
+    let cursor: string | null = null
+    do {
+      const page: Json = await ok('office.all', `/production/bundles?limit=1&status=ACTIVE&place=${live.place}${cursor ? `&cursor=${cursor}` : ''}`)
+      expect(page.bundles).toHaveLength(1)
+      paged.push(page.bundles[0].id)
+      cursor = page.nextCursor
+    } while (cursor)
+    expect(paged).toEqual(all.filter((row) => row.status === 'ACTIVE' && row.place === live.place).map((row) => row.id))
   })
 
   it('Help calls: the search and the bar ask every call the person reaches; a call on A’s work order is never B’s', async () => {
@@ -284,6 +304,13 @@ describe('N33: the filter bars above the lists (`?f=`) and their choices keep th
       expect((await calls('office.all', `&q=${encodeURIComponent(row.station.code)}`)).map((entry) => entry.id), row.station.code).toContain(row.id)
       expect((await calls('office.all', `&${f(`station:${row.station.id};type:${row.type.code}`)}`)).map((entry) => entry.id)).toContain(row.id)
       expect(await calls('office.all', `&${f(`station:${newId()}`)}`)).toEqual([])
+    }
+    // The tiles count under the search too: a tile's number is what its press shows.
+    for (const code of new Set(all.slice(0, 5).map((row) => row.station.code as string))) {
+      const q = `q=${encodeURIComponent(code)}`
+      const { tiles } = await ok('office.all', `/production/calls/counts?${q}`)
+      expect(tiles.OPEN, code).toBe(((await ok('office.all', `/production/calls?view=open&tile=OPEN&limit=200&${q}`)).calls as Json[]).length)
+      expect(tiles.ANSWERED_TODAY, code).toBe((await calls('office.all', `&tile=ANSWERED_TODAY&${q}`)).length)
     }
     expect(await calls('office.p2', `&${f(`customer:${w.a.partyId}`)}`)).toEqual([])
     const mine = new Set((await calls('office.p2', '')).map((row) => row.station.id))
@@ -305,6 +332,15 @@ describe('N33: the filter bars above the lists (`?f=`) and their choices keep th
     const open = await rows('office.all', '&view=rework')
     expect(open.every((row) => row.kind === 'REWORK' && ['OPEN', 'IN_PROGRESS'].includes(row.status))).toBe(true)
     expect((await ok('office.all', '/production/scrap')).tiles.reworkOpen).toBe(open.length)
+    // The tiles count under the search too: a tile's number is what its press shows.
+    for (const number of new Set(all.slice(0, 5).map((row) => row.workOrder.number as string))) {
+      const q = `&q=${encodeURIComponent(number)}`
+      const { tiles } = await ok('office.all', `/production/scrap?limit=500${q}`)
+      expect(tiles.reworkOpen, number).toBe((await rows('office.all', `&view=rework${q}`)).length)
+      expect(tiles.scrapToday, number).toBe((await rows('office.all', `&view=today${q}`)).reduce((sum, row) => sum + row.pieces, 0))
+    }
+    expect(Object.values((await ok('office.all', '/production/scrap?q=NO-SUCH-THING')).tiles).every((count) => count === 0)).toBe(true)
+    expect((await ok('office.all', '/production/downgrades?q=NO-SUCH-THING')).garments).toEqual({ today: 0, period: 0 })
     const seconds = (await ok('office.all', '/production/downgrades')).downgrades as Json[]
     expect((await ok('office.all', `/production/downgrades?${f('kind:SECOND')}`)).downgrades).toEqual(seconds)
     expect((await ok('office.all', `/production/downgrades?${f('kind:SCRAP')}`)).downgrades).toEqual([])
@@ -314,7 +350,7 @@ describe('N33: the filter bars above the lists (`?f=`) and their choices keep th
     expect((await choices('office.p2', 'production.scrap', 'reason')).filter((row) => !ofB.has(row.value))).toEqual([])
   })
 
-  it('Work instructions: one state each, the tiles count the whole list, and A’s private label is never a choice of B’s person', async () => {
+  it('Work instructions: one state each, the tiles count the whole list under the search, and A’s private label is never a choice of B’s person', async () => {
     const answer = (session: string, query = '') => ok(session, `/production/instructions${query}`)
     const all = (await answer('office.all')).instructions as Json[]
     const state = (row: Json) => (row.status === 'ARCHIVED' ? 'ARCHIVED' : row.draft ? 'DRAFT' : row.current ? 'IN_FORCE' : 'NONE')
@@ -324,7 +360,10 @@ describe('N33: the filter bars above the lists (`?f=`) and their choices keep th
     expect(((await answer('office.all', '?view=missing')).instructions as Json[]).map((row) => row.id)).toEqual(missing)
     // The tiles say the same whatever the rows show (the archived ones counted nothing while the active ones were read).
     const counts = { active: active.length, archived: all.length - active.length, drafts: active.filter((row) => row.draft).length, missing: missing.length, unpublished: active.filter((row) => !row.current).length }
-    for (const query of ['', '?status=ACTIVE', '?view=missing', `?${f('status:ARCHIVED')}`, '?q=no-such-words']) expect((await answer('office.all', query)).counts, query).toEqual(counts)
+    for (const query of ['', '?status=ACTIVE', '?view=missing', `?${f('status:ARCHIVED')}`]) expect((await answer('office.all', query)).counts, query).toEqual(counts)
+    // Under the search a tile's number is what its press shows.
+    expect((await answer('office.all', '?q=no-such-words')).counts).toEqual({ active: 0, archived: 0, drafts: 0, missing: 0, unpublished: 0 })
+    expect((await answer('office.all', `?q=${encodeURIComponent(active[0]!.number)}`)).counts).toMatchObject({ active: ((await answer('office.all', `?status=ACTIVE&q=${encodeURIComponent(active[0]!.number)}`)).instructions as Json[]).length })
     const label = all.find((row) => row.id === instructions.instructionIds.revision)!
     expect(((await answer('office.all', `?${f(`product:${label.style.id}`)}`)).instructions as Json[]).map((row) => row.id)).toContain(label.id)
     expect((await answer('office.p2', `?${f(`product:${label.style.id}`)}`)).instructions).toEqual([])

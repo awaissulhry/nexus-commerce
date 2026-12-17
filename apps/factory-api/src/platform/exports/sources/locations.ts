@@ -3,7 +3,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { INVENTORY_LOCATIONS_VIEW, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
-import { decimalText, type ExportLocale } from '@nexus/factory-domain/views/exports'
+import { decimalText, EXPORT_LIMITS, type ExportLocale } from '@nexus/factory-domain/views/exports'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { listLocations } from '../../../modules/inventory/locations/locations'
@@ -49,7 +49,7 @@ interface Query {
 
 /** What lies in each place of a site: its stock lines and its on hand per unit; `cut`: the site holds more lines than one answer carries. */
 async function stockByPlace(caller: CommandCaller, siteId: string): Promise<{ places: Map<string, { lines: number; sums: Map<string, Decimal> }>; cut: boolean }> {
-  const overview = await stockOverview(caller, { siteId })
+  const overview = await stockOverview(caller, { siteId }, EXPORT_LIMITS.maxRows)
   const result = new Map<string, { lines: number; sums: Map<string, Decimal> }>()
   for (const row of overview.rows) {
     if (row.siteId !== siteId) continue

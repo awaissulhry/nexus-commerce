@@ -18,7 +18,7 @@ import { shipmentsOfOrdersWhere } from './orders-of'
 /**
  * N33 — the filter bar of Shipments (factory-domain views/filters/lists/shipping), one for every grid of the page: the states, the
  * search and the open problems ask the database (`shipmentBarWhere`); Ship today and At risk, whose ship-by day and risk are worked
- * out in code, test the rows they read whole (`queueTest`). Always beside the list's wall.
+ * out in code, ask the database the columns (`shipmentColumnsWhere`, before the read is cut) and test the rows (`queueTest`). Always beside the list's wall.
  */
 
 /** The shipments of the list: shipping.view over its companies, sites and customers. */
@@ -35,6 +35,19 @@ async function dueIds(db: FactoryClient, actor: Actor, ask: DayAsk, today: Busin
   return rows.filter((row) => dayPasses(ask, earliestDay(row.lines.map((line) => shipBy(line.salesOrderLineId, line.size))), today)).map((row) => row.id)
 }
 
+/** The bar's fields that are columns, as one where. The ship-by day is worked out, so each read asks it its own way (`dueIds`, `queueTest`). */
+export const shipmentColumnsWhere = (asks: ReadonlyMap<string, Ask>, today: BusinessDate): Prisma.ShipmentWhereInput =>
+  filterWhere<typeof SHIPMENT_FILTERS, Prisma.ShipmentWhereInput>(SHIPMENT_FILTERS, asks, {
+    customer: (ask) => ({ partyId: { in: [...ask.values] } }),
+    status: (ask) => ({ status: { in: [...ask.values] as ShipmentStatus[] } }),
+    carrier: (ask) => ({ OR: ask.values.map(carriedBy) }),
+    // B-OP-041: the shipments made for the order and those that carry its garments.
+    order: (ask) => shipmentsOfOrdersWhere(ask.values),
+    site: (ask) => ({ siteId: { in: [...ask.values] } }),
+    shipBy: null,
+    shipped: (ask) => dayWhere<Prisma.ShipmentWhereInput>(ask, { today, column: (range) => ({ shippedAt: range }), zone: BUSINESS_TIME_ZONE }),
+  })
+
 /** What the bar asks, as one where beside the list's wall. */
 export async function shipmentBarWhere(caller: CommandCaller, term: string | undefined): Promise<Prisma.ShipmentWhereInput> {
   const actor = actorOf(officeContextOf(caller))
@@ -42,21 +55,7 @@ export async function shipmentBarWhere(caller: CommandCaller, term: string | und
   const today = businessDate(serverClock.now())
   const due = asks.get('shipBy') as DayAsk | undefined
   const ids = due ? await caller.withClient((client) => dueIds(client, actor, due, today)) : null
-  return {
-    AND: [
-      filterWhere<typeof SHIPMENT_FILTERS, Prisma.ShipmentWhereInput>(SHIPMENT_FILTERS, asks, {
-        customer: (ask) => ({ partyId: { in: [...ask.values] } }),
-        status: (ask) => ({ status: { in: [...ask.values] as ShipmentStatus[] } }),
-        carrier: (ask) => ({ OR: ask.values.map(carriedBy) }),
-        // B-OP-041: the shipments made for the order and those that carry its garments.
-        order: (ask) => shipmentsOfOrdersWhere(ask.values),
-        site: (ask) => ({ siteId: { in: [...ask.values] } }),
-        shipBy: null,
-        shipped: (ask) => dayWhere<Prisma.ShipmentWhereInput>(ask, { today, column: (range) => ({ shippedAt: range }), zone: BUSINESS_TIME_ZONE }),
-      }),
-      ids ? { id: { in: ids } } : {},
-    ],
-  }
+  return { AND: [shipmentColumnsWhere(asks, today), ids ? { id: { in: ids } } : {}] }
 }
 
 interface QueueShipment {

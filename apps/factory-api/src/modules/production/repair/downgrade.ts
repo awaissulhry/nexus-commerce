@@ -385,12 +385,13 @@ export async function listDowngrades(caller: CommandCaller, query: DowngradeQuer
   const scope: Prisma.GarmentDowngradeWhereInput = {
     AND: [viaCell(actorOf(context), PRODUCTION_SCRAP_VIEW) as Prisma.GarmentDowngradeWhereInput, query.partyId ? { workOrderSize: { is: { workOrder: { is: { partyId: query.partyId } } } } } : {}],
   }
-  const where: Prisma.GarmentDowngradeWhereInput = {
+  const listed: Prisma.GarmentDowngradeWhereInput = {
     AND: [scope, query.siteId ? { siteId: query.siteId } : {}, query.workOrderId ? { workOrderId: query.workOrderId } : {}, query.from ? { createdAt: { gte: query.from } } : {}, query.to ? { createdAt: { lt: query.to } } : {}, secondWhere(withoutKind(asks), today) /* N33: the totals too */],
   }
   return caller.withClient(async (db) => {
-    const typed = await typedWhere(db, workOrderWhere(actorOf(context), PRODUCTION_SCRAP_VIEW), query.q) // N33
-    const rows = query.view ? [] : await db.garmentDowngrade.findMany({ where: { AND: [where, secondWhere(asks, today), typed.second] }, select: DOWNGRADE_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: query.limit })
+    const typed = await typedWhere(db, workOrderWhere(actorOf(context), PRODUCTION_SCRAP_VIEW), query.q) // N33: the rows and the totals
+    const where: Prisma.GarmentDowngradeWhereInput = { AND: [listed, typed?.second ?? {}] }
+    const rows = query.view ? [] : await db.garmentDowngrade.findMany({ where: { AND: [where, secondWhere(asks, today)] }, select: DOWNGRADE_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: query.limit })
     const since = businessDayStart(today)
     const standing = (extra: Prisma.GarmentDowngradeWhereInput) => db.garmentDowngrade.aggregate({ where: { AND: [where, { voidedAt: null }, extra] }, _sum: { quantity: true } })
     return {

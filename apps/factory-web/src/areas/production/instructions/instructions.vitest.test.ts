@@ -73,6 +73,12 @@ describe('N33: the filter bar', () => {
     expect({ ...of(''), ...WI_BAR.change(of(''), 'status:ARCHIVED') }).toMatchObject({ view: 'archived', f: '' })
   })
 
+  it('a state the tile beside the bar can never show leaves that tile; another one filters inside it', () => {
+    expect(WI_BAR.change(of('view=missing'), 'status:ARCHIVED')).toMatchObject({ view: 'archived', f: '' })
+    expect(WI_BAR.change(of('view=unpublished'), 'status:IN_FORCE')).toMatchObject({ view: 'active', f: 'status:IN_FORCE' })
+    expect(WI_BAR.change(of('view=unpublished'), 'status:DRAFT')).not.toHaveProperty('view')
+  })
+
   it('asks the API: the active ones until a state is picked, and a tile beside the bar', () => {
     expect(askOf(of(''))).toEqual({ status: 'ACTIVE', q: '', f: undefined })
     expect(askOf(of('view=archived'))).toEqual({ q: '', f: 'status:ARCHIVED' })

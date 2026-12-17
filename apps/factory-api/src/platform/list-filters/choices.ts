@@ -8,7 +8,7 @@ import { mayRead, type Choices } from './source'
 import { filterSourceOf } from './sources'
 
 /** The choices of one field: the list's own door and right (401, 403), the field's own right (403), a field without read choices (404). */
-export async function readFilterChoices(caller: CommandCaller, list: string, field: string, query: { readonly q?: string | undefined; readonly picked: readonly string[]; readonly limit: number }): Promise<Choices> {
+export async function readFilterChoices(caller: CommandCaller, list: string, field: string, query: { readonly q?: string | undefined; readonly picked: readonly string[]; readonly party?: string | undefined; readonly limit: number }): Promise<Choices> {
   const source = filterSourceOf(list)
   const read = source && Object.hasOwn(source.choices, field) ? source.choices[field] : undefined
   const described = source?.spec.fields.find((entry) => entry.key === field)
@@ -16,5 +16,5 @@ export async function readFilterChoices(caller: CommandCaller, list: string, fie
   const actor = actorOf(source.door(caller))
   if (!mayRead(source, actor) || !mayFilter(described, (permission) => holds(actor, permission))) throw new ForbiddenError()
   const picked = described.codes ? query.picked : query.picked.filter(isUuid)
-  return caller.withClient((db) => read({ db, actor }, { q: query.q || undefined, picked, take: query.limit }))
+  return caller.withClient((db) => read({ db, actor, party: query.party }, { q: query.q || undefined, picked, take: query.limit }))
 }

@@ -103,7 +103,18 @@ describe('N33: the filter bar, and every filter asked of the API', () => {
     expect(list('by=operation&group=CQ').f).toBe('operation:CQ')
     expect(list(`by=style&group=${STYLE}&f=kind:SCRAP`).f).toBe(`kind:SCRAP;product:${STYLE}`)
     expect(address('by=style&group=DEMO').group).toBeNull()
-    expect(askOf(address('group=STAIN&f=kind:SCRAP'), NOW).chart.f).toBe('kind:SCRAP')
+    const pressed = askOf(address('group=STAIN&f=kind:SCRAP'), NOW)
+    expect(pressed.chart.f).toBe('kind:SCRAP')
+    // Second quality's tile takes the chart's bar away when pressed: its number is asked without it, its rows with it.
+    expect(pressed.second.f).toBe('kind:SCRAP')
+    expect(pressed.secondPressed?.f).toBe('kind:SCRAP;reason:STAIN')
+    expect(askOf(address('f=kind:SCRAP&q=hole'), NOW)).toMatchObject({ second: { f: 'kind:SCRAP', q: 'hole' }, secondPressed: null })
+  })
+
+  it('a kind a tile can never show leaves that tile', () => {
+    expect(SCRAP_BAR.change(address('view=rework'), 'kind:SCRAP')).toMatchObject({ view: 'all', f: 'kind:SCRAP' })
+    expect(SCRAP_BAR.change(address('view=today'), 'kind:SECOND')).toMatchObject({ view: 'second', f: '' })
+    expect(SCRAP_BAR.change(address('view=recuts'), 'kind:REWORK')).not.toHaveProperty('view')
   })
 
   it('open work is every date’s, and a day picked in the bar says its own days', () => {

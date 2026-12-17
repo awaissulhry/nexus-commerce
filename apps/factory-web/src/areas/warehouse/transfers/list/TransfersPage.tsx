@@ -7,7 +7,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useLiveBus } from '../../../../shell/live/use-live'
 import { createTransfer, listTransfers, readOptions, type TransferList, type TransferOptions } from '../api'
-import { addressOf, addressText, emptyNewDraft, fieldOfPath, HOME_ADDRESS, newBodyOf, readProblem, recordHref, sendingSites, TRANSFER_BAR, transfersCan, writeProblem, type ListAddress, type Notice } from '../model'
+import { addressOf, addressText, barAddress, emptyNewDraft, fieldOfPath, HOME_ADDRESS, newBodyOf, readProblem, recordHref, sendingSites, TRANSFER_BAR, transfersCan, writeProblem, type ListAddress, type Notice } from '../model'
 import { TransfersMessages } from '../parts'
 import type { NewTransferModel } from './view/NewTransferDialog'
 import { TransfersListView } from './view/TransfersListView'
@@ -135,7 +135,7 @@ function Container() {
       }}
       actions={{
         onAddress: (patch) => go(patch),
-        onFilter: (term) => go(TRANSFER_BAR.change(address, term)), // N33
+        onFilter: (term) => go(barAddress(address, term)), // N33
         onClearFilters: () => go(HOME_ADDRESS),
         onRetry: () => void load(),
         onShowUpdates: () => void load(),

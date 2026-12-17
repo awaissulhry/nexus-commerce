@@ -182,7 +182,7 @@ function List({ model, actions }: { model: TransfersListModel; actions?: Transfe
   const bar = listFilter(TRANSFER_FILTERS, {
     term,
     onTerm: (next) => actions?.onFilter?.(next),
-    words: { status: (value) => t(`status.${value}`), differences: () => t('tile.WITH_DIFFERENCES') },
+    words: { status: (value) => t(`lifecycle.${value}`), differences: () => t('tile.WITH_DIFFERENCES') },
   })
 
   const tile = (id: TransferTile) => ({

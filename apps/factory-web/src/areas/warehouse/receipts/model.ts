@@ -55,9 +55,11 @@ export function addressText(path: string, address: ReceiptsAddress): string {
   if (address.f2) query.set('f2', address.f2)
   return `${path}?${query.toString()}`
 }
+/** Posted today and Waiting for inspection hold posted receipts only. */
+const NOT_POSTED = ['OPEN', 'REVERSED', 'CANCELLED'] as const satisfies readonly ReceiptStatus[]
 /** The receipts' bar beside Rows ▾: one state with a view of its own is that view (its tile is pressed). */
 export const RECEIPT_BAR = addressBar<typeof RECEIPT_FILTERS, ReceiptsAddress>(RECEIPT_FILTERS, {
-  views: { key: 'view', field: 'status', states: { posted: 'POSTED', reversed: 'REVERSED' }, all: 'all', base: 'all' },
+  views: { key: 'view', field: 'status', states: { posted: 'POSTED', reversed: 'REVERSED' }, all: 'all', base: 'all', excludes: { today: NOT_POSTED, waiting: NOT_POSTED } },
 })
 
 export function receiptQuery(view: ReceiptView, q: string, postedFrom: string, cursor: string | null = null, f = '') {

@@ -344,6 +344,10 @@ describe('the list, its tiles, its scope; search and the export source', { timeo
       }
       expect(paged, state).toEqual(told)
     }
+    // The tiles count under the search and the serial as the rows do.
+    const one = everyRow[0]!
+    expect((await ok(browsers.desk, `/sales/service/cases/counts?q=${encodeURIComponent(one.number)}`)).rows.all).toBe((await ok(browsers.desk, `/sales/service/cases?view=all&limit=200&q=${encodeURIComponent(one.number)}`)).cases.length)
+    expect((await ok(browsers.desk, '/sales/service/cases/counts?serial=NO-SUCH-SERIAL')).rows.all).toBe(0)
     const picked = everyRow.filter((row) => row.status !== 'CLOSED' && ['NORMAL', 'HIGH'].includes(row.priority))
     expect(numbersOf((await ok(browsers.desk, `/sales/service/cases?view=open&${f('priority:NORMAL,HIGH')}`)).cases)).toEqual(numbersOf(picked))
     // The choices are the rows' own: a desk limited to P2 reads no other customer, and no term opens another's case.

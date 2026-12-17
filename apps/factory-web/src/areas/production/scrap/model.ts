@@ -131,7 +131,7 @@ export function addressOf(params: { get(name: string): string | null } | null): 
  */
 export const SCRAP_BAR = addressBar<typeof SCRAP_FILTERS, ScrapAddress>(SCRAP_FILTERS, {
   single: { customer: 'party' },
-  views: { key: 'view', field: 'kind', states: { second: 'SECOND' }, all: 'all', base: 'all' },
+  views: { key: 'view', field: 'kind', states: { second: 'SECOND' }, all: 'all', base: 'all', excludes: { today: ['REWORK', 'SECOND'], rework: ['SCRAP', 'SECOND'], approve: ['SECOND'], recuts: ['SECOND'] } },
   // An older term is read last: the tile's own kind is said here too.
   older: { kind: (address) => address.kind ?? (address.view === 'second' ? 'SECOND' : null) },
   cleared: { kind: null },
@@ -148,16 +148,19 @@ export const periodApplies = (address: ScrapAddress): boolean => !['rework', 'ap
 
 /**
  * What the page asks the API: `list` the rows (a pressed bar of the chart is one more filter), `chart` the rows the chart and the
- * tiles count (without that bar), `second` the second-quality rows. Every filter is the API's: none works on rows already cut.
+ * tiles count (without that bar), `second` the second-quality rows and their tile, `secondPressed` those rows under the pressed bar of
+ * the chart (null: none is pressed; the tile's press takes that bar away, so its number never counts under it). Every filter is the
+ * API's: none works on rows already cut.
  */
-export function askOf(address: ScrapAddress, now: number): { readonly list: ScrapAsk; readonly chart: ScrapAsk; readonly second: ScrapAsk } {
+export function askOf(address: ScrapAddress, now: number): { readonly list: ScrapAsk; readonly chart: ScrapAsk; readonly second: ScrapAsk; readonly secondPressed: ScrapAsk | null } {
   const term = SCRAP_BAR.term(address)
   const view = (SCRAP_ROW_VIEWS as readonly string[]).includes(address.view) ? (address.view as ScrapRowView) : undefined
   const from = periodApplies(address) ? periodFrom(address.period, now) : null
   const ask = (f: string, since: string | null): ScrapAsk => ({ from: since, f: f || undefined, view, q: address.q.trim() || undefined })
   const grouped = address.group ? withAsk(term, GROUP_FIELD[address.by], { kind: 'choice', values: [address.group] }) : term
   // The second-quality tile counts the garments of the Period whatever rows are shown.
-  return { list: ask(grouped, from), chart: ask(term, from), second: ask(grouped, readTerm(SCRAP_FILTERS, term, () => true).asks.has('date') ? null : periodFrom(address.period, now)) }
+  const since = readTerm(SCRAP_FILTERS, term, () => true).asks.has('date') ? null : periodFrom(address.period, now)
+  return { list: ask(grouped, from), chart: ask(term, from), second: ask(term, since), secondPressed: address.group ? ask(grouped, since) : null }
 }
 // ── end N33 ──
 

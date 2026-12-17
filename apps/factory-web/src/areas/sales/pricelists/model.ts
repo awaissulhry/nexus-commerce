@@ -3,7 +3,7 @@ import { activationPlan, marginPctOf, raiseByPct, type VersionFacts } from '@nex
 import { isCurrencyCode } from '@nexus/factory-domain/core/money'
 import { parsePrice } from '../quotes/model'
 import { PRICE_LIST_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
-import { addressBar, termOfAddress } from '../../../list-frame/filters/model' // N33
+import { addressBar, termOfAddress, valuesIn } from '../../../list-frame/filters/model' // N33
 import { formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { PRICE_LIST_KINDS, type PriceEntry, type PriceListDetail, type PriceListKind, type PriceListRow, type PriceListState, type PriceVersion } from './api'
@@ -90,7 +90,12 @@ const BAR = addressBar<typeof PRICE_LIST_FILTERS, ListFilters>(PRICE_LIST_FILTER
   cleared: { kind: null },
 })
 export const barTerm = BAR.term
-export const barChange = (filters: ListFilters, term: string): ListFilters => ({ ...filters, ...BAR.change(filters, term) })
+export const barChange = (filters: ListFilters, term: string): ListFilters => {
+  // "Starting" holds only lists that start later, "Ending" only active ones: another state looks in every list.
+  const states = valuesIn(PRICE_LIST_FILTERS, term, 'state')
+  const kept = states.length === 0 || (filters.soon !== null && states.includes(filters.soon === 'starting' ? 'SCHEDULED' : 'IN_FORCE'))
+  return { ...filters, ...BAR.change(filters, term), soon: kept ? filters.soon : null }
+}
 /** A saved row (Rows ▾) or a date tile: the bar's state goes, two states at once would show no row. */
 export const rowsPicked = (filters: ListFilters, rows: ListRows, soon: ListFilters['soon'] = null): ListFilters => ({ ...filters, ...BAR.view(filters, rows), soon })
 /** What the API is asked beside the saved row's state. */

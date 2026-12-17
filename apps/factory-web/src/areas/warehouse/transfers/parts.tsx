@@ -21,7 +21,7 @@ export function TransfersMessages({ children }: { children?: ReactNode }) {
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /**
- * `t` for a key, `say` for a phrase: a parameter that is itself a key of the catalogue (`status.SHIPPED`, `refusal.…`) is
+ * `t` for a key, `say` for a phrase: a parameter that is itself a key of the catalogue (`lifecycle.IN_TRANSIT`, `refusal.…`) is
  * said in words first; a day (`2026-11-12`) in the page's date format.
  */
 export function useWords() {
@@ -32,7 +32,7 @@ export function useWords() {
       if (!phrase) return null
       const params: Record<string, string | number> = {}
       for (const [name, value] of Object.entries(phrase.params ?? {})) {
-        if (typeof value === 'string' && /^(status|lifecycle|refusal|field|tile|state|resolution|transport|reason)\./.test(value)) params[name] = t(value)
+        if (typeof value === 'string' && /^(lifecycle|refusal|field|tile|state|resolution|transport|reason)\./.test(value)) params[name] = t(value)
         else if (typeof value === 'string' && DATE.test(value)) params[name] = formatDate(`${value}T12:00:00Z`, { locale })
         else params[name] = value
       }

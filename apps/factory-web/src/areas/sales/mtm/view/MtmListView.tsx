@@ -12,7 +12,7 @@ import { useListSearch } from '../../../../list-frame/search/use-list-search' //
 import type { ListKey } from '../../../../list-frame/model'
 import { Freshness } from '../../../quality/_shared/parts'
 import type { ProfileRow } from '../api'
-import { besideBar, chipsOf, HOME_ADDRESS, RIDERS_BAR, recordHref, ROW_VIEWS, rowVerbHeld, templatesHref, TILE_VIEW, tileValue, TILES, worksheetHref, type RowVerb, type RowView } from '../model'
+import { besideBar, chipsOf, HOME_ADDRESS, RIDERS_BAR, recordHref, ROW_VIEWS, rowVerbHeld, templatesHref, TILE_VIEW, tileValue, TILES, worksheetHref, type RowVerb } from '../model'
 import { isPageKey, MtmMessages, NoticeLine, ReviewPill, useWords } from '../parts'
 import type { MtmListActions, MtmListModel } from '../view-model'
 // ---- F-SA-222 (sales page plan N7, pick P12; 12-lists-board §4.4, §4.7): Orders | Riders ----

@@ -892,12 +892,13 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
     onTerm: (term) => actions?.onAddress?.(barChange(model.address, term)),
     words: {
       // F-CQ-103 (L7): the customer's tab leaves change requests out, and the choice says so.
-      kind: (value) => (model.kinds && !model.kinds.includes(value as IncomingKind) ? t('list.kindNotHere') : t(`kind.plural.${value}`)),
+      kind: (value) => (model.kinds && !model.kinds.includes(value as IncomingKind) ? t('list.kindNotHere') : value !== 'REQUEST' && !model.can.ordersView ? t('list.kindNeedsOrders', { kind: t(`kind.plural.${value}`) }) : t(`kind.plural.${value}`)),
       state: (value) => listStateWords(value)[locale],
       source: (value) => t(`source.${value}`),
       prospect: () => t('list.prospectsOnly'),
     },
     labels: { source: t('list.sourceLabel') },
+    party: model.locked ? (model.address.party ?? undefined) : undefined,
     hide: [...(model.locked ? ['customer', 'prospect'] : []), ...(repliesView ? INCOMING_FILTERS.fields.map((field) => field.key).filter((key) => key !== 'customer') : [])],
   })
   // With only the bar on (it looks in every row: "All"), the frame says "No rows with these filters" itself.

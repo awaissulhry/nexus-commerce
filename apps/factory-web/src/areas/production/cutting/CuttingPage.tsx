@@ -84,10 +84,10 @@ function Container() {
 
   /** The fabric cut orders per status (the tiles): one row is enough, the counts come with it. */
   const loadFabric = useCallback(() => {
-    listCutOrders(api, { view: 'open', kind: 'FABRIC', limit: 1, partyId, f })
+    listCutOrders(api, { view: 'open', kind: 'FABRIC', q: address.q, limit: 1, partyId, f })
       .then((page) => setFabric(page.tiles))
       .catch(() => setFabric(null))
-  }, [api, partyId, f])
+  }, [api, address.q, partyId, f])
 
   const load = useCallback(async () => {
     if (!can.view) return

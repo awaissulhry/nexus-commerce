@@ -70,10 +70,12 @@ export function secondWhere(asks: Asks, today: BusinessDate): Prisma.GarmentDown
   })
 }
 
-/** The requests (recuts, lower quantities) of the rows the bar keeps; nothing asked: every one, also those no scrap row names. */
-export function requestWhere(asks: Asks, today: BusinessDate): Prisma.ReplacementRequestWhereInput {
-  if (asks.size === 0) return {}
-  return { OR: [{ sourceScan: { is: { defects: { some: { AND: [{ kind: 'SCRAP' }, scrapLineWhere(asks, today)] } } } } }, { reworkOrder: { is: { OR: [reworkWhere(asks, today, 'REWORK'), reworkWhere(asks, today, 'SCRAP')] } } }] }
+/** The requests (recuts, lower quantities) of the rows the bar and the search keep; nothing asked: every one, also those no scrap row names. */
+export function requestWhere(asks: Asks, today: BusinessDate, typed: TypedWhere | null): Prisma.ReplacementRequestWhereInput {
+  if (asks.size === 0 && !typed) return {}
+  const rework: Prisma.ReworkOrderWhereInput = { AND: [reworkWhere(asks, today, 'REWORK'), typed?.rework ?? {}] }
+  const scrapped: Prisma.ReworkOrderWhereInput = { AND: [{ status: 'DONE', scrapQuantity: { gt: 0 } }, reworkWhere(asks, today, 'SCRAP'), typed?.scrapped ?? {}] }
+  return { OR: [{ sourceScan: { is: { defects: { some: { AND: [{ kind: 'SCRAP' }, scrapLineWhere(asks, today), typed?.line ?? {}] } } } } }, { reworkOrder: { is: { OR: [rework, scrapped] } } }] }
 }
 
 /** The same question without the kind (each tile is a kind of its own). */
@@ -100,13 +102,15 @@ export function viewWhere(view: ScrapRowView | undefined, since: Date): ViewWher
 
 // ---- the search --------------------------------------------------------------------------------------------------------------------
 
+export type TypedWhere = ViewWhere & { readonly second: Prisma.GarmentDowngradeWhereInput }
+
 /**
- * What a person types: the work order, the style, the bundle, the operation, the reason (its words in either language, or its code)
+ * What a person types (null: nothing), asked of the rows and of the tiles: the work order, the style, the bundle, the operation, the reason (its words in either language, or its code)
  * and, for scrapped garments, a lot or hide their leather came from.
  */
-export async function typedWhere(db: Reader, scope: Prisma.WorkOrderWhereInput, q: string | undefined): Promise<ViewWhere & { readonly second: Prisma.GarmentDowngradeWhereInput }> {
+export async function typedWhere(db: Reader, scope: Prisma.WorkOrderWhereInput, q: string | undefined): Promise<TypedWhere | null> {
   const typed = q?.trim()
-  if (!typed) return { line: {}, rework: {}, scrapped: {}, second: {} }
+  if (!typed) return null
   const has = { contains: typed, mode: 'insensitive' as const }
   const named = { OR: [{ code: has }, { name: has }] }
   const order = { is: { OR: [{ number: has }, { style: { is: { code: has } } }] } }

@@ -103,7 +103,7 @@ export type ReopenBody = z.infer<typeof reopenContract.body>
 // ---- the queue and its tiles -----------------------------------------------------------------------------------------
 
 export const countsContract = defineContract({
-  querystring: input({ siteId: id().optional(), lineId: id().optional(), /** N33: the queue's filter bar, without its kind. */ f: filterTerm() }),
+  querystring: input({ siteId: id().optional(), lineId: id().optional(), /** N33: the queue's filter bar without its kind, and its search. */ f: filterTerm(), q: z.string().trim().max(FILTER_LIMITS.search).optional() }),
   response: {
     200: output({
       /** "Corrections to decide". */

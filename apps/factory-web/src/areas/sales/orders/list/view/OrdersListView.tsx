@@ -562,6 +562,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
         onTerm: (term) => actions?.onBar?.(term),
         words: { status: (status) => t(`status.${status}`), priority: (level) => d(`priority.level.${level}`) },
         hide: model.locked?.party ? ['customer'] : [],
+        party: model.locked?.party ? (model.customer?.id ?? undefined) : undefined,
       })
     : null
   const about = exportAbout(s, { customer: customerName, view: t(`rows.${model.rows}`), count, price: model.can.price, formats: ['XLSX', 'CSV'], margin: !!model.margins && wide })
@@ -576,7 +577,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
   ) : items && items.length === 0 && model.rows === 'uninvoiced' && !groupsShown ? (
     // B-TH-244 (SHEET.overall-F06): nothing shipped waits to be invoiced.
     <EmptyState title={s('uninvoiced.none')} description={s('uninvoiced.noneBody')} />
-  ) : items && items.length === 0 && !groupsShown && hostEmpty ? (
+  ) : items && items.length === 0 && !groupsShown && onlyBar ? undefined /* N33: the frame's own words, with Clear */ : items && items.length === 0 && !groupsShown && hostEmpty ? (
     // F-SA-222 (GATE-MTM): the host says why its view is empty (made-to-measure not started, or no order yet) — never a bare 0.
     // F-CP-102: words keyed to a view show on that view (hostEmpty).
     <EmptyState
@@ -605,7 +606,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
     // F-SA-221 (GATE-MTM): made-to-measure orders for a reader without the riders' right: the view's words, no gate detail.
     <EmptyState title={s('empty.mtmNoRight')} />
   ) : items && items.length === 0 && !groupsShown ? (
-    onlyBar ? undefined : narrowed ? (
+    narrowed ? (
       <EmptyState title={t('list.noMatch.title')} description={t('list.noMatch.body')} action={<Button size="sm" onClick={clearFilters}>{t('list.clearFilters')}</Button>} />
     ) : (
       <EmptyState

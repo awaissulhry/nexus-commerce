@@ -93,6 +93,10 @@ describe('the list: saved rows and tiles are one filter model, kept in the addre
     expect(filtersOfTile('active', several)).toMatchObject({ rows: 'active', f: 'kind:GROUP,BASE' })
     expect(filtersOfTile('ending', several)).toMatchObject({ rows: 'all', soon: 'ending', f: 'kind:GROUP,BASE' })
     expect(barChange(several, '')).toEqual(NO_FILTERS)
+    // "Starting" holds no active list: that state looks in every list; a state it can hold stays beside it.
+    expect(barChange({ ...NO_FILTERS, soon: 'starting' }, 'state:IN_FORCE')).toMatchObject({ rows: 'active', soon: null })
+    expect(barChange({ ...NO_FILTERS, soon: 'starting' }, 'state:SCHEDULED')).toMatchObject({ soon: 'starting' })
+    expect(barChange({ ...NO_FILTERS, soon: 'ending' }, 'kind:BASE')).toMatchObject({ soon: 'ending', f: 'kind:BASE' })
   })
   it('the date tiles keep the rows their flags name; an unknown count is —, never 0', () => {
     expect(rowsShown(LIST_ROWS, { ...NO_FILTERS, soon: 'starting' })!.map((row) => row.code)).toEqual(['FIERA-2027'])

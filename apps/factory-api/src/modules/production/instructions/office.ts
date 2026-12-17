@@ -156,7 +156,7 @@ export async function listInstructions(caller: CommandCaller, query: ListQuery) 
     const db = client as Db
     const q = query.q?.trim()
     const matchedOperations = q ? (await db.operation.findMany({ where: { OR: [{ code: { contains: q, mode: 'insensitive' } }, { name: { contains: q, mode: 'insensitive' } }] }, select: { id: true }, take: 200 })).map((row) => row.id) : []
-    // N33: what the tiles count: the wall, the place and the bar, all but its status (each tile is a state of its own) and the search.
+    // N33: what the tiles count: the wall, the place, the search and the bar, all but its status (each tile is a state of its own).
     const within: Prisma.WorkInstructionWhereInput = {
       AND: [
         viewWhere(context) as Prisma.WorkInstructionWhereInput,
@@ -166,6 +166,7 @@ export async function listInstructions(caller: CommandCaller, query: ListQuery) 
         // F-PR-02: the customer filter (B-PR-37's wall above keeps another customer's out either way).
         ...(query.partyId ? [{ styleRevision: { is: { style: { is: { brandPartyId: query.partyId } } } } }] : []),
         barWhere(new Map([...asks].filter(([key]) => key !== 'status'))),
+        ...(q ? [{ OR: [{ number: { contains: q, mode: 'insensitive' as const } }, { operationId: { in: matchedOperations } }] }] : []),
       ],
     }
     const missing = await missingIds(db, within)
@@ -175,7 +176,6 @@ export async function listInstructions(caller: CommandCaller, query: ListQuery) 
         barWhere(asks),
         ...(query.status ? [{ status: query.status }] : []),
         ...(query.view === 'missing' ? [{ id: { in: missing } }] : query.view === 'unpublished' ? [{ status: 'ACTIVE' as const, NOT: PUBLISHED }] : []),
-        ...(q ? [{ OR: [{ number: { contains: q, mode: 'insensitive' as const } }, { operationId: { in: matchedOperations } }] }] : []),
       ],
     }
     const rows = await db.workInstruction.findMany({ where, select: INSTRUCTION, orderBy: { id: 'asc' }, take: LIST_LIMIT + 1 })

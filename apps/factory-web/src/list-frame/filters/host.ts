@@ -23,7 +23,7 @@ export interface FilterChoices {
 
 export interface ListFilterHost {
   can(permission: Permission): boolean
-  choices(list: string, field: string, ask: { readonly q: string; readonly picked: readonly string[] }): Promise<FilterChoices>
+  choices(list: string, field: string, ask: { readonly q: string; readonly picked: readonly string[]; readonly party?: string | undefined }): Promise<FilterChoices>
   /** Closed until the person opens it; then as they left it, per list, in this browser. */
   readOpen(list: string): boolean
   writeOpen(list: string, open: boolean): void

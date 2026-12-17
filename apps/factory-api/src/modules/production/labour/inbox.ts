@@ -66,7 +66,7 @@ async function gather(db: Reader, caller: CommandCaller, query: { readonly siteI
   const passes = rowTest<typeof LABOUR_QUEUE_FILTERS, Pick<Item, 'kind' | 'line' | 'workDate'>>(LABOUR_QUEUE_FILTERS, asks, { kind: (item) => item.kind, line: (item) => item.line?.id, date: (item) => item.workDate }, businessDate(now))
   const needle = query.q?.toLowerCase() ?? ''
   const words = new Map<string, readonly string[]>()
-  const found = (item: Item) =>
+  const found = (item: Pick<Item, 'id' | 'line' | 'workOrder' | 'bundle' | 'operation' | 'code'>) =>
     !needle || [item.line?.code, item.line?.name, item.workOrder?.number, item.bundle?.code, item.operation?.code, item.operation?.name, item.code, ...(words.get(item.id) ?? [])].some((text) => text?.toLowerCase().includes(needle) ?? false)
   const dayLines = await linesInScope(db, caller, query)
   const sites = await sitesInScope(db, caller, query)
@@ -183,7 +183,8 @@ async function gather(db: Reader, caller: CommandCaller, query: { readonly siteI
     for (const acc of await openDays(db, caller, query, now)) {
       const facts = { closed: false, counts: acc.counts }
       if (lineDayState(facts) !== 'READY') {
-        held += blockersOf(facts).length > 0 && passes({ kind: 'LINE_DAY', line: placeOf(acc.line), workDate: acc.workDate }) ? 1 : 0
+        const day = { kind: 'LINE_DAY' as const, id: `${acc.line.id}:${acc.workDate}`, line: placeOf(acc.line), workDate: acc.workDate, workOrder: null, bundle: null, operation: null, code: null }
+        held += blockersOf(facts).length > 0 && passes(day) && found(day) ? 1 : 0
         continue
       }
       items.push({
@@ -227,8 +228,8 @@ export async function labourInbox(caller: CommandCaller, query: InboxQuery) {
   })
 }
 
-/** The tiles: what waits per kind in the caller's scope. Counts of records, never of people. */
-export async function labourCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly lineId?: string | undefined; readonly f?: string | undefined }) {
+/** The tiles: what waits per kind in the caller's scope, under the bar and the search (N33: a tile's number is what its press shows). Counts of records, never of people. */
+export async function labourCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly lineId?: string | undefined; readonly f?: string | undefined; readonly q?: string | undefined }) {
   officeOf(caller)
   const now = serverClock.now()
   return caller.withClient(async (db) => {

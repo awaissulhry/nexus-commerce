@@ -109,6 +109,11 @@ describe('N33: a filter bar above the receipts and one above the expected lines'
     expect(RECEIPT_BAR.change(at('view=all'), `status:POSTED;supplier:${A}`)).toMatchObject({ view: 'posted', f: `supplier:${A}` })
     expect(RECEIPT_BAR.change(at('view=posted'), 'status:POSTED,REVERSED')).toMatchObject({ view: 'all', f: 'status:POSTED,REVERSED' })
     expect(RECEIPT_BAR.change(at('view=waiting'), `supplier:${A},${B}`)).not.toHaveProperty('view')
+    // Posted today and Waiting hold posted receipts only: another status looks in every receipt.
+    expect(RECEIPT_BAR.change(at('view=today'), 'status:REVERSED')).toMatchObject({ view: 'reversed', f: '' })
+    expect(RECEIPT_BAR.change(at('view=waiting'), 'status:OPEN')).toMatchObject({ view: 'all', f: 'status:OPEN' })
+    expect(RECEIPT_BAR.change(at('view=today'), 'status:POSTED')).not.toHaveProperty('view')
+    expect(RECEIPT_BAR.change(at('view=discrepancies'), 'status:REVERSED')).not.toHaveProperty('view')
     expect(RECEIPT_BAR.view(at('view=all&f=status:POSTED,REVERSED'), 'posted')).toMatchObject({ view: 'posted', f: '' })
   })
 

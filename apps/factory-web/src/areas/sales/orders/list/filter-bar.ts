@@ -1,4 +1,4 @@
-import { SALES_ORDER_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
+import { OPEN_STATUSES, SALES_ORDER_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
 import { SALES_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
 import type { OrderPriorityLevel, OrderStatus } from '../api'
 import { addressBar, valuesIn, withoutField } from '../../../../list-frame/filters/model'
@@ -11,6 +11,8 @@ import { boardLanes, withoutExtra, type ExtraTerms, type RowView } from '../mode
  */
 
 const STATUSES: readonly string[] = SALES_ORDER_STATUSES
+/** The states an open or a late order never has. */
+const NOT_OPEN = STATUSES.filter((status) => !(OPEN_STATUSES as readonly string[]).includes(status))
 
 /** What the bar reads of the sheet's address. */
 export interface SheetFilters {
@@ -27,7 +29,7 @@ export interface SheetFilters {
 export const sheetBar = (home: RowView) =>
   addressBar<typeof SALES_ORDER_FILTERS, SheetFilters>(SALES_ORDER_FILTERS, {
     single: { customer: 'party', brand: 'brand', priority: 'priority' },
-    views: { key: 'rows', field: 'status', states: Object.fromEntries(STATUSES.map((status) => [status, status])), all: 'all', base: home },
+    views: { key: 'rows', field: 'status', states: Object.fromEntries(STATUSES.map((status) => [status, status])), all: 'all', base: home, excludes: { open: NOT_OPEN, late: NOT_OPEN } },
     older: { status: (address) => address.status ?? (STATUSES.includes(address.rows) ? address.rows : null) },
     cleared: { status: null },
   })

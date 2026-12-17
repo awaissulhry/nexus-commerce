@@ -352,7 +352,7 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
   }
 
   const over = model.rows && !pastDate ? overReservedKeys(model.rows, can.cost, model.reservations ?? []) : 0
-  const notices = pastDate ? [] : stockNotices(model.counts, model.truncated, can.cost ? model.unvalued : null, over).filter((notice) => !model.dismissed.includes(notice.id))
+  const notices = pastDate ? stockNotices(null, model.truncated, null) : stockNotices(model.counts, model.truncated, can.cost ? model.unvalued : null, over).filter((notice) => !model.dismissed.includes(notice.id))
   const [firstNotice, ...otherNotices] = notices
   const barTerm = STOCK_BAR.term(address) // N33
   const under = underTiles(address)

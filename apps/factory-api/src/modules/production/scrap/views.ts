@@ -11,7 +11,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { asksOf } from '../../../platform/list-filters/where' // N33
-import { requestWhere, reworkWhere, scrapLineWhere, typedWhere, viewWhere, withoutKind, type Asks } from './filters' // N33
+import { requestWhere, reworkWhere, scrapLineWhere, typedWhere, viewWhere, withoutKind, type Asks, type TypedWhere } from './filters' // N33
 import type { ScrapRowView } from '@nexus/factory-domain/production/scrap/rules'
 import { readCellLabels, scrapFactsOf, scrapMaterials, type Reader, type ScrapFacts, type ScrapMaterial } from './store'
 // B-W2b-53 (MES-128): each scan's scrap approval, the waiting filter and tile.
@@ -107,7 +107,7 @@ export async function scrapList(caller: CommandCaller, query: ScrapQuery) {
             { kind: 'SCRAP', scan: { is: { AND: [{ workOrder: { is: scope } }, ...filters, STANDING_SCRAP, { serverTime: period(query.from, query.to) }, waitingIds ? { id: { in: waitingIds } } : {}] } } },
             scrapLineWhere(asks, today),
             view.line,
-            typed.line,
+            typed?.line ?? {},
           ],
         },
         select: {
@@ -135,14 +135,14 @@ export async function scrapList(caller: CommandCaller, query: ScrapQuery) {
         orderBy: [newest, { id: 'desc' }],
         take: query.limit,
       })
-    const opened = waitingIds || query.kind === 'SCRAP' ? [] : await reworksOfList([{ createdAt: period(query.from, query.to) }, reworkWhere(asks, today, 'REWORK'), view.rework, typed.rework], { createdAt: 'desc' })
-    const scrapped = waitingIds || query.kind === 'REWORK' ? [] : await reworksOfList([{ status: 'DONE', scrapQuantity: { gt: 0 }, doneAt: { not: null, ...period(query.from, query.to) } }, reworkWhere(asks, today, 'SCRAP'), view.scrapped, typed.scrapped], { doneAt: 'desc' })
+    const opened = waitingIds || query.kind === 'SCRAP' ? [] : await reworksOfList([{ createdAt: period(query.from, query.to) }, reworkWhere(asks, today, 'REWORK'), view.rework, typed?.rework ?? {}], { createdAt: 'desc' })
+    const scrapped = waitingIds || query.kind === 'REWORK' ? [] : await reworksOfList([{ status: 'DONE', scrapQuantity: { gt: 0 }, doneAt: { not: null, ...period(query.from, query.to) } }, reworkWhere(asks, today, 'SCRAP'), view.scrapped, typed?.scrapped ?? {}], { doneAt: 'desc' })
     const base = (rework: (typeof opened)[number]) => ({ companyId: rework.companyId, siteId: rework.siteId, workOrderId: rework.workOrderId, bundleId: rework.bundleId, cellId: rework.workOrderSizeId, reasonCode: rework.reasonCode, stationId: null, approval: null, source: { type: 'REWORK' as const, id: rework.id }, status: rework.status })
     for (const rework of opened) rows.push({ ...base(rework), id: `rework:${rework.id}`, kind: 'REWORK', at: rework.createdAt, operationId: rework.foundAtOperationId ?? rework.reworkAtOperationId, pieces: rework.quantity })
     for (const rework of scrapped) rows.push({ ...base(rework), id: `rework-scrap:${rework.id}`, kind: 'SCRAP', at: rework.doneAt!, operationId: rework.reworkAtOperationId, pieces: rework.scrapQuantity })
     rows.sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? 1 : -1))
     const page = rows.slice(0, query.limit)
-    return { rows: await rowViews(db, page, withCost), tiles: await tilesOf(db, scope, filters, withoutKind(asks), today) }
+    return { rows: await rowViews(db, page, withCost), tiles: await tilesOf(db, scope, filters, withoutKind(asks), today, typed) }
   })
 }
 
@@ -210,22 +210,22 @@ async function rowViews(db: Reader, rows: readonly Row[], withCost: boolean) {
 /**
  * The tiles: scrap today (pieces, Europe/Rome day), rework open, recuts to cut, reductions to approve. B-PR-05 (the brand wall):
  * `scope` = the work orders reached; every count goes through its row's work order (no total that mixes customers). N33: under the
- * filter bar too, all but its kind (each tile is a kind of its own): what a tile says is what its rows show.
+ * filter bar too, all but its kind (each tile is a kind of its own), and under the search: what a tile says is what its rows show.
  */
-async function tilesOf(db: Reader, scope: Prisma.WorkOrderWhereInput, filters: readonly object[], asks: Asks, today: BusinessDate) {
+async function tilesOf(db: Reader, scope: Prisma.WorkOrderWhereInput, filters: readonly object[], asks: Asks, today: BusinessDate, typed: TypedWhere | null) {
   const since = businessDayStart(today)
   const ofWorkOrder = { workOrder: { is: scope } }
-  const lines = scrapLineWhere(asks, today)
+  const lines: Prisma.OperationScanDefectWhereInput = { AND: [scrapLineWhere(asks, today), typed?.line ?? {}] }
   // A scan's scrap lines add up to its scrap (production/scans/defects-store).
   const scrap = await db.operationScanDefect.aggregate({ where: { AND: [{ kind: 'SCRAP', scan: { is: { AND: [ofWorkOrder, ...filters, STANDING_SCRAP, { serverTime: { gte: since } }] } } }, lines] }, _sum: { quantity: true } })
-  const reworkScrap = await db.reworkOrder.aggregate({ where: { AND: [ofWorkOrder, ...filters, { status: 'DONE', doneAt: { gte: since } }, reworkWhere(asks, today, 'SCRAP')] }, _sum: { scrapQuantity: true } })
-  const asked = requestWhere(asks, today)
+  const reworkScrap = await db.reworkOrder.aggregate({ where: { AND: [ofWorkOrder, ...filters, { status: 'DONE', doneAt: { gte: since } }, reworkWhere(asks, today, 'SCRAP'), typed?.scrapped ?? {}] }, _sum: { scrapQuantity: true } })
+  const asked = requestWhere(asks, today, typed)
   return {
     scrapToday: (scrap._sum.quantity ?? 0) + (reworkScrap._sum.scrapQuantity ?? 0),
-    reworkOpen: await db.reworkOrder.count({ where: { AND: [ofWorkOrder, ...filters, { status: { in: ['OPEN', 'IN_PROGRESS'] } }, reworkWhere(asks, today, 'REWORK')] } }),
+    reworkOpen: await db.reworkOrder.count({ where: { AND: [ofWorkOrder, ...filters, { status: { in: ['OPEN', 'IN_PROGRESS'] } }, reworkWhere(asks, today, 'REWORK'), typed?.rework ?? {}] } }),
     recutsToCut: await db.replacementRequest.count({ where: { AND: [ofWorkOrder, ...filters, { kind: 'RECUT', status: 'OPEN' }, asked] } }),
     reductionsToApprove: await db.replacementRequest.count({ where: { AND: [ofWorkOrder, ...filters, { kind: 'REDUCE', status: 'OPEN' }, asked] } }),
     // B-W2b-53 (MES-128): the scans whose scrap waits for the team leader's approval.
-    waitingApproval: (await officeWaiting(db, scope, [...(filters as Prisma.OperationScanWhereInput[]), ...(asks.size > 0 ? [{ defects: { some: { AND: [{ kind: 'SCRAP' as const }, lines] } } }] : [])])).length,
+    waitingApproval: (await officeWaiting(db, scope, [...(filters as Prisma.OperationScanWhereInput[]), ...(asks.size > 0 || typed ? [{ defects: { some: { AND: [{ kind: 'SCRAP' as const }, lines] } } }] : [])])).length,
   }
 }

@@ -105,7 +105,7 @@ const keyOfSite = (row: { siteId: string; itemId: string; itemColourId: string |
  * values are the lot's cost from the valuations of the moves up to that instant (else the item's standard cost today:
  * there is no standard cost history until the money schema's StandardCost, wave 7).
  */
-export async function stockOverview(caller: CommandCaller, query: OverviewQuery) {
+export async function stockOverview(caller: CommandCaller, query: OverviewQuery, rowLimit: number = ROW_LIMIT /* N33: a file reads more than a screen */) {
   const context = officeContextOf(caller)
   assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
   const asOf = query.asOf ? parseInstant(query.asOf) : null
@@ -175,7 +175,7 @@ export async function stockOverview(caller: CommandCaller, query: OverviewQuery)
       return unitCost ? { unitCost: unitCost.toFixed(6), value: stockValue(balance.onHand, unitCost, item.currency) } : null
     }
 
-    const rows = shown.slice(0, ROW_LIMIT).map((balance) => {
+    const rows = shown.slice(0, rowLimit).map((balance) => {
       const item = itemOf.get(balance.itemId)!
       const lot = balance.lotId ? lotOf.get(balance.lotId) : undefined
       const figures = figuresOf(balance.onHand, quality.holds(balance) ? 'BLOCKED' : (lot?.qualityStatus as LotQualityStatus | undefined))
@@ -238,7 +238,7 @@ export async function stockOverview(caller: CommandCaller, query: OverviewQuery)
         ...(withCost ? { value: asMoney('cost', value), currency: item.currency } : {}),
       }
     })
-    return { asOf: asOf ? toUtcIso(asOf) : null, rows, items: perItem, reservations: reservedNow?.list ?? [], truncated: shown.length > ROW_LIMIT }
+    return { asOf: asOf ? toUtcIso(asOf) : null, rows, items: perItem, reservations: reservedNow?.list ?? [], truncated: shown.length > rowLimit }
   })
 }
 

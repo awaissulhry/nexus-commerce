@@ -374,7 +374,7 @@ export const listBundlesContract = defineContract({
 const siteQuery = input({ siteId: id().optional(), partyId: id().optional() })
 
 export const bundleTilesContract = defineContract({
-  querystring: siteQuery.extend({ f: filterTerm() }), // N33: the tiles follow the bar
+  querystring: siteQuery.extend({ f: filterTerm(), q: z.string().trim().min(1).max(60).optional() }), // N33: the tiles follow the bar and the search
   response: {
     200: output({
       active: z.number().int(),

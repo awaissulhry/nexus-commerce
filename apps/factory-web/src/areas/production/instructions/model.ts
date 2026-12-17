@@ -116,7 +116,7 @@ export function listQueryText(address: ListAddress): string {
  */
 export const WI_BAR = addressBar<typeof INSTRUCTION_FILTERS, ListAddress>(INSTRUCTION_FILTERS, {
   single: { customer: 'party' },
-  views: { key: 'view', field: 'status', states: { drafts: 'DRAFT', archived: 'ARCHIVED' }, all: 'active', base: 'active' },
+  views: { key: 'view', field: 'status', states: { drafts: 'DRAFT', archived: 'ARCHIVED' }, all: 'active', base: 'active', excludes: { missing: ['NONE', 'ARCHIVED'], unpublished: ['IN_FORCE', 'ARCHIVED'] } },
 })
 
 /** What the list asks the API: no status of the bar reads the active ones. */

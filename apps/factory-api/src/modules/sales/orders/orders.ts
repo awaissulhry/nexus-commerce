@@ -187,7 +187,7 @@ export function whereOf(context: OfficeContext, filters: ListFilters, today: Bus
       filters.promiseFrom ? { promiseDate: { gte: asDay(filters.promiseFrom) } } : {},
       filters.promiseTo ? { promiseDate: { lte: asDay(filters.promiseTo) } } : {},
       filters.q ? searchWhere(context, filters.q) : {}, // B-TH-057 (ORD-G07)
-      filters.brand ? { lines: { some: { style: { brandPartyId: filters.brand === 'own' ? null : filters.brand } } } } : {}, // B-TH-225
+      filters.brand ? labelWhere(context, filters.brand) : {}, // B-TH-225; N33: another's label keeps no order, as in the bar
       filters.currency ? { currency: filters.currency } : {}, // B-TH-058
       filters.customerUrgency ? customerUrgencyWhere(filters.customerUrgency) : {}, // B-TH-059 (agreement T10)
       filters.kind === 'mtm' ? MTM_WHERE : {}, // B-SA-020

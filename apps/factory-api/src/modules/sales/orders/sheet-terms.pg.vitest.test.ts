@@ -210,10 +210,10 @@ describe('Brand narrows the sheet (B-TH-225)', () => {
     expect((await numbers('all', '')).length).toBeGreaterThan(expected.length)
   })
 
-  it('a person limited to SEED-R1 asking for SEED-C1\'s label sees R1\'s order only, never C1\'s', async () => {
-    const r1 = await labelled(C1, R1) // TEST-SO-R1 and TEST-SO-MTM-R1 (B-SA-020)
-    expect(await numbers('onlyR1', `brand=${C1}`)).toEqual(r1)
-    expect(await boardTotal('onlyR1', `brand=${C1}`)).toBe(r1.length)
+  it('a person limited to SEED-R1 asking for SEED-C1\'s label gets no order: the Brand cell names it to nobody who may not see SEED-C1 (N33)', async () => {
+    expect((await labelled(C1, R1)).length).toBeGreaterThan(0)
+    expect(await numbers('onlyR1', `brand=${C1}`)).toEqual([])
+    expect(await boardTotal('onlyR1', `brand=${C1}`)).toBe(0)
     expect(await numbers('onlyR1', 'brand=own')).toEqual(['TEST-SO-R1'])
   })
 
@@ -751,6 +751,10 @@ describe('N33: the filter bar (`f`) narrows the list, the board, the totals and 
   it('a person limited to SEED-R1: no choice names another customer or its label, and no term opens another\'s rows', async () => {
     expect((await choices('onlyR1', 'customer')).map((choice) => choice.value)).toEqual([R1])
     expect((await choices('onlyR1', 'brand')).map((choice) => choice.value)).toEqual(['own'])
+    // On one customer's page the choices are of their orders only, and the page's customer never widens the wall.
+    const onPage = (session: string, party: string) => ok(session, `/list-filters/sales.orders/customer?party=${party}`)
+    expect((await onPage('all', R1)).choices.map((choice: Json) => choice.value)).toEqual([R1])
+    expect((await onPage('onlyR1', C1)).choices).toEqual([])
     expect(await numbers('onlyR1', f(`customer:${C1},${R1}`))).toEqual(await numbers('onlyR1', ''))
     expect(await numbers('onlyR1', f(`brand:${C1}`))).toEqual([]) // a label the row does not show this person keeps no row
   })

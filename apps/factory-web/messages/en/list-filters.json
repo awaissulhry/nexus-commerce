@@ -80,7 +80,7 @@
     "material": "Material",
     "materialKind": "Kind of material",
     "missing": "Missing",
-    "net": "Net value",
+    "net": "Net value, any currency",
     "nextFitting": "Next fitting",
     "note": "Note",
     "opened": "Opened",

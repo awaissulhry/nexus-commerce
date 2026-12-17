@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, input, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { LIST_KEY, VIEW_LIMITS } from '@nexus/factory-domain/views/state'
 import { FILTER_LIMITS } from '@nexus/factory-domain/views/filters/term'
 
@@ -14,6 +14,8 @@ export const filterChoicesContract = defineContract({
       .max(FILTER_LIMITS.term)
       .optional()
       .transform((value) => (value ? [...new Set(value.split(',').filter((entry) => entry !== ''))].slice(0, FILTER_LIMITS.values) : [])),
+    /** The list stands on one customer's page: only their rows give choices. */
+    party: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(100),
   }),
   response: { 200: output({ choices: z.array(output({ value: z.string(), label: z.string(), names: z.record(z.string(), z.string()).optional() })), more: z.boolean() }) },

@@ -126,7 +126,7 @@ export async function listCutOrders(caller: CommandCaller, query: ListQuery) {
       readLines(db, ids),
       readLays(db, ids),
       readTickets(db, ids),
-      db.cutOrder.groupBy({ by: ['status'], where: base, _count: { _all: true } }),
+      db.cutOrder.groupBy({ by: ['status'], where: { AND: [base, search] } /* N33: a tile's number is what its press shows */, _count: { _all: true } }),
     ])
     const tiles = Object.fromEntries(['PLANNED', 'RELEASED', 'IN_PROGRESS', 'CUT', 'RECONCILED', 'CANCELLED'].map((status) => [status, counts.find((row) => row.status === status)?._count._all ?? 0]))
     // F-PR-02: the customers of each cut order's cells (every one is the reader's: a cut order shows only when all are reached).

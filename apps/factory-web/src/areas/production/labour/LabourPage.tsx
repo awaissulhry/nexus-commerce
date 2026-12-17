@@ -173,14 +173,14 @@ function Container() {
 
   const loadTiles = useCallback(() => {
     if (!can.view) return
-    labourCounts(api, where, tilesAsk)
+    labourCounts(api, where, tilesAsk, address.q)
       .then(setCounts)
       .catch(() => setCounts(null))
     if (can.blocks)
       offStandardCounts(api, where)
         .then(setBlocks)
         .catch(() => setBlocks(null))
-  }, [api, can.blocks, can.view, tilesAsk, where])
+  }, [api, address.q, can.blocks, can.view, tilesAsk, where])
 
   const loadQueue = useCallback(async () => {
     if (!can.view) return

@@ -95,13 +95,6 @@
     "add": "Add from stock",
     "receive": "Receive"
   },
-  "status": {
-    "DRAFT": "Draft",
-    "SHIPPED": "Shipped",
-    "PARTLY_RECEIVED": "Partly received",
-    "RECEIVED": "Received",
-    "CANCELLED": "Cancelled"
-  },
   "lifecycle": {
     "DRAFT": "Draft",
     "IN_TRANSIT": "In transit",

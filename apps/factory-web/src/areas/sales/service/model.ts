@@ -106,7 +106,7 @@ export const HOME_ADDRESS: ListAddress = Object.freeze({ view: 'open', q: '', ki
  */
 export const SERVICE_BAR = addressBar<typeof SERVICE_FILTERS, ListAddress>(SERVICE_FILTERS, {
   single: { kind: 'kind', cover: 'cover' },
-  views: { key: 'view', field: 'status', states: { new: 'NEW', waitingCustomer: 'WAITING_CUSTOMER', waitingPart: 'WAITING_PART', closed: 'CLOSED' }, all: 'all', base: 'open' },
+  views: { key: 'view', field: 'status', states: { new: 'NEW', waitingCustomer: 'WAITING_CUSTOMER', waitingPart: 'WAITING_PART', closed: 'CLOSED' }, all: 'all', base: 'open', excludes: { mine: ['CLOSED'], waiting: ['NEW', 'OPEN', 'RESOLVED', 'CLOSED'] } },
 })
 
 /** The tiles (design service.tiles; "SLA near breach" is Later and not drawn). */

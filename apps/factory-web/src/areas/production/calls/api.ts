@@ -131,7 +131,7 @@ export const listCalls = (api: ApiClient, ask: ListAsk, signal?: AbortSignal) =>
   })
 
 /** The tiles: open, waiting over 5 minutes, answered today, and today's median response time (per site; never per person). */
-export const callCounts = (api: ApiClient, siteId: string | null, signal?: AbortSignal, partyId?: string, /* N33: the filter bar's term */ f?: string) => api.get('/production/calls/counts', { query: { siteId: siteId ?? undefined, partyId, f }, schema: countsSchema, signal })
+export const callCounts = (api: ApiClient, siteId: string | null, signal?: AbortSignal, partyId?: string, /* N33: the filter bar's term and the search */ f?: string, q?: string) => api.get('/production/calls/counts', { query: { siteId: siteId ?? undefined, partyId, f, q: q?.trim().slice(0, 60) || undefined }, schema: countsSchema, signal })
 
 /** One site's day: calls per hour by kind and line, each kind's median response time. */
 export const callsByHour = (api: ApiClient, siteId: string, date?: string, signal?: AbortSignal) => api.get('/production/calls/by-hour', { query: { siteId, date: date ?? undefined }, schema: byHourSchema, signal })

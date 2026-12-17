@@ -11,7 +11,7 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { LIST_PAGES, recordAddress } from '../../../lib/records/record-links'
 import { officeNavFor, OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { permissionCheck } from '../../../lib/session/session'
-import { cancelCall, comeToCall, listCalls, makeJob, nameOutcome, seeCall, solveCall, type Call, type CallsByHour } from './api'
+import { callCounts, cancelCall, comeToCall, listCalls, makeJob, nameOutcome, seeCall, solveCall, type Call, type CallsByHour } from './api'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { designScreen } from './fixtures'
@@ -113,6 +113,15 @@ describe('N33 the filter bar', () => {
     expect(CALL_BAR.counts(next)).toBe('opened:today')
     expect(tileAddress(next, 'WAITING')).toEqual({ tile: 'WAITING', view: 'open', f: 'opened:today' })
     expect(barAddress(address('tile=WAITING'), 'line:' + P)).not.toHaveProperty('tile')
+    expect(barAddress(address('view=closed'), 'status:SEEN')).toMatchObject({ view: 'all' })
+    expect(barAddress(address('view=closed'), 'status:SOLVED')).not.toHaveProperty('view')
+  })
+
+  it('the tiles count under the search too', async () => {
+    const asked: unknown[] = []
+    const api = { get: async (path: string, options: { query: unknown }) => void asked.push([path, options.query]) }
+    await callCounts(api as never, null, undefined, P, 'opened:today', ' sew-04 ')
+    expect(asked).toEqual([['/production/calls/counts', { siteId: undefined, partyId: P, f: 'opened:today', q: 'sew-04' }]])
   })
 })
 

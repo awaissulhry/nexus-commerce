@@ -97,7 +97,7 @@ function Container() {
     if (!can.view) return
     const id = ++readId.current
     try {
-      const [page, tiles] = await Promise.all([listCalls(api, { siteId, view: address.view, tile: address.tile, kind: address.kind, limit: PAGE, partyId, f, q: address.q }), callCounts(api, siteId, undefined, partyId, countsTerm)])
+      const [page, tiles] = await Promise.all([listCalls(api, { siteId, view: address.view, tile: address.tile, kind: address.kind, limit: PAGE, partyId, f, q: address.q }), callCounts(api, siteId, undefined, partyId, countsTerm, address.q)])
       if (id !== readId.current) return
       setRows({ items: page.calls, problem: null })
       setCursor(page.nextCursor)

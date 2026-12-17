@@ -18,7 +18,9 @@ export interface ListFilter {
   readonly labels?: Readonly<Record<string, string>> | undefined
   /** Fields that say nothing here (the site, in a factory of one site): not drawn while nothing filters them. */
   readonly hide?: readonly string[] | undefined
-  /** The currency of the list's amounts; default EUR. */
+  /** The list stands on one customer's page: the choices are of their rows only. */
+  readonly party?: string | undefined
+  /** The currency of the list's amounts, when they have only one (else the bound is a plain number: each amount in its own currency). */
   readonly currency?: string | undefined
 }
 

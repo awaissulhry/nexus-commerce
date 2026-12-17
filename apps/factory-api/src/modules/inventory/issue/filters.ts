@@ -17,9 +17,9 @@ export const pickedOrdersOf = (actor: Actor): Prisma.WorkOrderWhereInput => ({ A
 export const pickingBarWhere = (asks: ReadonlyMap<string, Ask>): Prisma.WorkOrderWhereInput =>
   filterWhere<typeof PICKING_FILTERS, Prisma.WorkOrderWhereInput>(PICKING_FILTERS, asks, {
     customer: (ask) => ({ partyId: { in: [...ask.values] } }),
-    readiness: () => null,
+    readiness: null,
     product: (ask) => ({ styleId: { in: [...ask.values] } }),
-    cutOn: () => null,
+    cutOn: null,
     site: (ask) => ({ siteId: { in: [...ask.values] } }),
   })
 

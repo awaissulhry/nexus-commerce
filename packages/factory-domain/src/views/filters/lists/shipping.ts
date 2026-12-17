@@ -1,8 +1,9 @@
 import { GOODS_RECEIPT_STATUSES, RECEIVING_ORDER_STATUSES, REVISING_ORDER_STATUSES } from '../../../inventory/receipts/rules'
-import { TRANSFER_STATUSES } from '../../../inventory/transfers/rules'
+import { lifecyclesOfStatus, TRANSFER_LIFECYCLES, TRANSFER_STATUSES, type TransferStatus } from '../../../inventory/transfers/rules'
 import { READINESS_WORDS } from '../../../planning/readiness/readiness'
 import { SHIPMENT_STATUSES } from '../../../shipping/shipments'
-import { DEADLINE, DEADLINE_ALWAYS, listFilters, PAST } from '../spec'
+import { DEADLINE, DEADLINE_ALWAYS, listFilters, PAST, withAsk } from '../spec'
+import { parseTerm } from '../term'
 
 /** N33 — the filter bars of receiving, picking, transfers and shipping. Never a person (who packed, received or picked). */
 
@@ -70,13 +71,13 @@ export const EXPECTED_FILTERS = listFilters({
 })
 
 /**
- * Transfers between sites. `material`: transfers with a line of it. `differences`: a difference not settled yet (worked out from the
+ * Transfers between sites. `status`: the state its column says (received with a difference open, closed with none). `material`: transfers with a line of it. `differences`: a difference not settled yet (worked out from the
  * lines). `shipOn` is late while the transfer is still a draft, `expectedOn` while its goods are on their way.
  */
 export const TRANSFER_FILTERS = listFilters({
   list: 'warehouse.transfers',
   fields: [
-    { key: 'status', kind: 'choice', values: TRANSFER_STATUSES },
+    { key: 'status', kind: 'choice', values: TRANSFER_LIFECYCLES },
     { key: 'from', kind: 'choice' },
     { key: 'to', kind: 'choice' },
     { key: 'material', kind: 'choice' },
@@ -85,6 +86,13 @@ export const TRANSFER_FILTERS = listFilters({
     { key: 'differences', kind: 'choice', values: ['true'] },
   ],
 })
+
+/** An older link's `?status=` read into the bar, unless the bar asks a state already: RECEIVED meant the received ones, with a difference open or not. */
+export function withTransferStatus(term: string, status: string | null): string {
+  const { clauses, problems } = parseTerm(term)
+  if (!(TRANSFER_STATUSES as readonly (string | null)[]).includes(status) || problems.length > 0 || clauses.some((clause) => clause.key === 'status')) return term
+  return withAsk(term, 'status', { kind: 'choice', values: lifecyclesOfStatus(status as TransferStatus) })
+}
 
 /** Picking & kits, one row per work order. `readiness` (the plan's word) and `cutOn` (the plan's first day) are worked out; `cutOn` is late while the kit is not complete. Never who picked. */
 export const PICKING_FILTERS = listFilters({

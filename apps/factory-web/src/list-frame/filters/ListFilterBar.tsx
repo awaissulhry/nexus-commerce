@@ -73,7 +73,7 @@ interface Read {
 const UNREAD: Read = { choices: [], more: false, state: 'waiting' }
 
 /** The choices of the list's read fields: asked when the bar opens (or a pick needs its name), again as the person types. */
-function useChoices(host: ListFilterHost, list: string, fields: readonly ChoiceField[], pickedOf: (key: string) => readonly string[], wanted: boolean) {
+function useChoices(host: ListFilterHost, list: string, fields: readonly ChoiceField[], pickedOf: (key: string) => readonly string[], wanted: boolean, party: string | undefined) {
   const [reads, setReads] = useState<Readonly<Record<string, Read>>>({})
   const names = useRef(new Map<string, FilterChoice>())
   const asked = useRef(new Map<string, number>())
@@ -84,7 +84,7 @@ function useChoices(host: ListFilterHost, list: string, fields: readonly ChoiceF
     const turn = (asked.current.get(key) ?? 0) + 1
     asked.current.set(key, turn)
     host
-      .choices(list, key, { q, picked: pickedOf(key) })
+      .choices(list, key, { q, picked: pickedOf(key), party })
       .then((answer) => {
         for (const choice of answer.choices) names.current.set(`${key}:${choice.value}`, choice)
         if (asked.current.get(key) === turn) setReads((current) => ({ ...current, [key]: { choices: answer.choices, more: answer.more || (current[key]?.more ?? false), state: 'ready' } }))
@@ -102,7 +102,7 @@ function useChoices(host: ListFilterHost, list: string, fields: readonly ChoiceF
       if (unknown || (wanted && !asked.current.has(field.key))) read(field.key, '')
     }
     // `unnamed` names the picks that still need a name.
-  }, [list, wanted, unnamed, host])
+  }, [list, wanted, unnamed, host, party])
 
   return {
     of: (key: string): Read => reads[key] ?? UNREAD,
@@ -155,7 +155,7 @@ function Bar({ filter, host }: { filter: ListFilter; host: ListFilterHost }) {
 
   const choiceFields = useMemo(() => fields.filter((field): field is ChoiceField => field.kind === 'choice' && !field.values), [fields])
   const pickedOf = (key: string) => (read.asks.get(key) as ChoiceAsk | undefined)?.values ?? []
-  const choices = useChoices(host, spec.list, choiceFields, pickedOf, phone ? touched : open)
+  const choices = useChoices(host, spec.list, choiceFields, pickedOf, phone ? touched : open, filter.party)
 
   const dimensions = fields.filter((field) => !filter.hide?.includes(field.key) || read.asks.has(field.key)).flatMap((field): FilterDimension[] => {
     const label = filter.labels?.[field.key] ?? t(`field.${field.key}`)
@@ -203,7 +203,7 @@ function Bar({ filter, host }: { filter: ListFilter; host: ListFilterHost }) {
     const [min, max] = typed[field.key] ?? [boundText(now?.min ?? null, kind, locale === 'it'), boundText(now?.max ?? null, kind, locale === 'it')]
     const said = (bound: string) => {
       const value = rangeTyped(bound, '', kind)?.min
-      return value === null || value === undefined ? bound : kind === 'amount' ? formatMoney(value / 100, filter.currency ?? 'EUR', locale) : bound
+      return value === null || value === undefined ? bound : kind === 'amount' ? (filter.currency ? formatMoney(value / 100, filter.currency, locale) : new Intl.NumberFormat(locale).format(value / 100)) : bound
     }
     return [
       {

@@ -104,7 +104,7 @@ export async function listLists(caller: CommandCaller, query: ListListsQuery) {
   }
   const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
-    const lists = await client.priceList.findMany({ where, select: LIST_COLUMNS, orderBy: [{ code: 'asc' }, { id: 'asc' }], take: 500 })
+    const lists = await client.priceList.findMany({ where, select: LIST_COLUMNS, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
     const every = await listRowsOf(client, lists, today)
     const values = { customer: () => null, state: (row: ListRowView) => row.state, kind: (row: ListRowView) => row.kind, currency: (row: ListRowView) => row.currency, validUntil: (row: ListRowView) => row.shownVersion?.validTo ?? null }
     const only = (key: string) => new Map([...asks].filter(([field]) => field === key))

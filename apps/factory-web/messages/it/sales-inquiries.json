@@ -48,6 +48,7 @@
     "moreReading": "Lettura in corso…",
     "showMore": "Mostra altre {count}",
     "kindNotHere": "Richieste di modifica: non qui",
+    "kindNeedsOrders": "{kind}: serve il permesso di vedere gli ordini",
     "countPortal_one": "{count} ordine dal portale",
     "countPortal_other": "{count} ordini dal portale",
     "countChange_one": "{count} richiesta di modifica",

@@ -73,6 +73,7 @@ import type { PortalState } from '../orders/list/reply-many' // cq fx5 W3-2
 import { useInquiry } from './use-inquiry'
 // B-TH-228: which receipts stay on the page when the queue moves on.
 import { receiptStays } from './model'
+import { showsTodayList } from './sent-orders/model' // N33
 import { useNewRequest } from './use-new-request'
 import type { BulkDialog, InquiriesActions, InquiriesModel, ListSlots } from './view/InquiriesView'
 import { pictureReader } from '../../../lib/record-picture/api' // F-SA-212: the one picture part's batch read
@@ -183,7 +184,11 @@ export function incomingMemory(host: Lock, next: ListAddress): ListAddress {
 }
 
 /** The address Sales › Incoming writes: its own terms on its own path (as before the lift). */
-export const incomingAddress = (base: string, address: ListAddress): string => `${base}${addressText(address)}`
+// N33: `?all=1` when no other term says it is this list: taking the last filter away never opens the Sent orders' card instead.
+export const incomingAddress = (base: string, address: ListAddress): string => {
+  const query = addressText(address)
+  return `${base}${showsTodayList(new URLSearchParams(query.slice(1))) ? query : `${query || '?'}${query ? '&' : ''}all=1`}`
+}
 
 /** The list's terms as its tools read them on an embedding host (Export ▾, Export N, saved views): the lock in, nothing open. */
 export function incomingToolsQuery(host: Pick<InquiriesListHost, 'locked' | 'kinds'>, address: ListAddress): string {

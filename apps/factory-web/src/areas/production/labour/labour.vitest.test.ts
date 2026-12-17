@@ -5,7 +5,7 @@ import { apiErrorFrom } from '../../../lib/api/errors'
 import { createApiClient } from '../../../lib/api/client'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import { correctionRequest, labourDispute, labourRecord, scansAround } from './api'
+import { correctionRequest, labourCounts, labourDispute, labourRecord, scansAround } from './api'
 import { base, BLOCK_LONG, BLOCK_NORMAL, CORRECTION, DAY_READY, designScreen, DISPUTE_RECORD, ITEMS, keyOf, ready, type LabourCase } from './fixtures'
 import { designScreen as offStandardScreen } from './offstandard/fixtures'
 import {
@@ -188,6 +188,13 @@ describe('N33: a filter bar per list', () => {
     expect(tilesUnder(several)).toBe('date:today')
     expect({ ...several, ...tileAddress(several, 'LINE_DAY') }).toMatchObject({ kind: 'LINE_DAY', f: 'date:today', open: null })
     expect({ ...several, ...QUEUE_BAR.change(several, 'kind:LINE_DAY') }).toMatchObject({ kind: 'LINE_DAY', f: '' })
+  })
+
+  it('the tiles count under the search too', async () => {
+    const asked: unknown[] = []
+    const api = { get: async (path: string, options: { query: unknown }) => void asked.push([path, options.query]) }
+    await labourCounts(api as never, { siteId: null, lineId: null }, 'date:today', ' L1 ')
+    expect(asked).toEqual([['/production/labour/counts', { siteId: undefined, lineId: undefined, f: 'date:today', q: 'L1' }]])
   })
 
   it('the changes and the line days: older links read into their own bar; its change leaves no older form beside it', () => {

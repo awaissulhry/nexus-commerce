@@ -12,7 +12,7 @@ import { designScreen as movesScreen } from '../moves/fixtures'
 import { adjustKeyOf, explainsFigure, ledgerQueryOf, mirrorOf, movesAddressOf, movesQueryString, MOVE_BAR, MOVE_TILES, PERIODS, reverseProblemKey, runningBalances, tileActive, tileCount, tileFilter, writeOffHeldKey } from '../moves/model'
 import { adjustBody, adjustChecks, adjustPreview, adjustProblemKey, blankDraft, typedDecimal, type AdjustTarget } from './adjust/model'
 import { designScreen as stockScreen, ROWS } from './fixtures'
-import { adjustHeldKey, asOfParam, dailyCan, holdHeldKey, holdSubjectsOf, onHandPerUnit, overReservedKeys, reservedPerUnit, scanTarget, STOCK_BAR, STOCK_TILES, STOCK_VIEWS, stockAddressOf, stockLines, stockNotices, stockQueryString, tileLots, visibleLines } from './model'
+import { adjustHeldKey, asOfParam, dailyCan, holdHeldKey, holdSubjectsOf, onHandPerUnit, overReservedKeys, reservedPerUnit, scanTarget, STOCK_BAR, STOCK_TILES, STOCK_VIEWS, stockAddressOf, stockLines, stockNotices, stockQueryString, tileLots, underTiles, visibleLines } from './model'
 import { holdOf } from './demo/fixtures'
 import type { ReservedKey } from '../../_shared/stock/api'
 
@@ -64,6 +64,8 @@ describe('Stock: the address, the rows, the views', () => {
     expect(several).toMatchObject({ site: null, tile: 'quarantine', f: `site:${S1},${S2};colour:BLK;reserved:true` })
     expect(stockAddressOf(params(stockQueryString(several)))).toEqual(several)
     expect(STOCK_BAR.term(several)).toBe(`site:${S1},${S2};colour:BLK;reserved:true;quality:QUARANTINE`)
+    // A tile keeps exactly the bar it was counted under: never a quality beside Cr VI, which its number leaves out.
+    expect(STOCK_BAR.tile({ ...base, f: `quality:BLOCKED;reserved:true;material:${M}` }, 'crvi')).toEqual({ tile: 'crvi', f: underTiles({ ...base, f: `quality:BLOCKED;reserved:true;material:${M}` }) })
     // A tile takes the place of the same filter in the bar and keeps the rest; below minimum keeps what its materials can say.
     expect(STOCK_BAR.tile({ ...base, f: `quality:RELEASED;material:${M}` }, 'blocked')).toEqual({ tile: 'blocked', f: `material:${M}` })
     expect(STOCK_BAR.tile({ ...base, f: `quality:RELEASED;material:${M};place:${P}` }, 'low')).toEqual({ tile: 'low', f: `material:${M}` })
@@ -90,7 +92,7 @@ describe('Stock: the address, the rows, the views', () => {
   })
 
   it('the notices, the most serious first; Adjust is one stock key at one place', () => {
-    expect(stockNotices({ quarantine: 2, waitingCrVi: 1, crViFailed: 1, blocked: 1, rejected: 0, released: 2 }, true, 3).map((notice) => notice.key)).toEqual(['st.notice.crViFailed', 'st.notice.crVi', 'st.notice.quarantine', 'st.notice.truncated', 'st.notice.unvalued'])
+    expect(stockNotices({ quarantine: 2, waitingCrVi: 1, crViFailed: 1, blocked: 1, rejected: 0, released: 2 }, true, 3).map((notice) => notice.key)).toEqual(['st.notice.truncated' /* N33: a cut list first */, 'st.notice.crViFailed', 'st.notice.crVi', 'st.notice.quarantine', 'st.notice.unvalued'])
     expect(stockNotices(null, false, null)).toEqual([])
     const lines = stockLines(ROWS, false, false)
     const folded = lines.find((line) => line.hides > 1)!

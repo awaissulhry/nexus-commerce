@@ -517,6 +517,7 @@ export function useQuotesList(host: QuotesListHost): { model: QuotesListViewMode
     readsRequests: session.permissions.includes('sales.inquiries.view'),
     readsOrders: session.permissions.includes('orders.view'),
     lockedCustomer: lock !== null, // F-SA-277; N33: its bar has no customer field
+    lockedParty: lock ?? undefined,
   }
 
 

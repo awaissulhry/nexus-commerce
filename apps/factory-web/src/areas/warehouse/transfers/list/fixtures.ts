@@ -1,7 +1,7 @@
 import { createElement, useEffect, useState } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { canFor, inShell, listOf, NOW, PREFIX, ROWS, SITES, type RoleCase } from '../demo/fixtures'
-import { emptyNewDraft, HOME_ADDRESS, TRANSFER_BAR, type ListAddress, type TransferTile } from '../model'
+import { barAddress, emptyNewDraft, HOME_ADDRESS, type ListAddress, type TransferTile } from '../model'
 import type { NewTransferModel } from './view/NewTransferDialog'
 import { TransfersListView, type TransfersListModel } from './view/TransfersListView'
 
@@ -44,7 +44,7 @@ function ListDesign({ model }: { model: DesignModel }) {
     model: state,
     actions: {
       onAddress: (patch) => setState((now) => ({ ...now, address: { ...now.address, ...patch } })),
-      onFilter: (term) => setState((now) => ({ ...now, address: { ...now.address, ...TRANSFER_BAR.change(now.address, term) } })),
+      onFilter: (term) => setState((now) => ({ ...now, address: { ...now.address, ...barAddress(now.address, term) } })),
       onClearFilters: () => setState((now) => ({ ...now, address: HOME_ADDRESS })),
       onNew: () => setState((now) => ({ ...now, created: { ...NEW_READY, draft: emptyNewDraft(SITES[0]!.id) } })),
       created: {
@@ -78,7 +78,7 @@ export const designScreen = defineDesignScreen<DesignModel>({
     { id: 'new-refused', label: 'New transfer refused by the factory (our words for its code)', model: page({ created: { ...NEW_READY, notice: { key: 'refusal.NO_TRANSFER_SERIES', tone: 'danger' } } }) },
     { id: 'new-reading', label: 'New transfer while the sites are read', model: page({ created: { ...NEW_READY, sites: null } }) },
     { id: 'updates', label: '3 changes waiting (Show)', model: page({ updates: 3 }) },
-    { id: 'filtered-empty', label: 'No rows match these filters', model: page({ address: at({ status: 'CANCELLED', q: 'zzz' }), list: listOf([]) }) },
+    { id: 'filtered-empty', label: 'No rows match these filters', model: page({ address: at({ f: 'status:CANCELLED', q: 'zzz' }), list: listOf([]) }) },
     { id: 'empty', label: 'No transfers yet (New transfer)', model: page({ list: { ...listOf([]), counts: { IN_TRANSIT: 0, ARRIVING_TODAY: 0, WITH_DIFFERENCES: 0, ALL: 0 } } }) },
     { id: 'loading', label: 'Loading', model: page({ list: null, asOf: null, live: 'connecting' }) },
     { id: 'error', label: 'Couldn’t load the transfers (Try again)', model: page({ list: null, problem: 'problem.unavailable' }) },

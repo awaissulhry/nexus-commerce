@@ -94,6 +94,8 @@ export interface QuotesListViewModel {
   demoPictures?: Readonly<Record<string, string>>
   /** F-SA-277: the host's one customer (its tab): the filter bar draws no customer field (N33). */
   lockedCustomer?: boolean
+  /** N33: that customer: the bar's choices are of their quotes only. */
+  lockedParty?: string | undefined
   /** F-SA-277: embedded in a host page (the customer's Quotes & incoming): no own head (intro, as of, New quote) and no tiles. */
   embedded?: boolean
   /** F-SA-279: the quote the host's dock shows (its row marked; null: none); absent: the list drives no dock. */

@@ -17,7 +17,7 @@ import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import { previewHref, type QuoteListRow, type QuoteStatus } from '../../api'
+import { previewHref, type QuoteListRow } from '../../api'
 import { activeFilterCount, APPROVAL_TONE, barChange, droppedWords, money, NO_FILTERS, percent, QUOTE_TILES, QUOTES_BAR, START_FROM, STATUS_TONE, tileOfFilters, warningWords } from '../../model'
 // ---- F-CQ-102 / F-CQ-104 (customer page › Quotes & incoming): the chips cell, the date cell, the order, the host's columns by its room
 import { customerSeesWords, isQuoteGroupTerm, quoteDateOf, quoteWhereOf, URGENT_TOO_MANY, type ListFilters, type ListWords, type QuoteListSort } from '../../model'
@@ -105,6 +105,7 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
     onTerm: (term) => actions?.onFilters?.(barChange(model.filters, term)),
     words: { status: (value) => t(`status.${value}`), approval: (value) => t(`approvalStatus.${value}`) },
     hide: model.lockedCustomer ? ['customer'] : [],
+    party: model.lockedParty,
   })
   const recordHref = useCallback((row: QuoteListRow) => `${model.prefix}/sales/quotes/${row.id}`, [model.prefix])
   const picked = (shown ?? []).filter((row) => selected.includes(row.id))

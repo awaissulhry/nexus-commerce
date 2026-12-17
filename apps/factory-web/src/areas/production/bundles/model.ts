@@ -98,7 +98,7 @@ export interface BundlesAddress {
 /** N33: the bar beside the API's own words of the address: ONE customer stays `?party=`, ONE place its view (Floor now's links too). */
 export const BUNDLE_BAR = addressBar<typeof BUNDLE_FILTERS, BundlesAddress>(BUNDLE_FILTERS, {
   single: { customer: 'party' },
-  views: { key: 'view', field: 'place', states: { cutting: 'CUTTING', line: 'LINE', quality: 'QUALITY', subcontractor: 'SUBCONTRACTOR', finished: 'FINISHED', void: 'VOID' }, all: 'all', base: 'active' },
+  views: { key: 'view', field: 'place', states: { cutting: 'CUTTING', line: 'LINE', quality: 'QUALITY', subcontractor: 'SUBCONTRACTOR', finished: 'FINISHED', void: 'VOID' }, all: 'all', base: 'active', excludes: { stuck: ['WAITING', 'SUBCONTRACTOR', 'QUALITY', 'FINISHED', 'VOID'] satisfies BundlePlace[], onHold: ['CUTTING', 'WAITING', 'LINE', 'SUBCONTRACTOR', 'FINISHED', 'VOID'] satisfies BundlePlace[] } },
 })
 /** A place of the bar in the words of Rows ▾ (keys of this page). */
 export const PLACE_WORD: Readonly<Record<BundlePlace, string>> = { CUTTING: 'view.cutting', WAITING: 'place.waiting', LINE: 'view.line', SUBCONTRACTOR: 'view.subcontractor', QUALITY: 'view.quality', FINISHED: 'view.finished', VOID: 'view.void' }

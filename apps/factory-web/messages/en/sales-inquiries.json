@@ -48,6 +48,7 @@
     "moreReading": "Reading more…",
     "showMore": "Show {count} more",
     "kindNotHere": "Change requests: not here",
+    "kindNeedsOrders": "{kind}: needs the right to see orders",
     "countPortal_one": "{count} portal order",
     "countPortal_other": "{count} portal orders",
     "countChange_one": "{count} change request",

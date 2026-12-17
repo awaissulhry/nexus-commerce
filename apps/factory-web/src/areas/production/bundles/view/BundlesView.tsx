@@ -161,6 +161,8 @@ function Bundles({ model, actions }: { model: BundlesModel; actions?: BundlesAct
   const filtered = model.q.trim() !== '' || (model.view !== 'active' && !bar.term)
   const state = model.rows.problem ? (
     <EmptyState title={t('list.failed')} description={scoped(`production:${model.rows.problem}`)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
+  ) : items && items.length === 0 && model.rows.more /* N33: an answer looks at the newest bundles only: not the end of the list */ ? (
+    <EmptyState title={t('list.noneYet.title')} description={t('list.noneYet.body')} action={<Button size="sm" onClick={() => actions?.onMore?.()}>{t('list.noneYet.older')}</Button>} />
   ) : items && items.length === 0 && !(bar.term && !filtered) /* N33: the frame says it */ ? (
     filtered ? (
       <EmptyState

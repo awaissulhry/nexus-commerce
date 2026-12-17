@@ -203,6 +203,9 @@ describe('one queue and its tiles, never who (design "To decide")', () => {
     expect((await ids(`limit=1&q=${encodeURIComponent(last.workOrder.number.toLowerCase())}`)).length).toBe(1)
     const counts = await ok('viewer', 'GET', `/production/labour/counts?siteId=${siteA1}&${f(`line:${lineL1};date>=${day};date<=${day}`)}`)
     expect(counts.corrections).toBe(of((item) => item.kind === 'CORRECTION' && item.line?.id === lineL1 && item.workDate === day).length)
+    const searched = await ok('viewer', 'GET', `/production/labour/counts?q=${encodeURIComponent(last.workOrder.number.toLowerCase())}`)
+    const hits = (await ok('viewer', 'GET', `/production/labour/inbox?limit=200&q=${encodeURIComponent(last.workOrder.number.toLowerCase())}`)).items as Json[]
+    expect(searched).toMatchObject({ corrections: hits.filter((item) => item.kind === 'CORRECTION').length, disputes: hits.filter((item) => item.kind === 'DISPUTE').length, offStandard: hits.filter((item) => item.kind === 'OFF_STANDARD').length, heldDays: 0 })
     const lines = async (session: string) => ((await ok(session, 'GET', '/list-filters/production.labour/line')).choices as Json[]).map((row) => row.value)
     expect(await lines('viewer')).toContain(lineL1)
     expect(await lines('companyB')).not.toContain(lineL1)

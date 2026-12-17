@@ -56,10 +56,10 @@ export function ServicePage() {
   const cursor = useRef<string | null>(null)
   const readId = useRef(0)
   const query = useMemo(() => ({ view: address.view, kind: address.kind, cover: address.cover, serial: address.serial, q: address.q, f: address.f }), [address.view, address.kind, address.cover, address.serial, address.q, address.f])
-  const tilesUnder = SERVICE_BAR.counts(address) // N33: the tiles count under the bar, without its status
+  const tilesUnder = SERVICE_BAR.counts(address) // N33: the tiles count under the bar, without its status, and under the search and the serial
 
   const readCounts = useCallback(() => {
-    caseCounts(api, tilesUnder)
+    caseCounts(api, { f: tilesUnder, q: address.q, serial: address.serial })
       .then((answer) => {
         setCounts(answer)
         setCountsFailed(false)
@@ -68,7 +68,7 @@ export function ServicePage() {
         setCounts(null)
         setCountsFailed(true)
       })
-  }, [api, tilesUnder])
+  }, [api, tilesUnder, address.q, address.serial])
 
   const load = useCallback(async () => {
     if (!can.view) return

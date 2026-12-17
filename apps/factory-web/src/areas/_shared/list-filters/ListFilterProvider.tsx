@@ -24,7 +24,7 @@ export function ListFilterProvider({ children }: { children?: ReactNode }) {
     const held = new Set(rights)
     return {
       can: (permission) => held.has(permission),
-      choices: async (list, field, { q, picked }) => answer.parse(await api.get(`/list-filters/${list}/${field}`, { query: { q: q.trim() || undefined, picked: picked.length > 0 ? picked.join(',') : undefined } })),
+      choices: async (list, field, { q, picked, party }) => answer.parse(await api.get(`/list-filters/${list}/${field}`, { query: { q: q.trim() || undefined, picked: picked.length > 0 ? picked.join(',') : undefined, party } })),
       readOpen: (list) => {
         try {
           return window.localStorage.getItem(keyOf(person, list)) === '1'

@@ -122,25 +122,13 @@ function linkedWhere(linked: string | undefined): Prisma.ServiceCaseWhereInput {
   return { links: { some: { recordType, recordId } } }
 }
 
-function whereOf(caller: CommandCaller, query: ListQuery, bar: Prisma.ServiceCaseWhereInput): Prisma.ServiceCaseWhereInput {
-  const context = officeOf(caller)
-  const statuses = query.status ? query.status.split(',').map((entry) => entry.trim()).filter(Boolean) : []
-  const bad = statuses.find((status) => !(CASE_STATUSES as readonly string[]).includes(status))
-  if (bad) throw new ValidationError('Not a case status.', [{ path: 'querystring/status', message: `One or more of ${CASE_STATUSES.join(', ')}.` }])
-  if (query.kind && !(CASE_KINDS as readonly string[]).includes(query.kind)) throw new ValidationError('Not a kind of case.', [{ path: 'querystring/kind', message: CASE_KINDS.join(', ') }])
-  if (query.owner && query.owner !== 'me' && !isUuid(query.owner)) throw new ValidationError('Not an owner.', [{ path: 'querystring/owner', message: "A person's id, or me." }])
+/** The search and one garment's serial; N33: the tiles count under them too. */
+function searchWhere(query: Pick<ListQuery, 'q' | 'serial'>): Prisma.ServiceCaseWhereInput {
   const q = (query.q ?? '').trim()
   const serial = (query.serial ?? '').trim()
   return {
     AND: [
-      scopeOfCaller(caller),
-      bar, // N33
-      statuses.length > 0 ? { status: { in: statuses as CaseStatus[] } } : viewWhere(query.view ?? 'open', context.actorId),
-      query.kind ? { kind: query.kind } : {},
-      query.partyId ? { partyId: query.partyId } : {},
-      query.owner ? { ownerId: query.owner === 'me' ? context.actorId : query.owner } : {},
       serial ? { OR: [{ serial }, { garmentSerial: serial }] } : {},
-      linkedWhere(query.linked),
       q
         ? {
             OR: [
@@ -152,6 +140,27 @@ function whereOf(caller: CommandCaller, query: ListQuery, bar: Prisma.ServiceCas
             ],
           }
         : {},
+    ],
+  }
+}
+
+function whereOf(caller: CommandCaller, query: ListQuery, bar: Prisma.ServiceCaseWhereInput): Prisma.ServiceCaseWhereInput {
+  const context = officeOf(caller)
+  const statuses = query.status ? query.status.split(',').map((entry) => entry.trim()).filter(Boolean) : []
+  const bad = statuses.find((status) => !(CASE_STATUSES as readonly string[]).includes(status))
+  if (bad) throw new ValidationError('Not a case status.', [{ path: 'querystring/status', message: `One or more of ${CASE_STATUSES.join(', ')}.` }])
+  if (query.kind && !(CASE_KINDS as readonly string[]).includes(query.kind)) throw new ValidationError('Not a kind of case.', [{ path: 'querystring/kind', message: CASE_KINDS.join(', ') }])
+  if (query.owner && query.owner !== 'me' && !isUuid(query.owner)) throw new ValidationError('Not an owner.', [{ path: 'querystring/owner', message: "A person's id, or me." }])
+  return {
+    AND: [
+      scopeOfCaller(caller),
+      bar, // N33
+      statuses.length > 0 ? { status: { in: statuses as CaseStatus[] } } : viewWhere(query.view ?? 'open', context.actorId),
+      query.kind ? { kind: query.kind } : {},
+      query.partyId ? { partyId: query.partyId } : {},
+      query.owner ? { ownerId: query.owner === 'me' ? context.actorId : query.owner } : {},
+      searchWhere(query),
+      linkedWhere(query.linked),
     ],
   }
 }
@@ -190,13 +199,13 @@ export async function listCases(caller: CommandCaller, query: ListQuery) {
 }
 
 /** GET /sales/service/cases/counts */
-export async function caseCounts(caller: CommandCaller, query: { readonly f?: string | undefined } = {}) {
+export async function caseCounts(caller: CommandCaller, query: Pick<ListQuery, 'f' | 'q' | 'serial'> = {}) {
   const context = officeOf(caller)
   const now = serverClock.now()
   const today = businessDate(now)
   const asks = asksOf(actorOf(context), SERVICE_FILTERS, query.f) // N33: the tiles count under the bar, as the list reads
   return caller.withClient(async (client) => {
-    const scope = await coverWhere(client, { AND: [scopeOfCaller(caller), barWhere(asks, today)] }, asks.has('cover') ? [choiceOf(asks, 'cover') ?? []] : [], today)
+    const scope = await coverWhere(client, { AND: [scopeOfCaller(caller), barWhere(asks, today), searchWhere(query)] }, asks.has('cover') ? [choiceOf(asks, 'cover') ?? []] : [], today)
     const count = async (view: CaseView) => client.serviceCase.count({ where: { AND: [scope, viewWhere(view, context.actorId)] } })
     return {
       tiles: { new: await count('new'), waitingCustomer: await count('waitingCustomer'), waitingPart: await count('waitingPart') },

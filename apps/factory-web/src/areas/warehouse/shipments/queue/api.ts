@@ -98,6 +98,7 @@ export const atRiskSchema = z.object({
   tiles: z.object({ late: z.number(), held: z.number(), missedCutOff: z.number(), atRisk: z.number(), notPlanned: z.number() }),
   shipments: z.array(queueRowSchema),
   notPlanned: z.array(z.object({ salesOrderId: z.string(), number: z.string(), customerRef: z.string().nullable(), partyCode: z.string(), partyName: z.string(), siteId: z.string().nullable(), shipBy: z.string().nullable(), cutOff: cutOffSchema.nullable(), risk: z.enum(QUEUE_RISKS), garments: z.number() })),
+  truncated: z.boolean(), // N33
 })
 export type AtRisk = z.infer<typeof atRiskSchema>
 export type NotPlanned = AtRisk['notPlanned'][number]

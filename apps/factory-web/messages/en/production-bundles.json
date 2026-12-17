@@ -127,7 +127,12 @@
     "export_one": "Export {count} (CSV)",
     "export_other": "Export {count} (CSV)",
     "fileName": "bundles",
-    "keysTitle": "Keys of this list"
+    "keysTitle": "Keys of this list",
+    "noneYet": {
+      "title": "No match among the newest bundles",
+      "body": "The older bundles have not been looked at yet.",
+      "older": "Look at the older ones"
+    }
   },
   "reprint": {
     "asPdf": "No printer: a PDF in this browser",

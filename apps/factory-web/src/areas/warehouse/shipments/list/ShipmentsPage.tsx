@@ -12,6 +12,7 @@ import { printDdtsPlan, type PrintOutcome } from '../daily-model'
 import { downloadText, useCoalesced, useLive } from '../hooks'
 import {
   abilitiesOf,
+  cardPress,
   carrierWords,
   cutOffCards,
   cutOffsBySite,
@@ -23,6 +24,7 @@ import {
   rowsQuery,
   shipmentsCsv,
   tileCounts,
+  todayAddress,
   zonedToday,
   type ShipmentsAddress,
 } from '../model'
@@ -94,8 +96,7 @@ function ShipmentsContainer() {
   const readId = useRef(0)
 
   const go = useCallback((next: Partial<ShipmentsAddress>) => router.replace(listAddress(pathname, { ...address, ...next })), [router, pathname, address])
-  // A cut-off card: today's rows of that carrier (pressed again: every carrier), in place of the bar's own carriers.
-  const onCarrier = (next: string | null) => go({ rows: 'today', carrier: next, f: withoutField(SHIPMENT_BAR.view(address, 'today').f ?? '', 'carrier') })
+  const onCarrier = (next: string | null) => go(cardPress(address, next))
 
   const load = useCallback(async () => {
     const id = ++readId.current
@@ -211,6 +212,7 @@ function ShipmentsContainer() {
     rows,
     q,
     term,
+    todayTerm: SHIPMENT_BAR.term(todayAddress(address)),
     countsTerm,
     carrier,
     site,

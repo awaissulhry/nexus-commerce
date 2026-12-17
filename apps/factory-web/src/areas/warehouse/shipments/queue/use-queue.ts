@@ -7,6 +7,7 @@ import { placeHolds } from '../holds/api'
 import { bulkProblem, holdable, HOLD_REFUSALS, type BulkHoldModel } from '../holds/model'
 import { useCoalesced, useLive } from '../hooks'
 import { atRisk as readAtRisk, openProblems, searchShipments, shipToday, type AtRisk, type ProblemList, type SearchPage, type ShipToday } from './api'
+import { withoutField } from '../../../../list-frame/filters/model' // N33
 import { gridOf, isSearch, type QueueDepthActions, type QueueDepthModel } from './model'
 import { failed, LOADING, ready, writeWords, type DepthAbilities, type Read } from './shared/depth'
 
@@ -25,11 +26,12 @@ const answerOf = <V,>(asked: Asked<V>, term: string): Read<V> => (asked.term ===
  * and view) and, while a term is typed, the search (`GET /shipping/queue/search`, any status, 50 a page). Live: a shipment or
  * shipping event reads them again (coalesced). Hold N (the selection row) = ONE `POST /shipping/holds`.
  */
-export function useShipmentsDepth({ rows, q, term, countsTerm, carrier, site, companySites, prefix, can, onSite, onCarrier, onOpen, onPlan, onExport }: {
+export function useShipmentsDepth({ rows, q, term, todayTerm, countsTerm, carrier, site, companySites, prefix, can, onSite, onCarrier, onOpen, onPlan, onExport }: {
   rows: string
   q: string
-  /** N33: the filter bar, and without its state (the Exceptions tile). Each grid's read asks it; the cards and the sites stay whole. */
+  /** N33: the filter bar; as a cut-off card's press asks it of Ship today (the cards and tiles count under it); without its state (the Exceptions tile). */
   term: string
+  todayTerm: string
   countsTerm: string | undefined
   carrier: string | null
   /** The site whose day is read (`?site=`, else the first the bar asks). */
@@ -60,7 +62,6 @@ export function useShipmentsDepth({ rows, q, term, countsTerm, carrier, site, co
   const siteId = site && sites?.some((entry) => entry.siteId === site) ? site : (sites?.[0]?.siteId ?? null)
   const searching = isSearch(q)
   const riskTerm = rows === 'atRisk' ? term : ''
-  const todayTerm = rows === 'today' ? term : ''
   const problemsTerm = (rows === 'exceptions' ? term : countsTerm) ?? ''
   // The newest question of each read: an answer to an older one is not shown.
   const asked = useRef({ risk: 0, today: 0, problems: 0 })
@@ -191,6 +192,7 @@ export function useShipmentsDepth({ rows, q, term, countsTerm, carrier, site, co
     siteId,
     today: today.read,
     rowsStale: today.term !== todayTerm,
+    cardsFiltered: withoutField(todayTerm, 'carrier') !== '',
     atRisk: answerOf(risk, riskTerm),
     exceptions: answerOf(exceptions, problemsTerm),
     search,

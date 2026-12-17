@@ -69,24 +69,27 @@ const namedCodes =
 /** The customers of the Customers list: its two roles, inside the reader's reach. */
 const customerWall = (actor: Actor): Prisma.PartyWhereInput => ({ AND: [scopeWhere(actor, PARTIES_VIEW, PARTY_SCOPE) as Prisma.PartyWhereInput, { roles: { hasSome: ['CUSTOMER', 'BRAND'] } }] })
 
+/** On one customer's page: their rows only. */
+const ofParty = (party: string | undefined) => (party ? { partyId: party } : {})
+
 /** The sales orders this person sees in the list: orders.view's, and for a designer the orders they are on (the list's own wall). */
-async function ordersOf({ db, actor }: ChoicesCaller): Promise<Prisma.SalesOrderWhereInput> {
+async function ordersOf({ db, actor, party }: ChoicesCaller): Promise<Prisma.SalesOrderWhereInput> {
   const own = seesOwnOrdersOnly(actor.grants) && actor.tenantId && actor.userId ? await ordersUserIsOn(db, { tenantId: actor.tenantId, userId: actor.userId }) : null
-  return seenOrdersOf(actor, own)
+  return { AND: [seenOrdersOf(actor, own), ofParty(party)] }
 }
 const ofOrders =
   (read: (orders: Prisma.SalesOrderWhereInput) => ChoicesRead): ChoicesRead =>
   async (caller, ask) =>
     read(await ordersOf(caller))(caller, ask)
 
-/** The labels on the garments of the orders seen: only the brands whose orders this person may see (the Brand cell names no other), and our own collection. */
+/** The labels on the garments of the orders seen: only the brands whose orders this person may see, or the customer of an order they see (the Brand cell names no other), and our own collection. */
 const labelChoices: ChoicesRead = async (caller, ask) => {
   const orders = await ordersOf(caller)
   const own: FilterChoice = { value: 'own', label: 'Own collection', names: { en: 'Own collection', it: 'Collezione propria' } }
   const needle = ask.q?.toLowerCase()
   const named = ask.picked.includes('own') || !needle || Object.values(own.names!).some((name) => name.toLowerCase().includes(needle))
   const ours = named && (await caller.db.salesOrder.findFirst({ where: { AND: [orders, { lines: { some: { style: { brandPartyId: null } } } }] }, select: { id: true } })) !== null
-  const brands = await partyChoices((actor) => ({ AND: [scopeWhere(actor, ORDERS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput, { brandStyles: { some: { salesOrderLines: { some: { order: orders } } } } }] }))(caller, { ...ask, picked: ask.picked.filter((value) => value !== 'own') })
+  const brands = await partyChoices((actor) => ({ AND: [{ OR: [scopeWhere(actor, ORDERS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput, { salesOrders: { some: orders } }] }, { brandStyles: { some: { salesOrderLines: { some: { order: orders } } } } }] }))(caller, { ...ask, picked: ask.picked.filter((value) => value !== 'own') })
   return { ...brands, choices: [...(ours ? [own] : []), ...brands.choices] }
 }
 
@@ -96,11 +99,11 @@ export const SALES_FILTERS: readonly FilterSource[] = [
     customer: partyChoices((actor) => ({
       OR: [{ inquiries: { some: incomingWalls.request(actor) } }, { portalOrderRequests: { some: incomingWalls.catalogue(actor) } }, { salesOrders: { some: { changeRequests: { some: incomingWalls.change(actor) } } } }],
     })),
-    owner: userChoices((actor) => ({ assignedInquiries: { some: incomingWalls.request(actor) } })),
+    owner: (caller, ask) => userChoices((actor) => ({ assignedInquiries: { some: { AND: [incomingWalls.request(actor), ofParty(caller.party)] } } }))(caller, ask),
   }),
   filterSource(QUOTE_FILTERS, quotesDoor, QUOTES_VIEW, {
     customer: partyChoices((actor) => ({ quotes: { some: quoteWall(actor) } })),
-    madeBy: peopleOf(async ({ db, actor }) => (await db.quote.findMany({ where: quoteWall(actor), distinct: ['createdById'], select: { createdById: true } })).map((quote) => quote.createdById)),
+    madeBy: peopleOf(async ({ db, actor, party }) => (await db.quote.findMany({ where: { AND: [quoteWall(actor), ofParty(party)] }, distinct: ['createdById'], select: { createdById: true } })).map((quote) => quote.createdById)),
   }),
   filterSource(CUSTOMER_FILTERS, partiesDoor, PARTIES_VIEW, {
     country: namedCodes('region', async ({ db, actor }) => (await db.party.findMany({ where: customerWall(actor), distinct: ['country'], select: { country: true } })).map((row) => row.country)),

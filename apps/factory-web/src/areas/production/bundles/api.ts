@@ -107,8 +107,8 @@ const tilesSchema = z.object({
 export type BundleTiles = z.infer<typeof tilesSchema>
 
 // F-PR-02: the tiles follow the customer filter (`partyId`).
-export const bundleTiles = (api: ApiClient, siteId: string | null, signal?: AbortSignal, partyId?: string, /* N33: the filter bar's term */ f?: string): Promise<BundleTiles> =>
-  api.get('/production/bundles/tiles', { query: { siteId: siteId ?? undefined, partyId, f }, schema: tilesSchema, signal })
+export const bundleTiles = (api: ApiClient, siteId: string | null, signal?: AbortSignal, partyId?: string, /* N33: the filter bar's term and the search */ f?: string, q?: string): Promise<BundleTiles> =>
+  api.get('/production/bundles/tiles', { query: { siteId: siteId ?? undefined, partyId, f, q: q?.trim() || undefined }, schema: tilesSchema, signal })
 
 // ---- the record ---------------------------------------------------------------------------------------------------------------
 
