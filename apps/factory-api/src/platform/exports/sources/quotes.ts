@@ -1,26 +1,25 @@
 import { ValidationError } from '@nexus/factory-domain/core/errors' // B-CQ-013
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { QUOTE_GROUP_TERMS, QUOTE_SORTS, type QuoteGroupTerm, type QuoteSort } from '@nexus/factory-domain/sales/before-order/groups' // B-CQ-013
 import { QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
-import { addDays, QUOTE_STATUSES, type QuoteStatus } from '@nexus/factory-domain/sales/quotes/quotes'
-import { serverClock } from '../../../core/time'
+import { QUOTE_STATUSES, type QuoteStatus } from '@nexus/factory-domain/sales/quotes/quotes'
 import { listQuotes, type ListQuotesQuery } from '../../../modules/sales/quotes/quotes'
-import { defineExportSource, partyTerm } from '../source' // F-SA-224: + the customer term
+import { QUOTE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
+import { barTerm, defineExportSource, partyTerm } from '../source' // F-SA-224: + the customer term; N33: + the filter bar's
 
 /**
  * Sales › Quotes (SCR-034, `/sales/quotes`): the export of the list as the screen shows it. The address is the list's
  * own (apps/factory-web areas/sales/quotes/list QuotesPage filtersOf): `?status=…`, `?mine=1` (the quotes the person
- * made), `?expiring=1` (only with `status=SENT`: valid until at most 7 days from today, not past — the screen keeps
- * these rows of each page itself, so does the read here) and `?q=` (number or customer reference); nothing: every
+ * made), `?expiring=1` (only with `status=SENT`: valid until at most 7 days from today, not past; N33: the list's read keeps them) and `?q=` (number or customer reference); nothing: every
  * quote, newest first. F-SA-224: `?party=` (one customer's quotes; malformed: refused). Read through the module's listQuotes (quotes.view, its companies and customers). Net and total
  * are the price grain, the margin % the margin grain: each absent from the file without its grain.
  * B-CQ-013 (customer page › Quotes & incoming): `?group=` (a before-order group of quotes, OPEN_QUOTES or LIVE) and `?sort=urgent`
  * ("Most urgent first") read into the same listQuotes — screen = file; a wrong value is refused in words, never dropped (a file of
  * more rows than the screen).
+ * N33: `?f=` (the filter bar's term), and `?sort=valid` (the last day, soonest first: until N33 the file of that order was refused).
  */
 
 type Row = Awaited<ReturnType<typeof listQuotes>>['quotes'][number]
-type Query = Omit<ListQuotesQuery, 'cursor' | 'limit'> & { readonly expiring: boolean }
+type Query = Omit<ListQuotesQuery, 'cursor' | 'limit'>
 
 const isStatus = (value: string | null): value is QuoteStatus => value !== null && (QUOTE_STATUSES as readonly string[]).includes(value)
 
@@ -32,12 +31,6 @@ function termOf<Term extends string>(address: URLSearchParams, name: string, ter
   return value as Term
 }
 // ---- end B-CQ-013
-
-/** Sent and valid until today + 7 days at most, not past (web model.ts isExpiring). */
-function isExpiring(row: Row, today: string): boolean {
-  if (row.status !== 'SENT' || !row.validUntil) return false
-  return row.validUntil >= today && row.validUntil <= addDays(today, 7)
-}
 
 export const quotes = defineExportSource<Query, Row>({
   listKey: 'sales.quotes',
@@ -54,15 +47,14 @@ export const quotes = defineExportSource<Query, Row>({
       ...(group ? { group } : {}),
       ...(sort ? { sort } : {}),
       ...(address.get('mine') === '1' ? { mine: 'true' as const } : {}),
-      expiring: address.get('expiring') === '1' && status === 'SENT',
+      ...(address.get('expiring') === '1' && status === 'SENT' ? { expiring: 'true' as const } : {}),
       q,
+      f: barTerm(address, QUOTE_FILTERS), // N33
     }
   },
   async read(caller, query, cursor, limit) {
-    const { expiring, ...filters } = query
-    const page = await listQuotes(caller, { ...filters, cursor: cursor ?? undefined, limit })
-    const today = businessDate(serverClock.now())
-    return { rows: expiring ? page.quotes.filter((row) => isExpiring(row, today)) : page.quotes, next: page.nextCursor }
+    const page = await listQuotes(caller, { ...query, cursor: cursor ?? undefined, limit })
+    return { rows: page.quotes, next: page.nextCursor }
   },
   columns: {
     number: { value: (row, words) => `${row.number} ${words('versionChip').replace('{revision}', String(row.revision))}` },

@@ -170,7 +170,7 @@ describe('F-CW-101: a phase is a door — ?tab=work&phase=<PHASE> (S16, S26)', (
   it('the sheet writes the door in one write: the phase alone beside rows=all, the search and the waiting term dropped', () => {
     const hook = readFileSync(new URL('../../orders/list/use-orders-sheet.ts', import.meta.url), 'utf8')
     expect(hook).toContain("extra: phase ? { phase } : withoutExtra(extra, 'phase'),")
-    expect(hook).toContain("...(phase ? { rows: 'all' as const, waiting: null, q: '' } : view ? { rows: view.rows, waiting: view.waiting ?? null } : {}),")
+    expect(hook).toContain("...(phase ? { rows: 'all' as const, waiting: null, q: '', f: '' /* N33: the phases are counted without the bar */ } : view ?")
     const tab = readFileSync(new URL('./view/WorkTab.tsx', import.meta.url), 'utf8')
     expect(tab).toContain("if (group.door.kind === 'phase') sheet.actions.onPhase?.(group.door.phase)")
     // Pressed while shown: all orders again; every other pick leaves the door in the same write (each view stands alone).

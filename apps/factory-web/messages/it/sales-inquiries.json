@@ -27,7 +27,6 @@
     "search": "Cerca numero, cliente, richiesta…",
     "rows": "Righe",
     "sourceLabel": "Come è arrivata",
-    "allSources": "Ogni provenienza",
     "fromLabel": "Da",
     "allFrom": "Ogni cliente e potenziale cliente",
     "prospectsOnly": "Solo potenziali clienti (non ancora clienti)",
@@ -49,6 +48,7 @@
     "moreReading": "Lettura in corso…",
     "showMore": "Mostra altre {count}",
     "kindNotHere": "Richieste di modifica: non qui",
+    "kindNeedsOrders": "{kind}: serve il permesso di vedere gli ordini",
     "countPortal_one": "{count} ordine dal portale",
     "countPortal_other": "{count} ordini dal portale",
     "countChange_one": "{count} richiesta di modifica",
@@ -57,7 +57,6 @@
     "countMixed_other": "{count} richieste e ordini dal portale",
     "countAny_one": "{count} riga",
     "countAny_other": "{count} righe",
-    "kindNotHereHint": "Le richieste di modifica non sono in questa scheda: cambiano un ordine confermato (si rispondono sull’ordine e in Home › Approvazioni).",
     "searchHost": "Cerca numero, richiesta…",
     "moreTools": "Altro: tipo e come è arrivata"
   },
@@ -141,20 +140,11 @@
   "chip": {
     "label": "Filtri",
     "tile": "Righe: {tile}",
-    "source": "Provenienza: {source}",
-    "prospect": "Da: solo potenziali clienti",
-    "party": "Da: {name}",
-    "partyUnknown": "Da: un cliente",
     "q": "Ricerca: “{q}”",
     "clear": "Togli il filtro {what}",
     "clearAll": "Togli tutti",
-    "status": "Stato: {status}",
     "company": "Azienda: {name}",
     "companyUnknown": "Azienda: una azienda",
-    "received": "Arrivate: {from} – {to}",
-    "receivedOn": "Arrivate: {day}",
-    "receivedFrom": "Arrivate dal {from}",
-    "receivedTo": "Arrivate fino al {to}",
     "outcome": {
       "ORDERED": "Diventate: un ordine (subito o dal preventivo)",
       "DECLINED": "Diventate: rifiutate (non “Non è un ordine”)",
@@ -958,7 +948,12 @@
     "empty": "Nessun cliente aspetta una risposta",
     "emptyBody": "Una conversazione su un ordine, un preventivo, un reso o un altro record di un cliente arriva qui quando il cliente ha scritto per ultimo; la tua risposta la toglie.",
     "noRight": "Le risposte dei clienti richiedono il permesso di leggere le conversazioni",
-    "noRightBody": "Chiedi a un amministratore il permesso «Leggere le conversazioni» (threads): l'elenco mostra solo le conversazioni dei record che puoi aprire."
+    "noRightBody": "Chiedi a un amministratore il permesso «Leggere le conversazioni» (threads): l'elenco mostra solo le conversazioni dei record che puoi aprire.",
+    "floorQuestion": "Domanda dal reparto",
+    "asked": "Chiesto {since}; la risposta dell’ufficio la toglie",
+    "askedHours": "{n} h",
+    "askedDays": "{n} g",
+    "question": "Domanda"
   },
   "recordType": {
     "SalesOrder": "Ordine",
@@ -979,7 +974,11 @@
     "MeasurementProfile": "Misure",
     "Party": "Cliente",
     "ChangeRequest": "Modifica prodotto",
-    "ApprovalRequest": "Approvazione"
+    "ApprovalRequest": "Approvazione",
+    "ChatGroup": "Chat",
+    "FloorRoom": "Reparto",
+    "TeamRoom": "Squadra",
+    "WorkOrder": "Cesta"
   },
   "catalogue": {
     "reading": "Lettura dell'ordine dal portale…",

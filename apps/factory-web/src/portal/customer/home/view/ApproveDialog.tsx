@@ -234,7 +234,8 @@ function WhatWeAsk({ page, model }: { page: ApprovalRead; model: ApproveDialogMo
 function KindContent({ page }: { page: ApprovalRead }) {
   const { t, locale, day } = useHomeWords()
   const order = page.content.revisedOrder
-  const facts = page.content.facts.length > 0 ? <KeyValue labelCase="sentence" items={page.content.facts.map((fact) => ({ label: fact.label, value: <span lang={page.locale}>{fact.value}</span> }))} /> : null
+  const shown = [...page.content.facts, ...(page.content.priceFacts ?? [])] // owr-s3-asks: the amounts only with the price right
+  const facts = shown.length > 0 ? <KeyValue labelCase="sentence" items={shown.map((fact) => ({ label: fact.label, value: <span lang={page.locale}>{fact.value}</span> }))} /> : null
   if (!order) {
     return facts ? (
       <section className="fw-pch-dsection" aria-labelledby="fw-pch-ask-facts">

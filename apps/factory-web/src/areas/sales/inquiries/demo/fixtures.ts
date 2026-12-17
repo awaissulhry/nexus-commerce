@@ -9,6 +9,7 @@ import { DEMO_COMPANIES, DEMO_TAG, DEMO_USER, OWNER_PERMISSIONS } from '../../..
 import { officeNavFor } from '../../../../shell/nav/office-nav'
 import { OfficeShellView, type OfficeShellViewModel } from '../../../../shell/office/view/OfficeShellView'
 import type { Assignees, CatalogueRecord, IncomingList, IncomingRow, InquiryRow, InquiryView, MailDraft, PartyOption, StyleDetail, StyleOption, WaitingPage } from '../api'
+import type { FloorQuestions } from '../floor-questions'
 import { incomingRowOf, inquiriesCan, type InquiriesCan, type ListTile } from '../model'
 
 /**
@@ -304,6 +305,16 @@ const REPLIES: WaitingPage['rows'] = [
 ]
 
 export const repliesOf = (rows: WaitingPage['rows'] = REPLIES, complete = true, next: string | null = null): WaitingPage => ({ rows: [...rows], count: rows.length, complete, next })
+
+/** Session 5 N24: the floor's questions nobody of the office answered yet (made-up people and words). */
+export const questionsOf = (): FloorQuestions => ({
+  rows: [
+    { messageId: uid('5904', 1), recordType: 'TeamRoom', recordId: uid('5905', 1), label: 'Team Demo', companyId: COMPANY_ID, siteId: null, basketCode: null, authorName: 'Tilde Demo', authorHidden: false, excerpt: 'Which thread for the red panel?', at: at(12, 9, 10), minutes: 25 },
+    { messageId: uid('5904', 2), recordType: 'WorkOrder', recordId: uid('5905', 2), label: 'WO-DEMO-0007', companyId: COMPANY_ID, siteId: null, basketCode: 'B-0405', authorName: null, authorHidden: true, excerpt: 'The zip is 2 cm too short. Can we use the next size?', at: at(12, 6, 30), minutes: 185 },
+  ],
+  count: 2,
+  complete: true,
+})
 
 /** The catalogue order as GET /sales/order-requests/:id answers it (price grain: the shown prices). */
 export const CATALOGUE_RECORD: CatalogueRecord = {

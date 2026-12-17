@@ -4,7 +4,7 @@ import { SHIPMENT_HOLD_REASONS } from '@nexus/factory-domain/shipping/holds/hold
 import { CUT_OFF_SOURCES } from '@nexus/factory-domain/shipping/queue/cutoff'
 import { QUEUE_RISKS } from '@nexus/factory-domain/shipping/queue/risk'
 import { SEARCH_MATCHES } from '@nexus/factory-domain/shipping/queue/search'
-import { SHIPMENT_STATUSES, type ShipmentStatus } from '@nexus/factory-domain/shipping/shipments'
+import { SHIPMENT_STATUSES } from '@nexus/factory-domain/shipping/shipments'
 import type { ApiClient } from '../../../../lib/api/client'
 // F-OP-132 (order page N6): a shipment's several orders.
 import { shipmentOrderSchema } from '../api'
@@ -98,12 +98,14 @@ export const atRiskSchema = z.object({
   tiles: z.object({ late: z.number(), held: z.number(), missedCutOff: z.number(), atRisk: z.number(), notPlanned: z.number() }),
   shipments: z.array(queueRowSchema),
   notPlanned: z.array(z.object({ salesOrderId: z.string(), number: z.string(), customerRef: z.string().nullable(), partyCode: z.string(), partyName: z.string(), siteId: z.string().nullable(), shipBy: z.string().nullable(), cutOff: cutOffSchema.nullable(), risk: z.enum(QUEUE_RISKS), garments: z.number() })),
+  truncated: z.boolean(), // N33
 })
 export type AtRisk = z.infer<typeof atRiskSchema>
 export type NotPlanned = AtRisk['notPlanned'][number]
 
-export const shipToday = (api: ApiClient, siteId: string): Promise<ShipToday> => api.get('/shipping/queue/today', { query: { siteId }, schema: shipTodaySchema })
-export const atRisk = (api: ApiClient, siteId: string | null): Promise<AtRisk> => api.get('/shipping/queue/at-risk', { query: siteId ? { siteId } : {}, schema: atRiskSchema })
+// N33: `f`, the page's filter bar, over the rows of each read.
+export const shipToday = (api: ApiClient, siteId: string, f?: string): Promise<ShipToday> => api.get('/shipping/queue/today', { query: { siteId, f: f || undefined }, schema: shipTodaySchema })
+export const atRisk = (api: ApiClient, siteId: string | null, f?: string): Promise<AtRisk> => api.get('/shipping/queue/at-risk', { query: { siteId: siteId ?? undefined, f: f || undefined }, schema: atRiskSchema })
 
 // ---- the search (LOG-120) ---------------------------------------------------------------------------------------------------------
 
@@ -140,8 +142,8 @@ export type SearchRow = z.infer<typeof searchRowSchema>
 export const searchSchema = z.object({ term: z.string().nullable(), notKept: z.array(z.enum(['SSCC'])), shipments: z.array(searchRowSchema), nextCursor: z.string().nullable() })
 export type SearchPage = z.infer<typeof searchSchema>
 
-export const searchShipments = (api: ApiClient, query: { q: string; status: ShipmentStatus | null; cursor: string | null }): Promise<SearchPage> =>
-  api.get('/shipping/queue/search', { query: { q: query.q, status: query.status ?? undefined, cursor: query.cursor ?? undefined, limit: 50 }, schema: searchSchema })
+export const searchShipments = (api: ApiClient, query: { q: string; f?: string | undefined; cursor: string | null }): Promise<SearchPage> =>
+  api.get('/shipping/queue/search', { query: { q: query.q, f: query.f || undefined, cursor: query.cursor ?? undefined, limit: 50 }, schema: searchSchema })
 
 // ---- tracking problems (the Exceptions tile and view) ----------------------------------------------------------------------------
 
@@ -152,4 +154,4 @@ export const problemsSchema = z.object({
 export type ProblemList = z.infer<typeof problemsSchema>
 export type ProblemRow = ProblemList['problems'][number]
 
-export const openProblems = (api: ApiClient): Promise<ProblemList> => api.get('/shipping/tracking-problems', { query: { open: 'true' }, schema: problemsSchema })
+export const openProblems = (api: ApiClient, f?: string): Promise<ProblemList> => api.get('/shipping/tracking-problems', { query: { open: 'true', f: f || undefined }, schema: problemsSchema })

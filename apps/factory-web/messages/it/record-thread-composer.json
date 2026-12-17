@@ -33,7 +33,9 @@
     "closed": "Chiuso da {who}, {date}",
     "closedPlain": "Questo thread è chiuso.",
     "reopen": "Riapri",
-    "noRight": "Puoi leggere questo thread; per scrivere serve un altro ruolo."
+    "noRight": "Puoi leggere questo thread; per scrivere serve un altro ruolo.",
+    "closedChat": "Questa chat è chiusa.",
+    "openAgain": "Riapri"
   },
   "prospect": {
     "line": "{party} è un potenziale cliente, non ancora un cliente.",
@@ -119,7 +121,8 @@
   "hint": {
     "customer": "Il cliente legge questo messaggio.",
     "office": "Solo l'ufficio legge questa nota.",
-    "floor": "Il reparto legge questo messaggio. Il cliente no."
+    "floor": "Il reparto legge questo messaggio. Il cliente no.",
+    "bridge": "Lo leggono il cliente e il reparto."
   },
   "refusal": {
     "NO_WORK_ORDER": "Questo ordine non ha ancora un ordine di lavoro: al reparto non è arrivato nulla.",
@@ -128,5 +131,8 @@
     "TOO_MANY_VOICE": "Questa chat contiene già tutti i messaggi vocali possibili.",
     "GROUP_DELETED": "Questo gruppo è stato eliminato: non si può più scrivere.",
     "other": "Non è stato possibile inviarlo. Riprova."
-  }
+  },
+  "placeholderBridge": "Scrivi al cliente e al reparto…",
+  "placeholderFloor": "Scrivi al reparto…",
+  "placeholderBridgePortal": "Scrivete…"
 }

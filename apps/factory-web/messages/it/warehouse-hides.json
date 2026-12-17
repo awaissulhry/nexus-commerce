@@ -4,10 +4,6 @@
     "dashboardOn": "Mostra il cruscotto della pelle",
     "dashboardOff": "Nascondi il cruscotto della pelle"
   },
-  "filter": {
-    "article": "Articolo",
-    "articleColour": "Articolo e colore"
-  },
   "tile": {
     "noRemnants": "nessun pezzo a magazzino"
   },

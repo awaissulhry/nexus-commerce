@@ -114,6 +114,8 @@ describe('the ONE people read', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(JSON.stringify(after.body)).not.toContain(PEOPLE.followsRequest.id)
   })
 
+  // Session 5 N23 (Owner round 2026-12-17, Q1 = A): still true here (an order's chat); only a chat the office opened with the floor lists
+  // the floor people the office chose, by their shown name (chat/bridges.pg.vitest.test.ts).
   it('PORTAL: never a floor person (an account of a floor worker with no office role is no face at all)', async () => {
     // A floor worker's own account (Worker.userId) with no office role, following SEED-SO-0002 (written past the rules: test data).
     const floor = { id: newId(), name: 'Made-up Floor Person' }

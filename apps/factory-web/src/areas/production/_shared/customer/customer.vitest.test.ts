@@ -66,7 +66,7 @@ describe('the address key ?party=', () => {
     expect(callsAddressText({ ...callsAddressOf(params(`party=${A}`)), view: 'closed' })).toBe(`?view=closed&party=${A}`)
     const instructions = listAddressOf(params(`party=${A}`))
     expect(listQueryText({ ...instructions, q: 'cuff' })).toBe(`?q=cuff&party=${A}`)
-    expect(isFiltered(instructions)).toBe(true)
+    expect(isFiltered(instructions)).toBe(false) // N33: the customer is the filter bar's, which says its own empty list
     expect(isFiltered(listAddressOf(params('')))).toBe(false)
     expect(reportsAddressText({ ...reportsAddressOf(params(`party=${A}`)), date: '2026-11-16' })).toBe(`?date=2026-11-16&party=${A}`)
     // Dispatch needs every customer and has no filter of its own: the address keeps it for the next page.

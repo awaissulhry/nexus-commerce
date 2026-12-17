@@ -1,23 +1,23 @@
-import { isUuid } from '@nexus/factory-domain/core/ids'
 import { isBusinessDate } from '@nexus/factory-domain/core/time'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { SHIPMENT_STATUSES, type ShipmentStatus } from '@nexus/factory-domain/shipping/shipments'
 import { searchShipments, type SearchQuery, type SearchRow } from '../../../modules/shipping/queue/search'
-import { defineExportSource } from '../source'
+import { SHIPMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
+import { barTermWith, defineExportSource } from '../source'
 
 /**
  * Warehouse › Shipments, its SECOND list frame "Search and history" (B-W2b-386; LOG-120: "search by order, tracking
  * number, SSCC, customer PO or serial, and the history export"; the page's first list is `warehouse.shipments`,
  * ./shipments.ts): every shipment the search finds, any status, newest first. The address is the frame's: `?q=` (a shipment,
- * order or tracking number, the customer's PO or name, a carton's marks code or a serial), `?status=`, `?site=`,
- * `?from=` / `?to=` (the days it left, YYYY-MM-DD). Read through the module's own search (shipping.view, its companies,
+ * order or tracking number, the customer's PO or name, a carton's marks code or a serial), `?f=` (N33: the page's filter bar),
+ * with the older `?rows=<status>`, `?status=`, `?carrier=`, `?site=`, `?from=` / `?to=` (the days it left, YYYY-MM-DD) read into it. Read through the module's own search (shipping.view, its companies,
  * sites and customers), a page at a time. No money.
  */
 
 type Query = Omit<SearchQuery, 'cursor' | 'limit'>
 
 const isStatus = (value: string | null): value is ShipmentStatus => value !== null && (SHIPMENT_STATUSES as readonly string[]).includes(value)
-const dayOrUndefined = (value: string | null): string | undefined => (value && isBusinessDate(value) ? value : undefined)
+const dayOrNull = (value: string | null): string | null => (value && isBusinessDate(value) ? value : null)
 const day = (iso: string | null) => (iso ? { at: iso } : null)
 
 export const shipmentsHistory = defineExportSource<Query, SearchRow>({
@@ -26,9 +26,9 @@ export const shipmentsHistory = defineExportSource<Query, SearchRow>({
   permission: SHIPPING_VIEW,
   query(address) {
     const q = address.get('q')?.trim().slice(0, 80) || undefined
-    const status = address.get('status')
-    const site = address.get('site')
-    return { q, status: isStatus(status) ? status : undefined, siteId: site && isUuid(site) ? site : undefined, shippedFrom: dayOrUndefined(address.get('from')), shippedTo: dayOrUndefined(address.get('to')) }
+    const status = [address.get('status'), address.get('rows')].find(isStatus)
+    const f = barTermWith(address, SHIPMENT_FILTERS, { status, carrier: address.get('carrier'), site: address.get('site'), shipped: { from: dayOrNull(address.get('from')), to: dayOrNull(address.get('to')) } })
+    return { q, ...(f ? { f } : {}) }
   },
   async read(caller, query, cursor, limit) {
     const page = await searchShipments(caller, { ...query, cursor: cursor ?? undefined, limit })

@@ -71,7 +71,7 @@ describe('step 3 — a basket\'s name in the chat list row, the chat head and a 
   const page = (view: FloorChatViewModel) => draw(createElement(FloorChatView, { model: view, onAction: () => undefined }), ['floor', 'floor-chat', 'floor-help2', 'floor-machine', 'floor-basket', ...SHARED_NAMESPACES])
 
   it('ONE rule sets the mono face on the three places (P chat.js:187 `<span class="mono">`); "Floor · everybody" is never one of them', () => {
-    expect(css).toContain(".fw-fchat .fw-cp-row[data-chat]:not([data-chat='everybody']) .fw-cp-r1 > b,\n.fw-fchat-conv[data-basket='true'] .fw-cp-htitle,\n.fw-fchat .fw-fchat-bname {\n  font-family: var(--nds-font-mono);\n}")
+    expect(css).toContain(".fw-fchat .fw-cp-row[data-chat]:not([data-chat='everybody'], [data-chat^='bridge:'], [data-chat^='team:']) .fw-cp-r1 > b,\n.fw-fchat-conv[data-basket='true'] .fw-cp-htitle,\n.fw-fchat .fw-fchat-bname {\n  font-family: var(--nds-font-mono);\n}")
     // the CSS names the everybody chat's key as the page does
     expect(EVERYBODY).toBe('everybody')
   })
@@ -171,7 +171,7 @@ describe('step 6 — every floor reader of a stored file\'s address opens it as 
   const LOCAL = '/local-files?token=made-up-1'
   const OPENED = '/api/local-files?token=made-up-1'
   const R2 = 'https://store.example.com/floor/photo-1.jpg?sig=made-up'
-  const file = (src: string | null) => ({ id: 'file-1', kind: 'PHOTO' as const, src, expiresAt: null, seconds: null })
+  const file = (src: string | null) => ({ id: 'file-1', kind: 'PHOTO' as const, src, expiresAt: null, seconds: null, type: null })
 
   it('the floor chat: a photo bubble, a voice message and a found photo through this app\'s /api; an absolute address as it is', () => {
     const photo = messageSchema.parse(message(1, { kind: 'PHOTO', files: [file(LOCAL), file(R2), file(null)] }))

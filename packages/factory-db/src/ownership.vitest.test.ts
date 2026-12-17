@@ -56,6 +56,7 @@ describe('model ownership', () => {
       'BasketFlag', // owb-fl0 (schema wave "floor baskets 2"): a basket's "Do this first" mark (baskets.json)
       'BasketMove', // owb-b1 (order workflow schema wave): a basket moved by hand (baskets.json)
       'BasketRouteEdit', // owb-b1: a step of one basket's route changed (baskets.json)
+      'BasketTrack', // S5 N26 (owner round 2026-12-17): who had which basket, append-only (baskets.json)
       'BomLine',
       'BomLineAlternate',
       'BomLineColour',
@@ -90,6 +91,8 @@ describe('model ownership', () => {
       'ChangeOrder',
       'ChangeOrderItem',
       'ChangeRequest',
+      'ChatFloorBridge', // S5 N23 (owner round 2026-12-17): a chat with the brand the office opened with the floor (chat.json)
+      'ChatFloorMember', // S5 N23: a floor person in it, under the name the brand reads (chat.json)
       'ChatGroup', // owr-b-1 DB-A: a chat group of a customer (chat.json)
       'ChatGroupMember', // owr-b-1 DB-A (chat.json)
       'ChatMention', // owr-b-1 DB-A (chat.json)
@@ -652,6 +655,7 @@ describe('model ownership', () => {
       'TeamDayMissing', // owb-fl-lm4 (S5 LM round): a team's "People missing today" (baskets.json)
       'TeamInbox',
       'TeamMember',
+      'TeamRoom', // S5 N24: the room of one team (chat.json)
       'TechnicalFile',
       'TechnicalFileItem',
       'Tenant',
@@ -934,6 +938,8 @@ describe('model ownership', () => {
           'TeamDayMissing',
           // owr-s5-c15 (#2671): the floor person who let a basket work on under a hold (HoldPass), purpose PRODUCTION (as BasketFlag).
           'HoldPass',
+          // S5 N26 (owner round 2026-12-17): who had which basket — to, from and by whom (BasketTrack), purpose PRODUCTION (as BasketMove).
+          'BasketTrack',
         ].sort(),
       )
       const employee = map.find((entry) => entry.model === 'Employee')!

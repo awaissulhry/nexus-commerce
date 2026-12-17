@@ -1,13 +1,19 @@
 import type { Prisma } from '@nexus/factory-db'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { BUSINESS_TIME_ZONE, businessDate, type BusinessDate } from '@nexus/factory-domain/core/time' // N33
 import { isLengthUom } from '@nexus/factory-domain/inventory/rolls/rolls'
 import { PRODUCTION_CUTTING_VIEW } from '@nexus/factory-domain/production/cutting/permissions'
 import { PRODUCTION_CUTORDERS_MANAGE } from '@nexus/factory-domain/production/cutorders/permissions'
-import { cellLeft, type CutOrderKind, type CutOrderStatus } from '@nexus/factory-domain/production/cutorders/rules'
+import { cellLeft, OPEN_CUT_ORDER_STATUSES, type CutOrderKind, type CutOrderStatus } from '@nexus/factory-domain/production/cutorders/rules'
+// N33: the Cutting page's filter bar.
+import { CUTTING_FILTERS, type CuttingState } from '@nexus/factory-domain/views/filters/lists/production'
+import type { Ask } from '@nexus/factory-domain/views/filters/spec'
+import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
+import { serverClock } from '../../../core/time'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
-import { cutOrderWall, may, notFound, officeOf, partiesOf } from './access'
-import { workOrderWhere } from '../work-orders/scope' // B-PR-04b
+import { may, notFound, officeOf, partiesOf } from './access'
+import { allPartsWhere, workOrderWhere } from '../work-orders/scope' // B-PR-04b
 import { CUT_ORDER_COLUMNS, garmentsElsewhere, readCutOrder, readLayRolls, readLays, readLines, readPlyRuns, readTickets, type CutOrderRow, type Reader } from './store'
 import { recordView, summaryView } from './views'
 import { customerFacts } from '../work-orders/customers' // F-PR-02
@@ -18,10 +24,12 @@ import { customerFacts } from '../work-orders/customers' // F-PR-02
  * production.cutting.view over the cut orders' (and work orders') companies and sites. Never who cut; no money.
  */
 
-export const CUT_ORDER_VIEWS = ['open', 'planned', 'released', 'cutting', 'cut', 'cancelled', 'all'] as const
+/** N33: `waiting` (planned or released): the Cutting page's "Waiting to cut" (it dropped the started ones of each page itself). */
+export const CUT_ORDER_VIEWS = ['open', 'waiting', 'planned', 'released', 'cutting', 'cut', 'cancelled', 'all'] as const
 export type CutOrderView = (typeof CUT_ORDER_VIEWS)[number]
 const IN_VIEW: Readonly<Record<CutOrderView, readonly CutOrderStatus[]>> = {
   open: ['PLANNED', 'RELEASED', 'IN_PROGRESS'],
+  waiting: ['PLANNED', 'RELEASED'],
   planned: ['PLANNED'],
   released: ['RELEASED'],
   cutting: ['IN_PROGRESS'],
@@ -39,19 +47,54 @@ export interface ListQuery {
   readonly partyId?: string | undefined
   /** owr-s5-gh-office-p2 (S5-27): the cut orders of this work order. */
   readonly workOrderId?: string | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
   readonly limit: number
   readonly cursor?: string | undefined
 }
+
+// ── N33 ──
+/**
+ * The cut orders a person reaches with production.cutting.view, by company and site and by the brand wall (B-PR-04b: a cut order shows
+ * only when every cell's work order is reached; a cut order of two customers: only for people of every customer).
+ */
+export const cutOrdersOf = (actor: Actor): Prisma.CutOrderWhereInput => ({
+  AND: [scopeWhere(actor, PRODUCTION_CUTTING_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.CutOrderWhereInput, allPartsWhere(actor, PRODUCTION_CUTTING_VIEW, 'lines') as Prisma.CutOrderWhereInput],
+})
+
+/** The list's one word for a cut order's status (a work order's cut has its own: ../cutting/office). Nothing holds a cut order: its work order is held. */
+const STATUSES_OF: Readonly<Record<CuttingState, readonly CutOrderStatus[]>> = { WAITING: ['PLANNED', 'RELEASED'], CUTTING: ['IN_PROGRESS'], CUT: ['CUT', 'RECONCILED'], HELD: [], CANCELLED: ['CANCELLED'] }
+
+/** The day a cut order last moved: cut, else released, else made (the Date column). */
+const movedIn = (days: { gte?: Date; lte?: Date; lt?: Date } | null): Prisma.CutOrderWhereInput =>
+  days === null ? { id: { in: [] } } : { OR: [{ cutAt: days }, { cutAt: null, releasedAt: days }, { cutAt: null, releasedAt: null, createdAt: days }] }
+
+/** The filter bar's where for the cut orders, beside their wall; the state apart (the tiles count each state). */
+function barWhere(asks: ReadonlyMap<string, Ask>, today: BusinessDate): Prisma.CutOrderWhereInput {
+  return filterWhere<typeof CUTTING_FILTERS, Prisma.CutOrderWhereInput>(CUTTING_FILTERS, asks, {
+    customer: ({ values }) => ({ lines: { some: { workOrderSize: { is: { workOrder: { is: { partyId: { in: [...values] } } } } } } } }),
+    state: null,
+    kind: ({ values }) => ({ kind: { in: [...values] as CutOrderKind[] } }),
+    material: ({ values }) => ({ itemId: { in: [...values] } }),
+    // The list names no lot on a cut order (its rolls are on its record): a lot asks for the work orders' cuts alone.
+    lot: () => ({ id: { in: [] } }),
+    due: (ask) => dayWhere<Prisma.CutOrderWhereInput>(ask, { today, column: (dueDate) => ({ dueDate }), open: { status: { in: [...OPEN_CUT_ORDER_STATUSES] } } }),
+    date: (ask) => dayWhere<Prisma.CutOrderWhereInput>(ask, { today, column: movedIn, zone: BUSINESS_TIME_ZONE }),
+  })
+}
+// ── end N33 ──
 
 /** GET /production/cut-orders: newest first, `limit` a page, with the tiles of the scope (counts per status). */
 export async function listCutOrders(caller: CommandCaller, query: ListQuery) {
   const context = officeOf(caller)
   // B-PR-04b (the brand wall): a cut order shows only when every cell's work order is reached (a cut order of two customers:
   // only for people of every customer); the tiles count the same.
+  const asks = asksOf(actorOf(context), CUTTING_FILTERS, query.f) // N33
+  const states = choiceOf(asks, 'state') as readonly CuttingState[] | undefined
   const scope: Prisma.CutOrderWhereInput = {
     AND: [
-      scopeWhere(actorOf(context), PRODUCTION_CUTTING_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.CutOrderWhereInput,
-      cutOrderWall(context, PRODUCTION_CUTTING_VIEW),
+      cutOrdersOf(actorOf(context)),
+      barWhere(asks, businessDate(serverClock.now())), // N33: the tiles too
       query.partyId ? { lines: { some: { workOrderSize: { is: { workOrder: { is: { partyId: query.partyId } } } } } } } : {},
       // owr-s5-gh-office-p2 (glitch hunt S5-27): exactly this work order's cut orders (a number search found later numbers too).
       query.workOrderId ? { lines: { some: { workOrderId: query.workOrderId } } } : {},
@@ -71,7 +114,7 @@ export async function listCutOrders(caller: CommandCaller, query: ListQuery) {
   const base: Prisma.CutOrderWhereInput = { AND: [scope, query.siteId ? { siteId: query.siteId } : {}, query.kind ? { kind: query.kind } : {}] }
   return caller.withClient(async (db) => {
     const rows = await db.cutOrder.findMany({
-      where: { AND: [base, search, { status: { in: [...IN_VIEW[query.view ?? 'open']] } }] },
+      where: { AND: [base, search, { status: { in: [...IN_VIEW[query.view ?? 'open']] } }, states ? { status: { in: states.flatMap((state) => STATUSES_OF[state]) } } : {} /* N33 */] },
       select: CUT_ORDER_COLUMNS,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: query.limit + 1,
@@ -83,7 +126,7 @@ export async function listCutOrders(caller: CommandCaller, query: ListQuery) {
       readLines(db, ids),
       readLays(db, ids),
       readTickets(db, ids),
-      db.cutOrder.groupBy({ by: ['status'], where: base, _count: { _all: true } }),
+      db.cutOrder.groupBy({ by: ['status'], where: { AND: [base, search] } /* N33: a tile's number is what its press shows */, _count: { _all: true } }),
     ])
     const tiles = Object.fromEntries(['PLANNED', 'RELEASED', 'IN_PROGRESS', 'CUT', 'RECONCILED', 'CANCELLED'].map((status) => [status, counts.find((row) => row.status === status)?._count._all ?? 0]))
     // F-PR-02: the customers of each cut order's cells (every one is the reader's: a cut order shows only when all are reached).

@@ -36,6 +36,10 @@ import {
   newShipmentProblems,
   nextStep,
   readyChecks,
+  addressOf,
+  SHIPMENT_BAR,
+  cardPress,
+  todayAddress,
   rowsFromAddress,
   rowsQuery,
   shipmentsCsv,
@@ -66,14 +70,62 @@ describe('the saved rows ⇄ the address ⇄ the API query (SCR-066)', () => {
     expect(rowsQuery('today', 'brt')).toMatchObject({ open: true, q: 'brt', limit: 50 })
     expect(rowsQuery('DELIVERED', '')).toMatchObject({ status: 'DELIVERED' })
     expect(rowsQuery('all', '')).not.toHaveProperty('status')
-    expect(listAddress('/w/A/warehouse/shipments', { rows: 'today', q: '', carrier: 'gls' })).toBe('/w/A/warehouse/shipments?carrier=gls')
-    // A carrier filter belongs to today's queue only.
-    expect(listAddress('/w/A/warehouse/shipments', { rows: 'all', q: ' SH ', carrier: 'gls' })).toBe('/w/A/warehouse/shipments?rows=all&q=SH')
+    const none = { carrier: null, site: null, f: '' }
+    expect(listAddress('/w/A/warehouse/shipments', { ...none, rows: 'today', q: '', carrier: 'gls' })).toBe('/w/A/warehouse/shipments?carrier=gls')
+    // N33: the carrier is one of the bar's filters: it holds in every view.
+    expect(listAddress('/w/A/warehouse/shipments', { ...none, rows: 'all', q: ' SH ', carrier: 'gls' })).toBe('/w/A/warehouse/shipments?rows=all&q=SH&carrier=gls')
   })
 
   it('a shipment opens on its own page, the API list on the Shipments page', () => {
     expect(recordAddress({ type: 'Shipment', id: 'abc' }, OFFICE_PAGES)).toBe('/warehouse/shipments/abc')
     expect(webListAddress('/shipping/shipments', { rows: 'SHIPPED' }, OFFICE_PAGES)).toBe('/warehouse/shipments?rows=SHIPPED')
+  })
+})
+
+describe('N33: the filter bar above every grid of Shipments', () => {
+  const A = '11111111-1111-4111-8111-111111111111'
+  const B = '22222222-2222-4222-8222-222222222222'
+  const at = (query: string) => addressOf(new URLSearchParams(query))
+
+  it('an old link is read into the bar: a state view, a pressed carrier card, the site', () => {
+    expect(SHIPMENT_BAR.term(at('rows=SHIPPED&carrier=gls&site=' + A))).toBe(`carrier:gls;site:${A};status:SHIPPED`)
+    expect(SHIPMENT_BAR.term(at('rows=exceptions'))).toBe('')
+    // The tiles count under the bar without its state: each tile is one.
+    expect(SHIPMENT_BAR.counts(at(`rows=SHIPPED&f=customer:${A}`))).toBe(`customer:${A}`)
+  })
+
+  it('one state is its own view (its tile is pressed), several look in every shipment; the views beside the bar stay', () => {
+    expect(SHIPMENT_BAR.change(at(''), 'status:PACKED;customer:' + A)).toMatchObject({ rows: 'PACKED', f: `customer:${A}` })
+    expect(SHIPMENT_BAR.change(at(''), 'status:PACKED,SHIPPED')).toMatchObject({ rows: 'all', f: 'status:PACKED,SHIPPED' })
+    expect(SHIPMENT_BAR.change(at('rows=atRisk'), 'status:PACKED')).toEqual({ carrier: null, site: null, f: 'status:PACKED' })
+    expect(SHIPMENT_BAR.view(at('rows=all&f=status:PACKED,SHIPPED;site:' + A), 'DRAFT')).toEqual({ rows: 'DRAFT', f: `site:${A}` })
+  })
+
+  it('a state a view can never hold leaves that view: no bar that only says "no rows"', () => {
+    expect(SHIPMENT_BAR.change(at('rows=open'), 'status:SHIPPED')).toMatchObject({ rows: 'SHIPPED', f: '' })
+    expect(SHIPMENT_BAR.change(at('rows=atRisk'), 'status:PACKED,SHIPPED')).toMatchObject({ rows: 'all', f: 'status:PACKED,SHIPPED' })
+    expect(SHIPMENT_BAR.change(at('rows=exceptions'), 'status:DRAFT')).toMatchObject({ rows: 'DRAFT' })
+    expect(SHIPMENT_BAR.change(at('rows=exceptions'), 'status:SHIPPED,DELIVERED')).not.toHaveProperty('rows')
+  })
+
+  it('a cut-off card counts exactly what its press asks: Ship today under the bar, its carrier in place of the bar\'s', () => {
+    const bar = `carrier:gls,brt;customer:${A};status:PACKED,SHIPPED`
+    expect(SHIPMENT_BAR.term(todayAddress(at(`rows=all&f=${bar}`)))).toBe(`carrier:gls,brt;customer:${A}`)
+    expect(cardPress(at(`rows=all&q=SH&f=${bar}`), 'SENDER')).toEqual({ rows: 'today', q: '', carrier: 'SENDER', site: null, f: `customer:${A}` })
+    // On Ship today itself the bar stays whole, its state too.
+    expect(cardPress(at(`f=${bar}`), 'SENDER')).toMatchObject({ rows: 'today', f: `customer:${A};status:PACKED,SHIPPED` })
+    expect(cardPress(at(`carrier=gls&site=${A}`), null)).toMatchObject({ rows: 'today', carrier: null, site: A, f: '' })
+  })
+
+  it('one site or carrier stays its own address term, two go into the bar; the address reads back as it was written', () => {
+    expect(SHIPMENT_BAR.change(at(''), `site:${A};carrier:gls`)).toMatchObject({ site: A, carrier: 'gls', f: '' })
+    const two = { ...at('rows=open&q=SH'), ...SHIPMENT_BAR.change(at('rows=open&q=SH'), `site:${A},${B};shipBy:late`) }
+    expect(addressOf(new URLSearchParams(listAddress('', two).slice(1)))).toEqual(two)
+    expect(two).toMatchObject({ rows: 'open', site: null, f: `site:${A},${B};shipBy:late` })
+  })
+
+  it('the bar goes to the API with every page of the list', () => {
+    expect(rowsQuery('SHIPPED', '', 'next', 'shipped>=2026-12-01')).toMatchObject({ status: 'SHIPPED', cursor: 'next', f: 'shipped>=2026-12-01' })
   })
 })
 

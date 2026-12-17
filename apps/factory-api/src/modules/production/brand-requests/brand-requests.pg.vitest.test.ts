@@ -5,6 +5,7 @@ import { addDays } from '@nexus/factory-domain/sales/quotes/quotes'
 import { freshGuard } from '../../../platform/auth/portal/testing/portal'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { readableText } from '../../../testing/readable' // cw-fx9
+import { REFUSE_AGREED_WORDS } from '../../sales/change-requests/refuse-agreed' // owr-s3-asks
 import { urgencyWorld, type UrgencyWorld } from '../testing/urgency-world'
 
 /**
@@ -229,10 +230,13 @@ describe('B-PR-26: the factory answers its customers’ requests', { timeout: SL
     expect((await requestRow(change.id)).status).toBe('COUNTERED')
     expect((await outbox('order_change_request.counter_answered')).map((row) => row.payload).find((payload) => payload.requestId === change.id)).toMatchObject({ answer: 'ACCEPTED', kind: 'CHANGE' })
     const agreed = (await read('office.all', `/production/brand-requests/${change.id}`)).request
-    expect(agreed).toMatchObject({ status: 'COUNTERED', waitingOn: 'US', counter: { state: 'AGREED' }, may: { accept: true, refuse: false, counter: false } })
+    expect(agreed).toMatchObject({ status: 'COUNTERED', waitingOn: 'US', counter: { state: 'AGREED' }, may: { accept: true, refuse: true, counter: false } }) // owr-s3-asks (N14 item 10; was false): this session may decide for customers
     expect((await todayKeys(sales)).some((value) => value.endsWith(`:${change.id}`))).toBe(true)
-    // Not refused after the yes; the order's date becomes the counter's on the accept.
-    expect((await send(sales, 'POST', `/production/brand-requests/${change.id}/refuse`, { version: agreed.version, answer: 'No.' })).body.error.issues[0].path).toBe('request/COUNTER_AGREED')
+    // owr-s3-asks (N14 item 10): refused after the yes only by who may put a customer's yes back — Sales may not (nothing is written);
+    // the order's date becomes the counter's on the accept.
+    const noRight = await send(sales, 'POST', `/production/brand-requests/${change.id}/refuse`, { version: agreed.version, answer: 'No.' })
+    expect([noRight.status, noRight.body.error.message]).toEqual([403, REFUSE_AGREED_WORDS.noRight])
+    expect((await requestRow(change.id)).status).toBe('COUNTERED')
     // B-CP-026 (Owner answer A): the agreed counter carries a price (its fee): Sales (no price grain) is held in words and nothing
     // changes; a price holder (the Owner) accepts it (was Sales, orders.manage).
     const blind = await send(sales, 'POST', `/sales/change-requests/${change.id}/accept`, { version: agreed.version })

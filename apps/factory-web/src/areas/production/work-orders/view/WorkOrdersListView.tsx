@@ -27,7 +27,10 @@ import '../../_shared/production.css'
 // ---- F-PR-03: the list by risk (Customer with its orders and POs, Stage, Done, Health, Waiting on, Blocked by; filters, groups) ----
 import { HealthPill } from '../../../../lib/production/view/HealthPill'
 import { WaitingOnPill } from '../../../../lib/production/view/WaitingOnPill'
-import { CustomerFilter } from '../../_shared/customer/view/CustomerFilter'
+// N33: the filter bar above the grid (customer, order, status, department, team, product, deadline, waits for, health …).
+import { WORK_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { listFilter } from '../../../../list-frame/filters/model'
+import { NoRowsWithFilters } from '../../../../list-frame/filters/ListFilterBar'
 import type { ListGroups } from '../../../../list-frame/groups/model'
 import type { ListSort } from '../../_shared/api'
 // F-PR-21: the production supervisor — the column (Me / Someone else / Not set), "Assign supervisor…", THE assign dialog.
@@ -41,7 +44,8 @@ import {
   customerCellOf,
   customerGroupsOf,
   doneOf,
-  FILTER_CHOICES,
+  barChange,
+  barTermOf,
   filterChange,
   groupFigures,
   groupKeyOf,
@@ -362,30 +366,22 @@ function WorkOrdersList({ model, actions }: { model: WorkOrdersListModel; action
     bulk: { noun: { one: t('w2b.noun_one'), other: t('w2b.noun_other') } },
     held: model.can.manage ? null : t('held.noManage'),
   }
-  // F-PR-03: the computed filters Waiting on, Health and Blocked by join the quick filters (each a chip; the API's terms).
+  // N33: due, rush, waiting on, health, blocked by and the customer's urgency are fields of the filter bar now; the quick filters keep
+  // what only a link or a person of every customer sets (and an older link's day the bar has no word for, "next 7 days").
+  const olderDue = model.due && !barTermOf({ ...termsOf(null, ['table']), due: model.due }) ? model.due : null
   const quick: ListQuick = {
     filters: [
-      { id: 'due', kind: 'date', label: t('w2b.quickDue'), choices: ['overdue', 'today', 'this-week', 'next-week', 'next-7-days', 'this-month'] },
-      { id: 'rush', kind: 'flag', label: ts('rush.word'), value: 'true' },
-      { id: 'waitingOn', kind: 'choice', label: t('filter.waitingOn'), choices: FILTER_CHOICES.waitingOn.map((choice) => ({ value: choice.value, label: t(choice.key) })) },
-      { id: 'risk', kind: 'choice', label: t('filter.health'), choices: FILTER_CHOICES.risk.map((choice) => ({ value: choice.value, label: t(choice.key) })) },
-      { id: 'blockedBy', kind: 'choice', label: t('filter.blockedBy'), choices: FILTER_CHOICES.blockedBy.map((choice) => ({ value: choice.value, label: t(choice.key) })) },
-      // F-PR-18: the Customer urgency filter (the API's computed term `customerUrgency`).
-      { id: 'customerUrgency', kind: 'choice', label: tw('urgency.filter'), choices: FILTER_CHOICES.customerUrgency.map((choice) => ({ value: choice.value, label: tw(choice.key) })) },
+      ...(olderDue ? [{ id: 'due', kind: 'date' as const, label: t('w2b.quickDue'), choices: [olderDue] }] : []),
       // F-PR-04: the Overview's numbers open the list with these (each a chip): blocked by a gate; the mixed work orders made
       // before the rule and the work of no customer — offered to a person of every customer (nobody else has any), shown when set.
       { id: 'gate', kind: 'flag', label: t('filter.gate'), value: 'true' },
       ...(model.customers?.everyCustomer === true || model.mixed ? [{ id: 'mixed', kind: 'flag' as const, label: t('customer.mixed'), value: 'true' }] : []),
       ...(model.customers?.everyCustomer === true || model.noCustomer ? [{ id: 'noCustomer', kind: 'flag' as const, label: t('list.noCustomer'), value: 'true' }] : []),
     ],
-    values: { due: model.due ?? null, rush: model.rush ? 'true' : null, waitingOn: model.waitingOn ?? null, risk: model.risk ?? null, blockedBy: model.blockedBy ?? null, /* F-PR-18 */ customerUrgency: model.customerUrgency ?? null, /* F-PR-04 */ gate: model.gate ? 'true' : null, mixed: model.mixed ? 'true' : null, noCustomer: model.noCustomer ? 'true' : null },
+    values: { due: olderDue, /* F-PR-04 */ gate: model.gate ? 'true' : null, mixed: model.mixed ? 'true' : null, noCustomer: model.noCustomer ? 'true' : null },
     onChange: (id, value) => {
-      if (id === 'rush') actions?.onRush?.(value === 'true')
-      else if (id === 'due') actions?.onDue?.(value as never)
-      else {
-        const next = filterChange(id, value)
-        if (next) actions?.onTerms?.(next)
-      }
+      const next = filterChange(id, value)
+      if (next) actions?.onTerms?.(next)
     },
   }
   const laneTotal = (status: WorkOrderRow['status']): number | null => {
@@ -416,11 +412,28 @@ function WorkOrdersList({ model, actions }: { model: WorkOrdersListModel; action
     gate: !!model.gate,
     mixed: !!model.mixed,
     noCustomer: !!model.noCustomer,
+    f: model.f ?? '', // N33
   }
+  // N33: the filter bar (its older links read into it; the tiles that are one of its values press it).
+  const bar = listFilter(WORK_ORDER_FILTERS, {
+    term: barTermOf(terms),
+    onTerm: (term) => actions?.onTerms?.(barChange(terms, term)),
+    words: {
+      status: (value) => t(`status.${value}`),
+      waitingOn: (value) => t(`waitingChoice.${value}`),
+      risk: (value) => t(`risk.${value}`),
+      blockedBy: (value) => t(`blocked.${value}`),
+      urgency: (value) => tw(`urgency.choice.${value}`),
+      rush: () => ts('rush.RUSH'),
+    },
+  })
+  const barOnly = bar.term !== '' && !model.q.trim() && !model.supervisor && !model.gate && !model.mixed && !model.noCustomer && model.view !== 'late' && !olderDue
   const state = model.rows.problem ? (
     <EmptyState title={t('list.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
   ) : items && items.length === 0 ? (
-    narrowed(terms) ? (
+    barOnly ? (
+      <NoRowsWithFilters filter={bar} />
+    ) : narrowed(terms) ? (
       <EmptyState
         title={t('list.noMatch.title')}
         description={t('list.noMatch.body')}
@@ -431,7 +444,7 @@ function WorkOrdersList({ model, actions }: { model: WorkOrdersListModel; action
               setQuery('')
               // F-PR-03: every filter off in one address (the sort, the mode and the grouping stay).
               const off = cleared(terms)
-              actions?.onTerms?.({ view: off.view, q: off.q, due: off.due, rush: off.rush, waitingOn: null, risk: null, blockedBy: null, party: null, /* F-PR-21, F-PR-18 */ supervisor: off.supervisor, customerUrgency: off.customerUrgency, /* F-PR-04 */ gate: off.gate, mixed: off.mixed, noCustomer: off.noCustomer })
+              actions?.onTerms?.({ view: off.view, q: off.q, due: off.due, rush: off.rush, waitingOn: null, risk: null, blockedBy: null, party: null, /* F-PR-21, F-PR-18 */ supervisor: off.supervisor, customerUrgency: off.customerUrgency, /* F-PR-04 */ gate: off.gate, mixed: off.mixed, noCustomer: off.noCustomer, /* N33 */ f: off.f })
             }}
           >
             {t('list.clearFilters')}
@@ -515,6 +528,7 @@ function WorkOrdersList({ model, actions }: { model: WorkOrdersListModel; action
 
       <ListFrame<WorkOrderRow>
         label={t('list.tableLabel')}
+        filter={bar /* N33 */}
         rows={state ? [] : items}
         rowId={(row) => row.id}
         columns={columns}
@@ -536,14 +550,14 @@ function WorkOrdersList({ model, actions }: { model: WorkOrdersListModel; action
         tools={
           <>
             <Select size="sm" aria-label={t('list.viewLabel')} value={model.view} onChange={(event) => actions?.onView?.(event.target.value as ListView)}>
-              {LIST_VIEWS.map((view) => (
+              {/* N33: the states are the filter bar's Status; the view of one state (a tile) is named here while it is on. */}
+              {LIST_VIEWS.filter((view) => view === 'open' || view === 'late' || view === 'all' || view === model.view).map((view) => (
                 <option key={view} value={view}>
                   {t(`view.${view}`)}
                 </option>
               ))}
             </Select>
-            {/* F-PR-03: the Production pages' one customer filter (`?party=`), the sort (risk first by default), Group ▾ By customer. */}
-            {model.customers && <CustomerFilter state={model.customers} onPick={(party) => actions?.onParty?.(party)} />}
+            {/* F-PR-03: the sort (risk first by default), Group ▾ By customer. */}
             <Select size="sm" aria-label={t('sort.label')} value={terms.sort} onChange={(event) => actions?.onTerms?.({ sort: event.target.value as ListSort })}>
               {SORT_CHOICES.map((sort) => (
                 <option key={sort} value={sort}>

@@ -19,9 +19,11 @@ export interface ShipmentsListModel {
   today: string
   rows: RowView
   q: string
-  /** A cut-off card's carrier (`?carrier=`): today's rows of that carrier only. */
+  /** A cut-off card's carrier (`?carrier=`): its card is pressed. */
   carrier: string | null
-  /** The grid's rows (today's queue: the open shipments, filtered by the carrier when one is pressed). */
+  /** N33: what the filter bar shows (`?f=`, with the older terms of the address read into it). */
+  term?: string
+  /** The grid's rows. */
   list: { items: ShipmentRow[] | null; more: boolean; problem: string | null }
   /** The carrier cut-off cards of today's queue; null while unread or when the read failed. */
   cards: CutOffCard[] | null
@@ -95,6 +97,9 @@ export interface PrintDdtsModel {
 export interface ShipmentsListActions {
   onRows?: (rows: RowView) => void
   onSearch?: (q: string) => void
+  /** N33: the filter bar changed; everything that narrows the list taken off. */
+  onFilter?: (term: string) => void
+  onClear?: () => void
   onCarrier?: (carrier: string | null) => void
   onMore?: () => void
   onRetry?: () => void

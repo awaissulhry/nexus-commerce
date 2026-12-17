@@ -45,6 +45,7 @@ function dashCase(role: RoleCase, dashboard: Partial<LeatherDashboardModel> = {}
       view: DEFAULT_HIDE_VIEW,
       q: '',
       filters: NO_FILTERS,
+      f: '',
       sites: [SITE, SITE_SOUTH],
       siteId: null,
       rows: { items: inStock, more: false, problem: null },

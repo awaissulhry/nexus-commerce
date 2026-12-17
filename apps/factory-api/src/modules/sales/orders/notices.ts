@@ -1,10 +1,11 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
-import { ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney, money } from '@nexus/factory-domain/money/marked'
 import { PAYMENTS_RECORD } from '@nexus/factory-domain/payments/permissions'
+import { priceInWords } from '@nexus/factory-domain/threads/price-check' // owr-s3-asks
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
 import { mayOn, officeContextOf } from './access'
 import { officeOrder } from './moves'
@@ -19,6 +20,8 @@ import { officeOrder } from './moves'
  *   POST /sales/orders/:orderId/payment-notices/:noticeId/answer {version, state}   payments.record over the order: OPEN →
  *        RECORDED or DISMISSED, once (the database's guard too). RECORDED records NO payment: the person records it with today's
  *        "Record a payment…" (its fresh code kept); the notice only says it was dealt with. One audit row.
+ *        owr-s3-asks (N14 item 5): + `words`, the office's own (optional, at most 500 characters, never an amount): the customer's
+ *        people who see prices read the answer with them in a notice (payment_notice.answered); kept in that audit row.
  * A notice of another order (or none) is "Payment notice not found." — the words of an unknown id.
  */
 
@@ -44,7 +47,7 @@ export const paymentNoticesContract = defineContract({
 
 export const answerNoticeContract = defineContract({
   params: input({ orderId: id(), noticeId: id() }),
-  body: input({ version: z.number().int().min(1), state: z.enum(['RECORDED', 'DISMISSED']) }),
+  body: input({ version: z.number().int().min(1), state: z.enum(['RECORDED', 'DISMISSED']), words: z.string().trim().max(500).nullish() /* owr-s3-asks */ }),
   response: { 200: output({ notice: noticeView }) },
 })
 
@@ -52,6 +55,11 @@ export const NOTICE_NOT_FOUND = 'Payment notice not found.'
 export const NOTICE_ANSWERED_WORDS = Object.freeze({
   en: 'This notice was answered already: it is answered once.',
   it: 'Questo avviso ha già una risposta: si risponde una volta sola.',
+})
+/** owr-s3-asks: the words go into a notice and a mail: never an amount (the money wall). */
+export const NOTICE_PRICE_WORDS = Object.freeze({
+  en: 'The customer reads these words in a notice and an e-mail: write them without an amount.',
+  it: "Il cliente legge queste parole in un avviso e in un'e-mail: scrivile senza importi.",
 })
 export const NOTICE_RIGHT_WORDS = Object.freeze({
   en: 'Answering a payment notice needs the right to record payments for this customer.',
@@ -115,11 +123,13 @@ export async function orderPaymentNotices(caller: CommandCaller, orderId: string
 }
 
 /** POST /sales/orders/:orderId/payment-notices/:noticeId/answer (see the file's head). */
-export async function answerPaymentNotice(caller: CommandCaller, orderId: string, noticeId: string, body: { readonly version: number; readonly state: 'RECORDED' | 'DISMISSED' }, idempotencyKey?: string) {
+export async function answerPaymentNotice(caller: CommandCaller, orderId: string, noticeId: string, body: { readonly version: number; readonly state: 'RECORDED' | 'DISMISSED'; readonly words?: string | null | undefined }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId)
   if (!mayOn(context, PAYMENTS_RECORD, order)) throw new ForbiddenError(NOTICE_RIGHT_WORDS.en)
   if (!isUuid(noticeId)) throw new NotFoundError(NOTICE_NOT_FOUND)
+  const words = body.words?.trim() || null // owr-s3-asks
+  if (words !== null && priceInWords(words) !== null) throw new ValidationError(NOTICE_PRICE_WORDS.en, [{ path: 'body/words', message: NOTICE_PRICE_WORDS.en }])
   await command(caller, { name: 'orders.paymentNotice.answer', idempotencyKey, input: { orderId: order.id, noticeId, ...body } }, async (tools) => {
     const rows = await tools.tx.$queryRaw<{ id: string; state: string; version: number }[]>`SELECT id::text AS id, state::text AS state, version FROM "PaymentNotice" WHERE id = ${noticeId}::uuid AND "salesOrderId" = ${order.id}::uuid FOR UPDATE`
     const row = rows[0]
@@ -127,7 +137,8 @@ export async function answerPaymentNotice(caller: CommandCaller, orderId: string
     if (row.version !== body.version) throw new StaleVersionError('PaymentNotice', noticeId, row.version, body.version)
     if (row.state !== 'OPEN') throw new InvalidStateError(NOTICE_ANSWERED_WORDS.en)
     await tools.tx.paymentNotice.update({ where: { id: noticeId }, data: { state: body.state, answeredAt: tools.now, answeredById: context.actorId, version: { increment: 1 } }, select: { id: true } })
-    tools.audit({ action: 'orders.paymentNotice.answer', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { noticeId, state: 'OPEN' }, after: { noticeId, state: body.state } })
+    tools.audit({ action: 'orders.paymentNotice.answer', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { noticeId, state: 'OPEN' }, after: { noticeId, state: body.state, ...(words ? { words } : {}) } })
+    tools.emit({ type: 'payment_notice.answered', subject: order.id, companyId: order.companyId, payload: { noticeId, salesOrderId: order.id, partyId: order.partyId, answer: body.state } }) // owr-s3-asks (N14 item 5): the customer is told
     return { noticeId, state: body.state }
   })
   const row = (await caller.withClient((client) => client.paymentNotice.findUniqueOrThrow({ where: { id: noticeId }, select: NOTICE_COLUMNS }))) as NoticeRow

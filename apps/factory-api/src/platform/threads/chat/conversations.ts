@@ -45,7 +45,7 @@ import { contextOf } from '../threads'
 import type { PartnerKind } from '@nexus/factory-domain/auth/partners/kinds'
 import { PORTAL_ORDER_DRAFTS_EDIT } from '@nexus/factory-domain/sales/portal-ordering/permissions'
 import { PORTAL_CHAT_GROUPS_MANAGE } from '@nexus/factory-domain/threads/chat/permissions'
-import { walledForOutside } from '../../files/content-wall'
+import { plainFloorNames, walledForOutside } from '../../files/content-wall'
 import { kindsOfSession, partnerCallerOf, partnerReaderOf, type PartnerCaller } from '../../search/partner/session'
 import type { PartnerReader } from '../../search/partner/view'
 import { partnerViewOf, viewFits } from '../../search/partner/views'
@@ -561,7 +561,9 @@ export async function conversationRowsOf(client: Reader, reader: ChatRowReader, 
   const lastOf = new Map(lastRows.map((row) => [row.id, row] as const))
   const erased = (await deletionsOf(client, { userId: null }, lastIds)).erased // owr-s1-2: THE one read of the deletions
   const firstFileIds = unique(lastRows.map((row) => row.attachmentFileIds[0]))
-  const fileRows = firstFileIds.length === 0 ? [] : await client.storedFile.findMany({ where: { id: { in: firstFileIds } }, select: { id: true, companyId: true, kind: true, originalName: true, priced: true, status: true, visibility: true } })
+  const keptRows = firstFileIds.length === 0 ? [] : await client.storedFile.findMany({ where: { id: { in: firstFileIds } }, select: { id: true, companyId: true, recordType: true, recordId: true, kind: true, contentType: true, originalName: true, priced: true, status: true, visibility: true } })
+  // Session 5 N23 (the brand wall): the portal reads a floor person's file of a chat with the brand by its plain name.
+  const fileRows = office ? keptRows : await plainFloorNames(client, keptRows)
   const walled = office ? new Set<string>() : await reader.walled(firstFileIds)
   const sees = seesPrices(reader.actor)
   const files = new Map(

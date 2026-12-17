@@ -321,6 +321,8 @@ export interface Narrowing {
   readonly production?: boolean
   /** F-SA-276: the orders waiting on us (`?waiting=us`: the list, the board's counts, the totals and the file alike). */
   readonly waiting?: 'us' | null
+  /** N33: the filter bar's term (`?f=`). */
+  readonly f?: string
 }
 // ── end B-TH-225 ──
 
@@ -392,7 +394,7 @@ export function urgentRuleOf(customer: string | null, urgencyOff = false): { rea
 // ── end B-TH-201 ──
 
 /** The page's address for a saved rows view, a search and a layout (the defaults leave the address clean). */
-export function listAddress(path: string, next: { rows: RowView; q: string; layout: Layout; party?: string | null; brand?: string | null; company?: string | null; sort?: OrderSort | null; cf?: string | null /* B-TH-057 */; group?: 'party' | null; extra?: ExtraTerms | null /* B-TH-244 */; kind?: 'mtm' | null /* F-SA-221 */; profile?: string | null /* F-SA-222 */; waiting?: 'us' | null /* F-SA-276 */ }): string {
+export function listAddress(path: string, next: { rows: RowView; q: string; layout: Layout; party?: string | null; brand?: string | null; company?: string | null; sort?: OrderSort | null; cf?: string | null /* B-TH-057 */; group?: 'party' | null; extra?: ExtraTerms | null /* B-TH-244 */; kind?: 'mtm' | null /* F-SA-221 */; profile?: string | null /* F-SA-222 */; waiting?: 'us' | null /* F-SA-276 */; f?: string /* N33 */ }): string {
   const query = new URLSearchParams()
   if (next.layout === 'board') query.set('view', 'board')
   if (next.layout === 'week') query.set('view', 'week') // B-W2b-323
@@ -412,6 +414,7 @@ export function listAddress(path: string, next: { rows: RowView; q: string; layo
   if (next.profile) query.set('profile', next.profile) // F-SA-222
   if (next.waiting) query.set('waiting', next.waiting) // F-SA-276
   if (next.cf) query.set('cf', next.cf) // B-TH-057
+  if (next.f) query.set('f', next.f) // N33
   if (next.sort) query.set('sort', next.sort) // B-TH-057
   if (next.q.trim()) query.set('q', next.q.trim())
   const qs = query.toString()
@@ -475,6 +478,7 @@ const narrowingOf = (narrow: Narrowing): OrderQuery => ({
   ...(narrow.profile ? { profile: narrow.profile } : {}), // F-SA-222
   ...(narrow.production ? { production: true } : {}), // F-SA-275
   ...(narrow.waiting ? { waiting: narrow.waiting } : {}), // F-SA-276
+  ...(narrow.f ? { f: narrow.f } : {}), // N33
 })
 
 /**
@@ -1387,7 +1391,7 @@ export function doorAddress(path: string, filter: Readonly<Record<string, string
   if (!rowsTerm && filter.open !== 'true') query.set('rows', 'all')
   if (filter.partyId) query.set('party', filter.partyId)
   if (filter.companyId) query.set('company', filter.companyId)
-  for (const name of ['brand', 'cf', 'invoiced', 'atRisk', 'currency', 'customerUrgency', 'kind' /* F-SA-221 */, 'profile' /* F-SA-222 */, 'priceMatch' /* F-CP-141 */, 'q'] as const) if (filter[name] && !(name === 'atRisk' && filter[name] !== 'true')) query.set(name, filter[name]!)
+  for (const name of ['brand', 'cf', 'invoiced', 'atRisk', 'currency', 'customerUrgency', 'kind' /* F-SA-221 */, 'profile' /* F-SA-222 */, 'priceMatch' /* F-CP-141 */, 'waiting', 'phase', 'priority', 'f' /* N33: a total's door keeps every term it was counted under */, 'q'] as const) if (filter[name] && !(name === 'atRisk' && filter[name] !== 'true')) query.set(name, filter[name]!)
   const qs = query.toString()
   return `${path}${qs ? `?${qs}` : ''}`
 }

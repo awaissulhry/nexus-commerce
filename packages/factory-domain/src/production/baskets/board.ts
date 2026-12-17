@@ -10,6 +10,7 @@ import { standingKey } from '../scans/rules'
  *                   on the route of a basket listed — in the departments' order, each with the baskets whose step is there;
  *                   Ready to ship apart (every scanned step done)
  *   teamNumbers     Working · Waiting · Late · Problem of the TEAM's baskets (never one person's count; Statuto art. 4)
+ *   teamTiles       S5 N27: the same with Given apart from Waiting (the Baskets tab's five tiles)
  *   slowestStep     the step of a chain where the most garments wait (ties: the earlier step); null when nothing waits
  *   nextToReport    "+12" on a chain (settle 10): the cell's next ACTIVE bundle not reported yet at the step, one that reached it
  *                   first (the step before it is reported, or it is the first step), oldest first
@@ -72,6 +73,17 @@ export function teamNumbers(items: readonly TeamItem[]): { readonly working: num
     late: live.filter((item) => item.late).length,
     problem: live.filter((item) => item.problem).length,
   }
+}
+
+/**
+ * S5 N27 (owner round 2026-12-17): the Baskets tab's five tiles — Working · Given · Waiting · Late · Problem. Given: handed to a person
+ * today (an open give of today) and not being worked; Waiting: the rest (paused counts as waiting). Working + Given + Waiting = the
+ * team's live baskets. The phone counts a department's tiles with this too (the row's `givenTo` says given). Team numbers only.
+ */
+export function teamTiles(items: readonly (TeamItem & { readonly given: boolean })[]): ReturnType<typeof teamNumbers> & { readonly given: number } {
+  const numbers = teamNumbers(items)
+  const given = items.filter((item) => !item.ready && item.given && item.state !== 'WORKING').length
+  return { ...numbers, given, waiting: numbers.waiting - given }
 }
 
 /** The step of a chain where the most garments wait (the bottleneck, red on the office matrix); ties: the earlier step. */

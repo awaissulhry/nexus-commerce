@@ -1,7 +1,7 @@
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { LINE_STATES, TRANSFER_DDT_REASONS, TRANSFER_REFUSALS, TRANSFER_RESOLUTIONS, TRANSFER_STATUSES, TRANSFER_TILES, TRANSFER_TRANSPORT } from '@nexus/factory-domain/inventory/transfers/rules'
+import { LINE_STATES, TRANSFER_DDT_REASONS, TRANSFER_REFUSALS, TRANSFER_LIFECYCLES, TRANSFER_RESOLUTIONS, TRANSFER_TILES, TRANSFER_TRANSPORT } from '@nexus/factory-domain/inventory/transfers/rules'
 import { ApiError } from '../../../lib/api/errors'
 import type { DesignScreen } from '../../../lib/design/design-screen'
 import { LOCALES } from '../../../lib/i18n/locales'
@@ -15,6 +15,7 @@ import { designScreen as listScreen } from './list/fixtures'
 import {
   addressOf,
   addressText,
+  barAddress,
   emptyNewDraft,
   emptyShipDraft,
   fieldOfPath,
@@ -30,6 +31,7 @@ import {
   settleHeld,
   shipBodyOf,
   shipHeld,
+  TRANSFER_BAR,
   transfersCan,
   writeProblem,
 } from './model'
@@ -49,11 +51,45 @@ describe('who may do what, by the role templates', () => {
 describe('the address', () => {
   it('reads and writes every term; nonsense is dropped', () => {
     const id = SITES[0]!.id
-    const address = addressOf(new URLSearchParams(`tile=IN_TRANSIT&status=SHIPPED&from=${id}&to=${SITES[2]!.id}&q=lining&new=1`))
-    expect(address).toEqual({ tile: 'IN_TRANSIT', status: 'SHIPPED', from: id, to: SITES[2]!.id, q: 'lining', isNew: true })
+    const address = addressOf(new URLSearchParams(`tile=IN_TRANSIT&from=${id}&to=${SITES[2]!.id}&q=lining&f=expectedOn:late&new=1`))
+    expect(address).toEqual({ tile: 'IN_TRANSIT', from: id, to: SITES[2]!.id, q: 'lining', f: 'expectedOn:late', isNew: true })
     expect(addressOf(new URLSearchParams(addressText(address)))).toEqual(address)
     expect(addressOf(new URLSearchParams('tile=NOPE&status=x&from=not-an-id'))).toEqual(HOME_ADDRESS)
     expect(addressText(HOME_ADDRESS)).toBe('')
+  })
+})
+
+describe('N33: the filter bar above the transfers', () => {
+  const [a, b] = [SITES[0]!.id, SITES[2]!.id]
+  const at = (query: string) => addressOf(new URLSearchParams(query))
+
+  it('an old link is read into the bar (the stock list’s "in transit from this site" too)', () => {
+    expect(TRANSFER_BAR.term(at(`from=${a}&tile=IN_TRANSIT`))).toBe(`from:${a}`)
+    expect(TRANSFER_BAR.term(at(`status=DRAFT&to=${b}&f=differences:true`))).toBe(`differences:true;status:DRAFT;to:${b}`)
+  })
+
+  it('the bar’s states are the column’s words; an old `?status=RECEIVED` link still finds the received ones, closed or not', () => {
+    expect(TRANSFER_BAR.term(at('status=RECEIVED'))).toBe('status:RECEIVED,CLOSED')
+    expect(TRANSFER_BAR.term(at('status=SHIPPED'))).toBe('status:IN_TRANSIT')
+    expect(TRANSFER_BAR.term(at('status=RECEIVED&f=status:CLOSED'))).toBe('status:CLOSED')
+    // RECEIVED picked in the bar is the column's word, and stays so in the address.
+    const picked = { ...at('status=RECEIVED'), ...TRANSFER_BAR.change(at('status=RECEIVED'), 'status:RECEIVED') }
+    expect(addressText(picked)).toBe('?f=status%3ARECEIVED')
+    expect(TRANSFER_BAR.term(at(addressText(picked).slice(1)))).toBe('status:RECEIVED')
+  })
+
+  it('a state the pressed tile can never show takes the tile away; one it can show keeps it', () => {
+    expect(barAddress(at('tile=IN_TRANSIT'), 'status:CLOSED')).toMatchObject({ tile: null, f: 'status:CLOSED' })
+    expect(barAddress(at('tile=IN_TRANSIT'), 'status:PARTLY_RECEIVED')).not.toHaveProperty('tile')
+    expect(barAddress(at('tile=WITH_DIFFERENCES'), 'status:RECEIVED')).not.toHaveProperty('tile')
+    expect(barAddress(at('tile=WITH_DIFFERENCES'), `from:${a}`)).not.toHaveProperty('tile')
+  })
+
+  it('one site stays its own address term, several go into the bar; the tile and the search stay', () => {
+    expect(TRANSFER_BAR.change(at('tile=IN_TRANSIT&q=x'), `from:${a};shipOn:today`)).toEqual({ from: a, to: null, f: 'shipOn:today' })
+    const two = { ...at('tile=IN_TRANSIT&q=x'), ...TRANSFER_BAR.change(at('tile=IN_TRANSIT&q=x'), `from:${a},${b};status:IN_TRANSIT,RECEIVED`) }
+    expect(two).toMatchObject({ tile: 'IN_TRANSIT', q: 'x', from: null, f: `from:${a},${b};status:IN_TRANSIT,RECEIVED` })
+    expect(addressOf(new URLSearchParams(addressText(two)))).toEqual(two)
   })
 })
 
@@ -140,7 +176,7 @@ describe('words and navigation', () => {
     for (const locale of LOCALES) {
       const words = CATALOGUE[locale]['warehouse-transfers']!
       for (const code of TRANSFER_REFUSALS) expect(words[`refusal.${code}`], `${locale} refusal.${code}`).toBeTruthy()
-      for (const status of TRANSFER_STATUSES) expect(words[`status.${status}`], `${locale} status.${status}`).toBeTruthy()
+      for (const state of TRANSFER_LIFECYCLES) expect(words[`lifecycle.${state}`], `${locale} lifecycle.${state}`).toBeTruthy()
       for (const tile of TRANSFER_TILES) expect(words[`tile.${tile}`], `${locale} tile.${tile}`).toBeTruthy()
       for (const state of LINE_STATES) expect(words[`state.${state}`], `${locale} state.${state}`).toBeTruthy()
       for (const reason of TRANSFER_DDT_REASONS) expect(words[`reason.${reason}`], `${locale} reason.${reason}`).toBeTruthy()

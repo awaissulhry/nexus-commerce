@@ -65,7 +65,8 @@ export const impactSchema = z.object({
 })
 export type RequestImpact = z.infer<typeof impactSchema>
 
-const cancelFeeSchema = z.object({ pct: z.string().nullable(), words, currency: z.string(), totalFee: price })
+/** owr-s3-asks: the percent and its words are prices, as the amount: absent for a reader without the price right. */
+const cancelFeeSchema = z.object({ pct: z.string().nullable().optional(), words: words.optional(), currency: z.string(), totalFee: price })
 
 /** Our counter-offer on the request (the fee: a price, dropped without the grain; `priced` says one applies). */
 const counterSchema = z.object({

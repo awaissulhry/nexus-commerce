@@ -109,7 +109,8 @@ export function OrdersBoard({ model, actions, search, rowsSelect, onHelp }: { mo
   const t = useT('orders')
   const locale = useLocale()
   const ref = useRef<HTMLDivElement>(null)
-  const lanes = boardLanes(model.rows)
+  const states = model.bar?.states ?? [] // N33: the states the filter bar picks
+  const lanes = boardLanes(model.rows).filter((lane) => states.length === 0 || states.includes(lane))
   const shown = model.lanes.filter((lane) => lanes.includes(lane.status))
   const off = offBoard(model.board)
   // F-SA-213: the photo large (one viewer for the board; Esc gives the focus back to the photo).

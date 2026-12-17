@@ -122,6 +122,8 @@ describe('the band: sums over the view\'s customers (B-CL-002)', () => {
     for (const group of PARTY_WORK_GROUPS) {
       const kept = arrangeParties(candidates, known, { work: group, sort: 'code', band: false }).rows
       expect(kept.length, group).toBe(band.groups.find((entry) => entry.group === group)!.customers)
+      // N33: the filter bar's one group is the same rows.
+      expect(arrangeParties(candidates, known, { work: undefined, groups: [group], sort: 'code', band: false }).rows, group).toEqual(kept)
     }
   })
 })

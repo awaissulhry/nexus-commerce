@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import { addressOf, emptyDowngradeDraft } from './model'
-import { canAs, inShell, ME, REDUCTIONS, ROWS, TILES, TODAY_START, type Role } from './demo/fixtures'
+import { canAs, inShell, ME, REDUCTIONS, ROWS, TILES, type Role } from './demo/fixtures'
 // B-W2b-126: second quality (MES-133) and the repair station (MES-132).
 import { OPTIONS, OPTIONS_PIECE, REPAIR, REPAIR_DONE, ROWS_WITH_SECOND, SECOND_TOTALS } from './demo/fixtures'
 // owr-s5-ns-recut-w (no-stops S1b; C56): Make the recut ticket.
@@ -35,7 +35,6 @@ const page = (role: Role, over: Partial<ScrapModel> = {}, query = ''): ScrapCase
     me: ME,
     address: addressOf(new URLSearchParams(query)),
     timeZone: 'Europe/Rome',
-    todayStart: TODAY_START,
     rows: { items: ROWS_WITH_SECOND, problem: null },
     tiles: TILES,
     second: SECOND_TOTALS,

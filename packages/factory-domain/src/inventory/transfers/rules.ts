@@ -30,6 +30,19 @@ export const IN_TRANSIT_STATUSES: readonly TransferStatus[] = Object.freeze(['SH
 export const isInTransit = (status: TransferStatus): boolean => IN_TRANSIT_STATUSES.includes(status)
 export const isOpenTransfer = (status: TransferStatus): boolean => status !== 'RECEIVED' && status !== 'CANCELLED'
 
+/** The state a person reads (the list's column, the record, the Export file, the filter bar): in transit once shipped; received in full is RECEIVED while a difference waits to be settled, CLOSED with none left. */
+export const TRANSFER_LIFECYCLES = ['DRAFT', 'IN_TRANSIT', 'PARTLY_RECEIVED', 'RECEIVED', 'CLOSED', 'CANCELLED'] as const
+export type TransferLifecycle = (typeof TRANSFER_LIFECYCLES)[number]
+
+export function transferLifecycle(status: TransferStatus, openDifferences: number): TransferLifecycle {
+  if (status === 'SHIPPED') return 'IN_TRANSIT'
+  if (status === 'RECEIVED') return openDifferences > 0 ? 'RECEIVED' : 'CLOSED'
+  return status
+}
+
+/** The states a person reads of one status (N33: an older link says the status). */
+export const lifecyclesOfStatus = (status: TransferStatus): readonly TransferLifecycle[] => [...new Set([transferLifecycle(status, 1), transferLifecycle(status, 0)])]
+
 /** The design's tiles (saved filters): In transit, Arriving today, With differences (a difference not settled yet). */
 export const TRANSFER_TILES = ['IN_TRANSIT', 'ARRIVING_TODAY', 'WITH_DIFFERENCES'] as const
 export type TransferTile = (typeof TRANSFER_TILES)[number]

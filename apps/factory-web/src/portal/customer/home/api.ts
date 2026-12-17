@@ -117,7 +117,8 @@ export const approvalSchema = z.object({
     answer: z.object({ at: z.string(), typedName: z.string(), words: z.string().nullable() }).nullable(),
     version: z.number(),
   }),
-  content: z.object({ facts: z.array(z.object({ label: z.string(), value: z.string() })), revisedOrder: revisedOrderSchema.nullable() }),
+  // owr-s3-asks: `priceFacts` = the facts that say an amount; absent without the price right.
+  content: z.object({ facts: z.array(z.object({ label: z.string(), value: z.string() })), priceFacts: z.array(z.object({ label: z.string(), value: z.string() })).optional(), revisedOrder: revisedOrderSchema.nullable() }),
   files: z.array(fileSchema),
   // F-PR-14: why the reader may not answer it, in the API's words ("Waiting for Anna: …", "A price may apply: your buyer answers …").
   may: z.object({ answer: z.boolean(), withChanges: z.boolean(), held: z.string().nullable().optional() }),

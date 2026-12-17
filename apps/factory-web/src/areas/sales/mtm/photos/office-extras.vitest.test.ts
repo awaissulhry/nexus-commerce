@@ -12,9 +12,9 @@ import { changeCount, draftOf, draftProblems, editRulesHeld, newRuleDraft, rules
 import { designScreen as rulesScreen } from '../../../products/sizes/templates/rules/fixtures'
 import { designScreen as whereUsedScreen } from '../../../products/sizes/templates/where-used/fixtures'
 import { designScreen as filtersScreen } from '../list-filters/fixtures'
-import { customerName, rangeTone, rangeWords } from '../list-filters/model'
-import { CUSTOMERS, ROLE_PERMISSIONS, ROWS } from '../demo/fixtures'
-import { addressOf, addressText, chipsOf, HOME_ADDRESS, mtmCan, queryOf } from '../model'
+import { rangeTone, rangeWords } from '../list-filters/model'
+import { CUSTOMERS, ROLE_PERMISSIONS } from '../demo/fixtures'
+import { addressOf, addressText, chipsOf, HOME_ADDRESS, mtmCan, queryOf, RIDERS_BAR } from '../model'
 import { designScreen as threadScreen } from '../thread/fixtures'
 import { designScreen as photosScreen, PHOTOS } from './fixtures'
 import { dateHeld, dateProblem, deleteLine, EXTRAS_NS, fileProblem, fittingPhotos, photoCount, uploadDateHeld, uploadHeld, uploadProblem } from './model'
@@ -96,11 +96,9 @@ describe('the list filters: outside the range, fittings this week, a customer', 
     expect(queryOf({ ...HOME_ADDRESS, view: 'fittings' })).toMatchObject({ range: null, fittings: 'week', partyId: null })
   })
 
-  it('says the customer chip by name once known, and the range of a row', () => {
-    expect(chipsOf({ ...HOME_ADDRESS, customer }, CUSTOMERS[0]!.legalName)[0]).toMatchObject({ id: 'customer', label: { key: 'chip.customer', params: { customer: CUSTOMERS[0]!.legalName } } })
-    expect(chipsOf({ ...HOME_ADDRESS, customer })[0]!.label.key).toBe('chip.customerUnnamed')
-    expect(customerName(CUSTOMERS, ROWS, customer)).toBe(CUSTOMERS[0]!.legalName)
-    expect(customerName(null, ROWS, ROWS[0]!.partyId)).toBe(ROWS[0]!.customer.name)
+  it('says the range of a row; the customer is in the filter bar (N33), no chip', () => {
+    expect(chipsOf({ ...HOME_ADDRESS, customer })).toEqual([])
+    expect(RIDERS_BAR.term({ ...HOME_ADDRESS, customer })).toBe(`customer:${customer}`)
     expect(rangeWords({ inside: null, points: [] }).key).toBe('list.range.unknown')
     expect(rangeWords({ inside: false, points: ['chest', 'sleeve'] })).toEqual({ key: 'list.range.outsidePoints', params: { points: 'chest, sleeve' } })
     expect(rangeTone({ inside: true, points: [] })).toBe('success')

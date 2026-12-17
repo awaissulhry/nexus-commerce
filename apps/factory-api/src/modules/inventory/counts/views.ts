@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { INVENTORY_ADJUST } from '@nexus/factory-domain/inventory/permissions'
 import {
   INVENTORY_COUNTS_APPROVE,
@@ -35,6 +35,10 @@ import { seesCost } from '../ledger/access'
 import type { CountRecordView, CountView, LineView } from './contract'
 import { movedSince, siteLocations, unitCostOf, unitCostsOf, type LocationNode } from './ledger-at'
 import { LINE_COLUMNS, readLines, type CountRow, type LineRow } from './store'
+// N33: the filter bar above the list.
+import { COUNT_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
+import { serverClock } from '../../../core/time'
 // B-W2b-299 (SCM-226, SCM-228, SCM-229, SCM-293): a line's freeze and scans; the yes asked in Approvals; the counter rule's switch.
 import { lineDepthOf, ownVarianceRefusals, varianceRequestOf, waitingWords } from '../counts-depth/reads'
 
@@ -365,15 +369,27 @@ export async function pageOfLines(client: Client, countId: string, query: { read
   }
 }
 
+/** N33: the filter bar's where (`f`), for the list, its tiles and its file. */
+export const barWhere = (context: OfficeContext, f: string | undefined): Prisma.StockCountWhereInput =>
+  filterWhere<typeof COUNT_FILTERS, Prisma.StockCountWhereInput>(COUNT_FILTERS, asksOf(actorOf(context), COUNT_FILTERS, f), {
+    status: ({ values }) => ({ status: { in: [...values] as CountRow['status'][] } }),
+    kind: ({ values }) => ({ kind: { in: [...values] as CountRow['kind'][] } }),
+    site: ({ values }) => ({ siteId: { in: [...values] } }),
+    place: ({ values }) => ({ locationId: { in: [...values] } }),
+    material: ({ values }) => ({ itemId: { in: [...values] } }),
+    started: (ask) => dayWhere<Prisma.StockCountWhereInput>(ask, { today: businessDate(serverClock.now()), column: (startedAt) => ({ startedAt }), zone: BUSINESS_TIME_ZONE }),
+  })
+
 /** The counts the caller may see, newest first (UUIDv7 ids), with the list's filters. */
 export function listWhere(
   context: OfficeContext,
-  query: { readonly siteId?: string | undefined; readonly status?: string | undefined; readonly kind?: string | undefined; readonly open?: string | undefined; readonly view?: CountListView | undefined; readonly q?: string | undefined },
+  query: { readonly siteId?: string | undefined; readonly status?: string | undefined; readonly kind?: string | undefined; readonly open?: string | undefined; readonly view?: CountListView | undefined; readonly q?: string | undefined; readonly f?: string | undefined },
 ): Prisma.StockCountWhereInput {
   return {
     AND: [
       scopeWhere(actorOf(context), INVENTORY_COUNTS_VIEW, COUNT_SCOPE) as Prisma.StockCountWhereInput,
       query.siteId ? { siteId: query.siteId } : {},
+      barWhere(context, query.f), // N33
       // B-W2b-15: the tiles' saved rows (waiting for approval, to apply), filtered here as the tiles count them.
       query.view ? { OR: countListViewFilter(query.view) } : {},
       query.status ? { status: query.status as CountRow['status'] } : {},

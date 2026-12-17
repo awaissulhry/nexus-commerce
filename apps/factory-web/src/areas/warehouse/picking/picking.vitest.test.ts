@@ -26,6 +26,7 @@ import {
   markCompleteHeld,
   materialReason,
   pickedByWords,
+  PICKING_BAR,
   printHref,
   readinessKey,
   resultPhrase,
@@ -46,12 +47,22 @@ import { designScreen as printScreen } from './print/fixtures'
 
 describe('picking: the address, the saved rows and the tiles', () => {
   it('reads and writes the address (all is the default; ?open= the pick list; ?new=1 Create)', () => {
-    const address = addressOf(new URLSearchParams('view=waiting&q=giacca&site=s1&open=w1&new=1'))
-    expect(address).toEqual({ view: 'waiting', q: 'giacca', siteId: 's1', open: 'w1', create: true })
-    expect(addressText(address)).toBe('?view=waiting&q=giacca&site=s1&open=w1&new=1')
+    const address = addressOf(new URLSearchParams('view=waiting&q=giacca&site=s1&f=cutOn:late&open=w1&new=1'))
+    expect(address).toEqual({ view: 'waiting', q: 'giacca', siteId: 's1', f: 'cutOn:late', open: 'w1', create: true })
+    expect(addressText(address)).toBe('?view=waiting&q=giacca&site=s1&f=cutOn%3Alate&open=w1&new=1')
     expect(addressOf(new URLSearchParams('view=toCreate')).view).toBe('all')
-    expect(addressText({ view: 'all', q: ' ', siteId: null, open: null, create: false })).toBe('')
+    expect(addressText({ view: 'all', q: ' ', siteId: null, f: '', open: null, create: false })).toBe('')
     expect(TILES.map((tile) => tile.count({ today: 1, waiting: 2, complete: 3, toCreate: 4, all: 9 }))).toEqual([1, 2, 3])
+  })
+
+  it('N33: the filter bar reads an old ?site= link; one site stays its own term, two go into the bar; the tile and the open dialog stay', () => {
+    const [a, b] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']
+    const at = addressOf(new URLSearchParams(`view=today&site=${a}&open=w1`))
+    expect(PICKING_BAR.term(at)).toBe(`site:${a}`)
+    expect(PICKING_BAR.change(at, `site:${b};readiness:DELAYED,NOT_ENOUGH`)).toEqual({ siteId: b, f: 'readiness:DELAYED,NOT_ENOUGH' })
+    const two = { ...at, ...PICKING_BAR.change(at, `site:${a},${b};cutOn:late`) }
+    expect(two).toMatchObject({ view: 'today', open: 'w1', siteId: null, f: `site:${a},${b};cutOn:late` })
+    expect(addressOf(new URLSearchParams(addressText(two)))).toEqual(two)
   })
 
   it('says abilities from the role templates (read-only cannot create; sales cannot see)', () => {
@@ -162,8 +173,8 @@ describe('picking: the calls as the API takes them', () => {
       return new Response(JSON.stringify(body), { status: init?.method === 'POST' ? 201 : 200, headers: { 'content-type': 'application/json' } })
     }
     const api: ApiClient = createApiClient({ baseUrl: '/api', fetch: fetcher as unknown as typeof globalThis.fetch, company: 'DEMO', csrfToken: () => 'csrf-demo' })
-    await listPickLists(api, { view: 'waiting', q: ' giacca ', siteId: null, limit: 50 })
-    expect(calls[0]!.url).toBe('/api/inventory/picking/pick-lists?view=waiting&q=giacca&limit=50')
+    await listPickLists(api, { view: 'waiting', q: ' giacca ', f: 'readiness:DELAYED', siteId: null, limit: 50 })
+    expect(calls[0]!.url).toBe('/api/inventory/picking/pick-lists?view=waiting&q=giacca&f=readiness%3ADELAYED&limit=50')
     await pickListSheets(api, ['a', 'b'])
     expect(calls[1]!.url).toBe('/api/inventory/picking/pick-lists/sheet?workOrderIds=a%2Cb')
     await createPickLists(api, 's1', ['a', 'b'])

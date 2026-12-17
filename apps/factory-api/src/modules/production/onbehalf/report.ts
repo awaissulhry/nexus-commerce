@@ -1,54 +1,50 @@
-import { ON_BEHALF_REASONS, onBehalfReasonText, onBehalfRefusal, type OnBehalfReasonCode } from '@nexus/factory-domain/production/onbehalf/rules'
-import { clientIdReusedRefusal } from '@nexus/factory-domain/production/scans/rules'
+import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { PRODUCTION_SCAN_BEHALF } from '@nexus/factory-domain/production/onbehalf/permissions'
+import { ON_BEHALF_REASONS } from '@nexus/factory-domain/production/onbehalf/rules'
 import type { CommandCaller } from '../../../core/command'
 import { countingAcks, workerNoticeRule } from '../../../platform/privacy/read'
-import { floorOf, refuse } from '../scans/access'
-import { reportScan, type ReportInput } from '../scans/scans'
-import { readScanByClient, type Reader } from '../scans/store'
-import { hasAcknowledgedNotice, scanSubjectFor } from '../settings/subject'
+import { floorOrOffice, maySite, systemView } from '../scans/access'
+import { reportFromOffice, reportScan, type ReportInput } from '../scans/scans'
+import type { Reader } from '../scans/store'
+import { scanSubjectFor } from '../settings/subject'
 import type { VerifiedOverride } from '../guards/override'
+import { handEntry, type HandEntryInput } from './entry'
 
 /**
  * The team leader records work for someone who could not scan (B-W2b-47; MES-099; design floor.supervisor "Scan on behalf":
  * "Pick the station (and the person when the site names workers) → scan the bundle → counts → reason; marked 'entered by
- * the team leader'"). The entry's own checks (factory-domain onbehalf/rules: the station, the person, their notice, the
- * reason), then the scans' report in its own command with `onBehalf`: the same rules, locks, audit and events as any report,
+ * the team leader'"). The entry's own checks (./entry.ts, factory-domain onbehalf/rules: the station, the person, their notice, the
+ * reason; S5 N25: the own team), then the scans' report in its own command with `onBehalf`: the same rules, locks, audit and events as any report,
  * keyed `<device>.<clientScanId>`, a resend answered with the scan recorded first; the row names the person and createdById
  * the team leader (B-W2b-12's rule), and pay reads the person from it. Online and from the offline queue.
+ * S5 N25 + N26 (owner round 2026-12-17): the station may be left out (the device's own; a phone's has none), the office enters it too
+ * (at the basket's site, with the right there and the brand wall: scans.ts reportFromOffice), and the entry is a DONE_FOR row of the
+ * history (scans/hooks/onbehalf.ts). Its twin for a start is ./start.ts.
  */
 
-export interface OnBehalfInput extends Omit<ReportInput, 'onBehalf' | 'override'> {
-  readonly stationId: string
-  readonly workerId?: string | undefined
-  readonly reasonCode: OnBehalfReasonCode
-  readonly note?: string | undefined
+export interface OnBehalfInput extends Omit<ReportInput, 'onBehalf' | 'override' | 'ownTeam'>, HandEntryInput {}
+
+export async function reportOnBehalf(caller: CommandCaller, input: OnBehalfInput, options: { readonly override?: VerifiedOverride | undefined; /** From the offline queue (./entry.ts). */ readonly queued?: boolean | undefined } = {}) {
+  const entry = await handEntry(caller, input, { queued: options.queued })
+  const { stationId: _station, workerId: _worker, reasonCode: _reason, note: _note, override: _kit, ...report } = input
+  const ownTeam = entry.checks.length > 0 ? { checks: entry.checks, override: entry.override } : undefined
+  if (entry.officeSiteId) return reportFromOffice(caller, entry.officeSiteId, { ...report, onBehalf: entry.onBehalf })
+  return reportScan(caller, { ...report, onBehalf: entry.onBehalf, ownTeam, override: options.override })
 }
 
-export async function reportOnBehalf(caller: CommandCaller, input: OnBehalfInput, options: { readonly override?: VerifiedOverride | undefined } = {}) {
-  const context = floorOf(caller)
-  const { stationId, workerId, reasonCode, note, ...report } = input
-  const words = note?.trim() || null
-  const person = workerId ?? null
-  const facts = await caller.withClient(async (db) => {
-    const scanSubject = await scanSubjectFor(db, context.siteId)
-    const station = await db.station.findFirst({ where: { id: stationId, siteId: context.siteId, status: 'ACTIVE' }, select: { id: true } })
-    const worker = person ? await db.worker.findFirst({ where: { id: person, siteId: context.siteId, status: 'ACTIVE' }, select: { id: true } }) : null
-    return { scanSubject, stationHere: station !== null, personHere: worker !== null, acknowledged: worker ? await hasAcknowledgedNotice(db, context.siteId, worker.id) : false, sent: await readScanByClient(db, context.deviceId, report.clientScanId) }
-  })
-  // A resend answers the scan recorded first, whatever changed since; the same id for another person is another entry.
-  if (facts.sent && facts.sent.workerId !== person) refuse(clientIdReusedRefusal(report.clientScanId))
-  const refusal = facts.sent ? null : onBehalfRefusal({ scanSubject: facts.scanSubject, leadId: context.actorId, workerId: person, personHere: facts.personHere, acknowledged: facts.acknowledged, stationHere: facts.stationHere, reasonCode, note: words })
-  if (refusal) refuse(refusal)
-  return reportScan(caller, { ...report, onBehalf: { workerId: person, stationId, reasonCode, reason: onBehalfReasonText(reasonCode, words) }, override: options.override })
-}
-
-/** GET /production/on-behalf/options: the stations, the people who may be named, the reason tiles. */
-export async function onBehalfOptions(caller: CommandCaller) {
-  const context = floorOf(caller)
-  return caller.withClient(async (db) => {
-    const subject = await scanSubjectFor(db, context.siteId)
-    const stations = await db.station.findMany({ where: { siteId: context.siteId, status: 'ACTIVE' }, select: { id: true, code: true, name: true, lineId: true }, orderBy: { code: 'asc' } })
-    const people = subject === 'WORKER' ? await peopleWhoMayBeNamed(db, context.siteId, context.actorId) : []
+/** GET /production/on-behalf/options: the stations, the people who may be named, the reason tiles (S5 N25: the office names the site). */
+export async function onBehalfOptions(caller: CommandCaller, query: { readonly siteId?: string | undefined } = {}) {
+  const context = floorOrOffice(caller)
+  const siteId = context.audience === 'floor' ? context.siteId : query.siteId
+  if (!siteId) throw new ValidationError('Name the site.', [{ path: 'querystring/siteId', message: 'Required in the office.' }])
+  const reader = context.audience === 'office' ? systemView(caller) : caller
+  const site = await reader.withClient((db: Reader) => db.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true } }))
+  if (!site || !maySite(context, PRODUCTION_SCAN_BEHALF, { companyId: site.companyId, siteId })) throw new NotFoundError('Site not found.')
+  return reader.withClient(async (db: Reader) => {
+    const subject = await scanSubjectFor(db, siteId)
+    const stations = await db.station.findMany({ where: { siteId, status: 'ACTIVE' }, select: { id: true, code: true, name: true, lineId: true }, orderBy: { code: 'asc' } })
+    const self = context.audience === 'floor' ? context.actorId : ((await db.worker.findFirst({ where: { siteId, userId: context.actorId }, select: { id: true } }))?.id ?? null)
+    const people = subject === 'WORKER' ? await peopleWhoMayBeNamed(db, siteId, self) : []
     return { subject, stations, people, reasons: ON_BEHALF_REASONS.map((reason) => ({ code: reason.code, label: reason.label, needsNote: reason.needsNote })) }
   })
 }

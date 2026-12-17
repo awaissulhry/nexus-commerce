@@ -50,6 +50,10 @@ import { cellValueOf, editFieldOf, fieldLabel } from './custom/model' // B-TH-24
 import type { ListEditField } from './w2b/model' // B-TH-245
 import { groupedRows, isGroupMarker, markerId, type GroupMarker, type ListGroups } from './groups/model'
 import { GroupLine } from './groups/GroupLine'
+// ---- N33: the filter bar above the grid ----
+import { ListFilterBar, NoRowsWithFilters } from './filters/ListFilterBar'
+import { useListFilterHost } from './filters/host'
+import { readFilter, unusable, type ListFilter } from './filters/model'
 import './list-frame.css'
 import './tools/tools.css'
 import './w2b/w2b.css'
@@ -158,6 +162,12 @@ export interface ListFrameProps<T> {
   edit?: ListEdit<T> | null
   /** Quick filters with "me" and relative days, their words kept in the list's address. */
   quick?: ListQuick | null
+  /**
+   * N33 (the Owner, 2026-12-17: "Wherever there is a grid … a collapsible filter bar"): the bar above the grid — its fields and what
+   * filters now (./filters, `listFilter(SPEC, …)`). With a filter on and no row, the frame says "No rows with these filters" with
+   * Clear; a link whose filter this person may not use shows no row and says so. Absent: a short list without a bar.
+   */
+  filter?: ListFilter | null
   /** Columns a person's rights leave out, listed in Columns ▾ as "Hidden: …" (design sec:grid). */
   withheld?: readonly WithheldColumn[]
   /** F-CL-301: the list's own lines in Customise columns (under the density): what its columns are, why one is not offered. */
@@ -316,7 +326,7 @@ export function ListFrame<T>(props: ListFrameProps<T>) {
   )
 }
 
-function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, search, tools, right, selection, isRowSelectable, updates, more, foot /* cq fx2 W-14 */, keys, onHelp, onOpen, state, rowKind = 'two-line', endless, listKey, title, focusRow, keysOpen, modes, cards, edit, quick, withheld, today, design, exportAbout, onRowClick, onSortChanged, custom, groups, builtInViews, viewName, onShownColumns, active /* F-SA-279 */, customiseAbout /* F-CL-301 */, toolsShown /* owr-s2-10b */, inCard /* owb-pd-wf1 */, columnGroups /* owr-s2-10c */ }: ListFrameProps<T>) {
+function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, search, tools, right, selection, isRowSelectable, updates, more, foot /* cq fx2 W-14 */, keys, onHelp, onOpen, state: ownState, rowKind = 'two-line', endless, listKey, title, focusRow, keysOpen, modes, cards, edit, quick, withheld, today, design, exportAbout, onRowClick, onSortChanged, custom, groups, builtInViews, viewName, onShownColumns, active /* F-SA-279 */, customiseAbout /* F-CL-301 */, toolsShown /* owr-s2-10b */, inCard /* owb-pd-wf1 */, columnGroups /* owr-s2-10c */, filter /* N33 */ }: ListFrameProps<T>) {
   const t = useT('lists')
   const locale = useLocale()
   const ds = useDsLabels()
@@ -324,6 +334,12 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
   const receipt = useReceipt()
   const phone = useCardList()
   const frameRef = useRef<HTMLDivElement>(null)
+  // N33: a filter this person may not use never shows a wider list; no row under the filters is said with Clear.
+  const filterHost = useListFilterHost()
+  const barOf = filterHost ? filter : null
+  const refusedFilter = !!barOf && !!filterHost && unusable(readFilter(barOf, filterHost.can)) > 0
+  const state = barOf && (refusedFilter || (!ownState && barOf.term !== '' && rows?.length === 0)) ? <NoRowsWithFilters filter={barOf} refused={refusedFilter} /> : ownState
+  const bar = barOf && !barOf.drawn ? <ListFilterBar filter={barOf} /> : null
   // B-TH-241: one row id for the frame's own work (a list passes a new function each render).
   const rowIdRef = useRef(ownRowId)
   rowIdRef.current = ownRowId
@@ -900,6 +916,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
     const byGroup = (key: string) => rows.filter((row) => groups.keyOf(row) === key)
     return (
       <div className="fw-list" ref={frameRef}>
+        {bar}
         {chips}
         <GridCardList<T>
           label={label}
@@ -954,6 +971,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
     // (skeleton cards while the first read runs).
     return (
       <div className="fw-list" ref={frameRef}>
+        {bar}
         {chips}
         <GridCardList<T>
           label={label}
@@ -999,6 +1017,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
           />
         </div>
       )}
+      {bar}
       <GridCard toolbar={stripRow ? <>{toolbar}{stripRow}</> : toolbar} footer={footer} {...(bare ? { className: 'fw-list-incard' } : {}) /* owb-pd-wf1 */}>
         {chips}
         {body}

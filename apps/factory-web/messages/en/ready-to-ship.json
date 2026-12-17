@@ -76,5 +76,8 @@
     "deliveredAct": "Mark delivered"
   },
   "failed": "Couldn't load {part}",
-  "retry": "Try again"
+  "retry": "Try again",
+  "filter": {
+    "promised": "Promised"
+  }
 }

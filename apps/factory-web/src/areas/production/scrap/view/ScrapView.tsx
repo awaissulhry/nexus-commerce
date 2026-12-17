@@ -14,22 +14,24 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { LiveState } from '../../_shared/hooks'
 import type { Replacement } from '../../cutting/api'
-import type { ScrapKind, ScrapRow, ScrapTiles } from '../api'
+import type { ScrapRow, ScrapTiles } from '../api'
 import {
   approvable,
   DIMENSIONS,
-  filterRows,
   KIND_TONE,
   materialsText,
   moneyText,
   pareto,
+  periodApplies,
   PERIODS,
   reasonWord,
   REPLACEMENT_TONE,
+  SCRAP_BAR,
   SCRAP_NAMESPACE,
   SCRAP_VIEWS,
   TILES,
   tileValue,
+  viewAddress,
   type Dimension,
   type Period,
   type Phrase,
@@ -46,10 +48,13 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { RecutDraft } from '../model'
 import { RecutTicketDialog } from './RecutTicketDialog'
 import '../scrap.css'
-// F-PR-02: the customer filter and the Customer column.
+// N33: the filter bar above the list (the customer too).
+import { SCRAP_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { listFilter } from '../../../../list-frame/filters/model'
+// F-PR-02: the Customer column.
 import { useProductionWords } from '../../../../lib/production/words'
 import type { CustomerFilterState } from '../../_shared/customer/model'
-import { CustomerFilter, useCustomerCell } from '../../_shared/customer/view/CustomerFilter'
+import { useCustomerCell } from '../../_shared/customer/view/CustomerFilter'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
 
@@ -60,9 +65,9 @@ export interface ScrapModel {
   readonly me: string
   readonly address: ScrapAddress
   readonly timeZone: string
-  /** The start of today in the site's zone (the "today" view). */
-  readonly todayStart: number
   readonly rows: { readonly items: readonly ScrapRow[] | null; readonly problem: string | null }
+  /** N33: the rows the chart counts (the filters without its own pressed bar); absent: the rows. */
+  readonly chart?: readonly ScrapRow[]
   readonly tiles: ScrapTiles | null
   /** The open lower-quantity requests (their version and who asked). */
   readonly reductions: readonly Replacement[]
@@ -84,7 +89,7 @@ export interface ScrapModel {
   readonly repair?: RepairModel | null
   /** owr-s5-ns-recut-w (no-stops S1b): Make the recut ticket of a row's open recut request (absent or null: closed). */
   readonly recut?: RecutDraft | null
-  /** F-PR-02: the customer filter (`?party=`, set through onAddress); absent: none drawn. */
+  /** F-PR-02: whether a cell says a customer's name (the filter is the bar's: N33). */
   readonly customers?: CustomerFilterState
   /** Design cases. */
   readonly selected?: readonly string[]
@@ -146,9 +151,7 @@ function Page({ model, actions }: { model: ScrapModel; actions?: ScrapActions })
   const place = { locale, timeZone: model.timeZone }
   const [help, setHelp] = useState(!!model.helpOpen)
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
-  const all = model.rows.items
-  const filtered = useMemo(() => (all ? filterRows(all, model.address, model.todayStart, locale) : null), [all, model.address, model.todayStart, locale])
-  const forChart = useMemo(() => (all ? filterRows(all, model.address, model.todayStart, locale, { withGroup: false }) : []), [all, model.address, model.todayStart, locale])
+  const filtered = model.rows.items // N33: the API filters and searches
   const shown = filtered?.slice(0, model.shown) ?? null
   const shownKey = shown?.map((row) => row.id).join(',') ?? ''
   useEffect(() => setSelected((current) => current.filter((id) => shownKey.includes(id))), [shownKey])
@@ -168,7 +171,7 @@ function Page({ model, actions }: { model: ScrapModel; actions?: ScrapActions })
   }
 
   const ownKeys: ListKey[] = []
-  const open = model.address.open ? (all ?? []).find((row) => row.id === model.address.open) ?? null : null
+  const open = model.address.open ? (filtered ?? []).find((row) => row.id === model.address.open) ?? null : null
   const more = [
     ...((filtered?.length ?? 0) > 0 ? [{ id: 'export', label: t('page.export'), onSelect: () => actions?.onExport?.((filtered ?? []).map((row) => row.id)) }] : []),
     { id: 'keys', label: t('page.shortcuts'), onSelect: () => setHelp(true) },
@@ -213,7 +216,7 @@ function Page({ model, actions }: { model: ScrapModel; actions?: ScrapActions })
             return {
               label: t(`tile.${tile.id}`),
               value,
-              onClick: () => actions?.onAddress?.({ view: model.address.view === view ? 'all' : view, group: null }),
+              onClick: () => actions?.onAddress?.(viewAddress(model.address, model.address.view === view ? 'all' : view)),
               active: model.address.view === view,
               ...(tile.id === 'downgraded' ? { hint: model.second ? t('tile.downgradedHint', { today: model.second.today }) : t('tile.downgradedUnread') } : {}),
               ...(tile.id === 'toApprove' && model.tiles && model.tiles.reductionsToApprove > 0 ? { accent: 'var(--nds-warning)' } : {}),
@@ -222,7 +225,7 @@ function Page({ model, actions }: { model: ScrapModel; actions?: ScrapActions })
         />
       </section>
 
-      {model.chartOpen && <ParetoCard model={model} actions={actions} rows={forChart} />}
+      {model.chartOpen && <ParetoCard model={model} actions={actions} rows={model.chart ?? filtered ?? []} />}
 
       <ScrapList model={model} actions={actions} filtered={filtered} shown={shown} selected={selected} onSelected={setSelected} picked={picked} reach={reach} ownKeys={ownKeys} onHelp={() => setHelp(true)} />
 
@@ -417,19 +420,25 @@ function ScrapList({
           { id: 'open', label: t('common.open'), onSelect: () => actions?.onAddress?.({ open: data.id }) },
           ...(data.kind === 'SCRAP' ? [{ id: 'replace', label: t('replace.open'), onSelect: () => actions?.onReplace?.(data.id) }] : []),
           // B-W2b-126: held rows say why in the detail; the menu offers it only where it can go.
-          ...(data.kind === 'SCRAP' && !downgradeOpenHeld(data, model.rows.items ?? [], model.can) ? [{ id: 'second', label: t('second.open'), onSelect: () => actions?.onDowngrade?.(data.id) }] : []),
+          ...(data.kind === 'SCRAP' && !downgradeOpenHeld(data, model.can) ? [{ id: 'second', label: t('second.open'), onSelect: () => actions?.onDowngrade?.(data.id) }] : []),
           ...(model.can.workOrders ? [{ id: 'workOrder', label: t('list.workOrder'), href: `${model.prefix}/production/work-orders/${data.workOrder.id}` }] : []),
         ],
         menuLabel: (data) => t('list.rowMenu', { number: data.workOrder.number }),
       }),
     ]
-  }, [t, locale, model.prefix, model.can.workOrders, model.can.cost, model.can.downgrade, model.rows.items, model.timeZone, actions, words, customerCell])
+  }, [t, locale, model.prefix, model.can.workOrders, model.can.cost, model.can.downgrade, model.timeZone, actions, words, customerCell])
 
   const items = model.rows.items
-  const narrowed = model.address.q.trim() !== '' || model.address.view !== 'all' || model.address.kind !== null || model.address.group !== null || !!model.address.party
+  // N33: the filter bar (the one kind and the one customer of an older link are read into it).
+  const bar = listFilter(SCRAP_FILTERS, {
+    term: SCRAP_BAR.term(model.address),
+    onTerm: (term) => actions?.onAddress?.({ ...SCRAP_BAR.change(model.address, term), group: null }),
+    words: { kind: (value) => t(`kind.${value}`), approval: (value) => t(`approval.${value}`) },
+  })
+  const narrowed = model.address.q.trim() !== '' || (model.address.view !== 'all' && model.address.view !== 'second') || model.address.group !== null
   const state = model.rows.problem ? (
     <EmptyState title={t('list.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : filtered && filtered.length === 0 ? (
+  ) : filtered && filtered.length === 0 && !(bar.term && !narrowed) /* N33: the frame says it */ ? (
     narrowed ? (
       <EmptyState
         title={t('list.noMatch.title')}
@@ -439,7 +448,7 @@ function ScrapList({
             size="sm"
             onClick={() => {
               setQuery('')
-              actions?.onAddress?.({ q: '', view: 'all', kind: null, group: null, party: null })
+              actions?.onAddress?.({ q: '', view: 'all', kind: null, group: null, party: null, f: '' })
             }}
           >
             {t('common.clearFilters')}
@@ -455,6 +464,7 @@ function ScrapList({
     <>
       <ListFrame<ScrapRow>
         label={t('list.tableLabel')}
+        filter={bar /* N33 */}
         rows={state ? [] : shown}
         rowId={(row) => row.id}
         columns={columns}
@@ -475,27 +485,23 @@ function ScrapList({
         }
         tools={
           <span className="fw-sc-inline">
-            <Select size="sm" aria-label={t('list.viewLabel')} value={model.address.view} onChange={(event) => actions?.onAddress?.({ view: event.target.value as SavedView, group: null })}>
+            <Select size="sm" aria-label={t('list.viewLabel')} value={model.address.view} onChange={(event) => actions?.onAddress?.(viewAddress(model.address, event.target.value as SavedView))}>
               {SCRAP_VIEWS.map((view) => (
                 <option key={view} value={view}>
                   {t(`view.${view}`)}
                 </option>
               ))}
             </Select>
-            <Select size="sm" aria-label={t('list.kindLabel')} value={model.address.kind ?? ''} onChange={(event) => actions?.onAddress?.({ kind: (event.target.value || null) as ScrapKind | null })}>
-              <option value="">{t('list.kindAll')}</option>
-              <option value="SCRAP">{t('kind.SCRAP')}</option>
-              <option value="REWORK">{t('kind.REWORK')}</option>
-              <option value="SECOND">{t('kind.SECOND')}</option>
-            </Select>
-            <Select size="sm" aria-label={t('list.periodLabel')} value={model.address.period} onChange={(event) => actions?.onAddress?.({ period: event.target.value as Period })}>
-              {PERIODS.map((period) => (
-                <option key={period} value={period}>
-                  {t(`period.${period}`)}
-                </option>
-              ))}
-            </Select>
-            {model.customers && <CustomerFilter state={model.customers} onPick={(party) => actions?.onAddress?.({ party, group: null })} />}
+            {/* N33: open work is every date's, and a day picked in the bar says its own days. */}
+            {periodApplies(model.address) && (
+              <Select size="sm" aria-label={t('list.periodLabel')} value={model.address.period} onChange={(event) => actions?.onAddress?.({ period: event.target.value as Period })}>
+                {PERIODS.map((period) => (
+                  <option key={period} value={period}>
+                    {t(`period.${period}`)}
+                  </option>
+                ))}
+              </Select>
+            )}
           </span>
         }
         selection={{
@@ -525,7 +531,7 @@ function ScrapList({
           {t('list.loadingSlow')}
         </p>
       )}
-      <p className="fw-sc-hint">{t('list.hint', { period: t(`period.${model.address.period}`) })}</p>
+      <p className="fw-sc-hint">{t('list.hint', { period: t(`period.${periodApplies(model.address) ? model.address.period : 'all'}`) })}</p>
     </>
   )
 }

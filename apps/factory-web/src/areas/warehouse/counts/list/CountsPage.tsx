@@ -9,7 +9,7 @@ import { downloadText, useCoalesced, useLive } from '../../../_shared/buying/hoo
 import { listLocations, type SiteLocations } from '../../../_shared/stock/api'
 import { csvOf } from '../../../_shared/stock/model'
 import { countSheets, countTiles, createCount, findMaterials, listCounts, lotsOf, type CountRow, type CountTiles, type NewCountBody } from '../api'
-import { addressOf, addressText, COUNT_CSV_COLUMNS, countProblem, countsCan, isCountEvent, readProblem, TIME_ZONE, viewQuery, yearEndChoices, type CountsAddress } from '../model'
+import { addressOf, addressText, COUNT_BAR, COUNT_CSV_COLUMNS, countProblem, countsCan, isCountEvent, readProblem, TIME_ZONE, viewQuery, yearEndChoices, type CountsAddress } from '../model'
 import { CountsMessages, scopeText, useWords } from '../parts'
 import type { CountsListModel, NewCountDraft, NewCountModel, Notice, PlaceChoice, SiteChoice } from '../view-model'
 import { openPdf } from '../papers'
@@ -51,6 +51,9 @@ function CountsContainer() {
   const can = useMemo(() => countsCan(session.permissions), [session.permissions])
   const address = addressOf(params)
   const { view, q, siteId } = address
+  // N33: the filter bar: its term for the rows, and (without the state, which each tile picks) for the tiles.
+  const f = address.f || undefined
+  const tilesUnder = COUNT_BAR.counts({ ...address, siteId: null })
 
   const [rows, setRows] = useState<CountsListModel['rows']>({ items: null, more: false, problem: null })
   const [cursor, setCursor] = useState<string | null>(null)
@@ -61,7 +64,7 @@ function CountsContainer() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const readId = useRef(0)
 
-  const go = useCallback((next: Partial<CountsAddress>) => router.replace(`${pathname}${addressText({ ...address, ...next })}`), [router, pathname, address])
+  const go = useCallback((next: Partial<CountsAddress>) => router.replace(`${pathname}${addressText({ ...address, ...next })}`, { scroll: false }), [router, pathname, address])
 
   useEffect(() => {
     if (!can.locations) return
@@ -76,7 +79,7 @@ function CountsContainer() {
     if (!can.view) return
     const id = ++readId.current
     try {
-      const [page, counted] = await Promise.all([listCounts(api, { ...query, q, siteId, limit: PAGE }), countTiles(api, siteId)])
+      const [page, counted] = await Promise.all([listCounts(api, { ...query, q, siteId, f, limit: PAGE }), countTiles(api, { siteId, q, f: tilesUnder })])
       if (id !== readId.current) return
       setRows({ items: page.counts.filter(keep), more: page.nextCursor !== null, problem: null })
       setCursor(page.nextCursor)
@@ -88,7 +91,7 @@ function CountsContainer() {
       setRows({ items: null, more: false, problem: readProblem(error) })
       setTiles(null)
     }
-  }, [api, can.view, query, keep, q, siteId])
+  }, [api, can.view, query, keep, q, siteId, f, tilesUnder])
 
   useEffect(() => {
     setRows({ items: null, more: false, problem: null })
@@ -97,17 +100,20 @@ function CountsContainer() {
 
   const more = useCallback(async () => {
     if (!cursor) return
+    const id = readId.current // N33: a page of the old filter never comes under the new one
     try {
-      const page = await listCounts(api, { ...query, q, siteId, cursor, limit: PAGE })
+      const page = await listCounts(api, { ...query, q, siteId, f, cursor, limit: PAGE })
+      if (id !== readId.current) return
       setRows((current) => ({ items: [...(current.items ?? []), ...page.counts.filter(keep).filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
+      if (id !== readId.current) return
       setRows((current) => ({ ...current, more: false, problem: current.items ? null : readProblem(error) }))
     }
-  }, [api, cursor, query, keep, q, siteId])
+  }, [api, cursor, query, keep, q, siteId, f])
 
   const refreshTiles = useCoalesced(() => {
-    countTiles(api, siteId)
+    countTiles(api, { siteId, q, f: tilesUnder })
       .then(setTiles)
       .catch(() => undefined)
   }, 1000)
@@ -261,15 +267,16 @@ function CountsContainer() {
   )
 
   const formSite = schedules.model.dialog?.form?.siteId ?? null
-  const model: CountsListModel = { prefix, can, view, q, sites, siteId, rows, tiles, asOf, live, updates, timeZone: TIME_ZONE, newCount, notice, schedules: schedules.model, schedulePlaces: formSite ? placesOf(trees.find((site) => site.id === formSite)) : null }
+  const model: CountsListModel = { prefix, can, view, q, filter: COUNT_BAR.term(address), sites, siteId, rows, tiles, asOf, live, updates, timeZone: TIME_ZONE, newCount, notice, schedules: schedules.model, schedulePlaces: formSite ? placesOf(trees.find((site) => site.id === formSite)) : null }
 
   return (
     <CountsListView
       model={model}
       actions={{
-        onView: (next) => go({ view: next }),
+        onView: (next) => go(COUNT_BAR.view(address, next)),
+        onClear: () => go({ q: '', view: 'open', siteId: null, f: '' }),
+        onFilter: (term) => go(COUNT_BAR.change(address, term)),
         onSearch: (next) => go({ q: next }),
-        onSite: (next) => go({ siteId: next }),
         onMore: () => void more(),
         onRetry: () => void load(),
         onShowUpdates: () => void load(),

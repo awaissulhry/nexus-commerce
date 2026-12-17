@@ -4,8 +4,12 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_LABOUR_VIEW } from '@nexus/factory-domain/production/labour/permissions'
 import { blockersOf, changesOf, LABOUR_LIMITS, lineDayState, readDisputeMessage, type Change, type InboxKind } from '@nexus/factory-domain/production/labour/rules'
 import { minutesOf, unusualOf } from '@nexus/factory-domain/production/offstandard/rules'
+import { LABOUR_QUEUE_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { rowTest, type ChoiceAsk } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { asksOf } from '../../../platform/list-filters/where'
 import { codesById, editedBlocks } from '../offstandard/store'
 import { labourActor, officeOf } from './access'
 import type { InboxQuery } from './contract'
@@ -46,15 +50,30 @@ interface Item {
 
 const placeOf = (row: { id: string; code: string; name: string } | undefined) => (row ? { id: row.id, code: row.code, name: row.name } : null)
 
-/** Every item waiting in the caller's scope (unsorted), and the line days held. */
-async function gather(db: Reader, caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly lineId?: string | undefined; readonly kind?: InboxKind | undefined }, now: Date) {
-  const actor = labourActor(officeOf(caller)) // B-PR-07: only where the caller reaches every customer
+/** What a search finds an item by, beside its own fields: its code in every language (the page shows one of them). */
+const codeText = (code: { readonly code: string; readonly labelIt: string | null; readonly labelEn: string | null; readonly labelI18n: unknown } | undefined) =>
+  code ? [code.labelIt, code.labelEn, ...Object.values((code.labelI18n ?? {}) as Record<string, unknown>)].filter((text): text is string => typeof text === 'string') : []
+
+/**
+ * Every item waiting in the caller's scope (unsorted), and the line days held. N33: the search and the bar look at every one of them,
+ * before the list is cut (they looked only at the items on the screen).
+ */
+async function gather(db: Reader, caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly lineId?: string | undefined; readonly kind?: InboxKind | undefined; readonly q?: string | undefined; readonly f?: string | undefined }, now: Date) {
+  const context = officeOf(caller)
+  const actor = labourActor(context) // B-PR-07: only where the caller reaches every customer
+  const asks = asksOf(actorOf(context), LABOUR_QUEUE_FILTERS, query.f)
+  const kinds = (asks.get('kind') as ChoiceAsk | undefined)?.values
+  const passes = rowTest<typeof LABOUR_QUEUE_FILTERS, Pick<Item, 'kind' | 'line' | 'workDate'>>(LABOUR_QUEUE_FILTERS, asks, { kind: (item) => item.kind, line: (item) => item.line?.id, date: (item) => item.workDate }, businessDate(now))
+  const needle = query.q?.toLowerCase() ?? ''
+  const words = new Map<string, readonly string[]>()
+  const found = (item: Pick<Item, 'id' | 'line' | 'workOrder' | 'bundle' | 'operation' | 'code'>) =>
+    !needle || [item.line?.code, item.line?.name, item.workOrder?.number, item.bundle?.code, item.operation?.code, item.operation?.name, item.code, ...(words.get(item.id) ?? [])].some((text) => text?.toLowerCase().includes(needle) ?? false)
   const dayLines = await linesInScope(db, caller, query)
   const sites = await sitesInScope(db, caller, query)
   const siteIds = sites.map((site) => site.id)
   const zoneOf = new Map(sites.map((site) => [site.id, site.timezone]))
   const items: Item[] = []
-  const wants = (kind: InboxKind) => !query.kind || query.kind === kind
+  const wants = (kind: InboxKind) => (!query.kind || query.kind === kind) && (!kinds || kinds.includes(kind))
   let held = 0
 
   if (wants('CORRECTION') && siteIds.length > 0) {
@@ -137,6 +156,7 @@ async function gather(db: Reader, caller: CommandCaller, query: { readonly siteI
     const lines = await linesById(db, blocks.map((block) => block.lineId))
     const edited = await editedBlocks(db, blocks.map((block) => block.id))
     for (const block of blocks) {
+      words.set(block.id, codeText(codes.get(block.codeId)))
       items.push({
         kind: 'OFF_STANDARD',
         id: block.id,
@@ -163,7 +183,8 @@ async function gather(db: Reader, caller: CommandCaller, query: { readonly siteI
     for (const acc of await openDays(db, caller, query, now)) {
       const facts = { closed: false, counts: acc.counts }
       if (lineDayState(facts) !== 'READY') {
-        held += blockersOf(facts).length > 0 ? 1 : 0
+        const day = { kind: 'LINE_DAY' as const, id: `${acc.line.id}:${acc.workDate}`, line: placeOf(acc.line), workDate: acc.workDate, workOrder: null, bundle: null, operation: null, code: null }
+        held += blockersOf(facts).length > 0 && passes(day) && found(day) ? 1 : 0
         continue
       }
       items.push({
@@ -188,7 +209,7 @@ async function gather(db: Reader, caller: CommandCaller, query: { readonly siteI
       })
     }
   }
-  return { items, held }
+  return { items: items.filter((item) => passes(item) && found(item)), held }
 }
 
 const ageOf = (raisedAt: Date, now: Date) => Math.max(0, Math.floor((now.getTime() - raisedAt.getTime()) / 60_000))
@@ -207,8 +228,8 @@ export async function labourInbox(caller: CommandCaller, query: InboxQuery) {
   })
 }
 
-/** The tiles: what waits per kind in the caller's scope. Counts of records, never of people. */
-export async function labourCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly lineId?: string | undefined }) {
+/** The tiles: what waits per kind in the caller's scope, under the bar and the search (N33: a tile's number is what its press shows). Counts of records, never of people. */
+export async function labourCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly lineId?: string | undefined; readonly f?: string | undefined; readonly q?: string | undefined }) {
   officeOf(caller)
   const now = serverClock.now()
   return caller.withClient(async (db) => {

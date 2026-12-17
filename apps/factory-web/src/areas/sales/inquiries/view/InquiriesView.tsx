@@ -2,9 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ChevronDown, FilePen, Inbox, MoreHorizontal, Plus, ShoppingCart, UserRound, X, XCircle } from 'lucide-react'
-import { DetailPopover, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { useCardList } from '@nexus/ui/grid/card-list/index' // cq fx5 W-09: the phone (the list's cards) folds Kind and How it came
+import { FilePen, Inbox, MoreHorizontal, Plus, ShoppingCart, UserRound, X, XCircle } from 'lucide-react'
+import { EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { Banner } from '@nexus/ui/components' // owb-of4: what bulk Confirm did
@@ -12,16 +11,16 @@ import { factsWordsOf, offersConfirm, type CatalogueConfirmed, type CatalogueFac
 import { ConfirmOrderWindow } from '../../orders/draft/ConfirmOrderWindow' // owb-of4 (lead fix): THE Confirm window (owb-of5)
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { useListSearch } from '../../../../list-frame/search/use-list-search' // F-SA-223
-// F-SA-224: the one customer filter of the Sales lists.
-import { CustomerSwitcher } from '../../_shared/customer-switcher/view/CustomerSwitcher'
-import { localSwitcherState } from '../../_shared/customer-switcher/model'
-
+// N33: the filter bar above the list (customer, kind, state, how it came, person, the days it came and is wanted).
+import { listStateWords } from '@nexus/factory-domain/sales/incoming/rules'
+import { INCOMING_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import { listFilter } from '../../../../list-frame/filters/model'
 import type { ListKey } from '../../../../list-frame/model'
 import type { LiveState } from '../../../../shell/live/use-live'
 import { formatTime } from '../../../../lib/i18n/format'
 // B-TH-216: the doors, the funnel and the peek card are the Orders sheet's own parts (one look for both lists).
 import { DoorCell, FunnelButton, PeekCard, PeekLink } from '../../orders/list/sheet/parts'
-import type { IncomingList, IncomingRow, InquiryRow, PartyOption, WaitingPage, WaitingRow } from '../api'
+import type { IncomingList, IncomingRow, InquiryRow, WaitingPage } from '../api'
 import {
   assigneePhrase,
   bandCount,
@@ -33,8 +32,12 @@ import {
   filesPhrases,
   fullPageHref,
   HOME_ADDRESS,
-  INQUIRY_SOURCES,
+  INCOMING_BAR, // N33
+  barChange,
+  besideBar,
   isFiltered,
+  narrowTo,
+  tileChange,
   isOpen,
   noticeKey,
   noticeLink,
@@ -54,7 +57,6 @@ import {
   type RowVerb,
   // B-TH-233: every kind of row, Customer replies.
   CUSTOMER_REPLIES,
-  INCOMING_KINDS,
   kindFacts,
   numberWithCompany,
   placeOf,
@@ -112,9 +114,9 @@ import { replyPortalHeld, type PortalState, type ReplyManyActions, type ReplyMan
 import type { BatchAnswer, BatchAssignee, TaskDraft } from '../../../../record-panels/tasks/model'
 import { RecordDialogs } from './pane/sections'
 import { CatalogueDialogs } from './pane/catalogue/CataloguePane'
-
-/** F-SA-224: the From switcher's choice of the requests from prospects (no customer yet), `?prospect=1`. */
-const PROSPECTS = 'prospect'
+import { useChatPanel } from '../../../../lib/record-frame/chat-panel' // session 5 N23 N24
+import { CHAT_BRIDGE_NS } from '../../../../lib/chat-panel/bridge/model' // session 5 N24
+import { askedFor, opensInPanel, replyRowId, replyRowsOf, type FloorQuestions, type ReplyRow } from '../floor-questions' // session 5 N24
 
 /** Assign to… or Decline N over a selection (all or none: the API's bulk routes). */
 export type BulkDialog = { readonly kind: 'assign'; readonly ids: readonly string[]; readonly model: AssignModel } | { readonly kind: 'decline'; readonly ids: readonly string[]; readonly model: DeclineModel }
@@ -138,8 +140,6 @@ export interface InquiriesModel {
   /** The read: null while it is read; `problem` when it failed (never drawn as an empty list). B-TH-233: Incoming's one read, every kind, the pages read so far. */
   list: IncomingList | null
   problem: string | null
-  /** The customers of the From filter (null without parties.view or not read). */
-  customers: readonly PartyOption[] | null
   asOf: string | null
   live: LiveState
   /** Changes that arrived while the list was on screen ("N updates · Show"). */
@@ -152,6 +152,8 @@ export interface InquiriesModel {
   more?: { readonly next: boolean; readonly busy: boolean; readonly problem: string | null; readonly page: number }
   /** "Customer replies" (Rows ▾): the conversations waiting on us, read so far; null: not read (or no threads.read); absent: another view. */
   replies?: WaitingPage | null
+  /** Session 5 N24: the floor's questions nobody of the office answered yet, in the same list. */
+  questions?: FloorQuestions | null
   /** The built office pages (a Customer replies row opens its record's own page, else its panels). */
   built?: ReadonlySet<string> | readonly string[]
   /** The catalogue order beside the list (`?catalogue=`). */
@@ -299,7 +301,7 @@ export function InquiriesView({ model, actions, slots }: { model: InquiriesModel
   return (
     <InquiriesMessages>
       {/* B-TH-230: the New messages column's words */}
-      <WithMessages namespaces={[LAST_MESSAGE_NS, 'orders-sheet' /* owb-of4 */]}>
+      <WithMessages namespaces={[LAST_MESSAGE_NS, 'orders-sheet' /* owb-of4 */, CHAT_BRIDGE_NS /* session 5 N24 */]}>
         <List model={model} actions={actions} slots={slots} />
       </WithMessages>
     </InquiriesMessages>
@@ -360,13 +362,19 @@ const CARD_FIELDS = Object.freeze({
 
 function List({ model, actions, slots }: { model: InquiriesModel; actions?: InquiriesActions; slots?: ListSlots }) {
   const { t, say, locale, day, when } = useWords()
-  const phone = useCardList() // cq fx5 W-09
   const l = useT(LAST_MESSAGE_NS) // B-TH-230
   const so = useT('orders-sheet') // owb-of4: the Sent orders' words (incoming.*)
+  // Session 5 N23 N24: a chat without a page of its own opens in the office's ONE chat panel (a design case has none: its address).
+  const bridgeT = useT(CHAT_BRIDGE_NS)
+  const chatPanel = useChatPanel()
+  const replyRows = useMemo(() => replyRowsOf(model.replies, model.questions, bridgeT), [model.replies, model.questions, bridgeT])
+  const openReply = (row: ReplyRow, newTab: boolean) => {
+    if (chatPanel && !newTab && opensInPanel(row.recordType)) return chatPanel.open({ type: row.recordType, id: row.recordId, label: row.label })
+    actions?.onGo?.(replyHref(model.prefix, row, new Set(model.built ?? [])), newTab)
+  }
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
   // F-SA-223: the one search rule of every list (300 ms after the last key, Enter at once, Esc clears, 100 at most, follows the address).
   const search = useListSearch(model.address.q, (q) => actions?.onAddress?.({ q }))
-  const [fromQuery, setFromQuery] = useState('') // F-SA-224
   const [noticesOpen, setNoticesOpen] = useState(model.noticesOpen ?? false)
   const [viewer, setViewer] = useState<string | null>(model.viewer ?? null)
   const wide = useWide(model.wide)
@@ -584,7 +592,7 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
         const quote = request.quote
         return (
           <span className="fw-inq-row">
-            <FunnelButton tip={t('funnel.state', { status: t(`status.${request.status}`) })} onClick={() => act()?.onAddress?.({ status: request.status, tile: 'ALL' })}>
+            <FunnelButton tip={t('funnel.state', { status: t(`status.${request.status}`) })} onClick={() => act()?.onAddress?.({ ...narrowTo(latest.current.model.address, 'state', request.status), tile: 'ALL' })}>
               <StatusPill status={request.status} />
             </FunnelButton>
             {request.declineReason && <span className="fw-inq-hint">{t(`decline.${request.declineReason}`)}</span>}
@@ -598,7 +606,7 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
       const order = data.changeRequest?.order ?? null
       return (
         <span className="fw-inq-row">
-          <FunnelButton tip={t('funnel.kind', { kind: t(`kind.${data.kind}`) })} onClick={() => act()?.onAddress?.({ kind: data.kind })}>
+          <FunnelButton tip={t('funnel.kind', { kind: t(`kind.${data.kind}`) })} onClick={() => act()?.onAddress?.(narrowTo(latest.current.model.address, 'kind', data.kind))}>
             <Pill tone={stateTone(data)}>{data.stateWords[locale]}</Pill>
           </FunnelButton>
           {made && (m.can.ordersView ? <DoorCell door={{ href: `${m.prefix}/sales/orders/${encodeURIComponent(made.id)}`, tip: { key: 'door.order', params: { number: made.number } } }} t={t}>{made.number}</DoorCell> : <DoorCell door={{ held: { key: 'door.orders' } }} t={t}>{made.number}</DoorCell>)}
@@ -612,7 +620,7 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
       // A catalogue order and a change request come from the portal (the API's own words).
       const source: InquirySource = data.request?.source ?? 'PORTAL'
       return (
-        <FunnelButton tip={t('funnel.source', { source: t(`source.${source}`) })} onClick={() => act()?.onAddress?.({ source })}>
+        <FunnelButton tip={t('funnel.source', { source: t(`source.${source}`) })} onClick={() => act()?.onAddress?.(narrowTo(latest.current.model.address, 'source', source))}>
           <SourceTag source={source} />
         </FunnelButton>
       )
@@ -840,22 +848,39 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
   }, [t, say, day, when, locale, model.prefix, model.can, model.address, offline, manyCompanies, companies, !!model.detail, !!model.catalogue, wide, l, model.unread /* B-TH-230 */, today /* B-TH-290 */, model.paneMode /* F-SA-277 */, model.columns, tier, hostFold, model.customerName /* F-CQ-103 */, model.catalogueFacts, so /* owb-of4 */])
 
   // ---- B-TH-233 (list-F14): "Customer replies" — the one office inbox of conversations waiting on us, each opening its record at the message ----
-  const replyColumns = useMemo<ColDef<WaitingRow>[]>(() => {
+  const replyColumns = useMemo<ColDef<ReplyRow>[]>(() => {
     const built = new Set(latest.current.model.built ?? [])
     const prefix = latest.current.model.prefix
-    const RecordCell = ({ data }: ICellRendererParams<WaitingRow>) => {
+    const RecordCell = ({ data }: ICellRendererParams<ReplyRow>) => {
       if (!data) return null
       const type = replyTypeKey(data.recordType)
       return (
         <span className="fw-inq-subject">
-          {type && <Tag tone="neutral">{t(type)}</Tag>}
-          <Link className="fw-sheet-door strong" href={replyHref(prefix, data, built)} title={t('replies.open', { label: data.label })} data-door="">
+          {data.question ? (
+            <Tag tone="warning" title={t('replies.floorQuestion')}>
+              {t('replies.question')}
+            </Tag>
+          ) : (
+            type && <Tag tone="neutral">{t(type)}</Tag>
+          )}
+          <Link
+            className="fw-sheet-door strong"
+            href={replyHref(prefix, data, built)}
+            title={t('replies.open', { label: data.label })}
+            data-door=""
+            onClick={(event) => {
+              if (!chatPanel || !opensInPanel(data.recordType) || event.metaKey || event.ctrlKey || event.shiftKey) return
+              event.preventDefault()
+              event.stopPropagation()
+              chatPanel.open({ type: data.recordType, id: data.recordId, label: data.label })
+            }}
+          >
             {data.label}
           </Link>
         </span>
       )
     }
-    const MessageCell = ({ data }: ICellRendererParams<WaitingRow>) =>
+    const MessageCell = ({ data }: ICellRendererParams<ReplyRow>) =>
       data ? (
         <span className="fw-inq-compact">
           <span className="fw-inq-compact-who">{data.lastMessage.authorName ?? data.party.name}</span>
@@ -864,8 +889,14 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
           </span>
         </span>
       ) : null
-    const WaitCell = ({ data }: ICellRendererParams<WaitingRow>) => {
+    const WaitCell = ({ data }: ICellRendererParams<ReplyRow>) => {
       if (!data) return null
+      if (data.question)
+        return (
+          <span title={t('replies.asked', { since: when(data.waiting.since) })}>
+            <Tag tone="neutral">{say(askedFor(data.waiting.workingMinutes))}</Tag>
+          </span>
+        )
       const wait = replyWaiting(data)
       return (
         <span title={t(wait.clock ? 'replies.waitClock' : 'replies.waitWorking', { since: when(data.waiting.since), days: data.waiting.thresholdDays })}>
@@ -879,10 +910,10 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
       { colId: 'message', headerName: t('replies.col.message'), minWidth: 240, flex: 2, valueGetter: (params) => params.data?.lastMessage.excerpt ?? '', cellRenderer: MessageCell },
       { colId: 'at', headerName: t('replies.col.at'), minWidth: 150, flex: 0.6, valueGetter: (params) => (params.data ? when(params.data.lastMessage.at) : '') },
       { colId: 'waiting', headerName: t('col.waiting'), minWidth: 120, flex: 0.5, valueGetter: (params) => params.data?.waiting.workingMinutes ?? null, cellRenderer: WaitCell },
-      ...(manyCompanies ? [{ colId: 'company', headerName: t('col.company'), minWidth: 100, flex: 0.4, valueGetter: (params: { data?: WaitingRow }) => (params.data ? (companyName(params.data.companyId) ?? '') : '') } satisfies ColDef<WaitingRow>] : []),
+      ...(manyCompanies ? [{ colId: 'company', headerName: t('col.company'), minWidth: 100, flex: 0.4, valueGetter: (params: { data?: ReplyRow }) => (params.data ? (companyName(params.data.companyId) ?? '') : '') } satisfies ColDef<ReplyRow>] : []),
     ]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [t, say, when, model.prefix, model.built, manyCompanies, companies])
+  }, [t, say, when, model.prefix, model.built, manyCompanies, companies, chatPanel])
   // ---- end B-TH-233
 
   if (!model.can.view) return <NoAccess />
@@ -891,6 +922,24 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
   const narrowing = model.locked ? { ...model.address, party: null } : model.address
   // F-CQ-103: the host's own saved row (the band's door) is the host's, never a filter of the list (no chip, no "Clear filters" for it).
   const narrowed = model.homeTile && narrowing.tile === model.homeTile ? { ...narrowing, tile: DEFAULT_TILE } : narrowing
+  // N33: the bar; a locked customer is the host's. "Customer replies" lists conversations: they have only a customer.
+  const bar = listFilter(INCOMING_FILTERS, {
+    term: INCOMING_BAR.term(narrowing),
+    onTerm: (term) => actions?.onAddress?.(barChange(model.address, term)),
+    words: {
+      // F-CQ-103 (L7): the customer's tab leaves change requests out, and the choice says so.
+      kind: (value) => (model.kinds && !model.kinds.includes(value as IncomingKind) ? t('list.kindNotHere') : value !== 'REQUEST' && !model.can.ordersView ? t('list.kindNeedsOrders', { kind: t(`kind.plural.${value}`) }) : t(`kind.plural.${value}`)),
+      state: (value) => listStateWords(value)[locale],
+      source: (value) => t(`source.${value}`),
+      prospect: () => t('list.prospectsOnly'),
+    },
+    labels: { source: t('list.sourceLabel') },
+    party: model.locked ? (model.address.party ?? undefined) : undefined,
+    hide: [...(model.locked ? ['customer', 'prospect'] : []), ...(repliesView ? INCOMING_FILTERS.fields.map((field) => field.key).filter((key) => key !== 'customer') : [])],
+  })
+  // With only the bar on (it looks in every row: "All"), the frame says "No rows with these filters" itself.
+  const beside = besideBar(narrowed)
+  const barOnly = bar.term !== '' && !isFiltered(beside.tile === 'ALL' ? { ...beside, tile: DEFAULT_TILE } : beside)
   const filtered = isFiltered(narrowed)
   const reach = bulkReach(rows ?? [], selected)
   // B-TH-233: J / K walk the rows that open beside the list (a change request opens Home › Approvals).
@@ -921,7 +970,7 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
         </Button>
       }
     />
-  ) : rows !== null && rows.length === 0 && !repliesView ? (
+  ) : rows !== null && rows.length === 0 && !repliesView && !barOnly ? (
     filtered ? (
       <EmptyState
         title={t('list.noMatch')}
@@ -937,52 +986,19 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
     )
   ) : undefined
 
-  const partyName = model.address.party ? (model.customers?.find((party) => party.id === model.address.party)?.tradeName ?? model.customers?.find((party) => party.id === model.address.party)?.legalName ?? rows?.find((row) => row.party?.id === model.address.party)?.party?.name ?? null) : null
-  const chips = chipsOf(narrowed /* F-SA-277; F-CQ-103 */, partyName, companyName(model.address.company))
+  const chips = chipsOf(narrowed /* F-SA-277; F-CQ-103 */, companyName(model.address.company))
   const notices: ReturnType<typeof pageNotices> = model.embedded ? [] : pageNotices(model.list, new Set(model.dismissed), model.noticeFacts) // F-SA-277: the page's notices are Incoming's own
-  // F-SA-224: the From switcher's own search (in the customers read) and the chosen customer.
-  const fromCustomer = model.address.party ? ((model.customers ?? []).find((party) => party.id === model.address.party) ?? null) : null
   const exportWords = exportPhrases(model.address.tile, model.can)
 
-  // ---- cq fx5 W-09: Kind and How it came, drawn inline or (on a phone) in More ▾.
-  const kindTool = (
-    <Select size="sm" aria-label={t('list.kindLabel')} value={model.address.kind ?? ''} onChange={(event) => actions?.onAddress?.({ kind: (event.target.value || null) as IncomingKind | null })}>
-      <option value="">{t('list.allKinds')}</option>
-      {(model.kinds ?? INCOMING_KINDS).map((kind) => (
-        <option key={kind} value={kind}>
-          {t(`kind.plural.${kind}`)}
-        </option>
-      ))}
-      {/* F-CQ-103 (L7): the customer's tab leaves change requests out — said in words, never silently. cq fx2 W-09: a short option
-          (a native select is as wide as its longest option: the whole sentence took a toolbar line), the why in its title. */}
-      {model.kinds && !model.kinds.includes('CHANGE_REQUEST') && (
-        <option value="" disabled title={t('list.kindNotHereHint')}>
-          {t('list.kindNotHere')}
-        </option>
-      )}
-    </Select>
-  )
-  const sourceTool = (
-    <Select size="sm" aria-label={t('list.sourceLabel')} value={model.address.source ?? ''} onChange={(event) => actions?.onAddress?.({ source: (event.target.value || null) as InquirySource | null })}>
-      <option value="">{t('list.allSources')}</option>
-      {INQUIRY_SOURCES.map((source) => (
-        <option key={source} value={source}>
-          {t(`source.${source}`)}
-        </option>
-      ))}
-    </Select>
-  )
-  // ---- end cq fx5 W-09
   const tools = (
     <>
-      <Select size="sm" aria-label={t('list.rows')} value={model.address.tile} onChange={(event) => actions?.onAddress?.({ tile: event.target.value as ListTile })}>
+      <Select size="sm" aria-label={t('list.rows')} value={model.address.tile} onChange={(event) => actions?.onAddress?.(tileChange(model.address, event.target.value as ListTile))}>
         {SAVED_ROWS.map((tile) => (
           <option key={tile} value={tile}>
             {t(`tile.${tile}`)}
           </option>
         ))}
       </Select>
-      {/* B-TH-233 (list-F04): one kind of row — Requests, Catalogue orders, Change requests (a chip; kept in the address). */}
       {/* F-CQ-103 (10-design §3.2): Sort ▾ — When it came (the server's order) or Most urgent first (one page ranked; held in words with more). */}
       {!repliesView && (
         <Select size="sm" aria-label={t('rank.label')} title={model.rank === 'urgent' ? t('rank.rule') : undefined} value={model.rank ?? 'arrival'} onChange={(event) => actions?.onAddress?.({ rank: event.target.value as IncomingRank })}>
@@ -993,39 +1009,6 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
           ))}
         </Select>
       )}
-      {/* cq fx5 W-09 (10-design §3.2): on a phone Kind and How it came fold into More ▾ (one tool line less); elsewhere inline. */}
-      {!repliesView && (phone ? (
-        <DetailPopover trigger={<>{t('list.more')} <ChevronDown size={13} aria-hidden /></>} triggerLabel={t('list.moreTools')} label={t('list.moreTools')} hoverDelay={0} triggerClassName="fw-inq-moretrigger">
-          <span className="fw-inq-moretools">
-            {kindTool}
-            {sourceTool}
-          </span>
-        </DetailPopover>
-      ) : (
-        <>
-          {kindTool}
-          {sourceTool}
-        </>
-      ))}
-      {/* F-SA-224: "From" is the Sales lists' one customer filter (`?party=`), with the prospects (no customer yet) as a choice.
-          F-SA-277: none for a customer the host locks. */}
-      {!model.locked && <CustomerSwitcher
-        state={localSwitcherState((model.customers ?? []).map((party) => ({ id: party.id, code: party.code, name: party.tradeName ?? party.legalName })), fromQuery)}
-        party={model.address.prospect ? null : model.address.party}
-        partyName={model.address.party ? (fromCustomer?.tradeName ?? fromCustomer?.legalName ?? null) : undefined}
-        query={fromQuery}
-        searching={false}
-        onQuery={setFromQuery}
-        onPick={(value) => {
-          setFromQuery('')
-          actions?.onAddress?.(value === PROSPECTS ? { prospect: true, party: null } : { prospect: false, party: value })
-        }}
-        extra={[{ value: PROSPECTS, label: t('list.prospectsOnly') }]}
-        extraValue={model.address.prospect ? PROSPECTS : null}
-        allLabel={t('list.allFrom')}
-        recent={0}
-        subject="list"
-      />}
     </>
   )
 
@@ -1033,7 +1016,7 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
     label: t(`tile.${id}`),
     value: tileValue(model.list, id, !!model.problem),
     hint: model.problem ? t('tile.failed') : tilePartial(model.list, id) ? t('tile.partial') : t(`tile.hint.${id}`),
-    onClick: () => actions?.onAddress?.({ tile: model.address.tile === id ? HOME_ADDRESS.tile : id }),
+    onClick: () => actions?.onAddress?.(tileChange(model.address, model.address.tile === id ? HOME_ADDRESS.tile : id)),
     active: model.address.tile === id,
   })
   const viewerRow = viewer ? (byId.get(viewer)?.request ?? null) : null
@@ -1058,7 +1041,7 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
         // Beside the reading pane the tiles are counting chips (the same saved filters; nothing but the band sits above the pane).
         <div className="fw-inq-tilechips" role="group" aria-label={t('tile.label')}>
           {DESIGN_TILES.map((id) => (
-            <FilterChip key={id} pressed={model.address.tile === id} title={t(`tile.hint.${id}`)} onClick={() => actions?.onAddress?.({ tile: model.address.tile === id ? HOME_ADDRESS.tile : id })}>
+            <FilterChip key={id} pressed={model.address.tile === id} title={t(`tile.hint.${id}`)} onClick={() => actions?.onAddress?.(tileChange(model.address, model.address.tile === id ? HOME_ADDRESS.tile : id))}>
               {t(`tile.${id}`)} · {tileValue(model.list, id, !!model.problem)}
             </FilterChip>
           ))}
@@ -1084,17 +1067,18 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
           {!repliesView && model.rankHeld && <p className="fw-inq-hint">{say(model.rankHeld)}</p>}
           {repliesView ? (
             // B-TH-233 (list-F14): Customer replies — conversations, not rows of Incoming's read: its own frame, each row a door to its record.
-            <ListFrame<WaitingRow>
+            <ListFrame<ReplyRow>
               label={t('replies.tableLabel')}
-              rows={model.problem ? [] : (model.replies?.rows ?? (model.replies === null && !model.can.thread ? [] : null))}
-              rowId={(row) => `${row.recordType}:${row.recordId}`}
+              filter={model.locked ? null : bar /* N33 */}
+              rows={model.problem ? [] : (replyRows ?? (model.replies === null && !model.can.thread ? [] : null))}
+              rowId={replyRowId}
               columns={replyColumns}
-              count={model.replies ? (model.replies.complete ? t('replies.count', { count: model.replies.count }) : t('replies.countPartial', { count: model.replies.count })) : t('list.countReading')}
+              count={model.replies ? (model.replies.complete && model.questions?.complete !== false ? t('replies.count', { count: model.replies.count + (model.questions?.count ?? 0) }) : t('replies.countPartial', { count: model.replies.count + (model.questions?.count ?? 0) })) : t('list.countReading')}
               tools={tools}
               // A list of conversations has no export source (the file would not be this list): no Columns ▾ / Export ▾ of its own.
               listKey={null}
-              onRowClick={(row, event) => actions?.onGo?.(replyHref(model.prefix, row, new Set(model.built ?? [])), event.metaKey || event.ctrlKey)}
-              onOpen={(row) => actions?.onGo?.(replyHref(model.prefix, row, new Set(model.built ?? [])), false)}
+              onRowClick={(row, event) => openReply(row, event.metaKey || event.ctrlKey)}
+              onOpen={(row) => openReply(row, false)}
               updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}
               more={model.more?.next ? { label: model.more.busy ? t('list.moreReading') : t('replies.more'), onMore: () => actions?.onMore?.(), held: model.more.busy ? t('list.moreReading') : model.more.problem ? t(model.more.problem) : offline ? t('held.offline') : null } : null}
               keys={[{ keys: ['Enter'], does: t('keys.replyOpen') }]}
@@ -1104,7 +1088,7 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
                   <EmptyState title={t('list.failed')} description={t(model.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
                 ) : !model.can.thread ? (
                   <EmptyState title={t('replies.noRight')} description={t('replies.noRightBody')} />
-                ) : model.replies && model.replies.rows.length === 0 ? (
+                ) : replyRows && replyRows.length === 0 && (model.locked || bar.term === '') ? (
                   <EmptyState title={t('replies.empty')} description={t('replies.emptyBody')} />
                 ) : undefined
               }
@@ -1113,6 +1097,7 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
           ) : (
           <ListFrame<IncomingRow>
             label={t('list.tableLabel')}
+            filter={bar /* N33 */}
             rows={state ? [] : rows}
             rowId={(row) => row.key}
             columns={columns}

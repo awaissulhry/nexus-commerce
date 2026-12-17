@@ -97,7 +97,7 @@ export const readPaymentNotices = (api: ApiClient, orderId: string, signal?: Abo
   api.get(`/sales/orders/${encodeURIComponent(orderId)}/payment-notices`, { schema: noticesSchema, signal }).then((answer) => answer.notices)
 
 /** Recorded (seen: the person then records the payment with Record a payment…) or Dismissed (payments.record). */
-export const answerPaymentNotice = (api: ApiClient, orderId: string, noticeId: string, body: { version: number; state: 'RECORDED' | 'DISMISSED' }, idempotencyKey: string = newIdempotencyKey()): Promise<unknown> =>
+export const answerPaymentNotice = (api: ApiClient, orderId: string, noticeId: string, body: { version: number; state: 'RECORDED' | 'DISMISSED'; /** owr-s3-asks (N14 item 5): the words the customer reads with the answer. */ words?: string }, idempotencyKey: string = newIdempotencyKey()): Promise<unknown> =>
   api.post(`/sales/orders/${encodeURIComponent(orderId)}/payment-notices/${encodeURIComponent(noticeId)}/answer`, { body, idempotencyKey })
 
 // ---- owb-of6 step 4: Download all (owb-of1 step 5; L5: one zip of what the reader may open) ----------------------------------------

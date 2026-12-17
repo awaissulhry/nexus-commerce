@@ -40,6 +40,8 @@ import { CloseThreadConfirm } from '../../../lib/record-thread/popups/view/Confi
 import { FileViewer, POPUPS_NS } from '../../../lib/record-thread/popups/view/FileViewer'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { downloadLink, setThreadStatus } from '../../../record-panels/api'
+import { chatFloorApiOf } from '../../../lib/chat-panel/api' // session 5 N23
+import { usePanelPlace } from '../../../lib/record-thread/head/panel-place'
 import { useApprovals } from '../../../record-panels/approvals/use-approvals'
 import { takesApprovals } from '../../../record-panels/approvals/model'
 import { AskDialog } from '../../../record-panels/approvals/view/AskDialog'
@@ -174,6 +176,24 @@ function Docked({ host, model, actions, base, reminder }: { host: DockedHost; mo
   const ts = useT(SHARES_NS)
   const tc = useT('record-thread-card') // F-SA-244: the place door's words
   const { key, held, can, notify } = base
+  // Session 5 N23 (picture office-bridge): a chat with the floor closes and opens again with one press in its head (the button turns into
+  // the other one, so the way back stays in the same place) — by the person who opened it, or a holder of threads.manage.
+  const chatBridge = usePanelPlace()?.bridge ?? null
+  const chatDoor = chatBridge !== null && key.type === 'ChatGroup' && (chatBridge.mine || can.manage) && base.server.thread !== null
+  const putChatStatus = async (status: 'OPEN' | 'CLOSED') => {
+    const thread = base.server.thread
+    if (!thread) return
+    try {
+      if (chatBridge?.mine) await chatFloorApiOf(api).setStatus(key.id, status, thread.version)
+      else await setThreadStatus(api, key, status, thread.version)
+      base.notify({ ns: 'record-thread-head', key: status === 'CLOSED' ? 'chat.closed' : 'chat.opened', tone: 'success' })
+    } catch {
+      base.notify({ ns: 'record-thread', key: 'notice.statusConflict', tone: 'warning' })
+    } finally {
+      void base.loadThread()
+      void base.loadTimeline()
+    }
+  }
   const party = host.party ?? null
   const partyId = base.partyId
   const role = host.partyRole ?? 'customer'
@@ -774,6 +794,7 @@ function Docked({ host, model, actions, base, reminder }: { host: DockedHost; mo
     follow: followers.data ? { following: followers.data.me.following, muted: followers.data.me.muted } : null,
     reminder: reminder.mine?.remindAt ? { at: reminder.mine.remindAt, ...(reminder.mine.followUp ? { followUp: true } : {}) /* B-TH-289 */ } : null,
     canManage: can.manage,
+    ...(chatDoor ? { chatDoor: base.server.thread?.status === 'CLOSED' ? ('open' as const) : ('close' as const) } : {}),
     reopenWithRecord: host.reopenWithRecord ?? false, // TH-5 follow-up
     width: frame?.width ?? null,
     compact: frame?.phone ?? false,
@@ -815,7 +836,7 @@ function Docked({ host, model, actions, base, reminder }: { host: DockedHost; mo
     // tw- W1.4 (Z10): a quote, "Correction of" and "Corrected" go through the one door.
     onJump: (messageId) => void jumpInView(messageId),
     // TH-5 follow-up (B-TH-249): a closed project's box offers no Reopen either (the API refuses it; the project's band reopens both).
-    ...(host.reopenWithRecord ? { onReopen: undefined } : {}),
+    ...(host.reopenWithRecord ? { onReopen: undefined } : chatDoor ? { onReopen: () => void putChatStatus('OPEN') } : {}),
     onTask: (messageId) => {
       const message = model.feed.messages.find((item) => item.id === messageId)
       openTask(message ? { title: message.body.replace(/\s+/g, ' ').trim().slice(0, 120) } : undefined, message?.id)
@@ -907,8 +928,8 @@ function Docked({ host, model, actions, base, reminder }: { host: DockedHost; mo
           onDoor,
           onView: setView,
           onWidth: (choice) => frame?.choose(choice),
-          onCloseThread: () => setClosing({ problem: null }),
-          onReopen: () => actions.onReopen?.(),
+          onCloseThread: () => (chatDoor ? void putChatStatus('CLOSED') : setClosing({ problem: null })),
+          onReopen: () => (chatDoor ? void putChatStatus('OPEN') : actions.onReopen?.()),
           onOwner: () => setOwning({ busy: false, problem: null }),
           // ---- B-TH-288
           onDone: (done) => void markDone(done),

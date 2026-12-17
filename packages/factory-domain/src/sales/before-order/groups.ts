@@ -181,10 +181,10 @@ export const QUOTE_TERM_GROUPS: Readonly<Record<QuoteGroupTerm, readonly QuoteGr
 })
 
 /** The quotes list's `sort` term: newest first (today's `id desc`, the default) or most urgent first. */
-export const QUOTE_SORTS = ['newest', 'urgent'] as const
+export const QUOTE_SORTS = ['newest', 'urgent', 'valid' /* N33: the last day, soonest first (over the whole list, not the rows loaded) */] as const
 export type QuoteSort = (typeof QUOTE_SORTS)[number]
 
-/** The most quotes one `sort=urgent` read orders (above it: refused in words; a customer's tab never reaches it). */
+/** The most quotes one `sort=urgent` or `sort=valid` read orders (above it: refused in words; a customer's tab never reaches it). */
 export const QUOTE_URGENT_MAX = 2000
 
 /** On Sales › Incoming the before-order groups open these EXISTING tiles (+ the two new ones, B-CQ-020); the others fold. */

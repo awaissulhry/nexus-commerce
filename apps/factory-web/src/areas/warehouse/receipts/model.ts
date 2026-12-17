@@ -6,6 +6,9 @@ import type { LiveState } from '../../_shared/buying/hooks'
 import type { ReceiptDailyActions, ReceiptDailyModel, HideListActions, HideListModel } from './daily-state'
 import type { ExpectedLine, LineBody, LotWithHides, Receipt, ReceiptBody, ReceiptCounts, ReceiptRow, ReceiptStatus, Recorded, Uom } from './api'
 import type { HeldActions, HeldModel } from './held/use-held-receipt'
+// N33: the filter bars above the two lists.
+import { RECEIPT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
+import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 
 /**
  * Receipts (SCR-063) and receiving against a purchase order with its lots and hides one by one (SCR-061/062) — the
@@ -37,8 +40,31 @@ export function receiptViewOf(params: { get(name: string): string | null } | nul
   return canReceive ? 'expected' : 'all'
 }
 
-export function receiptQuery(view: ReceiptView, q: string, postedFrom: string, cursor: string | null = null) {
+/** N33: the page's address: the view, the search (one box for both lists) and the filter bars, `f` of the receipts and `f2` of the expected lines. */
+export interface ReceiptsAddress {
+  readonly view: ReceiptView
+  readonly q: string
+  readonly f: string
+  readonly f2: string
+}
+export const addressOf = (params: { get(name: string): string | null } | null, canReceive: boolean): ReceiptsAddress => ({ view: receiptViewOf(params, canReceive), q: params?.get('q') ?? '', f: termOfAddress(params), f2: termOfAddress(params, 'f2') })
+export function addressText(path: string, address: ReceiptsAddress): string {
+  const query = new URLSearchParams({ view: address.view })
+  if (address.q.trim()) query.set('q', address.q.trim())
+  if (address.f) query.set('f', address.f)
+  if (address.f2) query.set('f2', address.f2)
+  return `${path}?${query.toString()}`
+}
+/** Posted today and Waiting for inspection hold posted receipts only. */
+const NOT_POSTED = ['OPEN', 'REVERSED', 'CANCELLED'] as const satisfies readonly ReceiptStatus[]
+/** The receipts' bar beside Rows ▾: one state with a view of its own is that view (its tile is pressed). */
+export const RECEIPT_BAR = addressBar<typeof RECEIPT_FILTERS, ReceiptsAddress>(RECEIPT_FILTERS, {
+  views: { key: 'view', field: 'status', states: { posted: 'POSTED', reversed: 'REVERSED' }, all: 'all', base: 'all', excludes: { today: NOT_POSTED, waiting: NOT_POSTED } },
+})
+
+export function receiptQuery(view: ReceiptView, q: string, postedFrom: string, cursor: string | null = null, f = '') {
   return {
+    f,
     status: view === 'posted' || view === 'today' ? ('POSTED' as ReceiptStatus) : view === 'reversed' ? ('REVERSED' as ReceiptStatus) : null,
     waiting: view === 'waiting',
     discrepancies: view === 'discrepancies',
@@ -49,7 +75,7 @@ export function receiptQuery(view: ReceiptView, q: string, postedFrom: string, c
 }
 
 /** The tiles: saved views with their counts (Expected counts the open order lines; the others the counts route). */
-export const RECEIPT_TILES: readonly { id: string; view: ReceiptView; count: (counts: ReceiptCounts | null, expected: number | null) => number | null; needs?: keyof BuyingCan; daily?: boolean }[] = Object.freeze([
+export const RECEIPT_TILES: readonly { id: string; view: ReceiptView; count: (counts: ReceiptCounts | null, expected: number | string | null) => number | string | null; needs?: keyof BuyingCan; daily?: boolean }[] = Object.freeze([
   { id: 'expected', view: 'expected', count: (_counts, expected) => expected, needs: 'receive' },
   { id: 'today', view: 'today', count: (counts) => counts?.postedSince ?? null },
   { id: 'waiting', view: 'waiting', count: (counts) => counts?.waiting ?? null },
@@ -346,7 +372,10 @@ export interface ReceiptsListModel {
   view: ReceiptView
   q: string
   rows: { items: ReceiptRow[] | null; more: boolean; problem: string | null }
-  expected: { items: ExpectedLine[] | null; problem: string | null }
+  /** N33 `more`: more orders wait behind "Show more". */
+  expected: { items: ExpectedLine[] | null; more?: boolean; problem: string | null }
+  /** N33: what the filter bar of the list on screen shows. */
+  term?: string
   counts: ReceiptCounts | null
   asOf: string | null
   live: LiveState
@@ -362,6 +391,9 @@ export interface ReceiptsListModel {
 
 export interface ReceiptsListActions {
   onView?: (view: ReceiptView) => void
+  /** N33: the filter bar of the list on screen changed; everything that narrows it taken off. */
+  onFilter?: (term: string) => void
+  onClear?: () => void
   onSearch?: (q: string) => void
   onMore?: () => void
   onRetry?: () => void

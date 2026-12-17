@@ -61,3 +61,18 @@ describe('Sales › Incoming over every door (B-TH-039)', () => {
     for (const kinds of ['NOPE', 'REQUEST,NOPE', '', 'REQUEST,,CATALOGUE_ORDER', 'REQUEST,CATALOGUE_ORDER,CHANGE_REQUEST,REQUEST']) expect(incomingListQuery.safeParse({ kinds }).success, kinds).toBe(false)
   })
 })
+
+// ---- N33: the states of the filter bar (the three kinds' own, in one list) ----
+import { INCOMING_STATES, INCOMING_STATES_OF, listStateWords } from './rules'
+
+describe('N33: the State choices of Incoming', () => {
+  it('every kind gives its states, never a draft (the customer\'s alone); one word where the kinds agree', () => {
+    expect(INCOMING_STATES).not.toContain('DRAFT')
+    expect(new Set(INCOMING_STATES).size).toBe(INCOMING_STATES.length)
+    for (const kind of INCOMING_KINDS) for (const state of INCOMING_STATES_OF[kind]) expect(INCOMING_STATES, `${kind} ${state}`).toContain(state)
+    for (const state of INCOMING_STATES) for (const locale of ['it', 'en'] as const) expect(listStateWords(state)[locale], state).not.toBe(state)
+    expect(listStateWords('QUOTED').en).toBe('Quoted')
+    expect(listStateWords('ACCEPTED').en).toContain(' / ')
+  })
+})
+// ---- end N33

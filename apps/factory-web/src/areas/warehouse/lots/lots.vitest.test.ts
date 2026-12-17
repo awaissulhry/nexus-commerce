@@ -10,14 +10,14 @@ import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { recordAddress } from '../../../lib/records/record-links'
-import { canFor } from '../../_shared/stock/fixtures'
+import { canFor, uid } from '../../_shared/stock/fixtures'
 import { HIDE_ROWS, hideRecordOf, printDialog, PRINTERS, tag } from '../hides/demo/fixtures'
 import { designScreen as hidesScreen } from '../hides/list/fixtures'
 import { designScreen as hideScreen } from '../hides/record/fixtures'
 import { exactHide, HIDE_CSV_COLUMNS, HIDE_VIEWS, hideLabel, hideQuery, hideViewOf, nextStepKey, printHeldKey, tagHeldKey, tagLayout } from '../hides/model'
 import { CHECKLIST_OPEN, CHECKLIST_RELEASED, LOT_ROWS, lotRecordOf } from './demo/fixtures'
 import { designScreen as lotsScreen } from './list/fixtures'
-import { checkKey, checklistHead, defaultLotView, exactLot, LOT_CSV_COLUMNS, LOT_VIEWS, lotQuery, lotTabOf, lotViewOf, traceSummary } from './model'
+import { checkKey, checklistHead, defaultLotView, exactLot, LOT_BAR, LOT_CSV_COLUMNS, LOT_VIEWS, lotQuery, lotsBesideBar, lotTabOf, lotViewOf, traceSummary, type LotsAddress } from './model'
 import { designScreen as lotScreen } from './record/fixtures'
 import { areaParts, runningBalances, share } from './shared/model'
 import { HIDE_HOLDS } from '../hides/demo/fixtures'
@@ -59,6 +59,23 @@ describe('lots: views and the API’s own filters', () => {
     expect(lotTabOf('nonsense')).toBe('overview')
   })
 
+  it('N33: the filter bar: a view that is one quality shows in it, one quality picked is its view, the rest stays beside', () => {
+    const [S1, S2, P] = [uid('7a01', 1), uid('7a01', 2), uid('7a02', 1)]
+    const at = (over: Partial<LotsAddress> = {}): LotsAddress => ({ view: 'all', q: '', siteId: null, f: '', ...over })
+    expect(LOT_BAR.term(at({ view: 'quarantine', siteId: S1 }))).toBe(`site:${S1};quality:QUARANTINE`)
+    expect(LOT_BAR.change(at({ siteId: S1 }), `site:${S1};quality:BLOCKED;supplier:${P}`)).toEqual({ view: 'blocked', siteId: S1, f: `supplier:${P}` })
+    expect(LOT_BAR.change(at({ view: 'blocked' }), `quality:BLOCKED,REJECTED;site:${S1},${S2}`)).toEqual({ view: 'all', siteId: null, f: `quality:BLOCKED,REJECTED;site:${S1},${S2}` })
+    expect(LOT_BAR.change(at({ view: 'blocked' }), '')).toEqual({ view: 'all', siteId: null, f: '' })
+    // In stock and Cr VI stay beside the bar; waiting for release is a quality itself.
+    expect(LOT_BAR.change(at({ view: 'inStock' }), 'quality:RELEASED')).toEqual({ siteId: null, f: 'quality:RELEASED' })
+    expect(LOT_BAR.change(at({ view: 'waiting' }), 'quality:RELEASED')).toEqual({ view: 'released', siteId: null, f: '' })
+    expect(LOT_BAR.change(at({ view: 'waiting' }), 'colour:BLK')).toEqual({ siteId: null, f: 'colour:BLK' })
+    // A tile takes the place of the bar's quality.
+    expect(LOT_BAR.view(at({ f: 'quality:RELEASED,BLOCKED;colour:BLK' }), 'crViPending')).toEqual({ view: 'crViPending', f: 'colour:BLK' })
+    expect([at({ view: 'blocked' }), at({ view: 'inStock' }), at({ q: 'LOT' }), at()].map(lotsBesideBar)).toEqual([false, true, true, false])
+    expect(lotQuery('inStock', '', S1, null, 'colour:BLK')).toMatchObject({ inStock: true, siteId: S1, f: 'colour:BLK' })
+  })
+
   it('opens a lot only for one exact code', () => {
     expect(exactLot(' lot-d-000101 ', LOT_ROWS)).toBe(LOT_ROWS[0]!.id)
     expect(exactLot('LOT-D-0001', LOT_ROWS)).toBeNull()
@@ -77,11 +94,10 @@ describe('lots: views and the API’s own filters', () => {
 })
 
 describe('hides: views, the scanned tag, the tag label', () => {
-  it('maps every view to the API’s query with the address filters', () => {
-    const none = { lotId: null, grade: null, shade: null, locationId: null }
-    expect(hideQuery('inStock', '', null, none)).toMatchObject({ inStock: true, limit: 50 })
-    expect(hideQuery('remnants', '', null, { ...none, lotId: 'l1' })).toMatchObject({ state: 'REMNANT', lotId: 'l1' })
-    expect(hideQuery('quarantine', 'HD', 's1', none)).toMatchObject({ inStock: true, quality: 'QUARANTINE', q: 'HD', siteId: 's1' })
+  it('maps every view to the API’s query with the filter bar', () => {
+    expect(hideQuery('inStock', '', null, '')).toMatchObject({ inStock: true, limit: 50 })
+    expect(hideQuery('remnants', '', null, 'grade:A')).toMatchObject({ state: 'REMNANT', f: 'grade:A' })
+    expect(hideQuery('quarantine', 'HD', 's1', '')).toMatchObject({ inStock: true, quality: 'QUARANTINE', q: 'HD', siteId: 's1' })
     expect(hideViewOf(params('state=REMNANT'))).toBe('remnants')
     expect(hideViewOf(params(''))).toBe('inStock')
   })
@@ -120,8 +136,7 @@ describe('hides: views, the scanned tag, the tag label', () => {
 describe('B-W2a-64: reserved hides, held hides, reserve and scrap', () => {
   const [reserved, onHold, partly, , consumed, , quarantined] = HIDE_ROWS
   it('maps the Reserved view to the API’s own filter and reads it from the address', () => {
-    const none = { lotId: null, grade: null, shade: null, locationId: null }
-    expect(hideQuery('reserved', '', 's1', none)).toMatchObject({ reserved: true, siteId: 's1' })
+    expect(hideQuery('reserved', '', 's1', '')).toMatchObject({ reserved: true, siteId: 's1' })
     expect(hideViewOf(params('reserved=true'))).toBe('reserved')
     expect(HIDE_VIEWS).toContain('reserved')
   })

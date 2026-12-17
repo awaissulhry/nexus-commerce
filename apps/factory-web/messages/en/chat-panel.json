@@ -15,7 +15,8 @@
     "forMe": "Delete for me",
     "forAll": "Delete for everyone",
     "cancel": "Cancel",
-    "deleteGroup": "Delete the group"
+    "deleteGroup": "Delete the group",
+    "closePanel": "Close the panel"
   },
   "portal": {
     "close": "Close the chat",
@@ -55,7 +56,8 @@
     "new_one": "{name}, {count} new message",
     "new_other": "{name}, {count} new messages",
     "newCount_one": "{count} new message",
-    "newCount_other": "{count} new messages"
+    "newCount_other": "{count} new messages",
+    "fileWaits": "A file waits for the office"
   },
   "general": {
     "office": "{customer} · General",

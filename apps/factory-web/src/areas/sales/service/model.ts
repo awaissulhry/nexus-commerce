@@ -1,3 +1,5 @@
+import { SERVICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
+import { addressBar, termOfAddress } from '../../../list-frame/filters/model' // N33
 import { businessDate } from '@nexus/factory-domain/core/time'
 import {
   CASE_KINDS,
@@ -90,11 +92,22 @@ export interface ListAddress {
   readonly cover: CoverState | null
   /** A garment's cases (its serial as typed or ours). */
   readonly serial: string
+  /** N33: the filter bar's term. */
+  readonly f: string
   /** New case open (`?new=1`). */
   readonly isNew: boolean
 }
 
-export const HOME_ADDRESS: ListAddress = Object.freeze({ view: 'open', q: '', kind: null, cover: null, serial: '', isNew: false })
+export const HOME_ADDRESS: ListAddress = Object.freeze({ view: 'open', q: '', kind: null, cover: null, serial: '', f: '', isNew: false })
+
+/**
+ * N33: the filter bar and the address: one kind and one cover stay their own terms (the notices link with them), a saved row of one
+ * status is the bar's status. A status picked in the bar looks in every case, not only in the open ones.
+ */
+export const SERVICE_BAR = addressBar<typeof SERVICE_FILTERS, ListAddress>(SERVICE_FILTERS, {
+  single: { kind: 'kind', cover: 'cover' },
+  views: { key: 'view', field: 'status', states: { new: 'NEW', waitingCustomer: 'WAITING_CUSTOMER', waitingPart: 'WAITING_PART', closed: 'CLOSED' }, all: 'all', base: 'open', excludes: { mine: ['CLOSED'], waiting: ['NEW', 'OPEN', 'RESOLVED', 'CLOSED'] } },
+})
 
 /** The tiles (design service.tiles; "SLA near breach" is Later and not drawn). */
 export const TILES = ['new', 'waitingCustomer', 'waitingPart'] as const satisfies readonly CaseView[]
@@ -112,6 +125,7 @@ export function addressOf(params: { get(name: string): string | null } | null): 
     kind: pick(params.get('kind'), CASE_KINDS),
     cover: pick(params.get('cover'), COVER_STATES),
     serial: (params.get('serial') ?? '').slice(0, 100),
+    f: termOfAddress(params), // N33
     isNew: params.get('new') === '1',
   }
 }
@@ -123,6 +137,7 @@ export function addressText(address: ListAddress): string {
   if (address.kind) query.set('kind', address.kind)
   if (address.cover) query.set('cover', address.cover)
   if (address.serial.trim()) query.set('serial', address.serial.trim())
+  if (address.f) query.set('f', address.f) // N33
   if (address.isNew) query.set('new', '1')
   const text = query.toString()
   return text ? `?${text}` : ''
@@ -130,9 +145,13 @@ export function addressText(address: ListAddress): string {
 
 export const listHref = (prefix: string, address: Partial<ListAddress> = {}): string => `${prefix}/sales/service${addressText({ ...HOME_ADDRESS, ...address })}`
 
-export const isFiltered = (address: ListAddress): boolean => address.view !== 'open' || !!address.q.trim() || !!address.kind || !!address.cover || !!address.serial.trim()
+/** N33: a saved row that is no single status of the bar (Mine, Waiting, All). */
+const ownView = (address: ListAddress): boolean => address.view !== 'open' && !['new', 'waitingCustomer', 'waitingPart', 'closed'].includes(address.view)
 
-/** One chip per filter (the pressed tile's too): what it says and what pressing ✕ clears. */
+/** What filters beside the bar: the saved row, a garment's serial, the search. */
+export const besideBar = (address: ListAddress): boolean => ownView(address) || !!address.q.trim() || !!address.serial.trim()
+
+/** One chip per filter beside the bar (N33: the kind, the cover and the status are in the bar): what it says and what pressing ✕ clears. */
 export interface Chip {
   readonly id: string
   readonly label: Phrase
@@ -141,9 +160,7 @@ export interface Chip {
 
 export function chipsOf(address: ListAddress): Chip[] {
   const chips: Chip[] = []
-  if (address.view !== 'open') chips.push({ id: 'view', label: { key: 'chip.view', params: { view: `view.${address.view}` } }, clear: { view: 'open' } })
-  if (address.kind) chips.push({ id: 'kind', label: { key: 'chip.kind', params: { kind: `kind.${address.kind}` } }, clear: { kind: null } })
-  if (address.cover) chips.push({ id: 'cover', label: { key: 'chip.cover', params: { cover: `cover.${address.cover}` } }, clear: { cover: null } })
+  if (ownView(address)) chips.push({ id: 'view', label: { key: 'chip.view', params: { view: `view.${address.view}` } }, clear: { view: 'open' } })
   if (address.serial.trim()) chips.push({ id: 'serial', label: { key: 'chip.serial', params: { serial: address.serial.trim() } }, clear: { serial: '' } })
   if (address.q.trim()) chips.push({ id: 'q', label: { key: 'chip.q', params: { q: address.q.trim() } }, clear: { q: '' } })
   return chips

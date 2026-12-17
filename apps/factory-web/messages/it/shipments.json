@@ -202,9 +202,7 @@
     "toPack_one": "{count} ancora da imballare",
     "toPack_other": "{count} ancora da imballare",
     "allPacked": "tutto imballato",
-    "none": "Niente da spedire oggi.",
-    "filtered": "Solo {carrier}",
-    "clear": "Mostra tutti i corrieri"
+    "none": "Niente da spedire oggi."
   },
   "new": {
     "title": "Nuova spedizione",

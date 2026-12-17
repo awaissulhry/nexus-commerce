@@ -14,7 +14,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { LiveState } from '../../_shared/hooks'
 import { CUT_VIEWS, type CutTiles, type CutView, type YieldFigures } from '../api'
-import { cutHref as workOrderCutHref, CUTTING_NAMESPACE, lotLine, materialLine, percent, STATE_TONE, TILES, tileValue, ticketsHeld, usedText, varianceTone, type CutAddress, type CuttingCan, type Phrase } from '../model'
+import { CUT_BAR, cutHref as workOrderCutHref, CUTTING_NAMESPACE, lotLine, materialLine, percent, STATE_TONE, TILES, tileValue, ticketsHeld, usedText, varianceTone, type CutAddress, type CuttingCan, type Phrase } from '../model'
 import type { CutOrderTiles } from '../orders/api'
 import { fabricTiles, ORDER_TONE, orderDate, orderHref, orderMaterial, ORDERS_NAMESPACE, planPhrase, sheetHref, type ListRow, type OrdersCan } from '../orders/model'
 import { NewCutOrderDialog, type NewOrderActions, type NewOrderModel } from '../orders/view/NewCutOrderDialog'
@@ -22,10 +22,13 @@ import { AllocateHidesDialog, say, type AllocModel } from './CutDialogs'
 import '../cutting.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
-// F-PR-02: the customer filter and the Customer column.
+// N33: the filter bar above the list.
+import { CUTTING_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { listFilter } from '../../../../list-frame/filters/model'
+// F-PR-02: the Customer column.
 import { useProductionWords } from '../../../../lib/production/words'
 import { customersText, type CustomerFilterState } from '../../_shared/customer/model'
-import { CustomerFilter, useCustomerCell } from '../../_shared/customer/view/CustomerFilter'
+import { useCustomerCell } from '../../_shared/customer/view/CustomerFilter'
 
 export interface CuttingModel {
   readonly prefix: string
@@ -57,13 +60,15 @@ export interface CuttingModel {
   readonly selected?: readonly string[]
   readonly focusRow?: number
   readonly helpOpen?: boolean
-  /** F-PR-02: the customer filter (`?party=`); absent: none drawn. */
+  /** F-PR-02: the customer of the address (`?party=`) and whether a cell names customers (N33: picked in the filter bar). */
   readonly customers?: CustomerFilterState
 }
 
 export interface CuttingActions extends NewOrderActions {
-  /** F-PR-02: a customer picked (null: every customer). */
-  onCustomer?: (party: string | null) => void
+  /** N33: the filter bar changed. */
+  onFilter?: (term: string) => void
+  /** Search, rows and filters off, in one step. */
+  onClear?: () => void
   onView?: (view: CutView) => void
   onSearch?: (q: string) => void
   onMore?: () => void
@@ -424,10 +429,16 @@ function CutsList({
     ]
   }, [t, o, locale, model.prefix, model.can.workOrders, model.timeZone, actions, words, names, customerCell])
 
-  const filtered = model.address.q.trim() !== '' || model.address.view !== 'open' || !!model.customers?.party
+  // N33: the filter bar (the one customer and the one state of an older link are read into it).
+  const bar = listFilter(CUTTING_FILTERS, {
+    term: CUT_BAR.term(model.address),
+    onTerm: (term) => actions?.onFilter?.(term),
+    words: { state: (value) => (value === 'CANCELLED' ? o('status.CANCELLED') : t(`state.${value}`)), kind: (value) => t(`kind.${value}`) },
+  })
+  const filtered = model.address.q.trim() !== '' || (model.address.view !== 'open' && !bar.term)
   const state = model.rows.problem ? (
     <EmptyState title={t('list.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : items && items.length === 0 ? (
+  ) : items && items.length === 0 && !(bar.term && !filtered) /* N33: the frame says it */ ? (
     filtered ? (
       <EmptyState
         title={t('list.noMatch.title')}
@@ -437,9 +448,7 @@ function CutsList({
             size="sm"
             onClick={() => {
               setQuery('')
-              actions?.onSearch?.('')
-              actions?.onView?.('open')
-              if (model.customers?.party) actions?.onCustomer?.(null)
+              actions?.onClear?.()
             }}
           >
             {t('common.clearFilters')}
@@ -463,6 +472,7 @@ function CutsList({
     <>
       <ListFrame<ListRow>
         label={t('list.tableLabel')}
+        filter={bar /* N33 */}
         rows={state ? [] : items}
         rowId={(row) => row.key}
         columns={columns}
@@ -484,13 +494,13 @@ function CutsList({
         tools={
           <>
             <Select size="sm" aria-label={t('list.viewLabel')} value={model.address.view} onChange={(event) => actions?.onView?.(event.target.value as CutView)}>
-              {CUT_VIEWS.map((view) => (
+              {/* N33: the states are the filter bar's; the view of one state (a tile) is named here while it is on. */}
+              {CUT_VIEWS.filter((view) => view === 'open' || view === 'all' || view === model.address.view).map((view) => (
                 <option key={view} value={view}>
                   {t(`view.${view}`)}
                 </option>
               ))}
             </Select>
-            {model.customers && <CustomerFilter state={model.customers} onPick={actions?.onCustomer} />}
           </>
         }
         selection={{

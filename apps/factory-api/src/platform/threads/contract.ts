@@ -92,6 +92,18 @@ export const attachmentView = output({
    * it). The office's read since owr-s1-23; the portal's since owr-s1-25 (the Owner's 2A: the partner role reads the column).
    */
   seconds: z.number().int().min(1).max(120).optional(),
+  /**
+   * Session 5 N23, office only: true on a paper of a chat with the floor that the customer is not given yet — the office checks it and
+   * shows it to the customer (POST /chat/bridges/:groupId/files/:fileId/show); absent on every other file and at the other doors.
+   */
+  waitsForOffice: z.literal(true).optional(),
+  /**
+   * Session 5 N23, office only: true on a paper of a chat with the floor that the customer reads and the floor does not yet ("Show to the
+   * floor", the same route); never on a priced file; absent on every other file and at the other doors.
+   */
+  waitsForFloor: z.literal(true).optional(),
+  /** Session 5 N23, office only, beside one of the two above: this reader may show it (chat/bridge-walls mayShowBridgeFile) and the file is ready. */
+  mayShow: z.literal(true).optional(),
 })
 export type AttachmentView = z.infer<typeof attachmentView>
 
@@ -238,6 +250,9 @@ export const messageView = output({
    */
   authorFaceKey: z.string().nullable().optional(),
   // ---- end owr-s1-2
+  // ---- session 5 (Owner round 2026-12-17, N24): office only — what a floor post is ("Update" · "Question": Message.floorKind, set by the
+  // floor's composer in a floor room, a team room, a floor bridge or a basket's chat; never changed after); null: a plain message.
+  floorKind: z.enum(['UPDATE', 'QUESTION']).nullable().optional(),
   // ---- owr-s1-3 s3.5 (S1-contract § 4 "For the floor"): office only, an order's page read `withFloor` — a note of one of the order's work
   // orders for the floor (a floor note, or a basket's chat message: then `basketCode`, the design's "For the floor · B-<code>"). Absent:
   // a message of the order's own thread.
@@ -617,6 +632,13 @@ export const waitingContract = defineContract({
     recordType: z.string().regex(RECORD_TYPE).optional(),
     companyId: id().optional(),
     partyId: id().optional(),
+    /** N33 (Incoming's filter bar on "Customer replies"): several customers, comma separated; each conversation's own wall stays. */
+    partyIds: z
+      .string()
+      .max(1500)
+      .transform((value) => value.split(','))
+      .pipe(z.array(id()).min(1).max(30))
+      .optional(),
     limit: z.coerce.number().int().min(1).max(100).optional(),
     /** `next` of the page before, as it came. */
     cursor: z.string().min(1).max(200).optional(),
@@ -633,6 +655,44 @@ export const waitingContract = defineContract({
   },
 })
 // ---- end B-TH-047
+
+// ---- session 5 (Owner round 2026-12-17, N24): the floor's questions that wait on the office (waiting-list.ts listFloorQuestions) ----------
+const floorQuestionRowView = output({
+  messageId: id(),
+  /** The conversation: FloorRoom ("Floor · everybody"), TeamRoom, WorkOrder (a basket's chat) or ChatGroup (a chat with the brand). */
+  recordType: z.string(),
+  recordId: id(),
+  /** The conversation as a chip shows it. */
+  label: z.string(),
+  companyId: id().nullable(),
+  siteId: id().nullable(),
+  /** A basket's chat: the basket's code; null otherwise. */
+  basketCode: z.string().nullable(),
+  /** Who asked, as the office reads a floor worker (null where the site's PERFORMANCE gate keeps it back: `authorHidden`). */
+  authorName: z.string().nullable(),
+  authorHidden: z.boolean(),
+  excerpt: z.string(),
+  at: instant(),
+  /** Clock minutes since it was asked. */
+  minutes: z.number().int(),
+})
+export const floorQuestionsContract = defineContract({
+  querystring: input({
+    companyId: id().optional(),
+    siteId: id().optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+  }),
+  response: {
+    200: output({
+      rows: z.array(floorQuestionRowView),
+      /** Every question that waits and the reader may open (oldest first). */
+      count: z.number().int(),
+      /** false: more questions wait than one read keeps. */
+      complete: z.boolean(),
+    }),
+  },
+})
+// ---- end session 5 N24
 
 // ---- B-TH-076 (X-G01; PL5, O-REC-ANY.summary-F01, P-ANY.summary): one summary row for any record — its type in words, its label, its
 // state and its parent as a link; the office in its scope, the portal through the partner view only (404 in neutral words otherwise).

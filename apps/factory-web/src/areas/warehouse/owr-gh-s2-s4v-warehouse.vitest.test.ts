@@ -110,9 +110,9 @@ describe('owr-gh-s2-s4v-warehouse — Lots & traceability and a lot (V12-P08, P0
     const empty = page.slice(page.indexOf('if (ids.length === 0) {'), page.indexOf('const page = await listLotsDepth(api, { ids,'))
     expect(empty).toContain('if (keep) return')
     expect(empty).toContain('setFacts({})')
-    expect(empty).toContain("setDepthCounts((await listLotsDepth(api, { view: 'ALL', siteId, limit: 1 })).counts)")
+    expect(empty).toContain("setDepthCounts((await listLotsDepth(api, { view: 'ALL', siteId, f, limit: 1 })).counts)")
     // The same read the live refresh makes.
-    expect(page).toContain("listLotsDepth(api, { view: 'ALL', siteId, limit: 1 })\n      .then((page) => setDepthCounts(page.counts))")
+    expect(page).toContain("listLotsDepth(api, { view: 'ALL', siteId, f, limit: 1 })\n      .then((page) => setDepthCounts(page.counts))")
   })
 
   it('a lot: the hold\'s reason is drawn whole, its own line wrapping under the hold', () => {

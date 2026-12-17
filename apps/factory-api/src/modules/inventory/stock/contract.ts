@@ -3,6 +3,8 @@ import { amountMinor, currency, defineContract, id, input, instant, output, unit
 import { ITEM_TRACKINGS, STOCK_MOVE_REASONS } from '@nexus/factory-domain/inventory/ledger/moves'
 import { LOT_QUALITY_STATUSES } from '@nexus/factory-domain/inventory/stock/overview'
 import { money } from '@nexus/factory-domain/money/marked'
+import { COUNT_ITEM_KINDS } from '@nexus/factory-domain/inventory/counts/rules' // N33
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 
 /**
@@ -29,6 +31,11 @@ export const overviewContract = defineContract({
     reserved: flag().optional(),
     /** The stock as it was at this instant (SCM-197): moves that happened up to it. Held, reserved and available are then null. */
     asOf: instant().optional(),
+    /**
+     * N33: the filter bar of the stock list. The answer is narrowed to its sites, materials, kinds and colours (whole stock keys); its
+     * place, quality, supplier and reserved are told on the rows, once the reservations are placed (stockLineTest).
+     */
+    f: filterTerm(),
   }),
   response: {
     200: output({
@@ -44,6 +51,10 @@ export const overviewContract = defineContract({
           colour: named.nullable(),
           lot: output({ id: id(), code: z.string(), qualityStatus: z.enum(LOT_QUALITY_STATUSES) }).nullable(),
           hide: output({ id: id(), code: z.string() }).nullable(),
+          /** N33: the material's kind, the lot's supplier, and a lot that waits for its Cr VI result (the filter bar and the tile read them). */
+          materialKind: z.enum(COUNT_ITEM_KINDS),
+          supplier: named.nullable(),
+          waitsCrVi: z.boolean(),
           onHand: z.string(),
           /** The stock of a lot that is not RELEASED; null as of a past date. */
           held: z.string().nullable(),
