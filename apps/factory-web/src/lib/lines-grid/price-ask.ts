@@ -16,10 +16,13 @@ export interface PriceAsk {
   readonly ask: (line: PriceAskLine) => Promise<PriceAskAnswer>
 }
 
-/** The entry in a row's ⋯ and its answer in words; a row whose price cannot be asked has no entry. */
-export function askPriceActs(line: PriceAskLine | null, ask: PriceAsk | null | undefined, t: (key: string, params?: Record<string, string>) => string, say: (words: string) => void): RowAct[] {
+/** How the grid says an answer: `note` it went (✓, "Price asked: …"), `refused` why not (⚠). */
+export type SaidTone = 'note' | 'refused'
+
+/** The entry in a row's ⋯ and its answer in words; a row whose price cannot be asked has no entry. Asked, or asked already, is a note; why not is a refusal. */
+export function askPriceActs(line: PriceAskLine | null, ask: PriceAsk | null | undefined, t: (key: string, params?: Record<string, string>) => string, say: (words: string, tone: SaidTone) => void): RowAct[] {
   if (!ask || !line?.product || !line.material || !ask.offers(line)) return []
   const names = { product: line.product.name, material: line.material }
-  const onSelect = () => void ask.ask(line).then((answer) => say(typeof answer === 'string' ? t(`row.priceAsk.${answer}`, names) : (answer.words ?? t('save.failed'))))
+  const onSelect = () => void ask.ask(line).then((answer) => (typeof answer === 'string' ? say(t(`row.priceAsk.${answer}`, names), 'note') : say(answer.words ?? t('save.failed'), 'refused')))
   return [{ id: 'price', label: t('row.askPrice'), onSelect }]
 }

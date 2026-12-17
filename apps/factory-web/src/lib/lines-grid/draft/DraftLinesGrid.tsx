@@ -404,7 +404,7 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
           more: ({ line }: GridRow<DraftGridLine>) => [
             ...(line && opensPeople && line.byPerson ? [{ id: 'people', label: t('row.people'), onSelect: () => now.current.actions?.onSizes?.(line.lineId) }] : []),
             ...(line && grid.onOptions ? [{ id: 'options', label: t('row.options'), onSelect: () => now.current.grid.onOptions?.(line.lineId) }] : []),
-            ...askPriceActs(line, grid.priceAsk, t, (words) => gridDoor.current?.say(words)),
+            ...askPriceActs(line, grid.priceAsk, t, (words, tone) => (tone === 'note' ? gridDoor.current?.note(words) : gridDoor.current?.say(words))),
           ],
         }
       : {}),

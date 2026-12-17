@@ -339,7 +339,7 @@ function Lines(host: PortalLinesHost): ReactElement {
     const mockup = line ? mockupOf(line) : null
     return [
       ...(mockup?.fileId ? [{ id: 'design', label: t('row.openDesign'), onSelect: () => now.current.onMockup({ fileId: mockup.fileId!, name: mockup.name }, null) }] : []),
-      ...askPriceActs(line, priceAsk, t, say),
+      ...askPriceActs(line, priceAsk, t, (said, tone) => (tone === 'note' ? door.current?.note(said) : say(said))),
     ]
   }
   const actions: GridRowActions<TypedLine> =

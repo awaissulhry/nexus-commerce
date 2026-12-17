@@ -1,10 +1,13 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { PORTAL_READ } from '../../../../lib/agreed-grid/fixtures'
 import type { ApiClient } from '../../../../lib/api/client'
 import { ApiError } from '../../../../lib/api/errors'
 import { catalogueFor, createTranslator } from '../../../../lib/i18n/messages'
 import { LINES_GRID_NS } from '../../../../lib/lines-grid/model'
-import { askPriceActs, type PriceAskAnswer, type PriceAskLine } from '../../../../lib/lines-grid/price-ask'
+import { askPriceActs, type PriceAskAnswer, type PriceAskLine, type SaidTone } from '../../../../lib/lines-grid/price-ask'
+import { SaveWords } from '../../../../lib/lines-grid/view/LinesGrid'
 import { askPriceOf, askRefOf } from './use-price-ask'
 
 /** Session 2 PR 4 — "Ask for a price" in a row's ⋯ at the customer's door: which rows have it, the two calls behind it, its answer in words. */
@@ -66,13 +69,14 @@ describe('what a press asks', () => {
 
 describe('its answer', () => {
   const line = { product: { id: 'st-1', name: 'Race suit' }, material: 'Cowhide' }
-  const said = async (locale: 'en' | 'it', answer: PriceAskAnswer) => {
-    const out: string[] = []
-    askPriceActs(line, { offers: () => true, ask: async () => answer }, words(locale), (text) => out.push(text))[0]!.onSelect()
+  const told = async (locale: 'en' | 'it', answer: PriceAskAnswer) => {
+    const out: (readonly [string, SaidTone])[] = []
+    askPriceActs(line, { offers: () => true, ask: async () => answer }, words(locale), (text, tone) => out.push([text, tone]))[0]!.onSelect()
     await Promise.resolve()
     await Promise.resolve()
     return out
   }
+  const said = async (locale: 'en' | 'it', answer: PriceAskAnswer) => (await told(locale, answer)).map(([text]) => text)
   it('says what was asked, or that it was asked already, or why not', async () => {
     expect(await said('en', 'asked')).toEqual(['Price asked: Race suit, Cowhide. The factory answers in Agreed prices.'])
     expect(await said('en', 'before')).toEqual(['This price was asked already: Race suit, Cowhide. The factory answers in Agreed prices.'])
@@ -80,5 +84,17 @@ describe('its answer', () => {
     expect(await said('en', { words: 'In words.' })).toEqual(['In words.'])
     expect(await said('it', { words: null })).toEqual([words('it')('save.failed')])
     expect(words('it')('row.askPrice')).toBe('Chiedete un prezzo')
+  })
+  it('asked, or asked already, is a note (✓) of the grid; why not stays a refusal (⚠)', async () => {
+    expect((await told('en', 'asked')).map(([, tone]) => tone)).toEqual(['note'])
+    expect((await told('en', 'before')).map(([, tone]) => tone)).toEqual(['note'])
+    expect((await told('en', { words: 'In words.' })).map(([, tone]) => tone)).toEqual(['refused'])
+    expect((await told('en', { words: null })).map(([, tone]) => tone)).toEqual(['refused'])
+    const bar = (tone: SaidTone, text: string) => renderToStaticMarkup(createElement(SaveWords, { save: { kind: tone, words: text }, unsaved: new Map(), waitsHere: null, saved: null, t: words('en') }))
+    const [[asked, tone]] = await told('en', 'asked')
+    expect(bar(tone, asked)).toContain('is-note')
+    expect(bar(tone, asked)).not.toContain('is-refused')
+    expect(bar(tone, asked)).toContain('Price asked: Race suit, Cowhide.')
+    expect(bar('refused', 'In words.')).toContain('is-refused')
   })
 })
