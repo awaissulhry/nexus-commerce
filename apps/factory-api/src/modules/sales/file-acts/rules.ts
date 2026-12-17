@@ -1,4 +1,5 @@
-import { complaintTakesPhotos, returnTakesPhotos, type ComplaintStatus } from '@nexus/factory-domain/sales/portal-returns/rules'
+import type { ComplaintStatus } from '@nexus/factory-domain/quality/complaints/rules'
+import { complaintTakesPhotos, returnTakesPhotos } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { isFinal, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
 import type { SenderFace } from './acts'
 

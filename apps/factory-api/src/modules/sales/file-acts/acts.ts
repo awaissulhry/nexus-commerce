@@ -460,7 +460,7 @@ async function portalOwnFile(app: FastifyInstance, request: FastifyRequest, file
   if ((await reader.inTenant((client) => contentWalledFor(client, partyId, [file.id]))).has(file.id)) throw new NotFoundError('File not found.')
   if (reader.session.preview) throw new ForbiddenError(FILE_ACT_WORDS.preview[partnerLocaleOf(reader.session.person.locale)])
   // s4 (N30): a case's photos are changed by who asks for returns and sends files, as they are added (portal-returns assertMayUpload).
-  const rights = place.returnCase ? [PORTAL_UPLOAD, PORTAL_RETURNS_REQUEST] : [PORTAL_UPLOAD]
+  const rights: readonly Permission[] = place.returnCase ? [PORTAL_UPLOAD, PORTAL_RETURNS_REQUEST] : [PORTAL_UPLOAD]
   if (rights.some((right) => !can(reader.actor, right, { companyId: place.companyId, partyId }))) {
     const words = portalUploadWords('NO_UPLOAD', reader.session.person.locale)
     throw new DomainError('forbidden', words, [{ path: 'refusal/NO_UPLOAD', message: words }])

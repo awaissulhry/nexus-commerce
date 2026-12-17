@@ -71,7 +71,7 @@ export const ORDER_FAMILY: Readonly<Record<string, Resolver>> = Object.freeze({
     const line = await db.returnLine.findUnique({ where: { id: recordId }, select: { returnId: true } })
     return line ? returnPlace(db, line.returnId, 'ReturnLine', recordId, recordId) : null
   },
-  Complaint: async (db: Reader, recordId: string) => {
+  Complaint: async (db: Reader, recordId: string): Promise<FamilyPlace | null> => {
     const complaint = await db.complaint.findUnique({ where: { id: recordId }, select: { id: true, companyId: true, partyId: true, status: true } })
     return complaint && { recordType: 'Complaint', recordId, companyId: complaint.companyId, partyId: complaint.partyId, orderId: null, requestId: null, lineId: null, orderStatus: null, requestStatus: null, returnCase: { kind: 'COMPLAINT', id: complaint.id, status: complaint.status, siteId: null } }
   },
