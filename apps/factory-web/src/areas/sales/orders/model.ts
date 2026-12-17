@@ -1011,7 +1011,7 @@ export function progressFigures(progress: Progress): { ordered: number; inWorkOr
 }
 
 /** Lines no work order covers yet ("2 lines not in production"): a size still asks more than its work orders make. */
-export const linesNotInProduction = (order: Pick<Order, 'lines'>): number => order.lines.filter((line) => line.progress.inWorkOrders < line.progress.ordered).length
+export const linesNotInProduction = (order: Pick<Order, 'lines'>): number => order.lines.filter((line) => !line.takenOut /* s2-lines-tabs (R6) */ && line.progress.inWorkOrders < line.progress.ordered).length
 
 // ---- the deposit card (Q12: an acconto paid by bank transfer) ---------------------------------------------------------------
 

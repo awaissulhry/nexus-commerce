@@ -15,7 +15,7 @@ import { Browser, startHarness, type Harness, type TestTenant } from '../../../p
  * :147-151) through the app's real routes and the real portal sign-in by code, on a throwaway PostgreSQL 17 database (row-level security
  * and the partner role's grants real). Seeds: core, pricing (SEED-JKT-01 in P1's catalogue, P1's own label), numbering.
  *   - "A new design… → Ask the factory": a DRAFT Style of P1 (brandPartyId = the session's party, the portal's company), revision 1 DRAFT,
- *     no office creator, a code from the name; one key = one design; P1's "Your designs" lists it with "The factory works on it", its page
+ *     no office creator, a code of the brand's letters and random digits (never the name's "-2"); one key = one design; P1's "Your designs" lists it with "The factory works on it", its page
  *     opens (no colourway, no Order)
  *   - WALL: another brand never sees it (not in its list; its page, sizes and change asks: the same 404 as an unknown style); our range's
  *     drafts are never offered; a viewer may not ask for one (403)
@@ -117,12 +117,12 @@ afterAll(async () => {
 
 describe('"A new design… → Ask the factory" makes the customer\'s own draft product (owr-s4-f8)', () => {
   let made: Json
-  it('a DRAFT style of P1 in the portal\'s company, revision 1 DRAFT, no office creator, its code from the name; one key = one design', async () => {
+  it('a DRAFT style of P1 in the portal\'s company, revision 1 DRAFT, no office creator, its code the brand\'s letters and random digits; one key = one design', async () => {
     const once = key()
     const first = await send(buyer, 'POST', '/portal/catalogue/designs', { name: 'Race suit 2027, blue', kind: 'suit' }, once)
     expect(first.status, JSON.stringify(first.body)).toBe(201)
     made = first.body as Json
-    expect(made.code).toBe('RACE-SUIT-2027-BLUE')
+    expect(made.code).toMatch(/^[A-Z0-9]{2,}-\d{6}$/)
     const again = await send(buyer, 'POST', '/portal/catalogue/designs', { name: 'Race suit 2027, blue', kind: 'suit' }, once)
     expect(again.status).toBe(201)
     expect((again.body as Json).styleId).toBe(made.styleId)
@@ -130,9 +130,11 @@ describe('"A new design… → Ask the factory" makes the customer\'s own draft 
     expect(style).toEqual({ status: 'DRAFT', brand: P1, company: companyA, type: 'SUIT', mtmAllowed: true, sizes: [], createdById: null })
     const revisions = await admin<Json>('SELECT revision, status::text FROM "StyleRevision" WHERE "styleId" = $1', [made.styleId])
     expect(revisions).toEqual([{ revision: 1, status: 'DRAFT' }])
-    expect((await admin('SELECT id FROM "Style" WHERE code = $1', ['RACE-SUIT-2027-BLUE'])).length).toBe(1)
-    // the same name again (another press, another key): the next code
-    expect((await ok(buyer, 'POST', '/portal/catalogue/designs', { name: 'Race suit 2027, blue', kind: 'suit' })).code).toBe('RACE-SUIT-2027-BLUE-2')
+    expect((await admin('SELECT id FROM "Style" WHERE code = $1', [made.code])).length).toBe(1)
+    // the same name again (another press, another key): another code of the same shape, never a "-2" (it would tell that a name is taken)
+    const second = (await ok(buyer, 'POST', '/portal/catalogue/designs', { name: 'Race suit 2027, blue', kind: 'suit' })).code as string
+    expect(second).toMatch(/^[A-Z0-9]{2,}-\d{6}$/)
+    expect(second).not.toBe(made.code)
   })
 
   it('P1 sees it in "Your designs" with "The factory works on it", and its page opens with no colourway (no Order)', async () => {

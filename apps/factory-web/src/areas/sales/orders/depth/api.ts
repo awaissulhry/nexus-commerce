@@ -286,6 +286,8 @@ export interface PricedBody {
   extraOutcome?: ExtraOutcome
   /** F-OL-01 (ol-s1, B-OL-005, B-OL-016): ask the customer to accept (the Review window's one tick); a change may cost 0 (no fee). */
   askCustomer?: boolean
+  /** s2-lines-tabs: "Save anyway" with its reason (the kit's window): a line the customer's change waits on (LINE_HAS_OPEN_ASK). */
+  override?: OverrideInput
 }
 
 // F-OC-304: the priced change's own preview read went with its window (the Lines tab's Review and save previews the amendment).

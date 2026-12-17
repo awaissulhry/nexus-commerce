@@ -1,6 +1,6 @@
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { z } from 'zod'
-import { lineLayoutView, lineShipToView } from '../portal-ordering/grid-schemas' // s2-grid
+import { lineLayoutView, lineShipToView, lineStateOut } from '../portal-ordering/grid-schemas' // s2-grid, s2-lines-tabs
 import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { LINK_STATES } from '@nexus/factory-domain/links/purposes'
@@ -86,6 +86,16 @@ const lineView = output({
   /** s2-grid (D8): the line's own delivery address (the order's shipTo shape; null: as the order) and its address-book entry. */
   shipTo: lineShipToView.nullable().optional(),
   shipToAddressId: id().nullable().optional(),
+  /**
+   * s2-lines-tabs (plan item 11): the Status column (./line-states.ts) with the values a waiting change asks; the customer's own note on the
+   * line (never `note`, the floor's), its material and its size in words when they are none of the product's; how many files sit on the line
+   * that this reader is shown (a locked one counted, as its list shows it).
+   */
+  status: lineStateOut.optional(),
+  customerNote: z.string().nullable().optional(),
+  materialText: z.string().nullable().optional(),
+  sizeText: z.string().nullable().optional(),
+  filesCount: z.number().int().optional(),
   id: id(),
   seq: z.number().int(),
   kind: z.enum(SALES_LINE_KINDS),
@@ -138,6 +148,8 @@ const lineView = output({
   /** B-W2a-30 (SAL-210): closed short — the pieces that will not be made or shipped, when, by whom, why; null: open. */
   /** B-W2b-16: `reasonCode` = the CANCEL reason code chosen at the close (null for a line closed before W2b). */
   closedShort: output({ quantity: z.number().int(), at: instant().nullable(), byId: id().nullable(), reason: z.string().nullable(), reasonCode: z.string().nullable() }).nullable(),
+  /** s2-lines-tabs (R6): a change of the order took it out — shown for "Put it back", its money 0, in no total and no count of the order. */
+  takenOut: z.boolean(),
   version: z.number().int(),
   /** Its size grid in the style's range order (a made-to-measure unit: one entry, size null), with the progress of each. */
   sizes: z.array(output({ size: z.string().nullable(), quantity: z.number().int(), unitPrice: money.price(z.string().nullable()), progress: progressView })),

@@ -714,12 +714,15 @@ describe('B-OP-014: a line work orders make, left out of an amendment, is closed
     const preview = await ok('sales', 'POST', `${orderUrl(order.id)}/amendments/preview`, body)
     expect(preview).toMatchObject({ ok: false, problems: [], workOrders: { needsOutcome: true, words: { en: 'Choose what happens to the 2 extra pieces' } } })
     expect(preview.diff.lines.map((line: Json) => [line.change, line.lineId, line.piecesBefore, line.piecesAfter, line.closedShort])).toEqual([['REMOVED', order.blk.id, 4, 0, true]])
-    // Closing short moves no money: the line keeps its price (a closed line is not billed); no new acceptance for it.
+    // s2-lines-tabs (R6): the line taken out leaves the order's money, as a line deleted before (a close by "Close line" moves none).
     // B-CP-011: the money is the Owner's read (the same preview, nothing written); the seller's leaves it out.
-    expect(preview.diff).toMatchObject({ reacceptanceNeeded: false })
+    expect(preview.diff).toMatchObject({ reacceptanceNeeded: true })
     expect(preview.diff).not.toHaveProperty('netAmountBefore')
     const pricedPreview = await ok('owner', 'POST', `${orderUrl(order.id)}/amendments/preview`, body)
-    expect(pricedPreview.diff).toMatchObject({ netAmountBefore: pricedPreview.diff.netAmountAfter, reacceptanceNeeded: false })
+    const blkNet = Number((await one('SELECT "netAmount"::int AS net FROM "SalesOrderLine" WHERE id = $1', [order.blk.id])).net)
+    const redNet = Number((await one('SELECT "netAmount"::int AS net FROM "SalesOrderLine" WHERE id = $1', [order.red.id])).net)
+    expect(blkNet).toBeGreaterThan(0)
+    expect(pricedPreview.diff).toMatchObject({ netAmountAfter: redNet, reacceptanceNeeded: true })
     expect(preview.workOrders.extra.map((entry: Json) => [entry.size, entry.count])).toEqual([['52', 2]])
 
     const held = await refused('sales', 'POST', `${orderUrl(order.id)}/amendments`, { version: order.version, ...body }, 409)
@@ -730,6 +733,9 @@ describe('B-OP-014: a line work orders make, left out of an amendment, is closed
     expect(await one('SELECT "closedShortQuantity" AS closed, "closeShortReason" AS reason, "closedShortById"::text AS by FROM "SalesOrderLine" WHERE id = $1', [order.blk.id])).toEqual({ closed: 4, reason: body.reason, by: SALES_ACTOR })
     expect(applied.order.lines.find((line: Json) => line.id === order.blk.id)).toMatchObject({ closedShort: { quantity: 4, reason: body.reason } })
     expect(applied.amendment.diff.lines).toEqual([expect.objectContaining({ change: 'REMOVED', lineId: order.blk.id, closedShort: true })])
+    expect(await one('SELECT "takenOut", "netAmount"::int AS net, "vatAmount"::int AS vat, quantity FROM "SalesOrderLine" WHERE id = $1', [order.blk.id])).toEqual({ takenOut: true, net: 0, vat: 0, quantity: 4 })
+    expect((await recordOf(order.id, 'owner')).netAmount).toBe(redNet)
+    expect(applied.order.progress).toMatchObject({ ordered: order.red.quantity, closedShort: 0 })
     // The work orders, as the preview said: the DRAFT's one cell (BLK 52) goes with the click, so it is cancelled; the work order in
     // progress waits for production (Sales holds no workorders.manage) with its 2 cut pieces kept as leftover — never below cut.
     expect(applied.workOrders.applied.map((entry: Json) => entry.route)).toEqual(['CANCEL_WORK_ORDER'])
@@ -743,6 +749,58 @@ describe('B-OP-014: a line work orders make, left out of an amendment, is closed
     // Announced as a close of lines is (the floor's note, the settlement), beside the amendment.
     expect((await events('sales_order.lines_closed', order.id)).map((event) => event.payload)).toEqual([expect.objectContaining({ change: 'CLOSED', lineIds: [order.blk.id], partyId: P1 })])
     expect((await events('sales_order.amended', order.id)).map((event) => event.payload.lineIds)).toEqual([[order.blk.id]])
+  })
+
+  it('R6: a line nothing refers to is taken out, never deleted, and counts in no total, as the order without it; put back, it counts again', async () => {
+    const typed = (await ok('owner', 'POST', '/sales/orders/manual', { ...MANUAL, customerRef: 'PO-S2-R6' }, 201)).order
+    // The same order made without the line: what main showed once the line was deleted.
+    const without = (await ok('owner', 'POST', '/sales/orders/manual', { ...MANUAL, customerRef: 'PO-S2-R6-WITHOUT', lines: [MANUAL.lines[0]] }, 201)).order
+    /** Every sum of an order a person reads: header, pieces, the orders list, the steps, the paper, the price check. */
+    const sums = async (id: string, number: string) => {
+      const record = await recordOf(id, 'owner')
+      const row = (await ok('owner', 'GET', `/sales/orders?q=${number}`)).orders[0]
+      const schedule = await ok('owner', 'GET', `${orderUrl(id)}/schedule`)
+      const check = await ok('owner', 'GET', `${orderUrl(id)}/price-check`)
+      return {
+        header: [record.netAmount, record.vatAmount, record.grossAmount, record.costAmount],
+        pieces: [record.progress.ordered, record.progress.toShip, record.progress.closedShort],
+        list: [row.lineCount, row.units, row.netAmount, row.grossAmount],
+        steps: schedule.openAmount,
+        check: [check.lines.length, check.total.ourPrice ?? null],
+      }
+    }
+    const [blk, red] = typed.lines
+    const open = async () => Number((await one(`SELECT coalesce(sum(amount), 0)::int AS total FROM "SalesOrderMilestone" WHERE "orderId" = $1 AND status <> 'CANCELLED'`, [typed.id])).total)
+    const whole = await open()
+    const before = await sums(typed.id, typed.number)
+    const applied = await ok('sales', 'POST', `${orderUrl(typed.id)}/amendments`, { version: typed.version, reason: 'Made-up: no red ones.', lines: [{ id: blk.id }] }, 201)
+    expect(applied.amendment.diff.lines).toEqual([expect.objectContaining({ change: 'REMOVED', lineId: red.id, piecesAfter: 0, closedShort: true })])
+    expect(applied.order.lines.find((line: Json) => line.id === red.id).closedShort).toMatchObject({ quantity: red.quantity, reason: 'Made-up: no red ones.' })
+    expect(await admin('SELECT size FROM "SalesOrderLineSize" WHERE "lineId" = $1', [red.id])).toHaveLength(red.sizes.length)
+    expect(await sums(typed.id, typed.number)).toEqual(await sums(without.id, without.number))
+    expect(await open()).toBe(without.grossAmount)
+    expect(await one('SELECT "takenOut", "netAmount"::int AS net, "unitPrice"::float AS price FROM "SalesOrderLine" WHERE id = $1', [red.id])).toEqual({ takenOut: true, net: 0, price: 400 })
+    // The database holds the rule: a line taken out never carries money, and the mark never stands without the close.
+    await expect(admin('UPDATE "SalesOrderLine" SET "netAmount" = 1 WHERE id = $1', [red.id])).rejects.toThrow(/taken out/)
+    await expect(admin('UPDATE "SalesOrderLine" SET "takenOut" = true WHERE id = $1', [blk.id])).rejects.toThrow(/taken out/)
+    // Another change of the order leaves it out of the money still.
+    const again = await ok('owner', 'POST', `${orderUrl(typed.id)}/amendments`, { version: applied.order.version, reason: 'Made-up: one more black.', lines: [{ id: blk.id, sizes: grid([['50', 3], ['52', 2]]) }, { id: red.id }] }, 201)
+    expect(again.order).toMatchObject({ netAmount: 210_000, grossAmount: 256_200 })
+    const down = await ok('owner', 'POST', `${orderUrl(typed.id)}/amendments`, { version: again.order.version, reason: 'Made-up: as before.', lines: [{ id: blk.id, sizes: grid([['50', 2], ['52', 2]]) }, { id: red.id }] }, 201)
+    const back = await ok('sales', 'POST', `${orderUrl(typed.id)}/reopen-lines`, { version: down.order.version, lineIds: [red.id] })
+    expect(back.order.lines.find((line: Json) => line.id === red.id)).toMatchObject({ closedShort: null, takenOut: false })
+    expect(await open()).toBe(whole)
+    expect(await sums(typed.id, typed.number)).toEqual(before)
+  })
+
+  it('R6: the only line may be taken out when the same change adds a new one; "Close line" moves no money, as today', async () => {
+    const typed = (await ok('owner', 'POST', '/sales/orders/manual', { ...MANUAL, customerRef: 'PO-S2-R6-SWAP', lines: [MANUAL.lines[0]] }, 201)).order
+    const swapped = await ok('owner', 'POST', `${orderUrl(typed.id)}/amendments`, { version: typed.version, reason: 'Made-up: another jacket.', lines: [MANUAL.lines[1]] }, 201)
+    expect(swapped.order).toMatchObject({ netAmount: 120_000, grossAmount: 146_400, progress: { ordered: 3, closedShort: 0 } })
+    const two = (await ok('owner', 'POST', '/sales/orders/manual', { ...MANUAL, customerRef: 'PO-S2-R6-CLOSE' }, 201)).order
+    const closed = await ok('owner', 'POST', `${orderUrl(two.id)}/close-lines`, { version: two.version, reason: 'Made-up: not made.', lineIds: [two.lines[1].id] })
+    expect(closed.order).toMatchObject({ netAmount: two.netAmount, grossAmount: two.grossAmount, progress: { ordered: 7, closedShort: 3 } })
+    expect(closed.order.lines.find((line: Json) => line.id === two.lines[1].id)).toMatchObject({ takenOut: false, netAmount: two.lines[1].netAmount })
   })
 
   it('a line closed short already is never left out; reopen it first', async () => {
@@ -768,7 +826,7 @@ describe('B-OP-014: the put-back of a change that closed a line short reopens it
     await refused('sales', 'POST', `${orderUrl(order.id)}/amendments`, { version: order.version, ...body }, 403)
     const applied = await ok('pricedSales', 'POST', `${orderUrl(order.id)}/amendments`, { version: order.version, ...body }, 201)
     expect(applied.amendment).toMatchObject({ reacceptance: 'NEEDED' })
-    expect(await one('SELECT "closedShortQuantity" AS closed FROM "SalesOrderLine" WHERE id = $1', [order.blk.id])).toEqual({ closed: 4 })
+    expect(await one('SELECT "closedShortQuantity" AS closed, "netAmount"::int AS net FROM "SalesOrderLine" WHERE id = $1', [order.blk.id])).toEqual({ closed: 4, net: 0 })
     const waiting = await one<{ id: string; status: string }>(`SELECT id::text AS id, status::text AS status FROM "WorkOrderChange" WHERE "amendmentId" = $1 AND "workOrderId" = $2`, [applied.amendment.id, order.inProgress])
     expect(waiting.status).toBe('PROPOSED')
     // The customer refuses the revised order (its REVISED_ORDER answer): the change may be put back.
@@ -785,7 +843,10 @@ describe('B-OP-014: the put-back of a change that closed a line short reopens it
     // Reopened as Reopen lines reopens it: the four columns and the code cleared; the order as it was before the change.
     expect(await one('SELECT "closedShortQuantity" AS closed, "closedShortAt" AS at, "closedShortById" AS by, "closeShortReason" AS reason, "closedShortReasonCode" AS code FROM "SalesOrderLine" WHERE id = $1', [order.blk.id])).toEqual({ closed: null, at: null, by: null, reason: null, code: null })
     // B-CP-011: the price that came back is the Owner's read.
-    expect((await recordOf(order.id, 'owner')).lines.find((line: Json) => line.id === order.red.id)).toMatchObject({ unitPrice: red.unitPrice })
+    const after = await recordOf(order.id, 'owner')
+    expect(after.lines.find((line: Json) => line.id === order.red.id)).toMatchObject({ unitPrice: red.unitPrice })
+    // s2-lines-tabs (R6): the line put back takes its money again.
+    expect(after.lines.find((line: Json) => line.id === order.blk.id)).toMatchObject({ takenOut: false, netAmount: before.lines.find((line: Json) => line.id === order.blk.id).netAmount })
     expect(put.order.lines.find((line: Json) => line.id === order.blk.id)).toMatchObject({ closedShort: null })
     expect(put.change.diff.lines).toEqual(expect.arrayContaining([expect.objectContaining({ lineId: order.blk.id, change: 'CHANGED', reopened: true, closedShort: false, piecesBefore: 0, piecesAfter: 4 })]))
     expect((await events('sales_order.lines_closed', order.id)).map((event) => [event.payload.change, event.payload.lineIds])).toEqual([

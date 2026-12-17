@@ -24,10 +24,12 @@ import { DRAFT_SIZINGS, STILL_OPEN_KINDS, STILL_OPEN_STATES } from '@nexus/facto
 import { BULK_MAX } from '@nexus/factory-domain/sales/portal-ordering/bulk' // owb- po2.1
 // owb- po1.4 (order workflow): the customer's own columns on the draft (the shared answer shapes).
 import { recordOwnColumns } from '../own-columns/schemas'
-import { lineLayoutView, lineShipToView } from './grid-schemas' // s2-grid
+import { lineLayoutView, lineShipToInput, lineShipToView } from './grid-schemas' // s2-grid
+import { OTHER_PRODUCT_KINDS } from '@nexus/factory-domain/sales/other-products/rules'
+import { closeProductView, newColourInput, newProductInput, newProductsInput } from '../other-products/fields' // s2-lines-tabs (D3, D7)
 import { messageCard, orderWaits, pictureSet, requestFile } from '../orders/page-contract' // s3-page (N32, N9, N14)
 // s2-grid (session 2 PR 1): the lines grid's batch write, its layout and a line's own delivery address.
-import { GRID_LIMITS, GRID_ROW_CODES, LAYOUT_KEY_PATTERN, LAYOUT_LIMITS, LINE_SHIP_TO_MAX, ROW_KEY_PATTERN } from '@nexus/factory-domain/sales/portal-ordering/grid'
+import { GRID_LIMITS, GRID_ROW_CODES, LAYOUT_KEY_PATTERN, LAYOUT_LIMITS, ROW_KEY_PATTERN } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import { LINE_KINDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { OWN_COLUMN_LIMITS } from '@nexus/factory-domain/sales/own-columns/rules'
 
@@ -602,19 +604,6 @@ export const removePersonContract = defineContract({ params: personParams, query
 // ---- end B-CP-075
 
 // ---- s2-grid (session 2 PR 1, the Owner's plan 2026-12-17 N3/N4/N8): many rows in one write ---------------------------------------
-const addressPart = z.string().trim().min(1).max(LINE_SHIP_TO_MAX)
-/** A line's own delivery address typed for this line only (never added to the address book). */
-export const lineShipToInput = input({
-  name: addressPart.nullish(),
-  line1: addressPart,
-  line2: addressPart.nullish(),
-  postalCode: addressPart,
-  city: addressPart,
-  province: addressPart.nullish(),
-  country: z.string().regex(/^[A-Z]{2}$/, 'A two-letter country code.'),
-  contactName: addressPart.nullish(),
-  phone: addressPart.nullish(),
-})
 const layoutKey = z.string().regex(LAYOUT_KEY_PATTERN, 'A column key: a built-in column, or own:<column id>.')
 /** The lines grid's layout (null clears it): hidden columns, their order, labels of built-in and own columns — one label map. */
 export const lineLayoutInput = input({
@@ -1045,8 +1034,17 @@ export const acceptContract = defineContract({
           into: z
             .array(
               input({
-                styleId: id(),
-                colourwayId: id(),
+                /** s2-lines-tabs (D3): the product it is made as, or `newProductKey`: one of `newProducts` below. */
+                styleId: id().optional(),
+                newProductKey: newProductInput.shape.key.optional(),
+                /**
+                 * s2-lines-tabs (D7): its colour, or `newColour`: a colour in words (the product's own of that name, else added to it).
+                 * Neither: 400 at this line's `colourwayId`, unless it is a draft design of the customer's own that has no colour yet (the
+                 * Confirm adds it: 409 `override/OWN_DESIGN_COMPLETED`, other-products/own-design.ts).
+                 */
+                colourwayId: id().optional(),
+                newColour: newColourInput.optional(),
+                /** Its sizes; a size the product's scale does not have ("54 long") is made as one size, its words kept on the line; words that name none ("as the sample"): 409 `override/SIZE_NOT_NAMED` first. */
                 sizes: sizes.optional(),
                 unitPrice: money.price(z.string().regex(/^\d{1,12}(\.\d{1,6})?$/)),
                 description: z.string().trim().max(MAX_TEXT.description).nullish(),
@@ -1059,6 +1057,11 @@ export const acceptContract = defineContract({
       )
       .max(ORDERING_LIMITS.lines)
       .optional(),
+    /**
+     * s2-lines-tabs (session 2 PR 3, D3): the new products of this customer the map's lines name; equal words of one kind are ONE product.
+     * Making one (or a colour) needs product.styles.manage: without it 403 in words, and an existing product is picked.
+     */
+    newProducts: newProductsInput.optional(),
     /**
      * owr-s2-ov2a (BLOCKS A8, A12; the override kit): "Confirm anyway" — the checks passed with a reason: the Confirm's (a draft's
      * Send checks, a made-to-measure row as an order: MTM_AS_ORDER) and the order's own (S4's A20 / A21), which it hands on.
@@ -1094,6 +1097,30 @@ export const acceptContract = defineContract({
  * pass with a reason (`override`); a wanted day that has passed is cleared and said in `made.warnings`.
  */
 export const confirmContract = acceptContract
+/** s2-lines-tabs (session 2 PR 3, D3, N13): the rows with no product yet, for the Confirm window ("Make it a new product", "Did you mean …?"). */
+export const otherRowsContract = defineContract({
+  params: requestParams,
+  response: {
+    200: output({
+      /** May make a product or add a colour (product.styles.manage); false: pick an existing product. */
+      mayMake: z.boolean(),
+      rows: z.array(
+        output({
+          lineId: id(),
+          seq: z.number().int(),
+          words: z.string().nullable(),
+          /** Rows of the same group are ONE new product (equal words). */
+          group: z.string().nullable(),
+          garmentType: z.string().nullable(),
+          /** The kind its garment type names; null: the office picks. */
+          kind: z.enum(OTHER_PRODUCT_KINDS).nullable(),
+          colourText: z.string().nullable(),
+          close: z.array(closeProductView),
+        }),
+      ),
+    }),
+  },
+})
 export const refuseContract = defineContract({ params: requestParams, body: input({ version, reason: z.string().trim().min(1).max(ORDERING_LIMITS.reason) }), response: { 200: officeRecord } })
 
 // ---- the office's check of the delivery addresses customers add (B-W2b-F13b, wave 23) ----------------------------------

@@ -51,6 +51,8 @@ export const PARENT_RECORDS: Readonly<Record<string, (client: Reader, id: string
   InquiryLine: async (client, id) => ref('Inquiry', (await client.inquiryLine.findUnique({ where: { id }, select: { inquiryId: true } }))?.inquiryId),
   PortalOrderRequestLine: async (client, id) => ref('PortalOrderRequest', (await client.portalOrderRequestLine.findUnique({ where: { id }, select: { requestId: true } }))?.requestId),
   OrderChangeRequestLine: async (client, id) => ref('OrderChangeRequest', (await client.orderChangeRequestLine.findUnique({ where: { id }, select: { requestId: true } }))?.requestId),
+  // s2-lines-tabs: a new line the customer asked for after Confirm → its order (the line it became, once confirmed, is the same order's).
+  OrderLineAsk: async (client, id) => ref('SalesOrder', (await client.orderLineAsk.findUnique({ where: { id }, select: { orderId: true } }))?.orderId),
   StyleRevision: async (client, id) => ref('Style', (await client.styleRevision.findUnique({ where: { id }, select: { styleId: true } }))?.styleId),
   Colourway: async (client, id) => ref('Style', (await client.colourway.findUnique({ where: { id }, select: { styleId: true } }))?.styleId),
   StyleImage: async (client, id) => ref('Style', (await client.styleImage.findUnique({ where: { id }, select: { styleId: true } }))?.styleId),

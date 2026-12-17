@@ -106,7 +106,7 @@ const STYLE_SELECT = {
   ppeCategory: true,
   ppeStandard: true,
   ppeClass: true,
-  colourways: { select: { id: true, code: true, name: true, status: true }, orderBy: { code: 'asc' } },
+  colourways: { select: { id: true, code: true, name: true, status: true, brandPartyId: true }, orderBy: { code: 'asc' } },
 } as const satisfies Prisma.StyleSelect
 
 /**
@@ -122,6 +122,8 @@ export async function readCatalogue(db: FactoryClient | CommandTx, input: { read
   const priced = new Set(chain.levels.flatMap((level) => (level.versionId === null ? [] : level.entries.map((entry) => entry.styleId))))
   const wanted = input.styleIds ? [...new Set(input.styleIds)] : [...new Set([...priced, ...agreed.keys()])]
   const rows = wanted.length === 0 ? [] : await db.style.findMany({ where: { id: { in: wanted } }, select: STYLE_SELECT, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
+  // s2-lines-tabs (D7, the brand wall): a colour a Confirm added to our range for one customer is in no other customer's catalogue.
+  for (const row of rows) row.colourways = row.colourways.filter((colourway) => colourway.brandPartyId === null || colourway.brandPartyId === input.partyId)
   const offered = rows.filter((row) => (priced.has(row.id) || agreed.has(row.id)) && mayOffer({ status: row.status, companyId: row.companyId, brandPartyId: row.brandPartyId }, input.partyId, input.companyId))
   const ids = offered.map((row) => row.id)
   const variants = ids.length === 0 ? [] : await db.variant.findMany({ where: { styleId: { in: ids }, status: 'ACTIVE' }, select: { styleId: true, colourwayId: true, size: true } })

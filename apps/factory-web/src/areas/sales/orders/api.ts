@@ -551,6 +551,8 @@ export const orderLineSchema = z.object({
   /** B-W2a-30 (SAL-210): closed short — the pieces that will not be made or shipped, when, by whom, why; null: open. */
   /** B-W2b-16: `reasonCode` = the CANCEL reason code chosen at the close (null for a line closed before W2b). */
   closedShort: z.object({ quantity: z.number(), at: instant.nullable(), byId: z.string().nullable(), reason: z.string().nullable(), reasonCode: z.string().nullable().default(null) }).nullable().default(null),
+  /** s2-lines-tabs (R6): a change of the order took it out: shown, its money 0, in no total and no count. */
+  takenOut: z.boolean().optional(),
   version: z.number(),
   sizes: z.array(z.object({ size: z.string().nullable(), quantity: z.number(), unitPrice: z.string().nullable().optional(), progress: progressSchema })),
   progress: progressSchema,

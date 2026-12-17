@@ -6,7 +6,7 @@ import type { ProductionHealth, ProductionOrder } from '../production/api'
 import { healthInputOf } from '../production/model'
 import type { OrderRecord } from './api'
 import { customerStatusTone, lifeOfStatus } from '../../../lib/order-cells/model' // pp-w1 (L4); owb-po5.1: the nine life words
-import { openDeposits, recordHref, shownLinesOf, type RecordTab } from './model'
+import { countedLinesOf, openDeposits, recordHref, shownLinesOf, type RecordTab } from './model'
 // B-TH-275: the order named by the customer's own number (plan §0.5).
 import { orderNameOf, orderTitleOf } from './model'
 import type { OrderWords } from './words'
@@ -101,7 +101,7 @@ export function orderTabsOf(input: {
   const overviewMark = input.toConfirm ? dot('yellow', t('tabs.toConfirmTip')) : input.record.order.design === 'WAITING_YOU' ? dot('pink', t('tabs.designTip')) : input.late ? dot('red', t('tabs.lateTip')) : null
   return [
     { id: 'overview', label: overviewMark ? createElement(Fragment, null, t('tabs.overview'), overviewMark) : t('tabs.overview'), href: href('overview') },
-    { id: 'lines', label: t('tabs.lines'), count: shownLinesOf(input.record.lines).length || null, href: href('lines') }, // w1.4: a charge line is not counted
+    { id: 'lines', label: t('tabs.lines'), count: countedLinesOf(input.record.lines).length || null, href: href('lines') }, // w1.4: a charge line is not counted
     // owb-po5.2: Money for a person who sees prices only (the customer's Designer has no tab); an open payment tints its count.
     ...(input.money ? [{ id: 'money', label: due > 0 ? createElement(Fragment, null, t('tabs.money'), tinted(due, 'yellow', t('tabs.payOpenTip'))) : t('tabs.money'), href: href('money') }] : []),
     { id: 'shipments', label: t('tabs.shipments'), count: input.record.shipments.shown || null, href: href('shipments') },

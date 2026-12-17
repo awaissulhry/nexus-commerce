@@ -32,6 +32,7 @@ import { actorOf, type RequestContext } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
 import { officeOf } from '../../compliance/certificates/certificates'
 import { gateRequestFor } from '../../compliance/certificates/gate'
+import { coloursOfOthers } from '../styles/colours-of-others'
 import { styleScope } from '../styles/store' // B-PR-10
 
 /**
@@ -290,8 +291,12 @@ export interface ComplianceQuery {
   readonly date?: BusinessDate | undefined
 }
 
-/** GET /product/styles/:styleId/compliance: compliance.certificates.view over the style's company. */
-export async function styleCompliance(caller: CommandCaller, styleId: string, query: ComplianceQuery): Promise<StyleComplianceView> {
+/**
+ * GET /product/styles/:styleId/compliance: compliance.certificates.view over the style's company. s2-lines-tabs (the brand wall, D7):
+ * `customerCopy` — read for the tech pack's Customer copy: without the colours made for another customer than its party (null: named
+ * nobody), in the grid, its counts, the checks' words and the certificates (one that covers such colours only is left out).
+ */
+export async function styleCompliance(caller: CommandCaller, styleId: string, query: ComplianceQuery, customerCopy?: { readonly partyId: string | null }): Promise<StyleComplianceView> {
   const context = officeOf(caller)
   assertTabReader(context) // owb-b-f1d
   const date = query.date ?? todayOf()
@@ -305,7 +310,8 @@ export async function styleCompliance(caller: CommandCaller, styleId: string, qu
     const label = await readLabel(client, revision?.labelTemplateId ?? null)
 
     // Coverage: rows = the style's colourways (archived ones too, so a gap on them stays visible), columns = its range.
-    const colourways = await client.colourway.findMany({ where: { styleId }, select: { id: true, code: true, name: true, status: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
+    const others = customerCopy ? await coloursOfOthers(client, { styleId }, customerCopy.partyId) : new Set<string>()
+    const colourways = (await client.colourway.findMany({ where: { styleId }, select: { id: true, code: true, name: true, status: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })).filter((row) => !others.has(row.id))
     const variants = await client.variant.findMany({ where: { styleId, status: 'ACTIVE' }, select: { colourwayId: true, size: true } })
     const offered = new Set(variants.map((variant) => `${variant.colourwayId}|${variant.size}`))
     let covers: readonly GateCover[] = []
@@ -313,7 +319,7 @@ export async function styleCompliance(caller: CommandCaller, styleId: string, qu
     if (colourways.length > 0 && style.sizes.length > 0) {
       const { request } = await gateRequestFor(client, { styleId, colourwayId: colourways[0]!.id, size: style.sizes[0]! }, date)
       if (!('size' in request)) throw new Error('unreachable: a size gate request')
-      covers = request.covers
+      covers = request.covers.filter((cover) => cover.colourwayIds.length === 0 || cover.colourwayIds.some((id) => !others.has(id)))
       cells = colourways.flatMap((colourway) =>
         style.sizes.map((size) => coverageCell(request, { colourwayId: colourway.id, colourwayCode: colourway.code, size, offered: offered.has(`${colourway.id}|${size}`) })),
       )
@@ -370,7 +376,7 @@ export async function styleCompliance(caller: CommandCaller, styleId: string, qu
         counts: coverageCounts(cells),
         certificates: covers.map((cover) => ({
           coverageId: cover.coverageId,
-          colourwayIds: [...cover.colourwayIds],
+          colourwayIds: cover.colourwayIds.filter((id) => !others.has(id)),
           sizes: [...cover.sizes],
           allowsMadeToMeasure: cover.allowsMadeToMeasure,
           certificate: {

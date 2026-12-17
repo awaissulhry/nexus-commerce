@@ -94,7 +94,10 @@ export function problemPartOf(problem: Pick<Problem, 'code' | 'personId'>): Prob
  *              measurements" comes later), so nobody confirms measures in this step (the MTM rule "nobody confirms measures
  *              they took" stays with the measurement review)
  *   the note   each mapped line names where it came from in its note (the request, the line, the customer's words, how many
- *              people — never their names: they stay on the request)
+ *              people — never their names: they stay on the request). s2-lines-tabs (session 2 PR 3, plan review 7): on an ORDER the
+ *              customer's own note is NOT in it — that note is the factory's, hidden from the customer; the plan carries it beside it
+ *              (`customerNote`) and the order line keeps it where the customer goes on reading it. A QUOTE line has no such place: there
+ *              it stays in the note
  *
  * Pure: apps/factory-api's modules/sales/portal-ordering/office.ts reads the facts and makes the order or quote from the plan.
  */
@@ -164,6 +167,22 @@ export interface AcceptInto {
   readonly note?: string | null | undefined
 }
 
+/**
+ * s2-lines-tabs (session 2 PR 3, the Owner's plan D3 and D7): what the Confirm window sends — a style line names a product of the factory,
+ * or one the Confirm makes for this customer (`newProductKey`, one of the body's new products); its colour by id, or in words the Confirm
+ * adds (`newColour`). The API makes them first, in its command, and the plan below reads the line with its product and colour.
+ */
+export interface SentAcceptInto extends Omit<AcceptInto, 'styleId' | 'colourwayId'> {
+  readonly styleId?: string | undefined
+  readonly colourwayId?: string | undefined
+  readonly newProductKey?: string | undefined
+  readonly newColour?: { readonly name: string } | undefined
+}
+export interface SentAcceptMapEntry {
+  readonly lineId: string
+  readonly into: readonly SentAcceptInto[]
+}
+
 export interface AcceptMapEntry {
   readonly lineId: string
   readonly into: readonly AcceptInto[]
@@ -187,6 +206,10 @@ export interface PlannedLine {
    * sizes known so far: its people's, or none for a total); absent: its sizes are its pieces.
    */
   readonly pieces?: number | undefined
+  /** s2-lines-tabs (plan review 7): an ORDER line's own words of the customer, its draft line's note (a QUOTE keeps it in `note`). */
+  readonly customerNote?: string | null | undefined
+  /** s2-lines-tabs (D3): the customer's words of a size its product's scale does not have; the line is made in `sizes` (the API's step). */
+  readonly sizeText?: string | null | undefined
 }
 
 export type AcceptPlan =
@@ -196,18 +219,20 @@ export type AcceptPlan =
 const trimmedOrNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 
 /** The note of an order (or quote) line made from a described or made-to-measure line: where it came from, never a person's name. */
-export function mappedLineNote(number: string | null, line: AcceptLineFacts): string {
+export function mappedLineNote(number: string | null, line: AcceptLineFacts, as: AcceptAs = 'QUOTE'): string {
   const head = `${number ? `Request ${number}` : 'The request'}, line ${line.seq} (${line.kind === 'MADE_TO_MEASURE' ? 'made to measure' : 'described'})`
   const parts = [line.ownWords ? `${head}: ${line.ownWords}` : head]
   if (line.colourText) parts.push(`Colours: ${line.colourText}`)
   if (line.byPerson) parts.push(line.peopleSizes.length > 0 ? `People: ${line.peopleSizes.length} on the request (their names stay there)` : 'People: in the measurement sheet on the request')
-  if (line.note) parts.push(`Customer's note: ${line.note}`)
+  if (line.note && as === 'QUOTE') parts.push(`Customer's note: ${line.note}`) // s2-lines-tabs: an order line keeps it as customerNote
   // od-s s.4: the open choices as words ("Leather: Cowhide or Kangaroo — not decided yet"), trimmed with the rest.
   return withChoicesWords(parts.join(' · '), line.choices ?? null, ACCEPT_MAP_LIMITS.note)!
 }
 
-/** od-s s.4: a catalogue line's own note on the order line, with its open choices as words (null: neither). */
-export const catalogueLineNote = (line: Pick<AcceptLineFacts, 'note' | 'choices'>): string | null => withChoicesWords(line.note, line.choices ?? null, ACCEPT_MAP_LIMITS.note)
+/** od-s s.4: a catalogue line's own note on the line made from it, with its open choices as words (null: neither); s2-lines-tabs: an ORDER line's without the customer's note (customerNote). */
+export const catalogueLineNote = (line: Pick<AcceptLineFacts, 'note' | 'choices'>, as: AcceptAs = 'QUOTE'): string | null => withChoicesWords(as === 'QUOTE' ? line.note : null, line.choices ?? null, ACCEPT_MAP_LIMITS.note)
+/** s2-lines-tabs: the customer's note of a line made an order line (1000 characters, as a draft line's). */
+const customerNoteOf = (line: Pick<AcceptLineFacts, 'note'>, as: AcceptAs): { customerNote?: string | null } => (as === 'ORDER' ? { customerNote: trimmedOrNull(line.note) } : {})
 
 /** od-s s.4: a row that names its style, its colourway and its pieces by size becomes a line as it is (no map needed). */
 export const completeLine = (line: Pick<AcceptLineFacts, 'styleId' | 'colourwayId' | 'sizes' | 'byPerson' | 'peopleSizes'>): boolean =>
@@ -328,7 +353,7 @@ export function acceptPlanOf(input: {
       const sizes = line.sizes.length > 0 ? line.sizes : sizesOfPeople(line.peopleSizes)
       // owr-s2-ov2b: a counted row taken as it is keeps its count (the sizes known so far are its size rows).
       const pieces = completeLine(line) ? undefined : (countOfRow(line) ?? undefined)
-      planned.push({ requestLineId: line.id, requestSeq: line.seq, kind: line.kind, styleId: line.styleId!, colourwayId: line.colourwayId!, sizes, unitPrice: prices.get(line.id), description: null, note: isCustom(line) ? mappedLineNote(input.number, line) : catalogueLineNote(line), at: `request/lines/${line.seq}`, ...(pieces !== undefined ? { pieces } : {}) })
+      planned.push({ requestLineId: line.id, requestSeq: line.seq, kind: line.kind, styleId: line.styleId!, colourwayId: line.colourwayId!, sizes, unitPrice: prices.get(line.id), description: null, note: isCustom(line) ? mappedLineNote(input.number, line, input.as) : catalogueLineNote(line, input.as), at: `request/lines/${line.seq}`, ...(pieces !== undefined ? { pieces } : {}), ...customerNoteOf(line, input.as) })
       continue
     }
     const { entry, index } = mapped.get(line.id)!
@@ -365,9 +390,10 @@ export function acceptPlanOf(input: {
         sizes,
         unitPrice: into.unitPrice,
         description: trimmedOrNull(into.description),
-        note: trimmedOrNull(into.note) ?? (isCustom(line) ? mappedLineNote(input.number, line) : catalogueLineNote(line)),
+        note: trimmedOrNull(into.note) ?? (isCustom(line) ? mappedLineNote(input.number, line, input.as) : catalogueLineNote(line, input.as)),
         at,
         ...(pieces !== undefined ? { pieces } : {}), // owr-s2-ov2b
+        ...customerNoteOf(line, input.as), // s2-lines-tabs
       })
     })
     const asked = askedPieces(line)

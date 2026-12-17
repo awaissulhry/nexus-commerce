@@ -65,7 +65,7 @@ const INTAKE_SELECT = {
   currency: true,
   party: { select: { id: true, code: true, legalName: true, tradeName: true } },
   season: { select: { id: true, code: true, name: true } },
-  lines: { select: { kind: true, styleId: true, quantity: true, netAmount: true }, orderBy: [{ seq: 'asc' }] },
+  lines: { where: { takenOut: false }, select: { kind: true, styleId: true, quantity: true, netAmount: true }, orderBy: [{ seq: 'asc' }] },
 } as const satisfies Prisma.SalesOrderSelect
 
 /** The orders split off another since `start` (B-W2b-303's `orders.splitOff` audit row names the order it came from). */

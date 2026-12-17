@@ -227,7 +227,7 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
   // owr-buildc-f6 (row 25; P rec.js:48-51 pieceWhere; the lead's row-4 rule): each line its own place (lines-progress whereNowOf) — an
   // order that left keeps the life chip on every line.
   const baskets = model.flow.baskets
-  const lines = order.lines.filter((line) => !line.feeKind).map((line) => ({ id: line.id, name: labels.get(line.id) ?? [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · '), pieces: line.quantity, picture: line.picture?.small?.url ?? null, where: whereNowOf(line, baskets, life) }))
+  const lines = order.lines.filter((line) => !line.feeKind && !line.takenOut /* s2-lines-tabs (R6) */).map((line) => ({ id: line.id, name: labels.get(line.id) ?? [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · '), pieces: line.quantity, picture: line.picture?.small?.url ?? null, where: whereNowOf(line, baskets, life) }))
   const showStages = Boolean(stepPicks) || Boolean(hand) || (handDoor?.kind === 'set' && !handDoor.held)
   // owr-buildc-f5 (row 15; P rec.js:141 nextBox, :102): the next box says the hold (the production read's), the way to our warehouse and
   // the customer's label; at our warehouse the note under it.

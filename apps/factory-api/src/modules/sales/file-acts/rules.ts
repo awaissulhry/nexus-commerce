@@ -10,6 +10,8 @@ import type { SenderFace } from './acts'
  *   REQUEST_SHEET   a measurement sheet of a Draft / Sent order (body data; its people name THAT file, PortalOrderRequestPerson
  *                   .measurementFileId): neither door renames, replaces, removes or puts it back here — the draft's own remove
  *                   deletes it, with its people back to "later" (portal-ordering/draft-files.ts removeDraftFile)
+ *   ENDED_ASK       s2-lines-tabs: a new line asked for after Confirm, refused or withdrawn and not asked again: its files no longer
+ *                   change from the portal (the factory still may)
  *   FACTORY_REMOVED a file the factory removed is put back by the factory only (the factory puts back both sides' removes)
  *
  * And what the Draft / Sent order's read offers of its removed files (`removedFiles`): putBackOffered.
@@ -21,6 +23,7 @@ export const FILE_ACT_REFUSALS = Object.freeze({
     en: "A measurement sheet goes with the people it measures: it is changed on the order's lines, not here.",
     it: "Un foglio misure va con le persone che misura: si cambia nelle righe dell'ordine, non qui.",
   },
+  ENDED_ASK: { en: 'This new line was withdrawn or not accepted: its files no longer change. Ask for it again to change them.', it: 'Questa nuova riga è stata ritirata o non accettata: i suoi file non cambiano più. Chiedetela di nuovo per cambiarli.' },
   FACTORY_REMOVED: { en: 'The factory removed this file: ask the factory.', it: 'La fabbrica ha rimosso questo file: chiedete alla fabbrica.' },
 } as const)
 

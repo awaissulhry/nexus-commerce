@@ -447,7 +447,7 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
   if (rows.length === 0) return { of, lines, firstStyle, design, remakeOf, notices, printAgain, pairLines }
   const ids = rows.map((row) => row.id)
   const lineRows = await client.salesOrderLine.findMany({
-    where: { orderId: { in: ids }, kind: { not: 'FEE' } },
+    where: { takenOut: false, orderId: { in: ids }, kind: { not: 'FEE' } },
     select: { id: true, orderId: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, quantity: true, style: { select: { code: true, name: true, productType: true } }, colourway: { select: { name: true } }, sizes: { select: { size: true, quantity: true }, orderBy: { size: 'asc' } } },
     orderBy: [{ orderId: 'asc' }, { seq: 'asc' }],
   })

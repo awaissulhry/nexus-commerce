@@ -3,7 +3,7 @@ import { targetStopIssues } from '../line-checks/target-overrides' // owr-s4-ov4
 import { toMinorUnits, type CurrencyCode, type MinorUnits } from '@nexus/factory-domain/core/money'
 import { businessDate } from '@nexus/factory-domain/core/time' // B-OL-033
 import type { SnapshotHeader, SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments'
-import { isIssueList, piecesOf, priceText, priceVersion, resolvePrice, sizeGrid, type SaleTaxMode, type SizeInput, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
+import { isIssueList, piecesOf, priceBasisOf, priceText, priceVersion, resolvePrice, sizeGrid, type SaleTaxMode, type SizeInput, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
 import { QUOTE_RULE_DEFAULTS } from '@nexus/factory-domain/sales/quotes/rules'
 import type { PriceBasis } from '@nexus/factory-domain/tax/vat-summary'
 import type { VatTreatment } from '@nexus/factory-domain/tax/vat-treatment'
@@ -11,10 +11,11 @@ import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { chainForQuote, listPriceOf } from '../quotes/list-price' // B-OL-033: + chainForQuote
 import { costingCompanyOf, costLine, type SheetCache } from '../quotes/pricing'
 import { defaultLineDescription, lineTarget } from '../quotes/lines'
-import { quotePartyOf, storedVat, type QuoteParty } from '../quotes/store' // B-OL-033: + quotePartyOf
+import { quotePartyOf, storedVat, treatmentOfStored, type QuoteParty } from '../quotes/store' // B-OL-033: + quotePartyOf
 import type { PriceChain } from '../pricelists/store'
-import type { OrderRow, Reader } from './store' // B-OL-033: + OrderRow
+import type { LineRecord, OrderRow, Reader } from './store' // B-OL-033: + OrderRow
 import { unitPiece } from './amendments/mtm'
+import { keptCount } from './amendments/sizes-to-follow'
 import type { LinePick } from '@nexus/factory-domain/sales/configurator/rules'
 // owr-s4-1 (step 1.3): the ONE price function's answer prices a new line before the list.
 import type { UnitPrice } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
@@ -69,6 +70,8 @@ export interface LineDraft {
    * follow) — priced at the line's unit price, written as the line's quantity; absent or null: its size rows are its pieces.
    */
   readonly pieces?: number | null
+  /** s2-lines-tabs (R6): taken out by a change of the order — it keeps its sizes and unit price, and counts 0 in the order's money. */
+  readonly takenOut?: boolean
 }
 
 /**
@@ -114,21 +117,27 @@ export interface FixedLine {
 
 /**
  * Every line priced on the basis with the treatment, and the totals (the cost only when every line has one). B-OL-012: `fixed`
- * rows (the order's charge lines) count in the totals only; `lines` answers the drafts, in their order.
+ * rows (the order's charge lines) count in the totals only; `lines` answers the drafts, in their order. s2-lines-tabs (R6): a draft
+ * `takenOut` is answered at net and VAT 0 and is in no total, its cost neither, as the line a change deleted before.
  */
 export function priceLines(basis: PriceBasis, currency: string, treatment: VatTreatment | null, lines: readonly LineDraft[], fixed: readonly FixedLine[] = []): PricedLines {
+  const counted = lines.filter((line) => line.takenOut !== true)
+  const place = new Map(counted.map((line, index) => [line, index]))
   // B-W2b-368: a made-to-measure unit (no size rows) is its one piece (./amendments/mtm).
   const rows = [
     // owr-s2-ov2b: a line whose sizes follow sells its count (the pieces without a size at its unit price).
-    ...lines.map((line) => ({ seq: line.seq, unitPrice: line.unitPrice, listUnitPrice: null, sizes: line.sizes, costAmount: line.costAmount, ...unitPiece(line), ...(line.pieces ? { quantity: line.pieces } : {}) })),
+    ...counted.map((line) => ({ seq: line.seq, unitPrice: line.unitPrice, listUnitPrice: null, sizes: line.sizes, costAmount: line.costAmount, ...unitPiece(line), ...(line.pieces ? { quantity: line.pieces } : {}) })),
     /* B-OL-012 */ ...fixed.map((line) => ({ seq: line.seq, unitPrice: line.unitPrice, listUnitPrice: null, sizes: [], costAmount: line.costAmount, quantity: line.quantity })),
   ]
   const priced = priceVersion({ basis, currency, treatment, lines: rows, depositPct: null, rules: QUOTE_RULE_DEFAULTS })
   const vat = storedVat(treatment)
   return {
-    lines: lines.map((line, index) => ({ ...line, quantity: priced.lines[index]!.quantity, netAmount: priced.lines[index]!.netAmount, vatAmount: priced.lines[index]!.vatAmount, vatRatePct: vat.vatRatePct, vatNature: vat.vatNature })),
+    lines: lines.map((line) => {
+      const money = place.has(line) ? priced.lines[place.get(line)!]! : { quantity: line.pieces ?? unitPiece(line).quantity ?? piecesOf(line.sizes), netAmount: 0, vatAmount: 0 }
+      return { ...line, quantity: money.quantity, netAmount: money.netAmount, vatAmount: money.vatAmount, vatRatePct: vat.vatRatePct, vatNature: vat.vatNature }
+    }),
     // owr-s2-9b (G3): the fixed rows follow the drafts in priceVersion's answer.
-    fixed: fixed.map((line, index) => ({ seq: line.seq, quantity: priced.lines[lines.length + index]!.quantity, netAmount: priced.lines[lines.length + index]!.netAmount, vatAmount: priced.lines[lines.length + index]!.vatAmount, vatRatePct: vat.vatRatePct, vatNature: vat.vatNature })),
+    fixed: fixed.map((line, index) => ({ seq: line.seq, quantity: priced.lines[counted.length + index]!.quantity, netAmount: priced.lines[counted.length + index]!.netAmount, vatAmount: priced.lines[counted.length + index]!.vatAmount, vatRatePct: vat.vatRatePct, vatNature: vat.vatNature })),
     netAmount: priced.netAmount,
     vatAmount: priced.vatAmount,
     grossAmount: priced.grossAmount,
@@ -150,6 +159,49 @@ export async function orderPriceChain(db: Reader, order: Pick<OrderRow, 'company
   return { party, chain: await chainForQuote(db, order, { currency: order.currency, priceListVersionId: pinned }, party, now, styleIds) }
 }
 // ── end B-OL-033 ──
+
+// ── s2-lines-tabs (R6): the money of an order when a line taken out comes back ──
+/** A stored line as `priceLines` reads it: its own sizes, price and cost; a line a change took out (and that stays out) counts 0. */
+function storedDraft(line: LineRecord, out: boolean): LineDraft {
+  return {
+    id: line.id,
+    seq: line.seq,
+    kind: line.kind === 'MADE_TO_MEASURE' ? 'MADE_TO_MEASURE' : 'SIZE_GRID',
+    styleId: line.styleId,
+    styleRevisionId: line.styleRevisionId,
+    colourwayId: line.colourwayId,
+    measurementProfileId: line.measurementProfileId,
+    baseSize: line.baseSize,
+    description: line.description,
+    note: line.note,
+    unitPrice: priceText(line.unitPrice.toString()),
+    sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: size.unitPrice === null ? null : priceText(size.unitPrice.toString()) })),
+    ...keptCount(line, line.sizes),
+    unitCost: line.unitCost === null ? null : line.unitCost.toString(),
+    costAmount: line.costAmount,
+    changed: false,
+    ...(out ? { takenOut: true } : {}),
+  }
+}
+
+/**
+ * The order's money with these taken-out lines back ("Put it back" = Reopen lines): the lines' own net and VAT and the order's totals,
+ * from the lines as they are stored (their prices, sizes and cost never left them). Null: none of `back` was taken out by a change, so no
+ * money moves (a line closed by "Close line" kept its own).
+ */
+export function moneyWithLinesBack(order: Pick<OrderRow, 'taxMode' | 'currency'>, lines: readonly LineRecord[], back: ReadonlySet<string>): PricedLines | null {
+  if (!lines.some((line) => line.takenOut && back.has(line.id))) return null
+  const goods = lines.filter((line) => line.kind !== 'FEE')
+  const fees = lines.filter((line) => line.kind === 'FEE')
+  return priceLines(
+    priceBasisOf(order.taxMode),
+    order.currency,
+    treatmentOfStored(goods[0]!),
+    goods.map((line) => storedDraft(line, line.takenOut && !back.has(line.id))),
+    fees.map((line) => ({ seq: line.seq, unitPrice: priceText(line.unitPrice.toString()), quantity: line.quantity, costAmount: line.costAmount })),
+  )
+}
+// ── end s2-lines-tabs ──
 
 /** A line's cost at its cost per piece for its new pieces (an existing line keeps what it was sold with). */
 export function scaledCost(unitCost: string | null, pieces: number, currency: string): MinorUnits | null {
@@ -203,7 +255,7 @@ const blankToNull = (value: string | null | undefined): string | null => (value 
  */
 export async function newLineDraft(
   db: Reader,
-  ctx: { readonly companyId: string; readonly taxMode: SaleTaxMode; readonly party: QuoteParty; readonly chain: PriceChain; readonly cache: SheetCache; readonly now: Date; readonly override?: OverrideInput | null | undefined /* owr-s4-ov4c (A19) */ },
+  ctx: { readonly companyId: string; readonly taxMode: SaleTaxMode; readonly party: QuoteParty; readonly chain: PriceChain; readonly cache: SheetCache; readonly now: Date; readonly override?: OverrideInput | null | undefined /* owr-s4-ov4c (A19) */; /** s2-lines-tabs: false — a size the product does not have stays on the line (SIZE_ON_LINE_ONLY) */ readonly managesStyles?: boolean | undefined },
   input: NewLineInput,
   seq: number,
   at: string,
@@ -211,7 +263,7 @@ export async function newLineDraft(
 ): Promise<LineDraft | Issue[]> {
   // owr-s4-ov4b (BLOCKS A20): a style archived, a colourway not active, a size outside the range or without its SKU → `override/<CODE>`
   // (planRefusal makes it the kit's 409); with the override the command fixed the product before the plan (addToStyleAnyway).
-  const stops = await targetStopIssues(db, ctx.companyId, { styleId: input.styleId, colourwayId: input.colourwayId, sizes: input.sizes.filter((row) => row.quantity > 0).map((row) => row.size) }, null)
+  const stops = await targetStopIssues(db, ctx.companyId, { styleId: input.styleId, colourwayId: input.colourwayId, sizes: input.sizes.filter((row) => row.quantity > 0).map((row) => row.size) }, null, ctx.managesStyles ?? true)
   if (stops.length > 0) return stops
   let target: Awaited<ReturnType<typeof lineTarget>>
   try {

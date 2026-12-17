@@ -88,7 +88,7 @@ export function ReviewChangeWindow({ row, lineId, sizes, onClose, onDone }: { ro
     setReview((known) => ({ ...known, problem: null }))
     try {
       const done = priced
-        ? await applyPricedChange(api, row.id, { ...pricedBodyOf({ ...PRICED_EMPTY, fee: can.price ? review.fee : '' }, { lines }, can.price), version: order.version, ...(reason ? { reason } : {}), ...extra, askCustomer: true }, idempotency)
+        ? await applyPricedChange(api, row.id, { ...pricedBodyOf({ ...PRICED_EMPTY, fee: can.price ? review.fee : '' }, { lines }, can.price), version: order.version, ...(reason ? { reason } : {}), ...extra, askCustomer: true, ...(override ? { override } : {}) /* s2-lines-tabs */ }, idempotency)
         : await applyAmendment(api, row.id, { version: order.version, lines, ...(reason ? { reason } : {}), ...extra, askCustomer: ask, ...(override ? { override } : {}) }, idempotency)
       // F-OC-201: the ask on the REVISION the save made (a priced change always); its failure never undoes the save — said, the Changes
       // tab asks again. F-OL-08: the words typed, else the default in the customer's language.

@@ -203,7 +203,7 @@ export function whereOf(context: OfficeContext, filters: ListFilters, today: Bus
 
 // ── B-SA-020 (sales page plan N7, pick P12; 12-lists-board §4.1): one definition of a made-to-measure order ──
 /** An order with a made-to-measure unit: the list, the board's counts and tiles, the switcher's counts, the totals and the file. */
-const MTM_WHERE: Prisma.SalesOrderWhereInput = { lines: { some: { kind: 'MADE_TO_MEASURE' } } }
+const MTM_WHERE: Prisma.SalesOrderWhereInput = { lines: { some: { kind: 'MADE_TO_MEASURE', takenOut: false /* s2-lines-tabs */ } } }
 // ── end B-SA-020 ──
 
 // ── B-SA-021 (sales page plan N7, pick P12; 12-lists-board §4.2): the rider term ──
@@ -221,7 +221,7 @@ async function profileWhere(client: Reader, context: OfficeContext, profileId: s
   if (!holds(actor, SALES_MEASUREMENTS_VIEW)) throw new ForbiddenError(RIDER_TERM_REFUSAL)
   const profile = await client.measurementProfile.findFirst({ where: { AND: [scopeWhere(actor, SALES_MEASUREMENTS_VIEW, { party: 'partyId' }) as Prisma.MeasurementProfileWhereInput, { id: profileId }] }, select: { partyId: true, riderName: true, garmentType: true } })
   if (!profile) return { id: { in: [] } }
-  return { lines: { some: { kind: 'MADE_TO_MEASURE', measurementProfile: { is: chainWhere(profile) } } } }
+  return { lines: { some: { kind: 'MADE_TO_MEASURE', takenOut: false /* s2-lines-tabs */, measurementProfile: { is: chainWhere(profile) } } } }
 }
 // ── end B-SA-021 ──
 
@@ -242,24 +242,24 @@ async function customWhere(client: Reader, context: OfficeContext, cf: string | 
 }
 
 // ── N33 ──
-/** The orders with a style of this label: named only to who may read it, as the Brand cell names it (row-extras.ts); another's label keeps no order. */
+/** The orders with a style of this label: named only to who may read it, as the Brand cell names it (row-extras.ts); another's label keeps no order. s2-lines-tabs: never by a line an order change took out, here and in the bar's product and site (the cells leave it out too). */
 const labelWhere = (context: OfficeContext, brand: string): Prisma.SalesOrderWhereInput =>
   brand === 'own'
-    ? { lines: { some: { style: { brandPartyId: null } } } }
-    : { OR: [{ partyId: brand, lines: { some: { style: { brandPartyId: brand } } } }, { lines: { some: { style: { brandParty: { AND: [scopeWhere(actorOf(context), ORDERS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput, { id: brand }] } } } } }] }
+    ? { lines: { some: { takenOut: false, style: { brandPartyId: null } } } }
+    : { OR: [{ partyId: brand, lines: { some: { takenOut: false, style: { brandPartyId: brand } } } }, { lines: { some: { takenOut: false, style: { brandParty: { AND: [scopeWhere(actorOf(context), ORDERS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput, { id: brand }] } } } } }] }
 
 /** The filter bar (`f`): "late" is the list's own late (not shipped yet); a site is one of its lines' or of its work orders', as the Site cell says. */
-function barWhere(context: OfficeContext, f: string | undefined, today: BusinessDate): Prisma.SalesOrderWhereInput {
+export function barWhere(context: OfficeContext, f: string | undefined, today: BusinessDate): Prisma.SalesOrderWhereInput {
   const asks = asksOf(actorOf(context), SALES_ORDER_FILTERS, f)
   if (choiceOf(asks, 'brand')?.some((brand) => brand !== 'own' && !isUuid(brand))) throw new ValidationError('A filter of this list is not valid.', [{ path: 'query/f', message: 'brand: expected ids, or own.' }])
   return filterWhere<typeof SALES_ORDER_FILTERS, Prisma.SalesOrderWhereInput>(SALES_ORDER_FILTERS, asks, {
     customer: ({ values }) => ({ partyId: { in: [...values] } }),
     status: ({ values }) => shownStepWhere(values as readonly SalesOrderStatus[]), // N16: the step SHOWN, as the list's own status
     brand: ({ values }) => ({ OR: values.map((brand) => labelWhere(context, brand)) }),
-    product: ({ values }) => ({ lines: { some: { styleId: { in: [...values] } } } }),
+    product: ({ values }) => ({ lines: { some: { takenOut: false, styleId: { in: [...values] } } } }),
     promised: (ask) => dayWhere<Prisma.SalesOrderWhereInput>(ask, { today, column: (promiseDate) => ({ promiseDate }), open: { status: { in: [...OPEN_STATUSES] } } }),
     ordered: (ask) => dayWhere<Prisma.SalesOrderWhereInput>(ask, { today, column: (orderDate) => (orderDate ? { orderDate } : NO_ORDER) }),
-    site: ({ values }) => ({ lines: { some: { OR: [{ siteId: { in: [...values] } }, { workOrderSizes: { some: { workOrder: { siteId: { in: [...values] }, kind: { not: 'REPAIR' }, status: { not: 'CANCELLED' } } } } }] } } }),
+    site: ({ values }) => ({ lines: { some: { takenOut: false, OR: [{ siteId: { in: [...values] } }, { workOrderSizes: { some: { workOrder: { siteId: { in: [...values] }, kind: { not: 'REPAIR' }, status: { not: 'CANCELLED' } } } } }] } } }),
     priority: ({ values }) => ({ priorityLevel: { in: [...values] as SalesOrderPriorityLevel[] } }),
     net: (ask) => ({ netAmount: numberRange(ask) }),
   })
@@ -356,7 +356,7 @@ async function sortedPage(client: Reader, context: OfficeContext, where: Prisma.
   // The brand sort's facts: each order's lines in their order with their style's label, and the labels' names.
   const linesOf = new Map<string, (string | null)[]>()
   if (key === 'brand' && rows.length > 0) {
-    const lines = await client.salesOrderLine.findMany({ where: { orderId: { in: rows.map((row) => row.id) } }, select: { orderId: true, style: { select: { brandPartyId: true } } }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
+    const lines = await client.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: rows.map((row) => row.id) } }, select: { orderId: true, style: { select: { brandPartyId: true } } }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
     for (const line of lines) linesOf.set(line.orderId, [...(linesOf.get(line.orderId) ?? []), line.style.brandPartyId])
   }
   const labels = [...new Set([...linesOf.values()].flat().filter((party): party is string => party !== null))]
@@ -430,7 +430,7 @@ export async function listOrders(caller: CommandCaller, query: ListQuery) {
       nextCursor = rows.length > query.limit ? page[page.length - 1]!.id : null
     }
     const ids = page.map((row) => row.id)
-    const lines = ids.length > 0 ? await client.salesOrderLine.groupBy({ by: ['orderId'], where: { orderId: { in: ids } }, _sum: { quantity: true }, _count: { _all: true } }) : []
+    const lines = ids.length > 0 ? await client.salesOrderLine.groupBy({ by: ['orderId'], where: { takenOut: false, orderId: { in: ids } }, _sum: { quantity: true }, _count: { _all: true } }) : []
     // B-TH-017: + the request's id (its deposit invoice) and every shipment (their delivery notes).
     const deposits = ids.length > 0 ? await client.depositRequest.findMany({ where: { orderId: { in: ids }, ...ORDER_DEPOSIT_ONLY }, select: { id: true, orderId: true, status: true, dueDate: true }, orderBy: { dueDate: 'asc' } }) : []
     // B-OP-043 (order page N6, lines-derived): the orders' shipments — made for them or carrying their garments — each with the

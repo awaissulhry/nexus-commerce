@@ -102,7 +102,7 @@ export function whereNowOf(line: Pick<Line, 'id' | 'progress'>, baskets: Baskets
  * `labels` names it; else the words it said before (the style's name · the colourway's).
  */
 export function linesProgressOf(lines: readonly Line[], baskets: Baskets | null | undefined, labels?: LineLabels): LinesProgress {
-  const goods = lines.filter((line) => !line.feeKind)
+  const goods = lines.filter((line) => !line.feeKind && !line.takenOut) // s2-lines-tabs (R6): nor a line a change took out
   const rows = goods.map((line): LineProgressRow => {
     const mine = (baskets ?? []).filter((entry) => entry.card.salesOrderLineId === line.id)
     const first = mine[0]?.card ?? null

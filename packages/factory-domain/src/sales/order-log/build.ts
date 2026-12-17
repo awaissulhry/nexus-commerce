@@ -2,7 +2,7 @@ import { orderLifeOf, type OrderLife } from '../order-life'
 import type { SalesOrderStatus } from '../orders/orders'
 import type { RequestStatus } from '../portal-ordering/rules'
 import { ACTION_ICONS, actionFaceOf, customerMayRead, PICTURE_SET_ACTION, STEP_ACTIONS, whoFaceOf, type FaceGate, type LogAudience, type LogDoor, type OrderLogAction, type WhoOfRow } from './faces'
-import { FILE_ASK_ACCEPT_ACTION, FILE_ASK_ACTION, FILE_ASK_AGAIN_ACTION, FILE_ASK_ANSWER_ACTION, FILE_ASK_WITHDRAW_ACTION } from './faces' // owr-s2-2 P10; owr-s2-9b: + accept, again
+import { FILE_ASK_ACCEPT_ACTION, FILE_ASK_ACTION, FILE_ASK_AGAIN_ACTION, FILE_ASK_ANSWER_ACTION, FILE_ASK_WITHDRAW_ACTION, LINE_ASK_CHANGED_ACTION, LINE_ASK_CONFIRMED_ACTION, LINE_ASK_REFUSED_ACTION, LINE_ASK_WITHDRAWN_ACTION, LINE_ASKED_ACTION, LINE_DETAILS_CHANGED_ACTION, LINE_SHIP_TO_CHANGED_ACTION } from './faces' // owr-s2-2 P10; owr-s2-9b: + accept, again
 
 /**
  * The ONE order log's builder (owb- order workflow, b3.1; research R-base D): the AuditLog rows of ONE order's records (the
@@ -126,6 +126,25 @@ const dateValue = (value: unknown): LogValue | null => (typeof value === 'string
 /** owr-s2-2: a named text field of a row (1 to 200 characters shown), else none. */
 const textValue = (value: unknown): LogValue | null => (typeof value === 'string' && value.trim() !== '' ? { kind: 'TEXT', text: value.trim().slice(0, 200) } : null)
 
+/** s2-lines-tabs: a new line the customer asks for, short: its own words, its size and pieces ("Race suit · 52 × 3"; never a price). */
+function askedLineValue(value: Record<string, unknown>): LogValue | null {
+  const size = text(value.size)
+  const pieces = typeof value.quantity === 'number' ? String(value.quantity) : null
+  return textValue([text(value.description)?.trim().slice(0, 120) ?? null, size !== null && pieces !== null ? `${size} × ${pieces}` : (size ?? (pieces === null ? null : `× ${pieces}`))].filter((part) => part !== null).join(' · '))
+}
+
+/** s2-lines-tabs: a line's note and material as they read, the line's number first ("2 · Name on the back"). */
+function lineDetailsValue(value: Record<string, unknown>): LogValue | null {
+  const parts = [text(value.customerNote), text(value.materialText)].filter((part) => part !== null)
+  return typeof value.seq === 'number' && parts.length > 0 ? textValue([String(value.seq), ...parts].join(' · ')) : null
+}
+
+/** s2-lines-tabs: a line's own address changed names its line (its number), never the address; every other row its record. */
+const lineNamed = (row: Pick<LogAuditRow, 'action' | 'after'>): { readonly kind: LogSubjectKind; readonly label: string } | null => {
+  const seq = row.action === LINE_SHIP_TO_CHANGED_ACTION ? record(row.after).seq : null
+  return typeof seq === 'number' ? { kind: 'LINE', label: String(seq) } : null
+}
+
 /** The from → to of one row, in typed values only (never a raw value of the row). */
 export function valuesOf(row: Pick<LogAuditRow, 'action' | 'recordType' | 'before' | 'after'>): { from: LogValue | null; to: LogValue | null } {
   const before = record(row.before)
@@ -139,6 +158,12 @@ export function valuesOf(row: Pick<LogAuditRow, 'action' | 'recordType' | 'befor
   // owr-s2-9b: the customer's answer to the file that came — the ask's words, then (asked again) the customer's own why.
   if (row.action === FILE_ASK_ACCEPT_ACTION) return { from: textValue(after.what), to: null }
   if (row.action === FILE_ASK_AGAIN_ACTION) return { from: textValue(after.what), to: textValue(after.why) }
+  // s2-lines-tabs: a new line asked after Confirm, what it said before and after; a refusal says the factory's words.
+  if (row.action === LINE_DETAILS_CHANGED_ACTION) return { from: lineDetailsValue(before), to: lineDetailsValue(after) }
+  if (row.action === LINE_ASKED_ACTION) return { from: null, to: askedLineValue(after) }
+  if (row.action === LINE_ASK_CHANGED_ACTION || row.action === LINE_ASK_CONFIRMED_ACTION) return { from: askedLineValue(before), to: askedLineValue(after) }
+  if (row.action === LINE_ASK_WITHDRAWN_ACTION) return { from: askedLineValue(after), to: null }
+  if (row.action === LINE_ASK_REFUSED_ACTION) return { from: askedLineValue(before), to: textValue(after.refuseReason) }
   if (row.action === 'portalOrdering.addLines' || row.action === 'portalOrdering.reorder') {
     const added = Array.isArray(after.lines) ? after.lines.length : typeof after.added === 'number' ? after.added : Array.isArray(after.added) ? after.added.length : null
     return { from: null, to: added === null ? null : { kind: 'COUNT', n: added } }
@@ -217,7 +242,7 @@ export function buildOrderLog(rows: readonly LogAuditRow[], context: LogContext)
         who,
         action: plainStep ? 'STEP_SHOWN' : face.key,
         icon: plainStep ? ACTION_ICONS.STEP_SHOWN : face.icon,
-        subject: { kind: SUBJECT_OF_RECORD_TYPE[row.recordType] ?? 'ORDER', label: context.rowLabels?.get(row.id) ?? context.labels?.get(row.recordId) ?? null },
+        subject: lineNamed(row) /* s2-lines-tabs */ ?? { kind: SUBJECT_OF_RECORD_TYPE[row.recordType] ?? 'ORDER', label: context.rowLabels?.get(row.id) ?? context.labels?.get(row.recordId) ?? null },
         from: shownValue(values.from, context),
         to: shownValue(values.to, context),
         reason: context.door === 'office' ? row.reason : null,

@@ -96,6 +96,7 @@ describe('the permission and its roles (B-W2b-183)', () => {
     expect(KIND_RULES.ORDER_CHANGE_REQUEST).toMatchObject({ category: 'APPROVAL', view: 'orders.view', act: ['orders.manage', 'production.brand.manage', 'sales.samples.manage'], decide: 'OPEN' })
     expect(orderChangeRequestWords({ number: 'SO-1', customer: 'Demo Racing', kind: 'CHANGE', sizes: 3, lines: 1 }).sentence.text).toBe('Demo Racing asks to change 3 sizes of order SO-1.')
     expect(orderChangeRequestWords({ number: 'SO-1', customer: 'Demo Racing', kind: 'CHANGE', sizes: 0, lines: 0 }).sentence.text).toBe('Demo Racing asks to change the delivery of order SO-1.')
+    expect(orderChangeRequestWords({ number: 'SO-1', customer: 'Demo Racing', kind: 'CHANGE', sizes: 0, lines: 1 }).sentence.text).toBe('Demo Racing asks to change 1 line of order SO-1.') // s2-lines-tabs
     expect(orderChangeRequestWords({ number: 'SO-1', customer: 'Demo Racing', kind: 'CANCEL', sizes: 0, lines: 0 }).sentence.text).toBe('Demo Racing asks to cancel order SO-1.')
     expect(orderChangeRequestWords({ number: 'SO-1', customer: 'Demo Racing', kind: 'CANCEL', sizes: 0, lines: 1 }).sentence.text).toBe('Demo Racing asks to cancel 1 line of order SO-1.')
   })
@@ -187,7 +188,7 @@ describe('what is asked, at the click (SAL-077, SAL-078)', () => {
     expect(changeProblems({ cells: [], requestedDate: '2026-11-06' }, changeFacts())[0]!.path).toBe('body/requestedDate')
     expect(changeProblems({ cells: [], requestedDate: '2026-12-01' }, changeFacts())[0]!.message).toBe('The order already asks for this date.')
     expect(changeProblems({ cells: [], shipToAddressId: L1 }, changeFacts({ addressOk: false }))[0]!.path).toBe('body/shipToAddressId')
-    expect(changeProblems({ cells: [] }, changeFacts())[0]!.message).toBe('Say what should change: sizes, a colour, the date or the delivery address.') // B-PR-27a: a colour too
+    expect(changeProblems({ cells: [] }, changeFacts())[0]!.message).toBe('Say what should change: sizes, a colour, a note, the material, the date or the delivery address.') // B-PR-27a: a colour too
     expect(changeProblems({ cells: [] }, changeFacts({ cutoffs: cutoffs({ changeStatus: 'CONFIRMED' }) }))[0]!.path).toBe('body/STATUS')
   })
 

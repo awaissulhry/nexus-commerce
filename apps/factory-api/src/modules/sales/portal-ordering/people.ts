@@ -16,6 +16,7 @@ import { stillOpenOf, type ConfirmTyped, type StillOpen } from '@nexus/factory-d
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { dayText } from './store'
 import { gridFieldsOf } from './store' // s2-grid
+import { LIVE_FILE_STATUS } from '../../../platform/files/live' // s2-lines-tabs
 
 /**
  * B-CP-075 (customer page plan C5; 12 §2 parts 1 and 4; review A5, F1, F2): a draft's lines of the customer's own kinds — DESCRIBED
@@ -243,6 +244,17 @@ export async function isDraftSheet(db: Reader, row: Pick<RequestRow, 'id' | 'par
   if (!isUuid(fileId)) return false
   const file = await db.storedFile.findFirst({ where: { AND: [draftFilesWhere([row.id], lineIds), { id: fileId, partyId: row.partyId, category: 'MEASUREMENTS' }] }, select: { id: true } })
   return file !== null
+}
+
+/**
+ * s2-lines-tabs: the sheets the people name that are no longer among the draft's files, because its row became an order line at Confirm and
+ * its files went with it (accept-artwork.ts moveRequestFiles): the same files, now on the order. In the reader's scope; only of this customer.
+ */
+export async function sheetsOnTheOrder(db: Reader, row: Pick<RequestRow, 'partyId' | 'salesOrderId'>, people: readonly Pick<PersonRow, 'measurementFileId'>[], stored: readonly Pick<DraftFileRow, 'id'>[]): Promise<{ id: string; originalName: string }[]> {
+  const here = new Set(stored.map((file) => file.id))
+  const gone = [...new Set(people.flatMap((person) => (person.measurementFileId && !here.has(person.measurementFileId) ? [person.measurementFileId] : [])))]
+  if (row.salesOrderId === null || gone.length === 0) return []
+  return db.storedFile.findMany({ where: { id: { in: gone }, partyId: row.partyId, category: 'MEASUREMENTS', recordType: { in: ['SalesOrder', 'SalesOrderLine'] }, status: LIVE_FILE_STATUS }, select: { id: true, originalName: true } })
 }
 
 /** The measurement sheets the customer reads by name (its own draft files). */

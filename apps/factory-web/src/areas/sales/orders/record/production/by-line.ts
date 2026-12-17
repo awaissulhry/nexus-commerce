@@ -40,7 +40,7 @@ const sizesText = (sizes: readonly string[]): string => (sizes.length >= 3 ? `${
 
 export function byLineOf(order: Pick<Order, 'lines' | 'requestedDate' | 'promiseDate'>, dates: Pick<Dates, 'forecast'> | null | undefined, withheld: boolean): ByLine {
   const forecast = withheld ? null : (dates?.forecast ?? null)
-  const goods = order.lines.filter((line) => line.kind !== 'FEE')
+  const goods = order.lines.filter((line) => line.kind !== 'FEE' && !line.takenOut) // s2-lines-tabs (R6)
   const rows = goods.map((line): ByLineRow => {
     const own = forecast?.find((entry) => entry.lineId === line.id) ?? null
     const groups: { sizes: string[]; finish: string | null }[] = []
