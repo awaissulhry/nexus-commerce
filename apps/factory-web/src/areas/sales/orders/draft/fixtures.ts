@@ -14,7 +14,7 @@ import { OfficeDraftView, type OfficeDraftModel } from './view/OfficeDraftView'
 
 /**
  * SCR-038-draft › the office's draft order (THE SIMPLE ORDER START, od-tw t.3; R1, 10-design-r1 § 3.7 / § 4): the start (the customer
- * above the mail), the draft as Owner (prices) and as Sales (no prices, no styles right), a custom-size row making it a quote, the
+ * first on top), the draft as Owner (prices) and as Sales (no prices, no styles right), a custom-size row making it a quote, the
  * Confirm window asking what the rows left open, a reader who may not change it. Made-up data (Brand Alpha, example names); nothing
  * is sent from the gallery.
  */
@@ -71,7 +71,7 @@ function model(over: Partial<OfficeDraftModel> = {}): OfficeDraftModel {
     stale: false,
     staleBy: null,
     notice: null,
-    styles: [{ id: '0194f0e2-1940-7000-8000-000000000001', code: 'JKT-100', name: 'Giacca Corsa Esempio' }],
+    styles: [{ id: '0194f0e2-1940-7000-8000-000000000001', code: 'JKT-100', name: 'Giacca Corsa Esempio', ownLabel: false }],
     saving: [],
     uploads: [],
     piecesWin: null,
@@ -104,10 +104,10 @@ export const designScreen = defineDesignScreen<Builder>({
   title: 'Sales › Orders › the draft order (office)',
   view: OfficeDraftCase,
   cases: [
-    { id: 'start', label: 'The start: the customer above the mail; every field waits for it', model: () => model({ record: null, start: { customers: { state: 'ready', rows: [{ id: CUSTOMER.id, label: `${CUSTOMER.code} · ${CUSTOMER.name}` }] }, partyId: null, drafts: { state: 'off', rows: [] } } }) },
+    { id: 'start', label: 'The start: the customer first; every field waits for it', model: () => model({ record: null, start: { customers: { state: 'ready', rows: [{ id: CUSTOMER.id, label: `${CUSTOMER.code} · ${CUSTOMER.name}` }] }, partyId: null, drafts: { state: 'off', rows: [] } } }) },
     { id: 'start-customer', label: 'The start with the customer picked: its drafts to continue, the typed order link', model: () => model({ record: null, start: { customers: { state: 'ready', rows: [{ id: CUSTOMER.id, label: `${CUSTOMER.code} · ${CUSTOMER.name}` }] }, partyId: CUSTOMER.id, drafts: { state: 'ready', rows: DRAFTS } } }) },
-    { id: 'draft-owner', label: 'The draft as the Owner: Confirm (a quote: a custom size), Design work, Price', model: () => model() },
-    { id: 'draft-sales', label: 'The draft as Sales: no prices (no Price card), no styles right (Make style draft held)', model: () => model({ record: recordOf({ seesPrices: false }), mayStyles: false }) },
+    { id: 'draft-owner', label: 'The draft as the Owner: the price columns in the grid, Confirm (a quote: a custom size)', model: () => model() },
+    { id: 'draft-sales', label: 'The draft as Sales: no price column, no styles right', model: () => model({ record: recordOf({ seesPrices: false }), mayStyles: false }) },
     { id: 'draft-order', label: 'A draft with no custom size: Confirm makes an order', model: () => model({ record: recordOf({ custom: false }) }) },
     {
       id: 'confirm-window',

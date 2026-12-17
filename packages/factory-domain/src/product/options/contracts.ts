@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { filterTerm } from '../../views/filters/term'
 import { id, input, instant, output } from '../../core/contracts'
 import { money, notMoney } from '../../money/marked'
 import { BOM_SECTIONS } from '../bom-structure/rules'
@@ -53,6 +54,8 @@ export const listGroupsQuery = input({
   q: z.string().trim().min(1).max(100).optional(),
   /** The tile "Options that take a garment outside its certificate": groups with such a value. */
   outsideCertificate: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
+  /** N33: the filter bar's term. */
+  f: filterTerm(),
 })
 export type ListGroupsQuery = z.output<typeof listGroupsQuery>
 

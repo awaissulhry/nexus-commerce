@@ -19,6 +19,7 @@ import { ADDS_UP_KEYS, MONEY_DOCUMENT_KINDS, NOTICE_STATES, PLAN_STATES, PLAN_ST
 import { SHEET_ROW_KINDS, SHEET_WAITS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
 import { LIFE_NOTE_KINDS, ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { LINE_MODEL_KINDS } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
+import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules'
 // owr-s2-1 (owr- "orders, both doors"): the open asks' columns (the office sheet's ONE list).
 import { SHEET_ASK_COLUMNS } from '@nexus/factory-domain/sales/orders-sheet/rules'
 // owr-s2-2 (web A's ask, P2 the List's "Last news"): the ONE log's word keys.
@@ -444,6 +445,8 @@ const sheetLine = output({
   seq: z.number().int(),
   /** OWN (the customer's own label) · RANGE (the factory's collection) · NEW (a new design: a garment type) · TEXT (the customer's words). */
   model: output({ kind: z.enum(LINE_MODEL_KINDS), words: z.string().nullable(), garmentType: z.string().nullable() }),
+  /** Session 2 PR 2 (N13): the product the line names (an OWN or RANGE model), its name and kind apart, as the office's sheet sends them; null: the customer's own words. */
+  product: output({ code: z.string(), name: z.string(), productType: z.enum(PRODUCT_TYPES) }).nullable(),
   /**
    * owr-b-83 (F16): the line's LEATHER by name (prototype sheet.js:98) — a confirmed line's MATERIAL option, a Draft / Sent catalogue line's
    * written leather else its material choice (as Confirm reads it); null: not decided yet. A described or made-to-measure line: its

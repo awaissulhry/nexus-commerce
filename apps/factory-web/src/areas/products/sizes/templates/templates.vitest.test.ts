@@ -187,7 +187,7 @@ function literalKeys(): string[] {
 const built = [
   ...['JACKET', 'TROUSERS', 'SUIT', 'GLOVES', 'VEST', 'OTHER'].map((type) => `type.${type}`),
   ...['ACTIVE', 'ARCHIVED'].map((status) => `status.${status}`),
-  ...['open', 'archived', 'all'].map((view) => `view.${view}`),
+  ...['open', 'all'].map((view) => `view.${view}`),
   ...['points', 'mtm', 'whereused'].map((tab) => `tab.${tab}`),
   ...['ORDER', 'RATIO', 'RANGE'].map((kind) => `kind.${kind}`),
   ...['BLOCK', 'WARN'].map((severity) => `severity.${severity}`),

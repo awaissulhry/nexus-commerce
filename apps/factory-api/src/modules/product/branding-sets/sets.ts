@@ -21,7 +21,7 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { actorOf } from '../../../core/context'
 import { libraryGuarded } from '../colours/store'
 import { contextOf } from '../styles/store'
-import { assertMayKeep, readSet, rowsOf, SET_COLUMNS, setsWhere, viewOf, type SetRowData } from './store'
+import { assertMayKeep, readSet, rowsOf, SET_COLUMNS, setBar, setsWhere, viewOf, type SetRowData } from './store'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 
@@ -49,6 +49,7 @@ export async function listSets(caller: CommandCaller, query: BrandingSetsQuery):
   const q = query.q?.trim()
   const filters: Prisma.BrandingSetWhereInput[] = [
     setsWhere(actor),
+    setBar(actor, query.f), // N33
     query.status === 'ALL' ? {} : { status: query.status },
     query.partyId ? { partyId: query.partyId } : {},
     query.companyId ? { companyId: query.companyId } : {},

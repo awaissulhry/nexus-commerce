@@ -6,6 +6,7 @@ import { FEASIBILITY } from '@nexus/factory-domain/planning/leather/feasibility'
 import { LOSS_DECISIONS, LOSS_SOURCES, PROPOSAL_STATES } from '@nexus/factory-domain/planning/leather/loss'
 import { PROTECTOR_STATES } from '@nexus/factory-domain/planning/leather/protectors'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 /**
  * The leather and cut plan (B-W2b-132; PLN-106, PLN-108, PLN-109, PLN-114; design planning.leather, SCR-252). Areas in the
@@ -16,7 +17,8 @@ import { UOMS } from '@nexus/factory-domain/product/units/units'
 
 const pct = () => z.string().regex(/^-?\d{1,6}\.\d{2}$/)
 const ref = output({ id: id(), code: z.string(), name: z.string() })
-const siteQuery = input({ siteId: id() })
+/** N33 `f`: that list's filter bar (factory-domain views/filters, LEATHER_FILTERS, PROTECTOR_FILTERS, YIELD_FILTERS). */
+const siteQuery = input({ siteId: id(), f: filterTerm() })
 const siteView = output({ id: id(), code: z.string(), name: z.string(), timeZone: z.string() })
 const runView = output({ id: id(), finishedAt: instant(), orderLines: z.number().int().min(0) }).nullable()
 const lotRef = output({ key: z.string(), lotId: id(), lotCode: z.string(), shadeLabel: z.string().nullable(), free: quantity(), count: z.number().int().min(0), ordersOwn: z.boolean() })
@@ -25,6 +27,8 @@ const needRow = output({
   /** `<order line>:<article>:<colour or ->`. */
   id: z.string(),
   order: output({ id: id(), number: z.string() }),
+  /** N33: the order's customer (null: a sample of our own). */
+  customer: ref.nullable(),
   orderLine: output({ id: id(), seq: z.number().int(), dueDate: businessDate().nullable() }),
   /** B-W2b-GB29 (G222): a sample work order of no order line (its round in `order`, the run's stand-in line in `orderLine`); null: an order line. */
   sample: output({ workOrderId: id(), workOrderNumber: z.string(), roundId: id().nullable(), roundNumber: z.string().nullable() }).nullable(),
@@ -88,6 +92,8 @@ export const needContract = defineContract({
 const protectorRow = output({
   id: z.string(),
   order: output({ id: id(), number: z.string() }),
+  /** N33: the order's customer (null: a sample of our own). */
+  customer: ref.nullable(),
   orderLine: output({ id: id(), seq: z.number().int(), dueDate: businessDate().nullable() }),
   style: ref,
   colourway: ref.nullable(),
@@ -114,6 +120,8 @@ export const protectorsContract = defineContract({
 
 const yieldRow = output({
   style: ref,
+  /** N33: the leathers the cuts used. */
+  leathers: z.array(ref),
   /** The revision the plan uses now (the released one) and the draft a change goes into. */
   revision: output({ id: id(), revision: z.number().int() }).nullable(),
   draft: output({ id: id(), revision: z.number().int(), version: z.number().int() }).nullable(),

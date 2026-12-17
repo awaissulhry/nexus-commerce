@@ -47,8 +47,7 @@
     "setsArchived_one": "{count} kit di marca archiviato.",
     "setsArchived_other": "{count} kit di marca archiviati."
   },
-  "view": { "active": "Attivi", "unused": "Non usati", "archived": "Archiviati", "all": "Tutti i colori" },
-  "setsView": { "all": "Tutti i kit", "active": "Kit in uso", "archived": "Kit archiviati" },
+  "view": { "active": "Attivi", "unused": "Non usati", "all": "Tutti i colori" },
   "status": { "ACTIVE": "Attivo", "ARCHIVED": "Archiviato" },
   "setStatus": { "ACTIVE": "In uso", "ARCHIVED": "Archiviato" },
   "system": { "PANTONE": "Pantone", "RAL": "RAL", "NCS": "NCS", "OWN": "Nostro" },
@@ -59,15 +58,7 @@
     "elsewhere": "Usato dove non puoi vedere"
   },
   "filter": {
-    "view": "Righe",
-    "systemLabel": "Sistema colore",
-    "familyLabel": "Famiglia",
-    "allSystems": "Tutti i sistemi",
-    "allFamilies": "Tutte le famiglie",
-    "system": "Sistema: {system}",
-    "family": "Famiglia: {family}",
-    "ignored": "Non applicato: {value}",
-    "sets": "Kit di marca mostrati"
+    "view": "Righe"
   },
   "col": {
     "swatch": "Campione",

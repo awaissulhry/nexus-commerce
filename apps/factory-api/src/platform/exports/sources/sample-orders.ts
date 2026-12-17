@@ -2,12 +2,13 @@ import { PURCHASE_ORDER_STATUSES, type PurchaseOrderStatus } from '@nexus/factor
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { KIND_WORDS } from '@nexus/factory-domain/sales/samples/rules'
 import { listSampleOrders, type ListSampleOrdersQuery } from '../../../modules/purchasing/sample-orders/list'
-import { defineExportSource } from '../source'
+import { SAMPLE_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing' // N33
+import { barTerm, defineExportSource } from '../source'
 
 /**
  * Purchasing › Sourcing & claims › RFQs & sourcing (`/purchasing/sourcing`, the "Sample and development orders" grid of SCR-222;
  * B-W2b-347): the sample orders as the list shows them, through the module's own listSampleOrders (purchasing.view over each
- * order's company, site and supplier; newest first). The address is the page's: `?rows=open|all`, `?status=`, `?q=`. The
+ * order's company, site and supplier; newest first). The address is the page's: `?rows=open|all`, `?status=`, `?q=`, `?f=` (the filter bar, N33). The
  * columns are the list's (number, supplier, project, items, status, value); the value is the cost grain: absent without it.
  */
 
@@ -28,7 +29,7 @@ export const sampleOrders = defineExportSource<Omit<ListSampleOrdersQuery, 'curs
   query(address) {
     const q = address.get('q')?.trim().slice(0, 60) || undefined
     const status = address.get('status')
-    return { rows: address.get('rows') === 'all' ? 'ALL' : 'OPEN', ...(status && STATUSES.has(status) ? { status: status as PurchaseOrderStatus } : {}), q }
+    return { rows: address.get('rows') === 'all' ? 'ALL' : 'OPEN', ...(status && STATUSES.has(status) ? { status: status as PurchaseOrderStatus } : {}), q, f: barTerm(address, SAMPLE_ORDER_FILTERS) }
   },
   async read(caller, query, cursor, limit) {
     const page = await listSampleOrders(caller, { ...query, cursor: cursor ?? undefined, limit: Math.min(limit, 200) })

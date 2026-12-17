@@ -1,0 +1,333 @@
+import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { catalogueFor, createTranslator } from '../i18n/messages'
+import type { Locale } from '../i18n/locales'
+import { ADD_ROWS, START_ROWS, addEmpties, afterAnswers, emptiesAfterUse, gridRowsOf, inputOfEdit, newRowKey, newValue, pickValue, startEmpties, typedInto, withRefused, wordsValue, writesSomething, type LinesGridColumn, type RowWrite, type Unsaved } from './model'
+import { filterChoices, matchChoice } from './choices'
+import { parseTsv, pastePlan, writesOfPaste, type PasteColumn } from './paste'
+import { hiddenCount, isHidden, labelOf, layoutOfPreferences, preferencesOfLayout, shownColumns, START_LAYOUT, type GridLayout } from './labels'
+import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf, priceCheckWords, stateFaceOf, LINE_STATES } from './prices'
+import { MONEY_DOTS, maskText } from '../money-privacy/mask'
+import { GridCell, refusalOf } from './view/cells'
+
+const words = (locale: Locale, reader: 'office' | 'outside' = 'office') => createTranslator(locale, catalogueFor(locale, 'lines-grid', reader))
+
+describe('the empty rows (N3)', () => {
+  const minter = () => {
+    let n = 0
+    return () => `new:${++n}`
+  }
+  it('a new order starts with 6 empty rows; a draft with lines fills up to 6, at least one', () => {
+    expect(startEmpties(0, minter())).toHaveLength(START_ROWS)
+    expect(startEmpties(4, minter())).toHaveLength(2)
+    expect(startEmpties(9, minter())).toHaveLength(1)
+  })
+  it('using the last empty row makes a new one; using another one does not', () => {
+    const mint = minter()
+    expect(emptiesAfterUse(['new:a', 'new:b'], ['new:a'], mint)).toEqual(['new:b'])
+    expect(emptiesAfterUse(['new:b'], ['new:b'], mint)).toEqual(['new:1'])
+  })
+  it('Add lines adds 6', () => {
+    expect(addEmpties(['new:a'], minter())).toHaveLength(1 + ADD_ROWS)
+  })
+  it('an empty row whose line came back is that line now: one row, the same key, never redrawn', () => {
+    const rows = gridRowsOf([{ id: 'L1' }, { id: 'r-3' }], (line) => line.id, ['r-3', 'r-4'])
+    expect(rows.map((row) => [row.key, row.line !== null])).toEqual([
+      ['L1', true],
+      ['r-3', true],
+      ['r-4', false],
+    ])
+  })
+  it('an empty row’s own key is one the batch route takes', () => {
+    expect(newRowKey()).toMatch(/^[A-Za-z0-9_-]{1,64}$/)
+    expect(newRowKey()).not.toBe(newRowKey())
+  })
+  it('an empty row with nothing in it is never sent', () => {
+    expect(writesSomething({ key: 'r-1', cells: { note: { kind: 'clear' } } })).toBe(false)
+    expect(writesSomething({ key: 'r-1', cells: { pieces: { kind: 'number', value: null } } })).toBe(false)
+    expect(writesSomething({ key: 'r-1', cells: { note: { kind: 'words', text: 'Logo back' } } })).toBe(true)
+  })
+})
+
+describe('a refused row (the words stand in the row; the typed value stays; the next good write clears it)', () => {
+  const size: RowWrite = { key: 'r-1', cells: { size: { kind: 'words', text: '48' } } }
+  const refused = { key: 'r-1', ok: false, cell: 'pieces', words: 'Type how many pieces of this size.' } as const
+  const none: Unsaved = new Map()
+  const context = (unsaved: Unsaved, shown = ['product', 'size', 'pieces']) => ({ unsaved, shown: new Set(shown), firstChoice: 'product' })
+
+  it('the words stand in the cell they are about, on no other cell and no other row', () => {
+    const unsaved = afterAnswers(typedInto(none, [size]), [size], [refused])
+    expect(refusalOf({ key: 'r-1' }, 'pieces', context(unsaved))).toBe(refused.words)
+    expect(refusalOf({ key: 'r-1' }, 'size', context(unsaved))).toBeNull()
+    expect(refusalOf({ key: 'r-2' }, 'pieces', context(unsaved))).toBeNull()
+    expect(unsaved.get('r-1')!.cells).toEqual(size.cells) // what was typed stays
+  })
+  it('a hidden column’s refusal stands in Product', () => {
+    const unsaved = afterAnswers(typedInto(none, [size]), [size], [{ ...refused, cell: 'deliver' }])
+    expect(refusalOf({ key: 'r-1' }, 'product', context(unsaved))).toBe(refused.words)
+  })
+  it('the whole call failed: every typed cell of the row says it', () => {
+    const unsaved = afterAnswers(typedInto(none, [size]), [size], [{ ...refused, cell: null }])
+    expect(refusalOf({ key: 'r-1' }, 'size', context(unsaved))).toBe(refused.words)
+    expect(refusalOf({ key: 'r-1' }, 'product', context(unsaved))).toBeNull()
+  })
+  it('the row’s next write takes the refused cells along, and its good answer clears the row', () => {
+    const before = afterAnswers(typedInto(none, [size]), [size], [refused])
+    const pieces: RowWrite = { key: 'r-1', cells: { pieces: { kind: 'number', value: 2 } } }
+    const typed = typedInto(before, [pieces])
+    const [sent] = withRefused([pieces], typed)
+    expect(sent).toEqual({ key: 'r-1', cells: { ...size.cells, ...pieces.cells } })
+    expect(afterAnswers(typed, [sent!], [{ key: 'r-1', ok: true }]).size).toBe(0)
+  })
+  it('a cell typed while the write was out stays, without the old words', () => {
+    const before = typedInto(none, [size])
+    const note: RowWrite = { key: 'r-1', cells: { note: { kind: 'words', text: 'Logo back' } } }
+    const after = afterAnswers(typedInto(before, [note]), [size], [{ key: 'r-1', ok: true }])
+    expect(after.get('r-1')).toEqual({ cells: note.cells, refusal: null })
+  })
+  it('a row without a refusal sends only what was typed', () => {
+    expect(withRefused([size], typedInto(none, [size]))).toEqual([size])
+  })
+})
+
+describe("what an editor reports becomes the write's input", () => {
+  const options = [{ value: 'S1', label: 'Race suit No. 27' }]
+  it('a pick, own words, New…, a number, a clear', () => {
+    expect(inputOfEdit(pickValue('S1'), { kind: 'list', options: () => options }, options)).toEqual({ kind: 'pick', value: 'S1', label: 'Race suit No. 27' })
+    expect(inputOfEdit(wordsValue('cardboard tags 5 × 9 cm'), { kind: 'list', options: () => options, words: true }, options)).toEqual({ kind: 'words', text: 'cardboard tags 5 × 9 cm' })
+    expect(inputOfEdit(newValue('suit t'), { kind: 'list', options: () => options }, options)).toEqual({ kind: 'new', typed: 'suit t' })
+    expect(inputOfEdit('12', { kind: 'number' }, [])).toEqual({ kind: 'number', value: 12 })
+    expect(inputOfEdit('', { kind: 'text' }, [])).toEqual({ kind: 'clear' })
+  })
+  it('a typed number: a comma or a point; words are not a number', () => {
+    const typed = (text: string) => inputOfEdit(text, { kind: 'number' }, [])
+    expect(typed('9,50')).toEqual({ kind: 'number', value: 9.5 })
+    expect(typed('')).toEqual({ kind: 'number', value: null })
+    expect(typed('two')).toEqual({ kind: 'number', value: Number.NaN, text: 'two' }) // the cell keeps what was typed
+  })
+})
+
+describe('the fill handle (the lead’s point 3): a list cell’s plain text picks its choice, as a paste does', () => {
+  const list = (options: { value: string; label: string; searchText?: string }[], words = true) => ({ kind: 'list' as const, options: () => options, words })
+  const filled = (text: string, options: { value: string; label: string; searchText?: string }[], words = true) => inputOfEdit(text, list(options, words), options)
+  it('Product and Colour dragged down are picked, never made into Other', () => {
+    expect(filled('Race suit No. 27', [{ value: 'S27', label: 'Race suit No. 27', searchText: 'SR-27' }])).toEqual({ kind: 'pick', value: 'S27', label: 'Race suit No. 27' })
+    expect(filled('Black', [{ value: 'C1', label: 'Black' }, { value: 'C2', label: 'Black and red' }])).toEqual({ kind: 'pick', value: 'C1', label: 'Black' })
+  })
+  it('own words go down as words; an own Yes / No or Choice column is picked; a cleared cell is cleared', () => {
+    expect(filled('Cardboard tags', [{ value: 'S27', label: 'Race suit No. 27' }])).toEqual({ kind: 'words', text: 'Cardboard tags' })
+    expect(filled('Yes', [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }], false)).toEqual({ kind: 'pick', value: 'yes', label: 'Yes' })
+    expect(filled('', [{ value: 'yes', label: 'Yes' }])).toEqual({ kind: 'clear' })
+  })
+  it('two choices of the same name are not guessed: the cell says so', () => {
+    expect(filled('Race suit', [{ value: 'S1', label: 'Race suit' }, { value: 'S2', label: 'Race suit' }])).toEqual({ kind: 'unclear', text: 'Race suit', say: { key: 'unclear.choice', params: { count: 2, name: 'Race suit' } } })
+  })
+})
+
+describe('the paste from Excel (N4)', () => {
+  it('reads tabs, line breaks and quoted cells', () => {
+    expect(parseTsv('a\tb\r\nc\t"d\te"\n')).toEqual([
+      ['a', 'b'],
+      ['c', 'd\te'],
+    ])
+    expect(parseTsv('"x ""y"""\t1')).toEqual([['x "y"', '1']])
+  })
+
+  const shown: PasteColumn[] = [
+    { id: 'product', label: 'Product', pasteable: true },
+    { id: 'colour', label: 'Colour', pasteable: true },
+    { id: 'size', label: 'Size', pasteable: true },
+    { id: 'pieces', label: 'Pieces', aliases: ['Qty'], pasteable: true },
+    { id: 'files', label: 'Files', pasteable: false },
+    { id: 'price', label: 'Your price', pasteable: true, money: true },
+  ]
+
+  it('without names: the block lands from the focused cell, column after column', () => {
+    const plan = pastePlan(parseTsv('Race suit No. 27\tRed\t48\t2\nCardboard tags\t\t5 × 9 cm\t500'), { shown, startColumn: 'product', startRow: 3, prices: true })
+    expect(plan.header).toBe(false)
+    expect(plan.rows).toEqual([
+      { at: 3, cells: { product: 'Race suit No. 27', colour: 'Red', size: '48', pieces: '2' } },
+      { at: 4, cells: { product: 'Cardboard tags', size: '5 × 9 cm', pieces: '500' } },
+    ])
+  })
+  it('a first row of column names places each column by its name (and an other name)', () => {
+    const plan = pastePlan(parseTsv('Qty\tProduct\tSomething\n3\tRace suit No. 27\tx'), { shown, startColumn: 'size', startRow: 0, prices: true })
+    expect(plan.header).toBe(true)
+    expect(plan.rows).toEqual([{ at: 0, cells: { pieces: '3', product: 'Race suit No. 27' } }])
+  })
+  it('MONEY WALL: a price column is never written for a person without the price right', () => {
+    const plan = pastePlan(parseTsv('Product\tYour price\nRace suit\t560'), { shown: shown.filter((column) => !column.money), all: shown, startColumn: 'product', startRow: 0, prices: false })
+    expect(plan.rows).toEqual([{ at: 0, cells: { product: 'Race suit' } }])
+    expect(plan.leftOut).toEqual(['Your price'])
+  })
+  it('a column that takes no paste (Files) and a blank row are left out', () => {
+    const plan = pastePlan(parseTsv('2\ta.pdf\n\t\n4\t'), { shown, startColumn: 'pieces', startRow: 0, prices: true })
+    expect(plan.rows).toEqual([
+      { at: 0, cells: { pieces: '2' } },
+      { at: 1, cells: { pieces: '4' } },
+    ])
+    expect(plan.leftOut).toEqual(['Files'])
+  })
+
+  type Line = { id: string; product: string }
+  const products = [
+    { value: 'S27', label: 'Race suit No. 27', searchText: 'SR-27' },
+    { value: 'TS', label: 'Team T-shirt 2027' },
+  ]
+  const columns: LinesGridColumn<Line>[] = [
+    { colId: 'product', band: 'what', label: 'Product', text: (line) => line?.product ?? '', edit: { kind: 'list', options: () => products, words: true } },
+    { colId: 'pieces', band: 'howMany', label: 'Pieces', text: () => '', edit: { kind: 'number' } },
+    { colId: 'note', band: 'howMany', label: 'Note', text: () => '', edit: { kind: 'text' } },
+  ]
+  it('words that match a product pick it; other words become Other; rows past the end are new rows; ONE write', () => {
+    const rows = gridRowsOf<Line>([{ id: 'L1', product: 'x' }], (line) => line.id, ['r-1'])
+    const plan = pastePlan(parseTsv('race suit no. 27\t2\nSR-27\t3\ncardboard tags\t500'), { shown: columns.map((column) => ({ id: column.colId, label: column.label, pasteable: true })), startColumn: 'product', startRow: 0, prices: true })
+    let n = 9
+    const { writes, added, leftOut } = writesOfPaste(plan, rows, columns, () => `r-${++n}`)
+    expect(added).toEqual(['r-10'])
+    expect(leftOut).toEqual([])
+    expect(writes).toEqual([
+      { key: 'L1', cells: { product: { kind: 'pick', value: 'S27', label: 'Race suit No. 27' }, pieces: { kind: 'number', value: 2 } } },
+      { key: 'r-1', cells: { product: { kind: 'pick', value: 'S27', label: 'Race suit No. 27' }, pieces: { kind: 'number', value: 3 } } },
+      { key: 'r-10', cells: { product: { kind: 'words', text: 'cardboard tags' }, pieces: { kind: 'number', value: 500 } } },
+    ])
+  })
+  it('a word a cell cannot take is said, never dropped quietly: a list without own words, a cell held in that row', () => {
+    const yesNo: LinesGridColumn<Line> = { colId: 'own:c1', band: 'yours', label: 'Reflective', text: () => '', edit: { kind: 'list', options: () => [{ value: 'yes', label: 'Yes' }] } }
+    const held: LinesGridColumn<Line> = { ...columns[1]!, editable: () => false }
+    const rows = gridRowsOf<Line>([{ id: 'L1', product: 'x' }], (line) => line.id, [])
+    const plan = pastePlan(parseTsv('maybe\t3'), { shown: [yesNo, held].map((column) => ({ id: column.colId, label: column.label, pasteable: true })), startColumn: 'own:c1', startRow: 0, prices: true })
+    expect(writesOfPaste(plan, rows, [yesNo, held], () => 'r-9')).toEqual({ writes: [], added: [], leftOut: [{ column: 'own:c1', word: 'maybe' }, { column: 'pieces', word: '3' }], waits: [] })
+  })
+  it('the list search finds by every typed word, in its groups', () => {
+    expect(filterChoices('suit tag', [{ value: 'a', label: 'Race suit No. 27', group: 'Your designs' }, { value: 'b', label: 'Suit tag · woven', group: 'Factory' }, { value: 'c', label: 'Gloves' }]).map((option) => option.value)).toEqual(['b'])
+    expect(matchChoice('team t-shirt 2027', products)?.value).toBe('TS')
+    expect(matchChoice('Team', products)).toBeNull()
+  })
+})
+
+describe('ONE label map and the layout (N6, D4)', () => {
+  type Line = Record<string, never>
+  const col = (id: string, label: string, extra: Partial<LinesGridColumn<Line>> = {}): LinesGridColumn<Line> => ({ colId: id, band: 'what', label, text: () => '', ...extra })
+  const columns = [col('product', 'Product', { alwaysShown: true }), col('material', 'Material'), col('colour', 'Colour'), col('person', 'Person', { hiddenAtFirst: true }), col('own:rider', 'Rider name', { own: true }), col('price', 'Your price', { money: true })]
+  it('a rename names our column and an own column alike; the rest keep their names', () => {
+    const layout: GridLayout = { hidden: null, order: [], labels: { material: 'Fabric', 'own:rider': 'Rider' } }
+    expect(Object.fromEntries(columns.map((column) => [column.colId, labelOf(column, layout)]))).toEqual({ product: 'Product', material: 'Fabric', colour: 'Colour', person: 'Person', 'own:rider': 'Rider', price: 'Your price' })
+  })
+  it('Person starts hidden; Product can never be hidden; money only with the price data', () => {
+    expect(isHidden(columns[3]!, START_LAYOUT)).toBe(true)
+    expect(isHidden(columns[0]!, { hidden: ['product'], order: [], labels: {} })).toBe(false)
+    expect(shownColumns(columns, START_LAYOUT, false).map((column) => column.colId)).toEqual(['product', 'material', 'colour', 'own:rider'])
+    expect(hiddenCount(columns, START_LAYOUT, true)).toBe(1)
+  })
+  it('the Customise window round trip: hide Colour, rename Material to Fabric, move the own column first', () => {
+    const value = preferencesOfLayout(columns, START_LAYOUT)
+    const next = layoutOfPreferences(columns, { ...value, visibleColumns: value.visibleColumns.filter((id) => id !== 'colour'), columnOrder: ['own:rider', ...value.columnOrder!.filter((id) => id !== 'own:rider')] }, { material: 'Fabric', colour: 'Colour' })
+    expect(next.hidden).toEqual(['colour', 'person'])
+    expect(next.labels).toEqual({ material: 'Fabric' })
+    expect(shownColumns(columns, next, true).map((column) => column.colId)).toEqual(['own:rider', 'product', 'material', 'price'])
+  })
+  it('what the layout says of a column this reader does not have (a price column) stays as it was: the order’s layout is everybody’s', () => {
+    const mine = columns.filter((column) => !column.money)
+    const before: GridLayout = { hidden: ['price', 'person'], order: ['price', 'product'], labels: { price: 'Our price', material: 'Fabric' } }
+    const next = layoutOfPreferences(mine, preferencesOfLayout(mine, before), { material: 'Leather' }, before)
+    expect(next.hidden).toEqual(['person', 'price'])
+    expect(next.order.at(-1)).toBe('price')
+    expect(next.labels).toEqual({ price: 'Our price', material: 'Leather' })
+  })
+})
+
+describe('the price check words (O5; lead 12-17: factory − brand on BOTH doors)', () => {
+  it('the office: brand € 545.00 beside factory € 560.00 reads ≠ +15.00 (the design: no currency mark)', () => {
+    const check = priceCheckOf('545.00', '560.00')
+    expect(check).toEqual({ kind: 'differs', diff: 15 })
+    expect(priceCheckWords(check, 'en', words('en', 'office'))).toBe('≠ +15.00')
+  })
+  it('the customer portal: the same two prices read the same sign, ≠ +15.00', () => {
+    expect(priceCheckWords(priceCheckOf('545.00', '560.00'), 'en', words('en', 'outside'))).toBe('≠ +15.00')
+    expect(priceCheckWords(priceCheckOf('545.00', '560.00'), 'it', words('it', 'outside'))).toBe('≠ +15,00')
+  })
+  it('a brand price above the factory price is a minus', () => {
+    expect(priceCheckWords(priceCheckOf('600', '560'), 'en', words('en'))).toBe('≠ −40.00')
+  })
+  it('same, no brand price, no factory price', () => {
+    expect(priceCheckWords(priceCheckOf('9.5', '9.50'), 'en', words('en'))).toBe('✓ same')
+    expect(priceCheckWords(priceCheckOf(null, '610.00'), 'en', words('en'))).toBe('— no brand price')
+    expect(priceCheckWords(priceCheckOf('0.10', null), 'it', words('it'))).toBe('— nessun prezzo della fabbrica')
+    expect(priceCheckCounts([priceCheckOf('1', '1'), priceCheckOf('1', '2'), priceCheckOf(null, '2'), priceCheckOf('545', '560')])).toEqual({ same: 1, differ: 2, noBrand: 1 })
+  })
+  it('every amount goes through ONE writer; a line total is price × pieces', () => {
+    expect(gridMoney('560', 'EUR', 'en')).toBe('€ 560.00')
+    expect(gridMoney(null, 'EUR', 'en')).toBe('')
+    expect(lineTotalOf('560.00', 2)).toBe(1120)
+    expect(gridMoney(lineTotalOf('54.55', 3), 'EUR', 'en')).toBe('€ 163.65')
+  })
+  it('the money eye (N18) hides the grid\'s amounts and the Same? difference, not the pieces', () => {
+    expect(maskText(gridMoney('560', 'EUR', 'en'))).toBe(`€ ${MONEY_DOTS}`)
+    expect(maskText(priceCheckWords(priceCheckOf('545.00', '560.00'), 'en', words('en', 'outside')))).toBe(`≠ ${MONEY_DOTS}`)
+    expect(maskText(priceCheckWords(priceCheckOf('600', '560'), 'it', words('it')))).toBe(`≠ ${MONEY_DOTS}`)
+    expect(maskText('12')).toBeNull()
+    expect(lineTotalOf(null, 2)).toBeNull()
+  })
+})
+
+describe('the Status words (O1)', () => {
+  it('every state has its words in both languages and both doors', () => {
+    for (const locale of ['en', 'it'] as const)
+      for (const reader of ['office', 'outside'] as const) {
+        const t = words(locale, reader)
+        for (const state of LINE_STATES) expect(t(stateFaceOf(state, 'portal').words)).not.toContain('state.')
+      }
+    expect(words('en')('state.NEW')).toBe('New · waits')
+    expect(words('en', 'outside')('state.COUNTER')).toBe('Counter-offer · your turn')
+  })
+  it('the office adds Confirm… on a new line and Answer… on a change; the portal adds none', () => {
+    expect(stateFaceOf('NEW', 'office')).toEqual({ words: 'state.NEW', tone: 'warning', verb: 'confirm' })
+    expect(stateFaceOf('CHANGE', 'office').verb).toBe('answer')
+    expect(stateFaceOf('NEW', 'portal').verb).toBeNull()
+    expect(stateFaceOf('CONFIRMED', 'portal').tone).toBe('success')
+    expect(words('it')('state.verb.confirm')).toBe('Conferma…')
+  })
+})
+
+describe('typing goes on while a row is saved (the last look: letters were lost, the focus left the grid)', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+  const grid = read('./view/LinesGrid.tsx')
+
+  it('a save never makes new column definitions: they hang on what a column IS, and read the newest column when they are asked', () => {
+    expect(grid).toContain('}, [shape, hasRowActs, writes, editorWords, cellsOf, t])')
+    expect(grid).toContain('const now = () => byIdRef.current.get(column.colId) ?? column')
+    expect(grid).toContain('cellRendererParams: () => ({ gridColumn: now() })')
+  })
+
+  it('an empty row stays until its line is back under its key, not only until the write is answered', () => {
+    expect(grid).toContain('emptiesAfterUse(before, used, mint)')
+    expect(grid.slice(grid.indexOf('onAnswers: (results)'), grid.indexOf('onAnswers: (results)') + 400)).not.toContain('setEmpties')
+    expect(read('./draft/DraftLinesGrid.tsx')).toContain('idOf={lineIdOf}')
+  })
+
+  it('the host’s own cell is called in place: a new columns list does not draw it from nothing', () => {
+    expect(read('./view/cells.tsx')).toContain('{column.renderer({ row, column })}')
+    expect(read('./view/LineCards.tsx')).toContain('column.renderer({ row, column })')
+  })
+
+  it('the reason’s floating bubble keeps its own size: the full-height rule is for the cell only', () => {
+    expect(read('./lines-grid.css')).toContain('.fw-lg-reason:not(.nds-tooltip--portal) {')
+  })
+})
+
+describe('a line without a product says what is missing, as an empty row does', () => {
+  type Line = { readonly product: string }
+  const column: LinesGridColumn<Line> = { colId: 'product', band: 'what', label: 'Product', text: (line) => line?.product ?? '', renderer: ({ row }) => createElement('b', null, row.line?.product), edit: { kind: 'list', options: () => [] } }
+  const drawn = (line: Line | null, writes = true) =>
+    renderToStaticMarkup(createElement(GridCell<Line>, { data: { key: 'r-1', line }, gridColumn: column, context: { firstChoice: 'product', placeholder: 'Choose or type…', notSaved: (said: string) => said, unsaved: new Map(), shown: new Set(['product']), writes } } as never))
+
+  it('empty row and line without a product: "Choose or type…"; a product: the product cell; read only: nothing to choose', () => {
+    expect(drawn(null)).toContain('Choose or type…')
+    expect(drawn({ product: '' })).toContain('Choose or type…')
+    expect(drawn({ product: 'Race suit No. 27' })).toBe('<b>Race suit No. 27</b>')
+    expect(drawn({ product: '' }, false)).not.toContain('Choose or type…')
+  })
+})

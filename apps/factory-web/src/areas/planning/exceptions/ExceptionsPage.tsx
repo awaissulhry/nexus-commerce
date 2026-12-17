@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { businessDate, businessDayRange } from '@nexus/factory-domain/core/time'
 import { DEFAULT_TIME_ZONE, formatDateTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
@@ -12,7 +11,7 @@ import { todayIn } from '../../_shared/buying/model'
 import { listPlanningSites, type PlanningSite } from '../board/api'
 import { runPlan } from '../mrp/api'
 import { acknowledgeExceptions, getException, KINDS, listExceptions, resolveException, snoozeException, type ExceptionList, type PlanningException } from './api'
-import { acknowledgeable, apiQueryOf, controlsOf, csvOfRows, exceptionsCan, NAMESPACE, noteProblem, queryOf, readProblemOf, refusalOf, type ExceptionsControls } from './model'
+import { acknowledgeable, apiQueryOf, controlsOf, csvOfRows, EXCEPTIONS_BAR, exceptionsCan, NAMESPACE, noteProblem, pressSupplyLate, queryOf, readProblemOf, refusalOf, type ExceptionsControls } from './model'
 import type { ExceptionsDialog, ExceptionsModel, ExceptionsNotice, Loaded } from './view-model'
 import { ExceptionsView } from './view/ExceptionsView'
 // B-W2b-336: supply too late.
@@ -21,7 +20,7 @@ import { useSupplyLate } from './supply-late/use-supply-late'
 
 /**
  * `/w/<company>/planning/exceptions` (SCR-125; Planning › Exceptions, planning.view): the company's planning sites
- * (`?site=`, else the first), the site's exception queue as the saved view asks it (`?view=` `?kind=` `?q=`; pages of 50
+ * (`?site=`, else the first), the site's exception queue as the saved view asks it (`?view=` `?q=` `?f=`; pages of 50
  * with Show more), the tiles and the latest run, and the detail (`?open=`, read fresh). Writes one at a time, each with
  * the row's version: acknowledge (one or many), snooze (until a time or the next run), resolve with a note; Run plan now.
  * Live: a run that finished waits behind "1 update · Show"; a change by someone else reads the queue again quietly.
@@ -61,6 +60,7 @@ function ExceptionsContainer() {
   const [dialog, setDialog] = useState<ExceptionsDialog | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const readId = useRef(0)
+  const shownSite = useRef<string | null | undefined>(undefined)
   const rowsRef = useRef<PlanningException[]>([])
   rowsRef.current = rows
   const controlsRef = useRef(controls)
@@ -69,7 +69,6 @@ function ExceptionsContainer() {
   const site = sites.status === 'ready' ? (sites.value.find((entry) => entry.id === controls.site) ?? sites.value[0] ?? null) : null
   const siteId = site?.id ?? null
   const timeZone = site?.timeZone ?? 'Europe/Rome'
-  const endOfToday = useMemo(() => businessDayRange(businessDate(new Date(now), timeZone), timeZone).end.toISOString(), [now, timeZone])
 
   const setControls = useCallback(
     (next: Partial<ExceptionsControls>) => {
@@ -101,7 +100,7 @@ function ExceptionsContainer() {
     }
     const id = ++readId.current
     try {
-      const value = await listExceptions(api, siteId, apiQueryOf(controls.view, controls.kind))
+      const value = await listExceptions(api, siteId, apiQueryOf({ view: controls.view, q: controls.q, f: controls.f }))
       if (id !== readId.current) return
       setList({ status: 'ready', value })
       setRows(value.exceptions)
@@ -112,28 +111,34 @@ function ExceptionsContainer() {
       if (id !== readId.current) return
       setList({ status: 'error', problem: readProblemOf(error) })
     }
-  }, [api, siteId, sites.status, controls.view, controls.kind])
+  }, [api, siteId, sites.status, controls.view, controls.q, controls.f])
 
   useEffect(() => {
     if (sites.status !== 'ready') return
-    setList({ status: 'loading' })
-    setRows([])
+    // N33: a search or a filter of the same site keeps the rows and the tiles until the answer is here; another site starts empty.
+    if (shownSite.current !== siteId) {
+      shownSite.current = siteId
+      setList({ status: 'loading' })
+      setRows([])
+    }
     void load()
-  }, [load, sites.status])
+  }, [load, sites.status, siteId])
 
   const more = useCallback(async () => {
     if (!siteId || !cursor || loadingMore) return
     setLoadingMore(true)
+    const id = readId.current
     try {
-      const value = await listExceptions(api, siteId, { ...apiQueryOf(controls.view, controls.kind), cursor })
+      const value = await listExceptions(api, siteId, { ...apiQueryOf({ view: controls.view, q: controls.q, f: controls.f }), cursor })
+      if (id !== readId.current) return // N33: the list changed meanwhile: these rows are of the old filters
       setRows((current) => [...current, ...value.exceptions.filter((row) => !current.some((entry) => entry.id === row.id))])
       setCursor(value.nextCursor)
     } catch (error) {
-      setNotice({ tone: 'danger', key: readProblemOf(error) })
+      if (id === readId.current) setNotice({ tone: 'danger', key: readProblemOf(error) })
     } finally {
       setLoadingMore(false)
     }
-  }, [api, siteId, cursor, loadingMore, controls.view, controls.kind])
+  }, [api, siteId, cursor, loadingMore, controls.view, controls.q, controls.f])
 
   // Live: a run of this site finished (the queue changes under the person: "1 update · Show"); someone acknowledged,
   // snoozed or resolved (read again quietly: only the rows' words change).
@@ -288,7 +293,6 @@ function ExceptionsContainer() {
     rows,
     more: cursor !== null,
     loadingMore,
-    endOfToday,
     live,
     updates,
     running,
@@ -306,8 +310,9 @@ function ExceptionsContainer() {
       model={model}
       actions={{
         onSite: (next) => setControls({ site: next, open: null }),
-        onView: (view) => setControls({ view, open: null }),
-        onKind: (kind) => setControls({ kind, open: null }),
+        onView: (view) => setControls({ ...EXCEPTIONS_BAR.view(controlsRef.current, view), open: null }),
+        onFilter: (term) => setControls({ ...EXCEPTIONS_BAR.change(controlsRef.current, term), open: null }),
+        onClear: () => setControls({ view: 'queue', q: '', f: '', open: null }),
         onSearch: (q) => setControls({ q }),
         onRetry: () => void load(),
         onMore: () => void more(),
@@ -330,7 +335,7 @@ function ExceptionsContainer() {
         onKeys: () => setDialog({ kind: 'keys' }),
         onCloseDialog: () => setDialog(null),
         onDismissNotice: () => setNotice(null),
-        supplyLate: { ...supplyLate.actions, onTile: () => setControls({ kind: controlsRef.current.kind === 'SUPPLY_LATE' ? null : 'SUPPLY_LATE', view: 'queue', open: null }) },
+        supplyLate: { ...supplyLate.actions, onTile: () => setControls({ ...pressSupplyLate(controlsRef.current), open: null }) },
       }}
     />
   )

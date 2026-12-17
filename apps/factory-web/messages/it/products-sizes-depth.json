@@ -22,10 +22,7 @@
     }
   },
   "common": {
-    "activeFilters": "Filtri attivi",
     "back": "Indietro",
-    "chipSearch": "Ricerca: {q}",
-    "clearAll": "Togli tutti",
     "clearFilters": "Togli i filtri",
     "close": "Chiudi",
     "count_one": "{count} di {total}",
@@ -39,7 +36,6 @@
     "notYet": "Non ancora letto",
     "readAgain": "Rileggi",
     "reading": "Lettura…",
-    "removeFilter": "Togli il filtro",
     "retry": "Riprova",
     "save": "Salva",
     "statusFilter": "Quali",
@@ -48,7 +44,6 @@
   },
   "statusView": {
     "open": "In uso",
-    "archived": "Archiviati",
     "all": "Tutti"
   },
   "status": {
@@ -110,8 +105,6 @@
     "new": "Nuovo punto",
     "search": "Cerca punti",
     "table": "Punti di misura",
-    "kindFilter": "Tipo",
-    "kindAll": "Corpo e capo",
     "col": {
       "code": "Codice",
       "name": "Nome",
@@ -268,9 +261,6 @@
     "new": "Nuova regola",
     "search": "Cerca regole",
     "table": "Regole di sviluppo taglie",
-    "scaleFilter": "Scala",
-    "scaleAll": "Ogni scala",
-    "chipScale": "Scala {scale}",
     "twoDimensions": "Taglia e vestibilità",
     "noun": "regola",
     "col": {

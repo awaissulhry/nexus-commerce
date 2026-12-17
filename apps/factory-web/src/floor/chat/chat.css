@@ -115,6 +115,18 @@
   unicode-bidi: plaintext;
 }
 
+/* Session 5 N23: "SEED-C1 · Knee sliders 2027" is read whole on a phone: a chat's name takes two lines before it is cut (head and list). */
+.fw-fchat .fw-cp-head.is-chat .fw-cp-htitle,
+.fw-fchat .fw-cp-head.is-chat .fw-cp-hsub,
+.fw-fchat .fw-cp-r1 > .fw-cp-ell {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+
 /* ── the rows (prototype .fl .cd-row 84 / pictures 52, .fl .cd-r1 b 17, .fl .cd-r2 15, .fl .cd-un 26) ───────────────────────────────── */
 .fw-fchat .fw-cp-row {
   padding: 14px;
@@ -133,8 +145,9 @@
 /* owr-s5-23 step 3 (look S5-2 (5), S5-3; P chat.js:187 floorInfo `<span class="mono">B-0405</span>`, base.css `.mono`): a basket's NAME in
    the chat list's row (S1's ChatRow: its chat key is the basket's, never "everybody"), the chat's head (S1's PanelHead under the section
    FloorChatView marks `data-basket`) and a found message's row (`fw-fchat-bname`) is in the MONO face, as the floor names a basket
-   elsewhere (`fw-bk-code`); size and weight stay the row's and the head's. The chats found by name keep P's plain words. */
-.fw-fchat .fw-cp-row[data-chat]:not([data-chat='everybody']) .fw-cp-r1 > b,
+   elsewhere (`fw-bk-code`); size and weight stay the row's and the head's. The chats found by name keep P's plain words.
+   Session 5: a chat with the brand (`bridge:`) and a team's room (`team:`) are named in words: the sans face. */
+.fw-fchat .fw-cp-row[data-chat]:not([data-chat='everybody'], [data-chat^='bridge:'], [data-chat^='team:']) .fw-cp-r1 > b,
 .fw-fchat-conv[data-basket='true'] .fw-cp-htitle,
 .fw-fchat .fw-fchat-bname {
   font-family: var(--nds-font-mono);
@@ -200,6 +213,26 @@
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+/* Session 5 (N23 N24; design floor-chats): the list in three parts — a heading, then the part's rows in ONE round card */
+.fw-fchat-part {
+  padding: 4px 10px 8px;
+}
+
+.fw-fchat-part > .fw-fchat-sech {
+  padding-inline: 4px;
+}
+
+.fw-fchat-card {
+  border: 1px solid var(--nds-border);
+  border-radius: 14px;
+  background: var(--nds-surface);
+  overflow: hidden;
+}
+
+.fw-fchat-card > .fw-cp-row:last-child {
+  border-block-end: 0;
 }
 
 .fw-fchat-pick {
@@ -431,6 +464,77 @@
   block-size: 20px;
 }
 
+/* Session 5 (N24; design floor-bridge): a paper — its type on a 48 px row that opens it, and what still waits beside it */
+.fw-fchat-paper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 48px;
+  margin-block-end: 4px;
+  font-size: 16px;
+}
+
+.fw-fchat-paper svg {
+  flex: none;
+  inline-size: 22px;
+  block-size: 22px;
+}
+
+.fw-fchat-paper .fw-rt-mark,
+.fw-fchat-flagrow .fw-rt-mark {
+  font-size: 13px;
+}
+
+.fw-fchat-paper-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 48px;
+  padding-inline: 12px;
+  border: 1px solid var(--nds-border);
+  border-radius: 10px;
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  text-decoration: none;
+}
+
+.fw-fchat-paper-open:focus-visible {
+  outline: 2px solid var(--nds-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Session 5 (N24): the Reply button beside a bubble, 48 px to tap (S1's row keeps 54 px free there at 390), always there: a tablet has no hover */
+.fw-fchat .fw-rt-tools {
+  margin-block-start: -24px;
+  opacity: 1;
+}
+
+.fw-fchat .fw-rt-tools .fw-rt-quick {
+  display: inline-flex;
+  inline-size: 48px;
+  block-size: 48px;
+  background: transparent;
+  box-shadow: none;
+  opacity: 1;
+}
+
+.fw-fchat .fw-rt-tools .fw-rt-quick svg {
+  inline-size: 22px;
+  block-size: 22px;
+}
+
+[dir='rtl'] .fw-fchat .fw-rt-tools .fw-rt-quick svg {
+  transform: scaleX(-1);
+}
+
+/* Session 5 (N23; design floor-bridge): the office reads this chat, no prices — ONE line under the head */
+.fw-fchat-banner.nds-banner {
+  flex: none;
+  margin: 10px 12px 0;
+  font-size: 15px;
+}
+
 /* a voice message (prototype .wvoice: the round play 50 → 56 to tap, the bars 32, the length) */
 .fw-fchat-voice {
   display: flex;
@@ -535,7 +639,7 @@
    pressed-chip.vitest: no floor sheet re-points the DS chip's pressed colours; they never reach a plain DS button anyway): the pressed
    look written straight from the prototype, P v2.css:802-803 `.rbtn[aria-pressed="true"]` — the primary's soft ground, the primary's
    line and colour, a 3 px ring of the soft step — on the DS tokens of the same names */
-.fw-fchat .fw-rt-composer .fw-rt-cx-row > .fw-rt-clip .nds-btn.fw-fchat-atb[aria-pressed='true'] {
+.fw-fchat .fw-fchat-kinds > .nds-btn.fw-fchat-atb[aria-pressed='true'] {
   border-color: var(--nds-primary);
   background: var(--nds-primary-soft);
   color: var(--nds-primary);
@@ -560,6 +664,42 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Session 5 (N24; design floor-bridge): Message · Update · Question above the row, the @ at the row's end; 48 px to tap */
+.fw-fchat-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block-end: 8px;
+}
+
+.fw-fchat-kinds > .fw-fchat-atb.nds-btn {
+  inline-size: 48px;
+  min-inline-size: 48px;
+  block-size: 48px;
+  margin-inline-start: auto;
+  border-radius: 50%;
+}
+
+.fw-fchat-kinds > .fw-fchat-atb.nds-btn svg {
+  inline-size: 24px;
+  block-size: 24px;
+}
+
+.fw-fchat .fw-rt-cx-bar.is-link .nds-btn.icon {
+  min-inline-size: 48px;
+  min-block-size: 48px;
+}
+
+.fw-fchat .fw-rt-cx-bar.is-link {
+  font-size: 15px;
+}
+
+.fw-fchat .fw-rt-cx-held {
+  min-block-size: 48px;
+  font-size: 16px;
 }
 
 .fw-fchat-at {

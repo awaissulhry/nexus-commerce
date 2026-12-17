@@ -19,6 +19,9 @@ import { ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
 import { ORDER_THREAD_TYPES, orderWallFilter } from './order-wall'
 import { contextOf } from './threads'
 import { deletionsOf } from './chat/deleted' // owr-s1-2 (R18)
+// Session 5 (Owner round 2026-12-17): a floor bridge's brand messages wait on the CUSTOMER side (N23's open point); the floor's QUESTIONs wait (N24).
+import { CHAT_GROUP_RECORD } from '@nexus/factory-domain/threads/chat/group-wall'
+import { workerGatesFor } from '../../modules/people/privacy/worker-gate'
 
 /**
  * Conversations waiting on us across records (B-TH-047; threads plan TH-3, N10, N25, X-G06; design O-SAL-INQ-LIST.list-F05/F11/F14
@@ -41,6 +44,19 @@ import { deletionsOf } from './chat/deleted' // owr-s1-2 (R18)
  * its first words) and how long it waits (working minutes on the record's company calendar; amber over the rule's days). Office
  * only; reads only. Sales › Incoming counts the customer side (`counts.CUSTOMER_REPLIES`); Purchasing › Orders lists and counts
  * the supplier side of its orders (`supplierReplies`).
+ *
+ * Session 5 (Owner round 2026-12-17; N23's open point): a chat the office opened with a brand AND the floor (a "floor bridge": a chat
+ * group with a ChatFloorBridge row) waits on the CUSTOMER side when the brand wrote last — a group of any other kind still never waits
+ * (its people talk among themselves). Its wall is the group wall (mayOnThread: its people, the customer's buyer, sales, the owner); its
+ * view gate threads.read. A floor person's answer in it is the factory's answer (it takes the row off, as the office's does).
+ *
+ *   GET /threads/floor-questions                  session 5 N24 — the floor's QUESTIONs (a floor post marked QUESTION: Message.floorKind)
+ *                                                 that no office person answered yet: no message of an office person (author USER) after
+ *                                                 it in the SAME chat — "Floor · everybody", a team's room, a basket's chat (its work
+ *                                                 order's notes for the floor about that basket or about none), a chat with the brand (its
+ *                                                 shared messages) — oldest first. Each row checked as its conversation is read
+ *                                                 (mayOnThread with the wall party or the group wall, and the record type's view gate);
+ *                                                 the asker's name as the office reads a floor worker's (the site's PERFORMANCE gate).
  */
 
 /** The most candidate conversations one read keeps (the queue of what waits; beyond it the list says it is partial). */
@@ -102,8 +118,13 @@ function typesFor(actor: Actor, query: Pick<WaitingQuery, 'side' | 'recordType'>
   if (grantsFor(actor, THREADS_READ).length === 0) return []
   // owb- po2.4 (R20): an order's conversation is also listed to a reader with orders.view.own (the rows it is on: the wall below).
   const viewable = (type: string) => grantsFor(actor, viewGateOf(type)!).length > 0 || (ORDER_THREAD_TYPES.has(type) && grantsFor(actor, ORDERS_VIEW_OWN).length > 0)
-  return typesOfSide(query.side).filter((type) => (query.recordType === undefined || query.recordType === type) && viewable(type))
+  // Session 5 (N23's open point): + a floor bridge's chat group on the CUSTOMER side (the statement keeps a bridge's group only).
+  const types = [...typesOfSide(query.side), ...(query.side === 'CUSTOMER' ? [CHAT_GROUP_RECORD] : [])]
+  return types.filter((type) => (query.recordType === undefined || query.recordType === type) && viewable(type))
 }
+
+/** Session 5: is this conversation on the side — a floor bridge's group (the statement kept bridges only) waits on the CUSTOMER side. */
+const waitsOnSide = (recordType: string, side: WaitingSide, partyRoles: readonly string[]): boolean => (recordType === CHAT_GROUP_RECORD ? side === 'CUSTOMER' : onSide(recordType, side, partyRoles))
 
 /**
  * The conversations of the side that wait on us and that this office reader may open (see the module's head), oldest first.
@@ -137,6 +158,8 @@ export async function waitingRowsOf(client: Reader, context: RequestContext, que
        AND t."doneAt" IS NULL -- B-TH-093: a conversation marked done waits on nobody
        AND t."lastMessageAt" IS NOT NULL
        AND last."direction" = 'INBOUND'
+       -- Session 5 (N23's open point): a chat group waits only when it is a floor bridge (the brand wrote last in a chat with the floor).
+       AND (t."recordType" <> 'ChatGroup' OR EXISTS (SELECT 1 FROM "ChatFloorBridge" b WHERE b."tenantId" = t."tenantId" AND b."groupId" = t."recordId"))
        AND (${companyId}::uuid IS NULL OR t."companyId" = ${companyId}::uuid)
        AND (${partyId}::uuid IS NULL OR t."partyId" = ${partyId}::uuid)
        AND (${partyIds}::uuid[] IS NULL OR t."partyId" = ANY(${partyIds}::uuid[])) -- B-CL-004
@@ -153,7 +176,7 @@ export async function waitingRowsOf(client: Reader, context: RequestContext, que
   // checked here, before the page is cut.
   const wall = await orderWallFilter(client, context)
   const rows = candidates.filter((row) => {
-    if (!onSide(row.recordType, query.side, roles.get(row.partyId) ?? [])) return false
+    if (!waitsOnSide(row.recordType, query.side, roles.get(row.partyId) ?? [])) return false // session 5: + a floor bridge
     const scope = scopeOf(row)
     const gate = viewGateOf(row.recordType)
     if (gate === null || !mayOnThread(actor, THREADS_READ, row.recordType, scope)) return false
@@ -230,3 +253,113 @@ export async function listWaiting(caller: CommandCaller, query: WaitingQuery) {
     }
   })
 }
+
+// ---- session 5 (Owner round 2026-12-17, N24): the floor's questions that wait on the office ---------------------------------------------
+
+/** The most questions one read keeps (beyond: `complete` false). */
+export const FLOOR_QUESTIONS_READ_MAX = 500
+
+export interface FloorQuestionQuery {
+  readonly companyId?: string | undefined
+  readonly siteId?: string | undefined
+  readonly limit?: number | undefined
+}
+
+/** A question as the grouped read returns it. */
+interface FloorQuestionCandidate {
+  readonly messageId: string
+  readonly threadId: string
+  readonly at: Date
+  readonly authorKind: string
+  readonly authorName: string | null
+  readonly bodyText: string
+  readonly aboutKind: string | null
+  readonly aboutId: string | null
+  readonly recordType: string
+  readonly recordId: string
+  readonly companyId: string | null
+  readonly siteId: string | null
+  readonly partyId: string | null
+}
+
+/**
+ * GET /threads/floor-questions (see the module's head): the floor's QUESTIONs no office person answered yet, oldest first, that this office
+ * reader may open. ONE statement: each open conversation's QUESTION (a post of the floor: never an office person's own), not deleted for
+ * everyone, with no message of an office person after it in the same chat (factory-domain threads/chat/floor-chat openQuestions: the
+ * same rule, pure); then each row through its conversation's walls.
+ */
+export async function listFloorQuestions(caller: CommandCaller, query: FloorQuestionQuery = {}) {
+  const context = contextOf(caller)
+  if (context.audience !== 'office') throw new ForbiddenError()
+  const actor = actorOf(context)
+  const limit = Math.min(query.limit ?? 50, WAITING_PAGE_MAX)
+  if (grantsFor(actor, THREADS_READ).length === 0) return { rows: [], count: 0, complete: true }
+  const companyId = query.companyId ?? null
+  const siteId = query.siteId ?? null
+  return caller.withClient(async (client) => {
+    const found = await (client as Prisma.TransactionClient).$queryRaw<FloorQuestionCandidate[]>`
+      SELECT m."id"::text AS "messageId", m."threadId"::text AS "threadId", m."at", m."authorKind"::text AS "authorKind", m."authorName",
+             m."bodyText", m."aboutKind", m."aboutId"::text AS "aboutId", t."recordType", t."recordId"::text AS "recordId",
+             t."companyId"::text AS "companyId", t."siteId"::text AS "siteId", t."partyId"::text AS "partyId"
+        FROM "Message" m
+        JOIN "Thread" t ON t."tenantId" = m."tenantId" AND t."id" = m."threadId"
+       WHERE m."floorKind" = 'QUESTION'
+         AND m."authorKind" <> 'USER'
+         AND t."status" = 'OPEN'
+         AND (${companyId}::uuid IS NULL OR t."companyId" = ${companyId}::uuid)
+         AND (${siteId}::uuid IS NULL OR t."siteId" = ${siteId}::uuid)
+         AND NOT EXISTS (SELECT 1 FROM "MessageErasure" e WHERE e."tenantId" = m."tenantId" AND e."messageId" = m."id")
+         AND NOT EXISTS (
+           SELECT 1 FROM "Message" a
+            WHERE a."tenantId" = m."tenantId" AND a."threadId" = m."threadId" AND a."authorKind" = 'USER'
+              AND (a."at" > m."at" OR (a."at" = m."at" AND a."id" > m."id"))
+              AND (
+                (t."recordType" IN ('FloorRoom', 'TeamRoom') AND a."direction" = 'INTERNAL_NOTE' AND a."channel" = 'APP')
+                OR (t."recordType" = 'WorkOrder' AND a."direction" = 'INTERNAL_NOTE' AND a."forFloor"
+                    AND (a."aboutKind" IS NULL OR (a."aboutKind" = m."aboutKind" AND a."aboutId" = m."aboutId")))
+                OR (t."recordType" = 'ChatGroup' AND a."audience" = 'PARTNER' AND NOT a."held")
+              )
+         )
+       ORDER BY m."at" ASC, m."id" ASC
+       LIMIT ${FLOOR_QUESTIONS_READ_MAX + 1}`
+    const complete = found.length <= FLOOR_QUESTIONS_READ_MAX
+    const candidates = found.slice(0, FLOOR_QUESTIONS_READ_MAX)
+    if (candidates.length === 0) return { rows: [], count: 0, complete }
+    const scopeOf = await wallScopesOf(client, candidates)
+    const rows = candidates.filter((row) => {
+      const gate = viewGateOf(row.recordType)
+      const scope = scopeOf(row)
+      return gate !== null && mayOnThread(actor, THREADS_READ, row.recordType, scope) && can(actor, gate, scope)
+    })
+    const page = rows.slice(0, limit)
+    const labels = await Promise.all(page.map((row) => recordLabelOf(client, row.recordType, row.recordId)))
+    // A basket's chat names its basket (its code), never more.
+    const bundleIds = [...new Set(page.flatMap((row) => (row.aboutKind === 'Bundle' && row.aboutId ? [row.aboutId] : [])))]
+    const codes = new Map((bundleIds.length === 0 ? [] : await client.bundle.findMany({ where: { id: { in: bundleIds } }, select: { id: true, code: true } })).map((bundle) => [bundle.id, bundle.code]))
+    // Who asked, as the office reads a floor worker (B-W2b-F3: the site's PERFORMANCE gate); a station's code as it is.
+    const gates = await workerGatesFor(client, page.filter((row) => row.authorKind === 'WORKER').map((row) => row.siteId))
+    const now = serverClock.now()
+    return {
+      rows: page.map((row, index) => {
+        const hidden = row.authorKind === 'WORKER' && row.recordType !== CHAT_GROUP_RECORD && !gates.at(row.siteId).open
+        return {
+          messageId: row.messageId,
+          recordType: row.recordType,
+          recordId: row.recordId,
+          label: labels[index] ?? `${row.recordType} ${row.recordId.slice(-6)}`,
+          companyId: row.companyId,
+          siteId: row.siteId,
+          basketCode: row.aboutKind === 'Bundle' && row.aboutId ? (codes.get(row.aboutId) ?? null) : null,
+          authorName: hidden ? null : row.authorName,
+          authorHidden: hidden,
+          excerpt: excerptOf(row.bodyText),
+          at: toUtcIso(row.at),
+          minutes: Math.max(0, Math.round((now.getTime() - row.at.getTime()) / 60_000)),
+        }
+      }),
+      count: rows.length,
+      complete,
+    }
+  })
+}
+// ---- end session 5 N24

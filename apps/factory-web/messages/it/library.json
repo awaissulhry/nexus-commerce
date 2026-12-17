@@ -53,9 +53,6 @@
       "body": "Togli un filtro o cancellali tutti."
     },
     "clearAll": "Cancella tutti",
-    "activeFilters": "Filtri in uso",
-    "removeFilter": "Togli filtro",
-    "chipSearch": "Ricerca: {q}",
     "viewFilter": "Vista salvata",
     "more": "Mostra altri 50",
     "open": "Apri",
@@ -717,8 +714,6 @@
       "keyNew": "Nuova operazione",
       "search": "Cerca codice, nome, macchina o competenza",
       "tableLabel": "Operazioni",
-      "departmentFilter": "Reparto",
-      "allDepartments": "Tutti i reparti",
       "skill": "competenza: {skill}",
       "noSkill": "Nessuna competenza indicata",
       "minutes": "{minutes} min",
@@ -729,7 +724,8 @@
       "allSame": "Stessi minuti ovunque",
       "unused": "Ancora in nessun ciclo",
       "openUsed": "Dove è usata",
-      "import": "Importa"
+      "import": "Importa",
+      "usedFilter": "In un ciclo"
     },
     "col": {
       "operation": "Operazione",
@@ -888,7 +884,8 @@
       "styles_other": "{count} modelli",
       "orderFixed": "Ordine fissato dai modelli",
       "orderFree": "Ordine modificabile",
-      "openUsed": "Dove è usata"
+      "openUsed": "Dove è usata",
+      "usedFilter": "Usata da prodotti"
     },
     "col": {
       "scale": "Scala taglie",
@@ -898,7 +895,6 @@
     },
     "view": {
       "open": "Scale attive",
-      "archived": "Archiviate",
       "all": "Tutte"
     },
     "forbidden": {

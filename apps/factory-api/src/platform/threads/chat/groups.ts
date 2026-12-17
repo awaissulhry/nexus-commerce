@@ -26,6 +26,7 @@ import { contextOf, officeRecord } from '../threads'
 import { conversationRowOf, officeRowReader, portalRowReader, unreadOf, type ChatRowReader, type ConversationRow } from './conversations'
 import { facesOf } from './faces'
 import { chatRefusal, OFFICE_DOOR, type RefusedDoor } from './refusals'
+import { isFloorBridge } from './bridge-walls' // session 5 N23: a chat with the floor is the office's to shape
 
 /**
  * Chat groups (owr- S1 THE CHAT, owr-s1-2 step 1; LF2 plan/S1-contract.md § 3; R25; D2 a; the rules: factory-domain threads/chat/rules).
@@ -123,7 +124,8 @@ async function groupRowOf(client: Reader, groupId: string, scope: WallScope): Pr
 }
 
 /** A customer the office may start a group with: a CUSTOMER or BRAND party it views and holds a group right over; else 404. */
-async function officeCustomerOf(client: Reader, actor: Actor, partyId: string): Promise<{ id: string; companyId: string | null }> {
+// Session 5 N23: exported — a chat with the floor (./bridges.ts) starts on the same customer, with the same rights.
+export async function officeCustomerOf(client: Reader, actor: Actor, partyId: string): Promise<{ id: string; companyId: string | null }> {
   if (!isUuid(partyId)) throw new NotFoundError(CUSTOMER_NOT_FOUND)
   const party = await client.party.findFirst({ where: { id: partyId, roles: { hasSome: ['CUSTOMER', 'BRAND'] } }, select: { id: true, companyId: true } })
   const at = party ? { companyId: party.companyId, partyId: party.id } : null
@@ -191,7 +193,8 @@ export async function portalPickList(request: FastifyRequest): Promise<{ people:
  * The group's row for its reader after a write: its thread, its newest message the reader sees, the reader's unread. owr-s1-c4b's rule
  * (as the list): a quiet line may be the last line (it is never unread: unreadOf skips it).
  */
-async function groupRow(client: Reader, rowReader: ChatRowReader, groupId: string): Promise<ConversationRow | null> {
+// Session 5 N23: exported — a chat with the floor answers with the same row (./bridges.ts).
+export async function groupRow(client: Reader, rowReader: ChatRowReader, groupId: string): Promise<ConversationRow | null> {
   const office = rowReader.door === 'OFFICE'
   const thread = await client.thread.findFirst({ where: { recordType: CHAT_GROUP_RECORD, recordId: groupId }, select: { id: true } })
   const last = thread
@@ -201,12 +204,12 @@ async function groupRow(client: Reader, rowReader: ChatRowReader, groupId: strin
   return conversationRowOf(client, rowReader, { recordType: CHAT_GROUP_RECORD, recordId: groupId, threadId: thread?.id ?? null, lastMessageId: last?.id ?? null }, counts)
 }
 
-const answerOf = (groupId: string, version: number, row: ConversationRow | null): GroupAnswer => ({ group: { key: { recordType: CHAT_GROUP_RECORD, recordId: groupId }, version }, row })
+export const answerOf = (groupId: string, version: number, row: ConversationRow | null): GroupAnswer => ({ group: { key: { recordType: CHAT_GROUP_RECORD, recordId: groupId }, version }, row })
 
 // ---- New group ---------------------------------------------------------------------------------------------------------------------
 
 /** The people a new group starts with: the maker and the people asked (each from the pick list, else 400 NOT_IN_PICK_LIST). */
-function startingPeople(maker: string, asked: readonly string[] | undefined, picks: ReadonlySet<string>, door: RefusedDoor): string[] {
+export function startingPeople(maker: string, asked: readonly string[] | undefined, picks: ReadonlySet<string>, door: RefusedDoor): string[] {
   const people = uniqueIds(asked).filter((userId) => userId !== maker)
   if (people.some((userId) => !picks.has(userId))) throw chatRefusal('NOT_IN_PICK_LIST', door)
   return [maker, ...people]
@@ -306,6 +309,8 @@ export async function changeOfficeGroup(caller: CommandCaller, groupId: string, 
 export async function changePortalGroup(request: FastifyRequest, groupId: string, body: GroupChange, idempotencyKey?: string): Promise<GroupAnswer> {
   const { caller, reader } = portalWriterOf(request)
   const group = await request.withClient((client) => portalGroupOf(client, caller, reader, groupId))
+  // Session 5 N23: the name and picture of a chat with the floor are the office's (read in the person's tenant scope, after the check above).
+  if (await reader.inTenant((db) => isFloorBridge(db, group.id))) throw chatRefusal('BRIDGE_OFFICE_PICKS', portalDoor(caller))
   const version = await changeGroup(request as unknown as CommandCaller, group, caller.actor, caller.context.actorId, body, portalDoor(caller), idempotencyKey)
   return answerOf(group.id, version, await request.withClient((client) => groupRow(client, portalRowReader(request, caller, reader), group.id)))
 }
@@ -348,5 +353,7 @@ export async function deletePortalGroup(request: FastifyRequest, groupId: string
   const group = await request.withClient((client) => portalGroupOf(client, caller, reader, groupId))
   // The factory's own notes are not the partner's to read: whether it wrote is read in the person's tenant scope, after the check above.
   const wrote = await reader.inTenant((db) => factoryWroteIn(db, group.id))
+  // Session 5 N23: a chat with the floor is never the portal's to delete.
+  if (await reader.inTenant((db) => isFloorBridge(db, group.id))) throw chatRefusal('BRIDGE_OFFICE_PICKS', portalDoor(caller))
   await deleteGroup(request as unknown as CommandCaller, group, caller.actor, caller.context.actorId, version, wrote, portalDoor(caller), idempotencyKey)
 }

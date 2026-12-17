@@ -184,6 +184,8 @@ export interface OrderQuery {
   /** B-TH-240: only orders whose conversation waits on us (the supplier wrote last, B-TH-047). */
   supplierReplies?: boolean
   q?: string
+  /** N33: the filter bar's term. */
+  f?: string
   siteId?: string
   partyId?: string
   cursor?: string | null
@@ -199,6 +201,7 @@ export function listOrders(api: ApiClient, query: OrderQuery, signal?: AbortSign
       pastConfirmBy: query.pastConfirmBy ? 'true' : undefined,
       supplierReplies: query.supplierReplies ? 'true' : undefined, // B-TH-240
       q: query.q?.trim() || undefined,
+      f: query.f || undefined, // N33
       siteId: query.siteId,
       partyId: query.partyId,
       cursor: query.cursor ?? undefined,

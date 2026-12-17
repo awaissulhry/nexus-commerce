@@ -3,7 +3,10 @@ import type { Locale } from '../../../lib/i18n/locales'
 import type { SiteOption } from '../../_shared/buying/api'
 import type { LiveState } from '../../_shared/buying/hooks'
 import { phrase, quantity, type Loaded, type Phrase } from '../../_shared/buying/model'
-import { KINDS, type BuyRequest, type ConvertBody, type ConvertPreview, type Converted, type DraftCard, type RequestCounts, type RequestDetail, type RequestKind, type RequestQuery, type SetAsideReason } from './api'
+// N33: the filter bar above the queue.
+import { REQUEST_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { addressBar, termOfAddress, withOlder } from '../../../list-frame/filters/model'
+import { KINDS, type BuyRequest, type ConvertBody, type ConvertPreview, type Converted, type DraftCard, type RequestCounts, type RequestDetail, type RequestQuery, type SetAsideReason } from './api'
 
 /**
  * Purchasing › Requests to buy (SCR-236; design purchasing.requests) — the screen's rules, pure: the saved views as the
@@ -52,7 +55,8 @@ export function requestsCan(permissions: readonly string[]): RequestsCan {
 // ---- views, filters, address -------------------------------------------------------------------------------------------
 
 // B-W2b-332: `waiting` — asked in the office, waiting for a yes (the tile "Waiting approval").
-export const VIEWS = ['open', 'need14', 'held', 'waiting', 'converted', 'setAside', 'all'] as const
+// N33: `convertedToday` — the tile "Converted today" shows the rows it counts.
+export const VIEWS = ['open', 'need14', 'held', 'waiting', 'convertedToday', 'converted', 'setAside', 'all'] as const
 export type RequestsView = (typeof VIEWS)[number]
 export const GROUPS = ['none', 'supplier', 'week'] as const
 export type Group = (typeof GROUPS)[number]
@@ -60,12 +64,12 @@ export type Group = (typeof GROUPS)[number]
 export const SOON_DAYS = 14
 
 export interface Filters {
-  site: string | null
-  kind: RequestKind | null
   q: string
   group: Group
+  /** N33: the filter bar's term (`?f=`); the older `?site=` and `?kind=` are read into it. */
+  f: string
 }
-export const NO_FILTERS: Filters = Object.freeze({ site: null, kind: null, q: '', group: 'none' }) as Filters
+export const NO_FILTERS: Filters = Object.freeze({ q: '', group: 'none', f: '' }) as Filters
 
 type Params = { get(name: string): string | null } | null
 
@@ -78,12 +82,21 @@ export function filtersOf(params: Params): Filters {
   const kind = params?.get('kind') ?? ''
   const group = params?.get('group') ?? ''
   return {
-    site: params?.get('site') || null,
-    kind: (KINDS as readonly string[]).includes(kind) ? (kind as RequestKind) : null,
     q: params?.get('q') ?? '',
     group: (GROUPS as readonly string[]).includes(group) ? (group as Group) : 'none',
+    f: withOlder(REQUEST_FILTERS, termOfAddress(params), { site: params?.get('site'), source: (KINDS as readonly string[]).includes(kind) ? kind : null }),
   }
 }
+
+// ---- N33: the bar beside the saved rows ----
+const NOT_OPEN: readonly BuyRequest['status'][] = ['CONVERTED', 'SET_ASIDE', 'WAITING_APPROVAL']
+/** ONE status is its own saved row (its tile is pressed); "Open" is how the queue opens; soon, held and converted today stand beside the bar. */
+export const REQUESTS_BAR = addressBar<typeof REQUEST_FILTERS, { view: RequestsView; f: string }>(REQUEST_FILTERS, {
+  views: { key: 'view', field: 'status', states: { waiting: 'WAITING_APPROVAL', converted: 'CONVERTED', setAside: 'SET_ASIDE' }, all: 'all', base: 'open', excludes: { need14: NOT_OPEN, held: NOT_OPEN, convertedToday: ['OPEN', 'SET_ASIDE', 'WAITING_APPROVAL'] } },
+})
+/** The saved rows that are not one status of the bar: the Rows menu's. */
+export const ROW_VIEWS: readonly RequestsView[] = ['open', 'need14', 'held', 'convertedToday', 'all']
+// ---- end N33
 
 export const openOf = (params: Params): string | null => params?.get('open') || null
 
@@ -91,10 +104,9 @@ export const openOf = (params: Params): string | null => params?.get('open') || 
 export function requestsAddress(base: string, view: RequestsView, filters: Filters, open: string | null = null): string {
   const query = new URLSearchParams()
   if (view !== 'open') query.set('view', view)
-  if (filters.site) query.set('site', filters.site)
-  if (filters.kind) query.set('kind', filters.kind)
   if (filters.q.trim()) query.set('q', filters.q.trim())
   if (filters.group !== 'none') query.set('group', filters.group)
+  if (filters.f) query.set('f', filters.f) // N33
   if (open) query.set('open', open)
   const qs = query.toString()
   return `${base}${qs ? `?${qs}` : ''}`
@@ -109,7 +121,7 @@ export function plusDays(day: string, days: number): string {
 
 /** A view as the API's own query (`today` in the site's zone, for "Need date within 14 days"). */
 export function requestQuery(view: RequestsView, filters: Filters, today: string): RequestQuery {
-  const base: RequestQuery = { siteId: filters.site, kind: filters.kind, q: filters.q }
+  const base: RequestQuery = { q: filters.q, ...(filters.f ? { f: filters.f } : {}), ...(filters.group === 'none' ? {} : { group: filters.group }) }
   switch (view) {
     case 'open':
       return { ...base, status: 'OPEN' }
@@ -119,6 +131,8 @@ export function requestQuery(view: RequestsView, filters: Filters, today: string
       return { ...base, status: 'OPEN', held: true }
     case 'waiting':
       return { ...base, status: 'WAITING_APPROVAL' }
+    case 'convertedToday':
+      return { ...base, status: 'CONVERTED', convertedToday: true } // N33
     case 'converted':
       return { ...base, status: 'CONVERTED' }
     case 'setAside':
@@ -140,7 +154,7 @@ export const TILES: readonly Tile[] = Object.freeze([
   { id: 'open', view: 'open', count: (counts: RequestCounts) => counts.open },
   { id: 'need14', view: 'need14', count: (counts: RequestCounts) => counts.needWithin14Days },
   { id: 'waiting', view: 'waiting', count: (counts: RequestCounts) => counts.waitingApproval },
-  { id: 'converted', view: 'converted', count: (counts: RequestCounts) => counts.convertedToday },
+  { id: 'converted', view: 'convertedToday', count: (counts: RequestCounts) => counts.convertedToday },
 ] satisfies Tile[])
 
 /** A tile's number: 0 when the answer is zero, '—' when unknown (not read yet, failed, or no such count yet). */
@@ -229,9 +243,10 @@ export function groupPhrase(row: BuyRequest, group: Group): Phrase | null {
 
 /**
  * The rows in their groups (the list frame draws no group rows: the rows are sorted by their group, the API's order kept
- * inside one, and the group's name and count are written on its first row). No group: the API's order.
+ * inside one, and the group's name and count are written on its first row). No group: the API's order. N33: `totals` — how
+ * many rows each group holds in the whole queue, as the API says it, so a group the page cuts still says its full number.
  */
-export function grouped(rows: readonly BuyRequest[], group: Group): { rows: BuyRequest[]; first: ReadonlyMap<string, number> } {
+export function grouped(rows: readonly BuyRequest[], group: Group, /* N33 */ totals: Readonly<Record<string, number>> = {}): { rows: BuyRequest[]; first: ReadonlyMap<string, number> } {
   if (group === 'none') return { rows: [...rows], first: new Map() }
   const order: string[] = []
   const byKey = new Map<string, BuyRequest[]>()
@@ -250,7 +265,7 @@ export function grouped(rows: readonly BuyRequest[], group: Group): { rows: BuyR
   const first = new Map<string, number>()
   for (const key of order) {
     const members = byKey.get(key)!
-    first.set(members[0]!.id, members.length)
+    first.set(members[0]!.id, totals[key] ?? members.length)
     out.push(...members)
   }
   return { rows: out, first }
@@ -463,7 +478,9 @@ export interface RequestsModel {
   can: RequestsCan
   view: RequestsView
   filters: Filters
-  rows: { items: BuyRequest[] | null; more: boolean; matching: number | null; problem: string | null }
+  /** N33: what the filter bar shows (the address's `f`, with the state its saved row names). */
+  filter?: string
+  rows: { items: BuyRequest[] | null; more: boolean; matching: number | null; problem: string | null; /** N33: the rows of each group in the whole queue. */ groups?: Record<string, number> }
   counts: { value: RequestCounts | null; problem: string | null }
   sites: SiteOption[]
   asOf: string | null
@@ -484,6 +501,9 @@ export interface RequestsModel {
 export interface RequestsActions {
   onView?: (view: RequestsView) => void
   onFilters?: (filters: Filters) => void
+  /** N33: the bar's new term, and "Clear filters" (the search, the bar and the saved rows at once). */
+  onFilter?: (term: string) => void
+  onClear?: () => void
   onMore?: () => void
   onRetry?: () => void
   onRetryCounts?: () => void

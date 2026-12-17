@@ -40,6 +40,10 @@ import { rowExtras } from './row-extras'
 import { assertMayEditDraft, draftRefusal, mayManage, newestRevisionStatus } from '../drafts/may-edit'
 // owr-s4-14b (look SP-2): whether a draft would release now (its gate has no blocker).
 import { releasableStyles } from '../release/summary'
+// N33: the filter bar above the list.
+import type { Actor } from '@nexus/factory-domain/core/permissions'
+import { STYLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { asksOf, choiceOf, filterWhere } from '../../../platform/list-filters/where'
 import { applyMatrixPlan, emitSkus } from './skus'
 import {
   assertMayWrite,
@@ -77,9 +81,28 @@ import {
 
 // ---- reads -------------------------------------------------------------------------------------------------------------
 
+/** The list's own wall: the companies and the customers the reader reaches (a style of our own collection is everyone's). */
+export const styleWall = (actor: Actor): Prisma.StyleWhereInput => scopeWhere(actor, PRODUCT_STYLES_VIEW, STYLE_SCOPE) as Prisma.StyleWhereInput
+
+/** owr-s4-14b (look SP-2): the DRAFT products among these rows whose newest draft would release now (true), or would not (false). */
+async function draftsThat(client: FactoryClient, filters: readonly Prisma.StyleWhereInput[], ready: boolean): Promise<Prisma.StyleWhereInput> {
+  const drafts = await client.style.findMany({ where: { AND: [...filters, { status: 'DRAFT' }] }, select: { id: true } })
+  const releasable = await releasableStyles(client, drafts.map((row) => row.id))
+  return { status: 'DRAFT', id: { in: drafts.map((row) => row.id).filter((id) => releasable.has(id) === ready) } }
+}
+
+/** N33: the Status the bar asks, in the column's four words. "Draft" and "Ready for release" share one record state: only one of them asks each draft's release gate. */
+async function statusWhere(client: FactoryClient, filters: readonly Prisma.StyleWhereInput[], states: readonly string[]): Promise<Prisma.StyleWhereInput> {
+  const [draft, ready] = [states.includes('DRAFT'), states.includes('READY')]
+  const kept = (['ACTIVE', 'ARCHIVED'] as const).filter((state) => states.includes(state))
+  return { OR: [{ status: { in: [...kept, ...(draft && ready ? (['DRAFT'] as const) : [])] } }, ...(draft !== ready ? [await draftsThat(client, filters, ready)] : [])] }
+}
+
 /** The styles the caller may see, by code, one page at a time (SCR-040). */
 export async function listStyles(caller: CommandCaller, query: ListStylesQuery): Promise<{ styles: StyleRow[]; nextCursor: string | null; count: number }> {
   const context = contextOf(caller)
+  const actor = actorOf(context)
+  const asks = asksOf(actor, STYLE_FILTERS, query.f) // N33
   const search = query.q?.trim()
   // B-OL-033 (order lines plan, 18 F1): the search for an order — our own collection and that customer's own styles only, each
   // row with its active colourways and whether the customer's list prices them (sales/orders/style-search.ts); an order the
@@ -92,7 +115,7 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
   const filters: Prisma.StyleWhereInput[] = [
     forOrder ? forOrder.where : {}, // B-OL-033
     forCustomer ? { OR: [{ brandPartyId: null }, { brandPartyId: forCustomer.id }] } : {}, // F-CT-S1
-    scopeWhere(actorOf(context), PRODUCT_STYLES_VIEW, STYLE_SCOPE) as Prisma.StyleWhereInput,
+    styleWall(actor),
     query.status === 'ALL' ? {} : query.status === 'OPEN' ? { status: { in: ['DRAFT', 'ACTIVE'] } } : { status: query.status },
     search
       ? {
@@ -115,16 +138,23 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
     query.mtmAllowed === undefined ? {} : { mtmAllowed: query.mtmAllowed },
     query.draftRevision === undefined ? {} : query.draftRevision ? { revisions: { some: { status: 'DRAFT' } } } : { revisions: { none: { status: 'DRAFT' } } },
     query.companyId ? { OR: [{ companyId: query.companyId }, { companyId: null }] } : {},
+    filterWhere<typeof STYLE_FILTERS, Prisma.StyleWhereInput>(STYLE_FILTERS, asks, {
+      customer: ({ values }) => ({ brandPartyId: { in: [...values] } }),
+      type: ({ values }) => ({ productTypeProfileId: { in: [...values] } }),
+      status: null, // statusWhere, below
+      ppe: ({ values }) => ({ ppeCategory: { in: [...values] as NonNullable<ListStylesQuery['ppeCategory']> } }),
+      season: ({ values }) => ({ season: { in: [...values] } }),
+      family: ({ values }) => ({ OR: [...(values.includes('OUR_RANGE') ? [{ brandPartyId: null }] : []), ...(values.includes('FOR_CUSTOMER') ? [{ brandPartyId: { not: null } }] : [])] }),
+      sizeScale: ({ values }) => ({ sizeScaleId: { in: [...values] } }),
+    }),
   ]
   const cursor = decodeCursor(query.cursor)
   return caller.withClient(async (client) => {
     // owr-s4-14b (look SP-2; design prod.js:37, :48): Drafts = the drafts with things before release, Ready for release = the drafts
     // without — disjoint, from the release gate of each draft (release/summary releasableStyles), counted under the same filters.
-    if (query.ready !== undefined) {
-      const drafts = await client.style.findMany({ where: { AND: [...filters, { status: 'DRAFT' }] }, select: { id: true } })
-      const ready = await releasableStyles(client, drafts.map((row) => row.id))
-      filters.push({ status: 'DRAFT', id: { in: drafts.map((row) => row.id).filter((id) => ready.has(id) === query.ready) } })
-    }
+    if (query.ready !== undefined) filters.push(await draftsThat(client, filters, query.ready))
+    const states = choiceOf(asks, 'status')
+    if (states) filters.push(await statusWhere(client, filters, states)) // N33
     const rows = await client.style.findMany({ where: { AND: [...filters, afterCursor(cursor)] }, select: STYLE_COLUMNS, orderBy: [{ code: 'asc' }, { id: 'asc' }], take: query.limit + 1 })
     const count = await client.style.count({ where: { AND: filters } })
     const page = await withRefs(client, rows.slice(0, query.limit))

@@ -71,6 +71,8 @@ export const RECORD_TYPE_WORDS: Readonly<Record<string, Words>> = Object.freeze(
   ChatGroup: { it: 'Gruppo', en: 'Group' },
   // owr-s5-1 (the floor chat): the room of a site.
   FloorRoom: { it: 'Reparto · tutti', en: 'Floor · everybody' },
+  // Session 5 (Owner round 2026-12-17, N24): the room of a team.
+  TeamRoom: { it: 'Chat della squadra', en: 'Team chat' },
 })
 
 /** A type this map does not know: its model name as it is (never "a thread without a record"). */

@@ -53,9 +53,7 @@
     "label": "Richieste d’acquisto",
     "search": "Cerca materiale, fornitore, ordine…",
     "viewLabel": "Righe",
-    "kindLabel": "Tipo",
     "groupLabel": "Raggruppa",
-    "siteLabel": "Sede",
     "count_one": "{count} richiesta",
     "count_other": "{count} richieste",
     "countOf_one": "{count} di {total} richiesta",
@@ -79,10 +77,10 @@
     "converted": "In un ordine d’acquisto",
     "setAside": "Rifiutate",
     "all": "Tutte",
-    "waiting": "In attesa di un sì"
+    "waiting": "In attesa di un sì",
+    "convertedToday": "Messe in ordine oggi"
   },
   "kind": {
-    "all": "Ogni tipo",
     "PLAN": "Piano",
     "REORDER": "Punto di riordino",
     "ASKED": "Chiesta dall'ufficio"
@@ -91,9 +89,6 @@
     "none": "Nessun gruppo",
     "supplier": "Per fornitore",
     "week": "Per settimana di necessità"
-  },
-  "site": {
-    "all": "Tutte le sedi"
   },
   "col": {
     "source": "Origine",

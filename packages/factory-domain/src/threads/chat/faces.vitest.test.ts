@@ -40,6 +40,8 @@ describe('the face rule', () => {
     expect(faceOf(factoryPerson(MARCO, 'Marco Rossi', false), office, next)!.you).toBe(true)
   })
 
+  // Session 5 N23 (Owner round 2026-12-17, Q1 = A): still true for every account; the floor people the office chose for a chat with the
+  // floor reach that chat only as a bridge member, by their shown name (floor-bridge.ts floorMemberFace; floor-bridge.vitest.test.ts).
   it('a floor user never gets a face', () => {
     expect(faceOf({ ...factoryPerson(PIA, 'Pia Floor', true), floor: true }, office, next)).toBeNull()
     expect(faceOf({ ...factoryPerson(PIA, 'Pia Floor', true), floor: true }, portalA, next)).toBeNull()

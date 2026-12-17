@@ -45,10 +45,8 @@ export type StrategyBulk = z.infer<typeof bulkSchema>
 export interface StrategyQuery {
   readonly siteId: string
   readonly q?: string | null
-  readonly kind?: (typeof STRATEGY_ITEM_KINDS)[number] | null
-  readonly strategy?: ProductionStrategy | null
-  /** true: only the items a person set; false: those on the default. */
-  readonly set?: boolean | null
+  /** N33: the list's filter bar. */
+  readonly f?: string | null
   /** The review's re-read before Save (at most 200). */
   readonly itemIds?: readonly string[]
   readonly cursor?: string | null
@@ -62,9 +60,7 @@ export const listStrategy = (api: ApiClient, query: StrategyQuery, signal?: Abor
     query: {
       siteId: query.siteId,
       q: clean(query.q),
-      kind: clean(query.kind),
-      strategy: clean(query.strategy),
-      set: query.set === null || query.set === undefined ? undefined : String(query.set),
+      f: clean(query.f),
       itemIds: query.itemIds && query.itemIds.length > 0 ? query.itemIds.join(',') : undefined,
       cursor: clean(query.cursor),
       limit: query.limit,

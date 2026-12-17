@@ -5,8 +5,8 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useCoalesced, useLive } from '../../_shared/buying/hooks'
-import { addGate, editGate, getChoices, getMilestones, passGates, removeGate, startBefore, type Gate, type Milestones } from './api'
-import { bodyOf, canOf, controlsOf, draftOfGate, emptyDraft, kindsLeft, queryOf, readProblemOf, reasonHeld, refusalOf, type Controls } from './model'
+import { addGate, editGate, getChoices, getMilestones, passGates, removeGate, startBefore, type Gate, type Milestones, type Order } from './api'
+import { bodyOf, canOf, controlsOf, draftOfGate, emptyDraft, everyOrder, kindsLeft, queryOf, readProblemOf, reasonHeld, refusalOf, type Controls } from './model'
 import type { Loaded, MilestonesDialog, MilestonesModel, Notice } from './view-model'
 import { MILESTONES_NAMESPACES, MilestonesView, useMilestonesWords } from './view/MilestonesView'
 import { CustomerOverrideProvider } from '../../_shared/customer-override/CustomerOverride' // F-PR-09
@@ -14,7 +14,8 @@ import { CustomerOverrideProvider } from '../../_shared/customer-override/Custom
 /**
  * `/w/<company>/planning/milestones` (SCR-253; Planning › Dates › Time & action, planning.view): ONE read of the company's open
  * orders (GET /planning/milestones) — the tiles, every order's gates and milestones —, the view in the address (`?view=`), the
- * tiles as saved filters (`?tile=`), the search (`?q=`), a milestone's dialog (`?open=`), Add a gate (`?add=1` or the order's
+ * tiles as saved filters (`?tile=`), the search (`?q=`) and N33 the one filter bar (`?f=`), all three asked of the API (it answers the
+ * first 400 orders that match), a milestone's dialog (`?open=`), Add a gate (`?add=1` or the order's
  * id). Writes: add, change, remove, mark done (one or the ticked ones), start before the gate; each answers, then the page
  * reads again. Live: `order_gate.changed` (another planner, a sample decided, a lot released), `sample_round.decided`,
  * `lot.released`, `planning.schedule_changed`, `workorder.*`, `shipment.*` read again (at most every second).
@@ -46,6 +47,11 @@ function MilestonesContainer() {
   const controlsRef = useRef(controls)
   controlsRef.current = controls
   const reads = useRef(0)
+  // N33: the order of the milestone open in its dialog stays read when a filter (or the gate just marked done) takes it out of the list.
+  const openOrder = useRef<string | null>(null)
+  const [kept, setKept] = useState<readonly Order[]>([])
+  // Add a gate offers every open order, also under a filter.
+  const [every, setEvery] = useState<readonly Order[]>([])
 
   const setControls = useCallback(
     (next: Partial<Controls>) => {
@@ -58,13 +64,17 @@ function MilestonesContainer() {
   const load = useCallback(async () => {
     if (!can.view) return
     const id = ++reads.current
+    const orderId = openOrder.current
     try {
-      const value = await getMilestones(api, companyId)
-      if (id === reads.current) setWorld({ status: 'ready', value })
+      const value = await getMilestones(api, companyId, { q: controls.q, f: controls.f, tile: controls.tile })
+      const left = orderId && !value.orders.some((order) => order.id === orderId) ? (await getMilestones(api, companyId, { orderId })).orders : []
+      if (id !== reads.current) return
+      setKept(left)
+      setWorld({ status: 'ready', value })
     } catch (error) {
       if (id === reads.current) setWorld({ status: 'error', problem: readProblemOf(error) })
     }
-  }, [api, can.view, companyId])
+  }, [api, can.view, companyId, controls.q, controls.f, controls.tile])
 
   useEffect(() => {
     void load()
@@ -79,7 +89,24 @@ function MilestonesContainer() {
     can.view,
   )
 
-  const gateOf = (id: string): Gate | undefined => (world.status === 'ready' ? world.value.orders.flatMap((order) => order.gates).find((gate) => gate.id === id) : undefined)
+  const adding = dialog?.kind === 'add'
+  const narrowed = controls.q.trim() !== '' || controls.f !== '' || controls.tile !== null
+  useEffect(() => {
+    if (!adding || !narrowed) return setEvery([])
+    let current = true
+    getMilestones(api, companyId)
+      .then((value) => current && setEvery(value.orders))
+      .catch((error: unknown) => current && setNotice({ tone: 'danger', key: readProblemOf(error) }))
+    return () => {
+      current = false
+    }
+  }, [api, companyId, adding, narrowed])
+
+  const outside = useMemo(() => [...every, ...kept], [every, kept])
+  const orders = useMemo(() => (world.status === 'ready' ? everyOrder(world.value.orders, outside) : []), [world, outside])
+  const opened = controls.open ? orders.find((order) => order.milestones.some((row) => row.id === controls.open)) : undefined
+  if (opened) openOrder.current = opened.id
+  const gateOf = (id: string): Gate | undefined => orders.flatMap((order) => order.gates).find((gate) => gate.id === id)
   const today = world.status === 'ready' ? world.value.today : new Date().toISOString().slice(0, 10)
 
   const loadChoices = useCallback(
@@ -114,6 +141,7 @@ function MilestonesContainer() {
         if (!dialog.orderId) return
         const gate = await addGate(api, dialog.orderId, bodyOf(dialog.draft))
         setNotice({ tone: 'success', key: gate.state === 'PASSED' ? 'notice.addedPassed' : 'notice.added' })
+        openOrder.current = dialog.orderId
         closeDialog()
         setControls({ add: null, open: `gate:${gate.id}` })
       } else {
@@ -181,7 +209,7 @@ function MilestonesContainer() {
     }
   }, [api, dialog, world, setControls, load])
 
-  const model: MilestonesModel = { prefix, can, me: session.user.id, controls, world, live, updates: 0, notice, dialog }
+  const model: MilestonesModel = { prefix, can, me: session.user.id, controls, world, outside, live, updates: 0, notice, dialog }
 
   const page = (
     <MilestonesView
@@ -190,11 +218,16 @@ function MilestonesContainer() {
         onView: (view) => setControls({ view }),
         onTile: (tile) => setControls({ tile }),
         onSearch: (q) => setControls({ q }),
+        onFilter: (f) => setControls({ f }),
+        onClear: () => setControls({ tile: null, q: '' }),
         onRetry: () => {
           setWorld({ status: 'loading' })
           void load()
         },
-        onOpen: (id) => setControls({ open: id }),
+        onOpen: (id) => {
+          if (!id) openOrder.current = null
+          setControls({ open: id })
+        },
         onOpenOrder: (orderId, newTab) => {
           const href = `${prefix}/sales/orders/${orderId}`
           if (newTab) window.open(href, '_blank', 'noopener')
@@ -202,7 +235,7 @@ function MilestonesContainer() {
         },
         onAdd: (orderId) => setControls({ add: orderId ?? '1', open: null }),
         onPickOrder: (orderId) => {
-          const order = world.status === 'ready' ? world.value.orders.find((entry) => entry.id === orderId) : undefined
+          const order = orders.find((entry) => entry.id === orderId)
           setDialog((current) => (current?.kind === 'add' ? { ...current, orderId, draft: emptyDraft(order ? (kindsLeft(order)[0] ?? 'OTHER') : current.draft.kind), problem: null } : current))
           loadChoices(orderId)
         },

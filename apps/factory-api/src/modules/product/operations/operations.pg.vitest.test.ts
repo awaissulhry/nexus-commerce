@@ -234,3 +234,23 @@ describe('the tenant and company walls', () => {
     expect((await call('developer', 'POST', `/product/operations/${CUT}/archive`, { version: 1 })).statusCode).toBe(403)
   })
 })
+
+describe('N33: the filter bar of Operations', () => {
+  it('narrows by the words written on the operation, its use and its minutes; the choices stop at the companies the person reaches', async () => {
+    const asked = (term: string, more = '') => list(`?f=${encodeURIComponent(term)}${more}`)
+    expect(codesOf(await asked('machine:post-bed'))).toEqual(['SEED-SEW-ASM'])
+    expect(codesOf(await asked('department:SEWING;skill:machinist;used:yes'))).toEqual(['SEED-SEW-ASM'])
+    const many = (await asked('minutes>=90')).operations as { standardMinutes: string }[]
+    expect(many.length).toBeGreaterThan(0)
+    expect(many.every((row) => Number(row.standardMinutes) >= 90)).toBe(true)
+    const all = (await list('?status=ALL')).count
+    expect((await asked('used:yes', '&status=ALL')).count + (await asked('used:no', '&status=ALL')).count).toBe(all)
+    // Company B's own machine word is no choice of company A's person.
+    const own = (await ok('companyB', 'POST', '/product/operations', { companyId: companyB, code: 'OP-B-N33', name: 'Company B only', workCentreKind: 'SEWING', machineType: 'n33 only in B', standardMinutes: '1' }, 201)).operation
+    expect(own.companyId).toBe(companyB)
+    const machines = async (who: string) => (await ok(who, 'GET', '/list-filters/products.operations/machine')).choices.map((one: { value: string }) => one.value)
+    expect(await machines('companyB')).toContain('n33 only in B')
+    expect(await machines('companyA')).not.toContain('n33 only in B')
+    expect((await call('developer', 'GET', '/product/operations?f=colour:NERO')).statusCode).toBe(400)
+  })
+})

@@ -79,12 +79,13 @@ const word = (key: string, params: Record<string, string | number> = {}) => {
 
 describe('the list address is the API’s own filters', () => {
   it('reads the view, the terms and the ids a link carries; the default view is left out', () => {
-    const address = addressOf(params('view=safety&q=jacket&category=SAFETY&owner=me&partyId=p1&open=c1'))
-    expect(address).toMatchObject({ view: 'safety', q: 'jacket', category: 'SAFETY', mine: true, partyId: 'p1', open: 'c1', log: false })
+    const customer = '0199aaaa-0000-7000-8000-000000000001'
+    const address = addressOf(params(`view=safety&q=jacket&category=SAFETY&owner=me&partyId=${customer}&open=c1`))
+    expect(address).toMatchObject({ view: 'safety', q: 'jacket', f: `customer:${customer};category:SAFETY`, mine: true, open: 'c1', log: false })
     expect(addressOf(params('view=nonsense')).view).toBe('open')
     expect(addressText(addressOf(null))).toBe('')
     expect(addressText({ ...addressOf(null), view: 'new', log: true })).toBe('?view=new&new=1')
-    expect(queryOf(address, 50)).toMatchObject({ view: 'safety', q: 'jacket', category: 'SAFETY', owner: 'me', partyId: 'p1', limit: 50, cursor: null })
+    expect(queryOf(address, 50)).toMatchObject({ view: 'safety', q: 'jacket', f: `customer:${customer};category:SAFETY`, owner: 'me', limit: 50, cursor: null })
     expect(isFiltered(addressOf(null))).toBe(false)
     expect(isFiltered(addressOf(params('shipmentId=s1')))).toBe(true)
   })

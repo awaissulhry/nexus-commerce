@@ -43,10 +43,8 @@
   "chip": {
     "clearAll": "Clear all",
     "label": "Filters",
-    "lot": "Lot {code}",
     "receipt": "Receipt {number}",
     "remove": "Remove filter: {filter}",
-    "thisLot": "This lot",
     "thisReceipt": "This receipt"
   },
   "claimTab": {
@@ -371,14 +369,11 @@
     "age_one": "{count} day",
     "age_other": "{count} days",
     "agreed": "agreed {amount}",
-    "closedNote": "Every closed claim is listed; the tile counts this month’s only.",
     "empty": {
       "body": "Goods sent back to a supplier and claims for credit appear here.",
       "title": "No returns or claims"
     },
-    "everyKind": "Returns and claims",
     "failed": "Couldn't load returns and claims",
-    "kindLabel": "Kind",
     "lines_one": "{count} line",
     "lines_other": "{count} lines",
     "noMatch": {
@@ -647,7 +642,6 @@
   },
   "tile": {
     "closed": "Closed this month",
-    "closedHint": "This month only; the list shows every closed one",
     "credit": "Credit expected",
     "creditHint": "Accepted claims that ask for a credit note",
     "open": "Open",
@@ -684,7 +678,9 @@
     "draft": "Drafts",
     "open": "Open",
     "rejected": "Rejected",
-    "sent": "Waiting for the supplier"
+    "sent": "Waiting for the supplier",
+    "credit": "Accepted, for a credit",
+    "closedMonth": "Closed this month"
   },
   "newClaim": {
     "title": "New claim",

@@ -21,50 +21,9 @@ import { quoteWall } from '../../../modules/sales/quotes/list-terms'
 import { officeContextOf as quotesDoor } from '../../../modules/sales/quotes/store'
 import { officeOf as serviceOfficeOf } from '../../../modules/sales/service/access'
 import { caseWall } from '../../../modules/sales/service/list'
-import { choicesOf, filterSource, partyChoices, siteChoices, styleChoices, type ChoicesCaller, type ChoicesRead, type FilterChoice, type FilterSource } from '../source'
+import { choicesOf, filterSource, namedCodes, partyChoices, peopleOf, siteChoices, styleChoices, userChoices, type ChoicesCaller, type ChoicesRead, type FilterChoice, type FilterSource } from '../source'
 
 /** N33 — the choices of the filter bars of Sales, each through the list's own door and wall. s2-lines-tabs: an order's label, product and site never come from a line an order change took out (`takenOut`), as its cells and its filter read them. */
-
-/** The people the list's rows name as their owner (never the whole user list, which is the admins'). */
-const userChoices =
-  (wall: (actor: Actor) => Prisma.UserWhereInput): ChoicesRead =>
-  ({ db, actor }, ask) =>
-    choicesOf(
-      ask,
-      ({ search, ids }, take) =>
-        db.user.findMany({ where: { AND: [wall(actor), ids ? { id: { in: [...ids] } } : {}, search ? { displayName: { contains: search, mode: 'insensitive' } } : {}] }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], take, select: { id: true, displayName: true } }),
-      (row) => row.displayName,
-    )
-
-/** The same for rows that hold only the person's id (no relation to read through): the ids of the rows first. */
-const peopleOf =
-  (idsOf: (caller: ChoicesCaller) => Promise<readonly (string | null)[]>): ChoicesRead =>
-  async (caller, ask) => {
-    const ids = (await idsOf(caller)).filter((id): id is string => id !== null)
-    return userChoices(() => ({ id: { in: ids } }))(caller, ask)
-  }
-
-/** A country's or a language's name in this language, as the column says it; the code when it has none. */
-function nameOfCode(type: 'region' | 'language', code: string, lang: 'it' | 'en'): string {
-  try {
-    const name = new Intl.DisplayNames([lang], { type }).of(code) ?? code
-    return name.charAt(0).toLocaleUpperCase(lang) + name.slice(1)
-  } catch {
-    return code
-  }
-}
-
-/** The countries or languages the list's rows have, by their names in the reader's language (a short list: typing searches the names). */
-const namedCodes =
-  (type: 'region' | 'language', codesOf: (caller: ChoicesCaller) => Promise<readonly string[]>): ChoicesRead =>
-  async (caller, ask) => {
-    const needle = ask.q?.toLowerCase()
-    const choices = (await codesOf(caller))
-      .map((code): FilterChoice => ({ value: code, label: nameOfCode(type, code, 'en'), names: { en: nameOfCode(type, code, 'en'), it: nameOfCode(type, code, 'it') } }))
-      .filter((choice) => !needle || ask.picked.includes(choice.value) || [choice.value, ...Object.values(choice.names ?? {})].some((text) => text.toLowerCase().includes(needle)))
-      .sort((a, b) => a.label.localeCompare(b.label))
-    return { choices, more: false }
-  }
 
 /** The customers of the Customers list: its two roles, inside the reader's reach. */
 const customerWall = (actor: Actor): Prisma.PartyWhereInput => ({ AND: [scopeWhere(actor, PARTIES_VIEW, PARTY_SCOPE) as Prisma.PartyWhereInput, { roles: { hasSome: ['CUSTOMER', 'BRAND'] } }] })

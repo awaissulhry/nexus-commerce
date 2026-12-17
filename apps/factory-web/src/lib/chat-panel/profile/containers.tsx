@@ -6,6 +6,8 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { useT } from '../../i18n/provider'
 import { usePanelPlace } from '../../record-thread/head/panel-place'
 import { dayOf } from '../../record-thread/parts/time'
+import { FloorInside, useFloorInside } from '../bridge/containers' // session 5 N23
+import { isFloorFaceKey } from '@nexus/factory-domain/threads/chat/floor-bridge'
 import { GroupDeleteWindow } from '../delete'
 import { CHAT_PANEL_NS } from '../door'
 import { groupNameOf, nameOk } from '../groups/model'
@@ -242,6 +244,11 @@ function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { r
   const candidates = useMemo(() => (Array.isArray(pick) ? candidatesOf(pick, peopleAnswer?.people ?? []) : pick), [pick, peopleAnswer])
   const hero = answer ? heroOf(answer, door, peopleAnswer?.people.length ?? null, { t: panelT, life }) : null
 
+  // Session 5 N23: the office reads a chat with the floor's floor people by their real names in a part of their own; the customer (and a
+  // reader without that right) keeps them in the list, by the name shown.
+  const inside = useFloorInside(api, groupId, peopleAnswer?.floorChat ?? null)
+  const listed = inside.bridge ? (peopleAnswer?.people ?? []).filter((person) => !isFloorFaceKey(person.key)) : (peopleAnswer?.people ?? [])
+
   const model: ChatInfoModel = {
     door,
     state: info.state,
@@ -258,7 +265,7 @@ function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { r
       door,
       kind: answer?.kind ?? peopleAnswer?.kind ?? 'GROUP',
       state: people.state,
-      people: peopleAnswer?.people ?? [],
+      people: listed,
       everybody: peopleAnswer?.everybody ?? false,
       mayAdd: peopleAnswer?.may.addPeople ?? false,
       addOpen,
@@ -268,6 +275,7 @@ function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { r
       problem: door === 'office' && answer?.problem === true,
       peopleByCustomerHref: door === 'office' ? host.peopleByCustomerHref : null,
     },
+    ...(inside.bridge ? { floorPart: <FloorInside api={api} bridge={inside.bridge} mayChange={peopleAnswer?.may.addPeople ?? false} onChanged={inside.put} /> } : {}),
     media: {
       door,
       tab,

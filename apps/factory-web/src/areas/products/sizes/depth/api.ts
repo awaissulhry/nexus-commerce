@@ -23,6 +23,8 @@ const key = () => ({ idempotencyKey: newIdempotencyKey() })
 
 export interface PomQuery {
   q?: string
+  /** N33: the filter bar's term. */
+  f?: string
   kind?: 'BODY' | 'GARMENT'
   status?: 'ACTIVE' | 'ARCHIVED' | 'ALL'
   limit?: number
@@ -34,7 +36,7 @@ export type PomPage = z.infer<typeof pomPage>
 const onePom = z.object({ point: pomView })
 
 export const listPoms = (api: ApiClient, query: PomQuery): Promise<PomPage> =>
-  api.get('/product/points-of-measure', { query: { q: query.q?.trim() || undefined, kind: query.kind, status: query.status ?? 'ACTIVE', limit: query.limit ?? 100, cursor: query.cursor ?? undefined }, schema: pomPage })
+  api.get('/product/points-of-measure', { query: { q: query.q?.trim() || undefined, f: query.f, kind: query.kind, status: query.status ?? 'ACTIVE', limit: query.limit ?? 100, cursor: query.cursor ?? undefined }, schema: pomPage })
 
 export const getPom = (api: ApiClient, id: string): Promise<PomView> => api.get(`/product/points-of-measure/${enc(id)}`, { schema: onePom }).then((answer) => answer.point)
 
@@ -78,7 +80,10 @@ export const clearPomPicture = (api: ApiClient, point: Pick<PomRow, 'id' | 'vers
 
 export interface RuleQuery {
   q?: string
+  /** The rules of one size scale (the product's specification; the list's bar asks its scales in `f`). */
   scaleId?: string
+  /** N33: the filter bar's term. */
+  f?: string
   status?: 'ACTIVE' | 'ARCHIVED' | 'ALL'
   limit?: number
   cursor?: string | null
@@ -89,7 +94,7 @@ export type RulePage = z.infer<typeof rulePage>
 const oneRule = z.object({ rule: ruleView })
 
 export const listRules = (api: ApiClient, query: RuleQuery): Promise<RulePage> =>
-  api.get('/product/grade-rules', { query: { q: query.q?.trim() || undefined, scaleId: query.scaleId, status: query.status ?? 'ACTIVE', limit: query.limit ?? 100, cursor: query.cursor ?? undefined }, schema: rulePage })
+  api.get('/product/grade-rules', { query: { q: query.q?.trim() || undefined, scaleId: query.scaleId, f: query.f, status: query.status ?? 'ACTIVE', limit: query.limit ?? 100, cursor: query.cursor ?? undefined }, schema: rulePage })
 
 export const getRule = (api: ApiClient, id: string): Promise<RuleView> => api.get(`/product/grade-rules/${enc(id)}`, { schema: oneRule }).then((answer) => answer.rule)
 

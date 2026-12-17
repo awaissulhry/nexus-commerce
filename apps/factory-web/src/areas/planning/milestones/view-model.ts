@@ -1,6 +1,6 @@
 import type { GateKind, WaitingTile } from '@nexus/factory-domain/planning/milestones/rules'
 import type { LiveState } from '../../../shell/live/bus'
-import type { GateChoices, Milestones } from './api'
+import type { GateChoices, Milestones, Order } from './api'
 import type { Can, Controls, GateDraft, ReadProblem, View } from './model'
 
 /** What the Time & action screen draws (SCR-253): one typed model, filled by MilestonesPage or a design case. */
@@ -27,6 +27,8 @@ export interface MilestonesModel {
   readonly me: string
   readonly controls: Controls
   readonly world: Loaded<Milestones>
+  /** N33: orders the filters leave out and a dialog still needs (the milestone open, every order to add a gate to). */
+  readonly outside?: readonly Order[]
   readonly live: LiveState
   readonly updates: number
   readonly notice: Notice | null
@@ -42,6 +44,10 @@ export interface MilestonesActions {
   readonly onView?: (view: View) => void
   readonly onTile?: (tile: WaitingTile | null) => void
   readonly onSearch?: (q: string) => void
+  /** N33: the page's one filter bar. */
+  readonly onFilter?: (f: string) => void
+  /** Every milestone again: no tile, no search (the bar has its own Clear). */
+  readonly onClear?: () => void
   readonly onRetry?: () => void
   readonly onShowUpdates?: () => void
   readonly onOpen?: (milestoneId: string | null) => void

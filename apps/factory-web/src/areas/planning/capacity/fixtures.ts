@@ -1,4 +1,6 @@
 import { createElement, type ReactNode } from 'react'
+import { capacityTiles } from '@nexus/factory-domain/planning/capacity/load'
+import { workshopTiles } from '@nexus/factory-domain/planning/subcontract-capacity/rules'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import { permissionCheck } from '../../../lib/session/session'
 import { officeNavFor } from '../../../shell/nav/office-nav'
@@ -58,6 +60,7 @@ function lane(n: number, kind: CapacityLane['kind'], code: string, name: string,
   })
   const available = cells.reduce((sum, entry) => sum + Number(entry.availableMinutes), 0)
   const bookedAll = cells.reduce((sum, entry) => sum + Number(entry.bookedMinutes), 0)
+  const free = cells.slice(0, 4).reduce((sum, entry) => sum + Number(entry.availableMinutes) - Number(entry.bookedMinutes), 0)
   return {
     kind,
     id: uid(kind === 'LINE' ? '4444' : '2222', n),
@@ -74,6 +77,7 @@ function lane(n: number, kind: CapacityLane['kind'], code: string, name: string,
     does: null,
     cells,
     overall: { availableMinutes: one(available), bookedMinutes: one(bookedAll), loadPct: available > 0 ? ((bookedAll / available) * 100).toFixed(1) : null, overMinutes: one(Math.max(0, bookedAll - available)) },
+    glance: { overThisWeek: Number(cells[0]!.overMinutes) > 0, loadPctThisWeek: cells[0]!.loadPct, freeMinutesNext4Weeks: one(Math.max(0, free)) },
     unplaced: { pastDueMinutes: '0.0', undatedMinutes: '0.0' },
     heldWorkOrders: 0,
     ...over,
@@ -96,7 +100,7 @@ export const CAPACITY: Capacity = {
   asOf: '2026-11-16T08:12:00.000Z',
   buckets: WEEKS,
   lanes: LANES,
-  tiles: { lanesOverThisWeek: 1, freeMinutesNext4Weeks: { lines: '58730.0', workCentres: '102300.0' }, mostLoadedThisWeek: { kind: 'LINE', id: LANES[1]!.id, code: 'L2', loadPct: '113.6' } },
+  tiles: capacityTiles(LANES),
   workOrdersWithoutLine: 2,
 }
 
@@ -138,6 +142,7 @@ function workshopLine(n: number, code: string, name: string, kind: string | null
     capacity: perWeek === null ? [] : [{ id: uid('5656', n * 10 + (kind ? 1 : 2)), perWeek, validFrom: '2026-11-01', validTo: kind ? null : '2026-12-23' }],
     cells,
     overall: { available: perWeek === null ? null : one(available), booked: one(bookedAll), proposed: one(proposed.reduce((sum, value) => sum + value, 0)), loadPct: perWeek === null || available === 0 ? null : ((bookedAll / available) * 100).toFixed(1), over: cells.some((cell) => cell.over) },
+    overThisWeek: cells[0]!.over,
   }
 }
 
@@ -156,7 +161,7 @@ export const SUBCONTRACTORS: Subcontractors = {
   asOf: CAPACITY.asOf,
   buckets: WEEKS,
   lanes: WORKSHOP_LINES,
-  tiles: { subcontractorsOverThisWeek: 1, workshopsWithoutCapacity: 1 },
+  tiles: workshopTiles(WORKSHOP_LINES),
 }
 
 const BETA_W47 = workshopCellKey(WORKSHOP_LINES[0]!, '2026-W47')
@@ -234,7 +239,7 @@ function CapacityDesign({ model }: { model: CapacityCase }) {
 }
 
 const PLANNER = rolePermissions('planner')
-const CONTROLS = { site: SITE.id, from: null, to: null, bucket: 'WEEK' as const, tile: null, cell: null, heat: null }
+const CONTROLS = { site: SITE.id, from: null, to: null, bucket: 'WEEK' as const, tile: null, f: '', cell: null, heat: null }
 
 function make(over: Partial<CapacityModel> = {}, permissions: readonly string[] = PLANNER): CapacityCase {
   return {
@@ -291,6 +296,8 @@ export const designScreen = defineDesignScreen<CapacityCase>({
     { id: 'subs-error', label: 'The workshops could not be read: our lanes stay, the tile says —', model: make({ subcontractors: { status: 'error', problem: 'error.failed' } }) },
     { id: 'days', label: 'Bucket Day: the weekend has no shift', model: make({ capacity: { status: 'ready', value: DAYS }, controls: { ...CONTROLS, bucket: 'DAY' } }) },
     { id: 'tile-over', label: 'Tile pressed: lanes over 100% this week', model: make({ controls: { ...CONTROLS, tile: 'over' } }) },
+    { id: 'filter-over', label: 'N33: the filter bar, over its capacity: the red rows, and the tiles count them', model: make({ controls: { ...CONTROLS, f: 'overloaded:yes' } }) },
+    { id: 'filter-tile-empty', label: 'N33: a tile none of the filtered lanes matches', model: make({ controls: { ...CONTROLS, tile: 'over', f: 'overloaded:no' } }) },
     { id: 'tile-most', label: 'Tile pressed: the most loaded lane', model: make({ controls: { ...CONTROLS, tile: 'most' } }) },
     { id: 'cell', label: 'A cell’s orders: Linea 2 · week 47 (J / K across cells)', model: make({ controls: { ...CONTROLS, cell: L2W47 }, cell: { key: L2W47, orders: { status: 'ready', value: ORDERS } } }), note: 'Per work order and operation: garments still to do, minutes, share; placed by the board or at the due date. Open on board opens a window of its own.' },
     { id: 'cell-loading', label: 'A cell’s orders: reading', model: make({ controls: { ...CONTROLS, cell: L2W47 }, cell: { key: L2W47, orders: { status: 'loading' } } }) },

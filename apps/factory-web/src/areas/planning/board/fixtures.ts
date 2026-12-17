@@ -464,6 +464,7 @@ const SUBCONTRACTORS: Subcontractors = {
         return { key: date, from: date, to: date, available: open ? '480.0' : '0.0', booked: booked.toFixed(1), proposed: '0.0', loadPct: open ? ((booked / 480) * 100).toFixed(1) : null, over: false, openDays: open ? 1 : 0, closedDays: open ? 0 : 1 }
       }),
       overall: { available: '4800.0', booked: '350.0', proposed: '0.0', loadPct: '7.3', over: false },
+      overThisWeek: false,
     },
   ],
   tiles: { subcontractorsOverThisWeek: 0, workshopsWithoutCapacity: 0 },

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { balancesFromSums, quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { lotUnitCost, stockValue } from '@nexus/factory-domain/inventory/ledger/valuation'
@@ -8,8 +8,12 @@ import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { officeContextOf, seesCost } from '../store'
+import { officeContextOf, seesCost, type Reader } from '../store'
 import { nameOf } from './store'
+// N33: the filter bar above the stock.
+import { WORKSHOP_STOCK_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { rowTest } from '@nexus/factory-domain/views/filters/spec'
+import { asksOf } from '../../../platform/list-filters/where'
 
 /**
  * Stock at each subcontractor (B-W2a-25; SCM-141; design purchasing.subcontracting "Stock at subcontractors"): every
@@ -26,48 +30,62 @@ export interface StockQuery {
   readonly partyId?: string | undefined
   readonly locationId?: string | undefined
   readonly itemId?: string | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
 }
 
 const unique = <T>(values: readonly (T | null | undefined)[]): T[] => [...new Set(values.filter((value): value is T => value !== null && value !== undefined))]
+
+/** What lies at each workshop place the person reaches: the ledger's balances by material, colour, lot and hide. N33: the choices of the bar ask it too. */
+export async function workshopBalances(client: Reader, actor: Actor, query: Omit<StockQuery, 'f'> = {}) {
+  const locations = await client.location.findMany({
+    where: {
+      AND: [
+        scopeWhere(actor, PURCHASING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.LocationWhereInput,
+        { kind: 'SUBCONTRACTOR' },
+        query.siteId ? { siteId: query.siteId } : {},
+        query.partyId ? { partyId: query.partyId } : {},
+        query.locationId ? { id: query.locationId } : {},
+      ],
+    },
+    select: { id: true, siteId: true, code: true, name: true, partyId: true },
+    orderBy: { code: 'asc' },
+  })
+  const ids = locations.map((location) => location.id)
+  const item = query.itemId ? { itemId: query.itemId } : {}
+  const by = ['siteId', 'itemId', 'itemColourId', 'lotId', 'hideId'] as const
+  // One query after another (a scoped client may be one transaction's connection).
+  const into = ids.length === 0 ? [] : await client.stockMove.groupBy({ by: ['toLocationId', ...by], where: { toLocationId: { in: ids }, ...item }, _sum: { baseQuantity: true }, _max: { occurredAt: true } })
+  const outOf = ids.length === 0 ? [] : await client.stockMove.groupBy({ by: ['fromLocationId', ...by], where: { fromLocationId: { in: ids }, ...item }, _sum: { baseQuantity: true } })
+  const side = (row: { siteId: string; itemId: string; itemColourId: string | null; lotId: string | null; hideId: string | null; _sum: { baseQuantity: Prisma.Decimal | null } }, locationId: string) => ({
+    siteId: row.siteId,
+    itemId: row.itemId,
+    itemColourId: row.itemColourId,
+    lotId: row.lotId,
+    hideId: row.hideId,
+    locationId,
+    quantity: row._sum.baseQuantity?.toString() ?? '0',
+  })
+  const balances = balancesFromSums(
+    into.map((row) => side(row, row.toLocationId!)),
+    outOf.map((row) => side(row, row.fromLocationId!)),
+  ).filter((balance) => balance.onHand.greaterThan(0))
+  return { locations, balances, into }
+}
 
 /** purchasing.view: our stock at the workshops the caller reaches. */
 export async function subcontractorStock(caller: CommandCaller, query: StockQuery) {
   const context = officeContextOf(caller)
   const withCost = seesCost(context)
+  const asks = asksOf(actorOf(context), WORKSHOP_STOCK_FILTERS, query.f)
   return caller.withClient(async (client) => {
-    const locations = await client.location.findMany({
-      where: {
-        AND: [
-          scopeWhere(actorOf(context), PURCHASING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.LocationWhereInput,
-          { kind: 'SUBCONTRACTOR' },
-          query.siteId ? { siteId: query.siteId } : {},
-          query.partyId ? { partyId: query.partyId } : {},
-          query.locationId ? { id: query.locationId } : {},
-        ],
-      },
-      select: { id: true, siteId: true, code: true, name: true, partyId: true },
-      orderBy: { code: 'asc' },
-    })
-    const ids = locations.map((location) => location.id)
-    if (ids.length === 0) return { rows: [], workshops: [], truncated: false }
-    const item = query.itemId ? { itemId: query.itemId } : {}
-    const by = ['siteId', 'itemId', 'itemColourId', 'lotId', 'hideId'] as const
-    // One query after another (a scoped client may be one transaction's connection).
-    const into = await client.stockMove.groupBy({ by: ['toLocationId', ...by], where: { toLocationId: { in: ids }, ...item }, _sum: { baseQuantity: true }, _max: { occurredAt: true } })
-    const outOf = await client.stockMove.groupBy({ by: ['fromLocationId', ...by], where: { fromLocationId: { in: ids }, ...item }, _sum: { baseQuantity: true } })
-    const side = (row: { siteId: string; itemId: string; itemColourId: string | null; lotId: string | null; hideId: string | null; _sum: { baseQuantity: Prisma.Decimal | null } }, locationId: string) => ({
-      siteId: row.siteId,
-      itemId: row.itemId,
-      itemColourId: row.itemColourId,
-      lotId: row.lotId,
-      hideId: row.hideId,
-      locationId,
-      quantity: row._sum.baseQuantity?.toString() ?? '0',
-    })
-    const balances = balancesFromSums(
-      into.map((row) => side(row, row.toLocationId!)),
-      outOf.map((row) => side(row, row.fromLocationId!)),
-    ).filter((balance) => balance.onHand.greaterThan(0))
+    const { locations, balances: all, into } = await workshopBalances(client, actorOf(context), query)
+    if (locations.length === 0) return { rows: [], workshops: [], truncated: false }
+    const locationOf = new Map(locations.map((location) => [location.id, location]))
+    // N33: every balance is tested before the rows are cut.
+    const balances = all.filter(
+      rowTest<typeof WORKSHOP_STOCK_FILTERS, (typeof all)[number]>(WORKSHOP_STOCK_FILTERS, asks, { workshop: (balance) => locationOf.get(balance.locationId)?.partyId, material: (balance) => balance.itemId, lot: (balance) => balance.lotId }, ''),
+    )
     const lastIn = new Map(into.map((row) => [`${row.toLocationId}|${row.itemId}|${row.itemColourId}|${row.lotId}|${row.hideId}`, row._max.occurredAt]))
     const items = new Map(
       (await client.item.findMany({ where: { id: { in: unique(balances.map((balance) => balance.itemId)) } }, select: { id: true, code: true, name: true, baseUom: true, currency: true, ...(withCost ? { standardCost: true } : {}) } })).map((row) => [row.id, row]),
@@ -82,7 +100,6 @@ export async function subcontractorStock(caller: CommandCaller, query: StockQuer
     const valuations = withCost
       ? await client.stockValuation.findMany({ where: { lotId: { in: unique(balances.map((balance) => balance.lotId)) } }, select: { siteId: true, lotId: true, quantity: true, unitCost: true } })
       : []
-    const locationOf = new Map(locations.map((location) => [location.id, location]))
     const lotCosts = new Map<string, Decimal | null>()
     const unitCostOf = (balance: (typeof balances)[number]): Decimal | null => {
       if (balance.lotId) {

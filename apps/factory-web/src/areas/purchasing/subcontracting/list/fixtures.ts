@@ -39,7 +39,6 @@ export function listCase(role: RoleCase, over: Partial<SubcontractingModel> = {}
       balances: { value: BALANCES, problem: null },
       balanceRows: { items: null, more: false, problem: null },
       ageing: { value: AGEING, problem: null },
-      stockWorkshop: null,
       stockQ: '',
       asOf: NOW,
       live: 'live',

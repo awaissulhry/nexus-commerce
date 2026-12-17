@@ -338,6 +338,8 @@ model Worker {
   // owb-fl-lm4 baskets.prisma (S5 LM round): the teams' "People missing today" they set as leader (only where the site names
   // workers).
   teamDayMissing     TeamDayMissing[]  @relation("TeamDayMissingSetBy")
+  // Session 5 chat.prisma (Owner round 2026-12-17, N23): the brand chats the office put them in (under a shown name).
+  chatFloorMemberships ChatFloorMember[] @relation("ChatFloorMemberWorker")
 
   @@unique([tenantId, employeeCode])
   // The target of the tenant- and site-safe references from the worker's rows.

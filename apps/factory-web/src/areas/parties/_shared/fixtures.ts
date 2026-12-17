@@ -518,7 +518,6 @@ export function listModel(side: Side, over: Partial<PartiesListModel> = {}): Par
     more: false,
     tiles: side === 'customers' ? { active: 7, prospects: 2, vies: 3, invoice: 2, blocked: 1 } : { active: 7, prospects: 1, blocked: 1 },
     view: 'open',
-    filters: {},
     query: '',
     asOf: NOW,
     live: 'live',

@@ -1,0 +1,407 @@
+/* Session 2 PR 2 — the lines grid (lib/lines-grid): layout only, the design system's semantic tokens. */
+.fw-lg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  --fw-lg-gutter: 18px;
+  --nds-grid-group-indent: 0px; /* a band's name stands over its first column's name (design 1) */
+}
+/* The sheet is as high as its rows (the foot right under the last one), and at most what the screen leaves below it; more rows scroll. */
+.fw-lg > .nds-grid-sheet {
+  height: auto;
+  max-height: calc(100dvh - var(--nds-grid-sheet-top, 0px));
+  min-height: min(360px, calc(var(--fw-lg-rows) * 40px + 130px));
+  border: 0;
+  border-radius: 0;
+}
+.fw-lg > .nds-grid-sheet > .nds-ag-fill {
+  flex: 0 1 auto;
+  height: calc(2 * var(--nds-grid-header-h) + var(--fw-lg-rows) * var(--ag-row-height) + 1px);
+}
+/* edge to edge: the bar's and the foot's words start on the mail part's line */
+.fw-lg > .nds-gridcard.nds-grid-sheet .nds-toolbar,
+.fw-lg > .nds-gridcard.nds-grid-sheet .nds-grid-footstrip {
+  padding-inline: var(--fw-lg-gutter);
+}
+/* a thin line where a band starts, through every row (design 1) */
+.fw-lg .ag-cell.is-bandstart:not(.ag-cell-focus, .ag-cell-range-selected),
+.fw-lg .ag-header-cell.is-bandstart {
+  border-left: 1px solid var(--nds-border-subtle);
+}
+.fw-lg-bar {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-lg-title {
+  font-size: var(--nds-font-size-md);
+}
+.fw-lg-count,
+.fw-lg-quiet,
+.fw-lg-foot {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-lg-save {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  white-space: nowrap;
+}
+.fw-lg-save.is-saved,
+.fw-lg-save.is-idle {
+  color: var(--nds-success-text);
+}
+.fw-lg-save.is-refused {
+  color: var(--nds-danger-text);
+  white-space: normal;
+}
+
+/* a cell: its words (one line, a second line under them), the ▾ of a list at rest */
+.fw-lg-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+}
+.fw-lg-cell.is-num {
+  justify-content: flex-end;
+}
+.fw-lg-cell.is-door {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.fw-lg-cell.is-door .fw-lg-celltext {
+  text-decoration: underline dotted;
+}
+.fw-lg-cellwords {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+  line-height: 1.2;
+}
+.fw-lg-cell.is-num .fw-lg-cellwords {
+  align-items: flex-end;
+}
+.fw-lg-celltext,
+.fw-lg-cellsub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-lg-cellsub {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+.fw-lg-cell.is-own .fw-lg-celltext {
+  font-style: italic;
+}
+.fw-lg-cell.is-placeholder {
+  color: var(--nds-text-3);
+}
+.fw-lg-chevron {
+  flex: none;
+  color: var(--nds-text-3);
+}
+/* why a cell is refused or held: the design system's tooltip around the whole cell (its floating bubble carries the class too and keeps its
+   own size); the words for a screen reader */
+.fw-lg-reason:not(.nds-tooltip--portal) {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+}
+.fw-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.fw-lg-celltext.is-nothing {
+  color: var(--nds-text-2);
+}
+.fw-lg-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+}
+
+/* the list in the cell (design 1: 330 wide; New… and Other under a line, in the link's colour) */
+.fw-lg-listeditor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  width: 330px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: var(--nds-space-8);
+  background: var(--nds-surface);
+}
+.fw-lg-listeditor .nds-field > .ad.suf {
+  border: 0;
+  background: none;
+}
+/* the design system's list inside the editor: the editor is the box */
+.fw-lg-listpanel.nds-combo-pop {
+  width: 100%;
+  min-width: 0;
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.fw-lg-listpanel .nds-listbox-trailing {
+  max-width: 66%;
+  text-align: end;
+  white-space: normal;
+}
+/* New… and Other: the last rows, in the link's colour, under a line; they stay in sight under a long list. The list draws them as its
+   last group when the choices have groups, else as its last buttons. */
+.fw-lg-listpanel:is(.has-more-1, .has-more-2) > .nds-combo-group:last-child > button > :not(.nds-listbox-trailing),
+.fw-lg-listpanel.has-more-1 > button:nth-last-child(1) > :not(.nds-listbox-trailing),
+.fw-lg-listpanel.has-more-2 > button:nth-last-child(-n + 2) > :not(.nds-listbox-trailing) {
+  color: var(--nds-text-link);
+}
+.fw-lg-listpanel:is(.has-more-1, .has-more-2) > .nds-combo-group:last-child:not(:first-child),
+.fw-lg-listpanel.has-more-1 > button:nth-last-child(1):not(:first-child),
+.fw-lg-listpanel.has-more-2 > button:nth-last-child(-n + 2):not(:first-child) {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background-color: var(--nds-surface);
+}
+.fw-lg-listpanel:is(.has-more-1, .has-more-2) > .nds-combo-group:last-child:not(:first-child),
+.fw-lg-listpanel.has-more-1 > button:nth-last-child(1):not(:first-child),
+.fw-lg-listpanel.has-more-2 > button:nth-last-child(2):not(:first-child) {
+  margin-top: var(--nds-space-4);
+  border-top: 1px solid var(--nds-border-subtle);
+  border-radius: 0;
+}
+.fw-lg-listpanel:is(.has-more-1, .has-more-2) > .nds-combo-group:last-child > button,
+.fw-lg-listpanel.has-more-1 > button:nth-last-child(1),
+.fw-lg-listpanel.has-more-2 > button:nth-last-child(-n + 2) {
+  height: 30px;
+  min-height: 0;
+  padding-block: 0;
+}
+.fw-lg-listpanel.has-more-2 > button:nth-last-child(2):not(:first-child) {
+  bottom: 30px;
+}
+.fw-lg-listpanel > button:nth-last-child(-n + 2).active {
+  background-color: var(--nds-surface-hover);
+}
+/* the open list is a card of its own over the rows */
+.fw-lg-listeditor,
+.fw-lg-chips {
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+  box-shadow: var(--nds-shadow-pop);
+}
+
+/* the Size list (design 2: 300 wide) */
+.fw-lg-chips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  width: 300px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: var(--nds-space-12);
+  background: var(--nds-surface);
+}
+.fw-lg-chips p {
+  margin: 0;
+}
+.fw-lg-chipshead {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.fw-lg-chiprow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+}
+.fw-lg-chiprow .fw-lg-chip {
+  min-width: 40px;
+  justify-content: center;
+}
+.fw-lg-chiprow .fw-lg-chip.is-on {
+  border-color: var(--nds-primary);
+  background: var(--nds-primary-soft);
+}
+.fw-lg-chiprow .fw-lg-chip.is-active,
+.fw-lg-chipsline.is-active {
+  outline: 2px solid var(--nds-focus-ring);
+  outline-offset: 1px;
+}
+.fw-lg-chipsmore {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  padding-top: var(--nds-space-8);
+  border-top: 1px solid var(--nds-border-subtle);
+}
+.fw-lg-chipsline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--nds-font-size-sm);
+  text-align: start;
+}
+button.fw-lg-chipsline {
+  cursor: pointer;
+}
+.fw-lg-chipsword {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  flex: none;
+  color: var(--nds-text-link);
+  font-weight: 500;
+}
+
+/* Deliver this line to… */
+.fw-lg-deliver {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}
+.fw-lg-deliver p {
+  margin: 0;
+}
+.fw-lg-deliverrow {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 2fr) minmax(0, 1.2fr);
+  gap: var(--nds-space-8);
+}
+
+/* the Columns window's names */
+.fw-lg-names {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+.fw-lg-name {
+  display: grid;
+  grid-template-columns: minmax(96px, 1fr) minmax(120px, 2fr);
+  align-items: center;
+  gap: var(--nds-space-8);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* the phone: one card per row (design 6: the product with its ⋯, then the fields in pairs) */
+.fw-lg-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+.fw-lg-cardsbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.fw-lg-cardsright {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin-inline-start: auto;
+}
+.fw-lg-cardsfoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+}
+.fw-lg-cardhead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-lg-cardhead > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.fw-lg-cardfields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--nds-space-4) var(--nds-space-12);
+  margin: var(--nds-space-8) 0 0;
+}
+.fw-lg-cardfield {
+  min-width: 0;
+}
+.fw-lg-cardfield.is-wide {
+  grid-column: 1 / -1;
+}
+.fw-lg-cardfield dt {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+.fw-lg-cardfield dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--nds-space-8);
+  margin: 0;
+  min-width: 0;
+}
+.fw-lg-cardpick {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--nds-space-4);
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.fw-lg-cardpick .fw-lg-celltext {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.fw-lg-cardpick .is-own .fw-lg-celltext {
+  font-style: italic;
+}
+.fw-lg-cardpick.is-refused {
+  border-bottom: 2px solid var(--nds-danger);
+}
+.fw-lg-cardreason {
+  flex: 1 1 100%;
+  color: var(--nds-danger-text);
+  font-size: var(--nds-font-size-sm);
+}

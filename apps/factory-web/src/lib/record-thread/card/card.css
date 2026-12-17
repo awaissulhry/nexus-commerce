@@ -643,6 +643,75 @@ button.fw-rt-corr {
   cursor: pointer;
 }
 
+/* Session 5 N23: a file row with the host's button at its end ("Show to the floor"), in one frame; under 340 px the button goes below. */
+.fw-rt-filerow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 -6px 4px;
+  padding: 2px 9px 2px 3px;
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface-sunken);
+}
+
+.fw-rt-filerow > .fw-rt-file {
+  flex: 1 1 180px;
+  width: auto;
+  margin: 0;
+  background: none;
+}
+
+.fw-rt-filerow > .fw-rt-filedoor {
+  flex: none;
+  margin-inline-start: auto;
+  border-radius: var(--nds-radius-pill);
+}
+
+/* … in the chat panel: one frame (the card's own tint goes), the file's name on two lines before it is cut. */
+.fw-cp .fw-rt-filerow {
+  margin: 2px 0;
+  border-radius: 9px;
+}
+
+.fw-cp .fw-rt-filerow > .fw-rt-file {
+  flex: 1 1 150px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 6px 4px;
+}
+
+.fw-cp .fw-rt-filerow > .fw-rt-file::before {
+  display: none;
+}
+
+.fw-cp .fw-rt-filerow .fw-rt-file-name b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Session 5 N23: "Waits for the office" and its words side by side; the floor person's "shown as …" goes under the name, never cut. */
+.fw-rt-bline.is-waits > svg {
+  align-self: flex-start;
+  margin-block-start: 2px;
+}
+
+.fw-rt-bline.is-waits > svg + span {
+  flex: 1 1 120px;
+  min-inline-size: 0;
+}
+
+.fw-rt-msg.is-bridged .fw-rt-name {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.fw-rt-msg.is-bridged .fw-rt-name-org {
+  flex: 0 1 auto;
+  white-space: normal;
+}
+
 .fw-rt-file > svg {
   flex: none;
   color: var(--nds-text-2);

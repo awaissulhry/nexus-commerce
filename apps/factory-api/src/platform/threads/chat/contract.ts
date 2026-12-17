@@ -130,6 +130,8 @@ export const chatPeopleContract = defineContract({
       /** General: the customer's people and the owner's pool, all of them. */
       everybody: z.boolean(),
       may: output({ addPeople: z.boolean() }),
+      /** Session 5 N23: a chat the office opened with the floor, and the order it is about (the customer's reference on the portal); absent: any other chat. */
+      floorChat: output({ orderRef: z.string().nullable() }).optional(),
     }),
   },
 })

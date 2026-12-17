@@ -199,16 +199,36 @@ describe('orders at risk (PLN-174)', { timeout: 300_000 }, () => {
         if (size.finish !== null && size.finishSource !== 'STOCK') expect(size.finish > today, `${line.order.number} ${size.size} ${size.finishSource} ${size.finish}`).toBe(true)
       }
     }
-    // The tiles count the lines in them; the risk counts add up to the lines.
+    // The tiles count the lines in them.
     expect(list.tiles.AT_RISK).toBe((list.lines as Json[]).filter((line) => line.risk === 'AT_RISK' || line.risk === 'LATE').length)
     expect(list.tiles.NO_CERTIFICATE).toBeGreaterThanOrEqual(1)
-    expect(Object.values(list.counts as Record<string, number>).reduce((sum, count) => sum + count, 0)).toBe((list.lines as Json[]).filter((line) => line.risk !== null).length)
     // Late first.
     expect(list.lines[0].risk).toBe('LATE')
     // A saved filter, and no person in the list.
     const atRisk = await ok('planner', 'GET', `/planning/promises?siteId=${A.site}&tile=AT_RISK`)
     expect((atRisk.lines as Json[]).every((line) => line.tiles.includes('AT_RISK'))).toBe(true)
     expect(JSON.stringify(list)).not.toMatch(/promisedBy|proposedBy|displayName/)
+  })
+
+  it('N33: the filter bar — every open line is worked out, then filtered, then cut; the tiles count under it; its choices are the lines the person reads', async () => {
+    const all = await ok('planner', 'GET', `/planning/promises?siteId=${A.site}`)
+    const bar = (f: string, more = '') => ok('planner', 'GET', `/planning/promises?siteId=${A.site}&f=${encodeURIComponent(f)}${more}`)
+    const idsOf = (list: Json) => (list.lines as Json[]).map((line) => line.id as string)
+    const late = await bar('risk:LATE;current:late')
+    expect(idsOf(late)).toEqual((all.lines as Json[]).filter((line) => line.risk === 'LATE' && line.current !== null && line.current < today).map((line) => line.id))
+    expect(late.tiles.AT_RISK).toBe(late.lines.length)
+    const missing = await bar(`certificate:MISSING;order:${A.so2};product:${A.jkt02}`)
+    expect(idsOf(missing)).toContain(A.so2Blk)
+    expect((missing.lines as Json[]).every((line) => line.order.id === A.so2 && line.certificate.state === 'MISSING')).toBe(true)
+    // The cut comes last: one line is shown, the most at risk of them all, and the answer says there are more.
+    const first = await ok('planner', 'GET', `/planning/promises?siteId=${A.site}&limit=1`)
+    expect(first).toMatchObject({ complete: false, tiles: all.tiles })
+    expect(idsOf(first)).toEqual(idsOf(all).slice(0, 1))
+    const customer = (all.lines as Json[])[0]!.customer
+    const choices = await ok('planner', 'GET', '/list-filters/planning.promise/customer')
+    expect(choices.choices).toContainEqual({ value: customer.id, label: customer.name })
+    expect((await ok('planner', 'GET', '/list-filters/planning.promise/order')).choices.map((choice: Json) => choice.value)).toContain(A.so2)
+    await refused('planner', 'GET', `/planning/promises?siteId=${A.site}&f=${encodeURIComponent('risk:LOST')}`, undefined, 400)
   })
 
   it('refuses a reader without promise dates and an unknown site', async () => {

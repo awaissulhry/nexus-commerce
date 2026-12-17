@@ -16,7 +16,9 @@ import { designScreen } from './list/fixtures'
 import {
   actHeld,
   answerBody,
+  barChanged,
   CLAIM_VIEWS,
+  CLAIMS_BAR,
   claimQuery,
   claimsAddress,
   claimsCan,
@@ -83,9 +85,11 @@ describe('returns & claims: the views, the address, the tiles', () => {
     expect(claimQuery('open', none)).toEqual({})
     expect(claimQuery('all', none)).toEqual({ open: false })
     expect(claimQuery('sent', { ...none, q: ' clm ' })).toEqual({ status: 'SENT', q: 'clm' })
-    expect(claimQuery('closed', { ...none, kind: 'RETURN' }, 'c1')).toEqual({ status: 'CLOSED', kind: 'RETURN', cursor: 'c1' })
+    expect(claimQuery('closed', { ...none, f: 'kind:RETURN' }, 'c1')).toEqual({ status: 'CLOSED', f: 'kind:RETURN', cursor: 'c1' })
+    expect(claimQuery('credit', none)).toEqual({ status: 'ACCEPTED', creditExpected: true })
+    expect(claimQuery('closedMonth', none)).toEqual({ status: 'CLOSED', closedThisMonth: true })
     expect(claimQuery('all', { ...none, receipt: 'r1', lot: 'l1' })).toEqual({ open: false, goodsReceiptId: 'r1', lotId: 'l1' })
-    expect(TILES.map((tile) => tile.view)).toEqual(['open', 'sent', 'accepted', 'closed'])
+    expect(TILES.map((tile) => tile.view)).toEqual(['open', 'sent', 'credit', 'closedMonth']) // N33: the tile's rows are the ones it counts
     expect(TILES.map((tile) => tile.count({ open: 5, waitingForSupplier: 1, creditExpected: 2, closedThisMonth: 3 }))).toEqual([5, 1, 2, 3])
   })
 
@@ -96,13 +100,26 @@ describe('returns & claims: the views, the address, the tiles', () => {
     expect(viewFromAddress(new URLSearchParams('receipt=r1'))).toBe('all')
     expect(viewFromAddress(new URLSearchParams('lot=l1&return=1'))).toBe('all')
     expect(viewFromAddress(new URLSearchParams('lot=l1&view=open'))).toBe('open')
-    expect(filtersOf(new URLSearchParams('kind=RETURN&q=x&receipt=r1&lot=l1'))).toEqual({ q: 'x', kind: 'RETURN', receipt: 'r1', lot: 'l1' })
-    expect(filtersOf(new URLSearchParams('kind=NONSENSE')).kind).toBeNull()
-    const filters = { q: '', kind: null, receipt: 'r1', lot: null }
+    expect(filtersOf(new URLSearchParams('kind=RETURN&q=x&receipt=r1&lot=l1'))).toEqual({ q: 'x', f: 'kind:RETURN', receipt: 'r1', lot: 'l1' })
+    expect(filtersOf(new URLSearchParams('kind=NONSENSE')).f).toBe('')
+    const filters = { q: '', f: '', receipt: 'r1', lot: null }
     expect(defaultView(filters)).toBe('all')
     expect(claimsAddress('/w/DEMO/purchasing/claims', 'all', filters)).toBe('/w/DEMO/purchasing/claims?receipt=r1')
     expect(claimsAddress('/w/DEMO/purchasing/claims', 'open', filters, { returnOpen: true })).toBe('/w/DEMO/purchasing/claims?view=open&receipt=r1&return=1')
-    expect(claimsAddress('/w/DEMO/purchasing/claims', 'open', { q: ' a ', kind: 'CLAIM', receipt: null, lot: null })).toBe('/w/DEMO/purchasing/claims?kind=CLAIM&q=a')
+    expect(claimsAddress('/w/DEMO/purchasing/claims', 'open', { q: ' a ', f: 'kind:CLAIM', receipt: null, lot: null })).toBe('/w/DEMO/purchasing/claims?q=a&f=kind%3ACLAIM')
+  })
+
+  it('N33 the filter bar: one status is its own saved row; a lot stays in its own term and opens every state; the tiles count under the rest', () => {
+    const here = { view: 'open' as const, q: '', f: '', receipt: null, lot: null }
+    const lot = '0190c0de-0000-7000-8000-000000000001'
+    expect(barChanged(here, 'status:SENT;supplier:s1')).toEqual({ ...here, view: 'sent', f: 'supplier:s1' })
+    expect(barChanged(here, 'status:SENT,CLOSED')).toEqual({ ...here, view: 'all', f: 'status:SENT,CLOSED' })
+    expect(barChanged(here, `lot:${lot}`)).toEqual({ ...here, view: 'all', lot })
+    expect(barChanged({ ...here, view: 'all', lot }, '')).toEqual(here)
+    expect(barChanged({ ...here, view: 'sent', receipt: 'r1' }, '')).toEqual({ ...here, view: 'all', receipt: 'r1' })
+    expect(barChanged({ ...here, view: 'credit' }, 'kind:CLAIM')).toEqual({ ...here, view: 'credit', f: 'kind:CLAIM' })
+    expect(CLAIMS_BAR.term({ ...here, view: 'rejected', lot })).toBe(`lot:${lot};status:REJECTED`)
+    expect(CLAIMS_BAR.counts({ ...here, view: 'rejected', lot })).toBe(`lot:${lot}`)
   })
 
   it('reads the roles: buyer manages with costs, warehouse returns goods without money, read-only reads, sales nothing', () => {

@@ -25,7 +25,7 @@ import { limitProblem } from '../materials/record/view/ComplianceTab'
 import { archiveHeld, bodyOf, compositionSum, converterOf, costHeld, costInput, createHeld, draftFor, draftProblems, listQuery, MATERIAL_TILES, MATERIAL_VIEWS, materialsCsv, tabsFor, tilesFor, viewQuery, viewsFor } from '../materials/model'
 import { codeFrozen, differenceText, minutesInput, OPERATION_TILES, OPERATION_VIEWS, updateHeld, viewQuery as operationQuery } from '../operations/model'
 import { SHOULDER } from '../operations/fixtures'
-import { badSizes, measureProblems, measuresOf, measureText, missingFor, moved, parseSizes, pointsOf, rangeText, reorderHeld, SCALE_TABS, SCALE_VIEWS, sizesText } from '../sizes/model'
+import { badSizes, measureProblems, measuresOf, measureText, MENU_VIEWS as SCALE_MENU, missingFor, moved, parseSizes, pointsOf, rangeText, reorderHeld, SCALE_TABS, SCALE_VIEWS, sizesText } from '../sizes/model'
 import { EU_SCALE, NEW_SCALE } from '../sizes/fixtures'
 import { canFor } from './demo'
 import { libraryCan, writeProblem } from './model'
@@ -69,10 +69,10 @@ describe('Materials & trims rules (SCR-047/048)', () => {
     expect(tilesFor({ seesCost: false })).toEqual(['leather', 'crvi', 'ppe', 'unused'])
     expect(viewQuery('unused')).toEqual({ used: false })
     expect(tilesFor({ seesCost: true })).toEqual([...MATERIAL_TILES])
-    // A kind picked inside a view narrows it; a kind outside the view's kinds keeps the view.
-    expect(listQuery({ view: 'textiles', q: 'rete', kind: 'LINING' }, null)).toMatchObject({ kind: ['LINING'], q: 'rete' })
-    expect(listQuery({ view: 'textiles', q: '', kind: 'THREAD' }, null).kind).toEqual(['TEXTILE', 'LINING', 'MEMBRANE', 'PADDING'])
-    expect(listQuery({ view: 'open', q: '', kind: 'THREAD' }, 'c1')).toMatchObject({ kind: ['THREAD'], cursor: 'c1' })
+    // N33: an older link's kind is the bar's: inside a view it narrows it; a kind outside the view's kinds keeps the view.
+    expect(listQuery({ view: 'textiles', q: 'rete', kind: 'LINING', f: '' }, null)).toMatchObject({ kind: ['TEXTILE', 'LINING', 'MEMBRANE', 'PADDING'], f: 'kind:LINING', q: 'rete' })
+    expect(listQuery({ view: 'textiles', q: '', kind: 'THREAD', f: '' }, null).f).toBeUndefined()
+    expect(listQuery({ view: 'open', q: '', kind: 'THREAD', f: '' }, 'c1')).toMatchObject({ f: 'kind:THREAD', cursor: 'c1' })
   })
 
   it('the converter reads one hide in ft² and dm² (fixed factors inside a dimension, the article\'s own across)', () => {
@@ -266,7 +266,7 @@ const built = [
   // B-W2b-235: `smv` (SMV changes waiting) is said by products-operations-depth (waiting.view).
   ...OPERATION_VIEWS.filter((view) => view !== 'smv').map((view) => `operations.view.${view}`),
   ...OPERATION_TILES.flatMap((tile) => [`operations.tile.${tile}`, `operations.tileHint.${tile}`]),
-  ...SCALE_VIEWS.map((view) => `sizes.view.${view}`),
+  ...SCALE_MENU.map((view) => `sizes.view.${view}`),
   ...SCALE_TABS.map((tab) => `scale.tab.${tab}`),
   ...['overview', 'colours', 'properties', 'suppliers', 'compliance', 'stock'].map((tab) => `material.tab.${tab}`),
   ...['definition', 'minutes', 'whereused'].map((tab) => `operation.tab.${tab}`),

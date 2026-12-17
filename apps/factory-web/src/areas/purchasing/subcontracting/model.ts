@@ -3,6 +3,9 @@ import type { Tone } from '@nexus/ui/primitives'
 import type { KitState, OperationSize, OrderAction, OrderQuery, OrderRow, OrderStatus, SubcontractOrder } from './api'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
+// N33: the filter bars of the page's three grids.
+import { SUBCONTRACT_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 
 /**
  * Purchasing › Subcontract orders (SCR-128 list + record, SCR-129 stock at the subcontractors; design
@@ -93,8 +96,8 @@ export type OrderView = (typeof ORDER_VIEWS)[number]
  * The list's query for a view (the tiles' views use the API's own tile filters, so a tile and its list agree). The
  * "Balance open" view reads the open balances instead (./depth openBalances), never this list filtered here.
  */
-export function orderQuery(view: OrderView, q: string, cursor?: string | null): OrderQuery {
-  const base: OrderQuery = { ...(q.trim() ? { q: q.trim() } : {}), ...(cursor ? { cursor } : {}) }
+export function orderQuery(view: OrderView, q: string, cursor?: string | null, /* N33 */ f = ''): OrderQuery {
+  const base: OrderQuery = { ...(q.trim() ? { q: q.trim() } : {}), ...(f ? { f } : {}), ...(cursor ? { cursor } : {}) }
   switch (view) {
     case 'kit':
       return { ...base, kitToSend: true }
@@ -160,6 +163,40 @@ export const TILES = [
 /** What the page shows: the orders, or our stock at the workshops (SCR-129: ⋯ Stock at subcontractors). */
 export type PageShow = 'orders' | 'stock'
 export const showOf = (value: string | null | undefined): PageShow => (value === 'stock' ? 'stock' : 'orders')
+
+// ---- N33: the page's address with the filter bars ------------------------------------------------------------------------------
+export interface PageAddress {
+  show: PageShow
+  view: OrderView
+  q: string
+  /** The bars' terms: the orders, the stock at the workshops, the jobs back with material open. */
+  f: string
+  f2: string
+  f3: string
+}
+
+export const addressOf = (params: Pick<URLSearchParams, 'get'> | null | undefined): PageAddress => ({ show: showOf(params?.get('show')), view: viewFromAddress(params), q: params?.get('q') ?? '', f: termOfAddress(params), f2: termOfAddress(params, 'f2'), f3: termOfAddress(params, 'f3') })
+
+export function addressText({ show, view, q, f, f2, f3 }: PageAddress): string {
+  const query = new URLSearchParams()
+  if (show === 'stock') query.set('show', 'stock')
+  if (view !== 'open') query.set('view', view)
+  if (q.trim()) query.set('q', q.trim())
+  if (f) query.set('f', f)
+  if (f2) query.set('f2', f2)
+  if (f3) query.set('f3', f3)
+  const text = query.toString()
+  return text ? `?${text}` : ''
+}
+
+const NOT_DUE: readonly OrderStatus[] = ['DRAFT', 'RECEIVED', 'CLOSED', 'CANCELLED']
+/** ONE status is its own saved row; the tiles' rows (kit to send, at the workshop, due, late) stand beside the bar. */
+export const ORDERS_BAR = addressBar<typeof SUBCONTRACT_FILTERS, PageAddress>(SUBCONTRACT_FILTERS, {
+  views: { key: 'view', field: 'status', states: { drafts: 'DRAFT', back: 'RECEIVED', closed: 'CLOSED', cancelled: 'CANCELLED' }, all: 'all', base: 'open', excludes: { kit: NOT_DUE, workshop: [...NOT_DUE, 'ISSUED'], due: NOT_DUE, late: NOT_DUE } },
+})
+/** The saved rows that are not one status: the Rows menu's. */
+export const ROW_VIEWS: readonly OrderView[] = ['open', 'kit', 'workshop', 'due', 'late', 'balance', 'all']
+// ---- end N33
 
 // ---- the lifecycle -------------------------------------------------------------------------------------------------------------
 

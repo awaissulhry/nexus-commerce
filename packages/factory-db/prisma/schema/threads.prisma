@@ -210,6 +210,11 @@ model Message {
   /// ("Floor · everybody"): Message_floor_mention. Null on every other message. Written with the message, never changed (a
   /// message is append-only). Hidden from the partner role (the customer never reads the floor chat).
   floorMention      String?
+  /// Session 5 (Owner round 2026-12-17, N24): what a floor post is — UPDATE (news, nothing asked) or QUESTION (an answer is
+  /// wanted). Only on a message of a floor room's, a team room's or a floor bridge's thread, or of a work order's thread for
+  /// the floor (Message_floor_kind); null on every other message. Written with the message, never changed (a message is
+  /// append-only). Hidden from the partner role.
+  floorKind         MessageFloorKind?
 
   thread       Thread  @relation("ThreadMessages", fields: [tenantId, threadId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   // A shared message names its thread's own party: the reference is checked whenever partyId is set.
@@ -279,6 +284,14 @@ enum MessageChannel {
   APP
   EMAIL
   PORTAL
+}
+
+/// Session 5 (N24): what a floor post is (Message.floorKind).
+enum MessageFloorKind {
+  /// News for the others: nothing is asked.
+  UPDATE
+  /// A question: an answer is wanted.
+  QUESTION
 }
 
 /// Who wrote a message.

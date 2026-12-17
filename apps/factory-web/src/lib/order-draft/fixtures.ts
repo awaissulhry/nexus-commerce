@@ -2,22 +2,17 @@ import { createElement } from 'react'
 import { defineDesignScreen } from '../design/design-screen'
 import { WithMessages } from '../../record-panels/i18n'
 import { describedLine, kindsRecord, mtmLine, TODAY } from '../../portal/customer/neworder/design-data'
+import { shownGridOf } from '../lines-grid/draft/model'
 import { draftViewOf, headerDraftOf } from './model'
 import type { DraftRecord } from './schema'
-import { DRAFT_NS, type DraftDoor } from './words'
+import { DRAFT_NS } from './words'
 import { DraftPage, type DraftPageModel } from './view/DraftPage'
 
 /**
- * SCR-185-od › the ONE draft order's shared part (THE SIMPLE ORDER START, od-tw t.3): the SAME page in both doors — the mail, the
- * products table, Date and delivery, Still open — without any host card or frame (each host adds its own). Shown in the customer's
- * voice and in the office's, with a row in each state ("Not decided yet" an answer), before the first save (the start) and with an
- * empty row "Add a product" drew. No price anywhere (the view is price-free). Made-up data.
+ * SCR-185-od › the office's draft order without the host's frame (THE SIMPLE ORDER START, od-tw t.3; Session 2 PR 2, design 2): the mail
+ * part on top and THE lines grid under it, with a row in each state ("Not decided yet" an answer), before the first save (the start) and
+ * changed elsewhere. No price anywhere (the view is price-free). The portal's is a window (DraftWindow). Made-up data.
  */
-
-interface SharedCase {
-  door: DraftDoor
-  model: DraftPageModel
-}
 
 const suit = mtmLine({ seq: 2, description: 'Custom race suit for the team', colourText: 'Black and white, as the sketch', choices: [{ topic: 'Leather', options: ['Cowhide', 'Kangaroo'], picked: null }, { topic: 'Protection class', options: ['AA', 'AAA'], picked: 'AAA' }] })
 const gloves = describedLine({ seq: 3, description: 'Team gloves', colourText: null, quantity: null, pieces: 0 })
@@ -43,44 +38,37 @@ function recordOf(): DraftRecord {
   })
 }
 
-function caseOf(door: DraftDoor, over: Partial<DraftPageModel> = {}): SharedCase {
+function caseOf(over: Partial<DraftPageModel> = {}): DraftPageModel {
   const record = over.draft === null ? null : recordOf()
   return {
-    door,
-    model: {
-      draft: record ? draftViewOf(record) : null,
-      today: TODAY,
-      header: headerDraftOf(record?.request ?? null),
-      headerErrors: {},
-      save: { kind: 'idle' },
-      writeHeld: null,
-      addAddressHeld: null,
-      problem: null,
-      stale: false,
-      notice: null,
-      offlineSince: null,
-      styles: [{ id: '0194f0e2-1940-7000-8000-000000000001', code: 'JKT-100', name: 'Giacca Corsa Esempio' }],
-      saving: [],
-      uploads: [],
-      keys: [],
-      ...over,
-    },
+    draft: record ? draftViewOf(record) : null,
+    today: TODAY,
+    header: headerDraftOf(record?.request ?? null),
+    headerErrors: {},
+    save: { kind: 'idle' },
+    writeHeld: null,
+    problem: null,
+    stale: false,
+    notice: null,
+    offlineSince: null,
+    styles: [{ id: '0194f0e2-1940-7000-8000-000000000001', code: 'JKT-100', name: 'Giacca Corsa Esempio', ownLabel: false }],
+    uploads: [],
+    keys: [],
+    ...over,
   }
 }
 
-function SharedDraftCase({ model }: { model: SharedCase }) {
-  return createElement(WithMessages, { namespaces: [DRAFT_NS, 'ds-words'] }, createElement(DraftPage, { kind: model.door, model: model.model }))
+function DraftPageCase({ model }: { model: DraftPageModel }) {
+  return createElement(WithMessages, { namespaces: [DRAFT_NS, 'ds-words'] }, createElement(DraftPage, { model, grid: shownGridOf(model.draft?.request ?? null) }))
 }
 
-export const designScreen = defineDesignScreen<SharedCase>({
+export const designScreen = defineDesignScreen<DraftPageModel>({
   screen: 'SCR-185-od',
-  title: 'The draft order — the shared part (both doors)',
-  view: SharedDraftCase,
+  title: 'The draft order — the office’s page without its frame',
+  view: DraftPageCase,
   cases: [
-    { id: 'portal', label: 'In the customer’s voice: "the factory" saved it; the factory is working on the design', model: caseOf('portal') },
-    { id: 'office', label: 'In the office’s voice: "The customer’s message", Confirm asks it', model: caseOf('office') },
-    { id: 'start-portal', label: 'Before the first save: the mail, nothing required, "Saves when you type"', model: caseOf('portal', { draft: null }) },
-    { id: 'start-office', label: 'The office before the first save (the host puts the customer above it)', model: caseOf('office', { draft: null }) },
-    { id: 'stale', label: 'Changed elsewhere: by the factory (portal), never a worker’s name', model: caseOf('portal', { stale: true, staleBy: { who: 'FACTORY', name: null } }) },
+    { id: 'draft', label: 'A draft: the customer, the fields and the lines', model: caseOf() },
+    { id: 'start', label: 'Before the first save: the message and the attachments stand on top too', model: caseOf({ draft: null, letter: true }) },
+    { id: 'stale', label: 'Changed elsewhere: who, and Read again', model: caseOf({ stale: true, staleBy: { who: 'COLLEAGUE', name: 'Bea Esempio' } }) },
   ],
 })
