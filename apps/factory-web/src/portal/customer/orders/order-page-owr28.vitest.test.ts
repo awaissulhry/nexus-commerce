@@ -217,7 +217,7 @@ describe('S2-6 · S2-8 · C-P7 · M-53 — the portal order page’s small windo
 
   it('the due day and "Wanted for" show the design’s empty date words in both languages', () => {
     expect(read('./view/DocumentsTab.tsx')).toContain("placeholder={page('filesTab.ask.duePh')}")
-    expect(read('../../../lib/order-draft/view/DraftWindow.tsx')).toContain("placeholder={t('window.wantedPh')")
+    expect(read('../../../lib/order-draft/view/OrderTop.tsx')).toContain("placeholder={t('window.wantedPh')")
     expect(CATALOGUE.en['portal-order-page']!['filesTab.ask.duePh']).toBe('dd/mm/yyyy')
     expect(CATALOGUE.it['portal-order-page']!['filesTab.ask.duePh']).toBe('gg/mm/aaaa')
     expect(CATALOGUE.en['order-draft']!['window.wantedPh']).toBe('dd/mm/yyyy')
@@ -225,24 +225,13 @@ describe('S2-6 · S2-8 · C-P7 · M-53 — the portal order page’s small windo
   })
 })
 
-// ── S2-5 the New order window: the side panel is a column on the window's edge (P/v2.css:1253-1255, :1269, :1276) ────────────────────
-describe('S2-5 — the New order side panel: a 280 px column on the window’s right edge, one line before it, not a card on the grey', () => {
+// ── S2-5 the New order window (Session 2 PR 2, design 1: no side panel; the lines edge to edge) ──────────────────────────────────────────
+describe('S2-5 — the New order window: the mail part on top, the lines under it edge to edge, nothing beside them', () => {
   const css = read('../../../lib/order-draft/order-draft.css')
-  it('the body fills the window edge to edge; the order scrolls on the grey ground; the side is white with one line before it', () => {
+  it('the body fills the window without its own padding and scrolls as one; the lines have no side gutters', () => {
     expect(css).toContain('.nds-modal.full.fw-wsh-full > .nds-modal-b:has(> .fw-wsh-body > .fw-odw) { display: flex; flex-direction: column; padding: 0; overflow: hidden; }')
-    expect(css).toContain('.fw-odw-main { display: grid; grid-template-columns: minmax(0, 1fr) 17.5rem; gap: 0; align-items: stretch; }')
-    expect(css).toContain('.fw-odw-main > .fw-odw-body { overflow-y: auto; padding: var(--nds-space-14) var(--nds-space-16); gap: var(--nds-space-14); background: var(--nds-surface-sunken); }')
-    expect(css).toContain('.fw-odw-main > .fw-odw-side { overflow-y: auto; padding: var(--nds-space-14); background: var(--nds-surface); border-inline-start: 1px solid var(--nds-border-subtle); }')
-    // The old grey box with its own padding and corners around both columns is gone.
-    expect(css).not.toContain('.fw-odw-main { background: var(--nds-surface-sunken); padding: var(--nds-space-12); border-radius: var(--nds-radius-md); }')
-  })
-
-  it('under 900 px of room (and on a phone) the panel goes under the order with one line above it — the twins', () => {
-    expect(css).toMatch(/@container fwroom \(max-width: 899px\) \{\s*\.fw-wsh-body > \.fw-odw > \.fw-odw-main \{ display: block; overflow-y: auto; \}/)
-    expect(css).toMatch(/@media \(max-width: 719px\) \{\s*\.fw-wsh-body > \.fw-odw > \.fw-odw-main \{ display: block; overflow-y: auto; \}/)
-    expect(css.match(/border-inline-start: 0; border-top: 1px solid var\(--nds-border-subtle\);/g)).toHaveLength(2)
-    // No raw colour in the new rules.
-    expect(css.slice(css.indexOf('owr-s2-28 (look round 3 S2-5'))).not.toMatch(/#[0-9a-f]{3,6}\b|rgb\(/i)
+    expect(css).toContain('.fw-odw > :not(.fw-odw-lines) { margin: var(--nds-space-12) var(--nds-space-16) 0; }')
+    expect(css).not.toMatch(/fw-odw-(main|side|panel)\b/)
   })
 })
 

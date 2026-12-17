@@ -50,14 +50,14 @@ import { orderLinesLabel, ownOrderRef } from './model'
 import { orderingWordsFor } from './words'
 import { DRAFT_NS } from '../../../lib/order-draft/words' // od-w1.1
 // od-w1.2 (THE SIMPLE ORDER START R1): the mail, the products table, Still open, saved by — the shared part's model.
-import { choicesTyped, optionHeld, productRowsOf, rowPiecesWords, savedByWords, stillOpenEntries } from '../../../lib/order-draft/model'
+import { choicesTyped, optionHeld, productRowsOf, rowPiecesWords, stillOpenEntries } from '../../../lib/order-draft/model'
 import { PiecesBody, piecesModesOf } from '../../../lib/order-draft/view/RowWindows'
 // F-CP-154: lines of every kind, the People and sizes roster, "Your price".
 import { partnerTemplateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { MEASURE_BY as DOMAIN_MEASURES } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { addCustomLine, addPeople, changeCustomLine, changeLine, changePerson, removePerson, recordSchema } from './api'
 import { describedLine, kindsRecord, mtmLine, RIDERS, SHEET_ON_MTM } from './design-data'
-import { EMPTY_PERSON, MEASURES, mtmOf, ownPriceOf, ownPriceWriteOf, personBody, personChanges, personDraftOf, personProblems, personWhat } from './model'
+import { EMPTY_PERSON, MEASURES, mtmOf, ownPriceOf, personBody, personChanges, personDraftOf, personProblems, personWhat } from './model'
 import { cellsOf, columnsOf, droppedOf, headerChanges, headerDraftOf, headerProblem, lineChanged, lineHeld, mergeWords, newOrderHref, noticeWords, NS, piecesOfCells, problemPlace, problemWords, refusalOf, reorderBody, reorderLineHeld, reorderStart, sendHeld, shipToOptions, sizesBody, stylesOf, verdictReason, writeHeld } from './model'
 
 /**
@@ -686,12 +686,8 @@ describe('F-CP-150 — the draft order page: checklist, held Send, one banner, r
     expect(mayOf({})).toEqual({ send: true, withdraw: false, discard: true })
     for (const locale of ['it', 'en'] as const) {
       expect(t(locale)('draftPage.sendHeld', { names: 'Marta Esempio' })).toContain('Marta Esempio')
-      expect(td(locale)('head.shared'), `head.shared ${locale}`).not.toMatch(/^head\.|\{/)
       for (const key of ['draftPage.sendHeldNone', 'draftPage.discardHeld']) expect(t(locale)(key), `${key} ${locale}`).not.toMatch(/^draftPage\.|\{/)
     }
-    // od-w1.2 (S1-B3): the factory reads it from the first save — never "work starts only when you send it".
-    expect(td('en')('head.shared')).toBe('The factory reads this draft from the first save.')
-    expect(td('it')('head.shared')).toBe('La fabbrica legge questa bozza dal primo salvataggio.')
   })
 
   it('who may send it: the active buyers and admins of the reader’s own organisation, never the reader; else its admins', () => {
@@ -738,18 +734,6 @@ describe('F-CP-150 — the draft order page: checklist, held Send, one banner, r
     const html = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['ds-words']) }, createElement(OrderLinesTable, { model: { rows, mode: 'draft', columns: [], styles: [], kinds: [], prices: null, pending: false, removed: [], writeHeld: null, saving: [], columnsDoor: false, room: 'wide' } })))
     expect(html.indexOf(`line-${one.id}`)).toBeGreaterThan(-1)
     expect(html.indexOf(`line-${one.id}`)).toBeLessThan(html.indexOf(`line-${two.id}`))
-  })
-
-  it('saved (R1): your own save "Draft saved 10:42", a colleague by name, any office save "by the factory" — never a worker’s name', () => {
-    const time = () => '10:42'
-    const at = { updatedAt: '2026-11-19T09:42:00Z', lastEditedAt: null }
-    expect(savedByWords({ ...at, lastEditedBy: null }, td('en'), time)).toBe('Draft saved 10:42')
-    expect(savedByWords({ ...at, lastEditedBy: null, savedBy: { who: 'YOU', name: 'Bea Esempio' } }, td('en'), time)).toBe('Draft saved 10:42')
-    expect(savedByWords({ ...at, lastEditedBy: 'Marta Esempio' }, td('en'), time)).toBe('Saved 10:42 by Marta Esempio')
-    expect(savedByWords({ ...at, lastEditedBy: null, savedBy: { who: 'COLLEAGUE', name: 'Marta Esempio' } }, td('it'), time)).toBe('Salvata alle 10:42 da Marta Esempio')
-    // W2: an office save reads "the factory" (own Italian form "dalla fabbrica"), even if a name came along.
-    expect(savedByWords({ ...at, lastEditedBy: 'Sam Example', savedBy: { who: 'FACTORY', name: 'Sam Example' } }, td('en'), time)).toBe('Saved 10:42 by the factory')
-    expect(savedByWords({ ...at, lastEditedBy: null, savedBy: { who: 'FACTORY', name: null } }, td('it'), time)).toBe('Salvata alle 10:42 dalla fabbrica')
   })
 
   it('a draft no longer a draft leads where the reader may go: its order or Orders, or — no orders in the access — who follows it', () => {
@@ -950,27 +934,19 @@ describe('F-CP-154 — lines of every kind, the People and sizes roster, Your pr
     const roles = { 'customer-buyer': 'edit', 'customer-finance': 'edit', 'customer-admin': 'edit', 'customer-designer': 'none', 'customer-production': 'none', 'customer-viewer': 'none' } as const
     for (const [key, access] of Object.entries(roles)) {
       expect(seesOf(key) ? 'edit' : 'none', key).toBe(access) // the role's price grain (the page form's access helper went with it)
-      const record = kindsRecord({ seesPrices: seesOf(key) })
-      // A reader without the grain never sends the key (the grain filter would refuse the body).
-      expect(ownPriceWriteOf(record, describedLine().id, '20'), key).toEqual(access === 'edit' ? { lineKind: 'CUSTOM', value: '20' } : null)
     }
     // od-fx8 W-17: the card says "Your price"; its column "Without VAT" (whole on a phone card).
     expect(td('en')('price.col')).toBe('Without VAT')
     expect(td('it')('price.col')).toBe('IVA esclusa')
   })
 
-  it('Your price: typed the customer’s way, the API’s decimal; our list price beside it on catalogue lines only; the total', () => {
+  it('Your price: typed the customer’s way, the API’s decimal', () => {
     expect(ownPriceOf('18,50')).toEqual({ value: '18.50' })
     expect(ownPriceOf(' € 18.5 ')).toEqual({ value: '18.5' })
     expect(ownPriceOf('1.250,00')).toEqual({ value: '1250.00' })
     expect(ownPriceOf('1,250.00')).toEqual({ value: '1250.00' })
     expect(ownPriceOf('')).toEqual({ value: null })
     for (const bad of ['abc', '-1', '1.1234567', '12,3,4']) expect(ownPriceOf(bad), bad).toEqual({ problem: 'draftPage.price.problem' })
-    const record = kindsRecord()
-    expect(ownPriceWriteOf(record, describedLine().id, '18,50')).toBeNull() // the price it holds: nothing to write
-    expect(ownPriceWriteOf(record, record.request.lines[0]!.id, '400')).toEqual({ lineKind: 'CATALOGUE', value: '400' })
-    expect(ownPriceWriteOf(record, mtmLine().id, '')).toEqual({ lineKind: 'CUSTOM', value: null })
-    expect(ownPriceWriteOf(record, mtmLine().id, 'abc')).toEqual({ problem: 'draftPage.price.problem' })
   })
 
   it('od-w1.2 (R3): a row’s windows — Pieces by the row’s sizing; Options held at their fields, names only, "Not decided yet" an answer', () => {

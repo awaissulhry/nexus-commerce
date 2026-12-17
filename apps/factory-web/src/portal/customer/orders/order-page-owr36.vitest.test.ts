@@ -40,7 +40,7 @@ describe('owr-s2-36 step 4 — C-P3: "Ask for a change…" only once the factory
   })
 })
 
-// ---- step 5: the portal's small items — "your turn", M-109's "agreed", S2-5's section heads -------------------------------------------
+// ---- step 5: the portal's small items — "your turn", M-109's "agreed" -------------------------------------------
 describe('owr-s2-36 step 5 — "your turn" is the design\'s flag (P/rec.js:531 `flag t-blue`, P/v2.css:78)', () => {
   it('both rows that wait for you mark it with the bordered blue pill; the CSS draws the rule in DS tokens', () => {
     const cards = src('./view/overview/LookCards.tsx')
@@ -75,16 +75,6 @@ describe('owr-s2-36 step 5 — M-109: "€ 560 agreed", the chip inline after th
     const css = src('../../../lib/order-lines/order-lines.css')
     expect(css).toContain('.fw-ol-price.is-inline { flex-direction: row; align-items: center; gap: var(--nds-space-6); }')
     expect(css).toContain('.fw-ol-ptag { display: inline-flex;')
-  })
-})
-
-describe('owr-s2-36 step 5 — S2-5: the New order window\'s section heads bold and dark (P/v2.css:1256-1257, :882)', () => {
-  it('the heads 15 px bold strong, "No line yet…" in the body\'s size, the cards 12 / 14 px as `.cmp-sec`, no empty files box', () => {
-    const css = src('../../../lib/order-draft/order-draft.css')
-    expect(css).toContain('.fw-odw-body .fw-od-parthead .fw-od-h2 { font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); }')
-    expect(css).toContain('.fw-odw-body .fw-ol-none { font-size: var(--nds-font-size-md); color: var(--nds-text-2); }')
-    expect(css).toContain('.fw-odw-body .nds-card.pad { padding: var(--nds-space-12) var(--nds-space-14); }')
-    expect(css).toContain('.fw-odw-body .fw-od-files:empty { display: none; }')
   })
 })
 
