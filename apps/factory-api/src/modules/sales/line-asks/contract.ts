@@ -166,6 +166,7 @@ export const confirmAskInput = input({
    * `override/OWN_DESIGN_COMPLETED`, other-products/own-design.ts).
    */
   newColour: newColourInput.optional(),
+  /** Absent and asked in words that name no size of the product ("as the sample"): 409 `override/SIZE_NOT_NAMED` first. */
   size: z.string().trim().min(1).max(ORDERING_LIMITS.size).optional(),
   pieces: z.number().int().min(1).max(MAX_SIZE_QUANTITY).optional(),
   description: z.string().trim().max(MAX_TEXT.description).nullish(),

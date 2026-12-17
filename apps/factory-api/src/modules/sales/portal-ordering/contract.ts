@@ -1050,7 +1050,7 @@ export const acceptContract = defineContract({
                  */
                 colourwayId: id().optional(),
                 newColour: newColourInput.optional(),
-                /** Its sizes; a size the product's scale does not have ("54 long") is made as one size, its words kept on the line. */
+                /** Its sizes; a size the product's scale does not have ("54 long") is made as one size, its words kept on the line; words that name none ("as the sample"): 409 `override/SIZE_NOT_NAMED` first. */
                 sizes: sizes.optional(),
                 unitPrice: money.price(z.string().regex(/^\d{1,12}(\.\d{1,6})?$/)),
                 description: z.string().trim().max(MAX_TEXT.description).nullish(),

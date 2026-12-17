@@ -4,6 +4,7 @@ import { ApiError } from '../api/errors'
 import { CATALOGUE } from '../i18n/messages'
 import { SIZE_ON_LINE_ONLY, sizeOnLineOnlyWords } from '@nexus/factory-domain/sales/other-products/custom-size'
 import { OWN_DESIGN_COMPLETED, ownDesignWords } from '@nexus/factory-domain/sales/other-products/own-design'
+import { SIZE_NOT_NAMED, sizeNotNamedWords } from '@nexus/factory-domain/sales/other-products/size-not-named'
 import { overrideOf, overrideWarningsOf, reasonReady, warningWordsIn } from './override'
 import { WINDOW_SHELL_NS } from './words'
 
@@ -44,12 +45,14 @@ describe('owr-b-61: the window (pins) and its words', () => {
 })
 
 describe('a warning in the reader\'s language', () => {
-  it('says a custom size of an order line, and a design completed, in Italian before anyone goes on; any other warning as the API says it', () => {
+  it('says a custom size of an order line, a design completed and a size no words name in Italian before anyone goes on; any other warning as the API says it', () => {
     const words = sizeOnLineOnlyWords('SEED-JKT-01', [{ asked: '58', madeAs: '56' }])
     expect(warningWordsIn({ code: SIZE_ON_LINE_ONLY, words: words.en }, 'it')).toBe(words.it)
     expect(warningWordsIn({ code: SIZE_ON_LINE_ONLY, words: words.en }, 'en')).toBe(words.en)
     const design = ownDesignWords([{ code: 'VIO-482913', colours: ['Nero'], sizes: ['54'] }])
     expect(warningWordsIn({ code: OWN_DESIGN_COMPLETED, words: design.en }, 'it')).toBe(design.it)
+    const size = sizeNotNamedWords([{ line: 'Line 2', words: 'as the sample', size: '50', guessed: 'BASE' }])
+    expect(warningWordsIn({ code: SIZE_NOT_NAMED, words: size.en }, 'it')).toBe(size.it)
     expect(warningWordsIn({ code: 'ORDER_LATE', words: 'Late (made-up).' }, 'it')).toBe('Late (made-up).')
   })
 })

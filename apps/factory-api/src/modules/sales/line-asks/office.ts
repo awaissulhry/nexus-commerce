@@ -10,6 +10,7 @@ import { ASK_MISSING_WORDS, askConfirmLine, askLineWords, askMissing, askMovePro
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { COLOUR_NAME_MAX, kindOfGarment, sizeInWordsWarning, sizeOnLine, type SizeOnLine } from '@nexus/factory-domain/sales/other-products/rules'
+import { sizeNotNamedCheck } from '@nexus/factory-domain/sales/other-products/size-not-named'
 import { ownValueFields, type OwnColumnKind } from '@nexus/factory-domain/sales/own-columns/rules'
 import { withChoicesWords } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import { isMaterialTopic } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
@@ -60,7 +61,8 @@ import { ASK_FILE_RECORD, askView, cellsOfAsk, choicesOfAsk, fileRecordsOf, ownV
  * Nothing here stops a confirm but a gap the line cannot be made without (its product, colour, size, pieces: named row by row). A draft
  * design of the customer's own that has no colour or no size yet is no such gap: the Confirm completes it, asked first as a warning with the
  * order's own (other-products/own-design.ts). A size in
- * words is made as one size of the product, the words kept and said (other-products sizeOnLine). Two confirms at once make one line: each
+ * words is made as one size of the product, the words kept and said (other-products sizeOnLine); words that name no size ("as the sample") are
+ * asked first, as a warning with the others (other-products/size-not-named). Two confirms at once make one line: each
  * ask's row is locked and must still be ASKED at the version read.
  */
 
@@ -253,6 +255,7 @@ export async function confirmAsks(caller: CommandCaller, orderId: string, sent: 
         const { rows, all } = await lockedAsks(tools, order.id, sent.asks)
         const { body, warnings: madeWarnings, checks } = await madeAsksIn(tools, order, rows, sent)
         const plans = await plannedAsks(tx, rows, body)
+        const sizes = sizeNotNamedCheck(plans.flatMap(({ ask, size }, index) => (size.guessed === undefined ? [] : [{ line: nameOf(ask, index), words: size.words!, size: size.size, guessed: size.guessed }])))
         const fresh = (await readOrder(tx, order.id))!
         const kept = (await readLines(tx, order.id)).filter(isGoodsLine).map((line) => ({ id: line.id }))
         // The order's own amendment writes the lines: their price, VAT, options, work orders. The customer's yes to the new total is never the
@@ -281,7 +284,7 @@ export async function confirmAsks(caller: CommandCaller, orderId: string, sent: 
           },
           { autoApply, restyle: true },
         )
-        const done = await withDesignChecks(tools, checks, body.override, amend) // one 409 for one press
+        const done = await withDesignChecks(tools, sizes ? [...checks, sizes] : checks, body.override, amend) // one 409 for one press
         const made = await tx.salesOrderLine.findMany({ where: { orderId: order.id, id: { in: done.lineChanges.filter((line) => line.change === 'ADDED').map((line) => line.lineId) } }, select: { id: true, seq: true, sizeText: true, sizes: { select: { size: true } } }, orderBy: { seq: 'asc' } })
         if (made.length !== plans.length) throw new Error(`The amendment made ${made.length} lines of ${plans.length} asks.`)
         for (const line of done.lineChanges) await writeQuietLine(tools, { record: { type: 'SalesOrder', id: order.id }, actorId: context.actorId, eventKey: line.change === 'ADDED' ? 'quiet.lineAdded' : line.change === 'REMOVED' ? 'quiet.lineTakenOut' : 'quiet.lineChanged', eventArgs: { lineId: line.lineId } })
@@ -289,7 +292,7 @@ export async function confirmAsks(caller: CommandCaller, orderId: string, sent: 
         const lines: { askId: string; lineId: string }[] = []
         for (const [index, plan] of plans.entries()) {
           const line = made[index]!
-          if (plan.size.words !== null) warnings.push(sizeInWordsWarning(nameOf(plan.ask, index), plan.size.words, line.sizes[0]?.size ?? plan.size.size))
+          if (plan.size.words !== null && plan.size.guessed === undefined) warnings.push(sizeInWordsWarning(nameOf(plan.ask, index), plan.size.words, line.sizes[0]?.size ?? plan.size.size))
           await finishLine(tools, { order: fresh, plan, all, lineId: line.id, made: { size: line.sizes[0]?.size ?? plan.size.size, words: line.sizeText }, actorId: context.actorId, amendmentId: done.amendmentId })
           lines.push({ askId: plan.ask.id, lineId: line.id })
         }

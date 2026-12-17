@@ -81,6 +81,7 @@ import { SIZES_TO_FOLLOW, SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sa
 import type { SentAcceptMapEntry } from '@nexus/factory-domain/sales/portal-ordering/office'
 import { plannedOnScale } from '@nexus/factory-domain/sales/other-products/planned-sizes'
 import { COLOUR_NAME_MAX, OTHER_PRODUCT_WORDS } from '@nexus/factory-domain/sales/other-products/rules'
+import { sizeNotNamedCheck } from '@nexus/factory-domain/sales/other-products/size-not-named'
 import { assertBrandWall, makeOtherProductsInCommand, makesOther, type MadeFor, type MadeTarget, type NewProductInput, type WantedTarget } from '../other-products/make'
 import { completeDesignsInCommand, designsToComplete, type DesignRow } from '../other-products/own-design'
 import { sizeFactsOf } from '../other-products/sizes'
@@ -789,18 +790,22 @@ async function acceptPlanIn(db: Reader, current: RequestRow, body: AcceptBody, a
   const hand = body.as === 'ORDER' ? handPricesOf(read, facts, body, sizesToFollow) : { lines: [], map: body.map ?? [], carried: [] } // owb-of-wf4: an order takes our typed prices
   const mtm = body.as === 'ORDER' ? mtmAsOrderCheck(facts) : null
   const planned = planOf({ number: current.number, as: body.as, lines: facts, map: hand.map, prices: [...(body.lines ?? []), ...hand.lines], madeToMeasureOrder: mtm !== null && (asking || mtmAsOrderPassed(body)), sizesToFollow })
-  return { read, hand, plan: await onItsScale(db, planned, body.as), mtm }
+  return { read, hand, ...(await onItsScale(db, planned, body.as)), mtm }
 }
 
 /**
  * s2-lines-tabs (D3): each planned line in the sizes of its product (factory-domain sales/other-products plannedOnScale: "54 long" is made as 54,
- * its words stay on the line and are said beside the order made). A size of the scale outside the product's range: the Confirm's ONE 409 asks
- * to add it — or, of a person who may not manage the styles, to keep it on the line as a custom size (line-checks/target-overrides).
+ * its words stay on the line and are said beside the order made). Words that name no size ("as the sample"): `sizes`, the check the Confirm
+ * asks first. A size of the scale outside the product's range: the Confirm's ONE 409 asks to add it — or, of a person who may not manage the
+ * styles, to keep it on the line as a custom size (line-checks/target-overrides).
  */
-async function onItsScale(db: Reader, plan: Extract<AcceptPlan, { kind: 'PLAN' }>, as: AcceptAs): Promise<Extract<AcceptPlan, { kind: 'PLAN' }>> {
+async function onItsScale(db: Reader, plan: Extract<AcceptPlan, { kind: 'PLAN' }>, as: AcceptAs): Promise<{ readonly plan: Extract<AcceptPlan, { kind: 'PLAN' }>; readonly sizes: CheckResult | null }> {
   const facts = await sizeFactsOf(db, plan.lines.map((line) => line.styleId))
   const made = plan.lines.map((line) => plannedOnScale(line, facts.get(line.styleId), as))
-  return { ...plan, lines: made.map((entry) => entry.line), warnings: [...plan.warnings, ...made.flatMap((entry) => entry.warnings)] }
+  return {
+    plan: { ...plan, lines: made.map((entry) => entry.line), warnings: [...plan.warnings, ...made.flatMap((entry) => entry.warnings)] },
+    sizes: sizeNotNamedCheck(made.flatMap((entry) => entry.notNamed)),
+  }
 }
 
 /** Each planned line's leather of its product (null: none), in the plan's order: its row's own, else its row's material choice. */
@@ -864,8 +869,8 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
   await dropEmptyRowsInCommand(tools, current, actorId) // s2-grid (N3): a row with no value never becomes an order line (the accept too)
   // B-CP-077: the lines as they are now (a sent request's lines never change; read again inside the command), every kind by the map.
   // owr-s2-ov2a (A12): a made-to-measure row made an order only with its MTM_AS_ORDER passed (else held as before), in the audit.
-  const { read, hand, plan, mtm } = await acceptPlanIn(tx, current, body, false)
-  if (mtm) await passChecks(tools, [mtm], body.override)
+  const { read, hand, plan, mtm, sizes } = await acceptPlanIn(tx, current, body, false)
+  await passChecks(tools, [mtm, sizes].filter((check) => check !== null), body.override) // s2-lines-tabs: + a size in words that names none
   await checkMapped(tx, current, plan.lines, body.as)
   const byId = new Map(read.map((line) => [line.id, line]))
   let lineMap: AcceptLineMapEntry[]
@@ -1106,7 +1111,7 @@ async function sendChecksOf(tx: CommandTx, current: RequestRow, day: BusinessDat
 
 /**
  * Every check of this Confirm a person may pass with a reason, gathered in its command BEFORE anything is written: a draft's Send
- * checks (A8), a made-to-measure row as an order (A12, MTM_AS_ORDER) and the order's own stops as its command would meet them — the
+ * checks (A8), a made-to-measure row as an order (A12, MTM_AS_ORDER), a size in words that names none (SIZE_NOT_NAMED) and the order's own stops as its command would meet them — the
  * plan's `override/<CODE>` problems (orders/manual planManualOrder: a style, colour or size its product does not take yet, S4's A20;
  * a minimum order quantity, A21). Not passed: ONE 409 naming every code (a hard stop as `check/…`); passed: the act goes on, every
  * audit row of it carries `overridden`, and each later step passes its own (the order's addToStyleAnyway and passPlanOverrides). `made`:
@@ -1116,8 +1121,9 @@ async function sendChecksOf(tx: CommandTx, current: RequestRow, day: BusinessDat
 async function passConfirmChecks(tools: CommandTools, current: RequestRow, body: AcceptBody, made: readonly CheckResult[]): Promise<void> {
   const { tx, now } = tools
   const checks: CheckResult[] = [...made, ...(current.status === 'DRAFT' ? await sendChecksOf(tx, current, businessDate(now)) : [])]
-  const { read, plan, mtm } = await acceptPlanIn(tx, current, body, true)
+  const { read, plan, mtm, sizes } = await acceptPlanIn(tx, current, body, true)
   if (mtm) checks.push(mtm)
+  if (sizes) checks.push(sizes) // s2-lines-tabs: "as the sample" names no size
   // The order's own stops while nothing hard stops the Confirm (TOO_MANY_LINES refuses as it is; the rest is asked once it is fixed).
   // owr-s2-ov3 (BLOCKS A15–A18, A11's address): with the person's rights — the customer blocked or archived, on hold, its PO number
   // and "Address later" (no delivery address on the draft nor a default one) — each `override/<CODE>`, or `check/<CODE>` (named in

@@ -73,8 +73,8 @@ describe('a size in words', () => {
   })
 
   it('is one size of the product when nothing matches, the words kept; nothing said: no words', () => {
-    expect(sizeOnLine('custom', facts)).toEqual({ size: '50', words: 'custom' })
-    expect(sizeOnLine('custom', { ...facts, baseSize: null })).toEqual({ size: '48', words: 'custom' })
+    expect(sizeOnLine('custom', facts)).toEqual({ size: '50', words: 'custom', guessed: 'BASE' })
+    expect(sizeOnLine('custom', { ...facts, baseSize: null })).toEqual({ size: '48', words: 'custom', guessed: 'FIRST' })
     expect(sizeOnLine(null, facts)).toEqual({ size: '50', words: null })
     expect(sizeOnLine('M', { range: [], scale: [], baseSize: null })).toBeNull()
   })

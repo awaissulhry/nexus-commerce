@@ -317,15 +317,19 @@ describe('the factory answers', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(await lineCount()).toBe(before + 1)
   })
 
-  it('names every gap of a row in words, and takes what the office picks; a size in words is one size, the words kept and said', async () => {
+  it('names every gap of a row in words, and takes what the office picks; a size in words that names none is asked first, then one size, the words kept', async () => {
     const answer = await ok('buyer', 'PUT', `${asksUrl()}/rows`, { rows: [{ key: 'other', kind: 'DESCRIBED', description: 'A made-up jacket for the kart team', size: 'between M and L', pieces: 1 }] })
     const mine = answer.asks.find((entry: Json) => entry.id === answer.rows[0].askId) as Json
     expect(mine.missing.map((gap: Json) => gap.code)).toEqual(['PRODUCT', 'COLOUR'])
     const gaps = await thrown(confirmAsks(office(), orderId, { asks: [{ askId: mine.id, version: mine.version }] }, undefined, h.clock))
     expect(gaps.code).toBe('validation_failed')
     expect(gaps.issues.map((issue: Json) => issue.path)).toEqual(['body/asks/0/styleId', 'body/asks/0/colourwayId'])
-    const done = await confirmAsks(office(), orderId, { asks: [{ askId: mine.id, version: mine.version, styleId: style, colourwayId: colour }] }, undefined, h.clock)
-    expect(done.confirmed.warnings).toHaveLength(1)
+    const picked = { asks: [{ askId: mine.id, version: mine.version, styleId: style, colourwayId: colour }] }
+    const asked = await thrown(confirmAsks(office(), orderId, picked, undefined, h.clock))
+    expect(asked.issues.map((issue: Json) => issue.path)).toEqual(['override/SIZE_NOT_NAMED'])
+    expect(asked.issues[0].message).toContain('“between M and L” names no size. Going on makes it in ')
+    const done = await confirmAsks(office(), orderId, { ...picked, override: { codes: ['SIZE_NOT_NAMED'], reason: 'Made-up: the customer comes to try it on.' } }, undefined, h.clock)
+    expect(done.confirmed.warnings).toEqual([]) // said before, not again after
     expect(await one(`SELECT "sizeText" AS words FROM "SalesOrderLine" WHERE id = $1`, [done.confirmed.lines[0]!.lineId])).toEqual({ words: 'between M and L' })
   })
 

@@ -362,15 +362,17 @@ describe('a size in own words on a line of our product', { timeout: SLOW_TEST_TI
   const reason = 'Made-up: agreed on the phone.'
   const product = async () => one<{ id: string; black: string; sizes: string[]; base: string | null; skus: number }>(`SELECT s.id, c.id AS black, s.sizes, s."baseSize" AS base, (SELECT count(*)::int FROM "Variant" v WHERE v."styleId" = s.id) AS skus FROM "Style" s JOIN "Colourway" c ON c."styleId" = s.id AND c.code = 'BLK' WHERE s."tenantId" = $1 AND s.code = 'SEED-JKT-02'`, [T])
   /** One press: what the Confirm asks at all is passable, with one reason; the order is made. */
-  const onePress = async (caller: CommandCaller, id: string) => {
-    const sent: SentAcceptBody = { version: await versionOf(id), as: 'ORDER' }
+  const onePress = async (caller: CommandCaller, id: string, more: Pick<SentAcceptBody, 'map'> = {}) => {
+    const sent: SentAcceptBody = { version: await versionOf(id), as: 'ORDER', ...more }
     let asked: string[] = []
+    let words = ''
     const done = await confirmRequest(caller, id, sent).catch((error: Json) => {
       asked = ((error.issues ?? []) as Json[]).map((issue) => issue.path as string)
+      words = ((error.issues ?? []) as Json[]).map((issue) => issue.message as string).join(' ')
       expect(asked.length > 0 && asked.every((path) => path.startsWith('override/')), `${error.message} ${asked.join(', ')}`).toBe(true)
       return confirmRequest(caller, id, { ...sent, override: { codes: asked.map((path) => path.slice('override/'.length)), reason } })
     })
-    return { asked, done }
+    return { asked, words, done }
   }
   /** A draft of the customer: each size one row of the black jacket, two pieces; `catalogue`: the row is a line of the catalogue itself. */
   const sizesAsked = async (sizes: { size: string; catalogue: boolean }[]) => {
@@ -388,20 +390,32 @@ describe('a size in own words on a line of our product', { timeout: SLOW_TEST_TI
   }
 
   for (const [who, permissions] of [['who manages the products', MAKES], ['Sales', SELLS]] as const) {
-    it(`${who}: "54 long" is made as 54, "as the sample" in the base size, the words kept and said; the product stays as it was`, async () => {
+    it(`${who}: "54 long" is made as 54 and said; "as the sample" is asked first, then made in the base size; the words kept, the product as it was`, async () => {
       const before = await product()
       const id = await sizesAsked([{ size: '54 long', catalogue: true }, { size: 'as the sample', catalogue: true }, { size: '54 long', catalogue: false }, { size: 'as the sample', catalogue: false }])
       expect((await admin('SELECT kind::text AS kind FROM "PortalOrderRequestLine" WHERE "requestId" = $1 ORDER BY seq', [id])).map((row) => row.kind)).toEqual(['CATALOGUE', 'CATALOGUE', 'DESCRIBED', 'DESCRIBED'])
-      const { asked, done } = await onePress(office([...permissions]), id)
-      expect(asked.join(' ')).not.toMatch(/SIZE/)
+      const { asked, words: said, done } = await onePress(office([...permissions]), id)
+      expect(asked.filter((path) => path.includes('SIZE'))).toEqual(['override/SIZE_NOT_NAMED'])
       const sample = before.base !== null && before.sizes.includes(before.base) ? before.base : before.sizes[0]!
+      expect(said).toContain(`Lines 2, 4: “as the sample” names no size. Going on makes them in ${sample} (`)
+      expect(said).not.toContain('54 long')
       const long = { sizeText: '54 long', note: expect.stringContaining('Size asked: 54 long'), sizes: [{ size: '54', quantity: 2 }] }
       const words = { sizeText: 'as the sample', note: expect.stringContaining('Size asked: as the sample'), sizes: [{ size: sample, quantity: 2 }] }
       expect(await linesOf(done.made.salesOrderId!)).toMatchObject([long, words, long, words])
-      expect(done.made.warnings).toEqual(expect.arrayContaining([expect.stringMatching(/^Line 1: the size “54 long”.+made as size 54/), expect.stringMatching(new RegExp(`^Line 2: the size “as the sample”.+made as size ${sample}`))]))
+      expect(done.made.warnings).toEqual(expect.arrayContaining([expect.stringMatching(/^Line 1: the size “54 long”.+made as size 54/), expect.stringMatching(/^Line 3: the size “54 long”.+made as size 54/)]))
+      expect(done.made.warnings.join(' ')).not.toContain('as the sample')
       expect(await product()).toEqual(before)
     })
   }
+
+  it('the office types the size in the map: no question about it, the line is made in that size', async () => {
+    const jacket = await product()
+    const id = await sizesAsked([{ size: 'as the sample', catalogue: false }])
+    const lineId = (await one<{ id: string }>('SELECT id FROM "PortalOrderRequestLine" WHERE "requestId" = $1', [id])).id
+    const { asked, done } = await onePress(office(SELLS), id, { map: [{ lineId, into: [{ styleId: jacket.id, colourwayId: jacket.black, sizes: [{ size: '54', quantity: 2 }] }] }] })
+    expect(asked.join(' ')).not.toContain('SIZE')
+    expect(await linesOf(done.made.salesOrderId!)).toMatchObject([{ sizes: [{ size: '54', quantity: 2 }] }])
+  })
 
   it('a person of a team list with such a size: the line says each size with its pieces; the sizes that come later leave it there', async () => {
     const jacket = await product()
@@ -412,13 +426,16 @@ describe('a size in own words on a line of our product', { timeout: SLOW_TEST_TI
       return (await ok('aBuyer', 'POST', `${base(made.id)}/lines/${line}/people`, { version: added.request.version, people })).request.version as number
     }
     const bySize = (name: string, size: string) => ({ name, measureBy: 'SIZE', size })
-    const next = await team(made.version, [bySize('Made-up Rider Uno', '50'), bySize('Made-up Rider Due', '54 long')])
+    const next = await team(made.version, [bySize('Made-up Rider Uno', '50'), bySize('Made-up Rider Due', '54 long'), bySize('Made-up Rider Cinque', 'as the sample')])
     await team(next, [bySize('Made-up Rider Tre', '54 long'), { name: 'Made-up Rider Quattro', measureBy: 'LATER' }])
-    const { asked, done } = await onePress(office(SELLS), made.id)
-    expect(asked).toContain('override/SIZES_TO_FOLLOW')
+    const { asked, words: said, done } = await onePress(office(SELLS), made.id)
+    expect(asked).toEqual(expect.arrayContaining(['override/SIZE_NOT_NAMED', 'override/SIZES_TO_FOLLOW']))
+    expect(said).toContain('Line 1: “as the sample” names no size.')
+    expect(said).not.toContain('Rider')
     const orderId = done.made.salesOrderId!
     const [whole, part] = await linesOf(orderId)
-    expect(whole).toMatchObject({ sizeText: '50 × 1, 54 long × 1', sizes: expect.arrayContaining([{ size: '50', quantity: 1 }, { size: '54', quantity: 1 }]) })
+    expect(whole).toMatchObject({ sizeText: '50 × 1, 54 long × 1, as the sample × 1' })
+    expect((whole!.sizes as Json[]).reduce((sum, row) => sum + (row.quantity as number), 0)).toBe(3)
     expect(part).toMatchObject({ sizeText: '54 long × 1', sizes: [{ size: '54', quantity: 1 }] })
     expect(`${whole!.note} ${part!.note} ${done.made.warnings.join(' ')}`).not.toContain('Rider')
     // The fourth person's size comes: the words of the third stay on the line.

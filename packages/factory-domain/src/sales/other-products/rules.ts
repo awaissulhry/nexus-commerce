@@ -156,6 +156,8 @@ export interface SizeOnLine {
   readonly size: string
   /** The customer's words, when that size does not say them ("54 long"); null: it does. */
   readonly words: string | null
+  /** The words name no size of the product, so this one is nobody's choice: its base size, or the first of its range (./size-not-named.ts). */
+  readonly guessed?: 'BASE' | 'FIRST'
 }
 
 const same = (one: string, other: string): boolean => one.trim().toLocaleLowerCase('en') === other.trim().toLocaleLowerCase('en')
@@ -171,22 +173,23 @@ export function sizeOnLine(asked: string | null, facts: SizeFacts): SizeOnLine |
   const typed = asked?.trim() ?? ''
   const exact = sizes.find((size) => same(size, typed))
   if (exact !== undefined) return { size: exact, words: null }
-  const base = facts.baseSize !== null && sizes.includes(facts.baseSize) ? facts.baseSize : sizes[0]!
+  const guessed = facts.baseSize !== null && sizes.includes(facts.baseSize) ? 'BASE' : 'FIRST'
+  const base = guessed === 'BASE' ? facts.baseSize! : sizes[0]!
   if (typed === '') return { size: base, words: null }
   const parts = typed.split(/[\s,;:/()+]+/).filter(Boolean)
   for (const part of parts) {
     const found = sizes.find((size) => same(size, part))
     if (found !== undefined) return { size: found, words: typed }
   }
-  return { size: base, words: typed }
+  return { size: base, words: typed, guessed }
 }
 
 export interface SizesOnLine {
   readonly sizes: readonly { readonly size: string; readonly quantity: number }[]
   /** The customer's size words the line keeps ("54 long"; of several sizes each with its pieces); null: the sizes say them all. */
   readonly words: string | null
-  /** Each size in words and the one it is made in (the warnings). */
-  readonly said: readonly { readonly words: string; readonly size: string }[]
+  /** Each size in words and the one it is made in (the warnings); `guessed`: the words name none (sizeOnLine). */
+  readonly said: readonly { readonly words: string; readonly size: string; readonly guessed?: 'BASE' | 'FIRST' }[]
 }
 
 /**
@@ -195,13 +198,13 @@ export interface SizesOnLine {
  */
 export function sizesOnLine(asked: readonly { readonly size: string; readonly quantity: number }[], facts: SizeFacts, more = false): SizesOnLine {
   const pieces = new Map<string, number>()
-  const said: { words: string; size: string }[] = []
+  const said: { words: string; size: string; guessed?: 'BASE' | 'FIRST' }[] = []
   const words: string[] = []
   for (const row of asked) {
     const made = sizeOnLine(row.size, facts)
     const size = made?.size ?? row.size
     pieces.set(size, (pieces.get(size) ?? 0) + row.quantity)
-    if (made?.words != null) said.push({ words: made.words, size })
+    if (made?.words != null) said.push({ words: made.words, size, ...(made.guessed ? { guessed: made.guessed } : {}) })
     words.push(asked.length === 1 && !more ? row.size.trim() : `${row.size.trim()} × ${row.quantity}`)
   }
   return { sizes: [...pieces].map(([size, quantity]) => ({ size, quantity })), words: said.length === 0 ? null : words.join(', ').slice(0, SIZE_WORDS_MAX), said }

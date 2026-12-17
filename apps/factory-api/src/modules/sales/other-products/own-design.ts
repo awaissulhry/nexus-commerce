@@ -135,7 +135,8 @@ async function completeDesign(tools: CommandTools, customer: MadeFor, design: De
 }
 
 /**
- * ONE 409 for one press: what this Confirm added to the customer's own designs (said first) with the warnings of the order's own amendment.
+ * ONE 409 for one press: what this Confirm asks itself (what it added to the customer's own designs, a size in words that names none), said
+ * first, with the warnings of the order's own amendment.
  * Passed with a reason, the amendment runs and every audit row of the command carries it; not passed, all it did is undone.
  */
 export async function withDesignChecks<T>(tools: CommandTools, checks: readonly CheckResult[], override: OverrideInput | undefined, amend: () => Promise<T>): Promise<T> {
