@@ -1,0 +1,8 @@
+/* N33: the filter bar above a list (the design system's FilterBar): its place only. */
+.fw-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  margin-bottom: var(--nds-space-10);
+}

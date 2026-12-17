@@ -14,6 +14,7 @@ import { PRIORITY_LIMITS } from '@nexus/factory-domain/production/work-orders/pr
 import { TRAVELLER_BULK_LIMIT } from '@nexus/factory-domain/production/work-orders/bulk'
 // B-PR-34: the list by risk — its sorts, risks, what blocks a work order, what it waits on, a raise's reasons.
 import { HEALTH_REASON_CODES } from '@nexus/factory-domain/production-brand/health'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { WAITING_ON } from '@nexus/factory-domain/production-brand/waiting'
 import { BLOCKED_BY, LIST_SORTS, WORK_ORDER_RISKS } from './risk'
 // B-PR-42a: the production supervisor — a mark per row, by name on the record.
@@ -228,6 +229,8 @@ export const listContract = defineContract({
     // ── end B-PR-33 ──
     /** F-PR-04: `true`: the work of no customer (a sample for no customer: no customer, no cell of a customer; every customer only). */
     noCustomer: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
+    /** N33: the filter bar's term (WORK_ORDER_FILTERS): `customer:<id>,<id>;status:RELEASED;due:late`. */
+    f: filterTerm(),
     /** The `nextCursor` of the page before (newest: a work order id; risk and due: a position token of that sort). */
     cursor: z.string().trim().min(1).max(80).optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -289,7 +292,7 @@ export const listContract = defineContract({
 
 export const countsContract = defineContract({
   // B-PR-03: one customer's counts, as the list's filter.
-  querystring: input({ siteId: id().optional(), partyId: id().optional() }),
+  querystring: input({ siteId: id().optional(), partyId: id().optional(), /* N33: the filter bar's */ f: filterTerm() }),
   response: {
     200: output({
       /** Work orders the caller may see per state; `open` = draft + released + in progress; `late` = open past the due date. */

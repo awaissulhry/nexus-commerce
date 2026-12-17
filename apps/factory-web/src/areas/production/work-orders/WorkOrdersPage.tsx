@@ -21,7 +21,7 @@ import type { WorkOrderCounts as Counts } from '../_shared/api'
 import { useProductionCustomers } from '../_shared/customer/use-customers'
 import { ListToolsContext, useListToolsTransport, type ListToolsTransport } from '../../../list-frame/tools/transport'
 import { initiallyCollapsed, toggleGroup } from '../../../list-frame/groups/model'
-import { customerGroupsOf, groupsToCount, listAddress, listQueryOf, termsOf, withScreenSort, type ListTerms } from './list/model'
+import { countTermOf, customerGroupsOf, groupsToCount, listAddress, listQueryOf, termsOf, withScreenSort, type ListTerms } from './list/model'
 // ---- end F-PR-03
 import type { BulkReleaseModel, WorkOrdersListModel } from './list-model'
 // F-OP-112: "New work order" — its state and create are ONE hook (the sales order page opens it too, its order fixed).
@@ -132,7 +132,8 @@ function WorkOrdersContainer() {
       setRows({ items: null, more: false, problem: readProblem(error) })
     }
     // F-PR-03: the tiles follow the customer filter (one customer's counts), as Floor now's do.
-    countWorkOrders(api, undefined, asked.party ?? undefined)
+    // N33: and every other field of the filter bar.
+    countWorkOrders(api, undefined, undefined, countTermOf(asked))
       .then((answer) => id === readId.current && setCounts(answer))
       .catch(() => id === readId.current && setCounts(null))
   }, [api, readKey])
@@ -172,7 +173,7 @@ function WorkOrdersContainer() {
 
   // Live: a work order changed somewhere → "N updates · Show" (the tiles follow at once: they never move the cursor).
   const recount = useCoalesced(() => {
-    countWorkOrders(api, undefined, termsRef.current.party ?? undefined)
+    countWorkOrders(api, undefined, undefined, countTermOf(termsRef.current)) // N33
       .then(setCounts)
       .catch(() => undefined)
   }, 800)
@@ -183,7 +184,7 @@ function WorkOrdersContainer() {
   useEffect(() => {
     for (const partyId of groupsToCount(groups, groupCounts)) {
       setGroupCounts((current) => ({ ...current, [partyId]: 'reading' }))
-      countWorkOrders(api, undefined, partyId)
+      countWorkOrders(api, undefined, partyId, countTermOf(termsRef.current)) // N33: a group's figures are the rows under the bar
         .then((answer) => setGroupCounts((current) => (partyId in current ? { ...current, [partyId]: answer } : current)))
         .catch(() => setGroupCounts((current) => (partyId in current ? { ...current, [partyId]: 'failed' } : current)))
     }
@@ -328,6 +329,7 @@ function WorkOrdersContainer() {
     gate: terms.gate,
     mixed: terms.mixed,
     noCustomer: terms.noCustomer,
+    f: terms.f, // N33
     // F-PR-22
     noteCan,
     note: note.model,

@@ -4,11 +4,16 @@ import { isRelativeDay } from '@nexus/factory-domain/views/quick/relative'
 import { viewQuery as savedViewQuery } from '@nexus/factory-domain/views/state'
 import { waitingView, type HealthInput } from '../../../../lib/production/model'
 import { BLOCKED_BY, LIST_SORTS, WAITING_ON, WORK_ORDER_RISKS, type BlockedBy, type ListQuery, type ListSort, type WaitingOn, type WorkOrderCounts, type WorkOrderRisk, type WorkOrderRow } from '../../_shared/api'
-import { listProgress, percentOf, viewFromAddress, viewQuery, type ListView, type Phrase } from '../../_shared/model'
+import { LIST_VIEWS, listProgress, percentOf, viewFromAddress, viewQuery, type ListView, type Phrase } from '../../_shared/model'
 import { partyOf, PARTY_KEY } from '../../_shared/customer/model'
 import type { ListMode } from '../../../../list-frame/w2b/model'
 // F-PR-18: the Customer urgency column and filter (Urgent 2 / Urgent – asked / Regular / Set to regular by us).
 import { CUSTOMER_URGENCY_STATES, type CustomerUrgencyState } from '../../_shared/api'
+// N33: the filter bar above the grid — its one term `?f=`, with the older single terms read into it.
+import { WORK_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { withAsk } from '@nexus/factory-domain/views/filters/spec'
+import { WORK_ORDER_STATUSES } from '@nexus/factory-domain/production/work-orders/machine'
+import { addressBar, termOfAddress, valuesIn } from '../../../../list-frame/filters/model'
 
 /**
  * F-PR-03 — the work orders list by risk, without a screen (production plan §5 "Work orders: sorted by risk; Customer (+ SO link,
@@ -58,6 +63,8 @@ export interface ListTerms {
   /** `?noCustomer=true`: the work of no customer (a sample for no customer). */
   readonly noCustomer: boolean
   // ── end F-PR-04
+  /** N33: the filter bar's term (`?f=`): what it holds beside the older single terms above (`barTermOf` is the whole bar). */
+  readonly f: string
 }
 
 const pick = <Value extends string>(values: readonly Value[], value: string | null | undefined): Value | null => ((values as readonly string[]).includes(value ?? '') ? (value as Value) : null)
@@ -83,8 +90,35 @@ export function termsOf(params: Params | null | undefined, modes: readonly ListM
     gate: params?.get('gate') === 'true',
     mixed: params?.get('mixed') === 'true',
     noCustomer: params?.get('noCustomer') === 'true',
+    f: termOfAddress(params), // N33
   }
 }
+
+// ---- N33: the filter bar ---------------------------------------------------------------------------------------------------------
+
+/** The bar beside this list's older terms: ONE customer stays `?party=` (the Production pages carry it to each other), ONE status its view. */
+const BAR = addressBar<typeof WORK_ORDER_FILTERS, ListTerms>(WORK_ORDER_FILTERS, {
+  single: { customer: 'party' },
+  views: { key: 'view', field: 'status', states: Object.fromEntries(WORK_ORDER_STATUSES.filter((status) => (LIST_VIEWS as readonly string[]).includes(status)).map((status) => [status, status])), all: 'all', base: 'open' },
+  older: {
+    due: (terms) => terms.due,
+    waitingOn: (terms) => terms.waitingOn,
+    risk: (terms) => terms.risk,
+    blockedBy: (terms) => terms.blockedBy,
+    urgency: (terms) => terms.customerUrgency,
+    rush: (terms) => (terms.rush ? 'true' : null),
+  },
+  cleared: { rush: false, waitingOn: null, risk: null, blockedBy: null, customerUrgency: null },
+})
+export const barTermOf = BAR.term
+export const countTermOf = BAR.counts
+
+/** The bar changed. An older day the bar has no word for ("next 7 days") stays its own chip until the bar asks a deadline. */
+export const barChange = (terms: ListTerms, term: string): Partial<ListTerms> => ({
+  ...BAR.change(terms, term),
+  due: BAR.term({ ...terms, f: '' }).includes('due:') || /(^|;)due[:<>]/.test(term) ? null : terms.due,
+})
+// ---- end N33
 
 /**
  * The list's address with these terms (`new`: the New work order dialog). The sort is always written (the screen's default too),
@@ -109,6 +143,7 @@ export function listAddress(path: string, terms: ListTerms, extra: { readonly ne
   if (terms.gate) query.set('gate', 'true')
   if (terms.mixed) query.set('mixed', 'true')
   if (terms.noCustomer) query.set('noCustomer', 'true')
+  if (terms.f) query.set('f', terms.f) // N33
   if (extra.new) query.set('new', '1')
   const text = query.toString()
   return `${path}${text ? `?${text}` : ''}`
@@ -131,15 +166,16 @@ export function listQueryOf(terms: ListTerms, cursor: string | null = null): Lis
     gate: terms.gate || undefined,
     mixed: terms.mixed || undefined,
     noCustomer: terms.noCustomer || undefined,
+    f: terms.f || undefined, // N33
   }
 }
 
 /** Whether any term narrows the rows (the empty state then offers Clear filters). */
 export const narrowed = (terms: ListTerms): boolean =>
-  terms.q.trim() !== '' || !!terms.due || terms.rush || !!terms.waitingOn || !!terms.risk || !!terms.blockedBy || !!terms.party || !!terms.supervisor || /* F-PR-18 */ !!terms.customerUrgency || /* F-PR-04 */ terms.gate || terms.mixed || terms.noCustomer || (terms.view !== 'all' && terms.view !== 'open')
+  terms.q.trim() !== '' || !!terms.due || terms.rush || !!terms.waitingOn || !!terms.risk || !!terms.blockedBy || !!terms.party || !!terms.supervisor || /* F-PR-18 */ !!terms.customerUrgency || /* F-PR-04 */ terms.gate || terms.mixed || terms.noCustomer || /* N33 */ terms.f !== '' || (terms.view !== 'all' && terms.view !== 'open')
 
 /** Every filter off (the sort, the mode and the grouping stay: they narrow nothing). */
-export const cleared = (terms: ListTerms): ListTerms => ({ ...terms, view: 'all', q: '', due: null, rush: false, waitingOn: null, risk: null, blockedBy: null, party: null, supervisor: null, /* F-PR-18 */ customerUrgency: null, /* F-PR-04 */ gate: false, mixed: false, noCustomer: false })
+export const cleared = (terms: ListTerms): ListTerms => ({ ...terms, view: 'all', q: '', due: null, rush: false, waitingOn: null, risk: null, blockedBy: null, party: null, supervisor: null, /* F-PR-18 */ customerUrgency: null, /* F-PR-04 */ gate: false, mixed: false, noCustomer: false, /* N33 */ f: '' })
 
 /**
  * The export's query (a saved view's terms, B-W2a-23): an address that names no sort is shown by risk, so the file is told so too —
@@ -163,7 +199,15 @@ export interface ListTile {
   readonly next: Partial<ListTerms>
 }
 
-const viewTile = (id: ListTile['id'], view: ListView, count: number | null, terms: ListTerms): ListTile => ({ id, count, active: terms.view === view, next: { view: terms.view === view ? 'open' : view } })
+// N33: a tile's press replaces the bar's status (two of them would ask for rows of both at once: none).
+const viewTile = (id: ListTile['id'], view: ListView, count: number | null, terms: ListTerms): ListTile => ({ id, count, active: terms.view === view, next: BAR.view(terms, terms.view === view ? 'open' : view) })
+
+/** N33: a tile that is one value of a bar field: pressed when the bar asks exactly that; a press puts it in the bar, or takes it out. */
+const barTile = (id: ListTile['id'], key: string, value: string, count: number | null, terms: ListTerms): ListTile => {
+  const term = barTermOf(terms)
+  const active = valuesIn(WORK_ORDER_FILTERS, term, key).join() === value
+  return { id, count, active, next: barChange(terms, withAsk(term, key, active ? null : { kind: 'choice', values: [value] })) }
+}
 
 /**
  * The tiles (06-tree A.3 O-WOL-tiles): Drafts to release · Released, not started · In progress · Late · At risk · On hold · Waiting
@@ -179,9 +223,9 @@ export function listTiles(terms: ListTerms, counts: WorkOrderCounts | null): Lis
     viewTile('released', 'RELEASED', of(counts?.released), terms),
     viewTile('inProgress', 'IN_PROGRESS', of(counts?.inProgress), terms),
     viewTile('late', 'late', of(counts?.late), terms),
-    { id: 'atRisk', count: of(counts?.atRisk), active: terms.risk === 'AT_RISK', next: { risk: terms.risk === 'AT_RISK' ? null : 'AT_RISK' } },
+    barTile('atRisk', 'risk', 'AT_RISK', of(counts?.atRisk), terms),
     viewTile('onHold', 'ON_HOLD', of(counts?.onHold ?? (counts ? 0 : undefined)), terms),
-    { id: 'waitingOnCustomer', count: of(counts?.waitingOnCustomer), active: terms.waitingOn === 'BRAND', next: { waitingOn: terms.waitingOn === 'BRAND' ? null : 'BRAND' } },
+    barTile('waitingOnCustomer', 'waitingOn', 'BRAND', of(counts?.waitingOnCustomer), terms),
   ]
 }
 

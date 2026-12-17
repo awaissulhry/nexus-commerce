@@ -1,0 +1,93 @@
+import { createElement } from 'react'
+import { describe, expect, it } from 'vitest'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { createTranslator, messagesFor } from '../../lib/i18n/messages'
+import { LOCALES } from '../../lib/i18n/locales'
+import { render, textOf } from '../../lib/record-thread/parts/testing'
+import { DAY_WORDS, listFilters } from '@nexus/factory-domain/views/filters/spec'
+import { ListFilterBar, NoRowsWithFilters } from './ListFilterBar'
+import { ListFilterContext, type ListFilterHost } from './host'
+import { boundText, fieldsFor, listFilter, rangeTyped, readFilter, unusable, windowTyped, withOlder } from './model'
+
+/**
+ * N33 — the one filter bar: closed it says what is filtered with Clear; a field without its right is not drawn, and a link that uses
+ * it is said, never dropped in silence; typed dates and amounts; every word in both languages.
+ */
+
+const ID = '0190f0e2-6666-7000-8000-000000000001'
+const SPEC = listFilters({
+  list: 'test.orders',
+  fields: [
+    { key: 'customer', kind: 'choice' },
+    { key: 'status', kind: 'choice', values: ['OPEN', 'DONE'] },
+    { key: 'due', kind: 'day', words: ['late', 'this-week', 'none'] },
+    { key: 'total', kind: 'amount', needs: ['money.price'] },
+  ],
+})
+const host = (rights: readonly Permission[] = [], open = false): ListFilterHost => ({ can: (permission) => rights.includes(permission), choices: async () => ({ choices: [], more: false }), readOpen: () => open, writeOpen: () => undefined })
+const filter = (term: string) => listFilter(SPEC, { term, onTerm: () => undefined, words: { status: (value) => ({ OPEN: 'Open', DONE: 'Done' })[value] ?? value }, labels: { total: 'Value' } })
+const draw = (term: string, of: ListFilterHost | null, locale: 'it' | 'en' = 'en') => render(createElement(ListFilterContext.Provider, { value: of }, createElement(ListFilterBar, { filter: filter(term) })), locale)
+
+describe('N33 — the bar', () => {
+  it('closed the first time; says what is filtered, with Clear; nothing on: no Clear', () => {
+    const on = draw('status:OPEN;due:late', host())
+    expect(on).toContain('aria-expanded="false"')
+    expect(textOf(on)).toContain('Status: Open')
+    expect(textOf(on)).toContain('Late')
+    expect(textOf(on)).toContain('Clear')
+    expect(textOf(draw('', host()))).not.toContain('Clear')
+    expect(textOf(draw('status:OPEN', host(), 'it'))).toMatch(/Filtri.*Azzera/)
+  })
+
+  it('without a host (the floor, a test) there is no bar', () => {
+    expect(draw('status:OPEN', null)).toBe('')
+  })
+
+  it('the price wall: without the right the field is not drawn and a link that uses it is said, with Clear; no amount is shown', () => {
+    expect(fieldsFor(SPEC, host().can).map((field) => field.key)).toEqual(['customer', 'status', 'due'])
+    const html = draw('total<=250000', host())
+    expect(textOf(html)).toContain('1 filter of this link is not available to you')
+    expect(textOf(html)).toContain('Clear filters')
+    expect(html).not.toContain('2,500')
+    expect(html).not.toContain('250000')
+    expect(unusable(readFilter(filter('total<=250000'), host().can))).toBe(1)
+    const held = draw('total<=250000', host(['money.price']))
+    expect(textOf(held)).toContain('Value')
+    expect(textOf(held)).not.toContain('not available')
+  })
+
+  it('no row: the words and the way out, in both languages', () => {
+    expect(textOf(render(createElement(NoRowsWithFilters, { filter: filter('status:OPEN') })))).toContain('No rows with these filters')
+    expect(textOf(render(createElement(NoRowsWithFilters, { filter: filter('status:OPEN') }), 'it'))).toContain('Nessuna riga con questi filtri')
+  })
+
+  it('a word for every day word the domain knows, in both languages', () => {
+    for (const locale of LOCALES) {
+      const t = createTranslator(locale, messagesFor(locale, ['list-filters'])['list-filters']!)
+      for (const word of DAY_WORDS) expect(t(`day.${word}`), `${locale} ${word}`).not.toBe(`day.${word}`)
+    }
+  })
+})
+
+describe('N33 — what is typed', () => {
+  it('a date box half typed filters nothing yet', () => {
+    expect(windowTyped('0202-12-01', '')).toBeNull()
+    expect(windowTyped('2026-12-01', '')).toEqual({ from: '2026-12-01', to: null })
+    expect(windowTyped('', '')).toEqual({ from: null, to: null })
+  })
+
+  it('amounts as people type them, English and Italian; a word is no amount', () => {
+    for (const text of ['1250.50', '1250,50', '1.250,50', '1,250.50', '1 250,5']) expect(rangeTyped(text, '', 'amount'), text).toEqual({ min: 125050, max: null })
+    expect(rangeTyped('1.250', '', 'amount')).toEqual({ min: 125000, max: null })
+    expect(rangeTyped('', '2500', 'amount')).toEqual({ min: null, max: 250000 })
+    expect(rangeTyped('12', '', 'number')).toEqual({ min: 12, max: null })
+    for (const text of ['abc', '-3', '1e99']) expect(rangeTyped(text, '', 'amount'), text).toBeNull()
+    expect(boundText(125050, 'amount', true)).toBe('1250,5')
+    expect(boundText(null, 'amount', false)).toBe('')
+  })
+
+  it('an older link is read into the bar, and the bar wins when it asks the same field', () => {
+    expect(withOlder(SPEC, '', { customer: ID, due: 'overdue', nothing: 'x' })).toBe(`customer:${ID};due:late`)
+    expect(withOlder(SPEC, 'status:DONE', { status: 'OPEN' })).toBe('status:DONE')
+  })
+})

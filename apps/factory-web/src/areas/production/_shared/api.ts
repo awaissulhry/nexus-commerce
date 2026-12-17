@@ -148,6 +148,8 @@ export interface ListQuery {
   /** The work of no customer (a sample for no customer). */
   noCustomer?: boolean | undefined
   // ── end F-PR-04
+  /** N33: the filter bar's term (factory-domain views/filters, WORK_ORDER_FILTERS). */
+  f?: string | undefined
 }
 type WaitingOnTerm = (typeof WAITING_ON_LIST)[number]
 
@@ -177,6 +179,7 @@ export function listWorkOrders(api: ApiClient, query: ListQuery, signal?: AbortS
       gate: query.gate ? 'true' : undefined,
       mixed: query.mixed ? 'true' : undefined,
       noCustomer: query.noCustomer ? 'true' : undefined,
+      f: query.f, // N33
     },
     schema: listSchema,
     signal,
@@ -187,9 +190,9 @@ export function listWorkOrders(api: ApiClient, query: ListQuery, signal?: AbortS
 const countsSchema = z.object({ counts: z.object({ draft: z.number(), released: z.number(), inProgress: z.number(), completed: z.number(), open: z.number(), late: z.number(), onHold: z.number().optional(), atRisk: z.number().optional(), waitingOnCustomer: z.number().optional(), /* F-PR-21: Mine (open, the reader supervises) */ mine: z.number().optional() }) })
 export type WorkOrderCounts = z.infer<typeof countsSchema>['counts']
 
-export async function countWorkOrders(api: ApiClient, signal?: AbortSignal, partyId?: string): Promise<WorkOrderCounts> {
+export async function countWorkOrders(api: ApiClient, signal?: AbortSignal, partyId?: string, /* N33: the filter bar's term */ f?: string): Promise<WorkOrderCounts> {
   // F-PR-17: partyId = one customer's counts (Floor now's customer filter).
-  return (await api.get('/production/work-orders/counts', { query: { partyId }, schema: countsSchema, signal })).counts
+  return (await api.get('/production/work-orders/counts', { query: { partyId, f }, schema: countsSchema, signal })).counts
 }
 
 const operationSchema = z.object({

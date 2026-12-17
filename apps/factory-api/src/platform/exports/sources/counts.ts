@@ -3,11 +3,12 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { INVENTORY_COUNTS_VIEW } from '@nexus/factory-domain/inventory/counts/permissions'
 import { listCounts, type ListQuery } from '../../../modules/inventory/counts/reads'
-import { defineExportSource } from '../source'
+import { COUNT_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { barTerm, defineExportSource } from '../source'
 
 /**
  * Warehouse › Counts (SCR-132, `/warehouse/counts`): the export of the list as the screen shows it. The address is the
- * list's own (apps/factory-web areas/warehouse/counts model.ts addressOf / viewQuery): `?view=open|drafts|counting|
+ * list's own (apps/factory-web areas/warehouse/counts model.ts addressOf / viewQuery; N33: and the filter bar's `?f=`): `?view=open|drafts|counting|
  * waiting|toApply|yearEnd|applied|signedOff|cancelled|all` (nothing: the open counts), `?site=`, `?q=`. "Waiting for
  * approval" and "To apply" are the API's own views (B-W2b-15: `view=waitingApproval|toApply`, filtered as the tiles count
  * them), as the screen asks for them. Read through the module's listCounts (inventory.counts.view, its companies and
@@ -56,7 +57,7 @@ export const counts = defineExportSource<Query, Row>({
     const siteId = address.get('site') || undefined
     if (siteId && !isUuid(siteId)) throw new ValidationError('Not a site.', [{ path: 'query/site', message: 'A site id.' }])
     const q = address.get('q')?.trim().slice(0, 80) || undefined
-    return { ...FILTER[view], siteId, q }
+    return { ...FILTER[view], siteId, q, f: barTerm(address, COUNT_FILTERS) /* N33 */ }
   },
   async read(caller, query, cursor, limit) {
     const page = await listCounts(caller, { ...query, cursor: cursor ?? undefined, limit })
