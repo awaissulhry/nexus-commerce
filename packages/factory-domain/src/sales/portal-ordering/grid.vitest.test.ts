@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gridRowKind, gridRowSizes, lineLayoutOf, lineLayoutProblems, lineShipToOf, lineShipToProblems, repeatedKeys, rowHasValue, ROW_KEY_PATTERN, sizesAfter, type GridRowFacts, type RowValueFacts } from './grid'
+import { GRID_ROW_CODES, gridLineAfter, gridRowKind, gridRowWords, lineLayoutOf, lineLayoutProblems, lineShipToOf, lineShipToProblems, repeatedKeys, rowHasValue, ROW_KEY_PATTERN, type GridLineCells, type GridRowCells, type GridRowFacts, type RowValueFacts } from './grid'
 
 const STYLE = '11111111-1111-4111-8111-111111111111'
 const COLOUR = '22222222-2222-4222-8222-222222222222'
@@ -39,17 +39,83 @@ describe('s2-grid: one row = one product in ONE size (the Owner, O3)', () => {
     expect(gridRowKind(facts({ offered: [] }))).toEqual({ ok: true, kind: 'DESCRIBED' })
     expect(gridRowKind(facts({ offered: [], asked: 'CATALOGUE' }))).toEqual({ ok: false, refusal: 'NOT_FROM_CATALOGUE' })
   })
-  it('the line keeps its ONE size with the pieces as its quantity; a described line’s total is its pieces', () => {
-    expect(gridRowSizes('CATALOGUE', '48', 2)).toEqual({ sizes: [{ size: '48', quantity: 2 }], quantity: null })
-    expect(gridRowSizes('DESCRIBED', '54 long', 3)).toEqual({ sizes: [{ size: '54 long', quantity: 3 }], quantity: 3 })
-    expect(gridRowSizes('DESCRIBED', null, 300)).toEqual({ sizes: [], quantity: 300 })
-    expect(gridRowSizes('MADE_TO_MEASURE', null, null)).toEqual({ sizes: [], quantity: null })
+  it('an old line with several sizes is of the catalogue only while all of them are', () => {
+    expect(gridRowKind(facts({ others: ['50'] }))).toEqual({ ok: true, kind: 'CATALOGUE' })
+    expect(gridRowKind(facts({ others: ['54 long'] }))).toEqual({ ok: true, kind: 'DESCRIBED' })
   })
-  it('an old line with several sizes changes only the size its row stands for', () => {
-    const old = [{ size: '48', quantity: 2 }, { size: '50', quantity: 3 }]
-    expect(sizesAfter(old, null, '48', 4)).toBe('NAME_THE_SIZE')
-    expect(sizesAfter(old, '48', '48', 4)).toEqual([{ size: '50', quantity: 3 }, { size: '48', quantity: 4 }])
-    expect(sizesAfter([{ size: '48', quantity: 2 }], null, '50', 1)).toEqual([{ size: '50', quantity: 1 }])
+})
+
+describe('s2-grid: a row laid over its line', () => {
+  const offeredOf = () => ['46', '48', '50', '52']
+  const old: GridLineCells = { kind: 'CATALOGUE', styleId: STYLE, colourwayId: COLOUR, description: null, garmentType: null, colourText: null, sizing: 'STANDARD', quantity: null, byPerson: false, sizes: [{ size: '48', quantity: 2 }, { size: '50', quantity: 3 }], note: null }
+  const sizesOf = (line: GridLineCells) => line.sizes.map((entry) => [entry.size, entry.quantity])
+  /** The rows of one write over one line, each over what the one before it left; a refused row changes nothing. */
+  const laid = (line: GridLineCells | null, rows: GridRowCells[], offered: () => readonly string[] = offeredOf) =>
+    rows.reduce<{ line: GridLineCells | null; refused: (string | null)[] }>(
+      (now, row) => {
+        const after = gridLineAfter(now.line, row, offered)
+        return after.ok ? { line: after.line, refused: [...now.refused, null] } : { line: now.line, refused: [...now.refused, after.refusal] }
+      },
+      { line, refused: [] },
+    )
+
+  it('a new row keeps its ONE size with the pieces as its quantity; a described line’s total is its pieces', () => {
+    expect(gridLineAfter(null, { styleId: STYLE, colourwayId: COLOUR, size: '48', pieces: 2 }, offeredOf)).toMatchObject({ ok: true, line: { kind: 'CATALOGUE', sizes: [{ size: '48', quantity: 2 }], quantity: null } })
+    expect(gridLineAfter(null, { styleId: STYLE, colourwayId: COLOUR, size: '54 long', pieces: 3 }, offeredOf)).toMatchObject({ ok: true, line: { kind: 'DESCRIBED', sizes: [{ size: '54 long', quantity: 3 }], quantity: 3 } })
+    expect(gridLineAfter(null, { description: 'Tags', pieces: 300 }, offeredOf)).toMatchObject({ ok: true, line: { kind: 'DESCRIBED', sizes: [], quantity: 300 } })
+    expect(gridLineAfter(null, { madeToMeasure: true }, offeredOf)).toMatchObject({ ok: true, line: { kind: 'MADE_TO_MEASURE', sizing: 'MADE_TO_MEASURE', sizes: [], quantity: null, byPerson: true } })
+  })
+  it('two rows of one old line in one write both count: 48→5 and 50→6, and the first row’s note', () => {
+    const after = laid(old, [{ lineSize: '48', pieces: 5, note: 'Long sleeves' }, { lineSize: '50', pieces: 6 }])
+    expect(after.refused).toEqual([null, null])
+    expect(sizesOf(after.line!)).toEqual([['48', 5], ['50', 6]])
+    expect(after.line).toMatchObject({ kind: 'CATALOGUE', note: 'Long sleeves' })
+  })
+  it('a refused row leaves the line as the row before it made it', () => {
+    const after = laid(old, [{ lineSize: '48', pieces: 5 }, { lineSize: '50', pieces: null }])
+    expect(after.refused).toEqual([null, 'SIZE_NEEDS_PIECES'])
+    expect(sizesOf(after.line!)).toEqual([['48', 5], ['50', 3]])
+  })
+  it('a row names its size as it was when the write began', () => {
+    const after = laid(old, [{ lineSize: '50', size: '52' }, { lineSize: '48', size: '50' }, { lineSize: '50', pieces: 9 }])
+    expect(after.refused).toEqual([null, null, null])
+    expect(sizesOf(after.line!)).toEqual([['50', 2], ['52', 9]])
+  })
+  it('a size the line already has in another row is refused, never laid over it', () => {
+    const after = laid(old, [{ lineSize: '50', size: '48', pieces: 3 }])
+    expect(after).toEqual({ line: old, refused: ['SIZE_TWICE'] })
+    expect(gridLineAfter(old, { lineSize: '50', size: '48', pieces: 3 }, offeredOf)).toEqual({ ok: false, refusal: 'SIZE_TWICE', size: '48' })
+  })
+  it('no other size is lost: pieces with no size, or made to measure, on a line with other sizes are refused; a row emptied goes alone', () => {
+    expect(laid(old, [{ lineSize: '48', size: null }]).refused).toEqual(['PIECES_NEED_SIZE'])
+    expect(laid(old, [{ lineSize: '48', size: null, pieces: null, madeToMeasure: true }]).refused).toEqual(['KIND_CHANGE'])
+    const after = laid(old, [{ lineSize: '48', size: null, pieces: null }])
+    expect(after.line).toMatchObject({ kind: 'CATALOGUE', sizes: [{ size: '50', quantity: 3 }] })
+  })
+  it('the line’s kind follows all its sizes, whichever row came last', () => {
+    expect(laid(old, [{ lineSize: '48', size: '54 long' }, { lineSize: '50', pieces: 6 }]).line).toMatchObject({ kind: 'DESCRIBED', quantity: 8 })
+    expect(laid(old, [{ lineSize: '48', size: '54 long' }, { lineSize: '48', size: '46' }]).line).toMatchObject({ kind: 'CATALOGUE', quantity: null })
+  })
+  it('a new size or its pieces name the size they stand for; a product or note is the whole line’s', () => {
+    expect(laid(old, [{ size: '52', pieces: 1 }]).refused).toEqual(['NAME_THE_SIZE'])
+    expect(laid(old, [{ lineSize: '46', pieces: 1 }]).refused).toEqual(['NAME_THE_SIZE'])
+    expect(laid(old, [{ colourwayId: STYLE, note: 'x' }]).line).toMatchObject({ kind: 'CATALOGUE', colourwayId: STYLE, sizes: old.sizes, note: 'x' })
+  })
+  it('a note alone never changes the kind of a line whose product, colour or size is no longer offered', () => {
+    const gone = () => []
+    expect(gridLineAfter(old, { note: 'Call first' }, gone)).toEqual({ ok: true, kept: true, line: { ...old, note: 'Call first' } })
+    // the same cells sent again are no change either
+    expect(gridLineAfter(old, { lineSize: '48', styleId: STYLE, colourwayId: COLOUR, size: '48', pieces: 2, note: 'Call first' }, gone)).toMatchObject({ ok: true, kept: true, line: { kind: 'CATALOGUE' } })
+    expect(gridLineAfter(old, { lineSize: '48', pieces: 4 }, gone)).toMatchObject({ ok: true, kept: false, line: { kind: 'DESCRIBED' } })
+  })
+  it('a note alone keeps a line by person, or made to measure, as it is', () => {
+    const mtm: GridLineCells = { ...old, kind: 'MADE_TO_MEASURE', sizing: 'MADE_TO_MEASURE', byPerson: true, sizes: [] }
+    const people: GridLineCells = { ...old, kind: 'DESCRIBED', sizing: null, byPerson: true, sizes: [] }
+    for (const line of [mtm, people]) expect(gridLineAfter(line, { note: 'x' }, offeredOf)).toEqual({ ok: true, kept: true, line: { ...line, note: 'x' } })
+  })
+  it('why a row was refused is said in both languages; SIZE_TWICE names its size', () => {
+    expect(gridRowWords('SIZE_TWICE', '48')).toEqual({ it: 'Questa riga ha già la taglia 48: cambiate lì i suoi pezzi.', en: 'This line already has size 48: change its pieces there.' })
+    for (const code of GRID_ROW_CODES) expect(gridRowWords(code, 'x').en).not.toMatch(/[{}]/)
   })
 })
 

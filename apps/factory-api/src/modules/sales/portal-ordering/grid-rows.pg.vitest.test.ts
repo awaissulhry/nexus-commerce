@@ -25,6 +25,9 @@ import { officeSaveRows } from './rows'
  *
  *   - ONE STEP, A VERDICT PER ROW: one write of good and bad rows moves the version once; the good rows are lines, each bad row says why
  *   - IDEMPOTENT PER ROW KEY: the same row key in a later write changes its line — never a second line
+ *   - AN OLD LINE WITH SEVERAL SIZES: two rows of it in one write both count (by its id and by its key), one audit row, true before → after;
+ *     a size it already has in another row is refused, the other rows are saved
+ *   - A NOTE ALONE keeps the kind, sizes and price of a line whose colour is no longer offered
  *   - BRAND WALL: customer B gets plain "not found" for A's draft rows, its layout and its line addresses, and for A's order's layout;
  *     A's delivery address named in B's own row is "not found" there; an office person limited to B gets "not found" on A's draft
  *   - EMPTY ROWS: a row with no value is taken out at Send (softly, audited for the office only) and never sent
@@ -94,7 +97,7 @@ async function thrown(work: Promise<unknown>): Promise<{ kind: string; message: 
   }
 }
 
-let jkt02: string, blk02: string, addressA: string
+let jkt02: string, blk02: string, red02: string, addressA: string
 const ROAD = { name: 'Made-up Rider 7', line1: 'Via Inventata 7', postalCode: '20100', city: 'Milano', country: 'IT' }
 const LAYOUT = { hidden: ['note'], order: ['product', 'size', 'pieces'], labels: { product: 'Modello', size: 'Taglia' } }
 
@@ -103,6 +106,14 @@ async function draft(browser: Browser, subject: string): Promise<Json> {
 }
 const rowsUrl = (id: string) => `/portal/order-requests/${id}/rows`
 const liveLines = (requestId: string) => admin(`SELECT id, "clientKey" AS key, kind::text AS kind, quantity, "shipTo" AS "shipTo", "shipToAddressId" AS "addressId" FROM "PortalOrderRequestLine" WHERE "requestId" = $1 AND "removedAt" IS NULL ORDER BY seq`, [requestId])
+
+/** An old line with several sizes, as the single-row door makes it (no row key). */
+async function oldLine(browser: Browser, made: Json, colour: string, sizes: [string, number][]): Promise<{ request: Json; line: Json }> {
+  const added = await ok(browser, 'POST', `/portal/order-requests/${made.id}/lines`, { version: made.version, lines: [{ styleId: jkt02, colourwayId: colour, sizes: sizes.map(([size, quantity]) => ({ size, quantity })) }] })
+  return { request: added.request, line: (added.request.lines as Json[])[0]! }
+}
+const storedLine = (lineId: string) => one(`SELECT kind::text AS kind, note, quantity, version, "unitPriceShown"::text AS price FROM "PortalOrderRequestLine" WHERE id = $1`, [lineId])
+const storedSizes = async (lineId: string) => (await admin(`SELECT size, quantity FROM "PortalOrderRequestSize" WHERE "lineId" = $1 ORDER BY size`, [lineId])).map((row) => [row.size, row.quantity])
 
 beforeAll(async () => {
   h = await startHarness('s2_grid_rows')
@@ -132,6 +143,7 @@ beforeAll(async () => {
   h.clock.set(new Date(Date.now() - 2_000))
   jkt02 = await styleId('SEED-JKT-02')
   blk02 = await colourwayId(jkt02, 'BLK')
+  red02 = await colourwayId(jkt02, 'RED')
   addressA = (await one<{ id: string }>(`SELECT id FROM "PartyAddress" WHERE "tenantId" = $1 AND "partyId" = $2 AND status = 'ACTIVE' AND 'SHIP_TO' = ANY(kinds) ORDER BY "createdAt" LIMIT 1`, [T, P1])).id
 }, 300_000)
 
@@ -210,6 +222,60 @@ describe('s2-grid: many rows in one write', { timeout: SLOW_TEST_TIMEOUT_MS }, (
     // the record answers it on the line
     const typed = (answer.request.customLines as Json[]).find((line) => line.key === 'to-typed')!
     expect(typed.shipTo).toEqual(ROAD)
+  })
+})
+
+describe('s2-grid: several rows of one line in one write', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('two rows of one old line both count — the line written once, one audit row with the true before → after', async () => {
+    const { request, line } = await oldLine(browsers.buyer, await draft(browsers.buyer, 'Made-up old line, two rows'), blk02, [['50', 2], ['52', 3]])
+    const before = await storedLine(line.id)
+    const answer = await ok(browsers.buyer, 'PUT', rowsUrl(request.id), {
+      version: request.version,
+      rows: [
+        { key: 'r-50', lineId: line.id, lineSize: '50', pieces: 5, note: 'Made-up note' },
+        { key: 'r-52', lineId: line.id, lineSize: '52', pieces: 6, shipTo: ROAD },
+        { key: 'r-bad', lineId: line.id, lineSize: '52', pieces: null, note: 'Never kept' },
+      ],
+    })
+    expect(answer.rows).toMatchObject([{ key: 'r-50', ok: true, lineId: line.id }, { key: 'r-52', ok: true, lineId: line.id }, { key: 'r-bad', ok: false, code: 'SIZE_NEEDS_PIECES' }])
+    expect(await storedSizes(line.id)).toEqual([['50', 5], ['52', 6]])
+    expect(await storedLine(line.id)).toEqual({ ...before, note: 'Made-up note', version: before.version + 1 })
+    const audits = await admin(`SELECT before, after FROM "AuditLog" WHERE "tenantId" = $1 AND "recordId" = $2 AND action = 'portalOrdering.changeLine'`, [T, request.id])
+    expect(audits).toHaveLength(1)
+    expect(audits[0]).toMatchObject({
+      before: { lineId: line.id, note: null, sizes: [{ size: '50', quantity: 2 }, { size: '52', quantity: 3 }], shipTo: null },
+      after: { lineId: line.id, keys: ['r-50', 'r-52'], note: 'Made-up note', sizes: [{ size: '50', quantity: 5 }, { size: '52', quantity: 6 }], shipTo: ROAD },
+    })
+  })
+
+  it('one row by the line’s id, another by its key: one line, both laid on it', async () => {
+    const made = await draft(browsers.buyer, 'Made-up grid order, one line twice')
+    const first = await ok(browsers.buyer, 'PUT', rowsUrl(made.id), { version: made.version, rows: [{ key: 'mine', styleId: jkt02, colourwayId: blk02, size: '50', pieces: 2 }] })
+    const lineId = first.rows[0].lineId as string
+    const again = await ok(browsers.buyer, 'PUT', rowsUrl(made.id), { version: first.request.version, rows: [{ key: 'other', lineId, note: 'Made-up note' }, { key: 'mine', pieces: 7 }] })
+    expect(again.rows).toMatchObject([{ ok: true, lineId }, { ok: true, lineId }])
+    expect(await liveLines(made.id)).toHaveLength(1)
+    expect(await storedLine(lineId)).toMatchObject({ kind: 'CATALOGUE', note: 'Made-up note' })
+    expect(await storedSizes(lineId)).toEqual([['50', 7]])
+  })
+
+  it('a size the line already has in another row is refused in words; the other rows are saved', async () => {
+    const { request, line } = await oldLine(browsers.buyer, await draft(browsers.buyer, 'Made-up old line, a size twice'), blk02, [['50', 2], ['52', 3]])
+    const answer = await ok(browsers.buyer, 'PUT', rowsUrl(request.id), { version: request.version, rows: [{ key: 't-52', lineId: line.id, lineSize: '52', size: '50', pieces: 3 }, { key: 't-50', lineId: line.id, lineSize: '50', pieces: 4 }] })
+    expect(answer.rows[0]).toMatchObject({ ok: false, code: 'SIZE_TWICE', lineId: line.id, words: { en: 'This line already has size 50: change its pieces there.' } })
+    expect(answer.rows[1]).toMatchObject({ ok: true, lineId: line.id })
+    expect(await storedSizes(line.id)).toEqual([['50', 4], ['52', 3]])
+  })
+
+  it('a note alone keeps the kind, the sizes and the price shown of a line whose colour is no longer offered', async () => {
+    const { request, line } = await oldLine(browsers.buyer, await draft(browsers.buyer, 'Made-up line of a colour that goes'), red02, [['50', 2], ['52', 3]])
+    const before = await storedLine(line.id)
+    expect(before).toMatchObject({ kind: 'CATALOGUE', price: expect.any(String) })
+    await admin(`UPDATE "Colourway" SET status = 'ARCHIVED' WHERE id = $1`, [red02])
+    const answer = await ok(browsers.buyer, 'PUT', rowsUrl(request.id), { version: request.version, rows: [{ key: 'n-1', lineId: line.id, lineSize: '50', note: 'Made-up note', shipTo: ROAD }] })
+    expect(answer.rows[0]).toMatchObject({ ok: true, lineId: line.id })
+    expect(await storedLine(line.id)).toEqual({ ...before, note: 'Made-up note', version: before.version + 1 })
+    expect(await storedSizes(line.id)).toEqual([['50', 2], ['52', 3]])
   })
 })
 

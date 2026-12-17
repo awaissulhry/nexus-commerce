@@ -7,7 +7,9 @@ import type { CustomLineKind, LineKind, SizeAsk, Words } from './rules'
  *
  *   one row = one product in ONE size (the Owner, O3): a size of the product's scale, made to measure, or the customer's own words;
  *            its pieces; two sizes are two rows. A row is a request line (PortalOrderRequestLine): its kind follows what the row holds
- *            (gridRowKind); its ONE size is the line's one size row with the pieces as its quantity (gridRowSizes).
+ *            (gridRowKind); its ONE size is the line's one size row with the pieces as its quantity (gridLineAfter).
+ *   old line an old line with several sizes is one row per size: each row is laid over what the write's row before it left
+ *            (gridLineAfter), so two rows of one line in one write both count.
  *   row key  the grid's own key of a row (clientKey): the batch write's idempotency per row — the same key twice is ONE line.
  *   value    a row with no value is never saved or sent: dropped at Send and at Confirm (rowHasValue).
  *   layout   the grid's columns of one record: hidden, their order, labels of built-in AND own columns (one label map); the shape the
@@ -58,9 +60,11 @@ export interface GridRowFacts {
   readonly words: boolean
   /** The line counts its people (a described line by person). */
   readonly byPerson: boolean
+  /** The line's other sizes (an old line with several: the sizes of its other rows); absent: none. */
+  readonly others?: readonly string[] | undefined
 }
 
-export type GridRowRefusal = 'SIZE_NEEDS_PIECES' | 'PIECES_NEED_SIZE' | 'NOT_FROM_CATALOGUE' | 'MTM_PIECES' | 'NOT_MTM'
+export type GridRowRefusal = 'SIZE_NEEDS_PIECES' | 'PIECES_NEED_SIZE' | 'NOT_FROM_CATALOGUE' | 'MTM_PIECES' | 'NOT_MTM' | 'NAME_THE_SIZE' | 'SIZE_TWICE' | 'KIND_CHANGE'
 
 /** The kind a row's line has (or why the row cannot be a line as asked). */
 export type GridRowKind = { readonly ok: true; readonly kind: LineKind } | { readonly ok: false; readonly refusal: GridRowRefusal }
@@ -72,7 +76,8 @@ export type GridRowKind = { readonly ok: true; readonly kind: LineKind } | { rea
  *                    words of its own;
  *   DESCRIBED        anything else: words ("Other"), a product in the customer's own size words, pieces with no size yet, a product
  *                    with no colour or size yet — never refused (the office prices and confirms it).
- * A size needs its pieces (a line keeps a size only with 1 piece or more). The kind follows the row both ways as its cells fill.
+ * A size needs its pieces (a line keeps a size only with 1 piece or more). The kind follows the row both ways as its cells fill. An old
+ * line with several sizes has ONE kind: from the catalogue only while all its sizes are of the scale.
  */
 export function gridRowKind(facts: GridRowFacts): GridRowKind {
   if (facts.asked === 'MADE_TO_MEASURE' || (facts.asked === undefined && facts.madeToMeasure)) {
@@ -81,7 +86,9 @@ export function gridRowKind(facts: GridRowFacts): GridRowKind {
   }
   if (facts.madeToMeasure) return { ok: false, refusal: 'NOT_MTM' }
   if (facts.size !== null && facts.pieces === null) return { ok: false, refusal: 'SIZE_NEEDS_PIECES' }
-  const fits = facts.styleId !== null && facts.colourwayId !== null && facts.size !== null && facts.pieces !== null && facts.offered.includes(facts.size)
+  const others = facts.others ?? []
+  const sized = facts.size !== null ? facts.offered.includes(facts.size) : facts.pieces === null && others.length > 0
+  const fits = facts.styleId !== null && facts.colourwayId !== null && sized && others.every((size) => facts.offered.includes(size))
   if (facts.asked === 'CATALOGUE') {
     if (facts.pieces !== null && facts.size === null) return { ok: false, refusal: 'PIECES_NEED_SIZE' }
     return fits && !facts.byPerson ? { ok: true, kind: 'CATALOGUE' } : { ok: false, refusal: 'NOT_FROM_CATALOGUE' }
@@ -90,22 +97,127 @@ export function gridRowKind(facts: GridRowFacts): GridRowKind {
   return fits && !facts.words && !facts.byPerson ? { ok: true, kind: 'CATALOGUE' } : { ok: true, kind: 'DESCRIBED' }
 }
 
-/** The line's size rows and total for a row of that kind: its ONE size with its pieces; a described row's total is its pieces. */
-export function gridRowSizes(kind: LineKind, size: string | null, pieces: number | null): { readonly sizes: SizeAsk[]; readonly quantity: number | null } {
-  if (kind === 'MADE_TO_MEASURE') return { sizes: [], quantity: null }
-  const sizes = size !== null && pieces !== null ? [{ size, quantity: pieces }] : []
-  return { sizes, quantity: kind === 'DESCRIBED' ? pieces : null }
+/** A size of a line as the rows of ONE write see it. */
+export interface GridLineSize extends SizeAsk {
+  /** Its name when the write began, once a row of the write changed it: a row's `lineSize` is the name its reader knows. */
+  readonly was?: string
 }
 
+/** The cells of a line that decide its kind and its sizes, with its note: as stored, or as the write's rows so far leave them. */
+export interface GridLineCells {
+  readonly kind: LineKind
+  readonly styleId: string | null
+  readonly colourwayId: string | null
+  readonly description: string | null
+  readonly garmentType: string | null
+  readonly colourText: string | null
+  readonly sizing: 'STANDARD' | 'MADE_TO_MEASURE' | null
+  readonly quantity: number | null
+  readonly byPerson: boolean
+  readonly sizes: readonly GridLineSize[]
+  readonly note: string | null
+}
+
+/** The same cells as one row asks them (absent: kept; null: cleared). */
+export interface GridRowCells {
+  readonly lineSize?: string | undefined
+  readonly kind?: LineKind | undefined
+  readonly styleId?: string | null | undefined
+  readonly colourwayId?: string | null | undefined
+  readonly description?: string | null | undefined
+  readonly garmentType?: string | null | undefined
+  readonly colourText?: string | null | undefined
+  readonly size?: string | null | undefined
+  readonly madeToMeasure?: boolean | undefined
+  readonly pieces?: number | null | undefined
+  readonly note?: string | null | undefined
+}
+
+/** The line after the row; `kept`: the row changed none of its product, words, size, pieces or kind. Or why not (`size`: of SIZE_TWICE). */
+export type GridLineAfter = { readonly ok: true; readonly line: GridLineCells; readonly kept: boolean } | { readonly ok: false; readonly refusal: GridRowRefusal; readonly size?: string }
+
+const keep = <T>(asked: T | undefined, now: T): T => (asked === undefined ? now : asked)
+const blank = (value: string | null): string | null => (value === null || value.trim() === '' ? null : value.trim())
+
 /**
- * An old line with several sizes stands as one grid row per size (D1; its price stays shared). A row that changes its size or pieces
- * names which of them it stands for (`lineSize`); the line's other sizes stay as they are. The line's sizes after the change.
+ * One row laid over its line (null: a new one). Several rows of one line in one write are laid one after the other, each over the line
+ * the one before it left; a refused row leaves the line as it was.
+ *
+ *   kept     a row that changes no product, words, size, pieces or kind keeps the line's kind, sizes and total as they are (its note is
+ *            laid on) — also when its product, colour or size is no longer offered: never another kind for a note alone.
+ *   sizes    an old line with several sizes (D1; its price stays shared): a row that changes a size or its pieces names which one it
+ *            stands for (`lineSize`, the name it had when the write began); the others stay. A size the line already has in another row is
+ *            refused (SIZE_TWICE), never laid over it: its pieces would be lost. So is made to measure while other sizes stay.
+ *
+ * `offeredOf`: the sizes a product's colour offers the customer today (empty: not sold to it).
  */
-export function sizesAfter(current: readonly SizeAsk[], lineSize: string | null, size: string | null, pieces: number | null): SizeAsk[] | 'NAME_THE_SIZE' {
-  if (current.length <= 1 && lineSize === null) return size !== null && pieces !== null ? [{ size, quantity: pieces }] : []
-  if (lineSize === null || !current.some((ask) => ask.size === lineSize)) return 'NAME_THE_SIZE'
-  const others = current.filter((ask) => ask.size !== lineSize && ask.size !== size)
-  return size !== null && pieces !== null ? [...others, { size, quantity: pieces }] : others
+export function gridLineAfter(line: GridLineCells | null, asked: GridRowCells, offeredOf: (styleId: string, colourwayId: string) => readonly string[]): GridLineAfter {
+  const styleId = blank(keep(asked.styleId, line?.styleId ?? null))
+  const colourwayId = blank(keep(asked.colourwayId, styleId === (line?.styleId ?? null) ? (line?.colourwayId ?? null) : null))
+  const description = blank(keep(asked.description, line?.description ?? null))
+  const garmentType = blank(keep(asked.garmentType, line?.garmentType ?? null))
+  const colourText = blank(keep(asked.colourText, line?.colourText ?? null))
+  const note = blank(keep(asked.note, line?.note ?? null))
+
+  // The size the row stands for, and its pieces now (a described line's are its total).
+  const sizes = line?.sizes ?? []
+  const lineSize = line === null ? null : (asked.lineSize ?? null)
+  const named = lineSize !== null ? sizes.find((entry) => (entry.was ?? entry.size) === lineSize) : sizes.length === 1 ? sizes[0] : undefined
+  const total = line?.kind === 'DESCRIBED' && lineSize === null && sizes.length <= 1 ? line.quantity : null
+  const was = { size: named?.size ?? null, pieces: total ?? named?.quantity ?? null }
+  const size = blank(keep(asked.size, was.size))
+  const pieces = keep(asked.pieces, was.pieces)
+  const resized = size !== was.size || pieces !== was.pieces
+  // A size or pieces typed takes the row off "Made to measure" unless the row says it still is.
+  const madeToMeasure = asked.madeToMeasure ?? (!resized && line?.kind === 'MADE_TO_MEASURE')
+
+  if (
+    line !== null &&
+    !resized &&
+    madeToMeasure === (line.kind === 'MADE_TO_MEASURE') &&
+    keep(asked.kind, line.kind) === line.kind &&
+    styleId === line.styleId &&
+    colourwayId === line.colourwayId &&
+    description === blank(line.description) &&
+    garmentType === blank(line.garmentType) &&
+    colourText === blank(line.colourText)
+  )
+    return { ok: true, kept: true, line: { ...line, note } }
+
+  if (!named && (lineSize !== null || (sizes.length > 1 && resized))) return { ok: false, refusal: 'NAME_THE_SIZE' }
+  const others = sizes.filter((entry) => entry !== named)
+  if (size !== null && others.some((entry) => entry.size === size)) return { ok: false, refusal: 'SIZE_TWICE', size }
+  if (size === null && pieces !== null && others.length > 0) return { ok: false, refusal: 'PIECES_NEED_SIZE' }
+
+  const byPerson = line?.byPerson === true && !resized
+  const offered = styleId !== null && colourwayId !== null ? offeredOf(styleId, colourwayId) : []
+  const decided = gridRowKind({ asked: asked.kind, styleId, colourwayId, size, pieces, madeToMeasure, offered, words: description !== null || garmentType !== null || colourText !== null, byPerson, others: others.map((entry) => entry.size) })
+  if (!decided.ok) return decided
+  const kind = decided.kind
+  if (kind === 'MADE_TO_MEASURE' && others.length > 0) return { ok: false, refusal: 'KIND_CHANGE' }
+
+  const sizesNow: readonly GridLineSize[] =
+    size === null || pieces === null ? others : named ? sizes.map((entry) => (entry === named ? { size, quantity: pieces, was: entry.was ?? entry.size } : entry)) : [...others, { size, quantity: pieces }]
+  const inWords = kind !== 'CATALOGUE' // a catalogue line has no words of its own
+  return {
+    ok: true,
+    kept: false,
+    line: {
+      kind,
+      styleId,
+      colourwayId,
+      description: inWords ? description : null,
+      garmentType: inWords ? garmentType : null,
+      colourText: inWords ? colourText : null,
+      // Made to measure; standard once it has a size (a catalogue line always); else as it was (null: not decided yet).
+      sizing: kind === 'MADE_TO_MEASURE' ? 'MADE_TO_MEASURE' : kind === 'CATALOGUE' || sizesNow.length > 0 ? 'STANDARD' : line?.sizing === 'MADE_TO_MEASURE' ? null : (line?.sizing ?? null),
+      // A described row's total is its pieces (its size's, or the sum of an old line's sizes); a line by person counts its people.
+      quantity: kind !== 'DESCRIBED' || byPerson ? null : sizesNow.length > 0 ? sizesNow.reduce((sum, entry) => sum + entry.quantity, 0) : pieces,
+      byPerson: kind === 'MADE_TO_MEASURE' || byPerson,
+      sizes: sizesNow,
+      note,
+    },
+  }
 }
 
 // ---- a row with no value -----------------------------------------------------------------------------------------------
@@ -208,12 +320,12 @@ export function lineShipToOf(address: { readonly [K in 'name' | 'line2' | 'provi
 
 // ---- the verdict of a row ----------------------------------------------------------------------------------------------
 
-/** Why a row was not saved (its words: GRID_ROW_WORDS). */
-export const GRID_ROW_CODES = ['SIZE_NEEDS_PIECES', 'PIECES_NEED_SIZE', 'NOT_FROM_CATALOGUE', 'MTM_PIECES', 'NOT_MTM', 'NAME_THE_SIZE', 'LINE_NOT_FOUND', 'LINE_TAKEN_OUT', 'KEY_REPEATED', 'INVALID', 'MTM_CLOSED', 'LINES_FULL', 'ADDRESS_NOT_FOUND', 'COLUMN_NOT_FOUND', 'KIND_CHANGE'] as const
+/** Why a row was not saved (its words: gridRowWords). */
+export const GRID_ROW_CODES = ['SIZE_NEEDS_PIECES', 'PIECES_NEED_SIZE', 'NOT_FROM_CATALOGUE', 'MTM_PIECES', 'NOT_MTM', 'NAME_THE_SIZE', 'LINE_NOT_FOUND', 'LINE_TAKEN_OUT', 'KEY_REPEATED', 'INVALID', 'MTM_CLOSED', 'LINES_FULL', 'ADDRESS_NOT_FOUND', 'COLUMN_NOT_FOUND', 'KIND_CHANGE', 'SIZE_TWICE'] as const
 export type GridRowCode = (typeof GRID_ROW_CODES)[number]
 
-/** The words of a row the write did not save (the others were saved). */
-export const GRID_ROW_WORDS: Readonly<Record<GridRowCode, Words>> = Object.freeze({
+/** The words of a row the write did not save (the others were saved); `{size}`: the size asked. */
+const GRID_ROW_WORDS: Readonly<Record<GridRowCode, Words>> = Object.freeze({
   SIZE_NEEDS_PIECES: { it: 'Scrivete quanti pezzi di questa taglia.', en: 'Type how many pieces of this size.' },
   PIECES_NEED_SIZE: { it: 'Una riga del catalogo ha la sua taglia: sceglietela, o scrivete la vostra.', en: 'A catalogue row has its size: pick it, or type your own.' },
   NOT_FROM_CATALOGUE: { it: 'Non è un prodotto, un colore o una taglia del vostro catalogo: scrivetelo con parole vostre.', en: 'Not a product, colour or size of your catalogue: write it in your own words.' },
@@ -229,7 +341,14 @@ export const GRID_ROW_WORDS: Readonly<Record<GridRowCode, Words>> = Object.freez
   ADDRESS_NOT_FOUND: { it: 'Scegliete uno dei vostri indirizzi di consegna attivi, o scrivetene uno per questa riga.', en: 'Choose one of your active delivery addresses, or type one for this line.' },
   COLUMN_NOT_FOUND: { it: 'Colonna non trovata in questo ordine.', en: 'Column not found on this order.' },
   KIND_CHANGE: { it: 'Questa riga non cambia così: toglietela e aggiungetene una nuova.', en: 'This row does not change that way: take it out and add a new one.' },
+  SIZE_TWICE: { it: 'Questa riga ha già la taglia {size}: cambiate lì i suoi pezzi.', en: 'This line already has size {size}: change its pieces there.' },
 })
+
+/** Why a row was not saved, in words (SIZE_TWICE names its size). */
+export function gridRowWords(code: GridRowCode, size = ''): Words {
+  const words = GRID_ROW_WORDS[code]
+  return { it: words.it.replace('{size}', () => size), en: words.en.replace('{size}', () => size) }
+}
 
 /** Whether a line of that kind is one of the custom kinds (described, made to measure). */
 export const isCustomKind = (kind: LineKind): kind is CustomLineKind => kind === 'DESCRIBED' || kind === 'MADE_TO_MEASURE'

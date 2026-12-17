@@ -6,20 +6,19 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { choiceProblems, type DraftChoice } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import {
-  GRID_ROW_WORDS,
-  gridRowKind,
-  gridRowSizes,
+  gridLineAfter,
+  gridRowWords,
   isCustomKind,
   lineLayoutOf,
   lineLayoutProblems,
   lineShipToOf,
   repeatedKeys,
-  sizesAfter,
+  type GridLineCells,
   type GridRowCode,
   type LineLayout,
   type LineShipTo,
 } from '@nexus/factory-domain/sales/portal-ordering/grid'
-import { ORDERING_LIMITS, type CustomLineInput, type LineKind, type SizeAsk, type Words } from '@nexus/factory-domain/sales/portal-ordering/rules'
+import { lineShapeProblems, ORDERING_LIMITS, type LineKind, type SizeAsk, type Words } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { isUseOn, ownValueFields, OWN_COLUMN_WORDS, type OwnColumnKind, type ValueFields } from '@nexus/factory-domain/sales/own-columns/rules'
 import { SENT_HEADER_CHANGED_ACTION, SENT_LINE_ADDED_ACTION, SENT_LINE_CHANGED_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
 import type { CommandTools } from '../../../core/command'
@@ -50,6 +49,10 @@ import { officeAddLineWriter, portalWriter, refuseOwnPrice, type DraftWriter } f
  *   row key    a row's `key` is the grid's own (clientKey): a row with no `lineId` whose key a line of this request already has changes
  *              that line — the same key twice is ONE line (a retried paste never doubles a line). A key is set when the line is made and
  *              never changes; a line taken out keeps its key (the row is refused until it is put back).
+ *   one line   rows of ONE line in one write (an old line with several sizes: a row per size; or one row by `lineId`, another by the
+ *              line's key) are laid over each other in their order: each row over what the row before it left (factory-domain grid
+ *              gridLineAfter), a cell asked twice takes the later row's. The line is written ONCE, as they all leave it, with one audit
+ *              row (as stored → as written). A refused row leaves the line as the rows before it made it.
  *   one step   the whole write is ONE command at the version read (onEdit: a draft's "saved by", or the office's SENT branch): the
  *              request's version moves by one, whatever the rows; the Idempotency-Key replays the same answer.
  *   verdicts   every row is checked BEFORE the command; a row that fails gets its verdict (code, words, issues) and is not written —
@@ -94,19 +97,15 @@ export type RowVerdict =
   | { readonly key: string; readonly ok: true; readonly lineId: string }
   | { readonly key: string; readonly ok: false; readonly lineId: string | null; readonly code: GridRowCode; readonly words: Words; readonly issues: Issue[] }
 
-/** What one good row writes, decided before the command. */
-interface RowPlan {
-  readonly index: number
-  readonly key: string
-  /** The line it changes; null: a new line (its id is made in the command). */
+/** What the good rows of ONE line write, decided before the command. */
+interface LinePlan {
+  /** The rows of the write that make it, in their order, and their keys. */
+  readonly indexes: readonly number[]
+  readonly keys: readonly string[]
+  /** The line as stored; null: a new line (its id is made in the command). */
   readonly line: LineRow | null
-  readonly kind: LineKind
-  readonly styleId: string | null
-  readonly colourwayId: string | null
-  readonly custom: Omit<CustomLineInput, 'choices'> | null
-  /** The line's size rows after the row (undefined: kept as they are). */
-  readonly sizes: SizeAsk[] | undefined
-  readonly note: string | null
+  /** The line's kind, product, words, sizes and note after its rows. */
+  readonly cells: GridLineCells
   readonly choices: readonly DraftChoice[] | null | undefined
   /** The leather of its material choice (undefined: untouched). */
   readonly leather: string | null | undefined
@@ -116,20 +115,24 @@ interface RowPlan {
   readonly ownValues: readonly { readonly column: { readonly id: string; readonly name: string; readonly kind: string }; readonly fields: ValueFields }[]
 }
 
-const refusal = (key: string, lineId: string | null, code: GridRowCode, issues: Issue[] = []): RowVerdict => ({ key, lineId, ok: false, code, words: GRID_ROW_WORDS[code], issues })
+const refusal = (key: string, lineId: string | null, code: GridRowCode, issues: Issue[] = [], size?: string): RowVerdict => ({ key, lineId, ok: false, code, words: gridRowWords(code, size), issues })
 const keep = <T>(asked: T | undefined, now: T): T => (asked === undefined ? now : asked)
-const blank = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
+const sizeRowsOf = (sizes: readonly SizeAsk[]): SizeAsk[] => sizes.map((entry) => ({ size: entry.size, quantity: entry.quantity }))
 
-/** The line's one size and pieces as the grid shows them (an old line of several sizes: the size its row names). */
-function sizeAndPieces(line: LineRow, lineSize: string | null): { size: string | null; pieces: number | null } {
-  const sizes = line.sizes
-  if (lineSize !== null) {
-    const named = sizes.find((row) => row.size === lineSize)
-    return { size: named?.size ?? null, pieces: named?.quantity ?? null }
-  }
-  if (sizes.length === 1) return { size: sizes[0]!.size, pieces: line.kind === 'DESCRIBED' && line.quantity !== null ? line.quantity : sizes[0]!.quantity }
-  return { size: null, pieces: line.kind === 'DESCRIBED' ? line.quantity : null }
-}
+/** A stored line's cells as the grid's rule reads them. */
+const cellsOf = (line: LineRow): GridLineCells => ({
+  kind: line.kind,
+  styleId: line.styleId,
+  colourwayId: line.colourwayId,
+  description: line.description,
+  garmentType: line.garmentType,
+  colourText: line.colourText,
+  sizing: line.sizing,
+  quantity: line.quantity,
+  byPerson: line.byPerson,
+  sizes: sizeRowsOf(line.sizes),
+  note: line.note,
+})
 
 /** The facts every row of one write is checked against: read once, before the command. */
 interface WriteFacts {
@@ -174,8 +177,11 @@ async function writeFactsOf(writer: DraftWriter, row: RequestRow, body: RowsBody
   }
 }
 
-/** One row checked: its plan, or its verdict (refused). Pure of writes; the leather is read for a sold style only. */
-async function planRow(writer: DraftWriter, facts: WriteFacts, asked: GridRowBody, index: number): Promise<RowPlan | RowVerdict> {
+/**
+ * One row checked over its line as the rows before it in this write left it (`plans`, by line id): the line's plan with this row in it, or
+ * the row's verdict (refused: the plan before it stands). Pure of writes; the leather is read for a sold style only.
+ */
+async function planRow(writer: DraftWriter, facts: WriteFacts, plans: ReadonlyMap<string, LinePlan>, asked: GridRowBody, index: number): Promise<LinePlan | RowVerdict> {
   const at = `body/rows/${index}`
   // The line it changes: by id, else by its key; a line taken out is refused until it is put back.
   let line: LineRow | null = null
@@ -187,69 +193,40 @@ async function planRow(writer: DraftWriter, facts: WriteFacts, asked: GridRowBod
     if (!line && facts.takenOutKeys.has(asked.key)) return refusal(asked.key, null, 'LINE_TAKEN_OUT')
   }
   const lineId = line?.id ?? null
-  const lineSize = asked.lineSize ?? null
+  const before = lineId === null ? undefined : plans.get(lineId)
+  const now = before?.cells ?? (line ? cellsOf(line) : null)
 
-  // The row's cells laid over the line's.
-  const styleId = blank(keep(asked.styleId, line?.styleId ?? null))
-  const styleChanged = asked.styleId !== undefined && styleId !== (line?.styleId ?? null)
-  const colourwayId = blank(asked.colourwayId !== undefined ? asked.colourwayId : styleChanged ? null : (line?.colourwayId ?? null))
-  const description = blank(keep(asked.description, line?.description ?? null))
-  const garmentType = blank(keep(asked.garmentType, line?.garmentType ?? null))
-  const colourText = blank(keep(asked.colourText, line?.colourText ?? null))
-  const was = line ? sizeAndPieces(line, lineSize) : { size: null, pieces: null }
-  const sizeAsked = asked.size !== undefined || asked.pieces !== undefined
-  const size = blank(keep(asked.size, was.size))
-  const pieces = keep(asked.pieces, was.pieces) ?? null
-  // A size or pieces typed takes the row off "Made to measure" unless the row says it still is.
-  const madeToMeasure = asked.madeToMeasure ?? (sizeAsked && (size !== null || pieces !== null) ? false : line?.kind === 'MADE_TO_MEASURE')
-  const people = lineId ? (facts.people.get(lineId) ?? 0) : 0
-  const byPerson = madeToMeasure ? true : line?.byPerson === true && !sizeAsked
-  const colour = styleId !== null && colourwayId !== null ? factsOf(facts.catalogue, styleId, colourwayId) : null
-  const offered = colour && colour.sold && colour.colourwayActive ? colour.offered : []
-
-  const decided = gridRowKind({ asked: asked.kind, styleId, colourwayId, size, pieces, madeToMeasure, offered, words: description !== null || garmentType !== null || colourText !== null, byPerson })
-  if (!decided.ok) return refusal(asked.key, lineId, decided.refusal)
-  const kind = decided.kind
-  if (kind === 'MADE_TO_MEASURE' && line?.kind !== 'MADE_TO_MEASURE' && !facts.mtm.open) return refusal(asked.key, lineId, 'MTM_CLOSED')
-  if (line && line.byPerson && !byPerson && people > 0) return refusal(asked.key, lineId, 'KIND_CHANGE', [{ path: `${at}/size`, message: `Line ${line.seq} has its people: take them off before it stops being by person.` }])
-
-  // The size rows: kept unless the size, the pieces or the kind change; an old line of several sizes changes the size its row names.
-  const kindChanged = line !== null && line.kind !== kind
-  let sizes: SizeAsk[] | undefined
-  if (kind === 'MADE_TO_MEASURE') sizes = line && line.sizes.length === 0 ? undefined : []
-  else if (sizeAsked || kindChanged || line === null) {
-    const current = (line?.sizes ?? []).map((entry) => ({ size: entry.size, quantity: entry.quantity }))
-    const after = line && (current.length > 1 || lineSize !== null) ? sizesAfter(current, lineSize, size, pieces) : gridRowSizes(kind, size, pieces).sizes
-    if (after === 'NAME_THE_SIZE') return refusal(asked.key, lineId, 'NAME_THE_SIZE', [{ path: `${at}/lineSize`, message: 'Name the size this row stands for.' }])
-    sizes = after
-  }
-  const sizesNow = sizes ?? (line?.sizes ?? []).map((entry) => ({ size: entry.size, quantity: entry.quantity }))
-  // A described row's total is its pieces (its one size's, or the sum of an old line's sizes); a line by person counts its people.
-  const quantity = kind === 'DESCRIBED' && !byPerson ? (sizesNow.length > 0 ? sizesNow.reduce((sum, entry) => sum + entry.quantity, 0) : pieces) : null
-  const note = blank(keep(asked.note, line?.note ?? null))
-  const choices = asked.choices
+  // The row's cells laid over the line's (its kind follows them; a row that changes none of them keeps it).
+  const laid = gridLineAfter(now, asked, (styleId, colourwayId) => {
+    const colour = factsOf(facts.catalogue, styleId, colourwayId)
+    return colour && colour.sold && colour.colourwayActive ? colour.offered : []
+  })
+  if (!laid.ok) return refusal(asked.key, lineId, laid.refusal, laid.refusal === 'NAME_THE_SIZE' ? [{ path: `${at}/lineSize`, message: 'Name the size this row stands for.' }] : [], laid.size)
+  const cells = laid.line
+  const { kind, styleId, colourwayId } = cells
+  if (kind === 'MADE_TO_MEASURE' && now?.kind !== 'MADE_TO_MEASURE' && !facts.mtm.open) return refusal(asked.key, lineId, 'MTM_CLOSED')
+  if (line && now?.byPerson && !cells.byPerson && (facts.people.get(line.id) ?? 0) > 0) return refusal(asked.key, lineId, 'KIND_CHANGE', [{ path: `${at}/size`, message: `Line ${line.seq} has its people: take them off before it stops being by person.` }])
 
   // Today's single-row checks: the catalogue's for a catalogue row, the custom line's for the others, the choices' always.
+  const choices = asked.choices
+  const styleChanged = styleId !== (now?.styleId ?? null)
   const issues: Issue[] = []
   if (choices !== undefined && choices !== null && choices.length > 0) issues.push(...choiceProblems(choices, `${at}/choices`))
-  let custom: Omit<CustomLineInput, 'choices'> | null = null
   if (kind === 'CATALOGUE') {
-    const styleAsked = asked.styleId !== undefined || asked.colourwayId !== undefined || sizeAsked || kindChanged || line === null
-    const sold = colour !== null && colour.sold && colour.colourwayActive
-    if (styleAsked && !sold) issues.push({ path: `${at}/styleId`, message: 'Not a style and colour of your catalogue.' })
-    if (note !== null && note.length > ORDERING_LIMITS.lineNote) issues.push({ path: `${at}/note`, message: `A line's note is at most ${ORDERING_LIMITS.lineNote} characters.` })
+    // Of the catalogue only by its rule (gridRowKind: sold, its colour active, its sizes offered); its shape here — a kept line's note only
+    // (as changeLine: a note alone keeps the line as it was).
+    const shape = lineShapeProblems({ styleId: styleId ?? '', colourwayId: colourwayId ?? '', sizes: cells.sizes, note: cells.note })
+    for (const message of shape) if (!laid.kept || message.includes('note')) issues.push({ path: message.includes('note') ? `${at}/note` : `${at}/size`, message })
   } else {
-    // Its sizing: made to measure; standard sizes once it has a size; else as it was (null: not decided yet).
-    const sizing = kind === 'MADE_TO_MEASURE' ? 'MADE_TO_MEASURE' : size !== null ? 'STANDARD' : line?.sizing === 'MADE_TO_MEASURE' ? null : (line?.sizing ?? null)
-    custom = { kind, sizing, description, colourText, styleId, colourwayId, garmentType, quantity, byPerson, sizes: sizesNow, note }
-    // Against today's catalogue and garment types only what this row asks (as changeCustomLine): a style no longer sold stays a
+    // Against today's catalogue and garment types only what this row changes (as changeCustomLine): a style no longer sold stays a
     // problem of the line, never a refusal of an unrelated cell.
-    const styleAsked = asked.styleId !== undefined || asked.colourwayId !== undefined || line === null
-    issues.push(...checkCustomLine({ ...custom, choices: null }, facts.catalogue, facts.mtm, at).filter((issue) => (styleAsked || !/\/(styleId|colourwayId)$/.test(issue.path)) && (asked.garmentType !== undefined || line === null || !issue.path.endsWith('/garmentType'))))
+    const productChanged = now === null || styleChanged || colourwayId !== now.colourwayId
+    const garmentChanged = now === null || cells.garmentType !== now.garmentType
+    issues.push(...checkCustomLine({ ...cells, kind }, facts.catalogue, facts.mtm, at).filter((issue) => (productChanged || !/\/(styleId|colourwayId)$/.test(issue.path)) && (garmentChanged || !issue.path.endsWith('/garmentType'))))
   }
 
   // The line's own delivery address.
-  let shipTo: RowPlan['shipTo']
+  let shipTo: LinePlan['shipTo']
   if (asked.shipToAddressId !== undefined && asked.shipToAddressId !== null) {
     if (asked.shipTo !== undefined && asked.shipTo !== null) issues.push({ path: `${at}/shipTo`, message: 'Pick an address or type one, not both.' })
     const address = facts.addresses.get(asked.shipToAddressId)
@@ -270,8 +247,19 @@ async function planRow(writer: DraftWriter, facts: WriteFacts, asked: GridRowBod
   if (issues.length > 0) return refusal(asked.key, lineId, 'INVALID', issues)
 
   // owr-b-78 / owr-s1-f4s: the line's leather follows its material choice for a style the customer may order today (choice-leather.ts).
-  const leather = choices === undefined && !styleChanged ? undefined : styleId !== null && facts.catalogue.styles.has(styleId) ? await writer.inTenant((db) => choiceLeatherOf(db, { styleId, choices: choices !== undefined ? choices : (line?.choices ?? null) })) : null
-  return { index, key: asked.key, line, kind, styleId, colourwayId, custom, sizes, note, choices, leather, brandUnitPrice: asked.brandUnitPrice, shipTo, ownValues }
+  const choicesNow = choices !== undefined ? choices : before?.choices !== undefined ? before.choices : (line?.choices ?? null)
+  const leather = choices === undefined && !styleChanged ? undefined : styleId !== null && facts.catalogue.styles.has(styleId) ? await writer.inTenant((db) => choiceLeatherOf(db, { styleId, choices: choicesNow })) : null
+  return {
+    indexes: [...(before?.indexes ?? []), index],
+    keys: [...(before?.keys ?? []), asked.key],
+    line,
+    cells,
+    choices: keep(choices, before?.choices),
+    leather: keep(leather, before?.leather),
+    brandUnitPrice: keep(asked.brandUnitPrice, before?.brandUnitPrice),
+    shipTo: keep(shipTo, before?.shipTo),
+    ownValues: [...(before?.ownValues ?? []).filter((value) => !ownValues.some((later) => later.column.id === value.column.id)), ...ownValues],
+  }
 }
 
 /** The JSON of a line's own address for Prisma (a copy; never null here: a cleared address is cleared in SQL). */
@@ -291,45 +279,50 @@ export async function saveRows(writer: DraftWriter, requestId: string, body: Row
   const facts = await writeFactsOf(writer, row, body)
   const verdicts: (RowVerdict | null)[] = body.rows.map(() => null)
   const twice = new Set(repeatedKeys(body.rows.map((asked) => asked.key)))
-  const plans: RowPlan[] = []
+  const planned = new Map<string, LinePlan>() // by line; a new line by its row's place
   let room = ORDERING_LIMITS.lines - facts.live.size
   for (const [index, asked] of body.rows.entries()) {
     if (twice.has(asked.key)) {
       verdicts[index] = refusal(asked.key, asked.lineId ?? null, 'KEY_REPEATED')
       continue
     }
-    const planned = await planRow(writer, facts, asked, index)
-    if ('ok' in planned) {
-      verdicts[index] = planned
+    const plan = await planRow(writer, facts, planned, asked, index)
+    if ('ok' in plan) {
+      verdicts[index] = plan
       continue
     }
-    if (planned.line === null) {
+    if (plan.line === null) {
       if (room <= 0) {
         verdicts[index] = refusal(asked.key, null, 'LINES_FULL')
         continue
       }
       room -= 1
     }
-    plans.push(planned)
+    planned.set(plan.line?.id ?? `new:${index}`, plan)
   }
+  const plans = [...planned.values()]
 
   // The price shown (a DRAFT's only; never on a sent line): a new catalogue row takes the catalogue's price today (as addLines); a line
   // that becomes a catalogue line or changes product or colour takes the ONE price of the line (as changeLine); a line that stops
   // being one shows none (as catalogueToCustomSize).
-  const prices = new Map<number, string | null | undefined>()
+  const prices = new Map<LinePlan, string | null>()
   if (!sent) {
-    const changed = plans.filter((plan) => plan.kind === 'CATALOGUE' && plan.line !== null && (plan.line.kind !== 'CATALOGUE' || plan.styleId !== plan.line.styleId || plan.colourwayId !== plan.line.colourwayId))
-    const all = [...facts.live.values()].filter((line) => line.kind === 'CATALOGUE' && line.styleId !== null && line.colourwayId !== null).map((line) => {
-      const plan = changed.find((entry) => entry.line!.id === line.id)
-      return { ...line, styleId: plan ? plan.styleId! : line.styleId!, colourwayId: plan ? plan.colourwayId! : line.colourwayId!, materialValueId: plan && plan.leather !== undefined ? plan.leather : line.materialValueId, sizes: plan?.sizes ?? line.sizes }
-    })
-    for (const plan of changed) if (!all.some((line) => line.id === plan.line!.id)) all.push({ ...plan.line!, styleId: plan.styleId!, colourwayId: plan.colourwayId!, materialValueId: plan.leather !== undefined ? plan.leather : plan.line!.materialValueId, sizes: plan.sizes ?? plan.line!.sizes })
+    const changed = new Set(plans.filter((plan) => plan.line !== null && plan.cells.kind === 'CATALOGUE' && (plan.line.kind !== 'CATALOGUE' || plan.cells.styleId !== plan.line.styleId || plan.cells.colourwayId !== plan.line.colourwayId)))
+    // Every catalogue line as this write leaves it: the pieces of its key count over the whole request.
+    const after = [
+      ...[...facts.live.values()].map((line) => ({ id: line.id, plan: planned.get(line.id), cells: planned.get(line.id)?.cells ?? cellsOf(line), leather: line.materialValueId, handUnitPrice: line.handUnitPrice })),
+      ...[...planned].filter(([, plan]) => plan.line === null).map(([id, plan]) => ({ id, plan, cells: plan.cells, leather: null, handUnitPrice: null })),
+    ]
+    const all = after.flatMap(({ id, plan, cells, leather, handUnitPrice }) =>
+      cells.kind === 'CATALOGUE' && cells.styleId !== null && cells.colourwayId !== null ? [{ id, styleId: cells.styleId, colourwayId: cells.colourwayId, materialValueId: keep(plan?.leather, leather), sizes: cells.sizes, handUnitPrice }] : [],
+    )
     const day = businessDate(appClock(writer.app).now())
-    const ofLines = writer.stampsPrices && changed.length > 0 ? await writer.inTenant((db) => requestLinePricesOf(db, row, day, facts.catalogue.chain.levels, all)) : new Map<string, string | null>()
+    const ofLines = writer.stampsPrices && changed.size > 0 ? await writer.inTenant((db) => requestLinePricesOf(db, row, day, facts.catalogue.chain.levels, all)) : new Map<string, string | null>()
     for (const plan of plans) {
-      if (plan.kind === 'CATALOGUE' && plan.line === null) prices.set(plan.index, writer.stampsPrices ? (factsOf(facts.catalogue, plan.styleId!, plan.colourwayId!)?.priceNow ?? null) : null)
-      else if (changed.includes(plan)) prices.set(plan.index, writer.stampsPrices ? (factsOfLine(facts.catalogue, plan.styleId!, plan.colourwayId!, ofLines.get(plan.line!.id))?.priceNow ?? null) : null)
-      else if (plan.kind !== 'CATALOGUE' && plan.line?.kind === 'CATALOGUE') prices.set(plan.index, null)
+      const { kind, styleId, colourwayId } = plan.cells
+      if (kind === 'CATALOGUE' && plan.line === null) prices.set(plan, writer.stampsPrices ? (factsOf(facts.catalogue, styleId!, colourwayId!)?.priceNow ?? null) : null)
+      else if (changed.has(plan)) prices.set(plan, writer.stampsPrices ? (factsOfLine(facts.catalogue, styleId!, colourwayId!, ofLines.get(plan.line!.id))?.priceNow ?? null) : null)
+      else if (kind !== 'CATALOGUE' && plan.line?.kind === 'CATALOGUE') prices.set(plan, null)
     }
   }
 
@@ -340,7 +333,8 @@ export async function saveRows(writer: DraftWriter, requestId: string, body: Row
     let seq = (await nextLineSeq(tools.tx, row.id)) - 1
     for (const plan of plans) {
       seq += plan.line === null ? 1 : 0
-      ids.set(plan.index, await writePlan(tools, writer, row, plan, plan.line === null ? seq : null, prices.get(plan.index), sent))
+      const lineId = await writePlan(tools, writer, row, plan, plan.line === null ? seq : null, prices.get(plan), sent)
+      for (const index of plan.indexes) ids.set(index, lineId)
     }
     if (layout !== undefined) {
       if (layout === null) await tools.tx.$executeRaw`UPDATE "PortalOrderRequest" SET "lineLayout" = NULL WHERE "id" = ${row.id}::uuid AND "lineLayout" IS NOT NULL`
@@ -350,17 +344,22 @@ export async function saveRows(writer: DraftWriter, requestId: string, body: Row
     return [...ids.entries()]
   })
   const lineIds = new Map(written)
-  const rows: RowVerdict[] = body.rows.map((asked, index) => verdicts[index] ?? { key: asked.key, ok: true, lineId: lineIds.get(index)! }) // every planned row is written: writePlan gives its line
+  const rows: RowVerdict[] = body.rows.map((asked, index) => verdicts[index] ?? { key: asked.key, ok: true, lineId: lineIds.get(index)! }) // every planned row is in one line's plan: writePlan gives its line
   return { ...(await requestView(writer, await ownRequest(writer, requestId))), rows }
 }
 
-/** Inside the write's command: one planned row written — the line made or changed, its sizes, choices and own values, its audit row. */
-async function writePlan(tools: CommandTools, writer: DraftWriter, row: RequestRow, plan: RowPlan, seq: number | null, price: string | null | undefined, sent: boolean): Promise<string> {
+/** A line's cells as its audit row keeps them (the order log shows none of them: typed values only). */
+const auditCellsOf = (cells: GridLineCells) => ({ ...cells, sizes: sizeRowsOf(cells.sizes) })
+const sameSizes = (a: readonly SizeAsk[], b: readonly SizeAsk[]): boolean => a.length === b.length && a.every((entry) => b.some((other) => other.size === entry.size && other.quantity === entry.quantity))
+
+/** Inside the write's command: one line's plan written — the line made or changed, its sizes, choices and own values, its audit row. */
+async function writePlan(tools: CommandTools, writer: DraftWriter, row: RequestRow, plan: LinePlan, seq: number | null, price: string | null | undefined, sent: boolean): Promise<string> {
   const { tx, now } = tools
-  const custom = plan.custom
+  const cells = plan.cells
+  const { kind, styleId, colourwayId } = cells
   const fields = {
-    kind: plan.kind,
-    ...(custom ? customLineData(custom) : { styleId: plan.styleId, colourwayId: plan.colourwayId, description: null, colourText: null, garmentType: null, quantity: null, byPerson: false, note: plan.note, sizing: 'STANDARD' as const }),
+    kind,
+    ...(kind === 'CATALOGUE' ? { styleId, colourwayId, description: null, colourText: null, garmentType: null, quantity: null, byPerson: false, note: cells.note, sizing: cells.sizing } : customLineData({ ...cells, kind })),
     ...(plan.leather !== undefined ? { materialValueId: plan.leather } : {}),
     ...(plan.shipTo ? { shipTo: shipToJson(plan.shipTo.copy), shipToAddressId: plan.shipTo.addressId } : {}),
   }
@@ -373,7 +372,7 @@ async function writePlan(tools: CommandTools, writer: DraftWriter, row: RequestR
         partyId: row.partyId,
         requestId: row.id,
         seq: seq!,
-        clientKey: plan.key,
+        clientKey: plan.keys[0]!,
         ...fields,
         ...choicesData(plan.choices),
         sourceOrderLineId: null,
@@ -390,14 +389,14 @@ async function writePlan(tools: CommandTools, writer: DraftWriter, row: RequestR
     const shown = !sent && price !== undefined ? { unitPriceShown: price } : {}
     const own = plan.brandUnitPrice !== undefined ? { brandUnitPrice: plan.brandUnitPrice } : {}
     // A line that stops coming from a past order line when its product changes (as changeLine).
-    const source = plan.styleId !== plan.line.styleId ? { sourceOrderLineId: null } : {}
+    const source = styleId !== plan.line.styleId ? { sourceOrderLineId: null } : {}
     await tx.portalOrderRequestLine.update({ where: { id: lineId }, data: { ...fields, ...shown, ...own, ...source, version: { increment: 1 } }, select: { id: true } })
     await writeChoices(tx, lineId, plan.choices)
     if (plan.shipTo === null && (plan.line.shipTo !== null || plan.line.shipToAddressId !== null)) await tx.$executeRaw`UPDATE "PortalOrderRequestLine" SET "shipTo" = NULL, "shipToAddressId" = NULL WHERE "id" = ${lineId}::uuid`
   }
-  if (plan.sizes !== undefined) {
+  if (!sameSizes(plan.line?.sizes ?? [], cells.sizes)) {
     if (plan.line !== null) await tx.portalOrderRequestSize.deleteMany({ where: { lineId } })
-    if (plan.sizes.length > 0) await tx.portalOrderRequestSize.createMany({ data: plan.sizes.map((ask) => ({ id: newId(), partyId: row.partyId, lineId, size: ask.size.trim(), quantity: ask.quantity, createdById: writer.userId, createdAt: now, updatedAt: now })) })
+    if (cells.sizes.length > 0) await tx.portalOrderRequestSize.createMany({ data: cells.sizes.map((ask) => ({ id: newId(), partyId: row.partyId, lineId, size: ask.size.trim(), quantity: ask.quantity, createdById: writer.userId, createdAt: now, updatedAt: now })) })
   }
   if (plan.ownValues.length > 0) {
     await lockParty(tx, row.partyId)
@@ -407,16 +406,41 @@ async function writePlan(tools: CommandTools, writer: DraftWriter, row: RequestR
       await writeOwnValueInCommand(tools, { partyId: row.partyId, userId: writer.userId, record: { requestId: row.id, companyId: row.companyId }, lineId, column: value.column, fields: value.fields })
     }
   }
-  // Its audit row, under today's action of the same single-row write (the order log reads it as ever).
-  const action = sent ? (plan.line === null ? SENT_LINE_ADDED_ACTION : SENT_LINE_CHANGED_ACTION) : plan.line === null ? (plan.kind === 'CATALOGUE' ? 'portalOrdering.addLines' : 'portalOrdering.addCustomLine') : isCustomKind(plan.kind) ? 'portalOrdering.changeCustomLine' : 'portalOrdering.changeLine'
-  const after = { lineId, key: plan.key, kind: plan.kind, styleId: plan.styleId, colourwayId: plan.colourwayId, sizes: plan.sizes ?? null, note: plan.note, ...(plan.choices !== undefined ? { choices: plan.choices } : {}), ...(plan.shipTo !== undefined ? { shipTo: plan.shipTo === null ? null : plan.shipTo.copy } : {}), unitPriceShown: markMoney('price', price ?? null), brandUnitPrice: markMoney('price', plan.brandUnitPrice ?? null), byGrid: true, ...(sent ? { afterSend: true } : {}) }
+  // Its ONE audit row, whatever the rows of it in this write: as stored → as written, under today's action of the same single-row write (the
+  // order log reads it as ever).
+  const action = sent ? (plan.line === null ? SENT_LINE_ADDED_ACTION : SENT_LINE_CHANGED_ACTION) : plan.line === null ? (kind === 'CATALOGUE' ? 'portalOrdering.addLines' : 'portalOrdering.addCustomLine') : isCustomKind(kind) ? 'portalOrdering.changeCustomLine' : 'portalOrdering.changeLine'
+  const was = plan.line
+  const shownWas = priceOrNull(was?.unitPriceShown ?? null)
+  const ownWas = priceOrNull(was?.brandUnitPrice ?? null)
+  const after = {
+    lineId,
+    keys: plan.keys,
+    ...auditCellsOf(cells),
+    ...(plan.choices !== undefined ? { choices: plan.choices } : {}),
+    ...(plan.shipTo !== undefined ? { shipTo: plan.shipTo === null ? null : plan.shipTo.copy } : {}),
+    unitPriceShown: markMoney('price', sent ? shownWas : keep(price, shownWas)),
+    brandUnitPrice: markMoney('price', sent && was === null ? null : keep(plan.brandUnitPrice, ownWas)),
+    byGrid: true,
+    ...(sent ? { afterSend: true } : {}),
+  }
   tools.audit({
     action,
     recordType: 'PortalOrderRequest',
     recordId: row.id,
     companyId: row.companyId,
-    ...(plan.line ? { before: { lineId, kind: plan.line.kind, styleId: plan.line.styleId, colourwayId: plan.line.colourwayId, sizes: plan.line.sizes.map((entry) => ({ size: entry.size, quantity: entry.quantity })), note: plan.line.note, unitPriceShown: markMoney('price', priceOrNull(plan.line.unitPriceShown)), brandUnitPrice: markMoney('price', priceOrNull(plan.line.brandUnitPrice)) } } : {}),
-    after: plan.line === null ? { added: lineId, seq, ...after } : after,
+    ...(was
+      ? {
+          before: {
+            lineId,
+            ...auditCellsOf(cellsOf(was)),
+            ...(plan.choices !== undefined ? { choices: was.choices } : {}),
+            ...(plan.shipTo !== undefined ? { shipTo: was.shipTo } : {}),
+            unitPriceShown: markMoney('price', shownWas),
+            brandUnitPrice: markMoney('price', ownWas),
+          },
+        }
+      : {}),
+    after: was === null ? { added: lineId, seq, ...after } : after,
   })
   return lineId
 }
