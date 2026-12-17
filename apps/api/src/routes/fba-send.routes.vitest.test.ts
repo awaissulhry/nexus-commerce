@@ -182,10 +182,10 @@ describe('/api/fba/inbound — Send to FBA', () => {
     expect(retryPlan).toHaveBeenCalledWith('plan-1', WHO, { book: false })
     // The Owner accepts a packing fee: the price as named. Named wrong = refused, never read as a plain "try again".
     vi.mocked(retryPlan).mockClear().mockResolvedValueOnce(VIEW as never)
-    const packingFee = { packingOptionId: 'po-1', feeCents: 1250 }
+    const packingFee = { packingOptionId: 'po-1', feeCents: 1250, currency: 'EUR' }
     expect((await call('POST', '/api/fba/inbound/plans/plan-1/retry', { packingFee: { ...packingFee, isOwner: true } }, { 'x-test-owner': '1' })).status).toBe(200)
     expect(retryPlan).toHaveBeenCalledWith('plan-1', { ...WHO, isOwner: true }, { book: false, packingFee })
-    for (const wrong of [null, 'po-1', { packingOptionId: 'po-1' }, { packingOptionId: 'po-1', feeCents: '1250' }, { packingOptionId: '', feeCents: 1250 }]) {
+    for (const wrong of [null, 'po-1', { packingOptionId: 'po-1' }, { ...packingFee, feeCents: '1250' }, { ...packingFee, packingOptionId: '' }, { ...packingFee, currency: undefined }]) {
       expect((await call('POST', '/api/fba/inbound/plans/plan-1/retry', { packingFee: wrong }, { 'x-test-owner': '1' })).body).toMatchObject({ ok: false, code: 'REFUSED' })
     }
     expect(retryPlan).toHaveBeenCalledTimes(1)

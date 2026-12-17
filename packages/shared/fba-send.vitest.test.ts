@@ -545,6 +545,11 @@ describe('fbaPlanCosts — ov2 B4 plan cost block', () => {
     expect(fbaPlanCosts(base({ options: { readAt: '', expiresAt: null, placements: [A, twin] } })).options.map((o) => [o.cheapest, o.fewestShipments])).toEqual([[false, false], [false, false]])
   })
 
+  it('a send that stands at a packing fee: no way is picked, so its cost is not known, not 0', () => {
+    expect(fbaPlanCosts(base({ packing: { packingOptionId: '', fees: [] } })).packing).toBeNull()
+    expect(fbaPlanCosts(base({ packing: { packingOptionId: 'po', fees: [] } })).packing).toBe(0)
+  })
+
   it('a shipment with no quote = own carrier: counted 0 and flagged', () => {
     const own = option('C', [10], [], [shipment('shC', transport('tC', 'shC', null))])
     const c = fbaPlanCosts(base({ packing: null, options: { readAt: '', expiresAt: null, placements: [own] }, choice: { placementOptionId: 'C', shipments: [{ shipmentId: 'shC', transportationOptionId: 'tC', deliveryWindowOptionId: 'w' }] } }))

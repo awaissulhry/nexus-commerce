@@ -39,7 +39,7 @@ import * as amazon from '../../clients/amazon-fba-inbound-v2.client.js'
 import {
   FBA_AMAZON_OPERATIONS, FBA_CLAIMABLE_STATUSES, FBA_EVENT_MAX_PRODUCTS, FBA_SEND_COPY, FBA_STEP_STATUS, MIXED_BOX_DEFAULT,
   addressMissing, fbaAmazonPlanName, fbaIsPartnered, fbaTrackingFromAmazon, isFbaPlanStatus, isFbaPlanStep, lengthCm, planBoxes, unitWeightKg,
-  type FbaAmazonOperation, type FbaAmazonProblem, type FbaBoxPlan, type FbaBoxSku, type FbaChoiceRequest, type FbaDeliveryWindowOption,
+  type FbaAmazonOperation, type FbaAmazonProblem, type FbaBoxPlan, type FbaBoxSku, type FbaChoiceRequest, type FbaDeliveryWindowOption, type FbaFee,
   type FbaMixedBox, type FbaPackingFeeOffer, type FbaPackingSnapshot, type FbaPalletInput, type FbaPlanOptions, type FbaPlanStatus, type FbaPlanStep,
   type FbaPlanStepEntry, type FbaPlacementOption, type FbaShipmentBox, type FbaShipmentTracking, type FbaShipmentTransport,
   type FbaSourceAddress,
@@ -53,7 +53,7 @@ import { carriersAtAmazon, confirmStanding, FBA_BOOKING_ABSENT_WORDS, FBA_BOOKIN
 import { agreedPriceAtAmazon, feeOf, transportOf } from './price-now.js'
 import { palletGate } from './pallet-gate.js'
 import { caseSizesOf } from '../stock/stock-cases.service.js'
-import { FBA_NOT_AT_AMAZON, FBA_PACKING_FEE, fbaPackingFeeCents, fbaPackingFeeWords } from '@nexus/shared/fba-booking'
+import { FBA_NOT_AT_AMAZON, FBA_PACKING_FEE, fbaPackingFee, fbaPackingFeeWords } from '@nexus/shared/fba-booking'
 import type { CaseCount } from '@nexus/shared/stock-cases'
 
 /** HELD for writes off / sign-in: look again after this long (the resume job re-dispatches it). */
@@ -671,9 +671,18 @@ async function packStep(ctx: Ctx): Promise<StepResult> {
   const accountId = accountOf(ctx)
   const planId = amazonPlanIdOf(ctx)
   const stored = ctx.row.packing as unknown as FbaPackingSnapshot | null
+  /** An older run never writes over a newer stop, or over a newer yes of the Owner: only while the packing is as it was read. */
+  const asRead = (row: PlanRow, packing: FbaPackingSnapshot) => {
+    if (JSON.stringify(row.packing) !== JSON.stringify(stored)) throw new PlanMoved('the packing changed meanwhile')
+    return { packing: json(packing) }
+  }
   const accepted = stored?.feeStop?.accepted ? stored.feeStop.offered : null
-  const feesOf = (o: amazon.PackingOption) => [...(o.fees ?? []), ...(o.discounts ?? [])].map(feeOf)
-  const feeCentsOf = (o: amazon.PackingOption) => fbaPackingFeeCents(feesOf(o))
+  /** One list, as the price before the booking counts it. No `fees` list at all = a fee that is not known, never free. */
+  const feesOf = (o: amazon.PackingOption): FbaFee[] => [
+    ...(Array.isArray(o.fees) ? o.fees.map(feeOf) : [{ type: 'FEE', target: null, description: null, value: null }]),
+    ...(o.discounts ?? []).map(d => ({ ...feeOf(d), type: 'DISCOUNT' })),
+  ]
+  const feeOfWay = (o: amazon.PackingOption) => fbaPackingFee(feesOf(o))
   const groupsOf = (o: amazon.PackingOption) => o.packingGroups?.length ?? 0
   const isOffered = (o: amazon.PackingOption) => o.status === 'OFFERED' && !(o.expiration && Date.parse(o.expiration) <= ctx.now().getTime())
   const list = () => amazon.allPages(async token => {
@@ -684,13 +693,14 @@ async function packStep(ctx: Ctx): Promise<StepResult> {
    *  the Owner accepted. Never another one with a fee (Owner, 2026-12-17). */
   const pick = (options: amazon.PackingOption[]) => {
     const kept = options.find(o => o.packingOptionId === stored?.packingOptionId && o.status !== 'EXPIRED')
-    // Its confirm went already in this round: never a second way next to it.
+    // Its confirm has an operation id in this round: never a second way next to it. (A confirm without an answer is not in the
+    // log: then what Amazon has now decides.)
     const sent = roundOf(stepsOf(ctx.row), 'PACK').some(e => e.call === 'confirmPackingOption' && e.operationId && e.note?.startsWith(`packing ${stored?.packingOptionId}`))
-    const free = options.filter(o => isOffered(o) && (feeCentsOf(o) ?? 1) <= 0).sort((a, b) => groupsOf(a) - groupsOf(b))
+    const free = options.filter(o => isOffered(o) && (feeOfWay(o)?.feeCents ?? 1) <= 0).sort((a, b) => groupsOf(a) - groupsOf(b))
     return options.find(o => o.status === 'ACCEPTED')
       ?? (sent ? kept : undefined)
       ?? free.find(o => o === kept) ?? free[0]
-      ?? (accepted ? options.find(o => isOffered(o) && o.packingOptionId === accepted.packingOptionId && feeCentsOf(o) === accepted.feeCents) : undefined)
+      ?? (accepted ? options.find(o => isOffered(o) && o.packingOptionId === accepted.packingOptionId && feeOfWay(o)?.feeCents === accepted.feeCents && feeOfWay(o)?.currency === accepted.currency) : undefined)
   }
   // The Owner accepted one price: what Amazon has now is read first, because asking for options again can replace them.
   let options = accepted ? await list() : []
@@ -702,14 +712,17 @@ async function packStep(ctx: Ctx): Promise<StepResult> {
   if (!chosen) {
     const offered = options.filter(isOffered)
     if (!offered.length) throw new StepFailed('Amazon offered no packing option for this plan', [problem('NO_PACKING_OPTION', 'Amazon offered no packing option for this plan')], 'generatePackingOptions')
-    const [cheapest] = offered.flatMap(o => { const feeCents = feeCentsOf(o); return feeCents === null ? [] : [{ o, feeCents }] })
-      .sort((a, b) => a.feeCents - b.feeCents || groupsOf(a.o) - groupsOf(b.o))
-    const offer: FbaPackingFeeOffer | null = cheapest ? { packingOptionId: cheapest.o.packingOptionId, feeCents: cheapest.feeCents, currency: 'EUR' } : null
-    // Nothing is picked: no groups, so no later step can go on with it.
-    const stop: FbaPackingSnapshot = { packingOptionId: '', fees: [], groups: [], sentAt: null, feeStop: { offered: offer } }
-    await mutate(ctx, () => ({ packing: json(stop) }), ctx.expect)
+    const priced = offered.flatMap(o => { const fee = feeOfWay(o); return fee ? [{ ...fee, packingOptionId: o.packingOptionId, groups: groupsOf(o) }] : [] })
+      .sort((a, b) => a.feeCents - b.feeCents || a.groups - b.groups)
+    // Two currencies cannot be compared: then no price is the cheapest.
+    const cheapest = new Set(priced.map(p => p.currency)).size === 1 ? priced[0] : null
+    const offer: FbaPackingFeeOffer | null = cheapest && { packingOptionId: cheapest.packingOptionId, feeCents: cheapest.feeCents, currency: cheapest.currency }
     const words = fbaPackingFeeWords(offer)
-    throw new StepFailed(words, [problem(FBA_PACKING_FEE, words, 'WARNING')])
+    // Nothing is picked: no groups, so no later step can go on with it. The price and FAILED go in ONE write: a run that stops
+    // between the two would leave a price that another failure then shows.
+    await failPlan(ctx, new StepFailed(words, [problem(FBA_PACKING_FEE, words, 'WARNING')]),
+      row => asRead(row, { packingOptionId: '', fees: [], groups: [], sentAt: null, feeStop: { offered: offer } }))
+    return 'stop'
   }
 
   const groups: FbaPackingSnapshot['groups'] = []
@@ -725,7 +738,7 @@ async function packStep(ctx: Ctx): Promise<StepResult> {
     // Who accepted its fee, and when, stays with it.
     ...(accepted?.packingOptionId === chosen.packingOptionId ? { feeStop: stored!.feeStop } : {}),
   }
-  await mutate(ctx, () => ({ packing: json(snapshot) }))
+  if (!(await mutate(ctx, row => asRead(row, snapshot), ctx.expect))) throw new PlanMoved('the plan moved before the packing was confirmed')
   await ensureOperation(ctx, { step: 'PACK', call: 'confirmPackingOption', target: `packing ${chosen.packingOptionId}` },
     () => amazon.confirmPackingOption(accountId, planId, chosen.packingOptionId),
     { alreadyDone: async () => chosen.status === 'ACCEPTED' })
@@ -1249,7 +1262,8 @@ async function runStep(ctx: Ctx): Promise<StepResult> {
 
 const inTracking = (ctx: Ctx) => (TRACKING_STATUSES as readonly string[]).includes(ctx.row.status)
 
-async function failPlan(ctx: Ctx, error: StepFailed): Promise<void> {
+/** `also` = what else goes in the same write. */
+async function failPlan(ctx: Ctx, error: StepFailed, also?: (row: PlanRow) => Prisma.FbaInboundPlanV2UpdateManyMutationInput): Promise<void> {
   const at = ctx.now()
   await mutate(ctx, row => {
     // A booking that is not known comes first, then what stopped the step.
@@ -1261,7 +1275,7 @@ async function failPlan(ctx: Ctx, error: StepFailed): Promise<void> {
     // TRACKING keeps the plan's status (its units have left): the sentence shows, the tracking stays unsent.
     return inTracking(ctx)
       ? { steps: json(steps), lastError: message, lastErrorAt: at, nextCheckAt: null }
-      : { steps: json(steps), status: 'FAILED', currentStep: ctx.step, lastError: message, lastErrorAt: at, nextCheckAt: null }
+      : { ...also?.(row), steps: json(steps), status: 'FAILED', currentStep: ctx.step, lastError: message, lastErrorAt: at, nextCheckAt: null }
   }, ctx.expect)
 }
 

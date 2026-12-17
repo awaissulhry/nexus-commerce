@@ -268,14 +268,16 @@ describe('a way to pack with an Amazon fee (Owner, 2026-12-17)', () => {
     expect(packingFeeStop(stop())).toEqual({
       title: 'Amazon wants €12.50 to pack this send',
       text: 'Amazon has no free way to pack this send: the cheapest costs €12.50. Only the Owner accepts it. Nothing is booked.',
-      accept: { label: 'Accept €12.50 and go on', title: 'Accept the packing fee of €12.50?', price: { packingOptionId: 'po-1', feeCents: 1250 } },
+      accept: { label: 'Accept €12.50 and go on', title: 'Accept the packing fee of €12.50?', price: offered },
     })
+    const gbp = { packingOptionId: 'po-1', feeCents: 500, currency: 'GBP' }
+    expect(packingFeeStop(stop({ packingFee: { offered: gbp } }))).toMatchObject({ title: 'Amazon wants GBP 5.00 to pack this send', accept: { label: 'Accept GBP 5.00 and go on', price: gbp } })
     expect(PACKING_FEE_ASK.aside).toMatch(/exactly this price.*another price it stops.*No carrier is booked now/)
   })
 
   it('no clear price: nothing to accept, only a cancel', () => {
     const none = stop({ packingFee: { offered: null } })
-    expect(packingFeeStop(none)).toMatchObject({ title: 'Amazon names no price for packing this send', text: expect.stringContaining('Cancel the send'), accept: null })
+    expect(packingFeeStop(none)).toMatchObject({ title: 'Amazon names no clear price for packing this send', text: expect.stringContaining('Cancel the send'), accept: null })
     expect(sendNowTitle(none)).toBe('Now · cancel the send')
   })
 

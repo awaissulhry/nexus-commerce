@@ -493,6 +493,7 @@ export interface FbaFee {
 
 /** `plan.packing`. */
 export interface FbaPackingSnapshot {
+  /** '' = no way is picked: the send stands at a packing fee (`feeStop`). */
   packingOptionId: string
   fees: FbaFee[]
   groups: Array<{ packingGroupId: string; items: Array<{ msku: string; quantity: number }>; boxes: FbaBoxPlan[] }>
@@ -506,16 +507,16 @@ export interface FbaPackingSnapshot {
 
 /**
  * Amazon has no free way to pack a send (Owner, 2026-12-17): the job stops, and only the Owner accepts the price.
- * `offered` = the cheapest way with a fee in euros; null = no fee can be read, so there is nothing to accept.
+ * `offered` = the cheapest way, in Amazon's currency; null = no fee can be read, or the ways name different currencies: there
+ * is nothing to accept.
  */
 export interface FbaPackingFeeStop {
   offered: FbaPackingFeeOffer | null
   /** The Owner accepted exactly `offered`: who and when. Absent = the send waits for the Owner. */
   accepted?: { by: string; at: string } | null
 }
-export interface FbaPackingFeeOffer { packingOptionId: string; feeCents: number; currency: 'EUR' }
-/** POST …/plans/:id/retry `packingFee`: the price the Owner accepts, as it stood in the window. */
-export type FbaPackingFeeAnswer = Pick<FbaPackingFeeOffer, 'packingOptionId' | 'feeCents'>
+/** Also what POST …/plans/:id/retry `packingFee` names: the price the Owner accepts, as it stood in the window. */
+export interface FbaPackingFeeOffer { packingOptionId: string; feeCents: number; currency: string }
 
 /**
  * FB-18 — the pallet inputs of a send (F52 / F54): what Amazon's generateTransportationOptions needs for a partnered LTL
@@ -998,7 +999,7 @@ export interface FbaPlanCosts {
 export interface FbaPlanCostsInput {
   /** The plan's units (Σ line quantity). */
   units: number
-  packing: Pick<FbaPackingSnapshot, 'fees'> | null
+  packing: (Pick<FbaPackingSnapshot, 'fees'> & Partial<Pick<FbaPackingSnapshot, 'packingOptionId'>>) | null
   options: FbaPlanOptions | null
   choice: FbaChoiceRequest | null
   /** Amazon confirmed the pick (the plan's `confirmedAt`). */
@@ -1019,7 +1020,8 @@ export function fbaPlanCosts(i: FbaPlanCostsInput): FbaPlanCosts {
   const see = (money: FbaMoney | null | undefined) => { if (money) currencies.add(money.currency) }
   const sum = (fees: readonly FbaFee[] | null | undefined) => (fees ?? []).reduce((s, f) => { see(f.value); return s + (f.value ? cents(f.value.amount) : 0) }, 0)
 
-  const packingFees = i.packing ? i.packing.fees ?? [] : null
+  // No way is picked yet (a packing fee waits for the Owner): its cost is not known, never 0.
+  const packingFees = i.packing && i.packing.packingOptionId !== '' ? i.packing.fees ?? [] : null
   const packing = packingFees === null ? null : sum(packingFees.filter((f) => !isDiscount(f))) - sum(packingFees.filter(isDiscount))
   const placements = i.options?.placements ?? []
   const quoteOf = (transportationOptionId: string): { cost: number; own: boolean } | null => {

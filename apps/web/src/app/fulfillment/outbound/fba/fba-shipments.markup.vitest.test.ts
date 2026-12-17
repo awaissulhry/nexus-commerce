@@ -139,7 +139,7 @@ describe('a send that stands at a packing fee (Owner, 2026-12-17)', () => {
 
   it('no clear price: no button to accept; the cancel stays in the menu, as for every stop', () => {
     const out = windowOf(stop(null), true)
-    expect(out).toContain('Amazon names no price for packing this send')
+    expect(out).toContain('Amazon names no clear price for packing this send')
     expect(buttons(out).some((b) => /Accept/.test(b))).toBe(false)
     expect(planActions(stop(null))).toMatchObject({ cancel: true, retry: false })
   })

@@ -875,17 +875,34 @@ describe('a way to pack with an Amazon fee is the Owner\'s', { timeout: 120_000 
   const viewOf = (planId: string) => inside(() => readPlan(planId)).then((v) => v!)
   const packingOf = async (planId: string) => (await planOf(planId)).packing as Any
   const accept = (planId: string, packingFee: Any, who: Any = owner) => inside(() => retryPlan(planId, who, { packingFee }))
-  const priceOf = async (planId: string) => {
-    const { packingOptionId, feeCents } = (await packingOf(planId)).feeStop.offered
-    return { packingOptionId, feeCents }
-  }
+  const priceOf = async (planId: string) => (await packingOf(planId)).feeStop.offered as Any
   /** A send whose ways to pack are these. */
   async function sent(packingOptions: Any[]): Promise<string> {
+    const planId = await queued(packingOptions)
+    await job(planId)
+    return planId
+  }
+  async function queued(packingOptions: Any[]): Promise<string> {
     fake.script = { partnered: true, packingOptions }
     const planId = await draft()
     await inside(() => sendDraft(planId, null, marco))
-    await job(planId)
     return planId
+  }
+  /** Amazon's list, with every offered way changed. */
+  const listed = (change: (option: Any) => void) => amazonWith((op, r) => (op !== 'listPackingOptions' ? undefined : (async () => {
+    const answer = await fake.transport.send(r as never) as Any
+    const body = JSON.parse(answer.text)
+    body.packingOptions.filter((o: Any) => o.status === 'OFFERED').forEach(change)
+    return { ...answer, text: JSON.stringify(body) }
+  })()))
+  /** While the job waits for the first answer of `operation`, `meanwhile` happens; then it gets that old answer. */
+  function holding(operation: string, meanwhile: () => Promise<unknown>): void {
+    let held = false
+    amazonWith((op, r) => (op !== operation || held ? undefined : (held = true, (async () => {
+      const old = await fake.transport.send(r as never)
+      await meanwhile()
+      return old
+    })())))
   }
   const PAID = [{ groups: 1, fee: 20 }, { groups: 2, fee: 12.5 }, { groups: 1, fee: 12.5 }]
   const stopped = (over: Any = {}) => ({ status: 'FAILED', currentStep: 'PACK', ...over })
@@ -910,15 +927,123 @@ describe('a way to pack with an Amazon fee is the Owner\'s', { timeout: 120_000 
     expect((await pageCancel(planId)).status).toBe('CANCELLING')
   })
 
-  it('a fee without an amount, or not in euros, is never free: with a clear price that one, else there is nothing to accept', async () => {
-    const planId = await sent([{ groups: 1, fee: null }, { groups: 1, fee: 0, currency: 'GBP' }])
+  it('a fee without an amount is never free: with a clear price that one, else there is nothing to accept', async () => {
+    const planId = await sent([{ groups: 1, fee: null }])
     expect(confirms()).toEqual([])
-    expect(await planOf(planId)).toMatchObject(stopped({ lastError: expect.stringMatching(/no clear price in euros.*nothing to accept/) }))
+    expect(await planOf(planId)).toMatchObject(stopped({ lastError: expect.stringMatching(/no clear price in one currency.*nothing to accept/) }))
     expect(await viewOf(planId)).toMatchObject({ packingFee: { offered: null }, can: { retry: false, cancel: true } })
-    await expect(accept(planId, { packingOptionId: (await offeredAt(planId))[0].packingOptionId, feeCents: 0 })).rejects.toThrow(/Nothing was accepted/)
+    await expect(accept(planId, { packingOptionId: (await offeredAt(planId))[0].packingOptionId, feeCents: 0, currency: 'EUR' })).rejects.toThrow(/Nothing was accepted/)
     const mixed = await sent([{ groups: 1, fee: null }, { groups: 2, fee: 9 }])
     expect((await priceOf(mixed)).feeCents).toBe(900)
     expect(confirms()).toEqual([])
+  })
+
+  it('another currency: 0 is free, and a price is named and accepted in that currency only; two currencies cannot be compared', async () => {
+    const free = await sent([{ groups: 1, fee: 5, currency: 'GBP' }, { groups: 2, fee: 0, currency: 'GBP' }])
+    expect(confirms()).toEqual([(await offeredAt(free))[1].packingOptionId])
+    const planId = await sent([{ groups: 1, fee: 5, currency: 'GBP' }])
+    const price = await priceOf(planId)
+    expect(price).toEqual({ packingOptionId: (await offeredAt(planId))[0].packingOptionId, feeCents: 500, currency: 'GBP' })
+    expect((await planOf(planId)).lastError).toContain('the cheapest costs GBP 5.00.')
+    await expect(accept(planId, { ...price, currency: 'EUR' })).rejects.toThrow(/GBP 5\.00 now.*Nothing was accepted/)
+    await accept(planId, price)
+    const audit = await inside(() => db().auditLog.findFirstOrThrow({ where: { entityId: planId, action: 'fba_packing_fee_accepted' } }))
+    expect(JSON.stringify(audit)).toContain('GBP')
+    // The same number in another currency is another price.
+    ;(await offeredAt(planId))[0].fees[0].value.code = 'EUR'
+    fake.script.packingOptions = [{ groups: 1, fee: 5 }]
+    await job(planId)
+    expect(confirms()).toHaveLength(1)
+    expect(await priceOf(planId)).toMatchObject({ feeCents: 500, currency: 'EUR' })
+    const two = await sent([{ groups: 1, fee: 5, currency: 'GBP' }, { groups: 1, fee: 12.5 }])
+    expect(await packingOf(two)).toMatchObject({ feeStop: { offered: null } })
+    expect(confirms()).toHaveLength(1)
+  })
+
+  it.each([
+    ['missing', (o: Any) => { delete o.fees }, false], ['null', (o: Any) => { o.fees = null }, false],
+    ['empty', (o: Any) => { o.fees = [] }, true], ['empty, and no discounts list', (o: Any) => { o.fees = []; delete o.discounts }, true],
+  ])('a fee list that is %s', async (_name, change, isFree) => {
+    const planId = await queued([{ groups: 1, fee: 0 }])
+    listed(change)
+    await job(planId)
+    expect(confirms()).toHaveLength(isFree ? 1 : 0)
+    if (isFree) expect((await planOf(planId)).status).toBe('WAITING_FOR_CHOICE')
+    else expect(await viewOf(planId)).toMatchObject({ status: 'FAILED', packingFee: { offered: null } })
+  })
+
+  it('a discount is a discount, whatever type Amazon writes on it: a way that costs nothing does not show its fee twice', async () => {
+    const planId = await queued([{ groups: 1, fee: 12.5, discount: 12.5 }])
+    listed((o) => { o.discounts[0].type = 'FEE' })
+    await job(planId)
+    expect(confirms()).toHaveLength(1)
+    expect((await viewOf(planId)).costs.packing).toBe(0)
+  })
+
+  it('the price and FAILED go in one write: no moment has the one without the other', async () => {
+    const planId = await queued(PAID)
+    await database.db.exec(`
+      CREATE FUNCTION fee_stop_alone() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+        IF NEW."packing" ? 'feeStop' AND NOT (NEW."packing"->'feeStop' ? 'accepted') AND (NEW."status" <> 'FAILED' OR NEW."currentStep" <> 'PACK' OR NEW."lastError" IS NULL)
+        THEN RAISE EXCEPTION 'a packing fee without FAILED'; END IF;
+        RETURN NEW; END $$;
+      CREATE TRIGGER fee_stop_alone BEFORE UPDATE ON "FbaInboundPlanV2" FOR EACH ROW EXECUTE FUNCTION fee_stop_alone();`)
+    try {
+      await job(planId)
+    } finally {
+      await database.db.exec('DROP TRIGGER fee_stop_alone ON "FbaInboundPlanV2"; DROP FUNCTION fee_stop_alone();')
+    }
+    expect(await planOf(planId)).toMatchObject(stopped({ lastError: expect.stringContaining('€12.50') }))
+    expect((await stepsOf(planId)).at(-1)).toMatchObject({ step: 'PACK', result: 'FAILED', problems: [{ code: 'PACKING_FEE' }] })
+  })
+
+  it.each(['stopped again', 'accepted again'])('an old run still has the old price; meanwhile the price changed and the send was %s: the old run writes nothing over it', async (how) => {
+    const planId = await sent([{ groups: 1, fee: 12.5 }])
+    await accept(planId, await priceOf(planId))
+    let meanwhile: Any = null
+    holding('listPackingGroupItems', async () => {
+      ;(await offeredAt(planId))[0].fees[0].value.amount = 14
+      fake.script.packingOptions = [{ groups: 1, fee: 14 }]
+      await nextLook(planId)
+      await job(planId)
+      if (how === 'accepted again') await accept(planId, await priceOf(planId))
+      meanwhile = await packingOf(planId)
+    })
+    await job(planId)
+    expect(meanwhile.feeStop.offered.feeCents).toBe(1400)
+    if (how === 'stopped again') {
+      expect(await packingOf(planId)).toEqual(meanwhile)
+      expect(await planOf(planId)).toMatchObject(stopped({ lastError: expect.stringContaining('€14.00') }))
+      expect(confirms()).toEqual([])
+    } else {
+      // It starts again from what stands there now: the way and the price of the newer yes, once.
+      expect(confirms()).toEqual([meanwhile.feeStop.offered.packingOptionId])
+      expect(await packingOf(planId)).toMatchObject({ fees: [{ value: { amount: 14 } }], feeStop: meanwhile.feeStop })
+    }
+  })
+
+  it('an old run that would stop does not write over the Owner\'s yes', async () => {
+    const planId = await queued([{ groups: 1, fee: 12.5 }])
+    let price: Any = null
+    holding('listPackingOptions', async () => {
+      await nextLook(planId)
+      await job(planId)
+      price = await priceOf(planId)
+      await accept(planId, price)
+    })
+    await job(planId)
+    expect((await planOf(planId)).status).toBe('WAITING_FOR_CHOICE')
+    expect(confirms()).toEqual([price.packingOptionId])
+    expect((await packingOf(planId)).feeStop).toMatchObject({ offered: price, accepted: { by: marco.userId } })
+  })
+
+  it('on the stop the packing cost is not known: never 0 next to the price', async () => {
+    const planId = await sent(PAID)
+    expect((await viewOf(planId)).costs.packing).toBeNull()
+    await accept(planId, await priceOf(planId))
+    expect((await viewOf(planId)).costs.packing).toBeNull()
+    await job(planId)
+    expect((await viewOf(planId)).costs.packing).toBe(12.5)
   })
 
   it('the Owner accepts: exactly that way goes, once, and its fee is in the price before the booking, still the Owner\'s', async () => {

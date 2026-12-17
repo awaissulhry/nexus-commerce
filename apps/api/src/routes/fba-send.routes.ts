@@ -27,7 +27,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import {
   FBA_PLAN_VIEWS,
   type FbaChoiceRequest, type FbaDraftAddRequest, type FbaDraftSendRequest, type FbaDraftUpdateRequest, type FbaPlanListView,
-  type FbaPackingFeeAnswer, type FbaShippedRequest,
+  type FbaPackingFeeOffer, type FbaShippedRequest,
 } from '@nexus/shared/fba-send'
 import {
   addToDraft, cancelPlan, confirmChoice, deleteDraft, FbaSendError, labelsFor, markShipped, readPlanDetail, readPlanList, readSendDraft,
@@ -41,11 +41,13 @@ function actorOf(request: FastifyRequest): FbaActor {
 }
 
 /** The price the Owner accepts on a retry. Named wrong = refused: never read as a plain "try again". */
-function packingFeeOf(value: unknown): FbaPackingFeeAnswer | undefined {
+function packingFeeOf(value: unknown): FbaPackingFeeOffer | undefined {
   if (value === undefined) return undefined
-  const { packingOptionId, feeCents } = (value ?? {}) as Record<string, unknown>
-  if (typeof packingOptionId !== 'string' || !packingOptionId || !Number.isInteger(feeCents)) throw new FbaSendError('REFUSED', 'packingFee names packingOptionId and feeCents. Nothing was accepted.')
-  return { packingOptionId, feeCents: feeCents as number }
+  const { packingOptionId, feeCents, currency } = (value ?? {}) as Record<string, unknown>
+  if (typeof packingOptionId !== 'string' || !packingOptionId || !Number.isInteger(feeCents) || typeof currency !== 'string' || !currency) {
+    throw new FbaSendError('REFUSED', 'packingFee names packingOptionId, feeCents and currency. Nothing was accepted.')
+  }
+  return { packingOptionId, feeCents: feeCents as number, currency }
 }
 
 /** `a,b` or `productIds=a&productIds=b` → ['a', 'b']. */

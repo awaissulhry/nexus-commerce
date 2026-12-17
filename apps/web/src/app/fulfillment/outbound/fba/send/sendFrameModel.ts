@@ -14,8 +14,8 @@
  *
  * Nothing here adds money up: the Costs rows read the server's `plan.costs` and the booked quotes.
  */
-import { FBA_NOT_AT_AMAZON, fbaPackingFeeWords, fbaUnknownConfirm } from '@nexus/shared/fba-booking'
-import { fbaAutoStopped, type FbaAmazonProblem, type FbaPackingFeeAnswer, type FbaPlanStep, type FbaPlanStepEntry, type FbaPlanView } from '@nexus/shared/fba-send'
+import { FBA_NOT_AT_AMAZON, fbaPackingFeePrice, fbaPackingFeeWords, fbaUnknownConfirm } from '@nexus/shared/fba-booking'
+import { fbaAutoStopped, type FbaAmazonProblem, type FbaPackingFeeOffer, type FbaPlanStep, type FbaPlanStepEntry, type FbaPlanView } from '@nexus/shared/fba-send'
 
 import type { MilestoneStep } from '@/design-system/components/MilestoneTracker'
 
@@ -383,15 +383,15 @@ export function sendRefusal(plan: FbaPlanView, opts: { timeZone?: string } = {})
 }
 /** Amazon has no free way to pack the send: what it costs, and the one button that accepts exactly this price. `accept` null =
  *  no price can be read: the send can only be cancelled. */
-export function packingFeeStop(plan: Pick<FbaPlanView, 'packingFee'>): { title: string; text: string; accept: { label: string; title: string; price: FbaPackingFeeAnswer } | null } | null {
+export function packingFeeStop(plan: Pick<FbaPlanView, 'packingFee'>): { title: string; text: string; accept: { label: string; title: string; price: FbaPackingFeeOffer } | null } | null {
   if (!plan.packingFee) return null
   const { offered } = plan.packingFee
   const text = fbaPackingFeeWords(offered)
-  if (!offered) return { title: 'Amazon names no price for packing this send', text, accept: null }
-  const price = moneyWords(offered.feeCents / 100, offered.currency)
+  if (!offered) return { title: 'Amazon names no clear price for packing this send', text, accept: null }
+  const price = fbaPackingFeePrice(offered)
   return {
     title: `Amazon wants ${price} to pack this send`, text,
-    accept: { label: `Accept ${price} and go on`, title: `Accept the packing fee of ${price}?`, price: { packingOptionId: offered.packingOptionId, feeCents: offered.feeCents } },
+    accept: { label: `Accept ${price} and go on`, title: `Accept the packing fee of ${price}?`, price: offered },
   }
 }
 /** Why this person cannot accept it. `isOwner` null = not read yet: nothing is held here, the server says it. */

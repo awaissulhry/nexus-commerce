@@ -238,16 +238,20 @@ export function fbaOwnerFee(options: FbaPlanOptions | null | undefined, packing:
 /** The problem code of a send that stopped because Amazon has no free way to pack it. */
 export const FBA_PACKING_FEE = 'PACKING_FEE'
 
-/** Amazon's fee for one way to pack, in euro cents (its fees − discounts, as the price before the booking counts them).
- *  null = an amount is missing or not in euros: that is never "free". */
-export function fbaPackingFeeCents(fees: readonly FbaFee[]): number | null {
-  if (fees.some((f) => !f.value || !Number.isFinite(f.value.amount) || f.value.currency !== 'EUR')) return null
-  return fees.reduce((s, f) => s + signed(f), 0)
+/** Amazon's fee for one way to pack (its fees − discounts, as the price before the booking counts them). null = an amount or
+ *  its currency is missing, or it names two currencies: that is never "free". No fee line = €0. */
+export function fbaPackingFee(fees: readonly FbaFee[]): Pick<FbaPackingFeeOffer, 'feeCents' | 'currency'> | null {
+  const money = new Set(currencies(fees))
+  if (money.size > 1 || fees.some((f) => !f.value?.currency || !Number.isFinite(f.value.amount))) return null
+  return { feeCents: fees.reduce((s, f) => s + signed(f), 0), currency: [...money][0] ?? 'EUR' }
 }
 
+/** "€12.50" · "GBP 5.00": the server's words and the button name it the same way. */
+export const fbaPackingFeePrice = (fee: Pick<FbaPackingFeeOffer, 'feeCents' | 'currency'>): string =>
+  `${fee.currency === 'EUR' ? '€' : `${fee.currency} `}${(fee.feeCents / 100).toFixed(2)}`
 export const fbaPackingFeeWords = (offered: FbaPackingFeeOffer | null): string => (offered
-  ? `Amazon has no free way to pack this send: the cheapest costs €${(offered.feeCents / 100).toFixed(2)}. Only the Owner accepts it. Nothing is booked.`
-  : 'Amazon names no free way to pack this send, and no clear price in euros: there is nothing to accept. Cancel the send. Nothing is booked.')
+  ? `Amazon has no free way to pack this send: the cheapest costs ${fbaPackingFeePrice(offered)}. Only the Owner accepts it. Nothing is booked.`
+  : 'Amazon names no free way to pack this send, and no clear price in one currency: there is nothing to accept. Cancel the send. Nothing is booked.')
 
 /** The send stands at a packing fee that nobody accepted; null = it does not. */
 export function fbaPackingFeeStop(plan: { status: string; step: string | null; packing: unknown }): FbaPackingFeeStop | null {
