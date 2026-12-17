@@ -118,7 +118,8 @@ describe('N33 Nonconformances', () => {
   })
 
   it('several values, the board stays, and the address reads back', () => {
-    const picked = changed(BAR, of(`site=${one}&mode=board&q=seam`), `stage:OPEN,CONTAINED;site:${one},${two};defect:${three};found:last-week`)
+    const start = of(`site=${one}&mode=board&q=seam`)
+    const picked = { ...start, ...BAR.change(start, `stage:OPEN,CONTAINED;site:${one},${two};defect:${three};found:last-week`) }
     expect(picked).toMatchObject({ view: 'all', siteId: null, mode: 'board', q: 'seam', f: `stage:OPEN,CONTAINED;site:${one},${two};defect:${three};found:last-week` })
     expect(of(ncrAddressText(picked).slice(1))).toEqual(picked)
     expect(changed(BAR, picked, `site:${two}`)).toMatchObject({ view: 'open', siteId: two, f: '' })

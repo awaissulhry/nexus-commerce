@@ -57,7 +57,8 @@ describe('N33: the suppliers file', () => {
   })
 
   it('says the Documents column as the screen does, so a file of "Documents: expiring" keeps its numbers', () => {
-    const words = (code: string) => suppliers.words.it[code as keyof typeof suppliers.words.it] ?? code
+    const italian = suppliers.words!.it as Readonly<Record<string, string>>
+    const words = (code: string) => italian[code] ?? code
     expect(Object.keys(suppliers.columns)).toContain('documents')
     expect(documentsWords({ valid: 2, expiring: 1, expired: 0, missing: 0 }, words)).toBe('validi: 2 · in scadenza: 1')
     expect(documentsWords({ valid: 0, expiring: 0, expired: 0, missing: 0 }, words)).toBe('Nessuno richiesto')

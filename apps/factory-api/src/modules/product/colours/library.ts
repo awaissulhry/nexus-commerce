@@ -41,7 +41,7 @@ async function barWhere(client: Reader, actor: Actor, term: string | undefined):
   const pictured = photo === undefined ? [] : await pictureIds(client)
   return filterWhere<typeof COLOUR_FILTERS, Prisma.ColourWhereInput>(COLOUR_FILTERS, asks, {
     status: ({ values }) => ({ status: { in: [...values] as ('ACTIVE' | 'ARCHIVED')[] } }),
-    system: ({ values }) => ({ system: { in: [...values] } }),
+    system: ({ values }) => ({ system: { in: [...values] as ColourSystem[] } }),
     family: ({ values }) => ({ family: { in: [...values] } }),
     photo: () => (photo === undefined ? {} : { id: photo ? { in: pictured } : { notIn: pictured } }),
   })

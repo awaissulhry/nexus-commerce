@@ -90,7 +90,7 @@ const barWhere = (asks: ReadonlyMap<string, Ask>, now: string): Prisma.ProjectWh
   filterWhere<typeof PROJECT_FILTERS, Prisma.ProjectWhereInput>(PROJECT_FILTERS, asks, {
     customer: ({ values }) => ({ partyId: { in: [...values] } }),
     internal: ({ values }) => (yesNo(values) === undefined ? {} : { partyId: yesNo(values) ? null : { not: null } }),
-    status: ({ values }) => ({ status: { in: [...values] } }),
+    status: ({ values }) => ({ status: { in: [...values] as ProjectStatus[] } }),
     lead: ({ values }) => ({ leadId: { in: [...values] } }),
     due: (ask) => dayWhere<Prisma.ProjectWhereInput>(ask, { today: now, column: (targetDate) => (targetDate ? { targetDate } : { id: { in: [] } }), open: { status: { not: 'CLOSED' } } }),
     season: ({ values }) => ({ seasonCode: { in: [...values] } }),

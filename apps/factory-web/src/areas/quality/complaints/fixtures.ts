@@ -179,7 +179,7 @@ export const designScreen = defineDesignScreen<DesignModel>({
     {
       id: 'filtered',
       label: 'Filtered: no row matches (Clear filters)',
-      model: { role: 'owner', list: listModel('owner', { address: address({ q: 'zzz', category: 'FIT' }), rows: { items: [], people: [], more: false, loadingMore: false, problem: null } }) },
+      model: { role: 'owner', list: listModel('owner', { address: address({ q: 'zzz', f: 'category:FIT' }), rows: { items: [], people: [], more: false, loadingMore: false, problem: null } }) },
     },
     {
       id: 'empty',

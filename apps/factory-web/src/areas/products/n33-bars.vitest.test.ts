@@ -7,7 +7,9 @@ import * as options from './options/model'
 import { listWaiting } from './operations/depth/api'
 import * as operations from './operations/model'
 import * as projects from './projects/list-model'
+import { listOrders, listReleased, listRequests } from './changes/api'
 import { listRounds } from './samples/api'
+import { listRules } from './sizes/depth/api'
 import * as samples from './samples/model'
 import * as depth from './sizes/depth/model'
 import * as sizes from './sizes/model'
@@ -84,6 +86,20 @@ describe('N33 Samples & prototypes', () => {
     const late = read('tile=LATE')
     expect({ ...late, ...barChange(late, 'stage:SENT') }).toMatchObject({ tile: 'LATE', f: 'stage:SENT' })
     expect(barChange(late, 'stage:SENT,DECIDED')).toMatchObject({ tile: null })
+  })
+})
+
+describe('N33 the pages that read one of these lists for their own product', () => {
+  it('the product’s record asks for its own changes and versions, its specification for the rules of its own size scale', async () => {
+    const asked: Record<string, unknown>[] = []
+    const api = { get: async (_path: string, options: { query: Record<string, unknown> }) => (asked.push(options.query), {}) } as never
+    await listRequests(api, { tile: 'ALL', styleId: 's1' }, 50)
+    await listOrders(api, { tile: 'ALL', styleId: 's1' }, 50)
+    await listReleased(api, { styleId: 's1' })
+    await listRules(api, { scaleId: 'z1', status: 'ACTIVE' })
+    expect(asked).toMatchObject([{ styleId: 's1' }, { styleId: 's1' }, { styleId: 's1' }, { scaleId: 'z1' }])
+    await listRequests(api, { tile: 'ALL', f: 'product:s1,s2' }, 50)
+    expect(asked[4]).toMatchObject({ styleId: undefined, f: 'product:s1,s2' })
   })
 })
 

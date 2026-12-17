@@ -192,7 +192,7 @@ function Colours({ model, actions }: { model: ColoursViewModel; actions?: Colour
   const bar = listFilter(COLOUR_FILTERS, {
     term: COLOUR_BAR.term(model.filters),
     onTerm: (term) => actions?.onFilters?.({ ...model.filters, ...COLOUR_BAR.change(model.filters, term) }),
-    words: { status: (value) => t(`status.${value}`), system: systemWord },
+    words: { status: (value) => t(`status.${value}`), system: (value) => systemWord(value as ColourSystem) },
   })
   const onView = (view: ColourView) => actions?.onFilters?.({ ...model.filters, ...COLOUR_BAR.view(model.filters, view) })
 

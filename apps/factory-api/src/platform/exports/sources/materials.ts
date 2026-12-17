@@ -70,7 +70,7 @@ export const materials = defineExportSource<Query, Row>({
     const f = barTermWith(address, MATERIAL_FILTERS, { kind: isKind(kind) && (base.kind?.includes(kind) ?? true) ? kind : undefined, status: view === 'archived' ? 'ARCHIVED' : undefined })
     // N33: a state asked looks in every material, not only in the active ones the list starts with.
     const status = readTerm(MATERIAL_FILTERS, f, () => true).asks.has('status') ? 'ALL' : base.status
-    return { ...base, status, q: address.get('q')?.trim().slice(0, 100) || undefined, f }
+    return { ...base, kind: base.kind, status, q: address.get('q')?.trim().slice(0, 100) || undefined, f }
   },
   async read(caller, query, cursor, limit) {
     const page = await listMaterials(caller, { ...query, cursor: cursor ?? undefined, limit })

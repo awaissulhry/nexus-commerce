@@ -76,7 +76,7 @@ export const designScreen = defineDesignScreen<MaterialsListViewModel>({
     { id: 'archive-dialog', label: 'Archive 2', model: { ...base, selected: [ROWS[4]!.id, ROWS[5]!.id], dialog: 'archive' } },
     { id: 'tile-leather', label: 'Tile: leather', model: { ...base, filters: { ...base.filters, view: 'leather' }, rows: { items: ROWS.slice(0, 2), more: false, count: 2, problem: null } }, note: 'The pressed tile is the saved view; its chip shows in the filter row.' },
     { id: 'tile-missing-cost', label: 'Tile: missing cost', model: { ...base, filters: { ...base.filters, view: 'missingCost' }, rows: { items: [ROWS[1]!, ROWS[7]!], more: false, count: 2, problem: null } } },
-    { id: 'filtered', label: 'Filtered: lining, searched', model: { ...base, filters: { view: 'textiles', q: 'rete', kind: 'LINING' }, rows: { items: [ROWS[3]!], more: false, count: 1, problem: null } } },
+    { id: 'filtered', label: 'Filtered: lining, searched', model: { ...base, filters: { view: 'textiles', q: 'rete', kind: 'LINING', f: '' }, rows: { items: [ROWS[3]!], more: false, count: 1, problem: null } } },
     { id: 'archived', label: 'Archived view', model: { ...base, filters: { ...base.filters, view: 'archived' }, rows: { items: [ROWS[8]!], more: false, count: 1, problem: null } } },
     { id: 'many', label: 'More than a page', model: { ...base, rows: { items: open, more: true, count: 214, problem: null } }, note: '"8 of 214" and Show more in the footer, beside the keys icon.' },
     { id: 'updates', label: 'Live changes waiting', model: { ...base, updates: 2 }, note: 'Rows never move under the cursor: "2 updates · Show".' },
