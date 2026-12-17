@@ -1192,7 +1192,7 @@ function idsOf(fields: Readonly<Record<string, unknown>>): string[] {
 // ── F-SA-276 (rule 37: values in place, rows never jump): an event that changes what a row SHOWS, not where it sits — the keeper's
 // stage / health / waiting / supervisor / hold, a customer request, a work-order change — reads only the rows on screen it names. ──
 export const valueTouches = (change: { type: string }): boolean =>
-  change.type.startsWith('brand_production.') || change.type.startsWith('order_change_request.') || change.type.startsWith('work_order_change.')
+  change.type.startsWith('brand_production.') || change.type.startsWith('order_change_request.') || change.type.startsWith('order_line_ask.') || change.type.startsWith('work_order_change.')
 
 /** The order ids an event's live fields name (`orderId`, `orderIds`, `salesOrderId`): matched against the rows on screen, never a party. */
 export function orderIdsOfChange(fields: Readonly<Record<string, unknown>>): string[] {

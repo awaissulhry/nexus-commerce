@@ -98,7 +98,7 @@ import { orderWaitsOf, portalWaitsReader, waitsView } from '../orders/waits' // 
 const PROGRESS_ROWS = 10
 // B-SA-055 (Sales page plan R6; review OW-5): the customer's own request answered (accepted, refused) or countered reaches its
 // portal live channel at once (portal/notifications/live.ts PARTNER_LIVE_EVENTS): the order and the list read again on it.
-const LIVE = { events: ['partner_notification.created', /* N9: the picture, from the other door */ 'sales_order.picture_set', 'portal_order_request.picture_set', /* B-SA-055 */ 'order_change_request.answered', 'order_change_request.countered', /* N16: a step by hand shown to the customer */ 'sales_order.step_set', 'sales_order.step_undone'] }
+const LIVE = { events: ['partner_notification.created', /* N9: the picture, from the other door */ 'sales_order.picture_set', 'portal_order_request.picture_set', /* B-SA-055 */ 'order_change_request.answered', 'order_change_request.countered', /* N14: new lines answered */ 'order_line_ask.answered', /* N16: a step by hand shown to the customer */ 'sales_order.step_set', 'sales_order.step_undone'] }
 
 const text = (value: { toString(): string } | null): string | null => (value === null ? null : priceText(value.toString()))
 

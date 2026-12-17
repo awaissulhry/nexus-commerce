@@ -12,7 +12,7 @@ import type { Words } from '../portal-orders/status'
  *   the customer's turn   DESIGN (artwork, proof) · SAMPLE (a sample, colour, leather, fabric or trim) · ACCEPT (the changed order) ·
  *                         REPROMISE (a new promise date) · COUNTER (our counter-offer) · FILE (a document we asked for) · TASK (another
  *                         hand task) · QUESTION (a worker's question passed to them) · FILE_CHECK (our file for their ask) · LABEL (the shipping label) · DEPOSIT · REST
- *   the factory's turn    CHANGE_REQUEST (a change asked) · COUNTER_AGREED (they agreed to our counter-offer, or it lapsed: carry it
+ *   the factory's turn    CHANGE_REQUEST (a change asked) · NEW_LINES (new lines asked after Confirm: one row an order, with how many) · COUNTER_AGREED (they agreed to our counter-offer, or it lapsed: carry it
  *                         out or answer again) · CUSTOMER_FILE (a file they asked for) · PAYMENT_NOTICE ("I paid") · PROBLEM (their
  *                         problem on a batch) · REVISION_REFUSED · REPROMISE_REFUSED
  *
@@ -22,7 +22,7 @@ import type { Words } from '../portal-orders/status'
  */
 
 export const CUSTOMER_TURN_KINDS = ['DESIGN', 'SAMPLE', 'ACCEPT', 'REPROMISE', 'COUNTER', 'FILE', 'TASK', 'QUESTION', 'FILE_CHECK', 'LABEL', 'DEPOSIT', 'REST'] as const
-export const FACTORY_TURN_KINDS = ['CHANGE_REQUEST', 'COUNTER_AGREED', 'CUSTOMER_FILE', 'PAYMENT_NOTICE', 'PROBLEM', 'REVISION_REFUSED', 'REPROMISE_REFUSED'] as const
+export const FACTORY_TURN_KINDS = ['CHANGE_REQUEST', 'NEW_LINES', 'COUNTER_AGREED', 'CUSTOMER_FILE', 'PAYMENT_NOTICE', 'PROBLEM', 'REVISION_REFUSED', 'REPROMISE_REFUSED'] as const
 /** Every kind, in the order the window lists them. */
 export const ORDER_WAIT_KINDS = [...CUSTOMER_TURN_KINDS, ...FACTORY_TURN_KINDS] as const
 export type OrderWaitKind = (typeof ORDER_WAIT_KINDS)[number]
@@ -33,8 +33,8 @@ export const isMoneyWait = (kind: OrderWaitKind): boolean => (MONEY_WAIT_KINDS a
 
 export type WaitSide = 'OFFICE' | 'PORTAL'
 
-/** What a row opens: the record of that id (MESSAGE: one message of the order's chat). */
-export const WAIT_DOORS = ['APPROVAL', 'CHANGE_REQUEST', 'TASK', 'MESSAGE', 'FILE_ASK', 'SHIPMENT', 'PAYMENT', 'PAYMENT_NOTICE', 'PROBLEM', 'ACCEPTANCE', 'PROMISE'] as const
+/** What a row opens: the record of that id (MESSAGE: one message of the order's chat; LINES: the order's own lines, its id). */
+export const WAIT_DOORS = ['APPROVAL', 'CHANGE_REQUEST', 'LINES', 'TASK', 'MESSAGE', 'FILE_ASK', 'SHIPMENT', 'PAYMENT', 'PAYMENT_NOTICE', 'PROBLEM', 'ACCEPTANCE', 'PROMISE'] as const
 export type WaitDoorTo = (typeof WAIT_DOORS)[number]
 export interface WaitDoor {
   readonly to: WaitDoorTo
@@ -48,7 +48,7 @@ export interface WaitFact {
   /** The day it is wanted by; null: none. */
   readonly due?: Date | null
   readonly door: WaitDoor
-  /** The customer's own words for a file it asked for (FILE_CHECK, CUSTOMER_FILE). */
+  /** The customer's own words for a file it asked for (FILE_CHECK, CUSTOMER_FILE); how many lines it asked for (NEW_LINES). */
   readonly what?: string | null
 }
 
@@ -89,6 +89,7 @@ export const WAIT_WORDS: Readonly<Record<WaitSide, Readonly<Record<OrderWaitKind
     DEPOSIT: { it: "Il cliente paga l'acconto", en: 'The customer pays the deposit' },
     REST: { it: 'Il cliente paga il saldo', en: 'The customer pays the rest' },
     CHANGE_REQUEST: { it: 'Rispondi alla modifica chiesta dal cliente', en: 'Answer the change the customer asked for' },
+    NEW_LINES: { it: 'Rispondi alle nuove righe chieste dal cliente', en: 'Answer the new lines the customer asked for' },
     COUNTER_AGREED: { it: 'Il cliente ha risposto alla controproposta: concludi la modifica', en: 'The customer answered the counter-offer: finish the change' },
     CUSTOMER_FILE: { it: 'Invia il file chiesto dal cliente', en: 'Send the file the customer asked for' },
     PAYMENT_NOTICE: { it: 'Il cliente dice di aver pagato: controlla', en: 'The customer says it paid: check it' },
@@ -110,6 +111,7 @@ export const WAIT_WORDS: Readonly<Record<WaitSide, Readonly<Record<OrderWaitKind
     DEPOSIT: { it: "Pagate l'acconto", en: 'Pay the deposit' },
     REST: { it: 'Pagate il saldo', en: 'Pay the rest' },
     CHANGE_REQUEST: { it: 'La fabbrica risponde alla vostra modifica', en: 'The factory answers your change' },
+    NEW_LINES: { it: 'La fabbrica risponde alle nuove righe che avete chiesto', en: 'The factory answers the new lines you asked for' },
     COUNTER_AGREED: { it: 'La fabbrica conclude la modifica', en: 'The factory finishes the change' },
     CUSTOMER_FILE: { it: 'La fabbrica invia il file che avete chiesto', en: 'The factory sends the file you asked for' },
     PAYMENT_NOTICE: { it: 'La fabbrica controlla il vostro pagamento', en: 'The factory checks your payment' },

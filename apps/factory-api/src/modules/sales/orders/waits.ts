@@ -109,6 +109,10 @@ export async function orderWaitsOf(db: Reader, reader: WaitsReader, ids: { reado
       if (scope && reader.seesApprovals(scope)) add(row.orderId, row.partyId, { kind: 'COUNTER', since: row.counteredAt ?? row.createdAt, due: counter.dueAt, door: { to: 'CHANGE_REQUEST', id: row.id } }, row.counterFee !== null)
     } else if (counter?.status !== 'REFUSED') add(row.orderId, row.partyId, { kind: 'COUNTER_AGREED', since: counter?.answeredAt ?? counter?.updatedAt ?? row.counteredAt ?? row.createdAt, door: { to: 'CHANGE_REQUEST', id: row.id } })
   }
+  // New lines the customer asked for after Confirm (session 2 PR 3, OrderLineAsk): one row an order, as the office answers them together.
+  for (const row of orderIds.length === 0 ? [] : await db.orderLineAsk.groupBy({ by: ['orderId', 'partyId'], where: { orderId: { in: orderIds }, status: 'ASKED' }, _count: { _all: true }, _min: { createdAt: true } })) {
+    if (row._min.createdAt) add(row.orderId, row.partyId, { kind: 'NEW_LINES', since: row._min.createdAt, door: { to: 'LINES', id: row.orderId }, what: String(row._count._all) })
+  }
   // A problem the customer reported on a batch: ours until the first answer closes it.
   for (const row of orderIds.length === 0 ? [] : await db.productionIssue.findMany({ where: { salesOrderId: { in: orderIds }, status: 'OPEN', source: 'BRAND' }, select: { id: true, salesOrderId: true, partyId: true, raisedAt: true, dueDate: true } })) {
     const scope = row.salesOrderId ? scopeOf.get(row.salesOrderId) : undefined

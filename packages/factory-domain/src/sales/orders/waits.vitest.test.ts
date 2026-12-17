@@ -27,6 +27,12 @@ describe('N14: the ONE count', () => {
     expect([turnOf('COUNTER'), turnOf('CHANGE_REQUEST'), turnOf('COUNTER_AGREED')]).toEqual(['CUSTOMER', 'FACTORY', 'FACTORY'])
   })
 
+  it('new lines asked after Confirm wait on the factory: one row an order, with how many (session 2 PR 3)', () => {
+    const [row] = waitRowsOf('OFFICE', [{ kind: 'NEW_LINES', since: now, door: { to: 'LINES', id: 'o-1' }, what: '3' }], now).forYou
+    expect([row!.label.en, row!.door]).toEqual(['Answer the new lines the customer asked for: 3', { to: 'LINES', id: 'o-1' }])
+    expect([turnOf('NEW_LINES'), isMoneyWait('NEW_LINES')]).toEqual(['FACTORY', false])
+  })
+
   it('one thing is counted once; late ones come first, then the window’s order, then the oldest', () => {
     const fact = (kind: WaitFact['kind'], id: string, since: string, due?: string): WaitFact => ({ kind, since: day(since), due: due ? day(due) : null, door: { to: 'TASK', id } })
     const rows = waitRowsOf('PORTAL', [fact('FILE', 'b', '2026-12-05'), fact('FILE', 'a', '2026-12-02'), fact('FILE', 'a', '2026-12-02'), fact('DESIGN', 'c', '2026-12-09'), fact('DEPOSIT', 'd', '2026-12-01', '2026-12-10')], now).forYou

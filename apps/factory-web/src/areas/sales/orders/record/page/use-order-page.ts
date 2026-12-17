@@ -43,6 +43,7 @@ export function officeWaitDoorsOf(input: { readonly tabs: readonly RecordTab[]; 
     // The customer's yes to new dates is on Production with the dates; every other yes waits in Changes.
     APPROVAL: (row) => (row.kind === 'REPROMISE' ? tab('production', 'dates')() : tab('changes')()),
     CHANGE_REQUEST: (row) => (input.openRequest ? { run: () => input.openRequest?.(row.door.id) } : tab('changes')()),
+    LINES: tab('lines'),
     TASK: tab('files'),
     // A question from the floor: "Asked by the floor", with their reply, is on Production.
     MESSAGE: tab('production'),

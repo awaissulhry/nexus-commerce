@@ -265,9 +265,9 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
   const statusOf = new Map(own.orders.map((order) => [order.id, order.status as SalesOrderStatus]))
   const count = (ids: readonly string[]) => ids.reduce((map, id) => map.set(id, (map.get(id) ?? 0) + 1), new Map<string, number>())
   const designs = count(own.designs.map((row) => row.orderId))
-  // N14 (owner round 2026-12-17, Session 3 PR 2): "You asked" is what waits for the FACTORY — an open ask, and a counter-offer the customer said
+  // N14 (owner round 2026-12-17, Session 3 PR 2): "You asked" is what waits for the FACTORY — an open ask, new lines, and a counter-offer the customer said
   // yes to. A counter-offer they still have to answer is theirs to answer: it is in `waitCounts.forYou` (it was counted here as asked).
-  const askedOfFactory = (id: string): number => (tenant.waits.get(id)?.onOther ?? []).filter((row) => row.kind === 'CHANGE_REQUEST' || row.kind === 'COUNTER_AGREED').length
+  const askedOfFactory = (id: string): number => (tenant.waits.get(id)?.onOther ?? []).filter((row) => row.kind === 'CHANGE_REQUEST' || row.kind === 'NEW_LINES' || row.kind === 'COUNTER_AGREED').length
   const styleWords = (styleId: string | null) => {
     const style = styleId ? tenant.styles.get(styleId) : undefined
     return style ? `${style.code} ${style.name}`.trim() : null

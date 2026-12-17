@@ -195,6 +195,17 @@ describe('OP-4 the one count', () => {
     expect(await counts('sales', w.ids.so1)).toEqual(before)
   })
 
+  it('new lines the customer asked for after Confirm: one row for the order with how many, gone when none waits (session 2 PR 3)', async () => {
+    const before = await counts('sales', w.ids.so1)
+    const asks = [newId(), newId()]
+    await w.planted(asks.map((id) => ({ sql: `INSERT INTO "OrderLineAsk" (id, "tenantId", "companyId", "partyId", "orderId", status, kind, description, size, quantity) SELECT $1, "tenantId", "companyId", "partyId", id, 'ASKED', 'DESCRIBED', 'Made-up: a suit for the new rider', '52', 1 FROM "SalesOrder" WHERE id = $2`, values: [id, w.ids.so1] })))
+    expect(await counts('sales', w.ids.so1)).toEqual({ forYou: before.forYou + 1, onOther: before.onOther })
+    const row = ((await orderOf('sales', w.ids.so1)).waits.forYou as Json[]).find((entry) => entry.kind === 'NEW_LINES')
+    expect(row).toMatchObject({ door: { to: 'LINES', id: w.ids.so1 }, label: { en: 'Answer the new lines the customer asked for: 2' } })
+    await w.planted(asks.map((id) => ({ sql: `UPDATE "OrderLineAsk" SET status = 'WITHDRAWN', "withdrawnAt" = now() WHERE id = $1`, values: [id] })))
+    expect(await counts('sales', w.ids.so1)).toEqual(before)
+  })
+
   it('"I paid" and an open deposit: only with the price right; the designer on the order counts no payment', async () => {
     await w.planted([{ sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) VALUES ($1, $2, 'SalesOrder', $3, $4, 'ADDED')`, values: [newId(), w.tenant, w.ids.so3, w.people.designer] }])
     const before = { sales: await counts('sales', w.ids.so3), priced: await counts('priced', w.ids.so3), designer: await counts('designer', w.ids.so3) }

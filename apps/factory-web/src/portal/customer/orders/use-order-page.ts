@@ -72,6 +72,7 @@ export function portalWaitDoorsOf(input: {
       const offers = row.kind === 'COUNTER' ? input.tasks.filter((task) => task.approval === 'COUNTER_OFFER') : []
       return offers.length === 1 ? { href: offers[0]!.href } : changes()
     },
+    LINES: () => at(input.tab('lines')),
     TASK: (row) => (row.kind === 'FILE' || !input.chat ? files() : { run: input.chat }),
     MESSAGE: (row) => (input.message ? { run: () => input.message?.(row.door.id) } : null),
     FILE_ASK: files,

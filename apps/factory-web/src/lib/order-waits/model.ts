@@ -31,6 +31,7 @@ const FACE: Readonly<Record<OrderWaitKind, WaitFace>> = Object.freeze({
   DEPOSIT: { icon: 'money', tone: 'emerald' },
   REST: { icon: 'money', tone: 'emerald' },
   CHANGE_REQUEST: { icon: 'swap', tone: 'yellow' },
+  NEW_LINES: { icon: 'task', tone: 'yellow' },
   COUNTER_AGREED: { icon: 'swap', tone: 'yellow' },
   CUSTOMER_FILE: { icon: 'file', tone: 'blue' },
   PAYMENT_NOTICE: { icon: 'money', tone: 'emerald' },

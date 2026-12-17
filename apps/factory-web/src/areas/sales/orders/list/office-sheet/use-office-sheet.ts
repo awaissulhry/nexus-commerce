@@ -142,7 +142,7 @@ export function refusalWordsOf(error: unknown, t: Translate): string {
 }
 
 /** The live events that touch the sheet: an order's, a request's (draft, sent, accepted …), a customer's ask. */
-export const sheetTouches = (change: { type: string }): boolean => listTouches(change) || change.type.startsWith('portal_order_request.') || change.type.startsWith('order_change_request.')
+export const sheetTouches = (change: { type: string }): boolean => listTouches(change) || change.type.startsWith('portal_order_request.') || change.type.startsWith('order_change_request.') || change.type.startsWith('order_line_ask.')
 
 /** After "Show": the rows that are new or changed since the last read (they flash once). */
 export function changedKeysOf(before: readonly SheetRowRead[] | null, after: readonly SheetRowRead[]): string[] {
