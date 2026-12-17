@@ -30,6 +30,7 @@ const deskOf = (draft: ReturnDraft, over: Partial<ReturnDraftDesk> = {}): Return
   marked: new Map(),
   lost: [],
   send: async () => null,
+  reopen: () => undefined,
   discard: async () => undefined,
   ...over,
 })

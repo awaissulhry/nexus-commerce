@@ -97,6 +97,8 @@ export const NEW_LIMITS = Object.freeze({
 
 /** The last Send had no answer: the case may be made, so a changed draft could make a second one. */
 export const unanswered = (draft: ReturnDraft): boolean => draft.sent === null && draft.sendKey !== null
+/** "Change the draft": an unanswered Send's key goes, so the next Send is a new one. A case that is made stays as it is. */
+export const reopened = (draft: ReturnDraft): ReturnDraft => (unanswered(draft) ? { ...draft, sendKey: null } : draft)
 /** The draft changes no more here: a Send without its answer, or a case that is made. */
 export const draftStands = (draft: ReturnDraft): boolean => draft.sent !== null || draft.sendKey !== null
 

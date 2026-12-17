@@ -382,11 +382,11 @@
       "sendingNow": "Invio in corso. Un momento.",
       "noAnswer": "Nessuna risposta. Il reso o reclamo potrebbe essere arrivato.",
       "noAnswerBody": {
-        "portal": "Premete “Invia di nuovo”: parte lo stesso, quindi la fabbrica non lo riceve mai due volte. Fino ad allora qui non cambia nulla. Se volete scartarlo, guardate prima nel vostro elenco.",
-        "office": "Con “Invia di nuovo” parte lo stesso, quindi non si crea mai due volte. Fino ad allora qui non cambia nulla. Prima di scartarlo serve guardare nell’elenco."
+        "portal": "Premete “Invia di nuovo”: parte lo stesso, quindi la fabbrica non lo riceve mai due volte. Per modificarlo o scartarlo, guardate prima nel vostro elenco: il primo potrebbe essere lì.",
+        "office": "Con “Invia di nuovo” parte lo stesso, quindi non si crea mai due volte. Per modificarlo o scartarlo serve prima guardare nell’elenco: il primo potrebbe essere lì."
       },
       "sendAgain": "Invia di nuovo",
-      "sendAgainFirst": "Prima serve “Invia di nuovo”: l’ultimo invio non ha avuto risposta.",
+      "sendAgainFirst": "L’ultimo invio non ha avuto risposta: “Invia di nuovo” oppure “Modifica la bozza”.",
       "rest": {
         "portal_one": "{name} è alla fabbrica. Non è ancora arrivata {count} cosa:",
         "portal_other": "{name} è alla fabbrica. Non sono ancora arrivate {count} cose:",
@@ -402,7 +402,9 @@
       "discard": "Scarta",
       "discardAsk": "Scartarlo? Le righe e le foto vanno via da questo dispositivo.",
       "discardAskOpen": "Potrebbe essere arrivato: prima serve guardare nell’elenco. Scartare ciò che è qui?",
-      "keep": "Tieni"
+      "keep": "Indietro",
+      "change": "Modifica la bozza",
+      "changeAsk": "Il primo potrebbe essere arrivato: prima serve guardare nell’elenco. Modificare la bozza? Il prossimo invio sarà nuovo."
     },
     "pick": {
       "title": "Aggiungere dagli ordini",

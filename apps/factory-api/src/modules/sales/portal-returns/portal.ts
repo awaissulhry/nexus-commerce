@@ -64,7 +64,10 @@ export async function portalReturnable(app: FastifyInstance, request: FastifyReq
 export async function portalRequestReturn(app: FastifyInstance, request: FastifyRequest, body: ReturnRequestBody, idempotencyKey?: string) {
   const reader = portalReader(app, request)
   assertMayRequest(reader)
-  const { result } = await asPerson(app, request, reader, { name: 'portalReturns.request', idempotencyKey, input: { ...body, sessionId: reader.session.id } }, (tools) =>
+  // The browser keeps an unanswered Send for days (its body and its key): the key is the person's and the customer's, never one login's, so
+  // the same Send after a new sign-in still answers the first case.
+  const { companyId, partyId } = reader.place
+  const { result } = await asPerson(app, request, reader, { name: 'portalReturns.request', idempotencyKey, input: { ...body, companyId, partyId } }, (tools) =>
     createRequestInCommand(tools, reader.place, NO_SCOPE, body, { via: 'PORTAL', personId: reader.session.userId, linkId: null }),
   )
   const now = appClock(app).now()

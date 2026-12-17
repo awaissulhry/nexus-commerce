@@ -1,13 +1,13 @@
 'use client'
 
 import { useEffect, useRef, useState, type DragEvent, type ReactElement, type ReactNode } from 'react'
-import { Maximize2, Paperclip, Plus, Send, Trash2, Undo2, X } from 'lucide-react'
+import { Maximize2, Paperclip, Pencil, Plus, Send, Trash2, Undo2, X } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Spinner } from '@nexus/ui/primitives'
 import { Combobox, Textarea } from '../../i18n/ds-parts'
 import type { Locale } from '../../i18n/locales'
 import type { Translate } from '../../i18n/messages'
-import { WindowShell } from '../../window-shell/view/WindowShell'
+import { WindowShell, type WindowAct } from '../../window-shell/view/WindowShell'
 import { say, type Door } from '../model'
 import { refusalWordsOf } from '../refusals'
 import { caseNameOf } from '../view/ReturnsGridCells'
@@ -23,7 +23,7 @@ import { newIdempotencyKey } from '../../api/client'
  * office), the reference, the message and the photos of the whole case; the rows are the host's (`lines`); the foot holds Discard, which
  * asks once, and the ONE Send. Closing keeps all of it. A case that was made while something did not arrive stays here with the list of what is
  * left and "Send the rest again"; its rows are changed in the sheet from then on. A Send without an answer says that it may have arrived, and
- * the draft stands still until Send is pressed again. Draws what the desk holds; it writes only through it.
+ * the draft stands still until Send is pressed again or the person chooses to change it, warned once. Draws what the desk holds; it writes only through it.
  */
 
 /** What the window gives its rows. */
@@ -84,7 +84,7 @@ export function restLines(steps: readonly Step[], failed: readonly FailedStep[],
 export function NewReturnFrame(props: NewReturnFrameProps): ReactElement {
   const { door, desk, offline, t, locale, small, onSmall, onClose, seedOrderId, onSeeded } = props
   const { draft, sending, delivered } = desk
-  const [asking, setAsking] = useState(false)
+  const [asking, setAsking] = useState<'discard' | 'change' | null>(null)
   const [picking, setPicking] = useState<{ readonly find: string } | null>(null)
   const [refused, setRefused] = useState<readonly Refusal[]>([])
   const [addRows, setAddRows] = useState<(() => void) | null>(null)
@@ -120,22 +120,27 @@ export function NewReturnFrame(props: NewReturnFrameProps): ReactElement {
     if (outcome.left === 0) onClose()
   }
   const discard = async () => {
-    setAsking(false)
+    setAsking(null)
     setRefused([])
     await desk.discard()
     onClose()
   }
 
   const keptWords = t(`new.window.kept.${desk.kept}`)
-  const act = asking
-    ? { words: t('new.window.discard'), icon: <Trash2 size={14} aria-hidden />, danger: true, onAct: () => void discard() }
-    : made
-      ? { words: t('new.window.sendRest'), icon: <Send size={14} aria-hidden />, onAct: () => void send(), held: offline ? t('new.window.offline') : null, busy: sending !== null }
-      : open
-        ? { words: t('new.window.sendAgain'), icon: <Send size={14} aria-hidden />, onAct: () => void send(), held }
-        : { words: rows === 0 ? t(`new.window.sendNone.${door}`) : t(`new.window.send.${door}`, { count: rows }), icon: <Send size={14} aria-hidden />, onAct: () => void send(), held, busy: sending !== null }
+  const reopen = () => {
+    desk.reopen()
+    setAsking(null)
+  }
+  const sendAct = (words: string, why: string | null): WindowAct => ({ words, icon: <Send size={14} aria-hidden />, onAct: () => void send(), held: why, busy: sending !== null })
+  const actNow = (): WindowAct => {
+    if (asking === 'change') return { words: t('new.window.change'), icon: <Pencil size={14} aria-hidden />, onAct: reopen }
+    if (asking === 'discard') return { words: t('new.window.discard'), icon: <Trash2 size={14} aria-hidden />, danger: true, onAct: () => void discard() }
+    if (made) return sendAct(t('new.window.sendRest'), offline ? t('new.window.offline') : null)
+    if (open) return sendAct(t('new.window.sendAgain'), held)
+    return sendAct(rows === 0 ? t(`new.window.sendNone.${door}`) : t(`new.window.send.${door}`, { count: rows }), held)
+  }
   const before = asking ? (
-    <Button size="sm" onClick={() => setAsking(false)}>
+    <Button size="sm" onClick={() => setAsking(null)}>
       <Undo2 size={14} aria-hidden /> {t('new.window.keep')}
     </Button>
   ) : made ? (
@@ -144,13 +149,22 @@ export function NewReturnFrame(props: NewReturnFrameProps): ReactElement {
       {t('new.window.leaveOut')}
     </Button>
   ) : (
-    <Button size="sm" heldReason={sending ? t('new.window.sendingNow') : null} onClick={() => (work ? setAsking(true) : onClose())}>
-      {t('new.window.discard')}
-    </Button>
+    <>
+      {open && (
+        <Button size="sm" onClick={() => setAsking('change')}>
+          <Pencil size={14} aria-hidden /> {t('new.window.change')}
+        </Button>
+      )}
+      <Button size="sm" heldReason={sending ? t('new.window.sendingNow') : null} onClick={() => (work || open ? setAsking('discard') : onClose())}>
+        {t('new.window.discard')}
+      </Button>
+    </>
   )
   // A phone's foot holds "Add rows" and Send only: its Discard (or "Leave them out") stands at the end of the window.
   const more = asking ? (
-    <strong className="fw-rgr-new-asks" role="alert">{t(open ? 'new.window.discardAskOpen' : 'new.window.discardAsk')}</strong>
+    <strong className="fw-rgr-new-asks" role="alert">
+      {t(asking === 'change' ? 'new.window.changeAsk' : open ? 'new.window.discardAskOpen' : 'new.window.discardAsk')}
+    </strong>
   ) : sending ? (
     <span role="status">{sending.of === 0 ? t('new.window.sendingCase') : t('new.window.sending', { done: sending.done, of: sending.of })}</span>
   ) : made ? null : (
@@ -163,7 +177,7 @@ export function NewReturnFrame(props: NewReturnFrameProps): ReactElement {
         open={!small}
         size="full"
         icon={null}
-        onClose={asking ? () => setAsking(false) : onClose}
+        onClose={asking ? () => setAsking(null) : onClose}
         closeHeld={sending ? t('new.window.sendingNow') : null}
         title={t('new.window.title')}
         subtitle={desk.kept === 'failed' ? <span role="alert">{keptWords}</span> : keptWords}
@@ -182,7 +196,7 @@ export function NewReturnFrame(props: NewReturnFrameProps): ReactElement {
             </Button>
           ) : undefined
         }
-        act={act}
+        act={actNow()}
       >
         <NewReturnBody
           {...props}

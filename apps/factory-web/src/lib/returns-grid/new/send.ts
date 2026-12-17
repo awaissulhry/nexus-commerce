@@ -7,8 +7,9 @@ import type { Created } from './api'
 /**
  * s4 (N29) — Send, as ONE sequence that can be taken up again: the case is made, then each amount and each photo in turn; every step that
  * arrived is written in the draft at once. The case's body and its one Idempotency-Key are kept BEFORE the call: an answer that never came
- * leaves them there, and the next Send sends that same body with that same key, so one draft never makes two cases. A refusal is an answer:
- * nothing was made, the key goes and the draft may change. What did not arrive is named and tried again on its own; the case stands either way.
+ * leaves them there, and the next Send sends that same body with that same key, so one draft never makes two cases. Only a refusal that says
+ * nothing was made (`saysNotMade`) takes the key away, and then the draft may change. What did not arrive is named and tried again on its own;
+ * the case stands either way.
  */
 export interface SendPorts {
   readonly door: Door
@@ -32,8 +33,12 @@ export interface SendResult {
   readonly failed: readonly FailedStep[]
 }
 
-/** The server said no (nothing was made); anything else may have been a Send that arrived. */
-export const wasAnswered = (error: unknown): boolean => isApiError(error) && error.kind !== 'unavailable' && error.kind !== 'contract'
+/**
+ * Whether this refusal says that no case was made. The first Send: every 4xx. Sent again after a silence: only 400, 409 and 422, which the
+ * command itself answers after it looked for the first one; a sign-in, a right or a limit (401, 403, 429) is asked before that and says nothing
+ * about it. A 500 may come after the case was made (the answer is read after it), and no answer, or one this web cannot read, says nothing.
+ */
+export const saysNotMade = (error: unknown, again: boolean): boolean => isApiError(error) && (again ? [400, 409, 422].includes(error.status) : error.status >= 400 && error.status < 500)
 
 export async function sendDraft(start: ReturnDraft, ports: SendPorts): Promise<SendResult> {
   let draft = start
@@ -43,10 +48,11 @@ export async function sendDraft(start: ReturnDraft, ports: SendPorts): Promise<S
   }
   let sent = draft.sent
   if (sent === null) {
+    const again = draft.sendKey !== null
     const sending = draft.sendKey ?? { body: JSON.stringify(createBodyOf(ports.door, draft, ports.companyId)), key: (ports.mint ?? newIdempotencyKey)() }
     if (draft.sendKey === null) await keep({ ...draft, sendKey: sending })
     const made = await ports.create(JSON.parse(sending.body) as Readonly<Record<string, unknown>>, sending.key).catch(async (error: unknown) => {
-      if (wasAnswered(error)) await keep({ ...draft, sendKey: null })
+      if (saysNotMade(error, again)) await keep({ ...draft, sendKey: null })
       throw error
     })
     sent = { id: made.id, number: made.number, lineOf: Object.fromEntries(draft.rows.flatMap((row, index) => (made.lineIds[index] === undefined ? [] : [[row.key, made.lineIds[index]]]))), amounts: [], files: [] }

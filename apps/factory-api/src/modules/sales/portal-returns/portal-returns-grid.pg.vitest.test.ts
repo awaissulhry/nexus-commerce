@@ -63,13 +63,20 @@ async function partnerPerson(email: string, partyId: string, roleKeys: string[])
   return id
 }
 
-async function signedIn(email: string): Promise<Browser> {
+/** One sign-in by the mailed code: a new session each time. */
+async function codeIn(email: string): Promise<Browser> {
   const browser = await portalBrowser(h)
   h.clock.advance(61_000)
   expect((await browser.post('/portal/signin/start', { tenant: NS, company: 'SCA', email })).status).toBe(200)
   await h.auth.settled()
   const answer = await browser.post('/portal/signin/code', { tenant: NS, company: 'SCA', email, code: mailedCode(h, email)!.code })
   expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+  return browser
+}
+
+/** A person's first sign-in, with the terms read. */
+async function signedIn(email: string): Promise<Browser> {
+  const browser = await codeIn(email)
   const terms = await browser.get('/portal/terms?locale=en')
   expect((await browser.post('/portal/first-visit', { noticeId: terms.body.notice.id, noticeLocale: terms.body.notice.locale, sha256: terms.body.notice.sha256 })).status).toBe(200)
   return browser
@@ -328,5 +335,21 @@ describe('the customer’s returns grid (s4 N28-N30)', { timeout: SLOW_TEST_TIME
     expect(acts[1]!.after).toMatchObject({ unchanged: true })
     // No event for an order (review #25).
     expect(await count(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'file.reordered'`, [T])).toBe(0)
+  })
+
+  it('one Send, two sign-ins: the same key and body after a new sign-in answer the first case; another body with that key is refused, and no second case is made', async () => {
+    const offer = await ok(browsers.buyer, '/portal/returns/returnable')
+    const reason = (offer.reasons as Json[]).find((entry) => !entry.needsNote) ?? offer.reasons[0]
+    const body = { lines: [{ kind: 'FREE', description: 'A made-up glove with a loose thumb', quantity: 1, reasonCode: reason.code, reasonNote: 'Made up.', wish: 'REPAIR' }], customerRef: 'S4-TWICE', note: null }
+    const once = { headers: { 'idempotency-key': key() } }
+    const first = await browsers.buyer.post('/portal/returns', body, once)
+    expect(first.status, JSON.stringify(first.body)).toBe(201)
+    const later = await codeIn(people.buyer)
+    const again = await later.post('/portal/returns', body, once)
+    expect(again.status, JSON.stringify(again.body)).toBe(201)
+    expect(again.body.return.id).toBe(first.body.return.id)
+    expect(again.body.lineIds).toEqual(first.body.lineIds)
+    expect((await later.post('/portal/returns', { ...body, note: 'Another one' }, once)).status).toBe(409)
+    expect(await count(`SELECT count(*)::int AS n FROM "ReturnAuthorisation" WHERE "tenantId" = $1 AND "customerRef" = 'S4-TWICE'`, [T])).toBe(1)
   })
 })

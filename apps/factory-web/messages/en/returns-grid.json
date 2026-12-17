@@ -382,11 +382,11 @@
       "sendingNow": "It is being sent. Wait a moment.",
       "noAnswer": "No answer came. Your return or claim may have arrived.",
       "noAnswerBody": {
-        "portal": "Press “Send again”: the same one goes, so the factory never gets it twice. Until then nothing here changes. If you want to discard it, look in your list first.",
-        "office": "Press “Send again”: the same one goes, so it is never made twice. Until then nothing here changes. If you want to discard it, look in the list first."
+        "portal": "Press “Send again”: the same one goes, so the factory never gets it twice. To change or discard it, look in your list first: the first one may be there.",
+        "office": "Press “Send again”: the same one goes, so it is never made twice. To change or discard it, look in the list first: the first one may be there."
       },
       "sendAgain": "Send again",
-      "sendAgainFirst": "Press “Send again” first: the last Send had no answer.",
+      "sendAgainFirst": "Press “Send again”, or “Change the draft”: the last Send had no answer.",
       "rest": {
         "portal_one": "{name} is with the factory. {count} thing did not arrive yet:",
         "portal_other": "{name} is with the factory. {count} things did not arrive yet:",
@@ -402,7 +402,9 @@
       "discard": "Discard",
       "discardAsk": "Discard it? Its rows and photos go from this device.",
       "discardAskOpen": "It may have arrived: look in the list first. Discard what is here?",
-      "keep": "Keep it"
+      "keep": "Go back",
+      "change": "Change the draft",
+      "changeAsk": "The first one may have arrived: look in the list first. Change the draft? The next Send is then a new one."
     },
     "pick": {
       "title": "Add from orders",

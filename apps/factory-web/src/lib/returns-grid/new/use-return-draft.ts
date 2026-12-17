@@ -8,7 +8,7 @@ import type { ReasonOption, Words } from '../model'
 import { refusalWordsOf } from '../refusals'
 import { createCase, readOfficeDelivered, readPortalDelivered, sendPhoto, sendRowAmount } from './api'
 import { draftOwner, keepPhotos, openDrafts, type DraftKeeper } from './keeper'
-import { BLANK_DRAFT, draftStands, filesOf, photoRefusal, refreshed, refusedRows, stepsAfter, unanswered, withFiles, withoutFile, type DeliveredItem, type DraftFile, type NewColumn, type Refusal, type ReturnDraft, type SentSoFar } from './model'
+import { BLANK_DRAFT, draftStands, filesOf, photoRefusal, refreshed, refusedRows, reopened, stepsAfter, unanswered, withFiles, withoutFile, type DeliveredItem, type DraftFile, type NewColumn, type Refusal, type ReturnDraft, type SentSoFar } from './model'
 import { sendDraft, type FailedStep } from './send'
 import type { NewReturnDoor } from './use-new-return-window'
 
@@ -43,6 +43,8 @@ export interface ReturnDraftDesk {
   readonly lost: readonly Refusal[]
   /** The case, and how many amounts and photos did not arrive yet; null: no case (`refusal`, or no answer). */
   readonly send: () => Promise<{ readonly sent: SentSoFar; readonly left: number } | null>
+  /** "Change the draft" after a Send without an answer: its key goes, so the next Send is a new one (the window warned that the first may have arrived). */
+  readonly reopen: () => void
   /** Discard, or leave what did not arrive: the draft and its photos go from this device. */
   readonly discard: () => Promise<void>
 }
@@ -226,6 +228,12 @@ export function useReturnDraft(door: NewReturnDoor, on: boolean): ReturnDraftDes
     [edit, owner, write],
   )
 
+  const reopen = useCallback(() => {
+    if (busy.current || !unanswered(now.current)) return
+    setRefusal(null)
+    void keep(reopened(now.current))
+  }, [keep])
+
   const discard = useCallback(async () => {
     if (busy.current) return
     now.current = BLANK_DRAFT
@@ -276,8 +284,8 @@ export function useReturnDraft(door: NewReturnDoor, on: boolean): ReturnDraftDes
       if (result.failed.length === 0) await discard()
       return { sent: result.sent, left: result.failed.length }
     } catch (error) {
-      // No answer: the draft itself says so (`unanswered`), and the case may be made.
-      if (!unanswered(now.current)) setRefusal(refusalWordsOf(error, at))
+      // Still no answer about the case: the draft says that itself (`unanswered`); a refusal of this try (a new sign-in, a right) is said too.
+      if (!unanswered(now.current) || (isApiError(error) && error.status >= 400 && error.status < 500)) setRefusal(refusalWordsOf(error, at))
       if (isApiError(error)) setMarked(refusedRows(error.issues.map((issue) => ({ path: issuePath(issue).replace(/\./g, '/') })), start.rows))
       // Pieces that another return took meanwhile: what may come back is read again.
       if (isApiError(error) && error.kind === 'conflict') setTurn((count) => count + 1)
@@ -307,8 +315,9 @@ export function useReturnDraft(door: NewReturnDoor, on: boolean): ReturnDraftDes
       marked,
       lost,
       send,
+      reopen,
       discard,
     }),
-    [addPhotos, deliveredRead, discard, draft, edit, failed, kept, lost, marked, previews, ready, reasons, refusal, send, sending],
+    [addPhotos, deliveredRead, discard, draft, edit, failed, kept, lost, marked, previews, ready, reasons, refusal, reopen, send, sending],
   )
 }

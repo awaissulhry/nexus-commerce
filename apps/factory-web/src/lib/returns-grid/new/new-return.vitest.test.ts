@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { returnsWordsFor } from '../words'
-import { ApiError, networkError } from '../../api/errors'
+import { ApiError, errorKindFor, networkError } from '../../api/errors'
 import { draftOwner, keepPhotos, memoryDrafts, type DraftKeeper } from './keeper'
 import {
   BLANK_DRAFT,
@@ -17,6 +17,7 @@ import {
   refreshed,
   refusalOfChange,
   refusedRows,
+  reopened,
   rowNeeds,
   sendHeld,
   stepsAfter,
@@ -29,7 +30,7 @@ import {
   type DraftRow,
   type ReturnDraft,
 } from './model'
-import { sendDraft, wasAnswered, type SendPorts } from './send'
+import { saysNotMade, sendDraft, type SendPorts } from './send'
 
 /** s4 (N29) — "New return or claim", the pure rules: no network, made-up items. */
 
@@ -49,6 +50,7 @@ const photo = (id: string): DraftFile => ({ id, name: `${id}.jpg`, type: 'image/
 const sold = (key: string, item: DeliveredItem, over: Partial<DraftRow> = {}): DraftRow => ({ ...blankRow(key), item: { kind: 'SOLD', item }, pieces: 1, reason: 'DEFECT', ...over })
 const free = (key: string, words: string, over: Partial<DraftRow> = {}): DraftRow => ({ ...blankRow(key), item: { kind: 'FREE', words }, pieces: 1, reason: 'OTHER', ...over })
 const draftOf = (rows: readonly DraftRow[], over: Partial<ReturnDraft> = {}): ReturnDraft => ({ ...BLANK_DRAFT, rows, ...over })
+const refusalOf = (status: number) => new ApiError(errorKindFor(status), status, 'x', 'x')
 const REASONS = [
   { code: 'DEFECT', words: { en: 'Defect', it: 'Difetto' }, needsNote: false },
   { code: 'OTHER', words: { en: 'Other', it: 'Altro' }, needsNote: true },
@@ -207,9 +209,42 @@ describe('s4 N29 — Send', () => {
     expect(create.mock.calls[1]![0]).toMatchObject({ note: 'More' })
   })
 
-  it('knows an answer from a silence: an answer this web cannot read may be a case that was made', () => {
-    for (const kind of ['invalid', 'conflict', 'forbidden', 'signed_out', 'rate_limited', 'internal'] as const) expect(wasAnswered(new ApiError(kind, 400, kind, 'x')), kind).toBe(true)
-    for (const error of [networkError(null), new ApiError('unavailable', 503, 'x', 'x'), new ApiError('contract', 201, 'contract', 'x'), new Error('x')]) expect(wasAnswered(error)).toBe(false)
+  it('a first Send: any 4xx says that nothing was made; a 500 and a silence do not', () => {
+    for (const status of [400, 401, 403, 404, 409, 422, 429]) expect(saysNotMade(refusalOf(status), false), String(status)).toBe(true)
+    for (const error of [refusalOf(500), refusalOf(503), networkError(null), new ApiError('contract', 201, 'contract', 'x'), new Error('x')]) expect(saysNotMade(error, false)).toBe(false)
+  })
+
+  it('sent again after a silence: a sign-in, a right or a limit says nothing about the first one; only 400, 409 and 422 do', () => {
+    for (const status of [400, 409, 422]) expect(saysNotMade(refusalOf(status), true), String(status)).toBe(true)
+    for (const error of [refusalOf(401), refusalOf(403), refusalOf(404), refusalOf(429), refusalOf(500), refusalOf(503), networkError(null)]) expect(saysNotMade(error, true)).toBe(false)
+  })
+
+  it('500, then signed out, then signed in again: the same key goes every time, and one case comes', async () => {
+    const create = vi.fn<SendPorts['create']>()
+    create.mockRejectedValueOnce(refusalOf(500)).mockRejectedValueOnce(refusalOf(401)).mockResolvedValueOnce({ id: 'r9', number: '#9', lineIds: ['l1', 'l2'] })
+    let key = 0
+    const { ports, kept } = portsOf({ create, mint: () => `key-${++key}` })
+    await expect(sendDraft(full, ports)).rejects.toThrow()
+    expect(unanswered(kept.at(-1)!)).toBe(true)
+    await expect(sendDraft(kept.at(-1)!, ports)).rejects.toThrow()
+    expect(unanswered(kept.at(-1)!)).toBe(true)
+    expect((await sendDraft(kept.at(-1)!, ports)).sent.id).toBe('r9')
+    expect(create.mock.calls.map(([, used]) => used)).toEqual(['key-1', 'key-1', 'key-1'])
+  })
+
+  it('"Change the draft" drops the key: the next Send is a new one, with what was changed', async () => {
+    const create = vi.fn<SendPorts['create']>()
+    create.mockRejectedValueOnce(networkError(null)).mockResolvedValueOnce({ id: 'r9', number: '#9', lineIds: ['l1', 'l2'] })
+    let key = 0
+    const { ports, kept } = portsOf({ create, mint: () => `key-${++key}` })
+    await expect(sendDraft(full, ports)).rejects.toThrow()
+    const opened = reopened(kept.at(-1)!)
+    expect(draftStands(opened)).toBe(false)
+    await sendDraft({ ...opened, message: 'More' }, ports)
+    expect(create.mock.calls.map(([body, used]) => [body.note, used])).toEqual([[null, 'key-1'], ['More', 'key-2']])
+    // A case that is made is never opened again.
+    const made: ReturnDraft = { ...full, sent: { id: 'r9', number: '#9', lineOf: {}, amounts: [], files: [] } }
+    expect(reopened(made)).toBe(made)
   })
 
   it('marks the rows a refused create names', () => {
