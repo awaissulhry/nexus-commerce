@@ -4,7 +4,7 @@ import { capacityLoad } from './sources/capacity'
 import { demandRows } from './sources/demand'
 import { mps } from './sources/mps'
 import { mrp } from './sources/mrp'
-import { suppliers } from './sources/parties'
+import { documentsWords, suppliers } from './sources/parties'
 import { purchaseOrders } from './sources/purchase-orders'
 import { sampleOrders } from './sources/sample-orders'
 
@@ -54,6 +54,14 @@ describe('N33: the suppliers file', () => {
   it('reads its own bar beside the older words, and refuses a customers’ field', () => {
     expect(ask(suppliers, 'view=blocked&kind=ORGANISATION&f=documents:EXPIRING;supplierKind:TANNERY')).toEqual({ role: ['SUPPLIER', 'SUBCONTRACTOR', 'CARRIER'], status: ['BLOCKED'], kind: 'ORGANISATION', f: 'documents:EXPIRING;supplierKind:TANNERY' })
     expect(() => ask(suppliers, 'f=work:NEEDS_US')).toThrow(WRONG)
+  })
+
+  it('says the Documents column as the screen does, so a file of "Documents: expiring" keeps its numbers', () => {
+    const words = (code: string) => suppliers.words.it[code as keyof typeof suppliers.words.it] ?? code
+    expect(Object.keys(suppliers.columns)).toContain('documents')
+    expect(documentsWords({ valid: 2, expiring: 1, expired: 0, missing: 0 }, words)).toBe('validi: 2 · in scadenza: 1')
+    expect(documentsWords({ valid: 0, expiring: 0, expired: 0, missing: 0 }, words)).toBe('Nessuno richiesto')
+    expect(documentsWords(null, words)).toBe('Nessuno richiesto')
   })
 })
 
