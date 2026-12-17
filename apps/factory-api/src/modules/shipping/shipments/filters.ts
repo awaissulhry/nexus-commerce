@@ -108,12 +108,12 @@ export const carrierChoices =
       else if (row.carrierCode === null) keys.add('none')
       else codes.set(row.carrierCode, row.carrierName ?? codes.get(row.carrierCode) ?? row.carrierCode)
     }
-    const all = [
+    const all: { value: string; label: string; names?: Readonly<Record<string, string>> }[] = [
       ...[...codes].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label)),
       ...CARRIER_KEYS.filter((key) => keys.has(key)).map((key) => ({ value: key as string, label: KEY_WORDS[key].en, names: KEY_WORDS[key] })),
     ]
     const needle = q?.toLowerCase()
-    const found = needle ? all.filter((choice) => [choice.value, choice.label, ...('names' in choice ? Object.values(choice.names) : [])].some((text) => text.toLowerCase().includes(needle))) : all
+    const found = needle ? all.filter((choice) => [choice.value, choice.label, ...Object.values(choice.names ?? {})].some((text) => text.toLowerCase().includes(needle))) : all
     const first = found.slice(0, take)
     return { choices: [...first, ...all.filter((choice) => picked.includes(choice.value) && !first.includes(choice))], more: found.length > take }
   }

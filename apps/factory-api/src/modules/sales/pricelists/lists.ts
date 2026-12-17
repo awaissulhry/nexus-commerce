@@ -108,9 +108,9 @@ export async function listLists(caller: CommandCaller, query: ListListsQuery) {
     const every = await listRowsOf(client, lists, today)
     const values = { customer: () => null, state: (row: ListRowView) => row.state, kind: (row: ListRowView) => row.kind, currency: (row: ListRowView) => row.currency, validUntil: (row: ListRowView) => row.shownVersion?.validTo ?? null }
     const only = (key: string) => new Map([...asks].filter(([field]) => field === key))
-    const rows = every.filter(rowTest(PRICE_LIST_FILTERS, only('validUntil'), values, today))
+    const rows = every.filter(rowTest<typeof PRICE_LIST_FILTERS, ListRowView>(PRICE_LIST_FILTERS, only('validUntil'), values, today))
     const counted = rows.filter((row) => row.status === 'ACTIVE')
-    const inState = rowTest(PRICE_LIST_FILTERS, only('state'), values, today)
+    const inState = rowTest<typeof PRICE_LIST_FILTERS, ListRowView>(PRICE_LIST_FILTERS, only('state'), values, today)
     return {
       asOf: today,
       lists: rows.filter((row) => (query.state === undefined || row.state === query.state) && inState(row)),
