@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 import type { ApiClient } from '../../api/client'
-import { findCustomerStyles } from '../../../areas/sales/inquiries/api'
+import { findCustomerStyles, readStyle } from '../../../areas/sales/inquiries/api'
 import { linesLeftBy } from '../../../areas/sales/orders/draft/leave-lines'
 
 /** Session 2 PR 2 — the hosts of the draft's grid: nothing is sent, confirmed, closed or left while a typed cell waits or is refused. */
@@ -86,5 +86,22 @@ describe('the office’s product list (the lead’s e): this customer’s and th
       expect(source(path), path).toContain('mapStylesOf(all, ')
       expect(source(path), path).not.toContain('findStyles(api, ')
     }
+  })
+  it('the colours of a product are asked for this customer (none made for another), for the list, a pasted word and the Confirm window', async () => {
+    const asked: Record<string, unknown>[] = []
+    const api = {
+      get: async (path: string, options: { query: Record<string, unknown>; schema: z.ZodType }) => {
+        asked.push({ path, ...options.query })
+        return options.schema.parse({ style: { id: 'S1', code: 'S1', name: 'S1', sizes: [], status: 'ACTIVE', colourways: [] } })
+      },
+    } as unknown as ApiClient
+    await readStyle(api, 'S1', undefined, 'P1')
+    await readStyle(api, 'S1')
+    expect(asked).toEqual([{ path: '/product/styles/S1', forCustomer: 'P1' }, { path: '/product/styles/S1', forCustomer: undefined }])
+    const draft = source('../../../areas/sales/orders/draft/OfficeDraftPage.tsx')
+    expect(draft).toContain('await readStyle(api, styleId, signal, partyId)')
+    expect(draft).toContain('customerId: partyId,')
+    expect(source('../../../areas/sales/orders/draft/use-confirm-order.ts')).toContain('readStyle(api, styleId, undefined, customerId)')
+    expect(source('../../../areas/sales/orders/draft/ConfirmOrderWindow.tsx')).toContain('setCustomerId(office.request.party.id)')
   })
 })

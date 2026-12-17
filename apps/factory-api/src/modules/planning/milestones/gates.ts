@@ -88,7 +88,7 @@ const dateOf = (value: BusinessDate | null): Date | null => (value ? new Date(`$
 /** The round a sample gate may name: of the order's company, its customer or internal, one of the order's styles, not cancelled. */
 async function roundForOrder(db: Reader, order: OrderRow, roundId: string): Promise<RoundRow> {
   const round = await db.sampleRound.findUnique({ where: { id: roundId }, select: ROUND_COLUMNS })
-  const styles = round ? await db.salesOrderLine.count({ where: { orderId: order.id, styleId: round.styleId } }) : 0
+  const styles = round ? await db.salesOrderLine.count({ where: { takenOut: false, orderId: order.id, styleId: round.styleId } }) : 0
   if (!round || round.companyId !== order.companyId || (round.partyId !== null && round.partyId !== order.partyId) || styles === 0 || round.stage === 'CANCELLED') {
     throw new GateRefusedError({ code: 'ROUND_NOT_OF_ORDER', message: `That sample round is not one of order ${order.number}'s styles for its customer (or internal), or it was cancelled.` }, [{ path: 'body/sampleRoundId', message: 'Pick a round of the order.' }])
   }
@@ -328,7 +328,7 @@ export async function gateChoices(caller: CommandCaller, salesOrderId: string) {
   return caller.withClient(async (db) => {
     const [kinds, styles] = await Promise.all([
       db.orderGate.findMany({ where: { salesOrderId }, select: { kind: true } }),
-      db.salesOrderLine.findMany({ where: { orderId: salesOrderId }, select: { styleId: true }, distinct: ['styleId'] }),
+      db.salesOrderLine.findMany({ where: { takenOut: false, orderId: salesOrderId }, select: { styleId: true }, distinct: ['styleId'] }),
     ])
     const styleIds = styles.map((row) => row.styleId)
     const rounds = styleIds.length

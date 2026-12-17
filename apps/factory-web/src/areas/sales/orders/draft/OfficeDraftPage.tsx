@@ -283,12 +283,12 @@ function OfficeDraftContainer() {
   const colourKey = styles ? [...new Set((record?.request.customLines ?? []).flatMap((line) => (line.style ? [line.style.id] : [])))].filter((id) => styles.some((style) => style.id === id && !style.colours)).join(',') : ''
   const readColours = useCallback(
     async (styleId: string, signal?: AbortSignal) => {
-      const style = await readStyle(api, styleId, signal)
+      const style = await readStyle(api, styleId, signal, partyId) // the brand wall: no colour made for another customer, picked or pasted
       const colours = style.colourways.filter((colour) => colour.status !== 'ARCHIVED').map((colour) => ({ id: colour.id, name: colour.name }))
       setStyles((now) => now?.map((entry) => (entry.id === styleId ? { ...entry, colours } : entry)) ?? now)
       return colours
     },
-    [api],
+    [api, partyId],
   )
   useEffect(() => {
     if (!colourKey) return
@@ -659,6 +659,7 @@ function OfficeDraftContainer() {
   const confirmOrder = useConfirmOrder({
     api,
     record,
+    customerId: partyId,
     locale,
     today,
     send: (body) => {

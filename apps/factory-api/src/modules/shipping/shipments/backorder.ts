@@ -3,6 +3,7 @@ import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/over
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { grantsFor, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import type { LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid' // s2-lines-tabs
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { backorderTotals, backorderWords, orderCapChecks, sizeBackorder, type SizeBackorder } from '@nexus/factory-domain/shipping/shipments/backorder'
 import { holdsReleasedGarments } from '@nexus/factory-domain/shipping/shipments/backorder' // B-OS-002 (H1-B8)
@@ -56,7 +57,7 @@ export async function readBackorders(db: Reader, orderIds: readonly string[], sh
   // One query after another: a transaction's client has one connection.
   const lines = await db.salesOrderLine.findMany({
     // B-W2b-330 (SAL-181): a fee is never shipped.
-    where: { orderId: { in: [...orderIds] }, kind: { not: 'FEE' } },
+    where: { takenOut: false, orderId: { in: [...orderIds] }, kind: { not: 'FEE' } },
     select: {
       id: true,
       orderId: true,
@@ -66,6 +67,7 @@ export async function readBackorders(db: Reader, orderIds: readonly string[], sh
       baseSize: true,
       closedShortQuantity: true,
       closeShortReason: true,
+      shipTo: true, // s2-lines-tabs (D8): the line's own delivery address
       style: { select: { code: true, name: true } },
       colourway: { select: { code: true, name: true } },
       sizes: { select: { size: true, quantity: true } },
@@ -126,7 +128,7 @@ export async function readBackorders(db: Reader, orderIds: readonly string[], sh
 }
 
 function lineView(
-  line: { id: string; seq: number; kind: string; closedShortQuantity: number | null; closeShortReason: string | null; style: { code: string; name: string }; colourway: { code: string; name: string } },
+  line: { id: string; seq: number; kind: string; closedShortQuantity: number | null; closeShortReason: string | null; shipTo: unknown; style: { code: string; name: string }; colourway: { code: string; name: string } },
   sizes: SizeBackorder[],
 ) {
   return {
@@ -139,6 +141,7 @@ function lineView(
     colourwayName: line.colourway.name,
     closedShort: line.closedShortQuantity !== null,
     closeShortReason: line.closeShortReason,
+    shipTo: (line.shipTo ?? null) as LineShipTo | null, // s2-lines-tabs (D8): session 6 masks it here with the order's
     sizes,
     totals: backorderTotals(sizes),
   }

@@ -7,7 +7,7 @@ import { OrderLinesTable, ownColumnsOfRecord } from '../../../../lib/order-lines
 import { sizesFromText } from '../../../../lib/orders-sheet/rows' // owr-s2-31: the ONE reading of a typed size run (both doors)
 import { ownPriceOf } from '../../neworder/model' // owr-s2-31: the ONE reading of a typed own price
 import type { OrderRecord } from '../api'
-import { shownLinesOf } from '../model'
+import { countedLinesOf, shownLinesOf } from '../model'
 import { linesModeOf, NO_ASKS, orderLinePricesOf, orderLineRowsOf } from '../order-lines'
 import { chargesOf, lineGroupsOf, linesAnswerOf } from '../overview/look'
 import { useOrderWords } from '../words'
@@ -57,7 +57,7 @@ export function LinesTab({ model, record, actions }: { model: OrderRecordViewMod
   const groups = lineGroupsOf(record.lines, words)
   const answer = linesAnswerOf(record, words)
   const charges = chargesOf(record.lines)
-  const pieces = shownLinesOf(record.lines).reduce((sum, line) => sum + line.quantity, 0)
+  const pieces = countedLinesOf(record.lines).reduce((sum, line) => sum + line.quantity, 0)
   const linesTotal = money ? shownLinesOf(record.lines).reduce((sum, line) => sum + (typeof line.netAmount === 'number' ? line.netAmount : 0), 0) : null
   const chargesTotal = money ? charges.reduce((sum, charge) => sum + (charge.amount ?? 0), 0) : null
   const table = (ids: ReadonlySet<string>) => (

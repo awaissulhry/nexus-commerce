@@ -12,6 +12,9 @@ import type { BrandUrgency } from '../../production-brand/urgency'
 import { ASK_NOT_OPEN_WORDS, setBackWords } from '../../production-brand/words'
 import { ORDERS_MANAGE } from '../orders/permissions'
 import { SALES_SAMPLES_MANAGE } from '../samples/permissions'
+// s2-lines-tabs (session 2 PR 3, plan item 8): what a change asks of a line as a whole, and a change added to one that waits.
+import type { LineShipTo } from '../portal-ordering/grid'
+import { isEmptyChange, joinedNoteProblem, lineFieldCell, lineFieldProblems, mergedChange, type LineField, type LineFieldAsk, type LineFieldsNow } from './line-fields'
 
 /**
  * Change and cancel requests from the portal (B-W2b-183; SAL-077 "change request from the portal", SAL-078 "cancel request
@@ -205,6 +208,8 @@ export interface RuleOrder {
   readonly lines: readonly RuleLine[]
   /** The day the order's OPEN request was asked; null: none waits. */
   readonly openRequestDay: BusinessDate | null
+  /** s2-lines-tabs (review 8): the one that waits is a change we have not countered — another change is ADDED to it, never refused. */
+  readonly openTakesChange?: boolean | undefined
 }
 
 // ---- the verdicts -------------------------------------------------------------------------------------------------------
@@ -273,7 +278,7 @@ export function orderVerdict(kind: RequestKind, order: RuleOrder, cutoffs: Cutof
     const name = STATUS_NAMES[order.status]
     return verdict('NOT_ASKABLE', { it: `Non possibile: l'ordine è già ${name.it}`, en: `Not possible: the order is already ${name.en}` })
   }
-  if (order.openRequestDay !== null) {
+  if (order.openRequestDay !== null && !(kind === 'CHANGE' && order.openTakesChange === true) /* s2-lines-tabs: added to it */) {
     const day = order.openRequestDay
     return verdict('OPEN_REQUEST', { it: `La vostra richiesta del ${dayWords(day, 'it')} attende la nostra risposta`, en: `Your request of ${dayWords(day, 'en')} waits for our answer` }, day)
   }
@@ -312,6 +317,19 @@ export function lineVerdict(kind: RequestKind, line: RuleLine, order: RuleOrder,
   return whole
 }
 
+/**
+ * s2-lines-tabs (plan item 8): may the customer ask another note, material or delivery address for this line now. As a change, but a
+ * made-to-measure garment takes them too (its measures and sizes do not move), and a line already cut still takes a note and an address —
+ * never another material.
+ */
+export function lineFieldVerdict(field: LineField, line: RuleLine, order: RuleOrder, cutoffs: Cutoffs, today: BusinessDate): Verdict {
+  const whole = orderVerdict('CHANGE', order, cutoffs, today)
+  if (!whole.possible && whole.code !== 'MADE_TO_MEASURE') return whole
+  if (line.closedShort) return verdict('CLOSED_SHORT', { it: 'Non possibile: questa riga è chiusa', en: 'Not possible: this line is closed' })
+  if (field === 'MATERIAL' && line.cut) return cutVerdict(line.cut)
+  return verdict('FREE', FREE_WORDS.CHANGE)
+}
+
 /** Whether the whole order may be asked to be cancelled: the order's verdict, then the earliest cut of any line. */
 export function wholeCancelVerdict(order: RuleOrder, cutoffs: Cutoffs, today: BusinessDate): Verdict {
   const whole = orderVerdict('CANCEL', order, cutoffs, today)
@@ -328,7 +346,7 @@ export interface Rules {
   readonly change: Verdict
   /** May the whole order be asked to be cancelled. */
   readonly cancel: Verdict
-  readonly lines: readonly { readonly lineId: string; readonly seq: number; readonly change: Verdict; readonly cancel: Verdict }[]
+  readonly lines: readonly { readonly lineId: string; readonly seq: number; readonly change: Verdict; readonly cancel: Verdict; /** s2-lines-tabs */ readonly note: Verdict; readonly material: Verdict; readonly address: Verdict }[]
 }
 
 /** Everything the two pop-ups show before the click. */
@@ -336,7 +354,15 @@ export function rulesOf(order: RuleOrder, cutoffs: Cutoffs, today: BusinessDate)
   return {
     change: orderVerdict('CHANGE', order, cutoffs, today),
     cancel: wholeCancelVerdict(order, cutoffs, today),
-    lines: order.lines.map((line) => ({ lineId: line.id, seq: line.seq, change: lineVerdict('CHANGE', line, order, cutoffs, today), cancel: lineVerdict('CANCEL', line, order, cutoffs, today) })),
+    lines: order.lines.map((line) => ({
+      lineId: line.id,
+      seq: line.seq,
+      change: lineVerdict('CHANGE', line, order, cutoffs, today),
+      cancel: lineVerdict('CANCEL', line, order, cutoffs, today),
+      note: lineFieldVerdict('NOTE', line, order, cutoffs, today),
+      material: lineFieldVerdict('MATERIAL', line, order, cutoffs, today),
+      address: lineFieldVerdict('ADDRESS', line, order, cutoffs, today),
+    })),
   }
 }
 
@@ -353,6 +379,14 @@ export interface AskedCell {
   readonly quantity: number
   /** B-PR-27a: a change's new colourway for the line (another of its style's; undefined or null: the line keeps its own). */
   readonly colourwayId?: string | null | undefined
+  // s2-lines-tabs (plan item 8): what a change asks of the line as a whole (size null, its pieces as they are); null or absent: not asked.
+  /** The customer's note as it should read ('': no note any more). */
+  readonly note?: string | null | undefined
+  readonly materialText?: string | null | undefined
+  /** The line's own address as asked, or the order's again. */
+  readonly shipTo?: LineShipTo | null | undefined
+  readonly shipToAddressId?: string | null | undefined
+  readonly shipToAsOrder?: boolean | null | undefined
 }
 
 export interface ChangeAsk {
@@ -365,6 +399,8 @@ export interface ChangeAsk {
   readonly note?: string | null | undefined
   /** B-PR-27a: a line in another colourway of its style (its sizes as the cells ask, else as they are). */
   readonly colourways?: readonly ColourAsk[] | undefined
+  /** s2-lines-tabs: another note, material or delivery address of a line. */
+  readonly lines?: readonly LineFieldAsk[] | undefined
 }
 
 export interface ChangeFacts {
@@ -379,7 +415,15 @@ export interface ChangeFacts {
   readonly addressOk: boolean | null
   /** B-PR-27a: per line, the OTHER colourways of its style with the sizes each is made in (an active SKU); none: no other. */
   readonly colourways?: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>> | undefined
+  /** s2-lines-tabs: what each line says now of its note, material and own address (absent: none of them). */
+  readonly lineFields?: ReadonlyMap<string, LineFieldsNow> | undefined
+  /** s2-lines-tabs (review 8): the change that waits, to which this one is added; null or absent: none waits. */
+  readonly waiting?: ChangeAsk | null | undefined
 }
+
+/** s2-lines-tabs: everything asked once the change is sent — with a change that waits, both (./line-fields mergedChange). */
+export const askedChange = (ask: ChangeAsk, facts: Pick<ChangeFacts, 'order' | 'requestedDate' | 'lineFields' | 'waiting'>): ChangeAsk =>
+  facts.waiting ? mergedChange(facts.waiting, ask, { order: facts.order, requestedDate: facts.requestedDate, lines: facts.lineFields ?? new Map() }) : ask
 
 const noteProblem = (note: string | null | undefined): Issue | null =>
   typeof note === 'string' && note.trim().length > MAX_NOTE ? { path: 'body/note', message: `At most ${MAX_NOTE} characters.` } : null
@@ -387,11 +431,16 @@ const noteProblem = (note: string | null | undefined): Issue | null =>
 /** The problems of a change asked, in words, by path; a cut-off's refusal names its code (body/…/<CODE>). */
 export function changeProblems(ask: ChangeAsk, facts: ChangeFacts): Issue[] {
   const whole = orderVerdict('CHANGE', facts.order, facts.cutoffs, facts.today)
-  if (!whole.possible) return [refusalOf('body', whole)]
+  // s2-lines-tabs: a note, a material or an address of a line is asked of an order with a made-to-measure garment too.
+  const onlyLineFields = (ask.lines ?? []).length > 0 && isEmptyChange({ ...ask, lines: [] })
+  if (!whole.possible && !(whole.code === 'MADE_TO_MEASURE' && onlyLineFields)) return [refusalOf('body', whole)]
+  // s2-lines-tabs (review 8): with a change that waits, the totals, colours and dates are those of both asks together.
+  const waiting = facts.waiting ?? null
+  const all = askedChange(ask, facts)
   const issues: Issue[] = []
   const lines = new Map(facts.order.lines.map((line) => [line.id, line]))
   // B-PR-27a: the lines asked in another colourway (their sizes are checked against that colourway's).
-  const colourOf = new Map((ask.colourways ?? []).map((entry) => [entry.lineId, entry.colourwayId]))
+  const colourOf = new Map((all.colourways ?? []).map((entry) => [entry.lineId, entry.colourwayId]))
   const seen = new Set<string>()
   ask.cells.forEach((cell, index) => {
     const at = `body/cells/${index}`
@@ -410,22 +459,24 @@ export function changeProblems(ask: ChangeAsk, facts: ChangeFacts): Issue[] {
     seen.add(key)
     const before = line.sizes.find((entry) => entry.size === cell.size)?.quantity ?? 0
     // B-PR-27a: a line asked in another colourway takes the sizes made in that colourway (checked with the colourway below).
-    const colourSizes = colourOf.has(line.id) ? facts.colourways?.get(line.id)?.get(colourOf.get(line.id)!) : undefined
+    const colourSizes = colourOf.has(line.id) ? facts.colourways?.get(line.id)?.get(colourOf.get(line.id) ?? '') : undefined
     if (!line.sizes.some((entry) => entry.size === cell.size) && !(facts.offered.get(line.id)?.has(cell.size) ?? false) && !(colourSizes?.has(cell.size) ?? false)) {
       issues.push({ path: `${at}/size`, message: `Size ${cell.size} is not made for line ${line.seq}.` })
     } else if (!Number.isInteger(cell.quantity) || cell.quantity < 0 || cell.quantity > MAX_SIZE_QUANTITY) {
       issues.push({ path: `${at}/quantity`, message: `Whole pieces from 0 to ${MAX_SIZE_QUANTITY}.` })
-    } else if (cell.quantity === before) {
+    } else if (cell.quantity === before && !waiting?.cells.some((entry) => entry.lineId === cell.lineId && entry.size === cell.size) /* s2-lines-tabs: asked back */) {
       issues.push({ path: `${at}/quantity`, message: `Size ${cell.size} of line ${line.seq} already has ${before} piece(s).` })
     }
   })
-  issues.push(...colourProblems(ask, facts, lines))
+  issues.push(...colourProblems(ask, all, facts, lines))
+  issues.push(...lineFieldProblems(ask.lines ?? [], { order: facts.order, cutoffs: facts.cutoffs, today: facts.today, now: facts.lineFields ?? new Map(), waiting: new Map((waiting?.lines ?? []).map((entry) => [entry.lineId, entry])) })) // s2-lines-tabs
   if (issues.length > 0) return issues
   // Every piece of a line asked away is a cancel of that line, not a change (a cancelled line is closed, never removed: the
   // request keeps naming it).
   const after = new Map(facts.order.lines.map((line) => [line.id, line.sizes.reduce((total, size) => total + size.quantity, 0)]))
-  for (const cell of ask.cells) {
-    const line = lines.get(cell.lineId)!
+  for (const cell of all.cells) {
+    const line = lines.get(cell.lineId)
+    if (!line) continue
     const before = line.sizes.find((entry) => entry.size === cell.size)?.quantity ?? 0
     after.set(line.id, after.get(line.id)! - before + cell.quantity)
   }
@@ -435,27 +486,30 @@ export function changeProblems(ask: ChangeAsk, facts: ChangeFacts): Issue[] {
   const date = ask.requestedDate ?? null
   if (date !== null) {
     if (date < facts.today) issues.push({ path: 'body/requestedDate', message: 'A date from today on.' })
-    else if (date === facts.requestedDate) issues.push({ path: 'body/requestedDate', message: 'The order already asks for this date.' })
+    else if (date === facts.requestedDate && !waiting?.requestedDate /* s2-lines-tabs: asked back */) issues.push({ path: 'body/requestedDate', message: 'The order already asks for this date.' })
   }
   if (facts.addressOk === false) issues.push({ path: 'body/shipToAddressId', message: 'One of your delivery addresses, still in use.' })
-  const note = noteProblem(ask.note)
+  const note = noteProblem(ask.note) ?? joinedNoteProblem(all.note)
   if (note) issues.push(note)
-  if (ask.cells.length === 0 && (ask.colourways ?? []).length === 0 /* B-PR-27a */ && date === null && (ask.shipToAddressId ?? null) === null) issues.push({ path: 'body', message: 'Say what should change: sizes, a colour, the date or the delivery address.' })
+  if (isEmptyChange(ask)) issues.push({ path: 'body', message: 'Say what should change: sizes, a colour, a note, the material, the date or the delivery address.' })
+  else if (waiting && issues.length === 0 && isEmptyChange(all)) issues.push({ path: 'body/NOTHING_LEFT', message: 'Nothing would be left of your request that waits: withdraw it instead.' })
   return issues
 }
 
 /** The cells a change stores: the pieces before, read from the order now. */
 export function changeCellsOf(ask: ChangeAsk, order: RuleOrder): AskedCell[] {
   const lines = new Map(order.lines.map((line) => [line.id, line]))
+  // s2-lines-tabs: what it asks of a line as a whole is one row of the line with no size.
+  const fields = (ask.lines ?? []).flatMap((entry) => (lines.has(entry.lineId) ? [lineFieldCell(entry, lines.get(entry.lineId)!)] : []))
   // B-PR-27a: a line asked in another colourway is stored size by size, each with the colourway (its every size after the change).
-  const colourOf = new Map((ask.colourways ?? []).map((entry) => [entry.lineId, entry.colourwayId]))
+  const colourOf = new Map((ask.colourways ?? []).flatMap((entry) => (entry.colourwayId === null ? [] : [[entry.lineId, entry.colourwayId] as const])))
   const plain = ask.cells.filter((cell) => !colourOf.has(cell.lineId)).map((cell) => ({ orderLineId: cell.lineId, size: cell.size, quantityBefore: lines.get(cell.lineId)?.sizes.find((entry) => entry.size === cell.size)?.quantity ?? 0, quantity: cell.quantity }))
   const coloured = [...colourOf].flatMap(([lineId, colourwayId]) => {
     const line = lines.get(lineId)
     if (!line) return []
     return sizesAfter(line, ask.cells).map(({ size, before, quantity }) => ({ orderLineId: lineId, size, quantityBefore: before, quantity, colourwayId }))
   })
-  return [...plain, ...coloured]
+  return [...plain, ...coloured, ...fields]
 }
 
 // ---- B-PR-27a (production plan §3 "Brand asks, we decide": change … colour; 08-backend §4.2 "CHANGE (exists) + colour"; the
@@ -472,7 +526,8 @@ export function changeCellsOf(ask: ChangeAsk, order: RuleOrder): AskedCell[] {
  */
 export interface ColourAsk {
   readonly lineId: string
-  readonly colourwayId: string
+  /** s2-lines-tabs: null: its own colour after all (the change that waits asks another). */
+  readonly colourwayId: string | null
 }
 
 /** A line's sizes after a change: its own, each as the cells ask (0 drops a size), and the sizes the cells add. */
@@ -487,7 +542,7 @@ export function sizesAfter(line: Pick<RuleLine, 'id' | 'sizes'>, cells: readonly
 }
 
 /** The problems of the colourways asked, in words, by path (body/colourways/<i>/…). */
-function colourProblems(ask: ChangeAsk, facts: ChangeFacts, lines: ReadonlyMap<string, RuleLine>): Issue[] {
+function colourProblems(ask: ChangeAsk, all: ChangeAsk, facts: ChangeFacts, lines: ReadonlyMap<string, RuleLine>): Issue[] {
   const issues: Issue[] = []
   const seen = new Set<string>()
   ;(ask.colourways ?? []).forEach((entry, index) => {
@@ -508,14 +563,19 @@ function colourProblems(ask: ChangeAsk, facts: ChangeFacts, lines: ReadonlyMap<s
       issues.push({ path: `${at}/lineId`, message: `Line ${line.seq} is made to measure: its colour is changed with us in the order's thread.` })
       return
     }
+    // s2-lines-tabs: its own colour again, while the change that waits asks another.
+    if (entry.colourwayId === null) {
+      if (!facts.waiting?.colourways?.some((other) => other.lineId === line.id)) issues.push({ path: `${at}/colourwayId`, message: `Line ${line.seq} keeps its colour already.` })
+      return
+    }
     const made = facts.colourways?.get(line.id)?.get(entry.colourwayId)
     if (!made) {
       issues.push({ path: `${at}/colourwayId`, message: `Not another colourway of line ${line.seq}'s style.` })
       return
     }
-    const missing = sizesAfter(line, ask.cells).filter((size) => size.quantity > 0 && !made.has(size.size)).map((size) => size.size)
+    const missing = sizesAfter(line, all.cells).filter((size) => size.quantity > 0 && !made.has(size.size)).map((size) => size.size)
     if (missing.length > 0) issues.push({ path: `${at}/colourwayId`, message: `Line ${line.seq}: ${missing.length === 1 ? `size ${missing[0]} is` : `sizes ${missing.join(', ')} are`} not made in this colourway.` })
-    if (sizesAfter(line, ask.cells).every((size) => size.quantity === 0)) issues.push({ path: `${at}/lineId`, message: `Every piece of line ${line.seq} is asked away: ask to cancel that line instead.` })
+    if (sizesAfter(line, all.cells).every((size) => size.quantity === 0)) issues.push({ path: `${at}/lineId`, message: `Every piece of line ${line.seq} is asked away: ask to cancel that line instead.` })
   })
   return issues
 }
@@ -540,7 +600,11 @@ export function colourLinesOf(cells: readonly AskedCell[]): ColourLine[] {
 }
 
 /** A colour change moves no money when it asks the same pieces of every size (the new line takes the old line's prices). */
-export const colourKeepsTotal = (cells: readonly AskedCell[]): boolean => cells.length > 0 && cells.every((cell) => (cell.colourwayId ?? null) !== null && cell.quantity === cell.quantityBefore)
+// s2-lines-tabs: a row of a line as a whole (its note, material, address) moves no money either.
+export const colourKeepsTotal = (cells: readonly AskedCell[]): boolean => {
+  const sized = cells.filter((cell) => cell.size !== null)
+  return sized.length > 0 && sized.every((cell) => (cell.colourwayId ?? null) !== null && cell.quantity === cell.quantityBefore)
+}
 
 // B-SA-042 (sales page plan P6', R1): a colourway change is held once anything of the line is cut (a cut piece never changes colour);
 // while nothing is cut it is accepted and the old line's cells are lowered through the same change.
@@ -627,7 +691,8 @@ export function answerProblems(answer: 'ACCEPTED' | 'REFUSED', words: string | n
 export function amendmentLinesOf(cells: readonly AskedCell[], lines: readonly Pick<RuleLine, 'id' | 'sizes'>[]): { readonly lines: AmendLineInput[]; readonly changed: boolean } {
   const byLine = new Map<string, AskedCell[]>()
   // B-PR-27a: a coloured cell is the NEW line's (colourLinesOf); the old line stays as it is until it is closed short.
-  for (const cell of cells) if ((cell.colourwayId ?? null) === null) byLine.set(cell.orderLineId, [...(byLine.get(cell.orderLineId) ?? []), cell])
+  // s2-lines-tabs: nor is a row of the line as a whole (its note, material, address: written beside the amendment, never by it).
+  for (const cell of cells) if ((cell.colourwayId ?? null) === null && cell.size !== null) byLine.set(cell.orderLineId, [...(byLine.get(cell.orderLineId) ?? []), cell])
   const out: AmendLineInput[] = lines.map((line) => {
     const asked = byLine.get(line.id)
     if (!asked) return { id: line.id }
@@ -635,7 +700,7 @@ export function amendmentLinesOf(cells: readonly AskedCell[], lines: readonly Pi
     for (const cell of asked) if (cell.size !== null) sizes.set(cell.size, cell.quantity)
     return { id: line.id, sizes: [...sizes.entries()].filter(([, quantity]) => quantity > 0).map(([size, quantity]) => ({ size, quantity })) }
   })
-  return { lines: out, changed: cells.length > 0 }
+  return { lines: out, changed: cells.some((cell) => cell.size !== null) }
 }
 
 /** What a request asks, counted (Today's sentence and the office list). */

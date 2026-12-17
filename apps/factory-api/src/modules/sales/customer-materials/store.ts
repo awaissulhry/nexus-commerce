@@ -1,5 +1,4 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { explodeExact } from '@nexus/factory-domain/product/bom-structure/explode'
 import { apportion, expectedRows, leftOf, rowKey, shareReceived, type CountRow, type LineNeeds, type NeedPerPiece } from '@nexus/factory-domain/sales/customer-materials/rules'
@@ -22,8 +21,7 @@ import type { Reader } from '../orders/store'
  *            reversals, used = issued to work orders net of returns to stock (shared among the rows of the lines each work
  *            order makes, by what each expects), returned = SUPPLIER_RETURN moves back to the customer (to the order the move
  *            names by its number, else the newest row); received shared oldest order first (rules `shareReceived`).
- *   removed  `materialsOfRemovedLines`: an amendment that removes a line removes its rows first, refused in words when
- *            something of them was received, used or returned (the FK is Restrict).
+ *   taken out  (R6) a line closed whole needs nothing more: its rows stay with nothing expected, and expect again once it is put back.
  */
 
 export const MATERIAL_COLUMNS = {
@@ -60,12 +58,15 @@ interface OrderLike {
 
 /** What the order's goods lines need of the materials its customer supplies (one row per line, BOM line and colour). */
 export async function expectedOfOrder(db: Reader, order: OrderLike, lineIds?: readonly string[]) {
-  const lines = await db.salesOrderLine.findMany({
+  const all = await db.salesOrderLine.findMany({
     where: { orderId: order.id, kind: { in: ['SIZE_GRID', 'MADE_TO_MEASURE'] }, ...(lineIds ? { id: { in: [...lineIds] } } : {}) },
-    select: { id: true, seq: true, kind: true, styleId: true, styleRevisionId: true, colourwayId: true, baseSize: true, sizes: { select: { size: true, quantity: true } } },
+    select: { id: true, seq: true, kind: true, styleId: true, styleRevisionId: true, colourwayId: true, baseSize: true, quantity: true, closedShortQuantity: true, sizes: { select: { size: true, quantity: true } } },
     orderBy: [{ seq: 'asc' }, { id: 'asc' }],
   })
-  if (lines.length === 0) return { rows: [], problems: [] as string[], unread: [] as string[] }
+  // R6: a line taken out needs nothing.
+  const takenOut = all.filter((line) => (line.closedShortQuantity ?? 0) >= line.quantity).map((line) => line.id)
+  const lines = all.filter((line) => !takenOut.includes(line.id))
+  if (lines.length === 0) return { rows: [], problems: [] as string[], unread: [] as string[], takenOut }
   const styleIds = [...new Set(lines.filter((line) => line.styleRevisionId === null).map((line) => line.styleId))]
   const revisions = styleIds.length === 0 ? [] : await db.styleRevision.findMany({ where: { styleId: { in: styleIds } }, select: { id: true, styleId: true, revision: true, status: true }, orderBy: [{ revision: 'desc' }, { id: 'asc' }] })
   const releasedOf = new Map<string, string>()
@@ -114,13 +115,13 @@ export async function expectedOfOrder(db: Reader, order: OrderLike, lineIds?: re
   const own = needs.map((line) => ({ ...line, needsBySize: new Map([...line.needsBySize.entries()].map(([size, list]) => [size, list.filter((need) => supplier.get(need.bomLineId) === order.partyId)])) }))
   const madeToMeasure = new Set(lines.filter((line) => line.kind === 'MADE_TO_MEASURE').map((line) => line.id))
   const rows = expectedRows(own).map((row) => (madeToMeasure.has(row.orderLineId) ? { ...row, expectedBySize: {} } : row))
-  return { rows, problems, unread }
+  return { rows, problems, unread, takenOut }
 }
 
 /** Makes, changes and removes the order's rows to what its lines need (all lines, or the ones named). Returns what moved. */
 export async function planInCommand(tools: CommandTools, order: OrderLike, lineIds?: readonly string[]): Promise<{ made: number; changed: number; removed: number; kept: number; problems: string[] }> {
   const { tx, now } = tools
-  const { rows, problems, unread } = await expectedOfOrder(tx, order, lineIds)
+  const { rows, problems, unread, takenOut } = await expectedOfOrder(tx, order, lineIds)
   // A line whose BOM could not be read keeps its rows as they are (never removed for want of a reading).
   const unreadable = new Set(unread)
   const existing = await tx.customerMaterial.findMany({ where: { orderId: order.id, ...(lineIds ? { orderLineId: { in: [...lineIds] } } : {}) }, select: MATERIAL_COLUMNS })
@@ -147,8 +148,8 @@ export async function planInCommand(tools: CommandTools, order: OrderLike, lineI
   }
   for (const row of existing) {
     if (wanted.has(rowKey(row)) || unreadable.has(row.orderLineId)) continue
-    if (new Dec(row.receivedQuantity.toString()).gt(0) || new Dec(row.usedQuantity.toString()).gt(0) || new Dec(row.returnedQuantity.toString()).gt(0)) {
-      // Something came, was used or went back: the row stays with nothing expected.
+    if (takenOut.includes(row.orderLineId) || new Dec(row.receivedQuantity.toString()).gt(0) || new Dec(row.usedQuantity.toString()).gt(0) || new Dec(row.returnedQuantity.toString()).gt(0)) {
+      // Something came, was used or went back (R6: or its line was taken out): the row stays with nothing expected.
       if (new Dec(row.expectedQuantity.toString()).gt(0)) await tx.customerMaterial.update({ where: { id: row.id }, data: { expectedQuantity: '0', expectedBySize: {}, updatedById: actorOf(tools), updatedAt: now, version: { increment: 1 } }, select: { id: true } })
       kept += 1
       continue
@@ -157,19 +158,6 @@ export async function planInCommand(tools: CommandTools, order: OrderLike, lineI
     removed += 1
   }
   return { made, changed, removed, kept, problems }
-}
-
-/** The rows of lines an amendment removes: deleted first, refused in words when something of them came, was used or went back. */
-export async function materialsOfRemovedLines(tools: CommandTools, removed: readonly { readonly id: string; readonly seq: number }[]): Promise<void> {
-  if (removed.length === 0) return
-  const rows = await tools.tx.customerMaterial.findMany({ where: { orderLineId: { in: removed.map((line) => line.id) } }, select: { id: true, orderLineId: true, receivedQuantity: true, usedQuantity: true, returnedQuantity: true } })
-  const busy = rows.filter((row) => [row.receivedQuantity, row.usedQuantity, row.returnedQuantity].some((value) => new Dec(value.toString()).gt(0)))
-  if (busy.length > 0) {
-    const seqs = [...new Set(busy.map((row) => removed.find((line) => line.id === row.orderLineId)!.seq))].sort((a, b) => a - b)
-    const message = `Line ${seqs.join(', ')} has material the customer sent for it (received, used or returned): it cannot be removed; close it short instead, or lower its sizes.`
-    throw new DomainError('conflict', message, [{ path: 'body/lines', message }])
-  }
-  if (rows.length > 0) await tools.tx.customerMaterial.deleteMany({ where: { id: { in: rows.map((row) => row.id) } } })
 }
 
 // ---- the recount ------------------------------------------------------------------------------------------------------------

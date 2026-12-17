@@ -100,7 +100,7 @@ async function pricedPortalOrder(request: FastifyRequest, reader: PortalReader, 
 /** The customer's price check of one order (every key money-marked in ./contract portalPriceCheckView). */
 async function portalCheckView(request: FastifyRequest, reader: PortalReader, order: PortalOrderRow) {
   const { lines, rows } = await request.withClient(async (client) => ({
-    lines: await client.salesOrderLine.findMany({ where: { orderId: order.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } }),
+    lines: await client.salesOrderLine.findMany({ where: { takenOut: false, orderId: order.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } }),
     rows: await rowsOf(client, order.id),
   }))
   const names = await reader.inTenant((client) => namesOf(client, [...new Set(lines.map((line) => line.styleId))], [...new Set(lines.map((line) => line.colourwayId))]))

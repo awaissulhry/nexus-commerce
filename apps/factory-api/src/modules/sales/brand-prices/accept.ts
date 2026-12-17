@@ -31,7 +31,7 @@ const isFinal = (status: string): boolean => status === 'CLOSED' || status === '
 
 /** The order's check total as it reads now. */
 async function totalNow(db: Reader, order: OrderRow) {
-  const lines = await db.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, quantity: true, netAmount: true }, orderBy: { seq: 'asc' } })
+  const lines = await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: order.id }, select: { id: true, quantity: true, netAmount: true }, orderBy: { seq: 'asc' } })
   return checkOfOrder(order, lines, await brandPriceRowsOf(db, [order.id])).total
 }
 

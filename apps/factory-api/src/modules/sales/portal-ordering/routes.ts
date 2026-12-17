@@ -10,6 +10,7 @@ import {
   addAddressContract,
   announceDraftFileContract,
   completeDraftFileContract,
+  otherRowsContract, // s2-lines-tabs
   removeDraftFileContract,
   moveDraftFileContract, // od-ts t.6
   addLinesContract,
@@ -66,6 +67,7 @@ import { portalWriter } from './writer' // od-s s.2: the portal's draft commands
 import { officeMoveFile } from './office-drafts' // od-ts t.6
 import { officeAddCustomLine, officeAddPeople, officeAnnounceFile, officeChangeCustomLine, officeChangeHeader, officeChangeLine, officeChangePerson, officeCompleteFile, officeDiscard, officeDraftView, officeRemoveFile, officeRemoveLine, officeRemovePerson, officeStartDraft } from './office-drafts'
 import { styleDraftOfRequest } from './style-draft'
+import { otherRows } from '../other-products/rows' // s2-lines-tabs
 import { acceptRequest, confirmRequest, listOfficeRequests, officeRequestView, refuseRequest } from './office'
 import { officeRestrictRequest, restrictRequestContract } from './restrict' // owr-s2-fl4: full list row 10
 import { pastOrder, pastOrders, reorderInto } from './reorder'
@@ -195,6 +197,7 @@ export default defineRoutes('portal-ordering', manifest, async (app) => {
   app.patch('/sales/order-requests/:requestId/files/:fileId', { schema: moveDraftFileContract }, async (request) => officeMoveFile(app, request, request.params.requestId, request.params.fileId, request.body, idempotencyKeyFrom(request))) // od-ts t.6
   app.post('/sales/order-requests/:requestId/style-draft', { schema: styleDraftContract }, async (request) => styleDraftOfRequest(app, request, request.params.requestId, request.body, idempotencyKeyFrom(request)))
   // od-s s.4: Confirm — send (if still a draft) + accept, in one command (13-backend § 5).
+  app.get('/sales/order-requests/:requestId/other-rows', { schema: otherRowsContract }, async (request) => otherRows(request, request.params.requestId)) // s2-lines-tabs (D3, N13)
   app.post('/sales/order-requests/:requestId/confirm', { schema: confirmContract }, async (request) => confirmRequest(request, request.params.requestId, request.body, idempotencyKeyFrom(request), appClock(app)))
   // B-CQ-030 (customer page › Quotes & incoming): a page of portal orders' pictures in one read (drafts too); absent ids say nothing.
   app.post('/sales/order-requests/pictures', { schema: orderRequestPicturesContract }, async (request) => recordPictures(request, 'portalOrder', request.body.requestIds))

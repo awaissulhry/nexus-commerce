@@ -129,7 +129,7 @@ export async function orderRowExtras(
 
   // ---- lines, styles, labels, pictures ----------------------------------------------------------------------------------
   const lines = await client.salesOrderLine.findMany({
-    where: { orderId: { in: orderIds } },
+    where: { takenOut: false, orderId: { in: orderIds } },
     select: { id: true, orderId: true, seq: true, kind: true, styleId: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, measurementProfileId: true /* B-SA-020 */ },
     orderBy: [{ orderId: 'asc' }, { seq: 'asc' }],
   })

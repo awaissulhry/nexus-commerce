@@ -54,7 +54,7 @@ export async function readOtifLines(db: Reader, input: { readonly companyIds: re
       AND: [
         (input.where ?? {}) as Prisma.SalesOrderLineWhereInput,
         input.extra ?? {},
-        { companyId: { in: [...input.companyIds] }, kind: { not: 'FEE' }, order: { status: { not: 'CANCELLED' } } },
+        { companyId: { in: [...input.companyIds] }, kind: { not: 'FEE' }, takenOut: false, order: { status: { not: 'CANCELLED' } } },
         { OR: [{ promiseDate: days }, { promiseDate: null, order: { promiseDate: days } }, { order: { originalPromiseDate: days } }, { promises: { some: { promisedDate: days } } }] },
       ],
     },

@@ -27,7 +27,7 @@ export const ordersSource: Source = async (db, { company, from, to, now, rates, 
   })
   const lines: { orderId: string; netAmount: number; costAmount: number | null }[] = []
   for (let index = 0; index < orders.length; index += CHUNK) {
-    lines.push(...(await db.salesOrderLine.findMany({ where: { orderId: { in: orders.slice(index, index + CHUNK).map((order) => order.id) } }, select: { orderId: true, netAmount: true, costAmount: true } })))
+    lines.push(...(await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: orders.slice(index, index + CHUNK).map((order) => order.id) } }, select: { orderId: true, netAmount: true, costAmount: true } })))
   }
   const linesOf = new Map<string, typeof lines>()
   for (const line of lines) linesOf.set(line.orderId, [...(linesOf.get(line.orderId) ?? []), line])

@@ -2,6 +2,7 @@ import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { isPictureType } from '@nexus/factory-domain/product/images/rules'
 import type { StyleRow as ListRow } from '@nexus/factory-domain/product/styles/contracts'
+import { withoutOthersPictures } from '../styles/colours-of-others'
 import type { Client } from './store'
 
 /**
@@ -9,6 +10,9 @@ import type { Client } from './store'
  * index), when its file is AVAILABLE and a picture a browser shows (JPEG, PNG, WebP). The styles list's thumbnail
  * (modules/product/styles/row-extras.ts), the gallery's card and the public DoC page's picture all read it; a style without
  * a main picture shows none (no longer its oldest image file, B-W2b-25's stand-in).
+ *
+ * s2-lines-tabs (the brand wall, D7): a main picture of a colour made for one customer is left out, as if the style had none, until the
+ * office marks another — but for a reader that names that very customer (`partyId`; the public page and the office's lists name nobody).
  */
 
 export interface MainPicture {
@@ -22,11 +26,11 @@ export interface MainPicture {
   readonly companyId: string | null
 }
 
-/** The main picture of each style that has one that can be shown. */
-export async function mainPictures(client: Client, styleIds: readonly string[]): Promise<Map<string, MainPicture>> {
+/** The main picture of each style that has one that can be shown (to the customer `partyId`; null: to nobody in particular). */
+export async function mainPictures(client: Client, styleIds: readonly string[], partyId: string | null = null): Promise<Map<string, MainPicture>> {
   const out = new Map<string, MainPicture>()
   if (styleIds.length === 0) return out
-  const marked = await client.styleImage.findMany({ where: { styleId: { in: [...new Set(styleIds)] }, isMain: true }, select: { id: true, styleId: true, kind: true, caption: true, fileId: true } })
+  const marked = await withoutOthersPictures(client, await client.styleImage.findMany({ where: { styleId: { in: [...new Set(styleIds)] }, isMain: true }, select: { id: true, styleId: true, colourwayId: true, kind: true, caption: true, fileId: true } }), partyId)
   if (marked.length === 0) return out
   const files = await client.storedFile.findMany({ where: { id: { in: marked.map((row) => row.fileId) }, status: 'AVAILABLE' }, select: { id: true, originalName: true, contentType: true, companyId: true } })
   const byId = new Map(files.map((file) => [file.id, file]))

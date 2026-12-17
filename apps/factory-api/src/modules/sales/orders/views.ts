@@ -61,6 +61,7 @@ import { orderLineLeatherNames } from '../../pricing/agreed-or-list'
 import { designerFollowed } from './designer-helps' // owr-s2-f1 (finish rows 2, 3): the order's "withDesigner"
 import { NO_OWN_COLUMNS, ownColumnsOf } from '../own-columns/read' // owr-s2-f2a (finish row 5): the customer's own columns on the order
 import { remakePastsOf } from '../portal-orders/remakes' // owr-buildc-f5f6s (row 13): the ONE remake rule
+import { askedColourwaysOf, lineStateView, readLineStates } from './line-states' // s2-lines-tabs (plan item 11)
 import { maySeeOrder } from './on-the-order' // owr-buildc-f5f6s (row 13): the past order is named only to who may see it
 import { fileChangeAfterPrintOf } from '../file-acts/after-print' // s3-files (N31): the customer's file change after the print
 
@@ -348,6 +349,15 @@ async function artworkFilesOf(db: Reader, order: OrderRow, lines: readonly { rea
     }
     out.set(entry.lineId, files)
   }
+  return out
+}
+
+/** s2-lines-tabs: per line, how many files its list shows this office person (files.read; a locked sheet is listed, so it is counted). */
+async function lineFilesCountOf(db: Reader, order: OrderRow, lineIds: readonly string[], viewer: Actor | null): Promise<Map<string, number>> {
+  const out = new Map<string, number>()
+  if (!viewer || lineIds.length === 0) return out
+  for (const row of await db.storedFile.groupBy({ by: ['recordId', 'companyId'], where: { recordType: 'SalesOrderLine', recordId: { in: [...lineIds] }, status: 'AVAILABLE', supersededAt: null }, _count: { _all: true } }))
+    if (can(viewer, FILES_READ, { companyId: row.companyId, partyId: order.partyId })) out.set(row.recordId, (out.get(row.recordId) ?? 0) + row._count._all)
   return out
 }
 
@@ -646,9 +656,11 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
   const materials = await orderLineLeatherNames(db, facts.lines.map((line) => line.id))
   const priceSources = await linePriceSourcesOf(db, facts.lines.map((line) => line.id)) // owr-s2-16b
   const party = await db.party.findUnique({ where: { id: order.partyId }, select: { code: true, legalName: true, tradeName: true } }) // owr-s2-30: + tradeName
+  const states = await readLineStates(db, order.id, facts.lines) // s2-lines-tabs: the Status column
+  const filesOn = await lineFilesCountOf(db, order, facts.lines.map((line) => line.id), viewer) // s2-lines-tabs
   const styleIds = [...new Set(facts.lines.map((line) => line.styleId))]
   const styles = new Map((styleIds.length > 0 ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, sizes: true, productType: true } }) : []).map((row) => [row.id, row]))
-  const colourwayIds = [...new Set(facts.lines.map((line) => line.colourwayId))]
+  const colourwayIds = [...new Set([...facts.lines.map((line) => line.colourwayId), ...askedColourwaysOf(states)])]
   const colourways = new Map((colourwayIds.length > 0 ? await db.colourway.findMany({ where: { id: { in: colourwayIds } }, select: { id: true, code: true, name: true } }) : []).map((row) => [row.id, row]))
   const revisionIds = [...new Set(facts.lines.flatMap((line) => (line.styleRevisionId ? [line.styleRevisionId] : [])))]
   const revisions = new Map((revisionIds.length > 0 ? await db.styleRevision.findMany({ where: { id: { in: revisionIds } }, select: { id: true, revision: true, status: true } }) : []).map((row) => [row.id, row]))
@@ -752,6 +764,12 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
         // designer (orders/views.ts orderView); never on a print paper or the floor.
         shipTo: (line.shipTo ?? null) as LineShipTo | null,
         shipToAddressId: line.shipToAddressId,
+        // s2-lines-tabs: the Status column with the values asked (its address asked is masked with the line's own), the customer's own words.
+        status: lineStateView(states.get(line.id), 'office', colourways),
+        customerNote: line.customerNote,
+        materialText: line.materialText,
+        sizeText: line.sizeText,
+        filesCount: filesOn.get(line.id) ?? 0,
         id: line.id,
         seq: line.seq,
         kind: line.kind,
@@ -785,6 +803,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
           line.closedShortQuantity === null
             ? null
             : { quantity: line.closedShortQuantity, at: instantOrNull(line.closedShortAt), byId: line.closedShortById, reason: line.closeShortReason, reasonCode: line.closedShortReasonCode },
+        takenOut: line.takenOut, // s2-lines-tabs (R6)
         version: line.version,
         sizes:
           sizes.length > 0

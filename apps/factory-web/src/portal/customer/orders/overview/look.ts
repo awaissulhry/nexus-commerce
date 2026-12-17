@@ -1,5 +1,5 @@
 import type { OrderLine, OrderRecord } from '../api'
-import { shownLinesOf } from '../model'
+import { countedLinesOf, shownLinesOf } from '../model'
 import type { OrderWords } from '../words'
 
 /**
@@ -130,7 +130,7 @@ export function lineGroupsOf(lines: readonly OrderLine[], words: Pick<OrderWords
     group.lines.push(line)
     groups.set(key, group)
   }
-  return [...groups.entries()].map(([key, group]) => ({ key, ...group, pieces: group.lines.reduce((sum, line) => sum + line.quantity, 0) }))
+  return [...groups.entries()].map(([key, group]) => ({ key, ...group, pieces: countedLinesOf(group.lines).reduce((sum, line) => sum + line.quantity, 0) }))
 }
 
 /** The order's charges: its charge lines (FEE) with their amounts (minor units, price grain only). */
@@ -141,7 +141,7 @@ export function chargesOf(lines: readonly OrderLine[]): { readonly id: string; r
 /** The Lines tab's answer: "3 pieces · 3 lines · 0 charges · promised 18/12/2026 · total € 1,080." (money for a price holder only). */
 export function linesAnswerOf(record: OrderRecord, words: OrderWords): { readonly pieces: string; readonly rest: string; readonly promised: string | null; readonly total: string | null } {
   const { t, day } = words
-  const lines = shownLinesOf(record.lines)
+  const lines = countedLinesOf(record.lines)
   const pieces = lines.reduce((sum, line) => sum + line.quantity, 0)
   const charges = chargesOf(record.lines).length
   // owr-s2-17 (look M-49 / M-109; P/rec.js linesTab head "total € 560"): the sum of the lines and the charges, as the Totals card.

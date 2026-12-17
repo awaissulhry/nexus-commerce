@@ -175,7 +175,7 @@ export async function duplicateOffer(caller: CommandCaller, styleId: string, fro
   return caller.withClient(async (client) => {
     const revision = chosenRevision(await revisionsOf(client, styleId), fromRevisionId)
     const parts = await partOffers(client, actorOf(context), source, revision)
-    const colourways = await client.colourway.count({ where: { styleId, status: 'ACTIVE' } })
+    const colourways = await client.colourway.count({ where: { styleId, status: 'ACTIVE', brandPartyId: null } })
     const { dropped } = copiedRange(fieldsOf(source), await readScaleSizes(client, source.sizeScaleId))
     return {
       source: { id: source.id, code: source.code, name: source.name, status: source.status },
@@ -242,8 +242,9 @@ export async function duplicateStyle(caller: CommandCaller, styleId: string, bod
     })
     tools.emit({ type: 'style.created', subject: id, companyId, payload: { styleId: id, code: style.code } })
 
-    // The ACTIVE colourways, each under a new id (the BOM's colourway lines and cells follow them).
-    const colourways = (await tx.colourway.findMany({ where: { styleId }, select: COLOURWAY_COLUMNS, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })).filter((entry) => entry.status === 'ACTIVE')
+    // The ACTIVE colourways, each under a new id (the BOM's colourway lines and cells follow them). s2-lines-tabs (the brand wall, D7): a
+    // colour made for one customer comes along only in that customer's own copy; its pictures and material lines stay behind with it.
+    const colourways = (await tx.colourway.findMany({ where: { styleId, OR: [{ brandPartyId: null }, ...(style.brandPartyId ? [{ brandPartyId: style.brandPartyId }] : [])] }, select: COLOURWAY_COLUMNS, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })).filter((entry) => entry.status === 'ACTIVE')
     const archived = await tx.colourway.count({ where: { styleId, status: 'ARCHIVED' } })
     if (archived > 0) notes.push(leftOutNote('COLOURWAYS_ARCHIVED', { count: archived }))
     const colourwayMap = new Map<string, string>()

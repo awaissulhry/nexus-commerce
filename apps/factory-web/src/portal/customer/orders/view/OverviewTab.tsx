@@ -6,7 +6,7 @@ import { ArrowLeftRight, Check, ImageIcon, List } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import type { OrderLine, OrderRecord } from '../api'
 import { bandHealthOf } from '../band'
-import { openDeposits, orderNameOf, recordHref, shownLinesOf } from '../model'
+import { countedLinesOf, openDeposits, orderNameOf, recordHref } from '../model'
 import { lifeOf, lifeSteps, nextStepOf, whereAnswerOf, workCountsOf, type OrderLife } from '../overview/look'
 import { linesWaitRowShown, waitingLinesOf } from '../line-waits' // owr-s1-p3 (FINISH PORTAL H5)
 import { dueNowOf } from '../money' // owr-s1-p3 (FINISH PORTAL H5)
@@ -62,7 +62,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
           ...(tile.pictures.length > 0 ? { pictures: <DeptPictures pictures={tile.pictures.map((picture, index) => ({ key: `${tile.no}:${index}`, src: picture.small.url }))} /> } : {}),
         }))
       : null
-  const lines = shownLinesOf(record.lines)
+  const lines = countedLinesOf(record.lines) // s2-lines-tabs (R6): a line a change took out is shown on the Lines tab only
   const linesHref = recordHref(model.prefix, order.id, 'lines')
   const book = model.book ?? null // owr-s2-7 step 1: the brand's own book (never read in the office's preview)
   const customerHref = (customerId: string) => `${model.prefix}/customers/${encodeURIComponent(customerId)}`
@@ -339,7 +339,7 @@ export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeo
   if (order?.design === 'HELP') factory.push({ id: 'designHelp', mark: 'approval', text: t('look.asks.designHelp'), door: null })
   // owr-s1-ordwait (FINISH PORTAL H5; P/rec.js:508 `ptext`): "The factory still sets a price" — a goods line whose price is to follow (S4's
   // A19 mark, read only by a price holder); not once the order was delivered or ended. No door, as the Draft / Sent order's row.
-  if (record?.seesPrices && order && !['delivered', 'gone'].includes(lifeOf(order.status)) && record.lines.some((line) => line.kind !== 'FEE' && line.priceToFollow === true)) factory.push({ id: 'price', mark: 'waiting', text: t('look.asks.priceToSet'), door: null })
+  if (record?.seesPrices && order && !['delivered', 'gone'].includes(lifeOf(order.status)) && countedLinesOf(record.lines).some((line) => line.priceToFollow === true)) factory.push({ id: 'price', mark: 'waiting', text: t('look.asks.priceToSet'), door: null })
   for (const ask of asks) if (ask.from === 'YOU' && ask.state === 'OPEN') factory.push({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileAskedFactory', { what: ask.words[locale] }), door: filesDoor })
   // owr-s1-p3 (FINISH PORTAL H5; P/rec.js:522 PL.notices): your "I paid" that the factory still checks (a price holder only).
   if (record?.seesPrices && money?.notices.some((notice) => notice.state === 'OPEN')) factory.push({ id: 'told', mark: 'deposit', text: t('look.asks.told'), door: null })

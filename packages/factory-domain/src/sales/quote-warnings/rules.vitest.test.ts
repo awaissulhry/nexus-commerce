@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SEND_CHECK_CODES } from '../quotes/send'
-import { LINE_RULE_CODES, lifecycleFinding, marketFinding, materialFindings, overdueFinding, overdueOf, privateLabelFinding, scopeFinding } from './rules'
+import { LINE_RULE_CODES, lifecycleFinding, marketFinding, materialFindings, overdueFinding, overdueOf, privateColourFinding, privateLabelFinding, scopeFinding } from './rules'
 
 const line = { seq: 20, label: 'SEED-JKT-01 BLK' }
 
@@ -16,6 +16,21 @@ describe('customer and product warnings (SAL-147; QT1:01, QT1:02)', () => {
       message: "Line 20 (SEED-JKT-01 BLK): SEED-JKT-09 is another customer's private-label style; it is made and sold for that brand only.",
       open: { recordType: 'Style', recordId: 'st', tab: 'private-label' },
     })
+  })
+
+  it('s2-lines-tabs: and a colour made for another customer on a product of our range, the same team rule, naming neither customer nor colour', () => {
+    const style = { id: 'st', code: 'SEED-JKT-01' }
+    const colour = { brandPartyId: 'brand' }
+    expect(privateColourFinding(line, style, colour, { id: 'brand', teamPartyId: null })).toBeNull()
+    expect(privateColourFinding(line, style, colour, { id: 'rider', teamPartyId: 'brand' })).toBeNull()
+    expect(privateColourFinding(line, style, { brandPartyId: null }, { id: 'other', teamPartyId: null })).toBeNull()
+    for (const teamPartyId of [null, 'another team'])
+      expect(privateColourFinding(line, style, colour, { id: 'other', teamPartyId })).toEqual({
+        code: 'PRIVATE_LABEL',
+        severity: 'BLOCKS',
+        message: 'Line 20 (SEED-JKT-01): this colour was made for another customer; it is made and sold for that customer only. Pick another colour.',
+        open: { recordType: 'Style', recordId: 'st', tab: null },
+      })
   })
 
   it('refuses a colourway or a size the released revision is not released for; a whole scope passes', () => {

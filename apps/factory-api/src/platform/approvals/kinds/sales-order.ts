@@ -27,7 +27,7 @@ const HELD_GONE_ON = (number: string, status: string) => `${number} is ${status}
 async function readSubject(client: Reader, orderId: string): Promise<ApprovalSubject | null> {
   const order = await client.salesOrder.findUnique({ where: { id: orderId }, select: SUBJECT_COLUMNS })
   if (!order) return null
-  const lines = await client.salesOrderLine.findMany({ where: { orderId }, orderBy: [{ seq: 'asc' }, { id: 'asc' }], select: { id: true, seq: true, kind: true, styleId: true, colourwayId: true, quantity: true, unitPrice: true, netAmount: true, priceSteps: true } })
+  const lines = await client.salesOrderLine.findMany({ where: { takenOut: false, orderId }, orderBy: [{ seq: 'asc' }, { id: 'asc' }], select: { id: true, seq: true, kind: true, styleId: true, colourwayId: true, quantity: true, unitPrice: true, netAmount: true, priceSteps: true } })
   const sizes = lines.length === 0 ? [] : await client.salesOrderLineSize.findMany({ where: { lineId: { in: lines.map((line) => line.id) } }, orderBy: [{ lineId: 'asc' }, { size: 'asc' }], select: { lineId: true, size: true, quantity: true, unitPrice: true } })
   const party = await client.party.findUnique({ where: { id: order.partyId }, select: { code: true, legalName: true } })
   const shape = await orderShapeOf(client, order)

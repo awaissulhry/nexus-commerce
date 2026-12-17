@@ -22,6 +22,7 @@ import { readScope } from '../release/scope'
 import { readDepthSteps, readMachineClasses, readPlans, readSettings, settingViewOf, variantsOfRow, checkpointViewOf } from '../routing-depth/store'
 import { readSubcontracts, readWorkshops } from '../routing/read'
 import { resolvedTextsOf } from '../style-texts/texts'
+import { coloursOfOthers } from '../styles/colours-of-others'
 import { instructionInForce } from '../../production/instructions/lookup'
 import { STEP } from '../../production/instructions/store'
 
@@ -69,6 +70,8 @@ export interface LoadOptions {
   readonly compliance: StyleComplianceView | null
   /** The company whose instructions, packing rules and tests count (the style's; a tenant-wide style's: the one named). */
   readonly companyId: string | null
+  /** s2-lines-tabs (the brand wall, D7): a Customer copy and the party it is for (null: named nobody) — no colour made for another customer. */
+  readonly customerCopy?: { readonly partyId: string | null } | undefined
   /** May the caller see the production control tests of a company (compliance.certificates.view over it). */
   readonly seesTestsOf: (companyId: string) => boolean
 }
@@ -104,10 +107,13 @@ async function userNames(db: Reader, ids: readonly (string | null)[]): Promise<M
  * the materials a certificate covers as a part — the BOM's own read (compliance certifiedItemIds, the ONE rule), so a line's
  * `certifiedPart` and "Parts of the certificate" never disagree.
  */
-async function bomLinesOf(db: Reader, style: BomStyleRow, revision: RevisionRow, options: LoadOptions): Promise<{ lines: BomLineFacts[]; materials: ReadonlyMap<string, string>; certified: ReadonlySet<string> }> {
+async function bomLinesOf(db: Reader, style: BomStyleRow, revision: RevisionRow, options: LoadOptions, others: ReadonlySet<string>): Promise<{ lines: BomLineFacts[]; materials: ReadonlyMap<string, string>; certified: ReadonlySet<string> }> {
   const loaded = await loadStructure(db, style, revision)
-  const { bom } = loaded
   const recordOf = new Map(loaded.records.map((row) => [row.id, row]))
+  // s2-lines-tabs (D7): a line of another customer's colour only, and the lines under it, are not on the copy.
+  const lineOf = new Map(loaded.bom.lines.map((line) => [line.id, line]))
+  const ofOthers = (id: string | null): boolean => id !== null && (others.has(lineOf.get(id)?.colourwayId ?? '') || ofOthers(recordOf.get(id)?.parentLineId ?? null))
+  const bom = others.size === 0 ? loaded.bom : { ...loaded.bom, lines: loaded.bom.lines.filter((line) => !ofOthers(line.id)) }
   const lineView = new Map(bomViewOf(bom).lines.map((line) => [line.id, line] as const))
   const colourwayOf = new Map(bom.colourways.map((colourway) => [colourway.id, colourway]))
   const optionValues = await valueNames(db, loaded.records.flatMap((row) => (row.optionValueId ? [row.optionValueId] : [])))
@@ -146,7 +152,7 @@ async function bomLinesOf(db: Reader, style: BomStyleRow, revision: RevisionRow,
       bySize: view.bySize.map((entry) => ({ size: entry.size, qty: entry.qty, gross: entry.gross })),
       colour: view.itemColour ? { code: view.itemColour.code, name: view.itemColour.name } : null,
       colourwayOnly: colourway ? { code: colourway.code, name: colourway.name } : null,
-      colours: view.colours.map((cell) => ({ colourway: colourwayOf.get(cell.colourwayId)?.code ?? '?', colour: cell.itemColour.code ? { code: cell.itemColour.code, name: cell.itemColour.name } : null })),
+      colours: view.colours.filter((cell) => !others.has(cell.colourwayId)).map((cell) => ({ colourway: colourwayOf.get(cell.colourwayId)?.code ?? '?', colour: cell.itemColour.code ? { code: cell.itemColour.code, name: cell.itemColour.name } : null })),
       option: option ? `${named(option.group.nameI18n as Prisma.JsonValue, option.group.name, options.language)}: ${named(option.nameI18n as Prisma.JsonValue, option.name, options.language)}` : null,
       routingStep: view.routingStep ? { seq: view.routingStep.seq, code: view.routingStep.code } : null,
       subAssembly: target ? { styleCode: target.code, revision: target.revision } : null,
@@ -174,12 +180,13 @@ async function bomLinesOf(db: Reader, style: BomStyleRow, revision: RevisionRow,
  * the design's two pictures with pins). owr-s4-7s: only the pins in place — a pin taken out and kept (`out: true`, BASE wave 2)
  * is in no copy.
  */
-async function picturesOf(db: Reader, styleId: string, revisionId: string): Promise<TechPackPicture[]> {
-  const rows = await db.styleImage.findMany({
+async function picturesOf(db: Reader, styleId: string, revisionId: string, others: ReadonlySet<string>): Promise<TechPackPicture[]> {
+  const all = await db.styleImage.findMany({
     where: { styleId, OR: [{ revisionId: null }, { revisionId }] },
     select: { id: true, kind: true, view: true, revisionId: true, colourwayId: true, caption: true, isMain: true, fileId: true, callouts: true, seq: true, createdAt: true },
     orderBy: [{ seq: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
   })
+  const rows = all.filter((row) => row.colourwayId === null || !others.has(row.colourwayId))
   const colourways = new Map((await db.colourway.findMany({ where: { styleId }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]))
   return rows.map((row) => ({
     id: row.id,
@@ -244,8 +251,9 @@ async function departmentsOf(db: Reader, revisionId: string, language: TechPackL
 
 // ---- construction -------------------------------------------------------------------------------------------------------------
 
-async function constructionOf(db: Reader, styleId: string, revisionId: string, options: LoadOptions): Promise<{ steps: StepFacts[] }> {
-  const steps = await readDepthSteps(db, revisionId)
+async function constructionOf(db: Reader, styleId: string, revisionId: string, options: LoadOptions, others: ReadonlySet<string>): Promise<{ steps: StepFacts[] }> {
+  // s2-lines-tabs (D7): a step of another customer's colours only is not on the copy; a step of some names the rest.
+  const steps = (await readDepthSteps(db, revisionId)).filter((step) => step.appliesToColourwayIds.length === 0 || step.appliesToColourwayIds.some((id) => !others.has(id)))
   const own = await readSettings(db, 'step', steps.map((step) => step.id))
   const library = await readSettings(
     db,
@@ -263,7 +271,8 @@ async function constructionOf(db: Reader, styleId: string, revisionId: string, o
   for (const step of steps) {
     const settings = own.get(step.id) ?? library.get(step.operationId) ?? []
     const plan = step.inspectionPlanId ? plans.get(step.inspectionPlanId) : undefined
-    const forCells = variantWords(variantsOfRow(step), (id) => colourways.get(id) ?? '?', (id) => (optionNames.get(id) ? `${optionNames.get(id)!.group.code}: ${optionNames.get(id)!.code}` : '?'))
+    const variants = variantsOfRow(step)
+    const forCells = variantWords({ ...variants, colourwayIds: variants.colourwayIds.filter((id) => !others.has(id)) }, (id) => colourways.get(id) ?? '?', (id) => (optionNames.get(id) ? `${optionNames.get(id)!.group.code}: ${optionNames.get(id)!.code}` : '?'))
     const subcontract = subcontracts.get(step.id)
     const workshop = subcontract ? workshops.get(subcontract.supplierId) : undefined
     let instruction: StepFacts['instruction'] = null
@@ -478,6 +487,16 @@ function complianceFactsOf(compliance: StyleComplianceView, scope: string, certi
   }
 }
 
+/**
+ * s2-lines-tabs (D7): the release scope a Customer copy says: without another customer's colours. A revision released for such colours only
+ * says "—" (no colour named at all would say "every colourway").
+ */
+const NO_COLOUR_SHOWN = { id: '—', code: '—', status: 'ACTIVE' as const }
+export function scopeWithout<Scope extends { readonly colourwayIds: readonly string[] }>(scope: Scope, others: ReadonlySet<string>): Scope {
+  const shown = scope.colourwayIds.filter((id) => !others.has(id))
+  return shown.length === scope.colourwayIds.length ? scope : { ...scope, colourwayIds: shown.length > 0 ? shown : [NO_COLOUR_SHOWN.id] }
+}
+
 // ---- the whole ------------------------------------------------------------------------------------------------------------------
 
 /** Everything the tech pack of one revision shows (the office's view; the audience is view.ts's). */
@@ -488,14 +507,15 @@ export async function loadTechPack(db: Reader, style: TechPackStyleRow, revision
   const sizeLabel = new Map(sizes.map((size) => [size.code, size.label ?? size.code]))
   const brand = style.brandPartyId ? (await partiesOf(db, [style.brandPartyId])).get(style.brandPartyId) ?? null : null
   const typeName = style.productTypeProfileId ? ((await db.productTypeProfile.findUnique({ where: { id: style.productTypeProfileId }, select: { name: true, nameI18n: true } })) ?? null) : null
-  const colourwayRows = await db.colourway.findMany({ where: { styleId: style.id }, select: { id: true, code: true, name: true, status: true, colourId: true, description: true }, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })
-  const scope = await readScope(db, revision.id)
-  const scopeText = scopeWords(scope, { colourways: colourwayRows.map((row) => ({ id: row.id, code: row.code, status: row.status })), sizes: style.sizes })
+  const others = options.customerCopy ? await coloursOfOthers(db, { styleId: style.id }, options.customerCopy.partyId) : new Set<string>()
+  const colourwayRows = (await db.colourway.findMany({ where: { styleId: style.id }, select: { id: true, code: true, name: true, status: true, colourId: true, description: true }, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })).filter((row) => !others.has(row.id))
+  const scope = scopeWithout(await readScope(db, revision.id), others)
+  const scopeText = scopeWords(scope, { colourways: [...colourwayRows.map((row) => ({ id: row.id, code: row.code, status: row.status })), NO_COLOUR_SHOWN], sizes: style.sizes })
   const revisions = await db.styleRevision.findMany({ where: { styleId: style.id }, select: { id: true, revision: true, status: true, releasedAt: true, releasedById: true, effectiveFrom: true, effectiveTo: true, changeNote: true }, orderBy: { revision: 'desc' } })
   const inForce = revisions.find((row) => row.status === 'RELEASED') ?? null
   const people = await userNames(db, [revision.releasedById, ...revisions.map((row) => row.releasedById)])
 
-  const { lines, materials, certified } = await bomLinesOf(db, style, revisionRow, options)
+  const { lines, materials, certified } = await bomLinesOf(db, style, revisionRow, options, others)
   const colours = await db.colour.findMany({ where: { id: { in: colourwayRows.flatMap((row) => (row.colourId ? [row.colourId] : [])) } }, select: { id: true, code: true, name: true, nameI18n: true, system: true, reference: true } })
   const colourOf = new Map(colours.map((colour) => [colour.id, colour]))
   const colourDependent = lines.filter((line) => line.colourDependent)
@@ -503,10 +523,10 @@ export async function loadTechPack(db: Reader, style: TechPackStyleRow, revision
   const specLoaded = await loadSpec(db, style, revisionRow)
   const spec = specLoaded.spec ? specViewOf(specLoaded) : null
 
-  const pictures = await picturesOf(db, style.id, revision.id)
+  const pictures = await picturesOf(db, style.id, revision.id, others)
   const artwork = await artworkOf(db, style.id, style.productType)
   const patterns = await patternsOf(db, revision.id)
-  const construction = options.construction ? await constructionOf(db, style.id, revision.id, options) : null
+  const construction = options.construction ? await constructionOf(db, style.id, revision.id, options, others) : null
   const labels = await labelsOf(db, style, revision.labelTemplateId, options)
   const protection = options.compliance ? await protectionOf(db, style.id, revision.id, options.compliance, options) : null
   const certifiedParts = options.compliance ? certifiedPartsOf(materials, certified) : []
@@ -545,7 +565,7 @@ export async function loadTechPack(db: Reader, style: TechPackStyleRow, revision
       releasedAt: revision.releasedAt ? toUtcIso(revision.releasedAt) : null,
       effectiveFrom: day(revision.effectiveFrom),
       scope: scopeText,
-      scopeColourways: scope.colourwayIds.map((id) => colourwayRows.find((row) => row.id === id)?.code ?? '?'),
+      scopeColourways: scope.colourwayIds.map((id) => (id === NO_COLOUR_SHOWN.id ? NO_COLOUR_SHOWN.code : (colourwayRows.find((row) => row.id === id)?.code ?? '?'))),
       scopeSizes: [...scope.sizes],
       completenessPct: text(revision.completenessPct),
       output: `${revision.outputQuantity} ${revision.outputUom}`,

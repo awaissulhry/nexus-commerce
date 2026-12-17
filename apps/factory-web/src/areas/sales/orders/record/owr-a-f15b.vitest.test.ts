@@ -60,7 +60,7 @@ describe('owr-a-f15b: each named place reads the ONE helper (lib/order-lines/lin
     const baskets = read('areas/sales/orders/record/view/production/WorkOrdersSection.tsx')
     expect(baskets).toContain('const labels = useLineLabels(order.lines)')
     expect(baskets).toContain('card.salesOrderLineId ? (labels.get(card.salesOrderLineId) ?? null) : null')
-    expect(baskets).toContain("lines: order.lines.filter((line) => !line.feeKind).map((line) => labels.get(line.id) ?? [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · '))")
+    expect(baskets).toContain("lines: order.lines.filter((line) => !line.feeKind && !line.takenOut /* s2-lines-tabs (R6) */).map((line) => labels.get(line.id) ?? [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · '))")
     expect(read('areas/sales/orders/record/view/overview/FlowProgressCard.tsx')).toContain('linesProgressOf(order.lines, model.flow.baskets, labels)')
     expect(read('areas/sales/orders/record/view/ProductionTab.tsx')).toContain('<RouteOfEachLinePart companyId={order.companyId} orderId={order.id} lineLabels={lineLabels} />')
     expect(read('areas/products/_shared/parts/RouteOfEachLinePart.tsx')).toContain("lineRowsOf(answer, looks, fixed, (no) => sayDept('unknown', { no }), lineLabels)")

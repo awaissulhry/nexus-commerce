@@ -14,7 +14,7 @@ import { extraChoicesOf, heldWordsOf, issuePhrases, outcomeHeld, type CellFloors
 import { frozenOffer, frozenProblemsOf } from '../../../depth/model'
 import type { Freeze } from '../../../depth/api'
 import { ExtraPieces } from '../../../../../home/approvals/requests/view/ExtraPieces'
-import { askDefaultOf, bodyLinesOf, feeProblem, reasonOf, reviewRowsOf, type LinesDraft, type ReviewRow } from '../../lines-draft'
+import { askDefaultOf, bodyLinesOf, feeProblem, openAskWordsOf, reasonOf, reviewRowsOf, type LinesDraft, type ReviewRow } from '../../lines-draft'
 import type { LinesTabActions, ReviewState } from '../../lines-tab-model'
 import { useFlowWords } from '../../flow-words' // owr-s2-42 item 4: "New order" (the band's word)
 import { lineNameOf } from './StyleTable'
@@ -228,7 +228,7 @@ export function ReviewSave({ order, subject = null, draft, review, seesPrices, f
     <DoItAnywayWindow
       open={Boolean(review.anyway)}
       onClose={() => actions?.onAnywayClose?.()}
-      warnings={review.anyway?.warnings ?? []}
+      warnings={(review.anyway?.warnings ?? []).map((warning) => ({ ...warning, words: openAskWordsOf(warning, locale) }))}
       act={{ words: t('review.save'), run: (override) => actions?.onSaveAnyway?.(override), busy: saving }}
     />
     </>

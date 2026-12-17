@@ -112,7 +112,7 @@ export interface MadeLine {
 export async function madeLinesOf(client: Client, orderIds: readonly string[]): Promise<MadeLine[]> {
   if (orderIds.length === 0) return []
   const lines = await client.salesOrderLine.findMany({
-    where: { orderId: { in: [...orderIds] }, kind: { not: 'FEE' } },
+    where: { takenOut: false, orderId: { in: [...orderIds] }, kind: { not: 'FEE' } },
     orderBy: [{ seq: 'asc' }, { id: 'asc' }],
     select: { id: true, orderId: true, seq: true, quantity: true, description: true, styleId: true, colourwayId: true },
   })
