@@ -1,5 +1,6 @@
 'use client'
 
+import { stepRowsPlanOf } from './step-rows' // N16 (Session 3): the rows Move N to a step… takes
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import type { Tone } from '@nexus/ui/primitives'
@@ -29,6 +30,7 @@ import { mapStylesOf } from '../../../inquiries/catalogue-model'
 import { runGiveDesigner } from './give-designer' // owr-s2-38 step 2 (W-14c): ONE designer → given at once, no window
 // owr-s5-f1011 (plan-S2 F10 rows 38, 39, 41): the leather write, the size file (attach, open, take out), the line's mockup.
 import { leatherChoicesOf, lineKeyParts, patchLeather } from './map'
+import { stepRowOpen } from './map' // N16 (Session 3)
 import { attachSizeFile } from './size-file'
 import { previewLink } from '../../../../../record-panels/files/api'
 import { browserAddress } from '../../../../../lib/api/browser-address'
@@ -60,6 +62,7 @@ export type OfficeWindowState =
   | { readonly kind: 'print' | 'printAgain' | 'ship'; readonly orderId: string }
   | { readonly kind: 'designer'; readonly rows: readonly SheetRowRead[]; readonly skipped: number } /* owb-of4: Give to the designer */
   | { readonly kind: 'mockup'; readonly orderKey: string; readonly orderId: string; readonly lineId: string } /* owr-s5-f1011 (row 41) */
+  | { readonly kind: 'step'; readonly rows: readonly SheetRowRead[] } /* N16 (Session 3): Move N to a step… */
 
 export interface OfficeSheetModel {
   /** owr-s1-f4b (F4; P sheetGo): the sheet row key of the line "Open the sheet" named (its product cell takes the cursor); null: none. */
@@ -156,6 +159,8 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const prefix = companyPrefix(session.company?.code ?? '')
   const companyId = session.company?.id ?? session.companies[0]?.id ?? ''
   const manage = session.permissions.includes('orders.manage')
+  const mayStep = session.permissions.includes('orders.step') // N16 (Session 3; D4): Move N to a step…
+  const o = useT('orders') // N16: the step window's words
   const asked = params?.get('life') ?? null
   const filter: SheetFilter = isSheetFilter(asked) ? asked : 'all'
   const q = params?.get('q') ?? ''
@@ -431,6 +436,10 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
         case 'asks':
           setShown({ kind: 'asks', row })
           return
+        case 'step':
+          // N16 (Session 3): the row's ⋯ — this order alone (its version guards the press).
+          if (mayStep && stepRowOpen(row)) setShown({ kind: 'step', rows: [row] })
+          return
         case 'print':
         case 'printAgain':
         case 'ship':
@@ -450,7 +459,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
           return
       }
     },
-    [router, prefix, rowOf, manage, openLine, chatPanel, t],
+    [router, prefix, rowOf, manage, mayStep, openLine, chatPanel, t],
   )
   const onNewOrder = useCallback(
     async (seed: { column: SheetColumnId; value: string }) => {
@@ -579,15 +588,31 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
             { id: 'restrict', words: t('office.bulk.restrict'), icon: 'lock', run: (keys: readonly string[]) => void runRestrict(keys), countOf: (keys: readonly string[]) => restrictPlanOf(rowsRef.current ?? [], keys).go.length },
           ]
         : []),
+      // N16 (owner round 2026-12-17, Session 3): Move N to a step… — the confirmed orders (≤ 50 at a time; the rest are told by the server).
+      ...(mayStep
+        ? [
+            {
+              id: 'step',
+              words: o('stepByHand.menuMany'),
+              icon: 'arrow-right',
+              wordsOf: (count: number) => o('stepByHand.menuCount', { count }),
+              run: (keys: readonly string[]) => {
+                const plan = stepRowsPlanOf(rowsRef.current ?? [], keys)
+                if (plan.go.length > 0) setShown({ kind: 'step', rows: plan.go })
+              },
+              countOf: (keys: readonly string[]) => stepRowsPlanOf(rowsRef.current ?? [], keys).go.length,
+            },
+          ]
+        : []),
       { id: 'export', words: t('office.bulk.export'), icon: 'download', run: runExport },
     ],
-    [manage, t, runConfirm, openDesigner, runRestrict, runExport],
+    [manage, mayStep, o, t, runConfirm, openDesigner, runRestrict, runExport],
   )
 
   const products = useMemo(() => kindWordsFor(locale, reader), [locale, reader]) // owr-a-f15b (W10): the kinds' words, a piece's name
   // owr-s5-f1011 (row 39): the paperclip and × for a person with files.upload (the server checks it over the order's customer).
   const uploads = session.permissions.includes('files.upload')
-  const orders = useMemo(() => (rows ?? []).map((row) => sheetOrderOf(row, prefix, t, products, uploads)), [rows, prefix, t, products, uploads])
+  const orders = useMemo(() => (rows ?? []).map((row) => sheetOrderOf(row, prefix, t, products, uploads, mayStep)), [rows, prefix, t, products, uploads, mayStep])
   const pictures = useMemo<SheetPictures>(() => ({ read: pictureReader(api), sourceOf: (record) => (record.kind === 'ORDER' ? 'order' : 'portalOrder') }), [api])
 
   // owr-s2-15 (look round 2, S2-4 foot; prototype sheet.js:162): "last change" = the newest change of the rows read (each row's own

@@ -4031,5 +4031,113 @@
       "told": "non riceve e-mail; la pagina stessa dice che non è più valida.",
       "never": "La richiesta, il suo importo e i suoi pagamenti non cambiano."
     }
+  },
+  "stepByHand": {
+    "menu": "Sposta a una fase…",
+    "menuMany": "Sposta a una fase…",
+    "title": "Sposta {number} a una fase",
+    "titleMany": "Sposta {count} ordini a una fase",
+    "subFacts": "i fatti dicono: {step}",
+    "subMany": "La fase mostrata su ogni ordine. Il lavoro reale non si sposta.",
+    "pick": "La fase da mostrare",
+    "nowFacts": "ora: i fatti",
+    "nowShown": "ora: a mano",
+    "shown": "{step} · impostata a mano",
+    "nowByHand": "Ora · impostata a mano",
+    "byHand": "a mano",
+    "makingShort": "In prod.",
+    "factsChip": "fatti: {step}",
+    "step": {
+      "CONFIRMED": "Confermato",
+      "IN_PRODUCTION": "In produzione",
+      "READY": "Pronto per la spedizione",
+      "SHIPPED": "Spedito",
+      "DELIVERED": "Consegnato"
+    },
+    "small": {
+      "CONFIRMED": "prima del lavoro",
+      "IN_PRODUCTION": "il lavoro è in corso",
+      "READY": "imballato, non partito",
+      "SHIPPED": "partito verso il cliente",
+      "DELIVERED": "dal cliente"
+    },
+    "facts": {
+      "PENDING_APPROVAL": "In attesa di un sì",
+      "CONFIRMED": "Confermato",
+      "IN_PRODUCTION": "In produzione",
+      "READY": "Pronto per la spedizione",
+      "PARTLY_SHIPPED": "Spedito in parte",
+      "SHIPPED": "Spedito",
+      "DELIVERED": "Consegnato",
+      "CLOSED": "Chiuso",
+      "CANCELLED": "Annullato"
+    },
+    "changes": "Cosa cambia",
+    "changesMany": "Cosa cambia su ogni ordine",
+    "change": {
+      "shown": "La fase mostrata su questo ordine:",
+      "shownMany": "La fase mostrata sull'ordine:",
+      "unpicked": "quella che scegli",
+      "history": "Una riga nella storia: chi, quando e perché",
+      "chat": "Una nota nella chat dell'ordine"
+    },
+    "keeps": "Cosa NON si sposta",
+    "keep": {
+      "stock": "Magazzino",
+      "work": "Ordini di lavoro e cesti",
+      "shipments": "Spedizioni",
+      "ddt": "DDT e tracciamento",
+      "money": "Fatture e pagamenti",
+      "door": {
+        "stock": "Magazzino › Giacenze",
+        "work": "Produzione › Tabellone dei cesti",
+        "shipments": "Per spedire davvero: Magazzino › Spedizioni",
+        "ddt": "Magazzino › Spedizioni › la spedizione",
+        "money": "Amministrazione › Fatture"
+      }
+    },
+    "why": "Perché?",
+    "needed": "obbligatorio",
+    "show": "Mostra questa fase a {customer}",
+    "showMany": "Mostra questa fase ai clienti: {customers}",
+    "showNoName": "Mostra questa fase al cliente",
+    "showHint": "Leggono “{step}” sul loro ordine. Nessuna mail viene inviata.",
+    "showHintNone": "Leggono la fase come una parola semplice sul loro ordine. Nessuna mail viene inviata.",
+    "showHintOff": "Continuano a leggere la fase reale.",
+    "note": "Quando la fase reale si sposta, i fatti tornano a valere da soli.",
+    "noteShipped": "Quando la spedizione reale parte, i fatti tornano a valere da soli.",
+    "act": "Sposta a {step}",
+    "actMany": "Sposta {count} a {step}",
+    "actNone": "Sposta a una fase",
+    "actNoneMany": "Sposta {count} a una fase",
+    "held": {
+      "pick": "Scegli prima una fase.",
+      "card": "Questo ordine non può andare a quella fase: scegline un'altra.",
+      "reason": "Scrivi prima il motivo (almeno {min} caratteri).",
+      "reasonLong": "Il motivo è al massimo {max} caratteri.",
+      "tooMany": "Al massimo {max} ordini alla volta.",
+      "none": "Nessuno degli ordini scelti può spostarsi: chiusi, annullati o in attesa di un sì."
+    },
+    "chip": "impostata a mano",
+    "chipHint": "La fase mostrata è stata impostata a mano. I fatti dicono: {facts}.",
+    "factsSay": "I fatti dicono: {facts}",
+    "hidden": "Non mostrata al cliente",
+    "by": "{who} · {when} · motivo: “{reason}”",
+    "byNoOne": "{when} · motivo: “{reason}”",
+    "undo": "Annulla",
+    "undoGroup": "Annulla (tutti e {count})",
+    "undoing": "Annullo…",
+    "done": {
+      "one": "{number} ora mostra “{step}”. Nient'altro si è spostato.",
+      "many": "{count} ordini ora mostrano “{step}”. Nient'altro si è spostato.",
+      "stay": "{count} restano come sono: {list}",
+      "unseen": "{count} sono fuori dalla tua portata.",
+      "undone": "Di nuovo i fatti."
+    },
+    "failed": "La fase non è stata spostata: {why}",
+    "undoFailed": "L'annullamento non è andato a buon fine: {why}",
+    "stale": "Qualcuno ha appena cambiato questo ordine: rileggilo e riprova.",
+    "refusedOther": "Il server l'ha rifiutato. Rileggi l'ordine e riprova.",
+    "menuCount": "Sposta {count} a una fase…"
   }
 }

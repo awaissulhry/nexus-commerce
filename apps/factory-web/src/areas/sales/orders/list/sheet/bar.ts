@@ -1,3 +1,4 @@
+import { STEP_SET_MANY_MAX, stepSetOpen } from '@nexus/factory-domain/sales/orders/step-set' // N16
 import { assignHeld } from '../../../../_shared/production-supervisor/model'
 import { openHeld } from '../../../../production/_shared/notes/model'
 import { BATCH_MAX } from '../../../../../record-panels/tasks/model'
@@ -50,13 +51,15 @@ export interface BarCan {
   readonly todo: boolean
   /** Finance's right to make invoice drafts: Invoice shipped goods. */
   readonly invoices: boolean
+  /** N16 (owner round 2026-12-17, Session 3; D4) — orders.step: Move N to a step… (absent: not drawn). */
+  readonly step?: boolean
 }
 
 /** A reader with no act at all (a read-only role). */
 export const NO_BAR_CAN: BarCan = Object.freeze({ ship: false, urgency: false, manage: false, close: false, decide: false, post: false, supervisor: false, task: false, todo: false, invoices: false })
 
 /** The bar's acts, by id. */
-export type BarActId = 'ship' /* F-CW-301 */ | 'ask' | 'priority' | 'reply' | 'assign' | 'task' | 'note' | ManyCommand | 'urgencyRegular' | 'urgencyUnlock' /* F-CW-302 */ | 'invoice'
+export type BarActId = 'ship' /* F-CW-301 */ | 'ask' | 'priority' | 'reply' | 'assign' | 'task' | 'note' | ManyCommand | 'urgencyRegular' | 'urgencyUnlock' /* F-CW-302 */ | 'invoice' | 'step' /* N16 */
 /** The entries of Ask ▾ (S8: exactly two; S37: a reader who may not make a customer's to-dos gets the first alone). */
 export type AskEntryId = 'askProduction' | 'askCustomer'
 
@@ -112,6 +115,7 @@ export const BAR_ORDER: ReadonlyArray<{ readonly id: BarActId; readonly group: n
   { id: 'ready', group: 2 },
   { id: 'close', group: 2 },
   { id: 'confirm', group: 2 },
+  { id: 'step', group: 2 }, // N16 (Session 3): Move N to a step… — the order's own command, by hand
   { id: 'urgencyRegular', group: 3 }, // F-CW-302: the customer's urgency as we steer it
   { id: 'urgencyUnlock', group: 3 },
   { id: 'invoice', group: 4 },
@@ -154,6 +158,8 @@ export function barAllowed(id: BarActId, can: BarCan): boolean {
       return can.urgency
     case 'invoice':
       return can.invoices
+    case 'step':
+      return can.step === true
   }
 }
 
@@ -182,6 +188,11 @@ export function barHeld(id: Exclude<BarActId, 'ask'>, rows: readonly BarRow[], c
     case 'invoice': {
       const key = invoiceShippedHeld(rows.length)
       return key ? { ns: 'sheet', key } : null
+    }
+    case 'step': {
+      // N16: at most 50 at a time; none that may move (closed, cancelled, waiting for a yes): held with words. The server tells the rest.
+      if (rows.length > STEP_SET_MANY_MAX) return { ns: 'orders', key: 'stepByHand.held.tooMany', params: { max: STEP_SET_MANY_MAX } }
+      return rows.some((row) => stepSetOpen(row.status)) ? null : { ns: 'orders', key: 'stepByHand.held.none' }
     }
     default: {
       const words = manyHeld(id, rows, can)

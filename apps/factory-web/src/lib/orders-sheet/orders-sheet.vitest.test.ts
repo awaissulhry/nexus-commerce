@@ -9,7 +9,7 @@ import { fixedDepartments } from '../department/model'
 import { departmentWordsFor } from '../department/words'
 import { CONFIRMED_ASKED, DRAFT, IN_PRODUCTION, SENT_TEXT, SHEET_ORDERS, line, order } from './fixtures'
 import type { OrdersSheetOrder } from './model'
-import { actColumnOf, ChipButton, IdentityCell, ValueCell, type SheetContext } from './view/SheetCells'
+import { actColumnOf, ChipButton, IdentityCell, ValueCell, WhereChip, type SheetContext } from './view/SheetCells'
 import { shortWhenOf } from '../change-log/model'
 import { pickedColumnsOf, pickedOfPreferences, preferencesOfPicked } from './columns'
 import { SheetCards } from './view/SheetCards'
@@ -44,6 +44,7 @@ import {
   targetOf,
   totalsOf,
   type SheetRow,
+  factsOrderOf,
 } from './rows'
 
 const rowOf = (rows: readonly SheetRow[], key: string): SheetRow => {
@@ -560,7 +561,8 @@ describe('owr-s2-3 — the ONE sheet as the design, in both doors', () => {
     expect(readFileSync(new URL('./view/OrdersSheet.tsx', import.meta.url), 'utf8')).toContain('<BulkBand selected={selected} bulk={props.bulk}')
     const sheet = readFileSync(new URL('./view/BulkBand.tsx', import.meta.url), 'utf8')
     expect(sheet).toContain('<div className="fw-osh-bulk" role="region"')
-    expect(sheet).toContain("const words = count ? t('part.bulkCount', { words: act.words, count }) : act.words")
+    // s3-steps, pin moved: an act whose words hold their count says them itself (N16: "Move 3 to a step…", picture 10)
+    expect(sheet).toContain("const words = count ? (act.wordsOf ? act.wordsOf(count) : t('part.bulkCount', { words: act.words, count })) : act.words")
     expect(sheet).toContain("heldReason={count === 0 ? t('part.bulkNone') : null}")
     expect(sheet).toContain('{act.ellipsis ? `${words}…` : words}')
     expect(t('part.bulkCount', { words: 'Send the drafts', count: 2 })).toBe('Send the drafts · 2')
@@ -675,6 +677,19 @@ describe('owr-s2-15 — the ONE sheet as the design, round 2 (both doors)', () =
     expect(cards('portal', [{ ...working, promised: '2026-12-18' }])).toContain('Promised ')
   })
 
+  // N16 (Session 3; picture 10): one chip, a hand and the step shown; its tip says the facts; the pieces go on saying the facts.
+  it('N16: a step set by hand — ONE chip in "Where it is" (a hand, the step, the facts in its tip), the pieces keep the facts', () => {
+    const byHand: OrdersSheetOrder = { ...IN_PRODUCTION, life: 'SHIPPED', byHand: { factsLife: 'IN_PRODUCTION' } }
+    const where = draw(createElement(WhereChip, { order: byHand, department: () => null }))
+    expect(where.match(/class="nds-pill/g)).toHaveLength(1)
+    expect(where).toContain('fw-oc-hand')
+    expect(where).toContain('lucide-hand')
+    expect(where).toContain('Shipped<span class="nds-vh"> · set by hand</span>')
+    expect(where).toContain('title="Set by hand. The facts say: In production."')
+    expect(factsOrderOf(byHand)).toMatchObject({ life: 'IN_PRODUCTION', byHand: null })
+    expect(factsOrderOf(IN_PRODUCTION)).toBe(IN_PRODUCTION)
+  })
+
   // N12 (the Owner 2026-12-17: "the buttons are cropped … pinned to the right, with proper width"): was a data column of 124 px, not pinned.
   it('N12: the act column is the design system\'s actionsColumn, last and pinned right; per row the verbs the old cell drew', () => {
     const opened: string[] = []
@@ -718,6 +733,17 @@ describe('owr-s2-15 — the ONE sheet as the design, round 2 (both doors)', () =
     expect(verbsOf(portal, { key: DRAFT.lines[0]!.key, kind: 'C', order: DRAFT, line: DRAFT.lines[0]!, index: 0 })).toEqual([])
     expect(verbsOf(office, { key: NEW_ROW_KEY, kind: 'N', order: null, line: null, index: -1 })).toEqual([])
     expect(verbsOf(office, { key: 'totals', kind: 'T', order: null, line: null, index: -1 })).toEqual([])
+    // N16 (Session 3; picture 10): the row's ⋯ beside Open — "Move to a step…" where the office's door offers it; else no item (no ⋯)
+    type Menu = { readonly items: (row: SheetRow) => { id?: string; label?: unknown; onSelect?: () => void }[]; readonly menuLabel: (row: SheetRow) => string }
+    const moved: string[] = []
+    const menu = actColumnOf('office', t, (target) => void moved.push(target)).cellRendererParams as Menu
+    const mayStep = pRowOf({ ...IN_PRODUCTION, may: { ...IN_PRODUCTION.may, step: true } })
+    expect(menu.items(mayStep).map((item) => [item.id, item.label])).toEqual([['step', 'Move to a step…']])
+    menu.items(mayStep)[0]!.onSelect?.()
+    expect(moved).toEqual([`step:${IN_PRODUCTION.key}`])
+    expect(menu.menuLabel(mayStep)).toBe(`More for ${IN_PRODUCTION.number}`)
+    expect(menu.items(pRowOf(IN_PRODUCTION))).toEqual([])
+    expect((portal.cellRendererParams as Menu).items(mayStep)).toEqual([])
     // the sheet draws it after the bands, when the door's columns (Customise) name `act`; no width, band or class of the old column stays
     // always drawn: a Customise pick or an old saved pick never hides the row's buttons (both doors list it locked right)
     expect(sheetSource).toContain('return [...bands, actColumnOf(kind, t, onOpen)]')

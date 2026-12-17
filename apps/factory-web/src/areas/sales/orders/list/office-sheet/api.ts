@@ -83,6 +83,8 @@ export const sheetRowSchema = z.object({
   /** owr-s2-37b (look round 6, C-name): + tradeName — the customer's short name (additive; null or absent: none, the legal `name` then). */
   party: z.object({ id: z.string(), code: z.string(), name: z.string(), tradeName: z.string().nullable().optional() }),
   life: z.enum(ORDER_LIFE),
+  /** N16 (owner round 2026-12-17, Session 3): ORDER only — the life shown was set by hand; the facts' own life beside it. Absent: none. */
+  byHand: z.object({ factsLife: z.enum(ORDER_LIFE) }).nullable().default(null),
   wantedFor: z.string().nullable(),
   promised: z.string().nullable(),
   daysLate: z.number().nullable(),

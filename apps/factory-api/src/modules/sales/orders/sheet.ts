@@ -38,6 +38,8 @@ import { orderProductionColumns, type ProductionColumns } from './production-col
 import type { OrderSheetQuery, SheetLineView, SheetRowView } from './sheet-contract'
 import { rowPairOf, sheetPairFiles, sheetPairs, type PairFiles, type PairLine } from './sheet-pairs' // owr-s2-40 (D3 a): the front + back pair
 import { dayOrNull, LEFT } from './store'
+import { handStepOf, shownStepWhere, STANDING, standingStepsOf } from './step-read' // N16: the step shown (the ONE read)
+import { handStepsKept } from '@nexus/factory-domain/sales/orders/step-set' // N16
 import { orderDesignRecords } from './design-records' // owr-s1-r5-2
 
 /**
@@ -81,6 +83,12 @@ function splitWhere(split: SheetLifeKeeps['split']): Prisma.SalesOrderWhereInput
   if (split === 'DELIVERED') return { OR: [{ status: 'DELIVERED' }, { AND: [DELIVERED_WHERE, { NOT: AT_WAREHOUSE_WHERE }] }] }
   return {}
 }
+
+/**
+ * N16 (owner round 2026-12-17, Session 3 PR 3): what a filter keeps of the ORDER rows, by the step SHOWN — an order with no standing hand
+ * step by its facts and the filter's shipment split, one with it by its hand step (step-read.ts shownStepWhere, the ONE where).
+ */
+const keptWhere = (keeps: SheetLifeKeeps): Prisma.SalesOrderWhereInput => shownStepWhere(keeps.orders, { split: keeps.split, factsExtra: splitWhere(keeps.split) })
 
 const words = (q: string) => ({ contains: q, mode: 'insensitive' as const })
 const partyNamed = (q: string): Prisma.PartyWhereInput => ({ OR: [{ legalName: words(q) }, { tradeName: words(q) }, { code: words(q) }] })
@@ -163,7 +171,7 @@ export async function orderSheet(caller: CommandCaller, query: OrderSheetQuery) 
     const requests = requestTerms(context, own, query)
     const take = query.limit + 1
     const orderRows = keeps.orders.length > 0
-      ? await client.salesOrder.findMany({ where: { AND: [orders, { status: { in: [...keeps.orders] } }, splitWhere(keeps.split), beforeCursor(cursor)] }, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], take, select: ORDER_ROW })
+      ? await client.salesOrder.findMany({ where: { AND: [orders, keptWhere(keeps), beforeCursor(cursor)] }, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], take, select: ORDER_ROW })
       : []
     const requestRows = keeps.requests.length > 0
       ? await client.portalOrderRequest.findMany({ where: { AND: [requests, { status: { in: [...keeps.requests] } }, beforeCursor(cursor)] }, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], take, select: REQUEST_ROW })
@@ -208,14 +216,17 @@ export function keepsOf(query: Pick<OrderSheetQuery, 'life' | 'withdrawn'>): She
 
 async function countsOf(client: Reader, orders: Prisma.SalesOrderWhereInput, requests: Prisma.PortalOrderRequestWhereInput): Promise<Record<SheetLife, number>> {
   const byRequest = new Map((await client.portalOrderRequest.groupBy({ by: ['status'], where: requests, _count: { _all: true } })).map((row) => [row.status as string, row._count._all]))
-  const byOrder = new Map((await client.salesOrder.groupBy({ by: ['status'], where: orders, _count: { _all: true } })).map((row) => [row.status as string, row._count._all]))
+  // N16: an order with no standing hand step counts by its facts; one with it by its hand step (the rows' own rule, keptWhere).
+  const byFactsWhere: Prisma.SalesOrderWhereInput = { AND: [orders, { stepSets: { none: STANDING } }] }
+  const byOrder = new Map((await client.salesOrder.groupBy({ by: ['status'], where: byFactsWhere, _count: { _all: true } })).map((row) => [row.status as string, row._count._all]))
+  const byHand = new Map((await client.salesOrderStepSet.groupBy({ by: ['step'], where: { ...STANDING, order: { is: orders } }, _count: { _all: true } })).map((row) => [row.step as string, row._count._all]))
   const sum = (counted: ReadonlyMap<string, number>, statuses: readonly string[]) => statuses.reduce((total, status) => total + (counted.get(status) ?? 0), 0)
   const out = {} as Record<SheetLife, number>
   for (const life of SHEET_LIVES) {
     const keeps = SHEET_LIFE_KEEPS[life]
     // A split filter (shipped, delivered) keeps by the shipments too: counted in SQL as the rows are read.
-    const ordersKept = keeps.split === null ? sum(byOrder, keeps.orders) : keeps.orders.length > 0 ? await client.salesOrder.count({ where: { AND: [orders, { status: { in: [...keeps.orders] } }, splitWhere(keeps.split)] } }) : 0
-    out[life] = sum(byRequest, keeps.requests) + ordersKept
+    const ordersKept = keeps.split === null ? sum(byOrder, keeps.orders) : keeps.orders.length > 0 ? await client.salesOrder.count({ where: { AND: [byFactsWhere, { status: { in: [...keeps.orders] } }, splitWhere(keeps.split)] } }) : 0
+    out[life] = sum(byRequest, keeps.requests) + ordersKept + sum(byHand, handStepsKept(keeps))
   }
   return out
 }
@@ -235,11 +246,12 @@ async function tilesOf(client: Reader, actor: Actor, orders: Prisma.SalesOrderWh
   }
   return {
     incoming: sent + waitingApproval,
-    waitingForPrint: await count({ status: 'CONFIRMED', prints: { none: { kind: 'FIRST' } } }),
-    inProduction: await count({ status: 'IN_PRODUCTION' }),
+    // N16: the step SHOWN (a hand step's); Late keeps following the facts.
+    waitingForPrint: await count({ AND: [shownStepWhere(['CONFIRMED']), { prints: { none: { kind: 'FIRST' } } }] }),
+    inProduction: await count(shownStepWhere(['IN_PRODUCTION'])),
     problems,
     late: await count(lateWhere(today)),
-    readyToShip: await count({ status: 'READY' }),
+    readyToShip: await count(shownStepWhere(['READY'])),
   }
 }
 
@@ -301,6 +313,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         subject: row.portalOrderRequests[0]?.subject ?? null,
         party,
         life: facts.life,
+        byHand: facts.factsLife ? { factsLife: facts.factsLife } : null, // N16
         wantedFor: dayText(row.requestedDate),
         promised,
         daysLate: late,
@@ -317,7 +330,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
           problems: facts.production?.openIssues ?? 0,
           late: (late ?? 0) > 0,
           label: facts.label,
-          next: facts.life === 'CONFIRMED' && !facts.printed ? 'PRINT' : orderFacts.printAgain.has(row.id) ? 'PRINT_AGAIN' : facts.life === 'READY_TO_SHIP' ? 'SHIP' : null,
+          // N16: the next real act follows the facts' life, never a hand step's.
+          next: (facts.factsLife ?? facts.life) === 'CONFIRMED' && !facts.printed ? 'PRINT' : orderFacts.printAgain.has(row.id) ? 'PRINT_AGAIN' : (facts.factsLife ?? facts.life) === 'READY_TO_SHIP' ? 'SHIP' : null,
           paymentNotices: orderFacts.notices.get(row.id) ?? 0,
         },
         restricted: row.floorRestricted,
@@ -341,6 +355,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       subject: row.subject,
       party,
       life,
+      byHand: null, // N16: a Draft or Sent order has no step by hand
       wantedFor: dayText(row.requestedDate),
       promised: null,
       daysLate: null,
@@ -391,6 +406,8 @@ function ownOf(record: RecordOwnColumns | undefined, lineId: string): SheetLineV
 
 interface OrderFacts {
   readonly life: OrderLife
+  /** N16: the facts' own life while a hand step stands (the row's chip says "set by hand"); null: the life is the facts'. */
+  readonly factsLife: OrderLife | null
   readonly printed: boolean
   readonly pieces: number
   readonly openAsks: number
@@ -425,6 +442,8 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
   // Our warehouse way: a leg that arrived and was not sent on (life AT_OUR_WAREHOUSE; the label received or awaited).
   const legs = await client.shipmentWarehouseLeg.findMany({ where: { shipment: { salesOrderId: { in: ids } }, arrivedAt: { not: null }, forwardedAt: null }, select: { customerLabelFileId: true, shipment: { select: { salesOrderId: true } } } })
   const production = await orderProductionColumns(client, actor, context.actorId, rows.map((row) => ({ id: row.id, companyId: row.companyId, partyId: row.partyId, status: row.status as SalesOrderStatus })), today)
+  // N16: the standing hand steps of the page (the office reads every one).
+  const standing = await standingStepsOf(client, ids)
   // The customer's open asks (CHANGE and CANCEL: the sheet's amber values), oldest first, with the names of what they ask.
   const changes = await client.orderChangeRequest.findMany({
     where: { orderId: { in: ids }, status: 'OPEN', kind: { in: ['CHANGE', 'CANCEL'] } },
@@ -444,15 +463,17 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
     const left = shipments.filter((shipment) => shipment.salesOrderId === row.id)
     const atWarehouse = legs.filter((leg) => leg.shipment.salesOrderId === row.id)
     const pieces = mine.reduce((sum, line) => sum + line.quantity, 0)
-    const life = orderLifeOf({
-      order: {
-        status: row.status as SalesOrderStatus,
-        printed: printed.has(row.id),
-        pieces: { shipped: shippedPieces.get(row.id) ?? 0, total: pieces },
-        shipments: { left: left.length, delivered: left.filter((shipment) => shipment.status === 'DELIVERED').length },
-        atOurWarehouse: atWarehouse.length > 0,
-      },
-    }).life
+    const lifeFacts = {
+      status: row.status as SalesOrderStatus,
+      printed: printed.has(row.id),
+      pieces: { shipped: shippedPieces.get(row.id) ?? 0, total: pieces },
+      shipments: { left: left.length, delivered: left.filter((shipment) => shipment.status === 'DELIVERED').length },
+      atOurWarehouse: atWarehouse.length > 0,
+    }
+    // N16: the life SHOWN — a standing hand step's own word — and the facts' life beside it.
+    const hand = handStepOf(row.status as SalesOrderStatus, standing.get(row.id))
+    const factsLifeOf = orderLifeOf({ order: lifeFacts }).life
+    const life = hand ? orderLifeOf({ order: { ...lifeFacts, handStep: hand } }).life : factsLifeOf
     const ownChanges: OpenChange[] = changes
       .filter((change) => change.orderId === row.id)
       .map((change) => ({
@@ -466,6 +487,7 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
     )
     of.set(row.id, {
       life,
+      factsLife: hand ? factsLifeOf : null,
       printed: printed.has(row.id),
       pieces,
       openAsks: ownChanges.length,
