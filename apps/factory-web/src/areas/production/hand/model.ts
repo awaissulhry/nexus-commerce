@@ -1,7 +1,7 @@
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Translate } from '../../../lib/i18n/messages'
-import { handShortName, type HandBasket, type TakenBack } from '../../../lib/team-hand/model'
+import { handShortName, type TakenBack } from '../../../lib/team-hand/model'
 import { giveBasketRequest, giveStepRequest, reassignRequest, takeBackRequest, undoDoneForRequest, undoGiveOrderRequest, undoStartForRequest, type HandAssigned, type HandOrderGiven, type HandRequest, type HandScanAnswer } from '../../../lib/team-hand/requests'
 import type { OverrideWarning } from '../../../lib/window-shell/override'
 import type { OfficeHandBasket, OfficeHandPerson, OfficeHands } from './api'
