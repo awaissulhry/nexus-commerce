@@ -232,6 +232,15 @@ describe('POST /production/baskets/:bundleId/help-take — the take', () => {
     const read = await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)
     expect(read.restricted).toBeNull()
     expect((read.history as Json[]).filter((line) => line.what === 'HELPED_OTHER_TEAM')).toEqual([expect.objectContaining({ who: expect.objectContaining({ face: 'YOU' }) })])
+
+    // S5 N26: who had which basket — ONE history row, written by the floor in the take's command: taken to help, to the operator, by
+    // the operator on their phone, the basket's team (L1-A, not the helper's), the step's department, the order, the customer.
+    const assignment = (await admin<{ id: string }>('SELECT id::text AS id FROM "DispatchAssignment" WHERE note = $1', [HELP_TAKE_NOTE]))[0]!.id
+    const track = await admin(
+      `SELECT act::text AS act, "bundleId"::text AS basket, "salesOrderId"::text AS "order", "teamId"::text AS team, "departmentId"::text AS department, "workerId"::text AS "to", "byWorkerId"::text AS "by", "byUserId"::text AS "byUser", "deviceId"::text AS device, "sourceType", "sourceId"::text AS source, "partyId" IS NOT NULL AS "hasCustomer" FROM "BasketTrack" WHERE "bundleId" = $1`,
+      [A.bundle1],
+    )
+    expect(track).toEqual([{ act: 'HELP_TAKEN', basket: A.bundle1, order: orderId, team: A.teamA, department: basketDepartment, to: A.operator, by: A.operator, byUser: null, device: A.phone, sourceType: 'DispatchAssignment', source: assignment, hasCustomer: true }])
   })
 
   it('the same key answers the first take; a new key writes nothing new (`already`): logged once', async () => {
@@ -243,6 +252,8 @@ describe('POST /production/baskets/:bundleId/help-take — the take', () => {
     expect(second.json()).toMatchObject({ bundleId: A.bundle1, already: true })
     expect(await admin('SELECT id FROM "DispatchAssignment" WHERE note = $1', [HELP_TAKE_NOTE])).toHaveLength(1)
     expect(await admin(`SELECT id FROM "AuditLog" WHERE action = $1 AND "recordType" = 'SalesOrder'`, [HELP_TAKE_ACTION])).toHaveLength(1)
+    // S5 N26: nothing new taken, nothing new in the history.
+    expect(await admin(`SELECT id FROM "BasketTrack" WHERE "bundleId" = $1 AND act = 'HELP_TAKEN'`, [A.bundle1])).toHaveLength(1)
   })
 
   it('the team leader reads the history line as a department (never a name)', async () => {

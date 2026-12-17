@@ -64,6 +64,8 @@ import { refuseTiming } from './access'
 import { timedEvent } from './timed-event'
 // owr-s5-41: the team leader's take over of a basket another worker paused (the START's leader branch).
 import { closeForTakeOver, TAKE_OVER_ACTION, takeOverAudit, takeOverFactsOf } from './take-over'
+// S5 N26: who had which basket (the office's history): a take over is a row, written in the START's own command.
+import { prefetchTrack, trackActs, type TrackPrefetch } from '../history/track'
 // owr-s5-ov-c3 (C22): "B-1 runs: pause it and start this?" — the running one paused first, in the act's command.
 import { pauseForSwitch } from './switch'
 import { employeesOf, openCandidates, openCandidatesOfWorkers, readByClient, readMembers, readOperationRows, readRow, readBundlesRows, type TimingScanRow } from './store'
@@ -318,6 +320,8 @@ export async function timeOperation(caller: CommandCaller, action: TimingKind, i
   // owr-s5-41: a START reads the take over's facts first — a team leader's team and the basket's (the tenant's system view: the floor
   // role reads no team); the rows are judged inside the command. Not a team leader: no read (./take-over.ts takeOverFactsOf).
   const takeOver = action === 'START' ? await takeOverFactsOf(caller, context, { bundle, workOrder }) : undefined
+  // S5 N26: a team leader's START may take work over: what its history row needs that the floor cannot read (the order, the open gives).
+  const track = takeOver?.lead ? await prefetchTrack(caller, { workOrderIds: [workOrder.id], bundleIds: [bundle.id] }) : undefined
   const working = action === 'START' || action === 'RESUME' || action === 'PARTIAL'
   if (working) {
     // The floor's readiness (B-W1-36, B-W1-37), read as the tenant's system caller, as a report's.
@@ -332,7 +336,7 @@ export async function timeOperation(caller: CommandCaller, action: TimingKind, i
     const { result, replayed } = await command(
       caller,
       { name: COMMAND[action], idempotencyKey: keyOf(context, input.clientScanId), input: { ...same, bundleId: bundle.id }, ...(deviceTime ? { deviceTime } : {}) },
-      (tools) => timeInCommand(tools, { action, input, bundle, scanned, workOrder, facts, deviceTime, override: options.override, takeOver }),
+      (tools) => timeInCommand(tools, { action, input, bundle, scanned, workOrder, facts, deviceTime, override: options.override, takeOver, track }),
     )
     if (!replayed && action === 'START') await startsWorkOrder(caller, workOrder, result.scan.id)
     return { ...result, replayed }
@@ -366,6 +370,8 @@ interface Work {
   readonly override: VerifiedOverride | undefined
   /** owr-s5-41: START only — the take over's facts (the caller a team leader? their team and the basket's), read before the command. */
   readonly takeOver: TakeOverFacts | undefined
+  /** S5 N26: a team leader's START — the history's prefetch (history/track.ts prefetchTrack), read before the command. */
+  readonly track?: TrackPrefetch | undefined
 }
 
 const refusalOf = (refusal: ScanRefusal) => refuseScan(refusal)
@@ -603,6 +609,12 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
     // the row it closed — in the place of the START's own row. A START's own words (another kind of work) stay in `after`.
     tools.audit({ action: TAKE_OVER_ACTION, recordType: 'OperationScan', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after: { ...after, ...(row.reason ? { kindReason: row.reason } : {}), takeOver: takeOverAudit({ taken, closed, leadId: context.actorId }) }, reason: TAKE_OVER_REASON })
     tools.emit(timedEvent(workOrder, closed, operation.seq, 0, 'FLOOR'))
+    // S5 N26: the leader took the basket over from the worker (it ends that worker's give, when the history has one).
+    await trackActs(
+      tools,
+      [{ act: 'TAKEN_OVER', siteId: workOrder.siteId, workOrderId: workOrder.id, bundleId: locked.bundle.id, operationId: operation.id, toWorkerId: context.actorId, fromWorkerId: taken.workerId, source: { type: 'OperationScan', id }, deviceTime: work.deviceTime }],
+      { prefetch: work.track },
+    )
   } else {
     tools.audit({ action: COMMAND[action], recordType: 'OperationScan', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after, ...(row.reason ? { reason: row.reason } : {}) })
   }

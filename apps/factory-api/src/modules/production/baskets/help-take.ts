@@ -13,6 +13,8 @@ import { refuse } from '../calls/access'
 import { assertNameable, checkPerson, emitChange } from '../dispatch/assignments'
 import { assignmentsOf, dayColumn, lockDay, workerOf } from '../dispatch/store'
 import { floorOf, scanWorkOrder, systemView } from '../scans/access'
+// S5 N26: who had which basket (the office's history), written in the take's own command.
+import { trackActs } from '../history/track'
 import { readBundleScans, readOperations, siteTimeZone, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
 import { HELP_TAKE_ACTION, HELP_TAKE_NOTE, type HelpTakeAnswer, type HelpTakeBody } from './help-take-contract'
@@ -153,6 +155,12 @@ export async function helpTake(caller: CommandCaller, bundleId: string, body: He
       tools.audit({ action: HELP_TAKE_ACTION, recordType: 'DispatchAssignment', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after: { ...after, override: override ? { codes: override.codes } : null }, ...(override ? { reason: override.reason } : {}) })
       if (order.salesOrderId) tools.audit({ action: HELP_TAKE_ACTION, recordType: 'SalesOrder', recordId: order.salesOrderId, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
       emitChange(tools, { id: workOrder.siteId, companyId: workOrder.companyId }, facts.day, 'ASSIGNED', [created], { workOrderId: workOrder.id, workOrderOperationId: operationId })
+      // The order and the basket's team were read above through the system view (the floor role reads no order): the prefetch is them.
+      await trackActs(
+        tools,
+        [{ act: 'HELP_TAKEN', siteId: workOrder.siteId, workOrderId: workOrder.id, bundleId: bundle.id, salesOrderId: order.salesOrderId, teamId: basketTeam, operationId, departmentId: facts.departmentId, toWorkerId: worker.id, source: { type: 'DispatchAssignment', id }, deviceTime }],
+        { prefetch: { orders: new Map([[bundle.id, order.salesOrderId]]), open: [] } },
+      )
       return { bundleId: bundle.id, code: bundle.code, already: false }
     },
   )

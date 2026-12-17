@@ -15,6 +15,8 @@ import { ASSIGNMENT_SELECT, assignmentRow, assignmentsOf, dayColumn, lockDay, op
 import { bundleFlows } from './world'
 // owb-fl4 (S5 server B; `_owb-fl-common.md` § 3 "Give to…"): a basket named without its step is given at the step it is at.
 import { basketPlacesOf } from '../baskets/board-store'
+// S5 N26: who had which basket (the office's history), written in each act's own command.
+import { prefetchTrack, trackActs, type TrackAct, type TrackPrefetch } from '../history/track'
 
 /**
  * Assign an operator (B-W2b-49; MES-023, MES-028; design production.dispatch "drop an operator onto a station (assign); a
@@ -208,6 +210,8 @@ export interface PreparedAssign {
   readonly context: DispatchContext
   readonly site: Awaited<ReturnType<typeof knownSite>>
   readonly body: AssignBody
+  /** S5 N26: what the history needs that the floor role cannot read (history/track.ts prefetchTrack; none in the office). */
+  readonly track?: TrackPrefetch | undefined
 }
 
 /** The checks of a give before its command (POST /production/dispatch/assignments; owr-s5-15: the answer of the locked basket's ask). */
@@ -217,16 +221,52 @@ export async function prepareAssign(caller: CommandCaller, sent: AssignBody): Pr
   const body = await withBasketStep(caller, sent)
   const issues = bodyIssues(body)
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
-  const siteId = await caller.withClient(async (db: Reader) => {
+  const { siteId, workOrderId } = await caller.withClient(async (db: Reader) => {
     const station = body.stationId ? await stationOf(db, body.stationId) : null
     if (body.stationId && !station) throw new NotFoundError('Station not found.')
     const operation = body.workOrderOperationId ? await operationOf(db, body.workOrderOperationId) : null
     if (body.workOrderOperationId && !operation) throw new NotFoundError('Work order operation not found.')
     if (station && operation && station.siteId !== operation.siteId) throw new NotFoundError('Station not found.')
-    return (station?.siteId ?? operation?.siteId)!
+    return { siteId: (station?.siteId ?? operation?.siteId)!, workOrderId: operation?.workOrderId ?? null }
   })
   const site = await knownSite(caller, context, siteId, PRODUCTION_DISPATCH_MANAGE)
-  return { context, site, body }
+  const track = workOrderId ? await prefetchTrack(caller, { workOrderIds: [workOrderId], bundleIds: body.bundleIds ?? [] }) : undefined
+  return { context, site, body, track }
+}
+
+/**
+ * S5 N26: the history of one dispatch row changing hands (a reassign: PASSED_ON from who had it, GIVEN when nobody did; the office's
+ * remove: REMOVED, the floor's take back: TAKEN_BACK, from who had it — nothing for a station's queue) — each basket it names, or the whole step. A row of a station alone
+ * (no work order) is not a basket's.
+ */
+export function rowActs(row: Pick<AssignmentRow, 'id' | 'siteId' | 'workOrderId' | 'workOrderOperationId' | 'bundleIds' | 'workerId'>, act: 'PASSED_ON' | 'REMOVED' | 'TAKEN_BACK', toWorkerId: string | null, extra: Pick<TrackAct, 'by'> = {}): TrackAct[] {
+  if (!row.workOrderId) return []
+  if (act !== 'PASSED_ON' && !row.workerId) return []
+  const shape = act === 'PASSED_ON' && !row.workerId ? 'GIVEN' : act
+  const bundles: (string | null)[] = row.bundleIds.length === 0 ? [null] : [...row.bundleIds]
+  return bundles.map((bundleId) => ({ act: shape, siteId: row.siteId, workOrderId: row.workOrderId, operationId: row.workOrderOperationId, bundleId, toWorkerId, fromWorkerId: row.workerId, source: { type: 'DispatchAssignment', id: row.id }, ...extra }))
+}
+
+/**
+ * S5 N26: a give's history — each basket given (GIVEN), or PASSED_ON from who held it today (an earlier row the give reassigned or
+ * took baskets from; a station's queue holds for no person: GIVEN), with the row that holds it now; a give that names no basket is the
+ * whole step. A give of a station alone (no work order) is not a basket's.
+ */
+export function giveActs(input: {
+  readonly siteId: string
+  readonly operation: { readonly id: string; readonly workOrderId: string } | null
+  readonly workerId: string
+  readonly given: readonly string[]
+  readonly holders: ReadonlyMap<string, string | null>
+  readonly rowOf: (bundleId: string | null) => string
+}): TrackAct[] {
+  if (!input.operation) return []
+  const base = { siteId: input.siteId, workOrderId: input.operation.workOrderId, operationId: input.operation.id, toWorkerId: input.workerId }
+  if (input.given.length === 0) return [{ ...base, act: 'GIVEN', bundleId: null, source: { type: 'DispatchAssignment', id: input.rowOf(null) } }]
+  return input.given.map((bundleId): TrackAct => {
+    const from = input.holders.get(bundleId) ?? null
+    return { ...base, act: from ? 'PASSED_ON' : 'GIVEN', bundleId, fromWorkerId: from, source: { type: 'DispatchAssignment', id: input.rowOf(bundleId) } }
+  })
 }
 
 /**
@@ -285,10 +325,20 @@ export async function assignInCommand(tools: CommandTools, prepared: PreparedAss
   // owr-s5-ov-c4 (C45, C49): every warning of the give in ONE go — a skill hold, a station of another work centre.
   const kit = await passDispatchChecks(tools, [...(wrongCentre ? [wrongCentre] : []), ...skillHoldCheck(mergedChecks([person, ...earlierChecks.values()]))], body.override)
   const override = rowOverride(person, kit)
+  // S5 N26: who held each basket of the give today (an earlier row's person; a station's queue: nobody), and the row that holds it now.
+  const holders = new Map<string, string | null>()
+  for (const row of earlier) for (const bundleId of row.bundleIds) if (given.has(bundleId)) holders.set(bundleId, row.workerId)
+  const holdingRow = new Map<string, string>()
+  const track = (newRow: string | null) =>
+    trackActs(tools, giveActs({ siteId: site.id, operation: operation ? { id: operation.id, workOrderId: operation.workOrderId } : null, workerId: worker.id, given: bundleIds.filter((bundleId) => !theirs.has(bundleId)), holders, rowOf: (bundleId) => (bundleId ? (holdingRow.get(bundleId) ?? newRow!) : newRow!) }), { prefetch: prepared.track })
   if (earlier.length > 0) {
     const reassigned = await reassignEarlier(tools, { site, day, worker, station, checks: earlierChecks, kit, decidedBy, earlier, bundleIds: made })
+    for (const [bundleId, rowId] of reassigned.takenBy) holdingRow.set(bundleId, rowId)
     made = reassigned.left
-    if (made.length === 0) return { assignment: assignmentView(reassigned.first!), overridden: override !== null || reassigned.overridden }
+    if (made.length === 0) {
+      await track(null)
+      return { assignment: assignmentView(reassigned.first!), overridden: override !== null || reassigned.overridden }
+    }
   }
   const id = newId()
   const created = await tx.dispatchAssignment.create({
@@ -314,6 +364,7 @@ export async function assignInCommand(tools: CommandTools, prepared: PreparedAss
   })
   tools.audit({ action: GIVE_ACTION, recordType: 'DispatchAssignment', recordId: id, companyId: site.companyId, siteId: site.id, after: { workDate: day, stationId: created.stationId, workOrderOperationId: created.workOrderOperationId, bundleIds: made, workerId: worker.id, override: override ? { codes: override.codes } : null }, ...(override ? { reason: override.reason } : {}) })
   emitChange(tools, site, day, 'ASSIGNED', [created], { workOrderId: created.workOrderId, workOrderOperationId: created.workOrderOperationId })
+  await track(id)
   return { assignment: assignmentView(created), overridden: override !== null }
 }
 
@@ -357,10 +408,11 @@ async function reassignEarlier(
     readonly earlier: readonly AssignmentRow[]
     readonly bundleIds: readonly string[]
   },
-): Promise<{ readonly first: AssignmentRow | null; readonly left: string[]; readonly overridden: boolean }> {
+): Promise<{ readonly first: AssignmentRow | null; readonly left: string[]; readonly overridden: boolean; readonly takenBy: ReadonlyMap<string, string> }> {
   const { tx, now } = tools
   const given = new Set(input.bundleIds)
-  const taken = new Set<string>()
+  // S5 N26: the baskets each row reassigned in place holds now (the give's history names that row; assignInCommand tracks them).
+  const taken = new Map<string, string>()
   let first: AssignmentRow | null = null
   let overridden = false
   for (const row of [...input.earlier].sort(byLane)) {
@@ -388,11 +440,11 @@ async function reassignEarlier(
       after: { workerId: input.worker.id, stationId, bundleIds: [...row.bundleIds], given: true, override: override ? { codes: override.codes } : null },
       ...(override ? { reason: override.reason } : {}),
     })
-    for (const id of row.bundleIds) taken.add(id)
+    for (const id of row.bundleIds) taken.set(id, row.id)
     first ??= (await assignmentRow(tx, row.id))!
   }
   emitChange(tools, input.site, input.day, 'REASSIGNED', input.earlier, { workOrderId: input.earlier[0]!.workOrderId, workOrderOperationId: input.earlier[0]!.workOrderOperationId })
-  return { first, left: input.bundleIds.filter((id) => !taken.has(id)), overridden }
+  return { first, left: input.bundleIds.filter((id) => !taken.has(id)), overridden, takenBy: taken }
 }
 
 async function knownRow(caller: CommandCaller, context: DispatchContext, assignmentId: string) {
@@ -408,6 +460,7 @@ async function knownRow(caller: CommandCaller, context: DispatchContext, assignm
 export async function reassign(caller: CommandCaller, assignmentId: string, body: ReassignBody, idempotencyKey?: string) {
   const context = contextOf(caller)
   const { row: known, site } = await knownRow(caller, context, assignmentId)
+  const track = known.workOrderId ? await prefetchTrack(caller, { workOrderIds: [known.workOrderId], bundleIds: known.bundleIds }) : undefined
   const { result } = await command(caller, { name: 'production.reassignOperator', idempotencyKey, input: { assignmentId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const decidedBy = assertPersonDecides(tools.context, 'DISPATCH_ASSIGNMENT')
@@ -432,6 +485,7 @@ export async function reassign(caller: CommandCaller, assignmentId: string, body
     if (count !== 1) refuse(DISPATCH_REFUSALS.STALE)
     tools.audit({ recordType: 'DispatchAssignment', recordId: row.id, companyId: site.companyId, siteId: site.id, before: { workerId: row.workerId }, after: { workerId: worker.id, override: override ? { codes: override.codes } : null }, ...(override ? { reason: override.reason } : {}) })
     emitChange(tools, site, day, 'REASSIGNED', [row], { workOrderId: row.workOrderId, workOrderOperationId: row.workOrderOperationId })
+    await trackActs(tools, rowActs(row, 'PASSED_ON', worker.id), { prefetch: track })
     const after = await assignmentRow(tx, row.id)
     return { assignment: assignmentView(after!), overridden: override !== null }
   })
@@ -454,6 +508,7 @@ export async function removeAssignment(caller: CommandCaller, assignmentId: stri
     if (count !== 1) refuse(DISPATCH_REFUSALS.STALE)
     tools.audit({ recordType: 'DispatchAssignment', recordId: row.id, companyId: site.companyId, siteId: site.id, before: { workDate: day, stationId: row.stationId, workOrderOperationId: row.workOrderOperationId, bundleIds: [...row.bundleIds], workerId: row.workerId } })
     emitChange(tools, site, day, 'REMOVED', [row], { workOrderId: row.workOrderId, workOrderOperationId: row.workOrderOperationId })
+    await trackActs(tools, rowActs(row, 'REMOVED', null))
     return { removed: row.id }
   })
   return result

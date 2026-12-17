@@ -70,6 +70,16 @@
         "factory_floor_runtime": { "privileges": ["select", "insert"], "scopedBy": ["site"] }
       },
       "personal": { "subject": "employeeId", "columns": { "givenByWorkerId": ["PRODUCTION"] } }
+    },
+    "BasketTrack": {
+      "about": "S5 N26 (owner round 2026-12-17; session-5 plan.md § 2 N26, § 4, the lead's conditions): the append-only history of who had which basket — every hand act on a basket or an order (given, taken back, passed on, removed, help taken, taken over, moved, sent back, move undone, order to a team / off a team, started for, done for) writes ONE row in the same transaction as the act (apps/factory-api production/history/track.ts trackActs). The office inserts and reads it (Production › Who had what: production.dispatch.view; the API walls it by company, site and customer, and names a worker only where the site names workers AND its PERFORMANCE gate is open); the floor inserts at its own site and never reads one back (insert only: written without RETURNING, createMany); the system writes a rule's team acts and the floor's take back through the office role. No role may change or remove a row (`@append-only`; the …_baskets_track_guards triggers refuse UPDATE, DELETE and TRUNCATE for every login): a take back is a NEW row naming the row it ends. The partner and link sessions read nothing here: no portal door reads it (a brand board may later read only its own orders, never a worker name). No money column. Personal: the person it went to (workerId) and their employee (the subject), who had it (fromWorkerId, fromEmployeeId) and the floor person who did it (byWorkerId, byEmployeeId), for production traceability, as BasketMove; the office person (byUserId) is an actor id.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "site": "siteId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert"] },
+        "factory_floor_runtime": { "privileges": ["insert"], "scopedBy": ["site"] }
+      },
+      "personal": { "subject": "employeeId", "columns": { "workerId": ["PRODUCTION"], "fromWorkerId": ["PRODUCTION"], "fromEmployeeId": ["PRODUCTION"], "byWorkerId": ["PRODUCTION"], "byEmployeeId": ["PRODUCTION"] } }
     }
   }
 }

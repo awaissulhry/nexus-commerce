@@ -9,6 +9,8 @@ import { liveAssignment } from '../../../platform/auth/roles/access'
 import { createTask, mayBeAssigned } from '../../../platform/tasks/tasks'
 import { assertMay, mayOn, officeContextOf } from '../../sales/orders/access'
 import { basketsOfOrders, ORDER_DONE_STATUSES, orderTeamsAnswer, orderTeamsVersion, readOrder, seesOrderTeams } from './read'
+// S5 N26: who had which basket (the office's history): an order given to a team or taken off one, by hand.
+import { teamActs, trackActs, type TeamRowFact } from '../history/track'
 
 /**
  * Teams own the work (owb-ss5 step 5.1; build/briefs/owb-ss5.md; design § 5za teamModal, teamAskSales; PL-schema G4). Writes.
@@ -51,7 +53,7 @@ export async function putOrderTeams(caller: CommandCaller, orderId: string, body
     if ((ORDER_DONE_STATUSES as readonly string[]).includes(order.status)) refuse('ORDER_DONE', ORDER_TEAM_WRITE_WORDS.ORDER_DONE)
     const version = await orderTeamsVersion(tx, orderId)
     if (version !== body.version) throw new ConflictError(`The order’s teams changed since you read them (version ${version}, not ${body.version}): read them again.`)
-    const current = await tx.orderTeam.findMany({ where: { salesOrderId: orderId, endedAt: null }, select: { id: true, teamId: true, inCharge: true, basketShare: true } })
+    const current = await tx.orderTeam.findMany({ where: { salesOrderId: orderId, endedAt: null }, select: { id: true, teamId: true, inCharge: true, basketShare: true, siteId: true } })
     const printed = (await tx.orderPrint.findFirst({ where: { salesOrderId: orderId, kind: 'FIRST' }, select: { id: true } })) !== null
     const plannedBaskets = (await basketsOfOrders(tx, [orderId])).get(orderId)?.planned ?? 0
     const problems = teamRowsProblems(body.rows, { plannedBaskets, printed, current })
@@ -74,11 +76,14 @@ export async function putOrderTeams(caller: CommandCaller, orderId: string, body
     for (const row of chargeOff) await tx.orderTeam.update({ where: { id: row.id }, data: { inCharge: false, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     const inserts = body.rows.filter((row) => !kept.some((have) => have.teamId === row.teamId))
     const siteOf = new Map((inserts.length === 0 ? [] : await tx.team.findMany({ where: { id: { in: inserts.map((row) => row.teamId) } }, select: { id: true, siteId: true } })).map((team) => [team.id, team.siteId]))
+    const made: TeamRowFact[] = []
     for (const row of inserts) {
+      const id = newId()
       await tx.orderTeam.create({
-        data: { id: newId(), companyId: order.companyId, partyId: order.partyId, siteId: siteOf.get(row.teamId)!, salesOrderId: orderId, teamId: row.teamId, inCharge: row.inCharge, basketShare: row.basketShare, givenBy: 'USER', createdAt: now, updatedAt: now, createdById: actorId },
+        data: { id, companyId: order.companyId, partyId: order.partyId, siteId: siteOf.get(row.teamId)!, salesOrderId: orderId, teamId: row.teamId, inCharge: row.inCharge, basketShare: row.basketShare, givenBy: 'USER', createdAt: now, updatedAt: now, createdById: actorId },
         select: { id: true },
       })
+      made.push({ id, teamId: row.teamId, siteId: siteOf.get(row.teamId)! })
     }
     for (const row of chargeOn) await tx.orderTeam.update({ where: { id: row.id }, data: { inCharge: true, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({
@@ -91,6 +96,8 @@ export async function putOrderTeams(caller: CommandCaller, orderId: string, body
     })
     // gh-b-27: the live hint (the office menu's Teams number and the order's readers read again on it).
     tools.emit({ type: 'production.order_teams_changed', subject: orderId, companyId: order.companyId, payload: { salesOrderId: orderId, partyId: order.partyId, givenBy: 'USER' } })
+    // S5 N26: a team on the order now and not before: given; one taken off: taken off (the why the person gave, kept).
+    await trackActs(tools, teamActs({ salesOrderId: orderId, before: current, after: [...kept, ...made], reason: body.why }))
     return orderTeamsAnswer(tx, context, order, now)
   })
   return result

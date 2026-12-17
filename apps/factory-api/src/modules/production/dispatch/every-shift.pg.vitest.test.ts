@@ -784,3 +784,142 @@ describe('owr-s5-ov-c4 — a skill hold (C45) and a station of another work cent
     expect((await call('supervisor', 'POST', '/production/dispatch/assignments', { ...body, stationId: newId(), override: pass('WRONG_WORK_CENTRE') })).statusCode).toBe(404)
   })
 })
+
+// ---- S5 N26 (owner round 2026-12-17; session-5 plan.md § 2 N26, § 3; Owner Q2 = A) ------------------------------------------------------
+// Every hand act of dispatch writes who had which basket (BasketTrack, append-only) in the act's own command: a give, a reassign, the
+// office's remove, the floor's give and its take back, the office board's drag. The office reads it at GET /production/history in its
+// walls: a worker named only while the site's PERFORMANCE gate is open (A1 names workers), the `person` term refused while it is
+// closed, a person limited to some customers reads only theirs, the floor reads nothing. The rows of earlier cases stay (append-only):
+// each case reads its own rows by their source (the dispatch row). Written, not run (the lead runs the PG tests once at the end).
+describe('S5 N26 — who had which basket: the dispatch acts write it, the office reads it in its walls', () => {
+  const REASON = 'Covering for the morning'
+  const supervisorId = (SESSIONS.supervisor as { actorId: string }).actorId
+  const openBasket = async (): Promise<string> => {
+    await clearDay()
+    const card = operationCard(await board(), sewing)
+    expect(card?.bundles.length).toBeGreaterThan(0)
+    return String(card!.bundles[0].id)
+  }
+  const tracksOf = (sourceIds: readonly string[]) =>
+    admin<Json>(
+      `SELECT id::text AS id, act::text AS act, "bundleId"::text AS basket, "operationId"::text AS step, "workerId"::text AS "to", "fromWorkerId"::text AS "from",
+              "byUserId"::text AS "byUser", "byWorkerId"::text AS "byWorker", "deviceId"::text AS device, "endsId"::text AS ends, "sourceType", "sourceId"::text AS source
+         FROM "BasketTrack" WHERE "sourceId" = ANY($1::uuid[]) ORDER BY at, id`,
+      [sourceIds],
+    )
+  /** The order and the customer the history files a basket under (the basket's cell's order line's order; its work order's customer). */
+  const filedUnder = async (bundleId: string) =>
+    (
+      await admin<{ order: string | null; party: string | null }>(
+        `SELECT l."orderId"::text AS "order", w."partyId"::text AS party FROM "Bundle" b JOIN "WorkOrder" w ON w.id = b."workOrderId"
+           LEFT JOIN "WorkOrderSize" s ON s.id = b."workOrderSizeId" LEFT JOIN "SalesOrderLine" l ON l.id = s."salesOrderLineId" WHERE b.id = $1`,
+        [bundleId],
+      )
+    )[0]!
+  let officeBasket = ''
+  let officeRows: Json[] = []
+
+  it('the office: a give (GIVEN), a reassign (PASSED_ON, ending it), a remove (REMOVED, ending that) — three NEW rows, filed under the order and its customer', async () => {
+    officeBasket = await openBasket()
+    const given = (await assign({ workerId: operator, workOrderOperationId: sewing, bundleIds: [officeBasket] })).assignment as Json
+    const passed = await ok('supervisor', 'POST', `/production/dispatch/assignments/${given.id}/reassign`, { version: given.version, workerId: lead, overrideReason: REASON })
+    await ok('supervisor', 'POST', `/production/dispatch/assignments/${given.id}/remove`, { version: passed.assignment.version })
+    officeRows = await tracksOf([given.id])
+    const same = { basket: officeBasket, step: sewing, byUser: supervisorId, byWorker: null, device: null, sourceType: 'DispatchAssignment', source: given.id }
+    expect(officeRows.map(({ id: _id, ...rest }) => rest)).toEqual([
+      { ...same, act: 'GIVEN', to: operator, from: null, ends: null },
+      { ...same, act: 'PASSED_ON', to: lead, from: operator, ends: officeRows[0]!.id },
+      { ...same, act: 'REMOVED', to: null, from: lead, ends: officeRows[1]!.id },
+    ])
+    const { order, party } = await filedUnder(officeBasket)
+    expect(party, 'SEED-WO-0001 is made for one customer').not.toBeNull()
+    const keys = await admin('SELECT DISTINCT "salesOrderId"::text AS "order", "partyId"::text AS party, "companyId"::text AS company, "siteId"::text AS site FROM "BasketTrack" WHERE "sourceId" = $1', [given.id])
+    expect(keys).toEqual([{ order, party, company: companyA, site: siteA1 }])
+  })
+
+  it('the floor: the team leader gives on the phone (the floor role inserts the row) and takes it back — a NEW row TAKEN_BACK ending the give, by the leader on that phone', async () => {
+    const basket = await openBasket()
+    const given = (await assign({ workerId: operator, workOrderOperationId: sewing, bundleIds: [basket] }, 'leadTakesBack')).assignment as Json
+    const back = await call('leadTakesBack', 'POST', `/production/dispatch/assignments/${given.id}/take-back`, { version: given.version })
+    expect(back.statusCode, back.body).toBe(200)
+    const rows = await tracksOf([given.id])
+    const same = { basket, step: sewing, byUser: null, byWorker: lead, device: sewingTablet, sourceType: 'DispatchAssignment', source: given.id }
+    expect(rows.map(({ id: _id, ...rest }) => rest)).toEqual([
+      { ...same, act: 'GIVEN', to: operator, from: null, ends: null },
+      { ...same, act: 'TAKEN_BACK', to: null, from: operator, ends: rows[0]!.id },
+    ])
+    // The give row itself is gone (the plan), the history keeps both.
+    expect((await rowsOfDay()).some((row) => row.id === given.id)).toBe(false)
+  })
+
+  it("the office board's drag: a whole card to a person (GIVEN, the whole step), one basket of it to another person (PASSED_ON, that basket only)", async () => {
+    await clearDay()
+    const first = await move({ workOrderOperationId: sewing, from: REST_CARD, to: { stationId: sew1, workerId: operator }, overrideReason: REASON })
+    const card = stationOf(await board(), sew1).cards[0]
+    const basket = String(card.bundles[0].id)
+    await move({ workOrderOperationId: sewing, from: first.moved.key, bundleIds: [basket], to: { stationId: sew2, workerId: lead }, overrideReason: REASON })
+    const rows = await tracksOf((await rowsOfDay()).map((row) => String(row.id)))
+    expect(rows.map(({ act, basket: bundleId, to, from, byUser, step }) => ({ act, basket: bundleId, to, from, byUser, step }))).toEqual([
+      { act: 'GIVEN', basket: null, to: operator, from: null, byUser: supervisorId, step: sewing },
+      { act: 'PASSED_ON', basket, to: lead, from: operator, byUser: supervisorId, step: sewing },
+    ])
+  })
+
+  it('GET /production/history: the gate closed (the default) keeps the worker back — no name, no id, `workerHidden`; `person` refused (403); the office person named', async () => {
+    const read = await ok('supervisor', 'GET', `/production/history?site=${siteA1}&basket=${officeBasket}`)
+    const mine = (read.rows as Json[]).filter((row) => officeRows.some((entry) => entry.id === row.id))
+    // Newest first.
+    expect(mine.map((row) => row.act)).toEqual(['REMOVED', 'PASSED_ON', 'GIVEN'])
+    const hidden = { kind: 'WORKER', id: null, name: null, hidden: true }
+    expect(mine.find((row) => row.act === 'GIVEN')).toMatchObject({ basket: { id: officeBasket }, to: hidden, from: null, by: { kind: 'OFFICE', id: supervisorId, hidden: false }, workerHidden: true })
+    expect(mine.find((row) => row.act === 'PASSED_ON')).toMatchObject({ to: hidden, from: hidden, workerHidden: true })
+    // "Given 10:02 → 10:40": the give's row says until when it was held (the pass on ended it).
+    expect(mine.find((row) => row.act === 'GIVEN')!.held).toEqual({ from: expect.any(String), to: expect.any(String) })
+    const text = JSON.stringify(read)
+    const names = (await admin<{ name: string }>('SELECT "displayName" AS name FROM "Worker" WHERE id = ANY($1::uuid[])', [[operator, lead]])).map((row) => row.name)
+    for (const secret of [operator, lead, ...names]) expect(text).not.toContain(secret)
+    expect((await call('supervisor', 'GET', `/production/history?person=${operator}`)).statusCode).toBe(403)
+    // The search by a worker's name finds nothing while the gate keeps the name back (an order number or a basket code would).
+    const byName = await ok('supervisor', 'GET', `/production/history?q=${encodeURIComponent(names[0]!)}`)
+    expect((byName.rows as Json[]).filter((row) => officeRows.some((entry) => entry.id === row.id))).toEqual([])
+  })
+
+  it('the PERFORMANCE gate open at A1: the worker named (to, from), the `person` term finds their rows; closed again: kept back again', async () => {
+    const gateId = newId()
+    const notice = (await admin<{ id: string }>(`SELECT id FROM "PrivacyNotice" WHERE "tenantId" = $1 AND "companyId" = $2 AND kind = 'WORKER_FLOOR' AND status = 'PUBLISHED'`, [T, companyA]))[0]!.id
+    const dpia = (await admin<{ id: string }>(`SELECT id FROM "PrivacyDpia" WHERE "tenantId" = $1 AND "companyId" = $2 AND status = 'STORED'`, [T, companyA]))[0]!.id
+    await admin(
+      `INSERT INTO "PeopleLegalGate" (id, "tenantId", "companyId", "siteId", purpose, basis, "basisReference", "noticeId", "dpiaId", "switchedOnAt", "switchedOnById", "updatedAt")
+       VALUES ($1, $2, $3, $4, 'PERFORMANCE', 'UNION_AGREEMENT', 'SAMPLE - made-up agreement for the test', $5, $6, $7, $8, now())`,
+      [gateId, T, companyA, siteA1, notice, dpia, new Date('2026-11-01T00:00:00.000Z'), newId()],
+    )
+    try {
+      const operatorName = (await admin<{ name: string }>('SELECT "displayName" AS name FROM "Worker" WHERE id = $1', [operator]))[0]!.name
+      const read = await ok('supervisor', 'GET', `/production/history?site=${siteA1}&basket=${officeBasket}`)
+      const passedOn = (read.rows as Json[]).find((row) => row.id === officeRows[1]!.id)!
+      expect(passedOn).toMatchObject({ act: 'PASSED_ON', to: { kind: 'WORKER', id: lead, hidden: false }, from: { kind: 'WORKER', id: operator, name: operatorName, hidden: false }, workerHidden: false })
+      const theirs = await ok('supervisor', 'GET', `/production/history?person=${operator}`)
+      const ids = (theirs.rows as Json[]).map((row) => row.id)
+      expect(ids).toEqual(expect.arrayContaining([officeRows[0]!.id, officeRows[1]!.id]))
+      expect(ids).not.toContain(officeRows[2]!.id)
+    } finally {
+      await admin(`UPDATE "PeopleLegalGate" SET "switchedOffAt" = now(), "switchedOffById" = $2, "switchOffReason" = 'Made-up test' WHERE id = $1`, [gateId, newId()])
+    }
+    expect((await call('supervisor', 'GET', `/production/history?person=${operator}`)).statusCode).toBe(403)
+  })
+
+  it('the brand wall: an office person limited to the customer reads its rows; one limited to another customer reads none of them; the floor and a person without the right: 403', async () => {
+    const { party } = await filedUnder(officeBasket)
+    const limited = (parties: string[]): SessionContext => ({ audience: 'office', tenantId: T, actorId: newId(), grants: [{ permissions: ['production.dispatch.view'], companies: 'all', sites: 'all', parties }] })
+    SESSIONS.n26BrandA = limited([party!])
+    SESSIONS.n26BrandB = limited([newId()])
+    const seen = async (session: string, query: string) => ((await ok(session, 'GET', `/production/history?${query}`)).rows as Json[]).map((row) => row.id)
+    expect(await seen('n26BrandA', `basket=${officeBasket}`)).toEqual(expect.arrayContaining(officeRows.map((row) => row.id)))
+    expect(await seen('n26BrandB', `basket=${officeBasket}`)).toEqual([])
+    expect(await seen('n26BrandB', `customer=${party}`)).toEqual([])
+    expect(await seen('n26BrandB', '')).toEqual([])
+    expect((await call('leadTablet', 'GET', '/production/history')).statusCode).toBe(403)
+    expect((await call('noRight', 'GET', '/production/history')).statusCode).toBe(403)
+  })
+})
+// ---- end S5 N26
