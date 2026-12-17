@@ -119,7 +119,18 @@
     "forbidden": "Il tuo ruolo non ti permette di confermare questo ordine.",
     "gone": "Questa richiesta d’ordine non esiste più.",
     "invalid": "Qualcosa nella finestra non è stato accettato. Controlla ogni riga e il giorno promesso, poi conferma di nuovo.",
-    "readFailed": "Non è stato possibile leggere questo ordine. Chiudi e riprova."
+    "readFailed": "Non è stato possibile leggere questo ordine. Chiudi e riprova.",
+    "why": {
+      "colour": "Riga {seq}: scegli il colore, o aggiungilo al prodotto.",
+      "product": "Riga {seq}: scegli il prodotto.",
+      "pieces": "Riga {seq}: scrivi le taglie e i pezzi.",
+      "size": "Riga {seq}: {style} non si fa nella taglia {size} in questo colore. Scegli un’altra taglia, o aggiungila al prodotto.",
+      "address": "L’ordine non ha un indirizzo di consegna: scegline uno del cliente.",
+      "promise": "Il giorno promesso non è stato accettato: scegline un altro, o spunta “Ancora nessuna data”.",
+      "archived": "{style} è archiviato. Prima lo ripristina chi gestisce i prodotti; oppure scegli un altro prodotto.",
+      "colourOff": "Il colore {colour} di {style} non è attivo. Prima lo attiva chi gestisce i prodotti; oppure scegli un altro colore.",
+      "noSizes": "{style} non ha ancora taglie nel colore {colour}. Prima le aggiunge chi gestisce i prodotti; oppure scegli un altro colore."
+    }
   },
   "production": {
     "rush": "Urgente…",

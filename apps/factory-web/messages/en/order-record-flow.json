@@ -119,7 +119,18 @@
     "forbidden": "Your role does not let you confirm this order.",
     "gone": "This order request no longer exists.",
     "invalid": "Something in the window was not accepted. Check each line and the promised day, then confirm again.",
-    "readFailed": "This order could not be read. Close and try again."
+    "readFailed": "This order could not be read. Close and try again.",
+    "why": {
+      "colour": "Line {seq}: pick its colour, or add the colour to the product.",
+      "product": "Line {seq}: pick the product.",
+      "pieces": "Line {seq}: type its sizes and pieces.",
+      "size": "Line {seq}: {style} is not made in size {size} in this colour. Pick another size, or add it to the product.",
+      "address": "The order has no delivery address: choose one of the customer’s.",
+      "promise": "The promised day was not accepted: pick another day, or tick “No date yet”.",
+      "archived": "{style} is archived. A person who manages the products restores it first; or pick another product.",
+      "colourOff": "Colour {colour} of {style} is not active. A person who manages the products makes it active first; or pick another colour.",
+      "noSizes": "{style} has no size yet in colour {colour}. A person who manages the products adds its sizes first; or pick another colour."
+    }
   },
   "production": {
     "rush": "Rush…",

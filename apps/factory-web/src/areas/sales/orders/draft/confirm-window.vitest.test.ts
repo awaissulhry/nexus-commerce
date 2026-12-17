@@ -7,8 +7,7 @@ import { productRowsOf } from '../../../../lib/order-draft/model'
 import { DRAFT_NS } from '../../../../lib/order-draft/words'
 import { describedLine, kindsRecord, TODAY } from '../../../../portal/customer/neworder/design-data'
 import { ORDER_FLOW_NS } from '../record/flow-words'
-import { confirmRowsOf, openDetailsOf, productHeldOf, promiseProblemOf, promiseStartOf } from './confirm-model'
-import { confirmWhyOf } from './use-confirm-order'
+import { confirmRowsOf, confirmWhyOf, openDetailsOf, productHeldOf, promiseProblemOf, promiseStartOf } from './confirm-model'
 
 /**
  * owb-of5 step 4 — THE Confirm window (design plan § 5g, § 5zl A; L1 pick A): the promised day (a past day refused in words, an empty
@@ -115,17 +114,25 @@ describe('owb-of6 (lead S2, shared-asks 09:04): `&confirm=1` opens THE Confirm w
 })
 
 describe('Session 2 PR 4 (list point 11): a refusal of the Confirm says what was not accepted', () => {
-  const refusal = (kind: 'invalid' | 'conflict' | 'forbidden', issues: { path: string; message: string }[]) => new ApiError(kind, kind === 'invalid' ? 400 : 409, kind, 'x', null, issues)
-  it('the server’s words, each once; the draft’s version is no reason; no words for a right or a lost connection', () => {
-    const size = { path: 'body/lines/0/sizes', message: 'Line 2: Size 54 is not offered for JKT-100 in this colourway.' }
-    expect(confirmWhyOf(refusal('invalid', [size, size]))).toEqual([size.message])
-    expect(confirmWhyOf(refusal('conflict', [{ path: 'version', message: 'The current version is 4.' }]))).toEqual([])
-    expect(confirmWhyOf(refusal('forbidden', [size]))).toEqual([])
-    expect(confirmWhyOf(new Error('x'))).toEqual([])
+  const refusal = (kind: 'invalid' | 'conflict' | 'forbidden', ...issues: [path: string, message: string][]) => new ApiError(kind, kind === 'invalid' ? 400 : 409, kind, 'x', null, issues.map(([path, message]) => ({ path, message })))
+  const rows = [{ id: 'l-1', seq: 1 }, { id: 'l-2', seq: 2 }]
+  const sent = { map: [{ lineId: 'l-2', into: [] }] }
+  const why = (error: unknown) => confirmWhyOf(error, sent, rows)
+  it('in our own words for what we know, each once: what a line lacks, its colour, its size, a product that is archived', () => {
+    expect(why(refusal('conflict', ['refusal/CONFIRM_HELD', 'x'], ['stillOpen/lines/2/COLOUR', 'x'], ['stillOpen/lines/1/PIECES', 'x'], ['stillOpen/lines/1/SIZING', 'x'], ['stillOpen/SHIP_TO', 'x']))).toEqual([{ key: 'cf.why.colour', params: { seq: 2 } }, { key: 'cf.why.pieces', params: { seq: 1 } }, { key: 'cf.why.address', params: {} }])
+    expect(why(refusal('invalid', ['body/map/0/into/0/colourwayId', 'Pick its colour, or add the colour to the product.']))).toEqual([{ key: 'cf.why.colour', params: { seq: 2 } }])
+    expect(why(refusal('invalid', ['body/map/0/into/0/sizes', 'Size 54 is not offered for JKT-100 in this colourway.']))).toEqual([{ key: 'cf.why.size', params: { seq: 2, size: '54', style: 'JKT-100' } }])
+    expect(why(refusal('conflict', ['check/STYLE_ARCHIVED', 'JKT-100 is archived: a person who manages the products restores it first.'], ['check/COLOURWAY_NOT_ACTIVE', 'Colourway BLK of JKT-100 is not active: a person who manages the products makes it active first.']))).toEqual([{ key: 'cf.why.archived', params: { style: 'JKT-100' } }, { key: 'cf.why.colourOff', params: { colour: 'BLK', style: 'JKT-100' } }])
   })
-  it('the window draws them under its own sentence', () => {
-    const view = read('./view/ConfirmOrderWindowView.tsx')
-    expect(view).toContain('{confirm.why?.length ? (')
-    expect(view).toContain('{confirm.why.map((words) => (')
+  it('the server’s own words for the rest, each once; the draft’s version is no reason; none for a right or a lost connection', () => {
+    expect(why(refusal('invalid', ['body/lines/0/unitPrice', 'A price.'], ['check/NEW_CODE', 'A price.'], ['check/STYLE_ARCHIVED', 'Other words.']))).toEqual([{ words: 'A price.' }, { words: 'Other words.' }])
+    expect(why(refusal('conflict', ['version', 'The current version is 4.']))).toEqual([])
+    expect(why(refusal('forbidden', ['body/lines/0', 'x']))).toEqual([])
+    expect(why(new Error('x'))).toEqual([])
+  })
+  it('every reason has its words in both languages, drawn under the window’s own sentence', () => {
+    const params = { seq: 2, size: '54', style: 'JKT-100', colour: 'BLK' }
+    for (const locale of LOCALES) for (const key of ['colour', 'product', 'pieces', 'size', 'address', 'promise', 'archived', 'colourOff', 'noSizes']) expect(createTranslator(locale, CATALOGUE[locale][ORDER_FLOW_NS] ?? {})(`cf.why.${key}`, params)).not.toMatch(/cf\.why|[{}]/)
+    expect(read('./view/ConfirmOrderWindowView.tsx')).toContain("'words' in why ? why.words : f(why.key, why.params)")
   })
 })

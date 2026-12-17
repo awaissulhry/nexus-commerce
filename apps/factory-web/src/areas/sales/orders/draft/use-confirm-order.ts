@@ -4,14 +4,14 @@ import { useCallback, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ApiClient } from '../../../../lib/api/client'
-import { isApiError, issuePath } from '../../../../lib/api/errors'
+import { isApiError } from '../../../../lib/api/errors'
 import type { Locale } from '../../../../lib/i18n/locales'
 import { productRowsOf } from '../../../../lib/order-draft/model'
 import type { DraftRecord } from '../../../../lib/order-draft/schema'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override' // owr-s2-ov2a: the override kit
 import { readStyle, type StyleDetail } from '../../inquiries/api'
 import type { ConfirmAnswer, ConfirmBody } from './api'
-import { confirmBodyOf, confirmHeldOf, confirmRowsOf, productHeldOf, promiseProblemOf, promiseStartOf, type ConfirmEntry } from './confirm-model'
+import { confirmBodyOf, confirmHeldOf, confirmRowsOf, confirmWhyOf, productHeldOf, promiseProblemOf, promiseStartOf, type ConfirmEntry, type ConfirmWhy } from './confirm-model'
 
 /** The Confirm window's state: each row's entry, the promised day, a send running, its refusal in words. */
 export interface ConfirmState {
@@ -22,8 +22,8 @@ export interface ConfirmState {
   noDate: boolean
   busy: boolean
   failed: string | null
-  /** Session 2 PR 4: why, in the server's own words, line by line ("Line 2: Size 54 is not offered …"); absent: nothing more is known. */
-  why?: readonly string[]
+  /** Session 2 PR 4: why, line by line ("Line 2: pick its colour …"); absent: nothing more is known. */
+  why?: readonly ConfirmWhy[]
   /**
    * owr-s2-ov2a (BLOCKS A8, A12; the override kit): the Confirm refused with warnings only (ONE 409, every code) — the ONE "Do it
    * anyway…" window asks why, then the SAME body goes again with `override` (a new idempotency key: another body). Null: none.
@@ -99,10 +99,10 @@ export function useConfirmOrder(input: { api: ApiClient; record: DraftRecord | n
         // draft again, so the next Confirm sends its new version.
         const failed = warnings ? null : confirmProblemOf(error)
         if (failed === 'cf.changed') latest.current.onReread?.()
-        setState((then) => (then ? { ...then, busy: false, anyway: warnings ? { warnings, body: asked } : null, failed, why: failed ? confirmWhyOf(error) : [] } : then))
+        setState((then) => (then ? { ...then, busy: false, anyway: warnings ? { warnings, body: asked } : null, failed, why: failed ? confirmWhyOf(error, body, latest.current.record ? productRowsOf(latest.current.record.request, locale) : []) : [] } : then))
       },
     )
-  }, [])
+  }, [locale])
 
   const onSend = useCallback(
     (as?: 'ORDER') => {
@@ -138,13 +138,6 @@ export function useConfirmOrder(input: { api: ApiClient; record: DraftRecord | n
       },
     },
   }
-}
-
-/** Session 2 PR 4 (list point 11): the words of a refusal, each once; the draft's version is no reason (it is read again by itself). */
-export function confirmWhyOf(error: unknown): string[] {
-  if (!isApiError(error) || (error.kind !== 'invalid' && error.kind !== 'conflict')) return []
-  const said = error.issues.filter((issue) => !['version', 'lastEditedBy'].includes(issuePath(issue))).flatMap((issue) => issue.message?.trim() || [])
-  return [...new Set(said)]
 }
 
 /** gh-s1-quote (D6): a Confirm refusal that is no "Do it anyway…" warning, in the window's own words (order-record-flow cf.*). */

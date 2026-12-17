@@ -1,3 +1,4 @@
+import { isApiError, issuePath } from '../../../../lib/api/errors'
 import { productRowsOf, stillOpenEntries, type ProductRow, type StillOpenEntry } from '../../../../lib/order-draft/model'
 import { textCardOf, type WrittenRequest } from '../../../../lib/order-draft/written'
 import type { StillOpen } from '../../../../lib/order-draft/schema'
@@ -165,4 +166,57 @@ export function textOrderOf(request: Parameters<typeof productRowsOf>[0] & Writt
   if (!card) return null
   const first = productRowsOf(request).find((row) => row.style === null)
   return first ? { firstLineId: first.id, text: card.text } : null
+}
+
+// ---- Session 2 PR 4 (list point 11): why a Confirm was refused, line by line -------------------------------------------------------------
+/** One reason: our own words (a key of the flow's `cf.why.*`), or the server's where we do not know its code. */
+export type ConfirmWhy = { readonly key: string; readonly params?: Readonly<Record<string, string | number>> } | { readonly words: string }
+
+/** What the order still lacks, by the still-open kind its path ends with. */
+const WHY_OF_KIND: Readonly<Record<string, string>> = Object.freeze({ PRODUCT: 'product', COLOUR: 'colour', SIZING: 'pieces', PIECES: 'pieces' })
+/** The stops nobody passes here, and the part of the server's sentence that names the product (no match: its own words stay). */
+const WHY_OF_CHECK: Readonly<Record<string, { readonly key: string; readonly names: RegExp }>> = Object.freeze({
+  STYLE_ARCHIVED: { key: 'archived', names: /^(?<style>.+?) is archived:/ },
+  COLOURWAY_NOT_ACTIVE: { key: 'colourOff', names: /^Colourway (?<colour>.+?) of (?<style>.+?) is not active:/ },
+  SIZE_NOT_OFFERED: { key: 'noSizes', names: /^(?<style>.+?) has no size yet in colourway (?<colour>.+?):/ },
+})
+const SIZE_NOT_MADE = /^Size (?<size>.+?) is not offered for (?<style>.+?) in this colourway/
+
+/**
+ * The reasons of a refused Confirm, each once: our own words for what we know (the office reads Italian too), the server's for the rest.
+ * None for a right, a lost connection or a draft that only changed meanwhile: the window's own sentence says those. `sent`: the body as it
+ * went (its rows are named by their place).
+ */
+export function confirmWhyOf(error: unknown, sent: Pick<ConfirmBody, 'map'>, rows: readonly Pick<ProductRow, 'id' | 'seq'>[]): ConfirmWhy[] {
+  if (!isApiError(error) || (error.kind !== 'invalid' && error.kind !== 'conflict')) return []
+  const issues = error.issues.map((issue) => ({ path: issuePath(issue), message: issue.message?.trim() ?? '' })).filter((issue) => !['version', 'lastEditedBy'].includes(issue.path))
+  const named = issues.some((issue) => issue.path.startsWith('stillOpen/'))
+  const out = issues.flatMap(({ path, message }): ConfirmWhy[] => {
+    if (named && path === 'refusal/CONFIRM_HELD') return [] // the same in one sentence: its lines say it
+    const known = whyOf(path, message, sent, rows)
+    return known ? [known] : message ? [{ words: message }] : []
+  })
+  return out.filter((why, index) => out.findIndex((other) => JSON.stringify(other) === JSON.stringify(why)) === index)
+}
+
+function whyOf(path: string, message: string, sent: Pick<ConfirmBody, 'map'>, rows: readonly Pick<ProductRow, 'id' | 'seq'>[]): ConfirmWhy | null {
+  const parts = path.split('/')
+  const said = (key: string, params: Readonly<Record<string, string | number>> = {}): ConfirmWhy => ({ key: `cf.why.${key}`, params })
+  if (parts[0] === 'stillOpen') {
+    if (parts[1] === 'SHIP_TO') return said('address')
+    const key = WHY_OF_KIND[parts[3] ?? '']
+    return parts[1] === 'lines' && key ? said(key, { seq: Number(parts[2]) }) : null
+  }
+  if (parts[0] === 'check') {
+    const check = WHY_OF_CHECK[parts[1] ?? '']
+    const names = check?.names.exec(message)?.groups
+    return check && names ? said(check.key, { ...names }) : null
+  }
+  if (path === 'body/promiseDate') return said('promise')
+  if (parts[0] !== 'body' || parts[1] !== 'map') return null
+  const seq = rows.find((row) => row.id === sent.map?.[Number(parts[2])]?.lineId)?.seq
+  if (seq === undefined) return null
+  if (parts[5] === 'colourwayId') return said('colour', { seq })
+  const size = parts[5] === 'sizes' ? SIZE_NOT_MADE.exec(message)?.groups : undefined
+  return size ? said('size', { seq, ...size }) : null
 }

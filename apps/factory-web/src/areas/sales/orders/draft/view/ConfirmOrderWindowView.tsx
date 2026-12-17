@@ -122,9 +122,10 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
             <Banner tone="danger" title={confirm.failed.startsWith('cf.') ? f(confirm.failed) : confirm.failed}>
               {confirm.why?.length ? (
                 <ul className="fw-od-notes">
-                  {confirm.why.map((words) => (
-                    <li key={words}>{words}</li>
-                  ))}
+                  {confirm.why.map((why) => {
+                    const words = 'words' in why ? why.words : f(why.key, why.params)
+                    return <li key={words}>{words}</li>
+                  })}
                 </ul>
               ) : null}
             </Banner>
