@@ -141,6 +141,37 @@
   .fw-flow-lifeline > li::before { top: 36px; left: 16px; right: auto; width: 3px; height: calc(100% - 22px); }
 }
 
+/* N16 (owner round 2026-12-17, Session 3; pictures 01–03) — a step set by hand. Over the steps, beside the picture (in one column: it and
+   the steps first, as picture 03, then the picture): "Shipped · set by hand. The facts say: …" (step/step.css). In the strip: the hand step's dot is white with a dashed
+   blue ring and a hand, "Now · set by hand" in blue; the pill "facts: …" stands on the line after the step the facts stand in — it is laid
+   in the step's own room, so its step takes the width its words need and the line never runs under the next dot. */
+.fw-flow-hero.has-said { row-gap: var(--nds-space-16); grid-template-rows: auto 1fr; }
+.fw-flow-hero.has-said > * { grid-column: 1; grid-row: 1 / span 2; }
+.fw-flow-hero.has-said > .fw-flow-hero-said { grid-column: 2; grid-row: 1; min-width: 0; }
+.fw-flow-hero.has-said > .fw-flow-hero-side { grid-column: 2; grid-row: 2; }
+@container fw-so-ov-card (max-width: 719px) {
+  .fw-flow-hero.has-said { grid-template-rows: none; }
+  .fw-flow-hero.has-said > * { grid-row: 3; }
+  .fw-flow-hero.has-said > .fw-flow-hero-said, .fw-flow-hero.has-said > .fw-flow-hero-side { grid-column: 1; }
+}
+.fw-flow-lifeline > li.is-hand .fw-flow-lifeline-dot { border: 2px dashed var(--nds-text-link); background: var(--nds-surface); color: var(--nds-text-link); box-shadow: 0 0 0 4px var(--nds-primary-soft); }
+.fw-flow-lifeline > li.is-hand .fw-flow-lifeline-sub { color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); }
+.fw-flow-lifeline.has-hand > li.has-facts { min-width: max-content; }
+.fw-flow-lifeline-facts { position: relative; z-index: 1; display: block; width: max-content; box-sizing: border-box; height: 20px; margin: -33px 0 13px 42px; padding: 0 var(--nds-space-7); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-full); background: var(--nds-surface); color: var(--nds-text-2); font-size: 11px; font-weight: var(--nds-font-weight-semibold); line-height: 18px; white-space: nowrap; }
+.fw-flow-narrow { display: none; }
+@container fw-so-ov-card (max-width: 599px) {
+  .fw-flow-wide { display: none; }
+  .fw-flow-narrow { display: inline; }
+  .fw-flow-lifeline.has-hand { flex-direction: row; gap: 0; }
+  .fw-flow-lifeline.has-hand > li, .fw-flow-lifeline.has-hand > li.has-facts { min-width: 0; min-height: 0; padding: 30px var(--nds-space-4) 0 0; }
+  .fw-flow-lifeline.has-hand > li::before { top: 12px; left: 26px; right: 0; width: auto; height: 2px; }
+  .fw-flow-lifeline.has-hand .fw-flow-lifeline-dot { width: 26px; height: 26px; }
+  .fw-flow-lifeline.has-hand .fw-flow-lifeline-dot > svg { width: 13px; height: 13px; }
+  .fw-flow-lifeline.has-hand .fw-flow-lifeline-lab { font-size: 11px; }
+  .fw-flow-lifeline.has-hand .fw-flow-lifeline-sub { font-size: 10.5px; }
+  .fw-flow-lifeline-facts { display: none; }
+}
+
 /* owr-s2-where (prototype v2.css:896 `.nextbox`): 14 px inside a 12 px corner on the raised ground, 12 px between its parts; the arrow
    tile in its tone's solid colour (rec.js `.s2i`), the label 11.5 px, the sentence and the facts semibold. */
 .fw-flow-next { gap: var(--nds-space-12); padding: var(--nds-space-14); border-radius: var(--nds-radius-2xl); background: var(--nds-surface-raised); }

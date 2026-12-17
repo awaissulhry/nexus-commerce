@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
+import { SALES_ORDER_STATUSES } from '@nexus/factory-domain/sales/orders/orders' // N16
 import { SHEET_ASK_COLUMNS, SHEET_LINE_KINDS, SHEET_LIVES } from '@nexus/factory-domain/sales/orders-sheet/rules'
 import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // owr-a-f15b (W10): a line's kind
 
@@ -89,8 +90,12 @@ const sheetRow = output({
   number: z.string().nullable(),
   subject: z.string().nullable(),
   party: sheetParty,
-  /** The base's key (factory-domain sales/order-life): the web draws it with StateChip only. */
+  /** The base's key (factory-domain sales/order-life): the web draws it with StateChip only. N16: of the step SHOWN (a hand step's). */
   life,
+  /** N16 (owner round 2026-12-17): ORDER only — the life shown was set by hand (the chip says "set by hand"; the facts' own life beside it). */
+  byHand: output({ factsLife: life }).nullable().default(null),
+  /** N16: ORDER only — the order's REAL status (the facts; never a hand step's): what "Move to a step…" offers and says. A request: null. */
+  factStatus: z.enum(SALES_ORDER_STATUSES).nullable().default(null),
   wantedFor: businessDate().nullable(),
   promised: businessDate().nullable(),
   daysLate: z.number().int().nullable(),

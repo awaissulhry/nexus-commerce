@@ -35,6 +35,8 @@ import { PROMISE_REASON_CODES } from '@nexus/factory-domain/sales/portal-orders/
 import { PROMISE_MOVE_KINDS } from '@nexus/factory-domain/sales/orders/promise-moves' // B-PT-011
 import { recordOwnColumns } from '../own-columns/schemas' // owr-s2-f2a (finish row 5): schemas only, no import cycle
 import { CUSTOMER_FILE_ACTS } from '@nexus/factory-domain/sales/orders/change-notes' // s3-files (N31)
+import { HAND_STEPS } from '@nexus/factory-domain/sales/orders/step-set' // N16
+import { stepByHandView } from './step-read' // N16: the step by hand (no import cycle: step-read imports no contract)
 
 /**
  * The sales orders' contracts (B-W1-25; A2 SCR-038 "Orders", SCR-039 "Order record"). Money is marked: prices and totals
@@ -522,6 +524,8 @@ export const orderView = output({
    * file-change-seen). `fileName`: null for a priced file and a reader who does not see prices; `by`: the customer's person. Null: none.
    */
   customerFileChangedAfterPrint: output({ at: instant(), act: z.enum(CUSTOMER_FILE_ACTS), fileId: id(), fileName: z.string().nullable(), by: z.string().nullable() }).nullable(),
+  /** N16 (owner round 2026-12-17): the step shown, set by hand while it stands (./step-read officeStepOf); null: the facts show. */
+  stepByHand: stepByHandView.nullable(),
 })
 
 const one = output({ order: orderView })
@@ -638,6 +642,8 @@ export const listOrdersContract = defineContract({
           deposit: output({ state: z.enum(['NOT_NEEDED', 'MISSING', 'OPEN', 'PAID', 'WAIVED']), dueDate: z.string().nullable(), extraOpenDue: z.string().nullable() }),
           /** B-CW-011: a change waits for the customer's new yes (reapprovalNeededAt set, the order not closed or cancelled): the `reaccept` term's rows. */
           reaccept: z.boolean(),
+          /** N16 (owner round 2026-12-17): the step shown, set by hand while it stands; null: the facts (`status`). */
+          stepByHand: output({ step: z.enum(HAND_STEPS) }).nullable(),
           lineCount: z.number().int(),
           units: z.number().int(),
           shippedUnits: z.number().int(),

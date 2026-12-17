@@ -20,6 +20,7 @@ import { basketNameOfCode } from '../../production/baskets/name'
 import { readLines, readPeople } from '../portal-ordering/store' // owr-s1-f12a: a Draft / Sent order's pieces, as its own read counts them
 import { piecesOfLine } from '../portal-ordering/people'
 import { orderDesignRecords } from '../orders/design-records' // owr-s1-r5-2
+import { handStepOf, standingStepsOf } from '../orders/step-read' // N16: the step shown
 
 /**
  * owb-of2 step 4 (order workflow, plan.md § 5f "Design desk", R20; LF shared-asks: S5 00:36 openDesignerAsks, S3 07:43 placedOf):
@@ -83,6 +84,9 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     // owr-s1-f12a (OFFICE-ORDERS 45; P office.js:81 "customer · N pieces · state"): an order's pieces (its lines, the charges not).
     const orderPieces = new Map<string, number>()
     for (const line of lines) orderPieces.set(line.orderId, (orderPieces.get(line.orderId) ?? 0) + line.quantity)
+    // N16 (owner round 2026-12-17): the step set by hand, the card's state while it stands (the office reads every one).
+    const standing = await standingStepsOf(client, orderIds)
+    const lifeOfOrder = (order: { readonly id: string; readonly status: SalesOrderStatus }) => orderLifeOf({ order: { status: order.status, handStep: handStepOf(order.status, standing.get(order.id)) } }).life
 
     // ---- (a) asked ----
     const designersOf = new Map<string, string[]>()
@@ -228,7 +232,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
           picture: pictures.get(record.id) ?? null,
           // owr-s1-f12a (P office.js:81): the card's "N pieces · state" — office only (the desk is an office page), no money.
           pieces: record.order ? (orderPieces.get(record.id) ?? 0) : (requestPieces.get(record.id) ?? 0),
-          life: record.order ? orderLifeOf({ order: { status: record.order.status } }).life : orderLifeOf({ request: { status: record.request!.status } }).life,
+          life: record.order ? lifeOfOrder(record.order) /* N16 */ : orderLifeOf({ request: { status: record.request!.status } }).life,
           send: record.order ? sendOf(record.order) : record.request ? requestSendOf(record.request) : null, // owr-s1-f12b; owr-s1-r5-3: + a Draft / Sent order
         }]
       }),
@@ -244,7 +248,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
         if (!order) return []
         return [{ record: 'ORDER' as const, approvalId: approval.id, orderId: order.id, number: order.number, subject: order.portalOrderRequests[0]?.subject ?? null, kind: approval.kind as 'PROOF' | 'ARTWORK', sentAt: toUtcIso(approval.createdAt), state: approval.status,
           // owr-s1-f12a (P office.js:81): the card's "customer · N pieces · state", as the asked cards.
-          party: { code: order.party.code, name: order.party.legalName }, pieces: orderPieces.get(order.id) ?? 0, life: orderLifeOf({ order: { status: order.status } }).life, send: sendOf(order) /* owr-s1-f12b */ }]
+          party: { code: order.party.code, name: order.party.legalName }, pieces: orderPieces.get(order.id) ?? 0, life: lifeOfOrder(order) /* N16 */, send: sendOf(order) /* owr-s1-f12b */ }]
       }),
       codes,
       floor,

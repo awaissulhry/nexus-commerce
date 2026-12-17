@@ -59,6 +59,9 @@ import { REPAIR_KINDS, REPAIR_STAGES, SAFETY_RESULTS } from './repairs/rules'
  * owb-of1 (order workflow, settle L6; live: orders.view):
  *   sales_order.floor_restricted the order was restricted on the floor (only workers given its baskets by name open them) or
  *                                opened to its departments again (orders.manage)
+ * N16 (owner round 2026-12-17, step by hand; live: orders.view; the portal only when `shown`):
+ *   sales_order.step_set         the step shown on the order was set by hand (orders.step), alone or in a group of many
+ *   sales_order.step_undone      a step set by hand was undone (the order shows its facts again)
  * B-W2a-43 (customer returns; live: sales.returns.view; the dock's events also reach the floor of the RMA's site):
  *   return.authorised            an RMA was made (AUTHORISED, numbered), with the lines that come back and the deadline
  *   return.lines_changed         lines were added, changed or taken out before the goods arrived; s4 (N28): a taken-out
@@ -331,6 +334,24 @@ export const events = [
     description: 'A sales order was restricted on the floor (a worker opens its baskets only when given them by name) or opened to its departments again.',
     payload: z.strictObject({ orderId: z.uuid(), number: z.string(), restricted: z.boolean(), partyId: livePartyId() }),
     live: { ...orderLive, fields: ['orderId', 'number', 'restricted'] },
+  }),
+  // N16 (owner round 2026-12-17, Session 3 PR 3; D1): the step SHOWN on an order set by hand, or undone — never status_changed, so no
+  // stock, mail, milestone, shipment or invoice moves. Ids, the step and `shown` only (never the reason or who: the audit row). The
+  // customer's portal reads again only when the step was shown to it, or took the place of one that was (`customerReads`); an Undo, when
+  // the undone one was shown (dom/portal/notifications/live.ts; the party from the payload).
+  defineEvent({
+    type: 'sales_order.step_set',
+    context: 'sales',
+    description: "A person of the office set the step shown on a sales order by hand (one order, or one move of many: the group); its real step and everything that follows it did not move.",
+    payload: z.strictObject({ orderId: z.uuid(), number: z.string(), step: orderStatus, factStatus: orderStatus, shown: z.boolean(), customerReads: z.boolean(), groupId: z.uuid().nullable(), partyId: livePartyId() }),
+    live: { ...orderLive, fields: ['orderId', 'number', 'step', 'shown', 'customerReads'] },
+  }),
+  defineEvent({
+    type: 'sales_order.step_undone',
+    context: 'sales',
+    description: 'A step set by hand on a sales order was undone (one order, or a move of many as one group): the order shows its facts again.',
+    payload: z.strictObject({ orderId: z.uuid(), number: z.string(), step: orderStatus, shown: z.boolean(), groupId: z.uuid().nullable(), partyId: livePartyId() }),
+    live: { ...orderLive, fields: ['orderId', 'number', 'shown'] },
   }),
   // B-W2a-43: customer returns (ids, numbers and what changed; never an amount, a price or a credit value).
   defineEvent({

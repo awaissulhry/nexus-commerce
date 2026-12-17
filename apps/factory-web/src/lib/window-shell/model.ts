@@ -73,9 +73,9 @@ export function windowFootShown(foot: WindowFoot): boolean {
  * The widths the design draws an office or portal window at (prototype `css/base.css:219` `.modal{width:min(var(--mw,560px),…)}`, each
  * window's `--mw`) that the DS sizes (sm 440 · md 560 · lg 660 · xl 920) do not have: 520 `.paymodal` (v2.css:852) · 760 `.sendmodal`
  * (v2.css:869, after `.wide`) · 780 `.tmmodal` (v2.css:1115) · 860 `.wide` (v2.css:408) · 880 `.oemodal` (v2.css:1120) · 980 `.rbmodal`
- * (v2.css:993) · 1180 `.mkmodal` (v2.css:733). The design's default 560 is the DS `md`; the floor's 640 (v2.css:413) is floor.css's own.
+ * (v2.css:993) · 1180 `.mkmodal` (v2.css:733) · 800 "Move 3 orders to a step" (owner round 2026-12-17, Session 3 design.html, picture 19). The design's default 560 is the DS `md`; the floor's 640 (v2.css:413) is floor.css's own.
  */
-export const WINDOW_WIDTHS = [520, 760, 780, 860, 880, 980, 1180] as const
+export const WINDOW_WIDTHS = [520, 760, 780, 800, 860, 880, 980, 1180] as const
 export type WindowWidth = (typeof WINDOW_WIDTHS)[number]
 
 /** The class a design width puts on the window (window-width.css: from 720 px; under it every window is the phone's bottom sheet). */

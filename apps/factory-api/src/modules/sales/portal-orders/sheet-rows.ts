@@ -5,6 +5,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { orderLifeOf, type LifeNote, type OrderLife } from '@nexus/factory-domain/sales/order-life'
+import { handStepOf, standingStepsOf } from '../orders/step-read' // N16: the ONE read of the step by hand
 import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { choicesOf } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import { lineModelOf, materialOf, sizesText, type LineModel } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
@@ -197,6 +198,8 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
       : [],
     // owb- po2.6: the page's orders' shipments (a shared one is on every order it carries), for "Send the shipping label".
     shipments: await readShipments(client, orderIds),
+    // N16 (D1): the steps set by hand the office showed this customer (the partner role reads only those).
+    standing: await standingStepsOf(client, orderIds, { customer: true }),
   }))
   // owr-s2-1 P14: + the styles and colourways an ask names (named through the same brand wall as the lines').
   const askedCells = own.lineAsks.flatMap((ask) => ask.lines)
@@ -303,7 +306,8 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
           asks: asksOf(line.id), // owr-s2-1 P14
         }))
       const raw = statusOf.get(item.id) ?? 'CONFIRMED'
-      answer = orderLifeOf({ order: { status: raw, pieces: { shipped: item.pieces.shipped, total: item.pieces.ordered }, shipments: item.status === 'DELIVERED' ? { left: 1, delivered: 1 } : { left: 0, delivered: 0 } } })
+      // N16: a step set by hand and shown to the customer is the life shown (its plain word, no note).
+      answer = orderLifeOf({ order: { status: raw, handStep: handStepOf(raw, own.standing.get(item.id)), pieces: { shipped: item.pieces.shipped, total: item.pieces.ordered }, shipments: item.status === 'DELIVERED' ? { left: 1, delivered: 1 } : { left: 0, delivered: 0 } } })
       may = { edit: false, send: false, delete: false, takeBack: false, picture: keepsDrafts && raw !== 'CLOSED' && raw !== 'CANCELLED' }
     } else {
       lines = own.requestLines
