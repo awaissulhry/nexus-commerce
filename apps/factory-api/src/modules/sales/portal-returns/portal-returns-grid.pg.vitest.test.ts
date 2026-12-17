@@ -88,6 +88,13 @@ async function ok(browser: Browser, url: string): Promise<Json> {
   return answer.body as Json
 }
 
+/** Every entry of every `photos` list in an answer, however deep. */
+function photosIn(value: unknown): Json[] {
+  if (Array.isArray(value)) return value.flatMap(photosIn)
+  if (!value || typeof value !== 'object') return []
+  return Object.entries(value as Json).flatMap(([key, inner]) => (key === 'photos' && Array.isArray(inner) ? [...(inner as Json[]), ...inner.flatMap(photosIn)] : photosIn(inner)))
+}
+
 async function written(browser: Browser, method: 'POST' | 'PUT', url: string, body: unknown, status = 200): Promise<Json> {
   const answer = await send(browser, method, url, body)
   expect(answer.status, `${method} ${url}: ${JSON.stringify(answer.body)}`).toBe(status)
@@ -298,7 +305,7 @@ describe('the customer’s returns grid (s4 N28-N30)', { timeout: SLOW_TEST_TIME
     for (const change of changes) expect(Object.keys(change.payload).sort()).toEqual(['partyId', 'returnId'])
   })
 
-  it('photo order: first = main; only photos the customer sees; office-only ones keep their place after; seq in no answer; one audit row per act, unchanged when nothing moved; StoredFile update as the person passes RLS', async () => {
+  it('photo order: first = main; only photos the customer sees; office-only ones keep their place after; a photo’s place (seq) in no answer; one audit row per act, unchanged when nothing moved; StoredFile update as the person passes RLS', async () => {
     const returnId = grid.freeReturnId
     const lineId = grid.freeLineIds.repair
     const p1 = await sendPhoto(browsers.buyer, `/portal/returns/${returnId}/photos`, 'zip-front', { lineId })
@@ -316,7 +323,11 @@ describe('the customer’s returns grid (s4 N28-N30)', { timeout: SLOW_TEST_TIME
     const read = await readGrid(browsers.buyer)
     expect(rowIn(read, returnId, lineId)!.photos).toEqual([{ id: p3 }, { id: p1 }, { id: p2 }])
     expect(JSON.stringify(read)).not.toContain(mine)
-    expect(JSON.stringify(read)).not.toContain('"seq"')
+    // A photo is its id only, everywhere in the read: its place (StoredFile.seq) never leaves. (A row's `seq` is its line
+    // number, and `yourNumber.seq` the customer's own order number: both are the customer's to read.)
+    const photos = photosIn(read)
+    expect(photos.length).toBeGreaterThanOrEqual(3)
+    for (const photo of photos) expect(Object.keys(photo)).toEqual(['id'])
     const places = await admin<{ id: string; seq: number | null }>(`SELECT id, seq FROM "StoredFile" WHERE id = ANY($1::uuid[])`, [[p1, p2, p3, mine]])
     const seqOf = new Map(places.map((row) => [row.id, row.seq]))
     // Written as the person (row-level security let the update through): the new places are stored.

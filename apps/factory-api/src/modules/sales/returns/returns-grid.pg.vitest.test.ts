@@ -267,16 +267,22 @@ describe('the office’s returns grid (s4 N28-N30)', () => {
     await ok('sales', 'POST', `${rowUrl}/put-back`, { version: await versionOf(grid.freeReturnId) })
     await ok('sales', 'POST', `${rowUrl}/link`, { version: await versionOf(grid.freeReturnId), invoiceLineId: SAMPLE_LINE })
     const changes = (await events('return.lines_changed', grid.freeReturnId)).map((row) => row.payload)
+    const caseNumber = (await ok('sales', 'GET', `/sales/returns/${grid.freeReturnId}`)).return.number as string
     expect(changes.map((payload) => payload.change)).toEqual(expect.arrayContaining(['PUT_BACK', 'LINKED']))
     for (const payload of changes) {
+      // The catalogue's payload since B-W2a-43: ids, the case's own number (the customer's too) and the change; nothing more.
+      expect(Object.keys(payload).sort()).toEqual(['change', 'lineIds', 'number', 'partyId', 'returnId'])
+      const { number, ...rest } = payload
+      expect(number).toBe(caseNumber)
       expect(payload).toMatchObject({ returnId: grid.freeReturnId, partyId: P1 })
-      expect(idsOnly(payload), JSON.stringify(payload)).toBe(true)
+      expect(idsOnly(rest), JSON.stringify(payload)).toBe(true)
     }
   })
 
   it('a quality complaint opened from a row names the return', async () => {
     const logged = await ok('quality', 'POST', '/quality/complaints', { companyId: companyA, partyId: P1, channel: 'RETURN', receivedAt: `${TODAY}T08:00:00.000Z`, description: 'Seed: the zip of the returned jacket pulls off again.', returnId: grid.freeReturnId }, 201)
-    expect(logged.complaint).toMatchObject({ returnId: grid.freeReturnId })
+    // The complaint names its return as every link of it: { id, number, status } (complaints/store.ts rowView).
+    expect(logged.complaint).toMatchObject({ return: { id: grid.freeReturnId } })
     // Review #18: on the grid's case only for a reader of complaints; Sales reads none (null: not a reader).
     const quality = await readGrid('quality')
     expect(caseIn(quality, grid.freeReturnId)!.complaints).toEqual([expect.objectContaining({ id: logged.complaint.id, number: logged.complaint.number })])
