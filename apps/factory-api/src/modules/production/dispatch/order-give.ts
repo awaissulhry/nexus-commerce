@@ -1,0 +1,191 @@
+import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { newId } from '@nexus/factory-domain/core/ids'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { givenBasketsOf, HAND_REFUSALS, orderSteps } from '@nexus/factory-domain/production/dispatch/hand'
+import { PRODUCTION_DISPATCH_MANAGE } from '@nexus/factory-domain/production/dispatch/permissions'
+import { DISPATCH_REFUSALS, isPastDay } from '@nexus/factory-domain/production/dispatch/rules'
+import { openStretchOf, stretchesOf } from '@nexus/factory-domain/production/terminal/rules'
+import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { serverClock } from '../../../core/time'
+import { assertPersonDecides } from '../../people/privacy/decide'
+import { prefetchTrack, trackActs, type TrackAct } from '../history/track'
+import { systemView } from '../scans/access'
+import { lockBundleScans, scanWorkOrderLock, type Reader } from '../scans/store'
+import { readOperationRows } from '../terminal/store'
+import { contextOf, knownSite, refuse, type DispatchContext } from './access'
+import { assignInCommand, assignmentView, emitChange, type PreparedAssign } from './assignments'
+import { givesToday, todayAt } from './gives'
+import { orderBaskets } from './order-baskets'
+import { ownTeamChecks } from './own-team'
+import { assignmentRow, lockDay, workerOf } from './store'
+
+/**
+ * S5 N25 — a whole order given at once, and its one Undo (G6; session-5 plan.md § 2 N25 "Whole order = ONE command that gives every team
+ * basket of the order, step by step; ONE Undo for all"; research-parts/1-leader-phone.md § 5 G6: today's give refuses baskets at
+ * different steps):
+ *
+ *   POST /production/dispatch/orders/:salesOrderId/give   { workerId, teamId?, overrideReason?, note?, override? }
+ *        every basket of the order (on the floor: the leader's team's, ./order-baskets.ts; in the office: the named team's, or every
+ *        basket of the order at the person's site) that is not ready to ship and not the person's today already, given to that person
+ *        at the step each stands at — one give per step, through the give itself (./assignments.ts assignInCommand: the same rules,
+ *        locks, the pass on of someone else's give, someone's running work paused for them, audit and events), ALL in ONE command with
+ *        ONE history group (BasketTrack.groupId), answered for the one Undo. Every warning is the give's own (a skill, another team's
+ *        person, someone's running work); another team's restricted order refuses.
+ *   POST /production/dispatch/give-groups/:groupId/undo   { }
+ *        the one Undo of such a group: each basket still held as the group gave it goes back — to nobody (taken back, TAKEN_BACK) or to
+ *        the person it was passed on from (given back, PASSED_ON). A basket changed since (given on, worked on, moved) stays as it is and
+ *        is named in `changed`. On the floor the Undo is the giver's own (the person who gave it, or at a site that names no worker
+ *        its device); anyone else takes back with the acts of ./withdraw.ts. Written in ONE command with its own history group. office + floor; production.dispatch.manage; only today.
+ *
+ * The floor reads an order, a team and the history through the tenant's system view after its checks; the undo writes there too (a take
+ * back deletes a day row: the floor role deletes nothing), naming the floor's worker and device. Nothing counts a person's work.
+ */
+
+export interface OrderGiveBody {
+  readonly workerId: string
+  /** The office: one team's baskets of the order (the floor gives its own team's). */
+  readonly teamId?: string | undefined
+  readonly overrideReason?: string | undefined
+  readonly note?: string | undefined
+  readonly override?: OverrideInput | undefined
+}
+
+/** POST /production/dispatch/orders/:salesOrderId/give (see the file's head). */
+export async function giveOrder(caller: CommandCaller, salesOrderId: string, body: OrderGiveBody, idempotencyKey?: string) {
+  const context = contextOf(caller)
+  const worker = await caller.withClient((db: Reader) => workerOf(db, body.workerId))
+  if (!worker || (context.audience === 'floor' && worker.siteId !== context.siteId)) throw new NotFoundError('Worker not found.')
+  const site = await knownSite(caller, context, worker.siteId, PRODUCTION_DISPATCH_MANAGE)
+  const { baskets } = await orderBaskets(caller, context, { salesOrderId, siteId: site.id, teamId: body.teamId })
+  const now = serverClock.now()
+  const day = await caller.withClient((db: Reader) => todayAt(db, site.id, now))
+  const rows = await caller.withClient((db: Reader) => givesToday(db, site.id, day, worker.id))
+  const plan = orderSteps(baskets, givenBasketsOf(rows, worker.id, baskets))
+  if (plan.steps.size === 0) refuse(HAND_REFUSALS.NOTHING_TO_GIVE)
+  const toGive = [...plan.steps.values()].flat()
+  const workOrderIds = [...new Set(baskets.filter((basket) => toGive.includes(basket.bundleId)).map((basket) => basket.workOrderId))]
+  // Both checked once for the whole act: the floor's own team (its person; its baskets are its own), the history's facts.
+  const teamChecks: readonly CheckResult[] = await ownTeamChecks(caller, context, { bundleIds: toGive, personId: worker.id })
+  const track = await prefetchTrack(caller, { workOrderIds, bundleIds: toGive })
+  const groupId = newId()
+  const { result } = await command(caller, { name: 'production.giveOrder', idempotencyKey, input: { salesOrderId, ...body } }, async (tools) => {
+    const gives: { readonly operationId: string; readonly bundleIds: string[]; readonly assignment: ReturnType<typeof assignmentView>; readonly backTo: string | null }[] = []
+    let checks = teamChecks
+    for (const [operationId, bundleIds] of plan.steps) {
+      const prepared: PreparedAssign = { context, site, body: { workerId: worker.id, workOrderOperationId: operationId, bundleIds, overrideReason: body.overrideReason, note: body.note, override: body.override }, track, teamChecks: checks, groupId }
+      const given = await assignInCommand(tools, prepared)
+      checks = [] // passed with the first step's warnings: one reason for the whole act
+      gives.push({ operationId, bundleIds: [...bundleIds], assignment: given.assignment, backTo: given.backTo })
+    }
+    return { groupId, gives, ready: [...plan.ready], already: [...plan.theirs] }
+  })
+  return result
+}
+
+/** One basket of a group to undo: where it is held now, and whom it goes back to (null: nobody). */
+interface UndoItem {
+  readonly rowId: string
+  readonly bundleId: string
+  readonly workOrderId: string
+  readonly operationId: string
+  readonly fromWorkerId: string
+  readonly backTo: string | null
+}
+
+/** POST /production/dispatch/give-groups/:groupId/undo (see the file's head). */
+export async function undoGiveGroup(caller: CommandCaller, groupId: string, idempotencyKey?: string) {
+  const context = contextOf(caller)
+  assertPersonDecides(context, 'DISPATCH_ASSIGNMENT')
+  const now = serverClock.now()
+  // The group's gives, read in the system view (the floor role reads no history); the caller's right at their site is checked next.
+  const given = await systemView(caller).withClient((db: Reader) =>
+    db.basketTrack.findMany({ where: { groupId, act: { in: ['GIVEN', 'PASSED_ON'] }, sourceType: 'DispatchAssignment', bundleId: { not: null } }, select: { siteId: true, workOrderId: true, bundleId: true, operationId: true, workerId: true, fromWorkerId: true, sourceId: true, byWorkerId: true, deviceId: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] }),
+  )
+  const siteId = given[0]?.siteId
+  if (!siteId || given.some((row) => row.siteId !== siteId)) refuse(HAND_REFUSALS.GROUP_UNKNOWN)
+  if (context.audience === 'floor' && given.some((row) => (row.byWorkerId ? row.byWorkerId !== context.actorId : row.deviceId !== context.deviceId))) refuse(HAND_REFUSALS.GROUP_UNKNOWN)
+  const site = await knownSite(caller, context, siteId!, PRODUCTION_DISPATCH_MANAGE).catch(() => refuse(HAND_REFUSALS.GROUP_UNKNOWN))
+  const day = await caller.withClient((db: Reader) => todayAt(db, site.id, now))
+  const rows = await caller.withClient((db: Reader) => givesToday(db, site.id, day))
+  const changed: string[] = []
+  const items: UndoItem[] = []
+  for (const row of given) {
+    if (!row.bundleId || !row.workOrderId || !row.operationId || !row.workerId) continue
+    const held = rows.find((entry) => entry.id === row.sourceId && entry.workerId === row.workerId && entry.bundleIds.includes(row.bundleId!))
+    if (!held) changed.push(row.bundleId)
+    else items.push({ rowId: held.id, bundleId: row.bundleId, workOrderId: row.workOrderId, operationId: row.operationId, fromWorkerId: row.workerId, backTo: row.fromWorkerId })
+  }
+  // The act writes in the tenant's system view on the floor (a take back deletes a day row); its history's facts are read there too.
+  const writer = context.audience === 'floor' ? systemView(caller) : caller
+  const by = context.audience === 'floor' ? { workerId: context.actorId, deviceId: context.deviceId } : undefined
+  const key = idempotencyKey ?? (context.audience === 'floor' ? `${context.deviceId}.undo-give.${groupId}` : undefined)
+  const { result } = await command(writer, { name: 'production.undoGiveGroup', idempotencyKey: key, input: { groupId } }, async (tools) => {
+    if (isPastDay(day, businessDate(tools.now, site.timezone))) refuse(DISPATCH_REFUSALS.PAST_DAY)
+    await lockDay(tools.tx, context.tenantId, site.id, day)
+    const undone: string[] = []
+    const acts: TrackAct[] = []
+    const touched = new Set<string>()
+    for (const item of items) {
+      const row = await assignmentRow(tools.tx, item.rowId)
+      if (!row || row.workerId !== item.fromWorkerId || !row.bundleIds.includes(item.bundleId) || (await openNow(tools, context, site.id, item))) {
+        changed.push(item.bundleId)
+        continue
+      }
+      const kept = row.bundleIds.filter((bundleId) => bundleId !== item.bundleId)
+      const acted = { act: item.backTo ? ('PASSED_ON' as const) : ('TAKEN_BACK' as const), siteId: site.id, workOrderId: item.workOrderId, operationId: item.operationId, bundleId: item.bundleId, fromWorkerId: item.fromWorkerId, ...(by ? { by } : {}) }
+      if (item.backTo) {
+        // Back to the person it was passed on from: their own row of the step today (or a new one) takes it.
+        const target = (await givesToday(tools.tx as unknown as Reader, site.id, day, item.backTo)).find((entry) => entry.workOrderOperationId === item.operationId && entry.bundleIds.length > 0)
+        const targetId = target?.id ?? (kept.length === 0 ? row.id : newId())
+        if (target && target.id !== row.id) {
+          const { count } = await tools.tx.dispatchAssignment.updateMany({ where: { id: target.id, version: target.version }, data: { bundleIds: [...new Set([...target.bundleIds, item.bundleId])], version: { increment: 1 }, updatedAt: tools.now } })
+          if (count !== 1) refuse(DISPATCH_REFUSALS.STALE)
+        } else if (!target && kept.length > 0) {
+          const worker = await workerOf(tools.tx, item.backTo)
+          await tools.tx.dispatchAssignment.create({ data: { id: targetId, siteId: site.id, workDate: row.workDate, lineId: row.lineId, stationId: row.stationId, workOrderId: row.workOrderId, workOrderOperationId: row.workOrderOperationId, bundleIds: [item.bundleId], workerId: item.backTo, employeeId: worker?.employeeId ?? null, note: row.note, createdAt: tools.now, updatedAt: tools.now, createdById: context.actorId }, select: { id: true } })
+        }
+        if (targetId === row.id) {
+          const worker = await workerOf(tools.tx, item.backTo)
+          const { count } = await tools.tx.dispatchAssignment.updateMany({ where: { id: row.id, version: row.version }, data: { workerId: item.backTo, employeeId: worker?.employeeId ?? null, overrideReason: null, overrideById: null, version: { increment: 1 }, updatedAt: tools.now } })
+          if (count !== 1) refuse(DISPATCH_REFUSALS.STALE)
+        } else {
+          await takeOff(tools, row, kept)
+        }
+        acts.push({ ...acted, toWorkerId: item.backTo, source: { type: 'DispatchAssignment', id: targetId } })
+      } else {
+        await takeOff(tools, row, kept)
+        acts.push({ ...acted, source: { type: 'DispatchAssignment', id: row.id } })
+      }
+      tools.audit({
+        action: 'production.undoGiveGroup',
+        recordType: 'DispatchAssignment',
+        recordId: row.id,
+        companyId: site.companyId,
+        siteId: site.id,
+        before: { workerId: row.workerId, bundleIds: [...row.bundleIds] },
+        after: { groupId, bundleId: item.bundleId, backTo: item.backTo, ...(by ? { byWorkerId: by.workerId, deviceId: by.deviceId } : {}), at: toUtcIso(tools.now) },
+      })
+      emitChange(tools, site, day, item.backTo ? 'REASSIGNED' : 'REMOVED', [row], { workOrderId: row.workOrderId, workOrderOperationId: row.workOrderOperationId })
+      undone.push(item.bundleId)
+      touched.add(row.id)
+    }
+    if (undone.length === 0) refuse(HAND_REFUSALS.GROUP_UNKNOWN)
+    await trackActs(tools, acts)
+    return { undone, changed }
+  })
+  return result
+}
+
+/** A row gives up one basket: its list shrinks, or the row goes when it keeps none. */
+async function takeOff(tools: CommandTools, row: { readonly id: string; readonly version: number; readonly bundleIds: readonly string[] }, kept: readonly string[]): Promise<void> {
+  const { count } = kept.length > 0 ? await tools.tx.dispatchAssignment.updateMany({ where: { id: row.id, version: row.version }, data: { bundleIds: [...kept], version: { increment: 1 }, updatedAt: tools.now } }) : await tools.tx.dispatchAssignment.deleteMany({ where: { id: row.id, version: row.version } })
+  if (count !== 1) refuse(DISPATCH_REFUSALS.STALE)
+}
+
+/** Whether someone has the basket open at the step now (locked first): an undo never moves work under a person's hands. */
+async function openNow(tools: CommandTools, context: DispatchContext, siteId: string, item: UndoItem): Promise<boolean> {
+  await scanWorkOrderLock(tools.tx, context.tenantId, item.workOrderId)
+  await lockBundleScans(tools.tx, context.tenantId, siteId, item.bundleId)
+  return openStretchOf(stretchesOf(await readOperationRows(tools.tx as unknown as Reader, item.bundleId, item.operationId))) !== null
+}

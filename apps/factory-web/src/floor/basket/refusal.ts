@@ -37,6 +37,21 @@ export const FLOOR_REFUSALS = [
   'CUSTOMER_PAUSE',
   // owr-a-gh-walk2-floor (E32): a step of another kind of work than the station's (said where the "Do it anyway?" window cannot open)
   'OTHER_KIND',
+  // S5 N25: the team leader's hand acts (give, take back, a whole order, its Undo; Start for and Done for a person)
+  'RESTRICTED_OTHER_TEAM',
+  'NOT_GIVEN',
+  'WHOLE_STEP_ROW',
+  'NOTHING_TO_GIVE',
+  'NOTHING_TO_TAKE_BACK',
+  'GROUP_UNKNOWN',
+  'PAUSE_FOR_NOTICE',
+  'BEHALF_STATION_UNKNOWN',
+  'BEHALF_PERSON_NEEDED',
+  'BEHALF_PERSON_UNKNOWN',
+  'BEHALF_SELF',
+  'BEHALF_NAMES_NOBODY',
+  'BEHALF_NO_NOTICE',
+  'BEHALF_NOTE_MISSING',
 ] as const
 export type FloorRefusal = (typeof FLOOR_REFUSALS)[number]
 

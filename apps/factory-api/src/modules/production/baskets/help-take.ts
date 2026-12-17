@@ -113,8 +113,9 @@ export async function helpTake(caller: CommandCaller, bundleId: string, body: He
       const { tx } = tools
       const decidedBy = assertPersonDecides(tools.context, 'DISPATCH_ASSIGNMENT')
       await lockDay(tx, context.tenantId, workOrder.siteId, facts.day)
-      // Given to this worker already (the read's `given` fact): nothing new, the act still records that it ran.
-      const given = await tx.dispatchAssignment.findFirst({ where: { workerId: context.actorId, bundleIds: { has: bundle.id } }, select: { id: true } })
+      // Given to this worker today already (the read's `given` fact): nothing new, the act still records that it ran. S5 N25: a give of
+      // another day opens nothing now (dispatch/gives.ts), so it is taken anew today.
+      const given = await tx.dispatchAssignment.findFirst({ where: { workerId: context.actorId, workDate: dayColumn(facts.day), bundleIds: { has: bundle.id } }, select: { id: true } })
       if (given) {
         auditUnchanged(tools, HELP_TAKE_ACTION, [place], { bundleId: bundle.id, already: true })
         return { bundleId: bundle.id, code: bundle.code, already: true }

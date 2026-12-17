@@ -16,13 +16,16 @@ import type { Reader } from '../scans/store'
  *
  *   dispatch/assignments.ts   a give (GIVEN, or PASSED_ON from who held it), a reassign (PASSED_ON), the office's remove (REMOVED)
  *   dispatch/take-back.ts     the floor's take back (TAKEN_BACK, by the worker on the device; it runs in the system view)
+ *   dispatch/withdraw.ts      S5 N25: take back any time, one basket, a whole give or a whole order (TAKEN_BACK; floor: the system view)
+ *   dispatch/order-give.ts    S5 N25: a whole order to one person (GIVEN / PASSED_ON, one group) and its one Undo (TAKEN_BACK / PASSED_ON)
  *   dispatch/moves.ts         the office board's drag (who gained or lost a basket: GIVEN / PASSED_ON / REMOVED)
  *   baskets/help-take.ts      a worker takes a basket to help (HELP_TAKEN)
  *   baskets/moves.ts          a basket moved on or taken here (MOVED), sent back (SENT_BACK), a move undone (MOVE_UNDONE)
  *   terminal/timing.ts        the team leader takes paused or running work over (TAKEN_OVER)
  *   order-teams/write.ts, structures/handlers.ts, structures/replan.ts, people/units/merge.ts
  *                             an order given to a team or taken off it (TEAM_GIVEN / TEAM_TAKEN_OFF), by hand or by rule
- *   (N25, later)              STARTED_FOR / DONE_FOR: the same call
+ *   terminal/timing.ts, scans/hooks/onbehalf.ts
+ *                             S5 N25: a basket started (STARTED_FOR) or done (DONE_FOR) for a person, by the team leader or the office
  *
  * What a caller gives (TrackAct): the act, its site, its work order and basket (none: a team act, or the whole step), the step and
  * where it went, to whom and from whom, the record it wrote (source) and the person's words. What this file finds once per call

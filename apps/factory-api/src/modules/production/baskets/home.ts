@@ -15,6 +15,8 @@ import { deviceStationOf, SCAN_COLUMNS, siteTimeZone, workerNames, type Reader }
 import { scanSubjectFor } from '../settings/subject'
 import { readBundlesRows, readMembers } from '../terminal/store'
 import { stateView, subjectOf } from '../terminal/timing'
+import { rowGives } from '@nexus/factory-domain/production/dispatch/hand'
+import { givesToday, todayAt } from '../dispatch/gives'
 import type { ForYouCallView, HomeView } from './contract'
 import { routeAndPlace } from './read'
 import { basketScopesOf, basketTeamOf, basketWordsFor, departmentLooks, designChangedOf, designNotesOf, designWordsOf, hereOfDevice, operationsOf, orderFactsOf, readCalls, readEdits, readFirstFlags, readLate, readMoves, stepDepartmentsOf, teamOfWorker, type CallRow } from './store'
@@ -33,6 +35,8 @@ import { basketScopesOf, basketTeamOf, basketWordsFor, departmentLooks, designCh
  *   In this department   the open baskets whose place (factory-domain baskets/place, their own route) is a step of this
  *                   department
  *   Coming next     the open baskets whose NEXT step is of this department
+ *   Given to you    S5 N25 (G1): the baskets the team leader gave this worker TODAY (by name, or the whole step it stands at), at any
+ *                   department, until it is ready to ship or taken back; each list puts them first, each row says `givenToYou`
  *
  * The open baskets of the site's released, in-progress and held (owr-s5-6: with "On hold") work orders, read in the floor's own scope (row-level security: its
  * site only); a basket of a restricted order (need to know) shows only to the team leader and to the people given it. The
@@ -102,13 +106,14 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const openCalls = bundleIds.length === 0 ? [] : await readCalls(db, { bundleId: { in: bundleIds }, status: { in: [...IN_CALLS] } }, 500)
     const since = new Date(now.getTime() - DAY_MS)
     const siteCalls = await readCalls(db, { siteId: context.siteId, bundleId: { not: null }, OR: [{ status: { in: [...IN_CALLS] } }, { solvedAt: { gte: since } }] }, 200)
-    const given = new Set((await db.dispatchAssignment.findMany({ where: { workerId: context.actorId }, select: { bundleIds: true } })).flatMap((row) => row.bundleIds))
+    // S5 N25 (G1): what was given to this worker TODAY (dispatch/gives.ts; a give of another day opens nothing and is on no list).
+    const gives = await givesToday(db, context.siteId, await todayAt(db, context.siteId, now), context.actorId)
     const stationId = await deviceStationOf(db, context.deviceId)
     const scanSubject = await scanSubjectFor(db, context.siteId)
     // owr-s5-43 step 2: the reader's team today, as the basket read reads it (./read.ts: a site that names workers; the team leader sees
     // every team's basket, so theirs is not read).
     const workerTeam = !lead && scanSubject === 'WORKER' ? await teamOfWorker(db, context.actorId, new Date(`${businessDate(now, await siteTimeZone(db, context.siteId))}T00:00:00.000Z`)) : null
-    return { department, bundles, operations, stepDepartment, scansOf, moves, edits, first, late, openCalls, siteCalls, given, stationId, scanSubject, held, workerTeam }
+    return { department, bundles, operations, stepDepartment, scansOf, moves, edits, first, late, openCalls, siteCalls, gives, stationId, scanSubject, held, workerTeam }
   })
 
   // Each open basket's place and next step on its own route.
@@ -120,9 +125,11 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const nextId = nextOfPlace(route, place)
     const at = read.stepDepartment.get(place.operationId)?.id ?? null
     const next = nextId ? (read.stepDepartment.get(nextId)?.id ?? null) : null
-    return [{ bundle, operationId: place.operationId, list: departmentId === null ? null : at === departmentId ? ('here' as const) : next === departmentId ? ('comingNext' as const) : null }]
+    return [{ bundle, operationId: place.operationId, given: read.gives.some((row) => rowGives(row, { bundleId: bundle.id, workOrderId: bundle.workOrderId, operationId: place.operationId })), list: departmentId === null ? null : at === departmentId ? ('here' as const) : next === departmentId ? ('comingNext' as const) : null }]
   })
-  const listed = placed.filter((entry) => entry.list !== null)
+  // S5 N25 (G1): a basket given to the worker today is listed wherever it stands ("Given to you"), not only in this department.
+  const listed = placed.filter((entry) => entry.list !== null || entry.given)
+  const given = new Set(placed.filter((entry) => entry.given).map((entry) => entry.bundle.id))
 
   // What the floor role may not read: the order (restricted? its picture) and the customer's code, through the system view.
   const system = systemView(caller)
@@ -141,7 +148,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const team = scope ? basketTeamOf(scope.teams, bundle.id) : null
     return read.workerTeam !== null && team !== null && team !== read.workerTeam
   }
-  const hiddenFrom = (bundle: { readonly id: string; readonly workOrderId: string }) => !lead && !read.given.has(bundle.id) && (restrictedOf(bundle) || otherTeam(bundle))
+  const hiddenFrom = (bundle: { readonly id: string; readonly workOrderId: string }) => !lead && !given.has(bundle.id) && (restrictedOf(bundle) || otherTeam(bundle))
   const shown = listed.filter((entry) => !hiddenFrom(entry.bundle))
 
   // The work state of each shown basket at its step, in the viewer's words, and who holds it now (the open stretch there).
@@ -236,13 +243,17 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     // owr-s5-6 (F5): the Restricted chip (a row shown to who may see it) and ONE On hold chip in the place of the state.
     restricted: restrictedOf(entry.bundle),
     onHold: read.held.has(entry.bundle.workOrderId),
+    givenToYou: entry.given,
   })
-  // "Do this first" first, then as the work orders come (due first).
-  const ordered = (list: 'here' | 'comingNext') => shown.filter((entry) => entry.list === list).sort((a, b) => Number(read.first.has(b.bundle.id)) - Number(read.first.has(a.bundle.id))).slice(0, HOME_LIMITS.rows).map(row)
+  // S5 N25 (G1): given to the worker today first, then "Do this first", then as the work orders come (due first).
+  const rank = (entry: (typeof shown)[number]): number => (entry.given ? 0 : 2) + (read.first.has(entry.bundle.id) ? 0 : 1)
+  const sorted = (entries: typeof shown) => [...entries].sort((a, b) => rank(a) - rank(b)).slice(0, HOME_LIMITS.rows).map(row)
+  const ordered = (list: 'here' | 'comingNext') => sorted(shown.filter((entry) => entry.list === list))
 
   return {
     department: read.department,
     forYou: forYou.map((item) => ({ ...item, picture: pictureOf(item.bundleId ? bundleOf.get(item.bundleId) : undefined) })),
+    given: sorted(shown.filter((entry) => entry.given)),
     here: ordered('here'),
     comingNext: ordered('comingNext'),
   }

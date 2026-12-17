@@ -352,7 +352,21 @@
     "forbidden": "Questo non è aperto per te. Chiedi al capo squadra.",
     "other": "Ora non si può fare. Chiedi al capo squadra.",
     "CUSTOMER_PAUSE": "Il cliente ha messo in pausa questo ordine. Chiedi al tuo capo squadra.",
-    "OTHER_KIND": "Questa fase è un lavoro diverso da quello di questa postazione. Porta il cesto a una postazione di quel lavoro."
+    "OTHER_KIND": "Questa fase è un lavoro diverso da quello di questa postazione. Porta il cesto a una postazione di quel lavoro.",
+    "RESTRICTED_OTHER_TEAM": "Questo cesto è riservato alla sua squadra. Chiedi al suo capo squadra o all’ufficio.",
+    "NOT_GIVEN": "Oggi questo cesto non è dato a questa persona. Non c’è niente da riprendere.",
+    "WHOLE_STEP_ROW": "A questa persona è stata data tutta la fase. Riprendila per intero.",
+    "NOTHING_TO_GIVE": "Non resta nessun cesto di questo ordine da dare: ognuno è pronto da spedire, o questa persona lo ha già.",
+    "NOTHING_TO_TAKE_BACK": "Oggi questa persona non ha nessun cesto di questo ordine.",
+    "GROUP_UNKNOWN": "Qui non c’è più niente da annullare.",
+    "PAUSE_FOR_NOTICE": "Chi ci lavora non ha ancora letto l’avviso per chi lavora, quindi il suo lavoro non si può mettere in pausa al suo posto. Prima lo legge su un tablet.",
+    "BEHALF_STATION_UNKNOWN": "Scegli prima il reparto e la postazione.",
+    "BEHALF_PERSON_NEEDED": "Scegli la persona che fa il lavoro.",
+    "BEHALF_PERSON_UNKNOWN": "Questa persona non lavora in questo sito.",
+    "BEHALF_SELF": "Il tuo lavoro si registra con i tuoi Inizia e Fatto, non per conto di altri.",
+    "BEHALF_NAMES_NOBODY": "Questo sito registra la postazione, non la persona.",
+    "BEHALF_NO_NOTICE": "Questa persona non ha ancora letto l’avviso per chi lavora. Prima lo legge su un tablet.",
+    "BEHALF_NOTE_MISSING": "Scrivi il motivo in poche parole."
   },
   "anyway": {
     "QUALITY_HOLD": "Questo cesto è in blocco qualità.",
@@ -363,6 +377,8 @@
     "OTHER_RUNNING": "Stai lavorando su un altro cesto: prima viene messo in pausa.",
     "NOT_QUALIFIED": "Questa persona non è ancora abilitata per questa fase.",
     "OTHER_KIND": "Questa fase è un lavoro diverso da quello di questa postazione: si fa qui, con un motivo.",
+    "BASKET_OTHER_TEAM": "Questo cesto è di un’altra squadra: lo assegna il suo capo squadra.",
+    "PERSON_OTHER_TEAM": "Oggi questa persona è in un’altra squadra.",
     "NO_PHOTO": "{step}: questo passaggio si prova con una foto. Foto impossibile? Scegli il motivo; lo firma il tuo PIN.",
     "act": {
       "pass": "Lavoralo comunque",
@@ -371,6 +387,7 @@
       "takeOverRunning": "Metti in pausa per lui e prendilo tu",
       "readyToShip": "Pronto da spedire comunque",
       "give": "Dallo a {name}",
+      "giveRunning": "Metti in pausa e dallo a {name}",
       "noPhoto": "Firma: nessuna foto"
     }
   },
