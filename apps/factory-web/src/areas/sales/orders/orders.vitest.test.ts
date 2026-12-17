@@ -109,7 +109,7 @@ import { isPromiseReasonCode, promiseBodyOf, promiseReasonChoices, promiseReason
 // ---- F-OO-206 (Owner D8): one count at both ends ----
 import { orderLinkCountsOf } from '@nexus/factory-domain/sales/orders/linked-counts'
 import { linkedRowsOf } from './record/overview/linked'
-import { orderSchema } from './api'
+import { orderSchema, type Order } from './api'
 // ---- end F-OO-206
 
 // ---- F-OO-142 (end check fix wave): the DS Modal draws into a portal once hydrated, never on the server, so the promise dialog's

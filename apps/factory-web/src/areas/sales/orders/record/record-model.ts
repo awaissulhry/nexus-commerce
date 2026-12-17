@@ -52,7 +52,7 @@ import type { ChangeReviewActions, ChangeReviewModel } from '../../../home/appro
 // F-CP-142: Money's "Price check" card and the ONE customer's-price window it opens (so/price-check, F-CP-114).
 import type { PriceCheckCardActions, PriceCheckCardModel } from './price-check-card'
 import type { PriceCheckDialogActions, PriceCheckDialogModel } from '../price-check/use-price-check'
-import { amendHeld } from '../daily-model' // F-OO-144: Requested's small dialog (the amendment's own rule)
+import { amendHeld, type ChangedStyle } from '../daily-model' // F-OO-144: Requested's small dialog (the amendment's own rule)
 import type { MilestonesActions, MilestonesModel } from '../../../planning/milestones/view-model' // F-OO-145: Planning's gate dialogs in place
 import type { CreditState } from './overview/where' // F-OO-106: the order's own credit hold
 import type { LinesTabActions, LinesTabModel } from './lines-tab-model' // F-OL-01: the Lines tab (lines/use-office-lines.ts)
@@ -347,7 +347,7 @@ export interface OrderRecordModel {
   /** owr-s2-9w G3 (walk 42): Lines › Charges "Add a charge" — its row (use-add-charge); null / absent: not live (today's Charges card). */
   addCharge?: AddChargeModel | null
   /** Styles the Changes tab names that the order no longer holds (their codes). */
-  changeStyles: Record<string, StyleDetail | null | undefined>
+  changeStyles: Record<string, ChangedStyle | null | undefined>
   /** The cancel dialog's impact check: null until read. */
   cancelCheck: Part<CancelCheck> | null
   /**

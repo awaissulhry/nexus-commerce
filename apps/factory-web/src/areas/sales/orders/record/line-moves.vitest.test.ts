@@ -18,8 +18,8 @@ import { LOCALES } from '../../../../lib/i18n/locales'
  */
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
-const movesOf = (value: Order, role: Role | 'readOnly' | 'warehouse', lineIds: readonly string[], lines: readonly ProductionLine[] = LINES, extra: { thread?: boolean; draft?: { removed?: boolean; isNew?: boolean }; busy?: boolean } = {}) =>
-  lineMovesOf(lineTargetOf(lineIds, value), value, role === 'readOnly' ? abilitiesOf(['orders.view']) : role === 'warehouse' ? abilitiesOf(['orders.view', 'shipping.manage']) : canOf(role), { lines, thread: extra.thread ?? true, draft: extra.draft, busy: extra.busy })
+const movesOf = (value: Order, role: Role | 'readOnly' | 'warehouse', lineIds: readonly string[], lines: readonly ProductionLine[] = LINES, extra: { thread?: boolean; busy?: boolean } = {}) =>
+  lineMovesOf(lineTargetOf(lineIds, value), value, role === 'readOnly' ? abilitiesOf(['orders.view']) : role === 'warehouse' ? abilitiesOf(['orders.view', 'shipping.manage']) : canOf(role), { lines, thread: extra.thread ?? true, busy: extra.busy })
 const brief = (moves: readonly LineMove[]) => moves.map((move) => [move.id, move.held?.key ?? null])
 
 describe('F-OL-01 (c): lineMovesOf — this round\'s items, in their groups', () => {

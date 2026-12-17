@@ -547,7 +547,8 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       id: line.id,
       seq: line.seq,
       kind: line.kind,
-      style: style ? { code: style.code, name: style.name } : null,
+      // Session 2 PR 4: + the product's id, as the customer's own choice of products names it (the Lines grid finds its colours and sizes by it).
+      style: style ? { id: line.styleId, code: style.code, name: style.name } : null,
       colourway: colourway ? { code: colourway.code, name: colourway.name } : null,
       material: materialOf(line.id), // owr-b-83 (F16, S6): null = not decided yet
       description: line.description,

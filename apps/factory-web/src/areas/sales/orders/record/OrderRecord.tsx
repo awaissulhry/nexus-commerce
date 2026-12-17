@@ -10,7 +10,8 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { RecordCustomFields } from '../../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
 import { NoCustomFieldCard } from './view/overview/FlowParts' // owr-buildc-f6 (row 18): the design's empty Custom fields card
 import { readStyle } from '../../inquiries/api'
-import { listVersions, type StyleDetail, type VersionsAnswer } from '../../quotes/api'
+import type { ChangedStyle } from '../daily-model'
+import { listVersions, type VersionsAnswer } from '../../quotes/api'
 import {
   getSchedule,
   listAmendments,
@@ -190,7 +191,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const [changed, setChanged] = useState<{ at: string; parts?: readonly string[]; by?: string | null } | null>(null)
   const [schedule, setSchedule] = useState<Part<Schedule> | null>(null)
   const [amendments, setAmendments] = useState<Part<AmendmentsAnswer> | null>(null)
-  const [changeStyles, setChangeStyles] = useState<Record<string, StyleDetail | null | undefined>>({})
+  const [changeStyles, setChangeStyles] = useState<Record<string, ChangedStyle | null | undefined>>({})
   // B-W2b-16: the CANCEL reasons (the code a close of lines names, and its words on a closed line).
   const [cancelReasons, setCancelReasons] = useState<CancelReason[] | null>(null)
   useEffect(() => {

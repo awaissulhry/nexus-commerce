@@ -187,7 +187,8 @@ const line = output({
   id: id(),
   seq: z.number().int(),
   kind: z.enum(SALES_LINE_KINDS),
-  style: named.nullable(),
+  /** Session 2 PR 4: + the product's id, as the customer's own choice of products names it (the Lines grid finds its colours and sizes by it). */
+  style: output({ id: id().optional(), code: z.string(), name: z.string() }).nullable(),
   colourway: named.nullable(),
   /**
    * owr-b-83 (F16; prototype rec.js:118 Order facts › Material, :378 the Lines chip): the line's LEATHER — its option of a MATERIAL group (the

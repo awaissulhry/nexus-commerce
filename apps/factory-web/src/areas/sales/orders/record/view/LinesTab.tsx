@@ -562,7 +562,7 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
           }}
         />
       ) : null}
-      {filesAsk ? <FilesWindow title={[filesAsk.style?.name ?? filesAsk.description, filesAsk.size].filter(Boolean).join(' · ') || g('col.files')} files={reads.withPictures(askCellFilesOf(filesAsk))} uploads={[]} door={reads.filesDoor} filesInOrder={filesAsk.filesCount} onClose={() => setFilesFor(null)} /> : null}
+      {filesAsk ? <FilesWindow title={[filesAsk.style?.name ?? filesAsk.description, filesAsk.size].filter(Boolean).join(' · ') || g('col.files')} files={reads.withPictures(askCellFilesOf(filesAsk))} uploads={[]} door={reads.filesDoor} addHeld={null} filesInOrder={filesAsk.filesCount} onClose={() => setFilesFor(null)} /> : null}
     </div>
   )
 }

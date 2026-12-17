@@ -1,7 +1,7 @@
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { z } from 'zod'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
-import { orderSchema, type Order } from '../api'
+import { orderSchema, type LineDetailsInput, type Order } from '../api'
 import { followedSchema, NOTHING_FOLLOWED, type Followed } from '../api' // F-OP-108: the work orders that followed
 import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules' // F-OP-108
 

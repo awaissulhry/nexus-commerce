@@ -110,11 +110,11 @@ describe('G3: a charge added on the order reads its own words', () => {
     expect(chargesOf(withCharge()).find((row) => row.id === 'charge-1')).toEqual({ id: 'charge-1', kind: 'CHARGE', forStyle: withCharge().lines[0]!.style?.code ?? null, amount: 4000, label: 'Rush fee' })
   })
   it('the row: "Rush fee" and its amount for a price reader — never "for <style>" or "billed once"; "from the quote" goes once it is live', () => {
-    const priced = html(createElement(ChargesBlock, { order: withCharge(), reader: { prices: true, writes: true } as never, bare: true, fromQuote: false }))
+    const priced = html(createElement(ChargesBlock, { order: withCharge(), prices: true, fromQuote: false }))
     expect(priced).toContain('Rush fee')
     expect(priced).not.toContain('billed once')
     expect(priced).not.toContain('A charge changes from the quote')
-    const sales = html(createElement(ChargesBlock, { order: withCharge(), reader: { prices: false, writes: true } as never, bare: true }))
+    const sales = html(createElement(ChargesBlock, { order: withCharge(), prices: false }))
     expect(sales).toContain('Rush fee')
     expect(sales).not.toContain('40')
     expect(sales).toContain('A charge changes from the quote')

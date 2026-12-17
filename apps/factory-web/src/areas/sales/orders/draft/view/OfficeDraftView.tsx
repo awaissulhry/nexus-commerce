@@ -546,7 +546,7 @@ function ConfirmButton({ model, actions, rows }: { model: OfficeDraftModel; acti
 
 /** The centred windows: a row's Pieces, Options, Files; a person; the Confirm window; Make style draft. */
 function Windows({ model, actions, record }: { model: OfficeDraftModel; actions?: OfficeDraftActions; record: DraftRecord | null }) {
-  const { t } = useDraftWords()
+  const { t, locale } = useDraftWords()
   if (!record) return null
   const view = draftViewOf(record)
   const fileCap = filesAddHeld(record.request, { preview: false, offline: false, busy: false })
@@ -566,7 +566,7 @@ function Windows({ model, actions, record }: { model: OfficeDraftModel; actions?
       {model.optionsWin ? <OptionsWindow model={{ ...model.optionsWin, writeHeld: model.writeHeld }} actions={actions?.options} /> : null}
       {model.person && line ? (
         <PersonDialog
-          model={{ mode: model.person.personId ? 'change' : 'add', seq: line.seq, name: model.person.personId ? personCalled(line.people, model.person.personId, words.locale) : null, draft: model.person.draft, problems: personProblems(model.person.draft, sheets), showProblems: model.person.showProblems, sheets, busy: model.person.busy, failed: model.person.failed }}
+          model={{ mode: model.person.personId ? 'change' : 'add', seq: line.seq, name: model.person.personId ? personCalled(line.people, model.person.personId, locale) : null, draft: model.person.draft, problems: personProblems(model.person.draft, sheets), showProblems: model.person.showProblems, sheets, busy: model.person.busy, failed: model.person.failed }}
           actions={actions?.person}
         />
       ) : null}

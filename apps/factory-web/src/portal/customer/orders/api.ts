@@ -289,7 +289,8 @@ export const orderLineSchema = z.object({
   // pp-w1 (w1.4, O3-B1): every kind the API sends — a charge line (FEE) no longer fails the whole page; Lines and the tab strip skip
   // it (shownLinesOf), the order's totals count it, the change rules never list it.
   kind: z.enum(SALES_LINE_KINDS),
-  style: named.nullable(),
+  // session 2 PR 4: + the product's id (absent from an older answer: the grid then offers no list for the line).
+  style: named.extend({ id: z.string().optional() }).nullable(),
   colourway: named.nullable(),
   // owr-b-83 (F16, S6): the line's LEATHER by name (the ONE reader the office's order page reads); null: not decided yet; absent from an
   // older answer (the page then says "Not decided yet").

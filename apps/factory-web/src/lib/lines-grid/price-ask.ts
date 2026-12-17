@@ -2,7 +2,7 @@ import type { RowAct } from './model'
 
 /** What a price is asked for: a row's product in its leather. */
 export interface PriceAskLine {
-  readonly product: { readonly id: string; readonly name: string } | null
+  readonly product: { readonly id: string | null; readonly name: string } | null
   readonly material: string | null
 }
 

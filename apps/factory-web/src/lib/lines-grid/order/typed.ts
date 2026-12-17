@@ -37,7 +37,7 @@ export function stepOf(writes: readonly RowWrite[], rows: readonly OrderGridLine
 }
 
 /** Take out, as ONE step: a row of the order is typed to 0 pieces; a row typed under the lines goes, and one Undo brings it back as it was. */
-export const outStep = (keys: readonly string[]): TypedStep => keys.map((key) => (isNewKey(key) ? { key, cells: {}, out: true } : { key, cells: { pieces: { kind: 'number', value: 0 } } }))
+export const outStep = (keys: readonly string[]): TypedStep => keys.map((key): TypedWrite => (isNewKey(key) ? { key, cells: {}, out: true } : { key, cells: { pieces: { kind: 'number', value: 0 } } }))
 
 /** "Put it back": the pieces as they were before they were typed to 0 — typed ones, else the row's own. */
 export function backStep(typed: Typed, keys: readonly string[], rows: readonly OrderGridLine[], same?: SameOfHost): TypedStep {

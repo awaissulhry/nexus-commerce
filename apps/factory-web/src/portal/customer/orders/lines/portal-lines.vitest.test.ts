@@ -49,6 +49,13 @@ describe('the order’s lines as the customer reads them', () => {
     // The leather never stands in for the colour, nor the colour for the leather (owr-b-83, F16).
     expect(rowsOf([lineOf({ material: null })])[0]).toMatchObject({ material: null, colour: { name: 'Red' } })
   })
+  it('the read keeps the product’s id: its colours, sizes and picture are found by it; an older answer without it still reads', () => {
+    const read = orderLineSchema.parse(lineOf())
+    expect(read.style?.id).toBe('st-1')
+    expect(rowsOf([read])[0]).toMatchObject({ product: { id: 'st-1', own: true }, kindName: 'Race suit' })
+    const older = orderLineSchema.parse({ ...lineOf(), style: { code: 'RS27', name: 'Race suit No. 27' } })
+    expect(rowsOf([older])[0]).toMatchObject({ product: { id: null, name: 'Race suit No. 27' }, kindName: null })
+  })
   it('a line in the customer’s own words; a charge is no line', () => {
     expect(rowsOf([lineOf({ style: null, colourway: null, description: 'Two race suits as the photo' })])[0]).toMatchObject({ product: null, words: 'Two race suits as the photo', note: null })
     expect(rowsOf([lineOf({ id: 'F', kind: 'FEE', description: 'Rush fee' } as Partial<OrderLine>)])).toEqual([])

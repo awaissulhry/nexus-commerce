@@ -362,7 +362,7 @@ describe('the phone’s ticks (PR 4, list point 16)', () => {
     renderToStaticMarkup(
       createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['lines-grid', 'ds-words']) }, createElement(LineCards<{ readonly words: string }>, {
         rows: [{ key: 'L1', line: { words: 'Race suit' } }, { key: 'r-1', line: null }], columns: [{ colId: 'product', band: 'what', label: 'Product', text: (line) => line?.words ?? '' }], labels: {}, writes: true,
-        context: { firstChoice: 'product', placeholder: '', notSaved: (said) => said, unsaved: new Map(), shown: new Set(['product']), writes: true }, onInput: () => undefined, onNew: () => undefined, wordsOfList: () => ({}) as never, ...(ticks ? { ticks: { ticked: ['L1'], onTick: () => undefined } } : {}),
+        context: { firstChoice: 'product', placeholder: '', notSaved: (said) => said, changed: { was: (before) => before, spoken: () => '' }, unsaved: new Map(), shown: new Set(['product']), writes: true }, onInput: () => undefined, onNew: () => undefined, wordsOfList: () => ({}) as never, ...(ticks ? { ticks: { ticked: ['L1'], onTick: () => undefined } } : {}),
       })),
     )
   it('a line has a tick, an empty row has none; nothing to do with them: no ticks', () => {

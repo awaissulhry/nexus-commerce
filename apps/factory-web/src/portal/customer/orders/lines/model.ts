@@ -23,11 +23,11 @@ export const OWN_COLOUR = 'own'
 /** The order's lines (never a charge line) as the grid's rows read them. `note` of the read is the floor's: never taken. */
 export function portalLinesIn(record: Pick<OrderRecord, 'lines'>, known: (styleId: string) => KnownProduct | null): OrderLineIn[] {
   return shownLinesOf(record.lines).map((line) => {
-    const product = line.style ? known(line.style.id) : null
+    const product = line.style?.id ? known(line.style.id) : null
     return {
       id: line.id,
       seq: line.seq,
-      product: line.style ? { id: line.style.id, name: line.style.name.trim() || line.style.code, code: line.style.code, own: product?.ownLabel ?? null } : null,
+      product: line.style ? { id: line.style.id ?? null, name: line.style.name.trim() || line.style.code, code: line.style.code, own: product?.ownLabel ?? null } : null,
       words: line.style ? null : line.description,
       kind: productTypeOf(product?.productType),
       kindName: product?.kindName ?? null,
