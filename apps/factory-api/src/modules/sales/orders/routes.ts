@@ -1,4 +1,6 @@
 import { idempotencyKeyFrom } from '../../../core/command'
+import { orderLineLayoutContract } from '../portal-ordering/contract' // s2-grid (D4)
+import { setOrderLineLayout } from './line-layout' // s2-grid (D4)
 import { defineRoutes } from '../../../core/manifest'
 import { requireStepUp } from '../../../platform/auth/office/account'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
@@ -237,6 +239,7 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
   app.get('/sales/orders/:orderId/log', { schema: officeOrderLogContract }, async (request) => officeOrderLog(ordersReader(request), request.params.orderId, request.query))
   app.get('/sales/order-requests/:requestId/log', { schema: officeRequestLogContract }, async (request) => officeRequestLog(ordersReader(request), request.params.requestId, request.query))
   app.post('/sales/orders/:orderId/picture', { schema: orderPictureContract }, async (request) => setOrderPicture(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
+  app.put('/sales/orders/:orderId/line-layout', { schema: orderLineLayoutContract }, async (request) => setOrderLineLayout(request, request.params.orderId, request.body, idempotencyKeyFrom(request))) // s2-grid (D4)
   app.post('/sales/order-requests/:requestId/picture', { schema: requestPictureContract }, async (request) => {
     const { writer } = await officeDraftWriter(app, request, request.params.requestId, ORDERS_MANAGE)
     return setRequestPicture(writer, request.params.requestId, request.body, idempotencyKeyFrom(request))

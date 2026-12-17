@@ -1,5 +1,7 @@
 import { officeStepOf } from './step-read' // N16: the step by hand (the ONE read)
 import type { MinorUnits } from '@nexus/factory-domain/core/money'
+import type { LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid' // s2-grid
+import { layoutView } from '../portal-ordering/grid-schemas' // s2-grid
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { linkState } from '@nexus/factory-domain/links/purposes'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -730,6 +732,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
     cancelReason: order.cancelReason,
     closedAt: instantOrNull(order.closedAt),
     internalNote: order.internalNote,
+    lineLayout: layoutView(order.lineLayout), // s2-grid (D4): the lines grid's layout of the order
     version: order.version,
     createdAt: toUtcIso(order.createdAt),
     updatedAt: toUtcIso(order.updatedAt),
@@ -743,6 +746,10 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
       const colourway = colourways.get(line.colourwayId)
       const totals = facts.progress.lines.find((entry) => entry.lineId === line.id)!
       return {
+        // s2-grid (D8): the line's own delivery address and its address-book entry (null: as the order). Session 6 masks it here for a
+        // designer (orders/views.ts orderView); never on a print paper or the floor.
+        shipTo: (line.shipTo ?? null) as LineShipTo | null,
+        shipToAddressId: line.shipToAddressId,
         id: line.id,
         seq: line.seq,
         kind: line.kind,

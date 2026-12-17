@@ -702,6 +702,11 @@ model SalesOrder {
   floorRestrictedAt   DateTime?        @db.Timestamptz(3)
   floorRestrictedById String?          @db.Uuid
   // ── end owb-b1
+  // ── s2-grid (owner round 2026-12-17, session 2 PR 1; plan D4): the lines grid's layout, copied from the draft at Confirm and
+  // changed by either door afterwards (hidden columns, their order, the names given to built-in and own columns — see
+  // PortalOrderRequest.lineLayout); null: the grid's own. Written by the system for the customer (its role reads orders only).
+  lineLayout          Json?            @db.JsonB
+  // ── end s2-grid
   version             Int              @default(1)
   createdAt           DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt           DateTime         @default(now()) @updatedAt @db.Timestamptz(3)
@@ -918,6 +923,13 @@ model SalesOrderLine {
   /// the backorder never wait for a FEE line (the API's).
   feeCreditOrderId     String?       @db.Uuid
   feeCreditedAt        DateTime?     @db.Timestamptz(3)
+  // ── s2-grid (owner round 2026-12-17, session 2 PR 1; plan item 5, D8): where this line goes when not to the order's address —
+  // the plain address (the shape of shipTo on the order) and the customer's address it was copied from (null: typed for this
+  // line only). Both null: the order's address. Copied from the draft line at Confirm; shipping lists it so the office packs the
+  // line apart (no automatic split). Never on a print paper or the floor.
+  shipTo               Json?         @db.JsonB
+  shipToAddressId      String?       @db.Uuid
+  // ── end s2-grid
   version              Int           @default(1)
   createdAt            DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt            DateTime      @default(now()) @updatedAt @db.Timestamptz(3)
@@ -978,6 +990,9 @@ model SalesOrderLine {
   // owb-pd2w (S4 schema wave "routes"): its route choice (product.prisma SalesOrderLineRoute; one row at most: its unique
   // key). No column of its own (S4 settle 2).
   routes             SalesOrderLineRoute[]    @relation("SalesOrderLineRouteLine")
+  // s2-grid: the customer's address the line's own address was copied from (Restrict, not Prisma's SetNull default for an optional
+  // relation: that would also clear tenantId and partyId).
+  shipToAddress      PartyAddress?            @relation("SalesOrderLineShipTo", fields: [tenantId, partyId, shipToAddressId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([tenantId, orderId, seq])
   // The target of the references from the line's size rows (and the work orders of W1-23).

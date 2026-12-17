@@ -1,4 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import type { LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid' // s2-grid
 import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -45,6 +46,8 @@ export const REQUEST_COLUMNS = {
   // owr-s2-22: the customer's own number ("Your order 7"), given by the database at the first Send (partner-readable; null on a draft
   // never sent). The portal shows it only once sent (./your-number.ts `requestYourNumber`, D7).
   customerSeq: true,
+  // s2-grid (session 2 PR 1): the lines grid's layout — hidden columns, their order, labels of built-in and own columns (partner-readable).
+  lineLayout: true,
 } as const satisfies Prisma.PortalOrderRequestSelect
 
 export const LINE_COLUMNS = {
@@ -77,9 +80,23 @@ export const LINE_COLUMNS = {
   // owb-of-wf4: OUR price typed by hand by the office (the price grain; null: the line follows the one price function). The ONE
   // price of the line (A/modules/pricing requestLinePricesOf) takes it first; the accept carries it onto the order line.
   handUnitPrice: true,
+  // s2-grid (session 2 PR 1): the grid's own row key (the batch write's idempotency per row) and the line's own delivery address (a
+  // copy, the order's shipTo shape; its address-book entry when picked from there).
+  clientKey: true,
+  shipTo: true,
+  shipToAddressId: true,
 } as const satisfies Prisma.PortalOrderRequestLineSelect
 
 export type RequestRow = Prisma.PortalOrderRequestGetPayload<{ select: typeof REQUEST_COLUMNS }>
+
+/**
+ * s2-grid (session 2 PR 1): a line's grid fields as read — its row key, its own delivery address (the order's shipTo shape) and its
+ * address-book entry. Session 6 adds its designer mask at the line views that spread these (requests.ts lineView, people.ts
+ * customLineView); nothing is hidden here.
+ */
+export function gridFieldsOf(line: Pick<Prisma.PortalOrderRequestLineGetPayload<{ select: typeof LINE_COLUMNS }>, 'clientKey' | 'shipTo' | 'shipToAddressId'>) {
+  return { key: line.clientKey, shipTo: (line.shipTo ?? null) as LineShipTo | null, shipToAddressId: line.shipToAddressId }
+}
 export type LineRow = Prisma.PortalOrderRequestLineGetPayload<{ select: typeof LINE_COLUMNS }>
 export type Reader = FactoryClient | CommandTx
 

@@ -1,5 +1,6 @@
 import { isUseOn, OWN_COLUMN_LIMITS, USE_OFF_FROM } from '@nexus/factory-domain/sales/own-columns/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
+import type { Prisma } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
 import { USE_SELECT, VALUE_SELECT } from './store'
 
@@ -50,4 +51,23 @@ export async function startWithLastColumns(tx: CommandTx, draft: { readonly id: 
   if (columnIds.length === 0) return []
   await tx.orderLineColumnUse.createMany({ data: columnIds.map((columnId, at) => ({ id: newId(), companyId: draft.companyId, partyId: draft.partyId, salesOrderId: null, portalOrderRequestId: draft.id, columnId, seq: at + 1, createdById: actorId, createdAt: now, updatedAt: now })) })
   return columnIds
+}
+
+/**
+ * s2-grid (session 2 PR 1, the Owner's plan D4: "the next order starts with them"): a NEW draft starts with the lines grid's layout of
+ * the party's newest draft or order that has one (hidden columns, order, labels — an own column's label goes with the column, which
+ * startWithLastColumns puts on first). Inside the draft's create command (the portal's partner scope, its party's rows only; or the
+ * office's, by the party by name). Returns whether it took one (for the create's audit row).
+ */
+export async function startWithLastLayout(tx: CommandTx, draft: { readonly id: string; readonly partyId: string }): Promise<boolean> {
+  const rows = await tx.$queryRaw<{ lineLayout: unknown }[]>`
+    SELECT "lineLayout" FROM (
+      SELECT r."lineLayout", r."updatedAt" FROM "PortalOrderRequest" r WHERE r."partyId" = ${draft.partyId}::uuid AND r."id" <> ${draft.id}::uuid AND r."lineLayout" IS NOT NULL
+      UNION ALL
+      SELECT o."lineLayout", o."updatedAt" FROM "SalesOrder" o WHERE o."partyId" = ${draft.partyId}::uuid AND o."lineLayout" IS NOT NULL
+    ) newest ORDER BY "updatedAt" DESC LIMIT 1`
+  const layout = rows[0]?.lineLayout
+  if (layout === undefined || layout === null) return false
+  await tx.portalOrderRequest.update({ where: { id: draft.id }, data: { lineLayout: layout as Prisma.InputJsonValue }, select: { id: true } })
+  return true
 }

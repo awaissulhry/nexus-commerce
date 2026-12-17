@@ -32,3 +32,27 @@ export const NEW_DESIGN_FACTS: Readonly<Record<NewDesignKind, NewDesignFacts>> =
   tee: { productType: 'OTHER', typeName: 'T-shirt', ppeCategory: 'NOT_PPE', mtmAllowed: false },
   molded: { productType: 'OTHER', typeName: 'Molded part', ppeCategory: 'NOT_PPE', mtmAllowed: false },
 })
+
+// ---- s2-grid (session 2 PR 1, the Owner's plan item 3: "New… (name + kind + picture if you want)") ------------------------------------
+
+/** The product types whose garments are protective (PPE category II until the factory sets their standard and class). */
+const PROTECTIVE_TYPES: ReadonlySet<string> = new Set(['SUIT', 'JACKET', 'TROUSERS', 'GLOVES', 'VEST'])
+
+/**
+ * A new design of one of the factory's OWN product types (ProductTypeProfile; the window's list of kinds): the type's product type, its
+ * PPE category when the type names one (else category II for a protective kind, not PPE for the others), made to measure for a suit.
+ */
+export function designFactsOfType(type: { readonly productType: (typeof PRODUCT_TYPES)[number]; readonly defaultPpeCategory: (typeof PPE_CATEGORIES)[number] | null }): Omit<NewDesignFacts, 'typeName'> {
+  return {
+    productType: type.productType,
+    ppeCategory: type.defaultPpeCategory ?? (PROTECTIVE_TYPES.has(type.productType) ? 'CATEGORY_II' : 'NOT_PPE'),
+    mtmAllowed: type.productType === 'SUIT',
+  }
+}
+
+/** The words of a new design's picture that could not be used (the design is made; the picture is said in words). */
+export const NEW_DESIGN_PICTURE_WORDS = Object.freeze({
+  NOT_A_DRAFT_PICTURE: { it: 'Scegliete un’immagine (JPEG, PNG o WebP) di una delle vostre bozze.', en: 'Pick a picture (JPEG, PNG or WebP) of one of your drafts.' },
+  NO_KIND: { it: 'Scegliete il tipo del nuovo design.', en: 'Choose the kind of the new design.' },
+  KIND_NOT_FOUND: { it: 'Scegliete uno dei tipi della fabbrica.', en: 'Choose one of the factory’s kinds.' },
+})

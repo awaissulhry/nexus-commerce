@@ -800,7 +800,13 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    never deleted or truncated; its RMA and line read FOR SHARE; the row's currency; an accept names the other side's row in force
    with the same amount) and the partial unique `ReturnPriceProposal_one_in_force`),
    `…_files_photo_order` (session 4, N30: a GENERATED folder — `StoredFile.seq` — with one hand line appended, the CHECK
-   `StoredFile_seq_placed` (null or 0 and more); when it is regenerated, append that line again):
+   `StoredFile_seq_placed` (null or 0 and more); when it is regenerated, append that line again),
+   `…_s2_order_grid_guards` (session 2 of the Owner round 2026-12-17, the order lines grid's server, D4 and D8; between the generated
+   `…_s2_order_grid_schema` and its policy folder: it redefines `factory_portal_order_request_guard` from `…_owr_s2_ov1_guards` (the
+   layout changes on a draft and on a SENT request) and `factory_portal_order_request_line_guard` from
+   `…_owr_b78_request_line_leather_guards` (the office changes a SENT line's own address), each newest body word for word but the lines
+   marked `s2-grid`; NEW `factory_line_layout_ok` and `factory_line_ship_to_ok` with their checks, and
+   `factory_portal_request_line_key_check` (a grid row key is set once, never changed)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

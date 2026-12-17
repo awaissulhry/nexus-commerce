@@ -36,6 +36,8 @@ export const manifest = defineManifest({
   // written in the tenant's office scope as the person after the party check (the partner holds SELECT only on SalesOrder).
   'POST /portal/order-requests/:requestId/picture': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   'POST /portal/sales-orders/:orderId/picture': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
+  // s2-grid (D4): the order's lines grid layout — the right that keeps the customer's drafts and the order's picture.
+  'PUT /portal/sales-orders/:orderId/line-layout': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   // owb- po2.2 (order workflow): the Money tab (who reads orders; the price grain: the handler, 403 without) and "I paid" (the Buyer,
   // the Admin: portal.payments.notify; the price grain too).
   'GET /portal/sales-orders/:orderId/money': { audiences: ['partner'], permission: 'portal.salesOrders.view', scope: 'party' },
