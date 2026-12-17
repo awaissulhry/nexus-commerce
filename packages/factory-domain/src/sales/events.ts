@@ -337,14 +337,14 @@ export const events = [
   }),
   // N16 (owner round 2026-12-17, Session 3 PR 3; D1): the step SHOWN on an order set by hand, or undone — never status_changed, so no
   // stock, mail, milestone, shipment or invoice moves. Ids, the step and `shown` only (never the reason or who: the audit row). The
-  // customer's portal reads again only when the step was shown to it (dom/portal/notifications/live.ts: `shown`, the party from
-  // the payload).
+  // customer's portal reads again only when the step was shown to it, or took the place of one that was (`customerReads`); an Undo, when
+  // the undone one was shown (dom/portal/notifications/live.ts; the party from the payload).
   defineEvent({
     type: 'sales_order.step_set',
     context: 'sales',
     description: "A person of the office set the step shown on a sales order by hand (one order, or one move of many: the group); its real step and everything that follows it did not move.",
-    payload: z.strictObject({ orderId: z.uuid(), number: z.string(), step: orderStatus, factStatus: orderStatus, shown: z.boolean(), groupId: z.uuid().nullable(), partyId: livePartyId() }),
-    live: { ...orderLive, fields: ['orderId', 'number', 'step', 'shown'] },
+    payload: z.strictObject({ orderId: z.uuid(), number: z.string(), step: orderStatus, factStatus: orderStatus, shown: z.boolean(), customerReads: z.boolean(), groupId: z.uuid().nullable(), partyId: livePartyId() }),
+    live: { ...orderLive, fields: ['orderId', 'number', 'step', 'shown', 'customerReads'] },
   }),
   defineEvent({
     type: 'sales_order.step_undone',

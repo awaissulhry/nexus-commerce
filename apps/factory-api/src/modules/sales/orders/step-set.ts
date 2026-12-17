@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { STATUS_WORDS, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_STEP } from '@nexus/factory-domain/sales/orders/permissions'
@@ -103,6 +103,12 @@ interface OrderHead {
   readonly partyId: string
 }
 
+/**
+ * A refusal in words (409 `invalid_state`), its code at `refusal/<CODE>` so a screen says it in the person's own language; a move of many
+ * names each order that stays (`refusal/<CODE>/<number>`). Never a stale version: that is the command's own 409 `conflict` at `version`.
+ */
+const refusal = (code: StepSetRefusal): DomainError => new DomainError('invalid_state', STEP_SET_REFUSAL_WORDS[code].en, [{ path: `refusal/${code}`, message: STEP_SET_REFUSAL_WORDS[code].en }])
+
 /** The command's office context (every command here runs for an office person). */
 function officeOf(tools: Pick<CommandTools, 'context'>): OfficeContext {
   if (tools.context.audience !== 'office') throw new ForbiddenError()
@@ -148,7 +154,7 @@ type SetOutcome = { readonly moved: true } | { readonly moved: false; readonly c
 async function setOneInCommand(tools: CommandTools, order: OrderHead, body: StepBody, groupId: string | null, version: number | undefined): Promise<SetOutcome> {
   const context = officeOf(tools)
   const locked = await lockOrder(tools.tx, order.id, version)
-  const standing = await tools.tx.salesOrderStepSet.findFirst({ where: { orderId: order.id, ...STANDING }, select: { id: true, step: true, factStatusAtSet: true } })
+  const standing = await tools.tx.salesOrderStepSet.findFirst({ where: { orderId: order.id, ...STANDING }, select: { id: true, step: true, showCustomer: true, factStatusAtSet: true } })
   const stands = standing && isHandStep(standing.step) ? { step: standing.step, factStatusAtSet: standing.factStatusAtSet as SalesOrderStatus } : null
   const refused = stepSetStateProblem(locked.status, stands, body.step)
   if (refused) return { moved: false, code: refused.code }
@@ -174,7 +180,7 @@ async function setOneInCommand(tools: CommandTools, order: OrderHead, body: Step
     after: { step: body.step, byHand: true, facts: locked.status, shown: showCustomer, groupId, stepSetId: rowId },
     reason,
   })
-  tools.emit({ type: 'sales_order.step_set', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, step: body.step, factStatus: locked.status, shown: showCustomer, groupId, partyId: order.partyId } })
+  tools.emit({ type: 'sales_order.step_set', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, step: body.step, factStatus: locked.status, shown: showCustomer, customerReads: showCustomer || standing?.showCustomer === true, groupId, partyId: order.partyId } })
   await noteOnOrder(tools, order, (locale) =>
     locale === 'en'
       ? `Step set by hand: ${stepWords('en', body.step)} (the facts say: ${stepWords('en', locked.status)}). Why: ${reason}${showCustomer ? '' : ' — not shown to the customer'}. Nothing else moved.`
@@ -201,7 +207,7 @@ export async function setOrderStep(caller: CommandCaller, orderId: string, body:
   askedOrThrow(body)
   await command(caller, { name: SET_STEP, idempotencyKey, input: { orderId: order.id, ...body } }, async (tools) => {
     const outcome = await setOneInCommand(tools, order, body, null, body.version)
-    if (!outcome.moved) throw new InvalidStateError(STEP_SET_REFUSAL_WORDS[outcome.code].en)
+    if (!outcome.moved) throw refusal(outcome.code)
     return { orderId: order.id, step: body.step }
   })
   return { order: await recordAfter(caller, order.id) }
@@ -221,7 +227,7 @@ export async function undoOrderStep(caller: CommandCaller, orderId: string, body
   await command(caller, { name: UNDO_STEP, idempotencyKey, input: { orderId: order.id, ...body } }, async (tools) => {
     const locked = await lockOrder(tools.tx, order.id, body.version)
     const row = await tools.tx.salesOrderStepSet.findFirst({ where: { orderId: order.id, ...STANDING }, select: { id: true, step: true, showCustomer: true, groupId: true, factStatusAtSet: true } })
-    if (!row || !isHandStep(row.step) || !stepStands(locked.status, { step: row.step, factStatusAtSet: row.factStatusAtSet as SalesOrderStatus })) throw new InvalidStateError(STEP_SET_REFUSAL_WORDS.NONE_STANDS.en)
+    if (!row || !isHandStep(row.step) || !stepStands(locked.status, { step: row.step, factStatusAtSet: row.factStatusAtSet as SalesOrderStatus })) throw refusal('NONE_STANDS')
     await undoOneInCommand(tools, order, row, locked.status)
     return { orderId: order.id, undone: row.id }
   })
@@ -255,8 +261,9 @@ export async function setOrderSteps(caller: CommandCaller, body: StepBody & { re
   if (new Set(body.orderIds).size > STEP_SET_MANY_MAX) throw new ValidationError(STEP_SET_REFUSAL_WORDS.TOO_MANY.en, [{ path: 'body/orderIds', message: STEP_SET_REFUSAL_WORDS.TOO_MANY.en }])
   const { orders, unseen } = await reachableOrders(caller, body.orderIds)
   if (orders.length === 0) throw new NotFoundError('Sales order not found.')
-  const groupId = newId()
-  const { result } = await command(caller, { name: SET_STEP, idempotencyKey, input: { ...body, groupId } }, async (tools) => {
+  const { result } = await command(caller, { name: SET_STEP, idempotencyKey, input: { ...body } }, async (tools) => {
+    // Made inside the command, never in its input: a retry with the same Idempotency-Key has the same request and reads the same answer.
+    const groupId = newId()
     const moved: { orderId: string; number: string }[] = []
     const stay: { orderId: string; number: string; code: StepSetRefusal; message: string }[] = []
     for (const order of orders) {
@@ -265,7 +272,13 @@ export async function setOrderSteps(caller: CommandCaller, body: StepBody & { re
       else stay.push({ orderId: order.id, number: order.number, code: outcome.code, message: STEP_SET_REFUSAL_WORDS[outcome.code].en })
     }
     // Nothing moved: nothing is written (the command refuses a run without a history row), and the stays say why.
-    if (moved.length === 0) throw new InvalidStateError(stay.length === 1 ? stay[0]!.message : `None of the ${stay.length} orders can move to this step: ${stay.map((entry) => `${entry.number}: ${entry.message}`).join(' ')}`)
+    if (moved.length === 0) {
+      throw new DomainError(
+        'invalid_state',
+        stay.length === 1 ? stay[0]!.message : `None of the ${stay.length} orders can move to this step: ${stay.map((entry) => `${entry.number}: ${entry.message}`).join(' ')}`,
+        stay.map((entry) => ({ path: `refusal/${entry.code}/${entry.number}`, message: entry.message })),
+      )
+    }
     return { groupId, moved, stay, unseen }
   })
   return result
@@ -274,8 +287,9 @@ export async function setOrderSteps(caller: CommandCaller, body: StepBody & { re
 /** POST /sales/orders/step-many/:groupId/undo (see the file's head). */
 export async function undoStepGroup(caller: CommandCaller, groupId: string, idempotencyKey?: string) {
   const context = officeContextOf(caller)
-  const rows = await caller.withClient((client) => client.salesOrderStepSet.findMany({ where: { groupId, ...STANDING }, select: { orderId: true } }))
-  if (rows.length === 0) throw new InvalidStateError(STEP_SET_REFUSAL_WORDS.NONE_STANDS.en)
+  // Every row of the group, ended ones too: a retry of an Undo that went through reads its stored answer (the command ends standing rows only).
+  const rows = await caller.withClient((client) => client.salesOrderStepSet.findMany({ where: { groupId }, select: { orderId: true } }))
+  if (rows.length === 0) throw refusal('NONE_STANDS')
   const { orders, unseen } = await reachableOrders(caller, rows.map((row) => row.orderId))
   if (orders.length === 0) throw new NotFoundError('Sales order not found.')
   const { result } = await command(caller, { name: UNDO_STEP, idempotencyKey, input: { groupId } }, async (tools) => {
@@ -288,7 +302,7 @@ export async function undoStepGroup(caller: CommandCaller, groupId: string, idem
       await undoOneInCommand(tools, order, row, locked.status)
       undone.push({ orderId: order.id, number: order.number })
     }
-    if (undone.length === 0) throw new InvalidStateError(STEP_SET_REFUSAL_WORDS.NONE_STANDS.en)
+    if (undone.length === 0) throw refusal('NONE_STANDS')
     return { groupId, undone, unseen }
   })
   return result

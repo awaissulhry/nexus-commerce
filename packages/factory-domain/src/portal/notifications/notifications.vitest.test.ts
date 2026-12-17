@@ -153,6 +153,18 @@ describe('partner notifications (B-W2b-167, PLT-148)', () => {
     expect(partnerLiveViewFor(message, { ...viewer, audience: 'office' }, EVENT_CATALOGUE)).toBeNull()
   })
 
+  it('N16: a step by hand wakes the customer only when it was shown, or took the place of a shown one; the order id only, its own party only', () => {
+    const viewer = (partyId: string): Actor => ({ audience: 'partner', tenantId: T, partyId, grants: [{ permissions: ['portal.salesOrders.view'], companies: [C1], sites: [], parties: [partyId] }] })
+    const message = (type: string, fields: Record<string, unknown>) => ({ tenantId: T, eventId: U, type, version: 1, subject: U, companyId: C1, siteId: null, occurredAt: '2026-12-17T10:00:00.000Z', partyIds: [P1], fields: { orderId: U, number: 'SO-1', ...fields } }) as never
+    const set = (shown: boolean, customerReads: boolean) => message('sales_order.step_set', { step: 'SHIPPED', shown, customerReads })
+    expect(partnerLiveViewFor(set(true, true), viewer(P1), EVENT_CATALOGUE)?.fields).toEqual({ orderId: U })
+    expect(partnerLiveViewFor(set(false, true), viewer(P1), EVENT_CATALOGUE)?.fields).toEqual({ orderId: U })
+    expect(partnerLiveViewFor(set(false, false), viewer(P1), EVENT_CATALOGUE)).toBeNull()
+    expect(partnerLiveViewFor(set(true, true), viewer(P2), EVENT_CATALOGUE)).toBeNull()
+    expect(partnerLiveViewFor(message('sales_order.step_undone', { shown: false }), viewer(P1), EVENT_CATALOGUE)).toBeNull()
+    expect(partnerLiveViewFor(message('sales_order.step_undone', { shown: true }), viewer(P1), EVENT_CATALOGUE)?.fields).toEqual({ orderId: U })
+  })
+
   it('refuses home counts without a good key, kinds or words', () => {
     expect(homeCountProblems([{ key: 'tasks.open', area: 'home', kinds: ['CUSTOMER'], words: { it: 'a', en: 'b' } }])).toEqual([])
     expect(homeCountProblems([{ key: 'Tasks', area: 'home', kinds: [], words: { it: '', en: 'b' } }])).toHaveLength(3)

@@ -112,9 +112,10 @@ export const PARTNER_LIVE_EVENTS: Readonly<Record<string, PartnerLiveRule>> = Ob
   'portal_order_request.taken_back': { permission: PORTAL_ORDER_DRAFTS_EDIT, party: 'partyId', partyFrom: 'payload', fields: ['requestId'] },
   // ── end owb- po1.2
   // ── N16 (owner round 2026-12-17, Session 3 PR 3; D1; review 14): a step set by hand, or undone, that the office showed to the customer
+  // (or one not shown that took the place of a shown one: their page must leave the old step)
   // reaches the SAME customer's sessions that see its orders, so its list and order page read again; the order's id only (never the
   // step, the reason, who or the group), the party from the payload, never another customer's; an unshown one reaches no partner.
-  'sales_order.step_set': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['orderId'], onlyWhen: 'shown' },
+  'sales_order.step_set': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['orderId'], onlyWhen: 'customerReads' },
   'sales_order.step_undone': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['orderId'], onlyWhen: 'shown' },
   // ── end N16
 })

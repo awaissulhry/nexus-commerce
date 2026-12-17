@@ -6,6 +6,7 @@ import { SHEET_FILTERS, type SheetCounts, type SheetFilter, type SheetLineRead, 
 // owr-s2-37a (S2's yes): the customer's short name is ONE rule for the sheet and the order page — lib/order-cells/customer-name.ts; the
 // sheet's places keep importing it from here (owr-s2-37b's Customer column, phone cards, List, the customer-asks window).
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name'
+import { stepSetOpen } from '@nexus/factory-domain/sales/orders/step-set' // N16 (Session 3)
 import { lineLabelsOf } from '../../../../../lib/order-lines/line-label' // owr-a-f15b (W10): a piece's name
 import { CHOICE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/choices' // owr-s5-f1011 (row 38): a choice holds 2 to 6 options
 import { isMaterialTopic, MATERIAL_TOPIC } from '@nexus/factory-domain/sales/portal-ordering/line-moves' // owr-s5-f1011 (row 38)
@@ -21,8 +22,11 @@ import type { DraftChoice } from '../../../../../lib/order-draft/schema' // owr-
 export const NS = 'orders-sheet'
 
 export const orderKeyOf = (row: Pick<SheetRowRead, 'kind' | 'id'>): string => `${row.kind}:${row.id}`
-/** N16 (owner round 2026-12-17, Session 3): a row Move to a step… takes — an order (never a Draft, a Sent order or a withdrawn one). */
-export const stepRowOpen = (row: Pick<SheetRowRead, 'kind' | 'life'>): boolean => row.kind === 'ORDER' && row.life !== 'WITHDRAWN'
+/**
+ * N16 (owner round 2026-12-17, Session 3): a row Move to a step… takes — an order whose REAL status may move (the domain's one rule: never a
+ * Closed or Cancelled order or one waiting for a yes; a Draft or Sent order has no status here).
+ */
+export const stepRowOpen = (row: Pick<SheetRowRead, 'kind' | 'factStatus'>): boolean => row.kind === 'ORDER' && row.factStatus !== null && stepSetOpen(row.factStatus)
 export const lineKeyOf = (orderKey: string, lineId: string): string => `${orderKey}/${lineId}`
 /** owr-s5-f1011 (rows 39, 41): a line's key read back (`<orderKey>/<lineId>`: the ids hold no "/"); null: not a line's key. */
 export function lineKeyParts(lineKey: string): { readonly orderKey: string; readonly lineId: string } | null {

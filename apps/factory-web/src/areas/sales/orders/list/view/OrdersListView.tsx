@@ -848,6 +848,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
           open
           onClose={() => setStepIds(null)}
           orders={stepRows.map((row) => ({ id: row.id, number: row.number, status: row.status, version: row.version, hand: row.stepByHand?.step ?? null, subject: row.subject ?? null, picture: <RecordPicture source="order" recordId={row.id} number={row.number} picture={row.picture} size="cell" read={actions?.readPictures} demo={model.demoPictures?.[row.id]} /> }))}
+          stays={{ other: stepIds.length - stepRows.length, later: 0 }}
           customers={lockedName ? [lockedName] : [...new Map(stepRows.map((row) => [row.partyId, row.partyName])).values()]}
           prefix={model.prefix}
           onDone={(words) => {

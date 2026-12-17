@@ -6,10 +6,9 @@ import { useToast } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { useOfficeApi } from '../../../../lib/session/context'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
-import { isApiError } from '../../../../lib/api/errors'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { undoOrderStep, undoStepGroup } from './api'
-import { handChipOf, sayText, stepKey, type HandChip, type StandingHand } from './model'
+import { failedWordsOf, handChipOf, sayText, stepKey, type HandChip, type StandingHand } from './model'
 import './step.css'
 
 /**
@@ -56,7 +55,7 @@ function StandingStep({ order, chip, onUndone, line = false }: StepChipProps & {
       toast(t('stepByHand.done.undone'), 'success')
       onUndone()
     } catch (error) {
-      setProblem(isApiError(error) && error.kind === 'conflict' ? t('stepByHand.stale') : t('stepByHand.undoFailed', { why: isApiError(error) ? error.message : t('stepByHand.refusedOther') }))
+      setProblem(failedWordsOf(error, 'stepByHand.undoFailed', locale === 'it' ? 'it' : 'en', say))
     } finally {
       setBusy(false)
     }

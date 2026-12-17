@@ -1,6 +1,7 @@
 import { HAND_STEPS, STEP_SET_MANY_MAX, STEP_SET_REASON_MAX, STEP_SET_REASON_MIN, STEP_SET_REFUSAL_WORDS, isHandStep, stepChoicesOf, stepSetOpen, type HandStep, type StepSetRefusal } from '@nexus/factory-domain/sales/orders/step-set'
 import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import type { ReactNode } from 'react'
+import { isApiError, issuePath } from '../../../../lib/api/errors'
 
 /**
  * N16 "Step by hand" (owner round 2026-12-17, Session 3; D1, D4): the window's pure rules — one order or many, the five step cards,
@@ -152,6 +153,31 @@ export function manyDoneWords(answer: { readonly moved: readonly unknown[]; read
   if (answer.stay.length > 0) out.push({ key: 'stepByHand.done.stay', params: { count: answer.stay.length, list: answer.stay.map((entry) => `${entry.number}: ${refusalWords(entry.code, locale)}`).join(' ') } })
   if (answer.unseen > 0) out.push({ key: 'stepByHand.done.unseen', params: { count: answer.unseen } })
   return out
+}
+
+/** Under the orders of a move of many: how many ticked rows stay, and why (none: nothing is said). */
+export function staysOf(stays: { readonly other: number; readonly later: number } | undefined): Say[] {
+  return [
+    ...(stays && stays.later > 0 ? [{ key: 'stepByHand.stays.later', params: { count: stays.later, max: STEP_SET_MANY_MAX } }] : []),
+    ...(stays && stays.other > 0 ? [{ key: 'stepByHand.stays.other', params: { count: stays.other } }] : []),
+  ]
+}
+
+/**
+ * Why a move or an Undo did not go through, in the person's language. "Someone changed this order a moment ago" only for a stale version (the
+ * 409's issue `version`); a refusal (issue `refusal/<CODE>`, of many `refusal/<CODE>/<number>`) in the domain's own words; anything else as
+ * the API says it.
+ */
+export function failedWordsOf(error: unknown, failed: 'stepByHand.failed' | 'stepByHand.undoFailed', locale: 'it' | 'en', t: Words): string {
+  if (!isApiError(error)) return t(failed, { why: t('stepByHand.refusedOther') })
+  const paths = error.issues.map(issuePath)
+  if (error.kind === 'conflict' && paths.includes('version')) return t('stepByHand.stale')
+  const refusals = paths.flatMap((path) => {
+    const [, code, number] = /^refusal[/.]([A-Z_]+)(?:[/.](.+))?$/.exec(path) ?? []
+    return code && code in STEP_SET_REFUSAL_WORDS ? [{ words: refusalWords(code, locale), number }] : []
+  })
+  if (refusals.length === 0) return t(failed, { why: error.message })
+  return t(failed, { why: refusals.map(({ words, number }) => (number && refusals.length > 1 ? `${number}: ${words}` : words)).join(' ') })
 }
 
 // ---- the header chip and the Where line while a hand step stands -----------------------------------------------------------------

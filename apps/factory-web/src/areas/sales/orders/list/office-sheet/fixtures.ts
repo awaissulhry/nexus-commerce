@@ -28,6 +28,7 @@ export const readRow = (over: Partial<SheetRowRead> = {}): SheetRowRead => ({
   party: { id: 'party-1', code: 'C-ALPHA', name: 'Alpha Racing' },
   life: 'CONFIRMED',
   byHand: null, // N16
+  factStatus: 'CONFIRMED', // N16
   wantedFor: '2026-12-20',
   promised: '2026-12-18',
   daysLate: null,
