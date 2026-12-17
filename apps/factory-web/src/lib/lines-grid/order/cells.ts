@@ -4,7 +4,7 @@ import { AS_ORDER, MTM_VALUE, shipToWords, TYPED_ADDRESS } from '../draft/model'
 import type { CellChange, CellInput, RowCells, RowTone } from '../model'
 import { typedText } from '../view/cells'
 import { isOrderLine, type OrderGridLine } from './model'
-import { isNewKey, type TypedLine } from './typed'
+import { isNewKey, isTypedOut, type TypedLine } from './typed'
 
 /**
  * Session 2 PR 4 (design 3 and 4) — what a cell of a confirmed order's Lines tab says, pure: the line's own value, what the customer asks
@@ -72,9 +72,10 @@ export const nowWordsOf = (row: TypedLine, cell: OrderCell, door: 'office' | 'po
   return (door === 'portal' ? askedWordsOf(row, cell, t) : null) ?? ownWordsOf(row, cell, t)
 }
 
-/** The row's colour: a new line asked and waiting · a row typed here · one refused. A line of the order has none: its cells do. */
-export function toneOf(row: OrderGridLine): RowTone | null {
+/** The row's colour: a new line asked and waiting · a row typed here · one refused, or just taken out here. A line of the order has none: its cells do. */
+export function toneOf(row: OrderGridLine & { readonly typed?: RowCells }): RowTone | null {
   if (isNewKey(row.id)) return 'mine'
+  if (isTypedOut(row)) return 'struck'
   return isOrderLine(row) ? null : row.state === 'REFUSED' ? 'struck' : 'asked'
 }
 

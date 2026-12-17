@@ -1,5 +1,6 @@
 import type { OwnColumn, OwnValue } from '../../../../../lib/order-lines/schema'
 import type { LineShipTo } from '../../../../../lib/order-draft/schema'
+import { plainWords } from '../../../../../lib/lines-grid/choices'
 import { inputOfWrite, AS_ORDER, MTM_VALUE, TYPED_ADDRESS, type RowInputContext } from '../../../../../lib/lines-grid/draft/model'
 import type { CellInput, RowCells } from '../../../../../lib/lines-grid/model'
 import type { AskRefusal } from '../../../../../lib/lines-grid/order/asks'
@@ -7,7 +8,7 @@ import { ownWordsOf, type OrderCell } from '../../../../../lib/lines-grid/order/
 import { isOrderLine, sizeKey, type OrderGridLine, type OrderLineIn } from '../../../../../lib/lines-grid/order/model'
 import type { OrderGridPrices } from '../../../../../lib/lines-grid/order/OrderLinesGrid'
 import { productTypeOf, typedDescriptionOf, type KnownProduct } from '../../../../../lib/lines-grid/order/schema'
-import { isNewKey, saysTheSame, typedCellsOf, type SameOfHost, type Typed, type TypedCells, type TypedLine } from '../../../../../lib/lines-grid/order/typed'
+import { isNewKey, isTypedOut, saysTheSame, typedCellsOf, type SameOfHost, type Typed, type TypedCells, type TypedLine } from '../../../../../lib/lines-grid/order/typed'
 import { lineTotalOf, priceCheckOf, type PriceCheck } from '../../../../../lib/lines-grid/prices'
 import { gridRowWords } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import type { StyleDetail } from '../../../inquiries/api'
@@ -60,6 +61,19 @@ export const lineOf = (order: Pick<Order, 'lines'>, row: Pick<OrderGridLine, 'li
 
 /** The order's pieces as they will be made: what was closed of a line is not among them. */
 export const piecesToMake = (order: Pick<Order, 'lines'>): number => goodsLines(order).reduce((sum, line) => sum + (line.takenOut ? 0 : line.quantity - (line.closedShort?.quantity ?? 0)), 0)
+
+/** The pieces a row of a line closed with fewer pieces will still be made in (those sent are among them); null: it is not closed, or its size is not told apart. */
+export function toMakeOf(order: Pick<Order, 'lines'>, row: OrderGridLine): number | null {
+  const line = lineOf(order, row)
+  if (!line?.closedShort) return null
+  const size = row.size === null ? undefined : line.sizes.find((entry) => entry.size === row.size)
+  if (size) return size.quantity - size.progress.closedShort
+  return row.rowsOfLine === 1 ? line.quantity - line.closedShort.quantity : null
+}
+
+/** Whether a line typed out altogether closes with fewer pieces instead of going: work orders make pieces of it. */
+export const closesShort = (order: Pick<Order, 'lines'>, rows: readonly TypedLine[], row: TypedLine): boolean =>
+  row.lineId !== null && rows.every((other) => other.lineId !== row.lineId || isTypedOut(other)) && (lineOf(order, row)?.progress.inWorkOrders ?? 0) > 0
 
 /** The two texts of a line that have no column: on the order, and for the floor (typed in the ⋯, saved with the rest). */
 export const LINE_TEXTS = ['text:order', 'text:floor'] as const
@@ -115,6 +129,24 @@ export function missingOfNew(cells: RowCells, style: StyleDetail | null | undefi
 }
 /** The colours a product may be taken in now, as the Colour list says them. */
 export const coloursOf = (style: StyleDetail): { readonly id: string; readonly name: string }[] => activeColours(style).map((colour) => ({ id: colour.id, name: colour.name || colour.code }))
+/** A leather a product is offered in: the one picked decides the agreed price of a new line. */
+export interface ProductLeather {
+  /** The option value the server knows it by. */
+  readonly id: string
+  readonly name: string
+  readonly code: string
+}
+/**
+ * The leather of its product a new row says: the one picked, else the one its words name (typed, pasted, copied from a line); a product of
+ * one leather needs no pick. null: none, or words of the person's own.
+ */
+export function leatherOfNew(cells: RowCells, leathers: readonly ProductLeather[]): ProductLeather | null {
+  const word = wordsIn(cells.material)
+  if (word === null) return leathers.length === 1 ? leathers[0]! : null
+  const picked = cells.material?.kind === 'pick' ? cells.material.value : null
+  const named = leathers.filter((leather) => plainWords(leather.name) === plainWords(word))
+  return leathers.find((leather) => leather.id === picked) ?? (named.length === 1 ? named[0]! : null)
+}
 const activeColours = (style: StyleDetail | null | undefined) => (style?.colourways ?? []).filter((colour) => colour.status === 'ACTIVE')
 const colourOfNew = (cells: RowCells, style: StyleDetail | null | undefined): string | null => {
   if (cells.colour) return cells.colour.kind === 'pick' ? cells.colour.value : null
@@ -313,7 +345,7 @@ const sizeList = (sizes: Readonly<Record<string, number>>) => Object.entries(siz
  * Everything typed, as ONE body. A new row that still misses something is left out (`missingOfNew` holds the Review until it is complete).
  * Prices go only with the price right: without it nobody types one, and none is sent.
  */
-export function saveBodyOf(order: Pick<Order, 'lines'>, rows: readonly OrderGridLine[], cells: TypedCells, styleOf: OfficeRules['styleOf'], seesPrices: boolean): SaveBody {
+export function saveBodyOf(order: Pick<Order, 'lines'>, rows: readonly OrderGridLine[], cells: TypedCells, styleOf: OfficeRules['styleOf'], seesPrices: boolean, leathersOf: (styleId: string) => readonly ProductLeather[]): SaveBody {
   const lines: AmendLineInput[] = []
   const lineDetails: LineDetailsInput[] = []
   const of: string[] = []
@@ -343,6 +375,7 @@ export function saveBodyOf(order: Pick<Order, 'lines'>, rows: readonly OrderGrid
     const style = styleOf(typed.product.value)
     if (missingOfNew(typed, style).length > 0) continue
     const price = seesPrices ? numberIn(typed['price:factory']) : null
+    const leather = leatherOfNew(typed, leathersOf(typed.product.value))
     const newLine = lines.length
     of.push(key)
     added.push(key)
@@ -351,10 +384,11 @@ export function saveBodyOf(order: Pick<Order, 'lines'>, rows: readonly OrderGrid
       colourwayId: colourOfNew(typed, style)!,
       sizes: [{ size: sizeOfNew(typed, style)!, quantity: numberIn(typed.pieces)! }],
       ...(price !== null ? { unitPrice: String(price) } : {}),
+      ...(leather ? { options: [{ valueId: leather.id }] } : {}),
       ...(typed['text:order'] ? { description: wordsIn(typed['text:order']) } : {}),
       ...(typed['text:floor'] ? { note: wordsIn(typed['text:floor']) } : {}),
     })
-    const details = { ...(wordsIn(typed.note) ? { customerNote: wordsIn(typed.note) } : {}), ...(wordsIn(typed.material) ? { materialText: wordsIn(typed.material) } : {}), ...(typed.deliver && typed.deliver.kind === 'pick' && typed.deliver.value !== AS_ORDER ? deliverIn(typed.deliver) : {}) }
+    const details = { ...(wordsIn(typed.note) ? { customerNote: wordsIn(typed.note) } : {}), ...(!leather && wordsIn(typed.material) ? { materialText: wordsIn(typed.material) } : {}), ...(typed.deliver && typed.deliver.kind === 'pick' && typed.deliver.value !== AS_ORDER ? deliverIn(typed.deliver) : {}) }
     if (Object.keys(details).length > 0) lineDetails.push({ newLine, ...details })
   }
   return { lines, lineDetails, of, added }
@@ -437,6 +471,6 @@ export const withoutCell = (typed: Typed, at: OfficeClash, rows: readonly OrderG
   // A cell of the line stands typed on every row of it.
   const here = (key: string) => key === at.rowId || (at.cell !== 'size' && at.cell !== 'pieces' && lineId !== null && rows.find((row) => row.id === key)?.lineId === lineId)
   return typed
-    .map((step) => step.map((write) => (here(write.key) && at.cell in write.cells ? { key: write.key, cells: Object.fromEntries(Object.entries(write.cells).filter(([cell]) => cell !== at.cell)) } : write)).filter((write) => Object.keys(write.cells).length > 0))
+    .map((step) => step.map((write) => (here(write.key) && at.cell in write.cells ? { key: write.key, cells: Object.fromEntries(Object.entries(write.cells).filter(([cell]) => cell !== at.cell)) } : write)).filter((write) => write.out || Object.keys(write.cells).length > 0))
     .filter((step) => step.length > 0)
 }

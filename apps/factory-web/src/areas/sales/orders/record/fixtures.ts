@@ -69,7 +69,7 @@ import { TERMS } from '../../../finance/settings/terms/demo/fixtures' // F-OM-fx
 import type { RowCells } from '../../../../lib/lines-grid/model'
 import { orderGridLinesOf, sizeKey } from '../../../../lib/lines-grid/order/model'
 import { stepOf, typedCellsOf, typedCount } from '../../../../lib/lines-grid/order/typed'
-import { keepsALine, lostOf, officeLinesIn, officeSameOf, saveBodyOf } from './lines/office-model'
+import { keepsALine, lostOf, officeLinesIn, officeSameOf, saveBodyOf, type ProductLeather } from './lines/office-model'
 import { NO_LINES_READS, type LinesTabModel, type ReviewState } from './lines-tab-model'
 import { serverFiguresOf } from './lines-table' // F-OL-09
 // ---- end F-OL-05
@@ -342,9 +342,14 @@ export const amended = (value: Order): Order => ({ ...value, amendments: AMENDED
 
 
 // ---- F-OL-05, session 2 PR 4: the Lines tab's state for a case — what I typed in the grid, Review and save ----
+/** The leathers of the style: the main one first. */
+export const LEATHERS: readonly ProductLeather[] = [
+  { id: '0190f0e2-1a00-7000-8000-0000000000a1', name: 'Pelle bovina esempio 1,2 mm', code: 'PEL-BOV-12' },
+  { id: '0190f0e2-1a00-7000-8000-0000000000a2', name: 'Canguro esempio', code: 'PEL-CAN-10' },
+]
 /** The tab's model with nothing typed yet (the style read), changed by `over`. */
 export function tabOf(over: Partial<LinesTabModel> = {}): LinesTabModel {
-  return { typed: [], count: 0, lost: [], clashes: [], moved: null, styles: { [STYLE_ID]: STYLE }, review: null, askFailed: false, options: null, saving: false, leaving: false, figures: null, sent: null, place: null, reads: NO_LINES_READS, ...over }
+  return { typed: [], count: 0, lost: [], clashes: [], moved: null, styles: { [STYLE_ID]: STYLE }, leathers: { [STYLE_ID]: LEATHERS }, review: null, askFailed: false, options: null, saving: false, leaving: false, figures: null, sent: null, place: null, reads: NO_LINES_READS, ...over }
 }
 /** What is typed in a case, by row: a size of an order line (`sizeKey`), or a new row (`r-…`). */
 export type TypedRows = Readonly<Record<string, RowCells>>
@@ -369,7 +374,7 @@ export function tabWith(value: Order, rows: TypedRows, over: Partial<LinesTabMod
   const read = orderGridLinesOf({ lines: officeLinesIn(value, () => null), asks: [] }).rows
   const typed = [stepOf(Object.entries(rows).map(([key, cells]) => ({ key, cells })), read)]
   const cells = typedCellsOf(typed, read, officeSameOf(value))
-  const body = saveBodyOf(value, read, cells, () => STYLE, true)
+  const body = saveBodyOf(value, read, cells, () => STYLE, true, () => LEATHERS)
   return tabOf({ typed, count: typedCount(cells, read), lost: lostOf(read, cells), sent: { of: body.of, keepsALine: keepsALine(body, value) }, ...over })
 }
 // ---- end F-OL-05

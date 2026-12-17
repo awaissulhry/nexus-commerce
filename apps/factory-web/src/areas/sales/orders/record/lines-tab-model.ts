@@ -15,7 +15,7 @@ import type { StyleDetail } from '../../inquiries/api'
 import type { AmendPreview } from '../api'
 import type { NewLinesRead } from '../confirm-row/new-lines-api'
 import type { Phrase } from '../model'
-import type { OfficeClash } from './lines/office-model'
+import type { OfficeClash, ProductLeather } from './lines/office-model'
 import type { ServerFigures } from './lines-table' // F-OL-09
 
 /**
@@ -95,6 +95,8 @@ export interface LinesTabModel {
   readonly moved: MovedState | null
   /** Products as this customer's order may take them (colours, sizes); undefined while read, null: failed. */
   readonly styles: Readonly<Record<string, StyleDetail | null | undefined>>
+  /** The leathers each product of a new row is offered in; undefined while read, null: failed. */
+  readonly leathers: Readonly<Record<string, readonly ProductLeather[] | null | undefined>>
   readonly review: ReviewState | null
   /** The ask "accept the new order" failed after a save (the save stands): "Ask again". */
   readonly askFailed: boolean

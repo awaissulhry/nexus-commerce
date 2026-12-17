@@ -42,6 +42,7 @@ import './portal-lines.css'
 import { addAskFile, askAgain, fetchLineAsks, putAskRows, saveOrderLayout, withdrawAsk, type LineAsksRead, type PortalLineAsk } from './api'
 import { askRulesOf, heldOfCell, OWN_COLOUR, portalAsksIn, portalLinesIn, portalPricesOf, type HeldContext } from './model'
 import { sendAsks } from './send-asks'
+import { useProductMaterials } from './use-product-materials'
 
 /** What the order's page gives its Lines tab. */
 export interface PortalLinesHost {
@@ -152,6 +153,7 @@ function Lines(host: PortalLinesHost): ReactElement {
   useEffect(() => now.current.onCount(lines.count), [lines.count])
   const own = useMemo(() => ownColumnsOfRecord(record.ownColumns), [record.ownColumns])
   const materials = useMemo(() => [...new Set(read.rows.flatMap((row) => (row.material ? [row.material] : [])))], [read.rows])
+  const productMaterials = useProductMaterials(api, lines.rows)
   const context: RowInputContext = { door: 'portal', own, materials, otherMaterial: t('draft.otherMaterial') }
   const ruleOf = (row: OrderGridLine | null) => (row?.lineId ? askRulesOf(rules.read?.lines.find((line) => line.lineId === row.lineId)) : null)
   const askOf = (row: OrderGridLine): PortalLineAsk | null => asks?.asks.find((ask) => ask.id === row.ask?.id) ?? null
@@ -294,7 +296,7 @@ function Lines(host: PortalLinesHost): ReactElement {
   const takeOut = (picked: readonly TypedLine[]) => {
     const free = picked.filter((row) => takeOutHeld(row) === null)
     if (free.length === 0) return picked.length > 0 ? say(takeOutHeld(picked[0]!)!) : undefined
-    lines.drop(free.filter((row) => isNewKey(row.id)).map((row) => row.id))
+    const fresh = free.filter((row) => isNewKey(row.id))
     const waiting = free.filter((row) => row.ask !== null)
     if (waiting.length > 0)
       void act(async () => {
@@ -307,24 +309,32 @@ function Lines(host: PortalLinesHost): ReactElement {
     const whole = new Set(ofOrder.flatMap((row) => (ofOrder.filter((other) => other.lineId === row.lineId).length >= row.rowsOfLine ? [row.lineId!] : [])))
     const sizes = ofOrder.filter((row) => !whole.has(row.lineId!))
     const stays = sizes.map((row) => heldOf(row, 'pieces')).find((why) => why !== null)
+    lines.takeOut([...fresh, ...(stays ? [] : sizes)].map((row) => row.id))
     if (stays) return say(stays)
-    if (sizes.length > 0) lines.type(sizes.map((row) => ({ key: row.id, cells: { pieces: { kind: 'number', value: 0 } } })), () => null)
     if (whole.size > 0) now.current.onTakeOutLines([...whole])
   }
-  const copy = (row: TypedLine) => {
+  const copy = (picked: readonly TypedLine[]) => {
     if (newHeld !== null) return say(newHeld)
-    const cells = { ...copiedCellsOf(row, t) }
-    const colour = cells.colour
-    if (colour?.kind === 'pick' && colour.value === OWN_COLOUR) {
-      // The order names the colour; the product's own list has it.
-      const same = styles.find((style) => style.id === row.product?.id)?.colours?.find((entry) => entry.name.trim().toLowerCase() === colour.label.trim().toLowerCase())
-      cells.colour = same ? { kind: 'pick', value: same.id, label: same.name } : { kind: 'words', text: colour.label }
-    }
-    lines.type([{ key: newRowKey(), cells }], () => null)
+    const copies = picked.map((row) => {
+      const cells = { ...copiedCellsOf(row, t) }
+      const colour = cells.colour
+      if (colour?.kind === 'pick' && colour.value === OWN_COLOUR) {
+        // The order names the colour; the product's own list has it.
+        const same = styles.find((style) => style.id === row.product?.id)?.colours?.find((entry) => entry.name.trim().toLowerCase() === colour.label.trim().toLowerCase())
+        cells.colour = same ? { kind: 'pick', value: same.id, label: same.name } : { kind: 'words', text: colour.label }
+      }
+      return { key: newRowKey(), cells }
+    })
+    lines.type(copies, () => null)
   }
   const mayNew = may.ask && writes && newHeld === null
   const mockupOf = (row: TypedLine) => record.lines.find((line) => line.id === row.lineId)?.mockup ?? null
   const priceAsk = usePriceAsk(api, may.ask && writes && !shipped && record.seesPrices)
+  /** The line's own design, large: its picture in the cell shows it small. */
+  const pictureOf = (row: TypedLine) => {
+    const mockup = mockupOf(row)
+    return mockup?.fileId ? (from: HTMLElement | null) => now.current.onMockup({ fileId: mockup.fileId!, name: mockup.name }, from) : null
+  }
   const more: GridRowActions<TypedLine>['more'] = ({ line }) => {
     const mockup = line ? mockupOf(line) : null
     return [
@@ -336,7 +346,7 @@ function Lines(host: PortalLinesHost): ReactElement {
     may.ask && writes && !shipped
       ? {
           more,
-          ...(mayNew ? { onCopy: ({ line }: GridRow<TypedLine>) => line && copy(line) } : {}),
+          ...(mayNew ? { onCopy: (row: GridRow<TypedLine>) => copy(linesOf([row])), onCopyMany: (rows: readonly GridRow<TypedLine>[]) => copy(linesOf(rows)) } : {}),
           onTakeOut: (row) => takeOut(linesOf([row])),
           onTakeOutMany: (rows) => takeOut(linesOf(rows)),
           takeOutHeld: ({ line }) => (line ? takeOutHeld(line) : null),
@@ -445,6 +455,8 @@ function Lines(host: PortalLinesHost): ReactElement {
           materials={materials}
           addresses={(rules.read?.addresses ?? []).map((address) => ({ id: address.id, name: null, line: address.label, isDefault: false, state: 'OK' }))}
           offerOf={ruleOf}
+          pictureOf={pictureOf}
+          materialsOf={productMaterials}
           newProduct={newProduct}
           heldOf={heldOf}
           {...(writes && ((may.ask && !shipped) || (may.own && own.length > 0) || typesPrice) ? { onWrite } : {})}
@@ -465,6 +477,7 @@ function Lines(host: PortalLinesHost): ReactElement {
             if (verb === 'again' && row.ask) void act(() => askAgain(api, orderId, row.ask!.id), 'notice.askedAgain')
           }}
           actions={actions}
+          {...(actions.onTakeOut ? { onPutBack: (rows: readonly TypedLine[]) => lines.putBack(rows.map((row) => row.id)) } : {})}
           layout={layout}
           {...(may.own && writes ? { onLayout } : {})}
           {...(host.onColumns && !shipped ? { onAddColumn: host.onColumns } : {})}
@@ -475,7 +488,7 @@ function Lines(host: PortalLinesHost): ReactElement {
           loading={asks === null && !asksFailed && record.lines.length === 0}
         />
       </div>
-      {lines.count > 0 ? <ChangesBar words={t('changes.notAsked', { count: lines.count })} act={t('changes.reviewAsk')} held={stopped} onUndo={lines.undo} onDiscard={discard} onReview={() => void openReview()} /> : null}
+      {lines.count > 0 || lines.tookOut > 0 ? <ChangesBar words={lines.count > 0 ? t('changes.notAsked', { count: lines.count }) : t('changes.tookOut', { count: lines.tookOut })} act={lines.count > 0 ? t('changes.reviewAsk') : null} held={stopped} onUndo={lines.undo} onDiscard={discard} onReview={() => void openReview()} /> : null}
       <NotSavedWindow ask={settled.ask} />
       {review ? (
         <ReviewAskWindow

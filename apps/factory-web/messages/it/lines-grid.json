@@ -63,6 +63,7 @@
   "row": {
     "copy": "Copia la riga",
     "takeOut": "Togli",
+    "putBack": "Rimettila",
     "history": "Storia",
     "people": "Persone e misure…",
     "options": "Opzioni…",
@@ -93,8 +94,12 @@
     "addLines": "Aggiungi righe",
     "ticked_one": "{count} riga spuntata",
     "ticked_other": "{count} righe spuntate",
+    "copy_one": "Copia {count}",
+    "copy_other": "Copia {count}",
     "takeOut_one": "Togli {count}",
     "takeOut_other": "Togli {count}",
+    "putBack_one": "Rimetti {count}",
+    "putBack_other": "Rimetti {count}",
     "untick": "Deseleziona",
     "none": "Ancora nessuna riga: scrivi in una riga, o incolla le righe da Excel",
     "lines_one": "{count} riga",
@@ -168,6 +173,7 @@
     "noFactory": "— nessun prezzo della fabbrica",
     "toFollow": "seguirà",
     "toSet": "da fissare",
+    "fromList": "da listino",
     "allSizes_one": "la sua taglia ({count})",
     "allSizes_other": "tutte le {count} taglie",
     "allPeople_one": "la sua persona ({count})",
@@ -258,6 +264,10 @@
     "putBack": "{line} · rimettila",
     "askAgain": "{line} · chiedi di nuovo"
   },
+  "material": {
+    "ofProduct": "Di questo prodotto",
+    "onOrder": "Su quest'ordine"
+  },
   "size": {
     "title": "Taglie di {product}",
     "titleNone": "Taglia",
@@ -288,6 +298,8 @@
     "notAsked_other": "{count} modifiche non ancora chieste",
     "notSaved_one": "{count} modifica non salvata",
     "notSaved_other": "{count} modifiche non salvate",
+    "tookOut_one": "{count} riga nuova tolta",
+    "tookOut_other": "{count} righe nuove tolte",
     "reviewAsk": "Controlla e chiedi…",
     "reviewSave": "Controlla e salva…"
   },

@@ -461,6 +461,11 @@ button.fw-lg-chipsline {
   color: var(--nds-text-2);
   text-decoration: line-through;
 }
+/* what is typed on a row just taken out ("0, was 12") is what goes next: it is read, not struck */
+.fw-lg .ag-row.is-struck .ag-cell:is(.is-mine, .is-asked) .fw-lg-celltext,
+.fw-lg-card.is-struck .fw-lg-cardfields :is(.is-mine, .is-asked) .fw-lg-celltext {
+  text-decoration: none;
+}
 .fw-lg-cardhint {
   margin: var(--nds-space-4) 0 0;
   color: var(--nds-text-2);

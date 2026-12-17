@@ -4,14 +4,16 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { catalogueFor, createTranslator, messagesFor } from '../i18n/messages'
 import type { Locale } from '../i18n/locales'
-import { ADD_ROWS, START_ROWS, addEmpties, afterAnswers, emptiesAfterUse, gridRowsOf, inputOfEdit, keepValue, newRowKey, newValue, pickValue, startEmpties, typedInto, withRefused, wordsValue, writesSomething, type LinesGridColumn, type RowWrite, type Unsaved } from './model'
+import { ADD_ROWS, START_ROWS, addEmpties, afterAnswers, emptiesAfterUse, gridRowsOf, inputOfEdit, keepValue, newRowKey, newValue, pickValue, startEmpties, typedInto, withRefused, wordsValue, writesSomething, type GridRow, type GridRowActions, type LinesGridColumn, type RowWrite, type Unsaved } from './model'
 import { filterChoices, matchChoice } from './choices'
 import { parseTsv, pastePlan, writesOfPaste, type PasteColumn } from './paste'
 import { hiddenCount, isHidden, labelOf, layoutOfPreferences, preferencesOfLayout, shownColumns, START_LAYOUT, type GridLayout } from './labels'
 import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf, priceCheckWords, stateFaceOf, LINE_STATES } from './prices'
 import { MONEY_DOTS, maskText } from '../money-privacy/mask'
 import { GridCell, markOf, refusalOf } from './view/cells'
-import { LineCards } from './view/LineCards'
+import { ChangesBar } from './view/ChangesBar'
+import { LineCards, rowMenuOf } from './view/LineCards'
+import { TickedBar } from './view/TickedBar'
 import { SaveWords } from './view/LinesGrid'
 import { I18nProvider } from '../i18n/provider'
 
@@ -367,6 +369,36 @@ describe('the phone’s ticks (PR 4, list point 16)', () => {
     expect(cards(true).match(/type="checkbox"/g)).toHaveLength(1)
     expect(cards(true)).toContain('aria-label="Tick row 1"')
     expect(cards(false)).not.toContain('checkbox')
+  })
+})
+
+describe('a row taken out here and not sent yet (PR 4, G1 and G2)', () => {
+  type Line = { readonly gone: boolean }
+  const row = (key: string, gone: boolean): GridRow<Line> => ({ key, line: { gone } })
+  const actions: GridRowActions<Line> = { onTakeOut: () => undefined, onTakeOutMany: () => undefined, takeOutCount: (rows) => rows.length, out: { is: ({ line }) => line?.gone === true, putBack: () => undefined } }
+  const drawn = (node: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['lines-grid', 'ds-words']) }, node)).replace(/<[^>]*>/g, '|')
+  it('its ⋯ offers "Put it back" in place of Take out', () => {
+    const menu = (gone: boolean) => rowMenuOf(row('L1', gone), actions, (key) => key).map((item) => item.label)
+    expect(menu(false)).toEqual(['row.takeOut'])
+    expect(menu(true)).toEqual(['row.putBack'])
+  })
+  it('the ticked rows: each button counts only the rows it does something to', () => {
+    const bar = (...rows: GridRow<Line>[]) => drawn(createElement(TickedBar<Line>, { rows, actions, untick: () => undefined }))
+    expect(bar(row('L1', false), row('L2', false))).toMatch(/Take out 2/)
+    expect(bar(row('L1', false), row('L2', false))).not.toMatch(/Put back/)
+    expect(bar(row('L1', true), row('L2', false), row('L3', true))).toMatch(/Take out 1.*Put back 2/)
+    expect(bar(row('L1', true))).not.toMatch(/Take out/)
+  })
+  it('G11: "Copy 6" beside them, where the host copies rows; a row taken out here is not copied', () => {
+    const bar = (over: Partial<GridRowActions<Line>>, ...rows: GridRow<Line>[]) => drawn(createElement(TickedBar<Line>, { rows, actions: { ...actions, ...over }, untick: () => undefined }))
+    expect(bar({ onCopyMany: () => undefined }, row('L1', false), row('L2', false), row('L3', true))).toMatch(/Copy 2.*Take out 2.*Put back 1/)
+    expect(bar({}, row('L1', false))).not.toContain('Copy')
+  })
+  it('the bar with nothing to send any more still offers Undo, and no Review', () => {
+    const bar = (act: string | null) => drawn(createElement(ChangesBar, { words: '1 new row taken out', act, held: null, onUndo: () => undefined, onDiscard: () => undefined, onReview: () => undefined }))
+    expect(bar(null)).toMatch(/1 new row taken out.*Undo.*Discard/)
+    expect(bar(null)).not.toContain('Review')
+    expect(bar('Review and save…')).toContain('Review and save…')
   })
 })
 

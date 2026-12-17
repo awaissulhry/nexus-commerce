@@ -17,8 +17,8 @@ import { reviewRowsOf } from '../../../../../lib/lines-grid/order/asks'
 import { copiedCellsOf, typedWordsOf } from '../../../../../lib/lines-grid/order/cells'
 import { isOrderLine, orderCountsOf, orderGridLinesOf, type OutLine } from '../../../../../lib/lines-grid/order/model'
 import { OrderLinesGrid } from '../../../../../lib/lines-grid/order/OrderLinesGrid'
-import { askCellFilesOf, askInOf, knownOf } from '../../../../../lib/lines-grid/order/schema'
-import { isNewKey, type TypedLine } from '../../../../../lib/lines-grid/order/typed'
+import { askCellFilesOf, askInOf, knownOf, typedDescriptionOf } from '../../../../../lib/lines-grid/order/schema'
+import { isNewKey, isTypedOut, type TypedLine } from '../../../../../lib/lines-grid/order/typed'
 import { useTypedLines } from '../../../../../lib/lines-grid/order/use-typed-lines'
 import { gridMoney, priceCheckCounts } from '../../../../../lib/lines-grid/prices'
 import { ChangesBar } from '../../../../../lib/lines-grid/view/ChangesBar'
@@ -27,6 +27,7 @@ import { customerNameOf } from '../../../../../lib/order-cells/customer-name'
 import { ownColumnsOfRecord } from '../../../../../lib/order-lines/model'
 import type { OwnValue } from '../../../../../lib/order-lines/schema'
 import { WithMessages } from '../../../../../record-panels/i18n'
+import { useRecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import type { Order, OrderLine } from '../../api'
 import { amendHeld, cellFloorsOf, reopenHeld } from '../../daily-model'
 import { NAMESPACE as DEPTH } from '../../depth/model'
@@ -37,7 +38,7 @@ import { useFlowWords } from '../flow-words'
 import { MAKE_STATUSES } from '../line-moves'
 import { autoReasonOf, goodsLines } from '../lines-draft'
 import { NO_LINES_READS } from '../lines-tab-model'
-import { cellFactsOf, checksOf, coloursOf, heldOfOffice, isLineText, LINE_TEXTS, keptPricesOf, lineOf, missingOfNew, moneyNowOf, officeLinesIn, officePricesOf, officeRefusalOf, officeSameOf, piecesNowOf, priceSourceOf, sayOf, sizesOfStyle, takeOutWayOf } from '../lines/office-model'
+import { cellFactsOf, checksOf, closesShort, coloursOf, heldOfOffice, isLineText, leatherOfNew, LINE_TEXTS, keptPricesOf, lineOf, missingOfNew, moneyNowOf, officeLinesIn, officePricesOf, officeRefusalOf, officeSameOf, piecesNowOf, priceSourceOf, sayOf, sizesOfStyle, takeOutWayOf, toMakeOf } from '../lines/office-model'
 import { priceCheckOf } from '../money/price'
 import { readOf } from '../overview/model'
 import type { OrderRecordActions, OrderRecordModel } from '../record-model'
@@ -73,6 +74,8 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
   const f = useFlowWords()
   const locale = useLocale()
   const tab = model.linesTab ?? null
+  // A line's picture opens in the page's ONE viewer, as its files do.
+  const openFiles = useRecordFrame()?.openFiles
   const acts = actions?.linesTab
   const { can } = model
   const reads = tab?.reads ?? NO_LINES_READS
@@ -128,7 +131,21 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
     const sent = cell === 'price:factory' ? (lineOf(order, row)?.progress.shipped ?? 0) : 0
     return heldOfOffice(row, cell, order, held) ?? (sent > 0 ? t('lines.cell.priceShipped', { count: sent }) : null)
   }
+  /** A line's two texts as they stand with what is typed. `text:order`: typed words only, never the product's name the order writes itself. */
+  const notesOf = (row: TypedLine) => {
+    const line = lineOf(order, row)
+    return { order: row.typed['text:order'] ? textOf(row, 'text:order') : ((line && typedDescriptionOf(line)) ?? ''), floor: textOf(row, 'text:floor') }
+  }
   const cellHintOf = (row: TypedLine, cell: string): string | null => {
+    if (cell === 'note') {
+      if (!writes) return null
+      const notes = notesOf(row)
+      // The words the cell shows are not said twice (an older line has the customer's note in its description).
+      const shown = row.typed.note ? typedWordsOf(row.typed.note, g) : (row.note ?? '')
+      return [notes.floor ? `${t('review.field.note')}: ${notes.floor}` : null, notes.order && notes.order !== shown ? `${t('review.field.description')}: ${notes.order}` : null].filter(Boolean).join(' · ') || null
+    }
+    if (cell === 'price:factory' && isNewKey(row.id)) return row.typed[cell] ? null : t('lines.row.listPrice')
+    if (cell === 'material' && isNewKey(row.id)) return row.product?.id && tab?.leathers[row.product.id] === null ? t('lines.row.leathersUnread') : null
     const unit = cell === 'size' && row.madeToMeasure ? lineOf(order, row) : null
     if (unit) return [unit.baseSize ? t('lines.mtm.unit', { count: unit.quantity, size: unit.baseSize }) : null, unit.rider ? t('lines.rider', { rider: unit.rider.name, garment: unit.rider.garmentType, revision: unit.rider.revision }) : null].filter(Boolean).join(' · ') || null
     const facts = writes ? cellFactsOf(row, cell, { floors, freeze }) : null
@@ -136,6 +153,12 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
     const lock = facts.lock ? t(facts.lock.state === 'BLOCKED' ? 'lines.cell.lockedForGood' : 'lines.cell.locked', { stage: facts.lock.stage ? d(`stage.${facts.lock.stage}`) : d('stage.none') }) : null
     const cut = facts.shipped > 0 ? t('lines.cell.minShipped', { count: facts.shipped, shipped: facts.shipped }) : facts.cut > 0 ? t('lines.cell.minCut', { count: facts.cut }) : null
     return [cut, lock].filter(Boolean).join(' · ') || null
+  }
+
+  const cellSubOf = (row: TypedLine, cell: 'pieces' | 'note'): string | null => {
+    if (cell === 'note') return writes && notesOf(row).floor !== '' ? t('lines.notes.alsoFloor') : null
+    const toMake = toMakeOf(order, row)
+    return toMake === null ? null : t('lines.short.toMake', { count: toMake })
   }
 
   // ---- the doors of the grid ---------------------------------------------------------------------------------------------------------------
@@ -261,17 +284,19 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
   const takeOut = (picked: readonly TypedLine[]) => {
     const free = picked.filter((row) => takeOutHeld(row) === null)
     if (free.length === 0) return picked.length > 0 ? tell(takeOutHeld(picked[0]!)!) : undefined
-    lines.drop(free.filter((row) => isNewKey(row.id)).map((row) => row.id))
     const typed = free.filter((row) => row.lineId && takeOutWayOf(order, row.lineId, floors, can).way === 'type')
-    if (typed.length > 0) lines.type(typed.map((row) => ({ key: row.id, cells: { pieces: { kind: 'number', value: 0 } } })), () => null)
+    lines.takeOut([...free.filter((row) => isNewKey(row.id)), ...typed].map((row) => row.id))
     const closed = new Set(free.flatMap((row) => (row.lineId && !typed.includes(row) ? [row.lineId] : [])))
     if (closed.size > 0) actions?.onDialog?.({ kind: 'closeLines', lineIds: [...closed] })
   }
-  const copy = (row: TypedLine) => {
-    const cells = { ...copiedCellsOf(row, g) }
-    if (cells.product?.kind !== 'pick') return tell(g('order.newFromList'))
-    if (row.madeToMeasure) delete cells.size
-    lines.type([{ key: newRowKey(), cells }], () => null)
+  const copy = (picked: readonly TypedLine[]) => {
+    const copies = picked.flatMap((row) => {
+      const cells = { ...copiedCellsOf(row, g) }
+      if (row.madeToMeasure) delete cells.size
+      return cells.product?.kind === 'pick' ? [{ key: newRowKey(), cells }] : []
+    })
+    if (copies.length > 0) lines.type(copies, () => null)
+    if (copies.length < picked.length) tell(g('order.newFromList'))
   }
   const more: NonNullable<GridRowActions<TypedLine>['more']> = ({ line: row }) => {
     if (!row) return []
@@ -284,9 +309,16 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
     const product = acts?.onProduct ? [{ id: 'product', label: g('row.openProduct'), held: null, onSelect: () => acts.onProduct?.(line.styleId) }] : []
     return [...product, ...notes, ...items.map((item) => ({ id: item.id, label: String(item.label), held: item.disabled ? String(item.description ?? '') : null, onSelect: () => item.onSelect?.() }))]
   }
+  const pictureOf = (row: TypedLine) => {
+    const line = lineOf(order, row)
+    const file = line?.picture
+    if (!file || !openFiles) return null
+    const name = [row.product?.code, row.product?.name].filter(Boolean).join(' · ')
+    return (from: HTMLElement | null) => openFiles({ files: [{ id: file.fileId, name, contentType: file.contentType }], fileId: file.fileId, returnTo: from })
+  }
   const rowsIn = (rows: readonly GridRow<TypedLine>[]) => rows.flatMap((row) => (row.line ? [row.line] : []))
   const rowActions: GridRowActions<TypedLine> = writes
-    ? { more, onCopy: ({ line }) => line && copy(line), onTakeOut: (row) => takeOut(rowsIn([row])), onTakeOutMany: (rows) => takeOut(rowsIn(rows)), takeOutHeld: ({ line }) => (line ? takeOutHeld(line) : null) }
+    ? { more, onCopy: (row) => copy(rowsIn([row])), onCopyMany: (rows) => copy(rowsIn(rows)), onTakeOut: (row) => takeOut(rowsIn([row])), onTakeOutMany: (rows) => takeOut(rowsIn(rows)), takeOutHeld: ({ line }) => (line ? takeOutHeld(line) : null) }
     : { more }
 
   // ---- files: an asked line's own stand here; a line's are in the Files tab ------------------------------------------------------------------------
@@ -352,6 +384,7 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
       const missing = missingOfNew(row.typed, row.product?.id ? styleOf(row.product.id) : null)
       return missing.length > 0 ? needs(row, missing) : null
     }
+    if (isTypedOut(row) && closesShort(order, lines.rows, row)) return t('lines.row.closesShort')
     const closed = lineOf(order, row)?.closedShort
     if (closed) return closedWords(lineOf(order, row)!, closed)
     const ask = askOf(row)
@@ -388,7 +421,7 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
   const before = (row: TypedLine, cell: string) => (cell === 'price:factory' ? (lineOf(order, row)?.unitPrice ? moneyWords(lineOf(order, row)!.unitPrice!) : g('price.toSet')) : sayOwn(row, cell))
   const typedIn = (row: TypedLine, cell: string) => {
     const input = row.typed[cell]!
-    return cell === 'price:factory' ? (input.kind === 'number' && input.value !== null ? moneyWords(input.value) : '') : cell === 'pieces' && input.kind === 'number' && input.value === 0 ? t('review.removed') : typedWordsOf(input, g)
+    return cell === 'price:factory' ? (input.kind === 'number' && input.value !== null ? moneyWords(input.value) : '') : cell === 'pieces' && input.kind === 'number' && input.value === 0 ? t(closesShort(order, lines.rows, row) ? 'review.closesShort' : 'review.removed') : typedWordsOf(input, g)
   }
   const lineWords = (row: TypedLine | undefined, name?: string) => (row ? (row.seq === null ? (name ?? row.product?.name ?? g('order.newRow')) : t('review.line', { seq: row.seq, name: name ?? row.product?.name ?? '' })) : null)
   const reviewRows = (): ReviewLine[] => {
@@ -405,8 +438,10 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
     return [...changes, ...kept]
   }
   const incomplete = lines.rows.filter((row) => isNewKey(row.id)).map((row) => ({ row, missing: missingOfNew(row.typed, row.product?.id ? styleOf(row.product.id) : null) })).find((entry) => entry.missing.length > 0)
+  // Which leather a new line is in decides its price: it is known before the changes are looked over.
+  const reading = lines.rows.some((row) => isNewKey(row.id) && row.product?.id != null && tab?.leathers[row.product.id] === undefined)
   const clashes = tab?.clashes ?? []
-  const reviewHeld = busyWords ?? held.change ?? (clashes.length > 0 ? t('save.held.clash', { count: clashes.length }) : incomplete ? needs(incomplete.row, incomplete.missing) : tab?.sent && !tab.sent.keepsALine ? t('save.held.empty') : null)
+  const reviewHeld = busyWords ?? held.change ?? (clashes.length > 0 ? t('save.held.clash', { count: clashes.length }) : incomplete ? needs(incomplete.row, incomplete.missing) : reading ? t('lines.row.reading') : tab?.sent && !tab.sent.keepsALine ? t('save.held.empty') : null)
   const openReview = async () => {
     if (await settled.settled('save')) acts?.onReview?.()
   }
@@ -446,13 +481,19 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
           styles={reads.products}
           materials={materials}
           addresses={reads.addresses}
+          {...(openFiles ? { pictureOf } : {})}
           offerOf={(row) => {
             const style = row.product?.id ? styleOf(row.product.id) : null
             return style ? { colours: coloursOf(style), sizes: sizesOfStyle(style, row.typed.colour?.kind === 'pick' ? row.typed.colour.value : row.colour?.id) } : null
           }}
+          materialsOf={(row) => {
+            const leathers = row.product?.id ? tab?.leathers[row.product.id] : null
+            return leathers ? { options: leathers, only: leatherOfNew(row.typed, leathers)?.name ?? null } : null
+          }}
           {...(acts?.readColours ? { readColours: acts.readColours } : {})}
           heldOf={heldOf}
           cellHintOf={cellHintOf}
+          cellSubOf={cellSubOf}
           {...(writes || (ownWrites && own.length > 0) ? { onWrite } : {})}
           marks={marks}
           heldWhy={busyWords}
@@ -475,6 +516,7 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
               }
             : {})}
           actions={rowActions}
+          {...(writes ? { onPutBack: (rows: readonly TypedLine[]) => lines.putBack(rows.map((row) => row.id)) } : {})}
           layout={layout}
           {...(ownWrites && acts?.onLayout ? { onLayout } : {})}
           {...(actions?.ownColumns ? { onAddColumn: actions.ownColumns.onColumns } : {})}
@@ -495,7 +537,7 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
         addCharge={model.addCharge ?? null}
         addActions={actions?.addCharge}
       />
-      {writes && lines.count > 0 ? <ChangesBar words={g('changes.notSaved', { count: lines.count })} act={g('changes.reviewSave')} held={reviewHeld} onUndo={lines.undo} onDiscard={discard} onReview={() => void openReview()} /> : null}
+      {writes && (lines.count > 0 || lines.tookOut > 0) ? <ChangesBar words={lines.count > 0 ? g('changes.notSaved', { count: lines.count }) : g('changes.tookOut', { count: lines.tookOut })} act={lines.count > 0 ? g('changes.reviewSave') : null} held={reviewHeld} onUndo={lines.undo} onDiscard={discard} onReview={() => void openReview()} /> : null}
       <NotSavedWindow ask={settled.ask} />
       {tab?.review ? <ReviewSave order={order} subject={model.flow?.subject ?? null} rows={reviewRows()} labelOf={(index) => lineWords(lines.rows.find((row) => row.id === tab.sent?.of[index] || row.lineId === tab.sent?.of[index]))} review={tab.review} seesPrices={can.price} freeze={freeze} saving={busy} actions={{ ...acts, onDiscard: discard }} /> : null}
       {notesRow ? (

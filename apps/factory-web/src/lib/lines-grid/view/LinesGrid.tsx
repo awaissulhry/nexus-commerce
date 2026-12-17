@@ -1,19 +1,17 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type ReactElement, type ReactNode } from 'react'
-import { Check, Columns3, Hourglass, Plus, Trash2, TriangleAlert } from 'lucide-react'
+import { Check, Columns3, Hourglass, Plus, TriangleAlert } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { EmptyState } from '@nexus/ui/components'
 import {
   GridFooterSpacer,
   GridFooterStrip,
-  GridSelectionActions,
   GridSheet,
   GridToolbar,
   LoadedRowsSelectionHeader,
   NexusGrid,
   SHEET_GRID_OPTIONS,
-  SelectionLabel,
   actionsColumn,
   gridGeometry,
   groupToneClasses,
@@ -60,6 +58,7 @@ import { ChipsCellEditor } from './ChipsCellEditor'
 import { PriceCellEditor } from './PriceCellEditor'
 import { LineCards, rowMenuOf } from './LineCards'
 import { ColumnsWindow } from './ColumnsWindow'
+import { TickedBar } from './TickedBar'
 import '../lines-grid.css'
 
 export interface LinesGridProps<R> {
@@ -483,7 +482,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
     return () => onDoor?.(null)
   }, [onDoor, writes, withEmpties, addLines, goTo, goToNew, settle, busy, writer, say])
 
-  // ---- the ticked rows: "Take out 3" ------------------------------------------------------------------------------------------------
+  // ---- the ticked rows: "Take out 3", "Put back 2" ------------------------------------------------------------------------------------
   const [ticked, setTicked] = useState<readonly string[]>([])
   const onSelectionChanged = useCallback((event: { api: GridApi<GridRow<R>> }) => setTicked(event.api.getSelectedNodes().flatMap((node) => (node.data ? [node.data.key] : []))), [])
   const tickedRows = useMemo(() => rows.filter((row) => row.line !== null && ticked.includes(row.key)), [rows, ticked])
@@ -494,25 +493,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   }, [])
   const ticks = useMemo(() => ({ ticked, onTick: (key: string, on: boolean) => setTicked((before) => (on ? [...before, key] : before.filter((entry) => entry !== key))) }), [ticked])
   const takesOut = writes ? props.actions?.onTakeOutMany : undefined
-  const tickedBar =
-    takesOut && tickedRows.length > 0 ? (
-      <GridSelectionActions>
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => {
-            untick()
-            takesOut(tickedRows)
-          }}
-        >
-          <Trash2 size={14} aria-hidden />
-          <SelectionLabel>{t('bar.takeOut', { count: props.actions?.takeOutCount?.(tickedRows) ?? tickedRows.length })}</SelectionLabel>
-        </Button>
-        <Button size="sm" variant="link" onClick={untick}>
-          {t('bar.untick')}
-        </Button>
-      </GridSelectionActions>
-    ) : null
+  const tickedBar = takesOut && tickedRows.length > 0 ? <TickedBar rows={tickedRows} actions={props.actions!} untick={untick} /> : null
   const foot = (
     <>
       <span className="fw-lg-foot">{typeof props.foot === 'function' ? props.foot({ rows: rows.length, empty: rows.filter((row) => row.line === null).length }) : (props.foot ?? (withEmpties ? t('foot.rowsEmpty', { count: rows.length }) : t('foot.rows', { count: rows.length })))}</span>

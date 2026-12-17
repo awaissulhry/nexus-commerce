@@ -266,6 +266,8 @@ export interface LinesGridColumn<R> {
 /** The ⋯ of a row: Copy row · Take out · History (the host gives those it offers), then the host's own. */
 export interface GridRowActions<R> {
   readonly onCopy?: (row: GridRow<R>) => void
+  /** The ticked rows copied as new ones, all in one step ("Copy 6": every size of a colour at once). */
+  readonly onCopyMany?: (rows: readonly GridRow<R>[]) => void
   readonly onTakeOut?: (row: GridRow<R>) => void
   /** The ticked rows at once ("Take out 3"); `takeOutCount`: how many rows go with them (a line by person goes with all its people). */
   readonly onTakeOutMany?: (rows: readonly GridRow<R>[]) => void
@@ -274,6 +276,8 @@ export interface GridRowActions<R> {
   readonly takeOutWords?: (row: GridRow<R>) => string | null
   /** Why this row cannot be taken out, under the name; null: it can. */
   readonly takeOutHeld?: (row: GridRow<R>) => string | null
+  /** The rows taken out here and not sent yet: "Put it back" stands in their ⋯ in place of Take out, and in the bar of the ticked ones. */
+  readonly out?: { readonly is: (row: GridRow<R>) => boolean; readonly putBack: (rows: readonly GridRow<R>[]) => void }
   readonly onHistory?: (row: GridRow<R>) => void
   /** What only this host offers on the row ("Options…"), after the grid's own. */
   readonly more?: (row: GridRow<R>) => readonly RowAct[]

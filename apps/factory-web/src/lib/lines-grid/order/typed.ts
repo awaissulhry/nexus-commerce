@@ -10,8 +10,12 @@ import type { OrderGridLine } from './model'
  * shows the typed one beside them; a row typed under the lines is a line of the page only, until it goes.
  */
 
-/** The rows written together (one typed cell, one paste): one press of Undo takes it back. */
-export type TypedStep = readonly RowWrite[]
+/** What a step does on a row: the cells typed in it, or — `out` — a row typed under the lines taken out again, with all that was typed in it. */
+export interface TypedWrite extends RowWrite {
+  readonly out?: true
+}
+/** The rows written together (one typed cell, one paste, the rows taken out): one press of Undo takes it back. */
+export type TypedStep = readonly TypedWrite[]
 export type Typed = readonly TypedStep[]
 /** A row's typed cells that say something else than the row does, by row. */
 export type TypedCells = ReadonlyMap<string, RowCells>
@@ -31,6 +35,21 @@ export function stepOf(writes: readonly RowWrite[], rows: readonly OrderGridLine
   }
   return [...out].map(([key, cells]) => ({ key, cells }))
 }
+
+/** Take out, as ONE step: a row of the order is typed to 0 pieces; a row typed under the lines goes, and one Undo brings it back as it was. */
+export const outStep = (keys: readonly string[]): TypedStep => keys.map((key) => (isNewKey(key) ? { key, cells: {}, out: true } : { key, cells: { pieces: { kind: 'number', value: 0 } } }))
+
+/** "Put it back": the pieces as they were before they were typed to 0 — typed ones, else the row's own. */
+export function backStep(typed: Typed, keys: readonly string[], rows: readonly OrderGridLine[], same?: SameOfHost): TypedStep {
+  return rows
+    .filter((row) => keys.includes(row.id))
+    .map((row) => {
+      const before = typed.flatMap((step) => step.flatMap((write) => (write.key === row.id && write.cells.pieces && !noPieces(write.cells.pieces) ? [write.cells.pieces] : [])))
+      const own = [row.asked.pieces ?? null, row.pieces].map((value): CellInput => ({ kind: 'number', value })).find((input) => same?.(row, 'pieces', input) ?? saysTheSame(row, 'pieces', input))
+      return { key: row.id, cells: { pieces: before.at(-1) ?? own ?? { kind: 'number', value: row.pieces } } }
+    })
+}
+const noPieces = (input: CellInput | undefined): boolean => input?.kind === 'number' && input.value === 0
 
 const text = (input: CellInput): string => (input.kind === 'pick' ? input.label : input.kind === 'words' ? input.text.trim() : input.kind === 'number' ? String(input.value ?? '') : '')
 
@@ -64,7 +83,11 @@ export type SameOfHost = (row: OrderGridLine, cell: string, input: CellInput) =>
 /** Everything typed, the newest word per cell. A cell typed back to what the row says is no change any more; a row that is gone has none. */
 export function typedCellsOf(typed: Typed, rows: readonly OrderGridLine[], same?: SameOfHost): TypedCells {
   const all = new Map<string, Record<string, CellInput>>()
-  for (const step of typed) for (const write of step) all.set(write.key, { ...(all.get(write.key) ?? {}), ...write.cells })
+  for (const step of typed)
+    for (const write of step) {
+      if (write.out) all.delete(write.key)
+      else all.set(write.key, { ...(all.get(write.key) ?? {}), ...write.cells })
+    }
   const out = new Map<string, RowCells>()
   for (const [key, cells] of all) {
     const row = rows.find((entry) => entry.id === key)
@@ -90,13 +113,16 @@ export function typedCount(cells: TypedCells, rows: readonly Pick<OrderGridLine,
 
 /** Undo: the last step goes. */
 export const undoTyped = (typed: Typed): Typed => typed.slice(0, -1)
-/** The rows that went (asked, saved) or were taken out of the page: nothing of them is typed any more. */
+/** The rows that went (asked, saved, or another person took them out): nothing of them is typed any more, and no Undo brings them back. */
 export const withoutRows = (typed: Typed, keys: ReadonlySet<string>): Typed => typed.map((step) => step.filter((write) => !keys.has(write.key))).filter((step) => step.length > 0)
 
 /** A row with what is typed on it. */
 export interface TypedLine extends OrderGridLine {
   readonly typed: RowCells
 }
+
+/** A row of the order typed to 0 pieces: it goes out with what is sent next, and may be put back until then. */
+export const isTypedOut = (row: Pick<OrderGridLine, 'id'> & { readonly typed?: RowCells }): boolean => !isNewKey(row.id) && noPieces(row.typed?.pieces)
 
 /** What a product picked in a new row looks like (the host's list has it: its name, its kind, its picture). */
 export type FaceOfProduct = (styleId: string) => Pick<OrderGridLine, 'product' | 'kind' | 'kindName' | 'picture'> | null

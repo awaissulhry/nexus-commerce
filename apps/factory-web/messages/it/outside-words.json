@@ -213,6 +213,7 @@
     "row": {
       "copy": "Copiate la riga",
       "takeOut": "Togliete",
+      "putBack": "Rimettetela",
       "takeOutPeople_one": "Togliete la riga ({count} persona)",
       "takeOutPeople_other": "Togliete la riga ({count} persone)",
       "askOut": "Chiedete di toglierla…",
@@ -223,8 +224,12 @@
     "bar": {
       "addLines": "Aggiungete righe",
       "none": "Ancora nessuna riga: scrivete in una riga, o incollate le righe da Excel",
+      "copy_one": "Copiate {count}",
+      "copy_other": "Copiate {count}",
       "takeOut_one": "Togliete {count}",
       "takeOut_other": "Togliete {count}",
+      "putBack_one": "Rimettete {count}",
+      "putBack_other": "Rimettete {count}",
       "untick": "Deselezionate"
     },
     "columns": {

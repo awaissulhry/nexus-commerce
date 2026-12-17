@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { CellInput, RowWrite } from '../model'
 import { AS_ORDER, MTM_VALUE, TYPED_ADDRESS } from '../draft/model'
 import { askRefusalOf, asksOf, reviewRowsOf } from './asks'
-import { rowsWithTyped, saysTheSame, stepOf, typedCellsOf, typedCount, undoTyped, withoutRows, type Typed } from './typed'
+import { backStep, isTypedOut, outStep, rowsWithTyped, saysTheSame, stepOf, typedCellsOf, typedCount, undoTyped, withoutRows, type Typed } from './typed'
 import { changeOf, copiedCellsOf, nowWordsOf, toneOf } from './cells'
+import { createRowProducts } from '../draft/row-product'
+import { materialChoicesOf, productLineOf } from './OrderLinesGrid'
 import { orderCountsOf, orderGridLinesOf, type LineStatus, type OrderAskIn, type OrderLineIn } from './model'
 
 const words = (en: string) => ({ en, it: en })
@@ -131,6 +133,33 @@ describe('what is typed and not sent yet (N10)', () => {
     // The office: a typed cell says it itself, the line stays confirmed; a new row is not saved yet.
     expect(rowsWithTyped(rows, typed, 'NOT_SAVED', () => null).map((row) => row.state)).toEqual(['CONFIRMED', 'CONFIRMED', 'NEW', 'NOT_SAVED'])
   })
+  it('rows taken out are ONE step: the order’s row is typed to 0, the row typed here goes; one Undo brings both back as they were', () => {
+    const rows = rowsOf([line()])
+    const before = typing(rows, [{ key: 'r-1', cells: { product: typedWords('Lanyards') } }], [{ key: 'r-1', cells: { pieces: number(100) } }])
+    const after: Typed = [...before, outStep(['r-1', 'L1~48'])]
+    expect([...typedCellsOf(after, rows)]).toEqual([['L1~48', { pieces: number(0) }]])
+    expect([...typedCellsOf(undoTyped(after), rows)]).toEqual([['r-1', { product: typedWords('Lanyards'), pieces: number(100) }]])
+    // Typed anew after it was taken out: only what is typed since.
+    expect(typedCellsOf([...after, ...typing(rows, [{ key: 'r-1', cells: { product: typedWords('T-shirt') } }])], rows).get('r-1')).toEqual({ product: typedWords('T-shirt') })
+    // What went (asked, saved) does not come back with Undo.
+    expect(withoutRows(after, new Set(['r-1', 'L1~48']))).toEqual([])
+  })
+  it('"Put it back": the pieces typed before, else the row’s own; Undo takes the row out again', () => {
+    const rows = two()
+    const typed: Typed = [...typing(rows, [{ key: 'L1~48', cells: { pieces: number(9) } }]), outStep(['L1~48', 'L1~50'])]
+    expect(rowsWithTyped(rows, typedCellsOf(typed, rows), 'NOT_SAVED', () => null).map(isTypedOut)).toEqual([true, true])
+    const back: Typed = [...typed, backStep(typed, ['L1~48', 'L1~50'], rows)]
+    expect([...typedCellsOf(back, rows)]).toEqual([['L1~48', { pieces: number(9) }]])
+    expect([...typedCellsOf(undoTyped(back), rows).keys()]).toEqual(['L1~48', 'L1~50'])
+  })
+  it('"Put it back" on a row whose pieces the customer asks to change: the customer’s ask again, the office’s own number', () => {
+    const rows = rowsOf([line({ status: waits({ sizes: [{ size: '48', now: 2, asked: 5 }] }) })])
+    const typed: Typed = [outStep(['L1~48'])]
+    const office = (row: (typeof rows)[number], cell: string, input: CellInput) => saysTheSame({ ...row, asked: {} }, cell, input)
+    expect(backStep(typed, ['L1~48'], rows)).toEqual([{ key: 'L1~48', cells: { pieces: number(5) } }])
+    expect(backStep(typed, ['L1~48'], rows, office)).toEqual([{ key: 'L1~48', cells: { pieces: number(2) } }])
+    expect(typedCellsOf([...typed, backStep(typed, ['L1~48'], rows, office)], rows, office).size).toBe(0)
+  })
   it('a row that is gone takes its typed cells with it', () => {
     const rows = rowsOf([line()])
     expect(typedCellsOf(typing(rows, [{ key: 'L1~48', cells: { pieces: number(5) } }]), []).size).toBe(0)
@@ -232,6 +261,9 @@ describe('what a cell says (design 3 and 4)', () => {
   it('a row’s colour: a new line asked, one refused, one typed here; a line of the order has none', () => {
     const rows = typedOn(rowsOf([line()], [ask(), ask({ id: 'A2', status: 'REFUSED' })]), { key: 'r-1', cells: { product: typedWords('Lanyards') } })
     expect(rows.map((row) => [row.id, toneOf(row)])).toEqual([['L1~48', null], ['A1', 'asked'], ['A2', 'struck'], ['r-1', 'mine']])
+    // One just taken out here is struck, until it is put back.
+    const taken = rowsWithTyped(rowsOf([line()]), typedCellsOf([outStep(['L1~48'])], rowsOf([line()])), 'NOT_SAVED', () => null)
+    expect(taken.map(toneOf)).toEqual(['struck'])
     // A row typed here has only its own values: nothing is struck in it.
     expect(changeOf(rows[3]!, 'product', 'portal', t)).toBeNull()
   })
@@ -241,5 +273,27 @@ describe('what a cell says (design 3 and 4)', () => {
     expect(cells).toMatchObject({ product: pick('st-1', 'Race suit No. 27'), size: pick(MTM_VALUE, 'draft.mtm'), material: typedWords('Kangaroo') })
     expect(Object.keys(cells).sort()).toEqual(['colour', 'material', 'note', 'pieces', 'product', 'size'])
     expect(JSON.stringify(cells)).not.toContain('Marco')
+  })
+})
+
+describe('the lists of a new line: its product’s own choices (PR 4, G3)', () => {
+  const t = (key: string) => key
+  it('a product just picked in a new row: the Colour list has the colours the page read for it', () => {
+    const [row] = rowsWithTyped([], new Map([['r-1', { product: pick('st-1', 'Race suit No. 27') }]]), 'NOT_SAVED', () => null)
+    const list = [{ id: 'st-1', code: 'RS27', name: 'Race suit No. 27', ownLabel: true, sizes: ['48', '50'] }]
+    const products = createRowProducts({ styles: () => list, read: () => undefined })
+    expect(products.colours(productLineOf(row!, { colours: [{ id: 'c-red', name: 'Red' }], sizes: ['50'] }, list))).toEqual([{ id: 'c-red', name: 'Red' }])
+    expect(productLineOf(row!, null, list)).toMatchObject({ colours: [], offered: ['48', '50'] })
+  })
+  it('the Material list: what the product is made in first, each by its id; a name of this order that is one of them stands once', () => {
+    const product = { options: [{ id: 'v-1', name: 'Kangaroo', code: 'KAN-10' }, { id: 'v-2', name: 'Cowhide', code: 'COW-12' }], only: null }
+    expect(materialChoicesOf(product, ['kangaroo', 'Cordura'], t)).toEqual([
+      { value: 'v-1', label: 'Kangaroo', group: 'material.ofProduct' },
+      { value: 'v-2', label: 'Cowhide', group: 'material.ofProduct' },
+      { value: 'Cordura', label: 'Cordura', group: 'material.onOrder' },
+    ])
+    // Two of one name: the code says which.
+    expect(materialChoicesOf({ options: [...product.options, { id: 'v-3', name: 'Cowhide', code: 'COW-14' }], only: null }, [], t).map((choice) => choice.sub)).toEqual([undefined, 'COW-12', 'COW-14'])
+    expect(materialChoicesOf(null, ['Cordura'], t)).toEqual([{ value: 'Cordura', label: 'Cordura' }])
   })
 })
