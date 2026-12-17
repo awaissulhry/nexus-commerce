@@ -5,7 +5,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { HoldFact } from '@nexus/factory-domain/production/work-orders/blockers'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandTx } from '../../core/command'
-import { words, type RecordAdapter } from './adapter'
+import { orderEndedWords, words, type RecordAdapter } from './adapter'
 
 /**
  * The design proof of a made-to-measure unit (B-W2b-184; SAL-294 "design proof sign-off"; design links.approve "Design
@@ -54,7 +54,8 @@ export const PROOF_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>({
   async fileRecords(client, recordId) {
     const line = await client.salesOrderLine.findUnique({ where: { id: recordId }, select: { orderId: true, styleId: true, measurementProfileId: true } })
     if (!line) return []
-    return [{ type: 'SalesOrder', id: line.orderId }, { type: 'Style', id: line.styleId }, ...(line.measurementProfileId ? [{ type: 'MeasurementProfile', id: line.measurementProfileId }] : [])]
+    // owr-s3-asks (N14 item 7): the line's own files too (its mockup).
+    return [{ type: 'SalesOrder', id: line.orderId }, { type: RECORD, id: recordId }, { type: 'Style', id: line.styleId }, ...(line.measurementProfileId ? [{ type: 'MeasurementProfile', id: line.measurementProfileId }] : [])]
   },
   async content(client, request, locale: ApprovalLocale) {
     const line = await client.salesOrderLine.findUnique({ where: { id: request.recordId }, select: LINE })
@@ -70,6 +71,10 @@ export const PROOF_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>({
       ],
       revisedOrder: null,
     }
+  },
+  // owr-s3-asks (N14 item 6): an ended order's proof takes no answer (its ask is withdrawn by sales.asksEndWithOrder).
+  async answerHeld(client, request, locale) {
+    return orderEndedWords((await client.salesOrderLine.findUnique({ where: { id: request.recordId }, select: { order: { select: { status: true } } } }))?.order.status, locale)
   },
 })
 

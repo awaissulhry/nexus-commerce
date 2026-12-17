@@ -44,6 +44,8 @@ export const floorAskSchema = z.object({
     .nullable()
     .optional()
     .catch(null),
+  // owr-s3-asks (N14 item 3): what the customer replied in the order's chat to this question (null or absent: no reply yet).
+  customerReply: z.object({ messageId: z.string(), text: z.string(), at: z.string() }).nullable().optional().catch(null),
 })
 export type FloorAsk = z.infer<typeof floorAskSchema>
 

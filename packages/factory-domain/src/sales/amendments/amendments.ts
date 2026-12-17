@@ -384,5 +384,12 @@ export const amountMoves = (money: ChangeMoney): boolean => money.netAfter !== m
 export const customerAsked = (askCustomer: boolean | null | undefined, money: ChangeMoney): boolean => (typeof askCustomer === 'boolean' ? askCustomer : totalGoesUp(money))
 // ── end B-OL-005 ──
 
+/**
+ * owr-s3-asks (Owner round 2026-12-17, decision D3): a customer's OWN change we accept asks nobody again when the customer said yes
+ * already — the person who asked sees prices (their ask is the yes), or the customer agreed our counter-offer with a price. A fee WE put
+ * on top was never theirs: it is asked.
+ */
+export const stillToAccept = (asked: boolean, customerSaidYes: boolean, feeAmount: MinorUnits | null | undefined): boolean => asked && !(customerSaidYes && (feeAmount ?? 0) <= 0)
+
 /** The next amendment's number on an order: one more than the highest so far (1 for the first). */
 export const nextRevision = (revisions: readonly number[]): number => Math.max(0, ...revisions) + 1

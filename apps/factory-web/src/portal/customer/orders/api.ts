@@ -506,7 +506,8 @@ export const rulesSchema = z.object({
       picture: z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() }).nullable().optional(),
     }),
   ),
-  cancelFee: z.object({ pct: z.string().nullable(), words, currency: z.string(), wholeOrderFee: price }).optional(),
+  // owr-s3-asks: the percent and its words are prices too (absent without the price right).
+  cancelFee: z.object({ pct: z.string().nullable().optional(), words: words.optional(), currency: z.string(), wholeOrderFee: price }).optional(),
   reasons: z.array(z.object({ code: z.string(), words, needsNote: z.boolean() })),
   addresses: z.array(address),
   noWithdrawal: words.nullable(),
@@ -552,7 +553,7 @@ export const changeRequestSchema = z.object({
   answer: z.string().nullable(),
   answeredAt: z.string().nullable(),
   withdrawnAt: z.string().nullable(),
-  cancelFee: z.object({ pct: z.string().nullable(), words, currency: z.string(), totalFee: price }).nullable().optional(),
+  cancelFee: z.object({ pct: z.string().nullable().optional(), words: words.optional(), currency: z.string(), totalFee: price }).nullable().optional(),
   // F-PR-13 (B-PR-26): our counter-offer on it (answered in Waiting for you; never the amount without the price grain).
   counter: z.object({ approvalRequestId: z.string(), state: z.enum(['WAITING', 'AGREED', 'REFUSED', 'LAPSED']).catch('WAITING'), priced: z.boolean(), date: z.string().nullable(), words }).nullable().optional(),
   // F-SA-246 (B-SA-046): the files a design change sent (none on any other kind).

@@ -1,4 +1,5 @@
 import { events as portalEvents } from '@nexus/factory-domain/portal/events'
+import { taskAboutOf, taskAnchor } from '@nexus/factory-domain/portal/tasks/kinds' // owr-s3-asks
 import { isTaskFor } from '@nexus/factory-domain/portal/tasks/rules'
 import { taskById } from '../../tasks/store'
 // th3b follow-up 5 (threads plan §0.5): the customer's own numbers in the task's news, never the office's series.
@@ -35,8 +36,8 @@ async function draftsOf(context: Parameters<PartnerRule['drafts']>[0], taskId: s
       // owr-s3-21: both languages when they differ; each reader's notice keeps their own.
       ...(label && label.it !== label.en ? { labels: { it: label.it, en: label.en } } : {}),
       messageKey,
-      params: { kind: task.kind, taskId: task.id, dueAt: task.dueAt ? task.dueAt.toISOString() : null },
-      anchor: `task:${task.id}`,
+      params: { kind: task.kind, taskId: task.id, dueAt: task.dueAt ? task.dueAt.toISOString() : null, ...(taskAboutOf(task.sourceKey) ? { about: taskAboutOf(task.sourceKey)!.key } : {}) /* owr-s3-asks */ },
+      anchor: taskAnchor(task),
       forReader: (reader) => isTaskFor(reader.actor, task),
     },
   ]

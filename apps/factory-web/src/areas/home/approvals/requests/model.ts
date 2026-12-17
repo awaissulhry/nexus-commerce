@@ -1,4 +1,5 @@
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { StepUpModel } from '../../../admin/shared/model' // owr-s3-asks
 import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import { BATCH_ANSWER_MAX } from '@nexus/factory-domain/production-brand/bulk'
 import { HOLD_LIFT_REASON_MAX } from '@nexus/factory-domain/production/holds/kinds'
@@ -290,6 +291,9 @@ export const KNOWN_REQUEST_REFUSALS: ReadonlySet<string> = new Set([
   'NOT_OPEN',
   'URGENCY_OFF',
   'LOCKED',
+  // owr-s3-asks (N14 item 10): refusing what the customer agreed — the customer's second person, a decision already waiting.
+  'SECOND_PERSON',
+  'PENDING',
 ])
 
 /** A refusal's code from the API's issues: `request/<CODE>` (its last part: `request/shipToAddressId/ADDRESS_GONE`), else null. */
@@ -403,6 +407,8 @@ interface ReviewCommon {
   readonly problem: string | null
   /** owr-ov-b4 (BLOCKS B49): Accept asked why (a colour already cut) — "Do it anyway…" over the window (the override kit). */
   readonly anyway?: readonly OverrideWarning[] | null
+  /** owr-s3-asks (N14 item 10): the fresh code asked while a yes of the customer is put back (null: not asked). */
+  readonly stepUp?: StepUpModel | null
   /** The order pages, by order id (with the company prefix). */
   readonly orderHrefs: Readonly<Record<string, string>>
   /** Today, the counter's first date (`YYYY-MM-DD`). */
@@ -434,6 +440,9 @@ export interface RequestActions {
   /** owr-ov-b4 (BLOCKS B49): "Accept anyway" with the kit's reason, and closing that window. */
   onAcceptAnyway?: (override: OverrideInput) => void
   onCloseAnyway?: () => void
+  /** owr-s3-asks: the code typed, and closing its window (nothing is done then). */
+  onCode?: (code: string) => void
+  onCloseCode?: () => void
   onRefuse?: () => void
   /** Suggest something else: open the counter dialog, then send it. */
   onCounter?: () => void

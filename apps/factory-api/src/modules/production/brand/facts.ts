@@ -14,6 +14,7 @@ import { promiseLinesOf, LINES_LIMIT } from '../../planning/promise-keep/lines'
 import { dayOf, SITE_COLUMNS, type SiteRow } from '../../planning/store'
 import { readStages, stageOfLine } from '../../sales/order-changes/stages'
 import { readOrderFacts, type OrderFacts, type Reader } from '../../sales/orders/store'
+import { DEPOSIT_REQUEST_SOURCE, REST_REQUEST_SOURCE } from '../../sales/orders/ask-sources' // owr-s3-asks
 import { carriedRequestsOf, carriedWhere } from '../../sales/orders/design-records' // owr-s1-r5-2
 
 /**
@@ -267,8 +268,10 @@ export async function readOrderProductionFacts(db: Reader, context: OfficeContex
   // waiting on us, what it is (`sub`): the order page's ONE waiting list opens each in place.
   // owr-s1-r5-2: + an artwork the customer was asked on the Draft / Sent order it was confirmed from (sales/orders/design-records.ts).
   const fromRequest = carriedWhere(await carriedRequestsOf(db, [order.id]))
+  // owr-s3-asks (N14 item 7): + the design proof of a made-to-measure line the customer was asked to approve (asked on the LINE: the
+  // order said nothing of it; its release check already holds the work order).
   const approvals = await db.approvalRequest.findMany({
-    where: { partyId: order.partyId, status: 'OPEN', OR: [{ recordType: 'SalesOrder', recordId: order.id }, ...(roundApprovals.length > 0 ? [{ id: { in: roundApprovals } }] : []), ...(fromRequest ? [fromRequest] : [])] },
+    where: { partyId: order.partyId, status: 'OPEN', OR: [{ recordType: 'SalesOrder', recordId: order.id }, { kind: 'PROOF', recordType: 'SalesOrderLine', recordId: { in: goodsIds } }, ...(roundApprovals.length > 0 ? [{ id: { in: roundApprovals } }] : []), ...(fromRequest ? [fromRequest] : [])] },
     select: { id: true, createdAt: true },
   })
   for (const row of approvals) blockers.push({ kind: 'APPROVAL', since: row.createdAt, ref: { type: 'ApprovalRequest', id: row.id } })
@@ -276,7 +279,9 @@ export async function readOrderProductionFacts(db: Reader, context: OfficeContex
   // order's AMENDMENT, never on the order — each OPEN ask waits on the customer; a no to the latest revision waits on us ──
   for (const blocker of await revisedOrderBlockersOf(db, order)) blockers.push(blocker)
   // ── end B-OC-002 ──
-  const tasks = await db.partnerTask.findMany({ where: { partyId: order.partyId, status: 'OPEN', recordType: 'SalesOrder', recordId: order.id }, select: { id: true, createdAt: true } })
+  // owr-s3-asks (N14 item 13): a deposit or a rest asked for is a task of the customer too, but never a blocker (owr-s2-f15dep, below).
+  const notMoney = [DEPOSIT_REQUEST_SOURCE, REST_REQUEST_SOURCE].map((source) => ({ sourceKey: { startsWith: `${source.prefix}:` } }))
+  const tasks = await db.partnerTask.findMany({ where: { partyId: order.partyId, status: 'OPEN', recordType: 'SalesOrder', recordId: order.id, NOT: notMoney }, select: { id: true, createdAt: true } })
   for (const row of tasks) blockers.push({ kind: 'PARTNER_TASK', since: row.createdAt, ref: { type: 'PartnerTask', id: row.id } })
   // owr-s2-f15dep (the Owner's word 2026-12-03, "Follow the prototype", rec.js:458): an open deposit is never a blocker — production
   // does not wait for it; the deposit stays money (Money tab; the customer's Waiting row "The deposit is open").

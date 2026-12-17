@@ -2,6 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue' // owr-s3-asks
 import { askTo, FLOOR_ASK_CODES, isFloorAskCode, type FloorAskCode } from '@nexus/factory-domain/production/baskets/signals'
 import { OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
@@ -10,6 +11,9 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { postFactoryMessage } from '../../../platform/threads/factory-message'
 import { answerCall } from '../../production/calls/answer'
 import { ASK_ANSWERED } from '../../production/calls/asks'
+import { mayOnThread } from '../../../platform/threads/records' // owr-s3-asks
+import { openTaskInCommand } from '../../../platform/portal/tasks/store' // owr-s3-asks
+import { floorAskKey } from './ask-sources' // owr-s3-asks
 import { mayOn, officeContextOf } from './access'
 import { officeOrder } from './moves'
 import { seesOnlyWhileOn } from './on-the-order'
@@ -33,6 +37,10 @@ import { basketNameOfCode } from '../../production/baskets/name'
  *                                                                 customer's ORDER chat (S1's postFactoryMessage: no author, no name —
  *                                                                 "The factory" —; the text names the product, colour and size, never a
  *                                                                 worker, a basket number or who asked)
+ *                                                                 owr-s3-asks (N14 item 3): and ONE request in the portal's list (it
+ *                                                                 waits for the customer: "Answer our question about your order 12", its
+ *                                                                 door opens the chat at this message); the customer's reply closes it
+ *                                                                 (./asks-follow.ts) and is read beside the question (`customerReply`)
  *   POST …/floor-asks/:callId/customer-answer { answer }          "Give the answer to the floor": S5's own SOLVED step (calls/answer.ts
  *                                                                 answerCall, resolution ANSWERED, the words the worker reads "An answer
  *                                                                 for you"); only an ask WITH_CUSTOMER
@@ -113,7 +121,22 @@ async function picturesOf(caller: CommandCaller, context: OfficeContext, rows: r
   return out
 }
 
-function viewOf(row: CallRow, may: boolean, picture: AskPicture | null = null): FloorAskView {
+type CustomerReply = NonNullable<FloorAskView['customerReply']>
+
+/**
+ * owr-s3-asks (N14 item 3): the customer's reply to each question passed to it (the call's history names the message: ./asks-follow.ts) —
+ * for who passes questions and reads the order's conversation.
+ */
+async function repliesOf(db: Reader, context: OfficeContext, order: Pick<OrderRow, 'companyId' | 'partyId'>, rows: readonly CallRow[]): Promise<Map<string, CustomerReply>> {
+  const asked = rows.filter((row) => row.customerAskedAt !== null).map((row) => row.id)
+  if (asked.length === 0 || !mayRelay(context, order) || !mayOnThread(actorOf(context), THREADS_READ, 'SalesOrder', { companyId: order.companyId, siteId: null, partyId: order.partyId })) return new Map()
+  const rowsOf = await db.auditLog.findMany({ where: { action: 'orders.floorAsk.customerReplied', recordType: 'HelpCall', recordId: { in: asked } }, select: { recordId: true, after: true }, orderBy: { at: 'asc' } })
+  const messageOf = new Map(rowsOf.flatMap((row) => { const id = (row.after as { replyMessageId?: unknown } | null)?.replyMessageId; return typeof id === 'string' && row.recordId ? [[row.recordId, id] as const] : [] }))
+  const messages = await db.message.findMany({ where: { id: { in: [...messageOf.values()] }, partyId: order.partyId, direction: 'INBOUND', audience: 'PARTNER', held: false }, select: { id: true, bodyText: true, at: true } })
+  return new Map([...messageOf].flatMap(([callId, id]) => { const found = messages.find((row) => row.id === id); return found ? [[callId, { messageId: found.id, text: found.bodyText.slice(0, 2000), at: toUtcIso(found.at) }] as const] : [] }))
+}
+
+function viewOf(row: CallRow, may: boolean, picture: AskPicture | null = null, customerReply: CustomerReply | null = null): FloorAskView {
   const code = row.type.code as FloorAskCode
   const withCustomer = row.customerAskedAt !== null
   return {
@@ -128,6 +151,7 @@ function viewOf(row: CallRow, may: boolean, picture: AskPicture | null = null): 
     customerAskedAt: row.customerAskedAt ? toUtcIso(row.customerAskedAt) : null,
     may: { askCustomer: may && !withCustomer, giveAnswer: may && withCustomer },
     picture, // owr-s2-9c
+    customerReply, // owr-s3-asks
   }
 }
 
@@ -138,7 +162,8 @@ export async function orderFloorAsks(caller: CommandCaller, orderId: string): Pr
   const may = mayRelay(context, order)
   const rows = (await caller.withClient((db) => readAsks(db, order))).filter((row) => isFloorAskCode(row.type.code))
   const pictures = await picturesOf(caller, context, rows) // owr-s2-9c
-  return { asks: rows.map((row) => viewOf(row, may, pictures.get(row.id) ?? null)) }
+  const replies = await caller.withClient((db) => repliesOf(db, context, order, rows)) // owr-s3-asks
+  return { asks: rows.map((row) => viewOf(row, may, pictures.get(row.id) ?? null, replies.get(row.id) ?? null)) }
 }
 
 /** The question the customer reads, in its language: about what, which ask (never who asked, a worker or a basket number). */
@@ -178,6 +203,8 @@ export async function askCustomer(caller: CommandCaller, orderId: string, callId
     if (done.count === 0) throw new ConflictError('This ask changed since you read it. Read it again.')
     // ONE factory message in the customer's chat of the order: no author, no name ("The factory"); actorId only in its audit row.
     const posted = await postFactoryMessage(tools, { record: { type: 'SalesOrder', id: order.id }, bodyText, actorId: context.actorId })
+    // owr-s3-asks (N14 item 3): a request that waits for the customer (asked as "the factory": no name), done by its reply.
+    await openTaskInCommand(tools, { companyId: order.companyId, partyId: order.partyId, kind: 'ANSWER_MESSAGE', record: { type: 'SalesOrder', id: order.id, label: order.number }, sourceKey: floorAskKey(row.id, posted.messageId), dueAt: null, askedBy: null })
     tools.audit({ action: 'orders.floorAsk.askCustomer', recordType: 'HelpCall', recordId: row.id, companyId: order.companyId, before: { customerAskedAt: null }, after: { customerAskedAt: tools.now.toISOString(), orderId: order.id, messageId: posted.messageId } })
     return posted.messageId
   })

@@ -279,7 +279,10 @@ describe('a change asked, seen in Approvals and accepted as an amendment (SAL-07
     const accepted = await acceptRequest(office(), request.id, { version: 1, answer: 'Done: the new date holds.' }, undefined, h.clock)
     expect(accepted.request).toMatchObject({ status: 'ACCEPTED', answer: 'Done: the new date holds.', answeredBy: 'Otto Office', amendment: { revision: 1 }, mayAnswer: false })
     const order = await one('SELECT "requestedDate"::text AS requested, "reapprovalNeededAt" IS NOT NULL AS reaccept, "shipTo"->>\'name\' AS ship FROM "SalesOrder" WHERE id = $1', [so1.id])
-    expect(order).toEqual({ requested: wanted, reaccept: true, ship: 'Seed waiting dock' })
+    // owr-s3-asks (D3; was true): the buyer who asked sees prices, so the ask is the yes to the higher total; nobody is asked again.
+    expect(order).toEqual({ requested: wanted, reaccept: false, ship: 'Seed waiting dock' })
+    expect(await admin(`SELECT r.id FROM "ApprovalRequest" r JOIN "SalesOrderAmendment" a ON a.id = r."recordId" WHERE a."orderId" = $1 AND r.kind = 'REVISED_ORDER'`, [so1.id])).toEqual([])
+    expect((await one<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'orders.changeRequestAccepted' AND "recordId" = $1 ORDER BY at DESC LIMIT 1`, [so1.id])).after).toMatchObject({ customerYes: { how: 'ASKED', personId: partnerIds.buyer } })
     // B-W2b-F13b: accepting the request approved the waiting address in the same command (by the office person).
     expect(await one('SELECT "approvalStatus"::text AS approval, "decidedById" IS NOT NULL AS decided FROM "PartyAddress" WHERE id = $1', [address.id])).toEqual({ approval: 'APPROVED', decided: true })
     expect(await admin('SELECT l.seq, s.size, s.quantity FROM "SalesOrderLineSize" s JOIN "SalesOrderLine" l ON l.id = s."lineId" WHERE l."orderId" = $1 ORDER BY l.seq, s.size', [so1.id])).toEqual([
@@ -462,7 +465,7 @@ describe('the cancel fee (B-W2b-F14, SalesSettings.cancelFeePct): shown, never c
     const accepted = await acceptRequest(office(), made.body.request.id, { version: 1 }, undefined, h.clock)
     expect(accepted).toMatchObject({ orderCancelled: false, request: { status: 'ACCEPTED', cancelFee: null }, cancelFee: fee })
     const audit = await one(`SELECT after FROM "AuditLog" WHERE action = 'orders.acceptChangeRequest' AND "recordId" = $1`, [made.body.request.id])
-    expect(audit.after.cancelFee).toEqual({ pct: '15', currency: 'EUR', lines: [{ lineId: free!.id, seq: 20, fee: { $money: 'price', value: feeOf(net, 15) } }], totalFee: { $money: 'price', value: feeOf(net, 15) } })
+    expect(audit.after.cancelFee).toEqual({ pct: { $money: 'price', value: '15' }, currency: 'EUR', lines: [{ lineId: free!.id, seq: 20, fee: { $money: 'price', value: feeOf(net, 15) } }], totalFee: { $money: 'price', value: feeOf(net, 15) } })
     // No money moved: no invoice, no credit note for the order.
     expect(await admin('SELECT count(*)::int AS n FROM "Invoice" WHERE "salesOrderId" = $1', [so2.id])).toEqual([{ n: 0 }])
     // A change carries no fee.

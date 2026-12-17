@@ -489,10 +489,10 @@ export function keptImpactOf(value: Prisma.JsonValue | null) {
   return Array.isArray(kept.frozen) && Array.isArray(kept.notes) && typeof kept.words === 'object' && kept.words !== null ? impactOut(kept as Impact) : null
 }
 
-/** A cancel fee as the answers carry it: the amounts are prices (dropped for a reader without the grain). */
+/** A cancel fee as the answers carry it: the percent, its words and the amounts are prices (dropped for a reader without the grain). */
 export const feeView = (fee: CancelFee) => ({
-  pct: fee.pct,
-  words: fee.words,
+  pct: asMoney('price', fee.pct),
+  words: asMoney('price', fee.words),
   currency: fee.currency,
   lines: fee.lines.map((line) => ({ lineId: line.lineId, seq: line.seq, fee: asMoney('price', line.fee) })),
   totalFee: asMoney('price', fee.totalFee),

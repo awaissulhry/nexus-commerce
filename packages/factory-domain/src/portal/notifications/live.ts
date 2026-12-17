@@ -12,7 +12,7 @@ import { PORTAL_SUPPLIER_DOCUMENTS_VIEW, PORTAL_SUPPLIER_PROFILE_VIEW } from '..
 import { PORTAL_COLLEAGUES_VIEW } from '../../auth/partners/permissions'
 import { PORTAL_ADDRESSES_VIEW, PORTAL_ORDER_DRAFTS_EDIT } from '../../sales/portal-ordering/permissions'
 // B-TH-011: a customer's requests (its list, tiles and request page update).
-import { PORTAL_SALES_ORDERS_VIEW } from '../../sales/portal-orders/permissions'
+import { PORTAL_PAYMENTS_NOTIFY /* owr-s3-asks */, PORTAL_SALES_ORDERS_VIEW } from '../../sales/portal-orders/permissions'
 // B-PR-16: the customer's own production (stage, health, urgency, hold).
 import { PORTAL_PRODUCTION_VIEW } from '../../production-brand/permissions'
 
@@ -122,6 +122,11 @@ export const PARTNER_LIVE_EVENTS: Readonly<Record<string, PartnerLiveRule>> = Ob
   'sales_order.step_set': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['orderId'], onlyWhen: 'customerReads' },
   'sales_order.step_undone': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['orderId'], onlyWhen: 'shown' },
   // ── end N16
+  // ── owr-s3-asks (N14 items 4, 5): our answer to "I paid" (to who tells us so), the file the customer asked us for: its order page reads
+  // again. Ids only, the party from the payload, never another customer's session.
+  'payment_notice.answered': { permission: PORTAL_PAYMENTS_NOTIFY, party: 'partyId', partyFrom: 'payload', fields: ['noticeId', 'salesOrderId'] },
+  'customer_file_ask.answered': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['askId', 'recordType', 'recordId'] },
+  // ── end owr-s3-asks
 })
 
 /**

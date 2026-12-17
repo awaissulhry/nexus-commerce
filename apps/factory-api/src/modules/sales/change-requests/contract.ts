@@ -58,12 +58,12 @@ const cell = output({
 /**
  * B-W2b-F14: a cancel's fee (SalesSettings.cancelFeePct): the percent and its words, and per line the fee of cancelling it
  * with the total, in minor units of the order's currency — prices, dropped for a reader without the grain. Shown only: no
- * money moves.
+ * money moves. owr-s3-asks (the money wall): the percent and its words are prices too, as the amounts they make.
  */
 export const cancelFee = output({
   /** Percent of each cancelled line's net value (decimal text); null: free. */
-  pct: z.string().nullable(),
-  words,
+  pct: money.price(z.string().nullable()),
+  words: money.price(words),
   currency: z.string(),
   lines: z.array(output({ lineId: id(), seq: z.number().int(), fee: money.price(z.number().int()) })),
   totalFee: money.price(z.number().int()),
@@ -248,7 +248,7 @@ export const rulesContract = defineContract({
        * not closed short); each line's own is on the line.
        */
       // B-PR-25: left out for a reader without the price grain (the Production role reads no fee, not even the percent).
-      cancelFee: output({ pct: z.string().nullable(), words, currency: z.string(), wholeOrderFee: money.price(z.number().int()) }).optional(),
+      cancelFee: output({ pct: money.price(z.string().nullable()), words: money.price(words), currency: z.string(), wholeOrderFee: money.price(z.number().int()) }).optional(),
       /** The cancel reasons (the CANCEL reason list), and whether one asks for their words. */
       reasons: z.array(output({ code: z.string(), words, needsNote: z.boolean() })),
       /** Their delivery addresses in use (for "Ship-to"). */

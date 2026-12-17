@@ -38,7 +38,7 @@ describe('C6 · C7: the zip and the notices', () => {
   })
   it('a notice refusal is a key: a conflict says it changed and reads the notices again', () => {
     const flow = read('../band/use-order-flow.ts')
-    expect(flow).toContain("setNoticeAct({ busy: null, problem: changed ? 'notices.changed' : 'notices.failed' })")
+    expect(flow).toContain("setNoticeAct({ busy: null, problem: changed ? 'notices.changed' : priced ? 'notices.priceWords' : 'notices.failed' })")
     expect(flow).toContain('if (changed) void readNotices(orderId)')
   })
   it('the words, en and it', () => {

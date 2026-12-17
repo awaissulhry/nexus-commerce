@@ -8,10 +8,11 @@
 --                                            address check of …_s2_order_grid_guards):
 --     INSERT    born ASKED, unanswered, at version 1, on an order whose lines may change (CONFIRMED, IN_PRODUCTION, READY); one that repeats
 --               an earlier ask names a REFUSED or WITHDRAWN one of the same order.
---     UPDATE    the customer changes what it asks while it waits (the partner role only), withdraws it (ASKED → WITHDRAWN, the partner
---               role only); the office answers it once (never the partner role): ASKED → CONFIRMED with the line of the SAME order it
---               became, or ASKED → REFUSED with a reason. Its order, customer, row key, earlier ask and creation never change; the version
---               goes up by one. CONFIRMED, REFUSED and WITHDRAWN never change again.
+--     UPDATE    the customer changes what it asks while it waits (the partner role only) and withdraws it (ASKED → WITHDRAWN). Another
+--               role withdraws it only when its order is CANCELLED or CLOSED: it ended with its order, nobody answered it. The office
+--               answers it once (never the partner role): ASKED → CONFIRMED with the line of the SAME order it became, or ASKED →
+--               REFUSED with a reason. Its order, customer, row key, earlier ask and creation never change; the version goes up by one.
+--               CONFIRMED, REFUSED and WITHDRAWN never change again.
 --     DELETE    refused. TRUNCATE refused.
 --     every row the shape of a grid row: a style for a catalogue row, a colour only with its style; words of up to 2000, colours in words of
 --               up to 200, a garment type and a size of 1 to 40 trimmed characters, 1 to 100000 pieces, a note of up to 1000; a made-to-
@@ -81,9 +82,17 @@ BEGIN
             USING ERRCODE = 'check_violation';
         END IF;
       WHEN 'WITHDRAWN' THEN
-        IF NOT partner OR NEW."withdrawnAt" IS NULL OR (now_is - withdraw) IS DISTINCT FROM (was - withdraw) THEN
-          RAISE EXCEPTION 'portal: new-line ask % is withdrawn by its customer, with when; nothing else of it changes', OLD."id"
+        IF NEW."withdrawnAt" IS NULL OR (now_is - withdraw) IS DISTINCT FROM (was - withdraw) THEN
+          RAISE EXCEPTION 'portal: new-line ask % is withdrawn with when; nothing else of it changes', OLD."id"
             USING ERRCODE = 'check_violation';
+        END IF;
+        -- Not by its customer: only because its order ended while it waited (a system cancel, the close). An open order's is answered.
+        IF NOT partner THEN
+          SELECT o."status"::text INTO order_status FROM "SalesOrder" o WHERE o."tenantId" = NEW."tenantId" AND o."id" = NEW."orderId";
+          IF NOT FOUND OR order_status NOT IN ('CANCELLED', 'CLOSED') THEN
+            RAISE EXCEPTION 'portal: new-line ask % is withdrawn by its customer; by the factory only when its order is CANCELLED or CLOSED (it is %)', OLD."id", order_status
+              USING ERRCODE = 'check_violation';
+          END IF;
         END IF;
       WHEN 'CONFIRMED' THEN
         IF partner OR NEW."answeredAt" IS NULL OR NEW."answeredById" IS NULL OR NEW."salesOrderLineId" IS NULL OR (now_is - confirm) IS DISTINCT FROM (was - confirm) THEN
