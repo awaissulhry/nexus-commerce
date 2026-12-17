@@ -255,7 +255,7 @@ const blankToNull = (value: string | null | undefined): string | null => (value 
  */
 export async function newLineDraft(
   db: Reader,
-  ctx: { readonly companyId: string; readonly taxMode: SaleTaxMode; readonly party: QuoteParty; readonly chain: PriceChain; readonly cache: SheetCache; readonly now: Date; readonly override?: OverrideInput | null | undefined /* owr-s4-ov4c (A19) */ },
+  ctx: { readonly companyId: string; readonly taxMode: SaleTaxMode; readonly party: QuoteParty; readonly chain: PriceChain; readonly cache: SheetCache; readonly now: Date; readonly override?: OverrideInput | null | undefined /* owr-s4-ov4c (A19) */; /** s2-lines-tabs: false — a size the product does not have stays on the line (SIZE_ON_LINE_ONLY) */ readonly managesStyles?: boolean | undefined },
   input: NewLineInput,
   seq: number,
   at: string,
@@ -263,7 +263,7 @@ export async function newLineDraft(
 ): Promise<LineDraft | Issue[]> {
   // owr-s4-ov4b (BLOCKS A20): a style archived, a colourway not active, a size outside the range or without its SKU → `override/<CODE>`
   // (planRefusal makes it the kit's 409); with the override the command fixed the product before the plan (addToStyleAnyway).
-  const stops = await targetStopIssues(db, ctx.companyId, { styleId: input.styleId, colourwayId: input.colourwayId, sizes: input.sizes.filter((row) => row.quantity > 0).map((row) => row.size) }, null)
+  const stops = await targetStopIssues(db, ctx.companyId, { styleId: input.styleId, colourwayId: input.colourwayId, sizes: input.sizes.filter((row) => row.quantity > 0).map((row) => row.size) }, null, ctx.managesStyles ?? true)
   if (stops.length > 0) return stops
   let target: Awaited<ReturnType<typeof lineTarget>>
   try {

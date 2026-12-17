@@ -1,5 +1,7 @@
 import { OVERRIDE_ISSUE, OVERRIDE_REASON, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { SIZE_ON_LINE_ONLY, sizeOnLineOnlyIn } from '@nexus/factory-domain/sales/other-products/custom-size'
 import { ApiError, issuePath } from '../api/errors'
+import type { Locale } from '../i18n/locales'
 
 /**
  * owr-b-61 — THE OVERRIDE KIT's web side (pure; wave 0 of design/finish-audit-2026-12-03/plan-overrides.md). An act the API refused
@@ -19,6 +21,9 @@ export function overrideWarningsOf(error: unknown): OverrideWarning[] | null {
   if (!issues.every((issue) => issue.path.startsWith(OVERRIDE_ISSUE) && issue.path.length > OVERRIDE_ISSUE.length)) return null
   return issues.map((issue) => ({ code: issue.path.slice(OVERRIDE_ISSUE.length), words: issue.words }))
 }
+
+/** A warning's words in the reader's language where the domain knows them (s2-lines-tabs: a custom size of an order line); else as the API says them. */
+export const warningWordsIn = (warning: OverrideWarning, locale: Locale): string => (warning.code === SIZE_ON_LINE_ONLY ? sizeOnLineOnlyIn(warning.words, locale) : null) ?? warning.words
 
 /** The reason is long enough (3 characters, trimmed). */
 export const reasonReady = (reason: string): boolean => reason.trim().length >= OVERRIDE_REASON.min

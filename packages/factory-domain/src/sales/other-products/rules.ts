@@ -1,6 +1,7 @@
 import { designFactsOfType, NEW_DESIGN_FACTS, NEW_DESIGN_KINDS, type NewDesignFacts } from '../../product/portal-designs/rules'
 import type { PPE_CATEGORIES, PRODUCT_TYPES } from '../../product/styles/rules'
 import type { Words } from '../change-requests/rules'
+import { SIZE_WORDS_MAX } from './custom-size'
 
 /**
  * s2-lines-tabs (session 2 PR 3, the Owner's plan of 2026-12-17: D3, D7, N13) — an "Other" row at Confirm, the pure rules:
@@ -187,8 +188,6 @@ export interface SizesOnLine {
   /** Each size in words and the one it is made in (the warnings). */
   readonly said: readonly { readonly words: string; readonly size: string }[]
 }
-/** An order line keeps this many characters of size words. */
-export const SIZE_WORDS_MAX = 100
 
 /** A line's sizes as its product makes them (sizeOnLine for each; two that become one size are added). */
 export function sizesOnLine(asked: readonly { readonly size: string; readonly quantity: number }[], facts: SizeFacts): SizesOnLine {

@@ -256,15 +256,15 @@ export async function confirmAsks(caller: CommandCaller, orderId: string, sent: 
           },
           { autoApply, restyle: true },
         )
-        const made = await tx.salesOrderLine.findMany({ where: { orderId: order.id, id: { in: done.lineChanges.filter((line) => line.change === 'ADDED').map((line) => line.lineId) } }, select: { id: true, seq: true }, orderBy: { seq: 'asc' } })
+        const made = await tx.salesOrderLine.findMany({ where: { orderId: order.id, id: { in: done.lineChanges.filter((line) => line.change === 'ADDED').map((line) => line.lineId) } }, select: { id: true, seq: true, sizeText: true, sizes: { select: { size: true } } }, orderBy: { seq: 'asc' } })
         if (made.length !== plans.length) throw new Error(`The amendment made ${made.length} lines of ${plans.length} asks.`)
         for (const line of done.lineChanges) await writeQuietLine(tools, { record: { type: 'SalesOrder', id: order.id }, actorId: context.actorId, eventKey: line.change === 'ADDED' ? 'quiet.lineAdded' : line.change === 'REMOVED' ? 'quiet.lineTakenOut' : 'quiet.lineChanged', eventArgs: { lineId: line.lineId } })
         const warnings: Words[] = [...madeWarnings]
         const lines: { askId: string; lineId: string }[] = []
         for (const [index, plan] of plans.entries()) {
           const line = made[index]!
-          if (plan.size.words !== null) warnings.push(sizeInWordsWarning(nameOf(plan.ask, index), plan.size.words, plan.size.size))
-          await finishLine(tools, { order: fresh, plan, all, lineId: line.id, actorId: context.actorId, amendmentId: done.amendmentId })
+          if (plan.size.words !== null) warnings.push(sizeInWordsWarning(nameOf(plan.ask, index), plan.size.words, line.sizes[0]?.size ?? plan.size.size))
+          await finishLine(tools, { order: fresh, plan, all, lineId: line.id, made: { size: line.sizes[0]?.size ?? plan.size.size, words: line.sizeText }, actorId: context.actorId, amendmentId: done.amendmentId })
           lines.push({ askId: plan.ask.id, lineId: line.id })
         }
         tools.emit({ type: 'order_line_ask.answered', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, partyId: order.partyId, askIds: lines.map((line) => line.askId), answer: 'CONFIRMED', lineIds: lines.map((line) => line.lineId), amendmentId: done.amendmentId } })
@@ -277,11 +277,11 @@ export async function confirmAsks(caller: CommandCaller, orderId: string, sent: 
 }
 
 /** What the amendment does not write on the line: the customer's words, address, own values; then its files, its ask and its history. */
-async function finishLine(tools: CommandTools, input: { readonly order: OrderRow; readonly plan: PlannedAsk; readonly all: ReadonlyMap<string, AskRow>; readonly lineId: string; readonly actorId: string; readonly amendmentId: string }): Promise<void> {
+async function finishLine(tools: CommandTools, input: { readonly order: OrderRow; readonly plan: PlannedAsk; readonly all: ReadonlyMap<string, AskRow>; readonly lineId: string; /** The size the amendment made it in (a custom size: the nearest one), and the words it kept. */ readonly made: { readonly size: string; readonly words: string | null }; readonly actorId: string; readonly amendmentId: string }): Promise<void> {
   const { tx, now } = tools
   const { order, plan, lineId } = input
   const { ask } = plan
-  const sizeText = plan.size.words ?? (plan.line.madeToMeasure && plan.line.size === null ? MADE_TO_MEASURE_WORDS[order.language === 'it' ? 'it' : 'en'] : null)
+  const sizeText = plan.size.words ?? input.made.words ?? (plan.line.madeToMeasure && plan.line.size === null ? MADE_TO_MEASURE_WORDS[order.language === 'it' ? 'it' : 'en'] : null)
   // A delivery address the customer added in the portal waits for our check: confirming the line that goes there approves it.
   if (ask.shipToAddressId !== null) await approveWaitingInCommand(tools, ask.shipToAddressId, { type: 'SalesOrder', id: order.id, number: order.number })
   const words = { customerNote: ask.note, materialText: plan.materialText, sizeText: sizeText?.slice(0, 100) ?? null }
@@ -306,7 +306,7 @@ async function finishLine(tools: CommandTools, input: { readonly order: OrderRow
     recordId: order.id,
     companyId: order.companyId,
     before: { askId: ask.id, status: ask.status, ...cellsOfAsk(ask) },
-    after: { askId: ask.id, status: 'CONFIRMED', lineId, amendmentId: input.amendmentId, description: askLineWords(cellsOfAsk(ask)), styleId: plan.line.styleId, colourwayId: plan.line.colourwayId, size: plan.size.size, sizeText, quantity: plan.line.pieces, files: files.map((file) => ({ fileId: file.fileId, category: file.category })) },
+    after: { askId: ask.id, status: 'CONFIRMED', lineId, amendmentId: input.amendmentId, description: askLineWords(cellsOfAsk(ask)), styleId: plan.line.styleId, colourwayId: plan.line.colourwayId, size: input.made.size, sizeText, quantity: plan.line.pieces, files: files.map((file) => ({ fileId: file.fileId, category: file.category })) },
   })
 }
 

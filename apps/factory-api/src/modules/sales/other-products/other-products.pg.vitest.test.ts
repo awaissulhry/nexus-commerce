@@ -302,3 +302,74 @@ describe('a colour added at Confirm (D7)', { timeout: SLOW_TEST_TIMEOUT_MS }, ()
     expect((await sheet(partyA, 'Alpha teal')).join(' ')).not.toContain('has no active colour')
   })
 })
+
+// The lead's decision of 2026-12-17: a size the product does not have is never a 403 for a person who may not manage the products.
+describe('a size the product does not have', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const product = async () => one<{ id: string; black: string; sizes: string[] }>(`SELECT s.id, c.id AS black, s.sizes FROM "Style" s JOIN "Colourway" c ON c."styleId" = s.id AND c.code = 'BLK' WHERE s."tenantId" = $1 AND s.code = 'SEED-JKT-02'`, [T])
+  const skus = (styleId: string) => admin(`SELECT size, status::text AS status FROM "Variant" WHERE "styleId" = $1 ORDER BY size, id`, [styleId])
+  const paths = (refused: Json) => ((refused.issues ?? []) as Json[]).map((issue) => issue.path as string)
+  const reason = 'Made-up: the rider is taller than our range.'
+  let orderId: string
+
+  it('Sales goes on at Confirm: the size stays on the line only, the product as it was', async () => {
+    const jacket = await product()
+    expect(jacket.sizes).not.toContain('56')
+    const before = await skus(jacket.id)
+    const rows = await draft('aBuyer', [{ description: 'Made-up tall rider jacket', sizes: [{ size: '56', quantity: 2 }] }])
+    const body: SentAcceptBody = { version: rows.version, as: 'ORDER', map: [{ lineId: rows.lines[0]!, into: [{ styleId: jacket.id, colourwayId: jacket.black, unitPrice: '10' }] }] }
+    const asked = await thrown(confirmRequest(office(SELLS), rows.id, body))
+    expect(paths(asked)).toContain('override/SIZE_ON_LINE_ONLY')
+    expect(paths(asked).join(' ')).not.toMatch(/SIZE_NOT_/)
+    expect(asked.issues.find((issue: Json) => issue.path === 'override/SIZE_ON_LINE_ONLY').message).toContain('56 is made as 54')
+    const codes = paths(asked).map((path) => path.slice('override/'.length))
+    const done = await confirmRequest(office(SELLS), rows.id, { ...body, override: { codes, reason } })
+    orderId = done.made.salesOrderId!
+    expect(await linesOf(orderId)).toMatchObject([{ styleId: jacket.id, colourwayId: jacket.black, sizeText: '56', note: expect.stringContaining('Size asked: 56'), sizes: [{ size: '54', quantity: 2 }] }])
+    expect((await product()).sizes).toEqual(jacket.sizes)
+    expect(await skus(jacket.id)).toEqual(before)
+    const made = await one<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'orders.makeManual' AND "recordId" = $1`, [orderId])
+    expect(made.after.overridden).toMatchObject({ reason, codes: expect.arrayContaining(['SIZE_ON_LINE_ONLY']) })
+  })
+
+  it('the same for a new line of a change; another size later takes the words with it', async () => {
+    const jacket = await product()
+    const change = async (lines: Json[], override?: Json) => ({ version: (await one<{ version: number }>('SELECT version FROM "SalesOrder" WHERE id = $1', [orderId])).version, reason: 'Made-up: one more rider.', lines, ...(override ? { override } : {}) }) as never
+    const [first] = await linesOf(orderId)
+    const lines = [{ id: first!.id }, { styleId: jacket.id, colourwayId: jacket.black, sizes: [{ size: '48', quantity: 1 }], unitPrice: '10' }]
+    expect(paths(await thrown(applyAmendment(office(SELLS), orderId, await change(lines))))).toEqual(['override/SIZE_ON_LINE_ONLY'])
+    await applyAmendment(office(SELLS), orderId, await change(lines, { codes: ['SIZE_ON_LINE_ONLY'], reason }))
+    const added = (await linesOf(orderId)).find((line) => line.id !== first!.id)!
+    expect(added).toMatchObject({ sizeText: '48', note: 'Size asked: 48', sizes: [{ size: '50', quantity: 1 }] })
+    await applyAmendment(office(SELLS), orderId, await change([{ id: first!.id }, { id: added.id, sizes: [{ size: '52', quantity: 1 }] }]))
+    expect((await linesOf(orderId)).find((line) => line.id === added.id)).toMatchObject({ sizeText: null, note: null, sizes: [{ size: '52', quantity: 1 }] })
+    expect((await linesOf(orderId)).find((line) => line.id === first!.id)).toMatchObject({ sizeText: '56' })
+    expect((await product()).sizes).toEqual(jacket.sizes)
+  })
+
+  it('who manages the products goes on as before: the size joins the range, with its SKU', async () => {
+    const jacket = await product()
+    const rows = await draft('aBuyer', [{ description: 'Made-up tall rider jacket', sizes: [{ size: '56', quantity: 1 }] }])
+    const done = await confirm(office(MAKES), rows.id, { map: [{ lineId: rows.lines[0]!, into: [{ styleId: jacket.id, colourwayId: jacket.black, unitPrice: '10' }] }] })
+    expect(await linesOf(done.made.salesOrderId!)).toMatchObject([{ sizeText: null, sizes: [{ size: '56', quantity: 1 }] }])
+    expect((await product()).sizes).toEqual([...jacket.sizes, '56'])
+    expect(await admin(`SELECT status::text AS status FROM "Variant" WHERE "styleId" = $1 AND "colourwayId" = $2 AND size = '56'`, [jacket.id, jacket.black])).toEqual([{ status: 'ACTIVE' }])
+  })
+})
+
+describe('a row without a colour, on a product that is there', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('a colour is picked, named, or said to follow as "As asked"; Sales names one the product has, a new one needs the right', async () => {
+    const [own] = await stylesNamed(partyA, 'Made-up paddock suit')
+    const row = () => draft('aBuyer', [{ description: 'Made-up paddock suit', sizes: [{ size: own!.sizes[0], quantity: 1 }] }])
+    const into = (colour: Json, lineId: string) => ({ map: [{ lineId, into: [{ styleId: own!.id, unitPrice: '10', ...colour }] }] }) as never
+    const none = await row()
+    expect((await thrown(confirm(office(), none.id, into({}, none.lines[0]!)))).message).toBe(OTHER_PRODUCT_WORDS.NO_COLOUR.en)
+    expect((await thrown(confirm(office(SELLS), none.id, into({ newColour: { name: 'As asked' } }, none.lines[0]!)))).code).toBe('forbidden')
+    const done = await confirm(office(), none.id, into({ newColour: { name: 'As asked' } }, none.lines[0]!))
+    const [line] = await linesOf(done.made.salesOrderId!)
+    expect(line).toMatchObject({ styleId: own!.id, colour: 'As asked' })
+    // The next one takes the same colour: no right is needed for what is there.
+    const next = await row()
+    const again = await confirm(office(SELLS), next.id, into({ newColour: { name: 'as asked' } }, next.lines[0]!))
+    expect((await linesOf(again.made.salesOrderId!))[0]!.colourwayId).toBe(line!.colourwayId)
+  })
+})

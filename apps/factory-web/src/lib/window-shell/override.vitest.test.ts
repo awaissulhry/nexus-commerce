@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../api/errors'
 import { CATALOGUE } from '../i18n/messages'
-import { overrideOf, overrideWarningsOf, reasonReady } from './override'
+import { SIZE_ON_LINE_ONLY, sizeOnLineOnlyWords } from '@nexus/factory-domain/sales/other-products/custom-size'
+import { overrideOf, overrideWarningsOf, reasonReady, warningWordsIn } from './override'
 import { WINDOW_SHELL_NS } from './words'
 
 /** owr-b-61 — the override kit's web side: the ONE "Do it anyway…" window. */
@@ -38,5 +39,14 @@ describe('owr-b-61: the window (pins) and its words', () => {
   })
   it('every word in English and Italian', () => {
     for (const locale of ['en', 'it'] as const) for (const key of ['title', 'lead', 'reason', 'reasonHint', 'reasonFirst']) expect(CATALOGUE[locale][WINDOW_SHELL_NS]?.[`override.${key}`], `${locale} ${key}`).toBeTruthy()
+  })
+})
+
+describe('a warning in the reader\'s language', () => {
+  it('says a custom size of an order line in Italian, before anyone goes on; any other warning as the API says it', () => {
+    const words = sizeOnLineOnlyWords('SEED-JKT-01', [{ asked: '58', madeAs: '56' }])
+    expect(warningWordsIn({ code: SIZE_ON_LINE_ONLY, words: words.en }, 'it')).toBe(words.it)
+    expect(warningWordsIn({ code: SIZE_ON_LINE_ONLY, words: words.en }, 'en')).toBe(words.en)
+    expect(warningWordsIn({ code: 'ORDER_LATE', words: 'Late (made-up).' }, 'it')).toBe('Late (made-up).')
   })
 })

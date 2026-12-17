@@ -740,8 +740,10 @@ async function acceptPlanIn(db: Reader, current: RequestRow, body: AcceptBody, a
 
 /**
  * s2-lines-tabs (D3, "a size outside the scale = one size + the words + a warning"): each planned line's sizes as its product makes them.
- * Words the scale does not have ("54 long") are made as one size; they stay on the line (its note for
- * the floor; an order line's `sizeText`, which the customer reads) and are said beside the order made. A size of the scale outside the product's range stays itself: the Confirm's ONE 409 asks to add it.
+ * Words the scale does not have ("54 long") are made as one size; they stay on the line (its note for the floor; an order line's
+ * `sizeText`, which the customer reads) and are said beside the order made. A size of the scale outside the product's range stays itself:
+ * the Confirm's ONE 409 asks to add it — or, of a person who may not manage the styles, to keep it on the line as a custom size
+ * (line-checks/target-overrides).
  */
 async function onItsScale(db: Reader, plan: Extract<AcceptPlan, { kind: 'PLAN' }>, as: AcceptAs): Promise<Extract<AcceptPlan, { kind: 'PLAN' }>> {
   const facts = await sizeFactsOf(db, plan.lines.map((line) => line.styleId))
@@ -982,8 +984,9 @@ async function carryCustomerWords(tx: CommandTools['tx'], read: readonly LineRow
   const byId = new Map(read.map((line) => [line.id, line]))
   for (const [place, line] of planned.entries()) {
     const material = leathers[place] ? null : materialOf({ choices: choicesOf(byId.get(line.requestLineId)?.choices), colourwayName: null })
-    const words = { customerNote: line.customerNote ?? null, sizeText: line.sizeText ?? null, materialText: material?.slice(0, 200) ?? null }
-    if (Object.values(words).every((value) => value === null)) continue
+    // Only what the row says: a size the order itself keeps as a custom one stays (orders/manual).
+    const words = { ...(line.customerNote ? { customerNote: line.customerNote } : {}), ...(line.sizeText ? { sizeText: line.sizeText } : {}), ...(material ? { materialText: material.slice(0, 200) } : {}) }
+    if (Object.keys(words).length === 0) continue
     await tx.salesOrderLine.update({ where: { id: orderLines[place]!.id }, data: words, select: { id: true } })
   }
 }

@@ -329,6 +329,19 @@ describe('the factory answers', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(await one(`SELECT "sizeText" AS words FROM "SalesOrderLine" WHERE id = $1`, [done.confirmed.lines[0]!.lineId])).toEqual({ words: 'between M and L' })
   })
 
+  it('a size the product does not have, confirmed by a person who may not manage products: on the line only, the size asked kept', async () => {
+    const range = await one(`SELECT sizes FROM "Style" WHERE id = $1`, [style])
+    const mine = await ask('custom')
+    const body = { askCustomer: false, asks: [{ askId: mine.id, version: mine.version, size: '56' }] }
+    expect((await thrown(confirmAsks(office(), orderId, body, undefined, h.clock))).issues.map((issue: Json) => issue.path)).toEqual(['override/SIZE_ON_LINE_ONLY'])
+    const done = await confirmAsks(office(), orderId, { ...body, override: { codes: ['SIZE_ON_LINE_ONLY'], reason: 'Made-up: the rider is tall.' } }, undefined, h.clock)
+    const lineId = done.confirmed.lines[0]!.lineId
+    expect(await one(`SELECT "sizeText" AS words, note FROM "SalesOrderLine" WHERE id = $1`, [lineId])).toEqual({ words: '56', note: expect.stringContaining('Size asked: 56') })
+    expect(await admin(`SELECT size, quantity FROM "SalesOrderLineSize" WHERE "lineId" = $1`, [lineId])).toEqual([{ size: '54', quantity: 2 }])
+    expect(await one(`SELECT sizes FROM "Style" WHERE id = $1`, [style])).toEqual(range)
+    expect(await one(`SELECT after->>'size' AS size, after->>'sizeText' AS words FROM "AuditLog" WHERE "recordId" = $1 AND action = 'orders.lineAskConfirmed' AND after->>'askId' = $2`, [orderId, mine.id])).toEqual({ size: '54', words: '56' })
+  })
+
   it('needs orders.manage over the customer; an office person of another customer finds no order', async () => {
     const mine = await ask('rights')
     const body = { askCustomer: false, asks: [{ askId: mine.id, version: mine.version }] }

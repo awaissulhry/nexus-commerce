@@ -25,6 +25,7 @@ import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller } from '../../../core/command'
 import { withdrawPending } from '../../../platform/approvals/engine'
 import { actorOf } from '../../../core/context'
+import { asksToChangeStyles } from '../line-checks/target-overrides'
 import { serverClock } from '../../../core/time'
 import { caparraPenitenzialeOn, ORDER_DEPOSIT_ONLY } from '../deposits/deposits'
 import { officeContextOf } from '../orders/access'
@@ -91,7 +92,7 @@ export async function previewPricedChange(caller: CommandCaller, orderId: string
   return caller.withClient(async (client) => {
     const facts = await readOrderFacts(client, order)
     // B-OL-004 (order lines plan D2): a reason is optional, so the review needs no stand-in for it any more.
-    const plan = await planAmendment(client, order, order.status, facts, amendOf(body), now)
+    const plan = await planAmendment(client, order, order.status, facts, amendOf(body), now, { managesStyles: asksToChangeStyles(context, order.companyId) /* s2-lines-tabs */ })
     const revision = nextRevision((await client.salesOrderAmendment.findMany({ where: { orderId: order.id }, select: { revision: true } })).map((row) => row.revision))
     const empty = { revision, version: order.version, diff: null, parts: asMoney('price', [] as ReturnType<typeof partView>[]), feeAmount: asMoney('price', null), changeAmount: asMoney('price', null), deposit: asMoney('price', null), yes: null, stage: null, /* B-OP-013 */ workOrders: null, /* B-OL-005 */ amountChanges: false, totalUp: asMoney('price', false) }
     if (isIssueList(plan)) {

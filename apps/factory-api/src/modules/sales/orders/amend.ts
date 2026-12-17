@@ -1,5 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
-import { addToStyleAnyway } from '../line-checks/target-overrides' // owr-s4-ov4b (A20)
+import { asksToChangeStyles, customSizesFor, type OrderLineSizes } from '../line-checks/target-overrides' // owr-s4-ov4b (A20), s2-lines-tabs
+import { noteWithoutSizeAsked, noteWithSizeAsked, sizeAskedIn, sizeWordsStay, type CustomSizeRow } from '@nexus/factory-domain/sales/other-products/custom-size' // s2-lines-tabs
 import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors' // B-CP-024: + ConflictError; B-OL-033: NotFoundError moved to ./pricing.ts
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -300,6 +301,8 @@ export interface PlanOptions {
   readonly reopen?: ReadonlySet<string>
   /** owr-ov-a5 (BLOCKS A40): the office's own amendment — a kept line's colour or product may change in place before print. */
   readonly restyle?: boolean
+  /** s2-lines-tabs: false — a person who may not manage the styles: a size the product does not have is asked as a custom size of its line. */
+  readonly managesStyles?: boolean | undefined
 }
 
 /**
@@ -403,7 +406,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
   for (const [index, input] of inputs.entries()) {
     const at = `body/lines/${index}`
     if (input.id === undefined) {
-      const draft = await newLineDraft(db, { companyId: order.companyId, taxMode: order.taxMode, party, chain, cache, now, override: body.override /* owr-s4-ov4c (A19) */ }, { styleId: input.styleId!, colourwayId: input.colourwayId!, sizes: input.sizes ?? [], unitPrice: input.unitPrice, description: input.description, note: input.note }, nextSeq, at, { price: agreed.get(`new:${index}`) ?? null, materialValueId: leatherOfFresh.get(index) ?? null })
+      const draft = await newLineDraft(db, { companyId: order.companyId, taxMode: order.taxMode, party, chain, cache, now, override: body.override /* owr-s4-ov4c (A19) */, managesStyles: planOptions.managesStyles }, { styleId: input.styleId!, colourwayId: input.colourwayId!, sizes: input.sizes ?? [], unitPrice: input.unitPrice, description: input.description, note: input.note }, nextSeq, at, { price: agreed.get(`new:${index}`) ?? null, materialValueId: leatherOfFresh.get(index) ?? null })
       nextSeq += 10
       if (isIssueList(draft)) {
         issues.push(...draft)
@@ -447,8 +450,8 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
       const sizesIn = input.sizes ?? line.sizes.map((size) => ({ size: size.size, quantity: size.quantity }))
       const draft = await newLineDraft(
         db,
-        { companyId: order.companyId, taxMode: order.taxMode, party, chain, cache, now },
-        { styleId: restyle.styleId, colourwayId: restyle.colourwayId, sizes: sizesIn, unitPrice: input.unitPrice, description: input.description === undefined ? line.description : input.description, note: input.note === undefined ? line.note : input.note },
+        { companyId: order.companyId, taxMode: order.taxMode, party, chain, cache, now, managesStyles: planOptions.managesStyles },
+        { styleId: restyle.styleId, colourwayId: restyle.colourwayId, sizes: sizesIn, unitPrice: input.unitPrice, description: input.description === undefined ? line.description : input.description, note: noteOfKept(input, line, sizesIn) /* s2-lines-tabs */ },
         line.seq,
         at,
         { price: agreed.get(`kept:${line.id}`) ?? null, materialValueId: keptLeathers.get(line.id) ?? null },
@@ -492,7 +495,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
       continue
     }
     const description = input.description === undefined ? line.description : blankToNull(input.description)
-    const note = input.note === undefined ? line.note : blankToNull(input.note)
+    const note = noteOfKept(input, line, sizes)
     if (body.keptCounts?.[line.id]?.noSizes) sizes = [] // owr-s2-ov2b: a split moved every known size; its pieces to follow stay
     const pieces = keptPieces(line, sizes, body.keptCounts?.[line.id]?.pieces) // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes follow keeps its count (its cost scales on it)
     const sameSizes = JSON.stringify(sizes) === JSON.stringify(line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: priceOf(size.unitPrice) })))
@@ -616,7 +619,7 @@ export async function previewAmendment(caller: CommandCaller, orderId: string, b
   const now = serverClock.now()
   return caller.withClient(async (client) => {
     const facts = await readOrderFacts(client, order)
-    const plan = await planAmendment(client, order, order.status, facts, body, now, { restyle: true /* owr-ov-a5 (A40) */ })
+    const plan = await planAmendment(client, order, order.status, facts, body, now, { restyle: true /* owr-ov-a5 (A40) */, managesStyles: asksToChangeStyles(officeContextOf(caller), order.companyId) /* s2-lines-tabs */ })
     const revision = nextRevision((await client.salesOrderAmendment.findMany({ where: { orderId: order.id }, select: { revision: true } })).map((row) => row.revision))
     // B-OP-015: a new delivery address, checked as the apply checks it (only the address changing: no amendment is written).
     const address = body.shipToAddressId ? await shipToProblem(client, order, body.shipToAddressId, 'OFFICE') : null
@@ -723,6 +726,21 @@ export async function applyAmendment(caller: CommandCaller, orderId: string, bod
   return { order: await recordAfter(caller, order.id), amendment, workOrders: result.workOrders }
 }
 
+/** s2-lines-tabs: a kept line's note. "Size asked: 58" is true of the sizes it was said of: gone with them, unless the change writes the note itself. */
+function noteOfKept(input: AmendLineInput, line: LineRecord, sizes: readonly { readonly size: string; readonly quantity: number }[]): string | null {
+  if (input.note !== undefined) return blankToNull(input.note)
+  return line.sizeText === null || sizeWordsStay(line.sizeText, line.sizes, sizes) ? line.note : noteWithoutSizeAsked(line.note)
+}
+
+/** The product a line of the change is made of with its sizes: a new line, or one that changes its product or colour in place; null: as it was. */
+function madeOf(line: AmendLineInput, stored: readonly LineRecord[], restyle: boolean): OrderLineSizes<CustomSizeRow> | null {
+  if (line.id === undefined) return line.styleId && line.colourwayId ? { styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes ?? [] } : null
+  const was = restyle ? stored.find((entry) => entry.id === line.id) : undefined
+  const [styleId, colourwayId] = [line.styleId ?? was?.styleId, line.colourwayId ?? was?.colourwayId]
+  if (!was || !styleId || !colourwayId || (styleId === was.styleId && colourwayId === was.colourwayId)) return null
+  return { styleId, colourwayId, sizes: line.sizes ?? was.sizes.map((size) => ({ size: size.size, quantity: size.quantity })) }
+}
+
 /**
  * The amendment's work inside a command that is already open (steps 1–3 of the module's head): the order applyAmendment's
  * own command amends, and B-W2b-183's accepted change request (modules/sales/change-requests) in the same command that
@@ -732,7 +750,7 @@ export async function amendInCommand(
   tools: CommandTools,
   tenantId: string,
   order: OrderRow,
-  body: AmendBody,
+  sent: AmendBody,
   options: {
     readonly reacceptance?: boolean
     /* B-W2b-309 */ readonly priced?: PricedInput
@@ -752,19 +770,28 @@ export async function amendInCommand(
 ): Promise<{ amendmentId: string; /* B-SA-042 */ changedLineIds: string[]; /* owb-of-f1a */ lineChanges: { change: LineChangeKind; lineId: string }[]; before: Map<string, Map<string, number>>; /* B-OP-012 */ workOrders: FollowedWorkOrders; /* owr-s2-9b G3 */ chargeLineId: string | null }> {
   const { tx, now } = tools
   // B-OL-004 (order lines plan D2): the reason typed, else the automatic words (stored as they are; the screen translates them).
-  const reason = reasonOr('amend', body.reason)
+  const reason = reasonOr('amend', sent.reason)
   const lineIds = (await tx.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true } })).map((line) => line.id)
   await lockOrderLines(tx, tenantId, lineIds)
   // B-W2a-F2: the deposit requests of the open before-shipping steps, before the order's row (a payment takes a
   // request's lock, then the order's row).
   await lockStepRequests(tools, order.id)
-  const locked = await lockOrder(tx, order.id, body.version)
+  const locked = await lockOrder(tx, order.id, sent.version)
   const fresh = (await readOrder(tx, order.id))!
   const facts = await readOrderFacts(tx, fresh)
   // B-OP-014: only lines still closed short are reopened (one reopened since by hand stays as it is).
   const reopening = new Set(facts.lines.filter((line) => line.closedShortQuantity !== null && (options.reopen ?? []).includes(line.id)).map((line) => line.id))
-  await addToStyleAnyway(tools, fresh.companyId, (body.lines ?? []).flatMap((line) => (line.id === undefined && line.styleId && line.colourwayId ? [{ styleId: line.styleId, colourwayId: line.colourwayId, sizes: (line.sizes ?? []).filter((row) => row.quantity > 0).map((row) => row.size) }] : [])), body.override) // owr-s4-ov4b (A20; S2's yes): new lines
-  const plan = await planAmendment(tx, fresh, locked.status, facts, body, now, { leftOutMoved: options.leftOutMoved === true, reopen: reopening, restyle: options.restyle === true })
+  // owr-s4-ov4b (A20; S2's yes): the product of a new line fixed first, and of one that changes its product or colour in place. s2-lines-tabs:
+  // or, by a person who may not change products, a custom size on its line only.
+  const custom = await customSizesFor(tools, fresh.companyId, (sent.lines ?? []).map((line) => madeOf(line, facts.lines, options.restyle === true)), sent.override)
+  const inCustomSizes = (line: AmendLineInput, index: number): AmendLineInput => {
+    const own = custom.get(index)
+    if (!own) return line
+    const was = facts.lines.find((entry) => entry.id === line.id)
+    return { ...line, sizes: own.sizes, note: noteWithSizeAsked(was ? noteOfKept(line, was, line.sizes ?? was.sizes) : line.note, own.words) }
+  }
+  const body: AmendBody = custom.size === 0 ? sent : { ...sent, lines: (sent.lines ?? []).map(inCustomSizes) }
+  const plan = await planAmendment(tx, fresh, locked.status, facts, body, now, { leftOutMoved: options.leftOutMoved === true, reopen: reopening, restyle: options.restyle === true, managesStyles: asksToChangeStyles(tools.context, fresh.companyId) })
   if (isIssueList(plan)) {
     if (plan.length === 1 && plan[0]!.path === 'body') throw new InvalidStateError(plan[0]!.message)
     throw invalid(plan)
@@ -808,6 +835,9 @@ export async function amendInCommand(
   }
   const closedIds = plan.closing.map((line) => line.id)
   const finalIds: string[] = []
+  // s2-lines-tabs: a new line's place in the body, by its number (the plan numbers them in that order).
+  const placesOfNew = (body.lines ?? []).flatMap((line, index) => (line.id === undefined ? [index] : []))
+  const newPlaces = new Map(plan.priced.lines.flatMap((line) => (line.id === null ? [line.seq] : [])).sort((a, b) => a - b).map((seq, index) => [seq, placesOfNew[index]!]))
   const optionsWritten: { lineId: string; options: EntryOptions }[] = []
   for (const [index, line] of plan.priced.lines.entries()) {
     const sizesOf = (lineId: string) => line.sizes.map((size) => ({ id: newId(), lineId, partyId: order.partyId, size: size.size, quantity: size.quantity, unitPrice: size.unitPrice, createdAt: now, updatedAt: now, createdById: actorId }))
@@ -823,9 +853,14 @@ export async function amendInCommand(
       // price source (priced as a new line of it).
       const was = plan.before.lines.find((entry) => entry.id === line.id)!
       const restyled = was.styleId !== line.styleId || was.colourwayId !== line.colourwayId
+      // s2-lines-tabs: the size asked in words is said of these sizes: made in another one, the line says its new custom size, or none. A
+      // put-back brings the note back as it was, and the words with it.
+      const stored = facts.lines.find((entry) => entry.id === line.id)
+      const customNow = custom.has((body.lines ?? []).findIndex((entry) => entry.id === line.id))
+      const words = customNow ? { sizeText: sizeAskedIn(line.note) } : sizeWordsStay(stored?.sizeText ?? '', was.sizes, line.sizes) ? {} : { sizeText: options.putBack === true ? sizeAskedIn(line.note) : null }
       await tx.salesOrderLine.update({
         where: { id: line.id },
-        data: { quantity: line.quantity, unitPrice: line.unitPrice, netAmount: line.netAmount, vatAmount: line.vatAmount, vatRatePct: line.vatRatePct, vatNature: line.vatNature, costAmount: line.costAmount, description: line.description, note: line.note, ...(priceFrom ? { priceSource: priceFrom.priceSource, agreedUnitPrice: priceFrom.agreedUnitPrice } : typedSource), ...(restyled ? { styleId: line.styleId, styleRevisionId: line.styleRevisionId, colourwayId: line.colourwayId, unitCost: line.unitCost, ...(priceFrom ? {} : { priceSource: line.priceSource ?? null, agreedUnitPrice: line.agreedUnitPrice ?? null }) } : {}), updatedAt: now, version: { increment: 1 } },
+        data: { quantity: line.quantity, unitPrice: line.unitPrice, netAmount: line.netAmount, vatAmount: line.vatAmount, vatRatePct: line.vatRatePct, vatNature: line.vatNature, costAmount: line.costAmount, description: line.description, note: line.note, ...words, ...(priceFrom ? { priceSource: priceFrom.priceSource, agreedUnitPrice: priceFrom.agreedUnitPrice } : typedSource), ...(restyled ? { styleId: line.styleId, styleRevisionId: line.styleRevisionId, colourwayId: line.colourwayId, unitCost: line.unitCost, ...(priceFrom ? {} : { priceSource: line.priceSource ?? null, agreedUnitPrice: line.agreedUnitPrice ?? null }) } : {}), updatedAt: now, version: { increment: 1 } },
         select: { id: true },
       })
       await tx.salesOrderLineSize.deleteMany({ where: { lineId: line.id } })
@@ -848,6 +883,7 @@ export async function amendInCommand(
         colourwayId: line.colourwayId,
         description: line.description,
         note: line.note,
+        sizeText: custom.has(newPlaces.get(line.seq) ?? -1) ? sizeAskedIn(line.note) : null, // s2-lines-tabs: the size asked, made in another
         quantity: line.quantity,
         unitPrice: line.unitPrice,
         netAmount: line.netAmount,
@@ -961,11 +997,10 @@ export async function amendInCommand(
     select: { id: true },
   })
   const schedule = await remakeScheduleInCommand(tools, fresh, plan.priced.grossAmount, revision)
-  // s2-lines-tabs: the lines' own words and addresses, a new line's by its place in the body (the plan numbers them in that order).
+  // s2-lines-tabs: the lines' own words and addresses, a new line's by its place in the body.
   if (details.length > 0) {
-    const places = (body.lines ?? []).flatMap((line, index) => (line.id === undefined ? [index] : []))
-    const made = plan.priced.lines.flatMap((line, index) => (line.id === null ? [{ seq: line.seq, id: finalIds[index]! }] : [])).sort((a, b) => a.seq - b.seq)
-    const idOf = new Map(places.map((place, index) => [place, made[index]?.id]))
+    const made = plan.priced.lines.flatMap((line, index) => (line.id === null ? [{ seq: line.seq, id: finalIds[index]! }] : []))
+    const idOf = new Map(made.map((line) => [newPlaces.get(line.seq)!, line.id]))
     const written = details.flatMap((line) => {
       const lineId = line.lineId ?? idOf.get(line.newLine!)
       return lineId ? [{ ...line, lineId }] : []
