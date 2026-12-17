@@ -56,7 +56,10 @@ describe('the start and the draft, drawn (it, en)', () => {
     // The Confirm window (a DS Modal: drawn only once hydrated, so pinned in its source): its price fields only with the grain.
     expect(src('./view/ConfirmOrderWindowView.tsx') /* owb-of5 step 4: the window moved to its own view */.match(/record\.seesPrices \? \(\s*<Field label=\{[^}]*t\('cf\.unit'\)/g)).toHaveLength(2)
     // The columns (AG Grid draws no cell on the server): the price data is there only for a read that carries the prices; nothing is typed.
-    expect(src('./view/OfficeDraftView.tsx')).toMatch(/const prices: LinePrices \| null = record\?\.seesPrices\s*\? \{ currency: record\.request\.currency, edit: false,/)
+    // Session 2 PR 2 (pin moved on purpose): once a draft is read its own answer decides, alone; only the start (no draft yet, no amount to
+    // draw) reads the session's same right (`money.price`), so the columns stand from the first moment as in design 1.
+    expect(src('./view/OfficeDraftView.tsx')).toMatch(/const prices: LinePrices \| null = \(record \? record\.seesPrices : model\.priceRight === true\)\s*\? \{ currency: record\?\.request\.currency \?\? 'EUR', edit: false,/)
+    expect(src('./OfficeDraftPage.tsx')).toContain("priceRight: may('money.price'),")
   })
 
   it('a custom-size row makes the draft a quote (the window says "as a quote"); the bar\u2019s button stays "Confirm order…"', () => {

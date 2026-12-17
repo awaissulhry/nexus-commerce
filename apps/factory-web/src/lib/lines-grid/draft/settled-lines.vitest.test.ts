@@ -30,6 +30,17 @@ describe('the portal: Send always answers a press (the lead’s points 1 and 2)'
   })
 })
 
+describe('MONEY WALL: the price columns on an empty order (design 1)', () => {
+  it('the draft’s answer decides; before it exists, the session’s price right — never a guess, and no other right', () => {
+    const portal = source('../../../portal/customer/neworder/NewOrderPage.tsx')
+    expect(portal).toContain("const seesPrices = record ? record.seesPrices : can('money.price')")
+    expect(portal).toContain('const prices: LinePrices | null = seesPrices\n')
+    const office = source('../../../areas/sales/orders/draft/view/OfficeDraftView.tsx')
+    expect(office).toContain('const prices: LinePrices | null = (record ? record.seesPrices : model.priceRight === true)\n')
+    expect(source('../../../areas/sales/orders/draft/OfficeDraftPage.tsx')).toContain("priceRight: may('money.price'),")
+  })
+})
+
 describe('the office: Confirm and leaving the lines', () => {
   const page = source('../../../areas/sales/orders/draft/OfficeDraftPage.tsx')
   it('Confirm opens on every typed cell saved', () => {

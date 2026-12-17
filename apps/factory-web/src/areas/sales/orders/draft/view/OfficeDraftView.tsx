@@ -123,6 +123,8 @@ export interface OfficeDraftModel {
   mayPeople?: boolean
   /** owr-buildc-f6 (row 20): this reader reads prices (money.price AND pricelists.view): Linked records' "Agreed prices <year> ›". */
   agreedPrices?: boolean
+  /** Session 2 PR 2: the session's price right (money.price: what `seesPrices` of a draft's answer says), for the start, before a draft exists. */
+  priceRight?: boolean
   /** owb-of5: the band's picture — the batch read, the save door (null: this reader may not change it), the draft's files that may be it. */
   picture?: { read: ReadPictures | null; save: SaveOrderPicture | null; choices: readonly PictureChoice[]; /* owr-s2-13 (step 3) */ upload?: PictureUpload | null } | null
   /**
@@ -220,9 +222,10 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
       <Link href={sheetHref}>{f('owr.sentLines.openSheet')}</Link>
     </Button>
   ) : null
-  // MONEY WALL: the price columns only for a person whose read carries the prices (`seesPrices`); the office types no price here.
-  const prices: LinePrices | null = record?.seesPrices
-    ? { currency: record.request.currency, edit: false, byLine: Object.fromEntries([...record.request.lines, ...customLinesOf(record.request)].map((line) => [line.id, { list: line.priceNow ?? null, own: line.brandUnitPrice ?? null }] as const)) }
+  // MONEY WALL: the price columns only for a person whose read carries the prices (`seesPrices`); before the first save, for one whose
+  // session holds that same right (nothing is typed or shown in them then). The office types no price here.
+  const prices: LinePrices | null = (record ? record.seesPrices : model.priceRight === true)
+    ? { currency: record?.request.currency ?? 'EUR', edit: false, byLine: Object.fromEntries((record ? [...record.request.lines, ...customLinesOf(record.request)] : []).map((line) => [line.id, { list: line.priceNow ?? null, own: line.brandUnitPrice ?? null }] as const)) }
     : null
   // The order's picture stands beside the fields on a draft's Lines (design 2), in the band on the other tabs and on a SENT order.
   const pictureTile =

@@ -268,6 +268,7 @@ function NewOrderContainer() {
   const [sending, setSending] = useState(false)
   const sendingNow = useRef(false)
   const linesDoor = useSettledLines()
+  const [currency, setCurrency] = useState('EUR') // the customer's own (its catalogue says it), for a price typed before the draft exists
   const [reorder, setReorder] = useState<ReorderState>(NO_REORDER)
   const [sheet, setSheet] = useState<SheetState>({ state: 'idle' })
   const [picker, setPicker] = useState<PickerState | null>(null)
@@ -466,6 +467,7 @@ function NewOrderContainer() {
     fetchCatalogue(api, {})
       .then((read) => {
         // Session 2 PR 2: the Product list (Your designs, The factory's range; picture and kind), the row's colours and sizes.
+        setCurrency(read.currency)
         setStyles(read.styles.map((style) => ({ id: style.id, code: style.code, name: style.name, ownLabel: style.ownLabel, colours: style.colours.map((colour) => ({ id: colour.id, name: colour.name })), sizes: style.sizes, productType: style.productType })))
         const ids = cardStyleIds(read.styles)
         if (ids.length === 0) return
@@ -1145,17 +1147,16 @@ function NewOrderContainer() {
   const kinds: NewDesignKind[] = (request?.madeToMeasure?.garmentTypes ?? []).map((type) => ({ code: type.code, words: type.words[locale] }))
   const lineRows = request ? lineRowsOfDraft(request, { styles: styles ?? [], kinds }) : []
   const isDraft = !request || request.status === 'DRAFT'
-  const prices: LinePrices | null =
-    record?.seesPrices && request
-      ? {
-          currency: request.currency,
-          edit: isDraft && held === null,
-          byLine: Object.fromEntries([
-            ...request.lines.map((line) => [line.id, { list: line.priceNow ?? null, own: line.brandUnitPrice ?? null }] as const),
-            ...customLinesOf(request).map((line) => [line.id, { list: line.priceNow ?? null, own: line.brandUnitPrice ?? null }] as const),
-          ]),
-        }
-      : null
+  // MONEY WALL: the draft's own answer says whether this reader sees prices; before the first save there is no draft, and the session says
+  // the same right (the price grain, `money.price`: what the server's answer is made of): the price columns stand from the start (design 1).
+  const seesPrices = record ? record.seesPrices : can('money.price')
+  const prices: LinePrices | null = seesPrices
+    ? {
+        currency: request?.currency ?? currency,
+        edit: isDraft && held === null,
+        byLine: Object.fromEntries((request ? [...request.lines, ...customLinesOf(request)] : []).map((line) => [line.id, { list: line.priceNow ?? null, own: line.brandUnitPrice ?? null }] as const)),
+      }
+    : null
   const od = request ? productRowsOf(request, locale) : []
   const ownFiles = request ? draftFilesOf(request) : null
   // owr-s2-12 (walk 107): the window's Still open — one row per FIELD; a new design with no mockup yet says so.
