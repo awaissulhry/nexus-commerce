@@ -1,0 +1,84 @@
+import { CATALOGUE } from '../../../../lib/i18n/messages'
+import type { Locale } from '../../../../lib/i18n/locales'
+import { departmentOfWords, FIXED_DEPARTMENTS, type DepartmentTone } from '../../../../lib/department/model'
+import type { BrandStageCode, ProductionBoard, ProductionBoardLane, ProductionList, ProductionRow } from '../api'
+import { urgencyCell } from '../model'
+
+/**
+ * N20 (owner round 2026-12-17, session 6) — My production as a board, pure: the lanes as they are drawn (the department's words, tone
+ * and icon; or a plain stage's), the order cards in each, the counts in words, the lane a phone shows, and the orders in no lane.
+ *
+ * The wall: the server made the lanes from this customer's own orders only (API brand-portal/board.ts); nothing here counts, names or
+ * guesses anything the answer does not hold.
+ */
+
+type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string
+
+export interface BoardCard {
+  readonly row: ProductionRow
+  /** "5 of 12 pcs here"; without a shared count the order's own "12 pcs". */
+  readonly pieces: string
+}
+
+export interface BoardLane {
+  readonly key: string
+  /** The ONE short name; the long one is the hint. */
+  readonly name: string
+  readonly hint: string | null
+  readonly tone: DepartmentTone
+  /** A department's icon id, or the plain stage. */
+  readonly icon: { readonly department: string } | { readonly stage: BrandStageCode }
+  /** "3 orders · 23 pcs". */
+  readonly count: string
+  readonly cards: readonly BoardCard[]
+}
+
+/** The board of an answer, or null (the list's answer: the board is still being read). */
+export const boardOf = (read: ProductionList | ProductionBoard | null): ProductionBoard | null => (read && 'lanes' in read ? read : null)
+
+/**
+ * The department's name in the page's language by the ONE naming rule (lib/department departmentOfWords). The answer holds no department
+ * number, so one of the fixed nine nobody renamed is known by its English name.
+ */
+function departmentOf(look: NonNullable<ProductionBoardLane['department']>, locale: Locale) {
+  const fixed = FIXED_DEPARTMENTS.find((one) => CATALOGUE.en.department?.[`fixed.${one.no}.name`] === look.name.en.trim())
+  return departmentOfWords({ no: fixed?.no ?? 0, ...look }, locale)
+}
+
+export function lanesOf(board: ProductionBoard, locale: Locale, t: Translate): BoardLane[] {
+  const rows = new Map(board.items.map((row) => [row.id, row]))
+  return board.lanes.map((lane): BoardLane => {
+    const held = lane.cards.flatMap((card) => {
+      const row = rows.get(card.orderId)
+      return row ? [{ row, count: card.pieces }] : []
+    })
+    const pieces = held.reduce((total, card) => total + (card.count ?? card.row.pieces), 0)
+    const look = lane.department ? departmentOf(lane.department, locale) : null
+    const stage = lane.stage
+    return {
+      key: lane.key,
+      name: look ? look.shortName : stage ? stage.words[locale] : '—',
+      hint: look && look.name !== look.shortName ? look.name : null,
+      tone: look ? look.tone : stage?.code === 'READY' ? 'emerald' : 'slate',
+      icon: look ? { department: look.icon } : { stage: stage?.code ?? 'PREPARING' },
+      count: `${t('list.count', { count: held.length })} · ${t('cell.pieces', { count: pieces })}`,
+      cards: held.map((card) => ({ row: card.row, pieces: card.count === null ? t('cell.pieces', { count: card.row.pieces }) : t('board.here', { count: card.count, of: card.row.pieces }) })),
+    }
+  })
+}
+
+/** The lane a phone shows: the one picked while it is there, else the first with an order in it, else the first. */
+export const pickedLane = (lanes: readonly BoardLane[], key: string | null): BoardLane | null => lanes.find((lane) => lane.key === key) ?? lanes.find((lane) => lane.cards.length > 0) ?? lanes[0] ?? null
+
+/** The orders in no lane: not started yet (no work, or still preparing), and those in work with no department to show (no basket of their own yet). */
+export function unplacedOf(board: ProductionBoard): { readonly notStarted: ProductionRow[]; readonly elsewhere: ProductionRow[] } {
+  const rows = board.items.filter((row) => board.unplaced.includes(row.id))
+  const started = (row: ProductionRow) => row.stage !== null && row.stage.code !== 'PREPARING'
+  return { notStarted: rows.filter((row) => !started(row)), elsewhere: rows.filter(started) }
+}
+
+/** "Urgent 1" of an order marked urgent (nothing while urgency is off, for a Regular one or one only asked of us). */
+export const urgentChipOf = (row: ProductionRow, urgencyOn: boolean, locale: Locale): string | null => (urgencyOn && row.urgency?.code === 'URGENT' ? urgencyCell(row.urgency, locale).text : null)
+
+/** "On hold" / "Paused at your request", in the API's words (its marks hold them first). */
+export const holdChipsOf = (row: ProductionRow, locale: Locale): string[] => row.marks.words.slice(0, (row.marks.onHold ? 1 : 0) + (row.marks.paused ? 1 : 0)).map((words) => words[locale])

@@ -10,7 +10,7 @@ import { rulesOf } from '../orders/design-data'
 import { NS as ORDERS_NS } from '../orders/model'
 import { betaShellOf, PREFIX } from '../requests/design-data'
 import type { BulkApproveDialogModel } from '../waiting/view/BulkApproveDialog'
-import type { ProductionList, ProductionRow, Urgency, UrgentUse } from './api'
+import type { ProductionBoard, ProductionList, ProductionRow, Urgency, UrgentUse } from './api'
 import type { ApprovalsToReview } from './bulk/api'
 import { approveRowsOf } from './bulk/approve-model'
 import { askReviewOf, askSaveOf, askTitleOf, EMPTY_ASK_FORM, type AskRowFacts } from './bulk/ask-model'
@@ -131,6 +131,28 @@ function read(over: Partial<ProductionList> = {}): ProductionList {
   }
 }
 
+// ---- N20: the same orders as a board — order 1 in two departments at once; three orders not started; the five plain stages at Status
+const dept = (en: string, it: string, tone: string, icon: string) => ({ name: w(en, it), shortName: w(en, it), tone, icon })
+const at = (n: number, pieces: number | null) => ({ orderId: id(n), pieces })
+const BOARD: ProductionBoard = {
+  ...read({ level: 'PROGRESS', levelWords: w('+ Progress', '+ Avanzamento'), items: [...ROWS, row(8, { stage: stage('READY', '2026-11-17'), cutStarted: true, next: null, health: { code: 'ON_TRACK', words: w('On track', 'In linea'), reason: null } })] }),
+  lanes: [
+    { key: 'd1', stage: null, department: dept('Cutting', 'Taglio', 'orange', 'scissors'), cards: [at(4, 80), at(6, 60)] },
+    { key: 'd2', stage: null, department: dept('Stitching', 'Cucitura', 'cyan', 'shirt'), cards: [at(1, 30), at(6, 40)] },
+    { key: 'd3', stage: null, department: dept('Quality check', 'Controllo qualità', 'purple', 'shield-check'), cards: [at(1, 20), at(7, 110)] },
+    { key: 'READY', stage: { code: 'READY', words: STAGES.READY }, department: null, cards: [at(8, 120)] },
+  ],
+  unplaced: [id(2), id(3), id(5)],
+  more: false,
+}
+const STATUS_BOARD: ProductionBoard = {
+  ...read(),
+  lanes: (Object.keys(STAGES) as Stage[]).map((code) => ({ key: code, stage: { code, words: STAGES[code] }, department: null, cards: ROWS.filter((item) => item.stage?.code === code).map((item) => ({ orderId: item.id, pieces: null })) })),
+  unplaced: [],
+  more: false,
+}
+// ---- end N20
+
 const FACTS: BulkFacts = { urgencyOn: true, mayMark: true, mayAsk: true, mayReport: true, mayFiles: true, preview: false, offline: false, busy: false, mayApprove: true, mayAnswer: true, askKinds: ['HOLD', 'CANCEL'] }
 
 function band(locale: Locale, over: { urgentOrder?: boolean } = {}): PortalBand {
@@ -171,6 +193,8 @@ function listModel(over: Partial<ProductionListModel> = {}): ProductionListModel
     mayAsk: true,
     approve: null,
     ask: null,
+    view: 'list', // N20
+    board: BOARD,
     ...over,
   }
 }
@@ -348,6 +372,8 @@ export const designScreen = defineDesignScreen<ProductionCaseBuilder>({
       note: 'A row locked by us with our reason, one asked of us, one waiting on you (a PP sample), one on hold. Their PO first, then "Your order 4"; never the office’s series, nothing of another customer.',
     },
     { id: 'stage-words', label: 'owr-gh-c-visual-p5 · The Stage cell at its fullest: a long stage name, its step, count, next step and two marks — one line each, in any language', model: productionCase(() => ({ list: { read: read({ items: FULL_STAGE_ROWS }) } })), note: 'V13-P27 #1: in Italian "In preparazione · Passo 1 di 5" took a second line and the marks were cut at the row’s edge. The stage name now shortens with "…" (the cell says it whole on hover); its step stays whole.' },
+    { id: 'board', label: 'N20 · The Board view: a lane per department with pieces of its own orders, then Ready to ship; one order may be in two lanes', model: productionCase(() => ({ list: { view: 'board', read: BOARD } })), note: 'Never a basket code, a worker, a team, another customer’s count or an empty department. On a phone: one row of lane buttons, then the picked lane’s cards.' },
+    { id: 'board-status', label: 'N20 · The Board view at Status only: the five plain stages, each order in its stage with all its pieces', model: productionCase(() => ({ list: { view: 'board', read: STATUS_BOARD, board: STATUS_BOARD } })) },
     { id: 'urgency-off', label: 'F-PR-11 · Urgency off for this customer: no urgency column, group, chip or action', model: productionCase(() => ({ list: { read: read({ urgencyOn: false, urgentUse: null }) }, band: { urgentOrder: false } })) },
     { id: 'reader', label: 'F-PR-11 · A role that only reads: no mark, no Urgent order', model: productionCase(() => ({ list: { mayMark: false, report: null, mayAsk: false }, band: { urgentOrder: false } })) },
     { id: 'bulk-bar', label: 'F-PR-23a · Two rows picked: the bulk bar (Mark urgent · Mark regular · Move to top · Approve · Ask ▾ · More ▾)', model: productionCase((locale) => ({ list: picked(locale, 3, 4) })) },

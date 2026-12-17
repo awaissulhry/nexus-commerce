@@ -18,6 +18,13 @@ import { groupOf, groupsOf, healthInputOf, markActionOf, plainStageOf, rowHref, 
 import { useProductionPageWords } from '../words'
 import { UrgentOrderDialog, type UrgentOrderDialogActions, type UrgentOrderDialogModel } from './UrgentOrderDialog'
 import '../production.css'
+// ---- N20: the Board view
+import type { ReadPictures } from '../../../../lib/record-picture/cache'
+import type { ProductionBoard } from '../api'
+import type { ProductionView } from '../model'
+import { ProductionBoardView } from '../board/view/ProductionBoardView'
+import { ViewSwitch } from '../board/view/ViewSwitch'
+// ---- end N20
 // ---- F-PR-24: "Report a problem" on a row and the chip of the problems the customer reported
 import { problemChipOf } from '../problem/model'
 import { ReportProblemDialog, type ReportProblemActions, type ReportProblemModel } from '../problem/view/ReportProblemDialog'
@@ -97,6 +104,16 @@ export interface ProductionListModel {
   /** Ask N, open. */
   ask?: AskManyReviewModel | null
   // ---- end F-PR-23b
+  // ---- N20
+  /** The list (absent) or the board. */
+  view?: ProductionView
+  /** The board's answer; null: being read. */
+  board?: ProductionBoard | null
+  /** The page's one picture reader (the board's cards). */
+  pictures?: ReadPictures | null
+  /** A phone: "List | Board" stands in the page (on a PC the band holds it). */
+  phone?: boolean
+  // ---- end N20
 }
 
 export interface ProductionListActions {
@@ -125,6 +142,8 @@ export interface ProductionListActions {
   // F-PR-23b
   approve?: BulkApproveActions
   ask?: AskManyReviewActions
+  // N20
+  onView?: (view: ProductionView) => void
 }
 
 export function ProductionListView({ model, actions }: { model: ProductionListModel; actions?: ProductionListActions }) {
@@ -410,6 +429,11 @@ export function ProductionListView({ model, actions }: { model: ProductionListMo
           ) : null}
         </div>
       ) : null}
+      {/* N20: the same orders as a list or as a board */}
+      {model.phone ? <ViewSwitch wide view={model.view ?? 'list'} words={{ label: t('board.switch'), list: t('board.asList'), board: t('board.asBoard') }} onView={actions?.onView} /> : null}
+      {model.view === 'board' ? (
+        (state ?? <ProductionBoardView model={{ board: model.board ?? null, prefix: model.prefix, q: model.q, updates: model.updates, pictures: model.pictures ?? null }} actions={{ onOpen: (row) => actions?.onOpen?.(row), onShowUpdates: () => actions?.onShowUpdates?.() }} />)
+      ) : (
       <ListFrame<ProductionRow>
         label={t('list.label')}
         title={t('list.title')}
@@ -447,6 +471,7 @@ export function ProductionListView({ model, actions }: { model: ProductionListMo
         /* F-PR-23a: the boxes and the bar on the first pick (the frame draws "3 selected" and Clear) */
         {...(model.selected ? { selection: { selected: model.selected, onChange: (ids: string[]) => actions?.onSelect?.(ids), actions: model.bulk ? <BulkBarButtons bar={model.bulk} actions={actions?.bulk} /> : null } } : {})}
       />
+      )}
       {/* F-PR-23a */}
       {model.review ? <BulkReview model={model.review} actions={actions?.review} /> : null}
       {/* F-PR-23b */}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { Locale } from '../../../../lib/i18n/locales'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -10,6 +10,9 @@ import { NS as ORDERS_NS } from '../../orders/model'
 import { WAITING_NS, type BulkApproveDialogModel } from '../../waiting/view/BulkApproveDialog'
 import type { BulkActionId, BulkBar } from '../bulk/model'
 import { NS } from '../model'
+import { useProductionPageWords } from '../words' // N20
+import { ViewSwitch } from '../board/view/ViewSwitch' // N20
+import { useNarrow } from '@nexus/ui/components' // N20
 import type { ReportProblemModel } from '../problem/view/ReportProblemDialog'
 import type { AskManyReviewModel } from './AskManyReview'
 import type { BulkReviewModel } from './BulkReview'
@@ -52,7 +55,7 @@ export function ProductionCase({ model: build }: { model: ProductionCaseBuilder 
   )
 }
 
-type Opened = Pick<ProductionListModel, 'selected' | 'bulk' | 'review' | 'approve' | 'ask' | 'problem' | 'dialog'>
+type Opened = Pick<ProductionListModel, 'selected' | 'bulk' | 'review' | 'approve' | 'ask' | 'problem' | 'dialog' | 'view' /* N20 */>
 
 function CaseState({ built }: { built: ProductionCaseModel }) {
   const [opened, setOpened] = useState<Partial<Opened>>({})
@@ -68,15 +71,21 @@ function CaseState({ built }: { built: ProductionCaseModel }) {
     else if (id.startsWith('ASK_') && opens.ask) set({ ask: opens.ask })
     else if (id === 'REPORT' && opens.problem) set({ problem: opens.problem })
   }
+  // N20: "List | Board" as the live page draws it (the band on a PC, the page on a phone).
+  const { t } = useProductionPageWords()
+  const phone = useNarrow()
+  const onView = useCallback((view: ProductionListModel['view']) => setOpened((current) => ({ ...current, view })), [])
+  const lead = phone ? null : <ViewSwitch view={list.view ?? 'list'} words={{ label: t('board.switch'), list: t('board.asList'), board: t('board.asBoard') }} onView={onView} />
   const shellBand = built.shell.band
   const band: PortalBand | null = shellBand
-    ? { ...shellBand, actions: (shellBand.actions ?? []).map((action) => (action.id === 'urgent-order' && opens.dialog ? { ...action, onClick: () => set({ dialog: opens.dialog ?? null }) } : action)) }
+    ? { ...shellBand, face: lead ? { lead } : null, actions: (shellBand.actions ?? []).map((action) => (action.id === 'urgent-order' && opens.dialog ? { ...action, onClick: () => set({ dialog: opens.dialog ?? null }) } : action)) }
     : null
   return (
     <PortalShellView model={{ ...built.shell, band }}>
       <ProductionListView
-        model={list}
+        model={{ ...list, phone }}
         actions={{
+          onView, // N20
           ...(built.barOf ? { onSelect: pick } : {}),
           onRetry: () => undefined,
           bulk: { onSelectAll: () => pick(rows.map((row) => row.id)), onAction },

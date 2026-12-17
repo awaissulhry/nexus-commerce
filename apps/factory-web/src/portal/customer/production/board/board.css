@@ -1,0 +1,269 @@
+/*
+ * N20 (owner round 2026-12-17, session 6) — My production as a board: layout only, DS tokens only. The office Baskets board's look
+ * (areas/production/baskets/baskets.css `.fw-bb-*`: the coloured lane head, the card with its department's edge), the customer's own
+ * content. A lane's colours come from its tone class (lib/department, lib/dept-solid).
+ */
+
+/* ---- List | Board: one height with the band's 44 px buttons; a phone's own row takes the page's width ---- */
+.fw-pboard-switch {
+  min-height: 44px;
+}
+
+.fw-pboard-switch .nds-seg-opt {
+  min-height: 38px;
+}
+
+.fw-pboard-switch.is-wide {
+  display: flex;
+}
+
+.fw-pboard-switch.is-wide .nds-seg-opt {
+  flex: 1 1 0;
+}
+
+/* ---- the page's part ---- */
+.fw-pboard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+
+.fw-pboard-updates {
+  align-self: flex-start;
+}
+
+.fw-pboard-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-8);
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.fw-pboard-note.is-line {
+  flex-wrap: nowrap;
+}
+
+.fw-pboard-note > svg {
+  flex: none;
+}
+
+.fw-pboard-note > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--nds-space-24);
+}
+
+.fw-pboard-none {
+  margin: 0;
+  padding: var(--nds-space-16) var(--nds-space-8);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  text-align: center;
+}
+
+/* ---- the lanes: they share the width; more than fit scroll inside the board, never the page ---- */
+.fw-pboard-lanes {
+  display: grid;
+  grid-template-columns: repeat(var(--fw-pboard-cols, 5), minmax(10.5rem, 1fr));
+  align-items: start;
+  gap: var(--nds-space-8);
+  /* room for a lane's shadow inside the scroll box */
+  margin: calc(-1 * var(--nds-space-8));
+  padding: var(--nds-space-8);
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+.fw-pboard-lane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-raised);
+  box-shadow: var(--nds-shadow-card);
+}
+
+.fw-pboard-head {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  padding: var(--nds-space-8) var(--nds-space-6);
+  border-bottom: 2px solid var(--fw-dept-solid, var(--fw-dept-fg));
+  border-radius: var(--nds-radius-lg) var(--nds-radius-lg) 0 0;
+  background: var(--fw-dept-bg);
+  color: var(--fw-dept-fg);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-bold);
+}
+
+.fw-pboard-headwords {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.fw-pboard-count {
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-pboard-disc {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: var(--nds-radius-full);
+  background: var(--fw-dept-solid, var(--fw-dept-fg));
+  color: var(--fw-dept-on, var(--nds-surface));
+}
+
+.fw-pboard-disc > svg {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+
+/* A lane with room (few lanes on a wide screen) lays its cards side by side. */
+.fw-pboard-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: var(--nds-space-6);
+  padding: var(--nds-space-6);
+}
+
+/* ---- a card: the whole picture, then its words; on a phone a row ---- */
+.fw-pboard-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  padding: var(--nds-space-7);
+  border: 1px solid var(--nds-border-subtle);
+  border-inline-start: 3px solid var(--fw-dept-solid, var(--fw-dept-fg));
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
+  color: var(--nds-text);
+  text-decoration: none;
+}
+
+.fw-pboard-card:hover {
+  background: var(--nds-surface-hover);
+}
+
+.fw-pboard-card:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+
+.fw-pboard-card.is-row {
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--nds-space-12);
+  padding: var(--nds-space-10);
+}
+
+.fw-pboard-words {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+
+.fw-pboard-words .nds-refpair {
+  max-width: 100%;
+  font-size: var(--nds-font-size-sm);
+}
+
+/* Their PO goes to the next line whole; it breaks only when it alone is wider than the card. */
+.fw-pboard-words .nds-ref {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.fw-pboard-style {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.fw-pboard-pieces {
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-pboard-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-4) var(--nds-space-6);
+  max-width: 100%;
+  margin-block-start: var(--nds-space-4);
+}
+
+.fw-pboard-chips > * {
+  max-width: 100%;
+}
+
+/* ---- a phone: the lane buttons (capsules that scroll sideways), the picked lane's line, its cards ---- */
+.fw-pboard-depts.nds-seg {
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-4) 0;
+  border: 0;
+  background: none;
+}
+
+.fw-pboard-depts .nds-seg-opt {
+  min-height: 44px;
+  padding-inline: var(--nds-space-10) var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-surface);
+  color: var(--nds-text-strong);
+  white-space: nowrap;
+}
+
+.fw-pboard-depts .nds-seg-opt.on {
+  border-color: var(--nds-primary);
+  background: var(--nds-primary-soft);
+  box-shadow: none;
+  color: var(--nds-text);
+}
+
+.fw-pboard-deptn {
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-pboard-picked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-6);
+  margin: 0 0 var(--nds-space-8);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.fw-pboard-picked > b {
+  color: var(--nds-text);
+}
+
+.fw-pboard-rows {
+  display: grid;
+  gap: var(--nds-space-8);
+}
