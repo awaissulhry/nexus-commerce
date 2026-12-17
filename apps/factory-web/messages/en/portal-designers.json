@@ -1,0 +1,105 @@
+{
+  "what": {
+    "PRICE": "Prices",
+    "ADDRESS": "Addresses",
+    "END_CUSTOMER": "Your customer's details"
+  },
+  "card": {
+    "title": "What designers see",
+    "readOnly": "Read only",
+    "describe": "{yours} and {factory} never see these, unless you share them.",
+    "yours_one": "Your designer ({names})",
+    "yours_other": "Your designers ({names})",
+    "yoursNone": "Your designers",
+    "factory_one": "the factory designer ({names})",
+    "factory_other": "the factory designers ({names})",
+    "factoryNone": "the factory designers",
+    "alwaysShare": "Always share",
+    "what": {
+      "PRICE": "Prices",
+      "ADDRESS": "Delivery and billing addresses",
+      "END_CUSTOMER": "Your customers' details"
+    },
+    "hidden": {
+      "PRICE": "Hidden. The factory designer also needs the factory's price right.",
+      "ADDRESS": "Hidden, also on papers like the packing list.",
+      "END_CUSTOMER": "Hidden: phone, e-mail and address of your customer. The name and number to print stay."
+    },
+    "shared": {
+      "PRICE": "Always shared. The factory designer also needs the factory's price right.",
+      "ADDRESS": "Always shared, also on papers like the packing list.",
+      "END_CUSTOMER": "Always shared: phone, e-mail and address of your customer."
+    },
+    "onOrders_one": "Shared on {count} order: see History.",
+    "onOrders_other": "Shared on {count} orders: see History.",
+    "onlyAdmin": "Only your Admin can change this. The factory cannot.",
+    "onlyAdminNamed": "Only your Admin ({names}) can change this. The factory cannot."
+  },
+  "history": {
+    "open": "History",
+    "title": "History",
+    "subtitle": "Who shared what with the designers, and when.",
+    "none": "Nothing was shared yet.",
+    "newest": "These are the newest {count}.",
+    "since": "Shared since {date} by {name}",
+    "sinceNoName": "Shared since {date}",
+    "stopped": "stopped {date} by {name}",
+    "stoppedNoName": "stopped {date}",
+    "always": "Always",
+    "order": "Your order {seq}",
+    "noNumber": "An order without a number",
+    "close": "Close"
+  },
+  "fact": {
+    "label": "Designers see",
+    "nothing": "Nothing private",
+    "since": "shared since {date} by {name}",
+    "sinceNoName": "shared since {date}",
+    "always": "always shared (Your people)",
+    "share": "Share on this order…",
+    "stop": "Stop sharing",
+    "stopOf": "Stop sharing: {what}"
+  },
+  "window": {
+    "title": "Share with designers on this order",
+    "po": "Your PO {ref}",
+    "intro": "{yours} (yours) and {factory} (the factory's) see what you tick, on this order only.",
+    "introAll": "Your designers and the factory's designers see what you tick, on this order only.",
+    "legend": "What to share",
+    "hint": {
+      "PRICE": "The factory designer also needs the factory's price right.",
+      "ADDRESS": "Delivery and billing, also on the packing list and the delivery note.",
+      "END_CUSTOMER": "Phone, e-mail and address of your customer."
+    },
+    "hintCustomer": "Phone, e-mail and address of {name}.",
+    "always": "Always (Your people)",
+    "note": "You can stop it at any time. It stays in the order history.",
+    "cancel": "Cancel",
+    "share": "Share",
+    "save": "Save"
+  },
+  "said": {
+    "shared": "Shared with the designers.",
+    "stopped": "Hidden from the designers again.",
+    "saved": "Saved."
+  },
+  "held": {
+    "preview": "An office preview cannot change what the designers see.",
+    "notAdmin": "Only your Admin can change this.",
+    "notAdminNamed": "Only your Admin ({names}) can change this.",
+    "offline": "No connection",
+    "saving": "Saving…",
+    "nothing": "Tick what you want to share first.",
+    "unchanged": "Nothing is changed yet."
+  },
+  "failed": {
+    "read": "We could not read what the designers see. Nothing is lost: try again.",
+    "retry": "Try again",
+    "conflict": "Someone changed this a moment ago. We read it again: check it and try once more.",
+    "forbidden": "Only your Admin can change what the designers see.",
+    "gone": "This is no longer here. We read it again.",
+    "wait": "Too many tries in a short time. Wait a minute and try again.",
+    "signedOut": "Your session ended. Sign in again to go on.",
+    "network": "We could not reach the portal. Check your connection and try again."
+  }
+}

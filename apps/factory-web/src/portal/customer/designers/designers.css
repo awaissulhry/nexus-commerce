@@ -1,0 +1,132 @@
+/*
+ * N22 (owner round 2026-12-17, session 6) — "What designers see" (Your people) and an order's "Designers see": the LAYOUT of the design's
+ * new parts (the cards and the topic rows are the account cards', shared/account/account.css; the fact is the order page's). Semantic
+ * design-system tokens only; the DS parts keep their own look.
+ */
+
+/* ── the card's three switch rows ── */
+.fw-dsee-row {
+  flex-wrap: nowrap;
+  gap: var(--nds-space-16);
+  padding-block: var(--nds-space-12);
+}
+.fw-dsee-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+}
+.fw-dsee-text { flex: 1 1 auto; }
+.fw-dsee-switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-block-size: 24px;
+}
+.fw-dsee-label {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 24px;
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+  white-space: nowrap;
+}
+.fw-dsee-history svg,
+.fw-dsee-fact .nds-pill svg { margin-inline-end: var(--nds-space-4); }
+
+/* ── the order's fact ── */
+.fw-dsee-fact {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--nds-space-4);
+  min-inline-size: 0;
+}
+.fw-dsee-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-10);
+  min-inline-size: 0;
+}
+
+/* ── the words in the place of a hidden value ── */
+.fw-dsee-hidden {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  color: var(--nds-text-2);
+}
+.fw-dsee-hidden svg { flex: none; }
+
+/* ── the window "Share with designers on this order" and the history ── */
+.fw-dsee-window {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}
+.fw-dsee-intro {
+  margin: 0;
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm-plus);
+  line-height: 1.45;
+}
+.fw-dsee-boxes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.fw-dsee-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+}
+.fw-dsee-box > .fw-pacc-muted { padding-inline-start: 26px; }
+.fw-dsee-always {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-10);
+  min-block-size: 24px;
+  color: var(--nds-text);
+}
+.fw-dsee-always > svg { flex: none; color: var(--nds-text-2); }
+.fw-dsee-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-dsee-note svg { flex: none; margin-block-start: 2px; }
+
+/* A phone (the account rows' own edge): the switch takes its own line under the words, its name at their start (its 44 px target is the
+   design system's: .nds-phone-touch .nds-toggle::before). */
+@media (max-width: 719px) {
+  .fw-dsee-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--nds-space-8) var(--nds-space-12);
+  }
+  .fw-dsee-text { flex: 1 1 calc(100% - 44px); }
+  .fw-dsee-switch {
+    flex: 1 1 100%;
+    justify-content: space-between;
+    padding-inline-start: 44px;
+  }
+}

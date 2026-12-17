@@ -7,6 +7,7 @@ import {
   CHANGE_KEYS,
   addressLineOf,
   cellKey,
+  isContactDetail,
   deliveryAddressOf,
   euroWords,
   initialsOfCustomer,
@@ -76,6 +77,9 @@ describe('brand book rules (owr-s3-1)', () => {
     expect(initialsOfCustomer('Rossi Moto Club')).toBe('RM')
     expect(initialsOfCustomer('  ')).toBe('?')
     expect(cellKey('contact', 'phone')).toBe('contact.phone')
+    // N22: the lines whose values a designer does not read.
+    expect(['contact.phone', 'address.added', 'address.delivery', 'deliver.on'].every(isContactDetail)).toBe(true)
+    expect(['customer.name', 'customer.note', 'link.added', 'order.linked', 'payment.full'].some(isContactDetail)).toBe(false)
     expect(CHANGE_KEYS.created).toBe('customer.new')
     expect(euroWords(125_050, 'it')).toBe('€ 1.250,50')
     expect(euroWords(125_050, 'en')).toBe('€ 1,250.50')

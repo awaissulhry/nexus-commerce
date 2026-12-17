@@ -1,3 +1,4 @@
+import { isHiddenAddress } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
 import { MAX_TEXT } from '@nexus/factory-domain/sales/quotes/quotes' // F-OO-210: the office note's limit
 import { BULK_LIMITS } from '@nexus/factory-domain/views/bulk/rules' // F-OO-210
 import type { Order } from '../../api'
@@ -43,8 +44,9 @@ export function factsDoorsOf(order: Order, input: { readonly can: OrderAbilities
 /** Where the order ships, as one line (the order's own address); null: none written. */
 export const shipToOf = (order: Pick<Order, 'shipTo'>): string | null => addressLineOf(order.shipTo as Record<string, unknown> | null | undefined)
 
-/** owr-s2-ov3 (BLOCKS A18): the Ship to fact's words — the address, "To follow" (made with "Address later": shipTo null), else —. */
-export const shipToFactOf = (order: Pick<Order, 'shipTo'>): Phrase | string => (shipToFollows(order) ? { key: 'facts.shipToFollows' } : (shipToOf(order) ?? '—'))
+/** owr-s2-ov3 (BLOCKS A18): the Ship to fact's words — the address, "To follow" (made with "Address later": shipTo null), else —.
+ * N22 (session 6): "Hidden by the customer" while the brand does not share its addresses with the designers. */
+export const shipToFactOf = (order: Pick<Order, 'shipTo'>): Phrase | string => (isHiddenAddress(order.shipTo) ? { key: 'facts.hiddenByBrand' } : shipToFollows(order) ? { key: 'facts.shipToFollows' } : (shipToOf(order) ?? '—'))
 
 /**
  * Made: who made the order (an office person of the read's `people`; null: not named — made by the system or the portal) and, when

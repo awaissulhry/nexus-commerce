@@ -1,3 +1,4 @@
+import type { DesignerShareWhat } from '@nexus/factory-domain/brand-privacy/rules'
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { actionFaceOf, ORDER_LOG_ACTIONS, type OrderLogAction } from '@nexus/factory-domain/sales/order-log/faces'
 import { DEFAULT_TIME_ZONE, formatTime } from '../i18n/format'
@@ -26,6 +27,8 @@ export type LogValue =
   | { readonly kind: 'TEXT'; readonly text: string }
   | { readonly kind: 'COUNT'; readonly n: number }
   | { readonly kind: 'PICTURE'; readonly fileId: string | null }
+  /** N22: which of the three private things the designers see. */
+  | { readonly kind: 'PRIVATE'; readonly what: DesignerShareWhat }
 
 /** One row of the log as this web reads it. A face or subject kind it does not know stays a string (drawn neutrally). */
 export interface LogRow {

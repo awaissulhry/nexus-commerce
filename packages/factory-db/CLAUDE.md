@@ -837,7 +837,12 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_s2_files_move_guards` (the same PR, no schema folder: NEW `factory_stored_file_moves`, true only for the office's move of a file from
    an order request, its line or a new-line ask to the order or line of the same customer made from it; the `StoredFile_guard` trigger is
    split in two, `StoredFile_guard` (insert, delete) and `StoredFile_guard_change` (update, all but that move): the function
-   `factory_stored_file_guard` itself is NOT redefined, so a later folder redefines it from its newest body as before):
+   `factory_stored_file_guard` itself is NOT redefined, so a later folder redefines it from its newest body as before),
+   `…_brand_privacy_guards` (session 6 of the Owner round 2026-12-17, N22; between the generated `…_brand_privacy_schema` and its policy
+   folder: NEW `factory_designer_share_guard` (`DesignerShare`: born open at version 1 by a portal person of the brand, on an order or an
+   order request of its own or on every order; only ended, once, then frozen; never deleted or truncated) and the partial uniques
+   `DesignerShare_one_open_always` / `DesignerShare_one_open_record`; it uses three functions of `…_owr_book_prices_guards` as they are;
+   no earlier function redefined):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

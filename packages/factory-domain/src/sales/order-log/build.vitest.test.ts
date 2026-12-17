@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BASKET_MOVE_ACTION, basketMoveValues, buildOrderLog, decodeLogCursor, encodeLogCursor, valuesOf, type LogAuditRow, type LogContext } from './build' // owr-s2-32 step 2: + basket moves
-import { PICTURE_SET_ACTION, SENT_LINE_PUT_BACK_ACTION, SENT_PEOPLE_CHANGED_ACTION } from './faces'
+import { DESIGNERS_SHARE_ACTION, DESIGNERS_STOP_ACTION, PICTURE_SET_ACTION, SENT_LINE_PUT_BACK_ACTION, SENT_PEOPLE_CHANGED_ACTION } from './faces'
 
 /** owb- (order workflow, b3.1): the ONE log's builder — three faces, the allow-list, typed values only. Made-up names only. */
 const ALPHA = 'party-brand-alpha'
@@ -119,6 +119,13 @@ describe('N16: the step shown, set by hand', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ action: 'STEP_SHOWN', from: null, to: { kind: 'LIFE', life: 'SHIPPED' }, reason: null })
   })
+})
+
+// N22 (owner round 2026-12-17, session 6)
+it('what the designers see is said by its name only: shared → the thing, stopped ← the thing; another value says nothing', () => {
+  expect(valuesOf({ action: DESIGNERS_SHARE_ACTION, recordType: 'SalesOrder', before: null, after: { what: 'ADDRESS', shareId: 'x' } })).toEqual({ from: null, to: { kind: 'PRIVATE', what: 'ADDRESS' } })
+  expect(valuesOf({ action: DESIGNERS_STOP_ACTION, recordType: 'SalesOrder', before: { what: 'PRICE' }, after: { what: 'PRICE' } })).toEqual({ from: { kind: 'PRIVATE', what: 'PRICE' }, to: null })
+  expect(valuesOf({ action: DESIGNERS_SHARE_ACTION, recordType: 'SalesOrder', before: null, after: { what: 'PHONE' } })).toEqual({ from: null, to: null })
 })
 
 describe('s2-sent-lines: the office puts a line back, or changes the number of people, on a SENT order', () => {

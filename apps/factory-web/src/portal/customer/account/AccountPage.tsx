@@ -205,6 +205,7 @@ export function AccountPage() {
         addedWords: row.addedBy.kind === 'FACTORY' ? t('addresses.addedByUs') : row.addedBy.you ? t('addresses.addedByYou') : t('addresses.addedBy', { name: row.addedBy.name ?? '—' }),
         checkedWords: row.state === 'WAITING' && row.requestedAt ? t('addresses.askedOn', { date: formatDate(row.requestedAt, { locale }) }) : row.state === 'APPROVED' && row.decidedAt ? t('addresses.checkedOn', { date: formatDate(row.decidedAt, { locale }) }) : null,
       })),
+      hidden: addressAnswer?.hidden === true, // N22 (session 6)
       canManage: canManageAddresses,
       selected: addressSelected,
       readOnly,

@@ -762,8 +762,8 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
       const colourway = colourways.get(line.colourwayId)
       const totals = facts.progress.lines.find((entry) => entry.lineId === line.id)!
       return {
-        // s2-grid (D8): the line's own delivery address and its address-book entry (null: as the order). Session 6 masks it here for a
-        // designer (orders/views.ts orderView); never on a print paper or the floor.
+        // s2-grid (D8): the line's own delivery address and its address-book entry (null: as the order). N22: the page's
+        // answer leaves both out for a designer who does not see addresses (moves.ts recordAfter); never on a print paper or the floor.
         shipTo: (line.shipTo ?? null) as LineShipTo | null,
         shipToAddressId: line.shipToAddressId,
         // s2-lines-tabs: the Status column with the values asked (its address asked is masked with the line's own), the customer's own words.

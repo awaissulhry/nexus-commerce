@@ -52,6 +52,14 @@
   gap: var(--nds-space-6);
 }
 
+/* N22 (session 6): the words in the place of a value the brand does not share with the designers. */
+.fw-inq-hidden {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  color: var(--nds-text-2);
+}
+
 .fw-inq-notices {
   display: flex;
   flex-direction: column;

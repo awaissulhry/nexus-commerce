@@ -175,6 +175,8 @@ export const partySchema = z.object({
   warnings: z.array(z.object({ code: z.enum(PARTY_WARNINGS), message: z.string(), blocksInvoice: z.boolean() })),
   createdAt: z.string(),
   createdById: z.string().nullable(),
+  /** N22 (session 6): the customer does not share its addresses, e-mails and phones with the designers: none is in this answer. */
+  detailsHidden: z.boolean().optional(),
 })
 export type Party = z.infer<typeof partySchema>
 

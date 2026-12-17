@@ -475,10 +475,12 @@ export type DraftViewRequest = Omit<DraftRequest, 'lines' | 'customLines' | 'sum
 export interface DraftView {
   request: DraftViewRequest
   addresses: readonly ShipTo[]
+  /** N22 (session 6): the addresses are hidden from this reader (none is listed then). */
+  addressesHidden?: boolean
 }
 
 /** The record without a single price: what the shared part draws (the hosts keep the record for their own price cards). */
-export function draftViewOf(record: Pick<DraftRecord, 'request' | 'addresses'>): DraftView {
+export function draftViewOf(record: Pick<DraftRecord, 'request' | 'addresses' | 'addressesHidden'>): DraftView {
   const { lines, customLines, summary, pricesChanged: _pricesChanged, currency: _currency, ...rest } = record.request
   return {
     request: {
@@ -488,6 +490,7 @@ export function draftViewOf(record: Pick<DraftRecord, 'request' | 'addresses'>):
       summary: { lines: summary.lines, pieces: summary.pieces },
     },
     addresses: record.addresses,
+    ...(record.addressesHidden ? { addressesHidden: true } : {}),
   }
 }
 // ---- end od-w1.1

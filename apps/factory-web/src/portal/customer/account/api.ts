@@ -37,7 +37,8 @@ const address = z.object({
   decidedAt: z.string().nullable(),
 })
 export type DeliveryAddress = z.infer<typeof address>
-export const addressesSchema = z.object({ addresses: z.array(address), canManage: z.boolean() })
+/** `hidden` (N22, session 6): the brand's Admin hides the addresses from this reader: none is listed (absent: they are all here). */
+export const addressesSchema = z.object({ addresses: z.array(address), canManage: z.boolean(), hidden: z.boolean().optional() })
 export type DeliveryAddresses = z.infer<typeof addressesSchema>
 
 export const fetchAddresses = (api: ApiClient, signal?: AbortSignal) => api.get('/portal/addresses', { schema: addressesSchema, signal })
@@ -77,6 +78,8 @@ export const companySchema = z.object({
     taxIdentity: z.object({ country: z.string(), taxMode: z.string(), vatNumber: z.string().nullable(), fiscalCode: z.string().nullable(), sdiRecipientCode: z.string().nullable(), pec: z.string().nullable(), validFrom: z.string() }).nullable(),
     invoiceAddress: partyAddress.nullable(),
     registeredOffice: partyAddress.nullable(),
+    /** N22 (session 6): the two addresses are hidden from this reader (both null then). */
+    addressesHidden: z.boolean().optional(),
     paymentTerms: words.nullable(),
   }),
 })

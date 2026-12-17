@@ -180,6 +180,14 @@ describe('the compose view', () => {
     expect(html.match(/<(input|textarea|select)\b/g)?.length).toBe(4)
   })
 
+  it('N22 (session 6): hidden delivery addresses say so in the field; nothing is picked', () => {
+    for (const [locale, said] of [['en', 'Hidden by your Admin'], ['it', 'Nascosto dal vostro Admin']] as const) {
+      const html = render(locale, model(locale, { shipTo: { state: 'hidden', choices: [] } }))
+      expect(html).toContain(said)
+      expect(html).not.toMatch(/<select\b/)
+    }
+  })
+
   it('the files’ place says the API’s own sentence while uploads from outside are closed', () => {
     const en = render('en', model('en'))
     expect(en).toContain('Uploads from outside are closed for now: the virus scanner is not running here yet. Please send the file to your contact by e-mail.')

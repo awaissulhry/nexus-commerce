@@ -3,14 +3,16 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import type { ApiClient } from '../../../lib/api/client'
-import { createTranslator, flattenMessages } from '../../../lib/i18n/messages'
-import { addAddress, changePayment, deliverDirectly, eraseCustomer, patchContact, takeOutPayment } from './api'
+import { createTranslator, flattenMessages, messagesFor } from '../../../lib/i18n/messages'
+import { I18nProvider } from '../../../lib/i18n/provider'
+import { addAddress, changePayment, deliverDirectly, eraseCustomer, patchContact, takeOutPayment, type BookChange, type BookCustomer } from './api'
 import { customerTabOf } from './CustomerPage'
 import { bandKeyOf } from '../../shell/frame'
 import { MARCO } from './fixtures'
-import { cellPatch } from './model'
-import { changeValue, changeWords } from './view/CustomerBody'
+import { BOOK_NS, cellPatch } from './model'
+import { changeValue, changeWords, CustomerBody, type CustomerBodyModel, type CustomerTab } from './view/CustomerBody'
 import { talkLabelsOf } from './view/parts'
 
 /**
@@ -270,5 +272,34 @@ describe('owr-s3-8f — the payment window\'s warning size and date height (C-6,
     const css = readFileSync(join(HERE, 'book.css'), 'utf8')
     expect(css).toMatch(/\.fw-bk-win \.fw-bk-warn \{\s*font-size: var\(--nds-font-size-sm-plus\);\s*\}/)
     expect(css).toMatch(/\.fw-bk-win \.fw-bk-grid2 \.nds-datefield \.nds-listbox-btn \{\s*min-height: 40px;\s*\}/)
+  })
+})
+
+// N22 (owner round 2026-12-17, session 6): the brand's Admin hides the contact details of its customers from this reader.
+describe('N22 — a customer whose contact details are hidden', () => {
+  const hidden: BookCustomer = { ...MARCO, detailsHidden: true, addresses: [], contacts: MARCO.contacts.map((contact) => ({ ...contact, phone: null, email: null })) }
+  const history: BookChange[] = [{ id: 'h1', at: '2026-12-17T09:00:00.000Z', what: 'contact.phone', before: null, after: null, byName: 'Bianca Brand', isMoney: false }]
+  const draw = (locale: 'en' | 'it', tab: CustomerTab, record: BookCustomer = hidden) => {
+    const model: CustomerBodyModel = { t: words(locale), tab, record, history, free: [], prefix: '/p/BRAND-ALPHA', money: false, mayManage: true, pictures: null, words: { money: String, day: (day) => day, at: (iso) => iso, talk: () => '' } }
+    const none = () => undefined
+    const no = () => Promise.resolve(false)
+    return renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [BOOK_NS]) }, createElement(CustomerBody, { model, actions: { onLink: none, onSale: no, onDeliver: none, onPay: none, onChangePayment: none, onTakeOut: none, onAddPart: none, onPatchPart: no } })))
+  }
+
+  it('People & addresses: the name stays, phone, e-mail and addresses say "Hidden by your Admin", no add and no typing', () => {
+    const html = draw('en', 'people')
+    expect(html).toContain(MARCO.contacts[0]!.name!)
+    expect(html.match(/Hidden by your Admin/g)!.length).toBeGreaterThanOrEqual(3)
+    expect(html).not.toContain('No address yet.')
+    expect(html).not.toContain(`${hidden.contacts[0]!.id}|`)
+    expect(draw('it', 'people')).toContain('Nascosto dal vostro Admin')
+    expect(draw('en', 'people', MARCO)).not.toContain('Hidden by your Admin')
+  })
+
+  it('Overview: the delivery and a changed contact detail say it too, never "— → —"', () => {
+    const html = draw('en', 'overview')
+    expect(html.match(/Hidden by your Admin/g)!.length).toBeGreaterThanOrEqual(2)
+    expect(html).not.toContain('— → —')
+    expect(html).not.toContain('undefined')
   })
 })

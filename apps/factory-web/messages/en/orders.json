@@ -1148,7 +1148,8 @@
       "same": "It is the note already",
       "saved": "Office note saved."
     },
-    "shipToFollows": "To follow"
+    "shipToFollows": "To follow",
+    "hiddenByBrand": "Hidden by the customer"
   },
   "editor": {
     "add": {

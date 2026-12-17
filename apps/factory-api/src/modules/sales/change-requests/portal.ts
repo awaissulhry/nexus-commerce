@@ -62,11 +62,13 @@ import type { Words } from '@nexus/factory-domain/portal/tasks/kinds'
 // s2-lines-tabs (session 2 PR 3, plan item 8): what a change asks of a line as a whole; a change added to one that waits.
 import { ADDED_WORDS, changeOfCells, lineFieldAsksOf, type LineFieldAsk, type LineFieldsNow } from '@nexus/factory-domain/sales/change-requests/line-fields'
 import { askedChange, type ChangeAsk } from '@nexus/factory-domain/sales/change-requests/rules'
-import { lineShipToOf, type LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid'
+import { lineShipToOf } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import { readOrder as readOfficeOrder, readOrderFacts } from '../orders/store'
 import { earliestAskOf, earliestOf, freezeOf, impactAskOf, impactFrom, impactLinesOf, readImpactFacts } from './impact'
 import { feeView, impactOut } from './store'
 import { commandOn } from '../../../platform/portal/tasks/clock'
+import { changeRequestFor } from '../../brand-privacy/mask' // N22 (session 6)
+import { orderPrivacy } from '../../brand-privacy/portal' // N22
 import { partnerOrder, portalReader, type PortalReader } from '../portal-orders/access'
 // B-SA-046c: an accepted request's follow-up, from the order's own Still to do (read as the system: it names no work order).
 import { followUpOf, type RequestFollowUp } from '@nexus/factory-domain/sales/change-requests/rules'
@@ -261,6 +263,7 @@ const isProductionKind = (kind: string): kind is ProductionRequestKind => (PRODU
 export async function portalRules(app: FastifyInstance, request: FastifyRequest, orderId: string, now: Date) {
   const reader = portalReader(app, request)
   const facts = await askFacts(request, reader, orderId, now)
+  const { sees } = await orderPrivacy(request, reader, { salesOrderId: facts.order.id }) // N22 (session 6)
   const rules = rulesOf(facts.rule, facts.cutoffs, facts.today)
   // B-PR-25: the customer's freeze rules against the stages of its own order's cells (the tenant's scope, as the person).
   const freeze = await reader.inTenant((client) => readImpactFacts(client, facts.order, facts.lines.map((line) => line.id)))
@@ -329,7 +332,7 @@ export async function portalRules(app: FastifyInstance, request: FastifyRequest,
     // B-PR-25: no fee at all for a reader without prices (the Production role): neither the amounts nor the percent.
     ...(reader.seesPrices ? { cancelFee: { pct: asMoney('price', whole.pct), words: asMoney('price', whole.words), currency: whole.currency, wholeOrderFee: asMoney('price', whole.totalFee) } } : {}),
     reasons: facts.reasons,
-    addresses: facts.addresses.map((row) => ({ id: row.id, label: addressLabel(row) })),
+    addresses: (sees.address ? facts.addresses : []).map((row) => ({ id: row.id, label: addressLabel(row) })), // N22: none for a designer who does not see them
     noWithdrawal: facts.order.noWithdrawal ? NO_WITHDRAWAL_WORDS : null,
     openRequestId: facts.openRequestId,
     addsTo: facts.waitingChange ? { requestId: facts.waitingChange.id, words: ADDED_WORDS } : null, // s2-lines-tabs
@@ -607,9 +610,6 @@ async function orderThreadOf(request: FastifyRequest, reader: PortalReader, orde
 
 const messagePosted = threadEvents.find((event) => event.type === 'thread.message_posted')!
 
-/** "Rider 7, Via Roma 1, 20100 Milano (IT)" (s2-lines-tabs). */
-export const shipToWords = (copy: LineShipTo): string => `${copy.name ? `${copy.name}, ` : ''}${copy.line1}, ${copy.postalCode} ${copy.city} (${copy.country})`
-
 /** The ask in the customer's own words and language: "Change request · line 10 · 52 4 → 6 · 'Our season starts earlier.'". */
 export function askMessageText(kind: OrderRequestKind, cells: readonly AskedCell[], header: { readonly requestedDate: BusinessDate | null; readonly shipToAddressId: string | null; readonly reason: string | null }, seqOf: ReadonlyMap<string, number>, locale: 'it' | 'en'): string {
   const it = locale === 'it'
@@ -627,7 +627,7 @@ export function askMessageText(kind: OrderRequestKind, cells: readonly AskedCell
     const asked = lineFieldAsksOf(own).flatMap((ask) => [
       ...(ask.note === undefined ? [] : [ask.note === null ? (it ? 'senza nota' : 'no note') : `${it ? 'nota' : 'note'} '${ask.note}'`]),
       ...(ask.materialText === undefined ? [] : [`${it ? 'materiale' : 'material'} ${ask.materialText}`]),
-      ...(ask.shipTo === undefined ? [] : [ask.shipTo === 'AS_ORDER' ? (it ? "consegna come l'ordine" : 'delivered as the order') : `${it ? 'consegna a' : 'deliver to'} ${shipToWords(ask.shipTo.copy)}`]),
+      ...(ask.shipTo === undefined ? [] : [ask.shipTo === 'AS_ORDER' ? (it ? "consegna come l'ordine" : 'delivered as the order') : it ? 'consegna a un altro indirizzo' : 'delivered to another address' /* N22: the conversation never names it; the request does */]),
     ])
     parts.push([lineWord(lineId), ...what, ...(coloured ? [it ? 'altra variante di colore' : 'another colourway'] : []), ...asked].join(' · '))
   }
@@ -961,7 +961,8 @@ async function partnerRequestView(request: FastifyRequest, reader: PortalReader,
   if (!row || row.orderId !== order.id) throw new NotFoundError('Request not found.')
   const { cells, facts } = await viewFacts(request, reader, order, [row])
   const followUps = await followUpsOf(reader, order, [row]) // B-SA-046c
-  return { ...requestView(row, cells.get(row.id) ?? [], facts), mine: row.createdById === reader.session.userId, followUp: followUps.get(row.id) ?? null }
+  const { sees } = await orderPrivacy(request, reader, { salesOrderId: order.id }) // N22 (session 6)
+  return { ...changeRequestFor(requestView(row, cells.get(row.id) ?? [], facts), sees), mine: row.createdById === reader.session.userId, followUp: followUps.get(row.id) ?? null }
 }
 
 export async function partnerList(app: FastifyInstance, request: FastifyRequest, orderId: string, now: Date) {
@@ -970,9 +971,10 @@ export async function partnerList(app: FastifyInstance, request: FastifyRequest,
   const rows = await request.withClient((client) => client.orderChangeRequest.findMany({ where: { orderId: order.id }, select: REQUEST_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 200 }))
   const { cells, facts } = await viewFacts(request, reader, order, rows)
   const followUps = await followUpsOf(reader, order, rows) // B-SA-046c
+  const { sees } = await orderPrivacy(request, reader, { salesOrderId: order.id }) // N22 (session 6)
   return {
     asOf: toUtcIso(now),
-    items: rows.map((row) => ({ ...requestView(row, cells.get(row.id) ?? [], facts), mine: row.createdById === reader.session.userId, followUp: followUps.get(row.id) ?? null })),
+    items: rows.map((row) => ({ ...changeRequestFor(requestView(row, cells.get(row.id) ?? [], facts), sees), mine: row.createdById === reader.session.userId, followUp: followUps.get(row.id) ?? null })),
     live: { events: [...LIVE_EVENTS] },
   }
 }

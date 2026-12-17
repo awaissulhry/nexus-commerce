@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { RECORD_TYPE_WORDS, stateWordsOf } from '@nexus/factory-domain/threads/summary'
 import { buildApp } from '../../core/app'
 import { testAuthenticator, type SessionContext } from '../../core/context'
@@ -46,9 +47,11 @@ const one = async <T = Json>(sql: string, values: unknown[]): Promise<T> => {
   expect(rows.length, sql).toBeGreaterThan(0)
   return rows[0]!
 }
+// Session 6 (N22): a shipment's and a return's row asks the view right of its own page beside threads.read (./records THREAD_GATES).
+const READS: Permission[] = ['threads.read', 'shipping.view', 'sales.returns.view']
 const sessions = (): Record<string, SessionContext> => ({
-  all: { audience: 'office', tenantId: world.tenantId, actorId: office.all, grants: [{ permissions: ['threads.read'], companies: 'all', sites: 'all', parties: 'all' }] },
-  betaOnly: { audience: 'office', tenantId: world.tenantId, actorId: office.betaOnly, grants: [{ permissions: ['threads.read'], companies: 'all', sites: 'all', parties: [brandB] }] },
+  all: { audience: 'office', tenantId: world.tenantId, actorId: office.all, grants: [{ permissions: READS, companies: 'all', sites: 'all', parties: 'all' }] },
+  betaOnly: { audience: 'office', tenantId: world.tenantId, actorId: office.betaOnly, grants: [{ permissions: READS, companies: 'all', sites: 'all', parties: [brandB] }] },
 })
 const asOffice = async (who: keyof typeof office, type: string, id: string) => {
   const response = await app.inject({ method: 'GET', url: `/records/${type}/${id}/summary`, headers: { 'x-test-session': who } })

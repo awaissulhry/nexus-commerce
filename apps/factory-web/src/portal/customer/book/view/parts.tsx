@@ -82,10 +82,12 @@ export function TalkLinks({ person, text, subject, only, labels }: { person: Tal
 
 /**
  * The three talk buttons for a person of a customer (design talkBtns): `text` is the message, ready in WhatsApp and e-mail; `subject`
- * the e-mail's subject. `only` draws WhatsApp and e-mail alone (the Payments reminder).
+ * the e-mail's subject. `only` draws WhatsApp and e-mail alone (the Payments reminder). N22 (session 6): none while the phone and the
+ * e-mail are hidden from this reader.
  */
-export function TalkButtons({ customer, person, text, subject, only, remind }: { customer: Pick<BookCustomer, 'name'>; person: TalkPerson; text: string; subject: string; only?: 'remind'; remind?: boolean }) {
+export function TalkButtons({ customer, person, text, subject, only, remind }: { customer: Pick<BookCustomer, 'name' | 'detailsHidden'>; person: TalkPerson; text: string; subject: string; only?: 'remind'; remind?: boolean }) {
   const t = useT(BOOK_NS)
+  if (customer.detailsHidden) return null
   return <TalkLinks person={person} text={text} subject={subject} only={only} labels={talkLabelsOf(t, customer, person, remind)} />
 }
 

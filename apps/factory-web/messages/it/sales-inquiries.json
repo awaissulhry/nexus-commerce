@@ -790,6 +790,7 @@
       "quantity": "Quantità",
       "po": "Il loro ordine",
       "shipTo": "Consegna a",
+      "hiddenByBrand": "Nascosto dal cliente",
       "shipToWaiting": "Aggiunto nel portale: non ancora controllato",
       "target": "Prezzo obiettivo",
       "contact": "Contatto",

@@ -28,7 +28,8 @@ export interface RequestComposeModel {
   /** Field → a key of `request-compose` (shown after a Send was tried, a field was left, or the API refused it). */
   problems: Partial<Record<ComposeField, string>>
   /** Their delivery addresses: `none` = not part of their access (the field is not drawn). */
-  shipTo: { state: 'loading' | 'error' | 'ready' | 'none'; choices: readonly ShipToChoice[] }
+  /** `hidden` (N22, session 6): the brand's Admin hides the addresses from this person: the field says so. */
+  shipTo: { state: 'loading' | 'error' | 'ready' | 'none' | 'hidden'; choices: readonly ShipToChoice[] }
   detailsOpen: boolean
   /** The draft on this device: kept (when, written), the device refused it, or nothing kept yet. */
   kept:
@@ -226,8 +227,12 @@ export function RequestCompose({ model, actions, words, kind = 'portal', to, asi
                   />
                 </Field>
                 {model.shipTo.state !== 'none' ? (
-                  <Field label={t('details.shipTo')} hint={model.shipTo.choices.find((choice) => choice.id === draft.shipToAddressId)?.waiting ? t('details.shipToWaiting') : t('details.shipToHint')} error={problem('shipToAddressId')}>
-                    {model.shipTo.state === 'error' ? (
+                  <Field label={t('details.shipTo')} hint={model.shipTo.choices.find((choice) => choice.id === draft.shipToAddressId)?.waiting ? t('details.shipToWaiting') : model.shipTo.state === 'hidden' ? undefined : t('details.shipToHint')} error={problem('shipToAddressId')}>
+                    {model.shipTo.state === 'hidden' ? (
+                      <span className="fw-rqc-inline">
+                        <Lock size={14} aria-hidden /> {t('details.shipToHidden')}
+                      </span>
+                    ) : model.shipTo.state === 'error' ? (
                       <span className="fw-rqc-inline">
                         {t('details.shipToFailed')}
                         {actions?.onRetryShipTo ? (

@@ -7,6 +7,8 @@ import { FaceTile } from '../../../../lib/chat-panel/profile/view/FaceTile'
 import { useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { TeamAct } from '../../../shared/account/model'
+import { DESIGNERS_NS } from '../../designers/model'
+import { DesignerSharesCard, type DesignerSharesCardActions, type DesignerSharesCardModel } from '../../designers/view/DesignerSharesCard'
 import type { ColleaguesActions, ColleaguesModel } from '../../../shared/account/view/ColleaguesSection'
 import { PeopleDialogs, type PeopleDialog, type PeopleDialogActions } from '../../../shared/account/view/PeopleDialogs'
 import { lettersOf, type FactoryPersonRow } from '../model'
@@ -22,6 +24,7 @@ import '../people.css'
  * "Factory people for your brand" with its count (cards: avatar · name · role; "The factory gave nobody to your brand yet."; the lock
  * line), and the tinted note "Your people see only your own orders, designs and prices. Nobody of another customer sees them." The frame
  * draws the band (Your people, Invite a person). The shared ColleaguesSection stays as it is (the supplier's profile draws it).
+ * N22 (owner round 2026-12-17, session 6; picture n22-people-pc): above the lists, "What designers see" (customer/designers).
  */
 
 export interface PeopleViewModel {
@@ -37,6 +40,8 @@ export interface PeopleViewModel {
   dialog: PeopleDialog | null
   /** owr-s1-7: the person whose Change window is open (their id), or null. */
   change?: string | null
+  /** N22: what the designers see; absent or null: no card (its read is not offered). */
+  designers?: DesignerSharesCardModel | null
 }
 
 export interface PeopleActions {
@@ -46,11 +51,13 @@ export interface PeopleActions {
   /** owr-s1-7: open / close a person's Change window. */
   onChange?: (row: ColleagueLine) => void
   onCloseChange?: () => void
+  /** N22: the switches "Always share". */
+  designers?: DesignerSharesCardActions
 }
 
 export function PeopleView({ model, actions }: { model: PeopleViewModel; actions?: PeopleActions }) {
   return (
-    <WithMessages namespaces={['portal', 'portal-account', 'lists']}>
+    <WithMessages namespaces={['portal', 'portal-account', 'lists', DESIGNERS_NS]}>
       <PeopleBody model={model} actions={actions} />
     </WithMessages>
   )
@@ -86,6 +93,7 @@ function PeopleBody({ model, actions }: { model: PeopleViewModel; actions?: Peop
           </Banner>
         </div>
       ) : null}
+      {model.designers ? <DesignerSharesCard model={model.designers} {...(actions?.designers ? { actions: actions.designers } : {})} /> : null}
       <PeopleTable
         model={{ colleagues: model.colleagues, slow: model.slow, inviteHeld: model.inviteHeld }}
         actions={{

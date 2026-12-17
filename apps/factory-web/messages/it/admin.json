@@ -2258,6 +2258,8 @@
     "portal_orderPeople_manage": "Aggiungere le persone della propria organizzazione, o le persone della fabbrica assegnate al proprio marchio, ai propri ordini e richieste d'ordine, e toglierle",
     "portal_brandCustomers_view": "Vedere i clienti della propria organizzazione con contatti, indirizzi e ordini collegati; Pagamenti e importi solo per i ruoli che vedono i prezzi. La fabbrica non li legge mai",
     "portal_brandCustomers_manage": "Gestire i clienti della propria organizzazione: aggiungere, modificare, archiviare o eliminare un cliente, collegare ordini, registrare pagamenti (importi solo per i ruoli che vedono i prezzi), esportare l'elenco o cancellare un cliente",
+    "portal_designerShares_manage": "Decidere che cosa vedono i designer: condividere prezzi, indirizzi o i contatti dei clienti della propria organizzazione con i suoi designer e con quelli della fabbrica, sempre o su un solo ordine, e smettere in qualsiasi momento. La fabbrica non può farlo",
+    "portal_privateDetails_view": "Vedere gli indirizzi di consegna e di fatturazione degli ordini della propria organizzazione e i contatti dei suoi clienti. Chi non ha questo permesso (un Designer) li vede solo quando l'Admin del cliente li condivide",
     "portal_addresses_view": "Vedere gli indirizzi di consegna della vostra organizzazione",
     "portal_addresses_manage": "Aggiungere o archiviare gli indirizzi di consegna della vostra organizzazione e scegliere quello predefinito",
     "portal_salesOrders_ask": "Chiedere alla fabbrica di modificare o annullare gli ordini della propria organizzazione entro i limiti previsti, e ritirare una richiesta finché attende",

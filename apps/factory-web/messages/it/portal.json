@@ -363,6 +363,8 @@
       "portal_orderPeople_manage": "Aggiungere persone ai vostri ordini e alle richieste d'ordine",
       "portal_brandCustomers_view": "Vedere i vostri clienti (importi solo per i ruoli che vedono i prezzi)",
       "portal_brandCustomers_manage": "Gestire i vostri clienti e i loro pagamenti",
+      "portal_designerShares_manage": "Decidere che cosa vedono i designer",
+      "portal_privateDetails_view": "Vedere gli indirizzi e i contatti dei vostri clienti",
       "portal_accounting_view": "Vedere i periodi consegnati dall'amministrazione: esportazioni, fatture elettroniche e registri (solo file)",
       "portal_jobs_view": "Vedere le nostre lavorazioni per il vostro laboratorio",
       "portal_shipNotices_view": "Vedere e annunciare le vostre consegne",

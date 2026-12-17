@@ -10,7 +10,7 @@ import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_BETA } from '../../../lib/testing/two-brands'
 import { inviteFailed } from '../../shared/account/words'
 import { colleagueHeld, colleagueRows, deviceOf, handoverSummary, inviteProblems, maskedEmail, raisesToAdmin, seatsHeld, sessionRows, stepUpFresh, tasksToMove } from '../../shared/account/model'
-import type { DeliveryAddress } from './api'
+import { addressesSchema, type DeliveryAddress } from './api'
 import { designScreen } from './fixtures'
 import { designScreen as peopleScreen } from '../people/fixtures' // owb-po4.3
 import { addressBody, addressLine, addressProblems, addressRows, addressState, companyRows, defaultHeld, EMPTY_ADDRESS, profileBody, profileChanges, profileProblem, removeHeld } from './model'
@@ -150,6 +150,17 @@ describe('company data and sessions', () => {
     expect(byPec.map((row) => row.label)).toEqual(['company.legalName', 'company.vatNumber', 'company.pec', 'company.invoiceAddress', 'company.paymentTerms', 'company.currency'])
     const none = companyRows({ ...base, taxIdentity: null }, 'en')
     expect(none.find((row) => row.label === 'company.vatNumber')?.value).toBe('—')
+  })
+
+  it('N22 (session 6): hidden addresses say "Hidden by your Admin" — in the company data and in the list of delivery addresses', () => {
+    const company = { legalName: 'Brand S.r.l.', tradeName: null, kind: 'ORGANISATION', country: 'IT', currency: 'EUR', language: 'it', taxIdentity: null, invoiceAddress: null, registeredOffice: null, paymentTerms: null, addressesHidden: true }
+    expect(companyRows(company, 'en').find((row) => row.label === 'company.invoiceAddress')).toMatchObject({ hidden: 'company.hiddenByAdmin' })
+    expect(addressesSchema.parse({ addresses: [], canManage: false, hidden: true }).hidden).toBe(true)
+    for (const [locale, words] of [['en', 'Hidden by your Admin'], ['it', 'Nascosto dal vostro Admin']] as const) {
+      const t = createTranslator(locale, CATALOGUE[locale]['portal-account']!)
+      expect(t('addresses.hiddenByAdmin')).toBe(words)
+      expect(t('company.hiddenByAdmin')).toBe(words)
+    }
   })
 
   it('names the device from the browser’s own words, this one first', () => {

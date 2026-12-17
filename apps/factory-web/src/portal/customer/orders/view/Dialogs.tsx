@@ -64,6 +64,8 @@ export interface ChangeDialogModel {
   discard: boolean
   /** The delivery address as agreed now. */
   shipTo: readonly string[]
+  /** N22 (session 6): the brand's Admin hides the addresses from this person: the field says so. */
+  shipToHidden?: boolean
   /** Today (Europe/Rome): the earliest day to ask for. */
   today: string
   /** F-PR-13: the impact read for the review step (null / absent: not read). */
@@ -147,7 +149,7 @@ export function ChangeStep({ model, actions }: { model: ChangeDialogModel; actio
         <Field label={t('change.date')} hint={rules.order.requestedDate ? t('change.dateNow', { date: day(rules.order.requestedDate) }) : t('change.dateNone')}>
           <DateField value={model.draft.requestedDate} min={model.today} onChange={(value) => actions?.onDate?.(value)} clearable />
         </Field>
-        <Field label={t('change.shipTo')} hint={model.shipTo.length > 0 ? t('change.shipToNow', { address: model.shipTo.join(', ') }) : t('change.newAddress')}>
+        <Field label={t('change.shipTo')} hint={model.shipToHidden ? t('look.facts.hiddenByAdmin') : model.shipTo.length > 0 ? t('change.shipToNow', { address: model.shipTo.join(', ') }) : t('change.newAddress')}>
           <Select value={model.draft.shipToAddressId} onChange={(event) => actions?.onShipTo?.(event.target.value)}>
             <option value="">{t('change.shipToSame')}</option>
             {rules.addresses.map((address) => (
@@ -241,7 +243,7 @@ export function ChangeReviewStep({ model, rules, words, onRetryImpact }: { model
     ...(model.draft.requestedDate && model.draft.requestedDate !== (rules.order.requestedDate ?? '')
       ? [{ id: 'date', label: t('change.date'), status: t('revision.change.CHANGED'), note: '', selectable: false, values: [{ label: t('revision.was'), value: rules.order.requestedDate ? day(rules.order.requestedDate) : '—' }, { label: t('revision.now'), value: day(model.draft.requestedDate) }] }]
       : []),
-    ...(address ? [{ id: 'shipTo', label: t('change.shipTo'), status: t('revision.change.CHANGED'), note: '', selectable: false, values: [{ label: t('revision.was'), value: model.shipTo.join(', ') || '—' }, { label: t('revision.now'), value: address.label }] }] : []),
+    ...(address ? [{ id: 'shipTo', label: t('change.shipTo'), status: t('revision.change.CHANGED'), note: '', selectable: false, values: [{ label: t('revision.was'), value: model.shipToHidden ? t('look.facts.hiddenByAdmin') : model.shipTo.join(', ') || '—' }, { label: t('revision.now'), value: address.label }] }] : []),
   ]
   return (
     <div className="fw-pord-stack">

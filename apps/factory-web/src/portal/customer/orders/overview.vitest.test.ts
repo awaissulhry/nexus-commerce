@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
+import { HIDDEN_ADDRESS } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
 import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { MONEY_NAME } from '@nexus/factory-domain/money/marked'
 import { forbiddenKeysIn } from '@nexus/factory-domain/production-brand/portal-read'
@@ -218,6 +219,14 @@ describe('w2.1 the other cards: progress (L7), dates, requests (ONE Withdraw), w
     expect(facts.facts.map((fact) => fact.id)).toEqual(['po', 'ordered', 'shipTo', 'terms', 'currency'])
     expect(JSON.stringify(facts)).not.toMatch(/office words only|TOP|internalNote|priority/)
     expect(facts.facts.find((fact) => fact.id === 'shipTo')!.lines).toContain('Via Esempio 12')
+  })
+
+  it('N22 (session 6): a hidden delivery address reads "Hidden by your Admin" in Order facts and in the facts card, never a dash or "Not chosen yet"', () => {
+    const hidden = { ...IN_PRODUCTION(), order: { ...IN_PRODUCTION().order, shipTo: { ...HIDDEN_ADDRESS }, delivery: null } }
+    expect(factsOf(inputOf(hidden)).facts.find((fact) => fact.id === 'shipTo')).toMatchObject({ value: 'Hidden by your Admin', lines: [] })
+    const text = textOf(draw(hidden))
+    expect(text).toContain('Hidden by your Admin')
+    expect(text).not.toContain('undefined')
   })
 
   it('the tab: the kit’s Overview with its cards in the office’s order; Quality only at its level for a reader who sees production', () => {

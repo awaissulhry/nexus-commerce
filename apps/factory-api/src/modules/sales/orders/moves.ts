@@ -43,6 +43,8 @@ import { promiseReasonText, type PromiseReasonCode } from '@nexus/factory-domain
 import { reasonOr } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
 import { writeQuietLine } from '../../../platform/threads/quiet-lines' // owb-of-f1a (S1's ask, po2.3): the quiet line of a promise date
 import { closeRequestsInCancel } from '../change-requests/close-on-cancel' // gh-s1-cancel-requests (F8)
+import { officeSees } from '../../brand-privacy/facts' // N22 (session 6)
+import { orderAddressesFor } from '../../brand-privacy/mask' // N22
 
 /**
  * The sales order's moves (B-W1-25; SAL-204: one writer per move; factory-domain sales/orders salesOrderMachine), each
@@ -94,7 +96,9 @@ export async function recordAfter(caller: CommandCaller, orderId: string): Promi
   const { view, pictures } = await caller.withClient(async (client) => {
     const order = (await readOrder(client, orderId))!
     // B-OP-020: and the office reader, so the open requests for a yes are the ones it may see and decide.
-    const view = await orderView(client, order, businessDate(serverClock.now()), await orderSettlement().settlementOf(client, order), viewer, context && context.audience === 'office' ? context : null)
+    const whole = await orderView(client, order, businessDate(serverClock.now()), await orderSettlement().settlementOf(client, order), viewer, context && context.audience === 'office' ? context : null)
+    // N22 (session 6): the factory's designer reads the order without its addresses, unless the customer's Admin shares them.
+    const view = context && context.audience === 'office' ? orderAddressesFor(whole, await officeSees(client, context, order, { salesOrderId: order.id })) : whole
     // B-SA-035: each colour line's picture the reader may open (files.read), read with the order.
     return { view, pictures: viewer ? await linePictureFiles(client, viewer, view.lines) : new Map<string, LinePictureFile>() }
   })

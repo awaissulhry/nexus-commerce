@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { isHiddenAddress } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
 import { shares } from '@nexus/factory-domain/production-brand/levels'
 import { ArrowLeftRight, Check, ImageIcon, List } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
@@ -17,6 +18,7 @@ import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView
 import { ProductionQualityCard } from './QualityCard'
 import { AsksLook, DatesLook, DesignHelpLook, FactsLook, GraphicsLook, LinkedLook, PayLook, ProgressLook, type WaitRow } from './overview/LookCards'
 import { MessageLook } from './MessageLook' // N32 (owner round 2026-12-17, Session 3)
+import { HiddenWords } from '../../designers/view/HiddenWords' // N22 (session 6)
 import { BookFact } from './BookFact' // owr-s2-7 step 1: For your customer (owr-s2-28 step 6: its own row, the design's fact)
 import { todayIn } from '../../../../lib/order-draft/model'
 import { WhereLook, type WhereLookModel } from './overview/LookWhere'
@@ -192,11 +194,17 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
             ...(order.customerRef ? [[t('look.facts.yourRef'), order.customerRef] as const] : []),
             [t('look.facts.pieces'), String(record.pieces.ordered)],
             [t('look.facts.material'), materials.join(' · ') || t('look.facts.notDecided')],
-            [t('look.facts.delivery'), order.delivery ? t(`look.facts.way.${order.delivery}`) : (shipTo ?? t('look.facts.notChosen'))],
+            [t('look.facts.delivery'), order.delivery ? t(`look.facts.way.${order.delivery}`) : isHiddenAddress(order.shipTo) ? <HiddenWords>{t('look.facts.hiddenByAdmin')}</HiddenWords> : (shipTo ?? t('look.facts.notChosen'))],
           ]}
           // owr-s2-7 step 1 (prototype crm.js orderCustFact): the brand's own customer this order is for — only while its book is open.
           // owr-s2-28 step 6 (look S2-7; P/rec.js:118 `kv(…) + orderCustFact(o)`): its own row under the grid, as the design draws it.
-          after={book && book.state === 'ready' ? <BookFact model={book} customerHref={customerHref} onPick={actions?.onBookPick} currency={order.currency} /> : null}
+          // N22 (session 6): under it "Designers see", for a person who sees private details (the page's own part).
+          after={
+            <>
+              {book && book.state === 'ready' ? <BookFact model={book} customerHref={customerHref} onPick={actions?.onBookPick} currency={order.currency} /> : null}
+              {model.designersSee}
+            </>
+          }
         />
         {/* owr-s2-7 (prototype rec.js:110-113): Remake of · For your customer · Deliver directly to · Agreed prices <year> (price holders). */}
         <LinkedLook

@@ -6,6 +6,7 @@ import { Button, Select } from '@nexus/ui/primitives'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { BOOK_KINDS, type BookCustomer } from '../api'
 import { addressLine, customerHref, deliveryAddress, mainContact, orderHref } from '../model'
+import { HiddenWords } from '../../designers/view/HiddenWords' // N22 (session 6)
 import { BookInput } from './BookInput'
 import type { CustomersContext } from './CustomersGrid'
 import { CustomerPicture, TalkButtons } from './parts'
@@ -47,7 +48,9 @@ function Block({ customer, context }: { customer: BookCustomer; context: Custome
     return (
       <div className="fw-bk-bl-row" key={cell}>
         <span className="fw-bk-bl-k">{t(`field.${cell}`)}</span>
-        {context.mayManage ? (
+        {customer.detailsHidden && cell !== 'contact' ? (
+          <HiddenWords>{t('people.hiddenByAdmin')}</HiddenWords>
+        ) : context.mayManage && !customer.detailsHidden ? (
           <BookInput
             size="sm"
             value={value}
@@ -91,6 +94,8 @@ function Block({ customer, context }: { customer: BookCustomer; context: Custome
               {t('grid.bringBack')}
             </Button>
           ) : null
+        ) : customer.detailsHidden ? (
+          <HiddenWords>{t('people.hiddenByAdmin')}</HiddenWords>
         ) : (
           <TalkButtons customer={customer} person={contact} text="" subject="" />
         )}
@@ -100,7 +105,9 @@ function Block({ customer, context }: { customer: BookCustomer; context: Custome
       {field('email')}
       <div className="fw-bk-bl-row">
         <span className="fw-bk-bl-k">{t('grid.col.address')}</span>
-        {address ? (
+        {customer.detailsHidden ? (
+          <HiddenWords>{t('people.hiddenByAdmin')}</HiddenWords>
+        ) : address ? (
           <span className="fw-bk-addr">
             <MapPin size={14} aria-hidden />
             <span className={line ? 'fw-bk-ell' : 'fw-bk-ell is-muted'}>{line || t('grid.addressEmpty')}</span>

@@ -1,5 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { DomainError } from '@nexus/factory-domain/core/errors' // B-PR-08a
+import { grainPermission, type Grain } from '@nexus/factory-domain/auth/grains/grains' // session 6 (N22)
 import { can, type Actor, type Permission, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import type { CommandTx } from '../../core/command'
 // ---- B-PR-08a part 2: the customers a hold or an NCR names, and the one marker of several (the quality wall, B-PR-06).
@@ -362,6 +363,35 @@ export const THREAD_RECORDS: Readonly<Record<string, RecordResolver>> = Object.f
 })
 
 /**
+ * Session 6 (Owner round 2026-12-17, N22): the customer's papers. In the office the thread of a quote, an invoice, a return, a
+ * complaint or a shipment is read, written, followed, mentioned on and notified with the view right of the record's own page (the
+ * values of factory-domain threads/view-gates THREAD_VIEW_GATES), and the files of that record are read with it too
+ * (platform/files/record-scope.ts reachesFileRecord). Their messages stay in the office search for whoever holds the right
+ * (platform/search: each hit is read again against its thread). Outside the office the record's partner view and
+ * `portalReadsThread` decide: a customer holds no office right.
+ */
+export const PAPER_THREAD_GATES = Object.freeze({
+  Quote: 'quotes.view',
+  Invoice: 'invoices.view',
+  ReturnAuthorisation: 'sales.returns.view',
+  Complaint: 'quality.complaints.view',
+  Shipment: 'shipping.view',
+} as const satisfies Readonly<Record<string, Permission>>)
+
+/** Session 6 (N22): the money a portal person sees on top of threads.read, per record type of the thread: its own quotes and invoices need the price. */
+export const PORTAL_THREAD_GRAINS: Readonly<Record<string, Grain>> = Object.freeze({ Quote: 'price', Invoice: 'price' })
+
+/**
+ * Session 6 (N22): whether a portal person holds the money its party's thread on this record type asks (a Buyer, Finance, the Admin on a
+ * quote or an invoice; every reader on any other record). Asked wherever the portal opens, lists, counts or tells of a thread: the
+ * portal search keeps its own rule (platform/search/partner, a view's `grain`). Any other audience: yes, its own rules decide.
+ */
+export function portalReadsThread(actor: Actor, recordType: string | null | undefined, scope: ScopedRecord): boolean {
+  if (actor.audience !== 'partner' || !recordType || !Object.hasOwn(PORTAL_THREAD_GRAINS, recordType)) return true
+  return can(actor, grainPermission(PORTAL_THREAD_GRAINS[recordType]!), scope)
+}
+
+/**
  * B-W2b-371: record types whose thread asks one more permission over its scope beside threads.read, threads.post and
  * threads.manage (Team's note above: a thread is read with threads.read over its company and site). A rider's measurement profile
  * is body data: a role that reads threads but not measurements (finance, the warehouse, read only …) neither reads, writes,
@@ -380,6 +410,7 @@ export const THREAD_GATES: Readonly<Record<string, Permission>> = Object.freeze(
   Team: 'people.view',
   IntegrationAccount: 'integrations.view',
   // ---- end B-TH-005
+  ...PAPER_THREAD_GATES, // session 6 (Owner round 2026-12-17, N22)
 })
 
 /** The permission on the record's thread AND the record type's gate (when it has one), over the thread's scope. */
@@ -390,7 +421,10 @@ export function mayOnThread(actor: Actor, permission: Permission, recordType: st
   // ---- end B-PR-08a
   if (!can(actor, permission, at)) return false
   const gate = recordType && Object.hasOwn(THREAD_GATES, recordType) ? THREAD_GATES[recordType] : undefined
-  if (gate !== undefined && !can(actor, gate, at)) return false
+  // Session 6 (N22): a customer's paper asks the office right of an office person, and the price of a portal person (a link: its one record).
+  const outside = (actor.audience === 'partner' || actor.audience === 'link') && recordType !== null && recordType !== undefined && Object.hasOwn(PAPER_THREAD_GATES, recordType)
+  if (gate !== undefined && !outside && !can(actor, gate, at)) return false
+  if (!portalReadsThread(actor, recordType, at)) return false
   // ---- owr-s1-1 (D2 a): a chat group's thread also asks the group wall — its people, the customer's buyer, sales and the owner; a
   // deleted group answers no but to its own history (owr-s1-l48). Without the group's facts in the scope (a thread row read as it is): the roles only.
   return recordType !== CHAT_GROUP_RECORD || groupMayOn(actor, permission, at, scope.group)

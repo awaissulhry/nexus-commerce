@@ -11,6 +11,8 @@ import { StaleVersionError, type CommandTools } from '../../core/command'
 import { actorOf, requireContext } from '../../core/context'
 import { portalSessionOf, type PortalSession } from '../../platform/auth/portal/authenticator'
 import { appClock, commandOn } from '../../platform/portal/tasks/clock'
+import { PRIVACY_WORDS } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
+import { portalSees, portalSeesPrivate, type PrivacyRecord } from '../brand-privacy/facts' // N22
 
 /**
  * Who reads and keeps the brand's own book (owr-s3-1; plan.md D10, D11 line 5; R3 § 3A; base settles 4 and 5).
@@ -26,6 +28,9 @@ import { appClock, commandOn } from '../../platform/portal/tasks/clock'
  *                   answers the state (`open: false`, nothing of the book read) on every load.
  *   money           only with the price grain of the person's role (Buyer, Finance, Admin; never the customer's Designer): the
  *                   contracts mark every amount `money.price` (the API drops it), and the money routes refuse in words.
+ *   end customers   N22 (session 6): a person who reads as a designer (no portal.privateDetails.view) reads the customers by NAME: no phone,
+ *                   no e-mail, no address, no delivery, until the brand's Admin shares its customers' contact details (always, or with
+ *                   one order: that order's card). Their contact and address cells are not written by them either (403 in words).
  *   bookWrite       ONE transaction in the partner scope for a write of the book: the change, then its line in the brand's OWN
  *                   history (BrandCustomerChange). Deliberately NOT command(): command() writes an AuditLog row (the office reads
  *                   it), may write OutboxEvent rows and keeps an IdempotencyReceipt with the answer — all three would carry the
@@ -47,6 +52,8 @@ export interface BookReader {
   readonly locale: BookLocale
   /** The person's price grain: amounts, Payments, the money lines of the history. */
   readonly seesPrices: boolean
+  /** N22: the contact details of the brand's customers (phone, e-mail, address, delivery). */
+  readonly seesEndCustomers: boolean
   /** portal.brandCustomers.manage over the party. */
   readonly mayManage: boolean
   /** A read in the partner scope (the party's rows only). */
@@ -73,6 +80,7 @@ export function bookReader(app: FastifyInstance, request: FastifyRequest): BookR
     userId: session.userId,
     locale,
     seesPrices: heldGrains(actor).has('price'),
+    seesEndCustomers: portalSeesPrivate(actor, scope), // a designer: what the Admin shares (`withShares`)
     mayManage: can(actor, PORTAL_BRAND_CUSTOMERS_MANAGE, scope),
     scoped: (work) => request.withClient(work),
     say: (words) => words[locale],
@@ -91,11 +99,23 @@ export async function agreementAccepted(reader: BookReader): Promise<boolean> {
   return row !== null
 }
 
+/** N22: the reader with what the brand's Admin shares with its designers (always, and with this one order); anyone else: as it is. */
+export async function withShares(reader: BookReader, record?: PrivacyRecord): Promise<BookReader> {
+  if (reader.seesEndCustomers) return reader
+  const sees = await reader.scoped((client) => portalSees(client, reader, record))
+  return { ...reader, seesEndCustomers: sees.endCustomer }
+}
+
+/** N22: who does not see the contact details writes none (403 in words). */
+export function assertSeesEndCustomers(reader: BookReader): void {
+  if (!reader.seesEndCustomers) throw new ForbiddenError(reader.say(PRIVACY_WORDS.endCustomerHidden))
+}
+
 /** The book reader once the brand accepted the agreement in force (else 403 with the issue `agreement`). */
 export async function openBook(app: FastifyInstance, request: FastifyRequest): Promise<BookReader> {
   const reader = bookReader(app, request)
   if (!(await agreementAccepted(reader))) throw refusal(reader, 'BOOK_NOT_ACCEPTED', BOOK_WORDS.agreementNeeded, 409)
-  return reader
+  return withShares(reader)
 }
 
 /** The reader who may keep the book (portal.brandCustomers.manage; the manifest checked it for a write route too). */

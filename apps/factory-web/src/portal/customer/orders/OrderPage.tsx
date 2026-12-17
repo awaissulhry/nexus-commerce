@@ -3,6 +3,7 @@
 import { createElement, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchRequestsOpen } from '../requests/api' // gh-s1-words (E11): the outside uploads' gate
 import { useRouter, useSearchParams } from 'next/navigation'
+import { isHiddenAddress } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
 import { failureWords } from '@nexus/factory-domain/payments/online/rules'
 import { shares } from '@nexus/factory-domain/production-brand/levels' // B-PR-40
 import { newIdempotencyKey } from '../../../lib/api/client'
@@ -146,6 +147,7 @@ import { useClaimWords } from '../../../lib/order-claim/words' // owr-s2-33: its
 import { PortalLineOptions } from './options/PortalLineOptions'
 import { usePortalPriceCheck } from './use-price-check' // F-CP-143: the customer's own price check (a price holder's)
 import { useOrderBook } from './book-doors' // owr-s2-7 step 1: For your customer
+import { OrderDesignersSee } from '../designers/OrderDesignersSee' // N22 (session 6)
 import { BOOK_NS } from '../book/model' // owr-s2-28 step 6
 // ---- owner round 2026-12-17, Session 3 PR 2: the message card (N32), "Things that wait" (N14), not read (N15), who chose the picture (N9)
 import { pictureChangeOf } from '../../../lib/order-message/model'
@@ -1034,7 +1036,8 @@ function OrderContainer({ id }: { id: string }) {
   }
 
   // B-W2b-170: "Copy tracking link" — a new link to the shipment's branded tracking page (its address in this answer only).
-  const linkHeld = preview ? t('shipments.copyLinkPreview') : offline ? t('held.offline') : null
+  // N22 (session 6): the brand's Admin hides the addresses from this person: a tracking link shows where the goods go.
+  const linkHeld = preview ? t('shipments.copyLinkPreview') : record && isHiddenAddress(record.order.shipTo) ? t('shipments.copyLinkHidden') : offline ? t('held.offline') : null
   const copyTrackingLink = (shipmentId: string) => {
     if (linkHeld) return
     makeTrackingLink(api, id, shipmentId, newIdempotencyKey())
@@ -1046,7 +1049,7 @@ function OrderContainer({ id }: { id: string }) {
           setTimeout(() => setCopied((current) => (current === `link:${shipmentId}` ? null : current)), 2000)
         })
       })
-      .catch((error: unknown) => setNotice({ tone: 'danger', key: isApiError(error) && error.kind === 'conflict' ? 'shipments.copyLinkTooMany' : 'shipments.copyLinkFailed' }))
+      .catch((error: unknown) => setNotice({ tone: 'danger', key: isApiError(error) && error.kind === 'conflict' ? 'shipments.copyLinkTooMany' : isApiError(error) && error.kind === 'forbidden' ? 'shipments.copyLinkHidden' : 'shipments.copyLinkFailed' }))
   }
 
   // ── the Lines tab's own (Session 2 PR 4): lines/PortalLines.tsx ────────────────────────────────────────────────────────
@@ -1352,6 +1355,7 @@ function OrderContainer({ id }: { id: string }) {
             problem: dialog.problem,
             discard: dialog.discard,
             shipTo: shipToLines(record.order.shipTo),
+            shipToHidden: isHiddenAddress(record.order.shipTo), // N22 (session 6)
             today,
             impact: dialog.draft.step === 'review' ? (dialog.impact ?? null) : null,
           },
@@ -1500,6 +1504,11 @@ function OrderContainer({ id }: { id: string }) {
         report: problemDialog.model,
         priceCheck: priceCheck.model, // F-CP-143
         book: book.model, // owr-s2-7 step 1
+        // N22 (session 6): "Designers see" — for who sees private details; a designer reads "Hidden by your Admin" in its place.
+        designersSee:
+          record && can('portal.privateDetails.view') ? (
+            <OrderDesignersSee order={{ recordType: 'SalesOrder', recordId: id }} name={orderNameOf(record.order, locale, t)} customerRef={record.order.customerRef} customer={book.model.customer?.name ?? null} offline={offline} />
+          ) : null,
         page, // owner round 2026-12-17 (Session 3 PR 2): the message card
         agreedHref: moneyPages ? `${frame.prefix}/agreed-prices` : null, // owr-s2-7 step 2: Linked records "Agreed prices <year>"
         pricesHref: moneyPages ? `${frame.prefix}/prices` : null, // owr-s2-7 step 2: Price check "Open Prices"

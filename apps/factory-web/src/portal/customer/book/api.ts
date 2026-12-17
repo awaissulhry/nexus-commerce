@@ -88,6 +88,8 @@ export const customerSchema = z.object({
   /** It has an order or a payment: Delete moves it to the archive (R30 a). No amount: every reader gets it. */
   archivesOnDelete: z.boolean().catch(true),
   contacts: z.array(contactSchema).catch([]),
+  /** N22 (session 6): the brand's Admin hides the contact details from this reader: names only, no phone, e-mail, address or delivery. */
+  detailsHidden: z.boolean().optional(),
   addresses: z.array(addressSchema).catch([]),
   links: z.array(linkSchema).catch([]),
   orders: z.array(customerOrderSchema).catch([]),

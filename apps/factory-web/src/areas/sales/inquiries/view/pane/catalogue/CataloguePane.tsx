@@ -8,7 +8,7 @@ import { DateField, Modal, Textarea } from '../../../../../../lib/i18n/ds-parts'
 import type { CatalogueRecord, IncomingRow } from '../../../api'
 import { acceptHeld, catalogueHeld, catalogueMain, catalogueOutcome, lineSizes, refuseHeld, REFUSE_MAX, type CatalogueActions, type CatalogueAction, type CatalogueModel } from '../../../catalogue-model'
 // ---- F-CP-157: the accept window's line map ----
-import { Plus, Trash2 } from 'lucide-react'
+import { Lock, Plus, Trash2 } from 'lucide-react'
 import { Select } from '@nexus/ui/primitives'
 import { Combobox } from '../../../../../../lib/i18n/ds-parts'
 import { customWords, lineMapRowsOf, linesToMap, MAP_INTO_MAX, ownSizesOf, type CatalogueDialog } from '../../../catalogue-model'
@@ -142,7 +142,11 @@ function Loaded({ model, actions, thread, row, nav, onClose, onNext, companyName
     { label: t('catalogue.facts.asked'), value: day(request.requestedDate) },
     {
       label: t('pane.facts.shipTo'),
-      value: ship ? (
+      value: request.shipToHidden ? (
+        <span className="fw-inq-hidden">
+          <Lock size={14} aria-hidden /> {t('pane.facts.hiddenByBrand')}
+        </span>
+      ) : ship ? (
         <span className="fw-inq-row">
           <span>{[ship.name, ship.line1, `${ship.postalCode} ${ship.city}`, ship.country].filter(Boolean).join(', ')}</span>
           {ship.approvalStatus === 'WAITING' && <Tag tone="warning" title={t('catalogue.facts.shipToWaitingHint')}>{t('pane.facts.shipToWaiting')}</Tag>}

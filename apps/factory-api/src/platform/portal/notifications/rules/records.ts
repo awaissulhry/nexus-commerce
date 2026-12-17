@@ -25,7 +25,7 @@ import { requestYourNumber } from '../../../../modules/sales/portal-ordering/you
 import { PORTAL_ORDER_DRAFTS_EDIT } from '@nexus/factory-domain/sales/portal-ordering/permissions'
 // owr-s1-2 (S1 THE CHAT, D2 a): a group's message is news only for the group's portal readers (its people, the customer's buyer).
 import { CHAT_GROUP_RECORD } from '@nexus/factory-domain/threads/chat/group-wall'
-import { groupFactsOf, mayOnThread } from '../../../threads/records'
+import { groupFactsOf, mayOnThread, portalReadsThread } from '../../../threads/records' // session 6 (N22): portalReadsThread
 
 /**
  * News of a partner's records from the W1/W2a modules' own events (B-W2b-167, PLT-148; design portal.frame Notifications,
@@ -307,6 +307,7 @@ async function messageDrafts(context: PartnerRuleContext, event: { readonly thre
     forReader: (reader: PartnerReader) =>
       home({ companyId, partyId })(reader) &&
       can(reader.actor, THREADS_READ, threadScope) &&
+      portalReadsThread(reader.actor, thread.recordType, threadScope) && // session 6 (N22): a quote's or an invoice's conversation tells who sees prices
       (members === null || (members.has(reader.personId) && can(reader.actor, PORTAL_PROJECTS_VIEW, threadScope))) && // B-TH-068
       (group === undefined || (group !== null && mayOnThread({ ...reader.actor, userId: reader.personId }, THREADS_READ, CHAT_GROUP_RECORD, group))) && // owr-s1-2
       (!isDraft || can(reader.actor, PORTAL_ORDER_DRAFTS_EDIT, threadScope)) && // B-CP-071
