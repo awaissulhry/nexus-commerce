@@ -1,4 +1,4 @@
--- Written by hand (Prisma does not model checks, triggers or data), after the generated 202612181110_sales_order_seen_schema and
+-- Written by hand (Prisma does not model checks, triggers or data), after the generated 202612181320_sales_order_seen_schema and
 -- before the policy migration. When the migrations are renumbered, keep this file as it is under its new timestamp (between the two).
 --
 -- N15 "Not read" (owner round 2026-12-17, Session 3 PR 2; the Owner's words: "what I have not read is bold, for me"). ADDITIVE: the
