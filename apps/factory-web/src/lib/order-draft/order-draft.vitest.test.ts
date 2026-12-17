@@ -7,9 +7,10 @@ import { CATALOGUE, createTranslator, messagesFor } from '../i18n/messages'
 import { I18nProvider } from '../i18n/provider'
 import { draftRecord, kindsRecord, describedLine, mtmLine, TODAY } from '../../portal/customer/neworder/design-data'
 import { draftSendHeld } from '../../portal/customer/neworder/model'
-import { choiceWords, draftSavedWords, draftViewOf, headerChanges, headerDraftOf, headerOnDraft, personWhat, productRowsOf, rowProductOf } from './model'
+import { choiceWords, draftSavedWords, draftViewOf, headerChanges, headerDraftOf, headerOnDraft, personWhat, productRowsOf, rowProductOf, sendHoldOf } from './model'
 import { DRAFT_NS, draftWordsFor } from './words'
-import { shownGridOf } from '../lines-grid/draft/model'
+import { CELL_OF_FIELD, shownGridOf } from '../lines-grid/draft/model'
+import { FootLine } from './view/FootLine'
 import { StillOpen, stillRowsOf } from './view/StillOpen'
 import { DraftPage, type DraftPageModel } from './view/DraftPage'
 import { PiecesBody, piecesOpenOf } from './view/RowWindows'
@@ -107,6 +108,53 @@ describe('Send is never held by a missing cell', () => {
     const nothing = draftRecord({ lines: [], request: { problems: missing.map((code) => ({ code, lineId: null, size: null })) } })
     expect(draftSendHeld(nothing.request, facts)).toBeNull()
     expect(draftSendHeld(draftRecord({ request: { problems: [{ code: 'DATE_PAST', lineId: null, size: null }] } }).request, facts)).toEqual({ key: 'held.problems', count: 1 })
+  })
+
+  // Session 2 PR 2 (the look: "54 long" held Send, and only the pale button's tooltip said "1 problem").
+  const kit = (locale: 'it' | 'en') => ({ t: td(locale), price: (value: string | null | undefined) => (value ? `€ ${value}` : null), locale })
+  const foot = (hold: ReturnType<typeof sendHoldOf>, locale: 'it' | 'en' = 'en', sendHeld: string | null = null, onTakePrices?: () => void) =>
+    textOf(render(createElement(FootLine, { hold, sendHeld, onShow: () => undefined, writeHeld: null, ...(onTakePrices ? { onTakePrices } : {}) }), locale))
+
+  it('a size outside the style’s list never holds it, on a line or on a person: told as made to order, no error', () => {
+    const line = draftRecord().request.lines[0]!
+    const own = draftRecord({ request: { problems: [{ code: 'SIZE_NOT_OFFERED', lineId: line.id, size: '54 long' }, { code: 'SIZE_NOT_OFFERED', lineId: line.id, size: 'XXL', personId: 'p1' }] } }).request
+    expect(draftSendHeld(own, { preview: false, offline: false, busy: false })).toBeNull()
+    expect(sendHoldOf(own, productRowsOf(own), kit('en'))).toBeNull()
+  })
+
+  it('every code that holds it is said in the foot in its own words, with the way to it — never "Nothing else is required." beside it', () => {
+    const request = draftRecord().request
+    const line = request.lines[0]!
+    const rows = productRowsOf(request)
+    const HEADER = ['DATE_PAST', 'SHIP_TO_ARCHIVED', 'TOO_MANY_LINES']
+    const places: Record<string, string | null> = {}
+    for (const code of PROBLEM_CODES.filter(holdsSend)) {
+      const lineId = HEADER.includes(code) ? null : line.id
+      const hold = sendHoldOf({ ...request, problems: [{ code, lineId, size: null }] }, rows, kit('en'))!
+      for (const locale of ['en', 'it'] as const) {
+        const said = foot(sendHoldOf({ ...request, problems: [{ code, lineId, size: null }] }, rows, kit(locale)), locale)
+        expect(said, `${code} ${locale}`).not.toMatch(/window\.|problem\.|draftPage\.|\{/)
+        expect(said.length, `${code} ${locale}`).toBeGreaterThan(20)
+        expect(said).toContain(locale === 'en' ? 'Show me' : 'Mostratemi')
+        if (lineId) expect(said).toContain(locale === 'en' ? 'Line 1: ' : 'Riga 1: ')
+      }
+      places[code] = hold.entry.rowId ? CELL_OF_FIELD[hold.entry.field!] : hold.entry.id
+    }
+    expect(places).toEqual({ TOO_MANY_LINES: 'lines', DATE_PAST: 'date', SHIP_TO_ARCHIVED: 'address', STYLE_NOT_SOLD: 'product', COLOUR_DISCONTINUED: 'colour', PRICE_CHANGED: 'price:factory', SIZES_NOT_TOTAL: 'pieces', MTM_CLOSED: 'size', GARMENT_TYPE_GONE: 'size' })
+    // The window draws this line IN PLACE OF "Only a subject is needed. Nothing else is required."
+    const win = readFileSync(new URL('./view/DraftWindow.tsx', import.meta.url), 'utf8')
+    expect(win).toMatch(/\{holds \?\? <span className="fw-od-quiet fw-odw-only">\{model\.side\.lines > 0 \? t\('window\.onlyRest'\) : t\('window\.only'\)\}<\/span>\}/)
+  })
+
+  it('the first problem, then how many more; offline says why; prices no longer today’s are taken right there', () => {
+    const request = draftRecord().request
+    const two = { ...request, problems: [{ code: 'NO_TOTAL' as const, lineId: null, size: null }, { code: 'DATE_PAST' as const, lineId: null, size: null }, { code: 'SHIP_TO_ARCHIVED' as const, lineId: null, size: null }] }
+    expect(foot(sendHoldOf(two, [], kit('en')))).toBe('The requested delivery date has passed: choose today or a later day. +1 more Show me')
+    expect(foot(null)).toBe('')
+    expect(foot(null, 'en', 'You are offline.')).toBe('You are offline.')
+    const price = sendHoldOf({ ...request, problems: [{ code: 'PRICE_CHANGED', lineId: request.lines[0]!.id, size: null }] }, productRowsOf(request), kit('en'))
+    expect(foot(price, 'en', null, () => undefined)).toContain("Take today's prices")
+    expect(foot(price, 'it', null, () => undefined)).toContain('Prendete i prezzi di oggi')
   })
 })
 

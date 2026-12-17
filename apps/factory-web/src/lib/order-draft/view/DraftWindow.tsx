@@ -10,10 +10,11 @@ import { WindowShell } from '../../window-shell/view/WindowShell'
 import { DraftLinesGrid, type DraftGridDoor, type DraftGridHost } from '../../lines-grid/draft/DraftLinesGrid'
 import type { ReadPictures } from '../../record-picture/cache'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
-import type { HeaderDraft, HeaderField, ShipToOption, StillOpenEntry } from '../model'
+import type { HeaderDraft, HeaderField, SendHold, ShipToOption, StillOpenEntry } from '../model'
 import type { DraftFile, DraftFilePart } from '../schema'
 import { DraftDoorProvider, useDraftWords } from '../words'
 import { attach, OrderTop, type ForCustomer, type OrderLetterModel } from './OrderTop'
+import { FootLine } from './FootLine'
 import { StillOpen } from './StillOpen'
 import '../order-draft.css'
 
@@ -67,6 +68,8 @@ export interface DraftWindowModel {
   readonly side: { readonly lines: number; readonly draft: boolean; readonly stillOpen: readonly StillOpenEntry[]; readonly openCount: number }
   /** Why Send waits (words), or null. */
   readonly sendHeld: string | null
+  /** The value that holds Send, in its own words (the foot says it, with "Show me"); absent or null: none does. */
+  readonly hold?: SendHold | null
   readonly busy: boolean
   /** Why the bin waits (words), or null; the question is open. */
   readonly deleteHeld: string | null
@@ -87,6 +90,8 @@ export interface DraftWindowActions {
   /** Save and close: Cancel, Esc, the backdrop, the X (every field saves as it is left; nothing is deleted). */
   readonly onClose: () => void
   readonly onSend?: () => void
+  /** "Take today's prices": the prices on the lines were no longer today's. */
+  readonly onTakePrices?: () => void
   readonly onHeader?: (field: HeaderField, value: string) => void
   readonly onHeaderLeave?: (field: HeaderField) => void
   readonly onAddAddress?: () => void
@@ -169,12 +174,19 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
   // Still open: a row of it takes you to its field — a line's cell in the grid, the Subject or the date on top.
   const goTo = ({ id, rowId, field }: StillOpenEntry) => {
     if (rowId && gridDoor) return window.requestAnimationFrame(() => gridDoor.goTo(rowId, field ?? null))
+    if (id === 'address' || id === 'lines') {
+      const own = document.getElementById(id === 'address' ? 'od-deliver' : 'od-products')
+      own?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      return void window.requestAnimationFrame(() => own?.focus({ preventScroll: true }))
+    }
     const place = document.getElementById(id === 'subject' ? 'od-subject' : 'od-date')
     const target = place instanceof HTMLInputElement ? place : place?.querySelector<HTMLElement>('.nds-datefield button, .nds-datefield input')
     place?.scrollIntoView({ block: 'center', behavior: 'smooth' })
     window.requestAnimationFrame(() => target?.focus({ preventScroll: true }))
   }
   const stillOpen = <StillOpen entries={model.side.stillOpen} openCount={model.side.openCount} subjectNeeded={!model.header.subject.trim() && !model.header.note.trim()} onGo={goTo} />
+  // What holds Send is said here, never only by a pale button: the value's own words, and the way to it; else why nothing goes now (offline).
+  const holds = model.hold || model.sendHeld ? <FootLine hold={model.hold ?? null} sendHeld={model.sendHeld} onShow={goTo} onTakePrices={actions.onTakePrices} writeHeld={model.writeHeld} /> : null
   const askDelete = (
     <Button size="sm" variant="quiet" heldReason={model.deleteHeld} onClick={() => actions.onAsk?.()}>
       {t('window.deleteDraft')}
@@ -192,7 +204,7 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
   ) : editing ? (
     <>
       {stillOpen}
-      <span className="fw-od-quiet fw-odw-only">{model.side.lines > 0 ? t('window.onlyRest') : t('window.only')}</span>
+      {holds ?? <span className="fw-od-quiet fw-odw-only">{model.side.lines > 0 ? t('window.onlyRest') : t('window.only')}</span>}
     </>
   ) : null
   // The grid's own doors: a phone's foot draws "Add lines" beside Send; Still open takes you to a line's cell.
@@ -260,6 +272,7 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
       >
         <DraftWindowBody model={model} actions={actions} slots={slots} draftsShown={draftsShown} onGridDoor={onGridDoor} phoneEnd={
             <>
+              {holds}
               {stillOpen}
               {model.side.draft ? askDelete : null}
             </>

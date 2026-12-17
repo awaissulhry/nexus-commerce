@@ -94,7 +94,7 @@ describe('the codes the page words match the domain', () => {
       }
       for (const kind of ['conflict', 'invalid', 'forbidden', 'not_found', 'rate_limited', 'unavailable', null]) expect(t(locale)(refusalOf(kind))).not.toMatch(/^refusal\./)
     }
-    expect(problemWords({ code: 'SIZE_NOT_OFFERED', lineId: lines[0]!.id, size: '62' }, lines, dkit('en'))).toBe('Size 62 is not offered for JKT-100.')
+    expect(problemWords({ code: 'SIZE_NOT_OFFERED', lineId: lines[0]!.id, size: '62' }, lines, dkit('en'))).toBe('Size 62 is not in the list of JKT-100: it is made to order, and the factory confirms it.')
     expect(noticeWords('PRICE_CHANGED', { priceNow: '410.00', priceThen: '400.00' }, dkit('it'))).toBe('Prezzo ora € 410.00 (era € 400.00)')
   })
 })

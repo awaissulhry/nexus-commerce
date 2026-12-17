@@ -362,8 +362,8 @@ export function cellOfIssue(path: string, row: Pick<GridRowInput, 'ownValues'>):
   return (name && cells[name]) ?? null
 }
 
-/** Where a row of "Still open" takes you: the field's cell. */
-export const CELL_OF_FIELD: Readonly<Record<StillOpenField, string>> = Object.freeze({ model: 'product', material: 'material', sizes: 'size', pieces: 'pieces' })
+/** Where a row of "Still open" and the foot's "Show me" take you: the field's cell. */
+export const CELL_OF_FIELD: Readonly<Record<StillOpenField, string>> = Object.freeze({ model: 'product', material: 'material', sizes: 'size', pieces: 'pieces', colour: 'colour', price: 'price:factory' })
 
 /** The cell a refused row's words stand in: the one it is about, else Product. */
 export function cellOfVerdict(verdict: Extract<RowVerdict, { ok: false }>, row: Pick<GridRowInput, 'ownValues'>): string {

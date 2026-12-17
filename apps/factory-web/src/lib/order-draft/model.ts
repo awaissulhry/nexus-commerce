@@ -4,6 +4,7 @@ import { addressLine } from '../address-line'
 import { LIMITS, STILL_OPEN_KINDS, type CustomLine, type CustomLineKind, type DraftChoice, type DraftFile, type DraftLine, type DraftPerson, type DraftRecord, type DraftRequest, type HeaderBody, type MadeToMeasure, type MeasureBy, type NoticeCode, type OwnNumber, type PersonFields, type Problem, type SavedBy, type ShipTo, type SizeAsk, type Sizing, type StillOpen, type StillOpenKind } from './schema'
 import { DRAFT_FILES_MAX } from '@nexus/factory-domain/sales/portal-ordering/draft-files'
 import { PEOPLE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/people'
+import { holdsSend } from '@nexus/factory-domain/sales/portal-ordering/rules'
 
 /**
  * The ONE draft order, pure (THE SIMPLE ORDER START, od-w1.1 — moved out of the portal's New order, `portal/customer/neworder/model.ts`,
@@ -659,8 +660,35 @@ export interface StillOpenEntry {
 }
 
 /** owr-s2-12 (walk 107): the fields of a line a Still open row takes the cursor to (the lines table marks each cell `data-field`). */
-export type StillOpenField = 'model' | 'material' | 'sizes' | 'pieces'
+export type StillOpenField = 'model' | 'material' | 'sizes' | 'pieces' | 'colour' | 'price'
 const FIELD_OF_KIND: Readonly<Partial<Record<StillOpenKind, StillOpenField>>> = { PRODUCT: 'model', COLOUR: 'material', SIZING: 'sizes', PIECES: 'pieces' }
+/**
+ * What holds Send, in words (Session 2 PR 2; the Owner's rule: a stop is never silent): the FIRST problem the domain's `holdsSend` names
+ * ("Line 2: SEED-JKT-05 is no longer sold to you: remove the line."), how many more there are, and where "Show me" goes — the line's cell,
+ * the date or the address on top. `prices`: the prices on the lines are no longer today's, so its button takes today's instead.
+ */
+export interface SendHold {
+  readonly words: string
+  readonly more: number
+  readonly prices: boolean
+  readonly entry: StillOpenEntry
+}
+const FIELD_OF_PROBLEM: Readonly<Partial<Record<Problem['code'], StillOpenField>>> = { COLOUR_DISCONTINUED: 'colour', SIZES_NOT_TOTAL: 'pieces', PRICE_CHANGED: 'price', MTM_CLOSED: 'sizes', GARMENT_TYPE_GONE: 'sizes' }
+export function sendHoldOf(request: Pick<DraftRequest, 'problems' | 'lines' | 'customLines'>, rows: readonly Pick<ProductRow, 'id' | 'seq'>[], kit: WordsKit): SendHold | null {
+  const holding = request.problems.filter((problem) => holdsSend(problem.code))
+  const first = holding[0]
+  if (!first) return null
+  const seq = rows.find((row) => row.id === first.lineId)?.seq
+  const words = problemWords(first, request.lines, kit, request.customLines ?? [])
+  const id = first.lineId !== null ? 'line' : first.code === 'SHIP_TO_ARCHIVED' ? 'address' : first.code === 'DATE_PAST' ? 'date' : 'lines'
+  return {
+    words: seq === undefined ? words : kit.t('window.holdLine', { seq, words }),
+    more: holding.length - 1,
+    prices: first.code === 'PRICE_CHANGED',
+    entry: { id, label: words, what: null, rowId: first.lineId, field: first.lineId !== null ? (FIELD_OF_PROBLEM[first.code] ?? 'model') : null },
+  }
+}
+
 /** The order of a line's rows (the table's own order: material, the options, sizes, pieces). */
 const FIELD_RANK: Readonly<Record<string, number>> = { COLOUR: 0, CHOICE: 1, SIZING: 2, PIECES: 3 }
 const MATERIAL_TOPIC_WORDS = /^(material|materiale|materials|materiali|leather|pelle)$/i

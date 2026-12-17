@@ -33,6 +33,7 @@ import {
   type DraftRecord,
   type DraftRow,
   type NewLine,
+  takeTodaysPrices,
 } from './api'
 import type { NewOrderPhase } from './band'
 import {
@@ -45,6 +46,7 @@ import {
   newOrderHref,
   NS,
   piecesOfCells,
+  priceText,
   refusalOf,
   reorderBody,
   reorderStart,
@@ -95,7 +97,7 @@ import { CUSTOM_LINE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/
 // the order, the after-Send state. The window is the shared part's (lib/order-draft/view/DraftWindow); the commands stay here.
 import { recordSchema } from './api'
 import { DraftWindow, type DraftWindowModel } from '../../../lib/order-draft/view/DraftWindow'
-import { draftSavedWords, remakeNumberOf, shipToOptions, stillOpenFieldsOf } from '../../../lib/order-draft/model'
+import { draftSavedWords, remakeNumberOf, sendHoldOf, shipToOptions, stillOpenFieldsOf } from '../../../lib/order-draft/model'
 import { lineRowsOfDraft, ownColumnsOfRecord, type LinePrices, type ModelStyle, type NewDesignKind } from '../../../lib/order-lines/model'
 import { ownColumnsPort } from '../../../lib/order-lines/api'
 import type { OwnColumn } from '../../../lib/order-lines/schema'
@@ -1334,7 +1336,7 @@ function NewOrderContainer() {
     // owr-s2-12 P4: the order this draft remakes (by the customer's own number), and whether its lines are here already.
     remake: request?.remakeOf ? { order: request.remakeOf.yourNumber.words[locale === 'it' ? 'it' : 'en'], linked: lineRows.length > 0, id: request.remakeOf.id, subject: remakeSubject?.id === request.remakeOf.id ? remakeSubject.subject : null } : null, // owr-portal-fa (L3)
     header,
-    headerErrors,
+    headerErrors: headerProblem('requestedDate', header, today) ? { ...headerErrors, requestedDate: 'head.problem.datePast' } : headerErrors, // a day that passed since it was typed holds Send: its field says it
     shipTo: shipToOptions(record?.addresses ?? [], header.shipToAddressId || null),
     // owr-s2-7 step 1 (R5 P3): the book open here → "For your customer" in Ship to's place; else Ship to as before.
     forCustomer: draftBook.model.state === 'ready' ? { value: draftBook.model.value, choices: draftBook.model.choices, held: heldWords ?? (!draftBook.model.manage ? dw.t('window.forCustomerRead') : draftBook.model.busy ? dw.t('window.saving') : null), said: draftBook.model.said } : null,
@@ -1365,6 +1367,7 @@ function NewOrderContainer() {
       pictureId: request?.picture?.fileId ?? null, // owr-s2-11 (walk 108): "· the picture of the order" on its row
     },
     side: { lines: lineRows.length, draft: request !== null, stillOpen: windowEntries, openCount: windowEntries.length },
+    hold: request && sendHeldNow?.key === 'held.problems' ? sendHoldOf(request, od, { t: dw.t, price: (value) => priceText(value, request.currency, locale), locale }) : null,
     sendHeld: request ? sendWords : null, // owr-s2-17 (look S2-5): pressable before the first word (a press says what is needed)
     busy: sending,
     deleteHeld: request ? discardWords : dw.t('window.sendFirst'),
@@ -1407,6 +1410,7 @@ function NewOrderContainer() {
         actions={{
           onClose: () => void close(),
           onSend: () => void send(),
+          onTakePrices: () => void write('takePrices', (version, key) => takeTodaysPrices(api, request!.id, version, key)),
           onLeaveLines: () => linesDoor.settled('leave'),
           onHeader: (field, value) => {
             setHeader((now) => ({ ...now, [field]: value }))

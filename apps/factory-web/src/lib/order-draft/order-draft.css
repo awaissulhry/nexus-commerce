@@ -483,11 +483,15 @@
 .fw-wsh-more:has(.fw-odw-only) { display: flex; flex: 1 1 auto; align-items: center; gap: var(--nds-space-8); min-width: 0; }
 .fw-od-stillmenu > .nds-btn, .nds-modal.fw-wsh:has(.fw-odw) > .nds-modal-f .fw-od-stillmenu > .nds-btn { min-height: 24px; padding: 0 var(--nds-space-10); border-color: transparent; border-radius: var(--nds-radius-full); background: var(--nds-warning-soft); color: var(--nds-warning-text); }
 .fw-odw-addlines, .fw-odw-phoneend { display: none; }
+/* what holds Send, in words, with the way to it (in place of "Nothing else is required.") */
+.fw-odw .fw-odw-hold, .fw-wsh-more > .fw-odw-hold { display: inline-flex; align-items: center; gap: var(--nds-space-8); min-width: 0; color: var(--nds-warning-text); }
+.fw-odw-hold > svg, .fw-odw-hold > .nds-btn { flex: none; }
 /* a phone (design 6): the foot is "Add lines" and "Send"; what is still open and "Delete draft" stand at the end of the page */
 @media (max-width: 719px) {
   .fw-odw-types, .fw-odw-small.nds-btn { display: none; }
   .fw-odw-savedtag { display: inline-flex; }
   .fw-odw-lines { flex: none; min-height: 0; padding: var(--nds-space-12) var(--nds-space-16); }
+  .fw-odw-phoneend > .fw-odw-hold { flex: 1 0 100%; }
   .fw-odw > .fw-odw-phoneend { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); padding-bottom: var(--nds-space-16); }
   .nds-modal.fw-wsh:has(.fw-odw):not(:has(.fw-odw-askfoot)) > .nds-modal-f { flex-direction: row; align-items: center; }
   .nds-modal.fw-wsh:has(.fw-odw):not(:has(.fw-odw-askfoot)) > .nds-modal-f > :not(.fw-odw-addlines, :last-child) { display: none; }

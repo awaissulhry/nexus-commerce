@@ -120,6 +120,7 @@ export function OrderTop({ model, actions, picture, customer }: { readonly model
         ) : (
           <Field label={t('top.deliver')} error={error('shipToAddressId')} hint={chosen?.state === 'WAITING' ? t('head.shipToWaiting') : chosen?.state === 'ARCHIVED' ? t('head.shipToGone') : undefined}>
             <Select
+              id="od-deliver"
               value={model.header.shipToAddressId}
               disabled={held}
               onChange={(event) => {
