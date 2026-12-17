@@ -1,5 +1,6 @@
 /* Session 2 PR 4 (design 4w) — the lines a Confirm asks, in both windows. Layout only, DS tokens only; a narrow room or screen: two columns. */
-.fw-cr { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.fw-cr,
+.fw-cr-window { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
 .fw-cr-line { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
 .fw-cr-line + .fw-cr-line { padding-top: var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); }
 .fw-cr-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); min-width: 0; overflow-wrap: anywhere; }

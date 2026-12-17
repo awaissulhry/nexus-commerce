@@ -34,8 +34,12 @@ export interface ConfirmLineView {
   readonly choices: string | null
   /** The price it has now, written; the price right only. */
   readonly priceNow: string | null
+  /** What becomes of the size it was asked in, while nothing else is typed or picked. */
+  readonly sizeHint?: string | null
   /** The host's own act on this line ("Refuse…"), at the end of its head. */
   readonly act?: ReactNode
+  /** The host's own part under its fields. */
+  readonly foot?: ReactNode
 }
 export interface StyleChoice {
   readonly id: string
@@ -115,7 +119,7 @@ function ConfirmLine({ line, model, actions }: { readonly line: ConfirmLineView;
     </Field>
   )
   const size = ask.madeToMeasure ? null : (
-    <Field label={f('cr.size')}>
+    <Field label={f('cr.size')} hint={line.sizeHint && entry.size === (ask.size ?? '') && entry.styleId === (ask.style?.id ?? null) ? line.sizeHint : undefined}>
       {offered.length > 0 ? (
         <Select value={entry.size.trim() || (onlySize ?? '')} onChange={(event) => actions?.onEntry(ask, { size: event.target.value })}>
           {entry.size.trim() === '' && onlySize === null ? <option value="">{f('cr.pickSize')}</option> : null}
@@ -245,6 +249,7 @@ function ConfirmLine({ line, model, actions }: { readonly line: ConfirmLineView;
       ) : price ? (
         <div className="fw-cr-fields is-size">{price}</div>
       ) : null}
+      {line.foot}
     </section>
   )
 }

@@ -173,6 +173,13 @@ export function sameProductAs(ask: LineAsk, asks: readonly LineAsk[], entries: L
   return first && first.id !== ask.id ? first : null
 }
 
+/** The code of the product the line has now: the one it names, or the one picked for it. */
+export function codeNowOf(ask: LineAsk, entries: LinesEntry, facts: Pick<LineFacts, 'details'>): string | null {
+  const styleId = entries.lines[ask.id]?.styleId ?? null
+  if (ask.style && ask.style.id === styleId) return ask.style.code
+  return ask.close.find((product) => product.styleId === styleId)?.code ?? (styleId ? facts.details[styleId]?.code : null) ?? null
+}
+
 // ---- its colour --------------------------------------------------------------------------------------------------------------------------
 /** The colours a line may be made in: the product's active ones; of a design still being drawn, every one it has. */
 export const coloursOf = (detail: StyleDetail | undefined): StyleDetail['colourways'] => (detail?.colourways ?? []).filter((colour) => colour.status === 'ACTIVE' || (detail!.status === 'DRAFT' && colour.status !== 'ARCHIVED'))
@@ -233,7 +240,7 @@ export function shapeOf(ask: LineAsk, onlySize: string | null): 'ONE' | 'RUN' {
   return ask.sizesMayFollow && (ask.madeToMeasure || (ask.size === null && ask.pieces !== null)) && onlySize === null ? 'RUN' : 'ONE'
 }
 
-const wholeOf = (typed: string): number | null => (/^\d{1,7}$/.test(typed.trim()) && Number(typed) > 0 ? Number(typed) : null)
+export const wholeOf = (typed: string): number | null => (/^\d{1,7}$/.test(typed.trim()) && Number(typed) > 0 ? Number(typed) : null)
 /** A price as typed ("18,50", "€ 1.20") as the body's decimal; null: it does not read as one. */
 export function priceOf(typed: string): string | null {
   const text = typed.replace(/[\s€]/g, '').replace(',', '.')

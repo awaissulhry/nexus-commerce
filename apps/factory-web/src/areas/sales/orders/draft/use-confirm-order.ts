@@ -8,7 +8,7 @@ import type { Locale } from '../../../../lib/i18n/locales'
 import { productRowsOf } from '../../../../lib/order-draft/model'
 import type { DraftRecord } from '../../../../lib/order-draft/schema'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override' // owr-s2-ov2a: the override kit
-import type { LineAsk } from '../confirm-row/model'
+import { codeNowOf, type LineAsk } from '../confirm-row/model'
 import { useConfirmLines, type ConfirmLinesActions } from '../confirm-row/use-lines'
 import { confirmWhyOf, type LineWhy, type SentLines } from '../confirm-row/why'
 import { readOtherRows, type ConfirmAnswer, type ConfirmBody, type OtherRows } from './api'
@@ -126,11 +126,7 @@ export function useConfirmOrder(input: {
         const failed = warnings ? null : confirmProblemOf(error)
         if (failed === 'cf.changed') latest.current.onReread?.()
         const { asks: asked, entries: typed, openLines } = latest.current
-        const codeOf = (ask: LineAsk): string | null => {
-          const styleId = typed.lines[ask.id]?.styleId ?? null
-          return ask.style?.id === styleId ? ask.style.code : (ask.close.find((product) => product.styleId === styleId)?.code ?? (styleId ? latest.current.facts.details[styleId]?.code : null) ?? null)
-        }
-        const why = failed ? confirmWhyOf(error, confirm.sent, asked.map((ask) => ({ id: ask.id, seq: ask.seq, code: codeOf(ask) }))) : []
+        const why = failed ? confirmWhyOf(error, confirm.sent, asked.map((ask) => ({ id: ask.id, seq: ask.seq, code: codeNowOf(ask, typed, latest.current.facts) }))) : []
         // A line that went as it is and was refused asks its product and colour after all.
         openLines(asked.filter((ask) => ask.mayChange && why.some((entry) => entry.lineId === ask.id)).map((ask) => ask.id))
         setState((then) => (then ? { ...then, busy: false, anyway: warnings ? { warnings, ...confirm } : null, failed, why } : then))
