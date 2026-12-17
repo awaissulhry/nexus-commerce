@@ -366,6 +366,16 @@ export const FORBIDDEN_BRAND_KEYS = Object.freeze([
   'stageSetById',
   'byHand',
   'stageByHand',
+  // N20 (session 6): a basket, who works on it and where — My production's board names an order and its pieces only.
+  'bundleId',
+  'basketCode',
+  'worker',
+  'workerId',
+  'team',
+  'teams',
+  'teamId',
+  'stationId',
+  'waitingSince',
 ] as const)
 
 /** The forbidden keys found anywhere in a value (paths like `items/0/health/note`), in the order met. */
