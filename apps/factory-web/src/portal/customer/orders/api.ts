@@ -20,6 +20,7 @@ import { PRODUCTION_SHARE_LEVELS } from '@nexus/factory-domain/production-brand/
 import { LIFE_NOTE_KINDS, ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { ownColumnSchema, ownValueSchema } from '../../../lib/order-lines/schema'
 import { gridLineShape } from '../../../lib/lines-grid/order/schema'
+import type { FileRoutes } from '../../../lib/lines-grid/draft/use-draft-files'
 import { lineLayoutSchema, lineShipToSchema, type LineShipTo } from '../../../lib/order-draft/schema'
 import { SALES_LINE_KINDS } from '@nexus/factory-domain/sales/quotes/quotes' // pp-w1 (w1.4, O3-B1): + FEE, a charge line
 import { messageFields } from '../../../lib/order-message/schema' // N32, N9 (owner round 2026-12-17, Session 3)
@@ -960,6 +961,13 @@ export async function replacePortalFile(api: ApiClient, fileId: string, file: Fi
   const done = await api.post(`/portal/files/${enc(made.file.id)}/complete`, { body: {}, schema: z.object({ file: addedFile }), idempotencyKey: newIdempotencyKey() })
   return { id: done.file.id, status: done.file.status }
 }
+/** The four acts for the files of a lines grid (lib/lines-grid/draft/use-draft-files.ts). */
+export const portalFileRoutes = (api: ApiClient): FileRoutes => ({
+  rename: (file, name) => renamePortalFile(api, file.id, name),
+  replace: (file, next) => replacePortalFile(api, file.id, next, next.name),
+  remove: (file) => removePortalFile(api, file.id),
+  putBack: (fileId) => putBackPortalFile(api, fileId),
+})
 /** GET /files/:fileId/preview — a file's inline address for its tile (the generic preview serves a partner its own shared files). */
 export const previewPortalFile = (api: ApiClient, fileId: string) =>
   api.get(`/files/${enc(fileId)}/preview`, { schema: z.object({ preview: z.object({ url: z.string(), headers: z.record(z.string(), z.string()).optional(), expiresAt: z.string() }).passthrough() }) }).then((answer) => answer.preview)

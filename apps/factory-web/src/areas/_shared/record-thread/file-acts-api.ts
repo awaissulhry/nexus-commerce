@@ -4,6 +4,7 @@ import { completeUpload, presignedSchema } from '../../../record-panels/api'
 import { FILE_AUDIENCES, type FileAudience } from '../../../record-panels/model'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import { contentTypeOf } from '../../../lib/record-thread/attachments/model'
+import type { FileRoutes } from '../../../lib/lines-grid/draft/use-draft-files'
 
 /**
  * F-OF-303 (order FILES tab W3; 13-backend B-OF-010, B-OF-011, S3) — the acts on one file the new windows send, through the ONE client, at
@@ -50,6 +51,14 @@ export const removeFile = (api: ApiClient, fileId: string, body: { readonly reas
 
 /** POST /files/:fileId/put-back: a removed file (and its copies) back in every list. */
 export const putBackFile = (api: ApiClient, fileId: string) => api.post(`/files/${enc(fileId)}/put-back`, { body: {}, schema: anyAnswer, idempotencyKey: key() })
+
+/** Session 2 PR 4: the four acts for the files of a lines grid (lib/lines-grid/draft/use-draft-files.ts). */
+export const officeFileRoutes = (api: ApiClient): FileRoutes => ({
+  rename: (file, name) => renameFile(api, file.id, { version: file.version, name }),
+  replace: (file, next) => addVersion(api, file.id, next, next.name),
+  remove: (file) => removeFile(api, file.id),
+  putBack: (fileId) => putBackFile(api, fileId),
+})
 
 /** POST /sales/orders/:orderId/file-change-seen: the office saw that the customer changed a file after the print (the notice goes). */
 export const seeFileChange = (api: ApiClient, orderId: string) => api.post(`/sales/orders/${enc(orderId)}/file-change-seen`, { body: {}, schema: anyAnswer, idempotencyKey: key() })

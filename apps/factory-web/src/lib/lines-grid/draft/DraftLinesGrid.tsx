@@ -9,15 +9,16 @@ import { useLocale, useT } from '../../i18n/provider'
 import type { OrderLinesActions, OrderLinesModel } from '../../order-lines/view/OrderLinesTable'
 import { FilesCell } from '../../files-cell/view/FilesCell'
 import { FilesWindow } from '../../files-cell/view/FilesWindow'
-import type { DraftFile, GridRowInput } from '../../order-draft/schema'
+import type { GridRowInput } from '../../order-draft/schema'
 import type { LineHold, ShipToOption, StillOpenField } from '../../order-draft/model'
 import type { UploadRow } from '../../order-draft/view/files'
-import { FILES_CELL_NS, type CellFile } from '../../files-cell/model'
+import { FILES_CELL_NS, liveFiles, type CellFile } from '../../files-cell/model'
 import { PRODUCT_CELL_NS } from '../../product-cell/model'
 import { ProductCell } from '../../product-cell/view/ProductCell'
 import { LINES_GRID_NS, newRowKey, type GridRow, type LinesGridColumn, type RowWrite } from '../model'
 import { ownColumnOf, priceColumnsOf } from '../columns'
 import { createRowProducts } from './row-product'
+import type { DraftFiles } from './use-draft-files'
 import { type GridLayout } from '../labels'
 import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf } from '../prices'
 import { LinesGrid, type LinesGridDoor } from '../view/LinesGrid'
@@ -68,6 +69,7 @@ export interface DraftGridDoor extends Pick<LinesGridDoor, 'addLines' | 'goToNew
 // Made to measure: how many people, typed in its one row ("3" = Person 1 to 3, named later). In rows of their own, they change in their window.
 const countsPeople = (line: DraftGridLine | null): boolean => line?.sizing === 'MADE_TO_MEASURE' && line.rowsOfLine === 1
 const lineIdOf = (line: DraftGridLine): string => line.id
+const noPictures = (files: readonly CellFile[]): CellFile[] => [...files]
 
 /** The same value as long as its content is the same (a host's fresh array of the same rows rebuilds nothing). */
 function useSame<T>(value: T): T {
@@ -78,7 +80,8 @@ function useSame<T>(value: T): T {
 
 export interface DraftGridFiles {
   readonly onAdd: (rowId: string, sheets: boolean, files: File[]) => void
-  readonly onRemove?: (file: DraftFile) => void
+  /** Small pictures, View and Download, and what may be done with each file (use-draft-files.ts); absent: the files are only counted. */
+  readonly each?: DraftFiles
   readonly uploads: readonly UploadRow[]
   /** Why no file may be added now (words: a preview, offline, the cap, uploads closed), else null. */
   readonly addHeld: string | null
@@ -167,6 +170,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
   // ---- a row's files window (lib/files-cell): drop, paste or choose; take one out where the draft allows it ---------------------------
   const [filesFor, setFilesFor] = useState<string | null>(null)
   const filesLine = filesFor ? (lines.find((line) => line.id === filesFor) ?? null) : null
+  const withPictures = grid.files?.each?.withPictures ?? noPictures
   // Why this line takes no file now, though another may (a sent order: size sheets only).
   const sheetsOnly = grid.files?.sheetsOnly ?? null
   const fileHeldOf = useCallback((line: DraftGridLine | null): string | null => (line?.sizing === 'MADE_TO_MEASURE' ? null : sheetsOnly), [sheetsOnly])
@@ -292,8 +296,8 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
         width: 100,
         cardAt: 20,
         cardWide: true,
-        text: (line) => (line ? String(cellFilesOf(line, false).filter((file) => file.name !== null).length || '') : ''),
-        renderer: ({ row, column }) => <FilesCell files={cellFilesOf(row.line, false)} mayAdd={hasFiles && !model.writeHeld && fileHeldOf(row.line) === null} label={column.label} {...(hasFiles && row.line ? { onOpen: () => setFilesFor(row.line!.id) } : {})} />,
+        text: (line) => (line ? String(liveFiles(cellFilesOf(line, false)).length || '') : ''),
+        renderer: ({ row, column }) => <FilesCell files={withPictures(cellFilesOf(row.line, false))} mayAdd={hasFiles && mayWrite && !model.writeHeld && fileHeldOf(row.line) === null} label={column.label} {...(hasFiles && row.line ? { onOpen: () => setFilesFor(row.line!.id) } : {})} />,
         ...(hasFiles ? { onOpen: (row: GridRow<DraftGridLine>) => row.line && setFilesFor(row.line.id) } : {}),
       },
     ]
@@ -329,7 +333,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
       )
     }
     return out
-  }, [t, pc, products, productOptions, deliverOptions, delivers, offeredMaterials, byPersonWhy, personCell, people, onNewProduct, onNewAddress, own, prices, door, locale, grid.customer, makesNew, hasFiles, fileHeldOf, model.writeHeld, typesFactoryPrice])
+  }, [t, pc, products, productOptions, deliverOptions, delivers, offeredMaterials, byPersonWhy, personCell, people, onNewProduct, onNewAddress, own, prices, door, locale, grid.customer, makesNew, hasFiles, withPictures, mayWrite, fileHeldOf, model.writeHeld, typesFactoryPrice])
 
   const onWrite = useCallback(
     (writes: readonly RowWrite[]) => {
@@ -455,18 +459,11 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
       {filesLine && grid.files ? (
         <FilesWindow
           title={[fc('window.title', { n: filesLine.seq }), filesLine.product?.name ?? filesLine.words, filesLine.person ? personCell(filesLine.person) : filesLine.size].filter(Boolean).join(' · ')}
-          files={cellFilesOf(filesLine, !!grid.files.onRemove && !model.writeHeld && fileHeldOf(filesLine) === null)}
-          uploads={grid.files.uploads.filter((upload) => upload.lineId === filesLine.lineId)}
+          files={cellFilesOf(filesLine, mayWrite && !model.writeHeld && fileHeldOf(filesLine) === null)}
+          uploads={[...grid.files.uploads, ...(grid.files.each?.going ?? [])].filter((upload) => upload.lineId === filesLine.lineId)}
           door={{
-            ...(model.writeHeld ? {} : { onFiles: (list: File[]) => grid.files?.onAdd(filesLine.lineId, filesLine.sizing === 'MADE_TO_MEASURE', list) }),
-            ...(grid.files.onRemove && !model.writeHeld && fileHeldOf(filesLine) === null
-              ? {
-                  onRemove: (file: CellFile) => {
-                    const draftFile = filesLine.files.find((entry) => entry.id === file.id)
-                    if (draftFile) grid.files?.onRemove?.(draftFile)
-                  },
-                }
-              : {}),
+            ...grid.files.each?.door,
+            ...(!mayWrite || model.writeHeld ? {} : { onFiles: (list: File[]) => grid.files?.onAdd(filesLine.lineId, filesLine.sizing === 'MADE_TO_MEASURE', list) }),
           }}
           addHeld={model.writeHeld ?? fileHeldOf(filesLine) ?? grid.files.addHeld}
           filesInOrder={request ? [...(request.files?.logos ?? []), ...(request.files?.references ?? []), ...(request.files?.sheets ?? [])].length : 0}
