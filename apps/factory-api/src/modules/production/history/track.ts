@@ -198,11 +198,9 @@ export function endedRowOf(act: TrackAct, row: { readonly workOrderId: string | 
         (bundleId !== null || entry.workOrderId === row.workOrderId) &&
         (!act.operationId || entry.operationId === null || entry.operationId === act.operationId),
     )
-    if (!act.endsSourceId) found = holding.at(-1)
-    else {
-      found = holding.filter((entry) => entry.sourceId === act.endsSourceId).at(-1)
-      if (!found && act.source.type === 'DispatchAssignment') found = holding.filter((entry) => GIVE_ACTS.includes(entry.act)).at(-1)
-    }
+    // An act of a give (passed on, removed, taken back) ends a give: a Start for of the same person only where no give of theirs is open.
+    const give = act.source.type === 'DispatchAssignment' ? holding.filter((entry) => GIVE_ACTS.includes(entry.act)).at(-1) : undefined
+    found = act.endsSourceId ? (holding.filter((entry) => entry.sourceId === act.endsSourceId).at(-1) ?? give) : (give ?? holding.at(-1))
   }
   return found?.id ?? null
 }

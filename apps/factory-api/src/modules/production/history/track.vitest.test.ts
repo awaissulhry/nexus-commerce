@@ -123,6 +123,17 @@ describe('endedRowOf — the row an act ends', () => {
     expect(endedRowOf(withdraw('give-1'), facts, [early, late], new Set())).toBeNull()
   })
 
+  it('S5 N25: passed on, removed or taken back ends the give, also when a Start for came after it; the start only where no give is open', () => {
+    const give = open({ id: 'g1', act: 'GIVEN', sourceId: 'give-1' })
+    const late = open({ id: 's1', act: 'STARTED_FOR', sourceId: 'scan-1', at: new Date('2026-12-18T10:30:00Z') })
+    for (const act of ['PASSED_ON', 'REMOVED', 'TAKEN_BACK'] as const) {
+      expect(endedRowOf(take({ act }), facts, [give, late], new Set()), act).toBe('g1')
+      expect(endedRowOf(take({ act }), facts, [late], new Set()), act).toBe('s1')
+    }
+    // Taken over by a scan: the latest row, as before.
+    expect(endedRowOf(take({ act: 'TAKEN_OVER', source: { type: 'OperationScan', id: 'scan-2' } }), facts, [give, late], new Set())).toBe('s1')
+  })
+
   it('an undo ends its move; a team taken off ends its team given; a give ends nothing', () => {
     expect(endedRowOf(take({ act: 'MOVE_UNDONE', endsSourceId: 'move-1' }), facts, [open({ id: 'm1', act: 'MOVED', sourceId: 'move-1' })], new Set())).toBe('m1')
     expect(endedRowOf({ act: 'TEAM_TAKEN_OFF', siteId: SITE, salesOrderId: ORDER, teamId: 't1', source: { type: 'OrderTeam', id: 'ot' } }, { workOrderId: null, salesOrderId: ORDER, teamId: 't1' }, [open({ id: 'tg', act: 'TEAM_GIVEN', teamId: 't1', workOrderId: null, bundleId: null })], new Set())).toBe('tg')
