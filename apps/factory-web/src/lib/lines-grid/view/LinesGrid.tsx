@@ -40,12 +40,10 @@ import {
   notSavedRowsOf,
   notSavedWords,
   startEmpties,
-  type CellInput,
   type GridBand,
   type GridRow,
   type GridRowActions,
   type LinesGridColumn,
-  type RowWrite,
   type Unsaved,
   type WriteRows,
 } from '../model'

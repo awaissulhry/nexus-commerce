@@ -159,7 +159,7 @@ describe('the cells that are not saved are said (the lead’s point 2)', () => {
       ['r-2', { cells: { pieces: number(2), note: words('Logo') }, refusal: { cell: null, words: 'x' } }],
     ]) as unknown as Unsaved
     const left = notSavedRowsOf(unsaved, rows)
-    const en = createTranslator('en', catalogueFor('en', 'lines-grid'))
+    const en = createTranslator('en', catalogueFor('en', 'lines-grid', 'office'))
     const it_ = createTranslator('it', catalogueFor('it', 'lines-grid', 'outside'))
     expect(notSavedWords(left, label, en)).toBe('3 cells are not saved: line 3 Size · line 5 Pieces, Note')
     expect(notSavedWords(left.slice(0, 1), label, en)).toBe('1 cell is not saved: line 3 Size')
