@@ -4,7 +4,7 @@ import { FILES_DELETE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissio
 import { useScanner } from '../../../platform/files/scan/service'
 import { draftFilesWhere, everyDraftFileWhere, removedDraftFilesWhere } from '../portal-ordering/store'
 import { NO_CHANGE, officeCanChange, portalCanChange, portalNewVersion, removedFactsOf, requestFileActsOf, requestRemovedFilesOf, type ListedFile } from './acts'
-import { FILE_ACT_REFUSALS, isClosedOrder, isEndedRequest, isRequestSheet, portalChangeRefusal, portalPutBackRefusal, putBackOffered } from './rules'
+import { caseChangeRefusal, FILE_ACT_REFUSALS, isClosedOrder, isEndedRequest, isRequestSheet, portalChangeRefusal, portalPutBackRefusal, putBackOffered } from './rules'
 
 /**
  * s3-files (owner round 2026-12-17, the round lead's review of PR 1): what the customer may not change on an order's files — one rule
@@ -151,5 +151,15 @@ describe('s3-files: what the customer may not change', () => {
     // What is read: removed only, the version in force, never a sheet; the portal's shared files, a priced one only with the price grain.
     expect(removedDraftFilesWhere('r', ['l'], { door: 'portal', seesPrices: false })).toMatchObject({ status: 'REMOVED', supersededAt: null, visibility: { has: 'PARTNER' }, priced: false, AND: [{ OR: [{ category: null }, { category: { not: 'MEASUREMENTS' } }] }] })
     expect(removedDraftFilesWhere('r', ['l'], { door: 'office', seesPrices: true })).not.toHaveProperty('priced')
+  })
+
+  it('s4 (N30): a case’s photos: the customer until the factory decided, the office until the return is closed; an order’s file has no case', () => {
+    const at = (kind: 'RETURN' | 'COMPLAINT', status: string) => [caseChangeRefusal('portal', { kind, status }), caseChangeRefusal('office', { kind, status })]
+    for (const status of ['REQUESTED', 'AUTHORISED', 'RECEIVED']) expect(at('RETURN', status), status).toEqual([null, null])
+    expect(at('RETURN', 'INSPECTED')).toEqual(['CASE_DECIDED', null])
+    for (const status of ['CLOSED', 'REJECTED', 'CANCELLED']) expect(at('RETURN', status), status).toEqual(['CASE_DECIDED', 'CASE_CLOSED'])
+    for (const status of ['NEW', 'TRIAGED', 'INVESTIGATING']) expect(at('COMPLAINT', status), status).toEqual([null, null])
+    expect(at('COMPLAINT', 'CLOSED')).toEqual(['CASE_DECIDED', null])
+    expect([caseChangeRefusal('portal', undefined), caseChangeRefusal('office', undefined)]).toEqual([null, null])
   })
 })

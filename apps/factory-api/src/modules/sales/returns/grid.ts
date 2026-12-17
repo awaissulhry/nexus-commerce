@@ -123,15 +123,15 @@ export function caseWishWords(wish: RmaRow['outcomeWanted']) {
   return code ? { code, words: OUTCOME_WANTED_WORDS[code] } : null
 }
 
-/** The photos of some records (RMAs and lines) an office reader may see: live, in their order; per record id. */
-async function officePhotosOf(db: Reader, actor: Actor, rmas: readonly Pick<RmaRow, 'id' | 'companyId' | 'partyId'>[], lineIds: ReadonlyMap<string, string>) {
+/** The photos of some records (RMAs and lines) an office reader may see: live (or, `status` REMOVED, the ones taken out), in their order; per record id. */
+export async function officePhotosOf(db: Reader, actor: Actor, rmas: readonly Pick<RmaRow, 'id' | 'companyId' | 'partyId'>[], lineIds: ReadonlyMap<string, string>, status: 'AVAILABLE' | 'REMOVED' = 'AVAILABLE') {
   const readable = rmas.filter((rma) => can(actor, FILES_READ, { companyId: rma.companyId }))
   const out = new Map<string, { id: string; shared: boolean; contentType: string }[]>()
   if (readable.length === 0) return out
   const ids = new Set(readable.map((rma) => rma.id))
   const lines = [...lineIds].filter(([, returnId]) => ids.has(returnId)).map(([lineId]) => lineId)
   const rows = await db.storedFile.findMany({
-    where: { kind: 'PHOTO', status: 'AVAILABLE', supersededAt: null, OR: [{ recordType: RETURN_RECORD, recordId: { in: [...ids] } }, ...(lines.length ? [{ recordType: LINE_RECORD, recordId: { in: lines } }] : [])] },
+    where: { kind: 'PHOTO', status, supersededAt: null, OR: [{ recordType: RETURN_RECORD, recordId: { in: [...ids] } }, ...(lines.length ? [{ recordType: LINE_RECORD, recordId: { in: lines } }] : [])] },
     select: { id: true, recordType: true, recordId: true, seq: true, createdAt: true, visibility: true, contentType: true },
   })
   // The content wall per customer: a photo whose content is another customer's is left out.

@@ -58,6 +58,7 @@ export const manifest = defineManifest({
   'POST /portal/returns/:returnId/lines/:lineId/amount/accept': view,
   'POST /portal/returns/:returnId/lines/:lineId/amount/take-back': view,
   'GET /portal/returns/:returnId/lines/:lineId/amounts': view,
+  'GET /portal/returns/:returnId/photos': view,
   'PUT /portal/returns/:returnId/photos/order': view,
   'PUT /portal/complaints/:complaintId/photos/order': view,
 

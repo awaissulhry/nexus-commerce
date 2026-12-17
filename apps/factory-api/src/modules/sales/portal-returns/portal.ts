@@ -10,7 +10,8 @@ import type { ComplaintStatus } from '@nexus/factory-domain/quality/complaints/r
 import { StaleVersionError, type CommandSpec, type CommandTools } from '../../../core/command'
 import { portalOf } from '../../../platform/auth/portal/service'
 import type { FilesRuntime } from '../../../platform/files/service'
-import { appClock } from '../../../platform/portal/tasks/clock'
+import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
+import { PHOTO_ADDED_ACTION } from '../file-acts/rules'
 import { assertMayRequest, assertMayUpload, portalReader, type PortalReader } from './access'
 import { answerByFor, createComplaintInCommand, createRequestInCommand, itemsOf, NO_SCOPE, returnableFor, type ComplaintBody, type ReturnRequestBody } from './create'
 import { announcePhoto, completePhoto, instructionsPdf, presignOpen, returnPhotoTarget, sharedFile, type OpenMode, type PhotoUpload } from './files'
@@ -126,12 +127,22 @@ export async function portalReturnPhoto(files: FilesRuntime, app: FastifyInstanc
   return announcePhoto(files, request, reader.session.tenantId, reader.place, target, body, idempotencyKey)
 }
 
+/** s4 (N30): the person's own row of a photo it added (file-acts ownersOf: the customer takes out only its own), then the answer. */
+async function withAddedRow(app: FastifyInstance, request: FastifyRequest, reader: PortalReader, { file, added }: Awaited<ReturnType<typeof completePhoto>>, idempotencyKey?: string) {
+  if (added)
+    await commandOn(app, request, { name: PHOTO_ADDED_ACTION, idempotencyKey: idempotencyKey ? `${idempotencyKey}:by` : undefined, input: added }, async ({ audit }) => {
+      audit({ action: PHOTO_ADDED_ACTION, recordType: added.recordType, recordId: added.recordId, companyId: reader.place.companyId, after: { fileId: added.fileId, byPartner: true } })
+      return null
+    })
+  return { file }
+}
+
 export async function portalReturnPhotoDone(files: FilesRuntime, app: FastifyInstance, request: FastifyRequest, returnId: string, fileId: string, idempotencyKey?: string) {
   const reader = portalReader(app, request)
   assertMayUpload(reader)
   const row = await heldReturn(reader, returnId)
   const lines = await reader.inTenant((db) => readLines(db, [row.id]))
-  return completePhoto(files, request, reader.session.tenantId, reader.place, [{ type: RETURN_RECORD, id: row.id }, ...lines.map((line) => ({ type: LINE_RECORD, id: line.id }) as const)], fileId, idempotencyKey)
+  return withAddedRow(app, request, reader, await completePhoto(files, request, reader.session.tenantId, reader.place, [{ type: RETURN_RECORD, id: row.id }, ...lines.map((line) => ({ type: LINE_RECORD, id: line.id }) as const)], fileId, idempotencyKey), idempotencyKey)
 }
 
 export async function portalReportComplaint(app: FastifyInstance, request: FastifyRequest, body: ComplaintBody, idempotencyKey?: string) {
@@ -174,7 +185,7 @@ export async function portalComplaintPhotoDone(files: FilesRuntime, app: Fastify
   const reader = portalReader(app, request)
   assertMayUpload(reader)
   const row = await heldComplaint(reader, complaintId)
-  return completePhoto(files, request, reader.session.tenantId, reader.place, [{ type: COMPLAINT_RECORD, id: row.id }], fileId, idempotencyKey)
+  return withAddedRow(app, request, reader, await completePhoto(files, request, reader.session.tenantId, reader.place, [{ type: COMPLAINT_RECORD, id: row.id }], fileId, idempotencyKey), idempotencyKey)
 }
 
 /**

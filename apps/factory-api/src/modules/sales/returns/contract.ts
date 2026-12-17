@@ -685,6 +685,28 @@ export const picturesContract = defineContract({
   response: { 200: output({ photos: z.array(output({ id: id(), contentType: z.string(), small: small.nullable() })), products: z.array(output({ lineId: id(), small: small.nullable() })), asOf: instant() }) },
 })
 
+/**
+ * The photos of one row (or of the whole return) as the photos window lists them, both doors: the live ones in their order, then the ones
+ * taken out. `held`: why it may not be taken out (a live one) or put back (a taken-out one) now; null: it may.
+ */
+export const photoList = output({
+  photos: z.array(
+    output({
+      id: id(),
+      name: z.string(),
+      contentType: z.string(),
+      sizeBytes: z.number().int(),
+      shared: z.boolean(),
+      small: small.nullable(),
+      /** By whom: the customer's person or an office person by name; on the portal the factory is never a name. */
+      removed: output({ at: instant(), by: output({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string() }) }).nullable(),
+      held: s4Words.nullable(),
+    }),
+  ),
+})
+/** GET /sales/returns/:returnId/photos?lineId= */
+export const photoListContract = defineContract({ params: input({ returnId: id() }), querystring: input({ lineId: id().optional() }), response: { 200: photoList } })
+
 /** PUT /sales/returns/:returnId/lines/:lineId/photos/order: the row's photos in a new order (the first is the main one). */
 export const linePhotoOrderContract = defineContract({ params: lineParams, body: input({ ids: z.array(id()).min(1).max(ORDER_MAX) }), response: { 200: output({ photos: z.array(output({ id: id() })), unchanged: z.boolean() }) } })
 // ── end s4 (helper C2) ──

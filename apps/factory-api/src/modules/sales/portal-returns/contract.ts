@@ -319,7 +319,7 @@ export const shareEightDContract = defineContract({
 // The imports of this block stay with it (the file is shared by two builders).
 import { AMOUNT_LIMITS } from '@nexus/factory-domain/sales/returns/amounts'
 import { PICTURES_MAX } from '../../product/images/small-pictures'
-import { amountAnswer, amountCell, amountSums } from '../returns/contract'
+import { amountAnswer, amountCell, amountSums, photoList } from '../returns/contract'
 
 const s4Line = input({ returnId: id(), lineId: id() })
 const s4Small = output({ url: z.string(), expiresAt: at })
@@ -444,6 +444,8 @@ export const portalAmountHistoryContract = defineContract({
   },
 })
 
+/** GET /portal/returns/:returnId/photos?lineId=: a row's photos (or the request's own), live and taken out, as the photos window lists them. */
+export const portalReturnPhotoListContract = defineContract({ params: returnParams, querystring: input({ lineId: id().optional() }), response: { 200: photoList } })
 /** PUT /portal/returns/:returnId/photos/order {lineId|null, ids}: the request's (lineId null) or a row's photos in a new order. */
 export const portalReturnPhotoOrderContract = defineContract({ params: returnParams, body: input({ lineId: id().nullable(), ids: z.array(id()).min(1).max(CASE_LIMITS.photos) }), response: { 200: output({ photos: z.array(s4Photo), unchanged: z.boolean() }) } })
 /** PUT /portal/complaints/:complaintId/photos/order {ids}: the complaint's photos in a new order. */

@@ -28,6 +28,7 @@ import {
 import type { RecordedOutcomeWanted } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { CREDIT_WITHOUT_RETURN_EFFECT } from '@nexus/factory-domain/sales/returns-depth/rules'
 import type { CommandTx } from '../../../core/command'
+import { LIVE_FILE_STATUS } from '../../../platform/files/live'
 import { reasonWords } from '../../../platform/reasons/service'
 import { sourceDdtsOf } from '../../shipping/ddt/sources-store'
 import { policyOf } from './policy'
@@ -295,7 +296,7 @@ export async function readFloorLines(db: Reader, returnId: string, options?: Lin
 /** Photo counts per record id of a record type (not deleted). */
 export async function photoCounts(db: Reader, recordType: string, recordIds: readonly string[]): Promise<Map<string, number>> {
   if (recordIds.length === 0) return new Map()
-  const rows = await db.storedFile.groupBy({ by: ['recordId'], where: { recordType, recordId: { in: [...recordIds] }, kind: 'PHOTO', status: { not: 'DELETED' } }, _count: { _all: true } })
+  const rows = await db.storedFile.groupBy({ by: ['recordId'], where: { recordType, recordId: { in: [...recordIds] }, kind: 'PHOTO', status: LIVE_FILE_STATUS /* s4 (N30) */ }, _count: { _all: true } })
   return new Map(rows.map((row) => [row.recordId, row._count._all]))
 }
 

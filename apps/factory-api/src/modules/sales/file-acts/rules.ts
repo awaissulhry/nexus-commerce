@@ -1,3 +1,5 @@
+import { complaintTakesPhotos, returnTakesPhotos, type ComplaintStatus } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { isFinal, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
 import type { SenderFace } from './acts'
 
 /**
@@ -11,6 +13,8 @@ import type { SenderFace } from './acts'
  *                   .measurementFileId): neither door renames, replaces, removes or puts it back here — the draft's own remove
  *                   deletes it, with its people back to "later" (portal-ordering/draft-files.ts removeDraftFile)
  *   FACTORY_REMOVED a file the factory removed is put back by the factory only (the factory puts back both sides' removes)
+ *   CASE_DECIDED    s4 (N30): a return the factory decided (or ended), a complaint it answered: the customer's photos stand
+ *   CASE_CLOSED     s4 (N30): a return closed, rejected or cancelled: its photos no longer change in the office either
  *
  * And what the Draft / Sent order's read offers of its removed files (`removedFiles`): putBackOffered.
  */
@@ -22,6 +26,8 @@ export const FILE_ACT_REFUSALS = Object.freeze({
     it: "Un foglio misure va con le persone che misura: si cambia nelle righe dell'ordine, non qui.",
   },
   FACTORY_REMOVED: { en: 'The factory removed this file: ask the factory.', it: 'La fabbrica ha rimosso questo file: chiedete alla fabbrica.' },
+  CASE_DECIDED: { en: 'We decided already: write to us in the messages.', it: 'Abbiamo già deciso: scriveteci nei messaggi.' },
+  CASE_CLOSED: { en: 'This case is closed: its photos stay as they are.', it: 'Questa pratica è chiusa: le sue foto restano come sono.' },
 } as const)
 
 export type FileActRefusal = keyof typeof FILE_ACT_REFUSALS
@@ -47,6 +53,30 @@ export function portalChangeRefusal(file: { readonly recordType: string; readonl
   if (isClosedOrder(orderStatus)) return 'CLOSED'
   if (isRequestFile(file) && isEndedRequest(requestStatus)) return 'ENDED_REQUEST'
   return isRequestSheet(file) ? 'REQUEST_SHEET' : null
+}
+
+/** s4 (N30): the customer's own audit rows of a photo it added to a return or a complaint (from its portal; by a claim link): whose photo it is. */
+export const PHOTO_ADDED_ACTION = 'portalReturns.addPhoto'
+export const PHOTO_ADDED_BY_LINK_ACTION = 'portalReturns.addPhotoByLink'
+
+/** s4 (N30): the return (or the complaint) a file is on. */
+export interface ReturnCase {
+  readonly kind: 'RETURN' | 'COMPLAINT'
+  readonly id: string
+  readonly status: string
+  /** A return's site (the office's right is over it); a complaint has none. */
+  readonly siteId: string | null
+}
+
+/**
+ * s4 (N30): why a case's photos do not change now (taken out or put back), as they are added and put in order: the customer while the
+ * factory has not decided; the office until the return is closed. Null: they change.
+ */
+export function caseChangeRefusal(door: 'portal' | 'office', item: Pick<ReturnCase, 'kind' | 'status'> | undefined): FileActRefusal | null {
+  if (!item) return null
+  if (door === 'office') return item.kind === 'RETURN' && isFinal(item.status as ReturnStatus) ? 'CASE_CLOSED' : null
+  const open = item.kind === 'RETURN' ? returnTakesPhotos(item.status as ReturnStatus) : complaintTakesPhotos(item.status as ComplaintStatus)
+  return open ? null : 'CASE_DECIDED'
 }
 
 /** Why the customer may not put a removed file back; null when it may: only what its own side removed. */

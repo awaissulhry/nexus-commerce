@@ -24,6 +24,7 @@ import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { aboveSoldError, answerByFor, createComplaintInCommand, createRequestInCommand, itemsOf, planRequest, refuse, returnableFor, type ClaimScope, type ComplaintBody, type ReturnRequestBody } from './create'
 import { announcePhoto, completePhoto, instructionsPdf, presignOpen, returnPhotoTarget, sharedFile, type OpenMode, type PhotoTarget, type PhotoUpload } from './files'
+import { PHOTO_ADDED_BY_LINK_ACTION } from '../file-acts/rules'
 import { claimMail, claimRecordOf, makeClaimLinkInCommand, type ClaimRecordType } from './office'
 import { COMPLAINT_RECORD, LINE_RECORD, readComplaint, readLines, readReturn, RETURN_RECORD, type Place, type Reader } from './store'
 import { complaintRecord, listCases, returnReasons, returnRecord } from './views'
@@ -204,7 +205,14 @@ export async function linkClaimPhotoDone(files: FilesRuntime, request: FastifyRe
     const lines = await readLines(db, returns)
     return [...records, ...lines.map((line) => ({ type: LINE_RECORD, id: line.id }))] as PhotoTarget[]
   })
-  return completePhoto(files, request, link.tenantId, placeOf(link), targets, fileId, idempotencyKey)
+  const { file, added } = await completePhoto(files, request, link.tenantId, placeOf(link), targets, fileId, idempotencyKey)
+  // s4 (N30): the link's own row of the photo it added (file-acts ownersOf: whose photo it is).
+  if (added)
+    await linkCommand(request, { name: PHOTO_ADDED_BY_LINK_ACTION, idempotencyKey: `photo-added:${added.fileId}`, input: added }, async ({ audit }) => {
+      audit({ action: PHOTO_ADDED_BY_LINK_ACTION, recordType: 'OneOffLink', recordId: link.id, companyId: link.companyId, after: { ...added } })
+      return null
+    })
+  return { file }
 }
 
 /** POST /link/claim/files/:fileId/open {mode}: a file of a case this link opened (shared with the party), logged. */

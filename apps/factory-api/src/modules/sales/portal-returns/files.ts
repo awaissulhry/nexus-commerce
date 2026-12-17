@@ -16,6 +16,7 @@ import { requireContext, SYSTEM_ACTOR_ID, type SystemContext } from '../../../co
 import { companyLegalOf } from '../../../platform/documents/documents'
 import { completeUpload, presignedView, requestUpload, storeCall, systemCallerOf } from '../../../platform/files/files'
 import { assertOutsideUploadsOpen } from '../../../platform/files/multipart/outside'
+import { LIVE_FILE_STATUS } from '../../../platform/files/live'
 import { normaliseContentType } from '../../../platform/files/rules'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { keyShownTo } from '../../../platform/files/thumbs/outside'
@@ -88,7 +89,7 @@ export async function announcePhoto(files: FilesRuntime, request: FastifyRequest
   assertOutsideUploadsOpen()
   photoProblems(body)
   const uploader = partyUploader(request, tenantId, place)
-  const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: target.type, recordId: target.id, partyId: place.partyId, kind: 'PHOTO', status: { not: 'DELETED' } } }))
+  const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: target.type, recordId: target.id, partyId: place.partyId, kind: 'PHOTO', status: LIVE_FILE_STATUS /* s4 (N30): not the ones taken out */ } }))
   if (held >= CASE_LIMITS.photos) throw new InvalidStateError(`It holds ${CASE_LIMITS.photos} of your photos already: write to us in the messages.`)
   const answer = await requestUpload(
     files,
@@ -102,11 +103,13 @@ export async function announcePhoto(files: FilesRuntime, request: FastifyRequest
 export async function completePhoto(files: FilesRuntime, request: FastifyRequest, tenantId: string, place: Place, targets: readonly PhotoTarget[], fileId: string, idempotencyKey?: string) {
   const uploader = partyUploader(request, tenantId, place)
   const file = isUuid(fileId)
-    ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, partyId: place.partyId, kind: 'PHOTO', recordId: { in: targets.map((target) => target.id) } }, select: { id: true, recordType: true, recordId: true } }))
+    ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, partyId: place.partyId, kind: 'PHOTO', recordId: { in: targets.map((target) => target.id) } }, select: { id: true, recordType: true, recordId: true, status: true } }))
     : null
   if (!file || !targets.some((target) => target.type === file.recordType && target.id === file.recordId)) throw new NotFoundError('File not found.')
   const view = await completeUpload(files, uploader, fileId, idempotencyKey)
-  return { file: { id: view.id, originalName: view.originalName, sizeBytes: view.sizeBytes, status: view.status } }
+  // s4 (N30): `added`: this call brought it (the caller writes the customer's own row: whose photo it is); a repeated confirm says nothing again.
+  const added = file.status === 'PENDING_UPLOAD' && view.status !== 'PENDING_UPLOAD'
+  return { file: { id: view.id, originalName: view.originalName, sizeBytes: view.sizeBytes, status: view.status }, added: added ? { fileId: view.id, recordType: file.recordType, recordId: file.recordId } : null }
 }
 
 const STORE = { id: true, status: true, storeAccountId: true, storageKey: true, contentType: true, originalName: true, thumbnailKey: true, recordType: true, recordId: true, partyId: true, visibility: true, kind: true, sha256: true } as const

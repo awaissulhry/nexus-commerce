@@ -16,6 +16,8 @@ import {
   PORTAL_FILE_REPLACED_ACTION,
 } from '@nexus/factory-domain/sales/order-log/faces'
 import type { CustomerFileAct } from '@nexus/factory-domain/sales/orders/change-notes'
+import { PORTAL_RETURNS_REQUEST } from '@nexus/factory-domain/sales/portal-returns/permissions'
+import { SALES_RETURNS_INSPECT } from '@nexus/factory-domain/sales/returns/permissions'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { quietText, type QuietLineKey } from '@nexus/factory-domain/threads/quiet-lines'
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
@@ -37,7 +39,7 @@ import { partnerUploader, UPLOAD_ACTION } from '../../../platform/threads/partne
 import { writeQuietLine, writeQuietLineAfter } from '../../../platform/threads/quiet-lines'
 import { portalReader, type PortalReader } from '../portal-orders/access'
 import { familyPlaceOf, familyRecordsOf, isOpenOrder, isOrderFamily, type FamilyPlace } from './family'
-import { FILE_ACT_REFUSALS, isClosedOrder, isEndedRequest, isRequestFile, isRequestSheet, portalChangeRefusal, portalPutBackRefusal, putBackOffered, type FileActRefusal } from './rules'
+import { caseChangeRefusal, FILE_ACT_REFUSALS, isClosedOrder, isEndedRequest, isRequestFile, isRequestSheet, PHOTO_ADDED_ACTION, PHOTO_ADDED_BY_LINK_ACTION, portalChangeRefusal, portalPutBackRefusal, putBackOffered, type FileActRefusal } from './rules'
 
 /**
  * s3-files (owner round 2026-12-17, Session 3 PR 1, N11 / N31; contract § 1, § 3, § 5) — files like Gmail on an order's family
@@ -120,7 +122,7 @@ async function refuseRemove(db: Reader, rows: readonly OfficeRow[], locale: ActL
 // ---- whose file: the customer's own (its first version came from its portal) or the factory's ---------------------------------
 
 /** The audit actions that name, in `after.fileId`, a file a portal person added (the person's own row). */
-const PORTAL_ADD_ACTIONS = ['portalOrders.addFile', 'portalOrdering.addDraftFile'] as const
+const PORTAL_ADD_ACTIONS = ['portalOrders.addFile', 'portalOrdering.addDraftFile', /* s4 (N30): a photo of a return or a complaint, from the portal or by a claim link */ PHOTO_ADDED_ACTION, PHOTO_ADDED_BY_LINK_ACTION] as const
 /**
  * The person's own row ON the file it added (a chat attachment from the portal). Only an adding action counts: a link's download and
  * other rows of a person on a file (an open, a remove) say nothing of who added it.
@@ -233,6 +235,9 @@ interface ActArgs {
   readonly locale?: ActLocale | undefined
 }
 
+/** s4 (N30): the case an act is said on (an order's file: nothing more). */
+const caseOf = ({ returnCase }: Pick<FamilyPlace, 'returnCase'>): Record<string, string> => (returnCase ? { caseType: returnCase.kind, caseId: returnCase.id } : {})
+
 /** Remove: the document and its copies in the family, AVAILABLE → REMOVED (the bytes stay). One audit row, file.removed. */
 async function removeInCommand(tools: CommandTools, args: ActArgs): Promise<ActDone> {
   const { tx, now } = tools
@@ -256,7 +261,7 @@ async function removeInCommand(tools: CommandTools, args: ActArgs): Promise<ActD
     recordId: asked.id,
     companyId: asked.companyId,
     before: { status: 'AVAILABLE' },
-    after: { status: 'REMOVED', fileIds, seriesId: seriesRootOf(asked), orderId: args.place.orderId, requestId: args.place.requestId, lineId: args.place.lineId },
+    after: { status: 'REMOVED', fileIds, seriesId: seriesRootOf(asked), orderId: args.place.orderId, requestId: args.place.requestId, lineId: args.place.lineId, ...caseOf(args.place) },
     ...(reason ? { reason } : {}),
   })
   tools.emit({ type: 'file.removed', subject: asked.id, companyId: asked.companyId, payload: { fileId: asked.id, recordType: asked.recordType, recordId: asked.recordId, fileIds: fileIds.slice(0, 500), partyId: await fileLivePartyId(tx, tenantOf(tools.context), asked) } })
@@ -283,7 +288,7 @@ async function putBackInCommand(tools: CommandTools, args: ActArgs): Promise<Act
     recordId: asked.id,
     companyId: asked.companyId,
     before: { status: 'REMOVED' },
-    after: { status: 'AVAILABLE', fileIds, seriesId: seriesRootOf(asked), orderId: args.place.orderId, requestId: args.place.requestId, lineId: args.place.lineId },
+    after: { status: 'AVAILABLE', fileIds, seriesId: seriesRootOf(asked), orderId: args.place.orderId, requestId: args.place.requestId, lineId: args.place.lineId, ...caseOf(args.place) },
   })
   tools.emit({ type: 'file.put_back', subject: asked.id, companyId: asked.companyId, payload: { fileId: asked.id, recordType: asked.recordType, recordId: asked.recordId, fileIds: fileIds.slice(0, 500), partyId: await fileLivePartyId(tx, tenantOf(tools.context), asked) } })
   return { asked, fileIds }
@@ -300,7 +305,11 @@ async function officeFamilyFile(caller: CommandCaller, fileId: string): Promise<
   const file = await readOfficeReached(caller, fileId)
   const place = await caller.withClient((client) => familyPlaceOf(client, file))
   if (!place) throw new ConflictError(FILE_ACT_WORDS.notFamily.en)
-  mayWrite(caller, FILES_DELETE, { companyId: place.companyId, floorSiteId: null, partyId: place.partyId })
+  // s4 (N30): a return's photos by the right that adds and orders them (a photo taken out comes back); every other file by files.delete.
+  const { returnCase } = place
+  mayWrite(caller, returnCase?.kind === 'RETURN' ? SALES_RETURNS_INSPECT : FILES_DELETE, { companyId: place.companyId, floorSiteId: returnCase?.siteId ?? null, partyId: place.partyId })
+  const closed = caseChangeRefusal('office', returnCase)
+  if (closed) throw new ConflictError(FILE_ACT_REFUSALS[closed].en)
   if (isRequestFile(file) && isEndedRequest(place.requestStatus)) throw new ConflictError(FILE_ACT_REFUSALS.ENDED_REQUEST.en)
   if (isRequestSheet(file)) throw new ConflictError(FILE_ACT_REFUSALS.REQUEST_SHEET.en)
   return { file, place }
@@ -450,13 +459,15 @@ async function portalOwnFile(app: FastifyInstance, request: FastifyRequest, file
   if (!place || place.partyId !== partyId || place.companyId !== file.companyId) throw new NotFoundError('File not found.')
   if ((await reader.inTenant((client) => contentWalledFor(client, partyId, [file.id]))).has(file.id)) throw new NotFoundError('File not found.')
   if (reader.session.preview) throw new ForbiddenError(FILE_ACT_WORDS.preview[partnerLocaleOf(reader.session.person.locale)])
-  if (!can(reader.actor, PORTAL_UPLOAD, { companyId: place.companyId, partyId })) {
+  // s4 (N30): a case's photos are changed by who asks for returns and sends files, as they are added (portal-returns assertMayUpload).
+  const rights = place.returnCase ? [PORTAL_UPLOAD, PORTAL_RETURNS_REQUEST] : [PORTAL_UPLOAD]
+  if (rights.some((right) => !can(reader.actor, right, { companyId: place.companyId, partyId }))) {
     const words = portalUploadWords('NO_UPLOAD', reader.session.person.locale)
     throw new DomainError('forbidden', words, [{ path: 'refusal/NO_UPLOAD', message: words }])
   }
   const owner = await system.withClient((client) => ownerOf(client, file))
   if (owner.side !== 'CUSTOMER' || owner.partyId !== partyId) throw new ForbiddenError(FILE_ACT_WORDS.factoryFile[partnerLocaleOf(reader.session.person.locale)])
-  const refusal = portalChangeRefusal(file, place.orderStatus, place.requestStatus)
+  const refusal = portalChangeRefusal(file, place.orderStatus, place.requestStatus) ?? caseChangeRefusal('portal', place.returnCase)
   if (refusal) throw refusedInWords(refusal, reader)
   return { reader, file, place, uploader: partnerUploader(request, reader.session.tenantId, place.companyId, partyId), system }
 }
@@ -474,7 +485,7 @@ async function portalPersonRow(app: FastifyInstance, request: FastifyRequest, ow
       recordType: 'StoredFile',
       recordId: args.fileId,
       companyId: own.place.companyId,
-      after: { fileIds: [...args.fileIds], orderId: own.place.orderId, requestId: own.place.requestId, lineId: own.place.lineId, afterPrint: printed !== null, ...(args.act ? { act: args.act } : {}), ...(args.more ?? {}) },
+      after: { fileIds: [...args.fileIds], orderId: own.place.orderId, requestId: own.place.requestId, lineId: own.place.lineId, ...caseOf(own.place), afterPrint: printed !== null, ...(args.act ? { act: args.act } : {}), ...(args.more ?? {}) },
       ...(reason ? { reason } : {}),
     })
     if (printed !== null && args.act) {
