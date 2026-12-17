@@ -797,6 +797,11 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    never on a Closed / Cancelled order or one waiting for a yes, never the facts' own step; and the NEW trigger
    `SalesOrder_step_set_ends` (AFTER UPDATE OF "status"): the facts moved, so the standing hand step ends (FACTS); no earlier function
    redefined),
+   `…_sales_order_seen_guards` (N15 "not read", owner round 2026-12-17: OrderSeen names exactly one record — the CHECK
+   `OrderSeen_one_record` — with its company and customer; its person is an office user, or a portal user of that customer (`portal`),
+   never the floor; record, person and door never change, no time in the future; the NEW trigger `ErasureRecord_order_seen` removes an
+   erased person's marks; and ONE fill: `SalesSettings.ordersUnreadSince` = the moment it runs, so no old order turns bold; no
+   earlier function redefined),
    `…_returns_grid_guards` (session 4 of the Owner round 2026-12-17, schema wave 'returns grid 1/1', N28–N30; between the generated
    `…_returns_grid_schema` and its policy folder: it redefines `factory_return_line_guard` from `…_service_safety_w2b_guards`, that
    newest body word for word but the lines marked `-- s4:` (a line is never deleted: taken out with when, by whom and why and put

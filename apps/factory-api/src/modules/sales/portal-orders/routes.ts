@@ -10,6 +10,8 @@ import { orderShipments } from './shipments'
 // B-TH-061: the customer's own sheet and its "Download all".
 import { sheetContract, sheetDownloadContract } from './contract'
 import { orderSheet, orderSheetFile } from './sheet'
+import { markManyContract, markOrderContract, markRequestContract } from '../orders/seen-contract' // N15
+import { portalMark, portalMarkOne } from '../orders/seen' // N15
 import { attachmentDisposition } from '../../../platform/files/rules'
 // B-SA-037: the order's files shared with the customer.
 import { portalOrderFiles, portalOrderFilesContract } from './files'
@@ -56,6 +58,15 @@ export default defineRoutes('portal-sales-orders', manifest, async (app) => {
   // pg-s2 S2.1 (portal grid D4, Z12): the small pictures of the customer's own orders among the ids (another's: absent).
   // owb- po1.1: + the party's Draft and Sent orders (`requestIds`).
   app.post('/portal/sales-orders/pictures', { schema: picturesContract }, async (request) => orderPictures(app, request, request.body, appClock(app).now()))
+
+  // ---- N15 (owner round 2026-12-17, Session 3 PR 2): not read — the person's own marks, of many rows and of one
+  app.post('/portal/sales-orders/seen-many', { schema: markManyContract }, async (request) => portalMark(app, request, request.body.ids, 'SEEN'))
+  app.post('/portal/sales-orders/unread-many', { schema: markManyContract }, async (request) => portalMark(app, request, request.body.ids, 'UNREAD'))
+  app.post('/portal/sales-orders/:orderId/seen', { schema: markOrderContract }, async (request) => portalMarkOne(app, request, request.params.orderId, 'SEEN', 'Order'))
+  app.post('/portal/sales-orders/:orderId/unread', { schema: markOrderContract }, async (request) => portalMarkOne(app, request, request.params.orderId, 'UNREAD', 'Order'))
+  app.post('/portal/order-requests/:requestId/seen', { schema: markRequestContract }, async (request) => portalMarkOne(app, request, request.params.requestId, 'SEEN', 'Order request'))
+  app.post('/portal/order-requests/:requestId/unread', { schema: markRequestContract }, async (request) => portalMarkOne(app, request, request.params.requestId, 'UNREAD', 'Order request'))
+  // ---- end N15
 
   app.get('/portal/sales-orders/:orderId', { schema: recordContract }, async (request) => orderRecord(app, request, request.params.orderId, appClock(app).now()))
 

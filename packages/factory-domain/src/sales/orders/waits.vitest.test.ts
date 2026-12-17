@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest'
+import { CUSTOMER_TURN_KINDS, FACTORY_TURN_KINDS, isMoneyWait, ORDER_WAIT_KINDS, turnOf, WAIT_WORDS, waitCountsOf, waitRowsOf, type WaitFact } from './waits'
+
+const now = new Date('2026-12-17T10:00:00Z')
+const day = (text: string): Date => new Date(`${text}T00:00:00Z`)
+const every: WaitFact[] = ORDER_WAIT_KINDS.map((kind, index) => ({ kind, since: day('2026-12-01'), door: { to: 'APPROVAL', id: `id-${index}` } }))
+
+describe('N14: the ONE count', () => {
+  it('the count is the number of rows the window shows, for both sides', () => {
+    for (const side of ['OFFICE', 'PORTAL'] as const) {
+      const waits = waitRowsOf(side, every, now)
+      expect(waitCountsOf(waits)).toEqual({ forYou: waits.forYou.length, onOther: waits.onOther.length })
+      expect(waits.forYou.length + waits.onOther.length).toBe(ORDER_WAIT_KINDS.length)
+    }
+  })
+
+  it('what is "for you" on one side is "on the other side" on the other', () => {
+    const office = waitRowsOf('OFFICE', every, now)
+    const portal = waitRowsOf('PORTAL', every, now)
+    expect(office.forYou.map((row) => row.kind)).toEqual([...FACTORY_TURN_KINDS])
+    expect(portal.forYou.map((row) => row.kind)).toEqual([...CUSTOMER_TURN_KINDS])
+    expect(portal.onOther.map((row) => row.door)).toEqual(office.forYou.map((row) => row.door))
+    expect(portal.forYou.map((row) => row.door)).toEqual(office.onOther.map((row) => row.door))
+  })
+
+  it('a counter-offer waits on the customer; a change asked and one agreed on the factory', () => {
+    expect([turnOf('COUNTER'), turnOf('CHANGE_REQUEST'), turnOf('COUNTER_AGREED')]).toEqual(['CUSTOMER', 'FACTORY', 'FACTORY'])
+  })
+
+  it('one thing is counted once; late ones come first, then the window’s order, then the oldest', () => {
+    const fact = (kind: WaitFact['kind'], id: string, since: string, due?: string): WaitFact => ({ kind, since: day(since), due: due ? day(due) : null, door: { to: 'TASK', id } })
+    const rows = waitRowsOf('PORTAL', [fact('FILE', 'b', '2026-12-05'), fact('FILE', 'a', '2026-12-02'), fact('FILE', 'a', '2026-12-02'), fact('DESIGN', 'c', '2026-12-09'), fact('DEPOSIT', 'd', '2026-12-01', '2026-12-10')], now).forYou
+    expect(rows.map((row) => [row.door.id, row.late])).toEqual([['d', true], ['c', false], ['a', false], ['b', false]])
+  })
+
+  it('money asks are marked, every kind has its words on both sides, and a file names what was asked for', () => {
+    expect(ORDER_WAIT_KINDS.filter(isMoneyWait)).toEqual(['ACCEPT', 'DEPOSIT', 'REST', 'PAYMENT_NOTICE', 'REVISION_REFUSED'])
+    for (const side of ['OFFICE', 'PORTAL'] as const) for (const kind of ORDER_WAIT_KINDS) expect(WAIT_WORDS[side][kind].it && WAIT_WORDS[side][kind].en, `${side} ${kind}`).toBeTruthy()
+    const [row] = waitRowsOf('PORTAL', [{ kind: 'FILE_CHECK', since: now, door: { to: 'FILE_ASK', id: 'x' }, what: ' The size chart ' }], now).forYou
+    expect(row!.label).toEqual({ it: 'Controllate il file della fabbrica: The size chart', en: "Check the factory's file: The size chart" })
+  })
+})

@@ -16,6 +16,7 @@ import type { CommandTx } from '../../../core/command'
  *   standingStepsOf  the standing hand step of each order; `customer`: a door the customer reads — only the rows the office showed
  *                    it (D1; the partner role reads only those anyway, and never the reason, who or the group)
  *   shownStepWhere   the tabs and counts: an order with no standing hand step by its facts, one with it by its hand step
+ *   shownCountsOf    how many orders show each step (the board's states, tiles and phases): the same rule, counted in two queries
  *   officeStepOf     the office page's detail: who, when, why, shown or not, the group (its Undo undoes the group together)
  */
 
@@ -67,6 +68,38 @@ export function shownStepWhere(statuses: readonly SalesOrderStatus[], options: {
   const byFacts: Prisma.SalesOrderWhereInput = { AND: [{ status: { in: [...statuses] } }, { stepSets: { none: standing } }, options.factsExtra ?? {}] }
   if (hands.length === 0) return byFacts
   return { OR: [byFacts, { stepSets: { some: { ...standing, step: { in: hands } } } }] }
+}
+
+/** How many orders show each step (a step no order shows is absent). */
+export type ShownCounts = Partial<Record<SalesOrderStatus, number>>
+
+const addTo = (counts: ShownCounts, step: SalesOrderStatus, count: number): void => {
+  counts[step] = (counts[step] ?? 0) + count
+}
+
+/**
+ * How many of these orders show each step: exactly the rows `shownStepWhere([step])` keeps, for every step at once, in TWO queries — the
+ * orders with no standing hand step by their facts, the standing hand steps by their step (at most one per order: the unique
+ * SalesOrderStepSet_one_standing). So every order counts once, and a number is always the number of rows its filter opens.
+ */
+export async function shownCountsOf(db: Reader, where: Prisma.SalesOrderWhereInput): Promise<ShownCounts> {
+  const out: ShownCounts = {}
+  for (const row of await db.salesOrder.groupBy({ by: ['status'], where: { AND: [where, { stepSets: { none: STANDING } }] }, _count: { _all: true } })) addTo(out, row.status, row._count._all)
+  for (const row of await db.salesOrderStepSet.groupBy({ by: ['step'], where: { ...STANDING, order: { is: where } }, _count: { _all: true } })) addTo(out, row.step, row._count._all)
+  return out
+}
+
+/** The same counts for each customer, by party id (one with no order the where keeps is absent): two queries for all of them. */
+export async function shownCountsByParty(db: Reader, where: Prisma.SalesOrderWhereInput): Promise<Map<string, ShownCounts>> {
+  const out = new Map<string, ShownCounts>()
+  const add = (partyId: string, step: SalesOrderStatus, count: number): void => {
+    const counts = out.get(partyId) ?? {}
+    addTo(counts, step, count)
+    out.set(partyId, counts)
+  }
+  for (const row of await db.salesOrder.groupBy({ by: ['partyId', 'status'], where: { AND: [where, { stepSets: { none: STANDING } }] }, _count: { _all: true } })) add(row.partyId, row.status, row._count._all)
+  for (const row of await db.salesOrderStepSet.groupBy({ by: ['partyId', 'step'], where: { ...STANDING, order: { is: where } }, _count: { _all: true } })) add(row.partyId, row.step, row._count._all)
+  return out
 }
 
 /** The office's own detail of the standing hand step of one order (the page's header chip, its Undo and "The facts say"). */

@@ -74,6 +74,8 @@ import { ordersReader } from './access'
 // owb-of1: the sheet, the band, Restrict, the notices, Download all, Give to the designer.
 import { orderSheetContract, requestBandContract } from './sheet-contract'
 import { orderSheet } from './sheet'
+import { markManyContract, markOrderContract, markRequestContract } from './seen-contract' // N15
+import { officeMark, officeMarkOne } from './seen' // N15
 import { requestBand } from './band'
 import { restrictOrder, restrictOrderContract } from './restrict'
 // N16 (owner round 2026-12-17, Session 3 PR 3): the step by hand — one order, many, and their Undo.
@@ -117,6 +119,14 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
   // owr-s2-24 (look W-14c): who "Give to the designer" lists — the designers only.
   app.get('/sales/orders/designer/people', { schema: designerPeopleContract }, async (request) => designerPeople(request, officeAuthOf(app).clock.now()))
   // ---- end owb-of1
+  // ---- N15 (owner round 2026-12-17, Session 3 PR 2): not read — the person's own marks, of many rows (before /:orderId) and of one
+  app.post('/sales/orders/seen-many', { schema: markManyContract }, async (request) => officeMark(ordersReader(request), request.body.ids, 'SEEN'))
+  app.post('/sales/orders/unread-many', { schema: markManyContract }, async (request) => officeMark(ordersReader(request), request.body.ids, 'UNREAD'))
+  app.post('/sales/orders/:orderId/seen', { schema: markOrderContract }, async (request) => officeMarkOne(ordersReader(request), request.params.orderId, 'SEEN', 'Sales order'))
+  app.post('/sales/orders/:orderId/unread', { schema: markOrderContract }, async (request) => officeMarkOne(ordersReader(request), request.params.orderId, 'UNREAD', 'Sales order'))
+  app.post('/sales/order-requests/:requestId/seen', { schema: markRequestContract }, async (request) => officeMarkOne(ordersReader(request), request.params.requestId, 'SEEN', 'Order request'))
+  app.post('/sales/order-requests/:requestId/unread', { schema: markRequestContract }, async (request) => officeMarkOne(ordersReader(request), request.params.requestId, 'UNREAD', 'Order request'))
+  // ---- end N15
   // owr-s2-1 O5b (registered before /sales/orders/:orderId): the newest order-log lines across the orders the reader sees.
   app.get('/sales/orders/latest-changes', { schema: latestChangesContract }, async (request) => latestChanges(ordersReader(request), request.query))
 

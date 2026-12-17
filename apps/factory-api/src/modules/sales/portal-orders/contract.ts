@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lineLayoutView, lineShipToView } from '../portal-ordering/grid-schemas' // s2-grid
+import { messageCard, newsCounts, orderWaits, pictureSet, waitCounts } from '../orders/page-contract' // s3-page (N9, N14, N15, N32)
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { grainedJson, money, notMoney } from '@nexus/factory-domain/money/marked'
 import { PRODUCTION_SHARE_LEVELS } from '@nexus/factory-domain/production-brand/levels'
@@ -325,6 +326,11 @@ export const recordContract = defineContract({
       ownColumns: recordOwnColumns,
       /** owb- po1.5: the order's chosen picture (fileId null: none — the first line's design), when, and the file's type when the customer opens it. */
       picture: output({ fileId: id().nullable(), setAt: instant().nullable(), contentType: z.string().nullable() }),
+      // ---- s3-page (owner round 2026-12-17, Session 3 PR 2): who chose it (N9) · what the customer wrote (N32) · what waits, for whom (N14).
+      ...pictureSet,
+      message: messageCard,
+      waits: orderWaits,
+      // ---- end s3-page
       live,
     }),
   },
@@ -462,6 +468,16 @@ const sheetFacts = {
   /** "Waits · news": only what waits; SEND_LABEL (owb- po2.6): a shipment arrived at the factory's warehouse waits for the customer's label. */
   waits: z.array(output({ kind: z.enum(SHEET_WAITS), count: z.number().int().nullable() })),
   may: output({ edit: z.boolean(), send: z.boolean(), delete: z.boolean(), takeBack: z.boolean(), picture: z.boolean() }),
+  // ---- s3-page (owner round 2026-12-17, Session 3 PR 2) — ADDITIVE
+  /** N15: something new the person has not read, or marked not read by hand: the row is bold. */
+  unread: z.boolean(),
+  /** N15: what is new since they last opened it: the order confirmed, the factory's files, the factory's messages. */
+  news: output(newsCounts),
+  /** N32: the first words the order was sent with, on one line; null: none. */
+  snippet: z.string().nullable(),
+  /** N14: how many things wait for the customer and for the factory, as the order's window lists them (beside `waits`, the older chips). */
+  waitCounts,
+  // ---- end s3-page
   /**
    * owr-s2-1 P15 ("Remake of order 13", violet): the past order the row remakes, by the customer's own number — a reorder's (its
    * Draft/Sent order of source REORDER: its lines' copied order lines → their order, the party's own, the most named), else for an

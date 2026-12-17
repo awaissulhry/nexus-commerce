@@ -63,6 +63,8 @@ import { NO_OWN_COLUMNS, ownColumnsOf } from '../own-columns/read' // owr-s2-f2a
 import { remakePastsOf } from '../portal-orders/remakes' // owr-buildc-f5f6s (row 13): the ONE remake rule
 import { maySeeOrder } from './on-the-order' // owr-buildc-f5f6s (row 13): the past order is named only to who may see it
 import { fileChangeAfterPrintOf } from '../file-acts/after-print' // s3-files (N31): the customer's file change after the print
+import { messageOf, pictureSetOf } from './message' // s3-page (N9, N32)
+import { officeWaitsReader, orderWaitsOf, waitsView } from './waits' // s3-page (N14)
 
 /**
  * The order record as the office reads it (A2 SCR-039; the design's Order record): the header with its dates (the
@@ -856,6 +858,11 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
     // N16 (owner round 2026-12-17, Session 3 PR 3): the step shown, set by hand while it stands (the header chip, its Undo and "The facts
     // say: …"); null: the order shows its facts (`status`). The office's own read: who, when, why, shown to the customer or not, the group.
     stepByHand: await officeStepOf(db, order),
+    // s3-page (owner round 2026-12-17, Session 3 PR 2): who chose the picture (N9), what the customer wrote (N32), what waits and for
+    // whom (N14: the window, the tab's number) — the office's own read only.
+    ...(await pictureSetOf(db, 'office', { type: 'SalesOrder', id: order.id, partyId: order.partyId })),
+    message: office ? await messageOf(db, { door: 'office', preview: false, actor: actorOf(office) }, { orderId: order.id, partyId: order.partyId }) : null,
+    waits: waitsView(office ? (await orderWaitsOf(db, officeWaitsReader(office), { orderIds: [order.id] })).get(order.id) : undefined),
   }
 }
 

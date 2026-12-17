@@ -786,6 +786,8 @@ model SalesOrder {
   // N16 (owner round 2026-12-17, Session 3 PR 3): its steps set by hand, the history of every move (SalesOrderStepSet below).
   // No column of its own: `status` stays the facts' step.
   stepSets            SalesOrderStepSet[]      @relation("SalesOrderStepSetOrder")
+  // N15 (owner round 2026-12-17, Session 3 PR 2): who opened it last, each person their own mark (OrderSeen).
+  seenMarks           OrderSeen[]              @relation("OrderSeenOrder")
 
   @@unique([tenantId, companyId, number])
   // TH-1b (B-TH-104): each customer's own running number, once per company and customer.
@@ -1093,6 +1095,11 @@ model SalesSettings {
   /// FACTORY_SAFETY_REPORTS_OUTSIDE. Only on a company's own row, and switched on only while the company's SAFETY_REPORT
   /// privacy notice is published.
   safetyReportFormOn      Boolean @default(false)
+  /// N15 (owner round 2026-12-17, Session 3 PR 2): "not read" counts from here: an order a person never opened is bold only for
+  /// what came after this moment (and after the person's own start). Filled once, with the moment the feature arrived, by the
+  /// …_sales_order_seen_guards migration; null (a row or tenant made later): the person's own start alone. The tenant's latest is
+  /// read. No screen changes it.
+  ordersUnreadSince       DateTime? @db.Timestamptz(3)
   version             Int      @default(1)
   createdAt           DateTime @default(now()) @db.Timestamptz(3)
   updatedAt           DateTime @default(now()) @updatedAt @db.Timestamptz(3)
@@ -1244,6 +1251,45 @@ enum SalesMilestoneStatus {
   PAID
   WAIVED
   CANCELLED
+}
+
+/// N15 "Not read" (owner round 2026-12-17, Session 3 PR 2; plan "2. Not read (N15)"; the Owner's words: "what I have not read is
+/// bold, for me"): when one person last opened one order, or one order not confirmed yet (a request). One row per person and
+/// record, made the first time they open it or mark it, moved as they open it again; `markedUnreadAt` set: they marked it not
+/// read, until they open it. A record with no row of the person counts as seen at the later of the settings' ordersUnreadSince and
+/// the person's own start (the API), so old orders never all turn bold. A personal mark, like ThreadRead: it goes with the
+/// person's erasure, no audit row and no order-log line is written for it, and NOBODY reads another person's mark (the API keeps
+/// each person to their own; a customer's session reaches only its own party's portal marks; the floor and links nothing).
+model OrderSeen {
+  id             String    @id @db.Uuid
+  tenantId       String    @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The record's company and customer (its foreign key; partyId the partner role's policy key). Never change.
+  companyId      String    @db.Uuid
+  partyId        String    @db.Uuid
+  /// The person: an office user, or a portal user of the record's customer; never a floor worker. Never changes.
+  personId       String    @db.Uuid
+  /// true: a portal person's mark (the only ones a customer's session reaches); false: an office person's. Never changes.
+  portal         Boolean
+  /// The record: an order, or a request. Exactly one (the …_sales_order_seen_guards CHECK). Never changes.
+  salesOrderId   String?   @db.Uuid
+  requestId      String?   @db.Uuid
+  /// When they last opened it (server time; not in the future).
+  seenAt         DateTime  @db.Timestamptz(3)
+  /// Marked "not read" by hand, when; null: not marked. Cleared when they open it.
+  markedUnreadAt DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+
+  person  User                @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  order   SalesOrder?         @relation("OrderSeenOrder", fields: [tenantId, companyId, partyId, salesOrderId], references: [tenantId, companyId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  // Removed with a discarded draft.
+  request PortalOrderRequest? @relation("OrderSeenRequest", fields: [tenantId, partyId, requestId], references: [tenantId, partyId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  // One mark per person and record (a null record counts in neither); the sheets' read of one page, the erasure.
+  @@unique([tenantId, personId, salesOrderId])
+  @@unique([tenantId, personId, requestId])
+  // A discarded draft's marks.
+  @@index([tenantId, requestId])
 }
 
 /// N16 "Step by hand" (owner round 2026-12-17, Session 3 PR 3; the Owner's words: "the office moves an order from any step to

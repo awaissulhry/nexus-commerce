@@ -62,6 +62,8 @@ import { REPAIR_KINDS, REPAIR_STAGES, SAFETY_RESULTS } from './repairs/rules'
  * N16 (owner round 2026-12-17, step by hand; live: orders.view; the portal only when `shown`):
  *   sales_order.step_set         the step shown on the order was set by hand (orders.step), alone or in a group of many
  *   sales_order.step_undone      a step set by hand was undone (the order shows its facts again)
+ * N9 (owner round 2026-12-17; live: orders.view; the customer's portal too):
+ *   sales_order.picture_set      the order's picture was chosen or cleared, from either door
  * B-W2a-43 (customer returns; live: sales.returns.view; the dock's events also reach the floor of the RMA's site):
  *   return.authorised            an RMA was made (AUTHORISED, numbered), with the lines that come back and the deadline
  *   return.lines_changed         lines were added, changed or taken out before the goods arrived; s4 (N28): a taken-out
@@ -352,6 +354,15 @@ export const events = [
     description: 'A step set by hand on a sales order was undone (one order, or a move of many as one group): the order shows its facts again.',
     payload: z.strictObject({ orderId: z.uuid(), number: z.string(), step: orderStatus, shown: z.boolean(), groupId: z.uuid().nullable(), partyId: livePartyId() }),
     live: { ...orderLive, fields: ['orderId', 'number', 'shown'] },
+  }),
+  // N9 (owner round 2026-12-17, Session 3 PR 2; the Owner's words: "the picture I change here must change there at once"): the order's
+  // chosen picture was set or cleared, from either door. Ids only (never the file, who or a name); both doors' lists and pages read again.
+  defineEvent({
+    type: 'sales_order.picture_set',
+    context: 'sales',
+    description: "A sales order's picture was chosen or cleared, by the office or by its customer: every list and page that shows the order reads it again.",
+    payload: z.strictObject({ orderId: z.uuid(), number: z.string(), partyId: livePartyId() }),
+    live: { ...orderLive, fields: ['orderId', 'number'] },
   }),
   // B-W2a-43: customer returns (ids, numbers and what changed; never an amount, a price or a credit value).
   defineEvent({

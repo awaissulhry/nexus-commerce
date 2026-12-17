@@ -819,3 +819,33 @@ describe('the money events copy their customer to the browser (F-CM-S1)', () => 
   })
 })
 // ── end F-CM-S1 ──
+
+// ── N9 (owner round 2026-12-17, Session 3 PR 2) ──
+/** The order's picture chosen at one door is drawn at the other at once: its own customer's sessions only, ids only. */
+describe('a changed picture reaches the other door (N9)', () => {
+  const ALPHA = '0190a000-0000-7000-8000-0000000000b1'
+  const BETA = '0190a000-0000-7000-8000-0000000000b2'
+  const ID = '0190a000-0000-7000-8000-0000000000d2'
+  const messageOf = (type: string, payload: Record<string, unknown>) => {
+    const definition = EVENT_CATALOGUE.get(type, 1)
+    return liveMessageFor(envelope(definition, payload), definition)!
+  }
+  const portalOf = (partyId: string): Actor => ({ audience: 'partner', tenantId: TENANT, partyId, grants: [{ permissions: ['portal.salesOrders.view'], companies: 'all', sites: 'all', parties: [partyId] }] }) as Actor
+
+  it.each([
+    ['sales_order.picture_set', { orderId: ID, number: 'SO-1', partyId: ALPHA }, { orderId: ID }],
+    ['portal_order_request.picture_set', { requestId: ID, sent: true, partyId: ALPHA }, { requestId: ID }],
+  ] as const)('%s: Alpha reads its id alone, Beta nothing', (type, payload, fields) => {
+    const message = messageOf(type, payload)
+    expect(partnerLiveViewFor(message, portalOf(ALPHA), EVENT_CATALOGUE)!.fields).toEqual(fields)
+    expect(partnerLiveViewFor(message, portalOf(BETA), EVENT_CATALOGUE)).toBeNull()
+    // The office: neither the party nor the file nor who.
+    expect(message.fields).not.toHaveProperty('partyId')
+    expect(Object.keys(EVENT_CATALOGUE.get(type, 1).payload.shape).join()).not.toMatch(/file|by|name/i)
+  })
+
+  it('a draft’s picture wakes nobody who does not keep drafts', () => {
+    expect(partnerLiveViewFor(messageOf('portal_order_request.picture_set', { requestId: ID, sent: false, partyId: ALPHA }), portalOf(ALPHA), EVENT_CATALOGUE)).toBeNull()
+  })
+})
+// ── end N9 ──

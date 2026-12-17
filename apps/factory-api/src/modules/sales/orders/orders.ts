@@ -1,4 +1,4 @@
-import { handStepOf, shownStepWhere, standingStepsOf } from './step-read' // N16: the step shown (the ONE read)
+import { handStepOf, shownCountsOf, shownStepWhere, standingStepsOf } from './step-read' // N16: the step shown (the ONE read)
 import type { Prisma } from '@nexus/factory-db'
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -138,6 +138,8 @@ export interface ListQuery extends ListFilters {
 }
 
 
+/** `open=true` and the board's `open`: the orders not shipped yet, by the facts (as Late). */
+const openWhere: Prisma.SalesOrderWhereInput = { status: { in: [...OPEN_STATUSES] } }
 // B-TH-019: exported for the Customer switcher's counts (./customers), the one definition of late.
 export const lateWhere = (today: BusinessDate): Prisma.SalesOrderWhereInput => ({ status: { in: [...OPEN_STATUSES] }, promiseDate: { lt: asDay(today) } })
 // B-W2a-F2: the deposit's requests only (a before-shipping step's own request is the balance, not the deposit).
@@ -174,7 +176,7 @@ export function whereOf(context: OfficeContext, filters: ListFilters, today: Bus
     AND: [
       seenOrdersWhere(context, own),
       filters.status ? shownStepWhere([filters.status]) : {}, // N16: the step SHOWN (a standing hand step's, else the facts)
-      filters.open === 'true' ? { status: { in: [...OPEN_STATUSES] } } : {},
+      filters.open === 'true' ? openWhere : {},
       filters.companyId ? { companyId: filters.companyId } : {},
       filters.partyId ? { partyId: filters.partyId } : {},
       filters.late === 'true' ? lateWhere(today) : {},
@@ -508,6 +510,10 @@ const TILES = ['late', 'waitingForApproval', 'waitingForDeposit', 'inProduction'
  * The board (SAL-214; W1: the state counts as tiles and lanes, the drag-free board view is W2a): the count of every
  * state under the list's filters (scope, company, party, promise range, search), the board's lanes, and the tiles with
  * the filter each stands for.
+ *
+ * N16 (owner round 2026-12-17): a state is the step SHOWN (a standing hand step's, else the facts) in the counts, the tiles and the phases,
+ * as the list's `status` and `phase` terms keep their rows. Late, and `open` (the orders not shipped yet, what Late is a part of), keep
+ * following the facts, as the list's `late` and `open` terms do.
  */
 export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilters, 'companyId' | 'partyId' | 'promiseFrom' | 'promiseTo' | 'q' | 'brand' /* B-TH-225 */ | 'cf' /* B-TH-057 */ | 'invoiced' | 'atRisk' | 'customerUrgency' | 'currency' /* B-TH-058 / B-TH-059 */ | 'shippedNotInvoiced' /* B-TH-244 */ | 'kind' /* B-SA-020 */ | 'profile' /* B-SA-021 */ | 'waiting' /* B-SA-070 */>) {
   const context = officeContextOf(caller)
@@ -516,18 +522,17 @@ export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilter
     // B-TH-057 (SHEET-G05): the counts follow the custom field filter as the rows do.
     // B-TH-058 / B-TH-059: and every other term of the view (Invoiced, At risk, customer urgency, currency).
     const base = await viewWhere(client, context, filters, today)
-    const grouped = await client.salesOrder.groupBy({ by: ['status'], where: base, _count: { _all: true } })
-    const countOf = (status: SalesOrderStatus) => grouped.find((row) => row.status === status)?._count._all ?? 0
+    const shown = await shownCountsOf(client, base) // N16
+    const countOf = (status: SalesOrderStatus) => shown[status] ?? 0
+    const open = await client.salesOrder.count({ where: { AND: [base, openWhere] } }) // N16: no longer the sum of the open states (those are shown steps)
     const late = await client.salesOrder.count({ where: { AND: [base, lateWhere(today)] } })
     const deposit = await client.salesOrder.count({ where: { AND: [base, depositOpenWhere] } })
     const reaccept = await client.salesOrder.count({ where: { AND: [base, reacceptWhere] } }) // B-W2b-323
     // ── B-CW-003: the seven phases' counts (the counts by status above + ONE count of the started orders, through the one rule
     // phaseCountsOf) and the exact why inside "Not sent": waiting for a yes (the status count). owr-s2-f15dep (the Owner's word
     // 2026-12-03): an open deposit is never a why — production does not wait for it (the tile `waitingForDeposit` stays: money) ──
-    const statusCounts: Partial<Record<SalesOrderStatus, number>> = {}
-    for (const row of grouped) statusCounts[row.status] = row._count._all
     const started = await client.salesOrder.count({ where: { AND: [base, phaseWhere('IN_PRODUCTION')] } })
-    const phases = phaseCountsOf(statusCounts, started)
+    const phases = phaseCountsOf(shown, started)
     // ── end B-CW-003 ──
     // owr-s2-32 step 3b (look r3b / C-O9; prototype rec.js:59 the Money tab's count "The customer says it paid"): the customer's "I paid"
     // notices still OPEN on the orders under the view — ONE count, never an amount (as the sheet's row count paymentNotices).
@@ -547,6 +552,7 @@ export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilter
       notSent: { waitsForYes: countOf('PENDING_APPROVAL') },
       lanes: [...BOARD_LANES],
       tiles: TILES.map((key) => ({ key, ...counts[key] })),
+      open, // N16
       saysPaid, // owr-s2-32 step 3b
       asOf: toUtcIso(serverClock.now()),
     }
