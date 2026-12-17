@@ -59,14 +59,24 @@ const ofSheet =
     read(await sheetRowsOf(caller))(caller, ask)
 
 /** Who is on one of the orders seen (on-the-order.ts, the ONE rule: they follow it or the Draft / Sent order it came from, or they are its customer's designer or backup): people of the office only. */
+const FOLLOWER_PART = 500
 const onTheOrders: ChoicesRead = async (caller, ask) => {
   const { db } = caller
   const { orders, requests } = await sheetRowsOf(caller)
   const [seen, open] = [await db.salesOrder.findMany({ where: orders, select: { id: true, partyId: true, portalOrderRequests: { select: { id: true } } } }), await db.portalOrderRequest.findMany({ where: requests, select: { id: true, partyId: true } })]
-  const records = new Set([...seen.flatMap((order) => [`${ORDER_RECORD}:${order.id}`, ...order.portalOrderRequests.map((request) => `${REQUEST_RECORD}:${request.id}`)]), ...open.map((request) => `${REQUEST_RECORD}:${request.id}`)])
-  const follows = await db.recordFollower.findMany({ where: { recordType: { in: [ORDER_RECORD, REQUEST_RECORD] } }, select: { recordType: true, recordId: true, userId: true } })
+  // Only the followers of these records, asked in parts (an IN list of thousands is one long question).
+  const followersOf = async (recordType: string, ids: readonly string[]): Promise<string[]> => {
+    const users: string[] = []
+    for (let at = 0; at < ids.length; at += FOLLOWER_PART)
+      users.push(...(await db.recordFollower.findMany({ where: { recordType, recordId: { in: ids.slice(at, at + FOLLOWER_PART) } }, distinct: ['userId'], select: { userId: true } })).map((row) => row.userId))
+    return users
+  }
+  const follows = [
+    ...(await followersOf(ORDER_RECORD, seen.map((order) => order.id))),
+    ...(await followersOf(REQUEST_RECORD, [...new Set([...seen.flatMap((order) => order.portalOrderRequests.map((request) => request.id)), ...open.map((request) => request.id)])])),
+  ]
   const designers = await db.portalSettings.findMany({ where: { partyId: { in: [...new Set([...seen, ...open].map((row) => row.partyId))] } }, select: { factoryDesignerId: true, factoryDesignerBackupId: true } })
-  const people = [...follows.filter((row) => records.has(`${row.recordType}:${row.recordId}`)).map((row) => row.userId), ...designers.flatMap((row) => [row.factoryDesignerId, row.factoryDesignerBackupId])].filter((id): id is string => id !== null)
+  const people = [...follows, ...designers.flatMap((row) => [row.factoryDesignerId, row.factoryDesignerBackupId])].filter((id): id is string => id !== null)
   return userChoices(() => ({ id: { in: [...new Set(people)] }, audience: 'OFFICE' }))(caller, ask)
 }
 
