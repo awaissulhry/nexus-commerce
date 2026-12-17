@@ -19,7 +19,7 @@ import { sharedFilesOf } from './store'
  *                                                 put-back refuse the same, in the same words). The factory is never a name.
  */
 const UPLOAD_HELD = { en: 'Your access does not send files.', it: 'Il vostro accesso non invia file.' }
-const FACTORY_PHOTO = { en: "This is the factory's photo: ask the factory to take it out.", it: 'Questa foto è della fabbrica: chiedete alla fabbrica di toglierla.' }
+const FACTORY_PHOTO = { en: "This is the factory's photo: ask the factory to remove it.", it: 'Questa foto è della fabbrica: chiedete alla fabbrica di rimuoverla.' }
 
 export async function portalReturnPhotoList(app: FastifyInstance, request: FastifyRequest, returnId: string, query: { readonly lineId?: string | undefined }) {
   const reader = portalReader(app, request)
