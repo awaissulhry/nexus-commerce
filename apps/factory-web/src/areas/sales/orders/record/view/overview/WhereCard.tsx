@@ -1,5 +1,7 @@
 'use client'
 
+import { StepChip } from '../../../step/StepChip' // N16: the step set by hand's Where line
+import { lifeHandOf } from '../../../step/model' // N16: its place in the strip
 import { useState } from 'react' // F-OO-106: the credit dialog's note (F-CO-K2: "Show {n} more" is the kit's Strips' own)
 import { BandLive } from '../../band/view/BandDoors' // owb-of-lm20
 import { Menu } from '@nexus/ui/components' // F-OO-107: Menu (More ▾)
@@ -203,6 +205,7 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
   const { loading, state, words, strip, hand, handDoor, stepPicks, onPick } = x
   if (!model.flow) return null
   const life = lifeOfOrder(order, model.flow.legs)
+  const handShown = lifeHandOf(order.stepByHand, (key, params) => t(key, params)) // N16: the step set by hand while it stands
   const lead = model.flow.departments?.find((tile) => tile.count > 0)?.dept ?? null
   const tone: SectionTone = life.life === 'IN_PRODUCTION' ? (lead?.tone ?? 'orange') : LIFE_TONE[life.life]
   const printed = printedOnceOf(order.chain) // gh-s1-walk2-order (E19)
@@ -242,10 +245,13 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
       tone={tone}
       title={t('overview.where')}
       answer={
-        <>
-          <b>{place}.</b>
-          {work ? ` ${f('lm.where.inWork', { count: work.count, ready: work.ready })}` : null}
-        </>
+        // N16 (Session 3; picture 01): a step set by hand says it in the hero, over the steps — no second line here.
+        handShown ? undefined : (
+          <>
+            <b>{place}.</b>
+            {work ? ` ${f('lm.where.inWork', { count: work.count, ready: work.ready })}` : null}
+          </>
+        )
       }
       aside={
         // owb-of-lm20: the shell's Live state (it left the band) beside Open production.
@@ -266,6 +272,10 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
         number={order.number}
         read={model.flow.picture.read}
         mockup={/* owr-s2-4 step 1 (O7): each line's design page, its file, i of n, the scan code place and the thumbs */ <MockupPages orderId={order.id} companyId={order.companyId} number={order.number} lines={order.lines} read={model.flow.picture.read} pagesRead={model.mockupPages ?? null} mayPlace={(!!model.can.printStart || !!model.can.viewOwn) && (order.status === 'CONFIRMED' || order.status === 'IN_PRODUCTION')} attach={attach} />}
+        // N16 (owner round 2026-12-17, Session 3): the step set by hand — "Shipped · set by hand. The facts say: Ready to ship.", who, when,
+        // why, Undo over the steps, and the hand step in the strip; the next step, the departments and each line go on saying the facts.
+        said={handShown ? <StepChip order={order} may={!!model.can.step} onUndone={() => actions?.onReload?.()} line /> : null}
+        hand={handShown}
         life={life.life}
         departments={departments}
         stage={lead?.shortName ?? null}

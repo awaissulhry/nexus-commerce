@@ -64,7 +64,7 @@ const BODY = h('p', null, 'Alone · together · our warehouse')
 
 describe('owr-b-18 18.1 — the design\'s window widths', () => {
   it('the list is the design\'s widths the DS sizes lack: no free number, no second name for a DS size', () => {
-    expect(WINDOW_WIDTHS).toEqual([520, 760, 780, 860, 880, 980, 1180])
+    expect(WINDOW_WIDTHS).toEqual([520, 760, 780, 800, 860, 880, 980, 1180]) // s3-steps, pin moved: + 800, picture 19 "Move 3 orders to a step"
     // DS sizes: sm 440 · md 560 (the design's default 560) · lg 660 · xl 920 · xxl 1040
     for (const width of WINDOW_WIDTHS) expect([440, 560, 660, 920, 1040]).not.toContain(width)
     expect(windowWidthClass(860)).toBe('fw-win-w860')

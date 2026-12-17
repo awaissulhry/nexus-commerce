@@ -68,6 +68,9 @@
     "LINE_ASK_WITHDRAWN": "New line withdrawn",
     "LINE_ASK_CONFIRMED": "New line confirmed",
     "LINE_ASK_REFUSED": "New line refused",
+    "STEP_BY_HAND": "Step set by hand",
+    "STEP_BY_HAND_UNDONE": "Step by hand undone",
+    "STEP_SHOWN": "Status",
     "OTHER": "A change"
   },
   "what": {
@@ -116,6 +119,9 @@
     "LINE_ASK_WITHDRAWN": "New line withdrawn",
     "LINE_ASK_CONFIRMED": "New line confirmed",
     "LINE_ASK_REFUSED": "New line refused",
+    "STEP_BY_HAND": "Status",
+    "STEP_BY_HAND_UNDONE": "Status",
+    "STEP_SHOWN": "Status",
     "OTHER": "A change"
   },
   "subject": {

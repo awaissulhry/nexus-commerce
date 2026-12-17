@@ -546,6 +546,7 @@ describe('model ownership', () => {
       'SalesOrderLineRoute', // owb-pd2w: an order line's route choice (product.json)
       'SalesOrderLineSize',
       'SalesOrderMilestone',
+      'SalesOrderStepSet', // N16 (s3-steps): the step the office set by hand, its history (sales.json)
       'SalesSettings',
       'SampleComment',
       'SampleMeasurement',

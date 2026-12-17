@@ -63,3 +63,16 @@ describe('orderLifeOf: the order\'s life in nine words', () => {
     expect(orderLifeOf({})).toEqual({ life: 'DRAFT', note: null })
   })
 })
+
+describe('N16: a step set by hand is the life shown', () => {
+  it('says the hand step with no note, over any facts but the closed ones', () => {
+    // Delivered → Shipped by hand: the shipments that arrived do not make it Delivered again
+    expect(orderLifeOf({ order: { status: 'DELIVERED', handStep: 'SHIPPED', shipments: { left: 1, delivered: 1 } } })).toEqual({ life: 'SHIPPED', note: null })
+    expect(orderLifeOf({ order: { status: 'IN_PRODUCTION', handStep: 'CONFIRMED', printed: true } })).toEqual({ life: 'CONFIRMED', note: null })
+    expect(orderLifeOf({ order: { status: 'CONFIRMED', handStep: 'DELIVERED' } }).life).toBe('DELIVERED')
+    expect(orderLifeOf({ order: { status: 'READY', handStep: 'READY' } }).life).toBe('READY_TO_SHIP')
+    expect(orderLifeOf({ order: { status: 'PARTLY_SHIPPED', handStep: 'SHIPPED', pieces: { shipped: 2, total: 5 } } })).toEqual({ life: 'SHIPPED', note: null })
+    expect(orderLifeOf({ order: { status: 'CANCELLED', handStep: 'SHIPPED' } }).life).toBe('WITHDRAWN')
+    expect(orderLifeOf({ order: { status: 'IN_PRODUCTION', handStep: null } }).life).toBe('IN_PRODUCTION')
+  })
+})

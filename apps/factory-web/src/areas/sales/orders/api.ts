@@ -149,6 +149,8 @@ export const orderRowSchema = z.object({
   deposit: z.object({ state: z.enum(DEPOSIT_STATES), dueDate: z.string().nullable(), extraOpenDue: z.string().nullable().optional() }),
   /** F-CW-102 (the API's B-CW-011): a change waits for the customer's new yes; absent from an older answer. */
   reaccept: z.boolean().optional(),
+  /** N16 (owner round 2026-12-17, Session 3): the step shown, set by hand while it stands (the Status cell says it); absent: the facts. */
+  stepByHand: z.object({ step: z.enum(['CONFIRMED', 'IN_PRODUCTION', 'READY', 'SHIPPED', 'DELIVERED']) }).nullable().optional(),
   lineCount: z.number(),
   units: z.number(),
   shippedUnits: z.number(),
@@ -804,6 +806,21 @@ export const orderSchema = z.object({
   // Absent: an older answer.
   confirmedAt: instant.nullable().optional(),
   // ---- end owr-buildc-f5f6s
+  // N16 (owner round 2026-12-17, Session 3): the step shown, set by hand while it stands (the server's ./step-read stepByHandView): the
+  // header chip "✋ Shipped · set by hand", its Undo, "The facts say: …". null: the order shows its facts. Absent: an older answer.
+  stepByHand: z
+    .object({
+      id: z.string(),
+      step: z.enum(['CONFIRMED', 'IN_PRODUCTION', 'READY', 'SHIPPED', 'DELIVERED']),
+      factStatus: z.string(),
+      setAt: instant,
+      setBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+      reason: z.string(),
+      showCustomer: z.boolean(),
+      group: z.object({ id: z.string(), standing: z.number() }).nullable(),
+    })
+    .nullable()
+    .optional(),
 })
 export type Order = z.infer<typeof orderSchema>
 export type ChainInvoice = Order['chain']['invoices'][number]

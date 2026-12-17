@@ -1,7 +1,7 @@
 import { orderLifeOf, type OrderLife } from '../order-life'
 import type { SalesOrderStatus } from '../orders/orders'
 import type { RequestStatus } from '../portal-ordering/rules'
-import { actionFaceOf, customerMayRead, PICTURE_SET_ACTION, whoFaceOf, type FaceGate, type LogAudience, type LogDoor, type OrderLogAction, type WhoOfRow } from './faces'
+import { ACTION_ICONS, actionFaceOf, customerMayRead, PICTURE_SET_ACTION, STEP_ACTIONS, whoFaceOf, type FaceGate, type LogAudience, type LogDoor, type OrderLogAction, type WhoOfRow } from './faces'
 import { FILE_ASK_ACCEPT_ACTION, FILE_ASK_ACTION, FILE_ASK_AGAIN_ACTION, FILE_ASK_ANSWER_ACTION, FILE_ASK_WITHDRAW_ACTION, LINE_ASK_CHANGED_ACTION, LINE_ASK_CONFIRMED_ACTION, LINE_ASK_REFUSED_ACTION, LINE_ASK_WITHDRAWN_ACTION, LINE_ASKED_ACTION, LINE_DETAILS_CHANGED_ACTION } from './faces' // owr-s2-2 P10; owr-s2-9b: + accept, again
 
 /**
@@ -163,10 +163,15 @@ export function valuesOf(row: Pick<LogAuditRow, 'action' | 'recordType' | 'befor
     const added = Array.isArray(after.lines) ? after.lines.length : typeof after.added === 'number' ? after.added : Array.isArray(after.added) ? after.added.length : null
     return { from: null, to: added === null ? null : { kind: 'COUNT', n: added } }
   }
+  // N16: the step shown, set by hand — `step`, never `status` (the facts did not move).
+  if (STEP_ACTIONS.has(row.action)) return { from: lifeValue(row.recordType, before.step), to: lifeValue(row.recordType, after.step) }
   const from = lifeValue(row.recordType, before.status)
   const to = lifeValue(row.recordType, after.status)
   return { from, to }
 }
+
+/** N16 (D1): a step-by-hand row reaches the customer only when the office showed that step to it. */
+export const stepShownToCustomer = (row: Pick<LogAuditRow, 'action' | 'after'>): boolean => !STEP_ACTIONS.has(row.action) || record(row.after).shown === true
 
 /**
  * owr-s2-32 step 2: the from → to of a basket moved by hand, as the steps' departments (`after.from` / `after.to`: route step ids; null:
@@ -187,6 +192,7 @@ function portalKeeps(row: LogAuditRow, context: LogContext): boolean {
   const viewer = context.gate.viewerPartyId
   if (!viewer || !CUSTOMER_RECORD_TYPES.has(row.recordType)) return false
   if (!customerMayRead({ action: row.action, audience: row.audience, actorPartyId: context.actorParties.get(row.actorId) ?? null }, viewer)) return false
+  if (!stepShownToCustomer(row)) return false // N16 (D1)
   if (row.recordType === 'StoredFile') return context.visibleFileIds?.has(row.recordId) ?? false
   return true
 }
@@ -222,12 +228,15 @@ export function buildOrderLog(rows: readonly LogAuditRow[], context: LogContext)
         const fileId = text(record(row.after).fileId)
         if (!fileId || !(context.visibleFileIds?.has(fileId) ?? false)) values.to = null
       }
+      // N16 (D1): the customer reads a step shown to it as a plain "Status" → its word (never "by hand", never the step before it).
+      const plainStep = context.door === 'portal' && STEP_ACTIONS.has(row.action)
+      if (plainStep) values.from = null
       return {
         id: row.id,
         at: row.at,
         who,
-        action: face.key,
-        icon: face.icon,
+        action: plainStep ? 'STEP_SHOWN' : face.key,
+        icon: plainStep ? ACTION_ICONS.STEP_SHOWN : face.icon,
         subject: { kind: SUBJECT_OF_RECORD_TYPE[row.recordType] ?? 'ORDER', label: context.rowLabels?.get(row.id) ?? context.labels?.get(row.recordId) ?? null },
         from: shownValue(values.from, context),
         to: shownValue(values.to, context),

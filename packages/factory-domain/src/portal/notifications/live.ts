@@ -43,6 +43,9 @@ export interface PartnerLiveRule {
   // `partyIds`, from the payload's party keys; never sent to any screen) must be exactly that one party: the viewer's.
   readonly partyFrom?: 'fields' | 'payload'
   // ---- end B-SA-055
+  // ---- N16 (owner round 2026-12-17, step by hand, D1): a live field that must be `true` for the message to reach a partner at all
+  // (a step set by hand reaches the customer only when the office showed it); left out: always.
+  readonly onlyWhen?: string
 }
 
 const tasks = (fields: readonly string[]): PartnerLiveRule => ({ permission: PORTAL_HOME_VIEW, party: 'partyId', fields: ['taskId', 'partyId', 'kind', ...fields] })
@@ -112,6 +115,13 @@ export const PARTNER_LIVE_EVENTS: Readonly<Record<string, PartnerLiveRule>> = Ob
   // drafts (its sheet row and its page read again); the request's id only, the party from the payload, never another customer's.
   'portal_order_request.taken_back': { permission: PORTAL_ORDER_DRAFTS_EDIT, party: 'partyId', partyFrom: 'payload', fields: ['requestId'] },
   // ── end owb- po1.2
+  // ── N16 (owner round 2026-12-17, Session 3 PR 3; D1; review 14): a step set by hand, or undone, that the office showed to the customer
+  // (or one not shown that took the place of a shown one: their page must leave the old step)
+  // reaches the SAME customer's sessions that see its orders, so its list and order page read again; the order's id only (never the
+  // step, the reason, who or the group), the party from the payload, never another customer's; an unshown one reaches no partner.
+  'sales_order.step_set': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['orderId'], onlyWhen: 'customerReads' },
+  'sales_order.step_undone': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['orderId'], onlyWhen: 'shown' },
+  // ── end N16
 })
 
 /**
@@ -124,6 +134,8 @@ export function partnerLiveViewFor(message: LiveMessage, viewer: Actor, catalogu
   if (!catalogue.find(message.type, message.version)?.live) return null
   const rule = Object.hasOwn(PARTNER_LIVE_EVENTS, message.type) ? PARTNER_LIVE_EVENTS[message.type] : undefined
   if (!rule) return null
+  // N16: only when the named live field is true (a step set by hand the office did not show reaches no partner).
+  if (rule.onlyWhen !== undefined && message.fields[rule.onlyWhen] !== true) return null
   // B-SA-055: a party kept out of the live fields is the message's server-side parties — exactly one, the viewer's.
   const party = rule.partyFrom === 'payload' ? (message.partyIds?.length === 1 ? message.partyIds[0] : undefined) : message.fields[rule.party]
   if (party !== viewer.partyId) return null

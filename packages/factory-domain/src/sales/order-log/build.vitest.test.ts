@@ -102,3 +102,21 @@ describe('owr-s2-32 step 2 — a basket\'s code and its departments, ONLY for a 
     expect(valuesOf(move)).toEqual({ from: null, to: null }) // valuesOf itself is unchanged
   })
 })
+
+describe('N16: the step shown, set by hand', () => {
+  const shown = row({ id: '0195f5d0-0000-7000-8000-0000000000a1', at: '2026-12-16T09:10:00.000Z', action: 'orders.setStep', before: { step: 'READY', byHand: false }, after: { step: 'SHIPPED', byHand: true, facts: 'READY', shown: true, groupId: null }, reason: 'Made-up: the courier took it, the system is down' })
+  const hidden = row({ id: '0195f5d0-0000-7000-8000-0000000000a2', at: '2026-12-16T10:10:00.000Z', action: 'orders.setStep', before: { step: 'SHIPPED', byHand: true }, after: { step: 'DELIVERED', byHand: true, facts: 'READY', shown: false, groupId: null }, reason: 'Made-up: office only' })
+  const undone = row({ id: '0195f5d0-0000-7000-8000-0000000000a3', at: '2026-12-16T11:10:00.000Z', action: 'orders.undoStep', before: { step: 'DELIVERED', byHand: true }, after: { step: 'READY', byHand: false, shown: false } })
+
+  it('the office reads every row: by hand, from → to by `step`, the reason', () => {
+    const rows = buildOrderLog([shown, hidden, undone], { ...base, door: 'office', gate: { workerNamesOpen: true } })
+    expect(rows.map((entry) => entry.action)).toEqual(['STEP_BY_HAND_UNDONE', 'STEP_BY_HAND', 'STEP_BY_HAND'])
+    expect(rows[2]).toMatchObject({ from: { kind: 'LIFE', life: 'READY_TO_SHIP' }, to: { kind: 'LIFE', life: 'SHIPPED' }, reason: 'Made-up: the courier took it, the system is down' })
+  })
+
+  it('the customer reads only a step shown to it, as a plain Status → its word: never by hand, the step before or why', () => {
+    const rows = buildOrderLog([shown, hidden, undone], { ...base, door: 'portal', gate: { workerNamesOpen: false, viewerPartyId: ALPHA } })
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ action: 'STEP_SHOWN', from: null, to: { kind: 'LIFE', life: 'SHIPPED' }, reason: null })
+  })
+})

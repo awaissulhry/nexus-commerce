@@ -785,7 +785,11 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_inspection_plans_w2b_guards`), each its newest body with the marked lines),
    `…_serial_blocks_random_guards` (the brand wall, guard only: a GARMENT_SERIAL block starts at a random free place and overlaps no
    block of its kind, the other kinds still start above the highest; it redefines numbering's `factory_number_block_guard` from
-   `…_leather_stock_w2b_guards`),
+   `…_leather_stock_w2b_guards`), `…_sales_order_step_set_guards` (N16 "step by hand", owner round 2026-12-17: SalesOrderStepSet
+   append-only but for its end set once, at most one standing row per order (the partial unique `SalesOrderStepSet_one_standing`),
+   never on a Closed / Cancelled order or one waiting for a yes, never the facts' own step; and the NEW trigger
+   `SalesOrder_step_set_ends` (AFTER UPDATE OF "status"): the facts moved, so the standing hand step ends (FACTS); no earlier function
+   redefined),
    `…_returns_grid_guards` (session 4 of the Owner round 2026-12-17, schema wave 'returns grid 1/1', N28–N30; between the generated
    `…_returns_grid_schema` and its policy folder: it redefines `factory_return_line_guard` from `…_service_safety_w2b_guards`, that
    newest body word for word but the lines marked `-- s4:` (a line is never deleted: taken out with when, by whom and why and put

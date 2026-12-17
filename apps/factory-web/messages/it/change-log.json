@@ -68,6 +68,9 @@
     "LINE_ASK_WITHDRAWN": "Nuova riga ritirata",
     "LINE_ASK_CONFIRMED": "Nuova riga confermata",
     "LINE_ASK_REFUSED": "Nuova riga rifiutata",
+    "STEP_BY_HAND": "Fase dell’ordine impostata a mano",
+    "STEP_BY_HAND_UNDONE": "Fase a mano annullata",
+    "STEP_SHOWN": "Stato",
     "OTHER": "Una modifica"
   },
   "what": {
@@ -116,6 +119,9 @@
     "LINE_ASK_WITHDRAWN": "Nuova riga ritirata",
     "LINE_ASK_CONFIRMED": "Nuova riga confermata",
     "LINE_ASK_REFUSED": "Nuova riga rifiutata",
+    "STEP_BY_HAND": "Stato",
+    "STEP_BY_HAND_UNDONE": "Stato",
+    "STEP_SHOWN": "Stato",
     "OTHER": "Una modifica"
   },
   "subject": {
