@@ -160,7 +160,11 @@ export const confirmAskInput = input({
   colourwayId: id().optional(),
   /** D3: make it a new product of this customer (one of `newProducts`), instead of `styleId`. */
   newProductKey: newProductInput.shape.key.optional(),
-  /** D7: its colour in words (the product's own of that name, else added to it), instead of `colourwayId`. */
+  /**
+   * D7: its colour in words (the product's own of that name, else added to it), instead of `colourwayId`. Neither, and none asked: 400 at
+   * this ask's `colourwayId`, unless it is a draft design of the customer's own that has no colour yet (the Confirm adds it: 409
+   * `override/OWN_DESIGN_COMPLETED`, other-products/own-design.ts).
+   */
   newColour: newColourInput.optional(),
   size: z.string().trim().min(1).max(ORDERING_LIMITS.size).optional(),
   pieces: z.number().int().min(1).max(MAX_SIZE_QUANTITY).optional(),

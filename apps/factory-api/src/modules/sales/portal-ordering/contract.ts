@@ -1043,7 +1043,11 @@ export const acceptContract = defineContract({
                 /** s2-lines-tabs (D3): the product it is made as, or `newProductKey`: one of `newProducts` below. */
                 styleId: id().optional(),
                 newProductKey: newProductInput.shape.key.optional(),
-                /** s2-lines-tabs (D7): its colour, or `newColour`: a colour in words (the product's own of that name, else added to it). */
+                /**
+                 * s2-lines-tabs (D7): its colour, or `newColour`: a colour in words (the product's own of that name, else added to it).
+                 * Neither: 400 at this line's `colourwayId`, unless it is a draft design of the customer's own that has no colour yet (the
+                 * Confirm adds it: 409 `override/OWN_DESIGN_COMPLETED`, other-products/own-design.ts).
+                 */
                 colourwayId: id().optional(),
                 newColour: newColourInput.optional(),
                 /** Its sizes; a size the product's scale does not have ("54 long") is made as one size, its words kept on the line. */
