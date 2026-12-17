@@ -296,7 +296,6 @@
     "totalHint": "Sizes may follow."
   },
   "price": {
-    "frozen": "Frozen when you send. The factory checks it against its own price (Price check on the order).",
     "title": "Your price",
     "col": "Without VAT"
   },

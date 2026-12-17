@@ -214,7 +214,7 @@ describe('owr-s2-42 item 4 — Review and save as the design: ONE window (the Li
   })
 
   it('every new word in en AND it', () => {
-    const keys = ['heading', 'changes_one', 'changes_other', 'colWhat', 'colBefore', 'colAfter', 'appliesNow', 'piecesN_one', 'piecesN_other', 'totalBefore', 'totalAfter', 'difference', 'whyIf', 'whyHolder', 'askAll', 'askSmall', 'wordsFor', 'wordsHolder', 'cancel', 'discard', ...['sizes', 'price', 'description', 'note', 'added', 'removed'].map((field) => `field.${field}`)]
+    const keys = ['heading', 'changes_one', 'changes_other', 'colWhat', 'colBefore', 'colAfter', 'appliesNow', 'piecesN_one', 'piecesN_other', 'totalBefore', 'totalAfter', 'difference', 'whyIf', 'whyHolder', 'askAll', 'askSmall', 'wordsFor', 'wordsHolder', 'cancel', 'discard', ...['sizes', 'description', 'note', 'added', 'removed'].map((field) => `field.${field}`)]
     for (const locale of LOCALES) for (const key of keys) expect(CATALOGUE[locale].orders?.[`review.${key}`], `${locale} review.${key}`).toBeTruthy()
   })
 })

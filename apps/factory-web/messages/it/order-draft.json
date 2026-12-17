@@ -296,7 +296,6 @@
     "totalHint": "Le taglie possono seguire."
   },
   "price": {
-    "frozen": "Si blocca quando inviate. La fabbrica lo confronta con il proprio prezzo (Verifica prezzi sull’ordine).",
     "title": "Il vostro prezzo",
     "col": "IVA esclusa"
   },
