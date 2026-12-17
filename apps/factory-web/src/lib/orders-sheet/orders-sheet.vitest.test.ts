@@ -562,9 +562,9 @@ describe('owr-s2-3 — the ONE sheet as the design, in both doors', () => {
     const sheet = readFileSync(new URL('./view/BulkBand.tsx', import.meta.url), 'utf8')
     expect(sheet).toContain('<div className="fw-osh-bulk" role="region"')
     // s3-steps, pin moved: an act whose words hold their count says them itself (N16: "Move 3 to a step…", picture 10)
-    expect(sheet).toContain("const words = count ? (act.wordsOf ? act.wordsOf(count) : t('part.bulkCount', { words: act.words, count })) : act.words")
+    expect(sheet).toContain("const said = count ? (act.wordsOf ? act.wordsOf(count) : t('part.bulkCount', { words: act.words, count })) : act.words")
     expect(sheet).toContain("heldReason={count === 0 ? t('part.bulkNone') : null}")
-    expect(sheet).toContain('{act.ellipsis ? `${words}…` : words}')
+    expect(sheet).toContain('const words = act.ellipsis ? `${said}…` : said')
     expect(t('part.bulkCount', { words: 'Send the drafts', count: 2 })).toBe('Send the drafts · 2')
   })
 

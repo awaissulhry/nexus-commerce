@@ -536,7 +536,7 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
       case 'where':
         // owr-s2-3 (step 4) → owr-s2-15: the department now (both doors), else the life word; On hold beside it (the office's read).
         return (
-          <button type="button" className="fw-osh-door fw-osh-cellrow" onClick={() => ctx.onOpen(targetOf('open', order.key))} aria-label={t('part.open', { number: order.number ?? t('part.noNumber') })}>
+          <button type="button" className={`fw-osh-door ${order.where?.held ? 'fw-osh-promised' : 'fw-osh-cellrow'}`} onClick={() => ctx.onOpen(targetOf('open', order.key))} aria-label={t('part.open', { number: order.number ?? t('part.noNumber') })}>
             <WhereChip order={order} department={ctx.department} />
             {order.where?.held && <Pill tone="warning">{t('part.onHold')}</Pill>}
           </button>

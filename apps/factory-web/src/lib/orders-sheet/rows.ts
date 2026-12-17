@@ -314,8 +314,12 @@ export function groupsOf(columns: readonly SheetColumnId[]): Array<{ readonly gr
   return out
 }
 
-/** Each column's first width (px); a person pulls the edge of its head to change it. */
-export const COLUMN_WIDTH: Readonly<Record<DataColumnId, number>> = Object.freeze({ what: 196, customer: 150, wanted: 108, promised: 108, where: 208, news: 250, material: 184, sizes: 170, pieces: 92, details: 196 })
+/**
+ * Each column's first width (px); a person pulls the edge of its head to change it.
+ * N14 (Session 3, the look at 1440): the two days and "Where it is" take what their words need, so the first chip of Waits · news
+ * ("3 for you") is in sight on the office's sheet without a scroll.
+ */
+export const COLUMN_WIDTH: Readonly<Record<DataColumnId, number>> = Object.freeze({ what: 196, customer: 150, wanted: 100, promised: 100, where: 160, news: 250, material: 184, sizes: 170, pieces: 92, details: 196 })
 
 /** The pinned first column (the chevron, P / C, the picture, the number, the department, + a piece, the bin). */
 export const IDENTITY_WIDTH: Readonly<Record<SheetKind, number>> = Object.freeze({ office: 312, portal: 276 })

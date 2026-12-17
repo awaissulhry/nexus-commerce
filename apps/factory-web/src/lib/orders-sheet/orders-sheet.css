@@ -408,6 +408,11 @@
 .fw-osh-bulk .nds-btn[aria-disabled='true'] {
   opacity: 0.45;
 }
+/* N15 (Session 3, the look at 1440): two acts more; when the band is short of room (the DS's `data-fit`), an act that takes none of the
+   selected goes first, so the others keep their words. */
+.fw-osh-bulk .nds-grid-selbar[data-fit~='no-note'] .nds-btn[aria-disabled='true'] {
+  display: none;
+}
 .fw-osh-selcount {
   display: inline-flex;
   align-items: center;
