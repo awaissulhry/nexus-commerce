@@ -342,6 +342,29 @@ describe('the factory answers', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(await one(`SELECT after->>'size' AS size, after->>'sizeText' AS words FROM "AuditLog" WHERE "recordId" = $1 AND action = 'orders.lineAskConfirmed' AND after->>'askId' = $2`, [orderId, mine.id])).toEqual({ size: '54', words: '56' })
   })
 
+  it('the customer\'s own draft design: its colour and size are added by the Confirm of two asks, once, by a person who may not manage products', async () => {
+    const design = (await ok('buyer', 'POST', '/portal/catalogue/designs', { name: 'Made-up dusk suit', kind: 'suit' }, 201)).styleId as string
+    const size = (await one<{ code: string }>(`SELECT z.code FROM "Size" z JOIN "Style" s ON s."sizeScaleId" = z."scaleId" WHERE s.id = $1 AND z.status = 'ACTIVE' ORDER BY z.seq, z.code LIMIT 1`, [design])).code
+    const rows = ['design-1', 'design-2'].map((key) => ({ key, kind: 'DESCRIBED', description: 'Made-up dusk suit', colourText: 'Petrol blue', size, quantity: 1 }))
+    const answer = await ok('buyer', 'PUT', `${asksUrl()}/rows`, { rows })
+    const mine = answer.rows.map((row: Json) => answer.asks.find((entry: Json) => entry.id === row.askId)) as Json[]
+    const state = () => one(`SELECT status::text AS status, sizes, (SELECT coalesce(json_agg(c.name), '[]') FROM "Colourway" c WHERE c."styleId" = s.id) AS colours FROM "Style" s WHERE s.id = $1`, [design])
+    const body = { askCustomer: false, asks: mine.map((entry) => ({ askId: entry.id, version: entry.version, styleId: design })) }
+    const asked = await thrown(confirmAsks(office(), orderId, body, undefined, h.clock))
+    const paths = asked.issues.map((issue: Json) => issue.path as string) as string[]
+    expect(paths[0]).toBe('override/OWN_DESIGN_COMPLETED')
+    expect(paths.every((path) => path.startsWith('override/'))).toBe(true)
+    expect(await state()).toEqual({ status: 'DRAFT', sizes: [], colours: [] })
+    const done = await confirmAsks(office(), orderId, { ...body, override: { codes: paths.map((path) => path.slice('override/'.length)), reason: 'Made-up: their own design.' } }, undefined, h.clock)
+    expect(done.confirmed.lines).toHaveLength(2)
+    expect(await state()).toEqual({ status: 'DRAFT', sizes: [size], colours: ['Petrol blue'] })
+    // The next ask names no colour, and the design has one now: the person picks it.
+    const next = (await ok('buyer', 'PUT', `${asksUrl()}/rows`, { rows: [{ key: 'design-3', kind: 'DESCRIBED', description: 'Made-up dusk suit', size, quantity: 1 }] }))
+    const third = next.asks.find((entry: Json) => entry.id === next.rows[0].askId) as Json
+    const gap = await thrown(confirmAsks(office(), orderId, { askCustomer: false, asks: [{ askId: third.id, version: third.version, styleId: design }] }, undefined, h.clock))
+    expect(gap.issues.map((issue: Json) => issue.path)).toEqual(['body/asks/0/colourwayId'])
+  })
+
   it('needs orders.manage over the customer; an office person of another customer finds no order', async () => {
     const mine = await ask('rights')
     const body = { askCustomer: false, asks: [{ askId: mine.id, version: mine.version }] }

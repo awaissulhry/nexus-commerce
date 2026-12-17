@@ -373,3 +373,57 @@ describe('a row without a colour, on a product that is there', { timeout: SLOW_T
     expect((await linesOf(again.made.salesOrderId!))[0]!.colourwayId).toBe(line!.colourwayId)
   })
 })
+
+// The lead's decision of 2026-12-17: the customer's own "New…" design (a draft with no colour and no sizes) never ends in a 403 for Sales.
+describe('the customer’s own draft design at Confirm', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const designOf = async (who: Who, name: string) => {
+    const { styleId } = await ok(who, 'POST', '/portal/catalogue/designs', { name, kind: 'suit' }, 201)
+    const sizes = (await admin<{ code: string }>(`SELECT z.code FROM "Size" z JOIN "Style" s ON s."sizeScaleId" = z."scaleId" WHERE s.id = $1 AND z.status = 'ACTIVE' ORDER BY z.seq, z.code`, [styleId])).map((size) => size.code)
+    return { styleId: styleId as string, sizes }
+  }
+  const state = (styleId: string) => one(`SELECT status::text AS status, sizes, (SELECT coalesce(json_agg(c.name ORDER BY c."createdAt"), '[]') FROM "Colourway" c WHERE c."styleId" = s.id) AS colours, (SELECT count(*)::int FROM "Variant" v WHERE v."styleId" = s.id) AS skus FROM "Style" s WHERE s.id = $1`, [styleId])
+  const paths = (refused: Json) => ((refused.issues ?? []) as Json[]).map((issue) => issue.path as string)
+  const reason = 'Made-up: their own design, agreed on the phone.'
+
+  it('Sales: one 409 says what is added, one press goes on; two rows make it once; it stays a draft; one audit row names who pressed', async () => {
+    const design = await designOf('aBuyer', 'Made-up night suit')
+    const [small, large] = [design.sizes[0]!, design.sizes.at(-1)!]
+    const rows = await draft('aBuyer', [
+      { description: 'Made-up night suit', colourText: 'Petrol blue', sizes: [{ size: small, quantity: 1 }] },
+      { description: 'Made-up night suit', colourText: 'petrol BLUE', sizes: [{ size: large, quantity: 2 }] },
+    ])
+    // One row is named in the window, the other names its design itself (as its customer picked it).
+    await admin('UPDATE "PortalOrderRequestLine" SET "styleId" = $2 WHERE id = $1', [rows.lines[1], design.styleId])
+    const body: SentAcceptBody = { version: rows.version, as: 'ORDER', map: [{ lineId: rows.lines[0]!, into: [{ styleId: design.styleId, unitPrice: '10' }] }] }
+    const asked = await thrown(confirmRequest(office(SELLS), rows.id, body))
+    expect(asked.code).toBe('conflict')
+    expect(paths(asked)[0]).toBe('override/OWN_DESIGN_COMPLETED')
+    expect(paths(asked).join(' ')).not.toMatch(/SIZE_|COLOURWAY_|check\//)
+    expect(asked.issues[0].message).toContain(`colour “Petrol blue” and size${small === large ? '' : 's'} `)
+    expect(await state(design.styleId)).toEqual({ status: 'DRAFT', sizes: [], colours: [], skus: 0 })
+
+    const codes = paths(asked).map((path) => path.slice('override/'.length))
+    const done = await confirmRequest(office(SELLS), rows.id, { ...body, override: { codes, reason } })
+    expect(await linesOf(done.made.salesOrderId!)).toMatchObject([
+      { styleId: design.styleId, colour: 'Petrol blue', sizes: [{ size: small, quantity: 1 }] },
+      { styleId: design.styleId, colour: 'Petrol blue', sizes: [{ size: large, quantity: 2 }] },
+    ])
+    expect(await state(design.styleId)).toEqual({ status: 'DRAFT', sizes: [...new Set([small, large])], colours: ['Petrol blue'], skus: new Set([small, large]).size })
+    const audits = await admin<{ actor: string; after: Json }>(`SELECT "actorId" AS actor, after FROM "AuditLog" WHERE "recordType" = 'Style' AND "recordId" = $1 AND after->>'raisedFrom' = 'CONFIRM'`, [design.styleId])
+    expect(audits).toMatchObject([{ actor: officeId, after: { coloursAdded: ['Petrol blue'], overridden: { reason } } }])
+  })
+
+  it('a design that has colours is not guessed: the row’s colour is picked; another customer’s design is never completed', async () => {
+    const [own] = await stylesNamed(partyA, 'Made-up night suit')
+    const rows = await draft('aBuyer', [{ description: 'Made-up night suit', sizes: [{ size: own!.sizes[0], quantity: 1 }] }])
+    const inWindow = await thrown(confirmRequest(office(SELLS), rows.id, { version: rows.version, as: 'ORDER', map: [{ lineId: rows.lines[0]!, into: [{ styleId: own!.id }] }] }))
+    expect(inWindow).toMatchObject({ code: 'validation_failed', issues: [{ path: 'body/map/0/into/0/colourwayId', message: OTHER_PRODUCT_WORDS.NO_COLOUR.en }] })
+    await admin('UPDATE "PortalOrderRequestLine" SET "styleId" = $2 WHERE id = $1', [rows.lines[0], own!.id])
+    expect(paths(await thrown(confirmRequest(office(SELLS), rows.id, { version: rows.version, as: 'ORDER' })))).toEqual(['refusal/CONFIRM_HELD', 'stillOpen/lines/1/COLOUR'])
+
+    const theirs = await designOf('bBuyer', 'Made-up dawn suit')
+    const other = await draft('aBuyer', [{ description: 'Made-up dawn suit', colourText: 'Red', sizes: [{ size: theirs.sizes[0]!, quantity: 1 }] }])
+    await thrown(confirmRequest(office(SELLS), other.id, { version: other.version, as: 'ORDER', map: [{ lineId: other.lines[0]!, into: [{ styleId: theirs.styleId }] }] }))
+    expect(await state(theirs.styleId)).toEqual({ status: 'DRAFT', sizes: [], colours: [], skus: 0 })
+  })
+})

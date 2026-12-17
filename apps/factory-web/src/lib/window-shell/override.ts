@@ -1,5 +1,6 @@
 import { OVERRIDE_ISSUE, OVERRIDE_REASON, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { SIZE_ON_LINE_ONLY, sizeOnLineOnlyIn } from '@nexus/factory-domain/sales/other-products/custom-size'
+import { OWN_DESIGN_COMPLETED, ownDesignIn } from '@nexus/factory-domain/sales/other-products/own-design'
 import { ApiError, issuePath } from '../api/errors'
 import type { Locale } from '../i18n/locales'
 
@@ -22,8 +23,11 @@ export function overrideWarningsOf(error: unknown): OverrideWarning[] | null {
   return issues.map((issue) => ({ code: issue.path.slice(OVERRIDE_ISSUE.length), words: issue.words }))
 }
 
-/** A warning's words in the reader's language where the domain knows them (s2-lines-tabs: a custom size of an order line); else as the API says them. */
-export const warningWordsIn = (warning: OverrideWarning, locale: Locale): string => (warning.code === SIZE_ON_LINE_ONLY ? sizeOnLineOnlyIn(warning.words, locale) : null) ?? warning.words
+/** s2-lines-tabs: the warnings the domain reads back in both languages (a custom size of an order line, a customer's own design completed). */
+const WORDS_IN: Readonly<Record<string, (words: string, locale: Locale) => string | null>> = { [SIZE_ON_LINE_ONLY]: sizeOnLineOnlyIn, [OWN_DESIGN_COMPLETED]: ownDesignIn }
+
+/** A warning's words in the reader's language where the domain knows them; else as the API says them. */
+export const warningWordsIn = (warning: OverrideWarning, locale: Locale): string => WORDS_IN[warning.code]?.(warning.words, locale) ?? warning.words
 
 /** The reason is long enough (3 characters, trimmed). */
 export const reasonReady = (reason: string): boolean => reason.trim().length >= OVERRIDE_REASON.min

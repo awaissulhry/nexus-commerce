@@ -80,7 +80,8 @@ import { SIZES_TO_FOLLOW, SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sa
 // s2-lines-tabs (session 2 PR 3, the Owner's plan D3, D7, N8, N13): an Other row made a new product, a colour added, a size in words.
 import type { SentAcceptMapEntry } from '@nexus/factory-domain/sales/portal-ordering/office'
 import { COLOUR_NAME_MAX, OTHER_PRODUCT_WORDS, sizeInWordsWarning, sizesOnLine } from '@nexus/factory-domain/sales/other-products/rules'
-import { assertBrandWall, makeOtherProductsInCommand, makesOther, type NewProductInput, type WantedTarget } from '../other-products/make'
+import { assertBrandWall, makeOtherProductsInCommand, makesOther, type MadeFor, type MadeTarget, type NewProductInput, type WantedTarget } from '../other-products/make'
+import { completeDesignsInCommand, designsToComplete, type DesignRow } from '../other-products/own-design'
 import { sizeFactsOf } from '../other-products/sizes'
 
 /**
@@ -548,6 +549,8 @@ export interface AcceptBody {
    * made-to-measure row as an order) and the order's own (S4's A20 / A21: it goes to the order made, makeManualOrderInCommand).
    */
   readonly override?: OverrideInput | undefined
+  /** s2-lines-tabs: never sent — the colour the Confirm made for a row the map does not name (its own draft design had none), by the row's id. */
+  readonly madeColours?: ReadonlyMap<string, string> | undefined
 }
 
 /**
@@ -555,16 +558,20 @@ export interface AcceptBody {
  * colour that are there, or a new product of this customer (`newProductKey`, one of `newProducts`) and a colour in words (`newColour`).
  * The command makes them first (sales/other-products/make.ts) and goes on with the plain body: everything below reads only that one.
  */
-export interface SentAcceptBody extends Omit<AcceptBody, 'map'> {
+export interface SentAcceptBody extends Omit<AcceptBody, 'map' | 'madeColours'> {
   readonly map?: readonly SentAcceptMapEntry[] | undefined
   readonly newProducts?: readonly NewProductInput[] | undefined
 }
+
+/** The sizes a row asks: its size rows', else its people's. */
+const sizesAskedOf = (line: LineRow, people: readonly PersonRow[]): string[] =>
+  line.sizes.length > 0 ? line.sizes.map((size) => size.size) : people.flatMap((person) => (person.lineId === line.id && person.measureBy === 'SIZE' && person.size !== null ? [person.size] : []))
 
 /** Each line of the map as the makers read it: where it stands, its product and colour, the sizes it asks (its own, else its row's). */
 function targetsOf(map: readonly SentAcceptMapEntry[], lines: readonly LineRow[], people: readonly PersonRow[]): WantedTarget[] {
   return map.flatMap((entry, index) => {
     const line = lines.find((row) => row.id === entry.lineId)
-    const own = !line ? [] : line.sizes.length > 0 ? line.sizes.map((size) => size.size) : people.flatMap((person) => (person.lineId === line.id && person.measureBy === 'SIZE' && person.size !== null ? [person.size] : []))
+    const own = line ? sizesAskedOf(line, people) : []
     // A new product's colour when the window types none: the customer's own words of it.
     const said = line?.colourText?.trim().slice(0, COLOUR_NAME_MAX)
     const colour = (into: (typeof entry.into)[number]) => into.newColour ?? (into.newProductKey !== undefined && said ? { name: said } : undefined)
@@ -602,9 +609,55 @@ function bodyAsSent(sent: SentAcceptBody): AcceptBody | null {
 
 /** Inside the command, before any of its checks: what the body makes, and the plain body. What it did is said beside the order made. */
 async function madeBodyIn(tools: CommandTools, current: RequestRow, sent: SentAcceptBody): Promise<{ readonly body: AcceptBody; readonly warnings: readonly string[] }> {
-  const targets = targetsOf(sent.map ?? [], await readLines(tools.tx, [current.id]), await readPeople(tools.tx, [current.id]))
-  const made = await makeOtherProductsInCommand(tools, { companyId: current.companyId, partyId: current.partyId, from: { recordType: 'PortalOrderRequest', recordId: current.id } }, sent.newProducts ?? [], targets)
+  const { targets, made } = await madeTargetsIn(tools, current, sent)
   return { body: plainBodyOf(sent, targets, made.targets), warnings: made.warnings.map((words) => words.en) }
+}
+async function madeTargetsIn(tools: CommandTools, current: RequestRow, sent: SentAcceptBody) {
+  const lines = await readLines(tools.tx, [current.id])
+  const people = await readPeople(tools.tx, [current.id])
+  const targets = targetsOf(sent.map ?? [], lines, people)
+  const customer: MadeFor = { companyId: current.companyId, partyId: current.partyId, from: { recordType: 'PortalOrderRequest', recordId: current.id } }
+  return { lines, people, targets, customer, made: await makeOtherProductsInCommand(tools, customer, sent.newProducts ?? [], targets) }
+}
+
+/**
+ * s2-lines-tabs (the lead's decision of 2026-12-17): the rows of a Confirm as other-products/own-design.ts reads them — each style line of
+ * the map with its product and colour, then each row the map does not name (`unnamed`, in their order).
+ */
+function designRowsOf(sent: SentAcceptBody, targets: readonly WantedTarget[], made: readonly MadeTarget[], lines: readonly LineRow[], people: readonly PersonRow[]): { readonly rows: DesignRow[]; readonly unnamed: readonly LineRow[] } {
+  const map = sent.map ?? []
+  const colourTexts = map.flatMap((entry) => entry.into.map(() => lines.find((line) => line.id === entry.lineId)?.colourText ?? null))
+  const unnamed = lines.filter((line) => !map.some((entry) => entry.lineId === line.id))
+  return {
+    rows: [
+      ...targets.map((target, place): DesignRow => ({ ...made[place]!, colourText: colourTexts[place]!, sizes: target.sizes })),
+      ...unnamed.map((line): DesignRow => ({ styleId: line.styleId, colourwayId: line.colourwayId, colourText: line.colourText, sizes: sizesAskedOf(line, people) })),
+    ],
+    unnamed,
+  }
+}
+
+/** Whether the Confirm completes a design of the customer's own: then its checks run inside the command only, once that is made. */
+async function completesDesign(db: Reader, row: RequestRow, sent: SentAcceptBody): Promise<boolean> {
+  const lines = await valuedLines(db, row.id)
+  const people = await readPeople(db, [row.id])
+  const targets = targetsOf(sent.map ?? [], lines, people)
+  const { rows } = designRowsOf(sent, targets, targets.map((target) => ({ styleId: target.styleId ?? null, colourwayId: target.colourwayId ?? null })), lines, people)
+  return (await designsToComplete(db, row, rows, 'en')).length > 0
+}
+
+/**
+ * The Confirm's body (a draft's, a sent request's): the new products and colours first, then the customer's own draft designs that still lack
+ * a colour or every size (own-design.ts). `checks`: the warning of what was added to them, for the Confirm's ONE 409.
+ */
+async function madeConfirmBodyIn(tools: CommandTools, current: RequestRow, sent: SentAcceptBody): Promise<{ readonly body: AcceptBody; readonly warnings: readonly string[]; readonly checks: readonly CheckResult[] }> {
+  const { lines, people, targets, customer, made } = await madeTargetsIn(tools, current, sent)
+  const { rows, unnamed } = designRowsOf(sent, targets, made.targets, lines, people)
+  const { language } = await tools.tx.party.findUniqueOrThrow({ where: { id: current.partyId }, select: { language: true } })
+  const designs = await completeDesignsInCommand(tools, customer, rows, language === 'it' ? 'it' : 'en')
+  const body = plainBodyOf(sent, targets, made.targets.map((target, place) => ({ ...target, colourwayId: target.colourwayId ?? designs.colours.get(place) ?? null })))
+  const madeColours = new Map(unnamed.flatMap((line, index) => { const colour = designs.colours.get(targets.length + index); return colour === undefined ? [] : [[line.id, colour] as const] }))
+  return { body: madeColours.size === 0 ? body : { ...body, madeColours }, warnings: made.warnings.map((words) => words.en), checks: designs.checks }
 }
 
 // ---- B-CP-077 (customer page plan C5, 12 §9 B-CP-062; lead notes 1–2; review E3): the accept's ONE line map --------------------
@@ -615,14 +668,14 @@ async function madeBodyIn(tools: CommandTools, current: RequestRow, sent: SentAc
 // profiles ("Saved measurements" comes later): the roster stays on the request, which the order or quote links (read only).
 
 /** The request's lines as the accept judges them (a person only by the size it gives: names never leave the request). */
-function acceptFactsOf(lines: readonly LineRow[], people: readonly PersonRow[]): AcceptLineFacts[] {
+function acceptFactsOf(lines: readonly LineRow[], people: readonly PersonRow[], madeColours?: ReadonlyMap<string, string> | undefined /* s2-lines-tabs */): AcceptLineFacts[] {
   return lines.map((line) => ({
     id: line.id,
     seq: line.seq,
     kind: line.kind as AcceptLineFacts['kind'],
     // od-s s.4 (addendum R3): every row's own style and colour (a row with both and its pieces by size is a line as it is).
     styleId: line.styleId,
-    colourwayId: line.colourwayId,
+    colourwayId: line.colourwayId ?? madeColours?.get(line.id) ?? null,
     sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })),
     quantity: line.quantity,
     byPerson: line.byPerson,
@@ -730,7 +783,7 @@ const sizesToFollowPassed = (body: AcceptBody): boolean => overrideOutcome([{ co
  */
 async function acceptPlanIn(db: Reader, current: RequestRow, body: AcceptBody, asking: boolean) {
   const read = await readLines(db, [current.id])
-  const facts = acceptFactsOf(read, await readPeople(db, [current.id]))
+  const facts = acceptFactsOf(read, await readPeople(db, [current.id]), body.madeColours)
   const sizesToFollow = asking || sizesToFollowPassed(body) // owr-s2-ov2b
   const hand = body.as === 'ORDER' ? handPricesOf(read, facts, body, sizesToFollow) : { lines: [], map: body.map ?? [], carried: [] } // owb-of-wf4: an order takes our typed prices
   const mtm = body.as === 'ORDER' ? mtmAsOrderCheck(facts) : null
@@ -1066,12 +1119,13 @@ async function sendChecksOf(tx: CommandTx, current: RequestRow, day: BusinessDat
  * checks (A8), a made-to-measure row as an order (A12, MTM_AS_ORDER) and the order's own stops as its command would meet them — the
  * plan's `override/<CODE>` problems (orders/manual planManualOrder: a style, colour or size its product does not take yet, S4's A20;
  * a minimum order quantity, A21). Not passed: ONE 409 naming every code (a hard stop as `check/…`); passed: the act goes on, every
- * audit row of it carries `overridden`, and each later step passes its own (the order's addToStyleAnyway and passPlanOverrides). A
+ * audit row of it carries `overridden`, and each later step passes its own (the order's addToStyleAnyway and passPlanOverrides). `made`:
+ * what this Confirm added to the customer's own designs (s2-lines-tabs), said first and passed with the rest. A
  * problem nobody passes (a price to type, an address) answers after, as today.
  */
-async function passConfirmChecks(tools: CommandTools, current: RequestRow, body: AcceptBody): Promise<void> {
+async function passConfirmChecks(tools: CommandTools, current: RequestRow, body: AcceptBody, made: readonly CheckResult[]): Promise<void> {
   const { tx, now } = tools
-  const checks: CheckResult[] = current.status === 'DRAFT' ? await sendChecksOf(tx, current, businessDate(now)) : []
+  const checks: CheckResult[] = [...made, ...(current.status === 'DRAFT' ? await sendChecksOf(tx, current, businessDate(now)) : [])]
   const { read, plan, mtm } = await acceptPlanIn(tx, current, body, true)
   if (mtm) checks.push(mtm)
   // The order's own stops while nothing hard stops the Confirm (TOO_MANY_LINES refuses as it is; the rest is asked once it is fixed).
@@ -1105,6 +1159,7 @@ function typedByBody(lines: readonly LineRow[], people: readonly PersonRow[], bo
     const own = line.sizes.length > 0 || (line.byPerson && peopleSizesOf(line, people).length > 0 && peopleSizesOf(line, people).every((size) => size !== null))
     out.set(line.id, { style: true, colour: true, pieces: entry.into.every((into) => (into.sizes?.length ?? 0) > 0) || (entry.into.length === 1 && own) })
   }
+  for (const lineId of body.madeColours?.keys() ?? []) out.set(lineId, { style: false, colour: true, pieces: false }) // s2-lines-tabs: its own design's, made here
   return out
 }
 
@@ -1145,7 +1200,8 @@ export async function confirmRequest(caller: CommandCaller, requestId: string, s
   if (sent.as === 'QUOTE' && !can(actorOf(context), QUOTES_MANAGE, scope)) throw new ForbiddenError('Making a quote needs the right to make quotes for this customer.')
   if (row.status !== 'DRAFT' && row.status !== 'SENT') throw new InvalidStateError(decisionProblem(row.status as RequestStatus) ?? 'This request is no longer open.')
   // s2-lines-tabs (D3): a body that makes a product or a colour is judged inside the command only, once they are made.
-  const asSent = bodyAsSent(sent)
+  // So is one whose rows name a design of the customer's own that this Confirm completes (the lead's decision of 2026-12-17).
+  const asSent = (await caller.withClient((client) => completesDesign(client, row, sent))) ? null : bodyAsSent(sent)
   if (asSent) await caller.withClient((client) => confirmHold(client, row, asSent))
   if (asSent) planOf({ number: row.number, as: asSent.as, lines: acceptFactsOf(await caller.withClient((client) => valuedLines(client, row.id)) /* s2-grid (N3) */, await caller.withClient((client) => readPeople(client, [row.id]))), map: asSent.map ?? [], prices: asSent.lines ?? [], madeToMeasureOrder: true /* owr-s2-ov2a (A12): asked in the command's ONE 409 */, sizesToFollow: true /* owr-s2-ov2b: so is SIZES_TO_FOLLOW */ })
   const { result } = await runCommand(caller, { name: 'portalOrdering.confirm', idempotencyKey, input: { requestId, ...sent } }, async (tools) => {
@@ -1154,9 +1210,10 @@ export async function confirmRequest(caller: CommandCaller, requestId: string, s
     if (current.status !== 'DRAFT' && current.status !== 'SENT') throw new InvalidStateError(decisionProblem(current.status as RequestStatus) ?? 'This request is no longer open.')
     await dropEmptyRowsInCommand(tools, current, context.actorId) // s2-grid (N3): a row with no value never becomes an order line
     // s2-lines-tabs (D3, D7): the new products and colours first, in this command: a check below that refuses leaves none of them.
-    const { body, warnings } = await madeBodyIn(tools, current, sent)
+    // The customer's own draft designs next: a colour or sizes they still lack, asked in the ONE 409 below (other-products/own-design.ts).
+    const { body, warnings, checks } = await madeConfirmBodyIn(tools, current, sent)
     await confirmHold(tx, current, body)
-    await passConfirmChecks(tools, current, body) // owr-s2-ov2a: every check this Confirm may pass, ONE 409, before anything is written
+    await passConfirmChecks(tools, current, body, checks) // owr-s2-ov2a: every check this Confirm may pass, ONE 409, before anything is written
     let cleared: BusinessDate | null = null
     if (current.status === 'DRAFT') {
       const day = businessDate(now)

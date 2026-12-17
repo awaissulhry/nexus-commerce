@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { seesPrices } from '@nexus/factory-domain/files/priced'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -31,7 +31,8 @@ import { writeOwnValueInCommand } from '../own-columns/commands'
 import { COLUMN_SELECT } from '../own-columns/store'
 import { approveWaitingInCommand } from '../portal-ordering/address-check'
 import { choiceLeatherOf } from '../portal-ordering/choice-leather'
-import { assertBrandWall, didYouMean, makeOtherProductsInCommand, mayMakeProducts, ownProductsOf, type NewProductInput } from '../other-products/make'
+import { assertBrandWall, didYouMean, makeOtherProductsInCommand, mayMakeProducts, ownProductsOf, type MadeFor, type NewProductInput } from '../other-products/make'
+import { completeDesignsInCommand, withDesignChecks } from '../other-products/own-design'
 import { sizeFactsOf } from '../other-products/sizes'
 import { askFilesOf } from './files'
 import { refuseInCommand } from './refuse'
@@ -54,7 +55,9 @@ import { ASK_FILE_RECORD, askView, cellsOfAsk, choicesOfAsk, fileRecordsOf, ownV
  *                                                                    ask keeps what was asked
  *   refuse    POST /sales/orders/:orderId/line-asks/:askId/refuse    orders.manage: REFUSED with the words the customer reads
  *
- * Nothing here stops a confirm but a gap the line cannot be made without (its product, colour, size, pieces: named row by row). A size in
+ * Nothing here stops a confirm but a gap the line cannot be made without (its product, colour, size, pieces: named row by row). A draft
+ * design of the customer's own that has no colour or no size yet is no such gap: the Confirm completes it, asked first as a warning with the
+ * order's own (other-products/own-design.ts). A size in
  * words is made as one size of the product, the words kept and said (other-products sizeOnLine). Two confirms at once make one line: each
  * ask's row is locked and must still be ASKED at the version read.
  */
@@ -201,14 +204,27 @@ function floorNoteOf(plan: PlannedAsk): string | null {
 }
 
 /** Every ask with its product and colour: what the body makes new is made first (other-products/make.ts), then read as typed. */
-async function madeAsksIn(tools: CommandTools, order: OrderRow, rows: readonly AskRow[], sent: ConfirmAsksBody): Promise<{ readonly body: ConfirmAsksBody; readonly warnings: readonly Words[] }> {
+async function madeAsksIn(tools: CommandTools, order: OrderRow, rows: readonly AskRow[], sent: ConfirmAsksBody): Promise<{ readonly body: ConfirmAsksBody; readonly warnings: readonly Words[]; readonly checks: readonly CheckResult[] }> {
   const wanted = sent.asks.map((typed, index) => {
     const line = askConfirmLine(cellsOfAsk(rows[index]!), typed)
     return { at: `body/asks/${index}`, ...(typed.newProductKey !== undefined ? { newProductKey: typed.newProductKey } : { styleId: line.styleId ?? undefined }), ...(typed.newColour !== undefined || typed.newProductKey !== undefined ? { newColour: typed.newColour ?? colourAsked(rows[index]!) } : { colourwayId: line.colourwayId ?? undefined }), sizes: line.size === null ? [] : [line.size] }
   })
-  const made = await makeOtherProductsInCommand(tools, { companyId: order.companyId, partyId: order.partyId, from: { recordType: 'SalesOrder', recordId: order.id } }, sent.newProducts ?? [], wanted)
+  const customer: MadeFor = { companyId: order.companyId, partyId: order.partyId, from: { recordType: 'SalesOrder', recordId: order.id } }
+  const made = await makeOtherProductsInCommand(tools, customer, sent.newProducts ?? [], wanted)
   await assertBrandWall(tools.tx, order.partyId, made.targets.map((target, index) => ({ at: `body/asks/${index}`, ...target })))
-  return { body: { ...sent, asks: sent.asks.map((typed, index) => ({ ...typed, styleId: made.targets[index]!.styleId ?? undefined, colourwayId: made.targets[index]!.colourwayId ?? undefined })) }, warnings: made.warnings }
+  // The customer's own draft designs these asks name, still without a colour or any size (the lead's decision of 2026-12-17).
+  const designs = await completeDesignsInCommand(
+    tools,
+    customer,
+    made.targets.map((target, index) => {
+      const ask = rows[index]!
+      const { size, madeToMeasure } = askConfirmLine(cellsOfAsk(ask), sent.asks[index]!)
+      return { ...target, colourText: ask.colourText, sizes: size !== null ? [size] : madeToMeasure ? [null] : [] }
+    }),
+    order.language === 'it' ? 'it' : 'en',
+  )
+  const asks = sent.asks.map((typed, index) => ({ ...typed, styleId: made.targets[index]!.styleId ?? undefined, colourwayId: made.targets[index]!.colourwayId ?? designs.colours.get(index) }))
+  return { body: { ...sent, asks }, warnings: made.warnings, checks: designs.checks }
 }
 /** A new product's colour when the office types none: the customer's own words of it. */
 const colourAsked = (ask: AskRow): { name: string } | undefined => (ask.colourText?.trim() ? { name: ask.colourText.trim().slice(0, COLOUR_NAME_MAX) } : undefined)
@@ -226,12 +242,12 @@ export async function confirmAsks(caller: CommandCaller, orderId: string, sent: 
         // (./refuse.ts), so a Confirm that held the asks and then waited for the order would be its deadlock.
         await lockOrderLines(tx, context.tenantId, (await tx.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true } })).map((line) => line.id))
         const { rows, all } = await lockedAsks(tools, order.id, sent.asks)
-        const { body, warnings: madeWarnings } = await madeAsksIn(tools, order, rows, sent)
+        const { body, warnings: madeWarnings, checks } = await madeAsksIn(tools, order, rows, sent)
         const plans = await plannedAsks(tx, rows, body)
         const fresh = (await readOrder(tx, order.id))!
         const kept = (await readLines(tx, order.id)).filter(isGoodsLine).map((line) => ({ id: line.id }))
         // The order's own amendment writes the lines: their price, VAT, options, work orders and the customer's re-acceptance as there.
-        const done = await amendInCommand(
+        const amend = () => amendInCommand(
           tools,
           context.tenantId,
           fresh,
@@ -256,6 +272,7 @@ export async function confirmAsks(caller: CommandCaller, orderId: string, sent: 
           },
           { autoApply, restyle: true },
         )
+        const done = await withDesignChecks(tools, checks, body.override, amend) // one 409 for one press
         const made = await tx.salesOrderLine.findMany({ where: { orderId: order.id, id: { in: done.lineChanges.filter((line) => line.change === 'ADDED').map((line) => line.lineId) } }, select: { id: true, seq: true, sizeText: true, sizes: { select: { size: true } } }, orderBy: { seq: 'asc' } })
         if (made.length !== plans.length) throw new Error(`The amendment made ${made.length} lines of ${plans.length} asks.`)
         for (const line of done.lineChanges) await writeQuietLine(tools, { record: { type: 'SalesOrder', id: order.id }, actorId: context.actorId, eventKey: line.change === 'ADDED' ? 'quiet.lineAdded' : line.change === 'REMOVED' ? 'quiet.lineTakenOut' : 'quiet.lineChanged', eventArgs: { lineId: line.lineId } })

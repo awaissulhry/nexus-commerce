@@ -128,12 +128,16 @@ export async function assertBrandWall(db: Reader, partyId: string, lines: readon
   if (issues.length > 0) throw refusal(issues)
 }
 
+/** Two Confirms of one customer's orders at once make a product of the same words, or the colour of one design, once. */
+export async function lockProductsOf(tools: CommandTools, partyId: string): Promise<void> {
+  await tools.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.other-products', ${partyId}::uuid), 0))`
+}
+
 /** Every line with its product and colour: those it names, and the new ones made here. */
 export async function makeOtherProductsInCommand(tools: CommandTools, customer: MadeFor, newProducts: readonly NewProductInput[], wanted: readonly WantedTarget[]): Promise<MadeOther> {
   const named = wanted.map((target): { styleId: string | null; colourwayId: string | null } => ({ styleId: target.styleId ?? null, colourwayId: target.colourwayId ?? null }))
   if (!makesOther(wanted)) return { targets: named, products: [], colours: [], warnings: [] }
-  // Two Confirms of one customer's orders at once make a product of the same words once.
-  await tools.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.other-products', ${customer.partyId}::uuid), 0))`
+  await lockProductsOf(tools, customer.partyId)
   const out = { products: [] as MadeOther['products'][number][], colours: [] as MadeOther['colours'][number][], warnings: [] as Words[] }
   // The rows of each product: those of equal words and one kind together.
   const groups = new Map<string, { readonly ask: NewProductInput; readonly at: string; readonly lines: number[] }>()
@@ -181,7 +185,7 @@ function assertMayMake(tools: CommandTools, customer: MadeFor): void {
 }
 
 /** A code nobody has: drawn until it is free. */
-async function freeCode(draw: () => string, taken: (code: string) => Promise<boolean>): Promise<string> {
+export async function freeCode(draw: () => string, taken: (code: string) => Promise<boolean>): Promise<string> {
   for (let attempt = 0; attempt < CODE_DRAWS; attempt += 1) {
     const code = draw()
     if (!(await taken(code))) return code
