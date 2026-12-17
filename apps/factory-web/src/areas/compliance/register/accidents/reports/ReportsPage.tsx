@@ -80,6 +80,7 @@ function ReportsContainer() {
   }, [api, effective, can.view])
 
   useEffect(() => {
+    setRows((current) => ({ ...current, more: null })) // N33: "Show more" waits for the new filter's own first page
     void load()
     return () => reading.current?.abort()
   }, [load])

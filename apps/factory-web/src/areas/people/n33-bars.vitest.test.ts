@@ -197,6 +197,9 @@ describe('N33 — Piece rates', () => {
   it('rates: a state "In force and to come" never shows opens every version', () => {
     expect(RATES_BAR.change(at(''), 'status:CONFIRMED')).toEqual({ f: 'status:CONFIRMED' })
     expect(RATES_BAR.change(at(''), 'status:SUPERSEDED')).toEqual({ f: 'status:SUPERSEDED', allVersions: true })
+    // Clear: back to how the list opens.
+    expect(RATES_BAR.change(at('rates=all&f=status:SUPERSEDED'), '')).toEqual({ f: '', allVersions: false })
+    expect(RATES_BAR.change(at('rates=all&f=status:CONFIRMED'), '')).toEqual({ f: '' })
   })
 
   it('the ledger: the older period, line and source show in its bar and leave with its first change', () => {

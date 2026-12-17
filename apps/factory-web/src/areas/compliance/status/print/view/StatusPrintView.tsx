@@ -11,7 +11,7 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import { useValidityWords } from '../../../_shared/validity/ValidityBar'
 import type { Actions, Board, Expiries, Feed } from '../../api'
-import { boardAsked, marketName, TILE_KEYS, type StatusAddress } from '../../model'
+import { boardAsked, marketName, TILE_KEYS, tileNumber, type StatusAddress } from '../../model'
 import { cellOfLine, cellWord, lineHead, monthLabel } from '../../view/Panels'
 import '../../status.css'
 
@@ -100,7 +100,7 @@ function Print({ model }: { model: StatusPrintModel }) {
               label={t('section.kpi')}
               columns={[t('print.figure'), t('print.value')]}
               align={[undefined, 'right']}
-              rows={TILE_KEYS.map((key) => ({ id: key, cells: [t(`tile.${key}`), board!.tiles[key] === null ? t('tile.notInRole') : String(board!.tiles[key])] }))}
+              rows={TILE_KEYS.map((key) => ({ id: key, cells: [t(`tile.${key}`), board!.tiles[key] === null ? t('tile.notInRole') : tileNumber(key, String(board!.tiles[key]), board!)] }))}
             />
           </PrintSection>
           <PrintSection title={t('print.actionsTitle', { count: actions!.count })}>

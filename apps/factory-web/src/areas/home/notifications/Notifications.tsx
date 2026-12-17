@@ -127,12 +127,13 @@ export function Notifications() {
   const loadMore = useCallback(async () => {
     if (list.status !== 'ready' || list.data.cursor === null) return
     const cursor = list.data.cursor
-    const mine = seq.current
+    const asked = where.current
     setList({ status: 'ready', data: { ...list.data, loadingMore: true } })
     try {
-      const page = await fetchNotifications(api, { ...where.current, cursor })
-      if (mine !== seq.current) return // N33: the list was asked anew meanwhile
-      setList((current) => (current.status === 'ready' ? { status: 'ready', data: { ...current.data, items: [...current.data.items, ...page.items], cursor: page.nextCursor, loadingMore: false } } : current))
+      const page = await fetchNotifications(api, { ...asked, cursor })
+      // N33: never a page of the old filters. A live refresh that keeps the rows keeps this page too (the cursor is still theirs).
+      if (where.current.tab !== asked.tab || where.current.state !== asked.state || where.current.f !== asked.f) return
+      setList((current) => (current.status === 'ready' && current.data.cursor === cursor ? { status: 'ready', data: { ...current.data, items: [...current.data.items, ...page.items], cursor: page.nextCursor, loadingMore: false } } : current))
     } catch (error) {
       setList((current) => (current.status === 'ready' ? { status: 'ready', data: { ...current.data, loadingMore: false } } : current))
       setNotice({ key: readProblem(error), tone: 'danger' })

@@ -328,12 +328,13 @@ export function Tasks() {
         onMore: async () => {
           if (list.status !== 'ready' || list.data.cursor === null) return
           const cursor = list.data.cursor
-          const mine = seq.current
           setList({ status: 'ready', data: { ...list.data, loadingMore: true } })
           try {
             const page = await listTasks(api, { scope, tile, q: addressQ, f, cursor })
-            if (mine !== seq.current) return // N33: the filters changed meanwhile: never a page of the old ones
-            setList((current) => (current.status === 'ready' ? { status: 'ready', data: { ...current.data, items: [...current.data.items, ...page.items], cursor: page.nextCursor, loadingMore: false } } : current))
+            // N33: never a page of the old filters. A live refresh that keeps the rows keeps this page too (the cursor is still theirs).
+            const now = query.current
+            if (now.scope !== scope || now.tile !== tile || now.q !== addressQ || now.f !== f) return
+            setList((current) => (current.status === 'ready' && current.data.cursor === cursor ? { status: 'ready', data: { ...current.data, items: [...current.data.items, ...page.items], cursor: page.nextCursor, loadingMore: false } } : current))
           } catch (error) {
             setList((current) => (current.status === 'ready' ? { status: 'ready', data: { ...current.data, loadingMore: false } } : current))
             setNotice({ key: taskReadProblem(error), tone: 'danger' })

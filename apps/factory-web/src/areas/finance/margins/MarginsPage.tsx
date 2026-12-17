@@ -72,6 +72,7 @@ export function MarginsPage() {
   useEffect(() => {
     setMargins({ value: null, problem: null, slow: false })
     setRows(null)
+    setCursor(null) // N33: "Show more" waits for the new filter's own first page
     void load()
   }, [load, filterKey])
 
@@ -112,7 +113,8 @@ export function MarginsPage() {
     can.view,
   )
 
-  const go = (next: Partial<MarginsAddress>) => router.replace(marginsHref(prefix, { ...address, ...next }), { scroll: false })
+  // N33: from the address of now: a search typed just before a pick must not write the pick away.
+  const go = (next: Partial<MarginsAddress>) => router.replace(marginsHref(prefix, { ...asked.current, ...next }), { scroll: false })
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(
     () => () => {

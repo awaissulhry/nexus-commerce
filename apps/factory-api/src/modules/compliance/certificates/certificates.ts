@@ -22,6 +22,7 @@ import { ApiError } from '../../../core/errors'
 import { serverClock, type Clock } from '../../../core/time'
 import { retainFilesInCommand } from '../../../platform/files/files'
 import type { CertificateDetail, CertificateView, CoverageView, ListedCertificate } from './contract'
+import { itemBrandWhere, optionalStyleWall } from '../../product/styles/store'
 import { bodyNumberKept, inWords } from '../certificates-depth/guarded'
 
 /**
@@ -253,16 +254,19 @@ export async function listCertificates(caller: CommandCaller, query: ListQuery):
       covering,
     ],
   }
+  // The brand wall: our own certificate may cover a brand's private-label style; its name is only for who reaches that brand (the count says how many are covered, as before).
+  const items = itemBrandWhere(actorOf(context), CERTIFICATES_VIEW)
+  const named = [optionalStyleWall(actorOf(context), CERTIFICATES_VIEW), Object.keys(items).length === 0 ? {} : { OR: [{ itemId: null }, { item: { is: items } }] }] as Prisma.CertificateCoverageWhereInput[]
   const rows = await caller.withClient((client) =>
     client.certificate.findMany({
       where,
-      select: { ...CERTIFICATE_SELECT, coverage: { where: { status: 'ACTIVE' }, select: { style: { select: { id: true, code: true, name: true } }, item: { select: { id: true, code: true, name: true } } } } },
+      select: { ...CERTIFICATE_SELECT, _count: { select: { coverage: { where: { status: 'ACTIVE' } } } }, coverage: { where: { status: 'ACTIVE', AND: named }, select: { style: { select: { id: true, code: true, name: true } }, item: { select: { id: true, code: true, name: true } } } } },
       orderBy: [{ validTo: 'asc' }, { number: 'asc' }, { id: 'asc' }],
     }),
   )
   const refs = (found: readonly ({ readonly id: string; readonly code: string; readonly name: string } | null)[]) => [...new Map(found.flatMap((ref) => (ref ? [[ref.id, ref] as const] : []))).values()]
   return {
-    certificates: rows.map(({ coverage, ...row }) => ({ ...certificateView(row, coverage.length, today), covered: { styles: refs(coverage.map((entry) => entry.style)), items: refs(coverage.map((entry) => entry.item)) } })),
+    certificates: rows.map(({ coverage, _count, ...row }) => ({ ...certificateView(row, _count.coverage, today), covered: { styles: refs(coverage.map((entry) => entry.style)), items: refs(coverage.map((entry) => entry.item)) } })),
     today,
   }
 }

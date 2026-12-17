@@ -63,7 +63,7 @@ export const designScreen = defineDesignScreen<DeclarationsCase>({
   view: DeclarationsDesign,
   cases: [
     { id: 'list', label: 'Owner: the tiles, the view switch and every request', model: declarationsModel(), note: 'Status is a word with its colour; Due counts down while it waits, or says how late; the file opens on the record’s Answer tab.' },
-    { id: 'tile-overdue', label: 'Tile pressed: supplier declarations overdue', model: declarationsModel({ address: address({ f: 'status:OVERDUE' }), list: ready(demoList(only('OVERDUE'))) }, 'owner', 'declarationsOverdue') },
+    { id: 'tile-overdue', label: 'Tile pressed: supplier declarations overdue', model: declarationsModel({ address: address({ f: 'due:late' }), list: ready(demoList(only('OVERDUE'))) }, 'owner', 'declarationsOverdue') },
     { id: 'tile-rerequest', label: 'Tile pressed: to ask again — the SVHC list grew', model: declarationsModel({ address: address({ f: 'status:REREQUEST_NEEDED' }), list: ready(demoList(only('REREQUEST_NEEDED'))) }, 'owner', 'rerequest') },
     { id: 'filter-kind', label: 'Filters: kind PFAS-free, and a search', model: declarationsModel({ address: address({ f: 'kind:PFAS', q: 'membrane' }), list: ready(demoList(REQUESTS.filter((row) => row.kind === 'PFAS'))) }) },
     { id: 'filtered-empty', label: 'No request matches these filters', model: declarationsModel({ address: address({ q: 'zzz' }), list: ready(demoList([])) }) },

@@ -66,6 +66,8 @@ export function CreditLimits({ prefix }: { prefix: string }) {
   }, [api, can.view, companyId])
 
   useEffect(() => {
+    // N33: "Show more" waits for the new filter's own first page.
+    setState((current) => (current.limits ? { ...current, limits: { ...current.limits, next: null } } : current))
     void load()
   }, [load, view, q, f])
 

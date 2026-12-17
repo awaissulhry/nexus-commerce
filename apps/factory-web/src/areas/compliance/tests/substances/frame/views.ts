@@ -35,7 +35,8 @@ export type DepthTile = (typeof DEPTH_TILES)[number]
 
 /** Each tile's view and filter: what the view's bar says (N33). Pressing it again clears the filter, the view stays. */
 export const DEPTH_TILE_FILTER: Readonly<Record<DepthTile, { view: DepthView; f: string }>> = {
-  declarationsOverdue: { view: 'declarations', f: 'status:OVERDUE' },
+  // Past their day and not answered: what the tile counts (a sent one becomes OVERDUE only when the night's job has run).
+  declarationsOverdue: { view: 'declarations', f: 'due:late' },
   profilesIncomplete: { view: 'profiles', f: 'state:INCOMPLETE' },
   rerequest: { view: 'declarations', f: 'status:REREQUEST_NEEDED' },
 }

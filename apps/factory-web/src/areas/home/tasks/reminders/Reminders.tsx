@@ -43,6 +43,8 @@ export function Reminders({ address, onAddress }: { address: RemindersAddress; o
       if (mine === seq.current) setList({ status: 'error', problem: reminderReadProblem(error) })
     }
   }, [api, prefix, view, f])
+  const latestLoad = useRef(load) // N33: a write that ends after a pick reads the filter of then, not of its click
+  latestLoad.current = load
   useEffect(() => {
     setList({ status: 'loading' })
     setSelected([])
@@ -61,7 +63,7 @@ export function Reminders({ address, onAddress }: { address: RemindersAddress; o
       return false
     } finally {
       setBusy(false)
-      void load()
+      void latestLoad.current()
     }
   }
   const rows = list.status === 'ready' ? list.data.rows : []

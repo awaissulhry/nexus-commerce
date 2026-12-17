@@ -14,6 +14,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { asksOf, choiceOf } from '../../../platform/list-filters/where'
 import { officeOf, rulesClock, type Reader } from '../register-of-rules/common'
 import { gateRequirements } from '../requirements/store'
+import { searchWhere } from '../gates/events' // N33
 import { checkerFor, checksAsked, readGateStyle, readMarkets, styleLabelTemplateId, type GateStyle } from '../gates/facts'
 import { crViGapLots, expiriesOf } from '../reports/facts'
 // B-W2b-288 (FU2:02): the markets a style is sold in (Style.marketCodes): a market it leaves out is "Not sold there".
@@ -208,16 +209,16 @@ export async function readMatrix(db: Reader, context: OfficeContext, query: Boar
     last = page[page.length - 1]?.id ?? null
     if (!more || !last || !(bar.gaps || bar.statuses) || shown.length >= limit) break
   }
-  return { now, day, markets, rows, shown: shown.slice(0, limit), missingLanguages, more: more || shown.length > limit, cellLines }
+  return { now, day, markets, rows, shown: shown.slice(0, limit), missingLanguages, more: more || shown.length > limit, unread: more, cellLines }
 }
 
 const STYLE_SELECT = { id: true, code: true, name: true, companyId: true, brandPartyId: true, soldUnderOurName: true, ppeCategory: true, productType: true, marketCodes: true } as const satisfies Prisma.StyleSelect
 type StyleRow = Prisma.StyleGetPayload<{ select: typeof STYLE_SELECT }>
 
 /** Shipments not gone yet with a shipment refusal of the last 30 days and no override in force (the "held by a gate" tile). */
-async function shipmentsHeld(db: Reader, context: OfficeContext, now: Date): Promise<number> {
+async function shipmentsHeld(db: Reader, context: OfficeContext, now: Date, words: string | undefined): Promise<number> {
   const refused = await db.gateEvent.findMany({
-    where: { AND: [scopeWhere(actorOf(context), CERTIFICATES_VIEW, { company: 'companyId' }) as Prisma.GateEventWhereInput, { gate: 'SHIPMENT', outcome: 'REFUSED', createdAt: { gte: new Date(now.getTime() - 30 * DAY_MS) } }] },
+    where: { AND: [scopeWhere(actorOf(context), CERTIFICATES_VIEW, { company: 'companyId' }) as Prisma.GateEventWhereInput, { gate: 'SHIPMENT', outcome: 'REFUSED', createdAt: { gte: new Date(now.getTime() - 30 * DAY_MS) } }, await searchWhere(db, words)] },
     select: { id: true, subjectId: true },
   })
   if (refused.length === 0) return 0
@@ -247,7 +248,7 @@ export async function statusBoard(request: FastifyRequest, query: BoardQuery) {
     const matrix = await readMatrix(db, context, query)
     const within90 = windowEnd(matrix.day, 3)
     const expiring = await db.certificate.count({ where: { AND: [certificateWhere(context), { status: 'VALID', validTo: { gte: new Date(`${matrix.day}T00:00:00Z`), lte: new Date(`${within90}T00:00:00Z`) } }] } })
-    const held = await shipmentsHeld(db, context, matrix.now)
+    const held = await shipmentsHeld(db, context, matrix.now, query.q) // N33: under the page's search, as the refusals its press shows
     // B-W2b-266: lots in stock without Cr VI evidence = the reports' open Cr VI gaps
     // (B-W2b-272 crViGapLots), counted for a reader of lots only (else null: the tile says it is not in the role).
     const actions = needsAction(actionsOf(matrix), 5)
@@ -263,6 +264,7 @@ export async function statusBoard(request: FastifyRequest, query: BoardQuery) {
         missingLanguages: matrix.missingLanguages,
         shipmentsHeld: held,
       },
+      tilesAtLeast: matrix.unread,
       rows: matrix.shown.map((row) => ({ ...row, cells: row.cells.map(({ summary: _summary, ...cell }) => cell) })),
       more: matrix.more,
       needsAction: actions,

@@ -178,7 +178,8 @@ export function CostingPage() {
     can.view,
   )
 
-  const go = (next: Partial<CostingAddress>) => router.replace(costingHref(prefix, { ...address, ...next }), { scroll: false })
+  // N33: from the address of now: a search typed just before a pick must not write the pick away.
+  const go = (next: Partial<CostingAddress>) => router.replace(costingHref(prefix, { ...asked.current, ...next }), { scroll: false })
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(
     () => () => {

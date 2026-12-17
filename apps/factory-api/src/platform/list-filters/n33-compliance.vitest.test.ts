@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ListFilterSpec } from '@nexus/factory-domain/views/filters/spec'
 import { ACCIDENT_LOG_FILTERS, ASKED_DECLARATION_FILTERS, DECLARATION_FILTERS, GATE_FEED_FILTERS, LOT_TEST_FILTERS, MATERIAL_PROFILE_FILTERS, REGISTER_FILTERS, SAFETY_REPORT_FILTERS, STATUS_BOARD_FILTERS, SUSTAINABILITY_CLAIM_FILTERS, TECHNICAL_FILE_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance'
 import type { CommandCaller } from '../../core/command'
+import { listCertificates } from '../../modules/compliance/certificates/certificates'
 import { listDeclarations } from '../../modules/compliance/declarations/read'
 import { listRequests } from '../../modules/compliance/declarations-asked/read'
 import { listProfiles } from '../../modules/compliance/material-profiles/profiles'
@@ -47,6 +48,23 @@ describe('N33 — the compliance lists', () => {
       }
     })
   }
+
+  it('the certificates: a person of some customers gets the names of the covered products of those only, never another brand’s', async () => {
+    const brand = '0190f0e2-7777-7000-8000-000000000001'
+    const seen: string[] = []
+    const spy = { certificate: { findMany: async (args: { select: { coverage: { where: unknown } } }) => (seen.push(JSON.stringify(args.select.coverage.where)), client.certificate.findMany(args as never)) } }
+    const read = (parties: 'all' | string[]) => {
+      const caller = askOnlyCaller(spy as never, ['compliance.certificates.view']) as unknown as { factoryContext: { grants: { parties: unknown }[] } }
+      caller.factoryContext.grants[0]!.parties = parties
+      return listCertificates(caller as never, {})
+    }
+    await expect(read('all')).resolves.toMatchObject({ certificates: [] })
+    await expect(read([brand])).resolves.toMatchObject({ certificates: [] })
+    expect(seen[0]).not.toContain('brandPartyId')
+    // Its styles, and the finished items of its styles.
+    expect(seen[1]!.split('brandPartyId').length - 1).toBeGreaterThanOrEqual(2)
+    expect(seen[1]).toContain(brand)
+  })
 
   it('the accident log: "to tell" and the order are decided over every accident, not over the page', () => {
     const row = (reportId: string, day: string, outcome: string, told: string | null, style: string | null = null) => ({ reportId, occurredOn: new Date(day), outcome, authorityToldAt: told ? new Date(told) : null, report: { style: style ? { id: style } : null } })

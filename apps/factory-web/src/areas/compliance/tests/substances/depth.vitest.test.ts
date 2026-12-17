@@ -59,7 +59,7 @@ describe('the views of Tests & substances (sec:ts-views)', () => {
   })
 
   it('a tile is a filter on its view, pressed while the address shows it', () => {
-    expect(tileHref('/w/DEMO', 'declarationsOverdue')).toBe('/w/DEMO/compliance/tests?view=declarations&f=status%3AOVERDUE')
+    expect(tileHref('/w/DEMO', 'declarationsOverdue')).toBe('/w/DEMO/compliance/tests?view=declarations&f=due%3Alate')
     expect(tileHref('/w/DEMO', 'profilesIncomplete')).toBe('/w/DEMO/compliance/tests?view=profiles&f=state%3AINCOMPLETE')
     expect(activeDepthTile(params('view=declarations&shown=REREQUEST_NEEDED'))).toBe('rerequest')
     expect(activeDepthTile(params('view=declarations'))).toBeNull()

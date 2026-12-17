@@ -89,6 +89,7 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
   const listKey = `${address.view}|${address.f}|${address.statement ?? ''}`
   useEffect(() => {
     setRows(null)
+    setCursor(null) // N33: "Show more" waits for the new filter's own first page
     setList({ problem: null, slow: false })
     void loadLines()
   }, [loadLines, listKey])

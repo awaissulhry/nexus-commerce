@@ -76,6 +76,7 @@ function LotsContainer() {
     request.current = controller
     setLoadingMore(false)
     const askKey = JSON.stringify(filters)
+    if (shownAsk.current !== askKey) setNextCursor(null) // N33: "Show more" waits for the new filter's own first page
     try {
       const page = await listLotTests(api, filters, null, 50, controller.signal)
       if (controller.signal.aborted) return

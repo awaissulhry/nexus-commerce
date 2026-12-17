@@ -36,6 +36,7 @@ import {
   TILE_KEYS,
   tileAct,
   tileActive,
+  tileNumber,
   tileToggle,
   type TileKey,
 } from '../model'
@@ -132,7 +133,7 @@ export function KpiPanel({ model, actions }: Props) {
             {act.kind === 'none' && count !== null ? <span className="fw-cs-muted">{t(act.held)}</span> : null}
           </span>
         )
-        const base = { label: t(`tile.${key}`), value: number(count), hint }
+        const base = { label: t(`tile.${key}`), value: empty ? number(count) : tileNumber(key, number(count), value), hint }
         if (act.kind === 'link') return { ...base, href: act.href }
         if (act.kind === 'filter') return { ...base, onClick: () => actions?.onAddress?.(tileToggle(key, model.address)), active: tileActive(key, model.address) }
         return base

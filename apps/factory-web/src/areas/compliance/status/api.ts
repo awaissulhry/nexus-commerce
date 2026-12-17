@@ -69,6 +69,8 @@ const boardSchema = z.object({
   }),
   rows: z.array(row),
   more: z.boolean(),
+  /** N33: the styles' tiles and the languages count the styles read so far ("at least"). */
+  tilesAtLeast: z.boolean(),
   needsAction: z.object({ lines: z.array(action), count: z.number() }),
   asOf: z.string(),
 })

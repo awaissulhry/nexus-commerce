@@ -173,7 +173,8 @@ export function usePieceRates(): { model: PieceModel; actions: PieceActions } {
   const readLedger = useCallback(
     async (cursor: string | null = null) => {
       const mine = ++ledgerTurn.current
-      setLedger((current) => (cursor ? { ...(current ?? { entries: [], problem: null, more: false, loadingMore: false }), loadingMore: true } : (current ?? { entries: null, problem: null, more: false, loadingMore: false })))
+      if (!cursor) ledgerCursor.current = null // N33: "Show more" waits for the first page of this filter
+      setLedger((current) => (cursor ? { ...(current ?? { entries: [], problem: null, more: false, loadingMore: false }), loadingMore: true } : { ...(current ?? { entries: null, problem: null }), more: false, loadingMore: false }))
       try {
         const page = await call.readLedger(api, { siteId, f: ledgerTerm, cursor })
         if (mine !== ledgerTurn.current) return

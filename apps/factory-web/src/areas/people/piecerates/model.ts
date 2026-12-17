@@ -104,9 +104,11 @@ export interface PieceAddress {
 
 /** The versions "In force and to come" never shows: one of them picked in the bar looks in every version. */
 const ONLY_IN_ALL = ['SUPERSEDED', 'CANCELLED']
+const asksOld = (f: string): boolean => valuesIn(RATE_FILTERS, f, 'status').some((state) => ONLY_IN_ALL.includes(state))
+/** Clear leaves what such a pick opened: back to how the list opens. */
 export const RATES_BAR = {
   term: (address: PieceAddress): string => address.f,
-  change: (_address: PieceAddress, f: string): Partial<PieceAddress> => ({ f, ...(valuesIn(RATE_FILTERS, f, 'status').some((state) => ONLY_IN_ALL.includes(state)) ? { allVersions: true } : {}) }),
+  change: (address: PieceAddress, f: string): Partial<PieceAddress> => ({ f, ...(asksOld(f) ? { allVersions: true } : f === '' && asksOld(address.f) ? { allVersions: false } : {}) }),
 }
 /** The ledger's bar: its older period, line and source boxes are fields of it. */
 export const LEDGER_BAR = barAt<PieceAddress>(

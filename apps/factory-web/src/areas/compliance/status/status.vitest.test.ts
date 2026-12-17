@@ -38,6 +38,7 @@ import {
   subjectHref,
   tileAct,
   tileActive,
+  tileNumber,
   tileToggle,
   untilOf,
 } from './model'
@@ -128,9 +129,16 @@ describe('where things lead', () => {
     expect(tileAct('certificatesExpiring90', '/w/DEMO', ALL, BUILT)).toEqual({ kind: 'link', href: '/w/DEMO/compliance/certificates?view=expiring90' })
     expect(tileAct('lotsWithoutCrVi', '/w/DEMO', VIEWER, BUILT)).toEqual({ kind: 'none', held: 'tile.held.role' })
     const on = { ...EMPTY_ADDRESS, ...tileToggle('shipmentsHeld', { ...EMPTY_ADDRESS, f2: 'market:DE' }) }
-    expect(on).toMatchObject({ f2: 'market:DE;gate:SHIPMENT;state:BLOCKED', days: 30 })
+    // Its number is of every market: the press shows them all, and with a market of its own it is not the tile any more.
+    expect(on).toMatchObject({ f2: 'gate:SHIPMENT;state:BLOCKED', days: 30 })
     expect(tileActive('shipmentsHeld', on)).toBe(true)
-    expect(tileToggle('shipmentsHeld', on)).toEqual({ f2: 'market:DE', days: 7 })
+    expect(tileActive('shipmentsHeld', { ...on, f2: `${on.f2};market:DE` })).toBe(false)
+    expect(tileToggle('shipmentsHeld', on)).toEqual({ f2: '', days: 7 })
+  })
+  it('a tile of the styles says "at least" while there are styles the board has not read', () => {
+    expect(tileNumber('stylesReady', '120', { tilesAtLeast: true })).toBe('120+')
+    expect(tileNumber('stylesReady', '120', { tilesAtLeast: false })).toBe('120')
+    expect(tileNumber('shipmentsHeld', '3', { tilesAtLeast: true })).toBe('3')
   })
   it('Fix opens its page once built and in the role, else says why', () => {
     expect(fixHref('certificates', '/w/DEMO', ALL, BUILT)).toBe('/w/DEMO/compliance/certificates')

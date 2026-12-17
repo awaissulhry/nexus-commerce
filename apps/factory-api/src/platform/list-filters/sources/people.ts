@@ -76,7 +76,7 @@ export const PEOPLE_FILTERS: readonly FilterSource[] = [
     site: siteChoices((actor) => ({ heldScans: { some: heldWall(actor) } })),
   }),
   filterSource(SKILL_MATRIX_FILTERS, peopleDoor, PEOPLE_SKILLS_VIEW, {
-    line: lineChoices((actor) => ({ OR: [{ homeEmployees: { some: matrixWall(actor) } }, { teams: { some: { members: { some: { until: null, employee: { is: matrixWall(actor) } } } } } }] })),
+    line: lineChoices((actor) => ({ OR: [{ homeEmployees: { some: { AND: [matrixWall(actor), { teamMemberships: { none: { until: null, team: { lineId: { not: null } } } } }] } } }, { teams: { some: { members: { some: { until: null, employee: { is: matrixWall(actor) } } } } } }] })),
     team: teamChoices((actor) => ({ members: { some: { until: null, employee: { is: matrixWall(actor) } } } })),
     skill: rowChoices(async ({ db, actor }) =>
       (await db.skill.findMany({ where: { status: 'ACTIVE', holders: { some: { removedAt: null, employee: { is: matrixWall(actor) } } } }, select: { id: true, name: true, nameI18n: true } })).map((row) => ({ value: row.id, label: row.name, names: (row.nameI18n ?? {}) as Record<string, string> })),

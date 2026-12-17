@@ -52,6 +52,8 @@ export function SdiInbox() {
       if (id === readId.current) setList({ value: null, problem: readProblem(error) })
     }
   }, [api, can.view, companyId, rows, f])
+  const latestRead = useRef(read) // N33: a write that ends after a pick reads the filter of then, not of its click
+  latestRead.current = read
   const more = async () => {
     const cursor = list.value?.nextCursor
     if (!companyId || !cursor) return
@@ -64,6 +66,8 @@ export function SdiInbox() {
     }
   }
   useEffect(() => {
+    // N33: "Show more" waits for the new filter's own first page.
+    setList((current) => (current.value ? { ...current, value: { ...current.value, nextCursor: null } } : current))
     void read()
   }, [read])
   const reread = useCoalesced(() => void read(), 900)
@@ -77,11 +81,11 @@ export function SdiInbox() {
       await work()
       setDismissing(null)
       setNotice(done)
-      void read()
+      void latestRead.current()
     } catch (error) {
       const words = writeProblem(error)
       setFailure(words.params ? { key: words.key, params: words.params } : { key: words.key })
-      if (words.reload) void read()
+      if (words.reload) void latestRead.current()
     } finally {
       setBusy(false)
     }

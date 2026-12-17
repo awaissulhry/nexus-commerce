@@ -135,6 +135,7 @@ export function PayablesPage() {
   const filterKey = `${address.f}|${address.tile}|${address.q}`
   useEffect(() => {
     setRows(null)
+    setCursor(null) // N33: "Show more" waits for the new filter's own first page
     setList({ problem: null, slow: false })
     void loadList()
   }, [loadList, filterKey])

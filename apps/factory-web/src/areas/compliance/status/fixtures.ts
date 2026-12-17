@@ -70,6 +70,7 @@ export const BOARD: Board = {
   tiles: { stylesReady: 1, stylesBlocked: 3, certificatesExpiring90: 2, lotsWithoutCrVi: 2, missingLanguages: 1, shipmentsHeld: 1 },
   rows: ROWS,
   more: false,
+  tilesAtLeast: false,
   needsAction: { lines: LINES, count: MORE_LINES.length },
   asOf: NOW,
 }

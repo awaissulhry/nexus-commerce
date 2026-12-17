@@ -46,6 +46,7 @@ export function RecordsPage() {
     void loadKpi()
   }, [loadKpi])
 
+  const shownF = useRef(f)
   const loadDrill = useCallback(
     async (record: KpiRecord) => {
       const drillOf = record.calculation?.drill ?? null
@@ -55,10 +56,13 @@ export function RecordsPage() {
       const query = drillQuery(name, drillOf.terms, period, companyId, f)
       const ask = JSON.stringify(query)
       asked.current = ask
-      setDrill((current) => ({ ...current, reading: true }))
+      // N33: rows of another filter never stand under the bar; a new read of the same one keeps them.
+      setDrill((current) => (shownF.current === f ? { ...current, reading: true } : { value: null, problem: null, reading: true }))
       try {
         const value: DrillAnswer = await getDrill(api, name, query)
-        if (asked.current === ask) setDrill({ value, problem: null, reading: false })
+        if (asked.current !== ask) return
+        shownF.current = f
+        setDrill({ value, problem: null, reading: false })
       } catch (error) {
         if (asked.current === ask) setDrill((current) => ({ value: current.value, problem: drillProblem(error), reading: false }))
       }

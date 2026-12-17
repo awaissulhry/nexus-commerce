@@ -18,7 +18,9 @@
   gap: var(--nds-space-20);
 }
 
-.fw-ppe-section,
+.fw-ppe-section {
+  gap: var(--nds-space-8);
+}
 
 .fw-ppe-anchor {
   scroll-margin-top: var(--nds-space-16);

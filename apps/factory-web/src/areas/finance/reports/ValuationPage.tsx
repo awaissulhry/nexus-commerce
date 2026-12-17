@@ -72,7 +72,8 @@ export function ValuationPage() {
     can.view,
   )
 
-  const go = (next: Partial<ValuationAddress>) => router.replace(reportsHref(prefix, { ...address, ...next }), { scroll: false })
+  // N33: from the address of now: a search typed just before a pick must not write the pick away.
+  const go = (next: Partial<ValuationAddress>) => router.replace(reportsHref(prefix, { ...asked.current, ...next }), { scroll: false })
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(
     () => () => {

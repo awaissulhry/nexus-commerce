@@ -97,7 +97,7 @@ export interface FeedQuery {
 }
 
 /** N33: the subjects and styles a search finds (a refusal holds the ids only). */
-async function searchWhere(db: Reader, words: string | undefined): Promise<Prisma.GateEventWhereInput> {
+export async function searchWhere(db: Reader, words: string | undefined): Promise<Prisma.GateEventWhereInput> {
   const q = words?.trim()
   if (!q) return {}
   const text = { contains: q, mode: 'insensitive' } as const

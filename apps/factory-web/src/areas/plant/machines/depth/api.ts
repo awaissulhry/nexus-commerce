@@ -41,15 +41,6 @@ export type DepthAnswer = z.infer<typeof depthAnswer>
 export const readDepth = (api: ApiClient, siteId: string | null, ids: readonly string[], under: { q?: string; f?: string } = {}, signal?: AbortSignal) =>
   api.get('/plant/machines/depth', { query: { ...(siteId ? { siteId } : {}), ...(ids.length > 0 ? { ids: ids.slice(0, 200).join(',') } : {}), ...(under.q?.trim() ? { q: under.q.trim() } : {}), ...(under.f ? { f: under.f } : {}) }, schema: depthAnswer, signal })
 
-export type Need = 'CE' | 'CHECKS'
-
-/** GET /plant/machines/attention: the machines a tile names (no CE declaration; a check overdue). */
-export const readNeeding = (api: ApiClient, query: { siteId: string | null; need: Need; cursor?: string | null; limit: number }, signal?: AbortSignal) =>
-  api.get('/plant/machines/attention', {
-    query: { need: query.need, limit: String(query.limit), ...(query.siteId ? { siteId: query.siteId } : {}), ...(query.cursor ? { cursor: query.cursor } : {}) },
-    schema: z.object({ machines: z.array(machineSchema), nextCursor: z.string().nullable() }),
-    signal,
-  })
 
 // ---- the status wall -------------------------------------------------------------------------------------------------------
 

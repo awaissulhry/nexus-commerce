@@ -18,7 +18,7 @@ import { MACHINE_TABS, machineTabOf, MERGED_MACHINE_TABS } from '../view-model'
 // B-TH-265: the machine on RecordFrame.
 import { renderView, textOf } from '../../../../lib/record-thread/parts/testing'
 import { designScreen as wallScreen } from '../wall/fixtures'
-import { changeStatus, kindFor, printTags, readDepth, readHistory, readNeeding, readTagJobs, SETTABLE } from './api'
+import { changeStatus, kindFor, printTags, readDepth, readHistory, readTagJobs, SETTABLE } from './api'
 import { FACTS, HISTORY, MONDAY, WALL } from './fixtures'
 import { addDays, depthAddressOf, depthProblemOf, DUE_TONE, groupHeld, historyOf, nextCheckWords, releases, statusHeld, tagLayout, tagWords, wallTilesOf, weekStart, withDepthTerms } from './model'
 import { printable, tagsHeld } from './view/TagsDialog'
@@ -149,20 +149,17 @@ describe('machines in depth: the calls as the API takes them', () => {
   it('reads the depth, a tile\'s machines, the history and the tag jobs with the API\'s own terms', async () => {
     const { api, calls } = mockApi([
       { status: 200, body: { tiles: { checksOverdue: 1, noCe: 3 }, machines: Object.values(FACTS), today: '2026-10-30' } },
-      { status: 200, body: { machines: [MACHINES.press], nextCursor: null } },
       { status: 200, body: HISTORY },
       { status: 200, body: { jobs: [] } },
     ])
     const depth = await readDepth(api, 's1', ['a', 'b'])
     expect(depth.tiles).toEqual({ checksOverdue: 1, noCe: 3 })
     expect(calls[0]!.url).toBe('/api/plant/machines/depth?siteId=s1&ids=a%2Cb')
-    await readNeeding(api, { siteId: null, need: 'CHECKS', limit: 50 })
-    expect(calls[1]!.url).toBe('/api/plant/machines/attention?need=CHECKS&limit=50')
     await readHistory(api, 'm1', '2026-10-26', 7)
-    expect(calls[2]!.url).toBe('/api/plant/machines/m1/status-history?from=2026-10-26&days=7')
+    expect(calls[1]!.url).toBe('/api/plant/machines/m1/status-history?from=2026-10-26&days=7')
     expect(await readTagJobs(api, [])).toEqual([])
     await readTagJobs(api, ['m1'])
-    expect(calls[3]!.url).toBe('/api/plant/machines/tags/jobs?ids=m1')
+    expect(calls[2]!.url).toBe('/api/plant/machines/tags/jobs?ids=m1')
   })
 
   it('changes a status and prints tags as commands with their key', async () => {

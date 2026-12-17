@@ -220,11 +220,14 @@ const TILE_PICK: Readonly<Partial<Record<TileKey, readonly [field: 'status' | 'g
 const HELD = { gate: 'SHIPMENT', state: 'BLOCKED' } as const
 const isOnly = (values: readonly string[], value: string) => values.length === 1 && values[0] === value
 
+/** N33: the number of a tile as it is said: with a "+" while there are styles the board has not read (its press reads on). */
+export const tileNumber = (key: TileKey, count: string, board: { readonly tilesAtLeast: boolean }): string => (TILE_PICK[key] && board.tilesAtLeast ? `${count}+` : count)
+
 /** Whether a filter tile is the one engaged now. */
 export function tileActive(key: TileKey, address: StatusAddress): boolean {
   const pick = TILE_PICK[key]
   if (pick) return isOnly(valuesIn(STATUS_BOARD_FILTERS, address.f, pick[0]), pick[1])
-  return key === 'shipmentsHeld' && address.days === 30 && isOnly(valuesIn(GATE_FEED_FILTERS, address.f2, 'gate'), HELD.gate) && isOnly(valuesIn(GATE_FEED_FILTERS, address.f2, 'state'), HELD.state)
+  return key === 'shipmentsHeld' && address.days === 30 && isOnly(valuesIn(GATE_FEED_FILTERS, address.f2, 'gate'), HELD.gate) && isOnly(valuesIn(GATE_FEED_FILTERS, address.f2, 'state'), HELD.state) && withoutField(withoutField(address.f2, 'gate'), 'state') === ''
 }
 
 /** Pressing a filter tile: the bar's terms (pressed again, it clears what it set). */
@@ -236,8 +239,8 @@ export function tileToggle(key: TileKey, address: StatusAddress): Partial<Status
     return { f: on ? withOlder(STATUS_BOARD_FILTERS, rest, { [pick[0]]: pick[1] }) : rest, crVi: false }
   }
   if (key !== 'shipmentsHeld') return {}
-  const rest = withoutField(withoutField(address.f2, 'gate'), 'state')
-  return on ? { f2: withOlder(GATE_FEED_FILTERS, rest, HELD), days: 30 } : { f2: rest, days: 7 }
+  // Its number is of every product and market: its press shows them all.
+  return on ? { f2: withOlder(GATE_FEED_FILTERS, '', HELD), days: 30 } : { f2: '', days: 7 }
 }
 
 /** The lots a Cr VI gap opens (Tests & substances, waiting for evidence): Cr VI is per lot, never a style × market cell. */

@@ -280,8 +280,9 @@ export function useTraining(api: ApiClient, can: TrainingCan, address: TrainingA
     )
   }, [api, companyId, activeCourses])
   useEffect(() => {
-    if (courses.status === 'ready' && address.status === 'ACTIVE' && !address.q) setActiveCourses(courses.value.courses)
-  }, [courses, address.status, address.q])
+    // N33: only the whole catalogue: never what the filter bar left of it (on another lens `barred` is that lens's).
+    if (courses.status === 'ready' && lens === 'courses' && address.status === 'ACTIVE' && !address.q && !barred) setActiveCourses(courses.value.courses)
+  }, [courses, lens, address.status, address.q, barred])
 
   const open = {
     course: (courseId: string | 'new') => go({ course: courseId }),

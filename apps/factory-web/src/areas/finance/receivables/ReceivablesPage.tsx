@@ -162,11 +162,13 @@ export function ReceivablesPage() {
   useEffect(() => {
     setAgeing({ value: null, problem: null, slow: false })
     setRows(null)
+    setNext(null) // N33: "Show more" waits for the new filter's own first page
     void load()
   }, [load, filterKey])
 
   useEffect(() => {
     setReminders({ value: null, problem: null, more: false })
+    setReminderCursor(null)
     void loadReminders()
   }, [loadReminders, address.reminders, address.f2])
 
@@ -238,8 +240,9 @@ export function ReceivablesPage() {
     can.view,
   )
 
+  // N33: from the address of now: a search typed just before a pick must not write the pick away.
   const go = (nextAddress: Partial<ReceivablesAddress>) =>
-    router.replace(receivablesHref(prefix, { ...address, ...nextAddress }, params), {
+    router.replace(receivablesHref(prefix, { ...asked.current, ...nextAddress }, params), {
       scroll: false,
     })
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)

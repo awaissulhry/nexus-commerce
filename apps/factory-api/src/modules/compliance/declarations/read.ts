@@ -204,7 +204,7 @@ export async function listDeclarations(caller: CommandCaller, query: ListQuery) 
     const rows = await db.complianceDocument.findMany({
       where: { AND: [...filters, whereOf(asks), ...(query.status ? [{ status: query.status }] : []), ...(query.recent ? [supersededLately()] : [])] },
       select: DOCUMENT_SELECT,
-      orderBy: [{ styleId: 'asc' }, { kind: 'asc' }, { revision: 'desc' }, { language: 'asc' }, { origin: 'asc' }],
+      orderBy: [{ styleId: 'asc' }, { kind: 'asc' }, { revision: 'desc' }, { language: 'asc' }, { origin: 'asc' }, { id: 'asc' }],
       skip: query.skip ?? 0,
       take: limit + 1,
     })

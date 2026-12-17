@@ -57,6 +57,8 @@ export const boardContract = defineContract({
         missingLanguages: z.number().int(),
         shipmentsHeld: z.number().int(),
       }),
+      /** N33: not every style under the bar was read (more than fit): the styles' tiles and the languages are "at least" their number. */
+      tilesAtLeast: z.boolean(),
       rows: z.array(
         output({
           // B-W2b-288 (FU2:02): marketCodes — the markets it is sold in ([]: every market); a market left out is NOT_SOLD.
