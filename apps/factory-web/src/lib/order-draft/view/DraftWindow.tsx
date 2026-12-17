@@ -137,10 +137,11 @@ export function DraftWindow({ model, actions, slots }: { model: DraftWindowModel
  * pointer or a held Tab / Enter / Space, so a click or a Tab right after typing lands where it was aimed) — except what the person types
  * in the head (the Subject, Wanted for, Your reference, Deliver to, the Message, and their problems), which is the host's newest: drawn
  * from the held model, a typed field was put back for a render (and frozen while a key was down) and lost the keys typed meanwhile
- * ("Made-up: team jackets…" landed as "aeu:18ih…"; the caret jumped to the end of a word edited in the middle).
+ * ("Made-up: team jackets…" landed as "aeu:18ih…"; the caret jumped to the end of a word edited in the middle). Session 2 PR 2: and except
+ * the lines: the grid keeps its own rows still, and with the held ones a row typed just now went blank until Enter or Tab was let go.
  */
 export function drawnWindowModel(held: DraftWindowModel, given: DraftWindowModel): DraftWindowModel {
-  return held === given ? given : { ...held, header: given.header, headerErrors: given.headerErrors }
+  return held === given ? given : { ...held, header: given.header, headerErrors: given.headerErrors, lines: given.lines }
 }
 
 function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindowModel; actions: DraftWindowActions; slots?: DraftWindowSlots }) {

@@ -149,6 +149,12 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   const rows = useMemo(() => gridRowsOf(lines, idOf, withEmpties ? empties : []), [lines, idOf, empties, withEmpties])
   const rowsRef = useRef(rows)
   rowsRef.current = rows
+  // An empty row that was saved is a line now, under its own key. It leaves the empties when that line is here, not with the write's answer:
+  // the answer may come first, and for that moment the row would be gone, with the cell being typed in it.
+  useEffect(() => {
+    const used = lines.map(idOf)
+    setEmpties((before) => (before.some((key) => used.includes(key)) ? emptiesAfterUse(before, used, mint) : before))
+  }, [lines, idOf])
 
   // ---- the columns --------------------------------------------------------------------------------------------------------------
   const allowed = useMemo(() => allowedColumns(columns, prices), [columns, prices])
@@ -171,9 +177,6 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       onUnsaved: setUnsaved,
       onSaving: () => setSave({ kind: 'saving' }),
       onAnswers: (results) => {
-        // An empty row whose write was saved is a line now: the host gives it back under the row's own key.
-        const saved = results.filter((result) => result.ok).map((result) => result.key)
-        setEmpties((before) => (before.some((key) => saved.includes(key)) ? emptiesAfterUse(before, saved, mint) : before))
         const failed = results.flatMap((result) => (result.ok ? [] : [result.words]))
         setSave(failed.length === 0 ? { kind: 'idle' } : { kind: 'refused', words: failed.length === 1 ? failed[0]! : tRef.current('save.refusedRows', { count: failed.length }) })
       },
@@ -279,11 +282,18 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
     if (!api || api.isDestroyed()) return
     api.setGridOption('context', context)
     api.refreshCells({ force: true, suppressFlash: true })
-  }, [context])
+  }, [context, byId])
 
+  // The grid's columns are made again only when what they ARE changes (which, in what order, their names, widths and editors), never with a
+  // save's answer: new column definitions draw every row anew, and an editor open in one is gone with what is typed in it. What a column
+  // reads (its lists, the prices) comes from the newest one each time it is asked (`now`); the cells are drawn again above.
+  const shape = JSON.stringify(shown.map((column) => [column.colId, labelOf(column, layout), column.band, column.width, column.pinned, column.number, column.money, column.edit?.kind, column.edit?.kind === 'list' && !!column.edit.chips, !!column.renderer]))
+  const hasRowActs = !!(props.actions && (props.actions.onCopy || props.actions.onTakeOut || props.actions.onHistory || props.actions.onAskPrice))
   const columnDefs = useMemo(() => {
     const cellOf = (column: LinesGridColumn<R>, startsBand: boolean): ColDef<GridRow<R>> => {
+      const now = () => byIdRef.current.get(column.colId) ?? column
       const edit = column.edit
+      const listAtFirst = edit?.kind === 'list' ? edit : null
       return {
         colId: column.colId,
         headerName: labelOf(column, layout),
@@ -294,21 +304,24 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
           const row = params.data
           if (!row) return ''
           const typedCell = (params.context as GridCellContext | undefined)?.unsaved.get(row.key)?.cells[column.colId]
-          if (!typedCell) return (column.editText ?? column.text)(row.line)
+          const own = now()
+          if (!typedCell) return (own.editText ?? own.text)(row.line)
           const number = typedNumberOf(typedCell)
           return number === null ? typedText(typedCell) : plainNumber(number)
         },
         editable: (params) => {
           const row = params.data
           if (!row || !edit || !writes) return false
-          return column.editable ? column.editable(row.line) : true
+          return now().editable?.(row.line) ?? true
         },
-        ...(edit?.kind === 'list'
+        ...(listAtFirst
           ? {
               cellEditorSelector: (params: { data?: GridRow<R> }) => {
                 const line = params.data?.line ?? null
                 const cells = params.data ? cellsOf(params.data.key) : {}
                 const label = labelOf(column, layout)
+                const newest = now().edit
+                const edit = newest?.kind === 'list' ? newest : listAtFirst
                 return edit.chips
                   ? { component: ChipsCellEditor, params: { options: edit.options(line, cells), more: edit.chips.more(line), title: edit.chips.title(line, cells), ownWords: edit.chips.ownWords, ownWordsHint: edit.chips.ownWordsHint, foot: edit.chips.foot, label }, popup: true, popupPosition: 'under' as const }
                   : { component: ListCellEditor, params: { options: edit.options(line, cells), words: !!edit.words, offersNew: !!edit.onNew, labels: listWordsOf(editorWords, edit), label }, popup: true, popupPosition: 'under' as const }
@@ -316,14 +329,14 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
             }
           : { cellEditor: 'agTextCellEditor' }),
         cellRenderer: GridCell,
-        cellRendererParams: { gridColumn: column },
+        cellRendererParams: () => ({ gridColumn: now() }),
         // Why a cell is refused or held is said by the cell itself (GridCell: the design system's tooltip and words for a screen reader).
         cellClass: ['fw-lg-td', ...(column.number ? ['is-num'] : []), ...(startsBand ? ['is-bandstart'] : [])],
         ...(startsBand ? { headerClass: 'is-bandstart' } : {}),
         cellClassRules: {
           'nds-cell-is-invalid': (params) => refusalOf(params.data, column.colId, params.context as GridCellContext | undefined) !== null,
           // A cell where a price is typed (Brand price, Factory price): its editor opens in this cell (the money eye, N18).
-          'fw-money-input': (params) => !!column.money && !!params.data && !!edit && writes && (column.editable ? column.editable(params.data.line) : true),
+          'fw-money-input': (params) => !!column.money && !!params.data && !!edit && writes && (now().editable?.(params.data.line) ?? true),
         },
       }
     }
@@ -345,15 +358,14 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
           children: part.map((column, place) => cellOf(column, place === 0 && at === 0 && index > 0)),
         })),
     )
-    const acts = propsRef.current.actions
-    if (acts && (acts.onCopy || acts.onTakeOut || acts.onHistory || acts.onAskPrice)) {
+    if (hasRowActs) {
       const items = (row: GridRow<R>) => rowMenuOf(row, propsRef.current.actions, t)
       bands.push({ groupId: 'act', headerName: '', headerClass: groupToneClasses('slate'), children: [actionsColumn<GridRow<R>>({ items, menuLabel: () => t('row.more'), prefsLabel: t('row.actions') })] })
     }
     return bands
-    // The cells read the typed words and the refusals from the grid's context (set below): a write never rebuilds the columns.
+    // The cells read the typed words and the refusals from the grid's context (set above): a write never rebuilds the columns.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown, layout, writes, editorWords, cellsOf, t])
+  }, [shape, hasRowActs, writes, editorWords, cellsOf, t])
 
   const rowSelection = useMemo(
     () =>

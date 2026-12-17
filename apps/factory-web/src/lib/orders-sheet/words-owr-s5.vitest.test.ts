@@ -29,8 +29,8 @@ describe('owr-s5-words: the sheet says "not decided" as the prototype, per place
     expect(words('it')('part.col.material')).toBe('Prodotti')
   })
 
-  it('the order row: its products, first seen first, with the first lines\' pictures', () => {
-    const order = { lines: [{ product: { styleId: 's', code: 'SR-27', name: 'Race suit No. 27', productType: 'SUIT' as const }, text: null, picture: { url: '/p/1' } }, { product: null, text: 'Cardboard tags', pair: { front: '/p/2', back: null } }, { product: null, text: '  ' }] } as unknown as Parameters<typeof productsOf>[0]
-    expect(productsOf(order)).toEqual({ names: ['Race suit No. 27', 'Cardboard tags'], pictures: [{ url: '/p/1', type: 'SUIT' }, { url: '/p/2', type: null }, { url: null, type: null }] })
+  it('the order row: its products, first seen first, each once (three sizes of one suit: one picture)', () => {
+    const order = { lines: [{ product: { styleId: 's', code: 'SR-27', name: 'Race suit No. 27', productType: 'SUIT' as const }, text: null, picture: { url: '/p/1' } }, { product: { styleId: 's', code: 'SR-27', name: 'Race suit No. 27', productType: 'SUIT' as const }, text: null, picture: { url: '/p/1' } }, { product: null, text: 'Cardboard tags', pair: { front: '/p/2', back: null } }, { product: null, text: '  ' }] } as unknown as Parameters<typeof productsOf>[0]
+    expect(productsOf(order)).toEqual({ names: ['Race suit No. 27', 'Cardboard tags'], pictures: [{ url: '/p/1', type: 'SUIT' }, { url: '/p/2', type: null }] })
   })
 })

@@ -287,6 +287,7 @@ describe('owb-po3: the New order window', () => {
     const drawn = drawnWindowModel(held.shown, given)
     expect(drawn.header.subject).toBe('Made-up: team') // the keys typed are drawn at once (before: 'Made-up', the keys lost)
     expect(drawn.saved).toBe('Draft saved 10:42') // the rest of the window waits for the key to come up
+    expect(drawn.lines).toBe(given.lines) // session 2 PR 2: the grid's rows do not wait (a row typed just now went blank until Tab came up)
     held = heldRelease(held)
     expect(drawnWindowModel(held.shown, given)).toBe(given)
   })

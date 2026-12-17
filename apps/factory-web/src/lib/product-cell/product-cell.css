@@ -19,6 +19,10 @@
   gap: var(--nds-space-4);
   min-width: 0;
 }
+/* The "Other" tag keeps its word; the name beside it gives way. */
+.fw-pc-name > .nds-tag {
+  flex: none;
+}
 .fw-pc-text,
 .fw-pc-sub {
   overflow: hidden;
@@ -30,10 +34,24 @@
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-xs);
 }
+.fw-pc-more {
+  flex: none;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+.fw-pc.is-summary {
+  container-type: inline-size;
+}
 .fw-pc-pics {
   display: inline-flex;
   flex: none;
   gap: var(--nds-space-4);
+}
+/* A narrow column: the first product's picture and its whole name, rather than three pictures and no name. */
+@container (max-width: 259px) {
+  .fw-pc-pics > :not(:first-child) {
+    display: none;
+  }
 }
 .fw-pc-new {
   display: flex;

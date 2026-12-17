@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { choiceInput } from './choices'
 import { numberInput } from './numbers'
 
@@ -223,8 +223,11 @@ export interface LinesGridColumn<R> {
   readonly fromText?: (text: string, line: R | null) => CellInput | null
   /** Other names a pasted first row may give this column ("Qty" for Pieces). */
   readonly aliases?: readonly string[]
-  /** The host's own cell (the product cell, the files cell). */
-  readonly renderer?: ComponentType<GridCellProps<R>>
+  /**
+   * The host's own cell (the product cell, the files cell). Called in place, never used as a component: the host makes it anew with its
+   * columns, and a new component would draw the cell from nothing (its picture blinks, a click on it loses the focus). So no hook in it.
+   */
+  readonly renderer?: (props: GridCellProps<R>) => ReactNode
   /** On a phone's card: the field's place (low first; absent: after them), the whole width, or inside another column's field (Same? in Price). */
   readonly cardAt?: number
   readonly cardWide?: boolean

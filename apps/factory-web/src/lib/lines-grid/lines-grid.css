@@ -116,8 +116,9 @@
   flex: none;
   color: var(--nds-text-3);
 }
-/* why a cell is refused or held: the design system's tooltip around the whole cell; the words for a screen reader */
-.fw-lg-reason {
+/* why a cell is refused or held: the design system's tooltip around the whole cell (its floating bubble carries the class too and keeps its
+   own size); the words for a screen reader */
+.fw-lg-reason:not(.nds-tooltip--portal) {
   display: flex;
   width: 100%;
   height: 100%;

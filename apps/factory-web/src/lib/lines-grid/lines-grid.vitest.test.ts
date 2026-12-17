@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { catalogueFor, createTranslator } from '../i18n/messages'
 import type { Locale } from '../i18n/locales'
@@ -7,7 +10,8 @@ import { parseTsv, pastePlan, writesOfPaste, type PasteColumn } from './paste'
 import { hiddenCount, isHidden, labelOf, layoutOfPreferences, preferencesOfLayout, shownColumns, START_LAYOUT, type GridLayout } from './labels'
 import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf, priceCheckWords, stateFaceOf, LINE_STATES } from './prices'
 import { MONEY_DOTS, maskText } from '../money-privacy/mask'
-import { refusalOf } from './view/cells'
+import { GridCell, refusalOf } from './view/cells'
+import type { LinesGridColumn } from './model'
 
 const words = (locale: Locale, reader: 'office' | 'outside' = 'office') => createTranslator(locale, catalogueFor(locale, 'lines-grid', reader))
 
@@ -286,5 +290,45 @@ describe('the Status words (O1)', () => {
     expect(stateFaceOf('NEW', 'portal').verb).toBeNull()
     expect(stateFaceOf('CONFIRMED', 'portal').tone).toBe('success')
     expect(words('it')('state.verb.confirm')).toBe('Conferma…')
+  })
+})
+
+describe('typing goes on while a row is saved (the last look: letters were lost, the focus left the grid)', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+  const grid = read('./view/LinesGrid.tsx')
+
+  it('a save never makes new column definitions: they hang on what a column IS, and read the newest column when they are asked', () => {
+    expect(grid).toContain('}, [shape, hasRowActs, writes, editorWords, cellsOf, t])')
+    expect(grid).toContain('const now = () => byIdRef.current.get(column.colId) ?? column')
+    expect(grid).toContain('cellRendererParams: () => ({ gridColumn: now() })')
+  })
+
+  it('an empty row stays until its line is back under its key, not only until the write is answered', () => {
+    expect(grid).toContain('emptiesAfterUse(before, used, mint)')
+    expect(grid.slice(grid.indexOf('onAnswers: (results)'), grid.indexOf('onAnswers: (results)') + 400)).not.toContain('setEmpties')
+    expect(read('./draft/DraftLinesGrid.tsx')).toContain('idOf={lineIdOf}')
+  })
+
+  it('the host’s own cell is called in place: a new columns list does not draw it from nothing', () => {
+    expect(read('./view/cells.tsx')).toContain('{column.renderer({ row, column })}')
+    expect(read('./view/LineCards.tsx')).toContain('column.renderer({ row, column })')
+  })
+
+  it('the reason’s floating bubble keeps its own size: the full-height rule is for the cell only', () => {
+    expect(read('./lines-grid.css')).toContain('.fw-lg-reason:not(.nds-tooltip--portal) {')
+  })
+})
+
+describe('a line without a product says what is missing, as an empty row does', () => {
+  type Line = { readonly product: string }
+  const column: LinesGridColumn<Line> = { colId: 'product', band: 'what', label: 'Product', text: (line) => line?.product ?? '', renderer: ({ row }) => createElement('b', null, row.line?.product), edit: { kind: 'list', options: () => [] } }
+  const drawn = (line: Line | null, writes = true) =>
+    renderToStaticMarkup(createElement(GridCell<Line>, { data: { key: 'r-1', line }, gridColumn: column, context: { firstChoice: 'product', placeholder: 'Choose or type…', notSaved: (said: string) => said, unsaved: new Map(), shown: new Set(['product']), writes } } as never))
+
+  it('empty row and line without a product: "Choose or type…"; a product: the product cell; read only: nothing to choose', () => {
+    expect(drawn(null)).toContain('Choose or type…')
+    expect(drawn({ product: '' })).toContain('Choose or type…')
+    expect(drawn({ product: 'Race suit No. 27' })).toBe('<b>Race suit No. 27</b>')
+    expect(drawn({ product: '' }, false)).not.toContain('Choose or type…')
   })
 })

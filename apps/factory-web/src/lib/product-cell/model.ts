@@ -82,11 +82,11 @@ export function productOptionsOf(choices: readonly ProductChoice[], t: (key: str
   return [...choices.filter((choice) => choice.own).sort(byName).map((choice) => option(choice, t('group.own'))), ...choices.filter((choice) => !choice.own).sort(byName).map((choice) => option(choice, t('group.range')))]
 }
 
-/** The orders sheet's order row (N13): the first product and how many more — "Race suit No. 27 +2 more"; null: no product named. */
-export function productsSummaryOf(names: readonly string[], t: (key: string, params?: Record<string, string | number>) => string): string | null {
+/** The orders sheet's order row (N13): the first product and how many more — "Race suit No. 27" · "+2 more" (null: one only); null: no product named. */
+export function productsSummaryOf(names: readonly string[], t: (key: string, params?: Record<string, string | number>) => string): { readonly first: string; readonly more: string | null } | null {
   const distinct = [...new Set(names.map((name) => name.trim()).filter((name) => name !== ''))]
   if (distinct.length === 0) return null
-  return distinct.length === 1 ? distinct[0]! : t('summary.more', { first: distinct[0]!, count: distinct.length - 1 })
+  return { first: distinct[0]!, more: distinct.length > 1 ? t('summary.more', { count: distinct.length - 1 }) : null }
 }
 
 /** A kind a new product may be: one of the factory's own product types (its id), in the reader's words. */

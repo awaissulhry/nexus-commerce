@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactElement, ReactNode } from 'react'
+import { useCallback, type ReactElement, type ReactNode } from 'react'
 import { Hand, Package, PersonStanding, Shirt, Tag as TagIcon, type LucideIcon } from 'lucide-react'
 import { Tag } from '@nexus/ui/primitives'
 import { Thumbnail } from '@nexus/ui/components'
@@ -17,10 +17,13 @@ export const kindIconOf = (type: ProductType | null, name?: string | null): Luci
 /** The kind's word in the reader's language (the `products` catalogue's `productType.*`). */
 export function useKindWord(): (type: ProductType) => string {
   const products = useT('products')
-  return (type) => {
-    const key = kindKeyOf(type)
-    return key ? products(key) : type
-  }
+  return useCallback(
+    (type) => {
+      const key = kindKeyOf(type)
+      return key ? products(key) : type
+    },
+    [products],
+  )
 }
 
 /**
@@ -57,7 +60,7 @@ export function ProductCell({ face, compact, detail, whose = true, owner = null 
   )
 }
 
-/** The orders sheet's order row (N13): the first pictures (at most three) and "Race suit No. 27 +2 more"; no product named: null. */
+/** The orders sheet's order row (N13): a picture per product (at most three, one in a narrow column) and "Race suit No. 27 +2 more" (the name gives way, never the count); no product named: null. */
 export function ProductsSummaryCell({ pictures, names }: { readonly pictures: readonly { readonly url: string | null; readonly type: ProductType | null }[]; readonly names: readonly string[] }): ReactElement | null {
   const t = useT(PRODUCT_CELL_NS)
   const words = productsSummaryOf(names, t)
@@ -69,8 +72,9 @@ export function ProductsSummaryCell({ pictures, names }: { readonly pictures: re
           <Thumbnail key={index} src={picture.url} alt="" icon={kindIconOf(picture.type)} />
         ))}
       </span>
-      <span className="fw-pc-text" title={words}>
-        {words}
+      <span className="fw-pc-name" title={[words.first, words.more].filter(Boolean).join(' ')}>
+        <span className="fw-pc-text">{words.first}</span>
+        {words.more ? <small className="fw-pc-more">{words.more}</small> : null}
       </span>
     </span>
   )

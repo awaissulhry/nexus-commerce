@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { catalogueFor, createTranslator } from '../i18n/messages'
 import type { Locale } from '../i18n/locales'
@@ -52,13 +53,16 @@ describe('the cell: picture + name + kind, else Other + the words', () => {
     expect(face).toEqual({ kind: 'other', words: 'Cardboard tags 5 × 9 cm', type: null, picture: null })
     expect(faceWords(face, words('en', 'outside'), kinds('en')).sub).toBe('Your words')
   })
+  it('the "Other" tag keeps its word in a narrow column: the name beside it gives way', () => {
+    expect(readFileSync(new URL('./product-cell.css', import.meta.url), 'utf8')).toMatch(/\.fw-pc-name > \.nds-tag \{\n {2}flex: none;\n\}/)
+  })
   it('nothing yet', () => {
     expect(productFaceOf({ words: '  ' })).toEqual({ kind: 'none' })
   })
   it('the orders sheet’s order row: "Race suit No. 27 +2 more" (was "Not decided · Cowhide leather")', () => {
     const t = createTranslator('en', catalogueFor('en', 'product-cell', 'office'))
-    expect(productsSummaryOf(['Race suit No. 27', 'Team T-shirt 2027', 'Race suit No. 27', 'Cardboard tags'], t)).toBe('Race suit No. 27 +2 more')
-    expect(productsSummaryOf(['Race suit No. 27'], t)).toBe('Race suit No. 27')
+    expect(productsSummaryOf(['Race suit No. 27', 'Team T-shirt 2027', 'Race suit No. 27', 'Cardboard tags'], t)).toEqual({ first: 'Race suit No. 27', more: '+2 more' })
+    expect(productsSummaryOf(['Race suit No. 27'], t)).toEqual({ first: 'Race suit No. 27', more: null })
     expect(productsSummaryOf([], t)).toBeNull()
   })
   it('New…: a name and a kind are enough', () => {

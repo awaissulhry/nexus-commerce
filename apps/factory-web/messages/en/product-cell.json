@@ -10,8 +10,8 @@
     "range": "The factory’s range"
   },
   "summary": {
-    "more_one": "{first} +{count} more",
-    "more_other": "{first} +{count} more"
+    "more_one": "+{count} more",
+    "more_other": "+{count} more"
   },
   "list": {
     "newHint": "a name and a kind"

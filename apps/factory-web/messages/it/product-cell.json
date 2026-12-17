@@ -10,8 +10,8 @@
     "range": "La gamma della fabbrica"
   },
   "summary": {
-    "more_one": "{first} +{count} altro",
-    "more_other": "{first} +{count} altri"
+    "more_one": "+{count} altro",
+    "more_other": "+{count} altri"
   },
   "list": {
     "newHint": "un nome e un tipo"

@@ -548,10 +548,7 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
               line.material ? (
                 line.material
               ) : (
-                <span className="fw-osh-open">
-                  <Hourglass size={12} aria-hidden />
-                  {t('part.notDecided')}
-                </span>
+                <span className="fw-osh-open">{t('part.notDecided')}</span>
               )
             }
           />

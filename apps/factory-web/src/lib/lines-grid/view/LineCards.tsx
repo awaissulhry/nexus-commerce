@@ -84,7 +84,7 @@ export function LineCards<R>(props: {
           <Card key={row.key} padded className="fw-lg-card" data-row={row.key}>
             <div className="fw-lg-cardhead" data-col={head?.colId}>
               {head ? value(head, t('cell.choose')) : null}
-              {chip && row.line ? <span className="fw-lg-cardchip">{chip.renderer ? <chip.renderer row={row} column={chip} /> : chip.text(row.line)}</span> : null}
+              {chip && row.line ? <span className="fw-lg-cardchip">{chip.renderer ? chip.renderer({ row, column: chip }) : chip.text(row.line)}</span> : null}
               {menu.length > 0 ? <Menu label={<MoreHorizontal size={16} aria-hidden />} items={menu} align="right" touch triggerProps={{ 'aria-label': t('row.moreN', { n: index + 1 }) }} /> : null}
             </div>
             <dl className="fw-lg-cardfields">
@@ -93,7 +93,7 @@ export function LineCards<R>(props: {
                   <dt>{[column, ...joined(column)].map(labelOf).join(' · ')}</dt>
                   <dd>
                     {value(column, '—')}
-                    {row.line ? joined(column).map((other) => <span key={other.colId}>{other.renderer ? <other.renderer row={row} column={other} /> : other.text(row.line)}</span>) : null}
+                    {row.line ? joined(column).map((other) => <span key={other.colId}>{other.renderer ? other.renderer({ row, column: other }) : other.text(row.line)}</span>) : null}
                   </dd>
                 </div>
               ))}
@@ -129,13 +129,12 @@ function CardValue<R>({ row, column, may, label, placeholder, typed, refusal, on
       {refusal}
     </span>
   ) : null
-  const Own = column.renderer
   const body =
-    Own && row.line && !typed ? (
-      <Own row={row} column={column} />
+    column.renderer && row.line && !typed && !(column.alwaysShown && text === '') ? (
+      column.renderer({ row, column })
     ) : (
       <span className={`fw-lg-cellwords${own ? ' is-own' : ''}`}>
-        <span className={text ? 'fw-lg-celltext' : 'fw-lg-quiet'}>{text || (row.line && column.nothing) || placeholder}</span>
+        <span className={text ? 'fw-lg-celltext' : 'fw-lg-quiet'}>{text || (row.line && column.nothing) || (row.line && !may ? '—' : placeholder)}</span>
         {sub ? <small className="fw-lg-cellsub">{sub}</small> : null}
       </span>
     )

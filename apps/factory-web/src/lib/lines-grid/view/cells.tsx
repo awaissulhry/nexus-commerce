@@ -10,7 +10,7 @@ import { stateFaceOf, type LineState, type PriceCheck } from '../prices'
 
 /** What every cell of the grid reads from the grid's context. */
 export interface GridCellContext {
-  /** The column whose empty-row cell says "Choose or type…" (the first list column). */
+  /** The column whose cell says "Choose or type…" while it is empty (the first list column). */
   readonly firstChoice: string | null
   readonly placeholder: string
   /** "Not saved: …" — how a refusal is said to a screen reader. */
@@ -67,17 +67,15 @@ export function GridCell<R>(params: Params<R>): ReactElement | null {
 
 function CellBody<R>({ row, column, context, editable }: { readonly row: GridRow<R>; readonly column: LinesGridColumn<R>; readonly context: GridCellContext; readonly editable: boolean }): ReactElement {
   const typed = context.unsaved.get(row.key)?.cells[column.colId]
-  if (column.renderer && row.line !== null && !typed) {
-    const Own = column.renderer
-    return <Own row={row} column={column} />
+  // The first choice still to be made says so, in an empty row and in a line without a product.
+  if (!typed && editable && context.firstChoice === column.colId && column.text(row.line) === '') {
+    return <span className="fw-lg-cell is-placeholder">{context.placeholder}</span>
   }
+  if (column.renderer && row.line !== null && !typed) return <>{column.renderer({ row, column })}</>
   const number = typedNumberOf(typed)
   const text = typed ? (number !== null && column.typedNumber ? column.typedNumber(number) : typedText(typed)) : column.text(row.line)
   const sub = typed || row.line === null ? null : (column.sub?.(row.line) ?? null)
   const list = editable && column.edit?.kind === 'list'
-  if (text === '' && row.line === null && context.firstChoice === column.colId && editable) {
-    return <span className="fw-lg-cell is-placeholder">{context.placeholder}</span>
-  }
   const own = typed ? typed.kind === 'words' && column.edit?.kind === 'list' : (column.ownWords?.(row.line) ?? false)
   const nothing = text === '' && row.line !== null ? (column.nothing ?? '') : ''
   const body = (

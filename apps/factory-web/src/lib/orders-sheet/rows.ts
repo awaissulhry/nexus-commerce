@@ -274,12 +274,12 @@ export function orderOwnOf(order: Pick<OrdersSheetOrder, 'lines'>): SheetOwnValu
 
 /**
  * Session 2 PR 2 (N13): an order's products for its row — each line's product name, else the customer's words (first seen first), and
- * the first lines' pictures — "Race suit No. 27 +2 more" (lib/product-cell); before: its materials, "Not decided · Cowhide leather".
+ * a picture for each (at most three) — "Race suit No. 27 +2 more" (lib/product-cell); before: its materials, "Not decided · Cowhide leather".
  */
 export function productsOf(order: Pick<OrdersSheetOrder, 'lines'>): { readonly names: string[]; readonly pictures: Array<{ readonly url: string | null; readonly type: ProductType | null }> } {
-  const names = order.lines.map((line) => line.product?.name ?? line.text ?? '').filter((name) => name.trim() !== '')
-  const pictures = order.lines.slice(0, 3).map((line) => ({ url: line.pair?.front ?? line.picture?.url ?? null, type: line.product?.productType ?? null }))
-  return { names, pictures }
+  const named = order.lines.map((line) => ({ name: (line.product?.name ?? line.text ?? '').trim(), url: line.pair?.front ?? line.picture?.url ?? null, type: line.product?.productType ?? null }))
+  const products = named.filter((product, at) => product.name !== '' && named.findIndex((other) => other.name === product.name) === at)
+  return { names: products.map((product) => product.name), pictures: products.slice(0, 3).map(({ url, type }) => ({ url, type })) }
 }
 
 export type SheetGroup = 'order' | 'production' | 'news' | 'product'
@@ -321,7 +321,7 @@ export function groupsOf(columns: readonly SheetColumnId[]): Array<{ readonly gr
 }
 
 /** Each column's first width (px); a person pulls the edge of its head to change it. */
-export const COLUMN_WIDTH: Readonly<Record<DataColumnId, number>> = Object.freeze({ what: 196, customer: 150, wanted: 108, promised: 108, where: 208, news: 250, material: 184, sizes: 170, pieces: 92, details: 196 })
+export const COLUMN_WIDTH: Readonly<Record<DataColumnId, number>> = Object.freeze({ what: 196, customer: 150, wanted: 108, promised: 108, where: 208, news: 250, material: 216, sizes: 170, pieces: 92, details: 196 })
 
 /** The pinned first column (the chevron, P / C, the picture, the number, the department, + a piece, the bin). */
 export const IDENTITY_WIDTH: Readonly<Record<SheetKind, number>> = Object.freeze({ office: 312, portal: 276 })

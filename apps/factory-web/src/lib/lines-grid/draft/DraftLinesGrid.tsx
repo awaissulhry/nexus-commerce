@@ -60,6 +60,8 @@ export interface DraftGridDoor extends Pick<LinesGridDoor, 'addLines' | 'settle'
   readonly goTo: (lineId: string, field: StillOpenField | null) => void
 }
 
+const lineIdOf = (line: DraftGridLine): string => line.id
+
 /** The same value as long as its content is the same (a host's fresh array of the same rows rebuilds nothing). */
 function useSame<T>(value: T): T {
   const kept = useRef(value)
@@ -493,7 +495,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
         count={[count, grid.note].filter(Boolean).join(' · ') || null}
         barAside={barAside}
         lines={lines}
-        idOf={(line) => line.id}
+        idOf={lineIdOf}
         columns={columns}
         prices={prices !== null}
         {...(mayWrite ? { onWrite } : {})}

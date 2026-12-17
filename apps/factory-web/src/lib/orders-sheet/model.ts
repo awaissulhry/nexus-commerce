@@ -57,8 +57,8 @@ export interface OrdersSheetLine {
   id: string
   seq: number
   kind: 'CATALOGUE' | 'DESCRIBED' | 'CUSTOM'
-  /** Session 2 PR 2 (N13): + the product's kind (the office's read sends it; absent: the cell names no kind). */
-  product: { styleId: string; code: string; name: string; productType?: ProductType | null } | null
+  /** Session 2 PR 2 (N13): + the product's kind (absent: the cell names no kind). The portal's read names no style id. */
+  product: { styleId?: string; code: string; name: string; productType?: ProductType | null } | null
   text: string | null
   material: string | null
   sizes: string | null

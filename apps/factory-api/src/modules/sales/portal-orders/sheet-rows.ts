@@ -3,6 +3,7 @@ import type { FactoryClient } from '@nexus/factory-db' // owr-s1-r5-2
 import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import type { ProductType } from '@nexus/factory-domain/product/styles/rules'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { orderLifeOf, type LifeNote, type OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { handStepOf, standingStepsOf } from '../orders/step-read' // N16: the ONE read of the step by hand
@@ -63,6 +64,8 @@ export interface SheetLine {
   readonly id: string
   readonly seq: number
   readonly model: LineModel
+  /** Session 2 PR 2 (N13): the product it names (the brand wall's own list); null: none, or none this customer may see. */
+  readonly product: { readonly code: string; readonly name: string; readonly productType: ProductType } | null
   readonly material: string | null
   readonly sizes: string | null
   readonly pieces: number
@@ -209,7 +212,7 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
   // The tenant's names of the customer's own label and our own collection only (the brand wall), and whether the factory works on
   // a Sent order's design (a yes/no: never a style id reaches the portal).
   const tenant = await reader.inTenant(async (client) => {
-    const styles = styleIds.length > 0 ? await client.style.findMany({ where: { id: { in: styleIds }, OR: [{ brandPartyId: null }, { brandPartyId: partyId }] }, select: { id: true, code: true, name: true, brandPartyId: true } }) : []
+    const styles = styleIds.length > 0 ? await client.style.findMany({ where: { id: { in: styleIds }, OR: [{ brandPartyId: null }, { brandPartyId: partyId }] }, select: { id: true, code: true, name: true, productType: true, brandPartyId: true } }) : []
     const allowed = styles.map((style) => style.id)
     const colourways = colourwayIds.length > 0 && allowed.length > 0 ? await client.colourway.findMany({ where: { id: { in: colourwayIds }, styleId: { in: allowed } }, select: { id: true, name: true } }) : []
     const started = sentIds.length > 0 ? await client.portalOrderRequest.findMany({ where: { id: { in: sentIds }, partyId }, select: { id: true, styleIds: true } }) : []
@@ -254,6 +257,10 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
     const style = styleId ? tenant.styles.get(styleId) : undefined
     return style ? `${style.code} ${style.name}`.trim() : null
   }
+  const productOf = (styleId: string | null): SheetLine['product'] => {
+    const style = styleId ? tenant.styles.get(styleId) : undefined
+    return style ? { code: style.code, name: style.name, productType: style.productType as ProductType } : null
+  }
   const valuesOf = (columns: RecordOwnColumns, lineId: string): Record<string, OwnValueView> => ({ ...(columns.values[lineId] ?? {}) })
   const keepsDrafts = isDraftKeeper(reader) && !reader.session.preview // owr-s2-fl3: ./access isDraftKeeper (the ONE rule)
   const orders = can(reader.actor, PORTAL_ORDER_REQUESTS_MANAGE, scope) && !reader.session.preview
@@ -297,6 +304,7 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
           id: line.id,
           seq: line.seq,
           model: lineModelOf({ styleId: tenant.styles.has(line.styleId) ? line.styleId : null, styleBrandPartyId: tenant.styles.get(line.styleId)?.brandPartyId ?? null, styleWords: styleWords(line.styleId), description: line.description, garmentType: null }, partyId),
+          product: productOf(line.styleId),
           material: tenant.leathers.get(line.id) ?? null, // owr-b-83 (F16, S5): the line's leather; none: not decided yet
           sizes: sizesText(line.sizes) ?? line.baseSize,
           pieces: line.quantity,
@@ -316,6 +324,7 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
           id: line.id,
           seq: line.seq,
           model: lineModelOf({ styleId: line.styleId && tenant.styles.has(line.styleId) ? line.styleId : null, styleBrandPartyId: line.styleId ? (tenant.styles.get(line.styleId)?.brandPartyId ?? null) : null, styleWords: styleWords(line.styleId), description: line.description, garmentType: line.garmentType }, partyId),
+          product: productOf(line.styleId),
           // owr-b-83 (F16, S5): a CATALOGUE line's leather (none: not decided yet); a described or made-to-measure line keeps its words
           material: line.kind === 'CATALOGUE' ? (tenant.leathers.get(line.id) ?? null) : materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (tenant.colourways.get(line.colourwayId) ?? null) : null }),
           sizes: line.byPerson ? null : sizesText(line.sizes),
