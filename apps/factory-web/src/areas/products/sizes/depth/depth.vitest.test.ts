@@ -53,7 +53,7 @@ describe('the view switch and its address', () => {
   it('keeps the filters, the open rule and New in the address, and reads them back', () => {
     const search = depthSearch('rules', { ...NO_DEPTH_FILTERS, status: 'all', q: ' giacca ', scaleId: 's1' }, { open: 'r1', new: true })
     expect(search).toBe('?view=rules&status=all&q=giacca&scale=s1&open=r1&new=1')
-    expect(depthFiltersOf(new URLSearchParams(search))).toEqual({ status: 'all', q: 'giacca', kind: null, scaleId: 's1' })
+    expect(depthFiltersOf(new URLSearchParams(search))).toEqual({ status: 'all', q: 'giacca', kind: null, scaleId: 's1', f: '' })
     expect(depthSearch('poms', { ...NO_DEPTH_FILTERS, kind: 'BODY', scaleId: 'ignored' })).toBe('?view=poms&kind=BODY')
     expect(depthSearch('scales', NO_DEPTH_FILTERS)).toBe('')
   })
@@ -170,7 +170,7 @@ const built = [
   'scaleTab.tab',
   ...['scales', 'poms', 'rules'].map((library) => `switch.${library}`),
   ...['poms', 'rules'].flatMap((which) => [`import.name.${which}`, `import.fills.${which}`]),
-  ...['open', 'archived', 'all'].map((view) => `statusView.${view}`),
+  ...['open', 'all'].map((view) => `statusView.${view}`),
   ...['ACTIVE', 'ARCHIVED'].map((status) => `status.${status}`),
   ...POM_KINDS.map((kind) => `kind.${kind}`),
   ...POM_ZONES.map((zone) => `zone.${zone}`),

@@ -5,12 +5,12 @@ import Link from 'next/link'
 import { ExternalLink, Lock, Search, X } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
-import { DEMAND_LAYERS } from '@nexus/factory-domain/planning/demand/rules'
+import { Button, Input, Pill, Tag } from '@nexus/ui/primitives'
+import type { ListFilter } from '../../../../list-frame/filters/model' // N33
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import type { SourceRow } from '../api'
-import { bucketLabel, documentWords, isLayer, kindWords, listOnCell, pieces, piecesWords, recordHref, sourcesWords, sizeWords, statusWords, whenWords, type Words } from '../model'
+import { bucketLabel, documentWords, kindWords, listOnCell, pieces, piecesWords, recordHref, sourcesWords, sizeWords, statusWords, whenWords, type Words } from '../model'
 import type { DemandActions, DemandModel } from '../view-model'
 
 const layerTone = (layer: SourceRow['layer']) => (layer === 'QUOTES' ? 'neutral' : layer === 'REMAKES' ? 'warning' : layer === 'SAMPLES' ? 'info' : 'success')
@@ -19,10 +19,10 @@ const layerTone = (layer: SourceRow['layer']) => (layer === 'QUOTES' ? 'neutral'
  * Demand rows (design planning.demand sec:list): the same demand as a list with its source, on the shared list frame (listKey
  * `planning.demand.2`, its export source on the API: Export ▾ and Export N of the ticked rows): source, document (a real link to
  * the record, ⌘-click or ↗ for a new tab; held when the person may not open it), what it came from, style, size, pieces, the
- * day (late days), status, whether the material plan buys for it. Its own filters: a layer, a search over styles and document
- * numbers, and one cell of the grid ("Show all in Demand rows" from a popover). Pages of 100: Show more.
+ * day (late days), status, whether the material plan buys for it. Beside the page's filter bar (N33) it has a pressed tile's layer, a
+ * search over styles and document numbers, and one cell of the grid ("Show all in Demand rows" from a popover). Pages of 100: Show more.
  */
-export function RowsSection({ model, actions, words }: { model: DemandModel; actions?: DemandActions; words: Words }) {
+export function RowsSection({ model, actions, words, bar }: { model: DemandModel; actions?: DemandActions; words: Words; bar: ListFilter }) {
   const { t, locale } = words
   const list = model.list.status === 'ready' ? model.list.value : null
   const horizon = model.demand.status === 'ready' ? model.demand.value.horizon : null
@@ -140,7 +140,7 @@ export function RowsSection({ model, actions, words }: { model: DemandModel; act
           </Button>
         }
       />
-    ) : (
+    ) : bar.term ? undefined : (
       <EmptyState title={t('rows.empty')} description={t('rows.emptyBody')} />
     )
   }
@@ -150,6 +150,18 @@ export function RowsSection({ model, actions, words }: { model: DemandModel; act
       <span className="fw-dm-inline">
         {t('rows.onCell', { cell: model.controls.cell && horizon ? bucketLabel(model.controls.cell, horizon, words) : t('grid.wholeHorizon') })}
         <Button size="xs" variant="quiet" aria-label={t('rows.clearCell')} onClick={() => actions?.onList?.({ style: null, colour: null, size: null, mtm: false, cell: null })}>
+          <X size={12} aria-hidden />
+        </Button>
+      </span>
+    </Tag>
+  ) : null
+
+  // N33: the layer of the tile pressed above, said beside the rows it narrows.
+  const layerChip = model.controls.layer ? (
+    <Tag tone="info">
+      <span className="fw-dm-inline">
+        {t(`layer.${model.controls.layer}`)}
+        <Button size="xs" variant="quiet" aria-label={t('rows.allLayers')} onClick={() => actions?.onList?.({ layer: null })}>
           <X size={12} aria-hidden />
         </Button>
       </span>
@@ -181,17 +193,11 @@ export function RowsSection({ model, actions, words }: { model: DemandModel; act
       }
       tools={
         <>
-          <Select size="sm" aria-label={t('rows.layer')} value={model.controls.layer ?? ''} onChange={(event) => actions?.onList?.({ layer: isLayer(event.target.value) ? event.target.value : null })}>
-            <option value="">{t('rows.allLayers')}</option>
-            {DEMAND_LAYERS.map((layer) => (
-              <option key={layer} value={layer}>
-                {t(`layer.${layer}`)}
-              </option>
-            ))}
-          </Select>
+          {layerChip}
           {onCellChip}
         </>
       }
+      filter={bar}
       selection={{ selected, onChange: setSelected, actions: null, exportSelected: true }}
       more={list && list.nextCursor ? { label: t(list.more === 'failed' ? 'rows.moreFailed' : 'rows.more'), onMore: () => actions?.onMore?.(), held: list.more === 'loading' ? t('rows.moreLoading') : null } : null}
       keys={keys}

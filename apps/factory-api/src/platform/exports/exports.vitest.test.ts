@@ -14,6 +14,7 @@ import { EXPORT_SOURCES } from './sources'
 import { REPORT_CODE_WORDS, reportCell, reportListKey } from './sources/reports'
 import { moves } from './sources/moves' // N33
 import { salesOrders } from './sources/sales-orders' // B-TH-008
+import { styles } from './sources/styles' // N33
 import { transfers } from './sources/transfers' // N33
 import { sheetName } from './writer' // B-TH-008
 import { withCustomFields } from '../fields/exports' // fix wave 2: the wrapped source keeps the column rights
@@ -285,5 +286,23 @@ describe('N33: the transfers file reads an older link as its screen does', () =>
   it('a term the file cannot follow is refused in words, beside an older status too', () => {
     expect(() => query('status=RECEIVED&f=wrong:1')).toThrow('one of its filters is not known')
     expect(() => query('status=RECEIVED&f=;;nonsense')).toThrow('one of its filters is not known')
+  })
+})
+
+describe('N33: the products file reads its screen', () => {
+  const query = (address: string) => styles.query(new URLSearchParams(address))
+  const [type, customer] = ['01980000-0000-7000-8000-0000000000a1', '01980000-0000-7000-8000-0000000000b1']
+
+  it('the chips, the product type, the customer and the family of an older link, and the bar’s own term', () => {
+    expect(query('')).toMatchObject({ status: 'OPEN', f: undefined })
+    expect(query(`view=waiting&type=${type}&brand=${customer}&q=race`)).toMatchObject({ status: 'ALL', q: 'race', f: `customer:${customer};type:${type};status:READY` })
+    expect(query('family=OUR_RANGE&f=season:FW27')).toMatchObject({ status: 'OPEN', f: 'season:FW27;family:OUR_RANGE' })
+    expect(query('f=status:ARCHIVED')).toMatchObject({ status: 'ALL', f: 'status:ARCHIVED' })
+    expect(() => query('f=brand:1')).toThrow('one of its filters is not known')
+  })
+
+  it('a column per column of the table, the money ones with their grain', () => {
+    expect(Object.keys(styles.columns)).toEqual(['product', 'type', 'status', 'revision', 'sizes', 'protection', 'orders', 'price', 'margin'])
+    expect([styles.columns.price?.grain, styles.columns.margin?.grain]).toEqual(['price', 'margin'])
   })
 })

@@ -28,12 +28,15 @@ import {
 import {
   colourDraftOf,
   coloursCan,
+  countsQuery,
   createBodyOf,
   DISMISSED_STORE,
   filtersOf,
+  listQuery,
   searchOf,
   setChangesOf,
   setDraftOf,
+  setsTerm,
   updateBodyOf,
   type ColourFilters,
   type ColourLibraryRow,
@@ -76,7 +79,7 @@ export function ColoursPage() {
   const prefix = pathname.replace(/\/products\/colours\/?$/, '')
   const companyId = session.company?.id ?? null
 
-  const [rows, setRows] = useState<ColoursViewModel['rows']>({ items: null, more: false, count: null, problem: null, ignored: [], families: [] })
+  const [rows, setRows] = useState<ColoursViewModel['rows']>({ items: null, more: false, count: null, problem: null, ignored: [] })
   const [cursor, setCursor] = useState<string | null>(null)
   const [counts, setCounts] = useState<ColoursViewModel['counts']>(null)
   const [countsFailed, setCountsFailed] = useState(false)
@@ -90,6 +93,9 @@ export function ColoursPage() {
   const [setModal, setSetModal] = useState<SetModalModel | null>(null)
   const [newSet, setNewSet] = useState<NewSetModel | null>(null)
   const readSeq = useRef(0)
+  const countsSeq = useRef(0)
+  const setsSeq = useRef(0)
+  const setsAsked = setsTerm(filters)
   useEffect(() => setDismissed(readDismissed()), [])
 
   const address = useCallback((next: ColourFilters, extra: { open?: string | null; new?: 'colour' | 'set' | null } = {}) => `${pathname}${searchOf(next, extra)}`, [pathname])
@@ -98,31 +104,40 @@ export function ColoursPage() {
     const mine = ++readSeq.current
     setRows((current) => ({ ...current, items: null, problem: null }))
     try {
-      const page = await listColours(api, { view: filters.view, q: filters.q.trim() || undefined, system: filters.system || undefined, family: filters.family || undefined, limit: 50 })
+      const page = await listColours(api, listQuery(filters, null))
       if (mine !== readSeq.current) return
-      setRows({ items: page.colours, more: page.nextCursor !== null, count: page.count, problem: null, ignored: page.ignored, families: page.families })
+      setRows({ items: page.colours, more: page.nextCursor !== null, count: page.count, problem: null, ignored: page.ignored })
       setCursor(page.nextCursor)
       setAsOf(new Date().toISOString())
       setUpdates(0)
     } catch (error) {
-      if (mine === readSeq.current) setRows({ items: null, more: false, count: null, problem: readProblem(error), ignored: [], families: [] })
+      if (mine === readSeq.current) setRows({ items: null, more: false, count: null, problem: readProblem(error), ignored: [] })
     }
-  }, [api, filters.view, filters.q, filters.system, filters.family])
+  }, [api, filters.view, filters.q, filters.system, filters.family, filters.f])
 
   const loadCounts = useCallback(() => {
-    colourCounts(api)
+    const mine = ++countsSeq.current
+    colourCounts(api, countsQuery(filters))
       .then((value) => {
+        if (mine !== countsSeq.current) return
         setCounts(value)
         setCountsFailed(false)
       })
-      .catch(() => setCountsFailed(true))
-  }, [api])
+      .catch(() => {
+        if (mine === countsSeq.current) setCountsFailed(true)
+      })
+  }, [api, filters])
 
   const loadSets = useCallback(() => {
-    listSets(api, filters.sets)
-      .then((items) => setSets({ items, problem: null }))
-      .catch((error: unknown) => setSets({ items: null, problem: readProblem(error) }))
-  }, [api, filters.sets])
+    const mine = ++setsSeq.current
+    listSets(api, setsAsked)
+      .then((items) => {
+        if (mine === setsSeq.current) setSets({ items, problem: null })
+      })
+      .catch((error: unknown) => {
+        if (mine === setsSeq.current) setSets({ items: null, problem: readProblem(error) })
+      })
+  }, [api, setsAsked])
 
   useEffect(() => {
     void load()
@@ -151,12 +166,15 @@ export function ColoursPage() {
 
   const more = async () => {
     if (!cursor) return
+    // N33: an answer for older filters never comes under the new ones.
+    const mine = readSeq.current
     try {
-      const page = await listColours(api, { view: filters.view, q: filters.q.trim() || undefined, system: filters.system || undefined, family: filters.family || undefined, cursor, limit: 50 })
+      const page = await listColours(api, listQuery(filters, cursor))
+      if (mine !== readSeq.current) return
       setRows((current) => ({ ...current, items: [...(current.items ?? []), ...page.colours], more: page.nextCursor !== null, count: page.count }))
       setCursor(page.nextCursor)
     } catch (error) {
-      setNotice({ key: readProblem(error), tone: 'danger' })
+      if (mine === readSeq.current) setNotice({ key: readProblem(error), tone: 'danger' })
     }
   }
 
@@ -414,7 +432,7 @@ export function ColoursPage() {
     <ColoursView
       model={model}
       actions={{
-        onFilters: (next) => router.replace(address(next, { open: openId })),
+        onFilters: (next) => router.replace(address(next, { open: openId }), { scroll: false }),
         onRetry: () => void load(),
         onMore: () => void more(),
         onShowUpdates: refresh,

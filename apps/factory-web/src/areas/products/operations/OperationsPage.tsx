@@ -9,27 +9,13 @@ import { useLiveChanges } from '../../../record-panels/live'
 import { downloadCsv, libraryCan, readProblem, writeProblem, type Notice } from '../library/model'
 import { useSheetImport } from '../styles/import/sheet-import'
 import { archiveOperation, countOperations, createOperation, listOperations, reactivateOperation } from './api'
-import { bodyOf, emptyDraft, listQuery, OPERATION_TILES, operationsCsv, operationsHeld, viewOf, viewQuery, WORK_CENTRE_KINDS, type OperationFilters, type WorkCentreKind } from './model'
+import { bodyOf, emptyDraft, filtersOf, listQuery, OPERATION_TILES, operationsCsv, operationsHeld, searchOf, tileQuery, type OperationFilters, type OperationTile } from './model'
 import { OperationsListView, type NewOperationModel, type OperationsListViewModel } from './view/OperationsListView'
 // B-W2b-235: the tile "SMV changes waiting for approval" with its rows, and Propose SMV change from the SMV cell.
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { connectionsOf, smvCanOf } from './depth/model'
 import { useOperationMinutes } from './depth/use-minutes'
 import { useWaiting } from './depth/use-waiting'
-
-function filtersOf(params: URLSearchParams | null): OperationFilters {
-  const kind = params?.get('kind') ?? ''
-  return { view: viewOf(params?.get('view')), q: params?.get('q') ?? '', kind: (WORK_CENTRE_KINDS as readonly string[]).includes(kind) ? (kind as WorkCentreKind) : '' }
-}
-
-function searchOf(filters: OperationFilters): string {
-  const search = new URLSearchParams()
-  if (filters.view !== 'open') search.set('view', filters.view)
-  if (filters.kind) search.set('kind', filters.kind)
-  if (filters.q.trim()) search.set('q', filters.q.trim())
-  const text = search.toString()
-  return text ? `?${text}` : ''
-}
 
 /**
  * `/w/<company>/products/operations` (SCR-049): the operation library the person may read (product.routing.view), the
@@ -64,6 +50,7 @@ function Container() {
   const [busy, setBusy] = useState(false)
   const [newOperation, setNewOperation] = useState<NewOperationModel | null>(null)
   const readSeq = useRef(0)
+  const tilesSeq = useRef(0)
   const locale = useLocale()
   const held = useMemo(() => new Set(session.permissions), [session.permissions])
   const companies = useMemo(() => session.companies.map((company) => ({ id: company.id, name: company.name })), [session.companies])
@@ -103,12 +90,16 @@ function Container() {
 
   const loadTiles = useCallback(() => {
     if (listHeld) return
-    for (const tile of OPERATION_TILES) {
-      countOperations(api, viewQuery(tile))
-        .then((count) => setTiles((current) => ({ ...current, [tile]: count })))
-        .catch(() => setTiles((current) => ({ ...current, [tile]: null })))
+    const mine = ++tilesSeq.current
+    const put = (tile: OperationTile, count: number | null) => {
+      if (mine === tilesSeq.current) setTiles((current) => ({ ...current, [tile]: count }))
     }
-  }, [api, listHeld])
+    for (const tile of OPERATION_TILES) {
+      countOperations(api, tileQuery(filters, tile))
+        .then((count) => put(tile, count))
+        .catch(() => put(tile, null))
+    }
+  }, [api, listHeld, filters])
 
   useEffect(() => {
     void load()
@@ -138,16 +129,19 @@ function Container() {
     },
   })
 
-  const setFilters = (next: OperationFilters) => router.replace(`${pathname}${searchOf(next)}`)
+  const setFilters = (next: OperationFilters) => router.replace(`${pathname}${searchOf(next)}`, { scroll: false })
 
   const more = async () => {
     if (!cursor) return
+    // N33: an answer for older filters never comes under the new ones.
+    const mine = readSeq.current
     try {
       const page = await listOperations(api, listQuery(filters, cursor))
+      if (mine !== readSeq.current) return
       setRows((current) => ({ items: [...(current.items ?? []), ...page.operations], more: page.nextCursor !== null, count: page.count, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
-      setNotice({ key: readProblem(error), tone: 'danger' })
+      if (mine === readSeq.current) setNotice({ key: readProblem(error), tone: 'danger' })
     }
   }
 

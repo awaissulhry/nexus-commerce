@@ -356,6 +356,23 @@ describe('materials through the API (PRD-028, PRD-030, PRD-032, GAP-006)', () =>
     expect((await call('viewer', 'GET', '/product/materials?missingCost=true')).statusCode).toBe(403)
   })
 
+  it('N33: the filter bar narrows the list and its tiles; its choices stop at the companies the person reaches', async () => {
+    const codes = async (query: string) => (await call('buyer', 'GET', `/product/materials?${query}`)).json().materials.map((row: Json) => row.code)
+    expect(await codes('f=kind:PROTECTOR,THREAD')).toEqual(['PR-BACK-1', 'TH-40'])
+    expect(await codes(`f=supplier:${supplier};crVi:yes;colour:NER,NONE`)).toEqual(['PL-NAP-12'])
+    expect(await codes('f=ppePart:yes&requiresCrViTest=true')).toEqual([])
+    // Whether a product uses it is told only to a reader of the products.
+    expect((await call('viewer', 'GET', '/product/materials?f=used:no')).statusCode).toBe(403)
+    expect((await call('viewer', 'GET', '/product/materials?f=cost:1')).statusCode).toBe(400)
+    const far = await create('buyer', { code: 'N33-2', name: 'Bottone rosso', kind: 'TRIM', baseUom: 'PCS', companyId: companyA2, colours: [{ code: 'N33-RED', name: 'Rosso' }] })
+    const colours = async (person: string) => (await call(person, 'GET', '/list-filters/products.materials/colour')).json().choices.map((choice: Json) => choice.value)
+    expect(await colours('buyer')).toContain('N33-RED')
+    expect(await colours('companyOne')).not.toContain('N33-RED')
+    expect((await call('companyOne', 'GET', '/product/materials?f=colour:N33-RED')).json().count).toBe(0)
+    await admin('DELETE FROM "ItemColour" WHERE "itemId" = $1', [far.id])
+    await admin('DELETE FROM "Item" WHERE id = $1', [far.id])
+  })
+
   it('clears what a change sends as null, the JSON fields included', async () => {
     const lining = (await call('buyer', 'GET', '/product/materials?q=LN-MESH-1')).json().materials[0]
     const filled = (await patch('buyer', lining.id, { version: lining.version, nameI18n: { it: 'Fodera rete', en: 'Mesh lining' }, attributes: { weave: 'mesh' }, finish: 'brushed' })).material

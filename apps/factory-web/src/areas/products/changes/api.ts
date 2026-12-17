@@ -43,25 +43,26 @@ const orderPath = (id: string) => `/product/change-orders/${enc(id)}`
 // ---- the lists ---------------------------------------------------------------------------------------------------------------
 
 export interface ListFilters {
-  styleId?: string | null
   q?: string
+  /** N33: the filter bar's term. */
+  f?: string
 }
 
 export function listRequests(api: ApiClient, query: { tile: RequestTile; status?: ChangeRequestStatus } & ListFilters, limit: number, signal?: AbortSignal): Promise<RequestList> {
-  return api.get('/product/change-requests', { query: { tile: query.tile, status: query.status, styleId: query.styleId ?? undefined, q: query.q?.trim() || undefined, limit }, schema: requestList, signal })
+  return api.get('/product/change-requests', { query: { tile: query.tile, status: query.status, q: query.q?.trim() || undefined, f: query.f || undefined, limit }, schema: requestList, signal })
 }
 
 export function listOrders(api: ApiClient, query: { tile: OrderTile; status?: ChangeOrderStatus } & ListFilters, limit: number, signal?: AbortSignal): Promise<OrderList> {
-  return api.get('/product/change-orders', { query: { tile: query.tile, status: query.status, styleId: query.styleId ?? undefined, q: query.q?.trim() || undefined, limit }, schema: orderList, signal })
+  return api.get('/product/change-orders', { query: { tile: query.tile, status: query.status, q: query.q?.trim() || undefined, f: query.f || undefined, limit }, schema: orderList, signal })
 }
 
-/** The SMV changes waiting for approval (B-W2b-215; product.routing.view). */
-export function listWaitingSmv(api: ApiClient, signal?: AbortSignal): Promise<WaitingView> {
-  return api.get('/product/minutes/waiting', { query: { limit: 200 }, schema: waitingView, signal })
+/** The SMV changes waiting for approval (B-W2b-215; product.routing.view); `mine`: only those the reader may decide. */
+export function listWaitingSmv(api: ApiClient, query: ListFilters & { mine: boolean }, limit: number, signal?: AbortSignal): Promise<WaitingView> {
+  return api.get('/product/minutes/waiting', { query: { mine: query.mine ? 'true' : undefined, q: query.q?.trim() || undefined, f: query.f || undefined, limit }, schema: waitingView, signal })
 }
 
 export function listReleased(api: ApiClient, query: ListFilters, signal?: AbortSignal): Promise<ReleasedList> {
-  return api.get('/product/released-versions', { query: { styleId: query.styleId ?? undefined, q: query.q?.trim() || undefined, limit: 200 }, schema: releasedList, signal })
+  return api.get('/product/released-versions', { query: { q: query.q?.trim() || undefined, f: query.f || undefined, limit: 200 }, schema: releasedList, signal })
 }
 
 // ---- a change request ------------------------------------------------------------------------------------------------------

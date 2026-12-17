@@ -5,17 +5,14 @@
     "working": "In corso…"
   },
   "kind": {
-    "label": "Tipo",
     "FINAL": "Finale",
     "INCOMING": "In arrivo",
     "INLINE": "In linea",
-    "none": "Nessuna ispezione {kind} in questa vista.",
     "held": {
-      "final": "Le ispezioni finali richiedono il permesso di vederle.",
-      "incoming": "Le ispezioni in arrivo richiedono il permesso di vederle.",
-      "inline": "I controlli in linea richiedono il permesso di vederli.",
       "view": "Questa vista riguarda le ispezioni finali: quelle in arrivo e in linea compaiono in Tutte le ispezioni e Aperte."
-    }
+    },
+    "only": "Solo le righe {kinds} hanno quello che chiedono questi filtri.",
+    "nothing": "Nessuna riga ha tutto questo: un lotto in arrivo ha il suo fornitore, un'ispezione finale e un controllo in linea il loro cliente."
   },
   "col": {
     "number": "Numero",

@@ -1,11 +1,12 @@
 import { DEMAND_LAYERS, DEMAND_KINDS, LAYER_WORDS, type DemandBucketKind, type DemandLayer } from '@nexus/factory-domain/planning/demand/rules'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
 import { KIND_WORDS as SAMPLE_KIND_WORDS } from '@nexus/factory-domain/sales/samples/rules'
+import { DEMAND_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning'
 import { officeContextOf } from '../../../modules/planning/access'
 import type { DemandSourceView } from '../../../modules/planning/demand/contract'
 import { readDemandRows, type DemandRowsQuery } from '../../../modules/planning/demand/demand'
 import { listSettings } from '../../../modules/planning/settings/settings'
-import { defineExportSource } from '../source'
+import { barTerm, defineExportSource } from '../source'
 
 /**
  * Planning › Long range › Demand & forecast, its "Demand rows" (SCR-374 sec:list, `/planning/demand`, the page's second list
@@ -15,7 +16,7 @@ import { defineExportSource } from '../source'
  * `?site=` (a site of the screen's company the person plans, else the first by code, as the screen picks it from GET
  * /planning/settings), `?bucket=WEEK|MONTH`, `?weeks=`, and the list's own `?layer=` `?rq=` (a style or a document) `?style=`
  * `?colour=` (or `none`) `?size=` `?mtm=1` `?cell=` (one cell of the grid). The grid's `?layers=` and `?q=` are the grid's,
- * never the list's. Pieces only: no money, no person (a customer is a party).
+ * never the list's. N33: `?f=` is the page's filter bar, over the rows too. Pieces only: no money, no person (a customer is a party).
  */
 
 interface Query extends Omit<DemandRowsQuery, 'siteId' | 'cursor' | 'limit'> {
@@ -49,6 +50,7 @@ export const demandRows = defineExportSource<Query, Row>({
     const layer = address.get('layer')
     const size = text(address.get('size'))
     const mtm = address.get('mtm') === '1'
+    const f = barTerm(address, DEMAND_FILTERS)
     return {
       site: address.get('site') || null,
       bucket: (address.get('bucket') === 'MONTH' ? 'MONTH' : 'WEEK') as DemandBucketKind,
@@ -59,6 +61,7 @@ export const demandRows = defineExportSource<Query, Row>({
       ...(mtm ? { madeToMeasure: true } : size ? { size: size.slice(0, 20) } : {}),
       ...(text(address.get('cell')) ? { cell: text(address.get('cell'))!.slice(0, 20) } : {}),
       ...(text(address.get('rq')) ? { q: text(address.get('rq')) } : {}),
+      ...(f ? { f } : {}),
     }
   },
   async read(caller, query, cursor, limit) {

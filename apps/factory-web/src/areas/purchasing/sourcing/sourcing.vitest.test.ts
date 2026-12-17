@@ -32,6 +32,7 @@ import {
   problemOf,
   quantityOf,
   readProblemOf,
+  SAMPLES_BAR,
   sourcingCan,
   withAddress,
   withDefaults,
@@ -47,11 +48,19 @@ const can = sourcingCan(SOURCING_ROLES_DEMO.buyer)
 describe('RFQs & sourcing: the address and who may do what', () => {
   it('keeps the rows, the status, the words and New sample order in the address', () => {
     const address = addressOf(params('rows=all&status=SENT&q=giacca&new=1'))
-    expect(address).toEqual({ rows: 'ALL', status: 'SENT', q: 'giacca', add: true })
+    expect(address).toEqual({ rows: 'ALL', f: 'status:SENT', q: 'giacca', add: true }) // N33: the older status is the bar's
     expect(addressOf(params(addressText(address).slice(1)))).toEqual(address)
     expect(addressOf(params('rows=x&status=NOPE'))).toEqual(EMPTY_ADDRESS)
+    expect(addressOf(params('status=CLOSED'))).toEqual({ ...EMPTY_ADDRESS, rows: 'ALL', f: 'status:CLOSED' })
     expect(addressText(EMPTY_ADDRESS)).toBe('')
     expect(withAddress(address, { add: false }).add).toBe(false)
+  })
+
+  it('N33 the filter bar: a status looks in every order, taken out again in the open ones; Rows takes the status out', () => {
+    expect(SAMPLES_BAR.change(EMPTY_ADDRESS, 'status:CLOSED')).toEqual({ rows: 'ALL', f: 'status:CLOSED' })
+    expect(SAMPLES_BAR.change({ ...EMPTY_ADDRESS, rows: 'ALL', f: 'status:CLOSED' }, '')).toEqual({ rows: 'OPEN', f: '' })
+    expect(SAMPLES_BAR.change(EMPTY_ADDRESS, 'ordered:this-month')).toEqual({ rows: 'OPEN', f: 'ordered:this-month' })
+    expect(SAMPLES_BAR.view({ ...EMPTY_ADDRESS, rows: 'ALL', f: 'ordered:today;status:SENT' }, 'OPEN')).toEqual({ rows: 'OPEN', f: 'ordered:today' })
   })
 
   it('the buyer drafts and sees the cost; the planner reads without it; sales reads nothing', () => {

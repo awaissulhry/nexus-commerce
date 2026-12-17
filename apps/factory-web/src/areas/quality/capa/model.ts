@@ -14,9 +14,11 @@ import {
   type CapaStatus,
   type CloseCheckKey,
 } from '@nexus/factory-domain/quality/capa/rules'
+import { CAPA_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 import { modeOfAddress, withMode, type ListMode } from '../../../list-frame/w2b/model'
-import type { ActionChange, ActionKind, CapaAction, CapaPriority, CapaRecord, CapaRow, CapaSource, CapaType, CapaView, EditBody, OpenBody, SourceType } from './api'
+import type { ActionChange, ActionKind, CapaAction, CapaPriority, CapaQuery, CapaRecord, CapaRow, CapaSource, CapaType, CapaView, EditBody, OpenBody, SourceType } from './api'
 
 /**
  * Corrective actions (SCR-146), pure: the page's address, the rights each screen asks about, the tiles and the board's
@@ -65,13 +67,15 @@ export interface CapaAddress {
   readonly q: string
   readonly type: CapaType | null
   readonly priority: CapaPriority | null
+  /** N33: the filter bar's own term (`?f=`); one type and one priority stay address terms of their own. */
+  readonly f: string
   readonly mode: ListMode
   /** New CAPA (`?new=1`), from records (`&from=Nonconformance|Complaint&ids=<id>,<id>`). */
   readonly isNew: boolean
   readonly from: { readonly recordType: SourceType; readonly ids: readonly string[] } | null
 }
 
-export const HOME_ADDRESS: CapaAddress = Object.freeze({ view: 'open', q: '', type: null, priority: null, mode: 'table', isNew: false, from: null })
+export const HOME_ADDRESS: CapaAddress = Object.freeze({ view: 'open', q: '', type: null, priority: null, f: '', mode: 'table', isNew: false, from: null })
 
 export function addressOf(params: { get(name: string): string | null } | null | undefined): CapaAddress {
   const view = params?.get('view') ?? ''
@@ -88,6 +92,7 @@ export function addressOf(params: { get(name: string): string | null } | null | 
     q: (params?.get('q') ?? '').slice(0, 100),
     type: (CAPA_TYPES as readonly string[]).includes(type) ? (type as CapaType) : null,
     priority: (CAPA_PRIORITIES as readonly string[]).includes(priority) ? (priority as CapaPriority) : null,
+    f: termOfAddress(params),
     mode: modeOfAddress(params, CAPA_MODES),
     isNew: params?.get('new') === '1',
     from: (SOURCE_TYPES as readonly string[]).includes(from) && ids.length > 0 ? { recordType: from as SourceType, ids } : null,
@@ -101,6 +106,7 @@ export function addressText(address: CapaAddress): string {
   if (address.q.trim()) params.set('q', address.q.trim())
   if (address.type) params.set('type', address.type)
   if (address.priority) params.set('priority', address.priority)
+  if (address.f) params.set('f', address.f)
   if (address.isNew) {
     params.set('new', '1')
     if (address.from) {
@@ -112,7 +118,27 @@ export function addressText(address: CapaAddress): string {
   return text ? `?${text}` : ''
 }
 
-export const isFiltered = (address: CapaAddress): boolean => address.view !== 'open' || address.q.trim() !== '' || address.type !== null || address.priority !== null
+const ENDED = ['CLOSED', 'CANCELLED']
+const BAR = addressBar<typeof CAPA_FILTERS, CapaAddress>(CAPA_FILTERS, {
+  single: { type: 'type', priority: 'priority' },
+  views: { key: 'view', field: 'status', states: { closed: 'CLOSED', cancelled: 'CANCELLED' }, all: 'all', base: 'open', excludes: { mine: ENDED, overdue: ENDED } },
+})
+/** On the board the type is the board's own switch (one type at a time), never the bar's. */
+const typeOnBoard = (address: CapaAddress): boolean => address.mode === 'board'
+/** N33 — the filter bar of the list and of its board. */
+export const CAPA_BAR = {
+  term: (address: CapaAddress): string => BAR.term(typeOnBoard(address) ? { ...address, type: null } : address),
+  change: (address: CapaAddress, next: string): Partial<CapaAddress> => ({ ...BAR.change(address, next), ...(typeOnBoard(address) ? { type: address.type } : {}) }),
+  view: (address: CapaAddress, view: CapaView): Partial<CapaAddress> => BAR.view(address, view),
+}
+/** What the list asks: the saved row, the search, the bar; the board its type. */
+export const queryOf = (address: CapaAddress): CapaQuery => ({ view: address.view, type: typeOnBoard(address) ? boardTypeOf(address) : null, q: address.q, f: CAPA_BAR.term(address) })
+/** What the tiles count under: each number is its press (the board shows one type). */
+export const countsQuery = (address: CapaAddress): Pick<CapaQuery, 'q' | 'f'> => ({ q: address.q, f: BAR.counts(typeOnBoard(address) ? { ...address, type: boardTypeOf(address) } : address) ?? '' })
+
+/** Somebody asked something in the bar (the saved rows and the search are said elsewhere). */
+export const isBarred = (address: CapaAddress): boolean => address.f !== '' || address.priority !== null || (!typeOnBoard(address) && address.type !== null)
+export const isFiltered = (address: CapaAddress): boolean => address.view !== 'open' || address.q.trim() !== ''
 
 /** New CAPA from records (the NCR list's or a complaint's address into this page). */
 export const newCapaAddress = (prefix: string, from?: { recordType: SourceType; ids: readonly string[] }): string =>

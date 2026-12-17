@@ -12,6 +12,9 @@ import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { SET_SCOPE } from '../colours/store'
 import { contextOf, STYLE_SCOPE } from '../styles/store'
+// N33: the filter bar above the sets.
+import { BRANDING_SET_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 
 /**
  * The branding sets, the shared parts (B-W2b-247; PRD-045): the row, its files (pictures drawn from the API's own address),
@@ -164,3 +167,10 @@ export function assertMayKeep(caller: CommandCaller, companyId: string, partyId:
 
 /** The where of the sets the actor sees. */
 export const setsWhere = (actor: Actor): Prisma.BrandingSetWhereInput => scopeWhere(actor, PRODUCT_STYLES_VIEW, SET_SCOPE) as Prisma.BrandingSetWhereInput
+
+/** N33: what the branding sets' filter bar asks. */
+export const setBar = (actor: Actor, term: string | undefined): Prisma.BrandingSetWhereInput =>
+  filterWhere<typeof BRANDING_SET_FILTERS, Prisma.BrandingSetWhereInput>(BRANDING_SET_FILTERS, asksOf(actor, BRANDING_SET_FILTERS, term), {
+    customer: ({ values }) => ({ partyId: { in: [...values] } }),
+    status: ({ values }) => ({ status: { in: [...values] as ('ACTIVE' | 'ARCHIVED')[] } }),
+  })

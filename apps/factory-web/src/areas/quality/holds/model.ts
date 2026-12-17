@@ -1,4 +1,6 @@
 import { HOLD_LIMITS, HOLD_SOURCE_TYPES, HOLD_SUBJECT_TYPES, STOCK_SUBJECTS, type HoldSourceType, type HoldSubjectType, type ReleaseCheckKey } from '@nexus/factory-domain/quality/holds/rules'
+import { HOLD_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
+import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 import type { LiveState, Notice, QualityCan, Read } from '../_shared/model'
 import type { Hold, HoldCheck, HoldCounts, HoldDetail, HoldPreview, HoldSettings, HoldSettingsAnswer, HoldsQuery, PlaceBody, Person } from './api'
 import type { ListMode } from '../../../list-frame/w2b/model'
@@ -66,37 +68,51 @@ export function scopeFromAddress(params: Params): { subjectType: HoldSubjectType
   return { subjectType: type && (HOLD_SUBJECT_TYPES as readonly string[]).includes(type) ? (type as HoldSubjectType) : null, subjectId: id && /^[0-9a-f-]{36}$/i.test(id) ? id : null }
 }
 
-/** The API's filters of a view. */
-export function queryOf(view: View, scope: { subjectType: HoldSubjectType | null; subjectId: string | null }): HoldsQuery {
-  const base = { subjectType: scope.subjectType, subjectId: scope.subjectId }
-  switch (view) {
-    case 'open':
-      return { ...base, status: 'ACTIVE' }
-    case 'mine':
-      return { ...base, status: 'ACTIVE', ownerId: 'me' }
-    case 'overdue':
-      return { ...base, status: 'ACTIVE', overdue: true }
-    case 'system':
-      return { ...base, status: 'ACTIVE', system: true }
-    case 'quarantine':
-      return { ...base, status: 'ACTIVE', quarantine: 'ASKED' }
-    case 'released':
-      return { ...base, status: 'RELEASED' }
-    case 'closed':
-      return { ...base, status: 'CLOSED' }
-    case 'all':
-      return { ...base, status: 'ALL' }
-  }
+// ---- N33: the filter bar ----
+
+/** What the page's address says. */
+export interface HoldsAddress {
+  readonly view: View
+  /** One kind of goods (a link's own term; in the bar); one record (the chip). */
+  readonly subjectType: HoldSubjectType | null
+  readonly subjectId: string | null
+  readonly open: string | null
+  readonly tab: RecordTab
+  readonly mode: ListMode
+  readonly f: string
 }
 
+export const addressOf = (params: Params): HoldsAddress => ({ view: viewFromAddress(params), ...scopeFromAddress(params), open: params?.get('open') ?? null, tab: tabFromAddress(params), mode: modeFromAddress(params), f: termOfAddress(params) })
+
+const ENDED = ['RELEASED', 'CLOSED']
+export const HOLD_BAR = addressBar<typeof HOLD_FILTERS, HoldsAddress>(HOLD_FILTERS, {
+  single: { subject: 'subjectType' },
+  views: { key: 'view', field: 'status', states: { open: 'ACTIVE', released: 'RELEASED', closed: 'CLOSED' }, all: 'all', base: 'open', excludes: { mine: ENDED, overdue: ENDED, system: ENDED, quarantine: ENDED } },
+})
+
+/** The views that stand beside the bar: holds still on, and one thing more. */
+const BESIDE: Readonly<Partial<Record<View, HoldsQuery>>> = { mine: { ownerId: 'me' }, overdue: { overdue: true }, system: { system: true }, quarantine: { quarantine: 'ASKED' } }
+
+/** What the list asks: the view and the bar (a view that is one state is the bar's State). */
+export const queryOf = (address: HoldsAddress, q = ''): HoldsQuery => ({
+  ...(BESIDE[address.view] ? { status: 'ACTIVE', ...BESIDE[address.view] } : { status: 'ALL' }),
+  subjectId: address.subjectId,
+  q: q || null,
+  f: HOLD_BAR.term(address) || undefined,
+})
+
+/** What the tiles count under: each number is its press. */
+export const countsQuery = (address: HoldsAddress, q = ''): Pick<HoldsQuery, 'subjectId' | 'q' | 'f'> => ({ subjectId: address.subjectId, q: q || null, f: HOLD_BAR.counts(address) })
+
 /** The page's address: the view, the record the list is narrowed to, the hold open in its DetailModal and its tab. */
-export function holdsAddress(state: { view: View; subjectType?: HoldSubjectType | null; subjectId?: string | null; open?: string | null; tab?: RecordTab | null; mode?: ListMode | null }): string {
+export function holdsAddress(state: { view: View; subjectType?: HoldSubjectType | null; subjectId?: string | null; open?: string | null; tab?: RecordTab | null; mode?: ListMode | null; f?: string | undefined }): string {
   const query = new URLSearchParams()
   if (state.view !== 'open') query.set('view', state.view)
   // B-W2b-114: the board (the list frame's own `mode` term, so a saved view keeps it).
   if (state.mode && state.mode !== 'table') query.set('mode', state.mode)
   if (state.subjectType) query.set('subjectType', state.subjectType)
   if (state.subjectId) query.set('subjectId', state.subjectId)
+  if (state.f) query.set('f', state.f)
   if (state.open) query.set('open', state.open)
   if (state.open && state.tab && state.tab !== 'hold') query.set('tab', state.tab)
   const qs = query.toString()
@@ -586,8 +602,10 @@ export interface HoldsListModel {
   /** The office's day (`YYYY-MM-DD`): the earliest expected release. */
   readonly today: string
   readonly view: View
-  readonly subjectType: HoldSubjectType | null
   readonly subjectId: string | null
+  /** N33: what the filter bar shows; `filtered`: somebody asked something there (the open view alone is no filter). */
+  readonly term?: string
+  readonly filtered?: boolean
   readonly rows: Read<readonly Hold[]>
   readonly truncated: boolean
   /** The rows shown (pages of 50 of what was read, up to 200). */

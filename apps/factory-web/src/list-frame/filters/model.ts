@@ -1,10 +1,12 @@
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { mayFilter, readTerm, withAsk, type ChoiceAsk, type DayAsk, type DayWord, type FieldOf, type FilterField, type KeyOf, type ListFilterSpec, type RangeAsk, type TermRead } from '@nexus/factory-domain/views/filters/spec'
 import { FILTER_LIMITS, FILTER_TERM, parseTerm } from '@nexus/factory-domain/views/filters/term'
+import type { FilterChoice } from './host'
 
 /** N33 — the filter bar above a list, without a screen: what a list gives its frame, and what a person typed as a term. */
 
-type FixedKey<Spec extends ListFilterSpec> = { [Key in KeyOf<Spec>]: FieldOf<Spec, Key> extends { readonly values: readonly string[] } ? Key : never }[KeyOf<Spec>]
+type YesNoKey<Spec extends ListFilterSpec> = { [Key in KeyOf<Spec>]: FieldOf<Spec, Key> extends { readonly values: readonly ('yes' | 'no')[] } ? Key : never }[KeyOf<Spec>]
+type FixedKey<Spec extends ListFilterSpec> = Exclude<{ [Key in KeyOf<Spec>]: FieldOf<Spec, Key> extends { readonly values: readonly string[] } ? Key : never }[KeyOf<Spec>], YesNoKey<Spec>>
 
 export interface ListFilter {
   readonly spec: ListFilterSpec
@@ -22,12 +24,28 @@ export interface ListFilter {
   readonly hide?: readonly string[] | undefined
   /** The list stands on one customer's page: the choices are of their rows only. */
   readonly party?: string | undefined
+  /**
+   * The choices of a list whose page reads it WHOLE (a plan, the load of the weeks): what its rows say (`rowChoices`); null while they are
+   * read. A field that is not here is asked on the server. Never for a list read page by page: it would name only the rows on screen.
+   */
+  readonly own?: Readonly<Record<string, readonly FilterChoice[] | null>> | undefined
   /** The currency of the list's amounts, when they have only one (else the bound is a plain number: each amount in its own currency). */
   readonly currency?: string | undefined
 }
 
-/** A list's bar. Every fixed-value field must say its words (a list that forgets one does not compile). */
-export const listFilter = <const Spec extends ListFilterSpec>(spec: Spec, filter: Omit<ListFilter, 'spec' | 'words'> & { readonly words: { readonly [Key in FixedKey<Spec>]: (value: string) => string } }): ListFilter => ({ ...filter, spec, words: filter.words as ListFilter['words'] })
+/** A list's bar. Every fixed-value field must say its words (a list that forgets one does not compile); a plain yes / no says itself. */
+export const listFilter = <const Spec extends ListFilterSpec>(
+  spec: Spec,
+  filter: Omit<ListFilter, 'spec' | 'words'> & { readonly words: { readonly [Key in FixedKey<Spec>]: (value: string) => string } & { readonly [Key in YesNoKey<Spec>]?: (value: string) => string } },
+): ListFilter => ({ ...filter, spec, words: filter.words as ListFilter['words'] })
+
+/** The choices the rows of a whole list say, each once, by name (`ListFilter.own`). Null rows: not read yet. */
+export function rowChoices<Row>(rows: readonly Row[] | null | undefined, read: (row: Row) => readonly FilterChoice[] | FilterChoice | null | undefined): readonly FilterChoice[] | null {
+  if (!rows) return null
+  const found = new Map<string, FilterChoice>()
+  for (const row of rows) for (const choice of [read(row) ?? []].flat() as FilterChoice[]) found.set(choice.value, choice)
+  return [...found.values()].sort((a, b) => a.label.localeCompare(b.label))
+}
 
 /** The term as this person may read it. `refused`: fields of the link that are not available to them. */
 export const readFilter = (filter: Pick<ListFilter, 'spec' | 'term'>, can: (permission: Permission) => boolean): TermRead => readTerm(filter.spec, filter.term, can)
@@ -95,6 +113,8 @@ export interface StateViews<Address, Field extends string> {
   readonly base: string
   /** A view beside the bar → the states it can never show ("Late" holds no closed row): one of them picked in the bar looks in every row. */
   readonly excludes?: Readonly<Record<string, readonly string[]>>
+  /** A view beside the bar → the field it speaks about ("Leather" is a kind): the field picked in the bar takes the view's place, and the view picked takes the field out of the bar. */
+  readonly about?: Readonly<Record<string, Field>>
 }
 
 export interface BarRules<Address, Field extends string> {
@@ -123,6 +143,16 @@ export function addressBar<const Spec extends ListFilterSpec, Address extends Ba
       ...(views ? { [views.field]: views.states[viewOf(address)] ?? null } : {}),
       ...Object.fromEntries(older.map(([field, read]) => [field, read(address)])),
     })
+  const ownKeys = (next: string): { out: Record<string, unknown>; f: string } => {
+    let f = next
+    const out: Record<string, unknown> = { ...cleared }
+    for (const [field, key] of single) {
+      const picked = valuesIn(spec, next, field)
+      out[key] = picked.length === 1 ? picked[0]! : null
+      if (picked.length === 1) f = withoutField(f, field)
+    }
+    return { out, f }
+  }
 
   return {
     term,
@@ -131,30 +161,38 @@ export function addressBar<const Spec extends ListFilterSpec, Address extends Ba
      * list opens with; ONE state is that state's own view (its tile is pressed); no state any more: the list as it opens.
      */
     change(address: Address, next: string): Partial<Address> {
-      let f = next
-      const out: Record<string, unknown> = { ...cleared }
-      for (const [field, key] of single) {
-        const picked = valuesIn(spec, next, field)
-        out[key] = picked.length === 1 ? picked[0]! : null
-        if (picked.length === 1) f = withoutField(f, field)
-      }
+      const { out, f: rest } = ownKeys(next)
+      let f = rest
       if (views) {
         const view = viewOf(address)
         const picked = valuesIn(spec, next, views.field)
-        const beside = view !== views.all && view !== views.base && views.states[view] === undefined && !picked.some((state) => views.excludes?.[view]?.includes(state))
+        const about = views.about?.[view]
+        const said = about !== undefined && valuesIn(spec, next, about).length > 0
+        const beside = !said && view !== views.all && view !== views.base && views.states[view] === undefined && !picked.some((state) => views.excludes?.[view]?.includes(state))
         const own = picked.length === 1 ? Object.keys(views.states).find((name) => views.states[name] === picked[0]) : undefined
         if (!beside) {
           const had = valuesIn(spec, term(address), views.field).length > 0
-          out[views.key] = own ?? (picked.length > 0 ? views.all : had ? views.base : view)
+          out[views.key] = own ?? (picked.length > 0 ? views.all : had || said ? views.base : view)
           if (own) f = withoutField(f, views.field)
         }
       }
       return { ...out, f } as unknown as Partial<Address>
     },
     /** A tile or the Rows menu picks a view: the bar's state goes (two states at once would show no row). */
-    view: (address: Address, next: string): Partial<Address> => ({ ...(views ? { [views.key]: next, f: withoutField(address.f, views.field) } : {}) }) as unknown as Partial<Address>,
-    /** What the tiles count under: every field of the bar but the state, which each tile picks itself. */
-    counts: (address: Address): string | undefined => (views ? withoutField(term(address), views.field) : term(address)) || undefined,
+    view(address: Address, next: string): Partial<Address> {
+      if (!views) return {}
+      const about = views.about?.[next]
+      if (about === undefined) return { [views.key]: next, f: withoutField(address.f, views.field) } as unknown as Partial<Address>
+      const { out, f } = ownKeys([views.field, about].reduce(withoutField, term(address)))
+      return { ...out, [views.key]: next, f } as unknown as Partial<Address>
+    },
+    /** What the tiles count under: every field of the bar but the state, which each tile picks itself (and the field its view speaks about). */
+    counts(address: Address, view?: string): string | undefined {
+      if (!views) return term(address) || undefined
+      const about = view === undefined ? undefined : views.about?.[view]
+      const f = withoutField(term(address), views.field)
+      return (about === undefined ? f : withoutField(f, about)) || undefined
+    },
   }
 }
 

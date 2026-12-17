@@ -18,7 +18,10 @@ import {
   type OfficeSource,
   type WipDisposition,
 } from '@nexus/factory-domain/product/changes/rules'
-import { CHANGE_KINDS, CHANGE_ROWS, CHANGE_TILES, changeListsOf, changeRowId, type ChangeKind, type ChangeLists, type ChangeRows, type ChangeTile } from '@nexus/factory-domain/product/changes/screens'
+import { CHANGE_KINDS, CHANGE_TILES, changeListsOf, changeRowId, type ChangeKind, type ChangeLists, type ChangeTile } from '@nexus/factory-domain/product/changes/screens'
+import { CHANGE_FILTERS, RELEASED_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { withAsk } from '@nexus/factory-domain/views/filters/spec'
+import { addressBar, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
 import type { CreateOrderBody, CreateRequestBody, UpdateOrderBody, UpdateRequestBody } from '@nexus/factory-domain/product/changes/contracts'
 import { EDIT_REFUSALS } from '@nexus/factory-domain/product/lifecycle/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
@@ -37,8 +40,8 @@ import type { OrderList, OrderRow, OrderView, RequestList, RequestRow, RequestVi
 export const NS = 'products-changes'
 export const NAMESPACES = [NS, 'lists'] as const
 
-export { CHANGE_EFFECTS, CHANGE_KINDS, CHANGE_ORDER_STATUSES, CHANGE_PRIORITIES, CHANGE_REQUEST_SOURCES, CHANGE_REQUEST_STATUSES, CHANGE_ROWS, CHANGE_TILES, OFFICE_SOURCES, WIP_DISPOSITIONS }
-export type { ChangeDecision, ChangeEffect, ChangeKind, ChangeOrderStatus, ChangePriority, ChangeRequestSource, ChangeRequestStatus, ChangeRows, ChangeTile, OfficeSource, WipDisposition }
+export { CHANGE_EFFECTS, CHANGE_KINDS, CHANGE_ORDER_STATUSES, CHANGE_PRIORITIES, CHANGE_REQUEST_SOURCES, CHANGE_REQUEST_STATUSES, CHANGE_TILES, OFFICE_SOURCES, WIP_DISPOSITIONS }
+export type { ChangeDecision, ChangeEffect, ChangeKind, ChangeOrderStatus, ChangePriority, ChangeRequestSource, ChangeRequestStatus, ChangeTile, OfficeSource, WipDisposition }
 
 /** A phrase of the catalogue: its key and parameters. */
 export interface Phrase {
@@ -113,12 +116,15 @@ export type ChangesView = 'changes' | 'released'
 export interface ListAddress {
   /** Changes (the default) or the versions released (`?view=released`). */
   readonly view: ChangesView
-  /** A saved row (a tile is one): null = every change. The term is `?tile=` (B-W2b-226's tiles are its names). */
-  readonly tile: ChangeRows | null
+  /** The tile pressed: null = every change. The term is `?tile=` (B-W2b-226's tiles are its names). */
+  readonly tile: ChangeTile | null
   readonly kind: ChangeKind | null
   /** One style's changes (the Style studio's link). */
   readonly style: string | null
   readonly q: string
+  /** N33: the filter bar's own term, of the changes (`?f=`) and of the versions released (`?f2=`). */
+  readonly f: string
+  readonly f2: string
   /** New change request (`?new=1`, with `&style=` from the Style studio). */
   readonly isNew: boolean
   /** New change order (`?newOrder=1`, with `&style=` and the request it carries `&request=`). */
@@ -128,22 +134,28 @@ export interface ListAddress {
   readonly decide: string | null
 }
 
-export const HOME_ADDRESS: ListAddress = { view: 'changes', tile: null, kind: null, style: null, q: '', isNew: false, newOrder: false, request: null, decide: null }
+export const HOME_ADDRESS: ListAddress = { view: 'changes', tile: null, kind: null, style: null, q: '', f: '', f2: '', isNew: false, newOrder: false, request: null, decide: null }
 
 const oneOf = <T extends string>(values: readonly T[], value: string | null): T | null => (value !== null && (values as readonly string[]).includes(value) ? (value as T) : null)
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const idOf = (value: string | null): string | null => (value && UUID.test(value) ? value : null)
 const ROW_ID = /^(request|order|smv):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i
 
+/** The older saved rows that were only states: the bar says them now. */
+const STATE_ROWS: Readonly<Partial<Record<string, readonly string[]>>> = { RELEASED: ['DONE', 'RELEASED'], REJECTED: ['REJECTED'] }
+
 export function addressOf(params: { get(name: string): string | null }): ListAddress {
-  const tile = oneOf(CHANGE_ROWS, params.get('tile'))
+  const states = STATE_ROWS[params.get('tile') ?? '']
+  const term = termOfAddress(params)
   const decide = params.get('decide')
   return {
     view: params.get('view') === 'released' ? 'released' : 'changes',
-    tile: tile === 'ALL' ? null : tile,
+    tile: oneOf(CHANGE_TILES, params.get('tile')),
     kind: oneOf(CHANGE_KINDS, params.get('kind')),
     style: idOf(params.get('style')) ?? idOf(params.get('styleId')),
     q: (params.get('q') ?? '').slice(0, 100),
+    f: states && valuesIn(CHANGE_FILTERS, term, 'status').length === 0 ? withAsk(term, 'status', { kind: 'choice', values: states }) : term,
+    f2: termOfAddress(params, 'f2'),
     isNew: params.get('new') === '1',
     newOrder: params.get('newOrder') === '1',
     request: idOf(params.get('request')),
@@ -158,6 +170,8 @@ export function addressText(address: ListAddress): string {
   if (address.kind && address.view === 'changes') params.set('kind', address.kind)
   if (address.style) params.set('style', address.style)
   if (address.q.trim()) params.set('q', address.q.trim())
+  if (address.f && address.view === 'changes') params.set('f', address.f)
+  if (address.f2 && address.view === 'released') params.set('f2', address.f2)
   if (address.isNew) params.set('new', '1')
   if (address.newOrder) params.set('newOrder', '1')
   if (address.newOrder && address.request) params.set('request', address.request)
@@ -166,13 +180,39 @@ export function addressText(address: ListAddress): string {
   return text ? `?${text}` : ''
 }
 
-/** Anything narrowing the list beyond "every change". */
-export const isFiltered = (address: ListAddress): boolean => (address.view === 'changes' && (address.tile !== null || address.kind !== null)) || !!address.style || !!address.q.trim()
+/** Narrowed beside the filter bar (which says its own "No rows with these filters"): a tile, the search. */
+export const isFiltered = (address: ListAddress): boolean => (address.view === 'changes' && address.tile !== null) || !!address.q.trim()
 
 export const listHref = (prefix: string, address: Partial<ListAddress> = {}): string => `${prefix}/products/changes${addressText({ ...HOME_ADDRESS, ...address })}`
 
-/** The lists this address reads (the saved row, the kind). */
-export const listsOf = (address: ListAddress): ChangeLists => changeListsOf(address.tile ?? 'ALL', address.kind)
+// ---- N33: the filter bar of each list of the page; the one product both links name stays `?style=` ----------------------------
+
+export const CHANGE_BAR = addressBar<typeof CHANGE_FILTERS, ListAddress>(CHANGE_FILTERS, { single: { kind: 'kind', product: 'style' } })
+const RELEASED = addressBar<typeof RELEASED_FILTERS, ListAddress>(RELEASED_FILTERS, { single: { product: 'style' } })
+
+const kindsOf = (term: string): readonly string[] => valuesIn(CHANGE_FILTERS, term, 'kind')
+/** What each tile shows. */
+const TILE_STATE: Readonly<Record<ChangeTile, readonly string[]>> = { TO_TRIAGE: ['OPEN', 'IN_REVIEW'], MINE_TO_APPROVE: ['WAITING'], TO_RELEASE: ['APPROVED'], RELEASED_THIS_MONTH: ['RELEASED'] }
+
+/** The bar of the changes: a kind or a status the pressed tile cannot show looks in every change. */
+export function changesBar(address: ListAddress, term: string): Partial<ListAddress> {
+  const lists = changeListsOf(address.tile ?? 'ALL', kindsOf(term))
+  const states = valuesIn(CHANGE_FILTERS, term, 'status')
+  const leaves = address.tile !== null && ((!lists.requests && !lists.orders && !lists.smv) || states.some((state) => !TILE_STATE[address.tile!].includes(state)))
+  return { ...CHANGE_BAR.change(address, term), ...(leaves ? { tile: null } : {}) }
+}
+
+/** A tile says the state itself: the bar's status goes. */
+export const tilePressed = (address: ListAddress, tile: ChangeTile): Partial<ListAddress> => ({ view: 'changes', tile: address.tile === tile && address.view === 'changes' ? null : tile, f: withAsk(address.f, 'status', null) })
+
+export const releasedTerm = (address: ListAddress): string => RELEASED.term({ ...address, f: address.f2 })
+export function releasedBar(address: ListAddress, term: string): Partial<ListAddress> {
+  const { f, ...rest } = RELEASED.change({ ...address, f: address.f2 }, term)
+  return { ...rest, f2: f ?? '' }
+}
+
+/** The lists this address reads (the tile, the kinds of the bar). */
+export const listsOf = (address: ListAddress): ChangeLists => changeListsOf(address.tile ?? 'ALL', kindsOf(CHANGE_BAR.term(address)))
 
 // ---- the record's address ----------------------------------------------------------------------------------------------------
 
@@ -245,7 +285,7 @@ export const rowOfSmv = (smv: SmvWaiting): ChangeRow => ({
 export interface ChangesRead {
   readonly requests: RequestList | null
   readonly orders: OrderList | null
-  readonly smv: { readonly rows: readonly SmvWaiting[]; readonly count: number } | null
+  readonly smv: { readonly rows: readonly SmvWaiting[]; readonly count: number; /** Those I may decide, under the same filters. */ readonly mine: number } | null
   /** The SMV read failed (the rest stays). */
   readonly smvFailed: boolean
 }
@@ -253,8 +293,7 @@ export interface ChangesRead {
 /** The rows the address shows, in its order: newest first (to triage: most urgent first, the API's order). */
 export function rowsOf(read: ChangesRead, address: ListAddress): ChangeRow[] {
   const lists = listsOf(address)
-  const q = address.q.trim().toLowerCase()
-  const smv = lists.smv && !address.style ? (read.smv?.rows ?? []).filter((one) => (lists.smv === 'all' || one.mayDecide) && (!q || `${one.operation.code} ${one.operation.name}`.toLowerCase().includes(q))) : []
+  const smv = lists.smv ? (read.smv?.rows ?? []) : []
   const rows = [...(lists.requests ? (read.requests?.rows ?? []).map(rowOfRequest) : []), ...(lists.orders ? (read.orders?.rows ?? []).map(rowOfOrder) : []), ...smv.map(rowOfSmv)]
   if (address.tile === 'TO_TRIAGE') return rows
   return rows.sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id))
@@ -264,7 +303,7 @@ export function rowsOf(read: ChangesRead, address: ListAddress): ChangeRow[] {
 export function tileCounts(read: ChangesRead | null): Record<ChangeTile, number | null> {
   const requests = read?.requests?.counts ?? null
   const orders = read?.orders?.counts ?? null
-  const mineSmv = read?.smv ? read.smv.rows.filter((one) => one.mayDecide).length : 0
+  const mineSmv = read?.smv?.mine ?? 0
   return {
     TO_TRIAGE: requests ? (requests.TO_TRIAGE ?? 0) : null,
     MINE_TO_APPROVE: orders ? (orders.MINE_TO_APPROVE ?? 0) + mineSmv : null,
@@ -274,7 +313,7 @@ export function tileCounts(read: ChangesRead | null): Record<ChangeTile, number 
 }
 
 /** Every list read whole (each read stops at its limit). */
-export const isComplete = (read: ChangesRead): boolean => (read.requests?.complete ?? true) && (read.orders?.complete ?? true)
+export const isComplete = (read: ChangesRead): boolean => (read.requests?.complete ?? true) && (read.orders?.complete ?? true) && (read.smv?.rows.length ?? 0) >= (read.smv?.count ?? 0)
 
 // ---- a row in words ----------------------------------------------------------------------------------------------------------
 
@@ -369,7 +408,8 @@ export function noticesOf(read: ChangesRead | null, address: ListAddress, can: C
   const notices: PageNotice[] = []
   if (lists.smv && read.smvFailed) notices.push({ id: 'smvFailed', key: 'notice.smvFailed', tone: 'warning' })
   if (lists.smv && !can.smvView) notices.push({ id: 'smvRole', key: 'notice.smvRole', tone: 'info' })
-  if (lists.smv && can.smvView && address.style) notices.push({ id: 'smvStyle', key: 'notice.smvStyle', tone: 'info' })
+  const asked = CHANGE_BAR.term(address)
+  if (lists.smv && can.smvView && (['product', 'customer'] as const).some((field) => valuesIn(CHANGE_FILTERS, asked, field).length > 0)) notices.push({ id: 'smvStyle', key: 'notice.smvStyle', tone: 'info' })
   if (!isComplete(read)) notices.push({ id: 'incomplete', key: 'notice.incomplete', tone: 'warning' })
   return notices.sort((a, b) => SEVERITY[a.tone] - SEVERITY[b.tone])
 }

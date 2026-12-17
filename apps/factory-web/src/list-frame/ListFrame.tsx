@@ -175,6 +175,7 @@ export interface ListFrameProps<T> {
   // owr-s2-10b step 1 (O8; prototype rec.js custList): one additive option — false: the frame's own tools (the quick filters, Views ▾ with
   // its saved views and Customise, Export ▾, the mode switch) are not drawn while nothing is selected; a list that keeps them in its own
   // closed "More" passes whether it is open. Absent: every list as before.
+  // N33: true on a list in its page's card (`inCard`, else without a toolbar): Views ▾ and Export ▾ at the right of a thin row.
   toolsShown?: boolean
   /** The site's day (YYYY-MM-DD) for the calendar; default today in the site's zone. */
   today?: string
@@ -732,7 +733,8 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
       <X size={13} aria-hidden /> {t('clearShort')}
     </Button>
   )
-  const barSays = picked > 0 || (!!updates && updates.count > 0) || saveStatus !== null || right != null
+  const cardTools = bare && toolsShown === true && !!listTools.transport // N33
+  const barSays = picked > 0 || (!!updates && updates.count > 0) || saveStatus !== null || right != null || cardTools
   // Straight into the card (no wrapper): the DS toolbar's wrap rules match only `.nds-grid-card > .nds-toolbar`, so a
   // phone's card takes a second line instead of pushing tools past its clipped edge.
   const toolbar = bare && !barSays ? undefined : (
@@ -748,6 +750,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
             </Button>
           )}
           {right}
+          {cardTools && !barIsStrip && frameTools /* N33 */}
           {barIsStrip && stripClear}
         </>
       }

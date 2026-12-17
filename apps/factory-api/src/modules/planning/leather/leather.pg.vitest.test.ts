@@ -144,6 +144,24 @@ describe('leather need per order and one shade (PLN-106, PLN-108)', () => {
     if (withWorkOrder.feasibility === 'MUST_BUY') expect(Number(withWorkOrder.buy.area)).toBeGreaterThan(0)
   })
 
+  it('N33: the three lists read their filter bar: the rows say the customer and the leathers cut, and a term keeps the rows that say it', async () => {
+    const all = (await need()).rows as Json[]
+    const row = all.find((entry) => entry.customer !== null)!
+    expect(row.customer).toMatchObject({ id: expect.any(String), name: expect.any(String) })
+    const asked = async (path: string, f: string) => (await ok('planner', 'GET', `/planning/leather/${path}?siteId=${siteA1}&f=${encodeURIComponent(f)}`)).rows as Json[]
+    const ids = (rows: Json[]) => rows.map((entry) => entry.id)
+    const f = `customer:${row.customer.id};order:${row.order.id};product:${row.style.id};material:${row.item.id};feasibility:${row.feasibility}`
+    expect(ids(await asked('need', f))).toEqual(ids(all.filter((entry) => entry.order.id === row.order.id && entry.style.id === row.style.id && entry.item.id === row.item.id && entry.feasibility === row.feasibility)))
+    const protectors = (await ok('planner', 'GET', `/planning/leather/protectors?siteId=${siteA1}`)).rows as Json[]
+    expect(ids(await asked('protectors', 'state:NO_CERTIFICATE'))).toEqual(ids(protectors.filter((entry) => entry.state === 'NO_CERTIFICATE')))
+    const yields = (await ok('planner', 'GET', `/planning/leather/yield?siteId=${siteA1}`)).rows as Json[]
+    const cut = yields.find((entry) => entry.leathers.length > 0)!
+    const same = await asked('yield', `material:${cut.leathers[0].id}`)
+    expect(same.map((entry) => entry.style.id)).toContain(cut.style.id)
+    expect(same.every((entry) => entry.leathers.some((leather: Json) => leather.id === cut.leathers[0].id))).toBe(true)
+    await no('planner', 'GET', `/planning/leather/need?siteId=${siteA1}&f=${encodeURIComponent('supplier:x')}`, undefined, 400)
+  })
+
   it('gives the cost grain the value of what is left to find, and nobody without planning.view a read', async () => {
     const answer = await ok('costed', 'GET', `/planning/leather/need?siteId=${siteA1}`)
     expect((answer.rows as Json[])[0]).toHaveProperty('value')

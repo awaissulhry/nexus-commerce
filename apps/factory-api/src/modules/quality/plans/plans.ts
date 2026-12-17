@@ -8,7 +8,8 @@ import { printableChecklist } from '@nexus/factory-domain/quality/plans/checklis
 import { chipsMatch, compareVersions, PLAN_LIMITS, PLAN_STAGES, STAGE_WORDS, VERSION_STATUS_WORDS, type PlanStage, type VersionStatus } from '@nexus/factory-domain/quality/plans/rules'
 import { missingStarterPlans, STARTER_PLANS } from '@nexus/factory-domain/quality/plans/starter'
 import type { CommandCaller } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { planBar, planStatusWhere } from './bar'
 import type { PlanRow } from './contract'
 import {
   approveHeld,
@@ -66,6 +67,7 @@ export interface ListQuery {
   readonly stage?: PlanStage | undefined
   readonly status?: VersionStatus | undefined
   readonly q?: string | undefined
+  readonly f?: string | undefined
 }
 
 /** The grid's rows (newest plan code first within a stage order), as the caller's grants reach. */
@@ -77,6 +79,7 @@ export async function listPlans(caller: CommandCaller, query: ListQuery): Promis
     const filter: Prisma.InspectionPlanWhereInput = {
       ...(query.companyId ? { companyId: query.companyId } : {}),
       ...(query.stage ? { stage: query.stage } : {}),
+      AND: [query.status ? planStatusWhere([query.status]) : {}, planBar(actorOf(context), query.f)],
       ...(q ? { OR: [{ code: { contains: q, mode: 'insensitive' } }, { name: { contains: q, mode: 'insensitive' } }] } : {}),
     }
     const limit = PLAN_LIMITS.plansPerCompany
@@ -90,7 +93,6 @@ export async function listPlans(caller: CommandCaller, query: ListQuery): Promis
     const labels = await chipLabels(db, plans.flatMap((plan) => chipsOf(plan.appliesTo)))
     const rows = plans
       .map((plan) => planRowOf(plan, versions, { labels, names, usage, submittedDrafts: submitted }))
-      .filter((row) => !query.status || row.status === query.status)
       .sort((a, b) => PLAN_STAGES.indexOf(a.stage) - PLAN_STAGES.indexOf(b.stage) || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0))
     const byStage = Object.fromEntries(PLAN_STAGES.map((stage) => [stage, rows.filter((row) => row.stage === stage).length]))
     const companies = [...new Set(plans.map((plan) => plan.companyId))]

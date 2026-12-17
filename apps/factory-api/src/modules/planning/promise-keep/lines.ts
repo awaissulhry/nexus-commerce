@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import type { GateMarket } from '@nexus/factory-domain/compliance/gates/gate'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
-import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { MADE_WORK_ORDER_STATUSES, OPEN_WORK_ORDER_STATUSES } from '@nexus/factory-domain/planning/explode'
 import { demandOf } from '@nexus/factory-domain/planning/planned-orders/rules'
@@ -10,9 +10,12 @@ import { finishWithMaterial, monthOf, PROMISE_TILES, riskOf, riskRank, riskWords
 import { PLANNING_PROMISE_MANAGE, PLANNING_PROMISE_VIEW } from '@nexus/factory-domain/planning/promise/permissions'
 import type { SizeState } from '@nexus/factory-domain/planning/promise/rules'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
+import { PROMISE_FILTERS, PROMISE_VALUES } from '@nexus/factory-domain/views/filters/lists/planning'
+import { rowTest } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 import { countryOf } from '../../compliance/gates/facts'
 import { officeContextOf } from '../access'
 import { backlogPositions } from '../backlog/backlog'
@@ -48,6 +51,19 @@ import { customerOf, KEEP_LINE_SELECT, KEEP_ORDER_STATUSES, originalOf, readProp
  */
 
 export const LINES_LIMIT = 300
+/** N33: the list itself works out every open line of the site before its filters, its tiles and its cut at LINES_LIMIT; never more than this. */
+const LINES_READ = 3_000
+
+const OPEN_LINE: Prisma.SalesOrderLineWhereInput = { kind: { in: ['SIZE_GRID', 'MADE_TO_MEASURE'] }, closedShortAt: null, order: { status: { in: [...KEEP_ORDER_STATUSES] } } }
+
+/** N33: the open lines whose promises a person reads, at every site of theirs (a line without a site is the only plant's): the filter bar's choices. */
+export const promiseLineWall = (actor: Actor): Prisma.SalesOrderLineWhereInput => ({
+  AND: [
+    OPEN_LINE,
+    scopeWhere(actor, ORDERS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SalesOrderLineWhereInput,
+    scopeWhere(actor, PLANNING_PROMISE_VIEW, { company: 'companyId', site: { field: 'siteId', nullable: true }, party: 'partyId' }) as Prisma.SalesOrderLineWhereInput,
+  ],
+})
 
 export interface LinesFilter {
   readonly orderLineIds?: readonly string[] | undefined
@@ -55,6 +71,10 @@ export interface LinesFilter {
   readonly styleId?: string | undefined
   readonly q?: string | undefined
   readonly limit?: number | undefined
+  /** N33: what the list's filter bar asks of the lines themselves. */
+  readonly where?: Prisma.SalesOrderLineWhereInput | undefined
+  /** N33: every open line (the list's own read), not the first `limit`. */
+  readonly whole?: boolean | undefined
 }
 
 const max0 = (value: number): number => (value > 0 ? value : 0)
@@ -143,15 +163,16 @@ export async function promiseLinesOf(db: Reader, context: OfficeContext, site: S
   const plants = await db.site.count({ where: { companyId: site.companyId, kind: 'PLANT', status: 'ACTIVE' } })
   const onlyPlant = plants === 1 && site.kind === 'PLANT' && site.status === 'ACTIVE'
   const q = filter.q?.trim()
-  const limit = Math.min(filter.limit ?? LINES_LIMIT, LINES_LIMIT)
+  const limit = filter.whole ? LINES_READ : Math.min(filter.limit ?? LINES_LIMIT, LINES_LIMIT)
   const where: Prisma.SalesOrderLineWhereInput = {
     AND: [
-      { companyId: site.companyId, kind: { in: ['SIZE_GRID', 'MADE_TO_MEASURE'] }, closedShortAt: null, order: { status: { in: [...KEEP_ORDER_STATUSES] } } },
+      { companyId: site.companyId, ...OPEN_LINE },
       onlyPlant ? { OR: [{ siteId: site.id }, { siteId: null }] } : { siteId: site.id },
       scopeWhere(actorOf(context), ORDERS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SalesOrderLineWhereInput,
       ...(filter.orderLineIds ? [{ id: { in: [...filter.orderLineIds] } }] : []),
       ...(filter.partyId ? [{ partyId: filter.partyId }] : []),
       ...(filter.styleId ? [{ styleId: filter.styleId }] : []),
+      ...(filter.where ? [filter.where] : []),
       ...(q ? [{ OR: [{ order: { number: { contains: q, mode: 'insensitive' as const } } }, { style: { code: { contains: q, mode: 'insensitive' as const } } }, { order: { party: { legalName: { contains: q, mode: 'insensitive' as const } } } }, { order: { party: { tradeName: { contains: q, mode: 'insensitive' as const } } } }, { order: { party: { code: { contains: q, mode: 'insensitive' as const } } } }] }] : []),
     ],
   }
@@ -376,24 +397,42 @@ function lineViewOf(input: {
 }
 export type PromiseLineView = ReturnType<typeof lineViewOf>
 
-export interface PromiseListQuery extends Omit<LinesFilter, 'orderLineIds'> {
+export interface PromiseListQuery extends Omit<LinesFilter, 'orderLineIds' | 'where' | 'whole'> {
   readonly siteId: string
   readonly tile?: PromiseTile | undefined
   readonly risk?: RiskState | undefined
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
 }
 
-/** GET /planning/promises — the open order lines with their promise against the planned finish, and the tiles. */
+/**
+ * GET /planning/promises — the open order lines with their promise against the planned finish, and the tiles. N33: risk, the tiles and
+ * the bar's computed fields are known only once a line is worked out, so every open line is, then filtered and sorted, and only then
+ * cut at `limit` (before, the first 300 by order were worked out and a risk was looked for among them alone).
+ */
 export async function listPromises(caller: CommandCaller, query: PromiseListQuery) {
   const context = officeContextOf(caller)
+  const asks = asksOf(actorOf(context), PROMISE_FILTERS, query.f)
+  const idIn = ({ values }: { readonly values: readonly string[] }) => ({ in: [...values] })
   return caller.withClient(async (db) => {
     const site = await promiseSite(caller, query.siteId, PLANNING_PROMISE_VIEW, db)
     // B-PR-10: another customer than the caller's answers as an unknown one.
     if (query.partyId && (!(await db.party.findUnique({ where: { id: query.partyId }, select: { id: true } })) || !can(actorOf(context), PLANNING_PROMISE_VIEW, { companyId: site.companyId, siteId: site.id, partyId: query.partyId }))) throw new ValidationError('No such customer.', [{ path: 'querystring/partyId', message: 'Name a customer.' }])
     const now = serverClock.now()
-    const { today, lines, complete } = await promiseLinesOf(db, context, site, now, query)
+    const { partyId, styleId, q } = query
+    const where = filterWhere<typeof PROMISE_FILTERS, Prisma.SalesOrderLineWhereInput>(PROMISE_FILTERS, asks, {
+      customer: (ask) => ({ partyId: idIn(ask) }),
+      order: (ask) => ({ orderId: idIn(ask) }),
+      product: (ask) => ({ styleId: idIn(ask) }),
+      risk: null,
+      first: null,
+      current: null,
+      certificate: null,
+    })
+    const { today, lines: read, complete } = await promiseLinesOf(db, context, site, now, { partyId, styleId, q, where, whole: true })
+    const lines = read.filter(rowTest<typeof PROMISE_FILTERS, PromiseLineView>(PROMISE_FILTERS, asks, PROMISE_VALUES, today))
     const tiles = Object.fromEntries(PROMISE_TILES.map((tile) => [tile, lines.filter((line) => line.tiles.includes(tile)).length])) as Record<PromiseTile, number>
-    const counts = { LATE: 0, AT_RISK: 0, NOT_PROMISED: 0, ON_TIME: 0 } as Record<RiskState, number>
-    for (const line of lines) if (line.risk) counts[line.risk] += 1
+    const limit = query.limit ?? LINES_LIMIT
     const shown = lines
       .filter((line) => (query.tile ? line.tiles.includes(query.tile) : true) && (query.risk ? line.risk === query.risk : true))
       .sort(
@@ -408,9 +447,8 @@ export async function listPromises(caller: CommandCaller, query: PromiseListQuer
       today,
       asOf: toUtcIso(now),
       tiles,
-      counts,
-      complete,
-      lines: shown,
+      complete: complete && shown.length <= limit,
+      lines: shown.slice(0, limit),
       words: `${tiles.AT_RISK} at risk, ${tiles.SLIPPED_THIS_MONTH} slipped this month, ${tiles.REPROMISE_WAITING} re-promise${tiles.REPROMISE_WAITING === 1 ? '' : 's'} waiting for sales, ${tiles.NO_CERTIFICATE} without a valid certificate through the promised day.`,
     }
   })

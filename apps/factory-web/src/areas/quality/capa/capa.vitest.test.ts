@@ -64,7 +64,7 @@ describe('the address', () => {
   it('reads the API filters, the mode and New CAPA from records, and writes them back', () => {
     const params = new URLSearchParams('view=overdue&q=zip&type=EIGHT_D&priority=HIGH&mode=board&new=1&from=Nonconformance&ids=a,b')
     const address = addressOf(params)
-    expect(address).toEqual({ view: 'overdue', q: 'zip', type: 'EIGHT_D', priority: 'HIGH', mode: 'board', isNew: true, from: { recordType: 'Nonconformance', ids: ['a', 'b'] } })
+    expect(address).toEqual({ view: 'overdue', q: 'zip', type: 'EIGHT_D', priority: 'HIGH', f: '', mode: 'board', isNew: true, from: { recordType: 'Nonconformance', ids: ['a', 'b'] } })
     expect(addressOf(new URLSearchParams(addressText(address).slice(1)))).toEqual(address)
     expect(addressText(HOME_ADDRESS)).toBe('')
     expect(addressOf(new URLSearchParams('view=nonsense&type=X&from=Lot&ids=a'))).toEqual(HOME_ADDRESS)

@@ -5,7 +5,7 @@ import type { ApiClient } from '../../../../lib/api/client'
 import { useLiveChanges } from '../../../../record-panels/live'
 import { getScale, listScales } from '../api'
 import { createRule, getRule, listPoms, listRules, saveRuleSteps, setRuleStatus, updateRule, type RuleRow, type RuleView } from './api'
-import { csvOf, depthProblem, readProblemOf, statusQuery, stepsOf, type DepthFilters, type RuleDraft, type StepRow } from './model'
+import { csvOf, depthProblem, readProblemOf, ruleQuery, stepsOf, type DepthFilters, type RuleDraft, type StepRow } from './model'
 import type { RuleFields } from './view/GradeRuleDialog'
 import type { OpenRule, RuleDialog, RulesActions, RulesViewModel } from './view/RulesView'
 
@@ -52,7 +52,7 @@ export function useRules({
     const mine = ++seq.current
     setRows((current) => ({ ...current, items: null, problem: null }))
     try {
-      const page = await listRules(api, { q: filters.q, scaleId: filters.scaleId ?? undefined, status: statusQuery(filters.status) })
+      const page = await listRules(api, ruleQuery(filters))
       if (mine !== seq.current) return
       setRows({ items: page.rules, more: page.nextCursor !== null, count: page.count, problem: null })
       setCursor(page.nextCursor)
@@ -61,7 +61,7 @@ export function useRules({
     } catch (error) {
       if (mine === seq.current) setRows({ items: null, more: false, count: null, problem: readProblemOf(error) })
     }
-  }, [api, enabled, filters.q, filters.scaleId, filters.status])
+  }, [api, enabled, filters.q, filters.scaleId, filters.status, filters.f])
 
   useEffect(() => {
     void load()
@@ -118,12 +118,15 @@ export function useRules({
     onShowUpdates: () => void load(),
     onMore: () => {
       if (!cursor) return
-      listRules(api, { q: filters.q, scaleId: filters.scaleId ?? undefined, status: statusQuery(filters.status), cursor })
+      // N33: an answer for older filters never comes under the new ones.
+      const mine = seq.current
+      listRules(api, { ...ruleQuery(filters), cursor })
         .then((page) => {
+          if (mine !== seq.current) return
           setRows((current) => ({ items: [...(current.items ?? []), ...page.rules], more: page.nextCursor !== null, count: page.count, problem: null }))
           setCursor(page.nextCursor)
         })
-        .catch((error: unknown) => setNotice({ key: readProblemOf(error), tone: 'danger' }))
+        .catch((error: unknown) => mine === seq.current && setNotice({ key: readProblemOf(error), tone: 'danger' }))
     },
     onDialog: (next) => {
       setDialog(next)

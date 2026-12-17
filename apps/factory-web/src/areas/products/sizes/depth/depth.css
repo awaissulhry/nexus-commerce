@@ -39,16 +39,12 @@
   flex: 1 1 320px;
 }
 .fw-szd-actions,
-.fw-szd-inline,
-.fw-szd-chips {
+.fw-szd-inline {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-6);
   min-width: 0;
-}
-.fw-szd-chips {
-  display: flex;
 }
 .fw-szd-sub {
   margin: 0;

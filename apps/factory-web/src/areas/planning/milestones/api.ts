@@ -86,8 +86,9 @@ export type GateChoices = z.infer<typeof choicesSchema>
 
 const gateAnswer = z.object({ gate: gateSchema })
 
-export const getMilestones = (api: ApiClient, companyId: string | null, signal?: AbortSignal): Promise<Milestones> =>
-  api.get('/planning/milestones', { query: companyId ? { companyId } : {}, schema: milestonesSchema, signal })
+/** N33: the search, the filter bar and a pressed tile leave orders out on the server; `orderId`: that order alone, whatever the filters. */
+export const getMilestones = (api: ApiClient, companyId: string | null, ask: { readonly q?: string; readonly f?: string; readonly tile?: string | null; readonly orderId?: string } = {}, signal?: AbortSignal): Promise<Milestones> =>
+  api.get('/planning/milestones', { query: { companyId: companyId ?? undefined, orderId: ask.orderId, q: ask.q?.trim() || undefined, f: ask.f || undefined, tile: ask.tile ?? undefined }, schema: milestonesSchema, signal })
 
 export const getChoices = (api: ApiClient, salesOrderId: string, signal?: AbortSignal): Promise<GateChoices> =>
   api.get(`/planning/milestones/orders/${encodeURIComponent(salesOrderId)}/choices`, { schema: choicesSchema, signal })

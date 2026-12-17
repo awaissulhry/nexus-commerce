@@ -8,7 +8,7 @@ import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useLiveChanges } from '../../../../record-panels/live'
 import { downloadCsv } from '../../library/model'
-import { depthFiltersOf, depthSearch, NO_DEPTH_FILTERS, statusQuery, type DepthFilters } from '../depth/model'
+import { depthFiltersOf, depthSearch, NO_DEPTH_FILTERS, templateQuery, type DepthFilters } from '../depth/model'
 import { useLibraryImport } from '../depth/use-library-import'
 import { createTemplate, getTemplate, listTemplates, type TemplateOption } from './api'
 import { copyPointsOf, emptyNewDraft, FACTS_LIMIT, newTemplateBody, readProblem, recordHref, rowFactsOf, templateCan, templatesCsv, writeProblem, type Notice, type RowFacts } from './model'
@@ -17,7 +17,7 @@ import { TemplatesListView, type NewTemplateModel, type TemplatesListModel } fro
 
 /**
  * `/w/<company>/products/sizes?view=templates` (SCR-049-templates; B-W1-17 on B-W2b-283's list and B-W2b-358's template page):
- * the templates the person reads (product.styles.view), `?status=` and `?q=` kept in the address, the required points and
+ * the templates the person reads (product.styles.view), `?status=`, `?q=` and the filter bar's `?f=` kept in the address, the required points and
  * where-used of each shown row read from its page (a factory keeps a handful), live measurement_template.* changes behind
  * "N updates · Show", New template (`?new=1`, `c`: created with ONE call and its own Idempotency-Key, then opened).
  */
@@ -52,7 +52,7 @@ function Container() {
   const createKey = useRef<string | null>(null)
   const imports = useLibraryImport({ api, permissions: session.permissions, companyId, companies, locale, onApplied: () => undefined })
 
-  const go = useCallback((next: DepthFilters, extra: { new?: boolean } = {}) => router.replace(`${pathname}${depthSearch('templates', next, extra)}`), [router, pathname])
+  const go = useCallback((next: DepthFilters, extra: { new?: boolean } = {}) => router.replace(`${pathname}${depthSearch('templates', next, extra)}`, { scroll: false }), [router, pathname])
 
   const readFacts = useCallback(
     async (items: readonly TemplateOption[], seq: number) => {
@@ -71,7 +71,7 @@ function Container() {
     const seq = ++readSeq.current
     setRows((now) => ({ ...now, items: null, problem: null }))
     try {
-      const answer = await listTemplates(api, { status: statusQuery(filters.status), q: filters.q })
+      const answer = await listTemplates(api, templateQuery(filters))
       if (seq !== readSeq.current) return
       setRows({ items: answer.templates, more: answer.more, problem: null })
       setAsOf(new Date().toISOString())

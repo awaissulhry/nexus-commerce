@@ -36,8 +36,13 @@ export interface SubcontractingModel {
   balanceRows: Rows<OpenBalance>
   /** B-W2b-344: how long our material has been at each workshop (GET …/ageing), beside the stock. */
   ageing: { value: Ageing | null; problem: string | null }
-  /** The stock view's workshop filter (a party id) and search. */
-  stockWorkshop: string | null
+  /** N33: what the filter bars show — the orders, the stock at the workshops, the jobs back with material open. */
+  filter?: string
+  stockFilter?: string
+  balanceFilter?: string
+  /** N33: the Balance open tile under the search and its bar (absent: the open balances' own count). */
+  balanceTile?: number | null
+  /** The stock view's search. */
   stockQ: string
   asOf: string | null
   live: LiveState
@@ -67,7 +72,9 @@ export interface SubcontractingActions {
   onShowUpdates?: () => void
   onExport?: (ids: string[]) => void
   onExportStock?: (keys: string[]) => void
-  onStockWorkshop?: (partyId: string | null) => void
+  /** N33: a bar's new term (which grid's), and "Clear filters" (the search, the bar and the saved rows at once). */
+  onFilter?: (grid: 'f' | 'f2' | 'f3', term: string) => void
+  onClear?: () => void
   onStockSearch?: (q: string) => void
   onOpen?: (id: string) => void
   onDismissNotice?: () => void

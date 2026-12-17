@@ -19,7 +19,8 @@ const key = () => ({ idempotencyKey: newIdempotencyKey() })
 
 export interface OperationQuery {
   q?: string
-  kind?: string
+  /** N33: the filter bar's term. */
+  f?: string
   status?: 'ACTIVE' | 'ARCHIVED' | 'ALL'
   usage?: 'UNUSED' | 'DIFFERS'
   limit?: number
@@ -31,7 +32,7 @@ export type OperationPage = z.infer<typeof page>
 
 export function listOperations(api: ApiClient, query: OperationQuery): Promise<OperationPage> {
   return api.get('/product/operations', {
-    query: { q: query.q?.trim() || undefined, kind: query.kind || undefined, status: query.status ?? 'ACTIVE', usage: query.usage, limit: query.limit ?? 50, cursor: query.cursor ?? undefined },
+    query: { q: query.q?.trim() || undefined, f: query.f || undefined, status: query.status ?? 'ACTIVE', usage: query.usage, limit: query.limit ?? 50, cursor: query.cursor ?? undefined },
     schema: page,
   })
 }

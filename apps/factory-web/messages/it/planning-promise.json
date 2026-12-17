@@ -60,15 +60,13 @@
     "count_one": "{count} riga",
     "count_other": "{count} righe",
     "search": "Cerca un ordine, un modello o un cliente",
-    "risk": "Rischio",
-    "allRisks": "Ogni rischio",
     "clearTile": "Mostra tutte le righe",
     "error": "Impossibile caricare le righe d’ordine aperte",
     "empty": "Nessuna riga d’ordine aperta",
     "emptyBody": "Qui compaiono gli ordini confermati con capi ancora da produrre.",
     "noMatch": "Nessuna riga corrisponde",
     "noMatchBody": "Togli i filtri per vedere tutte le righe aperte.",
-    "incomplete": "Mostrate le prime {count} righe: cerca un ordine, un modello o un cliente per vedere le altre."
+    "incomplete": "Mostrate le prime {count} righe, le più a rischio per prime: cerca o filtra per vedere le altre."
   },
   "col": {
     "order": "Ordine",

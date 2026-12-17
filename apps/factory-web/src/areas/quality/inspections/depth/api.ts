@@ -362,6 +362,7 @@ export const incomingRowSchema = z.object({
   decision: z.object({ accepted: z.string(), rejected: z.string(), toSort: z.string() }).nullable(),
   inspectorKind: z.enum(['FLOOR', 'OFFICE']).nullable(),
   dueAt: z.string().nullable(),
+  decidedAt: z.string().nullable().optional().default(null), // N33
   createdAt: z.string(),
   // B-W2b-127 (the list's own fields; optional so an older API still reads).
   supplier: z.object({ id: z.string(), name: z.string() }).nullable().optional().default(null),
@@ -371,8 +372,8 @@ export const incomingRowSchema = z.object({
 export type IncomingRow = z.infer<typeof incomingRowSchema>
 
 /** `GET /quality/incoming?status&limit` (quality.incoming.view): newest first; no person in a list. */
-export async function listIncoming(api: ApiClient, query: { status?: 'OPEN' | 'DECIDED' | 'CANCELLED' | null; limit: number }, signal?: AbortSignal): Promise<{ rows: IncomingRow[]; more: boolean }> {
-  const answer = await api.get('/quality/incoming', { query: { ...(query.status ? { status: query.status } : {}), limit: query.limit }, schema: z.object({ items: z.array(incomingRowSchema), nextCursor: z.string().nullable() }), signal })
+export async function listIncoming(api: ApiClient, query: { status?: 'OPEN' | 'DECIDED' | 'CANCELLED' | null; /** N33: the filter bar. */ f?: string | undefined; limit: number }, signal?: AbortSignal): Promise<{ rows: IncomingRow[]; more: boolean }> {
+  const answer = await api.get('/quality/incoming', { query: { ...(query.status ? { status: query.status } : {}), ...(query.f ? { f: query.f } : {}), limit: query.limit }, schema: z.object({ items: z.array(incomingRowSchema), nextCursor: z.string().nullable() }), signal })
   return { rows: answer.items, more: answer.nextCursor !== null }
 }
 
@@ -490,9 +491,9 @@ export type InlineRow = z.infer<typeof inlineRowSchema>
  * `GET /quality/inprocess/checks?siteId&status` (quality.inprocess.view): newest first, at most 500 per site; no inspector, no
  * operator. The office names the site: one read per site of the top bar's scope ("All sites": each of the person's sites).
  */
-export async function listInline(api: ApiClient, query: { siteIds: readonly string[]; status?: 'OPEN' | 'DECIDED' | 'CANCELLED' | null }, signal?: AbortSignal): Promise<{ rows: InlineRow[]; capped: boolean }> {
+export async function listInline(api: ApiClient, query: { siteIds: readonly string[]; status?: 'OPEN' | 'DECIDED' | 'CANCELLED' | null; /** N33: the filter bar. */ f?: string | undefined }, signal?: AbortSignal): Promise<{ rows: InlineRow[]; capped: boolean }> {
   const answers = await Promise.all(
-    query.siteIds.map((siteId) => api.get('/quality/inprocess/checks', { query: { siteId, ...(query.status ? { status: query.status } : {}) }, schema: z.object({ checks: z.array(inlineRowSchema), capped: z.boolean() }), signal })),
+    query.siteIds.map((siteId) => api.get('/quality/inprocess/checks', { query: { siteId, ...(query.status ? { status: query.status } : {}), ...(query.f ? { f: query.f } : {}) }, schema: z.object({ checks: z.array(inlineRowSchema), capped: z.boolean() }), signal })),
   )
   return { rows: answers.flatMap((answer) => answer.checks).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), capped: answers.some((answer) => answer.capped) }
 }

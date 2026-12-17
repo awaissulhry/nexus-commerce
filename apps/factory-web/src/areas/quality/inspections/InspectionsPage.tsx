@@ -67,7 +67,6 @@ import {
   ruleDraftOf,
   ruleLoosens,
   TILES,
-  viewFromAddress,
   viewKind,
   whoKey,
   type AssignState,
@@ -86,7 +85,8 @@ import {
 import { InspectionsView } from './view/InspectionsView'
 // B-W2b-127: incoming and in-line in one list, Amended results, the report verbs, New inspection's In-line kind and plan.
 import { getWorkOrderPlans, listIncoming, listInline, openInline, type IncomingRow, type InlineRow, type WorkOrderPlans } from './depth/api'
-import { depthCan, kindFromAddress, kindsRead, kindTerm, lotOf, numberOf, planOf, planPick, reportsAddress, rowHref, sampleOf, subjectOf, unionRows, type KindFilter, type ListRow } from './depth/model'
+import { depthCan, kindsRead, lotOf, numberOf, planOf, planPick, reportsAddress, rowHref, sampleOf, subjectOf, unionRows, type ListRow } from './depth/model'
+import { addressOf, addressText, heldLotsQuery, INSPECTION_BAR, kindsOf, pressed, sitesOf, tileTerm, type InspectionsAddress } from './bar' // N33
 import { DepthMessages } from './depth/parts'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 
@@ -122,8 +122,11 @@ function InspectionsContainer() {
   const siteKey = siteIds.join(',')
   const prefix = companyPrefix(session.company?.code ?? '')
   const companyId = session.company?.id ?? null
-  const [view, setViewState] = useState<View>(() => viewFromAddress(params))
-  const [kindFilter, setKindFilter] = useState<KindFilter>(() => kindFromAddress(params))
+  // N33: the address is the one place of the view and the filters (a saved view or a link changes it under the page).
+  const addressKey = params?.toString() ?? ''
+  const address = useMemo(() => addressOf(new URLSearchParams(addressKey)), [addressKey])
+  const { view, open: openId } = address
+  const term = INSPECTION_BAR.term(address)
   const [incoming, setIncoming] = useState<Read<readonly IncomingRow[]> | null>(null)
   const [inline, setInline] = useState<Read<readonly InlineRow[]> | null>(null)
   const [inlineCapped, setInlineCapped] = useState(false)
@@ -139,7 +142,6 @@ function InspectionsContainer() {
   const [selected, setSelected] = useState<readonly string[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [reverseAnswer, setReverseAnswer] = useState<ReverseAnswerWords | null>(null)
-  const openId = params?.get('open') ?? null
   const [detail, setDetail] = useState<Read<ReleaseDetail>>(reading())
   const [dialog, setDialog] = useState<ListDialog | null>(() =>
     params?.get('new') === '1' && can.inspectionsRecord && can.workOrdersView ? { kind: 'new' } : params?.get('rules') === '1' ? { kind: 'rules' } : null,
@@ -181,21 +183,23 @@ function InspectionsContainer() {
     if (holdsAddress) router.replace(`${prefix}${holdsAddress}`)
   }, [holdsAddress, prefix, router])
 
-  /** The address keeps the view and the open release (Back closes it; a copied address opens it). */
-  const writeAddress = useCallback(
-    (next: { view?: View; open?: string | null; kind?: KindFilter }) => {
-      const query = new URLSearchParams()
-      const nextView = next.view ?? view
-      if (nextView !== 'all') query.set('view', nextView)
-      const term = kindTerm(next.kind ?? kindFilter)
-      if (term) query.set('kind', term)
-      const nextOpen = next.open === undefined ? openId : next.open
-      if (nextOpen) query.set('open', nextOpen)
-      const qs = query.toString()
-      router.replace(`${pathname}${qs ? `?${qs}` : ''}`, { scroll: false })
-    },
-    [kindFilter, openId, pathname, router, view],
-  )
+  /** The address keeps the view, the filters and the open release (Back closes it; a copied address opens it). */
+  const go = useCallback((next: InspectionsAddress) => router.replace(`${pathname}${addressText(next)}`, { scroll: false }), [pathname, router])
+  const writeOpen = (id: string | null) => go({ ...address, open: id })
+
+  // Another view or other filters: the first page again, and never a row of the last ones under them.
+  const rowsAsk = JSON.stringify([view, term])
+  const [rowsFor, setRowsFor] = useState(rowsAsk)
+  if (rowsFor !== rowsAsk) {
+    setRowsFor(rowsAsk)
+    setLimit(PAGE)
+    setSelected([])
+    setRows(reading())
+    setIncoming(null)
+    setInline(null)
+    setReleases(reading())
+    setLots(reading())
+  }
 
   // owr-b-40: the ask the rows on screen answer — a failed read of the SAME ask keeps them (the frame says it could not refresh);
   // a new filter never shows old rows.
@@ -205,21 +209,21 @@ function InspectionsContainer() {
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
-    const asked = JSON.stringify({ kind, kindFilter, view, limit, siteKey })
+    const asked = JSON.stringify({ kind, view, term, limit, siteKey })
     try {
       if (kind === 'inspections') {
         // B-W2b-127: the kinds this view reads for this person; each read fails on its own (a banner), the final one decides the frame.
-        const kinds = kindsRead(view, kindFilter, { inspectionsView: can.inspectionsView, incomingView: depth.incomingView, inprocessView: depth.inprocessView })
+        const kinds = kindsRead(view, kindsOf(term), { inspectionsView: can.inspectionsView, incomingView: depth.incomingView, inprocessView: depth.inprocessView })
         const status = view === 'open' ? ('OPEN' as const) : null
-        const query = { status, waitingRelease: view === 'waiting', failedUndecided: view === 'failed', mine: view === 'mine', overdue: view === 'overdue', amended: view === 'amended', limit }
+        const query = { status, waitingRelease: view === 'waiting', failedUndecided: view === 'failed', mine: view === 'mine', overdue: view === 'overdue', amended: view === 'amended', f: address.f || undefined, limit }
         const readIncoming = kinds.includes('INCOMING')
-          ? listIncoming(api, { status, limit }, controller.signal).then(
+          ? listIncoming(api, { status, f: address.f || undefined, limit }, controller.signal).then(
               (answer) => ready<readonly IncomingRow[]>(answer.rows),
               (error: unknown) => failedRead<readonly IncomingRow[]>(problemKey(error)),
             )
           : Promise.resolve(null)
         const readInline = kinds.includes('INLINE')
-          ? listInline(api, { siteIds, status }, controller.signal).then(
+          ? listInline(api, { siteIds: sitesOf(term, siteIds), status, f: address.f || undefined }, controller.signal).then(
               (answer) => ({ read: ready<readonly InlineRow[]>(answer.rows), capped: answer.capped }),
               (error: unknown) => ({ read: failedRead<readonly InlineRow[]>(problemKey(error)), capped: false }),
             )
@@ -233,12 +237,13 @@ function InspectionsContainer() {
         const keys = new Set(unionRows({ final: answer, incoming: incomingRead?.value ?? [], inline: inlineRead?.read.value ?? [] }, limit).map((entry) => entry.key))
         setSelected((current) => current.filter((key) => keys.has(key)))
       } else if (kind === 'releases') {
-        const answer = await listReleases(api, { reversed: true, limit }, controller.signal)
+        const answer = await listReleases(api, { reversed: true, f: address.f || undefined, limit }, controller.signal)
         if (controller.signal.aborted) return
         setReleases(ready(answer))
         setSelected((current) => current.filter((id) => answer.some((row) => row.id === id)))
       } else if (can.lotsView) {
-        const answer = await listLots(api, { onHold: true, limit }, controller.signal)
+        const held = heldLotsQuery(address.f)
+        const answer = held ? await listLots(api, { onHold: true, ...held, limit }, controller.signal) : []
         if (controller.signal.aborted) return
         setLots(ready(answer))
         setSelected((current) => current.filter((id) => answer.some((row) => row.id === id)))
@@ -249,45 +254,53 @@ function InspectionsContainer() {
       setAsOf(new Date().toISOString())
       setUpdates(0)
     } catch (error) {
-      if ((error as { name?: string } | null)?.name === 'AbortError') return
+      if (controller.signal.aborted || (error as { name?: string } | null)?.name === 'AbortError') return
       const problem = shownAsk.current === asked ? failedAgain(problemKey(error)) : failedRead<never>(problemKey(error))
       if (kind === 'inspections') setRows(problem)
       else if (kind === 'releases') setReleases(problem)
       else setLots(problem)
     }
   // siteKey stands for siteIds: the same sites give the same read.
-  }, [api, can.inspectionsView, can.lotsView, depth.incomingView, depth.inprocessView, kind, kindFilter, limit, view, siteKey])
+  }, [address.f, api, can.inspectionsView, can.lotsView, depth.incomingView, depth.inprocessView, kind, limit, term, view, siteKey])
 
+  // N33: each tile counts under the bar's filters what its press shows; a slower answer of older filters never lands on newer ones.
+  const countsId = useRef(0)
+  const tilesKey = `f=${encodeURIComponent(INSPECTION_BAR.counts(address) ?? '')}`
   const loadTiles = useCallback(async () => {
     if (!can.inspectionsView) return
+    const id = ++countsId.current
+    const under = addressOf(new URLSearchParams(tilesKey))
+    const of = (tile: TileId) => tileTerm(under, tile)
     const counted = (rowsRead: readonly unknown[]): TileCount => ({ count: rowsRead.length, capped: rowsRead.length >= 200 })
     const readers: Record<TileId, () => Promise<TileCount>> = {
       // B-W2b-127: Open counts every kind the person sees (the tile shows the Open view, which lists them all).
       open: async () => {
+        const f = of('open')
+        const kinds = kindsRead('open', kindsOf(f ?? ''), { inspectionsView: can.inspectionsView, incomingView: depth.incomingView, inprocessView: depth.inprocessView })
         const [finals, incomings, inlines] = await Promise.all([
-          listInspections(api, { status: 'OPEN', limit: 200 }),
-          depth.incomingView ? listIncoming(api, { status: 'OPEN', limit: 200 }) : Promise.resolve({ rows: [], more: false }),
-          depth.inprocessView ? listInline(api, { siteIds, status: 'OPEN' }) : Promise.resolve({ rows: [], capped: false }),
+          kinds.includes('FINAL') ? listInspections(api, { status: 'OPEN', f, limit: 200 }) : Promise.resolve([]),
+          kinds.includes('INCOMING') ? listIncoming(api, { status: 'OPEN', f, limit: 200 }) : Promise.resolve({ rows: [], more: false }),
+          kinds.includes('INLINE') ? listInline(api, { siteIds: sitesOf(f ?? '', siteIds), status: 'OPEN', f }) : Promise.resolve({ rows: [], capped: false }),
         ])
         return { count: finals.length + incomings.rows.length + inlines.rows.length, capped: finals.length >= 200 || incomings.more || inlines.capped }
       },
-      overdue: async () => counted(await listInspections(api, { overdue: true, limit: 200 })),
-      waiting: async () => counted(await listInspections(api, { waitingRelease: true, limit: 200 })),
-      failed: async () => counted(await listInspections(api, { failedUndecided: true, limit: 200 })),
-      reversed: async () => counted(await listReleases(api, { reversed: true, limit: 200 })),
-      lots: async () => (can.lotsView ? counted(await listLots(api, { onHold: true, limit: 200 })) : { count: null, capped: false }),
+      overdue: async () => counted(await listInspections(api, { overdue: true, f: of('overdue'), limit: 200 })),
+      waiting: async () => counted(await listInspections(api, { waitingRelease: true, f: of('waiting'), limit: 200 })),
+      failed: async () => counted(await listInspections(api, { failedUndecided: true, f: of('failed'), limit: 200 })),
+      reversed: async () => counted(await listReleases(api, { reversed: true, f: of('reversed'), limit: 200 })),
+      lots: async () => (can.lotsView ? counted(await listLots(api, { onHold: true, ...heldLotsQuery(of('lots') ?? ''), limit: 200 })) : { count: null, capped: false }),
     }
     await Promise.all(
       TILES.map(async (tile) => {
         try {
           const value = await readers[tile]()
-          setTiles((current) => ({ ...current, [tile]: value }))
+          if (id === countsId.current) setTiles((current) => ({ ...current, [tile]: value }))
         } catch {
-          setTiles((current) => ({ ...current, [tile]: { count: null, capped: false } }))
+          if (id === countsId.current) setTiles((current) => ({ ...current, [tile]: { count: null, capped: false } }))
         }
       }),
     )
-  }, [api, can.inspectionsView, can.lotsView, depth.incomingView, depth.inprocessView, siteKey])
+  }, [api, can.inspectionsView, can.lotsView, depth.incomingView, depth.inprocessView, siteKey, tilesKey])
 
   const loadRule = useCallback(async () => {
     if (!can.inspectionsView) return
@@ -734,30 +747,6 @@ function InspectionsContainer() {
     [incoming?.value, inline?.value, locale, lots.value, releases.value, rows.value, session.user.id, t, td],
   )
 
-  const setView = (next: View) => {
-    setViewState(next)
-    setLimit(PAGE)
-    setSelected([])
-    if (viewKind(next) === 'inspections') {
-      setRows(reading())
-      setIncoming(null)
-      setInline(null)
-    }
-    else if (viewKind(next) === 'releases') setReleases(reading())
-    else setLots(reading())
-    writeAddress({ view: next })
-  }
-
-  /** B-W2b-127: the kind chips (the list's own address term `?kind=`). */
-  const setKind = (next: KindFilter) => {
-    setKindFilter(next)
-    setSelected([])
-    setRows(reading())
-    setIncoming(null)
-    setInline(null)
-    writeAddress({ kind: next })
-  }
-
   const openDialog = (next: ListDialog | null) => {
     setDialogProblem(null)
     setDialogLines([])
@@ -800,7 +789,8 @@ function InspectionsContainer() {
         asOf,
         live,
         updates,
-        kind: kindFilter,
+        f: address.f,
+        oneSite: scope.sites.length === 1,
         depth,
         incoming,
         inline,
@@ -830,7 +820,8 @@ function InspectionsContainer() {
       }}
       stepUp={stepUp}
       actions={{
-        onView: setView,
+        onView: (next: View) => go(pressed(address, next)),
+        onFilter: (next) => go({ ...address, ...INSPECTION_BAR.change(address, next) }),
         onMore: () => setLimit((current) => nextLimit(current)),
         onRetry: () => void load(),
         onShowUpdates: () => {
@@ -841,10 +832,9 @@ function InspectionsContainer() {
         onDialog: openDialog,
         onOpenInspection: (row) => router.push(`${prefix}/quality/inspections/${encodeURIComponent(row.id)}`),
         onOpenEntry: (entry) => router.push(rowHref(prefix, entry)),
-        onKind: setKind,
         onPrintReports: (ids) => window.open(reportsAddress(prefix, ids), '_blank', 'noopener'),
         onRetryPart: () => void load(),
-        onOpenRelease: (id) => writeAddress({ open: id }),
+        onOpenRelease: (id) => writeOpen(id),
         onOpenLot: (lot) => router.push(`${prefix}/warehouse/lots/${encodeURIComponent(lot.id)}`),
         onRetryRelease: () => void loadDetail(),
         onExport: exportRows,

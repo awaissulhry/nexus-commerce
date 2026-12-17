@@ -174,6 +174,18 @@ describe('the Plans grid and the plan record (QHS-008)', () => {
     expect((await refused('nobody', 'GET', '/quality/plans', undefined, 403)).code).toBe('forbidden')
   })
 
+  it('N33: the filter bar asks a plan’s status of its versions, its stage and who keeps it; its choices stop at the same wall', async () => {
+    const codes = async (session: string, term: string) => ((await ok(session, 'GET', `/quality/plans?f=${encodeURIComponent(term)}`)).plans as Json[]).map((plan) => plan.code)
+    const choices = async (session: string) => ((await ok(session, 'GET', '/list-filters/quality.plans/owner')).choices as Json[]).map((choice) => choice.value)
+    expect(await codes('keeper', 'status:APPROVED;stage:FINAL,IN_LINE')).toEqual(['INL-FIRST', 'FIN-JACKET'])
+    expect(await codes('keeper', 'status:DRAFT,RETIRED')).toEqual([]) // a draft beside a version in force is an approved plan
+    const all = (await ok('keeper', 'GET', '/quality/plans')).plans as Json[]
+    expect(await codes('keeper', 'owner:none')).toEqual(all.filter((plan) => plan.owner === null).map((plan) => plan.code))
+    expect(await choices('keeper')).toEqual(expect.arrayContaining(all.flatMap((plan) => (plan.owner ? [plan.owner.id] : []))))
+    expect(await choices('companyB')).toEqual(['none'])
+    await refused('keeper', 'GET', '/quality/plans?f=stage:MOON', undefined, 400)
+  })
+
   it('the record: versions, the draft the builder opens compared with the approved one, applies to, what the caller may do', async () => {
     const record = await ok('keeper', 'GET', `/quality/plans/${A.final}`)
     expect(record.versions.map((version: Json) => [version.number, version.status, version.checks, version.usedBy.records])).toEqual([[2, 'DRAFT', 1, 0], [1, 'APPROVED', 3, 1]])

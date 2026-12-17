@@ -1,7 +1,10 @@
 import { createElement, useEffect, useState } from 'react'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
-import { addressOf, blankLogDraft, triageDraftOf, type ComplaintsAddress } from './model'
+import { COMPLAINT_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
+import { readTerm, rowTest, type RowValues } from '@nexus/factory-domain/views/filters/spec'
+import { addressOf, blankLogDraft, COMPLAINT_BAR, triageDraftOf, type ComplaintsAddress } from './model'
 import { canFor, complaintOf, COUNTS, CALM_COUNTS, CUSTOMERS, inShell, JACKET, ME, NEW_IDS, NOW, OPEN_ROWS, PEOPLE, PREFIX, ROWS, SAFETY_ALERT, SAFETY_ID, STYLES, TODAY, type RoleCase } from './demo/fixtures'
+import type { ComplaintRow, ComplaintView } from './api'
 import type { ComplaintsListModel, LogModel, TriageModel } from './view-model'
 import { ComplaintsView } from './view/ComplaintsView'
 
@@ -17,16 +20,34 @@ interface DesignModel {
 
 const address = (patch: Partial<ComplaintsAddress> = {}): ComplaintsAddress => ({ ...addressOf(null), ...patch })
 
+/** What the made-up rows answer to the bar. */
+const VALUES: RowValues<typeof COMPLAINT_FILTERS, ComplaintRow> = {
+  customer: (row) => row.party.id,
+  order: (row) => row.order?.id,
+  status: (row) => row.status,
+  category: (row) => row.category,
+  severity: (row) => row.severity,
+  owner: (row) => row.ownerId,
+  product: (row) => row.style?.id,
+  received: (row) => row.receivedAt.slice(0, 10),
+  answerDue: (row) => ({ day: row.answerDueOn, open: row.status === 'TRIAGED' || row.status === 'INVESTIGATING' }),
+}
+
+/** The made-up rows of a view, the bar and "Mine". */
+function rowsOf(role: RoleCase, view: ComplaintView, term = '', mine = false): ComplaintRow[] {
+  const items = view === 'all' ? ROWS : view === 'new' ? ROWS.filter((row) => row.status === 'NEW') : view === 'closed' ? ROWS.filter((row) => row.status === 'CLOSED') : view === 'safety' ? ROWS.filter((row) => row.category === 'SAFETY') : OPEN_ROWS
+  const passes = rowTest<typeof COMPLAINT_FILTERS, ComplaintRow>(COMPLAINT_FILTERS, readTerm(COMPLAINT_FILTERS, term, () => true).asks, VALUES, TODAY)
+  // The API drops the order's value for a reader without the price grain; the cases do the same.
+  return items.filter((row) => passes(row) && (!mine || row.ownerId === ME)).map((row) => (canFor(role).price || !row.order ? row : { ...row, order: { ...row.order, netAmount: undefined } }))
+}
+
 function listModel(role: RoleCase, over: Partial<ComplaintsListModel> = {}): ComplaintsListModel {
   const view = over.address?.view ?? 'open'
-  const items = view === 'all' ? ROWS : view === 'new' ? ROWS.filter((row) => row.status === 'NEW') : view === 'safety' ? ROWS.filter((row) => row.category === 'SAFETY') : OPEN_ROWS
-  // The API drops the order's value for a reader without the price grain; the cases do the same.
-  const priced = canFor(role).price ? items : items.map((row) => (row.order ? { ...row, order: { ...row.order, netAmount: undefined } } : row))
   return {
     prefix: PREFIX,
     can: canFor(role),
     address: address({ view }),
-    rows: { items: priced, people: PEOPLE.owners, more: false, loadingMore: false, problem: null },
+    rows: { items: rowsOf(role, view, over.address ? COMPLAINT_BAR.term(over.address) : ''), people: PEOPLE.owners, more: false, loadingMore: false, problem: null },
     counts: COUNTS,
     countsFailed: false,
     asOf: NOW,
@@ -90,13 +111,20 @@ export function logModel(over: Partial<LogModel> = {}): LogModel {
 function ComplaintsDesign({ model }: { model: DesignModel }) {
   const [list, setList] = useState<ComplaintsListModel>(model.list)
   useEffect(() => setList(model.list), [model.list])
+  const go = (patch: Partial<ComplaintsAddress>) =>
+    setList((current) => {
+      const next = { ...current.address, ...patch }
+      return { ...current, address: next, rows: current.rows.items ? { ...current.rows, items: rowsOf(model.role, next.view, COMPLAINT_BAR.term(next), next.mine) } : current.rows }
+    })
   return inShell(
     '/quality/complaints',
     createElement(ComplaintsView, {
       model: list,
       actions: {
-        onAddress: (patch) => setList((current) => ({ ...current, address: { ...current.address, ...patch } })),
-        onClearFilters: () => setList((current) => ({ ...current, address: address() })),
+        onAddress: go,
+        onView: (view) => go(COMPLAINT_BAR.view(list.address, view)),
+        onFilter: (term) => go(COMPLAINT_BAR.change(list.address, term)),
+        onClearFilters: () => go(address()),
         onTriageDraft: (patch) => setList((current) => (current.triage ? { ...current, triage: { ...current.triage, draft: { ...current.triage.draft, ...patch } } } : current)),
         onTriageClose: () => setList((current) => ({ ...current, triage: null })),
         onTriageGo: (id) => setList((current) => ({ ...current, triage: triageModel(id) })),
@@ -156,7 +184,7 @@ export const designScreen = defineDesignScreen<DesignModel>({
     {
       id: 'empty',
       label: 'First day: no complaints',
-      model: { role: 'owner', list: listModel('owner', { rows: { items: [], people: [], more: false, loadingMore: false, problem: null }, counts: { ...CALM_COUNTS, tiles: { new: 0, safety: 0, dueSoon: 0, open: 0, answeredMonth: 0 } } }) },
+      model: { role: 'owner', list: listModel('owner', { rows: { items: [], people: [], more: false, loadingMore: false, problem: null }, counts: { ...CALM_COUNTS, toTriage: 0, tiles: { new: 0, safety: 0, dueSoon: 0, open: 0, answeredMonth: 0 } } }) },
     },
     {
       id: 'loading',

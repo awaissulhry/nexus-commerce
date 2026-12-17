@@ -156,7 +156,7 @@ export const threadOnArrival = (side: Side, asked: string | null | undefined): b
 /** A tile is a named saved filter (00 §2.1): pressing it shows that view of the list. */
 export const TILE_VIEW: Readonly<Record<TileId, ListView>> = { active: 'active', prospects: 'prospects', vies: 'vies', invoice: 'invoice', blocked: 'blocked' }
 
-/** The extra filters of the filter row (beside the view and the search). */
+/** The older terms of an address (`?kind=`, `?taxMode=`; N33: read into the filter bar). */
 export interface ListFilters {
   kind?: PartyKind | null
   taxMode?: TaxMode | null
@@ -846,22 +846,19 @@ export function viewsOf(side: Side, active: ListView): { readonly ids: readonly 
 }
 
 /**
- * What an empty list says (a `customers-list` key and what it names): a search with no match names the search; the kind / tax-mode
- * chips their own words; a view with 0 rows names the view ("No blocked customers."); else the side's first-day words (`parties`).
- * One Clear each: the search, the chips, or back to the default view.
+ * What an empty list says (a `customers-list` key and what it names): a search with no match names the search; a view with 0 rows names the view ("No blocked customers."); else the side's first-day words (`parties`).
+ * One Clear each: the search, or back to the default view. N33: with the filter bar on, the frame says it.
  */
 export type EmptyWords =
   | { readonly kind: 'search'; readonly key: string; readonly q: string }
-  | { readonly kind: 'filters'; readonly key: string }
   | { readonly kind: 'view'; readonly key: string; readonly view: ListView }
   | { readonly kind: 'none' }
 
 const NAMED_VIEWS: Readonly<Record<Side, readonly ListView[]>> = { customers: ['archived', 'blocked', 'vies', 'prospects'], suppliers: ['blocked', 'archived'] }
 
-export function emptyWordsOf(side: Side, view: ListView, filters: ListFilters, q: string): EmptyWords {
+export function emptyWordsOf(side: Side, view: ListView, q: string): EmptyWords {
   const query = q.trim()
   if (query !== '') return { kind: 'search', key: `empty.${side}.search`, q: query }
-  if (filters.kind || filters.taxMode) return { kind: 'filters', key: `empty.${side}.filters` }
   if (view !== 'open') return { kind: 'view', key: NAMED_VIEWS[side].includes(view) ? `empty.${side}.${view}` : `empty.${side}.other`, view }
   return { kind: 'none' }
 }
@@ -961,7 +958,6 @@ export interface PartiesListModel {
   /** Each tile's count; null = unknown (drawn as —). */
   tiles: Partial<Record<TileId, number | null>>
   view: ListView
-  filters: ListFilters
   query: string
   asOf: string | null
   live: LiveState
@@ -988,7 +984,7 @@ export interface PartiesListModel {
   sort?: { readonly choices: readonly PartySort[]; readonly value: PartySort; readonly sortedBy: PartySort | null } | null
   work?: PartyWorkGroup | null
   // ---- end F-CL-201
-  /** N33: the side's filter bar (Customers; a side without one keeps Filters ▾ and its chips) and whether it filters beside the view. */
+  /** N33: the side's filter bar and whether it filters beside the view (a design case may draw the list without one). */
   filter?: ListFilter | null
   barOn?: boolean
 }
@@ -1007,6 +1003,8 @@ export interface SideBar {
   readonly term: (address: PartyAddress) => string
   readonly change: (address: PartyAddress, next: string) => Partial<PartyAddress>
   readonly view: (address: PartyAddress, next: string) => Partial<PartyAddress>
+  /** What a tile counts under: the bar without the status, which each tile picks itself. */
+  readonly counts: (address: PartyAddress) => string | undefined
   readonly filter: (term: string, onTerm: (term: string) => void) => ListFilter
 }
 

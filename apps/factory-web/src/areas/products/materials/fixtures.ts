@@ -17,7 +17,7 @@ const open = ROWS.filter((row) => row.status !== 'ARCHIVED')
 const base: MaterialsListViewModel = {
   prefix: PREFIX,
   can: canFor('owner'),
-  filters: { view: 'open', q: '', kind: '' },
+  filters: { view: 'open', q: '', kind: '', f: '' },
   rows: { items: open, more: false, count: open.length, problem: null },
   tiles: { leather: 2, missingCost: 2, crvi: 2, ppe: 1 },
   asOf: NOW,
@@ -87,7 +87,7 @@ export const designScreen = defineDesignScreen<MaterialsListViewModel>({
     { id: 'new-thread', label: 'New material: thread', model: { ...base, newMaterial: newMaterial({ ...draftFor('THREAD', COMPANY_ID), code: 'DEMO-TH-60', name: 'Filo poliestere 60', purchaseFactor: '5000' }) } },
     { id: 'new-developer', label: 'New material (no cost right)', model: { ...noCost(base, 'developer'), newMaterial: newMaterial({ ...draftFor('PROTECTOR', COMPANY_ID), code: 'DEMO-PR-BK2', name: 'Paraschiena livello 2' }) }, note: 'No standard cost field without the cost grain.' },
     { id: 'new-refused', label: 'New material: code taken', model: { ...base, newMaterial: newMaterial({ ...leatherFilled, code: 'DEMO-PL-NAP12' }, { problem: 'problem.write.codeTaken', refused: ['code'], messages: ['The material code DEMO-PL-NAP12 is taken.'] }) } },
-    { id: 'no-match', label: 'Nothing matches', model: { ...base, filters: { view: 'open', q: 'zzz', kind: '' }, rows: { items: [], more: false, count: 0, problem: null } } },
+    { id: 'no-match', label: 'Nothing matches', model: { ...base, filters: { view: 'open', q: 'zzz', kind: '', f: '' }, rows: { items: [], more: false, count: 0, problem: null } } },
     { id: 'empty', label: 'No materials yet', model: { ...base, rows: { items: [], more: false, count: 0, problem: null }, tiles: { leather: 0, missingCost: 0, crvi: 0, ppe: 0 } } },
     { id: 'empty-sales', label: 'No materials yet (sales)', model: { ...noCost(base, 'sales'), rows: { items: [], more: false, count: 0, problem: null }, tiles: { leather: 0, crvi: 0, ppe: 0 } } },
     { id: 'loading', label: 'Loading', model: { ...base, rows: { items: null, more: false, count: null, problem: null }, tiles: { leather: null, missingCost: null, crvi: null, ppe: null }, asOf: null } },

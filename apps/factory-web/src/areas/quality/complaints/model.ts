@@ -1,6 +1,8 @@
 import { ANSWER_LIMITS, templateText } from '@nexus/factory-domain/quality/complaints/answer'
 import { answerDueState, COMPLAINT_LIMITS, COMPLAINT_TILES, type ComplaintTile } from '@nexus/factory-domain/quality/complaints/rules'
+import { COMPLAINT_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { addressBar, termOfAddress, withOlder } from '../../../list-frame/filters/model'
 import type {
   AnswerBody,
   AnswerCheck,
@@ -8,6 +10,7 @@ import type {
   Complaint,
   ComplaintAction,
   ComplaintCategory,
+  ComplaintCountsQuery,
   ComplaintLinkType,
   ComplaintQuery,
   ComplaintRow,
@@ -79,13 +82,11 @@ export function complaintsCan(permissions: readonly string[]): ComplaintsCan {
 export interface ComplaintsAddress {
   readonly view: ComplaintView
   readonly q: string
-  readonly category: ComplaintCategory | null
-  readonly severity: ComplaintSeverity | null
+  /** N33: the filter bar's term (`?f=`; an older link's customer, order, category and severity are read into it). */
+  readonly f: string
   /** "Mine": complaints I follow up. */
   readonly mine: boolean
-  /** The API's own filters a link carries (a customer's, an order's, a shipment's, a return's complaints). */
-  readonly partyId: string | null
-  readonly salesOrderId: string | null
+  /** The API's own filters a link carries (a shipment's, a return's complaints). */
   readonly shipmentId: string | null
   readonly returnId: string | null
   /** The complaint open in the triage DetailModal. */
@@ -98,17 +99,14 @@ export const DEFAULT_VIEW: ComplaintView = 'open'
 
 const pick = <T extends string>(value: string | null | undefined, allowed: readonly T[]): T | null => (value && (allowed as readonly string[]).includes(value) ? (value as T) : null)
 
-/** The page's state from its address (`?view=` a tile or row, `?q=`, `?category=`, `?severity=`, `?owner=me`, the API's ids, `?open=`, `?new=1`). */
+/** The page's state from its address (`?view=` a tile or row, `?q=`, `?f=` the bar, `?owner=me`, the API's ids, `?open=`, `?new=1`). */
 export function addressOf(params: Pick<URLSearchParams, 'get'> | null): ComplaintsAddress {
   const get = (name: string) => params?.get(name) ?? null
   return {
     view: pick(get('view'), COMPLAINT_VIEWS) ?? DEFAULT_VIEW,
     q: get('q') ?? '',
-    category: pick(get('category'), COMPLAINT_CATEGORIES),
-    severity: pick(get('severity'), COMPLAINT_SEVERITIES),
+    f: withOlder(COMPLAINT_FILTERS, termOfAddress(params), { customer: get('partyId'), order: get('salesOrderId'), category: pick(get('category'), COMPLAINT_CATEGORIES), severity: pick(get('severity'), COMPLAINT_SEVERITIES) }),
     mine: get('owner') === 'me',
-    partyId: get('partyId'),
-    salesOrderId: get('salesOrderId'),
     shipmentId: get('shipmentId'),
     returnId: get('returnId'),
     open: get('open'),
@@ -121,26 +119,46 @@ export function addressText(address: ComplaintsAddress): string {
   const search = new URLSearchParams()
   if (address.view !== DEFAULT_VIEW) search.set('view', address.view)
   if (address.q.trim()) search.set('q', address.q.trim())
-  if (address.category) search.set('category', address.category)
-  if (address.severity) search.set('severity', address.severity)
+  if (address.f) search.set('f', address.f)
   if (address.mine) search.set('owner', 'me')
-  for (const name of ['partyId', 'salesOrderId', 'shipmentId', 'returnId'] as const) if (address[name]) search.set(name, address[name]!)
+  for (const name of ['shipmentId', 'returnId'] as const) if (address[name]) search.set(name, address[name]!)
   if (address.open) search.set('open', address.open)
   if (address.log) search.set('new', '1')
   const text = search.toString()
   return text ? `?${text}` : ''
 }
 
+/**
+ * N33 — the filter bar. New and Closed are the bar's Status; Safety, Answer due and Answered this month stand beside it: a status they can
+ * never hold looks in every row.
+ */
+export const COMPLAINT_BAR = addressBar<typeof COMPLAINT_FILTERS, ComplaintsAddress>(COMPLAINT_FILTERS, {
+  views: {
+    key: 'view',
+    field: 'status',
+    states: { new: 'NEW', closed: 'CLOSED' },
+    all: 'all',
+    base: 'open',
+    excludes: { safety: ['CLOSED'], dueSoon: ['NEW', 'ANSWERED', 'CLOSED'], answeredMonth: ['NEW', 'TRIAGED', 'INVESTIGATING'] },
+  },
+})
+
+/** What the tiles count under: each number is its press. */
+export const countsQuery = (address: ComplaintsAddress): ComplaintCountsQuery => ({
+  q: address.q.trim() || null,
+  f: COMPLAINT_BAR.counts(address) ?? null,
+  owner: address.mine ? 'me' : null,
+  shipmentId: address.shipmentId,
+  returnId: address.returnId,
+})
+
 /** The API's query of a state. */
 export function queryOf(address: ComplaintsAddress, limit: number, cursor: string | null = null): ComplaintQuery {
   return {
     view: address.view,
     q: address.q.trim() || null,
-    category: address.category,
-    severity: address.severity,
+    f: COMPLAINT_BAR.term(address) || null,
     owner: address.mine ? 'me' : null,
-    partyId: address.partyId,
-    salesOrderId: address.salesOrderId,
     shipmentId: address.shipmentId,
     returnId: address.returnId,
     cursor,
@@ -148,9 +166,8 @@ export function queryOf(address: ComplaintsAddress, limit: number, cursor: strin
   }
 }
 
-/** The list is narrower than every open complaint (a chip shows, "Clear filters" brings it back). */
-export const isFiltered = (address: ComplaintsAddress): boolean =>
-  address.view !== DEFAULT_VIEW || address.q.trim() !== '' || address.category !== null || address.severity !== null || address.mine || !!(address.partyId || address.salesOrderId || address.shipmentId || address.returnId)
+/** The list is narrower than every open complaint beside its filter bar ("Clear filters" brings it back). */
+export const isFiltered = (address: ComplaintsAddress): boolean => address.view !== DEFAULT_VIEW || address.q.trim() !== '' || address.mine || !!(address.shipmentId || address.returnId)
 
 export const PAGE = 50
 /** The triage queue reads at most this many new complaints. */

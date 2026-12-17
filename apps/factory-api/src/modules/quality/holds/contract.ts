@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { WORK_ORDER_STATUSES } from '@nexus/factory-domain/production/work-orders/machine'
 import { HOLD_NEXT_STEPS } from '@nexus/factory-domain/quality/holds/depth'
@@ -95,12 +96,14 @@ export const listContract = defineContract({
     groupId: id().optional(),
     /** B-PR-06: the customer filter (the holds of that customer's goods); the brand wall applies first. */
     partyId: id().optional(),
+    /** N33: the filter bar's term (`quality.holds`). */
+    f: filterTerm(),
   }),
   response: { 200: output({ holds: z.array(holdView), truncated: z.boolean() }) },
 })
 
 export const countsContract = defineContract({
-  querystring: input({ siteId: id().optional() }),
+  querystring: input({ siteId: id().optional(), /** N33: the tiles count under the list's record, its search and its filter bar. */ subjectId: id().optional(), q: z.string().trim().max(40).optional(), f: filterTerm() }),
   response: { 200: output({ counts: output({ open: z.number().int(), overdue: z.number().int(), system: z.number().int(), mine: z.number().int(), waitingQuarantine: z.number().int() }) }) },
 })
 

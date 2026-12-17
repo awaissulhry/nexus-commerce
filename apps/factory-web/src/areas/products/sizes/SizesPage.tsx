@@ -8,7 +8,7 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { useLiveChanges } from '../../../record-panels/live'
 import { downloadCsv, libraryCan, readProblem, writeProblem, type Notice } from '../library/model'
 import { archiveScale, createScale, listScales } from './api'
-import { parseSizes, scalesCsv, viewOf, viewQuery, type ScaleFilters } from './model'
+import { filtersOf, listQuery, parseSizes, scalesCsv, searchOf, type ScaleFilters } from './model'
 import { SizesListView, type NewScaleModel, type SizesListViewModel } from './view/SizesListView'
 // B-W2b-240: the view switch (Points of measure, Grade rules), Import (W2b).
 import { depthSearch, libraryOf, NO_DEPTH_FILTERS } from './depth/model'
@@ -16,16 +16,6 @@ import { SizesDepth } from './depth/SizesDepth'
 import { useLibraryImport } from './depth/use-library-import'
 // B-W2b-362: Measurement templates (B-W1-17), the second view.
 import { TemplatesList } from './templates/TemplatesList'
-
-const filtersOf = (params: URLSearchParams | null): ScaleFilters => ({ view: viewOf(params?.get('view')), q: params?.get('q') ?? '' })
-
-function searchOf(filters: ScaleFilters): string {
-  const search = new URLSearchParams()
-  if (filters.view !== 'open') search.set('view', filters.view)
-  if (filters.q.trim()) search.set('q', filters.q.trim())
-  const text = search.toString()
-  return text ? `?${text}` : ''
-}
 
 /**
  * `/w/<company>/products/sizes` (SCR-049): the size scales the person may read (product.styles.view), live size_scale.*
@@ -67,7 +57,7 @@ function Container() {
     const mine = ++readSeq.current
     setRows((current) => ({ ...current, items: null, problem: null }))
     try {
-      const page = await listScales(api, { ...viewQuery(filters.view), q: filters.q })
+      const page = await listScales(api, listQuery(filters))
       if (mine !== readSeq.current) return
       setRows({ items: page.scales, more: page.nextCursor !== null, count: page.count, problem: null })
       setCursor(page.nextCursor)
@@ -96,16 +86,19 @@ function Container() {
     onReconnect: () => void load(),
   })
 
-  const setFilters = (next: ScaleFilters) => router.replace(`${pathname}${searchOf(next)}`)
+  const setFilters = (next: ScaleFilters) => router.replace(`${pathname}${searchOf(next)}`, { scroll: false })
 
   const more = async () => {
     if (!cursor) return
+    // N33: an answer for older filters never comes under the new ones.
+    const mine = readSeq.current
     try {
-      const page = await listScales(api, { ...viewQuery(filters.view), q: filters.q, cursor })
+      const page = await listScales(api, { ...listQuery(filters), cursor })
+      if (mine !== readSeq.current) return
       setRows((current) => ({ items: [...(current.items ?? []), ...page.scales], more: page.nextCursor !== null, count: page.count, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
-      setNotice({ key: readProblem(error), tone: 'danger' })
+      if (mine === readSeq.current) setNotice({ key: readProblem(error), tone: 'danger' })
     }
   }
 

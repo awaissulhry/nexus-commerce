@@ -440,9 +440,9 @@ const worklistSchema = z.object({
 })
 export type Worklist = z.infer<typeof worklistSchema>
 
-export function getWorklist(api: ApiClient, query: { reason?: ExpediteReason; atRisk?: boolean; siteId?: string; cursor?: string | null; limit?: number }, signal?: AbortSignal): Promise<Worklist> {
+export function getWorklist(api: ApiClient, query: { reason?: ExpediteReason; atRisk?: boolean; siteId?: string; /* N33: the search and the filter bar */ q?: string; f?: string | undefined; cursor?: string | null; limit?: number }, signal?: AbortSignal): Promise<Worklist> {
   return api.get('/purchasing/expediting', {
-    query: { reason: query.reason, atRisk: query.atRisk === undefined ? undefined : String(query.atRisk), siteId: query.siteId, cursor: query.cursor ?? undefined, limit: query.limit ?? 200 },
+    query: { reason: query.reason, atRisk: query.atRisk === undefined ? undefined : String(query.atRisk), siteId: query.siteId, q: query.q?.trim() || undefined, f: query.f || undefined, cursor: query.cursor ?? undefined, limit: query.limit ?? 200 },
     schema: worklistSchema,
     signal,
   })

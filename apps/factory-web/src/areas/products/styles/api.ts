@@ -72,6 +72,8 @@ export interface StyleQuery {
   brandPartyId?: string
   /** owb-pd5 (step 5.0; pd4s s.1): our range, or made for a customer. */
   family?: 'OUR_RANGE' | 'FOR_CUSTOMER'
+  /** N33: the filter bar's term. */
+  f?: string | undefined
   limit?: number
   cursor?: string | null
 }
@@ -95,6 +97,7 @@ export function listStyles(api: ApiClient, query: StyleQuery): Promise<StylePage
       ppeCategory: query.ppeCategory || undefined,
       brandPartyId: query.brandPartyId || undefined,
       family: query.family || undefined,
+      f: query.f || undefined,
       limit: query.limit ?? 50,
       cursor: query.cursor ?? undefined,
     },

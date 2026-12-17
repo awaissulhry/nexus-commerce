@@ -15,7 +15,7 @@ import { downloadText, useCoalesced, useLive } from '../../../_shared/buying/hoo
 import { buyingCan, csvOf, phrase, readProblem, writeProblem } from '../../../_shared/buying/model'
 import { createOrder, listOrders, listSupplierReplies, sendChecks, sendMany, type OrderRow, type OrderSummary, type WaitingReply } from '../api'
 import { sendManyBody } from '../daily-model'
-import { NO_NEW_ORDER, orderQuery, orderViewOf, sendWarningsInWords, type NewOrderModel, type OrdersListModel, type OrderView, type SendManyModel } from '../model'
+import { NO_NEW_ORDER, orderQuery, ORDERS_BAR, ordersAddressOf, ordersAddressText, sendWarningsInWords, type NewOrderModel, type OrdersAddress, type OrdersListModel, type SendManyModel } from '../model'
 import { OrdersListView } from './view/OrdersListView'
 import { typedNumberRefusal } from '../../../admin/documents/override/model'
 import { useNumberField } from '../../../admin/documents/override/use-number-field'
@@ -52,8 +52,10 @@ function OrdersContainer() {
   const params = useSearchParams()
   const prefix = pathname.replace(/\/purchasing\/orders\/?$/, '')
   const can = useMemo(() => buyingCan(session.permissions), [session.permissions])
-  const view = orderViewOf(params)
-  const q = params?.get('q') ?? ''
+  const here = ordersAddressOf(params)
+  const { view, q, f } = here
+  // N33: what the tiles count under: the bar without its status, which each tile picks itself.
+  const tilesUnder = ORDERS_BAR.counts(here)
   const newAsked = params?.get('new') === '1'
 
   const [rows, setRows] = useState<OrdersListModel['rows']>({ items: null, more: false, problem: null })
@@ -72,30 +74,22 @@ function OrdersContainer() {
   const [worklist, setWorklist] = useState<WorklistPart>({ status: 'loading' })
   const [late, setLate] = useState<{ rows: WorklistRow[] | null; more: boolean; problem: string | null }>({ rows: null, more: false, problem: null })
   const lateCursor = useRef<string | null>(null)
+  const lateTurn = useRef(0) // N33: an older answer of these lines never lands under newer filters
   const sendManyKey = useRef(newIdempotencyKey())
   const readId = useRef(0)
   // B-W2b-24 (PLT-125): the number the new order will get, or a migrated order's old number (numbering.override).
   const newSite = newOrder?.siteId ? sites.find((entry) => entry.id === newOrder.siteId) : undefined
   const numberField = useNumberField(api, { kind: 'PURCHASE_ORDER', companyId: newSite?.companyId ?? session.company?.id ?? null, mayType: session.permissions.includes('numbering.override'), open: newOrder !== null })
 
-  const address = useCallback(
-    (next: { view?: OrderView; q?: string }) => {
-      const query = new URLSearchParams()
-      const nextView = next.view ?? view
-      const nextQ = next.q ?? q
-      if (nextView !== 'all') query.set('view', nextView)
-      if (nextQ.trim()) query.set('q', nextQ.trim())
-      const qs = query.toString()
-      return `${pathname}${qs ? `?${qs}` : ''}`
-    },
-    [pathname, view, q],
-  )
+  const address = useCallback((next: Partial<OrdersAddress>) => `${pathname}${ordersAddressText({ view, q, f, ...next })}`, [pathname, view, q, f])
+  // N33: a pick in the bar keeps the page where it is.
+  const go = (next: Partial<OrdersAddress>) => router.replace(address(next), { scroll: false })
 
   const load = useCallback(async () => {
     if (!can.poView) return
     const id = ++readId.current
     try {
-      const page = await listOrders(api, orderQuery(view, q))
+      const page = await listOrders(api, orderQuery(view, q, null, f))
       if (id !== readId.current) return
       setRows({ items: page.orders, more: page.nextCursor !== null, problem: null })
       setSummary(page.summary)
@@ -106,7 +100,7 @@ function OrdersContainer() {
       if (id !== readId.current) return
       setRows({ items: null, more: false, problem: readProblem(error) })
     }
-  }, [api, can.poView, view, q])
+  }, [api, can.poView, view, q, f])
 
   useEffect(() => {
     setRows({ items: null, more: false, problem: null })
@@ -124,16 +118,33 @@ function OrdersContainer() {
     (more = false) => {
       if (!can.poView) return
       if (!more) setLate({ rows: null, more: false, problem: null })
-      getWorklist(api, { reason: 'CONFIRMED_LATE', cursor: more ? lateCursor.current : null, limit: 50 })
+      const turn = more ? lateTurn.current : ++lateTurn.current
+      getWorklist(api, { reason: 'CONFIRMED_LATE', q, f, cursor: more ? lateCursor.current : null, limit: 50 })
         .then((page) => {
+          if (turn !== lateTurn.current) return
           lateCursor.current = page.nextCursor
           setLate((current) => ({ rows: more ? [...(current.rows ?? []), ...page.rows] : page.rows, more: page.nextCursor !== null, problem: null }))
         })
-        .catch((error: unknown) => setLate((current) => ({ ...current, problem: readProblem(error) })))
+        .catch((error: unknown) => turn === lateTurn.current && setLate((current) => ({ ...current, problem: readProblem(error) })))
     },
-    [api, can.poView],
+    [api, can.poView, q, f],
   )
   useEffect(() => readWorklist(), [readWorklist])
+  // N33: "Confirmed later than needed" counts under the search and the bar; "What it blocks" is read whole (an order's blocks never shrink with a filter).
+  const [lateTile, setLateTile] = useState<WorklistPart | null>(null)
+  const tileTurn = useRef(0)
+  const readLateTile = useCallback(() => {
+    const turn = ++tileTurn.current
+    if (!can.poView || (!q.trim() && !tilesUnder)) {
+      setLateTile(null)
+      return
+    }
+    setLateTile({ status: 'loading' })
+    getWorklist(api, { reason: 'CONFIRMED_LATE', q, f: tilesUnder, limit: 1 })
+      .then((page) => turn === tileTurn.current && setLateTile({ status: 'ready', rows: [], complete: page.complete, confirmedLate: page.tiles.confirmedLate }))
+      .catch((error: unknown) => turn === tileTurn.current && setLateTile({ status: 'error', problem: readProblem(error) }))
+  }, [api, can.poView, q, tilesUnder])
+  useEffect(() => readLateTile(), [readLateTile])
   useEffect(() => {
     if (view === 'confirmedLate') readLate()
   }, [view, readLate])
@@ -154,22 +165,28 @@ function OrdersContainer() {
 
   const more = useCallback(async () => {
     if (!cursor) return
+    const id = readId.current
     try {
-      const page = await listOrders(api, orderQuery(view, q, cursor))
+      const page = await listOrders(api, orderQuery(view, q, cursor, f))
+      if (id !== readId.current) return // N33: the list changed meanwhile: these rows are of the old filters
       setRows((current) => ({ items: [...(current.items ?? []), ...page.orders.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
-      setNotice({ tone: 'danger', words: phrase(readProblem(error)) })
+      if (id === readId.current) setNotice({ tone: 'danger', words: phrase(readProblem(error)) })
     }
-  }, [api, cursor, view, q])
+  }, [api, cursor, view, q, f])
 
   // Live: an order changed somewhere → "N updates · Show" (rows never move under the cursor); the tiles follow at once.
   const recount = useCoalesced(() => {
-    listOrders(api, { ...orderQuery(view, q), limit: 1 })
-      .then((page) => setSummary(page.summary))
+    const id = readId.current
+    listOrders(api, { ...orderQuery(view, q, null, f), limit: 1 })
+      .then((page) => id === readId.current && setSummary(page.summary))
       .catch(() => undefined)
   }, 800)
-  const rereadWorklist = useCoalesced(() => readWorklist(), 1500)
+  const rereadWorklist = useCoalesced(() => {
+    readWorklist()
+    readLateTile() // N33
+  }, 1500)
   // ---- B-TH-240: the conversations that wait on us (Supplier replies) and the reader's own new messages per order -----------------
   // Only for a reader of conversations (threads.read): the API would count 0 for anyone else. The waiting rows are read page by page
   // (≤ 100 each, at most the API's own 1000) and joined to the orders the list gave — never a row of an order not on the page (W27).
@@ -367,7 +384,7 @@ function OrdersContainer() {
   )
 
   const model: OrdersListModel = {
-    prefix, can, view, q, rows, summary, sites, asOf, live, updates, notice, newOrder: newOrder ? { ...newOrder, number: numberField.model } : null, sendMany: sendManyState, worklist, confirmedLate: view === 'confirmedLate' ? late : null, chase: chase.model, depthCan,
+    prefix, can, view, q, filter: ORDERS_BAR.term(here), rows, summary, sites, asOf, live, updates, notice, newOrder: newOrder ? { ...newOrder, number: numberField.model } : null, sendMany: sendManyState, worklist, lateTile, confirmedLate: view === 'confirmedLate' ? late : null, chase: chase.model, depthCan,
     replies, // B-TH-240
     unread: readsThreads ? unread : null, // B-TH-240
   }
@@ -377,8 +394,10 @@ function OrdersContainer() {
       <OrdersListView
         model={model}
         actions={{
-          onView: (next) => router.replace(address({ view: next })),
-          onSearch: (next) => router.replace(address({ q: next })),
+          onView: (next) => go(ORDERS_BAR.view(here, next)),
+          onSearch: (next) => go({ q: next }),
+          onFilter: (term) => go(ORDERS_BAR.change(here, term)),
+          onClear: () => go({ view: 'all', q: '', f: '' }),
           onMore: () => void more(),
           onRetry: () => {
             void load()

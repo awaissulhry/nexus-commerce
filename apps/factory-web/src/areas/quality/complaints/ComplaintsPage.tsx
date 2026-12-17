@@ -25,10 +25,12 @@ import {
   type StyleOption,
 } from './api'
 import {
+  COMPLAINT_BAR,
   addressOf,
   addressText,
   complaintsCan,
   complaintsCsv,
+  countsQuery,
   isStale,
   nextInQueue,
   PAGE,
@@ -105,19 +107,25 @@ function ComplaintsContainer() {
   const [updates, setUpdates] = useState(0)
   const [notice, setNotice] = useState<Notice | null>(null)
   const readId = useRef(0)
+  const countsId = useRef(0)
   const shown = useRef(false)
   shown.current = rows.items !== null
   const listKey = JSON.stringify(queryOf({ ...address, open: null, log: false }, PAGE))
 
+  const countsKey = JSON.stringify(countsQuery(address))
+
   const loadCounts = useCallback(async () => {
     if (!can.view) return
+    const id = ++countsId.current
     try {
-      setCounts(await complaintCounts(api))
+      const answer = await complaintCounts(api, JSON.parse(countsKey))
+      if (id !== countsId.current) return
+      setCounts(answer)
       setCountsFailed(false)
     } catch {
-      setCountsFailed(true)
+      if (id === countsId.current) setCountsFailed(true)
     }
-  }, [api, can.view])
+  }, [api, can.view, countsKey])
 
   const load = useCallback(async () => {
     if (!can.view) return
@@ -143,14 +151,17 @@ function ComplaintsContainer() {
     return () => clearTimeout(timer)
   }, [load, address.q])
   useEffect(() => {
-    void loadCounts()
-  }, [loadCounts])
+    const timer = setTimeout(() => void loadCounts(), address.q ? 250 : 0)
+    return () => clearTimeout(timer)
+  }, [loadCounts, address.q])
 
   const more = useCallback(async () => {
     if (!cursor) return
+    const id = readId.current
     setRows((current) => ({ ...current, loadingMore: true }))
     try {
       const page = await listComplaints(api, { ...JSON.parse(listKey), cursor })
+      if (id !== readId.current) return // other filters, or a fresh read, meanwhile
       setRows((current) => ({
         items: [...(current.items ?? []), ...page.complaints.filter((row) => !current.items?.some((seen) => seen.id === row.id))],
         people: [...current.people, ...page.people.filter((person) => !current.people.some((seen) => seen.id === person.id))],
@@ -160,6 +171,7 @@ function ComplaintsContainer() {
       }))
       setCursor(page.nextCursor)
     } catch (error) {
+      if (id !== readId.current) return
       setRows((current) => ({ ...current, loadingMore: false }))
       setNotice({ tone: 'danger', words: { key: refusalKey(error) } })
     }
@@ -437,7 +449,9 @@ function ComplaintsContainer() {
       }}
       actions={{
         onAddress: (patch) => go({ ...patch, open: null }),
-        onClearFilters: () => go({ view: 'open', q: '', category: null, severity: null, mine: false, partyId: null, salesOrderId: null, shipmentId: null, returnId: null, open: null }),
+        onView: (view) => go({ ...COMPLAINT_BAR.view(address, view), open: null }),
+        onFilter: (term) => go({ ...COMPLAINT_BAR.change(address, term), open: null }),
+        onClearFilters: () => go({ view: 'open', q: '', f: '', mine: false, shipmentId: null, returnId: null, open: null }),
         onRetry: () => {
           setRows({ items: null, people: [], more: false, loadingMore: false, problem: null })
           void load()

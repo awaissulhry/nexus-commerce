@@ -184,6 +184,17 @@ describe('New sample order (SCM-043)', () => {
     expect(refusalOf((await buyer.get(`/purchasing/sample-orders/${standard.id}/pdf`)).body)).toBe('refusal/NOT_A_SAMPLE_ORDER')
   })
 
+  it('N33: the filter bar narrows the list and its choices come from the rows the person sees', async () => {
+    const ids = async (query: string) => (await as('GET', `/purchasing/sample-orders?${query}`)).orders.map((order: Json) => order.id)
+    expect(await ids(`rows=ALL&f=supplier:${P2};product:${jkt01};status:DRAFT;ordered:today`)).toEqual([orderId])
+    expect(await ids(`rows=ALL&f=product:${jkt02}`)).toEqual([])
+    const choices = async (who: string, key: string) => (await wall(who as never, 'GET', `/list-filters/purchasing.sourcing/${key}`)).json().choices as Json[]
+    const [round] = await choices('planner', 'round')
+    expect(round!.label).toBe('SEED-SR-0001 · SEED-JKT-01')
+    expect(await ids(`rows=ALL&f=round:${round!.value}`)).toEqual([orderId])
+    expect((await choices('planner', 'product')).map((choice) => choice.value)).toEqual([jkt01])
+  })
+
   it('the sample order PDF: the draft as the supplier would get it, then exactly the PDF sent', async () => {
     const draft = await buyer.get(`/purchasing/sample-orders/${orderId}/pdf`)
     expect(draft.status).toBe(200)
@@ -230,6 +241,7 @@ describe('gh-c WS-PU-6 / WS-PU-7: a brand’s sample orders are that brand’s',
     try {
       expect((await wall('kept', 'GET', '/purchasing/sample-orders')).json().orders.map((row: Json) => row.id)).not.toContain(order!.id)
       expect((await wall('kept', 'GET', '/purchasing/sample-orders?q=JKT-01')).json().orders).toEqual([])
+      expect((await wall('kept', 'GET', '/list-filters/purchasing.sourcing/product')).json().choices).toEqual([]) // N33
       expect((await wall('kept', 'GET', `/purchasing/orders/${order!.id}`, undefined, 404)).json().error.message).toBe('Purchase order not found.')
       expect((await wall('kept', 'GET', '/purchasing/orders')).json().orders.map((row: Json) => row.id)).not.toContain(order!.id)
       const made = (await wall('kept', 'POST', '/purchasing/sample-orders', body(), 400)).json()

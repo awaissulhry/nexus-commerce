@@ -120,6 +120,8 @@ const MIXED: readonly string[] = [
   `/planning/runs/latest?siteId=${site}`,
   `/planning/runs`,
   `/planning/action-messages?siteId=${site}`,
+  `/planning/exceptions?siteId=${site}`,
+  `/list-filters/planning.exceptions/order`, // N33: the choices of its filter bar
   `/planning/pegging?siteId=${site}&salesOrderLineId=${newId()}`, // gh-s4 (PL-1): the site's latest plan, as runs/latest
   `/planning/schedule/publish?siteId=${site}`,
   `/planning/schedule/versions?siteId=${site}`,

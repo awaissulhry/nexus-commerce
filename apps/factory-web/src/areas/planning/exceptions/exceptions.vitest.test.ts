@@ -12,7 +12,7 @@ import { LIST_PAGES } from '../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { acknowledgeExceptions, listExceptions, resolveException, snoozeException } from './api'
 import { designScreen, ROWS } from './fixtures'
-import { ackHeld, acknowledgeable, apiQueryOf, controlsOf, csvOfRows, fixesOf, impactOf, NAMESPACE, neighboursOf, noteProblem, queryOf, refusalOf, resolveHeld, selectHeld, sentenceOf, snoozeHeld, statusOf, titleOf, visibleRows, whatOf, type Words } from './model'
+import { ackHeld, acknowledgeable, apiQueryOf, controlsOf, csvOfRows, EXCEPTIONS_BAR, fixesOf, impactOf, NAMESPACE, neighboursOf, noteProblem, pressSupplyLate, queryOf, refusalOf, resolveHeld, selectHeld, sentenceOf, snoozeHeld, statusOf, supplyLateOn, titleOf, whatOf, type Words } from './model'
 
 /**
  * Planning › Exceptions (SCR-125; B-W2a-70 on the exception API of B-W2a-22): the address, what each saved view asks
@@ -30,28 +30,33 @@ const byKind = (kind: string) => ROWS.find((row) => row.kind === kind)!
 const KINDS = [...EXCEPTION_KINDS]
 
 describe('exceptions: the address and the saved views', () => {
-  it('keeps site, view, type, search and the open detail in the address', () => {
+  it('keeps site, view, filters, search and the open detail in the address; an older type is read into the bar', () => {
     const controls = controlsOf(new URLSearchParams('site=s1&view=mine&kind=SHORT&q=lea&open=e1'), KINDS)
-    expect(controls).toEqual({ site: 's1', view: 'mine', kind: 'SHORT', q: 'lea', open: 'e1' })
-    expect(queryOf(controls)).toBe('site=s1&view=mine&kind=SHORT&q=lea&open=e1')
-    expect(controlsOf(new URLSearchParams('view=nope&kind=NOPE'), KINDS)).toMatchObject({ view: 'queue', kind: null })
-    expect(queryOf({ site: null, view: 'queue', kind: null, q: ' ', open: null })).toBe('')
+    expect(controls).toEqual({ site: 's1', view: 'mine', q: 'lea', f: 'kind:SHORT', open: 'e1' })
+    expect(queryOf(controls)).toBe('site=s1&view=mine&q=lea&f=kind%3ASHORT&open=e1')
+    expect(controlsOf(new URLSearchParams('view=nope&kind=NOPE'), KINDS)).toMatchObject({ view: 'queue', f: '' })
+    expect(queryOf({ site: null, view: 'queue', q: ' ', f: '', open: null })).toBe('')
   })
 
-  it('each view asks the API its own filters; To clear leaves the snoozed out', () => {
-    expect(apiQueryOf('queue', null)).toEqual({ kind: null, status: ['NEW', 'ACKNOWLEDGED'], snoozed: false })
-    expect(apiQueryOf('new', 'SHORT')).toEqual({ kind: 'SHORT', status: ['NEW'] })
-    expect(apiQueryOf('mine', null)).toMatchObject({ status: ['NEW', 'ACKNOWLEDGED'], mine: true })
-    expect(apiQueryOf('snoozedToday', null)).toMatchObject({ snoozed: true, limit: 200 })
-    expect(apiQueryOf('resolved', null).status).toEqual(['RESOLVED'])
+  it('each view asks the API its own filters, with the search and the bar; To clear leaves the snoozed out', () => {
+    const ask = (view: Parameters<typeof apiQueryOf>[0]['view'], q = '', f = '') => apiQueryOf({ view, q, f })
+    expect(ask('queue')).toEqual({ status: ['NEW', 'ACKNOWLEDGED'], snoozed: false })
+    expect(ask('new', ' lea ', 'kind:SHORT')).toEqual({ status: ['NEW'], q: 'lea', f: 'kind:SHORT' })
+    expect(ask('mine')).toMatchObject({ status: ['NEW', 'ACKNOWLEDGED'], mine: true })
+    expect(ask('snoozedToday')).toEqual({ status: ['NEW', 'ACKNOWLEDGED'], snoozedToday: true })
+    expect(ask('resolved').status).toEqual(['RESOLVED'])
   })
 
-  it('Snoozed until today keeps the snoozes that end by the end of the day; the search reads the facts too', () => {
-    const snoozed = ROWS.filter((row) => row.snoozed)
-    expect(visibleRows(ROWS, 'snoozedToday', '', '2026-11-16T22:59:59.000Z').map((row) => row.id)).toEqual(snoozed.map((row) => row.id))
-    expect(visibleRows(ROWS, 'snoozedToday', '', '2026-11-16T10:00:00.000Z')).toEqual([])
-    expect(visibleRows(ROWS, 'queue', 'po-demo-0091', '').map((row) => row.kind)).toEqual(['SUPPLY_LATE'])
-    expect(visibleRows(ROWS, 'queue', 'L2', '').map((row) => row.kind)).toContain('LANE_OVERLOADED')
+  it('N33: one status is its view; the supply tile is a kind in the bar, beside what else it asks', () => {
+    const at = controlsOf(new URLSearchParams('f=raised:today'), KINDS)
+    expect(EXCEPTIONS_BAR.change(at, 'raised:today;status:NEW')).toEqual({ view: 'new', f: 'raised:today' })
+    expect(EXCEPTIONS_BAR.change(at, 'status:NEW,SNOOZED')).toEqual({ view: 'all', f: 'status:NEW,SNOOZED' })
+    expect(EXCEPTIONS_BAR.change({ ...at, view: 'snoozedToday' }, 'status:RESOLVED')).toEqual({ view: 'resolved', f: '' })
+    const pressed = { ...at, ...pressSupplyLate(at) }
+    expect(pressed).toMatchObject({ view: 'queue', f: 'raised:today;kind:SUPPLY_LATE' })
+    expect(supplyLateOn(pressed)).toBe(true)
+    expect({ ...pressed, ...pressSupplyLate(pressed) }.f).toBe('raised:today')
+    expect(supplyLateOn({ view: 'queue', f: 'kind:SUPPLY_LATE,SHORT' })).toBe(false)
   })
 })
 
@@ -156,13 +161,13 @@ describe('exceptions: the calls as the API takes them', () => {
   it('lists with the view’s filters, then acknowledges, snoozes and resolves with versions and keys', async () => {
     const row = ROWS[0]!
     const { api, calls } = mockApi([
-      { status: 200, body: { siteId: 's1', tiles: { open: 1, new: 1, mine: 0, snoozedUntilToday: 0 }, latestRun: null, exceptions: [row], nextCursor: null } },
+      { status: 200, body: { siteId: 's1', tiles: { open: 1, new: 1, mine: 0, snoozedUntilToday: 0, supplyLate: 0 }, latestRun: null, exceptions: [row], nextCursor: null } },
       { status: 200, body: { exceptions: [{ ...row, status: 'ACKNOWLEDGED', version: 2 }], replayed: false } },
       { status: 200, body: { exception: { ...row, snoozed: true, version: 3 }, replayed: false } },
       { status: 200, body: { exception: { ...row, status: 'RESOLVED', version: 4 }, replayed: false } },
     ])
-    expect((await listExceptions(api, 's1', apiQueryOf('queue', 'SHORT'))).exceptions).toHaveLength(1)
-    expect(calls[0]!.url).toBe('/api/planning/exceptions?siteId=s1&status=NEW%2CACKNOWLEDGED&kind=SHORT&snoozed=false&limit=50')
+    expect((await listExceptions(api, 's1', apiQueryOf({ view: 'queue', q: 'lea', f: 'kind:SHORT' }))).exceptions).toHaveLength(1)
+    expect(calls[0]!.url).toBe('/api/planning/exceptions?siteId=s1&status=NEW%2CACKNOWLEDGED&snoozed=false&q=lea&f=kind%3ASHORT&limit=50')
     await acknowledgeExceptions(api, [{ id: row.id, version: 1 }])
     expect(calls[1]).toMatchObject({ method: 'POST', url: '/api/planning/exceptions/acknowledge', body: { exceptions: [{ id: row.id, version: 1 }] } })
     await snoozeException(api, row.id, 2, null)

@@ -10,6 +10,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { workerGateFor } from '../../people/privacy/worker-gate'
+import { inprocessBar } from '../inspections-bar' // N33
 import { endOfLineDhu } from '../../production/boards/quality'
 import { devicePlaceOf } from '../../production/calls/store'
 import { firstPieceCardOf } from '../../production/terminal/first-piece'
@@ -57,13 +58,16 @@ export interface ListQuery {
   readonly kind?: InProcessKind | undefined
   readonly status?: InProcessStatus | undefined
   readonly date?: BusinessDate | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
 }
 
-/** GET /quality/inprocess/checks: newest first, at most 500; a floor device its own site only. */
-export async function listChecks(caller: CommandCaller, query: ListQuery) {
+/** GET /quality/inprocess/checks: newest first, at most 500; a floor device its own site only. `file`: every check of every site the person reads (the list's export). */
+export async function listChecks(caller: CommandCaller, query: ListQuery, file?: { readonly limit: number }) {
   const context = checkerOf(caller)
   const siteId = context.audience === 'floor' ? context.siteId : query.siteId
-  if (!siteId && !query.lineId && !query.workOrderId) throw new ValidationError('Name the site, the line or the work order.', [{ path: 'querystring/siteId', message: 'Name the site, the line or the work order.' }])
+  const limit = file?.limit ?? LIMITS.list
+  if (!file && !siteId && !query.lineId && !query.workOrderId) throw new ValidationError('Name the site, the line or the work order.', [{ path: 'querystring/siteId', message: 'Name the site, the line or the work order.' }])
   return caller.withClient(async (db) => {
     let range: { start: Date; end: Date } | null = null
     if (query.date) {
@@ -82,13 +86,14 @@ export async function listChecks(caller: CommandCaller, query: ListQuery) {
         ...(query.kind ? [{ kind: query.kind }] : []),
         ...(query.status ? [{ status: query.status }] : []),
         ...(range ? [{ createdAt: { gte: range.start, lt: range.end } }] : []),
+        inprocessBar(context, query.f),
       ],
     }
-    const rows = await db.inProcessCheck.findMany({ where, select: CHECK_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: LIMITS.list + 1 })
-    const shown = rows.slice(0, LIMITS.list).filter((row) => mayOn(context, QUALITY_INPROCESS_VIEW, row))
+    const rows = await db.inProcessCheck.findMany({ where, select: CHECK_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
+    const shown = rows.slice(0, limit).filter((row) => mayOn(context, QUALITY_INPROCESS_VIEW, row))
     const look = await lookupsOf(db, shown)
     const counts = { open: shown.filter((row) => row.status === 'OPEN').length, decided: shown.filter((row) => row.status === 'DECIDED').length, firstPiecesOpen: shown.filter((row) => row.kind === 'FIRST_PIECE' && row.status === 'OPEN').length }
-    return { checks: shown.map((row) => checkRowOf(row, look)), counts, capped: rows.length > LIMITS.list }
+    return { checks: shown.map((row) => checkRowOf(row, look)), counts, capped: rows.length > limit }
   })
 }
 

@@ -221,8 +221,6 @@
       "lastSent": "Ultimo invio",
       "daysOut": "Giorni fuori"
     },
-    "workshopFilter": "Terzista",
-    "allWorkshops": "Tutti i terzisti",
     "lines_one": "{count} riga",
     "lines_other": "{count} righe",
     "count_one": "{count} riga di giacenza",

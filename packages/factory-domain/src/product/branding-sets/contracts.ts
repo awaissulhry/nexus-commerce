@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { filterTerm } from '../../views/filters/term'
 import { id, input, instant, output } from '../../core/contracts'
 import { BRANDING_FILE_ROLES, BRANDING_LIMITS, PACKAGING_PER } from './rules'
 
@@ -19,6 +20,8 @@ export const brandingSetsQuery = input({
   q: z.string().trim().max(100).optional(),
   partyId: id().optional(),
   companyId: id().optional(),
+  /** N33: the filter bar's term. */
+  f: filterTerm(),
 })
 export type BrandingSetsQuery = z.output<typeof brandingSetsQuery>
 

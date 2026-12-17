@@ -369,3 +369,23 @@ describe('THE check of a configuration (PRD-207), with the effects (PRD-208)', (
     await refused('otherTenant', 'POST', checkUrl(), { picks: [] }, 404)
   })
 })
+
+describe('N33: the filter bar of Options & rules', () => {
+  it('a product that offers the group, the kind and the certificate; the tile counts its press; a product the person does not read finds nothing', async () => {
+    const asked = (term: string, who = 'viewer', more = '') => ok(who, 'GET', `/product/option-groups?f=${encodeURIComponent(term)}${more}`)
+    const codes = (list: Json) => list.groups.map((group: Json) => group.code)
+    const [jacket] = await admin<{ id: string }>(`SELECT id FROM "Style" WHERE "tenantId" = $1 AND code = 'SEED-JKT-05'`, [tenant])
+    const offered = await admin<{ code: string }>(`SELECT g.code FROM "StyleOptionGroup" o JOIN "OptionGroup" g ON g.id = o."groupId" WHERE o."styleId" = $1 AND o.status = 'ACTIVE' ORDER BY g.code`, [jacket!.id])
+    expect(codes(await asked(`product:${jacket!.id}`, 'viewer', '&status=ALL'))).toEqual(offered.map((row) => row.code))
+    expect(codes(await asked(`product:${newId()}`))).toEqual([])
+    const outside = await asked('outside:yes')
+    expect(codes(outside)).toContain('SEED-OG-ARMOUR')
+    // The tile's number is its press, also while the bar asks the other way round.
+    expect((await asked('outside:no')).counts.outsideCertificate).toBe(outside.groups.length)
+    expect((await asked('kind:FREE_TEXT;outside:yes')).groups).toEqual([])
+    const products = async (who: string) => (await ok(who, 'GET', '/list-filters/products.options/product')).choices.map((one: Json) => one.value)
+    expect(await products('viewer')).toContain(jacket!.id)
+    expect(await products('otherTenant')).toEqual([])
+    await refused('viewer', 'GET', '/product/option-groups?f=kind:HUMP', undefined, 400)
+  })
+})

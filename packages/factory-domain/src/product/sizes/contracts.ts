@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { filterTerm } from '../../views/filters/term'
 import { id, input, instant, output } from '../../core/contracts'
 import { fitsDecimal } from '../../core/money'
 import { BODY_MEASURE_UNITS, MASTER_STATUSES, MAX_SCALE_SIZES, SCALE_CODE, SCALE_CODE_RULE, SIZE_CODE, SIZE_CODE_RULE } from './rules'
@@ -79,6 +80,8 @@ export const listScalesQuery = input({
   /** Exactly this company's scales and the tenant-wide ones. */
   companyId: id().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+  /** N33: the filter bar's term. */
+  f: filterTerm(),
   cursor: z.string().max(200).optional(),
 })
 export type ListScalesQuery = z.output<typeof listScalesQuery>

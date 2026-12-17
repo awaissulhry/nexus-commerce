@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { refusalOf as boardRefusalOf } from '../board/model'
 import { FIXTURES } from './fixtures'
-import { bodyOf, canOf, controlsOf, draftHeld, emptyDraft, heldOf, kindsLeft, milestoneName, queryOf, reasonHeld, refusalOf, rowsOf, selectableHeld, stateTone, trackerSteps, visibleOrders, visibleRows } from './model'
+import { bodyOf, canOf, controlsOf, draftHeld, emptyDraft, everyOrder, heldOf, kindsLeft, milestoneName, queryOf, reasonHeld, refusalOf, rowsOf, selectableHeld, stateTone, trackerSteps, visibleRows } from './model'
 // F-PR-19
 import { GATE_KINDS, isSampleGate, shapeRefusal } from '@nexus/factory-domain/planning/milestones/rules'
 import { SAMPLE_KINDS } from '@nexus/factory-domain/sales/samples/rules'
@@ -20,9 +20,9 @@ const conflict = (paths: string[]) => new ApiError('conflict', 409, 'conflict', 
 
 describe('the address', () => {
   it('keeps the view, the tile, the search, the open milestone and Add gate; the calendar is the default', () => {
-    const controls = controlsOf(new URLSearchParams('view=orders&tile=SAMPLE&q=SO-1&open=gate:1&add=1'))
-    expect(controls).toEqual({ view: 'orders', tile: 'SAMPLE', q: 'SO-1', open: 'gate:1', add: '1' })
-    expect(queryOf(controls)).toBe('view=orders&tile=SAMPLE&q=SO-1&open=gate%3A1&add=1')
+    const controls = controlsOf(new URLSearchParams('view=orders&tile=SAMPLE&q=SO-1&f=state:WAITING&open=gate:1&add=1'))
+    expect(controls).toEqual({ view: 'orders', tile: 'SAMPLE', q: 'SO-1', f: 'state:WAITING', open: 'gate:1', add: '1' })
+    expect(queryOf(controls)).toBe('view=orders&tile=SAMPLE&q=SO-1&f=state%3AWAITING&open=gate%3A1&add=1')
     expect(controlsOf(new URLSearchParams('view=week&tile=NOPE'))).toMatchObject({ view: 'calendar', tile: null })
     expect(queryOf(controlsOf(new URLSearchParams('')))).toBe('')
   })
@@ -34,12 +34,24 @@ describe('rows and filters', () => {
     expect(rows.filter((row) => row.kind === 'GATE').every((row) => row.gate !== null)).toBe(true)
     expect(rows.filter((row) => row.kind !== 'GATE').every((row) => row.gate === null)).toBe(true)
   })
-  it('a tile keeps the waiting gates of its group; the search the orders that match', () => {
-    const sample = visibleRows(rows, { view: 'list', tile: 'SAMPLE', q: '', open: null, add: null })
+  it('a tile keeps the waiting gates of its group', () => {
+    const sample = visibleRows(rows, { tile: 'SAMPLE', f: '' }, FIXTURES.WORLD.today)
     expect(sample.map((row) => row.gateKind)).toEqual(['PP_SAMPLE'])
-    expect(visibleRows(rows, { view: 'list', tile: 'LEATHER_NOT_PASSED', q: '', open: null, add: null }).map((row) => row.gate?.leather)).toEqual(['NOT_PASSED'])
-    expect(visibleOrders(FIXTURES.WORLD, { view: 'orders', tile: 'LEATHER_NOT_RECEIVED', q: '', open: null, add: null })).toHaveLength(1)
-    expect(visibleOrders(FIXTURES.WORLD, { view: 'orders', tile: null, q: 'po-demo-77', open: null, add: null }).map((order) => order.number)).toEqual(['SO-DEMO-2041'])
+    expect(visibleRows(rows, { tile: 'LEATHER_NOT_PASSED', f: '' }, FIXTURES.WORLD.today).map((row) => row.gate?.leather)).toEqual(['NOT_PASSED'])
+  })
+  it('N33: the bar keeps an order’s own milestones: its kind, its planner, its state, its target (late only while it still waits or is to come)', () => {
+    const under = (f: string, today = FIXTURES.WORLD.today) => visibleRows(rows, { tile: null, f }, today)
+    expect(under('')).toHaveLength(rows.length)
+    expect(new Set(under('milestone:SHIP').map((row) => row.kind))).toEqual(new Set(['SHIP']))
+    expect(under(`milestone:TRIMS_IN;order:${FIXTURES.ORDERS[0]!.id}`).map((row) => row.gateId)).toEqual([FIXTURES.TRIMS_STARTED.id])
+    expect(under('target:late', '2027-12-31').every((row) => row.target !== null && (row.state === 'WAITING' || row.state === 'TO_COME'))).toBe(true)
+    expect(under('target:late', '2027-12-31').length).toBeGreaterThan(0)
+    const planner = rows.find((row) => row.owner)!.owner!.id
+    expect(under(`owner:${planner}`).every((row) => row.owner?.id === planner)).toBe(true)
+  })
+  it('N33: a dialog knows every order once: the one the answer says, and those the filters left out', () => {
+    const [first, second] = FIXTURES.ORDERS
+    expect(everyOrder([{ ...first!, late: 9 }], [first!, second!]).map((order) => [order.id, order.late])).toEqual([[first!.id, 9], [second!.id, second!.late]])
   })
   it('names a milestone: a gate by its kind (Other by its words), start and ship by theirs', () => {
     expect(milestoneName({ kind: 'GATE', gateKind: 'OTHER', label: 'Hang tag' }, t)).toBe('Hang tag')

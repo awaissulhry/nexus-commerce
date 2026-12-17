@@ -10,7 +10,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { downloadText, useCoalesced, useLive } from '../../../_shared/buying/hooks'
 import { csvOf, readProblem, writeProblem } from '../../../_shared/buying/model'
 import { createOrder, findWorkOrders, findWorkshops, listOrders, orderCounts, outsideOperations, workshopStock, type OrderRow, type TileCounts, type WorkOrderChoice, type WorkshopStock } from '../api'
-import { orderQuery, showOf, subcontractCan, viewFromAddress, words, type OrderView, type PageShow, type Words } from '../model'
+import { addressOf, addressText, orderQuery, ORDERS_BAR, subcontractCan, words, type PageAddress, type Words } from '../model'
 import { defaultPicks, NO_NEW_ORDER, newOrderBody, newOrderHeld, newOrderRefusal, workshopOf, type NewOrderDraft, type SubcontractingModel } from './list-model'
 import { stockKey, stockRowsOf } from './view/StockSection'
 import { SubcontractingView } from './view/SubcontractingView'
@@ -44,9 +44,10 @@ function Container() {
   const params = useSearchParams()
   const prefix = pathname.replace(/\/purchasing\/subcontracting\/?$/, '')
   const can = useMemo(() => subcontractCan(session.permissions), [session.permissions])
-  const view = viewFromAddress(params)
-  const show = showOf(params?.get('show'))
-  const q = params?.get('q') ?? ''
+  const here = addressOf(params)
+  const { view, show, q, f, f2, f3 } = here
+  // N33: what the tiles count under: the orders' bar without its status, which each tile picks itself.
+  const tilesUnder = ORDERS_BAR.counts(here)
   const newAsked = params?.get('new') === '1'
 
   const [rows, setRows] = useState<SubcontractingModel['rows']>({ items: null, more: false, problem: null })
@@ -54,8 +55,8 @@ function Container() {
   const [counts, setCounts] = useState<TileCounts | null>(null)
   const [countsProblem, setCountsProblem] = useState<string | null>(null)
   const [stock, setStock] = useState<{ value: WorkshopStock | null; problem: string | null }>({ value: null, problem: null })
-  const [stockWorkshop, setStockWorkshop] = useState<string | null>(null)
   const [balances, setBalances] = useState<{ value: OpenBalances | null; problem: string | null }>({ value: null, problem: null })
+  const [balanceTile, setBalanceTile] = useState<number | null | undefined>(undefined) // N33
   const [balanceRows, setBalanceRows] = useState<SubcontractingModel['balanceRows']>({ items: null, more: false, problem: null })
   const [ageing, setAgeing] = useState<{ value: Ageing | null; problem: string | null }>({ value: null, problem: null })
   const [stockQ, setStockQ] = useState('')
@@ -68,35 +69,35 @@ function Container() {
   draftRef.current = draft
   const createKey = useRef<string | null>(null)
   const readId = useRef(0)
+  const countsId = useRef(0) // N33
+  const stockId = useRef(0) // N33
 
-  const address = useCallback(
-    (next: { view?: OrderView; q?: string; show?: PageShow }) => {
-      const query = new URLSearchParams()
-      const nextView = next.view ?? view
-      const nextQ = next.q ?? q
-      const nextShow = next.show ?? show
-      if (nextShow === 'stock') query.set('show', 'stock')
-      if (nextView !== 'open') query.set('view', nextView)
-      if (nextQ.trim()) query.set('q', nextQ.trim())
-      const qs = query.toString()
-      return `${pathname}${qs ? `?${qs}` : ''}`
-    },
-    [pathname, view, q, show],
-  )
+  const address = useCallback((next: Partial<PageAddress>) => `${pathname}${addressText({ show, view, q, f, f2, f3, ...next })}`, [pathname, show, view, q, f, f2, f3])
+  // N33: a pick in a bar keeps the page where it is.
+  const go = (next: Partial<PageAddress>) => router.replace(address(next), { scroll: false })
 
   const loadCounts = useCallback(() => {
     if (!can.view) return
-    orderCounts(api)
+    const id = ++countsId.current
+    orderCounts(api, { q: q.trim(), f: tilesUnder })
       .then((value) => {
+        if (id !== countsId.current) return
         setCounts(value)
         setCountsProblem(null)
       })
-      .catch((error: unknown) => setCountsProblem(readProblem(error)))
+      .catch((error: unknown) => id === countsId.current && setCountsProblem(readProblem(error)))
     // B-W2b-344: every job with material open (the Balance open tile's count, the grid's Balance open).
     openBalances(api)
       .then((value) => setBalances({ value, problem: null }))
       .catch((error: unknown) => setBalances({ value: null, problem: readProblem(error) }))
-  }, [api, can.view])
+    // N33: the tile counts what its press shows; the column beside each order keeps the whole read.
+    if (!q.trim() && !f3) setBalanceTile(undefined)
+    else {
+      openBalances(api, { open: true, q, f: f3 })
+        .then((value) => id === countsId.current && setBalanceTile(value.counts.balanceOpen))
+        .catch(() => id === countsId.current && setBalanceTile(null))
+    }
+  }, [api, can.view, q, tilesUnder, f3])
 
   const load = useCallback(async () => {
     if (!can.view) return
@@ -105,7 +106,7 @@ function Container() {
     if (view === 'balance') {
       // B-W2b-344: the tile's saved view is the API's own filter (every piece back, material still open).
       try {
-        const value = await openBalances(api, { open: true })
+        const value = await openBalances(api, { open: true, q, f: f3 })
         if (id !== readId.current) return
         setBalanceRows({ items: value.items, more: false, problem: null })
         setAsOf(new Date().toISOString())
@@ -117,7 +118,7 @@ function Container() {
       return
     }
     try {
-      const page = await listOrders(api, orderQuery(view, q))
+      const page = await listOrders(api, orderQuery(view, q, null, f))
       if (id !== readId.current) return
       setRows({ items: page.items, more: page.nextCursor !== null, problem: null })
       setCursor(page.nextCursor)
@@ -127,7 +128,7 @@ function Container() {
       if (id !== readId.current) return
       setRows({ items: null, more: false, problem: readProblem(error) })
     }
-  }, [api, can.view, view, q, loadCounts])
+  }, [api, can.view, view, q, f, f3, loadCounts])
 
   const loadStock = useCallback(async () => {
     if (!can.view) return
@@ -135,12 +136,14 @@ function Container() {
     subcontractorAgeing(api)
       .then((value) => setAgeing({ value, problem: null }))
       .catch((error: unknown) => setAgeing({ value: null, problem: readProblem(error) }))
+    const id = ++stockId.current
     try {
-      setStock({ value: await workshopStock(api), problem: null })
+      const value = await workshopStock(api, { f: f2 })
+      if (id === stockId.current) setStock({ value, problem: null })
     } catch (error) {
-      setStock({ value: null, problem: readProblem(error) })
+      if (id === stockId.current) setStock({ value: null, problem: readProblem(error) })
     }
-  }, [api, can.view])
+  }, [api, can.view, f2])
 
   useEffect(() => {
     setRows({ items: null, more: false, problem: null })
@@ -161,14 +164,16 @@ function Container() {
 
   const more = useCallback(async () => {
     if (!cursor) return
+    const id = readId.current
     try {
-      const page = await listOrders(api, orderQuery(view, q, cursor))
+      const page = await listOrders(api, orderQuery(view, q, cursor, f))
+      if (id !== readId.current) return // N33: the list changed meanwhile: these rows are of the old filters
       setRows((current) => ({ items: [...(current.items ?? []), ...page.items.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
-      setNotice({ tone: 'danger', words: words(readProblem(error)) })
+      if (id === readId.current) setNotice({ tone: 'danger', words: words(readProblem(error)) })
     }
-  }, [api, cursor, view, q])
+  }, [api, cursor, view, q, f])
 
   // Live: an order changed somewhere → "N updates · Show" (rows never move under the cursor); the tiles follow at once.
   const recount = useCoalesced(() => loadCounts(), 800)
@@ -288,7 +293,7 @@ function Container() {
 
   const exportStock = useCallback(
     (keys: string[]) => {
-      const all = stock.value ? stockRowsOf(stock.value.rows, stockWorkshop, stockQ) : []
+      const all = stock.value ? stockRowsOf(stock.value.rows, stockQ) : []
       const picked = all.filter((row) => keys.includes(stockKey(row)))
       const days = daysOutBy(ageing.value)
       const header = [t('stock.col.workshop'), t('csv.site'), t('stock.col.material'), t('stock.col.lot'), t('stock.col.quantity'), 'UoM', ...(can.cost ? [t('stock.col.value'), t('csv.currency')] : []), t('stock.col.lastSent'), t('stock.col.daysOut')]
@@ -305,7 +310,7 @@ function Container() {
       ])
       downloadText(`stock-at-subcontractors-${new Date().toISOString().slice(0, 10)}.csv`, csvOf(header, csvRows))
     },
-    [stock.value, stockWorkshop, stockQ, can.cost, t, ageing.value],
+    [stock.value, stockQ, can.cost, t, ageing.value],
   )
 
   const exportBalances = useCallback(
@@ -333,6 +338,11 @@ function Container() {
     show,
     view,
     q,
+    // N33
+    filter: ORDERS_BAR.term(here),
+    stockFilter: f2,
+    balanceFilter: f3,
+    balanceTile,
     rows,
     counts,
     countsProblem,
@@ -340,7 +350,6 @@ function Container() {
     balances,
     balanceRows,
     ageing,
-    stockWorkshop,
     stockQ,
     asOf,
     live,
@@ -355,9 +364,12 @@ function Container() {
     <SubcontractingView
       model={model}
       actions={{
-        onShow: (next) => router.replace(address({ show: next })),
-        onView: (next) => router.replace(address({ view: next })),
-        onSearch: (next) => router.replace(address({ q: next })),
+        onShow: (next) => go({ show: next }),
+        // N33: a tile pressed on the stock shows its orders.
+        onView: (next) => go({ ...ORDERS_BAR.view(here, next), show: 'orders' }),
+        onSearch: (next) => go({ q: next }),
+        onFilter: (grid, term) => go(grid === 'f' ? ORDERS_BAR.change(here, term) : { [grid]: term }),
+        onClear: () => go(view === 'balance' ? { q: '', f3: '' } : { view: 'open', q: '', f: '' }),
         onMore: () => void more(),
         onRetry: () => void load(),
         onRetryStock: () => void loadStock(),
@@ -367,7 +379,6 @@ function Container() {
         onShowUpdates: () => void load(),
         onExport: exportRows,
         onExportStock: exportStock,
-        onStockWorkshop: setStockWorkshop,
         onStockSearch: setStockQ,
         // B-W2b-344: a row of the Balance open view opens on the order's Material balance.
         onOpen: (id) => router.push(`${prefix}/purchasing/subcontracting/${id}${view === 'balance' ? '?tab=balance' : ''}`),

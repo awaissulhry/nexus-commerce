@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { PRODUCTION_STRATEGIES, STRATEGY_ITEM_KINDS, STRATEGY_LIMITS } from '@nexus/factory-domain/planning/strategy/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 /**
  * The production strategy per item (B-W2b-319; PLN-061; design planning.mps sec:strategy, SCR-202): per site, every finished
@@ -57,6 +58,8 @@ export const listStrategyContract = defineContract({
     itemIds: z.string().max(200 * 37).optional(),
     /** true: only items a person set; false: only those on the default. */
     set: flag().optional(),
+    /** N33: the list's filter bar (factory-domain views/filters, STRATEGY_FILTERS). */
+    f: filterTerm(),
     cursor: id().optional(),
     limit: z.coerce.number().int().min(1).max(STRATEGY_LIMITS.page.max).optional(),
   }),

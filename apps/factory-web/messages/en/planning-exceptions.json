@@ -60,8 +60,6 @@
     "more": "Actions"
   },
   "kind": {
-    "label": "Type",
-    "all": "Every type",
     "SHORT": "Short",
     "SUPPLY_LATE": "Supply too late",
     "LANE_OVERLOADED": "Lane overloaded",
@@ -121,7 +119,7 @@
   "empty": {
     "noMatch": {
       "title": "No exception matches",
-      "body": "Change the search, the type or the rows shown."
+      "body": "Change the search, the filters or the rows shown."
     },
     "clear": {
       "title": "Nothing the plan could not solve. Well done.",

@@ -179,29 +179,8 @@
     }
   },
   "filter": {
-    "party": "Outside company",
-    "anyParty": "Every outside company",
-    "officeOnly": "Office only",
-    "thisParty": "This company",
     "customers": "Customers",
     "suppliers": "Suppliers and subcontractors",
-    "targetLabel": "Target date",
-    "anyTarget": "Any target date",
-    "target": {
-      "OVERDUE": "Overdue",
-      "THIS_MONTH": "Due this month"
-    },
-    "season": "Season",
-    "anySeason": "Any season",
-    "leadChip": "Lead: {name}",
-    "leadChipPlain": "One lead",
-    "thisLead": "this lead",
-    "clearLead": "Clear the lead filter {name}",
-    "seasonChip": "Season {code}",
-    "clearSeason": "Clear the season filter {code}",
-    "officeChip": "office only",
-    "partyChip": "outside company {name}",
-    "partyChipPlain": "one outside company",
     "searchChip": "search “{q}”"
   },
   "bulk": {
@@ -294,5 +273,18 @@
     "Inquiry": "this request",
     "Shipment": "this shipment",
     "MeasurementProfile": "this measurement profile"
+  },
+  "linkedKind": {
+    "Style": "Product",
+    "SampleRound": "Sample round",
+    "Quote": "Quote",
+    "SalesOrder": "Order",
+    "PurchaseOrder": "Purchase order",
+    "SubcontractOrder": "Subcontract order",
+    "ChangeRequest": "Change request",
+    "Certificate": "Certificate",
+    "Inquiry": "Request",
+    "Shipment": "Shipment",
+    "MeasurementProfile": "Measurement profile"
   }
 }

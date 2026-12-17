@@ -199,17 +199,10 @@
       "title": "Nessun codice difetto ancora"
     },
     "failed": "Non è stato possibile leggere la libreria",
-    "none": "Nessun codice corrisponde a questa ricerca o vista.",
-    "rows": "Righe: {view}",
-    "rowsHeading": "Mostra",
+    "none": "Nessun codice corrisponde a questa ricerca.",
     "search": "Cerca codice o parole",
     "table": "Libreria difetti: categorie e loro difetti",
-    "title": "Libreria difetti",
-    "view": {
-      "active": "Codici attivi",
-      "all": "Tutti i codici",
-      "retired": "Codici ritirati"
-    }
+    "title": "Libreria difetti"
   },
   "move": {
     "ADJUSTMENT": "Registra una rettifica in uscita (la merce torna al fornitore)",

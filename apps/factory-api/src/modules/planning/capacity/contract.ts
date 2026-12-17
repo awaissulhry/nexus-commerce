@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { BUCKET_KINDS } from '@nexus/factory-domain/planning/settings/buckets'
 import { LANE_KINDS } from '@nexus/factory-domain/planning/capacity/load'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 /** B-W2b-20: where a lane's working time comes from (see `calendarState`). */
 export const CALENDAR_STATES = ['OWN', 'INHERITED', 'NONE'] as const
@@ -76,6 +77,8 @@ export const capacityLaneView = output({
   cells: z.array(cellView),
   /** The whole period. */
   overall: output({ availableMinutes: minutes(), bookedMinutes: minutes(), loadPct: z.string().nullable(), overMinutes: minutes() }),
+  /** N33: what it says for the tiles, whatever the period: this week (Monday to Sunday), the next four weeks from today. */
+  glance: output({ overThisWeek: z.boolean(), loadPctThisWeek: z.string().nullable(), freeMinutesNext4Weeks: minutes() }),
   /** Open load not on the board and in no bucket: due before the period's first day (past due), or with no due date. */
   unplaced: output({ pastDueMinutes: minutes(), undatedMinutes: minutes() }),
   /** Work orders on hold that would load it (they book nothing while held). */
@@ -91,6 +94,8 @@ const query = {
   to: businessDate().optional(),
   /** DAY, WEEK (default) or MONTH buckets; PLAN: the site's planning buckets from `from`. */
   bucket: z.enum(CAPACITY_BUCKETS).optional(),
+  /** N33: the filter bar (factory-domain views/filters, CAPACITY_FILTERS): the lanes, and the tiles that count them. */
+  f: filterTerm(),
 }
 
 export const capacityContract = defineContract({

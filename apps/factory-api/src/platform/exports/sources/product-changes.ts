@@ -5,14 +5,17 @@ import type { WaitingView } from '@nexus/factory-domain/product/minutes/contract
 import { listOrders } from '../../../modules/product/changes/orders'
 import { listRequests } from '../../../modules/product/changes/requests'
 import { listWaiting } from '../../../modules/product/minutes/versions'
-import { defineExportSource } from '../source'
+import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { CHANGE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { readTerm, type ChoiceAsk } from '@nexus/factory-domain/views/filters/spec'
+import { barTermWith, defineExportSource } from '../source'
 
 /**
  * Products › Development › Changes & versions (`/products/changes`, the list of SCR-117; B-W2b-244 on B-W2b-226's and
  * B-W2b-215's reads): change requests, change orders and the SMV changes waiting as the list shows them, through the modules'
  * own reads (product.changes.view over each record's company; the SMV changes only as far as the person reads operations,
- * product.routing.view). The address is the page's: `?rows=` (the saved rows; the tiles are four of them), `?kind=`, `?style=`,
- * `?q=`; `?view=released` is another list (no file). The columns are the list's; who raised or wrote it is said as the list
+ * product.routing.view). The address is the page's: `?tile=` (the saved rows; the tiles are four of them; a file asked before
+ * 2026-12 said `?rows=`), `?kind=`, `?style=`, `?q=` and (N33) the filter bar's `?f=`; `?view=released` is another list (no file). The columns are the list's; who raised or wrote it is said as the list
  * says it ("You" / "A colleague": no name in a list). No money.
  */
 
@@ -25,10 +28,12 @@ type Row =
 
 interface Query {
   readonly rows: ChangeRows
-  readonly kind: ChangeKind | null
-  readonly styleId?: string
   readonly q?: string
+  readonly f: string | undefined
 }
+
+/** The three lists are merged by their day, so each is read whole; more of one kind than this is refused in words. */
+const FILE_ROWS = 5_000
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -107,35 +112,35 @@ export const productChanges = defineExportSource<Query, Row>({
   listKey: 'products.changes',
   permission: PRODUCT_CHANGES_VIEW,
   query(address) {
-    const rows = address.get('rows') ?? ''
+    const rows = address.get('tile') ?? address.get('rows') ?? ''
     const kind = address.get('kind') ?? ''
-    const style = address.get('style')
+    const style = address.get('style') ?? address.get('styleId')
     const q = (address.get('q') ?? '').trim().slice(0, 100)
     return {
       rows: (CHANGE_ROWS as readonly string[]).includes(rows) ? (rows as ChangeRows) : 'ALL',
-      kind: (CHANGE_KINDS as readonly string[]).includes(kind) ? (kind as ChangeKind) : null,
-      ...(style && UUID.test(style) ? { styleId: style } : {}),
       ...(q ? { q } : {}),
+      f: barTermWith(address, CHANGE_FILTERS, { kind: (CHANGE_KINDS as readonly string[]).includes(kind) ? kind : undefined, product: style && UUID.test(style) ? style : undefined }),
     }
   },
-  async read(caller, query, _cursor, limit) {
+  async read(caller, query, cursor) {
+    if (cursor !== null) return { rows: [], next: null }
     const me = caller.factoryContext && caller.factoryContext.audience === 'office' ? caller.factoryContext.actorId : null
-    const lists = changeListsOf(query.rows, query.kind)
-    const take = Math.min(Math.max(limit, 1), 200)
-    const filters = { ...(query.styleId ? { styleId: query.styleId } : {}), ...(query.q ? { q: query.q } : {}) }
-    const requests = lists.requests ? (await listRequests(caller, { ...lists.requests, ...filters, limit: take })).rows : []
-    const orders = lists.orders ? (await listOrders(caller, { ...lists.orders, ...filters, limit: take })).rows : []
-    const waiting = lists.smv && !query.styleId ? (await listWaiting(caller, { limit: take })).versions : []
-    const q = query.q?.toLowerCase() ?? null
-    const smv = waiting.filter((one) => (lists.smv === 'all' || one.mayDecide) && (q === null || `${one.operation.code} ${one.operation.name}`.toLowerCase().includes(q)))
+    const lists = changeListsOf(query.rows, (readTerm(CHANGE_FILTERS, query.f, () => true).asks.get('kind') as ChoiceAsk | undefined)?.values ?? [])
+    const filters = { ...(query.q ? { q: query.q } : {}), f: query.f, limit: FILE_ROWS }
+    const requests = lists.requests ? await listRequests(caller, { ...lists.requests, ...filters }) : { rows: [], complete: true }
+    const orders = lists.orders ? await listOrders(caller, { ...lists.orders, ...filters }) : { rows: [], complete: true }
+    const smv = lists.smv ? await listWaiting(caller, { ...filters, ...(lists.smv === 'mine' ? { mine: true } : {}) }) : { versions: [], count: 0 }
+    if (!requests.complete || !orders.complete || smv.count > smv.versions.length) {
+      throw new ValidationError(`More than ${FILE_ROWS} changes of one kind: filter the list first.`, [{ path: 'query', message: 'Narrow the list by its days, its products or its customers.' }])
+    }
     const rows: Row[] = [
-      ...requests.map((request) => ({ kind: 'request' as const, request, me })),
-      ...orders.map((order) => ({ kind: 'order' as const, order, me })),
-      ...smv.map((one) => ({ kind: 'smv' as const, smv: one, me })),
+      ...requests.rows.map((request) => ({ kind: 'request' as const, request, me })),
+      ...orders.rows.map((order) => ({ kind: 'order' as const, order, me })),
+      ...smv.versions.map((one) => ({ kind: 'smv' as const, smv: one, me })),
     ]
     const at = (row: Row): string => (row.kind === 'request' ? row.request.createdAt : row.kind === 'order' ? row.order.createdAt : row.smv.proposal.proposedAt)
     if (query.rows !== 'TO_TRIAGE') rows.sort((a, b) => at(b).localeCompare(at(a)))
-    return { rows: rows.slice(0, take), next: null }
+    return { rows, next: null }
   },
   idOf: (row) => changeRowId(row.kind, row.kind === 'request' ? row.request.id : row.kind === 'order' ? row.order.id : row.smv.proposal.id),
   columns: {

@@ -224,6 +224,7 @@ export function useCustomersDepth(): { readonly depth: ListDepthSlot; readonly w
       term: CUSTOMERS_BAR.term,
       change: CUSTOMERS_BAR.change,
       view: CUSTOMERS_BAR.view,
+      counts: CUSTOMERS_BAR.counts,
       filter: (term, onTerm) =>
         listFilter(CUSTOMER_FILTERS, {
           term,
