@@ -130,6 +130,8 @@ export interface OrdersSheetOrder {
   promised: string | null
   daysLate: number | null
   where: { stage: string | null; health: string | null; held: boolean } | null
+  /** N16 (owner round 2026-12-17, Session 3; additive): the life shown was set by hand — the facts' own life (the Where chip's hand mark). */
+  byHand?: { factsLife: OrderLife } | null
   picture: { fileId: string; contentType: string; small: boolean } | null
   /**
    * owr-s2-40 (D3 a; prototype ui.js:19 orderPage: the order's chosen picture, else its first line's page with "+n"): the pair the row's

@@ -4031,5 +4031,102 @@
       "told": "not e-mailed; the page itself says it is no longer valid.",
       "never": "The request, its amount and its payments do not change."
     }
+  },
+  "stepByHand": {
+    "menu": "Move to a step…",
+    "menuMany": "Move to a step…",
+    "title": "Move to a step",
+    "titleMany": "Move {count} orders to a step",
+    "lead": "Set the step this order shows by hand, when the records are wrong or late. Only the step shown changes.",
+    "leadMany": "Set the step these orders show by hand, with one reason. Only the step shown changes.",
+    "pick": "Which step?",
+    "nowFacts": "now: the facts",
+    "nowShown": "now",
+    "factsChip": "facts: {step}",
+    "step": {
+      "CONFIRMED": "Confirmed",
+      "IN_PRODUCTION": "In production",
+      "READY": "Ready to ship",
+      "SHIPPED": "Shipped",
+      "DELIVERED": "Delivered"
+    },
+    "facts": {
+      "PENDING_APPROVAL": "Waiting for a yes",
+      "CONFIRMED": "Confirmed",
+      "IN_PRODUCTION": "In production",
+      "READY": "Ready to ship",
+      "PARTLY_SHIPPED": "Partly shipped",
+      "SHIPPED": "Shipped",
+      "DELIVERED": "Delivered",
+      "CLOSED": "Closed",
+      "CANCELLED": "Cancelled"
+    },
+    "changes": "What changes",
+    "change": {
+      "shown": "The order shows this step on its page, in the lists and their counts, in search and in exports.",
+      "shownMany": "The {count} orders show this step on their pages, in the lists and their counts, in search and in exports.",
+      "customer": "{customer} reads it on their order as a plain word. No mail is sent.",
+      "customerNot": "{customer} keeps reading the real step.",
+      "customers": "Each customer reads it on their order as a plain word. No mail is sent.",
+      "customersNot": "The customers keep reading the real step.",
+      "history": "The move stays in the order's history with your name and why."
+    },
+    "keeps": "What does NOT move",
+    "keep": {
+      "stock": "Stock",
+      "work": "Work orders and baskets",
+      "shipments": "Shipments: to ship for real, make the shipment",
+      "ddt": "Delivery notes (DDT) and tracking",
+      "money": "Invoices and payments",
+      "door": {
+        "stock": "Warehouse › Stock",
+        "work": "Production › Baskets",
+        "shipments": "Warehouse › Shipments",
+        "ddt": "Warehouse › Shipments › the shipment",
+        "money": "Money › Invoices"
+      }
+    },
+    "why": "Why?",
+    "whyHint": "Needed. It stays in the history with your name.",
+    "show": "Show this step to {customer}",
+    "showMany": "Show this step to the customers",
+    "showHint": "They read “{step}” on their order. No mail is sent.",
+    "showHintNone": "They read the step as a plain word on their order. No mail is sent.",
+    "note": "When the real step moves, the facts take over again by themselves.",
+    "act": "Move to {step}",
+    "actMany": "Move {count} to {step}",
+    "actNone": "Move to a step",
+    "actNoneMany": "Move {count} to a step",
+    "held": {
+      "pick": "Pick a step first.",
+      "card": "This order cannot move to that step: pick another one.",
+      "reason": "Write why first ({min} characters or more).",
+      "reasonLong": "The reason is at most {max} characters.",
+      "tooMany": "At most {max} orders at a time.",
+      "none": "None of the ticked orders can move: closed, cancelled or waiting for a yes."
+    },
+    "chip": "set by hand",
+    "chipHint": "The step shown was set by hand. The facts say: {facts}.",
+    "factsSay": "The facts say: {facts}",
+    "hidden": "Not shown to the customer",
+    "line": "{step} · set by hand. The facts say: {facts}.",
+    "by": "{who} · {when} · why: “{reason}”",
+    "byNoOne": "{when} · why: “{reason}”",
+    "undo": "Undo",
+    "undoGroup": "Undo (all {count})",
+    "undoing": "Undoing…",
+    "done": {
+      "one": "{number} now shows “{step}”. Nothing else moved.",
+      "many": "{count} orders now show “{step}”. Nothing else moved.",
+      "stay": "{count} stay as they are: {list}",
+      "unseen": "{count} are out of your reach.",
+      "undone": "Back to the facts.",
+      "skipped": "{count} skipped: closed, cancelled or waiting for a yes."
+    },
+    "failed": "The step was not moved: {why}",
+    "undoFailed": "Undo did not go through: {why}",
+    "stale": "Someone changed this order a moment ago: read it again and retry.",
+    "refusedOther": "The server refused it. Read the order again and retry.",
+    "menuCount": "Move {count} to a step…"
   }
 }

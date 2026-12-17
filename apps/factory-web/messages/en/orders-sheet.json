@@ -731,7 +731,9 @@
       "asked": "Asked: it changes after the factory’s yes"
     },
     "bulkCount": "{words} · {count}",
-    "bulkNone": "None of the selected orders can do this."
+    "bulkNone": "None of the selected orders can do this.",
+    "byHand": "set by hand",
+    "byHandHint": "The step shown was set by hand. The order page says what the facts say."
   },
   "office": {
     "chip": {

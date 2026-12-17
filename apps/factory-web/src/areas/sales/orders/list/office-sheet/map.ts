@@ -132,6 +132,7 @@ export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate, pr
     promised: row.promised,
     daysLate: row.daysLate,
     where: row.where,
+    byHand: row.byHand, // N16: the step shown was set by hand (the Where chip's hand mark)
     picture: row.picture,
     pair: sheetPairOf(row.pictures), // owr-s2-40 (D3 a): the first line's front + back, while no picture of its own is chosen
     chips: newsChipsOf(row, prefix, t),

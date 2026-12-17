@@ -119,4 +119,11 @@ export const manifest = defineManifest({
   // orders); the handler finds the customer first (orders.view or parties.view over it, else 404) and scopes the orders as the list does;
   // every amount only with the price grain (money.price-marked: absent for Sales, the designers and the floor).
   'GET /sales/customers/:partyId/order-worth': ORDER_READ,
+  // N16 (owner round 2026-12-17, Session 3 PR 3; D4): the step shown on an order, set by hand — orders.step over each order (the
+  // Owner and the Administrator); the handler checks each order's company and customer (access.ts assertSees: another customer's
+  // order is "not found"; in a move of many it is counted, never named).
+  'POST /sales/orders/:orderId/step': { audiences: ['office'], permission: 'orders.step', scope: 'record' },
+  'POST /sales/orders/:orderId/step/undo': { audiences: ['office'], permission: 'orders.step', scope: 'record' },
+  'POST /sales/orders/step-many': { audiences: ['office'], permission: 'orders.step', scope: 'record' },
+  'POST /sales/orders/step-many/:groupId/undo': { audiences: ['office'], permission: 'orders.step', scope: 'record' },
 })

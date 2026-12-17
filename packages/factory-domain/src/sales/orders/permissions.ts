@@ -33,6 +33,10 @@ export const ORDERS_DEFINITIONS = definePermissions('orders', {
   // owr-ov-b2 (design/finish-audit-2026-12-03 BLOCKS B45; the Owner 2026-12-04: "everything should be able to be overridden").
   'freeze.override': { risk: 'write', description: "Change an order anyway where a freeze rule locks it for good at the stage production reached (BLOCKED), with a reason kept in the history; the work orders follow the change as they do today." },
   // B-OM-010 (order money tab D6): the Owner (every permission) and Finance (ORDERS_MONEY_PLAN_ADDS); Sales sees no money.
+  // N16 (owner round 2026-12-17, Session 3 PR 3; D4): the Owner (every permission) only for now — the Administrator template holds no
+  // orders.view (it could move an order it cannot open), and no admin-like template does; more roles later in Admin › Roles. It
+  // bypasses the one-writer rule of the order's step, so it is a right of its own.
+  step: { risk: 'write', description: 'Move an order to any step by hand (the step shown, with a reason, Undo and history): nothing else moves — no stock, work order, shipment or invoice.' },
   moneyPlan: {
     risk: 'write',
     description: "Change an order's money plan by hand: replace the deposit, move a due day, ask again after a waive, accept a short deposit, add, change, rename or remove a payment step, open a step for payment or undo the opening, change the payment terms; a reason each time, kept in the history.",
@@ -46,8 +50,9 @@ export const ORDERS_CLOSE = 'orders.close' satisfies Permission
 export const ORDERS_WAIVE = 'orders.waive' satisfies Permission
 export const ORDERS_MONEY_PLAN = 'orders.moneyPlan' satisfies Permission // B-OM-010
 export const ORDERS_FREEZE_OVERRIDE = 'orders.freeze.override' satisfies Permission // owr-ov-b2 (BLOCKS B45)
+export const ORDERS_STEP = 'orders.step' satisfies Permission // N16 (D4)
 
-export const ORDERS_PERMISSIONS: readonly Permission[] = Object.freeze([ORDERS_VIEW, ORDERS_VIEW_OWN, ORDERS_MANAGE, ORDERS_CLOSE, ORDERS_WAIVE, ORDERS_MONEY_PLAN, ORDERS_FREEZE_OVERRIDE])
+export const ORDERS_PERMISSIONS: readonly Permission[] = Object.freeze([ORDERS_VIEW, ORDERS_VIEW_OWN, ORDERS_MANAGE, ORDERS_CLOSE, ORDERS_WAIVE, ORDERS_MONEY_PLAN, ORDERS_FREEZE_OVERRIDE, ORDERS_STEP])
 
 /**
  * B-OM-010 (order money tab D6, lead L9): who changes an order's money plan by hand (auth/roles/templates; the Owner from every()):

@@ -52,6 +52,9 @@ import { planningHref } from '../../../../../lib/production/work-order-acts/mode
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { tabHref } from '../../../../_shared/record-frame/address' // F-OP-210
 import { TabLink } from '../../../../../lib/tab-link/TabLink' // F-OP-210
+import { StepChip } from '../../step/StepChip' // N16 (Session 3): the step set by hand — the header chip and its Undo
+import { StepWindow } from '../../step/StepWindow' // N16: Move to a step…
+import { stepOffered } from '../../step/model' // N16
 // ---- B-TH-256: what points at the order (its complaints and returns, planning's re-promises, the gates' refusals) ----
 import { DeclineDialog, GateNotices, LinksSaid, RePromiseNotices } from '../links/view/OrderLinks'
 import '../../orders.css'
@@ -212,6 +215,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   const locale = useLocale()
   const { toast } = useToast() // gh-s1-words (A16): Copy the number says it
   const frameRef = useRef<RecordFrameState | null>(null) // F-OP-102: the frame's doors for the band's ⋯ (FrameBridge fills it)
+  const [stepOpen, setStepOpen] = useState(false) // N16 (Session 3): Move to a step…
   const shellSlot = useBandSlot() // owb-of-lm20: the shell's Live, placed on the Overview by the design band's page (owr-s2-25: no Print)
   // owr-s1-14 (look r23; prototype chat.js:38 `peopleBtn` → app.js:119 `chatPeople`): inside the office chat panel's host the band's
   // People is the frame's faces slot (S1's BandPeopleFaces: the ONE people read, a press opens the ORDER CHAT INFO in the panel), never
@@ -439,6 +443,8 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
         ...(model.elsewhere ? [{ id: 'elsewhere', label: t('elsewhere.title'), disabled: !!model.elsewhere.held, description: held(model.elsewhere.held), onSelect: () => actions?.onRecordElsewhere?.() }] : []),
         // owr-a-f15 (W8; no function lost): Close order… for a shipped-in-full order whose main act is not Close (a delivered one has none, as P).
         ...(closeInMenuOf(order, step) ? [{ id: 'close', label: t('step.close'), disabled: !!closeHeld(order, model.can), description: held(closeHeld(order, model.can)), onSelect: () => actions?.onDialog?.({ kind: 'close' }) }] : []),
+        // N16 (owner round 2026-12-17, Session 3; D4): Move to a step… — orders.step (the Owner only for now), an order that may move.
+        ...(stepOffered(!!model.can.step, order.status) ? [{ id: 'step', label: t('stepByHand.menu'), onSelect: () => setStepOpen(true) }] : []),
     ],
     edit: [
         ...(!isFinal(order) && model.can.manage
@@ -571,6 +577,8 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
             // "made to measure" live in Order facts and Linked records (one place per fact).
             <>
               <BandTags tags={tags} />
+              {/* N16 (Session 3): the step set by hand — its chip, "The facts say", Undo (in the page's own meta part). */}
+              <StepChip order={order} may={!!model.can.step} onUndone={(words) => { toast(words, 'success'); actions?.onReload?.() }} />
               <BandHealth order={order} model={model} />
             </>
           ) : (
@@ -579,6 +587,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
               {subject && order.party ? <span className="fw-so-hint">{order.party.legalName}</span> : null}
               {/* owb-of5: the design band's tags — Restricted, n problems (Late is the health chip below). */}
               <BandTags tags={tags} />
+              <StepChip order={order} may={!!model.can.step} onUndone={(words) => { toast(words, 'success'); actions?.onReload?.() }} /* N16 */ />
               {/* F-SA-230 / F-SA-232: health only when it matters (Late, At risk, from the production read; the order read's
                   lateness until it comes), never "On track"; the customer's own urgency. */}
               <BandHealth order={order} model={model} />
@@ -760,6 +769,21 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
       {/* owr-s2-f3 (rows 5, 16): a waiting row's Print again… (S3's ONE window, the order's: every page and card ticked) and the design
           desk's "Done — tell the worker", mounted once for the page. */}
       <PrintAgainWindow open={againOpen} onClose={() => setAgainOpen(false)} companyId={order.companyId} orderId={order.id} />
+      {/* N16 (Session 3): Move to a step… — the ONE window (the ⋯ opens it), mounted once for the page. */}
+      {stepOpen && (
+        <StepWindow
+          open
+          onClose={() => setStepOpen(false)}
+          orders={[{ id: order.id, number: order.number, status: order.status, version: order.version, hand: order.stepByHand?.step ?? null }]}
+          customer={order.party ? customerNameOf(order.party) : null}
+          prefix={model.prefix}
+          onDone={(words) => {
+            setStepOpen(false)
+            toast(words, 'success')
+            actions?.onReload?.()
+          }}
+        />
+      )}
       <FloorDoneWindow model={model.floorAsks} actions={actions?.floorAsks} />
       {/* F-OM-101 / 201: the payment plan's windows (Waive…, Open for payment, every hand act, Undo this payment…), mounted ONCE for the
           page — the GateDialogs pattern. */}

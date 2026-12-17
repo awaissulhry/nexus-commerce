@@ -1,6 +1,8 @@
 'use client'
 
-import Link from 'next/link' // owr-s2-7: Prices ›
+import { StepWindow } from '../../step/StepWindow' // N16
+import { oneCustomerOf, stepOrderOfRow } from './step-rows' // N16
+Link from 'next/link' // owr-s2-7: Prices ›
 import { useEffect, useRef, useState } from 'react'
 import type { PreferencesValue } from '@nexus/ui/patterns'
 import { PreferencesModal } from '../../../../../lib/i18n/ds-parts'
@@ -245,6 +247,8 @@ function Page() {
       {shown?.kind === 'print' && <PrintStartWindow open onClose={() => done(null)} companyId={model.companyId} orderId={shown.orderId} />}
       {shown?.kind === 'printAgain' && <PrintAgainWindow open onClose={() => done(null)} companyId={model.companyId} orderId={shown.orderId} />}
       {shown?.kind === 'ship' && <ShipWholeOrderWindow open onClose={() => done(null)} companyId={model.companyId} orderId={shown.orderId} />}
+      {/* N16 (owner round 2026-12-17, Session 3): Move N to a step… — the ONE step window (the order page's own). */}
+      {shown?.kind === 'step' && <StepWindow open onClose={close} orders={shown.rows.map(stepOrderOfRow)} customer={oneCustomerOf(shown.rows)} prefix={model.prefix} onDone={(words) => done(words)} />}
     </div>
   )
 }

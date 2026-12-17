@@ -731,7 +731,9 @@
       "asked": "Chiesto: cambia dopo il sì della fabbrica"
     },
     "bulkCount": "{words} · {count}",
-    "bulkNone": "Nessuno degli ordini scelti può farlo."
+    "bulkNone": "Nessuno degli ordini scelti può farlo.",
+    "byHand": "a mano",
+    "byHandHint": "La fase mostrata è impostata a mano. La pagina dell’ordine dice cosa dicono i fatti."
   },
   "office": {
     "chip": {

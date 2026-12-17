@@ -1,7 +1,7 @@
 'use client'
 
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
-import { BarChart3, Camera, Check, ChevronDown, ChevronRight, FileText, Hourglass, Paperclip, Plus, Send, Shirt, Trash2, TriangleAlert, X } from 'lucide-react'
+import { BarChart3, Camera, Check, ChevronDown, ChevronRight, FileText, Hand, Hourglass, Paperclip, Plus, Send, Shirt, Trash2, TriangleAlert, X } from 'lucide-react'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import type { ICellRendererParams } from '@nexus/ui/grid'
 import type { Translate } from '../../i18n/messages'
@@ -466,6 +466,13 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
         return (
           <button type="button" className="fw-osh-door fw-osh-cellrow" onClick={() => ctx.onOpen(targetOf('open', order.key))} aria-label={t('part.open', { number: order.number ?? t('part.noNumber') })}>
             <WhereChip order={order} department={ctx.department} />
+            {/* N16 (Session 3): the step shown was set by hand — a dashed hand mark; its tip says what the facts say. */}
+            {order.byHand && (
+              <span className="fw-osh-byhand" title={t('part.byHandHint')}>
+                <Hand size={12} aria-hidden />
+                {t('part.byHand')}
+              </span>
+            )}
             {order.where?.held && <Pill tone="warning">{t('part.onHold')}</Pill>}
           </button>
         )

@@ -785,7 +785,11 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_inspection_plans_w2b_guards`), each its newest body with the marked lines),
    `…_serial_blocks_random_guards` (the brand wall, guard only: a GARMENT_SERIAL block starts at a random free place and overlaps no
    block of its kind, the other kinds still start above the highest; it redefines numbering's `factory_number_block_guard` from
-   `…_leather_stock_w2b_guards`):
+   `…_leather_stock_w2b_guards`), `…_sales_order_step_set_guards` (N16 "step by hand", owner round 2026-12-17: SalesOrderStepSet
+   append-only but for its end set once, at most one standing row per order (the partial unique `SalesOrderStepSet_one_standing`),
+   never on a Closed / Cancelled order or one waiting for a yes, never the facts' own step; and the NEW trigger
+   `SalesOrder_step_set_ends` (AFTER UPDATE OF "status"): the facts moved, so the standing hand step ends (FACTS); no earlier function
+   redefined):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

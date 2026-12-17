@@ -1,5 +1,6 @@
 'use client'
 
+import { stepRowsPlanOf } from './step-rows' // N16 (Session 3): the rows Move N to a step… takes
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import type { Tone } from '@nexus/ui/primitives'
@@ -60,6 +61,7 @@ export type OfficeWindowState =
   | { readonly kind: 'print' | 'printAgain' | 'ship'; readonly orderId: string }
   | { readonly kind: 'designer'; readonly rows: readonly SheetRowRead[]; readonly skipped: number } /* owb-of4: Give to the designer */
   | { readonly kind: 'mockup'; readonly orderKey: string; readonly orderId: string; readonly lineId: string } /* owr-s5-f1011 (row 41) */
+  | { readonly kind: 'step'; readonly rows: readonly SheetRowRead[] } /* N16 (Session 3): Move N to a step… */
 
 export interface OfficeSheetModel {
   /** owr-s1-f4b (F4; P sheetGo): the sheet row key of the line "Open the sheet" named (its product cell takes the cursor); null: none. */
@@ -156,6 +158,8 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const prefix = companyPrefix(session.company?.code ?? '')
   const companyId = session.company?.id ?? session.companies[0]?.id ?? ''
   const manage = session.permissions.includes('orders.manage')
+  const mayStep = session.permissions.includes('orders.step') // N16 (Session 3; D4): Move N to a step…
+  const o = useT('orders') // N16: the step window's words
   const asked = params?.get('life') ?? null
   const filter: SheetFilter = isSheetFilter(asked) ? asked : 'all'
   const q = params?.get('q') ?? ''
@@ -579,9 +583,24 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
             { id: 'restrict', words: t('office.bulk.restrict'), icon: 'lock', run: (keys: readonly string[]) => void runRestrict(keys), countOf: (keys: readonly string[]) => restrictPlanOf(rowsRef.current ?? [], keys).go.length },
           ]
         : []),
+      // N16 (owner round 2026-12-17, Session 3): Move N to a step… — the confirmed orders (≤ 50 at a time; the rest are told by the server).
+      ...(mayStep
+        ? [
+            {
+              id: 'step',
+              words: o('stepByHand.menuMany'),
+              icon: 'hand',
+              run: (keys: readonly string[]) => {
+                const plan = stepRowsPlanOf(rowsRef.current ?? [], keys)
+                if (plan.go.length > 0) setShown({ kind: 'step', rows: plan.go })
+              },
+              countOf: (keys: readonly string[]) => stepRowsPlanOf(rowsRef.current ?? [], keys).go.length,
+            },
+          ]
+        : []),
       { id: 'export', words: t('office.bulk.export'), icon: 'download', run: runExport },
     ],
-    [manage, t, runConfirm, openDesigner, runRestrict, runExport],
+    [manage, mayStep, o, t, runConfirm, openDesigner, runRestrict, runExport],
   )
 
   const products = useMemo(() => kindWordsFor(locale, reader), [locale, reader]) // owr-a-f15b (W10): the kinds' words, a piece's name

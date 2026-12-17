@@ -1,5 +1,6 @@
 'use client'
 
+import { StepChip } from '../../../step/StepChip' // N16: the step set by hand's Where line
 import { useState } from 'react' // F-OO-106: the credit dialog's note (F-CO-K2: "Show {n} more" is the kit's Strips' own)
 import { BandLive } from '../../band/view/BandDoors' // owb-of-lm20
 import { Menu } from '@nexus/ui/components' // F-OO-107: Menu (More ▾)
@@ -262,6 +263,9 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
         </>
       }
     >
+      {/* N16 (owner round 2026-12-17, Session 3): the step set by hand — "Shipped · set by hand. The facts say: Ready to ship.", who, when,
+          why, Undo (the page reads the order again after it). */}
+      <StepChip order={order} may={!!model.can.step} onUndone={() => actions?.onReload?.()} line />
       <WhereHero orderId={order.id}
         number={order.number}
         read={model.flow.picture.read}

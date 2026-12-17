@@ -89,8 +89,10 @@ const sheetRow = output({
   number: z.string().nullable(),
   subject: z.string().nullable(),
   party: sheetParty,
-  /** The base's key (factory-domain sales/order-life): the web draws it with StateChip only. */
+  /** The base's key (factory-domain sales/order-life): the web draws it with StateChip only. N16: of the step SHOWN (a hand step's). */
   life,
+  /** N16 (owner round 2026-12-17): ORDER only — the life shown was set by hand (the chip says "set by hand"; the facts' own life beside it). */
+  byHand: output({ factsLife: life }).nullable().default(null),
   wantedFor: businessDate().nullable(),
   promised: businessDate().nullable(),
   daysLate: z.number().int().nullable(),

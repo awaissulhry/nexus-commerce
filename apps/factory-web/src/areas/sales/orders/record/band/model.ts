@@ -1,3 +1,4 @@
+import type { HandStep } from '@nexus/factory-domain/sales/orders/step-set' // N16
 import { orderLifeOf, type LifeNote, type OrderLife, type OrderLifeAnswer, type OrderStatusFacts } from '@nexus/factory-domain/sales/order-life'
 import type { ReadPictures } from '../../../../../lib/record-picture/cache'
 import type { SaveOrderPicture } from '../../../../../lib/record-picture/api'
@@ -127,10 +128,12 @@ export function warehouseFactsOf(legs: readonly LegFacts[] | null | undefined): 
 }
 
 /** A sales order's life from what the office reads: its status, its pieces and S3's legs (a leg arrived and not sent on). */
-export function lifeOfOrder(order: { readonly status: OrderStatusFacts['status']; readonly progress: { readonly shipped: number; readonly ordered: number } }, legs?: readonly LegFacts[] | null): OrderLifeAnswer {
+export function lifeOfOrder(order: { readonly status: OrderStatusFacts['status']; readonly progress: { readonly shipped: number; readonly ordered: number }; /* N16 */ readonly stepByHand?: { readonly step: HandStep } | null }, legs?: readonly LegFacts[] | null): OrderLifeAnswer {
   return orderLifeOf({
     order: {
       status: order.status,
+      // N16 (owner round 2026-12-17, Session 3): the step set by hand while it stands is the life shown (the server's ONE rule).
+      handStep: order.stepByHand?.step ?? null,
       pieces: { shipped: order.progress.shipped, total: order.progress.ordered },
       atOurWarehouse: legs ? legs.some((leg) => leg.state === 'AT_OUR_WAREHOUSE') : null,
     },
