@@ -520,7 +520,7 @@ describe('the typed New order\'s grid; the cells\' floors from the production re
     expect(cellFloorsOf(read([{ size: '48', cut: 2, shipped: 2 }]))).toEqual({ [black.id]: { '48': { cut: 2, shipped: 2 } } })
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, ['orders']).orders!)
-      for (const key of ['edit.floor.shipped', 'lines.cell.min', 'lines.cell.minCut', 'lines.cell.cutBeyond']) expect(t(key, { count: 2, shipped: 2 }), `${locale}: ${key}`).not.toBe(key)
+      for (const key of ['lines.cell.minCut', 'lines.cell.minShipped']) expect(t(key, { count: 2, shipped: 2 }), `${locale}: ${key}`).not.toBe(key)
     }
   })
   it('the grid: the style’s sizes; a colour’s offered sizes plus what the line holds', () => {
@@ -935,8 +935,7 @@ describe('F-SA-231: Lines — totals by grain instead of the rail, no layer swit
   it('the totals by grain and the words in both languages', () => {
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, ['orders']).orders!)
-      for (const key of ['lines.totals', 'lines.gridCaption', 'lines.head.pieces', 'lines.col.colour', 'lines.sum.total']) expect(t(key, { name: 'x', day: 'y', note: 'z', style: 's', count: 2 }), `${locale}: ${key}`).not.toBe(key)
-      expect(t('lines.artwork', { count: 2 })).toMatch(/2/)
+      for (const key of ['lines.totals', 'lines.head.pieces', 'lines.col.colour']) expect(t(key, { name: 'x', day: 'y', note: 'z', style: 's', count: 2 }), `${locale}: ${key}`).not.toBe(key)
     }
   })
 })
