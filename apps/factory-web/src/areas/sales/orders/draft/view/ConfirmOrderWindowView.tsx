@@ -118,7 +118,17 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
               <span className="fw-od-quiet">{[model.customer || null, f('lm.confirm.pieces', { count: record.request.summary.pieces })].filter(Boolean).join(' · ')}</span>
             </span>
           </div>
-          {confirm.failed ? <Banner tone="danger" title={confirm.failed.startsWith('cf.') ? f(confirm.failed) : confirm.failed} /> : null}
+          {confirm.failed ? (
+            <Banner tone="danger" title={confirm.failed.startsWith('cf.') ? f(confirm.failed) : confirm.failed}>
+              {confirm.why?.length ? (
+                <ul className="fw-od-notes">
+                  {confirm.why.map((words) => (
+                    <li key={words}>{words}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </Banner>
+          ) : null}
           {/* A-5 (the one stop that stays): a line without a product — pick it here, or in the sheet; the main button waits. */}
           {product ? (
             <Banner tone="danger" title={f('cf.pickProductTitle')}>

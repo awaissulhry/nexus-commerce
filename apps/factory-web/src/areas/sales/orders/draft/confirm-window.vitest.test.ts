@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { ApiError } from '../../../../lib/api/errors'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { productRowsOf } from '../../../../lib/order-draft/model'
@@ -7,6 +8,7 @@ import { DRAFT_NS } from '../../../../lib/order-draft/words'
 import { describedLine, kindsRecord, TODAY } from '../../../../portal/customer/neworder/design-data'
 import { ORDER_FLOW_NS } from '../record/flow-words'
 import { confirmRowsOf, openDetailsOf, productHeldOf, promiseProblemOf, promiseStartOf } from './confirm-model'
+import { confirmWhyOf } from './use-confirm-order'
 
 /**
  * owb-of5 step 4 — THE Confirm window (design plan § 5g, § 5zl A; L1 pick A): the promised day (a past day refused in words, an empty
@@ -109,5 +111,21 @@ describe('owb-of6 (lead S2, shared-asks 09:04): `&confirm=1` opens THE Confirm w
     expect(page).toContain("if (record.request.status !== 'DRAFT' && record.request.status !== 'SENT') return")
     expect(page).toContain('if (mayConfirm) confirmOrder.actions.onOpen?.()')
     expect(page).toContain("next.delete('confirm')")
+  })
+})
+
+describe('Session 2 PR 4 (list point 11): a refusal of the Confirm says what was not accepted', () => {
+  const refusal = (kind: 'invalid' | 'conflict' | 'forbidden', issues: { path: string; message: string }[]) => new ApiError(kind, kind === 'invalid' ? 400 : 409, kind, 'x', null, issues)
+  it('the server’s words, each once; the draft’s version is no reason; no words for a right or a lost connection', () => {
+    const size = { path: 'body/lines/0/sizes', message: 'Line 2: Size 54 is not offered for JKT-100 in this colourway.' }
+    expect(confirmWhyOf(refusal('invalid', [size, size]))).toEqual([size.message])
+    expect(confirmWhyOf(refusal('conflict', [{ path: 'version', message: 'The current version is 4.' }]))).toEqual([])
+    expect(confirmWhyOf(refusal('forbidden', [size]))).toEqual([])
+    expect(confirmWhyOf(new Error('x'))).toEqual([])
+  })
+  it('the window draws them under its own sentence', () => {
+    const view = read('./view/ConfirmOrderWindowView.tsx')
+    expect(view).toContain('{confirm.why?.length ? (')
+    expect(view).toContain('{confirm.why.map((words) => (')
   })
 })

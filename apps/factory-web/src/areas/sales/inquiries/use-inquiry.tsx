@@ -15,8 +15,8 @@ import { readThreadPage } from '../../_shared/record-thread/api'
 // B-TH-286 (B-TH-091): the Request note moved into the thread as a pinned office note.
 import { pinRequestNote } from '../../_shared/record-thread/api'
 import { useLiveBus } from '../../../shell/live/use-live'
-// B-TH-252: "Start a project…" from the request.
 import { stylesFor } from './new-request'
+// B-TH-252: "Start a project…" from the request.
 import { useStartProject } from './use-start-project'
 // B-TH-290: production's answer on the request.
 import { useProductionAnswer } from './use-production-answer'
