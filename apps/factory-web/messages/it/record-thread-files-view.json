@@ -17,7 +17,9 @@
   "refused": {
     "title_one": "Un file non è stato aggiunto",
     "title_other": "{count} file non sono stati aggiunti",
-    "dismiss": "Chiudi"
+    "dismiss": "Chiudi",
+    "others_one": "L'altro file è sull'ordine.",
+    "others_other": "Gli altri sono sull'ordine."
   },
   "forbidden": {
     "title": "Non puoi vedere i file di questo record",
@@ -448,6 +450,12 @@
       "remove": "Non è stato possibile rimuovere il file. Riprova.",
       "putBack": "Non è stato possibile rimettere il file. Riprova.",
       "add": "Non è stato possibile aggiungere i file. Riprova."
+    },
+    "refused": {
+      "remove": "Non è stato possibile rimuovere il file. {detail}",
+      "removePlain": "Non è stato possibile rimuovere il file.",
+      "putBack": "Non è stato possibile rimettere il file. {detail}",
+      "putBackPlain": "Non è stato possibile rimettere il file."
     }
   }
 }

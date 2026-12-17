@@ -435,7 +435,13 @@
       "needLine": "Choose the line.",
       "pickLine": "Choose a line…",
       "name": "Its name",
-      "namePh": "For example: logo.svg"
+      "namePh": "For example: logo.svg",
+      "notAdded_one": "{count} file was not added: {names}.",
+      "notAdded_other": "{count} files were not added: {names}.",
+      "waits_one": "{names} waits for the virus check.",
+      "waits_other": "{names} wait for the virus check.",
+      "others_one": "The other file is on the order.",
+      "others_other": "The others are on the order."
     },
     "zipFailed": "The files could not be downloaded. Try again in a moment.",
     "zipping": "Making the zip file…",

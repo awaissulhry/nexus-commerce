@@ -41,7 +41,7 @@ import { usePortalFileTiles } from './files-tiles' // s3-files (Session 3 PR 1):
 import { useMockupBig } from '../../../lib/order-lines/mockup-big' // owr-s4-f2b: moved to lib
 import { useMockupSheets } from './mockup-sheets'
 import { useDesignWindow } from './use-design-window' // owr-s1-r5-4: the confirmed order's ONE design window, on the request's waiting artwork
-import { askOnRequest, downloadRequestFilesZip, fetchRequestAsks, mayAddRequestFile, requestDeliveryOf, requestFilesReadOf, requestFilesSideOf, requestLinesOf, requestMaterialsOf, requestStepsOf, requestWaitRowsOf } from './request-look'
+import { askOnRequest, downloadRequestFilesZip, fetchRequestAsks, mayAddRequestFile, requestDeliveryOf, requestFilesReadOf, requestFilesSideOf, requestLinesOf, requestMaterialsOf, requestRemovedFilesOf, requestStepsOf, requestWaitRowsOf } from './request-look'
 import { requestPriceToSet, requestWaitingLinesOf } from './request-look' // owr-s1-p4 (FINISH PORTAL H5 + H6)
 import { AsksChangesWindow } from './view/AsksChangesWindow'
 import { useOrderWords } from './words'
@@ -278,7 +278,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
         // owr-s1-p4 (FINISH PORTAL H6): "Attach a mockup" files the line's LOGO (its mockup on the page: request-look mockupsOf).
         const { file: announced, upload } = await draftPort.announceFile(id, { part: place.mockup && place.lineId ? 'LOGO' : 'REFERENCE', ...(place.lineId ? { lineId: place.lineId } : {}), originalName: name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes) }, newIdempotencyKey())
         await putToStore(upload, new Blob([bytes], { type: contentType }))
-        await draftPort.completeFile(id, announced.id, newIdempotencyKey())
+        return draftPort.completeFile(id, announced.id, newIdempotencyKey()) // s3-files: its status (on the order, or held by the virus check)
       },
       zip: () => downloadRequestFilesZip(api, id),
     }),
@@ -289,8 +289,9 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
     readAsks()
   }, [onRead, readAsks])
   const filesActs = useFilesTabActs({ api, orderId: id, side, held, reload: reloadFiles, port: filesPort })
-  // s3-files: Rename… · Replace… · Remove (Undo) where the request read's `canChange` says yes; the request read has no "Removed (n)".
-  const fileTiles = usePortalFileTiles({ api, orderId: id, read: filesRead, reload: reloadFiles, held, removedFold: false })
+  // s3-files: Rename… · Replace… · Remove (Undo) where the request read's `canChange` says yes; "Removed (n)" from its own `removedFiles`.
+  const removedFiles = useMemo(() => (record ? requestRemovedFilesOf(record) : []), [record])
+  const fileTiles = usePortalFileTiles({ api, orderId: id, read: filesRead, reload: reloadFiles, held, removedFiles })
   // H8 (P/dl.js fileViewer): a file opens in the ONE viewer (← / → over every file, Download); a card's download saves it.
   const listed = useMemo(() => (filesRead ? orderShownFilesOf(orderSectionsOf(filesRead, 'customer')) : null), [filesRead])
   const openFile = useCallback(async (fileId: string, mode: 'preview' | 'download') => {

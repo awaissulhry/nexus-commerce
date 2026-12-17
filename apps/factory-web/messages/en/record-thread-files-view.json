@@ -17,7 +17,9 @@
   "refused": {
     "title_one": "One file was not added",
     "title_other": "{count} files were not added",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "others_one": "The other file is on the order.",
+    "others_other": "The others are on the order."
   },
   "forbidden": {
     "title": "You cannot see this record's files",
@@ -448,6 +450,12 @@
       "remove": "The file could not be removed. Try again.",
       "putBack": "The file could not be put back. Try again.",
       "add": "The files could not be added. Try again."
+    },
+    "refused": {
+      "remove": "The file could not be removed. {detail}",
+      "removePlain": "The file could not be removed.",
+      "putBack": "The file could not be put back. {detail}",
+      "putBackPlain": "The file could not be put back."
     }
   }
 }

@@ -9,7 +9,7 @@ import type { OrderRecord, PortalFileAsk } from '../api'
 import { linesWaitRowShown, waitingLinesOf, type WaitingLine } from '../line-waits' // owr-s1-p3 (FINISH PORTAL H6)
 import { lifeOf } from '../overview/look' // owr-s1-p3
 import { LinePicture, lineName } from './overview/LookWhere' // owr-s1-p3: the line's picture and name, as the Overview's
-import { ADD_NAME_MAX, ASK_WHAT_MAX, filesAnswerOf, mayAnswerAsk, saidStays, withGroupWords, type AddWindow, type AgainWindow, type AskWindow, type FilesActsModel } from '../files-tab'
+import { ADD_NAME_MAX, addSaidOf, ASK_WHAT_MAX, filesAnswerOf, mayAnswerAsk, saidStays, withGroupWords, type AddOutcome, type AddWindow, type AgainWindow, type AskWindow, type FilesActsModel } from '../files-tab'
 import { ASK_AGAIN_WHY_MAX } from '../api'
 import { DateField } from '../../../../lib/i18n/ds-parts'
 import { orderTitleOf, shownLinesOf } from '../model'
@@ -135,7 +135,7 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
         ) : null}
         {/* B-OF-005: a person without prices is not told a priced file exists — this line says it once. */}
         {model.record && !model.record.seesPrices ? <PricesNote /> : null}
-        <FilesSaid said={acts?.said ?? null} onSaid={actions?.onFilesSaid} />
+        <FilesSaid said={acts?.said ?? null} added={acts?.addOutcome} onSaid={actions?.onFilesSaid} />
       </Section>
       {acts?.window ? <AddFileWindow window={acts.window} order={order} lines={model.record ? shownLinesOf(model.record.lines) : []} actions={actions} /> : null}
       {acts?.askWindow ? <AskFileWindow window={acts.askWindow} order={order} actions={actions} /> : null}
@@ -146,9 +146,10 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
 
 /**
  * s3-files: the outcome of the tab's last act. One that worked ("The file is on the order.") is a toast, said once (its own live region),
- * never a line left under the list; one that failed stays as a line until the next act.
+ * never a line left under the list; one that failed stays as a line until the next act. Files added (`added`): the ones that did not go and
+ * the ones the virus check still holds by name, and that the others are on the order.
  */
-export function FilesSaid({ said, onSaid }: { said: string | null; onSaid?: (() => void) | undefined }) {
+export function FilesSaid({ said, added, onSaid }: { said: string | null; added?: AddOutcome | null | undefined; onSaid?: (() => void) | undefined }) {
   const page = usePageWords()
   const { toast } = useToast()
   const worked = said && !saidStays(said) ? said : null
@@ -162,7 +163,7 @@ export function FilesSaid({ said, onSaid }: { said: string | null; onSaid?: (() 
   }, [worked])
   return said && !worked ? (
     <p className="fw-pord-hint" role="status">
-      {page(`filesTab.${said}`)}
+      {added ? addSaidOf(added).map((line) => page(`filesTab.${line.key}`, line.params)).join(' ') : page(`filesTab.${said}`)}
     </p>
   ) : null
 }
