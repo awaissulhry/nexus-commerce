@@ -158,6 +158,8 @@ export interface ComplaintQuery {
   returnId?: string | null
   owner?: string | null
   q?: string | null
+  /** N33: the filter bar's term. */
+  f?: string | null
   cursor?: string | null
   limit?: number
 }
@@ -178,6 +180,7 @@ export function listComplaints(api: ApiClient, query: ComplaintQuery, signal?: A
       returnId: query.returnId,
       owner: query.owner,
       q: query.q?.trim(),
+      f: query.f,
       cursor: query.cursor,
       limit: query.limit,
     }),
@@ -189,6 +192,8 @@ export function listComplaints(api: ApiClient, query: ComplaintQuery, signal?: A
 const alertSchema = z.object({ id: z.string(), number: z.string(), summary: z.string(), style: styleRef.nullable(), batchNumber: z.string().nullable(), serial: z.string().nullable(), raisedAt: z.string(), version: z.number() })
 export type SafetyAlert = z.infer<typeof alertSchema>
 const countsSchema = z.object({
+  /** Every new complaint, whatever the list asks: the queue of Triage. */
+  toTriage: z.number(),
   tiles: z.object({ new: z.number(), safety: z.number(), dueSoon: z.number(), open: z.number(), answeredMonth: z.number() }),
   safetyAlerts: z.array(alertSchema),
   moreSafetyAlerts: z.number(),
@@ -196,7 +201,11 @@ const countsSchema = z.object({
 })
 export type ComplaintCounts = z.infer<typeof countsSchema>
 
-export const complaintCounts = (api: ApiClient, signal?: AbortSignal): Promise<ComplaintCounts> => api.get('/quality/complaints/counts', { schema: countsSchema, signal })
+/** What the tiles count under (N33): the list's own terms but the state of a row. */
+export type ComplaintCountsQuery = Pick<ComplaintQuery, 'shipmentId' | 'returnId' | 'owner' | 'q' | 'f'>
+
+export const complaintCounts = (api: ApiClient, query: ComplaintCountsQuery = {}, signal?: AbortSignal): Promise<ComplaintCounts> =>
+  api.get('/quality/complaints/counts', { query: clean({ shipmentId: query.shipmentId, returnId: query.returnId, owner: query.owner, q: query.q?.trim(), f: query.f }), schema: countsSchema, signal })
 
 const peopleSchema = z.object({ owners: z.array(person), told: z.array(z.object({ id: z.string(), name: z.string(), as: z.enum(['OWNER', 'QUALITY']) })) })
 export type ComplaintPeople = z.infer<typeof peopleSchema>

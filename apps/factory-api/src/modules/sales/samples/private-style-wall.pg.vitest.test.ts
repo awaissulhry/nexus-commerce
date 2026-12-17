@@ -36,6 +36,8 @@ const manager = newId()
 const MANAGER: Permission[] = ['sales.samples.view', 'sales.samples.manage', 'workorders.view']
 const SESSIONS: Record<string, SessionContext> = {
   manager: { audience: 'office', tenantId: T, actorId: manager, grants: [{ permissions: MANAGER, companies: 'all', sites: 'all', parties: 'all' }] },
+  // N33: reaches brand B only.
+  betaOnly: { audience: 'office', tenantId: T, actorId: newId(), grants: [{ permissions: ['sales.samples.view'], companies: 'all', sites: 'all', parties: [beta] }] },
 }
 
 let h: Harness
@@ -89,5 +91,27 @@ describe("T12: a round for brand B on brand A's private style is refused (B-TH-0
     expect(own.json().round).toMatchObject({ party: { id: alpha } })
     const internal = await post('/sales/samples/rounds', { styleId: jacket, companyId: companyA, kind: 'FIT', cells: [{ size: '52', quantity: 1 }] })
     expect(internal.statusCode, internal.body).toBe(201)
+  })
+})
+
+describe('N33: the filter bar of the sample rounds keeps the wall', () => {
+  const get = async (person: string, url: string): Promise<Json> => {
+    const response = await app.inject({ method: 'GET', url, headers: { 'x-test-session': person } })
+    expect(response.statusCode, response.body).toBe(200)
+    return response.json()
+  }
+
+  it('the customer, the internal rounds and the owner narrow the rows and every tile; a person of brand B never reads brand A in the choices', async () => {
+    const list = (person: string, f: string) => get(person, `/sales/samples/rounds?f=${f}`)
+    const own = await list('manager', `customer:${alpha};owner:me`)
+    expect(own.rows.length).toBeGreaterThan(0)
+    expect(own.rows.every((row: Json) => row.party.id === alpha && row.createdById === manager)).toBe(true)
+    expect(own.counts.ALL).toBe(own.rows.length)
+    expect((await list('manager', 'internal:yes')).rows.every((row: Json) => row.party === null)).toBe(true)
+    expect((await list('manager', `customer:${alpha};internal:yes`)).rows).toEqual([])
+    const customers = async (person: string) => (await get(person, '/list-filters/products.samples/customer')).choices.map((choice: Json) => choice.value)
+    expect(await customers('manager')).toContain(alpha)
+    expect(await customers('betaOnly')).not.toContain(alpha)
+    expect((await list('betaOnly', `customer:${alpha}`)).rows).toEqual([])
   })
 })

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { filterTerm } from '../../views/filters/term'
 import { id, input, instant, output } from '../../core/contracts'
 import { bomRevisionView } from '../bom/contracts'
 import { STYLE_STATUSES } from '../styles/rules'
@@ -28,6 +29,8 @@ export const listPomsQuery = input({
   /** Exactly this company's points and the tenant-wide ones. */
   companyId: id().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+  /** N33: the filter bar's term. */
+  f: filterTerm(),
   cursor: z.string().max(200).optional(),
 })
 export type ListPomsQuery = z.output<typeof listPomsQuery>

@@ -20,6 +20,9 @@ export interface LotQuery {
   readonly siteId?: string | undefined
   readonly status?: 'QUARANTINE' | 'RELEASED' | 'REJECTED' | 'BLOCKED' | undefined
   readonly onHold?: boolean | undefined
+  /** N33: any of these suppliers; at any of these sites. */
+  readonly supplierIds?: readonly string[] | undefined
+  readonly siteIds?: readonly string[] | undefined
   readonly q?: string | undefined
   readonly limit: number
 }
@@ -32,10 +35,11 @@ export async function listLots(caller: CommandCaller, query: LotQuery) {
     ...(query.siteId ? { siteId: query.siteId } : {}),
     ...(query.status ? { qualityStatus: query.status } : {}),
     ...(query.onHold ? { qualityStatus: { in: ['QUARANTINE', 'BLOCKED'] } } : {}),
+    ...(query.supplierIds ? { supplierId: { in: [...query.supplierIds] } } : {}),
     ...(query.q?.trim() ? { code: { contains: query.q.trim(), mode: 'insensitive' } } : {}),
   }
   return caller.withClient(async (client) => {
-    const rows = await client.lot.findMany({ where: { AND: [scope, filter] }, select: LOT_SELECT, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: query.limit })
+    const rows = await client.lot.findMany({ where: { AND: [scope, filter, query.siteIds ? { siteId: { in: [...query.siteIds] } } : {}] }, select: LOT_SELECT, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: query.limit })
     // B-W2b-288 (FU2:03): the Lab cost column — the lab prices of each lot's results, per currency; read only for a caller
     // with the cost grain (the grain filter drops the field for everyone else).
     const costs = holds(actorOf(context), 'money.cost') ? labCostsByLot(await processLabResults().costs(client, rows.map((row) => row.id))) : new Map<string, LabCostSum[]>()

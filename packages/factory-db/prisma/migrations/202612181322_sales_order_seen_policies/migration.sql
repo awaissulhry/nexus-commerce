@@ -786,6 +786,23 @@ CREATE POLICY "factory_floor_runtime_insert" ON "public"."ChangeRequest" AS PERM
 CREATE POLICY "factory_runtime_select" ON "public"."ChangeRequest" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_insert" ON "public"."ChangeRequest" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_update" ON "public"."ChangeRequest" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+-- "public"."ChatFloorBridge"
+ALTER TABLE "public"."ChatFloorBridge" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."ChatFloorBridge" FORCE ROW LEVEL SECURITY;
+DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'ChatFloorBridge' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'ChatFloorBridge'); END LOOP; END $$;
+REVOKE ALL ON TABLE "public"."ChatFloorBridge" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
+GRANT SELECT, INSERT ON TABLE "public"."ChatFloorBridge" TO "factory_runtime";
+CREATE POLICY "factory_runtime_select" ON "public"."ChatFloorBridge" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_insert" ON "public"."ChatFloorBridge" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+-- "public"."ChatFloorMember"
+ALTER TABLE "public"."ChatFloorMember" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."ChatFloorMember" FORCE ROW LEVEL SECURITY;
+DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'ChatFloorMember' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'ChatFloorMember'); END LOOP; END $$;
+REVOKE ALL ON TABLE "public"."ChatFloorMember" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
+GRANT SELECT, INSERT, UPDATE ON TABLE "public"."ChatFloorMember" TO "factory_runtime";
+CREATE POLICY "factory_runtime_select" ON "public"."ChatFloorMember" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_insert" ON "public"."ChatFloorMember" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_update" ON "public"."ChatFloorMember" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 -- "public"."ChatGroup"
 ALTER TABLE "public"."ChatGroup" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."ChatGroup" FORCE ROW LEVEL SECURITY;
@@ -6731,6 +6748,14 @@ CREATE POLICY "factory_runtime_select" ON "public"."TeamMember" AS PERMISSIVE FO
 CREATE POLICY "factory_runtime_insert" ON "public"."TeamMember" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_update" ON "public"."TeamMember" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_delete" ON "public"."TeamMember" AS PERMISSIVE FOR DELETE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+-- "public"."TeamRoom"
+ALTER TABLE "public"."TeamRoom" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."TeamRoom" FORCE ROW LEVEL SECURITY;
+DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'TeamRoom' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'TeamRoom'); END LOOP; END $$;
+REVOKE ALL ON TABLE "public"."TeamRoom" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
+GRANT SELECT, INSERT ON TABLE "public"."TeamRoom" TO "factory_runtime";
+CREATE POLICY "factory_runtime_select" ON "public"."TeamRoom" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_insert" ON "public"."TeamRoom" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 -- "public"."TechnicalFile"
 ALTER TABLE "public"."TechnicalFile" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."TechnicalFile" FORCE ROW LEVEL SECURITY;

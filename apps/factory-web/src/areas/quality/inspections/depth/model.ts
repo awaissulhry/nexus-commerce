@@ -41,35 +41,15 @@ export const NO_DEPTH: DepthCan = depthCan([])
 /** The kinds of the one list (design qi-grid "Kind (Incoming · In-line · Final · Return)": returns are graded on the return). */
 export const KINDS = ['INCOMING', 'INLINE', 'FINAL'] as const
 export type Kind = (typeof KINDS)[number]
-export type KindFilter = 'all' | Kind
-
-const KIND_TERMS: Readonly<Record<string, Kind>> = { incoming: 'INCOMING', inline: 'INLINE', final: 'FINAL' }
-
-/** `?kind=incoming|inline|final` (the list's own address term; a saved view keeps it). */
-export function kindFromAddress(params: { get(name: string): string | null } | null | undefined): KindFilter {
-  return KIND_TERMS[params?.get('kind') ?? ''] ?? 'all'
-}
-
-export const kindTerm = (kind: KindFilter): string | null => (kind === 'all' ? null : kind.toLowerCase())
 
 /** The views the incoming and in-line rows join (the others are about final inspections: assignees, releases, holds). */
 export const UNION_VIEWS = ['all', 'open'] as const
 
 export const viewJoins = (view: string): boolean => (UNION_VIEWS as readonly string[]).includes(view)
 
-/** The kinds a view reads for this person: the union views read every kind the person may see, the others final only. */
-export function kindsRead(view: string, filter: KindFilter, can: { inspectionsView: boolean; incomingView: boolean; inprocessView: boolean }): Kind[] {
-  const wanted: Kind[] = viewJoins(view) ? (filter === 'all' ? [...KINDS] : [filter]) : filter === 'all' || filter === 'FINAL' ? ['FINAL'] : []
-  return wanted.filter((kind) => (kind === 'FINAL' ? can.inspectionsView : kind === 'INCOMING' ? can.incomingView : can.inprocessView))
-}
-
-/** Why a kind chip says nothing in this view or for this person (a message key), or null. */
-export function kindChipHeld(kind: Kind, view: string, can: { inspectionsView: boolean; incomingView: boolean; inprocessView: boolean }): string | null {
-  if (kind === 'FINAL' && !can.inspectionsView) return 'kind.held.final'
-  if (kind === 'INCOMING' && !can.incomingView) return 'kind.held.incoming'
-  if (kind === 'INLINE' && !can.inprocessView) return 'kind.held.inline'
-  if (kind !== 'FINAL' && !viewJoins(view)) return 'kind.held.view'
-  return null
+/** The kinds a view reads for this person (`kinds`: those whose rows have what the filter bar asks): the union views read every kind the person may see, the others final only. */
+export function kindsRead(view: string, kinds: readonly Kind[], can: { inspectionsView: boolean; incomingView: boolean; inprocessView: boolean }): Kind[] {
+  return kinds.filter((kind) => (kind === 'FINAL' ? can.inspectionsView : viewJoins(view) && (kind === 'INCOMING' ? can.incomingView : can.inprocessView)))
 }
 
 export type ListRow =

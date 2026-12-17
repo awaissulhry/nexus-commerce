@@ -1,4 +1,4 @@
-import type { CustomLineFields, CustomLineKind, DraftChoice, DraftFile, DraftFileAnnounce, DraftRecord, HeaderBody, PersonFields, SizeAsk, Sizing } from './schema'
+import type { CustomLineFields, CustomLineKind, DraftChoice, DraftFile, DraftFileAnnounce, DraftRecord, HeaderBody, PersonFields, RowsAnswer, RowsBody, SizeAsk, Sizing } from './schema'
 
 /**
  * The ONE draft order's commands (THE SIMPLE ORDER START, od-w1.1): each host gives them through this port — the portal on
@@ -32,6 +32,8 @@ export interface OrderDraftPort {
   removeLine(id: string, lineId: string, version: number, idempotencyKey: string): Promise<DraftRecord>
   addCustomLine(id: string, body: { version: number; line: { kind: CustomLineKind } & CustomLineFields }, idempotencyKey: string): Promise<DraftRecord>
   changeCustomLine(id: string, lineId: string, body: { version: number } & CustomLineFields, idempotencyKey: string): Promise<DraftRecord>
+  /** Session 2 PR 2: the lines grid's batch write — every typed cell and every paste (at most 200 rows), an answer per row. */
+  saveRows(id: string, body: RowsBody, idempotencyKey: string): Promise<RowsAnswer>
   addPeople(id: string, lineId: string, body: { version: number; people: PersonFields[] }, idempotencyKey: string): Promise<DraftRecord>
   changePerson(id: string, lineId: string, personId: string, body: { version: number } & Partial<PersonFields>, idempotencyKey: string): Promise<DraftRecord>
   removePerson(id: string, lineId: string, personId: string, version: number, idempotencyKey: string): Promise<DraftRecord>

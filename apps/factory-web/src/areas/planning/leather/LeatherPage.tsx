@@ -20,7 +20,7 @@ import { LeatherView } from './view/LeatherView'
  * `/w/<company>/planning/leather` (SCR-252; Planning › Leather & cut plan, planning.view): the company's planning sites
  * (`?site=`, else the first), then three reads of the site, each its own section: the leather need per order and the
  * certified protectors (from the latest plan run: its time is the band's "as of"), the yield per style (from the cut log).
- * The tiles are saved filters (`?tile=`), `?feas=` `?q=` filter the lists, `?open=` the order's shade drawer. Writes: the
+ * The tiles are saved filters (`?tile=`), `?q=` searches the lists, N33 each list has its own filter bar (`?f=` `?f2=` `?f3=`), `?open=` the order's shade drawer. Writes: the
  * cutting loss (accept, dismiss with a reason), the drawer's options on their own routes (reserve, Draft PO, a note to
  * Sales on the order), Run plan now. Live: a finished run waits behind "1 update · Show"; cuts, reservations and decisions
  * read the section again quietly.
@@ -259,8 +259,9 @@ function LeatherContainer() {
       actions={{
         onSite: (next) => setControls({ site: next, open: null }),
         onTile: (tile) => setControls({ tile, open: null }),
-        onFeasibility: (feas) => setControls({ feas }),
         onSearch: (q) => setControls({ q }),
+        onFilter: (bar, term) => setControls({ [bar]: term }),
+        onClear: () => setControls({ tile: null, q: '' }),
         onRetry: (section) => void (section === 'need' ? loadNeed() : section === 'protectors' ? loadProtectors() : loadYield()),
         onShowUpdates: () => loadAll(),
         onRun: () => void run(),

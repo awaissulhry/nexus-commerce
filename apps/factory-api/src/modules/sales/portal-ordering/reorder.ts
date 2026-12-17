@@ -3,13 +3,13 @@ import { InvalidStateError, NotFoundError, ValidationError, type Issue } from '@
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
-import { reorderPlan, type ReorderPlan } from '@nexus/factory-domain/sales/portal-ordering/reorder'
+import { ownDesignPlan, reorderPlan, type ReorderPlan } from '@nexus/factory-domain/sales/portal-ordering/reorder'
 import { priceShown } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { portalReader, type PortalReader } from '../portal-orders/access'
 import { portalWriter } from './writer' // od-s s.2: the draft's reads and its 409 through the portal's writer
-import { factsOf, readCatalogue, type CustomerCatalogue } from './catalogue'
+import { factsOf, namedStyleOf, readCatalogue, type CustomerCatalogue } from './catalogue'
 import { addLinesInCommand, draftChanged, ownNumberWords, ownRequest, pricesFor, requestView, type NewLine } from './requests'
 // B-CP-075: who saved the draft, and a 409 that names the colleague who changed it meanwhile.
 import { staleDraftError } from './requests'
@@ -106,6 +106,11 @@ function planOf(line: OrderLines['order']['lines'][number], revisions: OrderLine
     revision: line.styleRevisionId ? (revisions.get(line.styleRevisionId) ?? null) : null,
     sizes: line.sizes.filter((size) => size.size !== null && size.quantity > 0).map((size) => ({ size: size.size!, quantity: size.quantity })),
   }
+  const own = catalogue.own.get(line.styleId) // Session 2 PR 2 (N5): the customer's own design, not offered today: copied as a described row
+  if (own) {
+    const colour = own.colourways.find((entry) => entry.id === (colourwayId ?? line.colourwayId))
+    return ownDesignPlan(past, { name: colour?.name ?? '', active: colour?.available ?? false })
+  }
   return reorderPlan(past, factsOf(catalogue, line.styleId, colourwayId ?? line.colourwayId), seesPrices)
 }
 
@@ -119,7 +124,7 @@ export async function pastOrder(app: FastifyInstance, request: FastifyRequest, o
     lines: order.lines.map((line) => {
       const plan = planOf(line, revisions, catalogue, reader.seesPrices)
       const facts = factsOf(catalogue, line.styleId, line.colourwayId)
-      const style = catalogue.styles.get(line.styleId)
+      const style = namedStyleOf(catalogue, line.styleId)
       return {
         orderLineId: line.id,
         seq: line.seq,
@@ -189,7 +194,7 @@ export async function reorderInto(app: FastifyInstance, request: FastifyRequest,
       else skipped.push({ orderLineId: line.id, seq: line.seq, notices: plan.notices })
       continue
     }
-    lines.push({ styleId: line.styleId, colourwayId: colour ?? line.colourwayId, sizes: plan.sizes, note: null, sourceOrderLineId: line.id })
+    lines.push({ styleId: line.styleId, colourwayId: colour ?? line.colourwayId, sizes: plan.sizes, note: null, sourceOrderLineId: line.id, ...(catalogue.own.has(line.styleId) ? { ownDesign: true } : {}) })
   }
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   if (lines.length === 0) throw new ValidationError('No line of this order can be copied today.', skipped.flatMap((entry) => entry.notices.map((notice) => ({ path: `lines/${entry.seq}`, message: notice.words.en }))))

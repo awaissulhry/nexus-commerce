@@ -9,26 +9,10 @@ import { useLiveChanges } from '../../../record-panels/live'
 import { downloadCsv, libraryCan, readProblem, writeProblem, type Notice } from '../library/model'
 import { archiveMaterial, countMaterials, createMaterial, findSuppliers, listMaterials, setStandardCost } from './api'
 import type { MaterialsListViewModel, NewMaterialModel } from './list-model'
-import { bodyOf, draftFor, ITEM_KINDS, listQuery, materialsCsv, tilesFor, viewOf, viewQuery, type ItemKind, type MaterialFilters, type MaterialTile } from './model'
+import { bodyOf, draftFor, filtersOf, listQuery, materialsCsv, searchOf, tileQuery, tilesFor, type MaterialFilters, type MaterialTile } from './model'
 import { MaterialsListView } from './view/MaterialsListView'
 // B-W2b-427: the check for likely duplicates on create.
 import { useMaterialDuplicates } from '../../admin/import/duplicates/use-check'
-
-/** The filters in the address (`?view=leather&kind=LINING&q=…`), so a filtered list can be shared. */
-function filtersOf(params: URLSearchParams | null, seesCost: boolean): MaterialFilters {
-  const view = viewOf(params?.get('view'))
-  const kind = params?.get('kind') ?? ''
-  return { view: view === 'missingCost' && !seesCost ? 'open' : view, q: params?.get('q') ?? '', kind: (ITEM_KINDS as readonly string[]).includes(kind) ? (kind as ItemKind) : '' }
-}
-
-function searchOf(filters: MaterialFilters): string {
-  const search = new URLSearchParams()
-  if (filters.view !== 'open') search.set('view', filters.view)
-  if (filters.kind) search.set('kind', filters.kind)
-  if (filters.q.trim()) search.set('q', filters.q.trim())
-  const text = search.toString()
-  return text ? `?${text}` : ''
-}
 
 /**
  * `/w/<company>/products/materials` (SCR-047): reads the materials the person may see (product.materials.view; the API
@@ -79,14 +63,19 @@ function MaterialsContainer() {
     }
   }, [api, filters])
 
+  const tilesSeq = useRef(0)
   const loadTiles = useCallback(() => {
+    const mine = ++tilesSeq.current
+    const put = (tile: MaterialTile, count: number | null) => {
+      if (mine === tilesSeq.current) setTiles((current) => ({ ...current, [tile]: count }))
+    }
     for (const tile of tilesFor(can)) {
       setTiles((current) => ({ ...current, [tile]: current[tile as MaterialTile] ?? null }))
-      countMaterials(api, viewQuery(tile))
-        .then((count) => setTiles((current) => ({ ...current, [tile]: count })))
-        .catch(() => setTiles((current) => ({ ...current, [tile]: null })))
+      countMaterials(api, tileQuery(filters, tile))
+        .then((count) => put(tile, count))
+        .catch(() => put(tile, null))
     }
-  }, [api, can])
+  }, [api, can, filters])
 
   useEffect(() => {
     void load()
@@ -114,16 +103,19 @@ function MaterialsContainer() {
     },
   })
 
-  const setFilters = (next: MaterialFilters) => router.replace(`${pathname}${searchOf(next)}`)
+  const setFilters = (next: MaterialFilters) => router.replace(`${pathname}${searchOf(next)}`, { scroll: false })
 
   const more = async () => {
     if (!cursor) return
+    // N33: an answer for older filters never comes under the new ones.
+    const mine = readSeq.current
     try {
       const page = await listMaterials(api, listQuery(filters, cursor))
+      if (mine !== readSeq.current) return
       setRows((current) => ({ items: [...(current.items ?? []), ...page.materials], more: page.nextCursor !== null, count: page.count, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
-      setNotice({ key: readProblem(error), tone: 'danger' })
+      if (mine === readSeq.current) setNotice({ key: readProblem(error), tone: 'danger' })
     }
   }
 

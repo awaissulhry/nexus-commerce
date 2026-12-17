@@ -2,13 +2,15 @@
 
 import { useMemo, type ReactNode } from 'react'
 import { EmptyState } from '@nexus/ui/components'
+import { PROTECTOR_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning' // N33
+import { listFilter } from '../../../../list-frame/filters/model' // N33
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { Countdown } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import type { ProtectorRow } from '../api'
-import { area, protectorTone, visibleProtectors, type Words } from '../model'
+import { area, orderLineChoices, protectorTone, visibleProtectors, type Words } from '../model'
 import type { LeatherActions, LeatherModel } from '../view-model'
 
 /**
@@ -22,6 +24,13 @@ export function ProtectorsSection({ model, actions, words }: { model: LeatherMod
   const answer = model.protectors.status === 'ready' ? model.protectors.value : null
   const rows = useMemo(() => (answer ? visibleProtectors(answer.rows, model.controls) : null), [answer, model.controls])
   const place = { locale, timeZone: model.timeZone }
+  const bar = listFilter(PROTECTOR_FILTERS, {
+    term: model.controls.f2,
+    onTerm: (term) => actions?.onFilter?.('f2', term),
+    words: { state: (value) => t(`protector.${value}`) },
+    labels: { material: t('col.protector') },
+    own: useMemo(() => orderLineChoices(answer?.rows), [answer]),
+  })
 
   const OrderCell = ({ data }: ICellRendererParams<ProtectorRow>) =>
     data ? (
@@ -108,7 +117,7 @@ export function ProtectorsSection({ model, actions, words }: { model: LeatherMod
   } else if (answer && !answer.run) {
     state = <EmptyState title={t('need.noRun.title')} description={t('need.noRun.body')} />
   } else if (rows && rows.length === 0) {
-    state = model.controls.q.trim() !== '' || model.controls.tile === 'protectors' ? <EmptyState title={t('empty.noMatch.title')} description={t('empty.noMatch.body')} /> : <EmptyState title={t('protectors.empty')} />
+    state = model.controls.q.trim() !== '' || model.controls.tile === 'protectors' ? <EmptyState title={t('empty.noMatch.title')} description={t('empty.noMatch.body')} /> : bar.term ? undefined : <EmptyState title={t('protectors.empty')} />
   }
 
   return (
@@ -129,6 +138,7 @@ export function ProtectorsSection({ model, actions, words }: { model: LeatherMod
         keys={[]}
         onHelp={() => actions?.onKeys?.()}
         state={state}
+        filter={bar}
       />
     </>
   )

@@ -7,9 +7,13 @@ import { Button, SegmentedControl, Select, Skeleton } from '@nexus/ui/primitives
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+// N33: the page's one filter bar.
+import { DEMAND_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning'
+import { ListFilterBar } from '../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { BUCKETS, dayWords, isLayer, NAMESPACE, pieces, sourcesWords, tilesInOrder, WEEK_CHOICES, type Bucket, type Words } from '../model'
+import { BUCKETS, dayWords, isLayer, NAMESPACE, pieces, sourcesWords, statusWords, tilesInOrder, WEEK_CHOICES, type Bucket, type Words } from '../model'
 import type { DemandActions, DemandModel } from '../view-model'
 import { RowsSection } from './RowsSection'
 import { TimePhasedGrid } from './TimePhasedGrid'
@@ -56,6 +60,15 @@ function DemandScreen({ model, actions }: { model: DemandModel; actions?: Demand
   const weekChoices = [...new Set([...WEEK_CHOICES, ...(weeks ? [weeks] : [])])].sort((a, b) => a - b)
   const tiles = demand ? tilesInOrder(demand.tiles) : tilesInOrder([])
   const place = { locale, timeZone: demand?.site.timeZone ?? 'Europe/Rome' }
+  // N33: ONE bar above the tiles, the weeks and the rows: all three are the same demand. The answer names its choices itself.
+  const bar = listFilter(DEMAND_FILTERS, {
+    term: model.controls.f,
+    onTerm: (f) => actions?.onFilter?.(f),
+    words: { source: (kind) => t(`kind.${kind}`), status: (status) => statusWords(status, t) },
+    labels: { date: t('rows.col.date') },
+    own: model.choices ?? { customer: null, product: null, size: null },
+    drawn: true,
+  })
 
   return (
     <div className="fw-dm">
@@ -119,6 +132,8 @@ function DemandScreen({ model, actions }: { model: DemandModel; actions?: Demand
         </Banner>
       )}
 
+      <ListFilterBar filter={bar} />
+
       <section aria-labelledby="fw-dm-tiles" className="fw-dm-section">
         <div className="fw-dm-section-head">
           <h2 className="fw-dm-h2" id="fw-dm-tiles">
@@ -159,7 +174,7 @@ function DemandScreen({ model, actions }: { model: DemandModel; actions?: Demand
           </h2>
           <p className="fw-dm-hint">{t('grid.purpose')}</p>
         </div>
-        <TimePhasedGrid model={model} actions={actions} words={words} />
+        <TimePhasedGrid model={model} actions={actions} words={words} bar={bar} />
         <p className="fw-dm-hint">{t('grid.note')}</p>
       </section>
 
@@ -170,7 +185,7 @@ function DemandScreen({ model, actions }: { model: DemandModel; actions?: Demand
           </h2>
           <p className="fw-dm-hint">{t('rows.purpose')}</p>
         </div>
-        <RowsSection model={model} actions={actions} words={words} />
+        <RowsSection model={model} actions={actions} words={words} bar={bar} />
       </section>
 
       {model.dialog?.kind === 'keys' && (

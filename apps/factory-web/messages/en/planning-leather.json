@@ -107,8 +107,6 @@
     "free": "{lot} · {shade} · {area} free"
   },
   "feasibility": {
-    "label": "One shade",
-    "all": "Every answer",
     "COVERED": "Covered",
     "FITS": "Fits one shade",
     "SPLIT": "Split by garment",

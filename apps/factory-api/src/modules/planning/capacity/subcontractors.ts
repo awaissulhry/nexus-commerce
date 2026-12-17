@@ -3,7 +3,7 @@ import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/error
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
 import { weekStart, type Bucket } from '@nexus/factory-domain/planning/settings/buckets'
-import { amountText, capacityWords, daysBetween, jobAmount, loadPctOf, spreadJob, type CapacityUnit } from '@nexus/factory-domain/planning/subcontract-capacity/rules'
+import { amountText, capacityWords, daysBetween, jobAmount, loadPctOf, spreadJob, workshopTiles, type CapacityUnit } from '@nexus/factory-domain/planning/subcontract-capacity/rules'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -76,8 +76,7 @@ export async function subcontractorCapacity(caller: CommandCaller, query: { read
     const monday = weekStart(today)
     const thisWeek: Bucket = { key: 'this-week', kind: 'DAY', from: monday, to: plusDays(monday, 6) }
     const world = await subcontractorWorld(db, site, [...period.buckets, thisWeek], today)
-    const lines = world.lines.map((line) => ({ ...line, cells: line.cells.slice(0, period.buckets.length) }))
-    const over = new Set(world.lines.filter((line) => line.cells.at(-1)!.over).map((line) => line.workshop.id))
+    const lanes = world.lines.map((line) => ({ ...lineView({ ...line, cells: line.cells.slice(0, period.buckets.length) }, world.rows), overThisWeek: line.cells.at(-1)!.over }))
     return {
       site: { id: site.id, companyId: site.companyId, code: site.code, name: site.name, timeZone: site.timezone },
       from: period.from,
@@ -86,11 +85,8 @@ export async function subcontractorCapacity(caller: CommandCaller, query: { read
       today,
       asOf: toUtcIso(now),
       buckets: period.buckets.map((bucket) => ({ key: bucket.key, kind: bucket.kind, from: bucket.from, to: bucket.to })),
-      lanes: lines.map((line) => lineView(line, world.rows)),
-      tiles: {
-        subcontractorsOverThisWeek: over.size,
-        workshopsWithoutCapacity: world.lines.filter((line) => line.key === null).length,
-      },
+      lanes,
+      tiles: workshopTiles(lanes),
     }
   })
 }

@@ -11,7 +11,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { todayIn } from '../../../../lib/order-draft/model'
 import type { DraftRecord } from '../../../../lib/order-draft/schema'
 import { DRAFT_NS, DraftDoorProvider, useDraftWords } from '../../../../lib/order-draft/words'
-import { findStyles } from '../../inquiries/api'
+import { findCustomerStyles } from '../../inquiries/api'
 import { mapStylesOf } from '../../inquiries/catalogue-model'
 import { useFlowWords } from '../record/flow-words'
 import { confirmDraft, officeDraftPort, readOfficeRequest, type ConfirmAnswer } from './api'
@@ -74,7 +74,7 @@ function ConfirmOrderContainer({ onClose, requestId, onConfirmed }: ConfirmOrder
         setCustomer(office.request.party.name || null)
         return office
       })
-      .then((office) => findStyles(api, '', abort.signal).then((all) => setStyles(mapStylesOf(all, office.request.party.id).map((style) => ({ id: style.id, code: style.code, name: style.name })))))
+      .then((office) => findCustomerStyles(api, office.request.party.id, abort.signal).then((all) => setStyles(mapStylesOf(all, office.request.party.id).map((style) => ({ id: style.id, code: style.code, name: style.name })))))
       .catch(() => setStyles([]))
     return () => abort.abort()
   }, [api, port, requestId])

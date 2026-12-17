@@ -4,6 +4,8 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { faceOf, hiddenFace, type Face, type FacePerson, type FaceReader } from '@nexus/factory-domain/threads/chat/faces'
 import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
+// Session 5 (Owner round 2026-12-17, N23): a floor person of a chat with the floor, by the name the office gave them for the brand.
+import { floorMemberFace, isFloorFaceKey } from '@nexus/factory-domain/threads/chat/floor-bridge'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { liveAssignment } from '../../auth/roles/access'
 import { ROLE_WORDS } from '../../../modules/sales/portal-orders/factory-people'
@@ -25,6 +27,10 @@ import { systemCallerOf } from '../../files/files'
  *                             a person not given to the customer) — old messages too
  *   shownFactoryAuthorsFor    the same from a portal or link request, in the tenant's system scope after the caller's own read; a
  *                             direct call (no request) cannot open that scope: every factory name stays hidden (fails closed)
+ *   floorMemberFacesOf        session 5 N23: the messages a floor person wrote in a chat the office opened with the floor (a bridge,
+ *                             chat.prisma ChatFloorBridge), each as that person's face — key `floor:<member row id>`, their SHOWN name
+ *                             (the only name the brand reads; never the worker's id, real name or department), role "Factory floor";
+ *                             shownFactoryAuthors names them for the bridge's own customer, authorFacesOf keys them
  */
 
 type Reader = FactoryClient | CommandTx
@@ -34,6 +40,8 @@ export interface FaceBook {
   of(userId: string): Face | null
   /** A hidden factory face, numbered once per key in this answer (a system or nameless author: its own key). */
   hidden(key: string): Face
+  /** Session 5 N23: a floor person of a chat with the floor by their face key (`floor:<member row id>`); null / absent: none here. */
+  floor?(key: string): Face | null
 }
 
 const unique = (values: readonly (string | null | undefined)[]): string[] => [...new Set(values.filter((value): value is string => typeof value === 'string' && isUuid(value)))]
@@ -97,11 +105,39 @@ export async function shownFactoryAuthors(db: Reader, partyId: string, messageId
   const ids = unique(messageIds)
   if (ids.length === 0) return new Set()
   const rows = await db.message.findMany({ where: { id: { in: ids } }, select: { id: true, authorKind: true, authorId: true, authorName: true } })
+  // Session 5 N23: a floor person's post in this customer's own chat with the floor reads by its shown name.
+  const floor = rows.some((row) => row.authorKind === 'WORKER') ? await floorMemberFacesOf(db, rows.filter((row) => row.authorKind === 'WORKER').map((row) => row.id), partyId) : new Map<string, Face>()
   const named = rows.filter((row) => row.authorKind === 'USER' && row.authorId !== null && (row.authorName ?? '').trim() !== '')
   const authors = unique(named.map((row) => row.authorId))
-  if (authors.length === 0) return new Set()
+  if (authors.length === 0) return new Set(floor.keys())
   const pooled = new Set((await db.partyOfficePerson.findMany({ where: { partyId, userId: { in: authors }, endedAt: null }, select: { userId: true } })).map((row) => row.userId))
-  return new Set(named.filter((row) => pooled.has(row.authorId!)).map((row) => row.id))
+  return new Set([...named.filter((row) => pooled.has(row.authorId!)).map((row) => row.id), ...floor.keys()])
+}
+
+/**
+ * Session 5 N23 (Owner round 2026-12-17, Q1 = A): the messages among these that a floor person wrote in a chat the office opened with
+ * the floor (a ChatGroup with a ChatFloorBridge), each as that person's face (factory-domain threads/chat/floor-bridge floorMemberFace:
+ * key `floor:<member row id>`, the shown name, "Factory floor"). A worker's post is theirs when the bridge has a member row of that worker
+ * whose shown name is the name the post was written under (the floor writes it so: floor/write.ts) — an ended row too (what they wrote
+ * stays theirs); any other worker message has no face here (the face rule: never a floor person). `partyId`: only that customer's chats
+ * (a portal reader's). `db`: the tenant's scope.
+ */
+export async function floorMemberFacesOf(db: Reader, messageIds: readonly string[], partyId: string | null = null): Promise<Map<string, Face>> {
+  const out = new Map<string, Face>()
+  const ids = unique(messageIds)
+  if (ids.length === 0) return out
+  const rows = await db.message.findMany({ where: { id: { in: ids }, authorKind: 'WORKER', authorId: { not: null }, audience: 'PARTNER', ...(partyId ? { partyId } : {}) }, select: { id: true, threadId: true, authorId: true, authorName: true } })
+  if (rows.length === 0) return out
+  const threads = await db.thread.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.threadId))] }, recordType: 'ChatGroup' }, select: { id: true, recordId: true } })
+  const groupOf = new Map(threads.map((thread) => [thread.id, thread.recordId]))
+  if (groupOf.size === 0) return out
+  const members = await db.chatFloorMember.findMany({ where: { groupId: { in: [...new Set(groupOf.values())] }, workerId: { in: unique(rows.map((row) => row.authorId)) }, ...(partyId ? { partyId } : {}) }, orderBy: [{ addedAt: 'desc' }, { id: 'asc' }], select: { id: true, groupId: true, workerId: true, shownName: true } })
+  for (const row of rows) {
+    const groupId = groupOf.get(row.threadId)
+    const member = groupId ? members.find((one) => one.groupId === groupId && one.workerId === row.authorId && one.shownName === row.authorName) : undefined
+    if (member) out.set(row.id, floorMemberFace(member))
+  }
+  return out
 }
 
 /** From a portal or link request (see the module's head): the tenant's system scope after the caller's own read; fails closed. */
@@ -112,6 +148,27 @@ export async function shownFactoryAuthorsFor(caller: CommandCaller, tenantId: st
   } catch {
     return new Set()
   }
+}
+
+/** Session 5 N23: the order a chat with the floor is about: our number, the customer's own reference. */
+export interface FloorChatOrder {
+  readonly number: string | null
+  readonly customerRef: string | null
+}
+
+/**
+ * Session 5 N23: whether a chat group is a chat the office opened with the floor (a bridge), and its floor people now in it (open member
+ * rows), each as their face by the shown name — the chat's people read (people.ts) lists them, never mentionable, never taken out there
+ * (the office ends a floor person at DELETE /chat/bridges/:groupId/floor-people/:memberId). `db`: the tenant's scope (the partner role
+ * reads no bridge table).
+ */
+export async function floorPeopleOf(db: Reader, groupId: string): Promise<{ readonly bridge: boolean; readonly faces: Face[]; readonly order: FloorChatOrder | null }> {
+  const bridge = await db.chatFloorBridge.findFirst({ where: { groupId }, select: { id: true, salesOrderId: true } })
+  if (!bridge) return { bridge: false, faces: [], order: null }
+  // The order it is about, for the head's line: its number, and the customer's own reference (the portal says theirs).
+  const order = bridge.salesOrderId ? await db.salesOrder.findUnique({ where: { id: bridge.salesOrderId }, select: { number: true, customerRef: true } }) : null
+  const members = await db.chatFloorMember.findMany({ where: { groupId, endedAt: null }, orderBy: [{ addedAt: 'asc' }, { id: 'asc' }], select: { id: true, shownName: true } })
+  return { bridge: true, faces: members.map((member) => floorMemberFace(member)), order }
 }
 
 // ---- owr-s1-2 (the S1 lead's contract change: every message view carries `authorFaceKey`, the key the profile route opens) -----------
@@ -143,6 +200,12 @@ export const senderFaceKey = (name: string | null): string => `c:${createHash('s
  * the tenant's scope (the portal: after its own read).
  */
 export async function authorFacesOf(db: Reader, reader: FaceReader, rows: readonly AuthoredRow[], extraUserIds: readonly string[], now: Date): Promise<{ keys: Map<string, string | null>; book: FaceBook }> {
+  // Session 5 N23: a floor person's post in a chat with the floor is keyed `floor:<member row id>` (their shown name's face); the portal
+  // reader only in its own customer's chats.
+  const workerRows = rows.filter((row) => row.authorKind === 'WORKER' && row.quiet !== true).map((row) => row.id)
+  const portalWithout = reader.door === 'PORTAL' && !reader.partyId
+  const floorFaces = workerRows.length === 0 || portalWithout ? new Map<string, Face>() : await floorMemberFacesOf(db, workerRows, reader.door === 'PORTAL' ? reader.partyId : null)
+  const floorByKey = new Map([...floorFaces.values()].map((face) => [face.key, face] as const))
   const users = rows.filter((row) => row.authorKind === 'USER' && row.quiet !== true)
   const missing = unique(users.filter((row) => row.authorId === undefined).map((row) => row.id))
   const read = missing.length === 0 ? [] : await db.message.findMany({ where: { id: { in: missing } }, select: { id: true, authorId: true } })
@@ -150,10 +213,12 @@ export async function authorFacesOf(db: Reader, reader: FaceReader, rows: readon
   const posts = unique(rows.filter((row) => row.authorKind === 'PARTY' && row.channel === 'PORTAL').map((row) => row.id))
   const audits = posts.length === 0 ? [] : await db.auditLog.findMany({ where: { recordType: 'Message', recordId: { in: posts }, action: PORTAL_POST_ACTION }, select: { recordId: true, actorId: true } })
   const posterOf = new Map(audits.map((row) => [row.recordId, row.actorId] as const))
-  const book = await facesOf(db, reader, [...authorOf.values(), ...posterOf.values(), ...extraUserIds], now)
+  const people = await facesOf(db, reader, [...authorOf.values(), ...posterOf.values(), ...extraUserIds], now)
+  const book: FaceBook = { of: people.of, hidden: people.hidden, floor: (key) => (isFloorFaceKey(key) ? (floorByKey.get(key) ?? null) : null) }
   const keys = new Map<string, string | null>()
   for (const row of rows) {
-    if (row.quiet === true || row.authorKind === 'SYSTEM' || row.authorKind === 'WORKER') keys.set(row.id, null)
+    if (row.authorKind === 'WORKER' && row.quiet !== true && floorFaces.has(row.id)) keys.set(row.id, floorFaces.get(row.id)!.key) // session 5 N23
+    else if (row.quiet === true || row.authorKind === 'SYSTEM' || row.authorKind === 'WORKER') keys.set(row.id, null)
     else if (row.authorKind === 'USER') {
       const authorId = authorOf.get(row.id)
       keys.set(row.id, (authorId ? book.of(authorId)?.key : undefined) ?? book.hidden('nameless').key)

@@ -43,10 +43,8 @@
   "chip": {
     "clearAll": "Togli tutti",
     "label": "Filtri",
-    "lot": "Lotto {code}",
     "receipt": "Ricevimento {number}",
     "remove": "Togli il filtro: {filter}",
-    "thisLot": "Questo lotto",
     "thisReceipt": "Questo ricevimento"
   },
   "claimTab": {
@@ -371,14 +369,11 @@
     "age_one": "{count} giorno",
     "age_other": "{count} giorni",
     "agreed": "concordato {amount}",
-    "closedNote": "L’elenco mostra tutti i reclami chiusi; il riquadro conta solo quelli di questo mese.",
     "empty": {
       "body": "Qui compaiono la merce resa ai fornitori e i reclami per un credito.",
       "title": "Nessun reso o reclamo"
     },
-    "everyKind": "Resi e reclami",
     "failed": "Impossibile caricare resi e reclami",
-    "kindLabel": "Tipo",
     "lines_one": "{count} riga",
     "lines_other": "{count} righe",
     "noMatch": {
@@ -647,7 +642,6 @@
   },
   "tile": {
     "closed": "Chiusi questo mese",
-    "closedHint": "Solo questo mese; l’elenco mostra tutti i chiusi",
     "credit": "Credito atteso",
     "creditHint": "Reclami accettati che chiedono una nota di credito",
     "open": "Aperti",
@@ -684,7 +678,9 @@
     "draft": "Bozze",
     "open": "Aperti",
     "rejected": "Respinti",
-    "sent": "In attesa del fornitore"
+    "sent": "In attesa del fornitore",
+    "credit": "Accettati, con nota di credito",
+    "closedMonth": "Chiusi questo mese"
   },
   "newClaim": {
     "title": "Nuovo reclamo",

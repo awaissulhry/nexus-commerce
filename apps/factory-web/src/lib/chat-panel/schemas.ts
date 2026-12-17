@@ -92,6 +92,8 @@ export const peopleSchema = z.object({
   people: z.array(faceSchema.extend({ madeIt: z.boolean(), mentionable: z.boolean(), mayTakeOut: z.boolean() })),
   everybody: z.boolean(),
   may: z.object({ addPeople: z.boolean() }),
+  /** Session 5 N23: a chat the office opened with the floor; the order as THIS reader knows it (null: all orders). Absent: any other chat. */
+  floorChat: z.object({ orderRef: z.string().nullable() }).optional().catch(undefined),
 })
 export const pickListSchema = z.object({ people: z.array(faceSchema) })
 export const groupAnswerSchema = z.object({ group: z.object({ key: chatKeySchema, version: z.number() }), row: conversationRowSchema })

@@ -1,17 +1,19 @@
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
 import { decimalText, type ExportLocale } from '@nexus/factory-domain/views/exports'
+import { CAPACITY_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning'
 import { officeContextOf } from '../../../modules/planning/access'
 import { capacity } from '../../../modules/planning/capacity/capacity'
 import type { CapacityLaneView, CapacityQuery } from '../../../modules/planning/capacity/contract'
 import { listSettings } from '../../../modules/planning/settings/settings'
-import { defineExportSource, /* B-PR-09 */ everyCustomerRefusal, type ExportColumn } from '../source'
+import { barTerm, defineExportSource, /* B-PR-09 */ everyCustomerRefusal, type ExportColumn } from '../source'
 
 /**
  * Planning › Capacity & load (SCR-123, `/planning/capacity`): the export of the list as the screen shows it, one row per
  * line and work centre of a site. The address is the screen's (apps/factory-web areas/planning/capacity model.ts
  * controlsOf): `?site=` (a site of the screen's company the person plans, else the first by code, as the screen picks it
  * from GET /planning/settings), `?from=` `?to=` (days; default: the API's, today and four weeks on), `?bucket=DAY|WEEK|
- * MONTH|PLAN` (default WEEK), `?tile=over|free|most` (the lanes the tile shows); `?cell=` only opens a dialog. Read
+ * MONTH|PLAN` (default WEEK), `?tile=over|free|most|subs` (the lanes the tile shows; `subs` shows the workshops, which are
+ * not in this file), N33 `?f=` (the filter bar: the read's own `f`); `?cell=` only opens a dialog. Read
  * through planning's own capacity read (planning.view over the site); a bad period is the read's own refusal in words.
  * Not paged: every lane of the site.
  *
@@ -24,7 +26,7 @@ import { defineExportSource, /* B-PR-09 */ everyCustomerRefusal, type ExportColu
 type Lane = CapacityLaneView & { readonly locale: ExportLocale }
 type Load = { readonly availableMinutes: string; readonly bookedMinutes: string; readonly loadPct: string | null; readonly overMinutes: string; readonly workingDays?: number }
 
-const TILES = ['over', 'free', 'most'] as const
+const TILES = ['over', 'free', 'most', 'subs'] as const
 type Tile = (typeof TILES)[number]
 const BUCKETS = ['DAY', 'WEEK', 'MONTH', 'PLAN'] as const
 type Bucket = (typeof BUCKETS)[number]
@@ -37,6 +39,7 @@ interface Query {
   readonly to: string | null
   readonly bucket: Bucket
   readonly tile: Tile | null
+  readonly f?: string | undefined
 }
 
 const fill = (template: string, params: Readonly<Record<string, string | number>>): string => template.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? ''))
@@ -57,18 +60,19 @@ function loadText(load: Load, locale: ExportLocale, words: (code: string) => str
   return parts.join(' · ')
 }
 
-/** The lanes a tile shows (the screen's lanesOf): over 100 % this week, with free minutes in the period, the most loaded lane. */
+/** The lanes a tile shows (the screen's lanesOf): the ones its number counts, whatever the period (N33: the lane's `glance`). */
 function lanesOf(answer: Awaited<ReturnType<typeof capacity>>, tile: Tile | null): CapacityLaneView[] {
-  const thisWeek = (lane: CapacityLaneView) => lane.cells.find((cell) => cell.from <= answer.today && answer.today <= cell.to) ?? null
   switch (tile) {
     case 'over':
-      return answer.lanes.filter((lane) => Number(thisWeek(lane)?.loadPct ?? 0) > 100)
+      return answer.lanes.filter((lane) => lane.glance.overThisWeek)
     case 'free':
-      return answer.lanes.filter((lane) => Number(lane.overall.availableMinutes) > Number(lane.overall.bookedMinutes))
+      return answer.lanes.filter((lane) => Number(lane.glance.freeMinutesNext4Weeks) > 0)
     case 'most': {
       const most = answer.tiles.mostLoadedThisWeek
       return most ? answer.lanes.filter((lane) => lane.kind === most.kind && lane.id === most.id) : []
     }
+    case 'subs':
+      return []
     default:
       return [...answer.lanes]
   }
@@ -129,12 +133,14 @@ export const capacityLoad = defineExportSource<Query, Lane>({
     }
     const bucket = address.get('bucket') ?? ''
     const tile = address.get('tile') ?? ''
+    const f = barTerm(address, CAPACITY_FILTERS)
     return {
       site: address.get('site') || null,
       from: day('from'),
       to: day('to'),
       bucket: (BUCKETS as readonly string[]).includes(bucket) ? (bucket as Bucket) : 'WEEK',
       tile: (TILES as readonly string[]).includes(tile) ? (tile as Tile) : null,
+      ...(f ? { f } : {}),
     }
   },
   async read(caller, query, _cursor, _limit, options) {
@@ -144,7 +150,7 @@ export const capacityLoad = defineExportSource<Query, Lane>({
     const sites = (await listSettings(caller, context.companyId ? { companyId: context.companyId } : {})).sites.map((entry) => entry.site).sort((a, b) => a.code.localeCompare(b.code))
     const siteId = sites.find((site) => site.id === query.site)?.id ?? sites[0]?.id ?? null
     if (!siteId) return { rows: [], next: null }
-    const ask: CapacityQuery = { siteId, ...(query.from ? { from: query.from } : {}), ...(query.to ? { to: query.to } : {}), bucket: query.bucket }
+    const ask: CapacityQuery = { siteId, ...(query.from ? { from: query.from } : {}), ...(query.to ? { to: query.to } : {}), bucket: query.bucket, ...(query.f ? { f: query.f } : {}) }
     const answer = await capacity(caller, ask)
     return { rows: lanesOf(answer, query.tile).map((lane) => ({ ...lane, locale })), next: null }
   },

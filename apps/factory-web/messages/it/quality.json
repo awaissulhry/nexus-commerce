@@ -259,8 +259,6 @@
     "ruleFailed": "Non è stato possibile leggere la regola di rilascio",
     "rowsHeading": "Mostra",
     "rows": "Righe: {view}",
-    "activeFilters": "Filtri attivi",
-    "removeFilter": "Togli il filtro {name}",
     "count_one": "{count} riga",
     "count_other": "{count} righe",
     "countAtLeast": "Almeno {count} righe",

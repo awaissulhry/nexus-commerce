@@ -1,5 +1,6 @@
 import { recordOwnColumnsSchema } from '../../../lib/order-lines/schema' // owb-po6.1
 import { z } from 'zod'
+import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // session 2 PR 2 (N13): a line's kind
 import { CUSTOMER_SHIPMENT_STATUSES, SHIPMENT_MILESTONES } from '@nexus/factory-domain/sales/portal-orders/shipments'
 import { CUSTOMER_ORDER_STATUSES, MILESTONE_STATES, MILESTONES, ORDER_CHIPS } from '@nexus/factory-domain/sales/portal-orders/status'
 import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // F-OC fx4: the party's own order number
@@ -89,6 +90,8 @@ const sheetLineSchema = z.object({
   id: z.string(),
   seq: z.number(),
   model: z.object({ kind: z.enum(['OWN', 'RANGE', 'NEW', 'TEXT']), words: z.string().nullable(), garmentType: z.string().nullable() }),
+  /** Session 2 PR 2 (N13): the product the line names, its name and kind apart; null: the customer's own words; absent: an older answer. */
+  product: z.object({ code: z.string(), name: z.string(), productType: z.enum(PRODUCT_TYPES).nullable().catch(null) }).nullable().optional().catch(undefined),
   material: z.string().nullable(),
   sizes: z.string().nullable(),
   pieces: z.number(),

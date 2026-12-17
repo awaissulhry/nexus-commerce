@@ -788,6 +788,8 @@ model SalesOrder {
   stepSets            SalesOrderStepSet[]      @relation("SalesOrderStepSetOrder")
   // N15 (owner round 2026-12-17, Session 3 PR 2): who opened it last, each person their own mark (OrderSeen).
   seenMarks           OrderSeen[]              @relation("OrderSeenOrder")
+  // Session 5 chat.prisma (Owner round 2026-12-17, N23): the brand chats with the floor about it.
+  chatFloorBridges    ChatFloorBridge[]        @relation("ChatFloorBridgeOrder")
 
   @@unique([tenantId, companyId, number])
   // TH-1b (B-TH-104): each customer's own running number, once per company and customer.

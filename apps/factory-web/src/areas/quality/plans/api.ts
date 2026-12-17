@@ -139,7 +139,7 @@ export type PlanRecord = z.infer<typeof planRecordSchema>
 const plansAnswer = z.object({
   plans: z.array(planRowSchema),
   truncated: z.boolean(),
-  counts: z.object({ byStage: z.record(z.string(), z.number().int()), waitingApproval: z.number().int() }),
+  counts: z.object({ waitingApproval: z.number().int() }),
   canManage: z.boolean(),
   canApprove: z.boolean(),
 })
@@ -147,14 +147,14 @@ export type PlansAnswer = z.infer<typeof plansAnswer>
 
 export interface PlansQuery {
   companyId?: string
-  stage?: string
-  status?: string
   q?: string
+  /** N33: the filter bar's term. */
+  f?: string
 }
 
 /** GET /quality/plans (quality.plans.view): the Plans grid of the address's company. */
 export const readPlans = (api: ApiClient, query: PlansQuery, signal?: AbortSignal) =>
-  api.get('/quality/plans', { query: { companyId: query.companyId, stage: query.stage || undefined, status: query.status || undefined, q: query.q?.trim() || undefined }, schema: plansAnswer, signal })
+  api.get('/quality/plans', { query: { companyId: query.companyId, q: query.q?.trim() || undefined, f: query.f || undefined }, schema: plansAnswer, signal })
 
 const starterSchema = z.object({ plans: z.array(z.object({ code: z.string(), stage, name: itEn, checks: z.number().int(), missing: z.boolean() })) })
 export type Starter = z.infer<typeof starterSchema>['plans'][number]

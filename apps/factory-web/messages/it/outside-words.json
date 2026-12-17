@@ -195,6 +195,117 @@
       "previewUnavailable": "L'anteprima delle pagine non è disponibile su questo dispositivo. Scaricate il documento per leggerlo."
     }
   },
+  "lines-grid": {
+    "save": {
+      "failed": "Non salvato: la connessione non ha risposto. Riprovate.",
+      "refusedRows_one": "{count} riga non salvata: puntate la sua cella per sapere perché",
+      "refusedRows_other": "{count} righe non salvate: puntate le loro celle per sapere perché",
+      "again": "Riprovate"
+    },
+    "list": {
+      "otherHint": "usate parole vostre",
+      "otherWords": "usate parole vostre: “{words}”",
+      "none": "Nessun risultato: scrivete le vostre parole e scegliete Altro."
+    },
+    "cell": {
+      "choose": "Scegliete o scrivete…"
+    },
+    "row": {
+      "copy": "Copiate la riga",
+      "takeOut": "Togliete",
+      "askPrice": "Chiedete un prezzo",
+      "takeOutPeople_one": "Togliete la riga ({count} persona)",
+      "takeOutPeople_other": "Togliete la riga ({count} persone)"
+    },
+    "bar": {
+      "addLines": "Aggiungete righe",
+      "none": "Ancora nessuna riga: scrivete in una riga, o incollate le righe da Excel",
+      "takeOut_one": "Togliete {count}",
+      "takeOut_other": "Togliete {count}",
+      "untick": "Deselezionate"
+    },
+    "columns": {
+      "title": "Personalizzate le colonne · questo ordine",
+      "namesHint": "Date a una colonna un nome vostro.",
+      "own": "{name} (vostra)",
+      "add": "Aggiungete una colonna…",
+      "keptHere": "Resta su questo ordine. Il vostro prossimo ordine parte con queste colonne. La fabbrica vede i vostri nomi."
+    },
+    "state": {
+      "COUNTER": "Controproposta · tocca a voi"
+    },
+    "band": {
+      "yours": "Vostre"
+    },
+    "removed": {
+      "putBack": "{line} · rimettetela"
+    },
+    "size": {
+      "own": "Parole vostre"
+    },
+    "deliver": {
+      "title": "Consegnate questa riga a…",
+      "missing": "Scrivete prima questo.",
+      "only": "Solo per questa riga: non entra nella vostra rubrica. La fabbrica imballa questa riga a parte.",
+      "use": "Usate per questa riga"
+    },
+    "draft": {
+      "byPerson": "Questa riga è per persona: aprite le sue persone (Invio).",
+      "addressFromList": "Scegliete un indirizzo dall’elenco, o Nuovo indirizzo…",
+      "fromList": "Scegliete una voce dell’elenco."
+    },
+    "unclear": {
+      "number": "Non è chiaro. Scrivete {whole} oppure {decimal}.",
+      "whole": "Non è chiaro. Scrivete {whole}.",
+      "choice_one": "{count} voce si chiama “{name}”: sceglietela dall’elenco.",
+      "choice_other": "{count} voci si chiamano “{name}”: sceglietene una dall’elenco."
+    },
+    "notSaved": {
+      "why": "Ogni cella dice perché. Tornate indietro per correggerle.",
+      "go": {
+        "send": "Inviate senza queste celle",
+        "confirm": "Confermate senza queste celle",
+        "close": "Chiudete senza salvarle",
+        "leave": "Uscite senza salvarle"
+      },
+      "back": "Tornate indietro"
+    }
+  },
+  "product-cell": {
+    "sub": {
+      "yourDesign": "Vostro modello",
+      "yourWords": "Parole vostre"
+    },
+    "group": {
+      "own": "I vostri modelli"
+    },
+    "new": {
+      "pickKind": "Scegliete il tipo…",
+      "picture": "Immagine (se volete)",
+      "enough": "Bastano un nome e un tipo. È un vostro modello: lo vedete solo voi e la fabbrica.",
+      "add": "Aggiungete alla riga",
+      "needName": "Scrivete prima un nome.",
+      "needKind": "Scegliete prima il tipo.",
+      "failed": "Il prodotto non è stato creato: riprovate.",
+      "kindsNone": "I tipi della fabbrica non si leggono ora: chiudete la finestra e riprovate."
+    }
+  },
+  "files-cell": {
+    "cell": {
+      "open": "{label}: {words}. Aprite i file"
+    },
+    "window": {
+      "paste": "Trascinate qui i file, incollateli (⌘V) o sceglieteli.",
+      "removedHint": "Restano nello storico; rimettetene uno per usarlo di nuovo."
+    },
+    "file": {
+      "renameSame": "Scrivete prima un nome nuovo.",
+      "failed": "Non caricato: riprovate."
+    },
+    "refused": {
+      "oldOffice": "Non aggiunto: i vecchi file Excel (.xls) e Word (.doc) non sono accettati. Salvatelo come .xlsx o .docx, o come PDF."
+    }
+  },
   "record-thread-files-view": {
     "select": {
       "all": "Scegliete tutti i {count}",

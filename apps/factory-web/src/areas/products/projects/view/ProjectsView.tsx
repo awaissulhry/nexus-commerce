@@ -2,27 +2,29 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { BellOff, Pause, Play, Plus, UserPlus, X, XCircle } from 'lucide-react'
+import { BellOff, Pause, Play, Plus, UserPlus, XCircle } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Kbd, SegmentedControl, Select, Tag } from '@nexus/ui/primitives'
+import { Button, Input, Kbd, SegmentedControl, Tag } from '@nexus/ui/primitives'
 import { formatTime } from '../../../../lib/i18n/format'
+import { PROJECT_FILTERS } from '@nexus/factory-domain/views/filters/lists/products' // N33
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import type { LiveState } from '../../../../shell/live/use-live'
 import type { ProjectRow } from '../api'
-import type { PartyOption, SeasonOption } from '../list-api'
 import {
+  barNarrows,
   BULK_CLOSE_HELD,
   bulkHeld,
   doorsOf,
+  doorTo,
   hiddenBy,
   isFiltered,
   newMarkOf,
   PAGE_VIEWS,
-  partyGroupsOf,
-  partyNameOf,
-  TARGET_FILTERS,
+  PROJECT_BAR,
+  targetDoor,
   targetDoorOf,
   viewOfStatus,
   addressText,
@@ -38,7 +40,7 @@ import '../projects.css'
 
 /**
  * SCR-700 — Products › Development › Projects (B-TH-248; design PROJ.list, PROJ.new): the projects on the ONE list frame, full width,
- * every cell a door; the views My projects (default) · Active · By outside company · On hold · Closed · All; the filters as chips in
+ * every cell a door; the views My projects (default) · Active · By outside company · On hold · Closed · All; the filter bar in
  * the address; the bulk bar (Put on hold, Resume, Add a colleague, Export N — never Close, said why); New project. Open to every
  * office person who reads threads (decision 14), said on the page.
  */
@@ -60,9 +62,6 @@ export interface ProjectsListModel {
   moreBusy: boolean
   /** A failed read (never drawn as an empty list). */
   problem: string | null
-  /** The outside companies of the filter (null without parties.view or not read). */
-  parties: readonly PartyOption[] | null
-  seasons: readonly SeasonOption[] | null
   asOf: string | null
   live: LiveState
   /** Changes that arrived while the list was on screen ("N updates · Show"). */
@@ -154,13 +153,13 @@ function List({ model, actions }: { model: ProjectsListModel; actions?: Projects
     }
     const LeadCell = ({ data }: ICellRendererParams<ProjectRow>) =>
       data ? (
-        <Link className="fw-prj-link" href={href({ lead: data.lead.id })} title={t('row.byLead', { name: data.lead.name })}>
+        <Link className="fw-prj-link" href={href(doorTo(model.address, 'lead', data.lead.id))} title={t('row.byLead', { name: data.lead.name })}>
           {data.lead.id === model.me ? t('common.you', { name: data.lead.name }) : data.lead.name}
         </Link>
       ) : null
     const StatusCell = ({ data }: ICellRendererParams<ProjectRow>) =>
       data ? (
-        <Link className="fw-prj-door" href={href({ view: viewOfStatus(data.status) })} aria-label={t('row.byStatus', { status: t(`status.${data.status}`) })}>
+        <Link className="fw-prj-door" href={href(PROJECT_BAR.view(model.address, viewOfStatus(data.status)))} aria-label={t('row.byStatus', { status: t(`status.${data.status}`) })}>
           <StatusPill status={data.status} />
         </Link>
       ) : null
@@ -169,7 +168,7 @@ function List({ model, actions }: { model: ProjectsListModel; actions?: Projects
       const door = targetDoorOf(data, model.today)
       const inner = <TargetDate targetDate={data.targetDate} target={data.target} />
       return door ? (
-        <Link className="fw-prj-door" href={href({ target: door })} aria-label={t(`row.byTarget.${door}`)}>
+        <Link className="fw-prj-door" href={href(targetDoor(model.address, door))} aria-label={t(`row.byTarget.${door}`)}>
           {inner}
         </Link>
       ) : (
@@ -252,9 +251,6 @@ function List({ model, actions }: { model: ProjectsListModel; actions?: Projects
   const rows = all
   const picked = (all ?? []).filter((row) => selected.includes(row.id))
   const filtered = isFiltered(model.address)
-  const pickedParty = model.address.party ? (model.parties ?? []).find((party) => party.id === model.address.party) : undefined
-  const partyName = model.address.party ? (pickedParty ? partyNameOf(pickedParty) : (all?.find((row) => row.party?.id === model.address.party)?.party?.name ?? null)) : null
-  const leadName = model.address.lead ? (all?.find((row) => row.lead.id === model.address.lead)?.lead.name ?? null) : null
   const ownKeys: ListKey[] = [{ keys: ['n'], does: t('keys.new') }]
   const newHeld = model.can.manage ? (offline ? say(OFFLINE) : null) : say(NO_MANAGE)
   const newButton = (
@@ -276,11 +272,11 @@ function List({ model, actions }: { model: ProjectsListModel; actions?: Projects
         </Button>
       }
     />
-  ) : rows !== null && rows.length === 0 ? (
+  ) : rows !== null && rows.length === 0 && (!!model.address.q.trim() || !barNarrows(model.address)) ? (
     filtered || model.address.view !== 'mine' ? (
       <EmptyState
         title={t('list.noMatch')}
-        description={t('list.hiddenBy', { filters: hiddenBy(model.address, { party: partyName, lead: leadName }).map((phrase) => say(phrase)).join(' · ') })}
+        description={t('list.hiddenBy', { filters: hiddenBy(model.address).map((phrase) => say(phrase)).join(' · ') })}
         action={
           filtered ? (
             <Button size="sm" onClick={() => actions?.onClearFilters?.()}>
@@ -296,72 +292,13 @@ function List({ model, actions }: { model: ProjectsListModel; actions?: Projects
     )
   ) : undefined
 
-  const groups = partyGroupsOf(model.parties ?? [])
-  const partyValue = model.address.office ? 'office' : (model.address.party ?? '')
-  const tools = (
-    <>
-      <Select
-        size="sm"
-        aria-label={t('filter.party')}
-        value={partyValue}
-        onChange={(event) => {
-          const value = event.target.value
-          actions?.onAddress?.(value === 'office' ? { office: true, party: null } : { office: false, party: value || null })
-        }}
-      >
-        <option value="">{t('filter.anyParty')}</option>
-        <option value="office">{t('filter.officeOnly')}</option>
-        {model.address.party && !(model.parties ?? []).some((party) => party.id === model.address.party) && <option value={model.address.party}>{partyName ?? t('filter.thisParty')}</option>}
-        {groups.customers.length > 0 && (
-          <optgroup label={t('filter.customers')}>
-            {groups.customers.map((party) => (
-              <option key={party.id} value={party.id}>
-                {party.code} · {partyNameOf(party)}
-              </option>
-            ))}
-          </optgroup>
-        )}
-        {groups.suppliers.length > 0 && (
-          <optgroup label={t('filter.suppliers')}>
-            {groups.suppliers.map((party) => (
-              <option key={party.id} value={party.id}>
-                {party.code} · {partyNameOf(party)}
-              </option>
-            ))}
-          </optgroup>
-        )}
-      </Select>
-      <Select size="sm" aria-label={t('filter.targetLabel')} value={model.address.target ?? ''} onChange={(event) => actions?.onAddress?.({ target: (event.target.value || null) as ListAddress['target'] })}>
-        <option value="">{t('filter.anyTarget')}</option>
-        {TARGET_FILTERS.map((target) => (
-          <option key={target} value={target}>
-            {t(`filter.target.${target}`)}
-          </option>
-        ))}
-      </Select>
-      {model.seasons && model.seasons.length > 0 && (
-        <Select size="sm" aria-label={t('filter.season')} value={model.address.season ?? ''} onChange={(event) => actions?.onAddress?.({ season: event.target.value || null })}>
-          <option value="">{t('filter.anySeason')}</option>
-          {model.address.season && !model.seasons.some((season) => season.code === model.address.season) && <option value={model.address.season}>{model.address.season}</option>}
-          {model.seasons.map((season) => (
-            <option key={season.id} value={season.code}>
-              {season.code} · {season.name}
-            </option>
-          ))}
-        </Select>
-      )}
-      {model.address.lead && (
-        <Button size="sm" variant="tonal" onClick={() => actions?.onAddress?.({ lead: null })} aria-label={t('filter.clearLead', { name: leadName ?? t('filter.thisLead') })}>
-          {say(leadName ? { key: 'filter.leadChip', params: { name: leadName } } : { key: 'filter.leadChipPlain' })} <X size={12} aria-hidden />
-        </Button>
-      )}
-      {model.address.season && !(model.seasons && model.seasons.length > 0) && (
-        <Button size="sm" variant="tonal" onClick={() => actions?.onAddress?.({ season: null })} aria-label={t('filter.clearSeason', { code: model.address.season })}>
-          {t('filter.seasonChip', { code: model.address.season })} <X size={12} aria-hidden />
-        </Button>
-      )}
-    </>
-  )
+  // N33: the one filter bar; the views above stay (a status is said by both).
+  const bar = listFilter(PROJECT_FILTERS, {
+    term: PROJECT_BAR.term(model.address),
+    onTerm: (term) => actions?.onAddress?.(PROJECT_BAR.change(model.address, term)),
+    words: { status: (value) => t(`status.${value}`), linked: (value) => t(`linkedKind.${value}`) },
+    labels: { customer: t('col.party'), internal: t('common.officeOnly'), due: t('col.target') },
+  })
 
   const statusHeld = say(bulkHeld('status', model.can, offline, model.bulkBusy))
   const colleagueHeld = say(bulkHeld('colleague', model.can, offline, model.bulkBusy))
@@ -394,7 +331,7 @@ function List({ model, actions }: { model: ProjectsListModel; actions?: Projects
         wrap
         ariaLabel={t('view.label')}
         value={model.address.view}
-        onChange={(value) => actions?.onAddress?.({ view: value as ListAddress['view'] })}
+        onChange={(value) => actions?.onAddress?.(PROJECT_BAR.view(model.address, value))}
         options={PAGE_VIEWS.map((view) => ({ value: view, label: t(`view.${view}`), title: t(`view.hint.${view}`) }))}
       />
       {model.notice && (
@@ -439,7 +376,7 @@ function List({ model, actions }: { model: ProjectsListModel; actions?: Projects
             onBlur={() => search !== model.address.q && actions?.onAddress?.({ q: search })}
           />
         }
-        tools={tools}
+        filter={bar}
         selection={{
           selected,
           onChange: setSelected,

@@ -15,11 +15,12 @@ const { ITEMS, ANSWER, PICKED } = FIXTURES
 const [CMP500, CMP510, NER50, , , CMP520] = ITEMS
 
 describe('mps: the address and the rights', () => {
-  it('keeps search, kind, strategy and set or default; unknown terms are dropped', () => {
+  it('N33: keeps the search and the filter bar; the older words of a link are read into it, unknown ones are dropped', () => {
     const controls = controlsOf(new URLSearchParams('site=s1&q=jkt&kind=COMPONENT&strategy=MAKE_TO_STOCK&set=default'))
-    expect(controls).toEqual({ site: 's1', q: 'jkt', kind: 'COMPONENT', strategy: 'MAKE_TO_STOCK', set: 'default' })
-    expect(queryOf(controls)).toBe('site=s1&q=jkt&kind=COMPONENT&strategy=MAKE_TO_STOCK&set=default')
-    expect(controlsOf(new URLSearchParams('kind=LEATHER&strategy=X&set=maybe'))).toEqual({ site: null, q: '', kind: null, strategy: null, set: null })
+    expect(controls).toEqual({ site: 's1', q: 'jkt', f: 'kind:COMPONENT;strategy:MAKE_TO_STOCK;set:default' })
+    expect(controlsOf(new URLSearchParams(queryOf(controls)))).toEqual(controls)
+    expect(controlsOf(new URLSearchParams('strategy=MAKE_TO_STOCK&f=strategy:MAKE_TO_ORDER,ASSEMBLE_TO_ORDER')).f).toBe('strategy:MAKE_TO_ORDER,ASSEMBLE_TO_ORDER')
+    expect(controlsOf(new URLSearchParams('kind=LEATHER&strategy=X&set=maybe'))).toEqual({ site: null, q: '', f: '' })
   })
 
   it('a cell changes only with planning.strategy.manage', () => {
@@ -87,8 +88,8 @@ describe('mps: the calls as the API takes them', () => {
       { row: null, change: 'UNCHANGED', from: 'MAKE_TO_ORDER', replayed: false },
       ANSWER,
     ])
-    await listStrategy(api, { siteId: 's1', q: 'jkt', kind: 'FINISHED', strategy: null, set: true, itemIds: ['a', 'b'], limit: 100 })
-    expect(calls[0]!.url).toBe('/api/planning/strategy?siteId=s1&q=jkt&kind=FINISHED&set=true&itemIds=a%2Cb&limit=100')
+    await listStrategy(api, { siteId: 's1', q: 'jkt', f: 'kind:FINISHED;set:set', itemIds: ['a', 'b'], limit: 100 })
+    expect(calls[0]!.url).toBe('/api/planning/strategy?siteId=s1&q=jkt&f=kind%3AFINISHED%3Bset%3Aset&itemIds=a%2Cb&limit=100')
     await setStrategy(api, 'i1', { siteId: 's1', strategy: 'MAKE_TO_ORDER' })
     expect(calls[1]).toMatchObject({ method: 'PUT', url: '/api/planning/strategy/items/i1', body: { siteId: 's1', strategy: 'MAKE_TO_ORDER' } })
     await bulkStrategy(api, { siteId: 's1', items: [{ itemId: 'i1', strategy: 'MAKE_TO_STOCK', version: 2 }] })

@@ -17,7 +17,8 @@
     "ours": "message to {party}, {party} reads it",
     "note": "Office note, office only",
     "noteFloor": "Office note, also on the floor",
-    "floor": "from the floor, office only"
+    "floor": "from the floor, office only",
+    "room": "The floor and the office read it"
   },
   "mark": {
     "note": "Office note · Office only",
@@ -181,7 +182,9 @@
     "sent": "Sent"
   },
   "org": {
-    "floor": "Floor"
+    "floor": "Floor",
+    "customer": "Customer",
+    "shownAs": "shown as “{name}”"
   },
   "quiet": {
     "office": {
@@ -252,5 +255,9 @@
     "doneAll": "Deleted for everyone.",
     "doneMe": "Deleted for you.",
     "mailed": "Deleted. The email was sent already."
+  },
+  "show": {
+    "brand": "Show to the brand",
+    "floor": "Show to the floor"
   }
 }

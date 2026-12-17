@@ -1,0 +1,95 @@
+{
+  "factory": "The factory",
+  "new": {
+    "title": "Chat with the floor",
+    "open": "Open the chat",
+    "opened": "The chat is open",
+    "busy": "The chat is being opened…",
+    "pickCustomer": "Pick the customer first",
+    "nameNeeded": "Give the chat a name",
+    "floorNeeded": "Add a floor person first",
+    "shownNeeded": "Each floor person needs a name for the customer, at most 40 letters",
+    "readingCustomers": "Reading the customers…",
+    "customersFailed": "The customers could not be read. Close the window and try again.",
+    "customer": "Customer",
+    "about": "About",
+    "thisOrder": "This order · {number}",
+    "allOrders": "All orders of {customer}",
+    "name": "Name of the chat",
+    "nameOf": "{about} — floor",
+    "customerPeople": "People of {customer}",
+    "office": "Office (you are always in it)",
+    "floor": "Floor people · the customer sees only the name on the right",
+    "note": "Floor people read this chat: no prices. The customer never sees their real name. You can close the chat at any time.",
+    "you": "You",
+    "readingPeople": "Reading the people…",
+    "peopleFailed": "The people could not be read",
+    "addCustomer": "Add a person of the customer",
+    "addOffice": "Add a person of the office",
+    "add": "Add",
+    "noCustomerPeople": "This customer has nobody with a sign-in to the portal yet",
+    "shownOf": "The name the customer sees for {name}",
+    "out": "Take {name} out",
+    "readingFloor": "Reading the floor people…",
+    "floorFailed": "The floor people could not be read",
+    "noFloor": "No floor person can be added",
+    "allFloor": "Every floor person is in the chat",
+    "addFloor": "Add a floor person",
+    "findFloor": "Find a name, a team or a department",
+    "leaders": "Team leaders",
+    "others": "Other floor people"
+  },
+  "refused": {
+    "name": "This name does not work. Type 1 to 60 letters.",
+    "notInPickList": "One of the people cannot be in this chat. Take them out and try again.",
+    "deleted": "This chat was deleted",
+    "notYours": "Only the person who opened the chat, or the owner, can change it",
+    "notFound": "This chat or person is not there any more. Open the window again.",
+    "roomClosed": "The chat is closed. Open it again first.",
+    "other": "That did not work. Try again.",
+    "used": "This window has already opened its chat. Close it: the chat is in the list."
+  },
+  "inside": {
+    "label": "The people in this chat",
+    "cap": "In it:",
+    "you": "{name} (you)",
+    "floorOffice": "{name} → “{shown}”",
+    "floorPortal": "{shown} · Factory floor"
+  },
+  "sub": {
+    "allOrders": "All orders",
+    "opened": "Opened by the factory",
+    "openedOrder": "Opened by the factory · your order {ref}",
+    "yourOrder": "Your order {ref}"
+  },
+  "banner": {
+    "office": "Floor people read this chat: no prices, no papers with prices.",
+    "portal": "People of the factory floor read this chat. Prices go in your order chat."
+  },
+  "room": {
+    "everybody": "Floor · everybody",
+    "sub": "The floor reads this chat",
+    "cap": "Floor",
+    "others": "Customers",
+    "office": "Office",
+    "floor": "Floor",
+    "deleted": "This message was deleted",
+    "file": "File",
+    "question": "Question: {words}"
+  },
+  "question": {
+    "basket": "Basket {code}"
+  },
+  "info": {
+    "floor_one": "{count} floor person",
+    "floor_other": "{count} floor people",
+    "close": "Close",
+    "add": "Add floor people",
+    "addToChat": "Add to the chat",
+    "nobody": "Nobody of the floor is in this chat now",
+    "shownAs": "shown as “{shown}”",
+    "note": "The customer sees only the shown name, never the real name.",
+    "addedToast": "Added to the chat",
+    "takenOutToast": "Taken out of the chat"
+  }
+}

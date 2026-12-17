@@ -22,10 +22,7 @@
     }
   },
   "common": {
-    "activeFilters": "Active filters",
     "back": "Back",
-    "chipSearch": "Search: {q}",
-    "clearAll": "Clear all",
     "clearFilters": "Clear filters",
     "close": "Close",
     "count_one": "{count} of {total}",
@@ -39,7 +36,6 @@
     "notYet": "Not read yet",
     "readAgain": "Read again",
     "reading": "Reading…",
-    "removeFilter": "Remove filter",
     "retry": "Try again",
     "save": "Save",
     "statusFilter": "Which",
@@ -48,7 +44,6 @@
   },
   "statusView": {
     "open": "In use",
-    "archived": "Archived",
     "all": "All"
   },
   "status": {
@@ -110,8 +105,6 @@
     "new": "New point",
     "search": "Search points",
     "table": "Points of measure",
-    "kindFilter": "Kind",
-    "kindAll": "Body and garment",
     "col": {
       "code": "Code",
       "name": "Name",
@@ -268,9 +261,6 @@
     "new": "New grade rule",
     "search": "Search rules",
     "table": "Grade rules",
-    "scaleFilter": "Scale",
-    "scaleAll": "Every scale",
-    "chipScale": "Scale {scale}",
     "twoDimensions": "Size and fit",
     "noun": "rule",
     "col": {

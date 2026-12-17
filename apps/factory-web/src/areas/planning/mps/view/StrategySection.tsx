@@ -4,15 +4,17 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { Check, Search, SlidersHorizontal } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Select } from '@nexus/ui/primitives'
+import { Button, Input } from '@nexus/ui/primitives'
+import { STRATEGY_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning' // N33
 import { CellSaveMark } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import type { Locale } from '../../../../lib/i18n/locales'
 import type { Translate } from '../../../../lib/i18n/messages'
+import { listFilter } from '../../../../list-frame/filters/model' // N33
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import type { StrategyItem } from '../api'
-import { BULK_MAX, cellHeld, colourRows, filtered, ITEM_KINDS, itemSub, STRATEGIES, type MpsControls } from '../model'
+import { BULK_MAX, cellHeld, colourRows, itemSub, STRATEGIES } from '../model'
 import type { MpsActions, MpsModel } from '../view-model'
 import { Listbox } from '../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS parts in the page's language
 
@@ -96,7 +98,8 @@ export function StrategySection({ model, actions, words }: { model: MpsModel; ac
       />
     )
   } else if (page && page.items.length === 0) {
-    state = filtered(model.controls) ? (
+    // N33: no row because of the bar alone: the frame's own words, with its Clear.
+    state = model.controls.q ? (
       <EmptyState
         title={t('list.noMatch')}
         description={t('list.noMatchBody')}
@@ -106,21 +109,17 @@ export function StrategySection({ model, actions, words }: { model: MpsModel; ac
           </Button>
         }
       />
-    ) : (
+    ) : model.controls.f ? undefined : (
       <EmptyState title={t('list.empty')} description={t('list.emptyBody')} />
     )
   }
 
-  const filterSelect = <K extends 'kind' | 'strategy' | 'set'>(key: K, label: string, values: readonly string[], word: (value: string) => string) => (
-    <Select size="sm" aria-label={label} value={model.controls[key] ?? ''} onChange={(event) => actions?.onFilter?.({ [key]: event.target.value || null } as Partial<MpsControls>)}>
-      <option value="">{t(`filter.all.${key}`)}</option>
-      {values.map((value) => (
-        <option key={value} value={value}>
-          {word(value)}
-        </option>
-      ))}
-    </Select>
-  )
+  const bar = listFilter(STRATEGY_FILTERS, {
+    term: model.controls.f,
+    onTerm: (f) => actions?.onFilter?.({ f }),
+    words: { kind: (value) => t(`kind.${value}`), strategy: (value) => t(`strategy.${value}`), set: (value) => t(`filter.set.${value}`) },
+    labels: { kind: t('filter.kind'), strategy: t('filter.strategy'), set: t('filter.setLabel') },
+  })
 
   return (
     <CellContext.Provider value={{ model, actions, words }}>
@@ -146,13 +145,7 @@ export function StrategySection({ model, actions, words }: { model: MpsModel; ac
             }}
           />
         }
-        tools={
-          <>
-            {filterSelect('kind', t('filter.kind'), ITEM_KINDS, (value) => t(`kind.${value}`))}
-            {filterSelect('strategy', t('filter.strategy'), STRATEGIES, (value) => t(`strategy.${value}`))}
-            {filterSelect('set', t('filter.setLabel'), ['set', 'default'], (value) => t(`filter.set.${value}`))}
-          </>
-        }
+        filter={bar}
         selection={{
           selected,
           onChange: setSelected,

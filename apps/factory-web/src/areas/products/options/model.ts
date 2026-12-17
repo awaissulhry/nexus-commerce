@@ -2,6 +2,9 @@ import type { CreateEffectBody, CreateGroupBody, CreateValueBody, EffectView, Gr
 import { ANY_OPTION, defaultPicks, OPTION_GROUP_KINDS, OPTION_LIMITS, PART_EFFECT_KINDS, RULE_SUBJECT_FIELD, type OptionGroupKind, type OptionRuleKind, type OptionRuleSeverity, type PartEffectKind } from '@nexus/factory-domain/product/options/rules'
 import type { RuleDraft as UiRuleDraft, RuleOperator } from '@nexus/ui/patterns/RuleBuilder/index'
 import type { RulesInput } from './api'
+import { isUuid } from '@nexus/factory-domain/core/ids'
+import { OPTION_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { addressBar, termOfAddress, valuesIn, withoutField } from '../../../list-frame/filters/model'
 
 /**
  * Products › Options & rules (B-W2b-242; SCR-114; design products.options): the screens' rules, pure. The list's filters in
@@ -36,26 +39,30 @@ export type OptionListView = (typeof OPTION_VIEWS)[number]
 export interface OptionFilters {
   view: OptionListView
   q: string
-  /** The selection kind (SINGLE, MULTI, FREE_TEXT); another word is not applied and said so. */
+  /** The selection kind (SINGLE, MULTI, FREE_TEXT) of an older link; another word is not applied and said so. */
   kind: string
-  /** The tile "Options that take a garment outside its certificate". */
+  /** The tile "Options that take a garment outside its certificate", of an older link. */
   outside: boolean
-  /** The Style studio's link: the groups this style offers, with its option lines and steps. */
-  style: string
+  /** One product of the bar (the Style studio's link too): the groups it offers, with its option lines and steps. */
+  style: string | null
+  /** N33: the filter bar's own term (`?f=`). */
+  f: string
 }
 
-export const NO_FILTERS: OptionFilters = { view: 'active', q: '', kind: '', outside: false, style: '' }
+export const NO_FILTERS: OptionFilters = { view: 'active', q: '', kind: '', outside: false, style: null, f: '' }
 
 export const isKind = (value: string): value is OptionGroupKind => (OPTION_GROUP_KINDS as readonly string[]).includes(value)
 
 export function filtersOf(params: { get(name: string): string | null } | null | undefined): OptionFilters {
   const view = params?.get('view') ?? ''
+  const style = (params?.get('style') ?? '').trim()
   return {
     view: (OPTION_VIEWS as readonly string[]).includes(view) ? (view as OptionListView) : 'active',
     q: (params?.get('q') ?? '').slice(0, 100),
     kind: (params?.get('kind') ?? '').trim().slice(0, 40),
     outside: params?.get('outside') === '1',
-    style: (params?.get('style') ?? '').trim().slice(0, 60),
+    style: isUuid(style) ? style : null,
+    f: termOfAddress(params),
   }
 }
 
@@ -67,37 +74,37 @@ export function searchOf(filters: OptionFilters, extra: { new?: boolean } = {}):
   if (filters.kind) search.set('kind', filters.kind)
   if (filters.outside) search.set('outside', '1')
   if (filters.style) search.set('style', filters.style)
+  if (filters.f) search.set('f', filters.f)
   if (extra.new) search.set('new', '1')
   const text = search.toString()
   return text ? `?${text}` : ''
 }
 
-export const isFiltered = (filters: OptionFilters): boolean => filters.view !== 'active' || filters.q.trim() !== '' || filters.kind !== '' || filters.outside || filters.style !== ''
+/** N33: the bar above the list, beside the older terms. One product stays `?style=`: the page reads its options beneath the list. */
+export const OPTION_BAR = addressBar<typeof OPTION_FILTERS, OptionFilters>(OPTION_FILTERS, {
+  single: { product: 'style' },
+  views: { key: 'view', field: 'status', states: { archived: 'ARCHIVED' }, all: 'all', base: 'active' },
+  older: { kind: (filters) => (isKind(filters.kind) ? filters.kind : null), outside: (filters) => (filters.outside ? 'yes' : null) },
+  cleared: { kind: '', outside: false },
+})
 
-/** What the API is asked, and the terms it could not apply (`kind=XYZ`: a word that is no kind is never sent). */
-export function listQueryOf(filters: OptionFilters): { query: Record<string, string | undefined>; ignored: string[] } {
-  return {
-    query: {
-      status: filters.view === 'all' ? 'ALL' : filters.view === 'archived' ? 'ARCHIVED' : 'ACTIVE',
-      kind: isKind(filters.kind) ? filters.kind : undefined,
-      q: filters.q.trim() || undefined,
-      outsideCertificate: filters.outside ? 'true' : undefined,
-    },
-    ignored: filters.kind && !isKind(filters.kind) ? [`kind=${filters.kind}`] : [],
-  }
+/** The views of the Rows menu: the bar's Status says the archived ones. */
+export const MENU_VIEWS = OPTION_VIEWS.filter((view) => view !== 'archived')
+
+/** The tile "outside its certificate" is the bar's field: pressed when it asks for yes, and its press. */
+export const outsidePressed = (filters: OptionFilters): boolean => valuesIn(OPTION_FILTERS, OPTION_BAR.term(filters), 'outside').join() === 'yes'
+export function pressOutside(filters: OptionFilters): Partial<OptionFilters> {
+  const rest = withoutField(OPTION_BAR.term(filters), 'outside')
+  return OPTION_BAR.change(filters, outsidePressed(filters) ? rest : [rest, 'outside:yes'].filter(Boolean).join(';'))
 }
 
-/** The groups a style offers (active offers): the list shows only them while the style's link is on. */
-export const offeredGroupIds = (options: StyleOptions | null | undefined): Set<string> => new Set((options?.offers ?? []).filter((offer) => offer.status === 'ACTIVE').map((offer) => offer.group.id))
-
-/** The rows the grid shows: the API's, narrowed to the style's offers when its link is on (null while it is read). */
-export function shownRows(rows: readonly GroupRow[] | null, style: { options: StyleOptions | null; problem: string | null } | null): GroupRow[] | null {
-  if (!rows) return null
-  if (!style) return [...rows]
-  if (style.problem) return [...rows]
-  if (!style.options) return null
-  const ids = offeredGroupIds(style.options)
-  return rows.filter((row) => ids.has(row.id))
+/** What the API is asked, and the terms it could not apply (`kind=XYZ`: a word that is no kind is never sent). A status asked looks in every group. */
+export function listQueryOf(filters: OptionFilters): { query: Record<string, string | undefined>; ignored: string[] } {
+  const f = OPTION_BAR.term(filters)
+  return {
+    query: { status: filters.view === 'all' || valuesIn(OPTION_FILTERS, f, 'status').length > 0 ? 'ALL' : 'ACTIVE', q: filters.q.trim() || undefined, f: f || undefined },
+    ignored: filters.kind && !isKind(filters.kind) ? [`kind=${filters.kind}`] : [],
+  }
 }
 
 /**

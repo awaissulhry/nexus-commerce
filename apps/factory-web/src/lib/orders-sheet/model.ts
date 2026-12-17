@@ -1,3 +1,5 @@
+import type { ProductType } from '@nexus/factory-domain/product/styles/rules'
+
 /**
  * owb-of3 step 1 — the ONE orders sheet part's types (FIXED: S1's portal mounts the same part with kind `portal`; a change = tell
  * lead 88 first). Each door maps its own read into `OrdersSheetOrder` (office: `areas/sales/orders/list/`; portal: S1's folder). The
@@ -58,7 +60,8 @@ export interface OrdersSheetLine {
   id: string
   seq: number
   kind: 'CATALOGUE' | 'DESCRIBED' | 'CUSTOM'
-  product: { styleId: string; code: string; name: string } | null
+  /** Session 2 PR 2 (N13): + the product's kind (absent: the cell names no kind). The portal's read names no style id. */
+  product: { styleId?: string; code: string; name: string; productType?: ProductType | null } | null
   text: string | null
   material: string | null
   sizes: string | null

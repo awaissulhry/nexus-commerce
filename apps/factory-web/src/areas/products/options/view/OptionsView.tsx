@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Archive, ArchiveRestore, Plus, Search } from 'lucide-react'
 import { Banner, Card, Field, MetricStrip, SummaryTable } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Pill, Select, Skeleton, Tag, TokenChip } from '@nexus/ui/primitives'
+import { Button, Input, Pill, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -13,7 +13,10 @@ import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { isPageKey, keepLoaded } from '../../library/model'
 import { Freshness, KeysDialog, listState, PageHead, showsState } from '../../library/parts'
-import { isFiltered, isKind, moveHeldKey, NO_FILTERS, NOTICE_TONE, noticeKey, noticesOf, OPTION_GROUP_KINDS, OPTION_VIEWS, offeredGroupIds, shownRows, STATUS_TONE, type GroupRow, type OptionListView, type OptionNotice } from '../model'
+import { MENU_VIEWS, moveHeldKey, NO_FILTERS, NOTICE_TONE, noticeKey, noticesOf, OPTION_BAR, outsidePressed, pressOutside, STATUS_TONE, type GroupRow, type OptionListView, type OptionNotice } from '../model'
+// N33: the filter bar above the list.
+import { OPTION_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { listFilter } from '../../../../list-frame/filters/model'
 import type { OptionsActions, OptionsViewModel } from '../view-model'
 import { GroupFormDialog } from './GroupFormDialog'
 import { ResultBanner } from './parts'
@@ -31,7 +34,7 @@ const PAGE = 50
 
 /**
  * SCR-114 — Options & rules (Products › Libraries; design products.options, workspace-list): the saved-filter tile
- * (Options that take a garment outside its certificate: its chip in the filter row), the notices (one Banner, the most
+ * (Options that take a garment outside its certificate: the bar's own field), the notices (one Banner, the most
  * serious; the rest behind "N more notices"; a dismissal kept by value), the option groups on the shared list frame (Group
  * — a real link to its record —, Kind, Options, Min–max picks, Styles, Rules, Status; select-all, shift range, x; Archive N,
  * Restore N, Export N; ⋯ per row; keys only in the footer's information icon; `c` New option group), and — from a style's
@@ -63,7 +66,7 @@ function Options({ model, actions }: { model: OptionsViewModel; actions?: Option
   const [dialog, setDialog] = useState<'archive' | 'restore' | 'help' | null>(model.dialog ?? null)
   const [noticesOpen, setNoticesOpen] = useState(model.noticesOpen ?? false)
   const [shown, setShown] = useState(PAGE)
-  const rows = useMemo(() => shownRows(model.rows.items, model.style), [model.rows.items, model.style])
+  const rows = model.rows.items
   const rowsKey = rows?.map((row) => row.id).join(',') ?? ''
   useEffect(() => setSelected((current) => keepLoaded(current, rows)), [rowsKey])
   useEffect(() => setSelected(model.selected ?? []), [model.selected])
@@ -145,8 +148,14 @@ function Options({ model, actions }: { model: OptionsViewModel; actions?: Option
     ]
   }, [t, tl, locale, recordHref, model.can.manage])
 
-  const filtered = isFiltered(model.filters)
-  const state = showsState(model.rows.problem, rows)
+  const bar = listFilter(OPTION_FILTERS, {
+    term: OPTION_BAR.term(model.filters),
+    onTerm: (term) => actions?.onFilters?.({ ...model.filters, ...OPTION_BAR.change(model.filters, term) }),
+    words: { kind: (value) => t(`kind.${value}`), status: (value) => tl(`status.${value}`) },
+  })
+  const filtered = model.filters.q.trim() !== ''
+  // N33: only the bar is on and finds nothing: the list frame says so, with its Clear.
+  const state = showsState(model.rows.problem, rows) && (filtered || !!model.rows.problem || !bar.term)
     ? listState({
         problem: model.rows.problem,
         rows,
@@ -168,15 +177,9 @@ function Options({ model, actions }: { model: OptionsViewModel; actions?: Option
 
   const styleUnread = model.style?.problem ? model.style.id : null
   const notices = noticesOf({ ignored: model.rows.ignored, styleUnread, rows: model.rows.items }, new Set(model.dismissed))
-  // The tile's number is the list's total under its filter: with a style's link on, counted over the style's groups.
-  const outsideCount = model.style?.options
-    ? (model.rows.items ?? []).filter((row) => offeredGroupIds(model.style!.options).has(row.id) && row.outsideCertificate > 0).length
-    : model.counts?.outsideCertificate
   const archiveHeld = moveHeldKey(picked, model.can, 'archive')
   const restoreHeld = moveHeldKey(picked, model.can, 'restore')
-  const ignored = new Set(model.rows.ignored)
   const visible = rows ? rows.slice(0, shown) : null
-  const styleCode = model.style?.options?.style.code ?? null
 
   return (
     <div className="fw-lib fw-opt">
@@ -213,46 +216,13 @@ function Options({ model, actions }: { model: OptionsViewModel; actions?: Option
         metrics={[
           {
             label: t('tile.outside'),
-            value: model.countsFailed || outsideCount === undefined ? '—' : String(outsideCount),
+            value: model.countsFailed || !model.counts ? '—' : String(model.counts.outsideCertificate),
             hint: model.countsFailed ? t('tile.failed') : t('tile.outsideHint'),
-            onClick: () => actions?.onFilters?.({ ...model.filters, outside: !model.filters.outside }),
-            active: model.filters.outside,
+            onClick: () => actions?.onFilters?.({ ...model.filters, ...pressOutside(model.filters) }),
+            active: outsidePressed(model.filters),
           },
         ]}
       />
-
-      {filtered && (
-        <div className="fw-lib-chips" aria-label={tl('list.activeFilters')}>
-          {model.filters.view !== 'active' && (
-            <TokenChip removeLabel={tl('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, view: 'active' })}>
-              {t(`view.${model.filters.view}`)}
-            </TokenChip>
-          )}
-          {model.filters.outside && (
-            <TokenChip removeLabel={tl('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, outside: false })}>
-              {t('filter.outside')}
-            </TokenChip>
-          )}
-          {model.filters.kind && (
-            <TokenChip removeLabel={tl('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, kind: '' })}>
-              {ignored.has(`kind=${model.filters.kind}`) ? t('filter.ignored', { value: model.filters.kind }) : t('filter.kind', { kind: isKind(model.filters.kind) ? t(`kind.${model.filters.kind}`) : model.filters.kind })}
-            </TokenChip>
-          )}
-          {model.filters.style && (
-            <TokenChip removeLabel={tl('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, style: '' })}>
-              {model.style?.problem ? t('filter.styleUnread') : t('filter.style', { code: styleCode ?? '…' })}
-            </TokenChip>
-          )}
-          {model.filters.q.trim() && (
-            <TokenChip removeLabel={tl('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, q: '' })}>
-              {tl('list.chipSearch', { q: model.filters.q.trim() })}
-            </TokenChip>
-          )}
-          <Button size="sm" variant="quiet" onClick={() => actions?.onFilters?.(NO_FILTERS)}>
-            {tl('list.clearAll')}
-          </Button>
-        </div>
-      )}
 
       <ListFrame<GroupRow>
         label={t('list.label')}
@@ -276,24 +246,15 @@ function Options({ model, actions }: { model: OptionsViewModel; actions?: Option
           />
         }
         tools={
-          <>
-            <Select size="sm" aria-label={t('filter.view')} value={model.filters.view} onChange={(event) => actions?.onFilters?.({ ...model.filters, view: event.target.value as OptionListView })}>
-              {OPTION_VIEWS.map((view) => (
-                <option key={view} value={view}>
-                  {t(`view.${view}`)}
-                </option>
-              ))}
-            </Select>
-            <Select size="sm" aria-label={t('filter.kindLabel')} value={isKind(model.filters.kind) ? model.filters.kind : ''} onChange={(event) => actions?.onFilters?.({ ...model.filters, kind: event.target.value })}>
-              <option value="">{t('filter.allKinds')}</option>
-              {OPTION_GROUP_KINDS.map((kind) => (
-                <option key={kind} value={kind}>
-                  {t(`kind.${kind}`)}
-                </option>
-              ))}
-            </Select>
-          </>
+          <Select size="sm" aria-label={t('filter.view')} value={model.filters.view === 'active' ? 'active' : 'all'} onChange={(event) => actions?.onFilters?.({ ...model.filters, ...OPTION_BAR.view(model.filters, event.target.value as OptionListView) })}>
+            {MENU_VIEWS.map((view) => (
+              <option key={view} value={view}>
+                {t(`view.${view}`)}
+              </option>
+            ))}
+          </Select>
         }
+        filter={bar}
         selection={{
           selected,
           onChange: setSelected,
@@ -356,7 +317,7 @@ function NoticeView({ notice, model, actions }: { notice: OptionNotice; model: O
         tone={NOTICE_TONE[notice.kind]}
         title={t('notice.style.title')}
         action={
-          <Button size="sm" variant="quiet" onClick={() => actions?.onFilters?.({ ...model.filters, style: '' })}>
+          <Button size="sm" variant="quiet" onClick={() => actions?.onFilters?.({ ...model.filters, style: null })}>
             {t('notice.style.remove')}
           </Button>
         }

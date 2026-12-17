@@ -109,10 +109,6 @@
     "emptyBody": "Porta a CAPA una NC o un reclamo per iniziarne una, oppure crea una nuova CAPA.",
     "rowsLabel": "Righe",
     "boardType": "Tipo sulla bacheca",
-    "typeLabel": "Tipo",
-    "allTypes": "Tutti i tipi",
-    "priorityLabel": "Priorità",
-    "allPriorities": "Tutte le priorità",
     "tableLabel": "Azioni correttive",
     "count_one": "{count} azione correttiva",
     "count_other": "{count} azioni correttive",
@@ -179,7 +175,9 @@
     "late_one": "{count} giorno di ritardo",
     "late_other": "{count} giorni di ritardo",
     "in_one": "Tra {count} giorno",
-    "in_other": "Tra {count} giorni"
+    "in_other": "Tra {count} giorni",
+    "label": "Scadenza CAPA",
+    "capa": "CAPA entro il {day}"
   },
   "keys": {
     "title": "Scorciatoie da tastiera",

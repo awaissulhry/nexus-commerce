@@ -30,6 +30,26 @@
 // re-pictured, deleted), members, mentions, erasures and hides (insert), its order people (insert, ended); the guards keep
 // what each may change. The floor role reads only its own site's room (no other chat table). The refusals' words name no
 // customer (the brand wall).
+//
+// Session 5 of the Owner round 2026-12-17, wish N23 (the team leader talks with the brand, always through the office; Owner
+// pick Q1 = A: ONE chat the office opens, is always in, reads all and can close; the messages go out at once) and N24 (the
+// team's own room). Side tables only; nothing above changes:
+//
+//   ChatFloorBridge    a chat group (above) the office opened WITH the floor: one per group, of the group's own customer (the
+//                      reference pins the party), the company whose floor people may be in it, and the order it is about (an
+//                      order of the same customer and company; null: the brand as a whole). Who opened it and when. Never
+//                      changed or deleted (closing is the thread's status; "delete" is the group's own mark).
+//   ChatFloorMember    one floor person (a Worker, active, at a site of the bridge's company) in a bridge, added by an office
+//                      person under a SHOWN NAME (1 to 40 trimmed characters: the only name the brand ever reads; the worker's
+//                      own name, id and department never reach the portal), taken out (the row ended, once; never deleted).
+//                      One open row per bridge and worker (a partial unique index).
+//   TeamRoom           the team's own room (N24): one per team, on the team's site and company; its conversation is a Thread
+//                      with recordType 'TeamRoom' and recordId = the room's id, never a party's (…_chat_floor_bridge_guards).
+//                      Made by the office (or by the API as the tenant's system, for the floor), never changed or deleted.
+//
+// Who reads them (ownership/chat.json): the office role only. The partner role and the floor role have NO grant: the floor
+// reads a bridge through the API after its own checks (the system view), the portal never reads these rows at all (it reads the
+// group and its messages, under the faces rule: a floor person's face is `floor:<member row id>` with the shown name).
 
 /// A chat group of one customer (owr-b-1 a.1; S1's ask (1)): its name (1 to 60 characters, trimmed), its tone and icon (the
 /// design's lists: ChatGroup_guard), its picture (a PHOTO of the group, shared with its party), who made it (an office person or
@@ -68,6 +88,8 @@ model ChatGroup {
   // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId.
   photoFile StoredFile?       @relation("ChatGroupPhoto", fields: [tenantId, photoFileId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   members   ChatGroupMember[]
+  // Session 5 N23: the floor bridge it is, when the office opened it with the floor (at most one: ChatFloorBridge's unique key).
+  floorBridges ChatFloorBridge[] @relation("ChatFloorBridgeGroup")
 
   // The target of the members' reference (the group with its party: a member names the group's own party).
   @@unique([tenantId, partyId, id])
@@ -238,4 +260,94 @@ model FloorRoom {
 
   // One room per site.
   @@unique([tenantId, siteId])
+}
+
+/// Session 5 N23 (Owner round 2026-12-17; Q1 = A): a chat group the office opened WITH the floor — the team leaders of the brand's
+/// work talk with the brand here, always with the office in it. One per group (its unique key); the group's own customer (the
+/// reference includes the party); the company whose floor people may be added (the group's own company when it has one: the
+/// guard); the order it is about, an order of the same customer and company (the reference), or null: the brand as a whole. Who
+/// opened it (an active office person) and when. Never changed or deleted: closing is the thread's status, "delete" the group's
+/// mark.
+model ChatFloorBridge {
+  id           String   @id @db.Uuid
+  tenantId     String   @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  groupId      String   @db.Uuid
+  /// The group's party (the reference includes it). Never changes.
+  partyId      String   @db.Uuid
+  /// The company whose floor people may be in it: the group's own company when it has one, else a company of the tenant (the
+  /// guard). Never changes.
+  companyId    String   @db.Uuid
+  /// The order the chat is about (an order of the same customer and company: the reference); null: the brand as a whole.
+  salesOrderId String?  @db.Uuid
+  /// Who opened it: an active office person (the guard). Never changes.
+  openedById   String   @db.Uuid
+  openedAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  group   ChatGroup         @relation("ChatFloorBridgeGroup", fields: [tenantId, partyId, groupId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId, companyId and partyId.
+  order   SalesOrder?       @relation("ChatFloorBridgeOrder", fields: [tenantId, companyId, partyId, salesOrderId], references: [tenantId, companyId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  members ChatFloorMember[]
+
+  // One bridge per group.
+  @@unique([tenantId, groupId])
+  // The target of the members' reference (the bridge with its party and company: a member names both).
+  @@unique([tenantId, partyId, companyId, groupId])
+  @@index([tenantId, partyId])
+}
+
+/// Session 5 N23: one floor person in a bridge — a worker (the reference pins their site), ACTIVE when added, at a site of the
+/// bridge's company (the site's reference includes the company) — under the name the brand reads (shownName: 1 to 40
+/// characters, no space at either end; "Team leader · Cutting"). The worker's own name, id and department never reach the
+/// portal. Added by an active office person (when, by whom); taken out (the row ended: when and by whom, both together, once,
+/// not before it was added; then it never changes); never deleted. One open row per bridge and worker
+/// (ChatFloorMember_one_open).
+model ChatFloorMember {
+  id          String    @id @db.Uuid
+  tenantId    String    @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The bridge (its chat group's id), with its party and company (the reference includes them). Never change.
+  groupId     String    @db.Uuid
+  partyId     String    @db.Uuid
+  companyId   String    @db.Uuid
+  /// The worker and their site (a site of the bridge's company). Never change.
+  siteId      String    @db.Uuid
+  workerId    String    @db.Uuid
+  /// The only name the brand reads for them: 1 to 40 characters, no space at either end. Never changes.
+  shownName   String
+  /// Who added them (an active office person) and when. Never change.
+  addedById   String    @db.Uuid
+  addedAt     DateTime  @default(now()) @db.Timestamptz(3)
+  /// Taken out: when and by whom (an active office person), both together, once.
+  endedAt     DateTime? @db.Timestamptz(3)
+  endedById   String?   @db.Uuid
+
+  bridge ChatFloorBridge @relation(fields: [tenantId, partyId, companyId, groupId], references: [tenantId, partyId, companyId, groupId], onDelete: Restrict, onUpdate: Restrict)
+  worker Worker          @relation("ChatFloorMemberWorker", fields: [tenantId, siteId, workerId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  site   Site            @relation("ChatFloorMemberSite", fields: [tenantId, companyId, siteId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // A bridge's floor people; a worker's bridges (the floor chat list).
+  @@index([tenantId, groupId])
+  @@index([tenantId, workerId])
+  @@index([tenantId, partyId])
+}
+
+/// Session 5 N24: the room of one team (one per team: its unique key), on the team's site and company (the references: the team
+/// on the site, the site of the company). Its conversation is a Thread with recordType 'TeamRoom' and recordId = this id, on this
+/// site, never a party's (…_chat_floor_bridge_guards). Made by the office or the API as the tenant's system; never changed or
+/// deleted.
+model TeamRoom {
+  id          String   @id @db.Uuid
+  tenantId    String   @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The team's company and site (the references include them). Never change.
+  companyId   String   @db.Uuid
+  siteId      String   @db.Uuid
+  teamId      String   @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  createdById String?  @db.Uuid
+
+  team Team @relation("TeamRoomTeam", fields: [tenantId, siteId, teamId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
+  site Site @relation("TeamRoomSite", fields: [tenantId, companyId, siteId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // One room per team.
+  @@unique([tenantId, teamId])
+  @@index([tenantId, siteId])
 }

@@ -6,7 +6,7 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { useLiveBus } from '../../../shell/live/use-live'
-import { createRound, decideRound, findStyles, listCustomers, listRounds, moveRound, readApproval, readStyle, type PartyOption, type RoundList, type RoundRow } from './api'
+import { createRound, decideRound, findStyles, listCustomers, listRounds, moveRound, readApproval, readStyle, type RoundList, type RoundRow } from './api'
 import {
   addressOf,
   approvalHeld,
@@ -17,6 +17,7 @@ import {
   newBodyOf,
   readProblem,
   recordHref,
+  SAMPLE_BAR,
   samplesCan,
   todayOf,
   writeProblem,
@@ -34,7 +35,7 @@ import { useAddToProject } from '../projects/add-to/use-add-to-project'
 /**
  * `/w/<company>/products/samples` (SCR-110): the rounds as a board by stage (the page as the design draws it), a list
  * (`?mode=table`) or a calendar by due day (`?mode=calendar`), with the same filters in the address — `?tile=` (the API's
- * saved filters), `?kind=`, `?party=` / `?internal=1`, `?style=&revision=` (the Style studio's link), `?q=`. New sample
+ * saved filters), `?kind=`, `?party=` / `?internal=1`, `?style=&revision=` (the Style studio's link), `?q=`, the filter bar's `?f=`. New sample
  * request (`c`, `?new=1`, `&style=` from the studio) makes the round and opens it. A card moves by drag, `m` or its menu
  * to a manual stage (the round's version read); "Decide…" (`d`) reads the round's Approval first, then records the
  * decision. Live `sample_round.*` / `sample_shipment.*` / `sample_swatch.*` changes: the board and the tiles read again;
@@ -71,12 +72,10 @@ function Container() {
   const [asOf, setAsOf] = useState<string | null>(null)
   const [updates, setUpdates] = useState(0)
   const [notice, setNotice] = useState<Notice | null>(null)
-  const [customers, setCustomers] = useState<PartyOption[] | null>(null)
   const readId = useRef(0)
-  const query = useMemo(
-    () => ({ tile: address.tile, kind: address.kind, partyId: address.internal ? null : address.party, internal: address.internal, styleId: address.style, revisionId: address.style ? address.revision : null, q: address.q }),
-    [address.tile, address.kind, address.party, address.internal, address.style, address.revision, address.q],
-  )
+  const f = SAMPLE_BAR.term(address) // N33: the bar and the older terms, as one
+  const revision = address.style ? address.revision : null
+  const query = useMemo(() => ({ tile: address.tile, revisionId: revision, q: address.q, f }), [address.tile, revision, address.q, f])
 
   const load = useCallback(async () => {
     if (!can.view) return
@@ -97,15 +96,6 @@ function Container() {
     setList(null)
     void load()
   }, [load])
-
-  useEffect(() => {
-    if (!can.view || !can.parties) return
-    const controller = new AbortController()
-    listCustomers(api, companyId, controller.signal)
-      .then(setCustomers)
-      .catch(() => setCustomers(null))
-    return () => controller.abort()
-  }, [api, can.view, can.parties, companyId])
 
   const later = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => void (later.current && clearTimeout(later.current)), [])
@@ -293,7 +283,6 @@ function Container() {
         address,
         list,
         problem,
-        customers,
         asOf,
         live,
         updates,

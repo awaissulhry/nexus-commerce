@@ -5,17 +5,14 @@
     "working": "Working…"
   },
   "kind": {
-    "label": "Kind",
     "FINAL": "Final",
     "INCOMING": "Incoming",
     "INLINE": "In-line",
-    "none": "No {kind} inspection in this view.",
     "held": {
-      "final": "Final inspections need the right to see them.",
-      "incoming": "Incoming inspections need the right to see them.",
-      "inline": "In-line checks need the right to see them.",
       "view": "This view is about final inspections: incoming and in-line ones join Every inspection and Open."
-    }
+    },
+    "only": "Only {kinds} rows have what these filters ask.",
+    "nothing": "No row has all of this: an incoming lot names its supplier, a final inspection and an in-line check their customer."
   },
   "col": {
     "number": "Number",

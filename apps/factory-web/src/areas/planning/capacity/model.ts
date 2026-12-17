@@ -1,3 +1,5 @@
+import { capacityTiles } from '@nexus/factory-domain/planning/capacity/load'
+import { termOfAddress } from '../../../list-frame/filters/model'
 import { isApiError } from '../../../lib/api/errors'
 import { formatNumber } from '../../../lib/i18n/format'
 import { INTL_LOCALE, type Locale } from '../../../lib/i18n/locales'
@@ -26,6 +28,8 @@ export interface CapacityControls {
   bucket: CapacityBucket
   /** The tile pressed: it filters the lanes. */
   tile: CapacityTile | null
+  /** N33: the filter bar of the table (CAPACITY_FILTERS). */
+  f: string
   /** The open cell (`<LINE|WORK_CENTRE>:<lane id>:<bucket key>`; a workshop's `WORKSHOP:<party>:<kind|all|none>:<bucket key>`). */
   cell: string | null
   /** B-W2b-338: the open heatmap cell (the same keys, a week of the heatmap). */
@@ -47,6 +51,7 @@ export function controlsOf(params: { get(name: string): string | null } | null |
     to: day('to'),
     bucket: (CAPACITY_BUCKETS as readonly string[]).includes(bucket) ? (bucket as CapacityBucket) : 'WEEK',
     tile: (TILE_IDS as readonly string[]).includes(tile) ? (tile as CapacityTile) : null,
+    f: termOfAddress(params),
     cell: params?.get('cell') ?? null,
     heat: params?.get('heat') ?? null,
   }
@@ -59,6 +64,7 @@ export function queryOf(controls: CapacityControls): string {
   if (controls.to) query.set('to', controls.to)
   if (controls.bucket !== 'WEEK') query.set('bucket', controls.bucket)
   if (controls.tile) query.set('tile', controls.tile)
+  if (controls.f) query.set('f', controls.f)
   if (controls.cell) query.set('cell', controls.cell)
   if (controls.heat) query.set('heat', controls.heat)
   return query.toString()
@@ -115,20 +121,18 @@ export const cellOrder = (lanes: readonly CapacityLane[]): string[] => lanes.fla
 
 // ---- tiles -----------------------------------------------------------------------------------------------------------
 
-const pct = (value: string | null): number | null => (value === null ? null : Number(value))
-
-/** The lane's cell that holds today (the tiles speak of this week). */
+/** The lane's cell that holds today. */
 export const todayCell = (lane: CapacityLane, today: string): CapacityCell | null => lane.cells.find((cell) => cell.from <= today && today <= cell.to) ?? null
 
-/** The lanes a tile shows: over 100 % this week, with free minutes in the period, or the most loaded lane. */
-export function lanesOf(capacity: Capacity, tile: CapacityTile | null): CapacityLane[] {
+/** The lanes a tile shows: the ones its number counts, whatever the period (N33: `glance`, so the two always agree), among the lanes given. */
+export function lanesOf(capacity: Pick<Capacity, 'lanes'>, tile: CapacityTile | null): CapacityLane[] {
   switch (tile) {
     case 'over':
-      return capacity.lanes.filter((lane) => (pct(todayCell(lane, capacity.today)?.loadPct ?? null) ?? 0) > 100)
+      return capacity.lanes.filter((lane) => lane.glance.overThisWeek)
     case 'free':
-      return capacity.lanes.filter((lane) => Number(lane.overall.availableMinutes) > Number(lane.overall.bookedMinutes))
+      return capacity.lanes.filter((lane) => Number(lane.glance.freeMinutesNext4Weeks) > 0)
     case 'most': {
-      const most = capacity.tiles.mostLoadedThisWeek
+      const most = capacityTiles(capacity.lanes).mostLoadedThisWeek
       return most ? capacity.lanes.filter((lane) => lane.kind === most.kind && lane.id === most.id) : []
     }
     case 'subs':

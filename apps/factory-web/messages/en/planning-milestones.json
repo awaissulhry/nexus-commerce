@@ -12,7 +12,7 @@
     "add": "Add gate",
     "more": "More",
     "keys": "Keyboard shortcuts",
-    "truncated": "Only the 400 open orders with the earliest promise dates are shown: search for an order to find the others."
+    "truncated": "Only the first 400 open orders are shown, the earliest promise dates first: search or filter to find the others."
   },
   "live": {
     "connecting": "Refreshes every 30 s",

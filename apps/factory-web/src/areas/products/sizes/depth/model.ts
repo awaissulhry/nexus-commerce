@@ -1,6 +1,8 @@
 import { parseSizeValue, sizeValueOf, sizeValueText } from '@nexus/ui/grid/size-columns/index'
 import { pointOffsets, RULE_CODE, type GradeFormat } from '@nexus/factory-domain/product/grading/rules'
 import { measureOk, POM_CODE, POM_KINDS, POM_LIMITS, POM_UOMS, POM_ZONES, type PomKind, type PomUom, type PomZone } from '@nexus/factory-domain/product/measures/rules'
+import { GRADE_RULE_FILTERS, POM_FILTERS, TEMPLATE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { addressBar, termOfAddress, valuesIn } from '../../../../list-frame/filters/model'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import type { PomRow, PomView, RuleRow, RuleView, StepInput } from './api'
 
@@ -33,13 +35,28 @@ export const statusQuery = (view: StatusView): 'ACTIVE' | 'ARCHIVED' | 'ALL' => 
 export interface DepthFilters {
   status: StatusView
   q: string
-  /** Points of measure: BODY or GARMENT; null both. */
+  /** Points of measure: BODY or GARMENT of an older link; null both. */
   kind: PomKind | null
-  /** Grade rules: one scale's; null every scale. */
+  /** Grade rules: one scale's (also the one New grade rule starts with); null every scale. */
   scaleId: string | null
+  /** N33: the filter bar's own term (`?f=`) of the view on the page. */
+  f: string
 }
-export const NO_DEPTH_FILTERS: DepthFilters = { status: 'open', q: '', kind: null, scaleId: null }
-export const depthFiltered = (filters: DepthFilters): boolean => filters.status !== 'open' || filters.q.trim() !== '' || filters.kind !== null || filters.scaleId !== null
+export const NO_DEPTH_FILTERS: DepthFilters = { status: 'open', q: '', kind: null, scaleId: null, f: '' }
+
+/** N33: the bar above each view. The archived rows are its Status; one scale stays the address's own (`?scale=`). */
+const STATUS_IN_BAR = { key: 'status', field: 'status', states: { archived: 'ARCHIVED' }, all: 'all', base: 'open' } as const
+export const POM_BAR = addressBar<typeof POM_FILTERS, DepthFilters>(POM_FILTERS, { views: STATUS_IN_BAR, older: { kind: (filters) => filters.kind }, cleared: { kind: null } })
+export const RULE_BAR = addressBar<typeof GRADE_RULE_FILTERS, DepthFilters>(GRADE_RULE_FILTERS, { views: STATUS_IN_BAR, single: { sizeScale: 'scaleId' } })
+export const TEMPLATE_BAR = addressBar<typeof TEMPLATE_FILTERS, DepthFilters>(TEMPLATE_FILTERS, { views: STATUS_IN_BAR })
+/** The states of the "Which" box: the bar's Status says the archived ones. */
+export const MENU_STATUS = STATUS_VIEWS.filter((view) => view !== 'archived')
+
+/** What a view asks of the API; a status asked in the bar looks in every row. */
+const queryOf = (spec: Parameters<typeof valuesIn>[0], term: string, filters: DepthFilters): { q: string; f: string | undefined; status: 'ACTIVE' | 'ARCHIVED' | 'ALL' } => ({ q: filters.q, f: term || undefined, status: valuesIn(spec, term, 'status').length > 0 ? 'ALL' : statusQuery(filters.status) })
+export const pomQuery = (filters: DepthFilters) => queryOf(POM_FILTERS, POM_BAR.term(filters), filters)
+export const ruleQuery = (filters: DepthFilters) => queryOf(GRADE_RULE_FILTERS, RULE_BAR.term(filters), filters)
+export const templateQuery = (filters: DepthFilters) => queryOf(TEMPLATE_FILTERS, TEMPLATE_BAR.term(filters), filters)
 
 export function depthFiltersOf(params: URLSearchParams | null): DepthFilters {
   const kind = params?.get('kind')
@@ -48,6 +65,7 @@ export function depthFiltersOf(params: URLSearchParams | null): DepthFilters {
     q: params?.get('q') ?? '',
     kind: kind === 'BODY' || kind === 'GARMENT' ? kind : null,
     scaleId: params?.get('scale') || null,
+    f: termOfAddress(params),
   }
 }
 
@@ -59,6 +77,7 @@ export function depthSearch(library: Library, filters: DepthFilters, extra: { op
   if (filters.q.trim()) search.set('q', filters.q.trim())
   if (library === 'poms' && filters.kind) search.set('kind', filters.kind)
   if (library === 'rules' && filters.scaleId) search.set('scale', filters.scaleId)
+  if (filters.f) search.set('f', filters.f)
   if (extra.open) search.set('open', extra.open)
   if (extra.new) search.set('new', '1')
   const text = search.toString()

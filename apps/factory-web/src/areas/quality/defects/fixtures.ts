@@ -47,7 +47,7 @@ const ROLE_TEMPLATE: Readonly<Record<RoleCase, string>> = {
 const held = (role: RoleCase) => new Set(templateOf(ROLE_TEMPLATE[role])?.permissions ?? [])
 const manages = (role: RoleCase) => held(role).has('quality.defects.manage')
 
-const address = (over: Partial<Address> = {}): Address => ({ tab: 'defects', view: 'all', q: '', open: null, isNew: false, ...over })
+const address = (over: Partial<Address> = {}): Address => ({ tab: 'defects', f: '', q: '', open: null, isNew: false, ...over })
 
 const page = (over: Partial<DefectsModel> = {}, role: RoleCase = 'owner'): DesignModel => {
   const can = manages(role)
@@ -129,7 +129,7 @@ export const designScreen = defineDesignScreen<DesignModel>({
   view: DefectsDesign,
   cases: [
     { id: 'library', label: 'Owner: the defect library as a tree (category › defect), every cell autosaved', model: page(), note: 'Retired codes show with their pill; the footer icon holds the keys.' },
-    { id: 'library-active', label: 'Rows: active codes only', model: page({ address: address({ view: 'active' }) }) },
+    { id: 'library-active', label: 'N33: the bar asks active codes at Final', model: page({ address: address({ f: 'status:active;stage:FINAL' }) }) },
     { id: 'library-search', label: 'Search "seam": the category and its defects', model: page({ address: address({ q: 'seam' }) }) },
     { id: 'filtered-empty', label: 'A search with nothing in it', model: page({ address: address({ q: 'zzz' }) }) },
     {

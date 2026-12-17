@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
@@ -9,6 +9,9 @@ import type { SampleKind, SampleStage } from '@nexus/factory-domain/sales/sample
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+// N33: the filter bar above the list.
+import { SAMPLE_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { dayOf, officeContextOf, orderPartyWhere, type Reader } from '../store'
 
 /**
@@ -29,6 +32,8 @@ export interface ListSampleOrdersQuery {
   readonly status?: PurchaseOrderStatus | undefined
   readonly styleId?: string | undefined
   readonly q?: string | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit: number
 }
@@ -97,15 +102,21 @@ export async function sampleRowOf(db: Reader, orderId: string) {
   return (await sampleRowsOf(db, [row]))[0]!
 }
 
+/**
+ * The sample orders a person reaches; N33: the choices of the filter bar come through it too.
+ * gh-c WS-PU-6: a sample order for a brand the person does not reach is not listed.
+ */
+export const sampleWall = (actor: Actor): Prisma.PurchaseOrderWhereInput => ({
+  AND: [scopeWhere(actor, PURCHASING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.PurchaseOrderWhereInput, orderPartyWhere(actor), { kind: SAMPLE_ORDER_KIND }],
+})
+
 export async function listSampleOrders(caller: CommandCaller, query: ListSampleOrdersQuery) {
   const context = officeContextOf(caller)
-  const scope = scopeWhere(actorOf(context), PURCHASING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.PurchaseOrderWhereInput
+  const actor = actorOf(context)
   const q = query.q
   const where: Prisma.PurchaseOrderWhereInput = {
     AND: [
-      scope,
-      orderPartyWhere(actorOf(context)), // gh-c WS-PU-6: a sample order for a brand the person does not reach is not listed
-      { kind: SAMPLE_ORDER_KIND },
+      sampleWall(actor),
       query.companyId ? { companyId: query.companyId } : {},
       query.status ? { status: query.status } : query.rows === 'OPEN' ? { status: { notIn: [...CLOSED] } } : {},
       query.styleId ? { developmentStyleId: query.styleId } : {},
@@ -119,6 +130,13 @@ export async function listSampleOrders(caller: CommandCaller, query: ListSampleO
             ],
           }
         : {},
+      filterWhere<typeof SAMPLE_ORDER_FILTERS, Prisma.PurchaseOrderWhereInput>(SAMPLE_ORDER_FILTERS, asksOf(actor, SAMPLE_ORDER_FILTERS, query.f), {
+        supplier: ({ values }) => ({ partyId: { in: [...values] } }),
+        status: ({ values }) => ({ status: { in: [...values] as PurchaseOrderStatus[] } }),
+        product: ({ values }) => ({ developmentStyleId: { in: [...values] } }),
+        round: ({ values }) => ({ sampleRoundId: { in: [...values] } }),
+        ordered: (ask) => dayWhere<Prisma.PurchaseOrderWhereInput>(ask, { today: businessDate(serverClock.now()), column: (orderDate) => (orderDate ? { orderDate } : { id: { in: [] } }) }),
+      }),
       query.cursor ? { id: { lt: query.cursor } } : {},
     ],
   }

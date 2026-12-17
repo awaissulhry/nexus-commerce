@@ -46,6 +46,14 @@ export interface PanelPlace {
    * the floor's language (Urdu too; the panel's catalogue has none). Absent: the panel's words, as before.
    */
   readonly words?: { readonly back: string; readonly search: string; readonly open: string }
+  /** Session 5 N23: what stands under the head of a chat with the floor — who is in it and the banner (lib/chat-panel/bridge). Absent: nothing. */
+  readonly band?: ReactNode
+  /**
+   * Session 5 N23: the chat is one the office opened with the floor. The office's thread draws "Close the chat" / "Open again" in its head
+   * and the floor people's real names (`names`, by face key; empty where the reader may not read them); `mine`: the reader opened it (they
+   * may close it without threads.manage); `roomy`: the box has room for its long words (the panel is 480 or wider). Absent: any other chat.
+   */
+  readonly bridge?: { readonly names: ReadonlyMap<string, { readonly name: string; readonly shownName: string }>; readonly mine: boolean; readonly roomy?: boolean }
   /** The open button's icon (the floor: Package for "Open the basket"). Absent: ShoppingBag ("Open the order"), as before. */
   readonly openIcon?: ReactNode
 }

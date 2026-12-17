@@ -1,12 +1,12 @@
 'use client'
 
-import { Camera, Mic, Search, X } from 'lucide-react'
+import { Camera, Mic, Paperclip, Search, X } from 'lucide-react'
 import { Button, FilterChip, Input, Select } from '@nexus/ui/primitives'
 import type { Translate } from '../../../lib/i18n/messages'
 import { FIND_KINDS, finding, NO_FIND, type FindKind, type FindQuery } from '../model'
 import type { ListSearch } from '../search'
 
-const KIND_ICON: Readonly<Record<FindKind, typeof Search>> = { ALL: Search, PHOTO: Camera, VOICE: Mic }
+const KIND_ICON: Readonly<Record<FindKind, typeof Search>> = { ALL: Search, PHOTO: Camera, VOICE: Mic, FILE: Paperclip /* session 5 N24 */ }
 
 /**
  * owr-s5-3 (prototype chat.js:93 `chatSearchBar`, the floor door: `.fl .cd-q` 46 → 48, `.fl .fk` 38 → 48 to tap) — the ONE search bar of

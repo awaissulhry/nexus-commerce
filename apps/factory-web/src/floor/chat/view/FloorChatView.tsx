@@ -12,11 +12,12 @@ import { dayOf } from '../../../lib/record-thread/parts/time'
 import { WithMessages } from '../../../record-panels/i18n'
 import { FloorState } from '../../frame/view/FloorState'
 import type { FloorChatRow } from '../api'
-import { finding, listRowsOf, type ChatWords, type CountedMarks, type FindQuery, type FloorListRow, type SeenMarks } from '../model'
+import { finding, listRowsOf, sectionsOf, type ChatWords, type CountedMarks, type FindQuery, type FloorListRow, type SeenMarks } from '../model'
 import { chatsNamed, listHitsOf, searchWritersOf, type ListHit, type ListSearch } from '../search'
 import { Conversation, type ConversationAction, type ConversationModel } from './Conversation'
 import { FindBar, SearchTold } from './FindBar'
 import { ChatFace, HitThumb, HitWords } from './parts'
+import { DashTag } from '../../../lib/record-thread/parts/FloorMarks' // session 5 N23
 import '../../../lib/chat-panel/chat-panel.css'
 import '../chat.css'
 
@@ -59,6 +60,8 @@ export type FloorChatAction =
  *
  *   the list     "Chats" (no New group, no ×) · the search bar · the rows: "Floor · everybody" first, then the baskets — the picture,
  *                the title, the time, the preview (or the sub while a chat has no message), the device's unread number
+ *                Session 5 (N23 N24; design floor-chats): three parts — "Brand chats (the office is in them)" · "My team" · "Factory" — each
+ *                under its heading, and a chat the office closed says "Closed"; nobody's brand chat or team room: the rows alone, as before
  *   searching    (prototype chat.js:198 chatResults('floor', keys, true)) in the rows' place: "Chats · n" whose name holds the words,
  *                then "Messages · n" the server found over every floor chat (the chat's picture or the kind, its name, the time,
  *                "Who: words" marked); a tap opens that chat at the message; "Nothing found" when neither
@@ -127,18 +130,7 @@ function ChatPage({ model, onAction }: { model: FloorChatViewModel; onAction: (a
               <div>{t('list.none')}</div>
             </div>
           ) : (
-            all.map((row) => (
-              <ChatRow
-                key={row.key}
-                row={row}
-                door="floor"
-                noMessage={row.sub}
-                newWords={row.unread > 0 ? t('row.new', { count: row.unread }) : null}
-                picture={<ChatFace row={row} />}
-                current={row.key === key}
-                onPick={(picked) => onAction({ type: 'open', key: picked.key })}
-              />
-            ))
+            <ListRows rows={all} current={key} t={t} onAction={onAction} />
           )}
         </div>
       </section>
@@ -156,6 +148,31 @@ function ChatPage({ model, onAction }: { model: FloorChatViewModel; onAction: (a
       </section>
     </div>
   )
+}
+
+/** The rows, by part when the person has a brand chat or a team room (session 5; model.sectionsOf). */
+function ListRows({ rows, current, t, onAction }: { rows: readonly FloorListRow[]; current: string | null; t: ChatWords['t']; onAction: (action: FloorChatAction) => void }) {
+  const { heads, parts } = sectionsOf(rows)
+  const draw = (row: FloorListRow) => (
+    <ChatRow
+      key={row.key}
+      row={row}
+      door="floor"
+      noMessage={row.sub}
+      newWords={row.unread > 0 ? t('row.new', { count: row.unread }) : null}
+      picture={<ChatFace row={row} />}
+      badge={row.closed ? <DashTag>{t('row.closed')}</DashTag> : undefined}
+      current={row.key === current}
+      onPick={(picked) => onAction({ type: 'open', key: picked.key })}
+    />
+  )
+  if (!heads) return rows.map(draw)
+  return parts.map((part) => (
+    <section key={part.section} className="fw-fchat-part" aria-label={t(`list.section.${part.section}`)}>
+      <h3 className="fw-fchat-sech">{t(`list.section.${part.section}`)}</h3>
+      <div className="fw-fchat-card">{part.rows.map(draw)}</div>
+    </section>
+  ))
 }
 
 /** The list while searching (prototype chatResults with the chats): the chats named, the messages found, or "Nothing found". */

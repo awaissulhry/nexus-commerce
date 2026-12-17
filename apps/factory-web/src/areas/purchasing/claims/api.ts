@@ -136,12 +136,16 @@ export interface ClaimQuery {
   goodsReceiptId?: string
   lotId?: string
   q?: string
+  /** N33: the rows of two tiles; the filter bar's term. */
+  creditExpected?: boolean
+  closedThisMonth?: boolean
+  f?: string
   cursor?: string
 }
 
 export function listClaims(api: ApiClient, query: ClaimQuery, signal?: AbortSignal): Promise<{ items: ClaimRow[]; nextCursor: string | null }> {
   return api.get('/purchasing/claims', {
-    query: clean({ status: query.status, open: query.open === false ? 'false' : undefined, kind: query.kind, goodsReceiptId: query.goodsReceiptId, lotId: query.lotId, q: query.q?.trim(), cursor: query.cursor, limit: 50 }),
+    query: clean({ status: query.status, open: query.open === false ? 'false' : undefined, kind: query.kind, goodsReceiptId: query.goodsReceiptId, lotId: query.lotId, q: query.q?.trim(), creditExpected: query.creditExpected ? 'true' : undefined, closedThisMonth: query.closedThisMonth ? 'true' : undefined, f: query.f, cursor: query.cursor, limit: 50 }),
     schema: z.object({ items: z.array(rowSchema), nextCursor: z.string().nullable() }),
     signal,
   })
@@ -150,8 +154,8 @@ export function listClaims(api: ApiClient, query: ClaimQuery, signal?: AbortSign
 const countsSchema = z.object({ open: z.number(), waitingForSupplier: z.number(), creditExpected: z.number(), closedThisMonth: z.number() })
 export type ClaimCounts = z.infer<typeof countsSchema>
 
-export function claimCounts(api: ApiClient, signal?: AbortSignal): Promise<ClaimCounts> {
-  return api.get('/purchasing/claims/counts', { schema: countsSchema, signal })
+export function claimCounts(api: ApiClient, query: Pick<ClaimQuery, 'goodsReceiptId' | 'lotId' | 'q' | 'f'> = {}, signal?: AbortSignal): Promise<ClaimCounts> {
+  return api.get('/purchasing/claims/counts', { query: clean({ goodsReceiptId: query.goodsReceiptId, lotId: query.lotId, q: query.q?.trim(), f: query.f }), schema: countsSchema, signal })
 }
 
 /** A receipt's number for the list's filter chip (inventory.stock.view; without it the chip says "this receipt"). */

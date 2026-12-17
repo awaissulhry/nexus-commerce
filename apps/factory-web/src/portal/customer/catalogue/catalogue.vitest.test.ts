@@ -242,7 +242,9 @@ describe('owr-s4-6b P8 — "A new design…" opens the design\'s window and send
     expect(page).toContain("key: newIdempotencyKey() }")
     expect(page).not.toContain('createDraft')
     expect(page).not.toContain('addCustomLine')
-    expect(read('./api.ts')).toContain("api.post('/portal/catalogue/designs', { body, schema: z.object({ styleId: z.string(), code: z.string() }), idempotencyKey })")
+    // Session 2 PR 2 (pin moved on purpose): the answer also says why a picture did not come along (New… in the lines grid asks with one).
+    expect(read('./api.ts')).toContain("api.post('/portal/catalogue/designs', { body, schema: newDesignSchema, idempotencyKey })")
+    expect(read('./api.ts')).toContain('const newDesignSchema = z.object({ styleId: z.string(), code: z.string(), pictureWords: ')
   })
   it('a design the factory works on: the yellow flag, no Order button, on the card and in the product page\'s band', () => {
     expect(read('./view/ProductGroups.tsx')).toContain("<Pill tone=\"warning\">{t('list.worksOnIt')}</Pill>")

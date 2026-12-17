@@ -210,9 +210,8 @@ describe('step 3 — the header reads on Overview where the design shows it (no 
     const typed = sent()
     expect(overview({ ...typed, request: { ...typed.request, shipToAddressId: null } })).not.toContain('<dt>Ship to</dt>')
   })
-  it('the draft page’s dead head inputs are gone (OrderMail, DraftPage, OfficeDraftPage)', () => {
-    expect(read('../../../../lib/order-draft/view/OrderMail.tsx')).not.toContain('noteReadOnly')
-    expect(read('../../../../lib/order-draft/view/DraftPage.tsx')).not.toMatch(/sentHead|KeyValue/)
+  it('the draft page’s dead head inputs are gone (DraftPage, OfficeDraftPage)', () => {
+    expect(read('../../../../lib/order-draft/view/DraftPage.tsx')).not.toMatch(/sentHead|KeyValue|noteReadOnly/)
     expect(read('./OfficeDraftPage.tsx')).not.toMatch(/SENT_HEAD|sentHead/)
   })
 })
@@ -236,9 +235,10 @@ describe('step 4 — "Make style draft": a working act with no design and no oth
   it('who may not make a style draft gets no More ▾ at all (a button this reader may not use is not drawn)', () => {
     expect(drawCase('sent-overview', { mayStyles: false })).not.toContain('aria-label="More for this order"')
   })
-  it('a Draft gives no band act (its Design work card is on its Lines tab, the draft form): no More ▾ on its Overview', () => {
+  it('a Draft has the same More ▾ on its Overview (Session 2 PR 2: its Lines tab has no cards beside the grid)', () => {
     const draft = drawCase('sent-overview', { record: designScreen.cases.find((item) => item.id === 'draft-owner')!.model('en').record })
-    expect(draft).not.toContain('aria-label="More for this order"')
+    expect(draft).toContain('aria-label="More for this order"')
+    expect(drawCase('sent-overview', { record: designScreen.cases.find((item) => item.id === 'draft-owner')!.model('en').record, mayStyles: false })).not.toContain('aria-label="More for this order"')
   })
   it('the SENT order’s Lines tab: no Design work card, no Make style draft there, no draft form', () => {
     const text = textOf(drawCase('sent-lines'))

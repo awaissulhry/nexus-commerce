@@ -142,6 +142,12 @@ const LABELS: Readonly<Record<string, Labeller>> = Object.freeze({
     return room ? `Floor · everybody · ${room.site.code}` : null
   },
   // ---- end owr-s5-1
+  // ---- session 5 N24: a team's room, by its team's name and its site's code ("Team · Molding · S1").
+  TeamRoom: async (client, id) => {
+    const room = await client.teamRoom.findUnique({ where: { id }, select: { team: { select: { name: true } }, site: { select: { code: true } } } })
+    return room ? `Team · ${room.team.name} · ${room.site.code}` : null
+  },
+  // ---- end session 5
 })
 
 /** B-TH-075: the record types with a label of their own (every thread type: labels-complete.pg.vitest.test.ts holds it). */

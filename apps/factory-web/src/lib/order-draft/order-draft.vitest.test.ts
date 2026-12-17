@@ -7,8 +7,11 @@ import { CATALOGUE, createTranslator, messagesFor } from '../i18n/messages'
 import { I18nProvider } from '../i18n/provider'
 import { draftRecord, kindsRecord, describedLine, mtmLine, TODAY } from '../../portal/customer/neworder/design-data'
 import { draftSendHeld } from '../../portal/customer/neworder/model'
-import { choiceWords, draftSavedWords, draftViewOf, headerChanges, headerDraftOf, headerOnDraft, personWhat, productRowsOf, rowProductOf, savedByWords } from './model'
+import { choiceWords, draftSavedWords, draftViewOf, headerChanges, headerDraftOf, headerOnDraft, personWhat, productRowsOf, rowProductOf, sendHoldOf } from './model'
 import { DRAFT_NS, draftWordsFor } from './words'
+import { CELL_OF_FIELD, shownGridOf } from '../lines-grid/draft/model'
+import { FootLine } from './view/FootLine'
+import { StillOpen, stillRowsOf } from './view/StillOpen'
 import { DraftPage, type DraftPageModel } from './view/DraftPage'
 import { PiecesBody, piecesOpenOf } from './view/RowWindows'
 // owb-po3: the window, the ONE lines table's rows, Review and send, the window frame's keys.
@@ -23,7 +26,7 @@ import { joinedNoteOf, reviewDraftOf, reviewPointsOf, sendResultsOf } from './re
 /**
  * THE SIMPLE ORDER START (od-tw t.2) — the ONE draft order's pins, for both doors:
  * 1. the money wall: the shared view model and every products-table row carry NO price key (prices live only in the hosts' cards);
- * 2. "saved by": the portal never names a factory worker — any office save reads "the factory" (own Italian form);
+ * 2. changed elsewhere: the portal never names a factory worker — any office save reads "the factory" (own Italian form);
  * 3. "Not decided yet" is an ANSWER: an option's last choice, a row's open cell, the words of an open option;
  * 4. Send is never held by a missing cell — only by an invalid value (the domain's own `holdsSend`).
  */
@@ -42,7 +45,8 @@ function keysOf(value: unknown, out: string[] = []): string[] {
 }
 const MONEY = /price|amount|net|currency|cost|margin/i
 
-function page(door: 'portal' | 'office', over: Partial<DraftPageModel> = {}, locale: 'it' | 'en' = 'en'): string {
+/** The office's page (the portal's order is a window: `DraftWindowBody`). */
+function page(over: Partial<DraftPageModel> = {}, locale: 'it' | 'en' = 'en'): string {
   const record = kindsRecord({ request: { subject: 'Race team kit for 2027' } })
   const model: DraftPageModel = {
     draft: draftViewOf(record),
@@ -51,18 +55,16 @@ function page(door: 'portal' | 'office', over: Partial<DraftPageModel> = {}, loc
     headerErrors: {},
     save: { kind: 'idle' },
     writeHeld: null,
-    addAddressHeld: null,
     problem: null,
     stale: false,
     notice: null,
     offlineSince: null,
     styles: [],
-    saving: [],
     uploads: [],
     keys: [],
     ...over,
   }
-  return renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [DRAFT_NS, 'ds-words']) }, createElement(DraftPage, { kind: door, model })))
+  return renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [DRAFT_NS, 'ds-words']) }, createElement(DraftPage, { model, grid: shownGridOf(model.draft?.request ?? null) })))
 }
 
 describe('the money wall: the shared part never gets a price', () => {
@@ -74,28 +76,16 @@ describe('the money wall: the shared part never gets a price', () => {
     }
   })
 
-  it('the page draws no money in either door (no € and no price word)', () => {
-    for (const door of ['portal', 'office'] as const) for (const locale of ['it', 'en'] as const) expect(page(door, {}, locale), `${door} ${locale}`).not.toMatch(/€|EUR/)
+  it('the office’s page draws no money without the prices (no € and no price word)', () => {
+    for (const locale of ['it', 'en'] as const) expect(page({}, locale), locale).not.toMatch(/€|EUR/)
   })
 })
 
-describe('"saved by": the portal never names a factory worker', () => {
-  const at = { updatedAt: '2026-11-25T09:42:00Z', lastEditedAt: null }
-  it('any office save reads "the factory" (own Italian form), even when a name came along', () => {
-    const time = () => '10:42'
-    expect(savedByWords({ ...at, lastEditedBy: 'Sam Example', savedBy: { who: 'FACTORY', name: 'Sam Example' } }, td('en'), time)).toBe('Saved 10:42 by the factory')
-    expect(savedByWords({ ...at, lastEditedBy: null, savedBy: { who: 'FACTORY', name: null } }, td('it'), time)).toBe('Salvata alle 10:42 dalla fabbrica')
-    expect(td('it')('head.savedByFactory', { when: 'alle 10:42' })).not.toContain('da la')
-  })
-
-  it('drawn: the portal head and a 409 say "the factory", never the worker; the office names its colleague', () => {
-    const factory = { who: 'FACTORY' as const, name: 'Sam Example' }
-    const record = kindsRecord({ request: { savedBy: factory, lastEditedBy: 'Sam Example' } })
-    const portal = page('portal', { draft: draftViewOf(record), stale: true, staleBy: factory })
-    expect(portal).not.toContain('Sam Example')
-    expect(portal).toContain('by the factory')
-    expect(portal).toContain(td('en')('save.changedByFactory'))
-    expect(page('office', { draft: draftViewOf(kindsRecord({ request: { savedBy: { who: 'COLLEAGUE', name: 'Sam Example' } } })) })).toContain('Sam Example')
+describe('changed elsewhere: the portal never names a factory worker', () => {
+  it('the portal’s window says "the factory"; the office’s page names its colleague', () => {
+    expect(readFileSync(new URL('../../portal/customer/neworder/NewOrderPage.tsx', import.meta.url), 'utf8')).toContain("staleBy.who === 'FACTORY' ? dw.t('save.changedByFactory')")
+    expect(td('it')('save.changedByFactory')).toContain('fabbrica')
+    expect(page({ stale: true, staleBy: { who: 'COLLEAGUE', name: 'Sam Example' } })).toContain('Sam Example')
   })
 })
 
@@ -105,7 +95,6 @@ describe('"Not decided yet" is an answer', () => {
     expect(choiceWords({ topic: 'Pelle', options: ['Vacchetta', 'Canguro'], picked: null }, td('it'))).toBe('Pelle: Non ancora deciso')
     const record = kindsRecord({ custom: [describedLine({ choices: [{ topic: 'Leather', options: ['Cowhide', 'Kangaroo'], picked: null }], description: null, colourText: null, quantity: null, pieces: 0 })] })
     expect(productRowsOf(record.request).some((entry) => entry.choices.some((choice) => choice.picked === null))).toBe(true)
-    expect(page('portal', { draft: draftViewOf(record) })).toContain(td('en')('state.OPEN'))
     // The Options window (a DS Modal: it draws only once hydrated, so pinned in its source): "Not decided yet" is the LAST choice.
     expect(readFileSync(new URL('./view/RowWindows.tsx', import.meta.url), 'utf8')).toMatch(/\[\.\.\.choice\.options\.map\([^\n]*\), \{ value: OPEN, label: t\('state\.OPEN'\)/)
   })
@@ -120,28 +109,64 @@ describe('Send is never held by a missing cell', () => {
     expect(draftSendHeld(nothing.request, facts)).toBeNull()
     expect(draftSendHeld(draftRecord({ request: { problems: [{ code: 'DATE_PAST', lineId: null, size: null }] } }).request, facts)).toEqual({ key: 'held.problems', count: 1 })
   })
+
+  // Session 2 PR 2 (the look: "54 long" held Send, and only the pale button's tooltip said "1 problem").
+  const kit = (locale: 'it' | 'en') => ({ t: td(locale), price: (value: string | null | undefined) => (value ? `€ ${value}` : null), locale })
+  const foot = (hold: ReturnType<typeof sendHoldOf>, locale: 'it' | 'en' = 'en', sendHeld: string | null = null, onTakePrices?: () => void) =>
+    textOf(render(createElement(FootLine, { hold, sendHeld, onShow: () => undefined, writeHeld: null, ...(onTakePrices ? { onTakePrices } : {}) }), locale))
+
+  it('a size outside the style’s list never holds it, on a line or on a person: told as made to order, no error', () => {
+    const line = draftRecord().request.lines[0]!
+    const own = draftRecord({ request: { problems: [{ code: 'SIZE_NOT_OFFERED', lineId: line.id, size: '54 long' }, { code: 'SIZE_NOT_OFFERED', lineId: line.id, size: 'XXL', personId: 'p1' }] } }).request
+    expect(draftSendHeld(own, { preview: false, offline: false, busy: false })).toBeNull()
+    expect(sendHoldOf(own, productRowsOf(own), kit('en'))).toBeNull()
+  })
+
+  it('every code that holds it is said in the foot in its own words, with the way to it — never "Nothing else is required." beside it', () => {
+    const request = draftRecord().request
+    const line = request.lines[0]!
+    const rows = productRowsOf(request)
+    const HEADER = ['DATE_PAST', 'SHIP_TO_ARCHIVED', 'TOO_MANY_LINES']
+    const places: Record<string, string | null> = {}
+    for (const code of PROBLEM_CODES.filter(holdsSend)) {
+      const lineId = HEADER.includes(code) ? null : line.id
+      const hold = sendHoldOf({ ...request, problems: [{ code, lineId, size: null }] }, rows, kit('en'))!
+      for (const locale of ['en', 'it'] as const) {
+        const said = foot(sendHoldOf({ ...request, problems: [{ code, lineId, size: null }] }, rows, kit(locale)), locale)
+        expect(said, `${code} ${locale}`).not.toMatch(/window\.|problem\.|draftPage\.|\{/)
+        expect(said.length, `${code} ${locale}`).toBeGreaterThan(20)
+        expect(said).toContain(locale === 'en' ? 'Show me' : 'Mostratemi')
+        if (lineId) expect(said).toContain(locale === 'en' ? 'Line 1: ' : 'Riga 1: ')
+      }
+      places[code] = hold.entry.rowId ? CELL_OF_FIELD[hold.entry.field!] : hold.entry.id
+    }
+    expect(places).toEqual({ TOO_MANY_LINES: 'lines', DATE_PAST: 'date', SHIP_TO_ARCHIVED: 'address', STYLE_NOT_SOLD: 'product', COLOUR_DISCONTINUED: 'colour', PRICE_CHANGED: 'price:factory', SIZES_NOT_TOTAL: 'pieces', MTM_CLOSED: 'size', GARMENT_TYPE_GONE: 'size' })
+    // The window draws this line IN PLACE OF "Only a subject is needed. Nothing else is required."
+    const win = readFileSync(new URL('./view/DraftWindow.tsx', import.meta.url), 'utf8')
+    expect(win).toMatch(/\{holds \?\? <span className="fw-od-quiet fw-odw-only">\{model\.side\.lines > 0 \? t\('window\.onlyRest'\) : t\('window\.only'\)\}<\/span>\}/)
+  })
+
+  it('the first problem, then how many more; offline says why; prices no longer today’s are taken right there', () => {
+    const request = draftRecord().request
+    const two = { ...request, problems: [{ code: 'NO_TOTAL' as const, lineId: null, size: null }, { code: 'DATE_PAST' as const, lineId: null, size: null }, { code: 'SHIP_TO_ARCHIVED' as const, lineId: null, size: null }] }
+    expect(foot(sendHoldOf(two, [], kit('en')))).toBe('The requested delivery date has passed: choose today or a later day. +1 more Show me')
+    expect(foot(null)).toBe('')
+    expect(foot(null, 'en', 'You are offline.')).toBe('You are offline.')
+    const price = sendHoldOf({ ...request, problems: [{ code: 'PRICE_CHANGED', lineId: request.lines[0]!.id, size: null }] }, productRowsOf(request), kit('en'))
+    expect(foot(price, 'en', null, () => undefined)).toContain("Take today's prices")
+    expect(foot(price, 'it', null, () => undefined)).toContain('Prendete i prezzi di oggi')
+  })
 })
 
 describe('od-fx8 — the walk of the shared part (W-01, W-09, W-10, W-15, W-21, W-25, looks)', () => {
   const at = { updatedAt: '2026-11-12T09:40:00Z', lastEditedAt: null }
   const time = () => '10:40'
   const day = () => '12/11/2026'
-  const office = (locale: 'it' | 'en') => draftWordsFor(td(locale), locale, 'office').t
 
-  it('W-09: the office names the person — a colleague by name, a customer’s person with the customer; the portal keeps "the factory"', () => {
-    const today = '2026-11-12'
-    expect(savedByWords({ ...at, lastEditedBy: null, savedBy: { who: 'FACTORY', name: 'Sam Sales' } }, office('en'), { time, day, today, door: 'office' })).toBe('Saved 10:40 by Sam Sales')
-    expect(savedByWords({ ...at, lastEditedBy: null, savedBy: { who: 'COLLEAGUE', name: 'Bianca Brand' } }, office('en'), { time, day, today, door: 'office', customer: 'Seed Racing' })).toBe('Saved 10:40 by Bianca Brand (Seed Racing)')
-    expect(savedByWords({ ...at, lastEditedBy: null, savedBy: { who: 'COLLEAGUE', name: 'Bianca Brand' } }, office('it'), { time, day, today, door: 'office', customer: 'Seed Racing' })).toBe('Salvata alle 10:40 da Bianca Brand (Seed Racing)')
-    expect(savedByWords({ ...at, lastEditedBy: null, savedBy: { who: 'FACTORY', name: 'Sam Sales' } }, td('en'), { time, day, today, door: 'portal' })).toBe('Saved 10:40 by the factory')
-    // Drawn: the office page passes its customer.
-    expect(page('office', { draft: draftViewOf(kindsRecord({ request: { savedBy: { who: 'COLLEAGUE', name: 'Bianca Brand' } } })), customer: 'Seed Racing' })).toContain('Bianca Brand (Seed Racing)')
-  })
-
-  it('W-21: a save of another day says its day too ("Saved 12/11/2026, 10:40 by …")', () => {
-    expect(savedByWords({ ...at, lastEditedBy: null, savedBy: { who: 'COLLEAGUE', name: 'Bianca Brand' } }, td('en'), { time, day, today: '2026-11-25' })).toBe('Saved 12/11/2026, 10:40 by Bianca Brand')
-    expect(savedByWords({ ...at, lastEditedBy: null, savedBy: { who: 'FACTORY', name: null } }, td('it'), { time, day, today: '2026-11-25' })).toBe('Salvata il 12/11/2026 alle 10:40 dalla fabbrica')
-    expect(savedByWords({ ...at, lastEditedBy: null }, td('en'), { time, day, today: '2026-11-12' })).toBe('Draft saved 10:40')
+  it('W-21: a save of another day says its day too ("Draft saved 12/11/2026, 10:40")', () => {
+    expect(draftSavedWords(at, td('en'), { time, day, today: '2026-11-25' })).toBe('Draft saved 12/11/2026, 10:40')
+    expect(draftSavedWords(at, td('it'), { time, day, today: '2026-11-25' })).toBe('Bozza salvata il 12/11/2026 alle 10:40')
+    expect(draftSavedWords(at, td('en'), { time, day, today: '2026-11-12' })).toBe('Draft saved 10:40')
   })
 
   // owr-s2-12 P4 (moved on purpose — was W-01 "Add from says its three ways"): the row went; "Remake of order N" says what it did.
@@ -179,13 +204,11 @@ describe('od-fx8 — the walk of the shared part (W-01, W-09, W-10, W-15, W-21, 
     expect(html).toContain('data-mode="view"')
   })
 
-  it('looks (W-07, W-11, W-16, W-18): the phone bar above the bottom bars, boxes in their tracks, Still open fills its row, a card’s number', () => {
+  it('looks (W-07): the phone bar above the bottom bars; the old table’s rules are gone', () => {
     const css = readFileSync(new URL('./order-draft.css', import.meta.url), 'utf8')
-    expect(css).toContain('.fw-portal .fw-od-actionbar {\n    bottom: calc(56px + env(safe-area-inset-bottom));')
     expect(css).toContain('.fw-office-main .fw-od-actionbar {\n    bottom: calc(64px + env(safe-area-inset-bottom));')
-    expect(css).toContain('grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));')
-    // owb-po-f1c: the old products table's rules went with it (the ONE lines table, lib/order-lines, draws the lines now).
-    expect(css).not.toMatch(/\.fw-od-(trow|table|c-product)\b/)
+    // Session 2 PR 2: THE lines grid draws the lines (lib/lines-grid).
+    expect(css).not.toMatch(/\.fw-od-(trow|table|c-product|hostrow)\b/)
   })
 })
 
@@ -222,33 +245,23 @@ describe('od-fx10 — re-walk 1 of the shared part (W-12, W-17, W-19, W-22, W-27
     expect(writer).not.toContain('Drag &amp; drop')
   })
 
-  it('looks (W-17): the host cards fill their row, the price card the widest of its line', () => {
-    const css = readFileSync(new URL('./order-draft.css', import.meta.url), 'utf8')
-    // owb-po-f1c: the old products table's boxes and its two-line / card forms went with it (the ONE lines table, lib/order-lines,
-    // follows its own room: one card per line in a narrow room — pinned there).
-    // od-fx11 W-33: a wrapping flex row (every line fills its width), the price card the widest of its line.
-    expect(css).toMatch(/\.fw-od-hostrow \{\n  display: flex;\n  flex-wrap: wrap;/)
-    expect(css).toContain('.fw-od-hostrow > * {\n  flex: 1 1 260px;')
-    expect(css).toContain('.fw-od-hostrow > .fw-od-pricecard {\n  flex: 2 1 420px;')
-    expect(css).not.toContain('grid-column: 1 / -1;\n}\n/* ---- end od-fx10')
-  })
 })
 
 describe('od-fx12 — the Owner’s look: nothing required, the mail saves as you type', () => {
   it('a draft with no product says no "Add at least one line." (a missing value); an invalid one (a past date) is still said', () => {
     const empty = draftRecord({ lines: [], request: { problems: [{ code: 'NO_LINES', lineId: null, size: null }] } })
-    for (const locale of ['it', 'en'] as const) expect(page('portal', { draft: draftViewOf(empty) }, locale), locale).not.toContain(td(locale)('problem.NO_LINES'))
+    for (const locale of ['it', 'en'] as const) expect(page({ draft: draftViewOf(empty) }, locale), locale).not.toContain(td(locale)('problem.NO_LINES'))
     const past = draftRecord({ request: { problems: [{ code: 'DATE_PAST', lineId: null, size: null }] } })
-    expect(page('portal', { draft: draftViewOf(past) })).toContain(td('en')('problem.DATE_PAST'))
+    expect(page({ draft: draftViewOf(past) })).toContain(td('en')('problem.DATE_PAST'))
   })
 
-  it('both hosts save the mail after a short pause in typing (the hint says "the draft saves as you type")', () => {
+  it('both hosts save the mail after a short pause in typing (the head says "Saves when you type")', () => {
     for (const host of ['../../portal/customer/neworder/NewOrderPage.tsx', '../../areas/sales/orders/draft/OfficeDraftPage.tsx']) {
       const src = readFileSync(new URL(host, import.meta.url), 'utf8')
       expect(src, host).toContain('typingTimer.current = setTimeout(() => {')
       expect(src, host).toContain('}, TYPING_PAUSE_MS)')
     }
-    expect(td('en')('mail.nothing')).toContain('saves as you type')
+    expect(td('en')('save.notYet')).toBe('Saves when you type')
   })
 })
 
@@ -270,8 +283,8 @@ describe('owb-po3: the New order window', () => {
     shipTo: [],
     today: TODAY,
     lines: { rows: lineRowsOfDraft(record.request), mode: 'draft', columns: [], styles: [], kinds: [], prices: null, pending: false, removed: [], writeHeld: null, saving: [], columnsDoor: true, room: 'wide' },
-    files: { files: [], logos: [], sheets: [], uploading: [], open: true, addHeld: null, removeHeld: null, draftName: 'Race team kit for 2027', dropKey: 'mail.drop', accept: '.pdf' },
-    side: { lines: 3, pieces: '42', sum: null, stillOpen: [{ id: 'row-x', label: 'Team gloves · row 3', what: 'Sizes', rowId: 'x' }], openCount: 1 },
+    files: { files: [], logos: [], sheets: [], uploading: [], open: true, addHeld: null, removeHeld: null, draftName: 'Race team kit for 2027' },
+    side: { lines: 3, draft: true, stillOpen: [{ id: 'row-x', label: 'Team gloves · row 3', what: 'Sizes', rowId: 'x' }], openCount: 1 },
     sendHeld: null,
     busy: false,
     deleteHeld: null,
@@ -282,9 +295,10 @@ describe('owb-po3: the New order window', () => {
     end: null,
     ...over,
   })
-  const body = (over: Partial<DraftWindowModel> = {}, locale: 'it' | 'en' = 'en') => textOf(render(createElement(DraftWindowBody, { model: windowModel(over), actions: { onClose: () => undefined } }), locale))
+  const actions = { onClose: () => undefined, grid: shownGridOf(record.request) }
+  const body = (over: Partial<DraftWindowModel> = {}, locale: 'it' | 'en' = 'en') => textOf(render(createElement(DraftWindowBody, { model: windowModel(over), actions }), locale))
   // owr-s2-12: the body's markup (the tests that read a class or a bold word).
-  const markup = (over: Partial<DraftWindowModel> = {}, locale: 'it' | 'en' = 'en') => render(createElement(DraftWindowBody, { model: windowModel(over), actions: { onClose: () => undefined } }), locale)
+  const markup = (over: Partial<DraftWindowModel> = {}, locale: 'it' | 'en' = 'en') => render(createElement(DraftWindowBody, { model: windowModel(over), actions }), locale)
 
   // ---- owb-po-f4b (S1's golden stop cp-portal-draft: the Subject typed at speed landed as "aeu:18ihlowpiigtear") ----------------------
   const TYPED = 'Made-up: team jackets with the yellow piping on the collar'
@@ -321,6 +335,7 @@ describe('owb-po3: the New order window', () => {
     const drawn = drawnWindowModel(held.shown, given)
     expect(drawn.header.subject).toBe('Made-up: team') // the keys typed are drawn at once (before: 'Made-up', the keys lost)
     expect(drawn.saved).toBe('Draft saved 10:42') // the rest of the window waits for the key to come up
+    expect(drawn.lines).toBe(given.lines) // session 2 PR 2: the grid's rows do not wait (a row typed just now went blank until Tab came up)
     held = heldRelease(held)
     expect(drawnWindowModel(held.shown, given)).toBe(given)
   })
@@ -341,17 +356,23 @@ describe('owb-po3: the New order window', () => {
     expect(drawnWindowModel(held.shown, answered).header.subject).toBe(TYPED)
   })
 
-  it('the window opens as a mail laid out as an order: picture + Subject, Wanted for, Your reference · Lines · Files · Message; beside it one look, Still open, What happens next', () => {
-    const html = body()
-    // owb-po-lm2 (look match): the "To:" chip, the files' hint; the side's summary names the order (its heading is the aside's label).
-    for (const words of ['Subject', 'To: Seed Factory A · Sales', 'Wanted for', 'Your reference', 'Lines', 'Drop a file on this window, or attach one.', 'A mockup', 'A size file', 'Another file', 'Message to the factory', 'Race team kit for 2027', 'Still open', 'What happens next'])
-      expect(html, words).toContain(words)
-    expect(html).not.toContain('For your customer') // waits for Your customers (built:false)
-    expect(html).toContain('Team gloves · row 3') // Still open is a list…
+  it('the mail part on top (picture · Subject · To · Wanted for · Your reference · Deliver to · message · Attach), the lines under it, nothing beside it', () => {
+    const html = markup()
+    const text = textOf(html)
+    const order = ['Order picture', 'Subject', 'To', 'Wanted for', 'Your reference', 'Deliver to (the whole order)', 'Message to the factory', 'Attach']
+    const places = order.map((words) => text.indexOf(words))
+    expect(places.every((place) => place >= 0), JSON.stringify(places)).toBe(true)
+    expect([...places].sort((a, b) => a - b)).toEqual(places)
+    expect(html).toContain('value="Race team kit for 2027"')
+    expect(html).toContain('value="Seed Factory A"')
+    expect(html.indexOf('fw-ot')).toBeLessThan(html.indexOf('fw-odw-lines'))
+    expect(html).toContain('fw-lg') // THE grid, not the old table
+    expect(html).not.toMatch(/fw-ol-table|fw-odw-side/)
+    expect(text).not.toContain('For your customer') // waits for Your customers (built:false)
     expect(body({}, 'it')).toContain('Messaggio alla fabbrica')
-    // owb-po-lm2e (moved on purpose): "Drafts n" lives in the head now; the body draws the list only once it is opened there.
-    expect(html).not.toContain('Drafts 1')
-    expect(textOf(render(createElement(DraftWindowBody, { model: windowModel(), actions: { onClose: () => undefined }, draftsShown: true })))).toContain('Gloves for the juniors')
+    // owb-po-lm2e: "Drafts n" lives in the head; the body draws the list only once it is opened there.
+    expect(text).not.toContain('Drafts 1')
+    expect(textOf(render(createElement(DraftWindowBody, { model: windowModel(), actions, draftsShown: true })))).toContain('Gloves for the juniors')
   })
 
   it('Esc saves and closes; ⌘ / Ctrl + Enter sends (the field you are in is left first, so its words go with it)', () => {
@@ -365,16 +386,21 @@ describe('owb-po3: the New order window', () => {
     expect(win).toContain('onClose={asking ? () => actions.onAskCancel?.() : actions.onClose}')
     // owb-po-lm2 (S2's props #2132): near the whole screen, the mail tile, the way out "Save and close", the send icon on the act.
     // owr-s2-12 (walks 35 + 105; moved on purpose): the question's Cancel, "Save and close" while written, Close once sent; the Sent window lg (620 px).
-    expect(win).toContain("{...(asking ? { leave: t('dialog.cancel') } : editing ? { leave: t('window.saveClose'), onMinimise: () => setSmall(true) } : sent ? { leave: t('window.close') } : {})}")
+    // Session 2 PR 2 (design 1; moved on purpose): "Make it small" is a button of the head with its words, "Delete draft" stands before "Save and close".
+    expect(win).toContain("{...(asking ? { leave: t('dialog.cancel') } : editing ? { leave: t('window.saveClose'), ...(model.side.draft ? { before: askDelete } : {}) } : sent ? { leave: t('window.close') } : {})}")
+    expect(win).toMatch(/className="fw-odw-small" onClick=\{makeSmall\}>\s*\{t\('window\.makeSmall'\)\}/)
+    // Session 2 PR 2 (the lead's point 2): the grid leaves the screen then, so cells that are not saved are said first.
+    expect(win).toContain('const makeSmall = () => void (actions.onLeaveLines?.() ?? Promise.resolve(true)).then((go) => (go ? setSmall(true) : undefined))')
     expect(win).toContain("size={sent ? 'lg' : 'full'}")
-    expect(win).toContain('icon={sent ? Check : Mail}')
+    expect(win).toContain('icon={sent ? Check : editing ? null : Mail}')
     expect(win).toContain("icon: <Send size={14} aria-hidden />")
     expect(win).toMatch(/words: t\('window\.send'\), icon: <Send size=\{14\} aria-hidden \/>, onAct: leaveFieldThen\(\(\) => actions\.onSend\?\.\(\)\)/)
     // the portal host: closing = everything typed goes to the server, then the orders page (owr-portal-fa H1, moved pin: after Send the
     // orders page with `?sent=<id>`, its green line — prototype app.js:148)
     const host = readFileSync(new URL('../../portal/customer/neworder/NewOrderPage.tsx', import.meta.url), 'utf8')
     expect(host).toContain('const after = sent ? `${frame.prefix}/orders?${SENT_TERM}=${encodeURIComponent(sent.requestId)}` : `${frame.prefix}/orders`')
-    expect(host).toContain('void flush().finally(() => router.push(after))')
+    // Session 2 PR 2 (the lead's point 2): cells that are not saved are said first; then everything typed goes, as before.
+    expect(host).toMatch(/if \(!\(await linesDoor\.settled\('close'\)\)\) return[^\n]*\n\s*await flush\(\)\.catch\(\(\) => undefined\)\n\s*router\.push\(after\)/)
   })
 
   // owr-s2-12 (walk 105; prototype composeSent — moved on purpose: "Your order · <subject> is with the factory" over "3 lines · 42 pieces").
@@ -437,13 +463,19 @@ describe('owb-po3: the New order window', () => {
     expect(source('./order-draft.css')).toContain('.nds-modal.fw-wsh:has(.fw-odw-askfoot) > .nds-modal-f { background: var(--nds-warning-soft); }')
   })
 
-  it('the office host still draws its draft PAGE, now on the ONE lines table (Model · Material · Sizes · Pieces), never a price', () => {
+  it('the office draws its draft PAGE: the fields on top, THE lines grid under them, never a price without the right', () => {
     for (const locale of ['en', 'it'] as const) {
-      const html = page('office', {}, locale)
-      expect(html).toContain('fw-ol')
-      expect(textOf(html)).toContain(locale === 'en' ? 'Model' : 'Modello')
-      expect(html).not.toMatch(/€|EUR|Your price|Il vostro prezzo/)
+      const html = page({ customer: 'Seed Racing' }, locale)
+      expect(html).toContain('value="Seed Racing"')
+      expect(html).toContain('fw-lg')
+      expect(html.indexOf('fw-ot')).toBeLessThan(html.indexOf('fw-od-lines'))
+      expect(html).not.toMatch(/fw-ol-table|€|EUR|Your price|Il vostro prezzo/)
     }
+  })
+  it('the office: the message and the attachments stand on top only while the customer wrote nothing (`letter`)', () => {
+    const words = draftWordsFor(td('en'), 'en', 'office').t('window.message')
+    expect(textOf(page({ letter: true }))).toContain(words)
+    expect(textOf(page())).not.toContain(words)
   })
 })
 
@@ -465,8 +497,8 @@ describe('owb-po-lm2d: the New order window', () => {
     shipTo: [],
     today: TODAY,
     lines: { rows: lineRowsOfDraft(record.request), mode: 'draft', columns: [], styles: [], kinds: [], prices: null, pending: false, removed: [], writeHeld: null, saving: [], columnsDoor: true, room: 'wide' },
-    files: { files: [], logos: [], sheets: [], uploading: [], open: true, addHeld: null, removeHeld: null, draftName: 'Race team kit for 2027', dropKey: 'mail.drop', accept: '.pdf' },
-    side: { lines: 3, pieces: '42', sum: null, stillOpen: [{ id: 'row-x', label: 'Team gloves · row 3', what: 'Sizing · Colour · Pieces', rowId: 'x' }, { id: 'date', label: 'Requested delivery date', what: null, rowId: null }], openCount: 2 },
+    files: { files: [], logos: [], sheets: [], uploading: [], open: true, addHeld: null, removeHeld: null, draftName: 'Race team kit for 2027' },
+    side: { lines: 3, draft: true, stillOpen: [{ id: 'row-x', label: 'Team gloves · row 3', what: 'Sizing · Colour · Pieces', rowId: 'x' }, { id: 'date', label: 'Requested delivery date', what: null, rowId: null }], openCount: 2 },
     sendHeld: null,
     busy: false,
     deleteHeld: null,
@@ -477,55 +509,34 @@ describe('owb-po-lm2d: the New order window', () => {
     end: null,
     ...over,
   })
-  const html = (over: Partial<DraftWindowModel> = {}, locale: 'it' | 'en' = 'en') => render(createElement(DraftWindowBody, { model: model(over), actions: { onClose: () => undefined } }), locale)
-
-  it('the own columns\u2019 door sits in the Lines head ("Add a column…" / "Columns · 3…"), not in the table\u2019s foot; "Only if you want…" stays beside the count', () => {
-    const drawn = html()
-    const head = drawn.slice(drawn.indexOf('fw-odw-lineshead'), drawn.indexOf('fw-ol-', drawn.indexOf('fw-odw-lineshead')))
-    expect(textOf(head)).toContain('Lines')
-    expect(textOf(head)).toContain('Only if you want. The factory can fill them from your message.')
-    expect(textOf(head)).toContain('Add a column…')
-    expect(textOf(drawn.slice(drawn.indexOf('fw-ol-foot')))).not.toContain('Add a column…')
-    const three = { ...model().lines, columns: [1, 2, 3].map((n) => ({ id: `c-${n}`, name: `Column ${n}`, kind: 'TEXT' as const, choices: [], closed: false, version: 1 })) }
-    expect(textOf(html({ lines: three }))).toMatch(/Columns · 3/)
-  })
-
-  it('Still open: "Still open [n]", the prototype\u2019s words, one row each with a dot and › — no "Not decided yet" chip to run off the card', () => {
-    // The side card only (the table's Material select says "Not decided yet" as its empty choice).
-    const drawn = html().slice(html().indexOf('fw-odw-side'))
-    const text = textOf(drawn)
-    expect(text).toContain('Nothing here stops you. You can send now and fill the rest later.')
-    expect(text).toContain('The date you want it')
-    expect(text).toContain('Team gloves · row 3')
-    expect(text).not.toContain('Not decided yet')
-    expect(text).not.toContain('Information only')
-    expect(drawn.match(/fw-od-stilldot/g)).toHaveLength(2)
-    // Neither a subject nor a message: "A subject — one word is enough" comes first, with the warm dot, and the count grows by one.
-    const empty = html({ header: { ...headerDraftOf(record.request), subject: '', note: '' } })
-    expect(textOf(empty)).toContain('Nothing here stops you, but a subject. You can send now and fill the rest later.')
-    expect(textOf(empty).indexOf('A subject — one word is enough')).toBeLessThan(textOf(empty).indexOf('Team gloves · row 3'))
-    expect(empty).toContain('fw-od-stilldot is-need')
-    expect(textOf(html({}, 'it'))).toContain('Niente qui vi blocca. Potete inviare ora e completare il resto più tardi.')
-    // In the side card the list is ONE column (the page's 300 px tracks ran off it).
-    expect(source('./order-draft.css')).toContain('.fw-odw-side .fw-od-still { grid-template-columns: minmax(0, 1fr);')
-    // owr-s2-39b step 4 (look round 7 S2-5; prototype v2.css:1272 `.cmp-o`, measured 13 px / 34 px rows): the window's rows at the design's size.
-    expect(source('./order-draft.css')).toContain('.fw-od-stillwin .fw-od-stillitem { min-height: 34px; padding: var(--nds-space-4) var(--nds-space-6); gap: var(--nds-space-8); border-radius: var(--nds-radius-lg); font-size: var(--nds-font-size-base); line-height: 1.45; }')
-    // The host takes "A subject…" to the Subject field itself.
-    expect(readFileSync(new URL('../../portal/customer/neworder/NewOrderPage.tsx', import.meta.url), 'utf8')).toContain("document.getElementById(id === 'subject' ? 'od-subject' : rowId ? `line-${rowId}` : 'od-date')")
-  })
-
-  it('the head says "✓ Draft saved hh:mm" once saved; Make it small folds the window into a bar (title + saved line, open again, close)', () => {
+  it('Still open: "Still open 2 ▾" in the foot lists what is open, the prototype\u2019s words; nothing open: not drawn', () => {
+    const entries = model().side.stillOpen
+    const drawn = (subjectNeeded: boolean, list = entries, count = 2) => textOf(render(createElement(StillOpen, { entries: list, openCount: count, subjectNeeded })))
+    expect(drawn(false)).toContain('Still open 2')
+    // Neither a subject nor a message: "A subject — one word is enough" comes first, and the count grows by one.
+    expect(drawn(true)).toContain('Still open 3')
+    expect(stillRowsOf(entries, true, td('en')).map((row) => row.label)).toEqual(['A subject — one word is enough', 'Team gloves · row 3', 'The date you want it'])
+    expect(stillRowsOf(entries, false, td('it')).map((row) => row.label)).toEqual(['Team gloves · row 3', 'La data in cui lo volete'])
+    expect(drawn(false, [], 0)).toBe('')
+    for (const [key, words] of [['still.intro', 'Nothing here stops you. You can send now and fill the rest later.'], ['still.introSubject', 'Nothing here stops you, but a subject. You can send now and fill the rest later.']] as const) expect(td('en')(key)).toBe(words)
+    expect(td('it')('still.intro')).toBe('Niente qui vi blocca. Potete inviare ora e completare il resto più tardi.')
+    // A row takes you to its field: a line's cell in the grid, the Subject or the date on top.
     const win = source('./view/DraftWindow.tsx')
-    expect(win).toContain('const savedLine = <SavedLine words={model.saved} done={model.savedDone === true} />')
+    expect(win).toContain('gridDoor.goTo(rowId, field ?? null)')
+    expect(win).toContain("document.getElementById(id === 'subject' ? 'od-subject' : 'od-date')")
+  })
+
+  it('the head says "Saves when you type" (the grid\u2019s bar says "Saved hh:mm"); a field that was not saved says so; Make it small folds the window into a bar (title + saved line, open again, close)', () => {
+    const win = source('./view/DraftWindow.tsx')
+    expect(win).toContain("{model.saveFailed ? <span role=\"alert\">{model.saveFailed}</span> : <span className=\"fw-odw-types\">{t('save.notYet')}</span>}")
     expect(win).toContain('{done ? <Check size={12} aria-hidden /> : null}')
-    // owb-po-lm2e: the saved line and "Drafts n" (moved on purpose); owr-s2-12 (moved pin, owb-of-wf3): once sent the head says "Your order".
-    // owr-s2-22 (moved pin): "Your order 7" when the send's answer names the number, else "Your order".
+    // owr-s2-22 (moved pin): once sent "Your order 7" when the send's answer names the number, else "Your order".
     expect(win).toContain("subtitle={editing ? headLine : sent ? (model.sent?.yourNumber ?? t('window.yourOrder')) : undefined}")
     expect(win).toMatch(/\{model\.open && small \? \(\s*<div className="fw-odw-bar" role="dialog" aria-label=\{t\('window\.smallLabel'\)\}>/)
     expect(win).toMatch(/aria-label=\{t\('window\.openSmall'\)\} onClick=\{\(\) => setSmall\(false\)\}/)
     expect(win).toMatch(/aria-label=\{t\('window\.closeSmall'\)\}[^>]*onClick=\{actions\.onClose\}/)
     expect(readFileSync(new URL('../../portal/customer/neworder/NewOrderPage.tsx', import.meta.url), 'utf8')).toContain("savedDone: save.kind !== 'saving' && save.kind !== 'failed' && request !== null")
-    for (const locale of ['en', 'it'] as const) for (const key of ['window.smallLabel', 'window.openSmall', 'window.closeSmall', 'still.subject', 'still.date', 'still.intro', 'still.introSubject']) expect(td(locale)(key), `${locale} ${key}`).not.toBe(key)
+    for (const locale of ['en', 'it'] as const) for (const key of ['window.smallLabel', 'window.openSmall', 'window.closeSmall', 'window.makeSmall', 'window.savedTag']) expect(td(locale)(key), `${locale} ${key}`).not.toBe(key)
   })
 
   it('on a phone the window fills the screen (no gap of the backdrop around it) — through S2\u2019s window shell (owb-po-lm7, #2229)', () => {
@@ -553,30 +564,32 @@ describe('owb-po-lm2e: the New order window, final round', () => {
     expect(host).not.toContain('savedByWords(')
   })
 
-  it('"Drafts n" sits in the head beside the saved line and opens the list at the body\u2019s top', () => {
+  it('"Drafts n" sits in the head and opens the list at the body\u2019s top', () => {
     const win = source('./view/DraftWindow.tsx')
-    expect(win).toMatch(/const headLine = \(\s*<span className="fw-odw-headline">\s*\{savedLine\}\s*\{drafts \? \(\s*<Button size="sm" variant="quiet" className="fw-odw-draftsbtn" aria-expanded=\{draftsShown\}/)
-    expect(win).toContain('<DraftWindowBody model={model} actions={actions} slots={slots} draftsShown={draftsShown} />')
+    expect(win).toMatch(/<span className="fw-odw-headline">[\s\S]*?<Button size="sm" variant="quiet" className="fw-odw-draftsbtn" aria-expanded=\{draftsShown\}/)
+    expect(win).toContain('draftsShown={draftsShown}')
     expect(td('en')('window.draftsTip')).toBe('Your other drafts')
     expect(td('it')('window.draftsTip')).toBe('Le vostre altre bozze')
   })
 
-  it('the Picture is a dashed box (a 92 px tile, "Picture" under it); the bin sits at the right, just before "Save and close"', () => {
+  it('the Picture is a dashed box (64 px, "Order picture" in it); once the order has one it fills the box', () => {
     const win = source('./view/DraftWindow.tsx')
-    // owr-s2-12 (walk 106; moved pin, owb-of-wf3): the tile holds the order's picture (the design of the first line until a file is chosen).
-    expect(win).toMatch(/<span className="fw-odw-pictile" aria-hidden>\s*<OrderPic picture=\{model\.pictureRecord \?\? null\} words=\{model\.title\} \/>/)
-    expect(win).toMatch(/<span className="fw-odw-bin">\s*<Button size="sm" aria-label=\{t\('window\.delete'\)\}/)
+    // owr-s2-12 (walk 106): the tile holds the order's picture (the design of the first line until a file is chosen).
+    expect(win).toContain('<OrderPic picture={model.pictureRecord ?? null} words={model.title} />')
     const css = source('./order-draft.css')
-    expect(css).toMatch(/\.fw-odw-top \.fw-odw-pic\.nds-btn \{[^}]*border: 1px dashed var\(--nds-border-strong\);/)
-    expect(css).toContain('.fw-odw-pictile { display: inline-flex; align-items: center; justify-content: center; width: 92px; height: 92px;')
+    expect(css).toMatch(/\.fw-ot \.fw-ot-pictile\.nds-btn \{[^}]*width: 64px; height: 64px;[^}]*border: 1px dashed var\(--nds-border-strong\);/)
     expect(css).toContain('.nds-modal-f:has(> .fw-wsh-more .fw-odw-only) > .grow { display: none; }')
-    expect(css).toContain('.fw-odw-bin { margin-left: auto; display: inline-flex; }')
+  })
+  it('a phone: the foot holds "Add lines" and "Send" only; Still open and Delete draft stand at the body\u2019s end', () => {
+    const css = source('./order-draft.css')
+    expect(css).toContain('.nds-modal.fw-wsh:has(.fw-odw):not(:has(.fw-odw-askfoot)) > .nds-modal-f > :not(.fw-odw-addlines, :last-child) { display: none; }')
+    expect(css).toContain('.fw-odw > .fw-odw-phoneend { display: flex;')
+    const win = source('./view/DraftWindow.tsx')
+    // Session 2 PR 2 (pin moved): what holds Send stands there too, first, in words.
+    expect(win).toMatch(/phoneEnd=\{\s*<>\s*\{holds\}\s*\{stillOpen\}\s*\{model\.side\.draft \? askDelete : null\}/)
+    expect(win).toMatch(/className="fw-odw-addlines" onClick=\{gridDoor\.addLines\}/)
   })
 
-  it('What happens next, step 3, in the prototype\u2019s words', () => {
-    expect(td('en')('window.next3')).toBe('Until then you can change everything.')
-    expect(td('it')('window.next3')).toBe('Fino ad allora potete cambiare tutto.')
-  })
 })
 
 describe('owb-po3.4: Review and send', () => {

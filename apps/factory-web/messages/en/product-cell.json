@@ -1,0 +1,36 @@
+{
+  "other": "Other",
+  "sub": {
+    "yourDesign": "The customer’s design",
+    "range": "Factory range",
+    "yourWords": "The customer’s words"
+  },
+  "group": {
+    "own": "The customer’s designs",
+    "range": "The factory’s range"
+  },
+  "summary": {
+    "more_one": "+{count} more",
+    "more_other": "+{count} more"
+  },
+  "list": {
+    "newHint": "a name and a kind"
+  },
+  "new": {
+    "title": "New product",
+    "name": "Name",
+    "kind": "Kind",
+    "pickKind": "Choose the kind…",
+    "kindHint": "The factory’s kinds: {kinds}",
+    "picture": "Picture (if you want)",
+    "enough": "A name and a kind are enough. It is the customer’s own design: only they and the factory see it.",
+    "cancel": "Cancel",
+    "add": "Add to the line",
+    "needName": "Write a name first.",
+    "tooLong": "A name of 60 characters at most.",
+    "needKind": "Choose the kind first.",
+    "failed": "The product was not made: try again.",
+    "kindsLoading": "Reading the factory’s kinds…",
+    "kindsNone": "The factory’s kinds cannot be read now: close this window and try again."
+  }
+}

@@ -1,3 +1,5 @@
+import { isFloorKind } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
+import { FLOOR_FACES, type FloorFace } from './api'
 import type { SeenMark, SeenMarks, WaitingText } from './model'
 
 /**
@@ -47,6 +49,14 @@ const isMark = (value: unknown): value is SeenMark => typeof value === 'object' 
 const isWaiting = (value: unknown): value is WaitingText =>
   typeof value === 'object' && value !== null && ['clientEventId', 'key', 'text', 'at'].every((field) => typeof (value as Record<string, unknown>)[field] === 'string')
 
+/** Session 5 N24: the message a waiting text answers, as it was kept (a broken one: none — the text still goes). */
+function keptReplyOf(value: unknown): WaitingText['replyTo'] {
+  if (typeof value !== 'object' || value === null) return null
+  const { id, face, name, text } = value as Record<string, unknown>
+  if (typeof id !== 'string' || typeof text !== 'string' || !(FLOOR_FACES as readonly unknown[]).includes(face)) return null
+  return { id, face: face as FloorFace, name: typeof name === 'string' ? name : null, text }
+}
+
 /** The person's book (an empty one when nothing is kept, the storage throws, or what is kept is not a book). */
 export function readBook(person: string, storage: BookStorage | null = deviceStorage()): ChatBook {
   if (!storage) return EMPTY_BOOK
@@ -59,7 +69,7 @@ export function readBook(person: string, storage: BookStorage | null = deviceSto
       seen: seen as SeenMarks,
       started: kept.started === true,
       mine: Array.isArray(kept.mine) ? kept.mine.filter((id): id is string => typeof id === 'string').slice(-MINE_KEPT) : [],
-      waiting: Array.isArray(kept.waiting) ? kept.waiting.filter(isWaiting).map((one) => ({ ...one, mention: one.mention === 'DESIGNER' || one.mention === 'TEAM_LEADER' ? one.mention : null })).slice(-WAITING_KEPT) : [],
+      waiting: Array.isArray(kept.waiting) ? kept.waiting.filter(isWaiting).map((one) => ({ ...one, mention: one.mention === 'DESIGNER' || one.mention === 'TEAM_LEADER' ? one.mention : null, floorKind: isFloorKind(one.floorKind) ? one.floorKind : null, replyTo: keptReplyOf(one.replyTo) })).slice(-WAITING_KEPT) : [],
     }
   } catch {
     return EMPTY_BOOK

@@ -7,11 +7,14 @@ import { EmptyState, type MenuItemDef } from '@nexus/ui/components'
 import { actionsColumn, rowVerbHeld, SelectionLabel, type ColDef, type ICellRendererParams, type RowVerb, type RowVerbs } from '@nexus/ui/grid'
 import { Button, Pill, Spinner } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
-import { formatDate } from '../../../../lib/i18n/format'
+import { DEFAULT_TIME_ZONE, formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
-import { dayAt, quantity } from '../../../_shared/buying/model'
+import { dayAt, quantity, todayIn } from '../../../_shared/buying/model'
 import type { Shortage } from '../api'
-import { buyLinesOf, fixHeld, MRP_NAMESPACE, shortageAskKey, shortageId, type PlanActions, type PlanModel } from '../model'
+import { buyLinesOf, fixHeld, MRP_NAMESPACE, shortageAskKey, shortageId, visibleShortages, type PlanActions, type PlanModel } from '../model'
+// N33: its own filter bar (`?f2=`).
+import { MRP_SHORT_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning'
+import { listFilter, rowChoices } from '../../../../list-frame/filters/model'
 
 /**
  * Short on open work orders (design planning.mrp sec:short-wo; B-W2a-70 on GET /planning/shortages of B-W2a-22): open
@@ -30,11 +33,21 @@ export function ShortList({ model, actions, tools, search }: { model: PlanModel;
   const loaded = model.shortages ?? { status: 'loading' as const }
   const plan = model.plan.status === 'ready' ? model.plan.value : null
   const lines = plan?.lines ?? []
-  const q = model.q.trim().toLowerCase()
-  const rows = useMemo(
-    () => (loaded.status === 'ready' ? loaded.value.rows.filter((row) => !q || [row.workOrder.number, row.workOrder.style.code, row.workOrder.style.name, row.material.label, row.expected?.purchaseOrderNumber].some((text) => !!text && text.toLowerCase().includes(q))) : null),
-    [loaded, q],
-  )
+  const q = model.q.trim()
+  const term = model.f2 ?? ''
+  const today = model.today ?? todayIn(DEFAULT_TIME_ZONE)
+  const every = loaded.status === 'ready' ? loaded.value.rows : null
+  const rows = useMemo(() => every && visibleShortages(every, q, term, today), [every, q, term, today])
+  const bar = listFilter(MRP_SHORT_FILTERS, {
+    term,
+    onTerm: (next) => actions?.onShortFilter?.(next),
+    words: { state: (value) => w(`short.word.${value}`) },
+    own: {
+      material: rowChoices(every, (row) => ({ value: row.material.itemId, label: row.material.label })),
+      workOrder: rowChoices(every, (row) => ({ value: row.workOrder.id, label: row.workOrder.number })),
+      product: rowChoices(every, (row) => ({ value: row.workOrder.style.id, label: `${row.workOrder.style.code} · ${row.workOrder.style.name}` })),
+    },
+  })
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
   useEffect(() => setSelected(model.selected ?? []), [model.selected])
   const picked = (rows ?? []).filter((row) => selected.includes(shortageId(row)))
@@ -179,7 +192,7 @@ export function ShortList({ model, actions, tools, search }: { model: PlanModel;
   let state: ReactNode = undefined
   if (loaded.status === 'error') {
     state = <EmptyState title={w('short.failed')} description={t(loaded.problem)} action={<Button size="sm" onClick={() => actions?.onRetryShortages?.()}>{t('common.retry')}</Button>} />
-  } else if (rows && rows.length === 0) {
+  } else if (rows && rows.length === 0 && !(term && !q)) {
     state = q ? <EmptyState title={t('plan.empty.noMatch.title')} description={t('plan.empty.noMatch.body')} /> : <EmptyState title={w('short.empty.title')} description={w('short.empty.body')} />
   }
 
@@ -192,6 +205,7 @@ export function ShortList({ model, actions, tools, search }: { model: PlanModel;
       columns={columns}
       count={rows ? w('short.count', { count: rows.length }) : '—'}
       search={search}
+      filter={bar}
       tools={tools}
       selection={{
         selected,

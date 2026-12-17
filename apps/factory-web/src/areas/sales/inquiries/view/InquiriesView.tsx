@@ -20,7 +20,7 @@ import type { LiveState } from '../../../../shell/live/use-live'
 import { formatTime } from '../../../../lib/i18n/format'
 // B-TH-216: the doors, the funnel and the peek card are the Orders sheet's own parts (one look for both lists).
 import { DoorCell, FunnelButton, PeekCard, PeekLink } from '../../orders/list/sheet/parts'
-import type { IncomingList, IncomingRow, InquiryRow, WaitingPage, WaitingRow } from '../api'
+import type { IncomingList, IncomingRow, InquiryRow, WaitingPage } from '../api'
 import {
   assigneePhrase,
   bandCount,
@@ -114,6 +114,9 @@ import { replyPortalHeld, type PortalState, type ReplyManyActions, type ReplyMan
 import type { BatchAnswer, BatchAssignee, TaskDraft } from '../../../../record-panels/tasks/model'
 import { RecordDialogs } from './pane/sections'
 import { CatalogueDialogs } from './pane/catalogue/CataloguePane'
+import { useChatPanel } from '../../../../lib/record-frame/chat-panel' // session 5 N23 N24
+import { CHAT_BRIDGE_NS } from '../../../../lib/chat-panel/bridge/model' // session 5 N24
+import { askedFor, opensInPanel, replyRowId, replyRowsOf, type FloorQuestions, type ReplyRow } from '../floor-questions' // session 5 N24
 
 /** Assign to… or Decline N over a selection (all or none: the API's bulk routes). */
 export type BulkDialog = { readonly kind: 'assign'; readonly ids: readonly string[]; readonly model: AssignModel } | { readonly kind: 'decline'; readonly ids: readonly string[]; readonly model: DeclineModel }
@@ -149,6 +152,8 @@ export interface InquiriesModel {
   more?: { readonly next: boolean; readonly busy: boolean; readonly problem: string | null; readonly page: number }
   /** "Customer replies" (Rows ▾): the conversations waiting on us, read so far; null: not read (or no threads.read); absent: another view. */
   replies?: WaitingPage | null
+  /** Session 5 N24: the floor's questions nobody of the office answered yet, in the same list. */
+  questions?: FloorQuestions | null
   /** The built office pages (a Customer replies row opens its record's own page, else its panels). */
   built?: ReadonlySet<string> | readonly string[]
   /** The catalogue order beside the list (`?catalogue=`). */
@@ -296,7 +301,7 @@ export function InquiriesView({ model, actions, slots }: { model: InquiriesModel
   return (
     <InquiriesMessages>
       {/* B-TH-230: the New messages column's words */}
-      <WithMessages namespaces={[LAST_MESSAGE_NS, 'orders-sheet' /* owb-of4 */]}>
+      <WithMessages namespaces={[LAST_MESSAGE_NS, 'orders-sheet' /* owb-of4 */, CHAT_BRIDGE_NS /* session 5 N24 */]}>
         <List model={model} actions={actions} slots={slots} />
       </WithMessages>
     </InquiriesMessages>
@@ -359,6 +364,14 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
   const { t, say, locale, day, when } = useWords()
   const l = useT(LAST_MESSAGE_NS) // B-TH-230
   const so = useT('orders-sheet') // owb-of4: the Sent orders' words (incoming.*)
+  // Session 5 N23 N24: a chat without a page of its own opens in the office's ONE chat panel (a design case has none: its address).
+  const bridgeT = useT(CHAT_BRIDGE_NS)
+  const chatPanel = useChatPanel()
+  const replyRows = useMemo(() => replyRowsOf(model.replies, model.questions, bridgeT), [model.replies, model.questions, bridgeT])
+  const openReply = (row: ReplyRow, newTab: boolean) => {
+    if (chatPanel && !newTab && opensInPanel(row.recordType)) return chatPanel.open({ type: row.recordType, id: row.recordId, label: row.label })
+    actions?.onGo?.(replyHref(model.prefix, row, new Set(model.built ?? [])), newTab)
+  }
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
   // F-SA-223: the one search rule of every list (300 ms after the last key, Enter at once, Esc clears, 100 at most, follows the address).
   const search = useListSearch(model.address.q, (q) => actions?.onAddress?.({ q }))
@@ -835,22 +848,39 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
   }, [t, say, day, when, locale, model.prefix, model.can, model.address, offline, manyCompanies, companies, !!model.detail, !!model.catalogue, wide, l, model.unread /* B-TH-230 */, today /* B-TH-290 */, model.paneMode /* F-SA-277 */, model.columns, tier, hostFold, model.customerName /* F-CQ-103 */, model.catalogueFacts, so /* owb-of4 */])
 
   // ---- B-TH-233 (list-F14): "Customer replies" — the one office inbox of conversations waiting on us, each opening its record at the message ----
-  const replyColumns = useMemo<ColDef<WaitingRow>[]>(() => {
+  const replyColumns = useMemo<ColDef<ReplyRow>[]>(() => {
     const built = new Set(latest.current.model.built ?? [])
     const prefix = latest.current.model.prefix
-    const RecordCell = ({ data }: ICellRendererParams<WaitingRow>) => {
+    const RecordCell = ({ data }: ICellRendererParams<ReplyRow>) => {
       if (!data) return null
       const type = replyTypeKey(data.recordType)
       return (
         <span className="fw-inq-subject">
-          {type && <Tag tone="neutral">{t(type)}</Tag>}
-          <Link className="fw-sheet-door strong" href={replyHref(prefix, data, built)} title={t('replies.open', { label: data.label })} data-door="">
+          {data.question ? (
+            <Tag tone="warning" title={t('replies.floorQuestion')}>
+              {t('replies.question')}
+            </Tag>
+          ) : (
+            type && <Tag tone="neutral">{t(type)}</Tag>
+          )}
+          <Link
+            className="fw-sheet-door strong"
+            href={replyHref(prefix, data, built)}
+            title={t('replies.open', { label: data.label })}
+            data-door=""
+            onClick={(event) => {
+              if (!chatPanel || !opensInPanel(data.recordType) || event.metaKey || event.ctrlKey || event.shiftKey) return
+              event.preventDefault()
+              event.stopPropagation()
+              chatPanel.open({ type: data.recordType, id: data.recordId, label: data.label })
+            }}
+          >
             {data.label}
           </Link>
         </span>
       )
     }
-    const MessageCell = ({ data }: ICellRendererParams<WaitingRow>) =>
+    const MessageCell = ({ data }: ICellRendererParams<ReplyRow>) =>
       data ? (
         <span className="fw-inq-compact">
           <span className="fw-inq-compact-who">{data.lastMessage.authorName ?? data.party.name}</span>
@@ -859,8 +889,14 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
           </span>
         </span>
       ) : null
-    const WaitCell = ({ data }: ICellRendererParams<WaitingRow>) => {
+    const WaitCell = ({ data }: ICellRendererParams<ReplyRow>) => {
       if (!data) return null
+      if (data.question)
+        return (
+          <span title={t('replies.asked', { since: when(data.waiting.since) })}>
+            <Tag tone="neutral">{say(askedFor(data.waiting.workingMinutes))}</Tag>
+          </span>
+        )
       const wait = replyWaiting(data)
       return (
         <span title={t(wait.clock ? 'replies.waitClock' : 'replies.waitWorking', { since: when(data.waiting.since), days: data.waiting.thresholdDays })}>
@@ -874,10 +910,10 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
       { colId: 'message', headerName: t('replies.col.message'), minWidth: 240, flex: 2, valueGetter: (params) => params.data?.lastMessage.excerpt ?? '', cellRenderer: MessageCell },
       { colId: 'at', headerName: t('replies.col.at'), minWidth: 150, flex: 0.6, valueGetter: (params) => (params.data ? when(params.data.lastMessage.at) : '') },
       { colId: 'waiting', headerName: t('col.waiting'), minWidth: 120, flex: 0.5, valueGetter: (params) => params.data?.waiting.workingMinutes ?? null, cellRenderer: WaitCell },
-      ...(manyCompanies ? [{ colId: 'company', headerName: t('col.company'), minWidth: 100, flex: 0.4, valueGetter: (params: { data?: WaitingRow }) => (params.data ? (companyName(params.data.companyId) ?? '') : '') } satisfies ColDef<WaitingRow>] : []),
+      ...(manyCompanies ? [{ colId: 'company', headerName: t('col.company'), minWidth: 100, flex: 0.4, valueGetter: (params: { data?: ReplyRow }) => (params.data ? (companyName(params.data.companyId) ?? '') : '') } satisfies ColDef<ReplyRow>] : []),
     ]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [t, say, when, model.prefix, model.built, manyCompanies, companies])
+  }, [t, say, when, model.prefix, model.built, manyCompanies, companies, chatPanel])
   // ---- end B-TH-233
 
   if (!model.can.view) return <NoAccess />
@@ -1031,18 +1067,18 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
           {!repliesView && model.rankHeld && <p className="fw-inq-hint">{say(model.rankHeld)}</p>}
           {repliesView ? (
             // B-TH-233 (list-F14): Customer replies — conversations, not rows of Incoming's read: its own frame, each row a door to its record.
-            <ListFrame<WaitingRow>
+            <ListFrame<ReplyRow>
               label={t('replies.tableLabel')}
               filter={model.locked ? null : bar /* N33 */}
-              rows={model.problem ? [] : (model.replies?.rows ?? (model.replies === null && !model.can.thread ? [] : null))}
-              rowId={(row) => `${row.recordType}:${row.recordId}`}
+              rows={model.problem ? [] : (replyRows ?? (model.replies === null && !model.can.thread ? [] : null))}
+              rowId={replyRowId}
               columns={replyColumns}
-              count={model.replies ? (model.replies.complete ? t('replies.count', { count: model.replies.count }) : t('replies.countPartial', { count: model.replies.count })) : t('list.countReading')}
+              count={model.replies ? (model.replies.complete && model.questions?.complete !== false ? t('replies.count', { count: model.replies.count + (model.questions?.count ?? 0) }) : t('replies.countPartial', { count: model.replies.count + (model.questions?.count ?? 0) })) : t('list.countReading')}
               tools={tools}
               // A list of conversations has no export source (the file would not be this list): no Columns ▾ / Export ▾ of its own.
               listKey={null}
-              onRowClick={(row, event) => actions?.onGo?.(replyHref(model.prefix, row, new Set(model.built ?? [])), event.metaKey || event.ctrlKey)}
-              onOpen={(row) => actions?.onGo?.(replyHref(model.prefix, row, new Set(model.built ?? [])), false)}
+              onRowClick={(row, event) => openReply(row, event.metaKey || event.ctrlKey)}
+              onOpen={(row) => openReply(row, false)}
               updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}
               more={model.more?.next ? { label: model.more.busy ? t('list.moreReading') : t('replies.more'), onMore: () => actions?.onMore?.(), held: model.more.busy ? t('list.moreReading') : model.more.problem ? t(model.more.problem) : offline ? t('held.offline') : null } : null}
               keys={[{ keys: ['Enter'], does: t('keys.replyOpen') }]}
@@ -1052,7 +1088,7 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
                   <EmptyState title={t('list.failed')} description={t(model.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
                 ) : !model.can.thread ? (
                   <EmptyState title={t('replies.noRight')} description={t('replies.noRightBody')} />
-                ) : model.replies && model.replies.rows.length === 0 && (model.locked || bar.term === '') ? (
+                ) : replyRows && replyRows.length === 0 && (model.locked || bar.term === '') ? (
                   <EmptyState title={t('replies.empty')} description={t('replies.emptyBody')} />
                 ) : undefined
               }

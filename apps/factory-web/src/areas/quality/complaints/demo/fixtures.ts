@@ -187,7 +187,7 @@ export const SAFETY_ALERT: SafetyAlert = {
   version: 3,
 }
 
-export const COUNTS: ComplaintCounts = { tiles: { new: 2, safety: 1, dueSoon: 2, open: 5, answeredMonth: 2 }, safetyAlerts: [SAFETY_ALERT], moreSafetyAlerts: 0, asOf: NOW }
+export const COUNTS: ComplaintCounts = { toTriage: 2, tiles: { new: 2, safety: 1, dueSoon: 2, open: 5, answeredMonth: 2 }, safetyAlerts: [SAFETY_ALERT], moreSafetyAlerts: 0, asOf: NOW }
 export const CALM_COUNTS: ComplaintCounts = { ...COUNTS, safetyAlerts: [] }
 
 const ALL_ACTIONS = ['edit', 'triage', 'startInvestigation', 'markAnswered', 'reopenInvestigation', 'close', 'acknowledge', 'register', 'createNcr', 'makeRepair', 'investigate', 'writeAnswer', 'sendAnswer'] as const

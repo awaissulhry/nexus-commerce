@@ -358,3 +358,9 @@ export function levelWorkshop(routing: { readonly partyId: string; readonly code
   }
   return { partyId: routing.partyId, moved: false, over: true, words: `${routing.code} is over its capacity on those days (${own.loadPct} % with it) and no other approved workshop has room.` }
 }
+
+/** The workshops' tile over these capacity lines: every line of the site, or the ones under the list's filter bar (N33). A workshop counts once. */
+export const workshopTiles = (lines: readonly { readonly id: string; readonly unit: CapacityUnit | null; readonly overThisWeek: boolean }[]) => ({
+  subcontractorsOverThisWeek: new Set(lines.filter((line) => line.overThisWeek).map((line) => line.id)).size,
+  workshopsWithoutCapacity: lines.filter((line) => line.unit === null).length,
+})

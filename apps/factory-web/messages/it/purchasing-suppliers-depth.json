@@ -776,32 +776,17 @@
       "missing_other": "{count} mancanti"
     },
     "request_one": "Richiedi documenti ({count})",
-    "request_other": "Richiedi documenti ({count})"
+    "request_other": "Richiedi documenti ({count})",
+    "documentsState": {
+      "EXPIRING": "Uno scade entro 30 giorni",
+      "EXPIRED": "Uno è scaduto",
+      "MISSING": "Ne manca uno richiesto"
+    }
   },
   "tile": {
     "expiring": "Documenti in scadenza entro 30 giorni",
     "expiringHint": "Fornitori con un documento che scade a breve",
     "unknown": "Impossibile contare"
-  },
-  "expiring": {
-    "title": "Fornitori con documenti in scadenza entro 30 giorni",
-    "intro": "Chiedi loro i nuovi prima che l’invio di un ordine sia trattenuto.",
-    "close": "Torna all’elenco",
-    "count_one": "{count} fornitore",
-    "count_other": "{count} fornitori",
-    "empty": "Nessun documento scade nei prossimi 30 giorni",
-    "emptyBody": "La casella li conta man mano che si avvicinano.",
-    "export_one": "Esporta {count}",
-    "export_other": "Esporta {count}",
-    "col": {
-      "code": "Codice",
-      "supplier": "Fornitore",
-      "kinds": "Tipi",
-      "expiring": "In scadenza",
-      "expired": "Scaduti",
-      "missing": "Mancanti",
-      "valid": "Validi"
-    }
   },
   "portalBank": {
     "title": "Coordinate bancarie",

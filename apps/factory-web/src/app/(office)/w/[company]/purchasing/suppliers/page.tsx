@@ -6,8 +6,8 @@ export const generateMetadata = officeTitle('shell:nav.purchasing.suppliers')
 
 /**
  * Purchasing › Suppliers (SCR-056; areas/purchasing/nav.ts, parties.view): the same party record as Customers, seen
- * from the buying side. `?view=` names a saved filter, `?new=1` opens New supplier; B-W2b-334: `?docs=expiring` the
- * "Documents expiring in 30 days" view, the band's Import.
+ * from the buying side. `?view=` names a saved filter, `?new=1` opens New supplier; B-W2b-334: the band's
+ * Import; the older `?docs=expiring` reads as the filter bar's "Documents: expiring" (N33).
  */
 export default function SuppliersPage() {
   return (

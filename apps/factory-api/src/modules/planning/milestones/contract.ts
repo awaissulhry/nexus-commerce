@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { GATE_KINDS, GATE_LIMITS, GATE_REFUSALS, GATE_STATES, LEATHER_STATES, MILESTONE_KINDS, MILESTONE_STATES, ORDER_WORK_ORDER_KINDS, PASS_VIAS, WAITING_TILES } from '@nexus/factory-domain/planning/milestones/rules'
 
 /**
@@ -7,7 +8,7 @@ import { GATE_KINDS, GATE_LIMITS, GATE_REFUSALS, GATE_STATES, LEATHER_STATES, MI
  * Europe/Rome), times UTC. One read gives the page everything: the tiles of "Waiting on a gate", every open order the caller
  * plans for with its gates and its milestones (gates, production start, ship). Each gate carries what may happen now, each
  * action allowed or refused in words with a stable code and the permission it needs. No money; a gate's planner is named
- * inside the gate only (never a filter, a group or a total).
+ * inside the gate, and N33 the filter bar may ask for the gates a planner owns (never a group or a total).
  */
 
 const person = output({ id: id(), name: z.string() })
@@ -90,15 +91,24 @@ export const orderView = output({
 export type OrderView = z.infer<typeof orderView>
 
 export const milestonesContract = defineContract({
-  querystring: input({ companyId: id().optional(), orderId: id().optional(), q: z.string().max(100).optional() }),
+  querystring: input({
+    companyId: id().optional(),
+    orderId: id().optional(),
+    /** The order's number or customer reference, its customer. */
+    q: z.string().max(100).optional(),
+    /** N33: the page's filter bar (factory-domain views/filters, MILESTONE_FILTERS): the orders with a milestone it asks for, each whole. */
+    f: filterTerm(),
+    /** N33: a tile pressed: the orders waiting on a gate of it. */
+    tile: z.enum(WAITING_TILES).optional(),
+  }),
   response: {
     200: output({
       today: businessDate(),
       timeZone: z.string(),
-      /** Orders waiting on a gate, per tile (distinct orders). */
+      /** Orders waiting on a gate, per tile (distinct orders), under the search and the bar; a pressed tile changes no number. */
       tiles: z.record(z.enum(WAITING_TILES), z.number().int()),
       orders: z.array(orderView),
-      /** More open orders than one read covers: the oldest promise dates first. */
+      /** More open orders match than one answer holds: the oldest promise dates first. */
       truncated: z.boolean(),
     }),
   },

@@ -1,9 +1,12 @@
 import { createElement, useEffect, useState } from 'react'
+import { PLAN_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
+import { readTerm, rowTest, type RowValues } from '@nexus/factory-domain/views/filters/spec'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import { inShell, ROLE_PERMISSIONS, type RoleCase } from '../_shared/fixtures'
 import { STEP_UP_CLOSED } from '../_shared/hooks'
 import { failedRead, reading, ready } from '../_shared/model'
 import { ASSIGNMENTS, calcPlan, NOW_ISO, PLAN_IDS, PLAN_ROWS, PLANS, PLANS_EMPTY, PREVIEW_WORDS, PROFILES, RULES_ANSWER, STARTER } from './demo/fixtures'
+import type { PlanRow } from './api'
 import { DEFAULT_ADDRESS, NEW_PLAN, newProfile, newRule, plansCan, profileDraftOf, ruleDraftOf, type PageTab, type PlansAddress } from './model'
 import { PlansView, type PlansModel } from './view/PlansView'
 
@@ -67,6 +70,10 @@ const NEW_RULE = { ...newRule(1, 'GOODS_RECEIPT', PLAN_IDS.inc), chips: [{ kind:
 // B-W2b-213: a packing rule (a final inspection with no inspector yet), due 8 hours after it opens.
 const PACKING_RULE = { ...newRule(3, 'PACKING', PLAN_IDS.fin), dueHours: 8 as const }
 
+/** What the made-up plans answer to the bar. */
+const VALUES: RowValues<typeof PLAN_FILTERS, PlanRow> = { stage: (row) => row.stage, status: (row) => row.status, owner: (row) => row.owner?.id ?? 'none' }
+const plansOf = (term: string) => ready({ ...PLANS, plans: PLANS.plans.filter(rowTest<typeof PLAN_FILTERS, PlanRow>(PLAN_FILTERS, readTerm(PLAN_FILTERS, term, () => true).asks, VALUES, NOW_ISO.slice(0, 10))) })
+
 function PlansDesign({ model: design }: { model: DesignModel }) {
   const [current, setCurrent] = useState<PlansModel>(design.model)
   useEffect(() => setCurrent(design.model), [design])
@@ -86,9 +93,14 @@ function PlansDesign({ model: design }: { model: DesignModel }) {
         onNewPlanCreate: () => current.newPlan && set({ newPlan: { ...current.newPlan, shown: true } }),
         onNewPlanClose: () => set({ newPlan: null }),
         onSelect: (ids) => set({ selected: [...ids] }),
-        onStage: (stage) => go({ ...current.address, stage }),
-        onStatus: (status) => go({ ...current.address, status }),
-        onClearFilters: () => go({ ...current.address, stage: '', status: '', q: '' }),
+        onFilter: (f) => {
+          go({ ...current.address, f })
+          set({ plans: plansOf(f) })
+        },
+        onClearFilters: () => {
+          go({ ...current.address, f: '', q: '' })
+          set({ plans: plansOf('') })
+        },
         onProfiles: (drafts) => set({ profileDrafts: drafts }),
         onAddProfile: () => set({ profileDrafts: [...(current.profileDrafts ?? []), newProfile(Date.now() % 1000, false)] }),
         onDiscardProfiles: () => set({ profileDrafts: DRAFTS }),
@@ -123,7 +135,7 @@ export const designScreen = defineDesignScreen<DesignModel>({
   cases: [
     { id: 'plans', label: 'Owner: the plans of every stage (one waits for approval)', model: page(), note: 'A row opens the plan record; ⋯ prints its checklist or copies it as a new plan.' },
     { id: 'plans-selected', label: 'Two plans ticked: Print 2 checklists · Export 2', model: page({ selected: [PLAN_IDS.inc, PLAN_IDS.fin] }) },
-    { id: 'plans-filtered', label: 'Filtered by a stage with no match (Clear filters)', model: page({ address: address({ stage: 'RETURN', status: 'APPROVED' }), plans: ready({ ...PLANS, plans: [] }) }) },
+    { id: 'plans-filtered', label: 'N33: the bar asks a stage with no match (Clear)', model: page({ address: address({ f: 'stage:RETURN;status:RETIRED' }), plans: ready({ ...PLANS, plans: [] }) }) },
     { id: 'plans-empty', label: 'No plans yet: New plan, or the leather-apparel starter set (6 plans)', model: page({ plans: ready(PLANS_EMPTY), starter: ready(STARTER) }) },
     { id: 'plans-starter-added', label: 'The starter set added as drafts (the receipt)', model: page({ notice: { key: 'done.starter', params: { count: 4 }, tone: 'success' } }) },
     { id: 'new-plan', label: 'New plan: blank (stage, start from, code, name, owner)', model: page({ newPlan: { draft: NEW_PLAN, shown: false, problem: null } }) },

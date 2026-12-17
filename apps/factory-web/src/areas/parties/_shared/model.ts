@@ -1,13 +1,13 @@
 import { normaliseAddress, addressProblems } from '@nexus/factory-domain/parties/addresses'
 import { contactProblems, normaliseContact } from '@nexus/factory-domain/parties/contacts'
-import { isCountryCode, isLanguageCode, COUNTRY_CODES } from '@nexus/factory-domain/parties/geo'
+import { isCountryCode, isLanguageCode } from '@nexus/factory-domain/parties/geo'
 import { PARTY_CODE } from '@nexus/factory-domain/parties/rules'
 import { OPEN_QUOTES as DOMAIN_OPEN_QUOTES } from '@nexus/factory-domain/sales/before-order/groups' // F-CQ-302
 import { EU_VAT_FORMATS, normaliseTaxIdentity, splitEuVatNumber, suggestTaxMode, taxIdentityProblems, vatPrefixOf } from '@nexus/factory-domain/parties/tax'
-import { isEuMemberState } from '@nexus/factory-domain/tax/eu'
 import { isValidPartitaIva } from '@nexus/factory-domain/tax/tax-ids'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { PARTY_WORK_GROUPS } from './api' // F-CL-201
+export { countryName, countryOptions } from '../../../lib/countries'
 // B-W2b-427: the reasons a likely duplicate looks alike.
 import type { DuplicateReasonFound } from '../../admin/import/duplicates/api'
 import type {
@@ -156,7 +156,7 @@ export const threadOnArrival = (side: Side, asked: string | null | undefined): b
 /** A tile is a named saved filter (00 §2.1): pressing it shows that view of the list. */
 export const TILE_VIEW: Readonly<Record<TileId, ListView>> = { active: 'active', prospects: 'prospects', vies: 'vies', invoice: 'invoice', blocked: 'blocked' }
 
-/** The extra filters of the filter row (beside the view and the search). */
+/** The older terms of an address (`?kind=`, `?taxMode=`; N33: read into the filter bar). */
 export interface ListFilters {
   kind?: PartyKind | null
   taxMode?: TaxMode | null
@@ -295,15 +295,6 @@ export function sdiState(row: Pick<PartyRow, 'taxMode' | 'attention' | 'roles'>)
   return row.attention.includes('FISCAL_DRAWER') ? 'missing' : 'set'
 }
 
-/** The country's name in the page's language (Intl), else its code. */
-export function countryName(code: string, locale: string): string {
-  try {
-    return new Intl.DisplayNames([locale], { type: 'region' }).of(code) ?? code
-  } catch {
-    return code
-  }
-}
-
 /** A language's name in the page's language (Intl), else its code. */
 export function languageName(code: string, locale: string): string {
   try {
@@ -312,13 +303,6 @@ export function languageName(code: string, locale: string): string {
   } catch {
     return code
   }
-}
-
-/** The countries a form offers, by their name in the page's language; Italy and the EU first. */
-export function countryOptions(locale: string): Array<{ value: string; label: string }> {
-  const all = COUNTRY_CODES.map((code) => ({ value: code, label: countryName(code, locale) }))
-  const rank = (code: string) => (code === 'IT' ? 0 : isEuMemberState(code) ? 1 : 2)
-  return all.sort((a, b) => rank(a.value) - rank(b.value) || a.label.localeCompare(b.label, locale))
 }
 
 /** The languages a form offers (documents and mail go out in the party's language). */
@@ -846,22 +830,19 @@ export function viewsOf(side: Side, active: ListView): { readonly ids: readonly 
 }
 
 /**
- * What an empty list says (a `customers-list` key and what it names): a search with no match names the search; the kind / tax-mode
- * chips their own words; a view with 0 rows names the view ("No blocked customers."); else the side's first-day words (`parties`).
- * One Clear each: the search, the chips, or back to the default view.
+ * What an empty list says (a `customers-list` key and what it names): a search with no match names the search; a view with 0 rows names the view ("No blocked customers."); else the side's first-day words (`parties`).
+ * One Clear each: the search, or back to the default view. N33: with the filter bar on, the frame says it.
  */
 export type EmptyWords =
   | { readonly kind: 'search'; readonly key: string; readonly q: string }
-  | { readonly kind: 'filters'; readonly key: string }
   | { readonly kind: 'view'; readonly key: string; readonly view: ListView }
   | { readonly kind: 'none' }
 
 const NAMED_VIEWS: Readonly<Record<Side, readonly ListView[]>> = { customers: ['archived', 'blocked', 'vies', 'prospects'], suppliers: ['blocked', 'archived'] }
 
-export function emptyWordsOf(side: Side, view: ListView, filters: ListFilters, q: string): EmptyWords {
+export function emptyWordsOf(side: Side, view: ListView, q: string): EmptyWords {
   const query = q.trim()
   if (query !== '') return { kind: 'search', key: `empty.${side}.search`, q: query }
-  if (filters.kind || filters.taxMode) return { kind: 'filters', key: `empty.${side}.filters` }
   if (view !== 'open') return { kind: 'view', key: NAMED_VIEWS[side].includes(view) ? `empty.${side}.${view}` : `empty.${side}.other`, view }
   return { kind: 'none' }
 }
@@ -961,7 +942,6 @@ export interface PartiesListModel {
   /** Each tile's count; null = unknown (drawn as —). */
   tiles: Partial<Record<TileId, number | null>>
   view: ListView
-  filters: ListFilters
   query: string
   asOf: string | null
   live: LiveState
@@ -988,7 +968,7 @@ export interface PartiesListModel {
   sort?: { readonly choices: readonly PartySort[]; readonly value: PartySort; readonly sortedBy: PartySort | null } | null
   work?: PartyWorkGroup | null
   // ---- end F-CL-201
-  /** N33: the side's filter bar (Customers; a side without one keeps Filters ▾ and its chips) and whether it filters beside the view. */
+  /** N33: the side's filter bar and whether it filters beside the view (a design case may draw the list without one). */
   filter?: ListFilter | null
   barOn?: boolean
 }
@@ -1007,6 +987,8 @@ export interface SideBar {
   readonly term: (address: PartyAddress) => string
   readonly change: (address: PartyAddress, next: string) => Partial<PartyAddress>
   readonly view: (address: PartyAddress, next: string) => Partial<PartyAddress>
+  /** What a tile counts under: the bar without the status, which each tile picks itself. */
+  readonly counts: (address: PartyAddress) => string | undefined
   readonly filter: (term: string, onTerm: (term: string) => void) => ListFilter
 }
 

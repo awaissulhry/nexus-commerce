@@ -1,18 +1,19 @@
-import { PRODUCTION_STRATEGIES, STRATEGY_ITEM_KINDS, STRATEGY_LIMITS, type ProductionStrategy } from '@nexus/factory-domain/planning/strategy/rules'
+import { PRODUCTION_STRATEGIES, STRATEGY_LIMITS, type ProductionStrategy } from '@nexus/factory-domain/planning/strategy/rules'
+import { STRATEGY_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Translate } from '../../../lib/i18n/messages'
+import { termOfAddress, withOlder } from '../../../list-frame/filters/model'
 import type { StrategyBulk, StrategyItem, StrategyRow, StrategySet } from './api'
 
 /**
  * Planning › Long range › Master schedule & S&OP (SCR-202; design planning.mps, a workspace list), its W2b part, pure: the
- * production strategy per item (PLN-061) — the address (site, search, kind, strategy, set or default), the every-colour row a
+ * production strategy per item (PLN-061) — the address (site, search, the filter bar's kind, strategy, set or default), the every-colour row a
  * cell saves (and its version), a cell's mark while it saves, a saved answer put back in the list, the bulk change's review
  * (what changes, what is already so) and its Undo (each `from` at the row's new version), the refusals in our words. The rest of
  * the page (master schedule, season calendar and feasibility, the monthly S&OP) is W3 and Later: not drawn. No money.
  */
 
 export const STRATEGIES = PRODUCTION_STRATEGIES
-export const ITEM_KINDS = STRATEGY_ITEM_KINDS
 export const PAGE = 100
 export const BULK_MAX = STRATEGY_LIMITS.bulk
 export const REASON_MAX = STRATEGY_LIMITS.reason
@@ -20,25 +21,17 @@ export const REASON_MAX = STRATEGY_LIMITS.reason
 export interface MpsControls {
   site: string | null
   q: string
-  kind: (typeof STRATEGY_ITEM_KINDS)[number] | null
-  strategy: ProductionStrategy | null
-  /** 'set': a person set it; 'default': never set (make to order by default). */
-  set: 'set' | 'default' | null
+  /** N33: the filter bar (`?f=`; older links' `?kind=`, `?strategy=`, `?set=` are read into it). */
+  f: string
 }
-
-const isStrategy = (value: string | null): value is ProductionStrategy => (PRODUCTION_STRATEGIES as readonly string[]).includes(value ?? '')
 
 export function controlsOf(params: { get(name: string): string | null } | null | undefined): MpsControls {
   const get = (name: string) => params?.get(name) ?? null
-  const kind = get('kind')
-  const strategy = get('strategy')
-  const set = get('set')
+  const older = Object.fromEntries(STRATEGY_FILTERS.fields.map((field) => [field.key, (field.values as readonly string[]).includes(get(field.key) ?? '') ? get(field.key) : null]))
   return {
     site: get('site'),
     q: get('q') ?? '',
-    kind: (STRATEGY_ITEM_KINDS as readonly string[]).includes(kind ?? '') ? (kind as MpsControls['kind']) : null,
-    strategy: isStrategy(strategy) ? strategy : null,
-    set: set === 'set' || set === 'default' ? set : null,
+    f: withOlder(STRATEGY_FILTERS, termOfAddress(params), older),
   }
 }
 
@@ -46,13 +39,9 @@ export function queryOf(controls: MpsControls): string {
   const query = new URLSearchParams()
   if (controls.site) query.set('site', controls.site)
   if (controls.q) query.set('q', controls.q)
-  if (controls.kind) query.set('kind', controls.kind)
-  if (controls.strategy) query.set('strategy', controls.strategy)
-  if (controls.set) query.set('set', controls.set)
+  if (controls.f) query.set('f', controls.f)
   return query.toString()
 }
-
-export const filtered = (controls: MpsControls): boolean => !!(controls.q || controls.kind || controls.strategy || controls.set)
 
 /** The item's every-colour row (the cell saves it), or none (the item is made to order by its defaults). */
 export const everyColourRow = (item: Pick<StrategyItem, 'rows'>): StrategyRow | null => item.rows.find((row) => row.colour === null) ?? null

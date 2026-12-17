@@ -209,7 +209,7 @@ export const listPartiesQuery = input({
   /** `true`: the answer carries the band over every row the other terms keep (`work` aside). */
   band: z.enum(['true', 'false']).optional(),
   // ── end B-CL-002 ──
-  /** N33: the filter bar of Customers (views/filters/lists/sales CUSTOMER_FILTERS); the band leaves its `work` aside too. */
+  /** N33: the filter bar of Customers (views/filters/lists/sales CUSTOMER_FILTERS; the band leaves its `work` aside too), of Suppliers (lists/purchasing SUPPLIER_FILTERS) when every role asked is a supplier's. */
   f: filterTerm(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   // B-CL-002: a cursor of the name order carries the last row's name (up to 200 characters): room for it.

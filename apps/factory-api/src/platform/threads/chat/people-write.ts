@@ -23,6 +23,7 @@ import { contextOf, officeRecord } from '../threads'
 import { officeGroupOf, pickListIds, portalGroupOf, portalWriterOf, type OpenedGroup } from './groups'
 import { officeChatPeople, portalChatPeople, type ChatKeyRef, type ChatPeopleAnswer } from './people'
 import { chatRefusal, OFFICE_DOOR, type RefusedDoor } from './refusals'
+import { isFloorBridge } from './bridge-walls' // session 5 N23: a chat with the floor is the office's to shape
 
 /**
  * The people of a chat, written (owr- S1 THE CHAT, owr-s1-2 step 2; LF2 plan/S1-contract.md § 3; core.js mayPeople / memberAdd /
@@ -251,6 +252,8 @@ async function portalAct(request: FastifyRequest, act: Act, key: ChatKeyRef, use
     assertMayWrite(opened, caller.actor, caller.context.actorId, door)
     return opened
   })
+  // Session 5 N23: who is in a chat with the floor is the office's pick (read in the person's tenant scope, after the checks above).
+  if (chat.kind === 'GROUP' && (await reader.inTenant((db) => isFloorBridge(db, chat.id)))) throw chatRefusal('BRIDGE_OFFICE_PICKS', door)
   // The person and the pick list in the person's tenant scope (the partner role reads no pool and no office person), after the checks.
   const person = await reader.inTenant((db) => checkedPerson(db, act, chat, userId, door))
   await writePeople(systemCallerOf(request)(caller.context.tenantId), act, chat, person, caller.context.actorId, idempotencyKey)

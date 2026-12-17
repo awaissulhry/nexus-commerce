@@ -51,7 +51,7 @@ describe('owr-s2-39a step 1 — no-subject titles through the ONE rule (P/rec.js
     expect(band).toContain('title: bandTitle,')
     expect(band).not.toContain("title: number ? `${number} · ${title ?? ''}`")
     // its picture window: the order's own subject, never the draft title
-    expect(band).toContain("number={number ?? f('owr.band.draft')}")
+    expect(band).toContain("number={headNumber ?? f('owr.band.draft')}")
     expect(band).not.toContain('subject={title}')
     const confirm = read('./draft/view/ConfirmOrderWindowView.tsx')
     expect(confirm).toContain("<strong>{requestTitleOf(record.request, { draft: f('owr.band.draft'), newOrder: f('owr.band.newOrder') })}</strong>")

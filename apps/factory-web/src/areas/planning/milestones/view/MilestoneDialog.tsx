@@ -6,7 +6,7 @@ import { Banner, KeyValue } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { Modal } from '../../../../lib/i18n/ds-parts'
-import { dayText, heldOf, lateWords, milestoneName, rowsOf, stateTone, stateWords, workOrdersWords, type MilestoneRow, type Words } from '../model'
+import { dayText, everyOrder, heldOf, lateWords, milestoneName, rowsOf, stateTone, stateWords, workOrdersWords, type MilestoneRow, type Words } from '../model'
 import type { MilestonesActions, MilestonesModel } from '../view-model'
 // F-PR-09: "Decide for <customer>" and "Reverse" on the round the gate waits for (the page's CustomerOverrideProvider draws them).
 import { CustomerOverrideSlot } from '../../../_shared/customer-override/slot'
@@ -24,7 +24,7 @@ export function MilestoneDialog({ model, actions, words }: { model: MilestonesMo
   const id = model.controls.open
   if (!id || model.dialog !== null) return null
   const world = model.world.status === 'ready' ? model.world.value : null
-  const row: MilestoneRow | undefined = rowsOf(world).find((entry) => entry.id === id)
+  const row: MilestoneRow | undefined = rowsOf(world ? { orders: everyOrder(world.orders, model.outside) } : null).find((entry) => entry.id === id)
   const close = () => actions?.onOpen?.(null)
   if (!row) {
     return (

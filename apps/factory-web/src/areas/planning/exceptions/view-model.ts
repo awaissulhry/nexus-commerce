@@ -1,7 +1,6 @@
 import type { LiveState } from '../../_shared/buying/hooks'
 import type { PlanningSite } from '../board/api'
 import type { ExceptionList, PlanningException } from './api'
-import type { ExceptionKind } from './api'
 import type { ExceptionsCan, ExceptionsControls, ExceptionsView } from './model'
 // B-W2b-336: supply too late (the tile "Supplier dates later than needed", the detail's fixes, Check now).
 import type { SupplyLateActions, SupplyLateSlot } from './supply-late/use-supply-late'
@@ -37,8 +36,6 @@ export interface ExceptionsModel {
   rows: PlanningException[]
   more: boolean
   loadingMore: boolean
-  /** The end of the site's day (ISO): "Snoozed until today" keeps the snoozes that end by then. */
-  endOfToday: string
   live: LiveState
   /** A newer run finished: "1 update · Show" (rows never move under the cursor). */
   updates: number
@@ -63,8 +60,10 @@ export interface ExceptionsModel {
 export interface ExceptionsActions {
   onSite?: (siteId: string) => void
   onView?: (view: ExceptionsView) => void
-  onKind?: (kind: ExceptionKind | null) => void
   onSearch?: (q: string) => void
+  /** N33: the filter bar; "Clear filters" of an empty list (search, bar and rows at once). */
+  onFilter?: (term: string) => void
+  onClear?: () => void
   onRetry?: () => void
   onMore?: () => void
   onShowUpdates?: () => void

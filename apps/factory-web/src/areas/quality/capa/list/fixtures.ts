@@ -4,7 +4,9 @@ import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { inShell, PREFIX, ROLE_PERMISSIONS, type RoleCase } from '../../_shared/fixtures'
 import type { CapaRow, CapaView } from '../api'
 import { COMPANY_ID, COUNTS, CUSTOMERS, ME, NAMES, NOW, OPEN_ROWS, PEOPLE, ROWS, SOURCE_CHOICES, TODAY } from '../demo/fixtures'
-import { capaCan, closeLinesOfRow, emptyNewDraft, HOME_ADDRESS, type CapaAddress } from '../model'
+import { CAPA_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
+import { readTerm, rowTest, type RowValues } from '@nexus/factory-domain/views/filters/spec'
+import { CAPA_BAR, capaCan, closeLinesOfRow, emptyNewDraft, HOME_ADDRESS, type CapaAddress } from '../model'
 import type { CloseDialogModel } from '../view/CloseCapaDialog'
 import type { CapaListModel, NewDialog } from './view-model'
 import { CapaListView } from './view/CapaListView'
@@ -34,9 +36,22 @@ interface DesignModel {
   readonly model: CapaListModel
 }
 
-function viewRows(view: CapaView): CapaRow[] {
-  return ROWS.filter((row) => {
-    const open = row.status !== 'CLOSED' && row.status !== 'CANCELLED'
+const isOpen = (row: CapaRow) => row.status !== 'CLOSED' && row.status !== 'CANCELLED'
+/** What the made-up rows answer to the bar. */
+const VALUES: RowValues<typeof CAPA_FILTERS, CapaRow> = {
+  status: (row) => row.status,
+  type: (row) => row.type,
+  priority: (row) => row.priority,
+  customer: (row) => row.customer?.id,
+  owner: (row) => row.ownerId,
+  source: (row) => row.sources.items.map((item) => item.recordType),
+  due: (row) => ({ day: row.dueOn, open: isOpen(row) }),
+}
+
+function viewRows(view: CapaView, term = ''): CapaRow[] {
+  const passes = rowTest<typeof CAPA_FILTERS, CapaRow>(CAPA_FILTERS, readTerm(CAPA_FILTERS, term, () => true).asks, VALUES, TODAY)
+  return ROWS.filter(passes).filter((row) => {
+    const open = isOpen(row)
     if (view === 'open') return open
     if (view === 'mine') return open && (row.ownerId === ME || row.team.some((member) => member.userId === ME))
     if (view === 'overdue') return open && row.actions.overdue > 0
@@ -95,17 +110,17 @@ function CapaDesign({ model: design }: { model: DesignModel }) {
     setDialog(design.model.dialog)
     setClose(design.model.close)
   }, [design])
-  const items = design.model.rows.items && address.view !== design.model.address.view ? viewRows(address.view) : design.model.rows.items
+  const items = design.model.rows.items && address !== design.model.address && !address.isNew ? viewRows(address.view, CAPA_BAR.term(address)) : design.model.rows.items
   const model: CapaListModel = { ...design.model, address, rows: { ...design.model.rows, items }, dialog, close }
   return inShell(
     '/quality/capa',
     createElement(CapaListView, {
       model,
       actions: {
-        onView: (view) => setAddress((current) => ({ ...current, view })),
+        onView: (view) => setAddress((current) => ({ ...current, ...CAPA_BAR.view(current, view) })),
+        onFilter: (term) => setAddress((current) => ({ ...current, ...CAPA_BAR.change(current, term) })),
         onMode: (mode) => setAddress((current) => ({ ...current, mode })),
         onType: (type) => setAddress((current) => ({ ...current, type })),
-        onPriority: (priority) => setAddress((current) => ({ ...current, priority })),
         onClearFilters: () => setAddress(HOME_ADDRESS),
         onNew: () => setDialog(newDialog()),
         onDialogClose: () => setDialog(null),
@@ -138,7 +153,7 @@ export const designScreen = defineDesignScreen<DesignModel>({
     { id: 'tile-mine', label: 'Tile pressed: mine (owner, team or an open action of mine)', model: list({ address: at({ view: 'mine' }), rows: { items: viewRows('mine'), more: false, problem: null } }) },
     { id: 'rows-closed', label: 'Rows: closed', model: list({ address: at({ view: 'closed' }), rows: { items: viewRows('closed'), more: false, problem: null } }) },
     { id: 'rows-all', label: 'Rows: all (closed and cancelled included)', model: list({ address: at({ view: 'all' }), rows: { items: viewRows('all'), more: false, problem: null } }) },
-    { id: 'type-8d', label: 'Type: 8D only, high priority', model: list({ address: at({ type: 'EIGHT_D', priority: 'HIGH' }), rows: { items: OPEN_ROWS.filter((row) => row.type === 'EIGHT_D' && row.priority === 'HIGH'), more: false, problem: null } }) },
+    { id: 'type-8d', label: 'N33: the bar asks 8D and high priority (an older link)', model: list({ address: at({ type: 'EIGHT_D', priority: 'HIGH' }), rows: { items: OPEN_ROWS.filter((row) => row.type === 'EIGHT_D' && row.priority === 'HIGH'), more: false, problem: null } }) },
     { id: 'board', label: 'Board (CAPA): Plan → Act → Check → Closed', model: board(), note: 'Drag a card, or focus it and press Space, then ← → and Enter. A drop on Closed opens the close.' },
     { id: 'board-8d', label: 'Board (8D): D1 … D8 → Closed', model: board({}, 'owner', 'EIGHT_D') },
     { id: 'board-close', label: 'Board: a drop on Closed — every check met, the closing words to write', model: board({ close: closeOf(READY) }) },

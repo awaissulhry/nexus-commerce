@@ -217,7 +217,8 @@ describe('owr-s1-28: no "Changes" in the panel', () => {
   })
   it('the head builds its ⋮ from panelViews inside the panel only', () => {
     const source = readFileSync(new URL('./view/RecordThreadHead.tsx', import.meta.url), 'utf8')
-    expect(source).toContain('const rowsModel = panelPlace ? { ...model, views: panelViews(model.views) } : model')
+    // session 5 N23: in a chat with the floor "Close the chat" stands in the head, so the ⋮ does not offer it twice.
+    expect(source).toContain('const rowsModel = panelPlace ? { ...model, views: panelViews(model.views), ...(chatDoor ? { canManage: false } : {}) } : model')
     expect(source).toContain('drawnRows(menuRows(rowsModel))')
   })
 })

@@ -4,7 +4,7 @@ import { OutsideWindowError, workingMinutesBetween, workingTimeOf, type WorkingC
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { capacityCells, minutesText, type CapacityCell, type CapacityDay } from '@nexus/factory-domain/planning/capacity/available'
-import { LOADING_STATUSES, loadOf, loadParts, spreadPart, type LaneKind, type LoadPart, type LoadSlot, type LoadWorkOrder, type TimedBucket } from '@nexus/factory-domain/planning/capacity/load'
+import { capacityTiles, LOADING_STATUSES, loadOf, loadParts, spreadPart, type LoadPart, type LoadSlot, type LoadWorkOrder, type TimedBucket } from '@nexus/factory-domain/planning/capacity/load'
 import { planBuckets, uniformBuckets, weekStart, type Bucket } from '@nexus/factory-domain/planning/settings/buckets'
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { ownerKey, workingCalendarsFor } from '../../../platform/calendars/service'
@@ -246,6 +246,7 @@ function spanLoad(world: CapacityWorld, state: LaneState, from: BusinessDate, to
 export function capacityAnswer(world: CapacityWorld, period: CapacityPeriod) {
   const buckets = timed(period.buckets, world.site.timezone)
   const centreName = new Map(world.lanes.filter((state) => state.lane.kind === 'WORK_CENTRE').map((state) => [state.lane.id, { id: state.lane.id, code: state.lane.code, name: state.lane.name }]))
+  const monday = weekStart(world.today)
   const lanes: CapacityLaneView[] = world.lanes.map((state) => {
     const booked = bookedOf(world, state, buckets)
     const cells = capacityCells(setupOf(state), state.days, period.buckets).map((cell: CapacityCell) => {
@@ -258,6 +259,9 @@ export function capacityAnswer(world: CapacityWorld, period: CapacityPeriod) {
     const pastDue = sumOf(own.filter((part) => part.placement.placedBy === 'DUE_DATE' && part.placement.date < period.from).map((part) => part.minutes))
     const undated = sumOf(own.filter((part) => part.placement.placedBy === 'NO_DATE').map((part) => part.minutes))
     const heldWorkOrders = world.held.filter((held) => (state.lane.kind === 'LINE' ? held.lineId === state.lane.id : held.workCentreIds.includes(state.lane.id))).length
+    // For the tiles: this week (Monday to Sunday) and the next four weeks from today, whatever the period.
+    const week = spanLoad(world, state, monday, plusDays(monday, 6))
+    const next = spanLoad(world, state, world.today, plusDays(world.today, 27))
     return {
       kind: state.lane.kind,
       id: state.lane.id,
@@ -275,25 +279,11 @@ export function capacityAnswer(world: CapacityWorld, period: CapacityPeriod) {
       does: state.lane.kind === 'LINE' && state.lane.workCentreIds.length > 0 ? state.lane.workCentreIds.map((id) => centreName.get(id) ?? { id, code: '', name: '' }) : null,
       cells,
       overall: { availableMinutes: minutesText(available), bookedMinutes: minutesText(bookedTotal), ...loadOf(bookedTotal, available) },
+      glance: { overThisWeek: week.booked.gt(week.available), loadPctThisWeek: loadOf(week.booked, week.available).loadPct, freeMinutesNext4Weeks: minutesText(next.available.gt(next.booked) ? next.available.minus(next.booked) : ZERO) },
       unplaced: { pastDueMinutes: minutesText(pastDue), undatedMinutes: minutesText(undated) },
       heldWorkOrders,
     }
   })
-  // The tiles: this week (Monday to Sunday) and the next four weeks from today.
-  const monday = weekStart(world.today)
-  let over = 0
-  let most: { kind: LaneKind; id: string; code: string; pct: Decimal } | null = null
-  const free = { LINE: ZERO, WORK_CENTRE: ZERO }
-  for (const state of world.lanes) {
-    const week = spanLoad(world, state, monday, plusDays(monday, 6))
-    if (week.booked.gt(week.available)) over += 1
-    if (week.available.gt(0)) {
-      const pct = week.booked.div(week.available).times(100)
-      if (pct.gt(0) && (!most || pct.gt(most.pct))) most = { kind: state.lane.kind, id: state.lane.id, code: state.lane.code, pct }
-    }
-    const next = spanLoad(world, state, world.today, plusDays(world.today, 27))
-    if (next.available.gt(next.booked)) free[state.lane.kind] = free[state.lane.kind].plus(next.available.minus(next.booked))
-  }
   const onLines = new Set(world.parts.filter((part) => part.laneKind === 'LINE').map((part) => part.workOrderId))
   return {
     site: { id: world.site.id, companyId: world.site.companyId, code: world.site.code, name: world.site.name, timeZone: world.site.timezone },
@@ -302,11 +292,7 @@ export function capacityAnswer(world: CapacityWorld, period: CapacityPeriod) {
     today: world.today,
     buckets: period.buckets.map((bucket) => ({ key: bucket.key, kind: bucket.kind, from: bucket.from, to: bucket.to })),
     lanes,
-    tiles: {
-      lanesOverThisWeek: over,
-      freeMinutesNext4Weeks: { lines: minutesText(free.LINE), workCentres: minutesText(free.WORK_CENTRE) },
-      mostLoadedThisWeek: most ? { kind: most.kind, id: most.id, code: most.code, loadPct: most.pct.toDecimalPlaces(1, Dec.ROUND_HALF_UP).toFixed(1) } : null,
-    },
+    tiles: capacityTiles(lanes),
     workOrdersWithoutLine: world.workOrders.filter((workOrder) => !onLines.has(workOrder.id) && workOrder.operations.some((operation) => operation.done < (operation.pieces ?? workOrder.pieces))).length,
   }
 }

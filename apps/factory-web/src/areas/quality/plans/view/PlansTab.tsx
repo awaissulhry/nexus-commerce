@@ -5,13 +5,14 @@ import Link from 'next/link'
 import { Printer } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Select } from '@nexus/ui/primitives'
+import { Button, Input } from '@nexus/ui/primitives'
+import { PLAN_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import { formatDate, formatNumber } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { PlanRow } from '../api'
-import { PLAN_STAGES, VERSION_STATUSES, type PlanStage, type VersionStatus } from '../constants'
 import { chipsOf, filtered, planHref, printHref, versionWords } from '../model'
 import { ChipsLine, PlanStatePill, useSay } from './parts'
 import type { PlansModel } from './PlansView'
@@ -19,8 +20,8 @@ import type { PlansModel } from './PlansView'
 export interface PlansTabActions {
   onNewPlan?: () => void
   onStarter?: () => void
-  onStage?: (stage: PlanStage | '') => void
-  onStatus?: (status: VersionStatus | '') => void
+  /** N33: the filter bar changed; `term` is all it asks now. */
+  onFilter?: (term: string) => void
   onSearch?: (q: string) => void
   onClearFilters?: () => void
   onSelect?: (ids: readonly string[]) => void
@@ -102,7 +103,7 @@ export function PlansTab({ model, actions }: { model: PlansModel; actions?: Plan
   )
   const state = model.plans.problem ? (
     <EmptyState title={t('plans.failed')} description={t(model.plans.problem)} action={retry} />
-  ) : rows && rows.length === 0 ? (
+  ) : rows && rows.length === 0 && (model.address.f === '' || model.address.q.trim() !== '') ? (
     isFiltered ? (
       <EmptyState
         title={t('plans.noMatch')}
@@ -163,26 +164,7 @@ export function PlansTab({ model, actions }: { model: PlansModel; actions?: Plan
             onBlur={() => search !== model.address.q && actions?.onSearch?.(search)}
           />
         }
-        tools={
-          <>
-            <Select size="sm" aria-label={t('plans.stageFilter')} value={model.address.stage} onChange={(event) => actions?.onStage?.(event.target.value as PlanStage | '')}>
-              <option value="">{t('plans.allStages')}</option>
-              {PLAN_STAGES.map((stage) => (
-                <option key={stage} value={stage}>
-                  {counts ? t('plans.stageCount', { stage: t(`stage.${stage}`), count: counts.byStage[stage] ?? 0 }) : t(`stage.${stage}`)}
-                </option>
-              ))}
-            </Select>
-            <Select size="sm" aria-label={t('plans.statusFilter')} value={model.address.status} onChange={(event) => actions?.onStatus?.(event.target.value as VersionStatus | '')}>
-              <option value="">{t('plans.allStatuses')}</option>
-              {VERSION_STATUSES.map((status) => (
-                <option key={status} value={status}>
-                  {t(`status.${status}`)}
-                </option>
-              ))}
-            </Select>
-          </>
-        }
+        filter={listFilter(PLAN_FILTERS, { term: model.address.f, onTerm: (term) => actions?.onFilter?.(term), words: { stage: (value) => t(`stage.${value}`), status: (value) => t(`status.${value}`) } })}
         selection={{
           selected: model.selected,
           onChange: (ids) => actions?.onSelect?.(ids),

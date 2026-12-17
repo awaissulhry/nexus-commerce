@@ -105,7 +105,7 @@ describe('owr-s2-30 step 3: the Sent order\'s Lines — Charges | Totals side by
   it('"Make style draft…" is drawn only for product.styles.manage: Sales holds no such right (its absence for Sam is right)', () => {
     expect(rolePermissions('sales')).not.toContain('product.styles.manage')
     expect(rolePermissions('production_manager')).toContain('product.styles.manage')
-    expect(read('../draft/OfficeDraftPage.tsx')).toContain("mayStyles: office?.may.styleDraft ?? may('product.styles.manage')")
+    expect(read('../draft/OfficeDraftPage.tsx')).toContain("const mayStyles = office?.may.styleDraft ?? may('product.styles.manage')")
   })
 })
 

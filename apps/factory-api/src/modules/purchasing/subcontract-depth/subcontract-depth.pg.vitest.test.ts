@@ -386,6 +386,12 @@ describe('the material balance per job (SCM-144) and its adjustment after the re
     expect((await ok('planner', 'GET', '/purchasing/subcontracting/balances')).items.map((row: Json) => row.order.id)).toContain(current.id)
     const kept = await ok('workshopOnly', 'GET', '/purchasing/subcontracting/balances')
     expect(kept.items.map((row: Json) => row.order.id)).not.toContain(current.id)
+    // N33: nor do the choices of the bar name it, and the bar only narrows.
+    const choices = async (session: string) => ((await ok(session, 'GET', '/list-filters/purchasing.subcontracting.3/workOrder')).choices as Json[]).map((choice) => choice.value)
+    expect(await choices('planner')).toContain(current.workOrder.id)
+    expect(await choices('workshopOnly')).not.toContain(current.workOrder.id)
+    expect((await ok('planner', 'GET', `/purchasing/subcontracting/balances?f=workOrder:${current.workOrder.id}`)).items.map((row: Json) => row.order.id)).toContain(current.id)
+    expect((await ok('workshopOnly', 'GET', `/purchasing/subcontracting/balances?f=workOrder:${current.workOrder.id}`)).items).toEqual([])
   })
 
   it('counts the job as Balance open once every piece is back with material still out, until the rest is declared', async () => {

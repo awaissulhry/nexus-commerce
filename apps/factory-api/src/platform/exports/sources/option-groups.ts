@@ -1,32 +1,28 @@
 import type { ListGroupsQuery } from '@nexus/factory-domain/product/options/contracts'
-import { OPTION_GROUP_KINDS, type OptionGroupKind } from '@nexus/factory-domain/product/options/rules'
+import { OPTION_GROUP_KINDS } from '@nexus/factory-domain/product/options/rules'
 import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import { listGroups } from '../../../modules/product/options/groups'
-import { defineExportSource } from '../source'
+import { OPTION_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { readTerm } from '@nexus/factory-domain/views/filters/spec'
+import { barTermWith, defineExportSource } from '../source'
 
 /**
  * Products › Libraries › Options & rules (SCR-114, `/products/options`; B-W2b-242): the export of the option groups as the
  * screen shows them, through B-W2b-229's listGroups (product.styles.view, the groups the person sees). The address is the
  * list's own (apps/factory-web areas/products/options model.ts filtersOf + listQueryOf): `?view=active|all|archived`,
- * `?kind=` (a word that is no kind is not applied, as on the screen), `?q=`, `?outside=1` (the tile) and `?style=<id>` (the
- * Style studio's link: the groups that style offers, active offers). One read: the library holds no cursor. No money.
+ * `?kind=` (a word that is no kind is not applied, as on the screen), `?q=`, `?outside=1` (the tile), `?style=<id>` (the
+ * Style studio's link: the groups that style offers now) and (N33) the filter bar's `?f=`, which the older terms join; a
+ * status asked there looks in every group. One read: the library holds no cursor. No money.
  */
 
 type GroupRow = Awaited<ReturnType<typeof listGroups>>['groups'][number]
 /** A group with its picks in the file's language ("0–1", "0–qualsiasi"). */
 type Row = GroupRow & { readonly picksText: string }
-type Query = Pick<ListGroupsQuery, 'status' | 'kind' | 'q' | 'outsideCertificate'> & { readonly style?: string }
+type Query = Pick<ListGroupsQuery, 'status' | 'q' | 'f'>
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-async function rowsOf(caller: Parameters<typeof listGroups>[0], query: Query): Promise<GroupRow[]> {
-  const { style, ...list } = query
-  const answer = await listGroups(caller, list as ListGroupsQuery)
-  if (!style) return answer.groups
-  const offered = await caller.withClient((client) => client.styleOptionGroup.findMany({ where: { styleId: style, status: 'ACTIVE' }, select: { groupId: true } }))
-  const ids = new Set(offered.map((offer) => offer.groupId))
-  return answer.groups.filter((row) => ids.has(row.id))
-}
+const rowsOf = async (caller: Parameters<typeof listGroups>[0], query: Query): Promise<GroupRow[]> => (await listGroups(caller, query as ListGroupsQuery)).groups
 
 export const optionGroups = defineExportSource<Query, Row>({
   listKey: 'products.options',
@@ -35,13 +31,13 @@ export const optionGroups = defineExportSource<Query, Row>({
     const view = address.get('view')
     const kind = address.get('kind') ?? ''
     const style = address.get('style')?.trim() ?? ''
-    return {
-      status: view === 'archived' ? 'ARCHIVED' : view === 'all' ? 'ALL' : 'ACTIVE',
-      kind: (OPTION_GROUP_KINDS as readonly string[]).includes(kind) ? (kind as OptionGroupKind) : undefined,
-      q: address.get('q')?.trim().slice(0, 100) || undefined,
-      outsideCertificate: address.get('outside') === '1' ? true : undefined,
-      style: UUID.test(style) ? style : undefined,
-    }
+    const f = barTermWith(address, OPTION_FILTERS, {
+      kind: (OPTION_GROUP_KINDS as readonly string[]).includes(kind) ? kind : undefined,
+      product: UUID.test(style) ? style : undefined,
+      outside: address.get('outside') === '1' ? 'yes' : undefined,
+    })
+    const stated = readTerm(OPTION_FILTERS, f, () => true).asks.has('status')
+    return { status: stated || view === 'all' ? 'ALL' : view === 'archived' ? 'ARCHIVED' : 'ACTIVE', q: address.get('q')?.trim().slice(0, 100) || undefined, f }
   },
   async read(caller, query, cursor, _limit, options) {
     // One page: every group of the view (the library's read holds no cursor).

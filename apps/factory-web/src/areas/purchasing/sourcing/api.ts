@@ -51,7 +51,8 @@ export interface ListQuery {
   /** The page's company (`/w/<company>`): its sample orders only. */
   readonly companyId: string | null
   readonly rows: 'OPEN' | 'ALL'
-  readonly status: string | null
+  /** N33: the filter bar's term. */
+  readonly f: string
   readonly q: string
   readonly cursor?: string | null
 }
@@ -59,7 +60,7 @@ export interface ListQuery {
 /** GET /purchasing/sample-orders: the sample orders this person reaches, newest first (pages of 50). */
 export const listSampleOrders = (api: ApiClient, query: ListQuery) =>
   api.get('/purchasing/sample-orders', {
-    query: { ...(query.companyId ? { companyId: query.companyId } : {}), rows: query.rows, ...(query.status ? { status: query.status } : {}), ...(query.q.trim() ? { q: query.q.trim() } : {}), ...(query.cursor ? { cursor: query.cursor } : {}), limit: 50 },
+    query: { ...(query.companyId ? { companyId: query.companyId } : {}), rows: query.rows, ...(query.f ? { f: query.f } : {}), ...(query.q.trim() ? { q: query.q.trim() } : {}), ...(query.cursor ? { cursor: query.cursor } : {}), limit: 50 },
     schema: listAnswer,
   })
 

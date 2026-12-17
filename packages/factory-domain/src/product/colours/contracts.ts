@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { id, input, instant, output } from '../../core/contracts'
+import { filterTerm } from '../../views/filters/term'
 import { COLOUR_SYSTEMS, COLOUR_VIEWS, NOTICE_KINDS } from './rules'
 
 /**
@@ -23,12 +24,18 @@ export const colourLibraryQuery = input({
   system: z.string().trim().max(20).optional(),
   /** A family ("black"); one no colour has is ignored and named. */
   family: z.string().trim().max(40).optional(),
+  /** N33: the filter bar's term. */
+  f: filterTerm(),
   /** Exactly this company's colours and the tenant-wide ones. */
   companyId: id().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   cursor: z.string().max(400).optional(),
 })
 export type ColourLibraryQuery = z.output<typeof colourLibraryQuery>
+
+/** N33: the tiles count under the page's search and its two filter bars (`f` the colours', `f2` the branding sets'). */
+export const colourCountsQuery = input({ companyId: id().optional(), q: z.string().trim().max(100).optional(), f: filterTerm(), f2: filterTerm() })
+export type ColourCountsQuery = z.output<typeof colourCountsQuery>
 
 const names = () => z.strictObject({ it: z.string().max(200).nullable().optional(), en: z.string().max(200).nullable().optional() })
 

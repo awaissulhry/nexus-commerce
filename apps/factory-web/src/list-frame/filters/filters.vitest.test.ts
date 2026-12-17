@@ -8,7 +8,7 @@ import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { DAY_WORDS, listFilters } from '@nexus/factory-domain/views/filters/spec'
 import { ListFilterBar, NoRowsWithFilters } from './ListFilterBar'
 import { ListFilterContext, type ListFilterHost } from './host'
-import { addressBar, boundText, fieldsFor, listFilter, olderWindow, rangeTyped, readFilter, stillTyped, unusable, windowTyped, withOlder } from './model'
+import { addressBar, boundText, fieldsFor, listFilter, olderWindow, rangeTyped, readFilter, rowChoices, stillTyped, unusable, windowTyped, withOlder } from './model'
 
 /**
  * N33 — the one filter bar: closed it says what is filtered with Clear; a field without its right is not drawn, and a link that uses
@@ -48,6 +48,15 @@ describe('N33 — the bar', () => {
       expect(view, page).toContain('drawn: true,')
       expect(view.match(/<ListFilterBar /g), page).toHaveLength(1)
     }
+  })
+
+  it('a list read whole says its own choices: each once, by name; a pick that no row has any more can still be taken out', () => {
+    const rows = [{ id: 'b', name: 'Zeta' }, { id: 'a', name: 'Alfa' }, { id: 'b', name: 'Zeta' }, { id: null, name: '' }]
+    expect(rowChoices(rows, (row) => (row.id ? { value: row.id, label: row.name } : null))).toEqual([{ value: 'a', label: 'Alfa' }, { value: 'b', label: 'Zeta' }])
+    expect(rowChoices(null, () => null)).toBeNull()
+    const id = '0190f0e2-6666-7000-8000-00000000000a'
+    const customer = { ...filter(`customer:${id}`), own: { customer: [] } }
+    expect(render(createElement(ListFilterContext.Provider, { value: host() }, createElement(ListFilterBar, { filter: customer })))).toContain('Not in this list now')
   })
 
   it('without a host (the floor, a test) there is no bar', () => {
@@ -115,6 +124,10 @@ describe('N33 — what is typed', () => {
     expect(rangeTyped('1.250', '', 'amount')).toEqual({ min: 125000, max: null })
     expect(rangeTyped('', '2500', 'amount')).toEqual({ min: null, max: 250000 })
     expect(rangeTyped('12', '', 'number')).toEqual({ min: 12, max: null })
+    // A number holds three decimals (the minutes of an operation): one sign is never a thousands sign, and what the box shows reads back.
+    for (const text of ['1,125', '1.125', boundText(1.125, 'number', true), boundText(1.125, 'number', false)]) expect(rangeTyped(text, '', 'number'), text).toEqual({ min: 1.125, max: null })
+    for (const text of ['1.250.000', '1,250,000']) expect(rangeTyped(text, '', 'number'), text).toEqual({ min: 1_250_000, max: null })
+    expect(rangeTyped('1,250.5', '', 'number')).toEqual({ min: 1250.5, max: null })
     for (const text of ['abc', '-3', '1e99']) expect(rangeTyped(text, '', 'amount'), text).toBeNull()
     expect(boundText(125050, 'amount', true)).toBe('1250,5')
     expect(boundText(null, 'amount', false)).toBe('')

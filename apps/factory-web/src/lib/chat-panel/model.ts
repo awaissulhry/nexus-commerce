@@ -123,7 +123,8 @@ export interface Preview {
   readonly text: string
 }
 
-const firstName = (name: string): string => name.trim().split(/\s+/)[0] ?? name
+// Session 5 N23: a floor person's shown name ("Team leader · Sewing") is said whole: its first word is nobody's name.
+const firstName = (name: string): string => (name.includes(' · ') ? name.trim() : (name.trim().split(/\s+/)[0] ?? name))
 
 /** owr-s1-c4b: the words of a quiet line in this door (the office: the card's words; the portal: the portal's, THE face rule's who). */
 export interface QuietWords {
@@ -133,7 +134,7 @@ export interface QuietWords {
   readonly locale?: Locale | undefined
 }
 
-export function previewOf(last: LastLine, t: Translate, quiet?: QuietWords): Preview {
+export function previewOf(last: LastLine, t: Translate, quiet?: QuietWords, paperMayWait = false): Preview {
   // owr-s1-c4b (finish audit CHAT row 5; prototype chat.js:50 previewOf → sysLine): a quiet line reads as the chat's quiet line —
   // "Sam Sales added a line: Race suit, 1 piece" (history icon), "Bianca Brand added Sam Sales" (people icon) — never the stored English.
   if (last.event && quiet) {
@@ -148,6 +149,8 @@ export function previewOf(last: LastLine, t: Translate, quiet?: QuietWords): Pre
   if (last.kind === 'VOICE') return { who, icon: 'mic', text: t('row.voice') }
   if (last.kind === 'PHOTO') return { who, icon: 'camera', text: t('row.photo') }
   if (last.kind === 'FILE') return { who, icon: 'paperclip', text: last.fileName ?? last.excerpt ?? '' }
+  // Session 5 N23 (B2 § 9): in a customer's group, a floor paper without words that waits for the office — said, never an empty line.
+  if (paperMayWait && last.kind === 'TEXT' && !last.event && (last.excerpt ?? '').trim() === '') return { who, icon: 'paperclip', text: t('row.fileWaits') }
   return { who, icon: null, text: last.excerpt ?? '' }
 }
 
@@ -191,7 +194,7 @@ export function listRowOf(row: ConversationRow, door: ChatDoor, words: ChatWords
     sub: subOf(row, door, words),
     time: rowTimeOf(row.last?.at, words),
     timeOn: unread > 0,
-    preview: row.last ? previewOf(row.last, words.t, words.quiet ? { door, t: words.quiet, locale: words.locale } : undefined) : null,
+    preview: row.last ? previewOf(row.last, words.t, words.quiet ? { door, t: words.quiet, locale: words.locale } : undefined, door === 'portal' && row.kind === 'GROUP') : null,
     unread,
     mentioned: row.mentioned === true,
     picture: row.picture,

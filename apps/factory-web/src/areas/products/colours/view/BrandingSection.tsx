@@ -5,14 +5,17 @@ import Link from 'next/link'
 import { Archive, Stamp } from 'lucide-react'
 import { Field } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Pill, Select, TokenChip } from '@nexus/ui/primitives'
+import { Button, Pill } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { SwatchRow } from '../../_shared/Swatch'
 import { keepLoaded } from '../../library/model'
 import { listState, showsState } from '../../library/parts'
-import { pictureAddress, searchOf, SET_VIEWS, STATUS_TONE, SWATCHES_SHOWN, type BrandingSetRow } from '../model'
+import { pictureAddress, searchOf, setsBar, setsTerm, STATUS_TONE, SWATCHES_SHOWN, type BrandingSetRow } from '../model'
+// N33: the filter bar above the sets.
+import { BRANDING_SET_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { listFilter } from '../../../../list-frame/filters/model'
 import type { ColoursActions, ColoursViewModel } from '../view-model'
 // B-W2b-F56: a picture missing from the store shows the placeholder.
 import { LibraryPicture } from './LibraryPicture'
@@ -89,15 +92,20 @@ export function BrandingSection({ model, actions, sectionRef }: { model: Colours
     ]
   }, [t, tl, model.prefix, model.filters, actions])
 
-  const state = showsState(model.sets.problem, items)
+  const bar = listFilter(BRANDING_SET_FILTERS, {
+    term: setsTerm(model.filters),
+    onTerm: (term) => actions?.onFilters?.({ ...model.filters, ...setsBar(model.filters, term) }),
+    words: { status: (value) => t(`setStatus.${value}`) },
+  })
+  // N33: the bar is on and finds nothing: the list frame says so, with its Clear.
+  const state = showsState(model.sets.problem, items) && (!!model.sets.problem || !bar.term)
     ? listState({
         problem: model.sets.problem,
         rows: items,
-        filtered: model.filters.sets !== 'all',
+        filtered: false,
         forbidden: { title: t('forbidden.title'), body: t('forbidden.body') },
         empty: { title: t('sets.empty.title'), body: t(model.can.branding ? 'sets.empty.body' : 'sets.empty.bodyView') },
         onRetry: () => actions?.onRetrySets?.(),
-        onClear: () => actions?.onFilters?.({ ...model.filters, sets: 'all' }),
       })
     : undefined
   const archiveHeld = !model.can.branding ? t('held.noBranding') : picked.some((row) => row.status === 'ACTIVE') ? null : t('held.noneActiveSets')
@@ -110,13 +118,6 @@ export function BrandingSection({ model, actions, sectionRef }: { model: Colours
         </h2>
         <p className="fw-lib-hint">{t('sets.intro')}</p>
       </div>
-      {model.filters.sets !== 'all' && (
-        <div className="fw-lib-chips" aria-label={tl('list.activeFilters')}>
-          <TokenChip removeLabel={tl('list.removeFilter')} onRemove={() => actions?.onFilters?.({ ...model.filters, sets: 'all' })}>
-            {t(`setsView.${model.filters.sets}`)}
-          </TokenChip>
-        </div>
-      )}
       <ListFrame<BrandingSetRow>
         label={t('sets.label')}
         title={t('sets.title')}
@@ -125,15 +126,7 @@ export function BrandingSection({ model, actions, sectionRef }: { model: Colours
         rowId={(row) => row.id}
         columns={columns}
         count={items ? tl('list.count', { count: items.length, total: items.length }) : '—'}
-        tools={
-          <Select size="sm" aria-label={t('filter.sets')} value={model.filters.sets} onChange={(event) => actions?.onFilters?.({ ...model.filters, sets: event.target.value as ColoursViewModel['filters']['sets'] })}>
-            {SET_VIEWS.map((view) => (
-              <option key={view} value={view}>
-                {t(`setsView.${view}`)}
-              </option>
-            ))}
-          </Select>
-        }
+        filter={bar}
         right={
           <Button size="sm" heldReason={model.can.branding ? null : t('held.noBranding')} onClick={() => actions?.onNewSet?.(true)}>
             <Stamp size={13} aria-hidden /> {t('sets.new')}

@@ -9,6 +9,7 @@ import { REACH_ACTIONS } from '@nexus/factory-domain/purchasing/orders/changes'
 import { DELIVERY_STATES } from '@nexus/factory-domain/purchasing/orders/delivery'
 import { LINE_DIFF_KINDS, MAX_CHANGE_NOTE, REVISION_ANSWERS } from '@nexus/factory-domain/purchasing/revisions/revisions'
 import { ERROR_CODES } from '@nexus/factory-domain/core/errors'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 // B-W2b-347: the record of a sample order says what it buys for.
 import { sampleOfOrderView } from './sample-orders/contract'
 // B-W2b-305: the request a send waits for (the 202 answer, Send n's WAITING outcome).
@@ -156,6 +157,8 @@ export const listOrdersContract = defineContract({
     pastConfirmBy: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
     /** B-TH-047 ("Supplier replies"): only orders whose conversation waits on us — the supplier's message is the newest shared one. */
     supplierReplies: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
+    /** N33: the filter bar's term (factory-domain views/filters, PURCHASE_ORDER_FILTERS). */
+    f: filterTerm(),
     cursor: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),
