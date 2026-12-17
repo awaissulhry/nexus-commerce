@@ -39,6 +39,8 @@ export interface ChatInfoModel {
   /** The last outcome or refusal, in words (a status line under the acts). */
   readonly notice: { readonly key: string; readonly bad: boolean } | null
   readonly people: PeopleListModel
+  /** Session 5 N23, the office on a chat with the floor: its floor people by their real names (lib/chat-panel/bridge FloorInside). */
+  readonly floorPart?: ReactNode
   readonly media: MediaTabsModel
   /** Which doors the host wired: a button shows only when its door works (honest UI). */
   readonly doors: { readonly search: boolean; readonly openOrder: boolean; readonly photo: boolean }
@@ -209,6 +211,7 @@ export function ChatInfoView({ model, actions = {} }: { readonly model: ChatInfo
         ) : null}
 
         {door === 'floor' ? null : <PeopleList model={model.people} actions={actions} />}
+        {model.floorPart ?? null}
         <MediaTabs model={model.media} actions={actions} />
       </div>
     </div>

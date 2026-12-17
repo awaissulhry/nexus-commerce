@@ -63,6 +63,30 @@
         "factory_runtime": { "privileges": ["select", "insert"] },
         "factory_floor_runtime": { "privileges": ["select"], "scopedBy": ["site"] }
       }
+    },
+    "ChatFloorBridge": {
+      "about": "Session 5 N23 (Owner round 2026-12-17, Q1 = A): a chat group the office opened WITH the floor (one per group, of the group's own customer and company; the order it is about, or the brand as a whole). The office opens it and reads every one. The floor reads a bridge only through the API after its checks (the site's FLOOR_CHAT gate open, an open ChatFloorMember row of the worker at the device's site: the system view); the portal never reads this row (it reads the group and its messages). Never changed or deleted (the guards).",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert"] }
+      }
+    },
+    "ChatFloorMember": {
+      "about": "Session 5 N23: one floor person in a bridge, under the name the brand reads (shownName; the worker's own name, id and department never reach the portal). The office adds them and takes them out (the row ended once, never deleted: the guards). The floor and the portal have no grant (the API reads the floor's own membership as the tenant's system).",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "site": "siteId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] }
+      }
+    },
+    "TeamRoom": {
+      "about": "Session 5 N24: the room of one team (one per team), on its site; its conversation is a Thread with recordType 'TeamRoom', never a party's. The office (or the API as the tenant's system, for the floor) makes it; never changed or deleted. The floor and the partner have no grant (the API reads the floor's team room after its checks).",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "site": "siteId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert"] }
+      }
     }
   }
 }

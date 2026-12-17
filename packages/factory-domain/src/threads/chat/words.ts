@@ -48,6 +48,26 @@ export const CHAT_REFUSALS = Object.freeze({
   DELETE_OWN_ONLY: both({ en: 'You can delete for everyone only your own messages.', it: 'Potete eliminare per tutti solo i vostri messaggi.' }),
   SYSTEM_LINE: both({ en: 'This line cannot be deleted.', it: 'Questa riga non si può eliminare.' }),
   GROUP_DELETED: both(CHAT_WORDS.GROUP_DELETED),
+  // ---- session 5 (Owner round 2026-12-17, N23; Q1 = A): a chat with the factory floor is the office's to shape (who is in it, its name,
+  // its picture, its deletion), and the floor never reads a price (a customer's words that look like one are refused there).
+  BRIDGE_OFFICE_PICKS: {
+    office: { en: 'Only the office changes who is in a chat with the factory floor.', it: "Solo l'ufficio cambia chi è in una chat con il reparto." },
+    portal: { en: 'The factory keeps who is in this chat with its floor, its name and its picture.', it: 'La fabbrica gestisce chi è in questa chat con il suo reparto, il nome e la foto.' },
+  },
+  BRIDGE_PRICE: {
+    office: { en: 'Factory floor people read this chat: prices go in the order chat.', it: "Le persone del reparto leggono questa chat: i prezzi vanno nella chat dell'ordine." },
+    portal: { en: 'Factory floor people read this chat: prices go in the order chat.', it: "Le persone del reparto leggono questa chat: i prezzi vanno nella chat dell'ordine." },
+  },
+  // The floor reads this chat and an email's answer comes back with no price check: none goes out of it (the portal sends none anyway).
+  BRIDGE_NO_MAIL: {
+    office: { en: 'No email goes out of a chat with the factory floor. Write in the chat, or send the email from the order.', it: "Da una chat con il reparto non parte nessuna email. Scrivi nella chat, o invia l'email dall'ordine." },
+    portal: { en: 'No email goes out of a chat with the factory floor.', it: 'Da una chat con il reparto non parte nessuna email.' },
+  },
+  // "Show to the brand" · "Show to the floor" (the office only; the portal never asks it).
+  BRIDGE_FILE_NOT_READY: both({ en: 'This file cannot be shown: it is not ready, did not pass the check, or was taken out.', it: 'Questo file non si può mostrare: non è pronto, non ha superato il controllo o è stato tolto.' }),
+  BRIDGE_FILE_NOT_WAITING: both({ en: 'This file does not wait for the office.', it: "Questo file non aspetta l'ufficio." }),
+  BRIDGE_FILE_OTHERS: both({ en: "This file comes from another customer's record: it is never shown here.", it: 'Questo file viene dal record di un altro cliente: qui non si mostra mai.' }),
+  // ---- end session 5
 } satisfies Record<string, DoorWords>)
 export type ChatRefusalCode = keyof typeof CHAT_REFUSALS
 

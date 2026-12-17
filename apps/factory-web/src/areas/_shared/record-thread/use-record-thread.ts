@@ -11,6 +11,7 @@ import { senderTone, tonesFor } from '../../../lib/record-thread/parts/tones'
 import type { FeedPin } from '../../../lib/record-thread/feed/model'
 import { JUMP_LIMIT, JUMP_PAGE, jumpRefusal, lightRow, pageBackOrNow } from '../../../lib/record-thread/jump' // pt-w1 W1.4: the jump both doors run
 import { barPinsOf } from '../../../lib/record-thread/head/pins-bar' // tw- W2.1: the pinned bar (Z14: every host)
+import { usePanelPlace } from '../../../lib/record-thread/head/panel-place' // session 5 N23
 import { cardDepth, copyTextOf } from '../../../lib/record-thread/card/model' // B-TH-255; tw- W2.2: Copy text
 import { askRemindMe } from '../../../shell/panels/remind-me/model' // tw- W2.2: a message's Remind me
 import { heldReason, startDraft, switchMode, type ComposerContext, type ComposerDraft } from '../../../lib/record-thread/composer/model'
@@ -49,6 +50,10 @@ import { heldForNamesOther, namesNoOtherCustomerOf } from '../../../lib/record-t
 import { heldForNamesPrice, pricesInWordsOkOf } from '../../../lib/record-thread/composer/model'
 import { namesPriceRefused } from '../../../lib/record-thread/send-check/model'
 import { refusalCode } from './state'
+import { isFloorReadRoom } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
+import { chatFloorApiOf } from '../../../lib/chat-panel/api' // session 5 N23 N24
+import { roomDraft } from '../../../lib/record-thread/composer/model'
+import { readFileShare } from './file-acts-api'
 import { aboutRefOf, bodyWithAbout } from '../../../lib/record-thread/composer/model' // F-SA-265 (Discuss)
 import { afterRead, applyNewest, applyOlder, checkProblemOf, EMPTY_SERVER, readStatusOf, replyRefusal, sendReason, stepUpOf, uploadReason, type ServerThread, type Work } from './state'
 import { untouchedStart } from './state' // owr-s1-13
@@ -136,10 +141,13 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   const session = useOfficeSession()
   const router = useRouter()
   const key = useMemo(() => ({ type: host.record.type, id: host.record.id }), [host.record.type, host.record.id])
+  const room = isFloorReadRoom(key.type) // session 5 N24: "Floor · everybody", a team's room — everybody in it reads every note
   const held = useMemo(() => new Set(session.permissions), [session.permissions])
+  const withFloor = Boolean(usePanelPlace()?.bridge) // session 5 N23: a chat the office opened with the floor
   const can = useMemo(
-    () => ({ read: held.has('threads.read'), post: held.has('threads.post'), email: held.has('email.send'), manage: held.has('threads.manage'), readFiles: held.has('files.read'), upload: held.has('files.upload'), share: held.has('files.manage') }),
-    [held],
+    // Session 5 N23: no email goes out of a chat with the floor (the server refuses it: BRIDGE_NO_MAIL), so none is offered.
+    () => ({ read: held.has('threads.read'), post: held.has('threads.post'), email: held.has('email.send') && !withFloor, manage: held.has('threads.manage'), readFiles: held.has('files.read'), upload: held.has('files.upload'), share: held.has('files.manage') }),
+    [held, withFloor],
   )
   // owr-b-37: the thread's links (a task, Mail to sort; the docked window's place, files, in-project — `base.prefix`) go to the RECORD's
   // company: a company-B chat docked on a company-A page links /w/B/…. The page's own record is the page's company (in the lookup even
@@ -608,8 +616,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   const pinPills = useMemo<FeedPin[]>(() => (pins ?? []).flatMap((pin) => (pin.pinnedBy?.name ? [{ messageId: pin.messageId, at: pin.pinnedAt, by: pin.pinnedBy.name }] : [])), [pins])
   const cards = useMemo<CardMessage[]>(
     // B-TH-255 (T3-F14, T3-F15): each card also says whether its writer was erased and which files of its mail were not kept.
-    () => server.messages.map((message) => ({ ...cardOf(message, { emails, deliveries, names, taskHref: (taskId) => `${prefix}/home/tasks?open=${encodeURIComponent(taskId)}`, me: session.user.id, undo: undoable }), ...cardDepth(message), ...(pinnedIds.has(message.id) ? { pinned: true } : {}) /* B-TH-286 */ })),
-    [server.messages, emails, deliveries, names, prefix, session.user.id, undoable, pinnedIds],
+    () => server.messages.map((message) => ({ ...cardOf(message, { emails, deliveries, names, taskHref: (taskId) => `${prefix}/home/tasks?open=${encodeURIComponent(taskId)}`, me: session.user.id, undo: undoable }), ...cardDepth(message), ...(pinnedIds.has(message.id) ? { pinned: true } : {}) /* B-TH-286 */, ...(room ? { room } : {}) /* session 5 N24 */ })),
+    [server.messages, emails, deliveries, names, prefix, session.user.id, undoable, pinnedIds, room],
   )
   const tones = useMemo(() => tonesFor(cards.map((card) => card.senderKey)), [cards]) // tw- fx2 (G-7)
   const closed = server.thread?.status === 'CLOSED' ? closedBy(changes, names) : null
@@ -714,6 +722,13 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   // ── doing ────────────────────────────────────────────────────────────────────────────────────────────────────────
   const patch = (next: Partial<Work>) => setWork((now) => ({ ...now, ...next }))
 
+  // Session 5 N24: a file put in a room of the floor is the floor's too — of the room's own place (GET /chat/floor-rooms says which).
+  const roomSite = useRef<string | null>(null)
+  const siteOfRoom = async (): Promise<string> => {
+    roomSite.current ??= host.record.siteId ?? (await chatFloorApiOf(api).rooms()).rooms.find((one) => one.recordId === key.id)?.site.id ?? null
+    if (!roomSite.current) throw new Error('the room has no site')
+    return roomSite.current
+  }
   const upload = async (row: DraftFile, file: File) => {
     const set = (next: Partial<DraftFile>) => setWork((now) => ({ ...now, files: now.files.map((item) => (item.key === row.key ? { ...item, ...next } : item)) }))
     let storeFailed = false
@@ -729,8 +744,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
         contentType,
         sizeBytes: file.size,
         sha256,
-        visibility: row.audience === 'PARTY' ? ['OFFICE', 'PARTNER'] : ['OFFICE'],
-        floorSiteId: null,
+        visibility: room ? ['OFFICE', 'FLOOR'] : row.audience === 'PARTY' ? ['OFFICE', 'PARTNER'] : ['OFFICE'],
+        floorSiteId: room ? await siteOfRoom() : null,
         partyId: row.audience === 'PARTY' ? partyId : null,
         // B-TH-283 (B-TH-083): filed as a measurement sheet (body data).
         ...(row.sheet ? { measurementSheet: true } : {}),
@@ -793,7 +808,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     try {
       const messageId = await postNoteKeyed(api, key, { body: item.body, mentions: item.mentions, attachments: item.attachments, forFloor: item.forFloor, amount: item.amount ?? null, ...item.links, ...(item.pricesInWordsOk ? { pricesInWordsOk: true } : {}) /* F-CP-147 */ }, item.idempotencyKey)
       setWork((now) => ({ ...now, outbox: now.outbox.map((entry) => (entry.key === item.key ? { ...entry, messageId } : entry)) }))
-      setNotice({ ns: 'record-thread', key: item.forFloor ? 'notice.noteAddedFloor' : 'notice.noteAdded', tone: 'success' })
+      if (!room) setNotice({ ns: 'record-thread', key: item.forFloor ? 'notice.noteAddedFloor' : 'notice.noteAdded', tone: 'success' }) // session 5 N24: a room is a plain chat
       void loadThread()
       void loadTimeline()
     } catch (error) {
@@ -938,7 +953,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     const amount = amountBody(now.draft.amount, now.draft.currency)
     // F-SA-265: a part the conversation cannot keep goes as the note's first line.
     const noteBody = bodyWithAbout(now.draft)
-    const card: CardMessage = { id: outboxKey, kind: 'note', channel: 'APP', author: session.user.displayName, authorKind: 'USER', at: new Date().toISOString(), body: noteBody, forFloor, mentions: [], files: [], ...(amount ? { amount } : {}), ...mineOf }
+    const card: CardMessage = { id: outboxKey, kind: 'note', channel: 'APP', author: session.user.displayName, authorKind: 'USER', at: new Date().toISOString(), body: noteBody, forFloor, mentions: [], files: [], ...(amount ? { amount } : {}), ...mineOf, ...(room ? { room } : {}) }
     const item = { key: outboxKey, idempotencyKey, body: noteBody, mentions: mentionsIn(now.draft.body, context.people), attachments, forFloor, card, amount, links, snapshot: now, /* F-CP-147 */ pricesInWordsOk: pricesInWordsOkOf(now.draft) }
     retries.current.set(outboxKey, () => sendNote(item))
     // owr-s1-14 (prototype chat.js:131): the chip stays as chosen after a send — "For the floor" stays "For the floor".
@@ -1015,7 +1030,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     if (step === 'none' || step === 'wait') return
     sendAtOnce.current.clear()
     if (step === 'stop' || work.draft.mode === 'reply') return
-    if (heldReason(work.draft, context, { sending, hasFiles: true }) || trayHeld(work.files, work.draft.mode)) return
+    if (heldReason(roomDraft(context, work.draft), context, { sending, hasFiles: true }) || trayHeld(work.files, work.draft.mode)) return
     send()
   }, [work.files])
 
@@ -1118,9 +1133,25 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   }
   // ---- end B-TH-288
 
+  const showFile = async (fileId: string, to: 'brand' | 'floor') => {
+    try {
+      const { version } = await readFileShare(api, fileId)
+      await chatFloorApiOf(api).showFile(key.id, fileId, to, version)
+      setNotice({ ns: 'record-thread', key: to === 'brand' ? 'notice.shownToBrand' : 'notice.shownToFloor', tone: 'success' })
+    } catch {
+      setNotice({ ns: 'record-thread', key: 'notice.showFailed', tone: 'warning' })
+    } finally {
+      void loadThread()
+      void loadFiles()
+    }
+  }
+
   const actions: RecordThreadActions = {
     onSeen,
-    onDraft: (draft, notes) => patch({ draft, notes }),
+    onDraft: (draft, notes) => patch({ draft: room && draft.forFloor ? { ...draft, forFloor: false } : draft, notes }), // session 5 N24: composer/model roomDraft
+    // Session 5 N23: "Show to the brand" · "Show to the floor" on a waiting paper of a chat with the floor (the office has checked it); who
+    // may press it is the server's word on each file (`mayShow`: the owner, Sales), so the act is given to every reader of the chat.
+    ...(key.type === 'ChatGroup' && offline === null ? { onShowFile: (fileId: string, to: 'brand' | 'floor') => void showFile(fileId, to) } : {}),
     // ---- B-TH-286 / B-TH-287 / B-TH-289
     onPin: (messageId) => void pinOrUnpin(messageId, true),
     onUnpin: (messageId) => void pinOrUnpin(messageId, false),

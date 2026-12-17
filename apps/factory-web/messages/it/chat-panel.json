@@ -15,7 +15,8 @@
     "forMe": "Elimina per me",
     "forAll": "Elimina per tutti",
     "cancel": "Annulla",
-    "deleteGroup": "Elimina il gruppo"
+    "deleteGroup": "Elimina il gruppo",
+    "closePanel": "Chiudi il pannello"
   },
   "portal": {
     "close": "Chiudete la chat",
@@ -55,7 +56,8 @@
     "new_one": "{name}, {count} messaggio nuovo",
     "new_other": "{name}, {count} messaggi nuovi",
     "newCount_one": "{count} messaggio nuovo",
-    "newCount_other": "{count} messaggi nuovi"
+    "newCount_other": "{count} messaggi nuovi",
+    "fileWaits": "Un file aspetta l’ufficio"
   },
   "general": {
     "office": "{customer} · Generale",

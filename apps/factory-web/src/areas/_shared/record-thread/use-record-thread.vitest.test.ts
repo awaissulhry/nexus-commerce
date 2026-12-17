@@ -899,7 +899,7 @@ describe('tw- W1.4 — one door to a message, the jump, Reply on every message, 
     expect(container).toContain('onReplyPrivately: (messageId) => answer(messageId, true),')
     expect(container).toContain('replyWays: { note: can.post, email: can.email && party !== null, portal: context.portal === true },')
     // A message on its way is the reader's own: on the right, in their run.
-    expect(container.match(/\.\.\.mineOf \}/g)?.length).toBe(3)
+    expect(container.match(/\.\.\.mineOf(?: \}|, \.\.\.\(room)/g)?.length).toBe(3) // session 5 N24: a room's post carries `room` too
   })
 
   it('Z8: a live correction of a message on an older page says "Corrected" on that message at once (no read)', () => {
@@ -1007,7 +1007,7 @@ describe('owr-s1-13: in the chat panel the box starts on "Customer sees it"', ()
     expect(container).toContain('setWork((now) => (untouchedStart(now) ? { ...now, draft: startDraft(context, { chat: true }) } : now))')
     expect(container).toContain('setWork((now) => ({ ...EMPTY_WORK(startDraft(context, { chat: inChat.current } /* owr-s1-13 */)), outbox: now.outbox }))')
     const column = readFileSync(new URL('../../../lib/record-thread/RecordThread.tsx', import.meta.url), 'utf8')
-    expect(column).toMatch(/useEffect\(\(\) => \{\s*if \(inPanel\) chatStart\.current\?\.\(\)\s*\}, \[inPanel, recordKey\]\)/)
+    expect(column).toMatch(/useEffect\(\(\) => \{\s*if \(inPanel\) chatStart\.current\?\.\(\)\s*\}, \[inPanel, recordKey, toCustomer\]\)/) // session 5 N23: again when the customer is known
   })
 })
 

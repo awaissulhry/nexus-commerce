@@ -20,6 +20,7 @@ import { usePortalRecordFrame } from '../record/PortalRecordFrame'
 // ---- end B-TH-273
 import { frameNewCount, jumpWordsKey, portalMessageOf, replyRefusalKey, THREAD_BODY_LIMIT, threadHeldKey } from '../thread-model'
 import { mentionRefusalKey } from '../thread-model' // owr-s1-7b
+import { bridgePriceKey } from '../thread-model' // session 5 N23
 import { deleteCardTone, listToNewest } from '../thread-model' // owr-s1-10
 import { ThreadView } from '../view/ThreadView'
 // ---- F-CP-156 (customer page plan C7, D12; B-CP-078, B-CP-079): "Ask <name>, factory designer" — the one name, the chip, the "@".
@@ -250,6 +251,13 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
       if (refused) {
         key.current = null
         setFailed(t(refused))
+        return false
+      }
+      // ---- session 5 N23: a price in a chat the factory floor reads — nothing was posted, the text stays, the words say where prices go.
+      const price = bridgePriceKey(paths)
+      if (price) {
+        key.current = null
+        setFailed(t(price))
         return false
       }
       // ---- F-CP-156: the ask refused before the post (nothing posted): the text stays, with its words; no name now → no chip.

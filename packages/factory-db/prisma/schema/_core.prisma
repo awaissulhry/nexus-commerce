@@ -605,6 +605,9 @@ model Site {
   teamDayMissing        TeamDayMissing[]       @relation("TeamDayMissingSite")
   // owr-b-1 chat.prisma (lane owr-, BASE schema wave 1): its floor chat "Floor · everybody" (one per site).
   floorRooms            FloorRoom[]            @relation("FloorRoomSite")
+  // Session 5 chat.prisma (Owner round 2026-12-17, N23/N24): the floor people of its in brand chats; its teams' rooms.
+  chatFloorMembers      ChatFloorMember[]      @relation("ChatFloorMemberSite")
+  teamRooms             TeamRoom[]             @relation("TeamRoomSite")
 
   @@unique([tenantId, code])
   @@unique([tenantId, companyId, id])

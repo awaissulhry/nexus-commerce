@@ -786,6 +786,8 @@ model SalesOrder {
   // N16 (owner round 2026-12-17, Session 3 PR 3): its steps set by hand, the history of every move (SalesOrderStepSet below).
   // No column of its own: `status` stays the facts' step.
   stepSets            SalesOrderStepSet[]      @relation("SalesOrderStepSetOrder")
+  // Session 5 chat.prisma (Owner round 2026-12-17, N23): the brand chats with the floor about it.
+  chatFloorBridges    ChatFloorBridge[]        @relation("ChatFloorBridgeOrder")
 
   @@unique([tenantId, companyId, number])
   // TH-1b (B-TH-104): each customer's own running number, once per company and customer.

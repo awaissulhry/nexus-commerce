@@ -188,9 +188,12 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
   // the record page and every thread outside the panel keep them (the owb- design).
   const panelFeed = useMemo(() => ({ ...model.feed, events: [] }), [model.feed])
   const recordKey = `${composer.context.recordType}:${composer.context.recordId ?? ''}`
+  // Session 5 N23: told again when the customer is known only after the column stands (a chat just opened from an order's page): else the
+  // box of a chat with the customer stayed on "Office note". A box somebody touched is never changed (untouchedStart).
+  const toCustomer = composer.context.portal === true
   useEffect(() => {
     if (inPanel) chatStart.current?.()
-  }, [inPanel, recordKey])
+  }, [inPanel, recordKey, toCustomer])
 
   // R / N from anywhere in the column outside a field (T5-F11); the feed's own J / K stay with the feed.
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
