@@ -227,7 +227,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
           money: true,
           number: true,
           text: (line) => gridMoney(byLine(line)?.own ?? null, currency, locale),
-          ...(mayType ? { edit: { kind: 'number' as const } } : {}),
+          ...(mayType ? { edit: { kind: 'number' as const }, editText: (line: DraftGridLine | null) => byLine(line)?.own ?? '', typedNumber: (value: number) => gridMoney(value, currency, locale) } : {}),
           aliases: ['price', 'unit price', 'prezzo', 'brand price'],
         },
         {
@@ -237,10 +237,10 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
           pinned: 'right', // approved design: prices beside the ⋯ (check-row-actions ALLOW)
           width: 128,
           money: true,
-          text: (line) => (line ? priceCheckWords(priceCheckOf(byLine(line)?.own ?? null, byLine(line)?.list ?? null), currency, locale, t) : ''),
+          text: (line) => (line ? priceCheckWords(priceCheckOf(byLine(line)?.own ?? null, byLine(line)?.list ?? null), locale, t) : ''),
           renderer: ({ row }) => {
             const check = priceCheckOf(byLine(row.line)?.own ?? null, byLine(row.line)?.list ?? null)
-            return <PriceCheckChip check={check} words={priceCheckWords(check, currency, locale, t)} />
+            return <PriceCheckChip check={check} words={priceCheckWords(check, locale, t)} />
           },
         },
         {

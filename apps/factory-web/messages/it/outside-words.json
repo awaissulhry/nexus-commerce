@@ -236,9 +236,6 @@
       "severalSizes": "Questa riga ha più taglie: cambiatele nella sua finestra delle taglie.",
       "severalSizesHint": "Più taglie: aprite la finestra delle taglie (Invio).",
       "sizeFirst": "Scegliete prima la taglia."
-    },
-    "col": {
-      "yourPrice": "Il vostro prezzo"
     }
   },
   "product-cell": {

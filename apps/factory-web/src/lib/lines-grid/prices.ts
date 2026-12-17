@@ -1,4 +1,4 @@
-import { formatLegalMoney } from '../i18n/format'
+import { formatBareMoney, formatLegalMoney } from '../i18n/format'
 import type { Locale } from '../i18n/locales'
 
 /**
@@ -6,14 +6,18 @@ import type { Locale } from '../i18n/locales'
  * exist only when the host passes price data (a person with the price right); without it the grid has no such column and writes no
  * amount. "Same?" is money data too: it is said only from the two prices a price holder already reads.
  *
- * `gridMoney` is THE ONE function every amount of the grid goes through (the factory's one money writer, lib/i18n/format.ts). Session
- * 1's money privacy (`lib/money-privacy`: <Money>, formatMoneyPrivate, useMoneyHidden) swaps in HERE, in one place.
+ * `gridMoney` is THE ONE function every amount of the grid goes through: the factory's one money writer (lib/i18n/format.ts) —
+ * `formatLegalMoney`, and `formatBareMoney` for the Same? difference, which has no currency mark ("≠ +15.00", the design) — so the
+ * money eye (N18, lib/money-privacy) hides every amount of the grid, on the cells there and on the ones drawn later. The amounts
+ * below are numbers, never hand-written strings. A cell where a price is typed carries `fw-money-input` (view/LinesGrid.tsx,
+ * view/LineCards.tsx): its typed value hides too.
  */
-export function gridMoney(amount: string | number | null | undefined, currency: string, locale: Locale, options: { readonly signed?: boolean } = {}): string {
+export function gridMoney(amount: string | number | null | undefined, currency: string | null, locale: Locale, options: { readonly signed?: boolean } = {}): string {
   if (amount === null || amount === undefined || amount === '') return ''
   const value = typeof amount === 'number' ? amount : Number(amount)
   if (!Number.isFinite(value)) return ''
-  const written = formatLegalMoney(options.signed ? Math.abs(value) : value, currency, locale)
+  const shown = options.signed ? Math.abs(value) : value
+  const written = currency === null ? formatBareMoney(shown, locale) : formatLegalMoney(shown, currency, locale)
   if (!options.signed) return written
   return value > 0 ? `+${written}` : value < 0 ? `−${written}` : written
 }
@@ -27,7 +31,7 @@ export function centsOf(amount: string | null | undefined): number | null {
 }
 
 /** The line's price check: the same, a difference (factory − brand), no brand price, or no factory price yet. */
-export type PriceCheck = { readonly kind: 'same' } | { readonly kind: 'differs'; readonly diff: string } | { readonly kind: 'noBrand' } | { readonly kind: 'noFactory' }
+export type PriceCheck = { readonly kind: 'same' } | { readonly kind: 'differs'; readonly diff: number } | { readonly kind: 'noBrand' } | { readonly kind: 'noFactory' }
 
 /**
  * Same? (O5; lead's rule 12-17): the difference is ALWAYS the factory price − the brand price, on BOTH doors (office and portal) —
@@ -40,20 +44,20 @@ export function priceCheckOf(brand: string | null | undefined, factory: string |
   if (brandCents === null) return { kind: 'noBrand' }
   if (factoryCents === null) return { kind: 'noFactory' }
   const diff = factoryCents - brandCents
-  return diff === 0 ? { kind: 'same' } : { kind: 'differs', diff: (diff / 100).toFixed(2) }
+  return diff === 0 ? { kind: 'same' } : { kind: 'differs', diff: diff / 100 }
 }
 
-/** The check's words: "✓ same" · "≠ +€ 15.00" · "— no brand price" · "— no factory price" (`t` = the grid's catalogue). */
-export function priceCheckWords(check: PriceCheck, currency: string, locale: Locale, t: (key: string, params?: Record<string, string | number>) => string): string {
-  if (check.kind === 'differs') return t('price.differs', { diff: gridMoney(check.diff, currency, locale, { signed: true }) })
+/** The check's words: "✓ same" · "≠ +15.00" · "— no brand price" · "— no factory price" (`t` = the grid's catalogue). */
+export function priceCheckWords(check: PriceCheck, locale: Locale, t: (key: string, params?: Record<string, string | number>) => string): string {
+  if (check.kind === 'differs') return t('price.differs', { diff: gridMoney(check.diff, null, locale, { signed: true }) })
   return t(`price.${check.kind}`)
 }
 
-/** The line total of a price and its pieces (an amount string, two places); null without either. */
-export function lineTotalOf(price: string | null | undefined, pieces: number | null | undefined): string | null {
+/** The line total of a price and its pieces (an amount, written by `gridMoney`); null without either. */
+export function lineTotalOf(price: string | null | undefined, pieces: number | null | undefined): number | null {
   const cents = centsOf(price)
   if (cents === null || pieces === null || pieces === undefined || !Number.isFinite(pieces)) return null
-  return ((cents * pieces) / 100).toFixed(2)
+  return Math.round(cents * pieces) / 100
 }
 
 /** The bar's and the foot's counts: how many lines are the same, differ, have no brand price. */

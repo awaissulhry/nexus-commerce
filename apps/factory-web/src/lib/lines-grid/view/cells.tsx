@@ -4,7 +4,7 @@ import type { ReactElement } from 'react'
 import { Check, ChevronDown, Hourglass } from 'lucide-react'
 import { Button, Tag } from '@nexus/ui/primitives'
 import type { ICellRendererParams } from '@nexus/ui/grid'
-import type { GridRow, LinesGridColumn } from '../model'
+import { numberOf, type GridRow, type LinesGridColumn } from '../model'
 import { stateFaceOf, type LineState, type PriceCheck } from '../prices'
 
 /** What every cell of the grid reads from the grid's context. */
@@ -34,7 +34,9 @@ export function GridCell<R>(params: Params<R>): ReactElement | null {
     const Own = column.renderer
     return <Own row={row} column={column} />
   }
-  const text = row.line === null ? (typeof params.value === 'string' ? params.value : '') : column.text(row.line)
+  const typed = row.line === null && typeof params.value === 'string' ? params.value : ''
+  const typedNumber = typed !== '' && column.typedNumber ? numberOf(typed) : null
+  const text = row.line === null ? (typedNumber !== null && !Number.isNaN(typedNumber) ? column.typedNumber!(typedNumber) : typed) : column.text(row.line)
   const sub = row.line === null ? null : (column.sub?.(row.line) ?? null)
   const editable = context.writes && column.edit !== undefined && (column.editable?.(row.line) ?? true)
   const list = editable && column.edit?.kind === 'list'
@@ -82,7 +84,7 @@ export function StateChip({ state, door, words, onVerb, verbWords }: { readonly 
   )
 }
 
-/** The Same? cell (O5): "✓ same" green, "≠ +€ 15.00" amber, the rest quiet words. */
+/** The Same? cell (O5): "✓ same" green, "≠ +15.00" amber, the rest quiet words. */
 export function PriceCheckChip({ check, words }: { readonly check: PriceCheck; readonly words: string }): ReactElement {
   if (check.kind === 'same' || check.kind === 'differs') return <Tag tone={check.kind === 'same' ? 'success' : 'warning'}>{words}</Tag>
   return <span className="fw-lg-quiet">{words}</span>

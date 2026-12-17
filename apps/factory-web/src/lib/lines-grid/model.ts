@@ -112,6 +112,10 @@ export interface LinesGridColumn<R> {
   readonly hiddenAtFirst?: boolean
   /** The cell's words: what it shows, what ⌘C copies and what a phone card says. */
   readonly text: (line: R | null) => string
+  /** What the editor opens with (a price: the plain amount, "545.00", never "€ 545.00", which no number field reads); default: `text`. */
+  readonly editText?: (line: R | null) => string
+  /** How a number typed in an empty row reads until its line comes back (a price: through the money writer); default: the number. */
+  readonly typedNumber?: (value: number) => string
   /** A second line under the words (a product's kind). */
   readonly sub?: (line: R | null) => string | null
   /** The cell holds words of the person's own (drawn in italics: "Other", own size words). */

@@ -300,8 +300,8 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
           if (!row) return ''
           const now = params.context as LinesGridContext | undefined
           const typedCell = row.line === null ? now?.typed.get(row.key)?.[column.colId] : undefined
-          if (typedCell) return typedCell.kind === 'words' ? typedCell.text : typedCell.kind === 'pick' ? typedCell.label : typedCell.kind === 'number' ? String(typedCell.value ?? '') : ''
-          return column.text(row.line)
+          if (typedCell) return typedCell.kind === 'words' ? typedCell.text : typedCell.kind === 'pick' ? typedCell.label : typedCell.kind === 'number' ? (typedCell.value === null || Number.isNaN(typedCell.value) ? '' : String(typedCell.value)) : ''
+          return (column.editText ?? column.text)(row.line)
         },
         editable: (params) => {
           const row = params.data
@@ -331,6 +331,8 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
           const row = params.data
           const classes = ['fw-lg-td']
           if (column.number) classes.push('is-num')
+          // A cell where a price is typed (Brand price, Factory price): its editor opens in this cell (the money eye, N18).
+          if (column.money && row && edit && writes && (column.editable ? column.editable(row.line) : true)) classes.push('fw-money-input')
           if (row && (params.context as LinesGridContext | undefined)?.refused.has(row.key)) classes.push('is-refused')
           return classes
         },

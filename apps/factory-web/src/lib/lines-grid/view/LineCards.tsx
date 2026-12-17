@@ -108,6 +108,7 @@ export function LineCards<R>(props: {
 /** One field of a card: a list opens the sheet; words and numbers are typed in place (written on leaving the field). */
 function CardValue<R>({ row, column, may, label, placeholder, onPick, onInput }: { readonly row: GridRow<R>; readonly column: LinesGridColumn<R>; readonly may: boolean; readonly label: string; readonly placeholder: string; readonly onPick: () => void; readonly onInput: (row: GridRow<R>, columnId: string, input: CellInput) => void }): ReactElement {
   const text = column.text(row.line)
+  const start = (column.editText ?? column.text)(row.line)
   const sub = column.sub?.(row.line) ?? null
   const [typed, setTyped] = useState<string | null>(null)
   if (column.renderer && (!may || column.edit?.kind !== 'list')) return <column.renderer row={row} column={column} />
@@ -131,12 +132,13 @@ function CardValue<R>({ row, column, may, label, placeholder, onPick, onInput }:
     return (
       <Input
         size="sm"
+        {...(column.money ? { className: 'fw-money-input' } : {})}
         aria-label={label}
         inputMode={edit.kind === 'number' ? 'decimal' : undefined}
-        value={typed ?? text}
+        value={typed ?? start}
         onChange={(event) => setTyped(event.target.value)}
         onBlur={() => {
-          if (typed === null || typed === text) return
+          if (typed === null || typed === start) return
           const input = inputOfEdit(typed, edit, [])
           setTyped(null)
           if (input.kind !== 'new') onInput(row, column.colId, input)

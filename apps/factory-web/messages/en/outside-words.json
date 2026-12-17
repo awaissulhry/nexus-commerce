@@ -236,9 +236,6 @@
       "severalSizes": "This line has several sizes: change them in its sizes window.",
       "severalSizesHint": "Several sizes: open the sizes window (Enter).",
       "sizeFirst": "Choose the size first."
-    },
-    "col": {
-      "yourPrice": "Your price"
     }
   },
   "product-cell": {

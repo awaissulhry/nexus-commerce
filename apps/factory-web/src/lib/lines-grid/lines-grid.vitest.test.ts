@@ -5,6 +5,7 @@ import { ADD_ROWS, START_ROWS, addEmpties, emptiesAfterUse, gridRowsOf, inputOfE
 import { filterChoices, matchChoice, parseTsv, pastePlan, writesOfPaste, type PasteColumn } from './paste'
 import { hiddenCount, isHidden, labelMapOf, layoutOfJson, layoutOfPreferences, preferencesOfLayout, shownColumns, START_LAYOUT, type GridLayout } from './labels'
 import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf, priceCheckWords, stateFaceOf, LINE_STATES } from './prices'
+import { MONEY_DOTS, maskText } from '../money-privacy/mask'
 
 const words = (locale: Locale, reader: 'office' | 'outside' = 'office') => createTranslator(locale, catalogueFor(locale, 'lines-grid', reader))
 
@@ -154,28 +155,35 @@ describe('ONE label map and the layout (N6, D4)', () => {
 })
 
 describe('the price check words (O5; lead 12-17: factory − brand on BOTH doors)', () => {
-  it('the office: brand € 545.00 beside factory € 560.00 reads ≠ +€ 15.00', () => {
+  it('the office: brand € 545.00 beside factory € 560.00 reads ≠ +15.00 (the design: no currency mark)', () => {
     const check = priceCheckOf('545.00', '560.00')
-    expect(check).toEqual({ kind: 'differs', diff: '15.00' })
-    expect(priceCheckWords(check, 'EUR', 'en', words('en', 'office'))).toBe('≠ +€ 15.00')
+    expect(check).toEqual({ kind: 'differs', diff: 15 })
+    expect(priceCheckWords(check, 'en', words('en', 'office'))).toBe('≠ +15.00')
   })
-  it('the customer portal: the same two prices read the same sign, ≠ +€ 15.00', () => {
-    expect(priceCheckWords(priceCheckOf('545.00', '560.00'), 'EUR', 'en', words('en', 'outside'))).toBe('≠ +€ 15.00')
-    expect(priceCheckWords(priceCheckOf('545.00', '560.00'), 'EUR', 'it', words('it', 'outside')).replace(/\u00a0/g, ' ')).toBe('≠ +15,00 €')
+  it('the customer portal: the same two prices read the same sign, ≠ +15.00', () => {
+    expect(priceCheckWords(priceCheckOf('545.00', '560.00'), 'en', words('en', 'outside'))).toBe('≠ +15.00')
+    expect(priceCheckWords(priceCheckOf('545.00', '560.00'), 'it', words('it', 'outside'))).toBe('≠ +15,00')
   })
   it('a brand price above the factory price is a minus', () => {
-    expect(priceCheckWords(priceCheckOf('600', '560'), 'EUR', 'en', words('en'))).toBe('≠ −€ 40.00')
+    expect(priceCheckWords(priceCheckOf('600', '560'), 'en', words('en'))).toBe('≠ −40.00')
   })
   it('same, no brand price, no factory price', () => {
-    expect(priceCheckWords(priceCheckOf('9.5', '9.50'), 'EUR', 'en', words('en'))).toBe('✓ same')
-    expect(priceCheckWords(priceCheckOf(null, '610.00'), 'EUR', 'en', words('en'))).toBe('— no brand price')
-    expect(priceCheckWords(priceCheckOf('0.10', null), 'EUR', 'it', words('it'))).toBe('— nessun prezzo della fabbrica')
+    expect(priceCheckWords(priceCheckOf('9.5', '9.50'), 'en', words('en'))).toBe('✓ same')
+    expect(priceCheckWords(priceCheckOf(null, '610.00'), 'en', words('en'))).toBe('— no brand price')
+    expect(priceCheckWords(priceCheckOf('0.10', null), 'it', words('it'))).toBe('— nessun prezzo della fabbrica')
     expect(priceCheckCounts([priceCheckOf('1', '1'), priceCheckOf('1', '2'), priceCheckOf(null, '2'), priceCheckOf('545', '560')])).toEqual({ same: 1, differ: 2, noBrand: 1 })
   })
   it('every amount goes through ONE writer; a line total is price × pieces', () => {
     expect(gridMoney('560', 'EUR', 'en')).toBe('€ 560.00')
     expect(gridMoney(null, 'EUR', 'en')).toBe('')
-    expect(lineTotalOf('560.00', 2)).toBe('1120.00')
+    expect(lineTotalOf('560.00', 2)).toBe(1120)
+    expect(gridMoney(lineTotalOf('54.55', 3), 'EUR', 'en')).toBe('€ 163.65')
+  })
+  it('the money eye (N18) hides the grid\'s amounts and the Same? difference, not the pieces', () => {
+    expect(maskText(gridMoney('560', 'EUR', 'en'))).toBe(`€ ${MONEY_DOTS}`)
+    expect(maskText(priceCheckWords(priceCheckOf('545.00', '560.00'), 'en', words('en', 'outside')))).toBe(`≠ ${MONEY_DOTS}`)
+    expect(maskText(priceCheckWords(priceCheckOf('600', '560'), 'it', words('it')))).toBe(`≠ ${MONEY_DOTS}`)
+    expect(maskText('12')).toBeNull()
     expect(lineTotalOf(null, 2)).toBeNull()
   })
 })
