@@ -157,7 +157,7 @@
       },
       "counterLapsed": "La nostra controproposta è scaduta: rifiuta la richiesta con delle parole; non si accetta senza il sì del cliente.",
       "noAccept": "Ora non si può accettare.",
-      "counterAgreed": "Il cliente ha detto sì alla nostra controproposta: accetta la richiesta per eseguirla.",
+      "counterAgreed": "Il cliente ha detto sì alla nostra controproposta: accetta la richiesta per eseguirla. La può rifiutare solo chi può decidere per il cliente.",
       "noRefuse": "Ora non si può rifiutare.",
       "noCounterResume": "Una ripresa si accetta o si rifiuta: tocca al cliente finire la pausa.",
       "counteredOnce": "Una richiesta ha una sola controproposta: ora rispondi.",
@@ -298,6 +298,18 @@
       "TOP_OF_PRODUCTION": "Primi capi di produzione (TOP)",
       "BRAND": "Un campione per il loro marchio"
     },
+    "stepUp": {
+      "title": "Conferma con la tua app di autenticazione",
+      "sentence": "Il cliente era d’accordo. Rifiutare annulla il suo sì, quindi serve un codice nuovo.",
+      "confirm": "Conferma",
+      "problem": {
+        "wrong": "Codice non accettato. Scrivi il codice più recente.",
+        "locked": "Troppi codici sbagliati. Aspetta qualche minuto.",
+        "noAuthenticator": "Il tuo account non ha ancora l’app di autenticazione: impostala nel tuo profilo.",
+        "tooMany": "Troppi tentativi: aspetta un momento.",
+        "failed": "Non è stato possibile controllare il codice. Riprova."
+      }
+    },
     "refusal": {
       "NO_WORK": "L’ordine non ha ancora ordini di lavoro aperti: niente da mettere in pausa. Rifiuta con delle parole, o accetta quando ci sono.",
       "MIXED": "Un ordine di lavoro dell’ordine è stato fatto prima della regola di un solo cliente e fa anche capi di altri clienti: rispondi a mano.",
@@ -311,7 +323,7 @@
       "ACCEPTED": "Questa richiesta ha già una risposta.",
       "REFUSED": "Questa richiesta ha già una risposta.",
       "COUNTER_WAITING": "La nostra controproposta aspetta la risposta del cliente.",
-      "COUNTER_AGREED": "Il cliente ha detto sì alla nostra controproposta: accetta la richiesta per eseguirla.",
+      "COUNTER_AGREED": "Il cliente ha detto sì alla nostra controproposta: accetta la richiesta per eseguirla, o rifiutala con delle parole.",
       "COUNTER_REFUSED": "Il cliente ha detto no alla nostra controproposta: la richiesta è ritirata.",
       "COUNTER_LAPSED": "La nostra controproposta è scaduta: rifiuta la richiesta con delle parole.",
       "EXTRA_OUTCOME": "Ci sono già pezzi tagliati oltre la nuova quantità: scegli prima cosa fare dei pezzi in più (tieni e addebita al cliente, tieni come rimanenza, o scarta).",
@@ -321,6 +333,8 @@
       "NOT_OPEN": "L’ordine non è più in produzione.",
       "URGENCY_OFF": "Gli ordini urgenti del cliente sono spenti: accendili nella sua scheda dei limiti, o rifiuta.",
       "LOCKED": "Abbiamo bloccato questo ordine come normale: prima sbloccalo sull’ordine di lavoro, o rifiuta.",
+      "SECOND_PERSON": "Le risposte di questo cliente le cambia solo una seconda persona: prima chiedi a un collega in Home › Approvazioni.",
+      "PENDING": "Un collega sta già decidendo su questa risposta del cliente: aspettalo in Home › Approvazioni.",
       "other": "È stata rifiutata così com’è: apri l’ordine per vedere perché.",
       "moved": "È cambiata da quando l’hai letta: è stata riletta.",
       "gone": "Questa richiesta non c’è più."

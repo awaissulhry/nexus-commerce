@@ -68,6 +68,8 @@ import { useOrderLinks } from './links/use-order-links'
 import { useDeliverTo } from './overview/use-deliver-to' // owr-s2-7 step 1
 import { useMockupPages } from './overview/use-mockup-pages' // owr-s2-7: the mockup viewer's read, made here (check-view-boundaries)
 import { forgetRecord } from '../../../../lib/record-picture/cache' // owr-buildc-f5f6s (row 21): the order's picture read again after a mockup is on
+import { mayAskProof, proofLinesOf } from './proof/model' // owr-s3-asks
+import { ProofAskWindow } from './proof/ProofAsk' // owr-s3-asks
 import { useFloorAsks } from './production/use-floor-asks' // owr-s2-9w G1: the floor's asks of the order
 import { useAskAcceptance } from './changes/use-ask-acceptance' // owr-s2-9w G2: Ask <customer> to accept
 import { useAddCharge } from './use-add-charge' // owr-s2-9w G3: Add a charge
@@ -694,6 +696,10 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // gh-s1-desk (E9): a design sent anyway and refused says why in its window (the flow's problem: a key of ours, else the server's words).
   const designProblem = flow.model?.design.problem ? flowWords(flow.model.design.problem) : null // gh-s1-words-2 (E8): always a key of ours
   // ---- end owb-of5
+  // owr-s3-asks (N14 item 7): "Ask to approve the proof…" — the lines it may ask on, the one whose window is open.
+  const [proofLine, setProofLine] = useState<string | null>(null)
+  const proofLines = order.status === 'ready' && mayAskProof(session.permissions) ? proofLinesOf(order.value) : []
+  const proofAsked = proofLines.find((line) => line.id === proofLine) ?? null
   const depthFiles = useMemo(() => (orderRead ? orderFilesOf(orderRead).filter((file) => file.version !== undefined).map((file) => ({ id: file.id, originalName: file.name, contentType: file.contentType, version: file.version! })) : null), [orderRead])
   // fx3w: `fileDepth` (the page's `depth` is the orders in depth, B-W2b-323).
   const fileDepth = useFileDepth({
@@ -959,6 +965,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     schedule,
     amendments,
     askAcceptance: askAcceptance.state, // owr-s2-9w G2
+    proofLines, // owr-s3-asks (N14 item 7)
     addCharge: addCharge.model, // owr-s2-9w G3
     changeStyles,
     margin: margin.model,
@@ -1055,6 +1062,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
         onRetryAsks: asks.again, // F-PT-103
         floorAsks: floorAsks.actions, // owr-s2-9w G1
         onAskAcceptance: askAcceptance.onAsk, // owr-s2-9w G2
+        onAskProof: setProofLine, // owr-s3-asks (N14 item 7)
         addCharge: addCharge.actions, // owr-s2-9w G3
         onSpecsSeen: () => setSpecsSeen(true), // F-PT-401 (L6)
         onRetrySpec: styleSpecs.again, // F-PT-401
@@ -1105,6 +1113,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
     {ownColumns.window}
     {/* F-SA-244: Who was told of one change (its line's card, History's Told line) — never who read it. */}
     {toldOpen && readyId && <WhoWasToldDialog orderId={readyId} messageId={toldOpen} onClose={() => setToldOpen(null)} />}
+    {/* owr-s3-asks (N14 item 7): the proof of a made-to-measure line: the ONE "Ask a partner to approve" window, on the line. */}
+    {proofAsked && readyId && order.status === 'ready' && <ProofAskWindow key={proofAsked.id} api={api} orderId={readyId} line={proofAsked} number={order.value.number} party={order.value.party ? { name: customerNameOf(order.value.party), emails: [] } : null} onClose={() => setProofLine(null)} />}
     {/* F-OF-301: Versions… of the order's own files — the page's ONE depth window. */}
     <DepthDialogs depth={fileDepth.model} actions={fileDepth.actions} />
     {/* owr-s2-mounts (BLOCKS A47): the customer already has a design to approve (409 override/REPLACES_WAITING) — sent again with a

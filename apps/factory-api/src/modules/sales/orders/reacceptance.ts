@@ -3,7 +3,7 @@ import { amendmentDiff, type OrderSnapshot } from '@nexus/factory-domain/sales/a
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
-import { words, type RecordAdapter } from '../../../platform/approvals-out/adapter'
+import { orderEndedWords, words, type RecordAdapter } from '../../../platform/approvals-out/adapter'
 // B-W2b-309
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { formatDate, formatMoney } from '@nexus/factory-domain/documents/format'
@@ -47,7 +47,7 @@ async function latestRevision(client: Client, orderId: string): Promise<number> 
 }
 
 // B-W2b-309 (SAL-219, SAL-221) --------------------------------------------------------------------------------------------
-/** The priced parts, the fee and the extra deposit of a priced change, as facts the customer reads (its own prices). */
+/** The priced parts, the fee and the extra deposit of a priced change, as facts the customer reads (its own prices: `priceFacts`, the price grain). */
 async function pricedFacts(client: Client, row: { readonly priceDeltaLines: unknown; readonly feeAmount: number | null; readonly depositRequestId: string | null; readonly order: { readonly currency: string } }, locale: ApprovalLocale) {
   const language = locale === 'it' ? 'it' : 'en'
   const money = (amount: number) => formatMoney(amount, row.order.currency, language)
@@ -101,13 +101,13 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
     const typed = isAutomaticReason(row.reason) ? '' : row.reason
     return {
       facts: [
-        { label: words(locale, 'Ordine', 'Order'), value: row.order.number },
+        { label: words(locale, 'Ordine', 'Order'), value: row.order.number, ownOrder: true }, // owr-s3-asks: "Your order 12"
         { label: words(locale, 'Revisione', 'Revision'), value: String(row.revision) },
         ...(typed === '' ? [] : [{ label: words(locale, 'Perché è cambiato', 'Why it changed'), value: typed }]),
         { label: words(locale, 'Attenzione', 'Please note'), value: words(locale, "La vostra accettazione precedente decade se cambia il valore netto dell'ordine.", 'Your earlier acceptance ends if the net value changes.') },
-        // B-W2b-309 (SAL-219, SAL-221): the price of a change after production started, and the extra deposit it asks.
-        ...(await pricedFacts(client, row, locale)),
       ],
+      // B-W2b-309 (SAL-219, SAL-221): the price of a change after production started, and the extra deposit it asks (owr-s3-asks: apart).
+      priceFacts: await pricedFacts(client, row, locale),
       revisedOrder: {
         orderNumber: row.order.number,
         revision: row.revision,
@@ -121,8 +121,10 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
     }
   },
   async answerHeld(client, request, locale) {
-    const row = await client.salesOrderAmendment.findUnique({ where: { id: request.recordId }, select: { revision: true, order: { select: { id: true, reapprovalNeededAt: true } } } })
+    const row = await client.salesOrderAmendment.findUnique({ where: { id: request.recordId }, select: { revision: true, order: { select: { id: true, status: true, reapprovalNeededAt: true } } } })
     if (!row) return words(locale, 'Questo ordine non è più disponibile.', 'This order is no longer available.')
+    const ended = orderEndedWords(row.order.status, locale) // owr-s3-asks (N14 item 6)
+    if (ended) return ended
     if (row.revision !== (await latestRevision(client, row.order.id))) return words(locale, "L'ordine è stato cambiato di nuovo: vi mandiamo la versione più recente da approvare.", 'The order was changed again: we will send you the newest version to approve.')
     if (row.order.reapprovalNeededAt === null) return words(locale, "Questo ordine non attende più la vostra conferma.", 'This order no longer waits for your confirmation.')
     return null

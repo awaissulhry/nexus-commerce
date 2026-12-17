@@ -118,13 +118,19 @@ export function portalMainPixels(viewport: number): number {
 /** The address term that keeps the full-width conversation open below 1280 px (Back closes it: the browser's history holds it). */
 export const PORTAL_THREAD_PARAM = 'thread'
 
+/** owr-s3-asks (N14 item 3): the message a door names (`#message:<id>`, a floor question's: the API's taskAnchor), or null. */
+export function portalMessageOf(hash: string): string | null {
+  const match = /^#message(?::|%3A)([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(hash)
+  return match ? match[1]! : null
+}
+
 /**
  * What an address asks of the frame on arrival (R-8: every old address keeps working): an old `?tab=messages` (a list's Messages
  * link, a mail, a notification), `?thread=new` (a list's new-messages mark) or the anchor `#messages` shows the conversation; the
  * page's own tab rule then opens its first tab for `messages` (`tabOrFirst`). `?thread=open` is the narrow page's own view: kept.
  */
 export function portalArrivalOf(search: string | { get(name: string): string | null } | null | undefined, hash = ''): { readonly openThread: boolean; readonly focus: boolean } {
-  const anchor = hash === '#messages'
+  const anchor = hash === '#messages' || portalMessageOf(hash) !== null // owr-s3-asks: a message's own door
   if (!search) return { openThread: anchor, focus: false }
   const params = typeof search === 'string' ? new URLSearchParams(search.startsWith('?') ? search : `?${search}`) : search
   const old = params.get('tab') === 'messages'

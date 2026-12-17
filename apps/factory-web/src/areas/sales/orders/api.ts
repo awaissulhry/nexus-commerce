@@ -1261,7 +1261,7 @@ export function listAmendments(api: ApiClient, orderId: string, signal?: AbortSi
 // latest change saved WITHOUT the tick asks the customer after all, the SAME re-acceptance the tick starts (the order waits, the
 // REVISED_ORDER request, its e-mail to the customer's buyer only). POST /sales/orders/:orderId/ask-acceptance { version } (orders.manage;
 // the server's walk-gaps-contract.ts askAcceptanceContract). No words of the office go with it: the server writes the question.
-const askAcceptanceAnswerSchema = z.object({ orderId: z.string(), version: z.number().int(), amendment: z.object({ id: z.string(), revision: z.number().int() }), approvalRequestId: z.string(), sentTo: z.string() })
+const askAcceptanceAnswerSchema = z.object({ orderId: z.string(), version: z.number().int(), amendment: z.object({ id: z.string(), revision: z.number().int() }), approvalRequestId: z.string(), sentTo: z.string().nullable() /* owr-s3-asks (N14 item 12): asked in the portal only */ })
 export type AskAcceptanceAnswer = z.infer<typeof askAcceptanceAnswerSchema>
 export function askOrderAcceptance(api: ApiClient, orderId: string, version: number): Promise<AskAcceptanceAnswer> {
   return api.post(`${orderPath(orderId)}/ask-acceptance`, { body: { version }, schema: askAcceptanceAnswerSchema, idempotencyKey: newIdempotencyKey() })

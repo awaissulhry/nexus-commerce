@@ -122,6 +122,8 @@ export async function answerCustomerAsk(caller: CommandCaller, askId: string, bo
     tools.audit({ action: 'orders.customerFileAsk.answer', recordType: 'CustomerFileAsk', recordId: ask.id, companyId: ask.companyId, before: { state: 'OPEN' }, after: { state: 'ARRIVED', answeredFileId: file.id, answeredAt: toUtcIso(tools.now) } })
     // The ONE log's row on the order: the ask's words, then the file's name (the portal shows the name only when it may open it).
     tools.audit({ action: FILE_ASK_ANSWER_ACTION, recordType: ask.recordType, recordId: ask.recordId, companyId: ask.companyId, after: { askId: ask.id, what: ask.what, fileId: file.id, fileName: file.originalName } })
+    // owr-s3-asks (N14 item 4): the customer hears that the file came (platform/portal/notifications rules/answers.ts). Ids only.
+    tools.emit({ type: 'customer_file_ask.answered', subject: ask.recordId, companyId: ask.companyId, payload: { askId: ask.id, recordType: ask.recordType, recordId: ask.recordId, partyId: ask.partyId } })
     return null
   })
   const views = await caller.withClient(async (db) => {

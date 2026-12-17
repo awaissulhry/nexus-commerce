@@ -234,7 +234,7 @@ describe('B-OC-001: the customer’s new yes for a revised order, asked as the w
     expect((await changeOf(owner, applied.change.id)).customer).toMatchObject({ decision: 'WAITING', requestId: made.request.id })
     // The customer reads its own prices (the kind is priced): the parts and the fee are in what it answers.
     const page = await as(buyer, 'GET', `/portal/approvals/${made.request.id}`)
-    expect(JSON.stringify(page.content.facts)).toMatch(/Change fee|Costo della modifica/)
+    expect(JSON.stringify(page.content.priceFacts)).toMatch(/Change fee|Costo della modifica/)
   })
 
   it('4 · no address on file: the portal alone (send: false) — the link once, no mail, the portal task open; the real Sales template (no prices) may ask', async () => {

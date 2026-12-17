@@ -8,6 +8,8 @@ import { PORTAL_HOME_VIEW } from './permissions'
 import { PORTAL_PURCHASE_ORDERS_VIEW } from '../../purchasing/portal-orders/permissions'
 // B-W2b-185: paying is the customer's Finance and Admin (portal.payments.pay).
 import { PORTAL_PAYMENTS_PAY } from '../../payments/online/permissions'
+// owr-s3-asks: a deposit is also the Buyer's ("I paid: tell the factory").
+import { PORTAL_PAYMENTS_NOTIFY, PORTAL_SALES_ORDERS_VIEW } from '../../sales/portal-orders/permissions'
 
 /**
  * The kinds of request we make of a partner (B-W2b-167, COL-043; portal-frame.prisma PartnerTaskKind; design portal.frame
@@ -95,11 +97,45 @@ export const AREA_FOR_PARTNER: Readonly<Partial<Record<PartnerTaskKind, Readonly
   APPROVE: Object.freeze({ SUPPLIER: 'home', SUBCONTRACTOR: 'home', GUEST: 'home' }),
 })
 
+// ---- owr-s3-asks (Owner round 2026-12-17, N14 items 3 and 13): a request whose SOURCE says more than its kind — the first word of its
+// sourceKey (`DepositRequest:<id>`). A deposit or a rest before shipping is asked for on an ORDER (there is no invoice yet) and a
+// question from the floor is ONE message: its own words, who it is for, where its badge sits and where its door opens.
+export interface TaskAbout {
+  readonly what: Words
+  /** With the portal's Home: all of these … */
+  readonly needs: readonly Permission[]
+  /** … and at least one of these (empty: nothing more). In place of the kind's own `needs`. */
+  readonly needsAny: readonly Permission[]
+  readonly area: PortalArea
+}
+
+export const TASK_ABOUT: Readonly<Record<string, TaskAbout>> = Object.freeze({
+  // Whoever pays (Finance, Admin) or tells us that it paid (the Buyer), always with the price grain (PAY_INVOICE's own grain).
+  DepositRequest: Object.freeze<TaskAbout>({ what: { it: "Paga l'acconto per {label}", en: 'Pay the deposit for {label}' }, needs: [PORTAL_HOME_VIEW, PORTAL_SALES_ORDERS_VIEW], needsAny: [PORTAL_PAYMENTS_PAY, PORTAL_PAYMENTS_NOTIFY], area: 'orders' }),
+  RestRequest: Object.freeze<TaskAbout>({ what: { it: 'Paga il resto prima della spedizione per {label}', en: 'Pay the rest before shipping for {label}' }, needs: [PORTAL_HOME_VIEW, PORTAL_SALES_ORDERS_VIEW], needsAny: [PORTAL_PAYMENTS_PAY, PORTAL_PAYMENTS_NOTIFY], area: 'orders' }),
+  FloorAsk: Object.freeze<TaskAbout>({ what: { it: 'Rispondi alla nostra domanda su {label}', en: 'Answer our question about {label}' }, needs: [PORTAL_HOME_VIEW, PORTAL_SALES_ORDERS_VIEW, PORTAL_COMMENT], needsAny: [], area: 'orders' }),
+})
+
+/** What a request's source says of it (TASK_ABOUT), by its sourceKey or by that word alone; null: only its kind. */
+export function taskAboutOf(source: string | null | undefined): { readonly key: string; readonly about: TaskAbout } | null {
+  const key = source?.split(':', 1)[0] ?? ''
+  return key !== '' && Object.hasOwn(TASK_ABOUT, key) ? { key, about: TASK_ABOUT[key]! } : null
+}
+
+/** Where a request's door opens on its record's page: a floor question at its own message (`FloorAsk:<call>:<message>`), else the request. */
+export function taskAnchor(task: { readonly id: string; readonly sourceKey?: string | null }): string {
+  const messageId = taskAboutOf(task.sourceKey)?.key === 'FloorAsk' ? (task.sourceKey!.split(':')[2] ?? '') : ''
+  return messageId !== '' ? `message:${messageId}` : `task:${task.id}`
+}
+// ---- end owr-s3-asks
+
 /** The rail area whose badge counts a task of this kind for a person of this partner kind (unknown or none: the kind's own). */
-export function taskArea(kind: PartnerTaskKind, partnerKind: string | null | undefined): PortalArea {
+export function taskArea(kind: PartnerTaskKind, partnerKind: string | null | undefined, source?: string | null /* owr-s3-asks */): PortalArea {
+  const about = taskAboutOf(source)
+  if (about) return about.about.area
   const byKind = AREA_FOR_PARTNER[kind]
   return (partnerKind && byKind && Object.hasOwn(byKind, partnerKind) ? byKind[partnerKind as PartnerKind] : undefined) ?? KIND_RULES[kind].area
 }
 
-/** The request's sentence in a language, the record's label put in. */
-export const taskWords = (kind: PartnerTaskKind, label: string, locale: PortalLocale): string => KIND_RULES[kind].what[locale].replace('{label}', label)
+/** The request's sentence in a language, the record's label put in (owr-s3-asks: its source's own sentence when it has one). */
+export const taskWords = (kind: PartnerTaskKind, label: string, locale: PortalLocale, source?: string | null): string => (taskAboutOf(source)?.about ?? KIND_RULES[kind]).what[locale].replace('{label}', () => label)

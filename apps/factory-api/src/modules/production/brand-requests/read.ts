@@ -6,6 +6,7 @@ import { anyOf /* fx-7 */, can, NO_ROWS, scopeWhere, type Actor, type ScopeColum
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { cancelFeeFor } from '@nexus/factory-domain/sales/change-requests/fee'
+import { mayPutBack } from '../../sales/change-requests/refuse-agreed' // owr-s3-asks
 import { officeAnswersOf, type CounterState } from '@nexus/factory-domain/sales/change-requests/counter'
 import { ASK_RULES, ORDER_REQUEST_KINDS, type OrderRequestKind, type RequestStatus } from '@nexus/factory-domain/sales/change-requests/rules'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
@@ -107,7 +108,7 @@ export async function brandRequestViews(db: Reader, context: OfficeContext, rows
       acceptWords: { it: rule.acceptWords.it, en: rule.acceptWords.en },
       waitingOn: answers.waitingOn,
       standing: { it: answers.words.it, en: answers.words.en },
-      may: { accept: permitted && answers.accept, refuse: permitted && answers.refuse, counter: permitted && answers.counter, counterWithPrice: permitted && answers.counter && seesPrices },
+      may: { accept: permitted && answers.accept, refuse: permitted && answers.refuse && (counterStateFrom(row, statuses) !== 'AGREED' || mayPutBack(actor, row)) /* owr-s3-asks (N14 item 10) */, counter: permitted && answers.counter, counterWithPrice: permitted && answers.counter && seesPrices },
       batch: row.batchId && batch ? { id: row.batchId, count: batch.count, waiting: batch.waiting } : null,
     }
   })

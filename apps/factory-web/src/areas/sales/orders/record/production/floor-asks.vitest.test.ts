@@ -72,7 +72,9 @@ describe('G1: the contract mirror and its walls', () => {
   it('WALL: the row reads no person — no worker, no asker, no name (only the basket code, the office\'s own)', () => {
     const keys = Object.keys(floorAskSchema.shape)
     // owr-s2-16 (pin moved): + the piece's picture (owr-s2-9c) — a file and its preview address, never a person.
-    expect([...keys].sort()).toEqual(['about', 'basketCode', 'callId', 'customerAskedAt', 'may', 'picture', 'since', 'state', 'to', 'typeCode'])
+    // owr-s3-asks (pin moved): + what the customer replied in the chat (the words, when and which message; never who).
+    expect([...keys].sort()).toEqual(['about', 'basketCode', 'callId', 'customerAskedAt', 'customerReply', 'may', 'picture', 'since', 'state', 'to', 'typeCode'])
+    expect(Object.keys(floorAskSchema.parse({ ...WITH_CUSTOMER, customerReply: { messageId: 'm', text: 'Yes', at: '2026-12-17T10:00:00Z', authorId: 'u' } }).customerReply!)).toEqual(['messageId', 'text', 'at'])
     for (const key of keys) expect(key).not.toMatch(/worker|askedBy|by$|name|person|price|amount/i)
   })
   it('WALL: "Ask the customer" sends no words of the office (the server writes the ONE factory message); the answer sends only the answer', async () => {

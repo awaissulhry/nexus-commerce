@@ -63,7 +63,7 @@ import {
 } from './model'
 import { phoneBarOf, portalChordLabel, portalChords, portalNavFor, recordPageOf } from './nav/portal-nav'
 // ---- B-TH-273 (PL3-F03: no Ask modal): "Ask a question" focuses the docked conversation, else opens the conversation's page.
-import { accountConversationHref, askHref, portalArrivalCleaned, portalArrivalOf } from './record/model'
+import { accountConversationHref, askHref, portalArrivalCleaned, portalArrivalOf, portalMessageOf } from './record/model'
 import { PORTAL_ASK_EVENT } from './record/PortalRecordFrame'
 // B-TH-273 (PL3-F05): messages by mail "as it happens" is said as the default beside the setting.
 import { emailTopicNoteKey } from './model'
@@ -600,7 +600,9 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
     if (arrivedAt.current === key) return
     arrivedAt.current = key
     if (!portalArrivalOf(window.location.search, window.location.hash).openThread) return
+    const messageId = portalMessageOf(window.location.hash) // owr-s3-asks: "Answer our question": the chat opens at that message
     window.history.replaceState(null, '', `${window.location.pathname}${portalArrivalCleaned(window.location.search, false)}`)
+    if (messageId) askJump({ type: chatHere.type, id: chatHere.id, messageId })
     setChat(chatOpensAt(chatHere))
   }, [band?.chat])
 
