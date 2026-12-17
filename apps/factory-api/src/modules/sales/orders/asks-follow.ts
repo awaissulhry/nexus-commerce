@@ -5,6 +5,7 @@ import { withdrawOpenInCancel } from '../../../platform/approvals-out/office'
 import { closeOne, closeTasksInCommand, moveDueInCommand, openTaskInCommand, reopenInCommand, TASK_COLUMNS, tasksOfRecord, type TaskRow } from '../../../platform/portal/tasks/store'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { lockOrderLines } from '../../production/work-orders/store' // s2-lines-tabs
+import { endRequestsWithOrder, requestsToEnd } from '../change-requests/close-on-cancel' // s2-lines-tabs
 import { endLineAsksInCommand } from '../line-asks/refuse' // s2-lines-tabs
 import type { FactoryClient } from '@nexus/factory-db'
 import { DEPOSIT_REQUEST_SOURCE, FLOOR_ASK_SOURCE, floorAskKeysOf, ORDER_ASK_PREFIXES, payRequestKey, REST_REQUEST_SOURCE } from './ask-sources'
@@ -22,10 +23,11 @@ import { lockOrder } from './store'
  *   sales.asksEndWithOrder      the order closed or cancelled: what still waits for the customer's answer on it (the order, its lines,
  *                               its changes, the Draft or Sent order it came from) is withdrawn with why; its open tasks go. A Draft
  *                               or Sent order refused or withdrawn: its own asks the same. What was answered stays as it is, and an
- *                               answer after that is refused in words (the approval is WITHDRAWN). The customer's own change requests
- *                               end in the cancel's own command (../change-requests/close-on-cancel.ts). s2-lines-tabs: the new lines
- *                               it asked for that still wait end here as WITHDRAWN with why (a closed order has no other door; after
- *                               a cancel none is left but one asked at the same moment).
+ *                               answer after that is refused in words (the approval is WITHDRAWN). s2-lines-tabs: the customer's own
+ *                               change requests and the new lines it asked for that still wait end here too, as WITHDRAWN with why (a
+ *                               closed order has no other door; a cancel ends them in its own command, so after it none is left but
+ *                               one asked at the same moment): one rule, ../change-requests/close-on-cancel.ts and ../line-asks/refuse.ts.
+ *                               A counter-offer of ours the customer agreed to and nobody finished stays, named once in the history.
  *   sales.floorAskAnswered      the customer's reply in the order's chat answers a worker's question: the message it quotes, or the only
  *                               question open on the order. The question is done; which message answered it is kept on the call's
  *                               history (`orders.floorAsk.customerReplied`), and the office reads it beside the question.
@@ -118,6 +120,8 @@ interface Ended {
   readonly tasks: readonly TaskRow[]
   /** s2-lines-tabs: the new lines of the order that still wait for our answer. */
   readonly lineAsks: number
+  /** s2-lines-tabs: the customer's change requests of the order that still wait for an answer, or were agreed and never finished (named once). */
+  readonly changeRequests: number
 }
 
 type EndedRecord = { readonly type: 'SalesOrder' | 'PortalOrderRequest'; readonly id: string }
@@ -149,13 +153,14 @@ async function waitingOnEnded(db: Client, record: EndedRecord): Promise<Ended | 
   const approvals = await db.approvalRequest.findMany({ where: { status: 'OPEN', partyId: about.partyId, OR: about.records }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const tasks = await db.partnerTask.findMany({ where: { status: 'OPEN', partyId: about.partyId, recordType: record.type, recordId: record.id, OR: ORDER_ASK_PREFIXES.map((prefix) => ({ sourceKey: { startsWith: `${prefix}:` } })) }, select: TASK_COLUMNS, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const lineAsks = record.type === 'SalesOrder' ? await db.orderLineAsk.count({ where: { orderId: record.id, partyId: about.partyId, status: 'ASKED' } }) : 0 // s2-lines-tabs
-  return { partyId: about.partyId, companyId: about.companyId, why: about.why, approvals: approvals.map((row) => row.id), tasks, lineAsks }
+  const changeRequests = record.type === 'SalesOrder' ? await requestsToEnd(db, record.id) : 0 // s2-lines-tabs
+  return { partyId: about.partyId, companyId: about.companyId, why: about.why, approvals: approvals.map((row) => row.id), tasks, lineAsks, changeRequests }
 }
 
 /** Ends what still waits for the customer on a record that ended. Returns how many asks ended. */
 export async function endAsksOf(caller: CommandCaller, record: EndedRecord, causationId?: string): Promise<number> {
   const planned = await caller.withClient((db) => waitingOnEnded(db, record))
-  if (!planned || planned.approvals.length + planned.tasks.length + planned.lineAsks === 0) return 0
+  if (!planned || planned.approvals.length + planned.tasks.length + planned.lineAsks + planned.changeRequests === 0) return 0
   const { result } = await command(caller, { name: 'orders.endAsks', input: { recordType: record.type, recordId: record.id }, ...(causationId ? { causationId } : {}) }, async (tools) => {
     if (record.type === 'SalesOrder') {
       // s2-lines-tabs: the lines' locks first, as a Confirm of new lines and the cancel take them (it holds the asks, then the order).
@@ -169,8 +174,9 @@ export async function endAsksOf(caller: CommandCaller, record: EndedRecord, caus
     for (const id of ended.approvals) if (await withdrawOpenInCancel(tools, id, null, ended.why)) withdrawn.push(id)
     for (const task of ended.tasks) await closeOne(tools, task, 'CANCELLED', null, false)
     const lineAskIds = record.type === 'SalesOrder' ? await endLineAsksInCommand(tools, { id: record.id, companyId: ended.companyId, partyId: ended.partyId }, ended.why, null) : [] // s2-lines-tabs
-    tools.audit({ action: 'orders.endAsks', recordType: record.type, recordId: record.id, companyId: ended.companyId, reason: ended.why, after: { approvalRequestIds: withdrawn, taskIds: ended.tasks.map((task) => task.id), ...(lineAskIds.length > 0 ? { lineAskIds } : {}) } })
-    return { ended: withdrawn.length + ended.tasks.length + lineAskIds.length }
+    const requests = record.type === 'SalesOrder' ? await endRequestsWithOrder(tools, { id: record.id, companyId: ended.companyId }, ended.why) : { ended: [], agreed: [] } // s2-lines-tabs
+    tools.audit({ action: 'orders.endAsks', recordType: record.type, recordId: record.id, companyId: ended.companyId, reason: ended.why, after: { approvalRequestIds: withdrawn, taskIds: ended.tasks.map((task) => task.id), ...(lineAskIds.length > 0 ? { lineAskIds } : {}), ...(requests.ended.length > 0 ? { changeRequestIds: requests.ended } : {}), ...(requests.agreed.length > 0 ? { agreedRequestIds: requests.agreed } : {}) } })
+    return { ended: withdrawn.length + ended.tasks.length + lineAskIds.length + requests.ended.length }
   })
   return result.ended
 }

@@ -10,15 +10,17 @@ import { cancelOrderInCommand } from '../orders/moves'
 import { readOrder } from '../orders/store'
 
 /**
- * s2-lines-tabs (owner round 2026-12-17, session 2 PR 3) — no new line a customer asked for stays "asked" on an order that ended, on the
- * world of the customer requests (production/testing/urgency-world: brand A and brand B, the real app, people signed in). Every name is
- * made up. Run with `node scripts/factory/run-pg-tests.mjs modules/sales/line-asks/ended-with-order`.
+ * s2-lines-tabs (owner round 2026-12-17, session 2 PR 3) — no new line and no change request of a customer stays "asked" on an order
+ * that ended, on the world of the customer requests (production/testing/urgency-world: brand A and brand B, the real app, people signed
+ * in). Every name is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/sales/line-asks/ended-with-order`.
  *
  *   person   a person cancels the order: its waiting asks are REFUSED by that person, with the cancel's words
  *   system   the system cancels it: WITHDRAWN in the same command, nobody named, the history says the order ended and why
  *   closed   an order shipped and closed while an ask waits: WITHDRAWN by the worker; a second run changes nothing
  *   late     an ask written at the moment of the cancel (it waits on a CANCELLED order): the worker ends it too
  *   database the factory withdraws no ask of an open order; an ask that ended never changes again
+ *   request  a change request that waits when the order is closed: WITHDRAWN the same way, "closed" in both histories
+ *   agreed   our counter-offer the customer agreed to and nobody finished stays, named in the history once; a counter that waits goes
  *   wall     the other customer's waiting ask is not touched by any of it
  */
 
@@ -57,7 +59,7 @@ const officeWrite = (askId: string) =>
 beforeAll(async () => {
   world = await urgencyWorld('s2_asks_ended', NS)
   manager = await world.officePerson('olga.owner@s2-ended.example.com', 'owner')
-  buyerA = await world.portalPerson('anna.buyer@s2-ended-alpha.example.com', world.ids.a, ['customer-buyer'])
+  buyerA = await world.portalPerson('anna.buyer@s2-ended-alpha.example.com', world.ids.a, ['customer-buyer', 'partner-approve'])
   buyerB = await world.portalPerson('bea.buyer@s2-ended-beta.example.com', world.ids.b, ['customer-buyer'])
   system = callerFor(world.h.database, systemContext(world.ids.tenantId, newId()))
   others = await waitingLine(buyerB, world.ids.b, 'OTHER')
@@ -127,6 +129,65 @@ describe('a new line that waits when its order ends', { timeout: SLOW_TEST_TIMEO
     await world.replica([{ sql: `UPDATE "SalesOrder" SET status = 'CLOSED' WHERE id = $1`, values: [orderId] }])
     await officeWrite(askId)
     await expect(officeWrite(askId)).rejects.toThrow(/never changes again/)
+  })
+
+  /** A request of the customer: two pieces more, or (with a counter-offer of ours) to cancel the order. */
+  async function changeAsked(label: string, counter?: 'WAITS' | 'AGREED'): Promise<{ orderId: string; requestId: string; approvalId: string | null }> {
+    const { orderId, lineId } = await world.addOrder(world.ids.a, label, '2026-10-01')
+    const made = await buyerA.browser.send('POST', `/portal/sales-orders/${orderId}/change-requests`, counter ? { kind: 'CANCEL', reasonCode: 'LEAD_TIME' } : { kind: 'CHANGE', cells: [{ lineId, size: '52', quantity: 4 }] }, { headers: { 'idempotency-key': newId() } })
+    expect(made.status, JSON.stringify(made.body)).toBe(201)
+    const requestId = (made.body as Json).request.id as string
+    if (!counter) return { orderId, requestId, approvalId: null }
+    const countered = await manager.browser.send('POST', `/production/brand-requests/${requestId}/counter`, { version: 1, note: 'Made-up: we can cancel half of it.' }, { headers: { 'idempotency-key': newId() } })
+    expect(countered.status, JSON.stringify(countered.body)).toBe(200)
+    const approvalId = (countered.body as Json).approvalRequestId as string
+    if (counter === 'AGREED') {
+      const page = (await buyerA.browser.send('GET', `/portal/approvals/${approvalId}`)).body as Json
+      const yes = await buyerA.browser.send('POST', `/portal/approvals/${approvalId}/answer`, { decision: 'APPROVED', typedName: 'Anna Buyer', version: page.request.version }, { headers: { 'idempotency-key': newId() } })
+      expect(yes.status, JSON.stringify(yes.body)).toBe(200)
+    }
+    return { orderId, requestId, approvalId }
+  }
+  /** The order shipped, then closed by a person, and the worker's part. */
+  async function closed(orderId: string): Promise<void> {
+    await world.replica([{ sql: `UPDATE "SalesOrder" SET status = 'SHIPPED' WHERE id = $1`, values: [orderId] }])
+    const { version } = await one<{ version: number }>('SELECT version FROM "SalesOrder" WHERE id = $1', [orderId])
+    const answer = await manager.browser.send('POST', `/sales/orders/${orderId}/close`, { version, reason: 'Made-up: settled by hand.' }, { headers: { 'idempotency-key': newId() } })
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    await ended(orderId, 'CLOSED')
+  }
+  const requestRow = (id: string) => one(`SELECT status::text AS status, answer, "answeredById" AS by, "withdrawnAt" IS NOT NULL AS ended FROM "OrderChangeRequest" WHERE id = $1`, [id])
+  const historiesOf = (requestId: string) => world.admin<{ action: string; after: Json; reason: string }>(`SELECT action, after, reason FROM "AuditLog" WHERE action IN ('orders.endChangeRequest', 'orders.changeRequestWithdrawn') AND after->>'requestId' = $1 ORDER BY action`, [requestId])
+  const CLOSED_WORDS = /^(The order was closed|L’ordine è stato chiuso)\.$/
+
+  it('request: one that waits on a closed order is withdrawn by the worker (the database lets it), the histories say closed', async () => {
+    const { orderId, requestId } = await changeAsked('REQUEST')
+    await closed(orderId)
+    expect(await requestRow(requestId)).toEqual({ status: 'WITHDRAWN', answer: null, by: null, ended: true })
+    const histories = await historiesOf(requestId)
+    expect(histories.map((row) => row.action)).toEqual(['orders.changeRequestWithdrawn', 'orders.endChangeRequest'])
+    for (const row of histories) {
+      expect(row.after).toMatchObject({ endedWithOrder: true, why: expect.stringMatching(CLOSED_WORDS) })
+      expect(row.reason).toMatch(CLOSED_WORDS)
+    }
+    expect((await historyOf(orderId, 'orders.endAsks')).after).toMatchObject({ changeRequestIds: [requestId] })
+    await ended(orderId, 'CLOSED')
+    expect(await historiesOf(requestId)).toHaveLength(2)
+  })
+
+  it('agreed: a counter the customer said yes to stays and is named once; one that waits is taken back with its request', async () => {
+    const waits = await changeAsked('COUNTER', 'WAITS')
+    await closed(waits.orderId)
+    expect(await requestRow(waits.requestId)).toMatchObject({ status: 'WITHDRAWN' })
+    expect(await one(`SELECT status::text AS status FROM "ApprovalRequest" WHERE id = $1`, [waits.approvalId])).toEqual({ status: 'WITHDRAWN' })
+
+    const { orderId, requestId } = await changeAsked('AGREED', 'AGREED')
+    await closed(orderId)
+    await ended(orderId, 'CLOSED') // the event again: nothing is said twice
+    expect(await requestRow(requestId)).toMatchObject({ status: 'COUNTERED', ended: false })
+    const histories = await historiesOf(requestId)
+    expect(histories).toHaveLength(2)
+    for (const row of histories) expect(row.after).toMatchObject({ endedWithOrder: false, counterAgreed: true })
   })
 
   it('wall: the other customer\'s ask still waits', async () => {
