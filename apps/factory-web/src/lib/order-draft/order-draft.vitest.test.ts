@@ -339,7 +339,9 @@ describe('owb-po3: the New order window', () => {
     // owr-s2-12 (walks 35 + 105; moved on purpose): the question's Cancel, "Save and close" while written, Close once sent; the Sent window lg (620 px).
     // Session 2 PR 2 (design 1; moved on purpose): "Make it small" is a button of the head with its words, "Delete draft" stands before "Save and close".
     expect(win).toContain("{...(asking ? { leave: t('dialog.cancel') } : editing ? { leave: t('window.saveClose'), ...(model.side.draft ? { before: askDelete } : {}) } : sent ? { leave: t('window.close') } : {})}")
-    expect(win).toMatch(/className="fw-odw-small" onClick=\{\(\) => setSmall\(true\)\}>\s*\{t\('window\.makeSmall'\)\}/)
+    expect(win).toMatch(/className="fw-odw-small" onClick=\{makeSmall\}>\s*\{t\('window\.makeSmall'\)\}/)
+    // Session 2 PR 2 (the lead's point 2): the grid leaves the screen then, so cells that are not saved are said first.
+    expect(win).toContain('const makeSmall = () => void (actions.onLeaveLines?.() ?? Promise.resolve(true)).then((go) => (go ? setSmall(true) : undefined))')
     expect(win).toContain("size={sent ? 'lg' : 'full'}")
     expect(win).toContain('icon={sent ? Check : editing ? null : Mail}')
     expect(win).toContain("icon: <Send size={14} aria-hidden />")
@@ -348,7 +350,8 @@ describe('owb-po3: the New order window', () => {
     // orders page with `?sent=<id>`, its green line — prototype app.js:148)
     const host = readFileSync(new URL('../../portal/customer/neworder/NewOrderPage.tsx', import.meta.url), 'utf8')
     expect(host).toContain('const after = sent ? `${frame.prefix}/orders?${SENT_TERM}=${encodeURIComponent(sent.requestId)}` : `${frame.prefix}/orders`')
-    expect(host).toContain('void flush().finally(() => router.push(after))')
+    // Session 2 PR 2 (the lead's point 2): cells that are not saved are said first; then everything typed goes, as before.
+    expect(host).toMatch(/if \(!\(await linesDoor\.settled\('close'\)\)\) return[^\n]*\n\s*await flush\(\)\.catch\(\(\) => undefined\)\n\s*router\.push\(after\)/)
   })
 
   // owr-s2-12 (walk 105; prototype composeSent — moved on purpose: "Your order · <subject> is with the factory" over "3 lines · 42 pieces").

@@ -18,13 +18,16 @@ import { TYPING_PAUSE_MS, changedByOf, choicesTyped, customLinesOf, draftFileCou
 import type { CustomLineFields, DraftChoice, DraftFile, DraftFilePart, DraftRecord, RowVerdict, SavedBy } from '../../../../lib/order-draft/schema'
 import type { ModelStyle } from '../../../../lib/order-lines/model'
 import type { SaveGridRows } from '../../../../lib/lines-grid/draft/model'
+import { NotSavedWindow } from '../../../../lib/lines-grid/draft/NotSavedWindow'
+import { useSettledLines } from '../../../../lib/lines-grid/draft/use-settled-lines'
+import { linesLeftBy } from './leave-lines'
 import { DRAFT_NS, DraftDoorProvider, useDraftWords } from '../../../../lib/order-draft/words'
 import type { UploadRow } from '../../../../lib/order-draft/view/files'
 import { attach } from '../../../../lib/order-draft/view/OrderTop'
 import { piecesOpenOf, type PiecesMode } from '../../../../lib/order-draft/view/RowWindows'
 import { CUSTOM_LINE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { STYLE_CODE } from '@nexus/factory-domain/product/styles/rules'
-import { findStyles, listRequestCustomers, readStyle, listScales, type ScaleOption } from '../../inquiries/api'
+import { findCustomerStyles, listRequestCustomers, readStyle, listScales, type ScaleOption } from '../../inquiries/api'
 import { mapStylesOf } from '../../inquiries/catalogue-model'
 import type { StyleDraftDraft } from '../../inquiries/model'
 import { DRAFT_AGAIN_TERM, DRAFT_FROM_TERM } from '../../inquiries/model' // owr-s2-ov1c (BLOCKS A3): Make order's landing
@@ -266,7 +269,7 @@ function OfficeDraftContainer() {
         .then((rows) => setDrafts({ state: 'ready', rows }))
         .catch(() => setDrafts({ state: 'error', rows: [] }))
     }
-    findStyles(api, '')
+    findCustomerStyles(api, partyId) // Session 2 PR 2: this customer's and everybody's, all of them, from the server
       // owr-s2-f2b (the lead's fold 2026-12-03): a style with the customer's brand is "Your designs", one without is "The factory's range"
       // owr-s2-addline: + its status and brand (the Add a line window offers ACTIVE styles only, P oplus.js:44)
       .then((all) => setStyles(
@@ -278,15 +281,40 @@ function OfficeDraftContainer() {
 
   // Session 2 PR 2: the colours of a product a line names (the Colour cell's list) — read once per product, as it is used.
   const colourKey = styles ? [...new Set((record?.request.customLines ?? []).flatMap((line) => (line.style ? [line.style.id] : [])))].filter((id) => styles.some((style) => style.id === id && !style.colours)).join(',') : ''
+  const readColours = useCallback(
+    async (styleId: string, signal?: AbortSignal) => {
+      const style = await readStyle(api, styleId, signal)
+      const colours = style.colourways.filter((colour) => colour.status !== 'ARCHIVED').map((colour) => ({ id: colour.id, name: colour.name }))
+      setStyles((now) => now?.map((entry) => (entry.id === styleId ? { ...entry, colours } : entry)) ?? now)
+      return colours
+    },
+    [api],
+  )
   useEffect(() => {
     if (!colourKey) return
     const control = new AbortController()
-    for (const id of colourKey.split(','))
-      readStyle(api, id, control.signal)
-        .then((style) => setStyles((now) => now?.map((entry) => (entry.id === id ? { ...entry, colours: style.colourways.filter((colour) => colour.status !== 'ARCHIVED').map((colour) => ({ id: colour.id, name: colour.name })) } : entry)) ?? now))
-        .catch(() => undefined) // the colour may still be typed in words
+    for (const id of colourKey.split(',')) readColours(id, control.signal).catch(() => undefined) // the colour may still be typed in words
     return () => control.abort()
-  }, [api, colourKey])
+  }, [readColours, colourKey])
+
+  // Session 2 PR 2 (the lead's points 1 and 2): Confirm and leaving the lines wait for the typed cells; cells that were refused are said
+  // first ("2 cells are not saved: line 3 Size …": without them, or go back). A tab of this draft leaves the lines too.
+  const linesDoor = useSettledLines()
+  const { settled, busy: linesBusy } = linesDoor
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (!linesBusy()) return
+      const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null
+      const href = linesLeftBy(event, anchor instanceof HTMLAnchorElement ? { href: anchor.href, target: anchor.target, download: anchor.hasAttribute('download') } : null, window.location)
+      if (!href) return
+      // Before the link's own handler (the router's), as the confirmed order's lines (use-lines-draft).
+      event.preventDefault()
+      event.stopPropagation()
+      void settled('leave').then((go) => (go ? router.push(href, { scroll: false }) : undefined))
+    }
+    window.addEventListener('click', onClick, true)
+    return () => window.removeEventListener('click', onClick, true)
+  }, [linesBusy, settled, router])
 
   // ── the first input makes the draft (for the picked customer) ─────────────────────────────────────────────────────────
   const making = useRef<Promise<DraftRecord> | null>(null)
@@ -890,7 +918,7 @@ function OfficeDraftContainer() {
           setPartyId(id || null)
           setStyles(null)
         },
-        onContinue: (id) => router.push(officeDraftHref(prefix, id)),
+        onContinue: (id) => void settled('leave').then((go) => (go ? router.push(officeDraftHref(prefix, id)) : undefined)),
         onHeader: (field, value) => {
           setHeader((now) => ({ ...now, [field]: value }))
           headerRef.current = { ...headerRef.current, [field]: value }
@@ -929,6 +957,8 @@ function OfficeDraftContainer() {
           addresses: shipToOptions(record?.addresses ?? [], null),
           customer: office?.request.party.name ?? null,
           note: letter ? null : t('top.messageOnOverview'),
+          readColours,
+          onDoor: linesDoor.onDoor,
           files: {
             onAdd: (rowId, sheets, list) => void addFiles(sheets ? 'SHEET' : 'REFERENCE', list, rowId),
             onRemove: removeFile,
@@ -1004,7 +1034,14 @@ function OfficeDraftContainer() {
           onSave: () => void savePerson(),
           onClose: () => setPerson((now) => (now?.busy ? now : null)),
         },
-        confirm: confirmOrder.actions, // owb-of5 step 4
+        // owb-of5 step 4 · Session 2 PR 2: the window opens on every typed cell saved (a tick later: the newest draft is drawn then).
+        confirm: {
+          ...confirmOrder.actions,
+          onOpen: () =>
+            void settled('confirm').then((go) => {
+              if (go) setTimeout(() => confirmOrder.actions.onOpen?.(), 0)
+            }),
+        },
         style: {
           onOpen: () => openStyle(),
           onDraft: (patch) => setStyleWin((now) => (now ? { ...now, draft: { ...now.draft, ...patch } } : now)),
@@ -1031,6 +1068,7 @@ function OfficeDraftContainer() {
       >
         {view}
       </CustomerOverrideProvider>
+      <NotSavedWindow ask={linesDoor.ask} />
       <DoItAnywayWindow open={design.override.warnings !== null} onClose={design.override.onClose} warnings={design.override.warnings ?? []} act={{ words: flow('design.send'), run: design.override.onSend, busy: design.override.busy }} problem={design.model?.problem ?? null} />
       {/* owr-s2-addline: THE Add a line window in its request mode (P laddModal: "New: <kind>", "As in my message"), over the page. */}
       {addLine.window ? <AddLineDialog subtitle={addTitle} state={addLine.window.state} held={addLine.window.held} refused={addLine.window.refused} request={addRequest} actions={addLine.actions} /> : null}

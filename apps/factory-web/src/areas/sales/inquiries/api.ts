@@ -224,6 +224,22 @@ export function findStyles(api: ApiClient, q: string, signal?: AbortSignal): Pro
   return api.get('/product/styles', { query: { q: q.trim() || undefined, status: 'OPEN', limit: 200 }, schema: z.object({ styles: z.array(styleOption) }), signal }).then((result) => result.styles)
 }
 
+/**
+ * Session 2 PR 2: every open style ONE customer's order may take — the factory's range and that customer's own, as the server keeps them
+ * apart (`forCustomer`: never another brand's; a customer this person may not see: 404). Page by page to the end, so a long range is
+ * never cut at its first 200.
+ */
+export async function findCustomerStyles(api: ApiClient, partyId: string, signal?: AbortSignal): Promise<StyleOption[]> {
+  const found: StyleOption[] = []
+  let cursor: string | null = null
+  do {
+    const page: { styles: StyleOption[]; nextCursor?: string | null } = await api.get('/product/styles', { query: { forCustomer: partyId, status: 'OPEN', limit: 200, cursor: cursor ?? undefined }, schema: z.object({ styles: z.array(styleOption), nextCursor: z.string().nullable().optional() }), signal })
+    found.push(...page.styles)
+    cursor = page.nextCursor ?? null
+  } while (cursor)
+  return found
+}
+
 const styleDetail = z.object({
   style: styleOption.extend({
     colourways: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), status: z.string(), offeredSizes: z.array(z.string()) })),

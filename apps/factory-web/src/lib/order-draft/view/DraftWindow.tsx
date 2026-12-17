@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type DragEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type DragEvent, type ReactNode } from 'react'
 import { Check, ChevronRight, CircleCheck, Image as ImageIcon, Mail, Maximize2, Plus, Send, Trash2, Undo2, X } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
@@ -104,6 +104,8 @@ export interface DraftWindowActions {
   /** owr-s2-11 (walk 108): "Use <name> as the picture of the order" on a file of the mail (saved at once). */
   readonly onUsePicture?: (file: DraftFile) => void
   readonly lines?: OrderLinesActions
+  /** The grid leaves the screen ("Make it small"): its typed cells get their answers first; false: the person stays. */
+  readonly onLeaveLines?: () => Promise<boolean>
   /** Session 2 PR 2: the lines on THE grid (lib/lines-grid) — its write door and the draft. */
   readonly grid: DraftGridHost
   readonly onBanner?: (run: 'reload' | 'undo' | 'dismiss') => void
@@ -194,6 +196,15 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
   ) : null
   // The grid's own doors: a phone's foot draws "Add lines" beside Send; Still open takes you to a line's cell.
   const [gridDoor, setGridDoor] = useState<DraftGridDoor | null>(null)
+  const hostDoor = actions.grid.onDoor
+  const onGridDoor = useCallback(
+    (door: DraftGridDoor | null) => {
+      setGridDoor(door)
+      hostDoor?.(door)
+    },
+    [hostDoor],
+  )
+  const makeSmall = () => void (actions.onLeaveLines?.() ?? Promise.resolve(true)).then((go) => (go ? setSmall(true) : undefined))
   // owb-po-lm2e (prototype `composeWin` head): "Drafts n" sits in the head; it opens the list at the body's top.
   const [draftsShown, setDraftsShown] = useState(false)
   const drafts = model.drafts && model.drafts.length > 0 ? model.drafts : null
@@ -227,7 +238,7 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
         {...(editing
           ? {
               headChip: (
-                <Button size="sm" variant="quiet" className="fw-odw-small" onClick={() => setSmall(true)}>
+                <Button size="sm" variant="quiet" className="fw-odw-small" onClick={makeSmall}>
                   {t('window.makeSmall')}
                 </Button>
               ),
@@ -246,7 +257,7 @@ function DraftWindowFrame({ model: given, actions, slots }: { model: DraftWindow
         size={sent ? 'lg' : 'full'}
         closeHeld={model.busy ? t('window.busy') : null}
       >
-        <DraftWindowBody model={model} actions={actions} slots={slots} draftsShown={draftsShown} onGridDoor={setGridDoor} phoneEnd={
+        <DraftWindowBody model={model} actions={actions} slots={slots} draftsShown={draftsShown} onGridDoor={onGridDoor} phoneEnd={
             <>
               {stillOpen}
               {model.side.draft ? askDelete : null}
@@ -373,7 +384,7 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false, on
         </div>
       ) : null}
       <section className="fw-odw-lines" id="od-products" tabIndex={-1} aria-label={t('window.lines')}>
-        <DraftLinesGrid model={model.lines} {...(actions.lines ? { actions: actions.lines } : {})} grid={{ ...actions.grid, moreKeys: [{ keys: ['⌘', '↵'], does: t('window.send') }], ...(onGridDoor ? { onDoor: onGridDoor } : {}) }} />
+        <DraftLinesGrid model={model.lines} {...(actions.lines ? { actions: actions.lines } : {})} grid={{ ...actions.grid, moreKeys: [{ keys: ['⌘', '↵'], does: t('window.send') }], ...(onGridDoor ? { onDoor: onGridDoor, addLinesInFoot: true } : {}) }} />
       </section>
       {slots?.panels ? <div className="fw-odw-panels">{slots.panels}</div> : null}
       {phoneEnd ? (

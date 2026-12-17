@@ -86,6 +86,8 @@ import { customLinesOf, draftFilesOf, personBody, personChanges, personDraftOf, 
 import { TYPING_PAUSE_MS, changedByOf, headerOnDraft, draftMailName, draftViewOf, filesAddHeld, HEADER_FIELDS, productRowsOf, savedWhenOf, uploadsOpenOf } from '../../../lib/order-draft/model'
 import type { RowVerdict, SavedBy } from '../../../lib/order-draft/schema'
 import type { SaveGridRows } from '../../../lib/lines-grid/draft/model'
+import { NotSavedWindow } from '../../../lib/lines-grid/draft/NotSavedWindow'
+import { useSettledLines } from '../../../lib/lines-grid/draft/use-settled-lines'
 import { piecesOpenOf, type PiecesMode } from '../../../lib/order-draft/view/RowWindows'
 import { CUSTOM_LINE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 // ---- end F-CP-154
@@ -262,6 +264,10 @@ function NewOrderContainer() {
   }, [api, remakeId, remakeRead])
   const pictures = useMemo(() => pictureReader(api), [api]) // owr-s2-12 (walks 105 + 106): the order's picture (a hook: before any return)
   const [busy, setBusy] = useState(false)
+  // Session 2 PR 2: Send is on its way (from the press on; a cell's save is not: it never makes Send ignore a press).
+  const [sending, setSending] = useState(false)
+  const sendingNow = useRef(false)
+  const linesDoor = useSettledLines()
   const [reorder, setReorder] = useState<ReorderState>(NO_REORDER)
   const [sheet, setSheet] = useState<SheetState>({ state: 'idle' })
   const [picker, setPicker] = useState<PickerState | null>(null)
@@ -533,8 +539,6 @@ function NewOrderContainer() {
 
   /** Everything typed goes to the server (before a send, or from the unsaved guard). */
   const flush = useCallback(async (): Promise<boolean> => {
-    // Session 2 PR 2: a cell left just now is written by the grid a tick later (its first write makes the draft): it goes first.
-    await new Promise((resolve) => setTimeout(resolve, 0))
     await making.current?.catch(() => undefined)
     const saved = await saveHeader()
     await queue.current
@@ -899,8 +903,20 @@ function NewOrderContainer() {
     }
   }
 
+  // Session 2 PR 2 (the lead's points 1 and 2): a press of Send always counts. It waits for the cells still being saved; a cell that was
+  // refused is said first ("2 cells are not saved: line 3 Size …": Send without them, or Go back).
   const send = async () => {
-    if (busy) return
+    if (sendingNow.current) return
+    sendingNow.current = true
+    setSending(true)
+    try {
+      if (await linesDoor.settled('send')) await sendNow()
+    } finally {
+      sendingNow.current = false
+      setSending(false)
+    }
+  }
+  const sendNow = async () => {
     await making.current?.catch(() => undefined)
     const current = recordRef.current
     if (!current) {
@@ -1108,7 +1124,7 @@ function NewOrderContainer() {
   // ── the band ────────────────────────────────────────────────────────────────────────────────────────────────────────
   // F-CP-150: held, never hidden; Discard… held for a colleague who neither orders nor started the draft. owr-s2-6 (P6): a Designer's
   // Send is NOT held — its press says the names of who may order (`noSendOf`, the window's line).
-  const sendHeldNow = record ? draftSendHeld(record.request, { preview, offline, busy: busy || saving.length > 0 }) : ({ key: 'held.busy' } as { key: string; count?: number })
+  const sendHeldNow = record ? draftSendHeld(record.request, { preview, offline, busy: false }) : ({ key: 'held.busy' } as { key: string; count?: number })
   const sendWords = sendHeldNow ? t(sendHeldNow.key, sendHeldNow.count !== undefined ? { count: sendHeldNow.count } : undefined) : null
   const discardKey = record ? draftDiscardHeld(record.request, { preview, offline, busy: false }) : held
   const discardWords = discardKey ? t(discardKey) : null
@@ -1217,9 +1233,11 @@ function NewOrderContainer() {
   }
   // owr-portal-fa (H1; prototype app.js:148 draftSend → the page under the window is Orders with `UI.sentNote`): after Send, Close (the X,
   // Esc, the backdrop) lands on Orders with the green line of this order ("Sent: Your order 7 · …", Take it back); before, as it was.
-  const close = () => {
+  const close = async () => {
     const after = sent ? `${frame.prefix}/orders?${SENT_TERM}=${encodeURIComponent(sent.requestId)}` : `${frame.prefix}/orders`
-    void flush().finally(() => router.push(after))
+    if (!(await linesDoor.settled('close'))) return // Session 2 PR 2: cells not saved are said before they are left
+    await flush().catch(() => undefined)
+    router.push(after)
   }
   // The windows' and panels' actions (as the page form gave them; the window stacks the windows over itself).
   const piecesActions = {
@@ -1347,7 +1365,7 @@ function NewOrderContainer() {
     },
     side: { lines: lineRows.length, draft: request !== null, stillOpen: windowEntries, openCount: windowEntries.length },
     sendHeld: request ? sendWords : null, // owr-s2-17 (look S2-5): pressable before the first word (a press says what is needed)
-    busy,
+    busy: sending,
     deleteHeld: request ? discardWords : dw.t('window.sendFirst'),
     deleteAsk: discard !== null,
     writeHeld: heldWords,
@@ -1386,8 +1404,9 @@ function NewOrderContainer() {
         model={windowModel}
         slots={{ panels }}
         actions={{
-          onClose: close,
+          onClose: () => void close(),
           onSend: () => void send(),
+          onLeaveLines: () => linesDoor.settled('leave'),
           onHeader: (field, value) => {
             setHeader((now) => ({ ...now, [field]: value }))
             headerRef.current = { ...headerRef.current, [field]: value }
@@ -1402,7 +1421,7 @@ function NewOrderContainer() {
           ...(addAddressHeld === null ? { onAddAddress: () => setAddress({ draft: EMPTY_ADDRESS, showProblems: false, busy: false, failed: null, refused: {} }) } : {}),
           onForCustomer: draftBook.onPick, // owr-s2-7 step 1
           onPicture: () => setPictureOpen(true),
-          onOpenDraft: (id) => router.push(newOrderHref(frame.prefix, { draft: id })),
+          onOpenDraft: (id) => void linesDoor.settled('leave').then((go) => (go ? router.push(newOrderHref(frame.prefix, { draft: id })) : undefined)),
           onDeleteDraft: (id) => {
             const row = drafts.value.find((entry) => entry.id === id)
             if (!row || writeHeld({ preview, offline, busy: false })) return
@@ -1449,6 +1468,7 @@ function NewOrderContainer() {
             saveRows,
             addresses: shipToOptions(record?.addresses ?? [], null),
             customer: null,
+            onDoor: linesDoor.onDoor,
             saved: request ? savedWhenOf(request, dw.t, { time: words.time, day: words.day, today }) : null,
             files: {
               onAdd: (rowId, sheets, list) => void addFiles(sheets ? 'SHEET' : 'REFERENCE', list, rowId),
@@ -1495,6 +1515,7 @@ function NewOrderContainer() {
           },
         }}
       />
+      <NotSavedWindow ask={linesDoor.ask} />
       {/* The windows over the window (the DS stacks them): a row's sizes, its options, its files, a person, the catalogue, an address. */}
       {picker ? <StylePickerDialog model={{ ...picker, onDraft, prefix: frame.prefix, writeHeld: heldWords }} actions={pickerActions} /> : null}
       {address ? <NewAddressDialog model={{ ...address, problems: addressProblems(address.draft) }} actions={addressActions} /> : null}
