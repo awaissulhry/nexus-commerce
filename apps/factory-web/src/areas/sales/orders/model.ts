@@ -142,6 +142,8 @@ export interface OrderAbilities {
    * the designer, the owner) — a designer's floor ask on the order's waiting list has "Done — tell the worker…". Absent: no door.
    */
   answerFloor?: boolean
+  /** N16 (owner round 2026-12-17, Session 3; D4): Move to a step… (orders.step: the Owner only for now). Absent: not drawn. */
+  step?: boolean
 }
 
 export function abilitiesOf(permissions: readonly string[]): OrderAbilities {
@@ -183,6 +185,7 @@ export function abilitiesOf(permissions: readonly string[]): OrderAbilities {
     holdWork: held.has('workorders.hold'), // owr-s2-27 (M-46): Put on hold… only for who holds work
     moveBaskets: held.has('production.baskets.move') || held.has('production.baskets.route') || held.has('production.dispatch.manage'), // owr-ord-fin1
     answerFloor: held.has('production.calls.answer'), // owr-s2-f3 (row 5): Done — tell the worker…
+    step: held.has('orders.step'), // N16: Move to a step…
   }
 }
 

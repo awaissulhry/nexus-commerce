@@ -354,7 +354,8 @@ export const salesOrders = defineExportSource<Query, Row>({
   columns: {
     number: { value: (row) => row.number },
     customer: { value: (row) => row.partyName },
-    status: { value: (row, words) => words(`status.${row.status}`) },
+    // N16 (owner round 2026-12-17): the step shown — a step set by hand says so ("Shipped · set by hand"); else the facts.
+    status: { value: (row, words) => (row.stepByHand ? `${words(`status.${row.stepByHand.step}`)} · ${words('status.byHand')}` : words(`status.${row.status}`)) },
     deposit: { value: (row, words) => depositText(row, words) }, // B-CW-022: + an extra deposit still open
     units: { value: (row) => row.units },
     orderDate: { value: (row) => ({ day: row.orderDate }) },
@@ -410,6 +411,7 @@ export const salesOrders = defineExportSource<Query, Row>({
       'status.CLOSED': 'Chiuso',
       'status.CANCELLED': 'Annullato',
       'status.DELIVERED': 'Consegnato', // B-TH-008
+      'status.byHand': 'impostato a mano', // N16
       'deposit.NOT_NEEDED': 'Non serve',
       'deposit.MISSING': 'Non chiesto',
       'deposit.OPEN': 'Aperto',
@@ -445,6 +447,7 @@ export const salesOrders = defineExportSource<Query, Row>({
       'status.CLOSED': 'Closed',
       'status.CANCELLED': 'Cancelled',
       'status.DELIVERED': 'Delivered', // B-TH-008
+      'status.byHand': 'set by hand', // N16
       'deposit.NOT_NEEDED': 'Not needed',
       'deposit.MISSING': 'Not asked',
       'deposit.OPEN': 'Open',

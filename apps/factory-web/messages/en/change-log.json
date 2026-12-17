@@ -63,6 +63,9 @@
     "FLOOR_PHOTO_SHARED": "Floor photo shared",
     "STAGE_BY_HAND": "Stage set by hand",
     "STAGE_BY_HAND_CLEARED": "Stage by hand cleared",
+    "STEP_BY_HAND": "Step set by hand",
+    "STEP_BY_HAND_UNDONE": "Step by hand undone",
+    "STEP_SHOWN": "Status",
     "OTHER": "A change"
   },
   "what": {
@@ -106,6 +109,9 @@
     "FLOOR_PHOTO_SHARED": "Photo",
     "STAGE_BY_HAND": "Stage",
     "STAGE_BY_HAND_CLEARED": "Stage",
+    "STEP_BY_HAND": "Status",
+    "STEP_BY_HAND_UNDONE": "Status",
+    "STEP_SHOWN": "Status",
     "OTHER": "A change"
   },
   "subject": {

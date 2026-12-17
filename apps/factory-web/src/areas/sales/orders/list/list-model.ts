@@ -423,6 +423,8 @@ export interface OrdersListActions {
   // ---- end F-CP-108
   // ---- F-CP-109: the bar's Mark N ready… · Close N… · Confirm N… on the ticked orders (≤ 50), and the bulk window's own actions.
   onCommandMany?: (ids: readonly string[], command: ManyCommand) => void
+  /** N16 (owner round 2026-12-17, Session 3): Move to a step… on these orders (the list's own window opens; no host door needed). */
+  onStep?: (ids: readonly string[]) => void
   commandMany?: OrderCommandManyActions
   // ---- end F-CP-109
   // ---- F-SA-279: the keys moved the focus to a row (the page's dock follows after its rest); a phone card's conversation door ----

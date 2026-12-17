@@ -1,5 +1,7 @@
 'use client'
 
+import { StepWindow } from '../../step/StepWindow' // N16 (Session 3)
+import { stepSetOpen } from '@nexus/factory-domain/sales/orders/step-set' // N16
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ExternalLink, Filter, MoreHorizontal, Plus, Search } from 'lucide-react'
@@ -117,6 +119,8 @@ import { ShipNoticeBanner, ShipWindow } from './ShipTogether'
 // ---- end F-CW-301
 // ---- F-CW-302: the customer's urgency as we steer it — the shared window, mounted here; the acts a row offers ----
 import { Undo2, Unlock } from 'lucide-react'
+import { HandStepChip } from '../../../../../lib/order-cells/view/HandStepChip' // N16: the step set by hand
+import { ArrowRight } from 'lucide-react' // N16: Move to a step…
 import { askedHrefOf, rowUrgencyActs } from '../sheet/urgency'
 import { UrgencyNotice, UrgencyWindow } from './UrgencyWindow'
 // ---- end F-CW-302
@@ -168,7 +172,8 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
   // ---- end F-CP-107 (cp-fx16)
   const [viewer, setViewer] = useState<string | null>(model.viewerOpen ?? null)
   const latest = useRef({ model, actions })
-  latest.current = { model, actions }
+  // N16 (Session 3): the row ⋯ "Move to a step…" opens the ONE step window here (no host door needed).
+  latest.current = { model, actions: { ...actions, onStep: (ids: readonly string[]) => setStepIds(ids) } }
   // F-SA-223: the one search rule of every list (300 ms after the last key, Enter at once, Esc clears, 100 at most, follows the address).
   const search = useListSearch(model.q, (q) => latest.current.actions?.onSearch?.(q))
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
@@ -179,6 +184,8 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
   useEffect(() => setSelected(model.selected ?? []), [model.selected])
   // ---- F-CP-108: a command done from a row's ⋯ says so in a DS toast ("SO-0142 marked ready"); the row already shows it in place.
   const { toast } = useToast()
+  const [stepIds, setStepIds] = useState<readonly string[] | null>(null) // N16 (Session 3): Move to a step… (a row's ⋯ or the bar)
+  const stepRows = stepIds ? (items ?? []).filter((row) => stepIds.includes(row.id) && stepSetOpen(row.status)) : []
   const receipt = model.commands?.receipt ?? null
   useEffect(() => {
     if (receipt) toast(wordsText(receipt.words, t, s, locale), 'success')
@@ -262,6 +269,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
     urgencyRegular: () => actions?.onUrgency?.('regular', pickedIds), // F-CW-302: the window names the ticked orders it runs on
     urgencyUnlock: () => actions?.onUrgency?.('unlock', pickedIds),
     invoice: () => actions?.onInvoiceShipped?.(pickedIds),
+    step: () => setStepIds(pickedIds), // N16
   }
   const barLabel: Record<Exclude<BarActId, 'ask'>, string> = {
     ship: s('bar.ship', { count: picked.length }), // F-CW-301
@@ -276,11 +284,12 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
     urgencyRegular: s('bar.urgencyRegular'), // F-CW-302
     urgencyUnlock: s('bar.urgencyUnlock'),
     invoice: s('invoiceShipped.action', { count: picked.length }),
+    step: t('stepByHand.menuCount', { count: picked.length }), // N16
   }
   // cw fx5 (walk W-9, W-4, W-14): the bar keeps WORDS on every button, on one line — the acts the room holds beside the frame's own
   // Edit N, Export N and Clear selection stay promoted; the last one that does not fit moves to the front of More ▾ (sheet/bar.ts).
   const barArgs = [
-    { ship: !!model.ship?.can.manage /* F-CW-301 */, urgency: !!model.urgency?.can /* F-CW-302 */, manage: model.can.manage, close: model.can.close, decide: !!model.commands?.decide, post: !!model.bulkCan?.note, supervisor: !!model.bulkCan?.supervisor, task: model.bulkCan?.task === null, todo: !!model.bulkCan?.todo /* F-CW-203 */, invoices: model.can.manageInvoices },
+    { ship: !!model.ship?.can.manage /* F-CW-301 */, urgency: !!model.urgency?.can /* F-CW-302 */, manage: model.can.manage, close: model.can.close, decide: !!model.commands?.decide, post: !!model.bulkCan?.note, supervisor: !!model.bulkCan?.supervisor, task: model.bulkCan?.task === null, todo: !!model.bulkCan?.todo /* F-CW-203 */, invoices: model.can.manageInvoices, step: !!model.can.step /* N16 */ },
     picked,
     { locked: model.locked?.party ? (model.customer?.id ?? null) : null, urgencyOff: model.urgencyOff === true /* F-CW-302: the Work tab's own read */ },
   ] as const
@@ -826,6 +835,22 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
       {model.note && <NoteDialog model={model.note} actions={actions?.note} />}
       {/* F-SA-282: Reply to <customer> on N… (one line per order after Send: posted, or not with why). */}
       {model.replyMany && <ReplyManyDialog model={model.replyMany} actions={actions?.replyMany} />}
+      {/* N16 (Session 3): Move to a step… — one order (a row's ⋯) or the ticked ones (the bar), the order page's own window. */}
+      {stepIds && (
+        <StepWindow
+          open
+          onClose={() => setStepIds(null)}
+          orders={stepRows.map((row) => ({ id: row.id, number: row.number, status: row.status, version: row.version, hand: row.stepByHand?.step ?? null, subject: row.subject ?? null, picture: <RecordPicture source="order" recordId={row.id} number={row.number} picture={row.picture} size="cell" read={actions?.readPictures} demo={model.demoPictures?.[row.id]} /> }))}
+          stays={{ other: stepIds.length - stepRows.length, later: 0 }}
+          customers={lockedName ? [lockedName] : [...new Map(stepRows.map((row) => [row.partyId, row.partyName])).values()]}
+          prefix={model.prefix}
+          onDone={(words) => {
+            setStepIds(null)
+            toast(words, 'success')
+            actions?.onRetry?.()
+          }}
+        />
+      )}
       {/* F-CP-114: the ONE customer's-price window (the order page's Money tab mounts the same one, F-CP-142). */}
       {model.priceCheck && <PriceCheckDialog model={model.priceCheck} actions={actions?.priceCheck} />}
       {/* F-CP-108: the row ⋯ "Next steps" window — the order page's own dialogs on the order as read. */}
@@ -1336,12 +1361,20 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
       </FunnelButton>
     )
   }
-  const StatusCell = ({ data }: ICellRendererParams<OrderRow>) =>
-    data ? (
-      <FunnelButton tip={s('status.filter', { status: t(`status.${data.status}`) })} onClick={() => act()?.onRows?.(data.status)}>
-        <Pill tone={STATUS_TONE[data.status]}>{t(`status.${data.status}`)}</Pill>
+  // N16 (Session 3): a step set by hand is the status shown — its pill with a hand mark, its tip saying what the facts say.
+  const StatusCell = ({ data }: ICellRendererParams<OrderRow>) => {
+    if (!data) return null
+    const shown = data.stepByHand?.step ?? data.status
+    return (
+      <FunnelButton tip={s('status.filter', { status: t(`status.${shown}`) })} onClick={() => act()?.onRows?.(shown)}>
+        {data.stepByHand ? (
+          <HandStepChip words={t(`stepByHand.step.${data.stepByHand.step}`)} byHand={t('stepByHand.chip')} tip={t('stepByHand.chipHint', { facts: t(`stepByHand.facts.${data.status}`) })} />
+        ) : (
+          <Pill tone={STATUS_TONE[shown]}>{t(`status.${shown}`)}</Pill>
+        )}
       </FunnelButton>
-    ) : null
+    )
+  }
   const DepositCell = ({ data }: ICellRendererParams<OrderRow>) => {
     if (!data) return null
     const { state, dueDate } = data.deposit
@@ -1474,7 +1507,9 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
         : []
     const before = steps.filter((step) => step.command !== 'cancel' && step.command !== 'close').map((step) => stepItem(step, data))
     const closing = steps.filter((step) => step.command === 'close').map((step) => stepItem(step, data))
-    const next = [...before, ...shipStep, ...closing]
+    // N16 (Session 3; D4): Move to a step… — orders.step, an order that may move (the ONE window, this page).
+    const handStep: MenuItemDef[] = can.step && stepSetOpen(data.status) && act()?.onStep ? [{ id: 'step', label: t('stepByHand.menu'), icon: <ArrowRight size={14} aria-hidden />, onSelect: () => act()?.onStep?.([data.id]) }] : []
+    const next = [...before, ...shipStep, ...closing, ...handStep]
     const cancel = steps.find((step) => step.command === 'cancel')
     // F-CW-302 (10-design §5; S7): Customer urgency — Set to regular… · Lock… · Unlock… (the Customer card's own words and window),
     // only with production.brand.override; "Answer request…" for an order whose "Urgent – asked" waits on us (its own request).
@@ -1717,7 +1752,7 @@ const MANY_ICON: Readonly<Record<ManyCommand, typeof PackageCheck>> = { ready: P
 
 /** F-CW-202: each act's mark — the same on its button and in More ▾ (never told apart by colour). */
 function BarIcon({ id }: { id: BarActId }) {
-  const Icon = id === 'urgencyRegular' ? Undo2 : id === 'urgencyUnlock' ? Unlock : id === 'ship' ? Truck : id === 'ask' ? MessageCircleQuestion : id === 'priority' ? Flag : id === 'reply' ? Globe : id === 'assign' ? UserCog : id === 'task' ? ListPlus : id === 'note' ? MessageSquareLock : id === 'invoice' ? Receipt : MANY_ICON[id]
+  const Icon = id === 'urgencyRegular' ? Undo2 : id === 'urgencyUnlock' ? Unlock : id === 'ship' ? Truck : id === 'ask' ? MessageCircleQuestion : id === 'priority' ? Flag : id === 'reply' ? Globe : id === 'assign' ? UserCog : id === 'task' ? ListPlus : id === 'note' ? MessageSquareLock : id === 'invoice' ? Receipt : id === 'step' ? ArrowRight /* N16 */ : MANY_ICON[id]
   return <Icon size={13} aria-hidden />
 }
 

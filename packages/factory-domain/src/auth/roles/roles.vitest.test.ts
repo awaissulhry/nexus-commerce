@@ -341,6 +341,19 @@ describe('B-OM-010: orders.moneyPlan — the Owner and Finance; never Sales, Pro
 })
 // ── end B-OM-010 ──
 
+// ── N16 (owner round 2026-12-17, Session 3 PR 3; D4): the right to move an order to any step by hand ──
+describe('N16: orders.step — the Owner only (for now)', () => {
+  // s3-steps, pin moved: was the Owner and the Administrator; the Administrator template holds no orders.view (it could move an
+  // order it cannot open), and no admin-like template holds orders.view, so the Owner alone holds it until Admin › Roles gives more.
+  it('is a declared write permission: the Owner holds it from every permission, nobody else', () => {
+    expect(FACTORY_PERMISSIONS.get('orders.step')?.risk).toBe('write')
+    expect(templateOf('admin')?.permissions).not.toContain('orders.step')
+    expect(templateOf('owner')?.permissions).toContain('orders.step')
+    expect(ROLE_TEMPLATES.filter((entry) => entry.permissions.includes('orders.step' as Permission)).map((entry) => entry.key)).toEqual(['owner'])
+  })
+})
+// ── end N16 ──
+
 // ── owb- order workflow (plan.md § 5 D, the Owner's yes 2026-11-28; PL-schema § 5A "Rights"; base settles 5, 6, 9) ──
 describe('owb-: the order workflow rights — who holds each, the designer, the three offers, "I paid"', () => {
   const holders = (name: string) => ROLE_TEMPLATES.filter((entry) => entry.permissions.includes(name as Permission)).map((entry) => entry.key)
