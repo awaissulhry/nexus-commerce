@@ -218,7 +218,7 @@
   "order": {
     "sizeStays": "Una riga ha la sua taglia: scegline un’altra, o togli la riga.",
     "sizeNotMade": "Questo prodotto non si fa nella taglia {size}. Aggiungi una riga nuova, con parole tue.",
-    "piecesStay": "Scrivi quanti pezzi. Per non averne nessuno, togli la riga (⋯).",
+    "piecesStay": "Scrivi quanti pezzi. Per non averne nessuno, togli la riga dal menu in fondo alla riga stessa.",
     "colourFromList": "Scegli uno dei colori di questo prodotto. Per un altro colore, aggiungi una riga nuova.",
     "materialStays": "Scrivi il materiale che vuoi al suo posto.",
     "mtmStays": "Questa riga è fatta per una persona: la sua taglia e i suoi pezzi restano. Per un’altra persona, aggiungi una riga.",

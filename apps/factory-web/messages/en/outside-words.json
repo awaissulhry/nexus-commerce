@@ -247,7 +247,7 @@
     "order": {
       "sizeStays": "A line has its size: pick another one, or take the line out.",
       "sizeNotMade": "This product is not made in size {size}. Add a new line for it, in your own words.",
-      "piecesStay": "Write how many pieces. To have none of them, take the line out (⋯).",
+      "piecesStay": "Write how many pieces. To have none of them, take the line out in the menu at the end of its row.",
       "colourFromList": "Pick one of this product’s colours. For another colour, add a new line.",
       "materialStays": "Write the material you want instead.",
       "mtmStays": "This line is made for one person: its size and its pieces stay. For another person, add a line.",
