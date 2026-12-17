@@ -4,8 +4,6 @@ import { LOCALES } from '../i18n/locales'
 import { CATALOGUE } from '../i18n/messages'
 import { render, textOf } from '../record-thread/parts/testing'
 import { draftRecord, describedLine, kindsRecord } from '../../portal/customer/neworder/design-data'
-import { orderLineRowsOf as portalOrderRows } from '../../portal/customer/orders/order-lines'
-import { orderRecord } from '../../portal/customer/orders/design-data'
 import { orderLineRowsOf as officeOrderRows } from '../../areas/sales/orders/record/lines-one/adapter'
 import { order } from '../../areas/sales/orders/_demo/fixtures'
 import { designScreen } from './fixtures'
@@ -51,13 +49,7 @@ describe('owr-b-83 F16: the Material cell is the leather', () => {
     for (const locale of LOCALES) for (const key of ['colour.label', 'colour.aria']) expect(CATALOGUE[locale][ORDER_LINES_NS]?.[key], `${locale} ${key}`).toBeTruthy()
   })
 
-  it('a confirmed order: the portal\'s Material is the leather (the colour ask labelled "Colour"); the office\'s read-only table too, never the colourway', () => {
-    const record = orderRecord()
-    const portal = portalOrderRows(record)
-    expect(portal.map((row) => row.material.leather)).toEqual(['Cowhide', null])
-    const shown = textOf(draw(portal, { mode: 'shipped' }))
-    expect(shown).toContain('Cowhide')
-    expect(shown).toContain('Not decided yet')
+  it('a confirmed order: the office\'s read-only table says the leather, never the colourway', () => {
     const office = officeOrderRows({ ...order('SHIPPED'), lines: order('SHIPPED').lines.map((line, index) => ({ ...line, material: index === 0 ? { valueId: 'v-1', name: 'Kangaroo' } : null })) })
     expect(office.map((row) => [row.material.how, row.material.words, row.material.leather])).toEqual(office.map((_, index) => (index === 0 ? ['NONE', 'Kangaroo', 'Kangaroo'] : ['NONE', null, null])))
   })

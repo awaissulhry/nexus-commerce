@@ -15,9 +15,10 @@ import { ListCellEditor, type ListEditorWords } from './ListCellEditor'
 /** The ⋯ of a row, in the grid and on a phone's card: what the host offers on a line (an empty row has none). */
 export function rowMenuOf<R>(row: GridRow<R>, actions: GridRowActions<R> | undefined, t: (key: string) => string): MenuItemDef[] {
   if (!row.line || !actions) return []
+  const held = actions.takeOutHeld?.(row) ?? null
   return [
     ...(actions.onCopy ? [{ id: 'copy', label: t('row.copy'), onSelect: () => actions.onCopy?.(row) }] : []),
-    ...(actions.onTakeOut ? [{ id: 'takeOut', label: actions.takeOutWords?.(row) ?? t('row.takeOut'), onSelect: () => actions.onTakeOut?.(row) }] : []),
+    ...(actions.onTakeOut ? [{ id: 'takeOut', label: actions.takeOutWords?.(row) ?? t('row.takeOut'), ...(held ? { disabled: true, description: held } : {}), onSelect: () => actions.onTakeOut?.(row) }] : []),
     ...(actions.onHistory ? [{ id: 'history', label: t('row.history'), onSelect: () => actions.onHistory?.(row) }] : []),
     ...(actions.onAskPrice ? [{ id: 'askPrice', label: t('row.askPrice'), onSelect: () => actions.onAskPrice?.(row) }] : []),
     ...(actions.more?.(row) ?? []).map((act) => ({ id: act.id, label: act.label, ...(act.held ? { disabled: true, description: act.held } : {}), onSelect: act.onSelect })),

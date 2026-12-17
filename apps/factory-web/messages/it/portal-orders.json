@@ -18,7 +18,10 @@
     "changeSent": "La vostra richiesta di modifica è stata inviata. Rispondiamo qui e via e-mail.",
     "cancelSent": "La vostra richiesta di annullamento è stata inviata. Rispondiamo qui e via e-mail.",
     "withdrawn": "La vostra richiesta è stata ritirata.",
-    "claimSent": "Inviato: la fabbrica lo ha. Vi risponde qui e nella chat dell'ordine."
+    "claimSent": "Inviato: la fabbrica lo ha. Vi risponde qui e nella chat dell'ordine.",
+    "asked": "Chiesto: ce l’ha la fabbrica. Risponde qui e per e-mail.",
+    "askedAgain": "Chiesto di nuovo: ce l’ha la fabbrica.",
+    "lineTakenBack": "Ritirata. La trovate sotto “Tolte”, dove potete chiederla di nuovo."
   },
   "noAccess": {
     "title": "Questa pagina non fa parte del vostro accesso",
@@ -167,6 +170,13 @@
     "lines": "Righe {lines}",
     "fee": "Penale {fee}",
     "cell": "Riga {seq} · {size}: {old} → {new}",
+    "part": {
+      "COLOUR": "Riga {seq} · colore: {old} → {new}",
+      "NOTE": "Riga {seq} · nota: {old} → {new}",
+      "MATERIAL": "Riga {seq} · materiale: {old} → {new}",
+      "DELIVER": "Riga {seq} · consegna a: {old} → {new}",
+      "asOrder": "come l’ordine"
+    },
     "date": "Desiderato entro il {date}",
     "shipTo": "Consegna a {address}",
     "note": "La vostra nota: {note}",
@@ -315,8 +325,7 @@
     "sizesTitle": "Taglie di ogni riga",
     "sizesOf": "Riga {seq} · {style} {colour}",
     "reorder": "Riordina questa riga",
-    "ownFailed": "Il vostro valore non è stato salvato. Riprovate tra un momento.",
-    "sizesRefused": "Taglie: scrivete ogni taglia e i suoi pezzi, come 50 × 2 · 52 × 3."
+    "ownFailed": "Il vostro valore non è stato salvato. Riprovate tra un momento."
   },
   "sizes": {
     "size": "Taglia",
@@ -992,18 +1001,10 @@
       "inWords": "Con le vostre parole",
       "lineName": "Riga {seq} · {product}",
       "noMaterial": "Materiale non deciso",
-      "materialOpen": "Materiale: non deciso",
       "pieces_one": "{count} pezzo",
       "pieces_other": "{count} pezzi",
       "lines_one": "{count} riga",
-      "lines_other": "{count} righe",
-      "charges_one": "{count} costo extra",
-      "charges_other": "{count} costi extra",
-      "promised": "promesso",
-      "total": "totale",
-      "addColumn": "Aggiungete una colonna…",
-      "columnsN": "Colonne · {count}…",
-      "afterConfirm": "Dopo la conferma una modifica è una richiesta"
+      "lines_other": "{count} righe"
     },
     "mock": {
       "of": "{at} di {count}",
@@ -1138,7 +1139,6 @@
     "totals": {
       "title": "Totali",
       "info": "La somma delle righe e dei costi extra.",
-      "noPrices": "I prezzi non fanno parte del vostro accesso.",
       "pieces": "Pezzi",
       "lines": "Righe",
       "charges": "Costi extra",

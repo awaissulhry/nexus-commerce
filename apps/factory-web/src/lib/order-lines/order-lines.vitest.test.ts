@@ -324,10 +324,8 @@ describe('owr-s2-17 — the order page’s table follows its room: one card a li
     expect(html).not.toMatch(/pieces in all/)
   })
 
-  it('the portal Lines tab and the request page ask for `stack: least`', () => {
-    const lines = readFileSync(new URL('../../portal/customer/orders/view/LinesTab.tsx', import.meta.url), 'utf8')
+  it('the request page asks for `stack: least`', () => {
     const request = readFileSync(new URL('../../portal/customer/orders/request-lines.ts', import.meta.url), 'utf8')
-    expect(lines).toContain("stack: 'least'")
     expect(request).toContain("stack: 'least'")
   })
 })

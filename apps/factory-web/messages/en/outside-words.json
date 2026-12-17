@@ -215,7 +215,10 @@
       "takeOut": "Take out",
       "askPrice": "Ask for a price",
       "takeOutPeople_one": "Take out the line ({count} person)",
-      "takeOutPeople_other": "Take out the line ({count} people)"
+      "takeOutPeople_other": "Take out the line ({count} people)",
+      "askOut": "Ask to take it out…",
+      "refusedStays": "The factory refused it. It stays here, struck, until you ask again.",
+      "openDesign": "Open the design"
     },
     "bar": {
       "addLines": "Add lines",
@@ -251,7 +254,8 @@
       "refusedStays": "The factory refused this line. Ask again (in Status), or add a new line."
     },
     "removed": {
-      "putBack": "{line} · put it back"
+      "putBack": "{line} · put it back",
+      "askAgain": "{line} · ask again"
     },
     "size": {
       "own": "Your own words"
@@ -306,7 +310,8 @@
       "needName": "Write a name first.",
       "needKind": "Choose the kind first.",
       "failed": "The product was not made: try again.",
-      "kindsNone": "The factory’s kinds cannot be read now: close this window and try again."
+      "kindsNone": "The factory’s kinds cannot be read now: close this window and try again.",
+      "pictureLater": "A name and a kind are enough. It is your own design: only you and the factory see it. A picture goes into the files of the line, once you have asked for it."
     }
   },
   "files-cell": {
@@ -319,7 +324,8 @@
     },
     "file": {
       "renameSame": "Type a new name first.",
-      "failed": "Did not go up: try again."
+      "failed": "Did not go up: try again.",
+      "openFailed": "“{name}” could not be opened. Try again."
     },
     "refused": {
       "oldOffice": "Not added: old Excel (.xls) and Word (.doc) files are refused. Save it as .xlsx or .docx, or as a PDF."

@@ -3,12 +3,13 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { QUIET_LINE_KEYS } from '@nexus/factory-domain/threads/quiet-lines'
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
+import { ReaderProvider } from '../../../lib/i18n/provider'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { quietLineOf } from '../../../lib/record-thread/partner/quiet'
 import { orderTabsOf } from './band'
 import { orderRecord, orderWords, PREFIX } from './design-data'
 import { dueStepOf, minorOf, moneySchema, noticeBodyOf, noticeProblem, stepOpen, toldOn, type PlanStep } from './money'
-import { askNoteOf, askTyped, linesModeOf, NO_ASKS, orderLinePricesOf, orderLineRowsOf, undoAsk } from './order-lines'
+import { linesModeOf } from './order-lines'
 import { ORDER_PAGE_NS } from './page-words'
 import { pictureChoicesOf } from './picture'
 import { designScreen as recordScreen } from './record/fixtures'
@@ -21,58 +22,15 @@ import { designScreen as recordScreen } from './record/fixtures'
 const draw = (id: string, locale: 'en' | 'it' = 'en') => render(createElement(recordScreen.view, { model: recordScreen.cases.find((item) => item.id === id)!.model }), locale)
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
 
-describe('owb-po6.1 — Lines on the ONE table: typing after Confirm makes an ask, never a save', () => {
-  const rows = orderLineRowsOf(orderRecord())
-
-  it('the rows never hold a price; the Your price column only for a price holder', () => {
-    expect(JSON.stringify(rows)).not.toMatch(/unitPrice|netAmount|vatAmount/)
-    expect(orderLinePricesOf({ ...orderRecord(), seesPrices: false })).toBeNull()
-    expect(orderLinePricesOf(orderRecord())).toMatchObject({ edit: false, currency: orderRecord().order.currency })
-    // owb-po-lm2b: a price holder reads Factory price + Line total too (never a Designer: no prices at all); the order-page column order;
-    // the line's small picture from the record.
-    expect(orderLinePricesOf(orderRecord())?.factory).toBe(true)
-    const record = orderRecord()
-    const withPicture = { ...record, lines: record.lines.map((line, index) => (index === 0 ? { ...line, picture: { small: { url: 'https://store.example/p1.webp', expiresAt: '2026-11-28T10:01:00Z' } } } : line)) }
-    expect(orderLineRowsOf(withPicture)[0]?.picture).toEqual({ url: 'https://store.example/p1.webp' })
-    expect(readFileSync(new URL('./view/LinesTab.tsx', import.meta.url), 'utf8')).toContain("layout: 'record',")
-  })
-
-  it('the table\'s mode: confirmed (asks) until it left the factory; shipped reads', () => {
+describe('the Lines tab by the order\'s state', () => {
+  it('typed lines are asks until it left the factory; then it reads', () => {
     for (const status of ['REQUESTED', 'CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'] as const) expect(linesModeOf(status), status).toBe('confirmed')
     for (const status of ['SHIPPED', 'DELIVERED', 'CANCELLED'] as const) expect(linesModeOf(status), status).toBe('shipped')
   })
-
-  it('type-then-click on a confirmed line builds an ask (kept by the page), the save bar counts, Undo and Discard take them back', () => {
-    const first = rows[0]!
-    const typed = askTyped(NO_ASKS, rows, first.id, String((first.pieces.count ?? 0) + 2))
-    expect(typed.order).toEqual([first.id])
-    expect(typed.pieces[first.id]).toBe((first.pieces.count ?? 0) + 2)
-    // Its own number again: no ask any more; not a number: nothing changes.
-    expect(askTyped(typed, rows, first.id, String(first.pieces.count ?? 0))).toEqual(NO_ASKS)
-    expect(askTyped(typed, rows, first.id, 'x')).toBe(typed)
-    expect(undoAsk(typed)).toEqual(NO_ASKS)
-    expect(askNoteOf(typed, rows, ({ seq, pieces, now }) => `${seq}:${pieces}:${now}`)).toBe(`${first.seq}:${(first.pieces.count ?? 0) + 2}:${first.pieces.count ?? 0}`)
-    // The page keeps the ask (no save call on typing); owr-s2-12 step 6 (walk 49; moved on purpose — was the Ask window at its change step):
-    // Review opens ONE window "Review and ask the factory"; the ask goes with today's change request.
-    const page = read('./OrderPage.tsx')
-    expect(page).toContain('onLineAsk: (lineId, text) => setLineAsks((current) => askTyped(current, lineRows, lineId, text))')
-    // owr-s2-31 (look M-109, moved on purpose): + a size run asked (its cells) and another material (its colourway) in the same window.
-    expect(page).toContain("setDialog({ kind: 'change', review: true, why: '', draft: { ...EMPTY_CHANGE, cells: { ...cells, ...sized }, ...(Object.keys(colourways).length > 0 ? { colourways } : {}), note, step: 'review', focusLine: first }")
-    const tab = read('./view/LinesTab.tsx')
-    expect(tab).toContain("if (field === 'pieces') {")
-    expect(tab).toContain('actions?.onLineAsk?.(rowId, value)')
-  })
-
-  // owr-s2-12 step 6 (walk 49; moved on purpose — was the DS edit bar "1 change not asked yet · Undo · Save with ⌘S"): the dark bar.
-  it('the dark bar says how many asks wait, with Undo last edit, Discard and "Review and ask…" (en + it)', () => {
-    const en = textOf(draw('po6-lines-asked'))
-    expect(en).toContain('1 change not saved')
-    expect(en).toContain('Undo last edit')
-    expect(en).toContain('Review and ask…')
-    expect(en).not.toContain('Save with')
-    expect(textOf(draw('po6-lines-asked', 'it'))).toContain(CATALOGUE.it[ORDER_PAGE_NS]!['lines.review']!)
-    // Own columns apply at once: PUT /portal/own-values on the ORDER line.
-    expect(read('./OrderPage.tsx')).toContain(".putValue({ line: { kind: 'ORDER_LINE', id: lineId }, columnId, value")
+  it('the bar says how many asks wait, with Undo, Discard and "Review and ask…" (en + it)', () => {
+    for (const words of ['1 change not asked yet', 'Undo', 'Discard', 'Review and ask…']) expect(textOf(draw('po6-lines-asked')), words).toContain(words)
+    const portal = createElement(ReaderProvider, { reader: 'outside' }, createElement(recordScreen.view, { model: recordScreen.cases.find((item) => item.id === 'po6-lines-asked')!.model }))
+    expect(textOf(render(portal, 'it'))).toContain('Controllate e chiedete…')
   })
 })
 

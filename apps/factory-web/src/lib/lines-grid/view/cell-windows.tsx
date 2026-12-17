@@ -19,7 +19,7 @@ import type { CellInput, GridListOption, GridRow } from '../model'
 
 /** New…: the grid's small window (the factory's kinds; what it makes is the customer's own design), or a window of the host's own. */
 export type NewProductDoor =
-  | { readonly kinds: () => Promise<readonly NewProductKind[]>; readonly make: (product: NewProduct) => Promise<string> }
+  | { readonly kinds: () => Promise<readonly NewProductKind[]>; readonly make: (product: NewProduct) => Promise<string>; /** false: no picture can go with it here. */ readonly picture?: boolean }
   | { readonly open: (typed: string) => Promise<{ readonly id: string; readonly name: string } | null> }
 
 export interface CellWindows {
@@ -81,7 +81,7 @@ export function useCellWindows(newProduct: NewProductDoor | undefined): CellWind
     }
   }
   const window = productWindow ? (
-    <NewProductWindow startName={win.typed} kinds={kinds} busy={win.busy} refusal={win.refusal} onCancel={() => close(null)} onAdd={(product) => void make(product)} />
+    <NewProductWindow startName={win.typed} kinds={kinds} busy={win.busy} refusal={win.refusal} picture={!door.current || !('kinds' in door.current) || door.current.picture !== false} onCancel={() => close(null)} onAdd={(product) => void make(product)} />
   ) : win?.kind === 'address' ? (
     <DeliverWindow start={win.typed} onCancel={() => close(null)} onUse={(address) => close({ kind: 'pick', value: TYPED_ADDRESS, label: shipToWords(address), data: address })} />
   ) : null

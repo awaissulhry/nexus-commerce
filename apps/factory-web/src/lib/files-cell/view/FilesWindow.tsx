@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState, type ClipboardEvent, type ReactElement, type ReactNode } from 'react'
 import { Download, Eye, Pencil, RefreshCcw, RotateCcw, Trash2 } from 'lucide-react'
+import { Banner } from '@nexus/ui/components'
 import { Button, Input } from '@nexus/ui/primitives'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { FileDropzone, FileRow, Lightbox, Modal } from '../../i18n/ds-parts'
@@ -19,6 +20,9 @@ export interface FileUpload {
 /** What the host can do with the row's files; an absent act is never offered. */
 export interface FilesDoor {
   readonly onFiles?: (files: File[]) => void
+  /** Reads the file now: its address in this browser (View), or its bytes saved (Download). For files whose read gives no address. */
+  readonly onView?: (file: CellFile) => Promise<string>
+  readonly onDownload?: (file: CellFile) => Promise<void>
   readonly onRename?: (file: CellFile, name: string) => void
   readonly onReplace?: (file: CellFile, next: File) => void
   readonly onRemove?: (file: CellFile) => void
@@ -43,7 +47,7 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
   const replaceInput = useRef<HTMLInputElement>(null)
   const replacing = useRef<CellFile | null>(null)
   const pictures = useMemo(() => live.filter((file) => fileSignOf(file) === 'picture' && file.url && file.status === 'AVAILABLE'), [live])
-  const doorActs = { rename: !!door.onRename, replace: !!door.onReplace, remove: !!door.onRemove, putBack: !!door.onPutBack }
+  const doorActs = { view: !!door.onView, download: !!door.onDownload, rename: !!door.onRename, replace: !!door.onReplace, remove: !!door.onRemove, putBack: !!door.onPutBack }
 
   const take = (picked: readonly File[]) => {
     if (!door.onFiles || addHeld) return
@@ -67,8 +71,24 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
     event.preventDefault()
     take(pasted)
   }
+  const [unread, setUnread] = useState<string | null>(null)
+  /** The file could not be read: said here, the window stays. */
+  const failed = (file: CellFile) => () => setUnread(t('file.openFailed', { name: file.name ?? '' }))
+  const view = (file: CellFile) => {
+    setUnread(null)
+    if (file.url || !door.onView) return setBig(file)
+    door
+      .onView(file)
+      .then((url) => setBig({ ...file, url }))
+      .catch(failed(file))
+  }
+  const closeBig = () => {
+    if (big?.url?.startsWith('blob:')) URL.revokeObjectURL(big.url)
+    setBig(null)
+  }
   const download = (file: CellFile) => {
-    if (!file.url) return
+    setUnread(null)
+    if (!file.url) return void door.onDownload?.(file).catch(failed(file))
     const link = document.createElement('a')
     link.href = file.url
     link.download = file.name ?? ''
@@ -77,9 +97,9 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
     link.click()
     link.remove()
   }
-  const downloadable = live.filter((file) => file.url && file.status === 'AVAILABLE')
+  const downloadable = live.filter((file) => (file.url || door.onDownload) && file.status === 'AVAILABLE')
   const act = (file: CellFile, which: FileAct) => {
-    if (which === 'view') setBig(file)
+    if (which === 'view') view(file)
     else if (which === 'download') download(file)
     else if (which === 'rename') setRenaming({ id: file.id, typed: file.name ?? '' })
     else if (which === 'replace') {
@@ -186,6 +206,7 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
             ))}
           </ul>
         ) : null}
+        {unread ? <Banner tone="danger" title={unread} /> : null}
         {live.length === 0 && uploads.length === 0 ? <p className="fw-fw-quiet">{t('window.none')}</p> : null}
         {live.length > 0 ? (
           <ul className="fw-fw-list" aria-label={t('window.list', { count: live.length })}>
@@ -221,10 +242,10 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
         />
       </div>
       {big && fileSignOf(big) === 'picture' ? (
-        <Lightbox open onClose={() => setBig(null)} items={pictures.map((file) => ({ url: file.url!, alt: file.name ?? '' }))} index={Math.max(0, pictures.findIndex((file) => file.id === big.id))} onIndex={(index) => setBig(pictures[index] ?? null)} />
+        <Lightbox open onClose={closeBig} items={(pictures.some((file) => file.id === big.id) ? pictures : [big]).map((file) => ({ url: file.url!, alt: file.name ?? '' }))} index={Math.max(0, pictures.findIndex((file) => file.id === big.id))} onIndex={(index) => setBig((now) => pictures[index] ?? now)} />
       ) : null}
       {big && fileSignOf(big) === 'pdf' && big.url ? (
-        <Modal open onClose={() => setBig(null)} title={big.name ?? ''} size="xl">
+        <Modal open onClose={closeBig} title={big.name ?? ''} size="xl">
           <PdfViewer src={big.url} title={big.name ?? ''} fileName={big.name ?? undefined} />
         </Modal>
       ) : null}

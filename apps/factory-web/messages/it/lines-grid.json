@@ -73,7 +73,10 @@
     "moreN": "Altro per la riga {n}",
     "tickN": "Spunta della riga {n}",
     "takeOutPeople_one": "Togli la riga ({count} persona)",
-    "takeOutPeople_other": "Togli la riga ({count} persone)"
+    "takeOutPeople_other": "Togli la riga ({count} persone)",
+    "askOut": "Chiedi di toglierla…",
+    "refusedStays": "La fabbrica l’ha rifiutata. Resta qui, barrata, finché non la chiedi di nuovo.",
+    "openDesign": "Apri il disegno"
   },
   "bar": {
     "columns": "Colonne",
@@ -225,7 +228,8 @@
     "title_other": "Tolte ({count})",
     "justNow": "Appena tolte",
     "line": "Riga {n}",
-    "putBack": "{line} · rimettila"
+    "putBack": "{line} · rimettila",
+    "askAgain": "{line} · chiedi di nuovo"
   },
   "size": {
     "title": "Taglie di {product}",
@@ -261,8 +265,8 @@
     "reviewSave": "Controlla e salva…"
   },
   "hint": {
-    "refused": "Rifiutata dalla fabbrica.",
-    "refusedWhy": "Rifiutata dalla fabbrica: “{reason}”",
+    "refused": "Rifiutata dalla fabbrica · {at}.",
+    "refusedWhy": "Rifiutata dalla fabbrica · {at}: “{reason}”",
     "changeRefused": "La fabbrica ha rifiutato la modifica: la riga resta com’era.",
     "changeRefusedWhy": "La fabbrica ha rifiutato la modifica: “{reason}” La riga resta com’era.",
     "stays": "La riga resta qui."

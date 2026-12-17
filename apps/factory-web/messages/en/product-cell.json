@@ -31,6 +31,7 @@
     "needKind": "Choose the kind first.",
     "failed": "The product was not made: try again.",
     "kindsLoading": "Reading the factory’s kinds…",
-    "kindsNone": "The factory’s kinds cannot be read now: close this window and try again."
+    "kindsNone": "The factory’s kinds cannot be read now: close this window and try again.",
+    "pictureLater": "A name and a kind are enough. It is the customer’s own design: only they and the factory see it. A picture goes into the files of the line."
   }
 }

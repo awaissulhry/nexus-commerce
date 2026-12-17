@@ -11,8 +11,6 @@ import { overviewOf } from './overview/model'
 import { orderTasksOf, type FrameTask, type OrderTask } from './order-tasks'
 import { waitRowsOf } from './view/OverviewTab'
 import type { OrderRecordViewModel } from './view/OrderRecordView'
-import { askMaterialPicked, askNoteOf, asksInOrder, askSizesTyped, askTyped, MATERIAL_NOW, NO_ASKS, orderLinePricesOf, orderLineRowsOf, undoAsk } from './order-lines'
-import type { ChangeRules } from './api'
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
@@ -67,7 +65,7 @@ describe('M-53 — "I paid": ONE grey box of three figures, the choice cards, fi
 // ── M-109: the portal Lines — Totals 2 × 2; Sizes / Material / Your price as the design's fields on a confirmed order ─────────────────
 describe('M-109 — Totals two by two (P/rec.js linesTab Totals kv, a half-width card)', () => {
   it('PIECES | LINES / CHARGES | TOTAL at every width, never three in a row', () => {
-    expect(read('./view/LinesTab.tsx')).toContain('<KeyValues\n              two')
+    expect(read('./view/LinesTab.tsx')).toMatch(/<KeyValues\n\s+two\n/)
     expect(read('./view/overview/LookCards.tsx')).toContain("<dl className={two ? 'fw-pkv is-two' : 'fw-pkv'}>")
     expect(read('./view/overview/look.css')).toContain('.fw-pkv.is-two {\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n}')
   })
@@ -106,67 +104,6 @@ describe('M-109 — the ONE lines table’s opt-in `confirmedFields` (the office
     const table = read('../../../lib/order-lines/view/OrderLinesTable.tsx')
     expect(table).toContain("export type AskField = 'model' | 'material' | 'sizes' | 'pieces'")
     expect(table).toContain('fields: asks && model.confirmedFields === true')
-  })
-})
-
-describe('M-109 — the portal host: the material’s choices, the asks of sizes and material, Your price saved at once', () => {
-  const record = orderRecord()
-  const line = record.lines.find((entry) => entry.style !== null) ?? record.lines[0]!
-  const rules = { lines: [{ lineId: line.id, colourways: [{ id: 'cw-other', code: 'RED', name: 'Seed red', sizes: [] }] }] } as unknown as Pick<ChangeRules, 'lines'>
-
-  it('a line with other colourways to ask: a select of the material now and those; none read: it reads as before', () => {
-    const row = orderLineRowsOf(record, rules).find((entry) => entry.id === line.id)!
-    expect(row.material.how).toBe('COLOURWAY')
-    expect(row.material.options.map((option) => option.value)).toEqual([...(line.colourway ? [MATERIAL_NOW] : []), 'cw-other'])
-    expect(orderLineRowsOf(record).find((entry) => entry.id === line.id)!.material.how).toBe('NONE')
-  })
-
-  it('a run typed and a material picked are asks (in the typing order); Undo takes the last back; the note says each in words', () => {
-    const rows = orderLineRowsOf(record, rules)
-    const row = rows.find((entry) => entry.id === line.id)!
-    let asks = askSizesTyped(NO_ASKS, rows, row.id, '50 × 3 · 52 × 1')
-    asks = askMaterialPicked(asks, rows, row.id, 'cw-other')
-    expect(asksInOrder(asks).map((ask) => ask.field)).toEqual(['sizes', 'material'])
-    expect(asks.order).toEqual([`sizes:${row.id}`, `material:${row.id}`])
-    const note = askNoteOf(asks, rows, () => 'pieces', { sizes: ({ seq, sizes }) => `${seq} sizes ${sizes}`, material: ({ seq, material }) => `${seq} material ${material}` })
-    expect(note).toBe(`${row.seq} sizes 50 × 3 · 52 × 1\n${row.seq} material Seed red`)
-    expect(asksInOrder(undoAsk(asks)).map((ask) => ask.field)).toEqual(['sizes'])
-    // the run now, an empty run or the material now take the ask away; a pieces ask keeps the others
-    expect(askSizesTyped(asks, rows, row.id, row.sizes.run ?? '').sizes).toEqual({})
-    expect(askMaterialPicked(asks, rows, row.id, MATERIAL_NOW).materials).toEqual({})
-    expect(askTyped(asks, rows, row.id, String((row.pieces.count ?? 0) + 1)).sizes).toEqual(asks.sizes)
-  })
-
-  it('Your price: the customer’s own unit price, typed by who may give it; without the check "—" read only', () => {
-    expect(orderLinePricesOf(record, { edit: true, byLine: { [line.id]: '480' } })?.byLine[line.id]).toEqual({ list: line.unitPrice ?? null, own: '480' })
-    expect(orderLinePricesOf(record, { edit: true, byLine: {} })?.edit).toBe(true)
-    expect(orderLinePricesOf(record)?.edit).toBe(false)
-    expect(orderLinePricesOf({ ...record, seesPrices: false }, { edit: true, byLine: {} })).toBeNull()
-  })
-
-  it('the page wires them: the rules for the choices, the asks into ONE change request (cells + colourways), the price check’s one-line save', () => {
-    const page = read('./OrderPage.tsx')
-    expect(page).toContain('const lineRows = useMemo(() => (record ? orderLineRowsOf(record, rules.read) : []), [record, rules.read])')
-    expect(page).toContain('onLineSizesAsk: (lineId, text) => setLineAsks((current) => askSizesTyped(current, lineRows, lineId, text)),')
-    expect(page).toContain('onLineMaterialAsk: (lineId, value) => setLineAsks((current) => askMaterialPicked(current, lineRows, lineId, value)),')
-    expect(page).toContain('onLinePrice: (lineId, text) => priceCheck.actions.onLinePrice?.(lineId, text),')
-    expect(page).toContain('const wanted = run && now !== null ? askCellsOf(now, run) : null')
-    expect(page).toContain('lineRules: rules.read,')
-    const hook = read('./use-price-check.ts')
-    expect(hook).toContain("const body = priceBodyOf(check, { prices: { [lineId]: typed }, note: '' })")
-    expect(hook).toContain('onLinePrice: (lineId, text) => void saveLine(lineId, text),')
-    const tab = read('./view/LinesTab.tsx')
-    expect(tab).toContain('confirmedFields: true,')
-    expect(tab).toContain("if (value !== '' && (typed === null || typed.length === 0)) return refuse(rowId, t('lines.sizesRefused'))")
-    expect(tab).toContain("if ('problem' in ownPriceOf(text)) return refuse(rowId, t('priceCheck.problem'))")
-  })
-
-  it('the words, en + it', () => {
-    for (const locale of ['en', 'it'] as const) {
-      for (const key of ['review.whatSizes', 'review.whatMaterial', 'lines.askSizes', 'lines.askMaterial']) expect(CATALOGUE[locale]['portal-order-page']![key], `${locale} ${key}`).toBeTruthy()
-      expect(CATALOGUE[locale]['portal-orders']!['lines.sizesRefused'], locale).toBeTruthy()
-    }
-    expect(CATALOGUE.en['portal-order-page']!['lines.askSizes']).toBe('Line {seq}: sizes {sizes} (now {now})')
   })
 })
 

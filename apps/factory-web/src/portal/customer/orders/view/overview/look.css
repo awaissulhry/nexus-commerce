@@ -346,19 +346,6 @@ img.fw-plk-one {
   min-width: 0;
 }
 
-/* a material as a dark tag (the design's .szb) */
-.fw-plk-szb {
-  display: inline-flex;
-  align-items: center;
-  height: var(--nds-space-20);
-  padding: 0 var(--nds-space-6);
-  border-radius: var(--nds-radius-sm);
-  background: var(--nds-chrome-bg);
-  color: var(--nds-chrome-fg-strong);
-  font-size: var(--nds-font-size-xs);
-  font-weight: var(--nds-font-weight-bold);
-}
-
 @media (max-width: 899px) {
   .fw-plk-hero {
     grid-template-columns: minmax(0, 1fr);
@@ -475,31 +462,6 @@ img.fw-plk-one {
   gap: var(--nds-space-14);
   align-content: start;
   min-width: 0;
-}
-
-/* owb-po-lm6b (look S1 row 4; design `linesTab` head "Race suit [Kangaroo] 1 piece"): a Lines card's head is ONE line — the kit's
-   head has no slot for the material tag and the pieces, so its answer line joins the head's line; the table stays under them. */
-.fw-pord-tab.is-lm > .fw-pord-sec[id^='line-group-'] .fw-pord-sec-body {
-  flex-flow: row wrap;
-  align-items: center;
-  column-gap: var(--nds-space-8);
-}
-
-.fw-pord-tab.is-lm > .fw-pord-sec[id^='line-group-'] .fw-pord-sec-body > * {
-  flex: 1 0 100%;
-  min-width: 0;
-}
-
-.fw-pord-tab.is-lm > .fw-pord-sec[id^='line-group-'] .fw-pord-sec-body > .fw-pord-sec-head {
-  flex: 0 1 auto;
-}
-
-.fw-pord-tab.is-lm > .fw-pord-sec[id^='line-group-'] .fw-pord-sec-body > .fw-pord-sec-answer {
-  display: inline-flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-6);
 }
 
 /* owr-s2-6 (P3; design `orderTextCard()`): the text as the customer wrote it (its own line breaks), its lines in its words, its files. */

@@ -9,8 +9,8 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalFrame, usePortalLive, usePortalUnsaved } from '../../shell/frame'
 import { addAddress } from '../account/api'
 import { addressBody, addressProblems, addressTyped, EMPTY_ADDRESS, type AddressDraft } from '../account/model'
-import { askNewDesign, fetchCatalogue, fetchCataloguePictures, fetchDesignKinds, fetchStyle } from '../catalogue/api'
-import { cardStyleIds, picturesOf } from '../catalogue/model'
+import { askNewDesign, fetchCatalogue, fetchDesignKinds, fetchStyle } from '../catalogue/api'
+import { readModelStyles } from '../catalogue/model-styles'
 import { saveText, useOffline } from '../orders/hooks'
 import { useDraftBook } from '../orders/book-doors' // owr-s2-7 step 1: For your customer
 import { fetchOrder } from '../orders/api' // owr-portal-fa (L3): the remade order's subject
@@ -467,19 +467,14 @@ function NewOrderContainer() {
   // The styles the Product cell offers: the customer's catalogue, read once.
   useEffect(() => {
     if (!allowed || styles !== null) return
-    fetchCatalogue(api, {})
+    readModelStyles(api)
       .then((read) => {
         // Session 2 PR 2: the Product list (Your designs, The factory's range; picture and kind), the row's colours and sizes.
         setCurrency(read.currency)
-        setStyles(read.styles.map((style) => ({ id: style.id, code: style.code, name: style.name, ownLabel: style.ownLabel, colours: style.colours.map((colour) => ({ id: colour.id, name: colour.name })), sizes: style.sizes, productType: style.productType })))
-        const ids = cardStyleIds(read.styles)
-        if (ids.length === 0) return
-        void fetchCataloguePictures(api, ids)
-          .then((answer) => {
-            const small = picturesOf(read.styles, answer, true)
-            const srcOf = new Map(read.styles.flatMap((style) => (style.picture && small[style.picture.fileId] ? [[style.id, small[style.picture.fileId]!] as const] : [])))
-            setStyles((now) => now?.map((style) => (srcOf.has(style.id) ? { ...style, picture: srcOf.get(style.id)! } : style)) ?? now)
-          })
+        setStyles(read.styles)
+        void read
+          .pictures()
+          .then((withPictures) => setStyles((now) => (now ? withPictures(now) : now)))
           .catch(() => undefined) // without pictures the list shows each kind's sign
       })
       .catch(() => setStyles([]))

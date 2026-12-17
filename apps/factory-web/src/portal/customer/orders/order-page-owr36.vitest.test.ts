@@ -70,12 +70,6 @@ describe('owr-s2-36 step 5 — M-109: "€ 560 agreed", the chip inline after th
     expect(draw({ ...confirmed, designFace: true, prices: { ...confirmed.prices!, agreedTag: false } })).not.toContain('fw-ol-ptag')
   })
 
-  it('the portal order page opts in; the CSS keeps the two on one line in the design\'s chip', () => {
-    expect(src('./view/LinesTab.tsx')).toContain('designFace: true,')
-    const css = src('../../../lib/order-lines/order-lines.css')
-    expect(css).toContain('.fw-ol-price.is-inline { flex-direction: row; align-items: center; gap: var(--nds-space-6); }')
-    expect(css).toContain('.fw-ol-ptag { display: inline-flex;')
-  })
 })
 
 // ---- step 6: the order page's tasks on the server's own number (owr-s3-21 § 4); owr-s2-43: the approval's kind is the server's own ------

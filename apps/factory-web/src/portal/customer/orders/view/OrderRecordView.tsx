@@ -36,13 +36,10 @@ import type { FilesViewActions } from '../../../../lib/record-thread/files-view/
 import { LinesTab } from './LinesTab'
 import type { OrderBookModel } from '../book-doors' // owr-s2-7 step 1
 import type { TextCard } from '../../../../lib/order-draft/written' // owr-s2-28 step 5 (look C-P3)
-import { ReviewAskWindow, type ReviewAskActions, type ReviewAskModel } from './ReviewAskWindow' // owr-s2-12 step 6 (walk 49)
 import { Loading } from './parts'
 import { ShipmentsTab } from './ShipmentsTab'
 import { OverviewTab } from './OverviewTab' // pp-w2 (w2.4): replaces Status & progress
 import { MoneyTab } from './MoneyTab' // owb-po5.2
-import type { OwnValue } from '../../../../lib/order-lines' // owb-po6.1
-import type { LineAsks } from '../order-lines' // owb-po6.1
 import type { OrderTask } from '../order-tasks' // owr-s2-31
 import type { MoneyRead, NoticeDraft } from '../money' // owb-po6.2
 import type { NoticeWindowModel } from './MoneyTab' // owb-po6.2
@@ -77,14 +74,14 @@ export type OrderDialog =
   | { kind: 'photo'; model: QualityPhotoModel }
   // F-PR-13: the Ask dialog (what, the details of a production ask, what it means before Send).
   | { kind: 'ask'; model: AskDialogModel }
-  // owr-s2-12 step 6 (walk 49): the Lines' asks in ONE window, "Review and ask the factory".
-  | { kind: 'review'; model: ReviewAskModel }
   // owr-s1-p1 (FINISH PORTAL H4): "The designer waits for your yes".
   | { kind: 'design'; model: DesignWindowModel }
 
 export interface OrderRecordViewModel {
   /** B-W2b-374 (XF3:04): the lines' options and artwork (OrderPage mounts PortalLineOptions), drawn on the Lines tab. */
   options?: ReactNode
+  /** Session 2 PR 4 (N10): the order's lines on THE grid (OrderPage mounts lines/PortalLines.tsx), drawn on the Lines tab. */
+  lines?: ReactNode
   state: 'loading' | 'error' | 'missing' | 'ready'
   record: OrderRecord | null
   tab: RecordTab
@@ -162,10 +159,6 @@ export interface OrderRecordViewModel {
   /** owr-s2-7 step 2: Orders › Prices (price holders; absent: no "Open Prices"). */
   pricesHref?: string | null
   // ---- end F-CP-143
-  /** owb-po6.1: the lines' asks typed after Confirm and not sent yet (the save bar); absent: none. */
-  lineAsks?: LineAsks
-  /** owr-s2-31 (look M-109): the change rules' read — a confirmed line's Material choices (the other colourways of its style); null: none. */
-  lineRules?: Pick<ChangeRules, 'lines'> | null
   /** owr-s2-31 (look M-40): the frame's open tasks of this order (order-tasks.ts) — one row each in Asks & changes; absent: none. */
   waitingTasks?: readonly OrderTask[]
   /** owr-s2-where: the lines' design pages drawn (by `mockup.fileId`; 'failed': not drawn); absent: none drawn (the stage keeps the picture). */
@@ -197,8 +190,6 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   onReconfirm?: () => void
   /** owb-po-lm3: "Attach a picture" under the Overview's design (the picture window; who may change it only). */
   onPicture?: () => void
-  /** owb-po-lm3: "Add a column…" — the order's own columns window (who may change them only). */
-  onColumns?: () => void
   onPay?: (depositId: string) => void
   onWithdraw?: (request: ChangeRequest) => void
   onLine?: (lineId: string) => void
@@ -236,18 +227,6 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   onDismissNotice?: () => void
   /** owb-po5.3: Asks & changes › All changes (the ONE log's window). */
   onChanges?: () => void
-  // ---- owb-po6.1: the ONE lines table — an ask typed on a confirmed line, its save bar, an own column's value (at once)
-  onLineAsk?: (lineId: string, text: string) => void
-  /** owr-s2-31 (look M-109): a size run typed on a confirmed line (an ask too). */
-  onLineSizesAsk?: (lineId: string, text: string) => void
-  /** owr-s2-31 (look M-109): another material picked on a confirmed line (an ask too): the option's value. */
-  onLineMaterialAsk?: (lineId: string, value: string) => void
-  /** owr-s2-31 (look M-109; P/rec.js linesTab `yprice`): the customer's own price typed on a line — saved at once (her price check). */
-  onLinePrice?: (lineId: string, text: string) => void
-  onUndoAsk?: () => void
-  onDiscardAsks?: () => void
-  onReviewAsks?: () => void
-  onOwnValue?: (lineId: string, columnId: string, value: OwnValue['value'], version: number | null) => void
   // ---- owb-po6.2: the money read again; "I paid: tell the factory…" on a step, its window
   onRetryMoney?: () => void
   onNotify?: (stepId: string) => void
@@ -282,8 +261,6 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   onDesignerHelp?: () => void
   dialog?: {
     change?: ChangeDialogActions
-    /** owr-s2-12 step 6 (walk 49): "Review and ask the factory". */
-    review?: ReviewAskActions
     cancel?: CancelDialogActions
     reconfirm?: ReconfirmDialogActions
     pay?: PayDialogActions
@@ -365,13 +342,12 @@ export function OrderRecordView({ model, actions, children }: { model: OrderReco
           {model.notice && model.notice.tone !== 'danger' ? notice : null}
         </RecordNotices>
         {model.tab === 'overview' ? <OverviewTab model={model} record={record} actions={actions} /> : null}
-        {model.tab === 'lines' ? <LinesTab model={model} record={record} actions={actions} /> : null}
+        {model.tab === 'lines' ? <LinesTab model={model} record={record} /> : null}
         {model.tab === 'money' ? <MoneyTab model={model} record={record} actions={actions} /> : null}
         {model.tab === 'shipments' ? <ShipmentsTab model={model} actions={actions} /> : null}
         {model.tab === 'files' ? <DocumentsTab model={model} actions={actions} /> : null}
         {/* pp-fx4 (walk W-05): ONE Ask pop-up — a change is its steps 2 and 3 (the same Modal stays open as the steps move). */}
         {dialog?.kind === 'ask' ? <AskDialog flow={{ kind: 'ask', model: dialog.model, actions: actions?.dialog?.ask }} /> : dialog?.kind === 'change' ? <AskDialog flow={{ kind: 'change', model: dialog.model, actions: actions?.dialog?.change }} /> : null}
-        {dialog?.kind === 'review' && actions?.dialog?.review ? <ReviewAskWindow model={dialog.model} actions={actions.dialog.review} /> : null}
         {dialog?.kind === 'cancel' ? <CancelDialog model={dialog.model} actions={actions?.dialog?.cancel} /> : null}
         {dialog?.kind === 'reconfirm' ? <ReconfirmDialog model={dialog.model} actions={actions?.dialog?.reconfirm} /> : null}
         {dialog?.kind === 'design' ? <DesignWindow model={dialog.model} actions={actions?.dialog?.design} /> : null}

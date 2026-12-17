@@ -503,9 +503,9 @@ export const rulesSchema = z.object({
       change: verdict,
       cancel: verdict,
       /** Session 2 PR 4: may the line's note, material and own address be asked to change (an older answer: as `change`). */
-      note: verdict.optional(),
-      material: verdict.optional(),
-      address: verdict.optional(),
+      note: verdict.optional().catch(undefined),
+      material: verdict.optional().catch(undefined),
+      address: verdict.optional().catch(undefined),
       cancelFee: price,
       // F-PR-13 (B-PR-25): per size what the freeze rules hold now; whether the line may ship first and take each kind of sample.
       frozen: z.array(z.object({ size: z.string(), freeze })).optional(),
@@ -557,7 +557,7 @@ export const changeRequestSchema = z.object({
   status: z.enum(REQUEST_STATUSES),
   words,
   askedAt: z.string(),
-  cells: z.array(z.object({ lineId: z.string(), seq: z.number(), style: named.nullable(), colourway: named.nullable(), size: z.string().nullable(), before: z.number(), asked: z.number() })),
+  cells: z.array(z.object({ lineId: z.string(), seq: z.number(), style: named.nullable(), colourway: named.nullable(), size: z.string().nullable(), before: z.number(), asked: z.number(), /** The other colour a change asks the line in. */ askedColourway: named.nullable().optional() })),
   /** Session 2 PR 4: what a change asks of a line as a whole, each with what the line says now (null: not asked). */
   lineFields: z
     .array(z.object({ lineId: z.string(), seq: z.number(), note: z.object({ now: z.string().nullable(), asked: z.string() }).nullable(), materialText: z.object({ now: z.string().nullable(), asked: z.string() }).nullable(), shipTo: z.object({ now: lineShipToSchema.nullable(), asked: lineShipToSchema.nullable(), addressId: z.string().nullable() }).nullable() }))

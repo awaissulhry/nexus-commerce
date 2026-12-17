@@ -3,6 +3,7 @@ import type { CellInput, RowWrite } from '../model'
 import { AS_ORDER, MTM_VALUE, TYPED_ADDRESS } from '../draft/model'
 import { askRefusalOf, asksOf, reviewRowsOf } from './asks'
 import { rowsWithTyped, stepOf, typedCellsOf, typedCount, undoTyped, withoutRows, type Typed } from './typed'
+import { changeOf, copiedCellsOf, nowWordsOf, toneOf } from './cells'
 import { orderCountsOf, orderGridLinesOf, type LineStatus, type OrderAskIn, type OrderLineIn } from './model'
 
 const words = (en: string) => ({ en, it: en })
@@ -191,5 +192,37 @@ describe('"Review and ask…" (N10, O1)', () => {
     const typed = typedCellsOf(typing(rows, [{ key: 'L1~50', cells: { pieces: number(5), note: typedWords('Logo front') } }, { key: 'r-1', cells: { product: typedWords('Lanyards'), pieces: number(100) } }]), rows)
     const shown = reviewRowsOf(rowsWithTyped(rows, typed, 'NOT_ASKED', () => null), (row, cell) => (cell === 'pieces' ? String(row.pieces) : (row.note ?? '')), (input) => (input.kind === 'words' ? input.text : input.kind === 'number' ? String(input.value) : ''))
     expect(shown.map((row) => [row.seq, row.name, row.cell, row.before, row.after])).toEqual([[1, 'Race suit No. 27', 'note', 'Logo back', 'Logo front'], [1, 'Race suit No. 27 · 50', 'pieces', '3', '5'], [null, 'Lanyards', null, '', '100']])
+  })
+})
+
+describe('what a cell says (design 3 and 4)', () => {
+  const t = (key: string) => key
+  const typedOn = (rows: ReturnType<typeof rowsOf>, write: RowWrite) => rowsWithTyped(rows, typedCellsOf(typing(rows, [write]), rows), 'NOT_ASKED', () => null)
+  it('what waits is amber with the old value struck; what the customer types is an ask too, what the office types is its own', () => {
+    const waiting = typedOn(rowsOf([line({ status: waits({ sizes: [{ size: '48', now: 2, asked: 5 }] }) })]), { key: 'x', cells: {} })[0]!
+    expect(changeOf(waiting, 'pieces', 'office', t)).toEqual({ tone: 'asked', before: '2', after: '5' })
+    expect(changeOf(waiting, 'note', 'office', t)).toBeNull()
+    const typed = typedOn(rowsOf([line()]), { key: 'L1~48', cells: { pieces: number(4) } })[0]!
+    expect(changeOf(typed, 'pieces', 'portal', t)).toEqual({ tone: 'asked', before: '2', after: '4' })
+    expect(changeOf(typed, 'pieces', 'office', t)).toEqual({ tone: 'mine', before: '2', after: '4' })
+    expect(nowWordsOf(typed, 'pieces', t)).toBe('4')
+  })
+  it('"as the order" is never struck; a note asked away reads empty', () => {
+    const row = typedOn(rowsOf([line({ status: waits({ note: { asked: '' }, shipTo: { asked: to, addressId: null } }) })]), { key: 'x', cells: {} })[0]!
+    expect(changeOf(row, 'deliver', 'portal', t)).toEqual({ tone: 'asked', before: '', after: 'Via Roma 12' })
+    expect(changeOf(row, 'note', 'portal', t)).toEqual({ tone: 'asked', before: 'Logo back', after: '' })
+  })
+  it('a row’s colour: a new line asked, one refused, one typed here; a line of the order has none', () => {
+    const rows = typedOn(rowsOf([line()], [ask(), ask({ id: 'A2', status: 'REFUSED' })]), { key: 'r-1', cells: { product: typedWords('Lanyards') } })
+    expect(rows.map((row) => [row.id, toneOf(row)])).toEqual([['L1~48', null], ['A1', 'asked'], ['A2', 'struck'], ['r-1', 'mine']])
+    // A row typed here has only its own values: nothing is struck in it.
+    expect(changeOf(rows[3]!, 'product', 'portal', t)).toBeNull()
+  })
+  it('a copy takes the product, its look, its size and its pieces along: never the person, a price or an own column', () => {
+    const row = { ...typedOn(rowsOf([line({ madeToMeasure: true, person: 'Marco B.', sizes: [{ size: null, pieces: 1 }], pieces: 1 })]), { key: 'x', cells: {} })[0]!, typed: { 'own:c1': typedWords('x'), 'price:brand': number(9) } }
+    const cells = copiedCellsOf(row, t)
+    expect(cells).toMatchObject({ product: pick('st-1', 'Race suit No. 27'), size: pick(MTM_VALUE, 'draft.mtm'), material: typedWords('Kangaroo') })
+    expect(Object.keys(cells).sort()).toEqual(['colour', 'material', 'note', 'product', 'size'])
+    expect(JSON.stringify(cells)).not.toContain('Marco')
   })
 })

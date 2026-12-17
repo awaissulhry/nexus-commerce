@@ -108,17 +108,22 @@
     "takeBack": "Questo ordine non si può più ritirare: chiedete alla fabbrica."
   },
   "lines": {
-    "asked_one": "{count} modifica non ancora chiesta",
-    "asked_other": "{count} modifiche non ancora chieste",
-    "undo": "Annullate",
-    "review": "Controllate e chiedete…",
-    "askLine": "Riga {seq}: {pieces} pezzi (ora {now})",
-    "askSizes": "Riga {seq}: taglie {sizes} (ora {now})",
-    "askMaterial": "Riga {seq}: colore {material} (ora {now})",
     "unsaved_one": "{count} modifica alle righe non è ancora chiesta.",
     "unsaved_other": "{count} modifiche alle righe non sono ancora chieste.",
     "draftHeld": "Il vostro ruolo legge le bozze: un collega che può modificare le bozze cambia le righe.",
-    "saveFailed": "La riga non è stata salvata. Riprovate tra un momento."
+    "saveFailed": "La riga non è stata salvata. Riprovate tra un momento.",
+    "strip": {
+      "asks": "Confermato. Potete ancora aggiungere righe e cambiarle. Ogni riga nuova e ogni modifica è una {ask} (ambra): la fabbrica la conferma prima che cambi qualcosa.",
+      "ownPrice": "Il vostro prezzo si salva subito.",
+      "reads": "Potete leggere queste righe. Prezzi e modifiche sono per i compratori di {customer}.",
+      "readsPrices": "Potete leggere queste righe. Le modifiche sono per i compratori di {customer}.",
+      "shipped": "È uscito dalla fabbrica. Una modifica adesso è un reso.",
+      "ask": "richiesta"
+    },
+    "newFailed": "Non si possono leggere le righe nuove che avete chiesto.",
+    "again": "Riprovate",
+    "notAsked_one": "{count} riga non è stata chiesta: la sua cella dice perché.",
+    "notAsked_other": "{count} righe non sono state chieste: le loro celle dicono perché."
   },
   "money": {
     "totals": "Totali",
@@ -501,24 +506,18 @@
     "colBefore": "Prima",
     "colAfter": "Dopo",
     "colKind": "Che cos'è",
-    "what": "{name} {seq} · Pezzi",
-    "whatSizes": "{name} {seq} · Taglie",
-    "whatMaterial": "{name} {seq} · Colore",
-    "line": "Riga {seq}",
+    "what": "{name} · riga {seq} · {column}",
     "anAsk": "una richiesta",
     "why": "Perché (se volete)",
     "whyPh": "Per esempio: il cliente ha aggiunto un pilota",
     "noteLead": "La fabbrica ha confermato questo ordine.",
-    "note": "Pezzi, taglie e materiale cambiano quando la fabbrica dice sì. Il vostro prezzo, le vostre note e le vostre colonne si salvano subito.",
+    "note": "Non cambia niente prima del sì della fabbrica. Il vostro prezzo e le vostre colonne sono già salvati.",
     "send": "Chiedete alla fabbrica",
     "discard": "Annulla le modifiche",
-    "undo": "Annulla l'ultima modifica",
     "busy": "Stiamo chiedendo alla fabbrica…",
-    "reading": "Stiamo ancora leggendo cosa permette questo ordine…",
-    "rulesFailed": "Non si è potuto leggere cosa permette questo ordine. Chiudete e riprovate.",
-    "barLabel": "Modifiche non ancora chieste",
-    "notSaved_one": "{count} modifica non salvata",
-    "notSaved_other": "{count} modifiche non salvate"
+    "newLine": "Riga nuova · {name}",
+    "newLineNone": "Riga nuova",
+    "notePlain": "Non cambia niente prima del sì della fabbrica. Le vostre colonne sono già salvate."
   },
   "askChange": {
     "title": "Chiedete una modifica",

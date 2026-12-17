@@ -5,12 +5,13 @@ import { ArrowLeftRight, Check, Clock, Lock } from 'lucide-react'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { OrderChangeLog } from '../../../../lib/change-log/OrderChangeLog'
 import type { ReadOrderLog } from '../../../../lib/change-log/api'
-import type { LogRow } from '../../../../lib/change-log/model' // owr-s2-28 step 7
+import type { LogRow, LogValue } from '../../../../lib/change-log/model' // owr-s2-28 step 7
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { ddmmOf } from '../../../../lib/record-thread/files-view/day' // owr-s2-36: the design's dd/mm
 import { whoViewOf } from '../../../../lib/change-log/model' // owr-portal-fb (L12): "Sent by <who>"
 import { useChangeLogWords } from '../../../../lib/change-log/words'
 import type { ChangeRequest, OrderRecord } from '../api'
+import { askPartsOf } from '../ask-parts'
 import type { RequestsModel } from '../overview/model'
 import { usePageWords } from '../page-words'
 import { useOrderWords } from '../words'
@@ -74,7 +75,11 @@ export function canChangeOf(stage: ChangeStage, seesPrices: boolean, partlyShipp
  */
 export function askStoriesOf(items: readonly ChangeRequest[], locale: 'en' | 'it'): readonly LogRow[] {
   return items.map((item): LogRow => {
-    const one = item.cells.length === 1 ? item.cells[0]! : null
+    const parts = askPartsOf(item)
+    const cell = item.cells.length === 1 ? item.cells[0]! : null
+    // One thing asked of one line: its value before → asked (a note, a colour, a material, an address in its own words).
+    const part = parts.length === 1 ? parts[0]! : null
+    const one = part ?? cell
     return {
       id: `ask:${item.id}`,
       at: item.askedAt,
@@ -82,13 +87,14 @@ export function askStoriesOf(items: readonly ChangeRequest[], locale: 'en' | 'it
       action: 'CHANGE_ASKED',
       icon: 'arrow-left-right',
       subject: one ? { kind: 'LINE', label: String(one.seq) } : { kind: 'ORDER', label: null },
-      from: one ? { kind: 'COUNT', n: one.before } : null,
-      to: one ? { kind: 'COUNT', n: one.asked } : null,
+      from: part ? valueOf(part.from) : cell ? { kind: 'COUNT', n: cell.before } : null,
+      to: part ? valueOf(part.to) : cell ? { kind: 'COUNT', n: cell.asked } : null,
       reason: null,
       story: { what: item.kindWords[locale], answer: { tone: ASK_TONE[item.status], words: item.words[locale] } },
     }
   })
 }
+const valueOf = (value: number | string | null): LogValue | null => (typeof value === 'number' ? { kind: 'COUNT', n: value } : value === null ? null : { kind: 'TEXT', text: value })
 const ASK_TONE: Readonly<Record<ChangeRequest['status'], 'neutral' | 'success' | 'warning' | 'danger'>> = { OPEN: 'warning', COUNTERED: 'warning', ACCEPTED: 'success', REFUSED: 'danger', WITHDRAWN: 'neutral' }
 
 /** "Your agreement": a change waits for your yes · not confirmed yet · the design waits for your approval · agreed. */

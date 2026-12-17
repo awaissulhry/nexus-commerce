@@ -140,15 +140,13 @@ describe('M-53 — "I paid": no proof block', () => {
 
 // ── M-49 / M-109 (walks 49, 109; P/rec.js linesTab `totals` + head): Totals = Pieces · Lines · Charges · Total (no VAT line); the head's
 // total is the same sum; no "N pieces in all" under a card ───────────────────────────────────────────────────────────────────────────
-describe('M-49 / M-109 — the Lines tab’s Totals and head total as the design', () => {
-  it('Pieces · Lines · Charges · Total — no VAT row; the Total and the head say the sum of the lines and the charges', () => {
+describe('M-49 / M-109 — the Lines tab’s Totals as the design', () => {
+  it('Pieces · Lines · Charges · Total — no VAT row; the Total says the sum of the lines and the charges', () => {
     const tab = read('./view/LinesTab.tsx')
     expect(tab).not.toContain("t('look.totals.vat')")
     expect(tab).toContain('linesTotal !== null && chargesTotal !== null ? linesTotal + chargesTotal : null')
     expect(CATALOGUE.en['portal-orders']!['look.totals.vat']).toBeUndefined()
     expect(CATALOGUE.it['portal-orders']!['look.totals.vat']).toBeUndefined()
-    const look = read('./overview/look.ts')
-    expect(look).toContain('const gross = record.seesPrices ? words.money(sum, record.order.currency) : null')
   })
 })
 

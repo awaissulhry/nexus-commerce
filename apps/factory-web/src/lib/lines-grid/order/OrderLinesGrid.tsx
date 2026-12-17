@@ -16,7 +16,7 @@ import { ownColumnOf, priceColumnsOf } from '../columns'
 import { MTM_VALUE, MTM_WORDS } from '../draft/model'
 import { createRowProducts, type RowColour, type RowProductLine } from '../draft/row-product'
 import type { GridLayout } from '../labels'
-import { LINES_GRID_NS, type CellChange, type GridRowActions, type LinesGridColumn, type WriteRows } from '../model'
+import { LINES_GRID_NS, type CellChange, type CellMark, type GridRowActions, type LinesGridColumn, type WriteRows } from '../model'
 import { gridMoney, priceCheckOf, stateFaceOf, type StateVerb } from '../prices'
 import { deliverOptionsOf, useCellWindows, useProductOptions, type NewProductDoor } from '../view/cell-windows'
 import { StateChip } from '../view/cells'
@@ -57,6 +57,8 @@ export interface OrderGridHost {
   readonly heldOf: (row: TypedLine, cell: string) => string | null
   /** Absent: this reader only reads the lines. */
   readonly onWrite?: WriteRows
+  /** What the server said of a cell when it was asked or saved, in words on it. */
+  readonly marks?: readonly CellMark[]
   /** Why nothing may be typed now (offline, a preview), else null. */
   readonly heldWhy: string | null
   /** New lines may be typed under the rows. */
@@ -297,6 +299,7 @@ function Grid(host: OrderGridHost): ReactElement {
         heldWhy={host.heldWhy}
         actions={host.actions}
         rowTone={toneOf}
+        {...(host.marks ? { marks: host.marks } : {})}
         layout={host.layout}
         {...(host.onLayout ? { onLayout: host.onLayout } : {})}
         {...(host.onAddColumn ? { onAddColumn: host.onAddColumn } : {})}

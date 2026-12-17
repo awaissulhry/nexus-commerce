@@ -24,6 +24,8 @@ export interface CellFile {
   readonly url?: string | null
   /** A small picture (pictures only); null: the file's sign. */
   readonly thumbUrl?: string | null
+  /** Personal data (a measurement sheet): no small picture of it is ever drawn by itself; it opens by a press. */
+  readonly personal?: boolean
 }
 
 export type FileSign = 'picture' | 'pdf' | 'sheet' | 'doc' | 'archive' | 'art' | 'text' | 'other'
@@ -56,15 +58,15 @@ export function cellFacesOf(files: readonly CellFile[], room = 2): { readonly sh
 
 export type FileAct = 'view' | 'download' | 'rename' | 'replace' | 'remove' | 'putBack'
 /**
- * The buttons a file shows: View (a picture or a PDF with an address), Download (an address), and the four changes only where the
+ * The buttons a file shows: View (a picture or a PDF) and Download where its bytes can be read (its address, or the host's own door), and the four changes only where the
  * server's flag is true — Put back is Remove's flag on a file taken out. A held file (the scan) offers nothing to open yet.
  */
-export function fileActsOf(file: CellFile, door: { readonly rename?: boolean; readonly replace?: boolean; readonly remove?: boolean; readonly putBack?: boolean } = {}): FileAct[] {
+export function fileActsOf(file: CellFile, door: { readonly view?: boolean; readonly download?: boolean; readonly rename?: boolean; readonly replace?: boolean; readonly remove?: boolean; readonly putBack?: boolean } = {}): FileAct[] {
   const acts: FileAct[] = []
   const ready = file.status === 'AVAILABLE'
   const sign = fileSignOf(file)
-  if (ready && file.url && !file.removed && (sign === 'picture' || sign === 'pdf')) acts.push('view')
-  if (ready && file.url) acts.push('download')
+  if (ready && (file.url || door.view) && !file.removed && (sign === 'picture' || sign === 'pdf')) acts.push('view')
+  if (ready && (file.url || (door.download && !file.removed))) acts.push('download')
   const may = file.canChange ?? null
   if (!may) return acts
   if (file.removed) {

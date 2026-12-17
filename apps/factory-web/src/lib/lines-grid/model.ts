@@ -256,6 +256,8 @@ export interface GridRowActions<R> {
   readonly takeOutCount?: (rows: readonly GridRow<R>[]) => number
   /** Take out's own words where it takes out more than the row (a line by person: all its people); null: "Take out". */
   readonly takeOutWords?: (row: GridRow<R>) => string | null
+  /** Why this row cannot be taken out, under the name; null: it can. */
+  readonly takeOutHeld?: (row: GridRow<R>) => string | null
   readonly onHistory?: (row: GridRow<R>) => void
   readonly onAskPrice?: (row: GridRow<R>) => void
   /** What only this host offers on the row ("Options…"), after the grid's own. */

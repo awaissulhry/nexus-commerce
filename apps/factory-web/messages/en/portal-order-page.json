@@ -108,17 +108,22 @@
     "takeBack": "This order can no longer be taken back: ask the factory."
   },
   "lines": {
-    "asked_one": "{count} change not asked yet",
-    "asked_other": "{count} changes not asked yet",
-    "undo": "Undo",
-    "review": "Review and ask…",
-    "askLine": "Line {seq}: {pieces} pieces (now {now})",
-    "askSizes": "Line {seq}: sizes {sizes} (now {now})",
-    "askMaterial": "Line {seq}: colour {material} (now {now})",
     "unsaved_one": "{count} change to the lines is not asked yet.",
     "unsaved_other": "{count} changes to the lines are not asked yet.",
     "draftHeld": "Your role reads draft orders: a colleague who may change drafts changes the lines.",
-    "saveFailed": "The line was not saved. Try again in a moment."
+    "saveFailed": "The line was not saved. Try again in a moment.",
+    "strip": {
+      "asks": "Confirmed. You can still add lines and change them. Each new line and each change is an {ask} (amber): the factory confirms it before anything changes.",
+      "ownPrice": "Your own price saves at once.",
+      "reads": "You can read these lines. Prices and changes are for the buyers of {customer}.",
+      "readsPrices": "You can read these lines. Changes are for the buyers of {customer}.",
+      "shipped": "It left the factory. A change now is a return.",
+      "ask": "ask"
+    },
+    "newFailed": "The new lines you asked for could not be read.",
+    "again": "Try again",
+    "notAsked_one": "{count} line was not asked: its cell says why.",
+    "notAsked_other": "{count} lines were not asked: their cells say why."
   },
   "money": {
     "totals": "Totals",
@@ -501,24 +506,18 @@
     "colBefore": "Before",
     "colAfter": "After",
     "colKind": "What it is",
-    "what": "{name} {seq} · Pieces",
-    "whatSizes": "{name} {seq} · Sizes",
-    "whatMaterial": "{name} {seq} · Colour",
-    "line": "Line {seq}",
+    "what": "{name} · line {seq} · {column}",
     "anAsk": "an ask",
     "why": "Why (if you want)",
     "whyPh": "For example: the customer added a rider",
     "noteLead": "The factory confirmed this order.",
-    "note": "Pieces, sizes and material change when the factory says yes. Your own price, your notes and your own columns are saved now.",
+    "note": "Nothing changes before the factory says yes. Your own price and your own columns are already saved.",
     "send": "Ask the factory",
     "discard": "Discard",
-    "undo": "Undo last edit",
     "busy": "Asking the factory…",
-    "reading": "Still reading what this order allows…",
-    "rulesFailed": "What this order allows could not be read. Close and try again.",
-    "barLabel": "Changes not asked yet",
-    "notSaved_one": "{count} change not saved",
-    "notSaved_other": "{count} changes not saved"
+    "newLine": "New line · {name}",
+    "newLineNone": "New line",
+    "notePlain": "Nothing changes before the factory says yes. Your own columns are already saved."
   },
   "askChange": {
     "title": "Ask for a change",

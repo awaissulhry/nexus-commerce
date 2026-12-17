@@ -73,7 +73,10 @@
     "moreN": "More for row {n}",
     "tickN": "Tick row {n}",
     "takeOutPeople_one": "Take out the line ({count} person)",
-    "takeOutPeople_other": "Take out the line ({count} people)"
+    "takeOutPeople_other": "Take out the line ({count} people)",
+    "askOut": "Ask to take it out…",
+    "refusedStays": "The factory refused it. It stays here, struck, until you ask again.",
+    "openDesign": "Open the design"
   },
   "bar": {
     "columns": "Columns",
@@ -225,7 +228,8 @@
     "title_other": "Taken out ({count})",
     "justNow": "Just taken out",
     "line": "Line {n}",
-    "putBack": "{line} · put it back"
+    "putBack": "{line} · put it back",
+    "askAgain": "{line} · ask again"
   },
   "size": {
     "title": "Sizes of {product}",
@@ -261,8 +265,8 @@
     "reviewSave": "Review and save…"
   },
   "hint": {
-    "refused": "Refused by the factory.",
-    "refusedWhy": "Refused by the factory: “{reason}”",
+    "refused": "Refused by the factory · {at}.",
+    "refusedWhy": "Refused by the factory · {at}: “{reason}”",
     "changeRefused": "The factory refused the change: the line stays as it was.",
     "changeRefusedWhy": "The factory refused the change: “{reason}” The line stays as it was.",
     "stays": "The row stays here."

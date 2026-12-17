@@ -139,6 +139,6 @@ export function askInOf(ask: LineAsk, known: KnownProduct | null): OrderAskIn {
 
 /** The files of an ask as the files window reads them: the live ones, then the ones taken out (Put back where allowed). */
 export const askCellFilesOf = (ask: Pick<LineAsk, 'files' | 'removedFiles'>): CellFile[] => [
-  ...ask.files.map((file): CellFile => ({ id: file.id, name: file.locked ? null : file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes, status: file.status, canChange: file.canChange ?? null })),
-  ...(ask.removedFiles ?? []).map((file): CellFile => ({ id: file.id, name: file.locked ? null : file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes, status: file.status, removed: true, canChange: { remove: file.canPutBack } })),
+  ...ask.files.map((file): CellFile => ({ id: file.id, name: file.locked ? null : file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes, status: file.status, personal: file.part === 'SHEET', canChange: file.canChange ?? null })),
+  ...(ask.removedFiles ?? []).map((file): CellFile => ({ id: file.id, name: file.locked ? null : file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes, status: file.status, personal: file.part === 'SHEET', removed: true, canChange: { remove: file.canPutBack } })),
 ]

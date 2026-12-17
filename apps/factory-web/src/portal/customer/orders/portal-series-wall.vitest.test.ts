@@ -13,6 +13,10 @@ import { orderRecord, PREFIX, progressRead, requestsOf, shipmentsRead } from './
 import { draftOf } from './request/fixtures'
 import { requestFrameOf } from './request-record'
 import type { OrderRecordViewModel } from './view/OrderRecordView'
+import { orderGridLinesOf } from '../../../lib/lines-grid/order/model'
+import { linesHostOf } from './lines/design-data'
+import { portalLinesIn } from './lines/model'
+import { PortalLines } from './lines/PortalLines'
 import { OverviewTab } from './view/OverviewTab'
 import { LinesTab } from './view/LinesTab'
 import { ShipmentsTab } from './view/ShipmentsTab'
@@ -67,10 +71,15 @@ describe('the portal series wall — no SO- / RQ- / SH- on the customer’s orde
     expect(shipmentsRead().shipments[0]!.number).toMatch(SERIES) // the fixture does carry one: the test is not empty
     for (const locale of ['en', 'it'] as const) {
       const overview = render(createElement(OverviewTab, { model: viewModel(record, 'overview'), record, actions: {} }), locale)
-      const lines = render(createElement(LinesTab, { model: viewModel(record, 'lines'), record, actions: {} }), locale)
+      const lines = render(createElement(LinesTab, { model: { ...viewModel(record, 'lines'), lines: createElement(PortalLines, linesHostOf(record)) }, record }), locale)
       const shipments = render(createElement(ShipmentsTab, { model: viewModel(record, 'shipments'), actions: {} }), locale)
       for (const html of [overview, lines, shipments]) expect(textOf(html)).not.toMatch(SERIES)
     }
+    // The grid draws its rows in the browser: what they hold, with a stray number on the line too.
+    const lines = record.lines.map((line) => ({ ...line, number: 'SEED-SO-0101' }))
+    const rows = orderGridLinesOf({ lines: portalLinesIn({ lines }, () => null), asks: [] }).rows
+    expect(rows.length).toBeGreaterThan(0)
+    expect(JSON.stringify(rows)).not.toMatch(SERIES)
   })
 
   it('a Draft / Sent order (the request) is "Your order · <subject>": never its RQ- number, never the order’s SO- number', () => {
@@ -96,7 +105,7 @@ describe('the portal series wall — no SO- / RQ- / SH- on the customer’s orde
   })
 
   it('the views’ code never reads an office series (orderNumber, salesOrder.number, request.number, sent.number)', () => {
-    const roots = ['./view', './sheet/view', '../neworder/view', '../../../lib/order-draft/view', '../../../lib/orders-sheet/view', '../../../lib/order-lines/view']
+    const roots = ['./view', './lines', './sheet/view', '../neworder/view', '../../../lib/order-draft/view', '../../../lib/orders-sheet/view', '../../../lib/order-lines/view']
     const files = roots.flatMap((root) => walk(new URL(root, import.meta.url).pathname)).filter((file) => /\.tsx?$/.test(file) && !/\.test\./.test(file))
     expect(files.length).toBeGreaterThan(10)
     for (const file of files) {
