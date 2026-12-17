@@ -40,7 +40,8 @@ export interface OrderDepartment {
 const NO_BAR: ReadonlySet<string> = new Set(['CANCELLED']) // owr-s2-26: PENDING_APPROVAL draws its bar (see the file's head)
 const MADE: ReadonlySet<string> = new Set(['READY', 'SHIPPED', 'DELIVERED', 'CLOSED'])
 /** owb-po-lms3: a work order the floor works on now, and one whose work is done. */
-const LIVE_WORK: ReadonlySet<string> = new Set(['RELEASED', 'IN_PROGRESS', 'ON_HOLD'])
+export const LIVE_WORK = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
+const LIVE: ReadonlySet<string> = new Set(LIVE_WORK)
 const DONE_WORK: ReadonlySet<string> = new Set(['COMPLETED', 'CLOSED'])
 
 /** The departments of a list of routes, each once, in the order they first come (owr-s2-where-tiles: the portal's production read too). */
@@ -124,7 +125,7 @@ export async function orderDepartmentsIn(client: FactoryClient, orders: readonly
     // Its own customer's work orders (not CANCELLED) with a cell of one of its lines, each once.
     const work = [...new Map(cells.filter((cell) => cell.salesOrderLine?.orderId === order.id && cell.workOrder.partyId === order.partyId).map((cell) => [cell.workOrderId, { status: cell.workOrder.status }])).values()]
     const allDone = MADE.has(order.status) || (work.length > 0 && work.every((row) => DONE_WORK.has(row.status)))
-    const started = work.some((row) => LIVE_WORK.has(row.status))
+    const started = work.some((row) => LIVE.has(row.status))
     out.set(order.id, route.map((no, at) => ({ no, state: allDone ? ('DONE' as const) : started && at === 0 ? ('NOW' as const) : ('TO_COME' as const) })))
   }
   return out

@@ -186,8 +186,11 @@ export const NO_TEAM_KEY = 'none'
 /** "No team yet" when the read sent no such column: drawn first, empty. */
 const EMPTY_NONE: BoardColumn = { team: null, load: { inWork: null, maxBaskets: null }, marks: [], orders: [] }
 
-/** The board: "No team yet" first, then the teams in the API's order. Nothing is counted for a team that the API did not count. */
-export function boardModelOf(board: TeamsBoard, people: ReadonlyMap<string, TeamPeople> | null): BoardModel {
+/**
+ * The board: "No team yet" first, then the teams in the API's order. Nothing is counted for a team that the API did not count.
+ * `narrowed` (N33): the filter bar is on — only the columns with an order it found.
+ */
+export function boardModelOf(board: TeamsBoard, people: ReadonlyMap<string, TeamPeople> | null, narrowed = false): BoardModel {
   const none = board.columns.find((column) => column.team === null)
   const teams = board.columns.filter((column) => column.team !== null)
   const onTeams = new Map<string, number>()
@@ -206,7 +209,7 @@ export function boardModelOf(board: TeamsBoard, people: ReadonlyMap<string, Team
   }
   const columns = [none ?? EMPTY_NONE, ...teams].map(columnOf)
   const withTeam = new Set(teams.flatMap((column) => column.orders.map((order) => order.orderId)))
-  return { columns, teams: teams.length, withTeam: withTeam.size, noTeam: none?.orders.length ?? 0 }
+  return { columns: narrowed ? columns.filter((column) => column.cards.length > 0) : columns, teams: teams.length, withTeam: board.counts?.withTeam ?? withTeam.size, noTeam: board.counts?.noTeam ?? none?.orders.length ?? 0 }
 }
 
 /** The order's Production tab address (its Team part): a card opens it. */

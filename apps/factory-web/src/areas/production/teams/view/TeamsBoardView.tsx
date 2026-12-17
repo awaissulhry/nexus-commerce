@@ -5,7 +5,8 @@ import Link from 'next/link'
 import { AlertTriangle, ArrowRightLeft, Clock, Eye, HelpCircle, Lock, Pause, Pencil, Plus, ShieldCheck, Users } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, InfoTip, Skeleton, Tag } from '@nexus/ui/primitives'
-import { departmentToneClass, departmentToneOf } from '../../../../lib/department/model'
+import { TEAMS_BOARD_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { departmentToneClass, departmentToneOf, fixedDepartments } from '../../../../lib/department/model'
 import { useScopedT, useT } from '../../../../lib/i18n/provider'
 import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
@@ -13,6 +14,8 @@ import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { roomOf } from '../../../../lib/window-shell/model'
+import { ListFilterBar, useNoRows } from '../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { chipClassOf, flagClassOf } from '../../../_shared/record-frame/band-chip'
 import { PageBand } from '../../../people/structure/parts/PageBand'
 import type { BoardDept } from '../api'
@@ -55,6 +58,8 @@ export interface TeamsBoardViewModel {
   readonly readPictures?: ReadPictures | null
   /** S5 N25: the reader may see who has what (production.dispatch.view): a person opens their window; else a person is lent, as before. */
   readonly hands?: boolean
+  /** N33: the filter bar's term. */
+  readonly f?: string
 }
 
 export interface TeamsBoardViewActions {
@@ -69,6 +74,7 @@ export interface TeamsBoardViewActions {
   /** owr-s3-fin3 (teams.js:64 → org.js:285 unitEditOpen): a column's pencil — the page opens "Edit the profile" of the team over the board. */
   readonly onEditTeam: (teamId: string) => void
   readonly onDismissNotice: () => void
+  readonly onFilter?: (term: string) => void
 }
 
 const MARK_ICONS: Readonly<Record<MarkCode, typeof Clock>> = { OVER_LIMIT: AlertTriangle, NO_NEW_ORDERS: Pause, MISSING_TODAY: AlertTriangle, LATE: Clock }
@@ -82,6 +88,16 @@ export function TeamsBoardView({ model, actions, asks }: { model: TeamsBoardView
   const room = useRoomWidth(roomOf, 'wide')
   const board = model.board
   const narrow = room.value === 'narrow'
+  // N33 (the Owner, 2026-12-17: "a collapsible filter bar"): over the columns; the head line keeps the numbers of the whole board.
+  const say = useT('department')
+  const bar = listFilter(TEAMS_BOARD_FILTERS, {
+    drawn: true,
+    term: model.f ?? '',
+    onTerm: (term) => actions?.onFilter?.(term),
+    words: { state: (state) => t(`bar.state.${state}`) },
+    says: { department: (no) => fixedDepartments(say).find((department) => String(department.no) === no)?.name },
+  })
+  const { instead } = useNoRows(bar, board ? board.columns.length : undefined)
   return (
     <div className="fw-tm" ref={room.ref}>
       <PageBand title={t('head.title')} meta={<span>{t('head.subtitle')}</span>} />
@@ -154,7 +170,10 @@ export function TeamsBoardView({ model, actions, asks }: { model: TeamsBoardView
         />
       ) : null}
 
-      {model.state === 'site' ? null : model.state === 'reading' ? (
+      {model.state === 'site' ? null : <ListFilterBar filter={bar} />}
+      {model.state === 'site' ? null : instead ? (
+        instead
+      ) : model.state === 'reading' ? (
         <div className="fw-tm-board" aria-busy="true">
           {[0, 1, 2].map((index) => (
             <div key={index} className="fw-tm-col">

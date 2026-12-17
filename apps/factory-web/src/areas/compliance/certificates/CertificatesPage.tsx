@@ -226,6 +226,7 @@ function CertificatesContainer() {
       status: (certificate) => t(`status.${certificate.status}`),
       kind: (certificate) => t(`kind.${kindOf(certificate.standard)}`),
       holder: (certificate) => holderOf(certificate, companies, brands).name ?? '',
+      modelHidden: t('field.modelHidden'),
     }).map(csvLine)
     downloadText(`certificates-${new Date().toISOString().slice(0, 10)}.csv`, lines.join('\r\n'))
     setNotice({ key: 'done.exported', params: { count: certificates.length }, tone: 'success' })

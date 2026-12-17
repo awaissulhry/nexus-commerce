@@ -1,4 +1,4 @@
-import type { FactoryClient } from '@nexus/factory-db'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -15,6 +15,7 @@ import { faceOnly, teamFaces, type TeamFace } from '../../people/teams/faces'
 import { loansOfDay } from '../../people/teams/teams'
 import { missingTodayOf } from '../baskets/team-day-read'
 import { mayOn, officeContextOf, type OrderScope } from '../../sales/orders/access'
+import { teamsBoardFilter } from './board-filter' // N33
 import { departmentBarsOf } from './progress'
 
 /**
@@ -44,7 +45,7 @@ export const ORDER_DONE_STATUSES = ['SHIPPED', 'CLOSED', 'CANCELLED', 'DELIVERED
 export const WORKED_FOR_MAX = 50
 
 /** The orders "No team yet" lists. */
-const WAITING_STATUSES = ['CONFIRMED', 'IN_PRODUCTION'] as const
+export const WAITING_STATUSES = ['CONFIRMED', 'IN_PRODUCTION'] as const
 const isDone = (status: string): boolean => (ORDER_DONE_STATUSES as readonly string[]).includes(status)
 
 export interface OrderRow {
@@ -202,11 +203,12 @@ export async function orderTeams(caller: CommandCaller, orderId: string, now: Da
   })
 }
 
-/** GET /production/teams/board?siteId=. */
-export async function teamsBoard(caller: CommandCaller, siteId: string, now: Date = new Date()) {
+/** GET /production/teams/board?siteId=&f=. N33: `f` narrows the orders of the columns (./board-filter.ts); the teams, their load and the counts stay whole. */
+export async function teamsBoard(caller: CommandCaller, siteId: string, now: Date = new Date(), f?: string) {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const today = todayOf(now)
+  const bar = teamsBoardFilter(actor, f, today) // N33
   return caller.withClient(async (client) => {
     const site = await client.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true } })
     if (!site || !can(actor, WORKORDERS_VIEW, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.')
@@ -214,16 +216,15 @@ export async function teamsBoard(caller: CommandCaller, siteId: string, now: Dat
     const faces = await teamFaces(client, teams.map((team) => team.id))
     const facts = await teamFactsOf(client, faces, today)
     const rows = teams.length === 0 ? [] : await client.orderTeam.findMany({ where: { teamId: { in: teams.map((team) => team.id) }, endedAt: null }, select: { teamId: true, salesOrderId: true, inCharge: true, basketShare: true } })
-    const waiting = await client.salesOrder.findMany({
-      where: { companyId: site.companyId, status: { in: [...WAITING_STATUSES] }, lines: { some: { siteId, takenOut: false } }, orderTeams: { none: { endedAt: null } } },
-      orderBy: [{ promiseDate: 'asc' }, { number: 'asc' }],
-      take: 500,
-      select: ORDER_SELECT,
-    })
+    const noTeamYet: Prisma.SalesOrderWhereInput = { companyId: site.companyId, status: { in: [...WAITING_STATUSES] }, lines: { some: { siteId, takenOut: false } }, orderTeams: { none: { endedAt: null } } }
+    const readWaiting = (where: Prisma.SalesOrderWhereInput) => client.salesOrder.findMany({ where, orderBy: [{ promiseDate: 'asc' }, { number: 'asc' }], take: 500, select: ORDER_SELECT })
+    const waitingAll = await readWaiting(noTeamYet)
+    // N33: the bar narrows the read itself, so the list's limit counts the orders that match.
+    const waiting = bar ? await readWaiting({ AND: [noTeamYet, bar.where] }) : waitingAll
     const ordersOfTeams = rows.length === 0 ? [] : await client.salesOrder.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.salesOrderId))] } }, select: ORDER_SELECT })
     // Only the orders the caller's grants reach (its company, the site, its customers): a customer-limited role sees its own.
     const reach = (order: OrderRow): boolean => can(actor, WORKORDERS_VIEW, { companyId: order.companyId, siteId, partyId: order.partyId })
-    const shown = new Map([...waiting, ...ordersOfTeams].filter((order) => !isDone(order.status) && reach(order as OrderRow)).map((order) => [order.id, order as OrderRow]))
+    const shown = new Map([...waitingAll, ...waiting, ...ordersOfTeams].filter((order) => !isDone(order.status) && reach(order as OrderRow)).map((order) => [order.id, order as OrderRow]))
     // Worked for: every order a team was ever given (open or ended rows), one line a customer with its last time; only the customers
     // the caller's grants reach at this site, by code.
     const worked = teams.length === 0 ? [] : (await client.orderTeam.groupBy({ by: ['teamId', 'partyId'], where: { teamId: { in: teams.map((team) => team.id) } }, _max: { createdAt: true } })).filter((row) => can(actor, WORKORDERS_VIEW, { companyId: site.companyId, siteId, partyId: row.partyId }))
@@ -240,6 +241,9 @@ export async function teamsBoard(caller: CommandCaller, siteId: string, now: Dat
       for (const request of await client.portalOrderRequest.findMany({ where: { salesOrderId: { in: named }, subject: { not: null } }, orderBy: [{ createdAt: 'asc' }], select: { salesOrderId: true, subject: true } }))
         if (request.salesOrderId && request.subject && !subjects.has(request.salesOrderId)) subjects.set(request.salesOrderId, request.subject)
     const bars = await departmentBarsOf(client, [...shown.values()].map((order) => ({ id: order.id, companyId: order.companyId })), now)
+    // N33: the orders the bar keeps (all without one).
+    const kept = bar ? await bar.keptOf(client, [...shown.keys()], bars) : null
+    const isKept = (orderId: string): boolean => shown.has(orderId) && (kept === null || kept.has(orderId))
     const workedFor = (teamId: string) =>
       worked
         .filter((row) => row.teamId === teamId && (codes.get(row.partyId) ?? '') !== '' && row._max.createdAt !== null)
@@ -268,7 +272,7 @@ export async function teamsBoard(caller: CommandCaller, siteId: string, now: Dat
       team: null,
       load: { inWork: null, maxBaskets: null },
       marks: [] as TeamMark[],
-      orders: waiting.filter((order) => shown.has(order.id)).map((order) => orderLine(order as OrderRow, false, true)),
+      orders: waiting.filter((order) => isKept(order.id)).map((order) => orderLine(order as OrderRow, false, true)),
     }
     const columns = teams.flatMap((team) => {
       const face = faces.get(team.id)
@@ -280,11 +284,12 @@ export async function teamsBoard(caller: CommandCaller, siteId: string, now: Dat
           team: faceOnly(face),
           load: { inWork: fact.inWork, maxBaskets: fact.maxBaskets },
           marks: fact.marks,
-          orders: rows.filter((row) => row.teamId === team.id && shown.has(row.salesOrderId)).map((row) => orderLine(shown.get(row.salesOrderId)!, row.inCharge, teamShown, row.basketShare)),
+          orders: rows.filter((row) => row.teamId === team.id && isKept(row.salesOrderId)).map((row) => orderLine(shown.get(row.salesOrderId)!, row.inCharge, teamShown, row.basketShare)),
         },
       ]
     })
     return {
+      counts: { withTeam: new Set(rows.flatMap((row) => (shown.has(row.salesOrderId) ? [row.salesOrderId] : []))).size, noTeam: waitingAll.filter((order) => shown.has(order.id)).length },
       columns: [noTeam, ...columns],
       teams: teams.flatMap((team) => { const face = faces.get(team.id); return face ? [{ ...faceOnly(face), takesNewOrders: team.takesNewOrders, workedFor: workedFor(team.id) }] : [] }),
     }

@@ -100,10 +100,12 @@ export interface BoardFilters {
   readonly teamId?: string | null
   readonly departmentId?: string | null
   readonly salesOrderId?: string | null
+  /** N33: the filter bar's term. */
+  readonly f?: string
 }
 
 export const readBoard = (api: ApiClient, filters: BoardFilters, signal?: AbortSignal): Promise<Board> =>
-  api.get('/production/baskets/board', { query: { scope: 'floor', teamId: filters.teamId ?? undefined, departmentId: filters.departmentId ?? undefined, salesOrderId: filters.salesOrderId ?? undefined }, schema: boardSchema, signal })
+  api.get('/production/baskets/board', { query: { scope: 'floor', teamId: filters.teamId ?? undefined, departmentId: filters.departmentId ?? undefined, salesOrderId: filters.salesOrderId ?? undefined, f: filters.f || undefined }, schema: boardSchema, signal })
 
 // ---- the basket (fl1's read, what the window draws) -------------------------------------------------------------------------------
 

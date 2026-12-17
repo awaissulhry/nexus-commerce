@@ -111,8 +111,10 @@ export function seenOrdersOf(actor: Actor, own: { readonly salesOrderIds: readon
 }
 
 /** owb-of1: the same scope for the Draft and Sent orders (PortalOrderRequest): orders.view's, OR the requests it is on (ids in SQL). */
-export function seenRequestsWhere(context: OfficeContext, own: { readonly requestIds: readonly string[] } | null): Prisma.PortalOrderRequestWhereInput {
-  const actor = actorOf(context)
+export const seenRequestsWhere = (context: OfficeContext, own: { readonly requestIds: readonly string[] } | null): Prisma.PortalOrderRequestWhereInput => seenRequestsOf(actorOf(context), own)
+
+/** N33: the same scope, for who has the person without the request (the choices of the sheet's filter bar). */
+export function seenRequestsOf(actor: Actor, own: { readonly requestIds: readonly string[] } | null): Prisma.PortalOrderRequestWhereInput {
   const columns = { company: 'companyId', party: 'partyId' } as const
   const viewed = scopeWhere(actor, ORDERS_VIEW, columns)
   if (!own) return viewed as Prisma.PortalOrderRequestWhereInput

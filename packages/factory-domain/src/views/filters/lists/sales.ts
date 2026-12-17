@@ -7,6 +7,8 @@ import { REVIEW_STATUSES } from '../../../sales/mtm/rules'
 import { PRICE_LIST_KINDS, PRICE_LIST_STATES } from '../../../sales/pricelists/pricelists'
 import { SALES_ORDER_PRIORITY_LEVELS } from '../../../sales/orders-depth/rules'
 import { SALES_ORDER_STATUSES } from '../../../sales/orders/orders'
+import { ORDER_WAITS_FOR } from '../../../sales/orders/waits'
+import { SHEET_LINE_KINDS, SHEET_STATES } from '../../../sales/orders-sheet/rules'
 import { APPROVAL_STATUSES, QUOTE_STATUSES } from '../../../sales/quotes/quotes'
 import { CASE_KINDS, CASE_PRIORITIES, CASE_STATUSES, COVER_STATES } from '../../../sales/service/rules'
 import { DEADLINE, listFilters, PAST } from '../spec'
@@ -106,6 +108,29 @@ export const SALES_ORDER_FILTERS = listFilters({
     { key: 'site', kind: 'choice' },
     { key: 'priority', kind: 'choice', values: SALES_ORDER_PRIORITY_LEVELS },
     { key: 'net', kind: 'amount', needs: ['money.price'] },
+  ],
+})
+
+/**
+ * Sales › Orders: the Draft and Sent orders beside the confirmed ones, in ONE list (sales/orders-sheet). `status` is the sheet's own tabs,
+ * several at once. `waits` is the order's window "For you" and its other side (sales/orders/waits, the ONE rule); `unread` what is bold for
+ * this person; `department` where the work is now; `person` who is on the order. The sheet says no price to anybody: no price here.
+ */
+export const ORDER_SHEET_FILTERS = listFilters({
+  list: 'sales.orders-sheet',
+  fields: [
+    { key: 'customer', kind: 'choice' },
+    { key: 'status', kind: 'choice', values: SHEET_STATES },
+    { key: 'waits', kind: 'choice', values: ORDER_WAITS_FOR },
+    { key: 'unread', kind: 'choice', values: ['yes'] },
+    { key: 'promised', kind: 'day', words: DEADLINE },
+    { key: 'department', kind: 'choice', codes: true, needs: ['orders.view'] },
+    { key: 'product', kind: 'choice' },
+    { key: 'person', kind: 'choice', needs: ['orders.view'] },
+    { key: 'kind', kind: 'choice', values: SHEET_LINE_KINDS },
+    { key: 'wanted', kind: 'day', words: ['today', 'this-week', 'next-week', 'next-30-days', 'none'] },
+    { key: 'ordered', kind: 'day', words: PAST },
+    { key: 'problem', kind: 'choice', values: ['yes'], needs: ['workorders.view'] },
   ],
 })
 

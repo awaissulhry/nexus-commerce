@@ -21,6 +21,8 @@ import { officeDraftPort } from '../../draft/api'
 // owb-of4 (lead): bulk Confirm walks THE Confirm window (owb-of5 ConfirmOrderWindow) one order at a time — the run is Incoming's own.
 import { afterConfirmed, confirmRunOf, receiptOf, receiptSays, type CatalogueConfirmed, type ConfirmRun } from '../../../inquiries/catalogue-facts'
 import type { DraftRecord } from '../../../../../lib/order-draft/schema'
+import { officeBar, type SheetAddress } from './filter-bar' // N33
+import { termOfAddress } from '../../../../../list-frame/filters/model' // N33
 import { isSheetFilter, readSheet, restrictOrder, type SheetCounts, type SheetFilter, type SheetRowRead, type SheetTiles } from './api'
 import { restrictRequest } from '../../draft/api' // owr-s2-fl4 (full list row 10): Restrict on the floor of a Draft / Sent order
 import { SHEET_CELL_PARAM } from './sheet-link' // owr-s1-f4b
@@ -77,6 +79,8 @@ export interface OfficeSheetModel {
   readonly manage: boolean
   readonly filter: SheetFilter
   readonly q: string
+  /** N33: what the filter bar shows (the tab and the customer of the address read into it). */
+  readonly bar: string
   /** owb-of-wf2: the Sheet or the List; the withdrawn orders shown under All (the Sheet's chip pressed, or the List). */
   readonly view: OfficeView
   readonly withdrawnShown: boolean
@@ -102,6 +106,8 @@ export interface OfficeSheetModel {
 export interface OfficeSheetActions {
   onFilter(filter: SheetFilter): void
   onSearch(q: string): void
+  /** N33: the filter bar changed ('' : cleared). */
+  onBar(term: string): void
   onMore(): void
   onShowUpdates(): void
   onCommit(commit: SheetCommit): Promise<SheetCommitAnswer>
@@ -177,6 +183,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const withdrawn = view === 'list' || chip
   // B-TH-201: one customer's orders (`?party=<id>`, Sales › Reports' drill) — the read's own party filter.
   const partyId = partyFromAddress(params)
+  const f = termOfAddress(params) // N33
 
   const [rows, setRows] = useState<readonly SheetRowRead[] | null>(null)
   const [tiles, setTiles] = useState<SheetTiles | null>(null)
@@ -200,7 +207,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
       const id = ++readId.current
       setLoading(true)
       try {
-        const answer = await readSheet(api, { life: filter, q, partyId, cursor: more, limit: PAGE, withdrawn })
+        const answer = await readSheet(api, { life: filter, q, partyId, cursor: more, limit: PAGE, withdrawn, f })
         if (id !== readId.current) return
         const before = rowsRef.current
         rememberNewOrders(answer.rows.map((row) => ({ id: row.id, isNew: row.news.newOrder === true }))) // N15: the order's message card says "New"
@@ -221,7 +228,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
         if (id === readId.current) setLoading(false)
       }
     },
-    [api, filter, q, partyId, withdrawn, t],
+    [api, filter, q, partyId, withdrawn, f, t],
   )
   useEffect(() => {
     setRows(null)
@@ -236,7 +243,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
 
   // Live: a change waits behind "N updates · Show" (rows never move under the person); the tiles' counts follow at once.
   const recount = useCoalesced(() => {
-    readSheet(api, { life: filter, q, partyId, cursor: null, limit: 1, withdrawn })
+    readSheet(api, { life: filter, q, partyId, cursor: null, limit: 1, withdrawn, f })
       .then((answer) => {
         setTiles(answer.tiles)
         setCounts(answer.counts)
@@ -247,7 +254,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const rereadPictures = useCoalesced(() => {
     const shown = rowsRef.current?.length ?? 0
     if (shown === 0) return
-    readSheet(api, { life: filter, q, partyId, cursor: null, limit: Math.min(Math.max(shown, 1), SHEET_READ_MAX), withdrawn })
+    readSheet(api, { life: filter, q, partyId, cursor: null, limit: Math.min(Math.max(shown, 1), SHEET_READ_MAX), withdrawn, f })
       .then((answer) => setRows((current) => (current ? withPictures(current, answer.rows) : current)))
       .catch(() => undefined)
   }, 400)
@@ -262,21 +269,23 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
     () => setUpdates((count) => count + 1),
   )
 
+  const address = useMemo<SheetAddress>(() => ({ f, life: filter, party: partyId }), [f, filter, partyId]) // N33
   const go = useCallback(
-    (next: { life?: SheetFilter; q?: string; view?: OfficeView; withdrawn?: boolean }) => {
+    (next: { q?: string; view?: OfficeView; withdrawn?: boolean } & Partial<SheetAddress>) => {
       const search = new URLSearchParams()
-      const life = next.life ?? filter
+      const { life, party, f: term } = { ...address, ...next }
       const words = next.q ?? q
       const shownView = next.view ?? view
       if (life !== 'all') search.set('life', life)
       if (words.trim()) search.set('q', words.trim())
-      if (partyId) search.set('party', partyId)
+      if (party) search.set('party', party)
+      if (term) search.set('f', term)
       if (shownView === 'list') search.set('view', 'list')
       if (next.withdrawn ?? chip) search.set('withdrawn', '1')
       const tail = search.toString()
       router.replace(`${prefix}/sales/orders${tail ? `?${tail}` : ''}`)
     },
-    [router, prefix, filter, q, partyId, view, chip],
+    [router, prefix, address, q, view, chip],
   )
 
   // ---- typing (L2) -------------------------------------------------------------------------------------------------------------
@@ -674,9 +683,10 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   // owr-s1-f4b (F4; P app.js:96 sheetGo): "Open the sheet" names a line — its product cell takes the cursor once the rows hold it.
   const cellLine = params?.get(SHEET_CELL_PARAM) ?? null
   const focusLine = useMemo(() => focusLineOf(rows, cellLine), [rows, cellLine])
-  const model: OfficeSheetModel = { focusLine, prefix, companyId, manage, filter, q, view, withdrawnShown: withdrawn, rows, orders, tiles, counts, more: cursor !== null, loading, problem, live, updates, lastChange: newest, flashKeys, notice, window: shown, confirmWindow: run && run.queue[0] ? { requestId: run.queue[0], left: run.queue.length } : null, pictures }
+  const model: OfficeSheetModel = { focusLine, prefix, companyId, manage, filter, q, bar: officeBar.term(address), view, withdrawnShown: withdrawn, rows, orders, tiles, counts, more: cursor !== null, loading, problem, live, updates, lastChange: newest, flashKeys, notice, window: shown, confirmWindow: run && run.queue[0] ? { requestId: run.queue[0], left: run.queue.length } : null, pictures }
   const actions: OfficeSheetActions = {
-    onFilter: (next) => go({ life: next }),
+    onFilter: (next) => go(officeBar.view(address, next)), // N33: the tab picks the state; the bar's several go
+    onBar: (term) => go(officeBar.change(address, term)),
     onSearch: (words) => go({ q: words }),
     onMore: () => cursor && void load(cursor),
     onShowUpdates: () => void load(null),

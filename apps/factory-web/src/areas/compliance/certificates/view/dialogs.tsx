@@ -21,6 +21,8 @@ export interface FieldsModel {
   refused?: readonly DraftField[]
   companies: ReadonlyArray<{ id: string; name: string }>
   brands: readonly BrandOption[] | null
+  /** The certificate has a model reference this person may not read: left empty, it stays. */
+  modelHidden?: boolean | undefined
   /** W2b (B-W2b-255): the directory's active bodies to pick from (null: not offered), and the one picked. */
   directory?: readonly NotifiedBody[] | null
   bodyId?: string | null
@@ -135,7 +137,7 @@ export function CertificateFields({ model, onDraft, onTouch, onBody, autoFocus }
       <Field label={t('field.bodyNumber')} required hint={t('field.bodyNumberHint')} error={error('notifiedBodyNumber')}>
         <Input value={draft.notifiedBodyNumber} inputMode="numeric" maxLength={4} onChange={(event) => set({ notifiedBodyNumber: event.target.value.replace(/\D/g, '') })} onBlur={leave('notifiedBodyNumber')} />
       </Field>
-      <Field label={t('field.model')} hint={t('field.modelHint')} error={error('modelReference')}>
+      <Field label={t('field.model')} hint={t(model.modelHidden ? 'field.modelKept' : 'field.modelHint')} error={error('modelReference')}>
         <Input value={draft.modelReference} maxLength={120} onChange={(event) => set({ modelReference: event.target.value })} onBlur={leave('modelReference')} />
       </Field>
       <Field label={t('field.validFrom')} required error={error('validFrom')}>

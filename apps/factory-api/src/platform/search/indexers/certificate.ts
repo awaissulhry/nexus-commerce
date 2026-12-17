@@ -46,6 +46,8 @@ export default defineIndexer({
       companyId: row.companyId,
       siteId: null,
       partyId: row.holderPartyId,
+      // Our own certificate names its model in typed words, which may be a customer's product: only who reaches every customer finds it here.
+      everyParty: row.holderPartyId === null && row.modelReference !== null,
       number: row.number,
       title: row.modelReference ?? row.standard,
       // The model when it names one (the standard and the notified body under it), else the standard (the body under it).

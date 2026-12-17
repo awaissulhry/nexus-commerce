@@ -45,6 +45,7 @@ import { snippetOf } from '@nexus/factory-domain/sales/orders/written-message' /
 import type { newsCounts } from './page-contract' // s3-page (N15)
 import { officeSeenReader, rowNewsFor } from './seen' // s3-page (N15)
 import { officeWaitsReader, orderWaitsOf, waitCountsView } from './waits' // s3-page (N14)
+import { keepsUnder, problemWhere, seesProduction, sheetFilter } from './sheet-filter' // N33
 
 /**
  * owb-of1 step 1 (order workflow, plan.md § 5b "the orders sheet", § 5c "no loophole"; research R-office O1): GET /sales/orders/sheet —
@@ -61,6 +62,7 @@ import { officeWaitsReader, orderWaitsOf, waitCountsView } from './waits' // s3-
  *   - money: no price, cost or amount field at all, for anybody (the design: prices are Finance's page).
  *   - numbers: a REQUEST row carries its own number (RQ-…), never an office number (an ACCEPTED request is listed as its order).
  *   - body data: a line's size sheet (a MEASUREMENTS file) is named only to a reader of measurements over the customer.
+ * The filter bar (`f`, N33): ./sheet-filter.ts.
  * The filters (`life`, factory-domain orders-sheet SHEET_LIFE_KEEPS): all (no drafts, no withdrawn) · drafts · incoming (Sent) ·
  * confirmed · production · ready · shipped · delivered · withdrawn (only on ask). `q`: number, subject, customer reference, the
  * customer (name or code), a line's style code. The tiles count the reader's whole scope under `partyId` and `q` (not `life`).
@@ -169,17 +171,19 @@ export async function orderSheet(caller: CommandCaller, query: OrderSheetQuery) 
   const today = businessDate(serverClock.now())
   const cursor = query.cursor !== undefined ? decodeSheetCursor(query.cursor) : null
   if (query.cursor !== undefined && cursor === null) throw new ValidationError('This page belongs to another list: read the sheet from its start again.', [{ path: 'querystring/cursor', message: 'A cursor of this sheet.' }])
-  const keeps = keepsOf(query)
   const read = await caller.withClient(async (client) => {
     const own = await ownOrdersOf(client, context)
-    const orders = orderTerms(context, own, query)
-    const requests = requestTerms(context, own, query)
+    // N33: the filter bar — the rows, the tabs' counts and the tiles all stand under it; its states narrow the rows only (a tab picks its own).
+    const { orders, requests, states } = await sheetFilter(client, caller, { orders: orderTerms(context, own, query), requests: requestTerms(context, own, query) }, query.f, today)
+    const kept = keepsUnder(query.life, keepsOf(query), states)
+    const keptRequests = unique(kept.flatMap((keeps) => keeps.requests))
+    const keptOrders = kept.filter((keeps) => keeps.orders.length > 0)
     const take = query.limit + 1
-    const orderRows = keeps.orders.length > 0
-      ? await client.salesOrder.findMany({ where: { AND: [orders, keptWhere(keeps), beforeCursor(cursor)] }, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], take, select: ORDER_ROW })
+    const orderRows = keptOrders.length > 0
+      ? await client.salesOrder.findMany({ where: { AND: [orders, { OR: keptOrders.map(keptWhere) }, beforeCursor(cursor)] }, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], take, select: ORDER_ROW })
       : []
-    const requestRows = keeps.requests.length > 0
-      ? await client.portalOrderRequest.findMany({ where: { AND: [requests, { status: { in: [...keeps.requests] } }, beforeCursor(cursor)] }, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], take, select: REQUEST_ROW })
+    const requestRows = keptRequests.length > 0
+      ? await client.portalOrderRequest.findMany({ where: { AND: [requests, { status: { in: keptRequests } }, beforeCursor(cursor)] }, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], take, select: REQUEST_ROW })
       : []
     // ONE list, newest change first across both records; a next page while either record has more.
     const merged: Picked[] = [...orderRows.map((row) => ({ kind: 'ORDER' as const, row })), ...requestRows.map((row) => ({ kind: 'REQUEST' as const, row }))].sort((a, b) =>
@@ -252,13 +256,8 @@ async function tilesOf(client: Reader, actor: Actor, orders: Prisma.SalesOrderWh
   const count = (where: Prisma.SalesOrderWhereInput) => client.salesOrder.count({ where: { AND: [orders, where] } })
   const sent = await client.portalOrderRequest.count({ where: { AND: [requests, { status: 'SENT' }] } })
   const waitingApproval = await count({ status: 'PENDING_APPROVAL' })
-  // "Problems": the orders with an open production issue — only over the orders the reader's workorders.view reaches.
-  let problems = 0
-  if (holds(actor, WORKORDERS_VIEW)) {
-    const open = await client.productionIssue.findMany({ where: { status: 'OPEN', salesOrderId: { not: null } }, select: { salesOrderId: true }, distinct: ['salesOrderId'] })
-    const ids = unique(open.flatMap((row) => (row.salesOrderId ? [row.salesOrderId] : [])))
-    problems = ids.length === 0 ? 0 : await count({ AND: [{ id: { in: ids } }, scopeWhere(actor, WORKORDERS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SalesOrderWhereInput] })
-  }
+  // "Problems": the orders with an open production issue — only over the orders the reader's workorders.view reaches (N33: the filter's own where).
+  const problems = await count(await problemWhere(client, actor))
   return {
     incoming: sent + waitingApproval,
     // N16: the step SHOWN (a hand step's); Late keeps following the facts.
@@ -290,16 +289,16 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
   const designers = await withDesignerOf(client, page)
   const pictures = await picturesOf(client, actor, page, orderFacts.firstStyle, requestFacts.firstStyle)
   // owb-of-wf2 (W5): the department bar of the ORDER rows whose production the reader may read (the order page's wall).
-  const seesProduction = (row: { readonly companyId: string; readonly partyId: string }) => mayOn(context, ORDERS_VIEW, row) || mayOn(context, WORKORDERS_VIEW, row)
+  const producing = (row: { readonly companyId: string; readonly partyId: string }) => seesProduction(context, row) // N33: shared with the Department filter
   // owr-s5-f1011 (plan-S2 F11 row 40): and each of their lines' place, out of the same basket facts (no new read).
   const places = new Map<string, LinePlace>()
-  const departments = await orderDepartmentsIn(client, orderRows.filter(seesProduction).map((row) => ({ id: row.id, partyId: row.partyId, status: row.status })), serverClock.now(), places)
+  const departments = await orderDepartmentsIn(client, orderRows.filter(producing).map((row) => ({ id: row.id, partyId: row.partyId, status: row.status })), serverClock.now(), places)
   // owr-s2-26 (look round 3, S2-4 / F; prototype ui.js deptBar `before`: every order draws its bar, grey before production): the bar of
   // the REQUEST rows (a Draft or Sent order) — the portal's ONE rule for its own Draft and Sent rows (requestDepartmentsIn: its lines'
   // route, every department TO_COME; null: no route), read per customer (each request's lines and products of ITS customer only: the
   // brand wall), behind the same production wall as an ORDER row.
   const requestDepartments = new Map<string, OrderDepartment[] | null>()
-  const barredRequests = requestRows.filter(seesProduction)
+  const barredRequests = requestRows.filter(producing)
   for (const partyId of unique(barredRequests.map((row) => row.partyId))) {
     const bars = await requestDepartmentsIn(client, partyId, barredRequests.filter((row) => row.partyId === partyId).map((row) => row.id))
     for (const [id, bar] of bars) requestDepartments.set(id, bar)

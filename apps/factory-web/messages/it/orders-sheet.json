@@ -792,7 +792,8 @@
       "production": "In produzione",
       "ready": "Pronti da spedire",
       "shipped": "Spediti",
-      "delivered": "Consegnati"
+      "delivered": "Consegnati",
+      "withdrawn": "Ritirati"
     },
     "tile": {
       "incoming": "In arrivo",
@@ -944,7 +945,19 @@
       "hint": "Qui scegli le colonne che vuoi vedere.",
       "act": "Prossimo passo"
     },
-    "prices": "Prezzi"
+    "prices": "Prezzi",
+    "bar": {
+      "waits": {
+        "you": "Noi",
+        "other": "Il cliente"
+      },
+      "kind": {
+        "CATALOGUE": "Prodotto del catalogo",
+        "DESCRIBED": "Descritto a parole",
+        "CUSTOM": "Su misura"
+      },
+      "person": "Persona sull'ordine"
+    }
   },
   "incoming": {
     "sentAsText": "Inviato come testo · prodotto non scelto",

@@ -236,6 +236,8 @@
     "bodyNumberHint": "Four digits, as NANDO lists it.",
     "model": "Model reference",
     "modelHint": "The type the certificate names.",
+    "modelHidden": "Not shown to you",
+    "modelKept": "There is a text here that is not shown to you. Leave this empty to keep it.",
     "validFrom": "Valid from",
     "validTo": "Valid to",
     "validToHint": "At most five years after the first day.",
