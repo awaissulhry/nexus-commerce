@@ -45,7 +45,7 @@ import { portalReader } from '../portal-orders/access'
 import { factsOf, factsOfLine, readCatalogue, type CustomerCatalogue } from './catalogue'
 import { choiceLeatherOf, requestLineLeathersOf } from './choice-leather' // owr-b-78: the line's leather from its material choice; owr-b-83 (F16, S7): its name
 // owr-s4-1 (S4's price swap, S2's yes 2026-11-30): a line's price is the ONE price function's (its leather, the pieces of its key).
-import { requestLinePricesOf } from '../../pricing/portal'
+import { requestLinePricesOf, requestLineUnitPricesOf, type LinePrice } from '../../pricing/portal'
 // od-s s.2 (order start, 13-backend § 2): every draft command takes ONE writer (the portal's session, or an office person over the
 // draft's company and customer); the party reads name the writer's party (W1); who saved it (W2); who stamps the price (W4).
 import { portalWriter, type DraftWriter } from './writer'
@@ -84,6 +84,7 @@ import { markEdited, PERSON_COLUMNS, readPeople, type PersonRow } from './store'
 import { checkCustomLine, colleagueNameOf, customLineData, customLineFactsOf, customLineView, insertCustomLine, isCustomLine, isDraftSheet, madeToMeasureOf, ownSheetOf, piecesOfLine, problemView, sheetLinesOf, sheetsOnTheOrder, type MadeToMeasure } from './people'
 // B-CP-076 (customer page plan 11 §1.3 D3): "Your price" — the customer's own net unit price per line, the price grain.
 import { ownPriceView, type OwnPriced } from './people'
+import { priceNowOf } from './price-now' // s2-lines-tabs (PR 4)
 // owb- po1.2 (order workflow, "Take it back"): the base's audit action (order-log faces) and the customer's words.
 import { SENT_LINE_ADDED_ACTION, TAKE_BACK_ACTION } from '@nexus/factory-domain/sales/order-log/faces' // owb-of-wf3: + the office's line on a SENT order
 import { SENT_HEADER_CHANGED_ACTION, SENT_LINE_CHANGED_ACTION, SENT_LINE_REMOVED_ACTION } from '@nexus/factory-domain/sales/order-log/faces' // owb-of-wf5
@@ -309,8 +310,10 @@ const sizesOf = (line: LineRow): SizeAsk[] => line.sizes.map((row) => ({ size: r
 /** One line as the customer sees it. */
 // B-CP-005: a catalogue line (its style, colourway, sizes offered and list price); the other kinds are B-CP-075's.
 // owr-s4-1: `price` = the line's price from the one price function (its leather, the pieces of its key over the request).
-function lineView(line: CatalogueLineRow, catalogue: CustomerCatalogue, source: SourceFacts | null, seesPrices: boolean, price?: string | null) {
-  const facts = factsOfLine(catalogue, line.styleId, line.colourwayId, price)
+// s2-lines-tabs (PR 4): + where that price comes from (./price-now).
+function lineView(line: CatalogueLineRow, catalogue: CustomerCatalogue, source: SourceFacts | null, seesPrices: boolean, price?: LinePrice | null) {
+  const facts = factsOfLine(catalogue, line.styleId, line.colourwayId, price === undefined ? undefined : (price?.unitPrice ?? null))
+  const now = priceNowOf(price, facts?.priceNow ?? null)
   const style = catalogue.styles.get(line.styleId)
   const code = catalogue.codes.get(line.styleId)
   const colourway = catalogue.colourways.get(line.colourwayId)
@@ -334,7 +337,8 @@ function lineView(line: CatalogueLineRow, catalogue: CustomerCatalogue, source: 
     colours: style ? style.colourways.filter((entry) => entry.available).map((entry) => ({ id: entry.id, code: entry.code, name: entry.name })) : [],
     pieces,
     unitPriceShown: asMoney('price', shown === null ? null : priceShown(shown)),
-    priceNow: asMoney('price', facts?.priceNow ? priceShown(facts.priceNow) : null),
+    priceNow: asMoney('price', now.priceNow),
+    priceSource: asMoney('price', now.priceSource), // s2-lines-tabs (PR 4)
     amount: asMoney('price', lineAmount(shown, pieces)),
     note: line.note,
     source: source ? { orderLineId: source.orderLineId, orderId: source.orderId, orderNumber: source.orderNumber, yourNumber: source.yourNumber /* B-TH-304 */, customerRef: source.customerRef, orderDate: source.orderDate } : null,
@@ -382,14 +386,15 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const sources = await sourcesOf(writer, lines)
   const addresses = await shipToAddresses(writer)
   // owr-s4-1: each line's price from the one price function — drafts and SENT requests read it live (R16 a).
-  const linePrices = await writer.inTenant((db) => requestLinePricesOf(db, row, day, catalogue.chain.levels, listed))
+  const linePrices = await writer.inTenant((db) => requestLineUnitPricesOf(db, row, day, catalogue.chain.levels, listed))
   // owr-b-83 (F16, S7): each line's LEATHER by name, read as Confirm reads it (its written leather, else its material choice for its own
   // style: ./choice-leather requestLineLeathersOf) — in the tenant's scope (the partner role cannot read option values), for this request's
-  // own lines only (read above). `material` stays as it was (settle 4: the choice, else the colourway); a name only, never its id.
+  // own lines only (read above). `material` stays as it was (settle 4: the choice, else the colourway). s2-lines-tabs (PR 4): + its value's id,
+  // which the customer's agreed prices name it by already ("Ask for a price": pricing/portal-agreed.ts `ref`).
   const leathers = await writer.inTenant((db) => requestLineLeathersOf(db, lines))
-  const leatherOf = (lineId: string): { name: string } | null => {
+  const leatherOf = (lineId: string): { name: string; valueId: string } | null => {
     const leather = leathers.get(lineId)
-    return leather ? { name: leather.name } : null
+    return leather ? { name: leather.name, valueId: leather.valueId } : null
   }
   const views = listed.map((line) => ({ ...lineView(line, catalogue, line.sourceOrderLineId ? (sources.get(line.sourceOrderLineId) ?? null) : null, writer.seesPrices, linePrices.get(line.id)), leather: leatherOf(line.id) }))
   const linePictures = await linePicturesOf(writer, row.partyId, [...listed, ...custom]) // owb-po-lms2
@@ -411,14 +416,19 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   // owr-s2-9b (S4's yes to walk 106 a, shared-asks 07:13): a custom line that names a product (and its colour) reads `priceNow` through the
   // ONE price function (agreedOrListPrice: its leather, the pieces of its key over the request), as a catalogue line does; a garment type
   // with no product stays without (plan.md: an agreed price is a product + material's).
-  const priced = custom.flatMap((line) => (line.styleId && line.colourwayId ? [{ id: line.id, styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: line.materialValueId, sizes: [{ quantity: piecesOfLine(line, people) }] }] : []))
-  const customPrices = priced.length > 0 ? await writer.inTenant((db) => requestLinePricesOf(db, row, day, catalogue.chain.levels, priced)) : new Map<string, string | null>()
-  const customPriceNow = (line: (typeof custom)[number]): string | null => {
-    if (!line.styleId || !line.colourwayId || !customPrices.has(line.id)) return null
-    const facts = factsOfLine(catalogue, line.styleId, line.colourwayId, customPrices.get(line.id))
-    return facts?.priceNow ? priceShown(facts.priceNow) : null
+  const priced = custom.flatMap((line) => (line.styleId && line.colourwayId ? [{ id: line.id, styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: line.materialValueId, sizes: [{ quantity: piecesOfLine(line, people) }], handUnitPrice: line.handUnitPrice }] : []))
+  const customPrices = priced.length > 0 ? await writer.inTenant((db) => requestLineUnitPricesOf(db, row, day, catalogue.chain.levels, priced)) : new Map<string, LinePrice | null>()
+  // s2-lines-tabs (PR 4): our price typed by hand comes first here too (the Prices page, Confirm) — also on a line with no product yet.
+  const customPriceNow = (line: (typeof custom)[number]) => {
+    if (line.handUnitPrice !== null) return priceNowOf({ unitPrice: line.handUnitPrice.toString(), source: 'HAND' }, null)
+    if (!line.styleId || !line.colourwayId || !customPrices.has(line.id)) return priceNowOf(null, null)
+    const price = customPrices.get(line.id) ?? null
+    return priceNowOf(price, factsOfLine(catalogue, line.styleId, line.colourwayId, price?.unitPrice ?? null)?.priceNow ?? null)
   }
-  const customViews = custom.map((line) => ({ ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */, priceNow: asMoney('price', customPriceNow(line)) }))
+  const customViews = custom.map((line) => {
+    const now = customPriceNow(line)
+    return { ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */, priceNow: asMoney('price', now.priceNow), priceSource: asMoney('price', now.priceSource) }
+  })
   // s3-files (N11, N31; contract § 4, the request twin): + who sent each file and what the reader may change on it.
   const fileActs = await writer.inTenant((db) => requestFileActsOf(db, writer, row, stored))
   const fileView = (file: Parameters<typeof draftFileView>[0]) => ({ ...draftFileView(file, sheetsLocked && file.category === 'MEASUREMENTS'), ...(fileActs.get(file.id) ?? {}) })

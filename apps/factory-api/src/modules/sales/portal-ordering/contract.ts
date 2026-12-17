@@ -30,6 +30,7 @@ import { closeProductView, newColourInput, newProductInput, newProductsInput } f
 // s2-grid (session 2 PR 1): the lines grid's batch write, its layout and a line's own delivery address.
 import { GRID_LIMITS, GRID_ROW_CODES, LAYOUT_KEY_PATTERN, LAYOUT_LIMITS, ROW_KEY_PATTERN } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import { LINE_KINDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
+import { REQUEST_PRICE_SOURCES } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price' // s2-lines-tabs (PR 4)
 import { OWN_COLUMN_LIMITS } from '@nexus/factory-domain/sales/own-columns/rules'
 
 /**
@@ -127,6 +128,11 @@ const savedBy = output({ who: z.enum(['YOU', 'COLLEAGUE', 'FACTORY']), name: z.s
 // ---- end od-s s.2
 
 // ---- B-CP-075 (customer page plan C5; 12 §2 parts 1 and 4): the described and made-to-measure lines and their people ------------
+/**
+ * s2-lines-tabs (PR 4): the line's LEATHER in the draft's read — its name, and the option value's id the customer's agreed prices name it by
+ * (`ref.materialValueId`: "Ask for a price", pricing/contract.ts), one of the draft's `materials`. The office's request page says the name alone.
+ */
+const requestLeather = output({ name: z.string(), valueId: id().optional() })
 /** A person of a by-person line: a measurement sheet the customer reads by name; the office without sales.measurements.view: locked, nameless. */
 const person = output({
   id: id(),
@@ -183,13 +189,15 @@ const customLine = output({
    * owr-b-83 (F16): the line's LEATHER, read as Confirm reads it — its written leather, else its material choice resolved for its own style
    * (a value of that style's MATERIAL group); by name only; null: not decided yet. Optional for an older reader.
    */
-  leather: output({ name: z.string() }).nullable().optional(),
+  leather: requestLeather.nullable().optional(),
   /**
    * owr-s2-9b (S4's yes to walk 106 a): a line that names a product and its colour — today's price from the ONE price function (the
    * agreed price of its product + leather before the list), as a catalogue line's `priceNow`; null: a garment type with no product
    * ("no agreed price yet"), or no price known. The price grain only.
    */
   priceNow: money.price(z.string().nullable()).optional(),
+  /** s2-lines-tabs: where `priceNow` comes from — HAND (our price typed on the line), AGREED, OFFER (not agreed yet), LIST; null: no price. The price grain only. */
+  priceSource: money.price(z.enum(REQUEST_PRICE_SOURCES).nullable()).optional(),
   /** owb-po-lms2: the line's small picture (the portal order record's shape and rule, lms1): only the small preview's address (60 seconds; null until it exists); null: none. */
   picture: output({ small: output({ url: z.string(), expiresAt: at }).nullable() }).nullable().optional(),
   /** owr-s2-1 P11 c (D3 a): the line's FRONT and BACK pictures in its colour (the portal order record's `pictures`, by the same walls as `picture`: both doors read the same); null: none marked. */
@@ -320,6 +328,8 @@ const line = output({
   unitPriceShown: money.price(z.string().nullable()),
   /** The customer's price today. */
   priceNow: money.price(z.string().nullable()),
+  /** s2-lines-tabs: where `priceNow` comes from, as a custom line's (HAND · AGREED · OFFER · LIST; null: no price). The price grain only. */
+  priceSource: money.price(z.enum(REQUEST_PRICE_SOURCES).nullable()).optional(),
   amount: money.price(z.string().nullable()),
   note: z.string().nullable(),
   /** A reorder line: the order line it came from. */
@@ -335,7 +345,7 @@ const line = output({
   /** owb- po1.3 (settle 4): the line's material in words — its "Material" choice's pick, else the colourway's name; null: none. */
   material: z.string().nullable(),
   /** owr-b-83 (F16): the line's LEATHER (as Confirm reads it), by name only; null: not decided yet. Optional for an older reader. */
-  leather: output({ name: z.string() }).nullable().optional(),
+  leather: requestLeather.nullable().optional(),
   /** owb-po-lms2: the line's small picture (the portal order record's shape and rule, lms1): only the small preview's address (60 seconds; null until it exists); null: none. */
   picture: output({ small: output({ url: z.string(), expiresAt: at }).nullable() }).nullable().optional(),
   /** owr-s2-1 P11 c (D3 a): the line's FRONT and BACK pictures in its colour (the portal order record's `pictures`, by the same walls as `picture`: both doors read the same); null: none marked. */
