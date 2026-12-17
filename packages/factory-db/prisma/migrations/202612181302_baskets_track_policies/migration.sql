@@ -5582,6 +5582,17 @@ GRANT SELECT, INSERT, UPDATE ON TABLE "public"."SalesOrderMilestone" TO "factory
 CREATE POLICY "factory_runtime_select" ON "public"."SalesOrderMilestone" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_insert" ON "public"."SalesOrderMilestone" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_update" ON "public"."SalesOrderMilestone" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+-- "public"."SalesOrderStepSet"
+ALTER TABLE "public"."SalesOrderStepSet" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."SalesOrderStepSet" FORCE ROW LEVEL SECURITY;
+DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'SalesOrderStepSet' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'SalesOrderStepSet'); END LOOP; END $$;
+REVOKE ALL ON TABLE "public"."SalesOrderStepSet" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
+GRANT SELECT ("companyId", "endedAt", "id", "orderId", "partyId", "setAt", "showCustomer", "step", "tenantId") ON TABLE "public"."SalesOrderStepSet" TO "factory_partner_runtime";
+GRANT SELECT, INSERT, UPDATE ON TABLE "public"."SalesOrderStepSet" TO "factory_runtime";
+CREATE POLICY "factory_partner_runtime_select" ON "public"."SalesOrderStepSet" AS PERMISSIVE FOR SELECT TO "factory_partner_runtime" USING ("partyId" = NULLIF(current_setting('factory.party_id', true), '')::uuid AND "tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid AND "showCustomer"::text IN ('true'));
+CREATE POLICY "factory_runtime_select" ON "public"."SalesOrderStepSet" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_insert" ON "public"."SalesOrderStepSet" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_update" ON "public"."SalesOrderStepSet" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 -- "public"."SalesSettings"
 ALTER TABLE "public"."SalesSettings" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."SalesSettings" FORCE ROW LEVEL SECURITY;
