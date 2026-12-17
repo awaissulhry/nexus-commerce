@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BASKET_MOVE_ACTION, basketMoveValues, buildOrderLog, decodeLogCursor, encodeLogCursor, valuesOf, type LogAuditRow, type LogContext } from './build' // owr-s2-32 step 2: + basket moves
-import { PICTURE_SET_ACTION } from './faces'
+import { PICTURE_SET_ACTION, SENT_LINE_PUT_BACK_ACTION, SENT_PEOPLE_CHANGED_ACTION } from './faces'
 
 /** owb- (order workflow, b3.1): the ONE log's builder — three faces, the allow-list, typed values only. Made-up names only. */
 const ALPHA = 'party-brand-alpha'
@@ -118,5 +118,28 @@ describe('N16: the step shown, set by hand', () => {
     const rows = buildOrderLog([shown, hidden, undone], { ...base, door: 'portal', gate: { workerNamesOpen: false, viewerPartyId: ALPHA } })
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ action: 'STEP_SHOWN', from: null, to: { kind: 'LIFE', life: 'SHIPPED' }, reason: null })
+  })
+})
+
+describe('s2-sent-lines: the office puts a line back, or changes the number of people, on a SENT order', () => {
+  const back = row({ id: '0195f5d0-0000-7000-8000-0000000000c1', at: '2026-12-17T09:10:00.000Z', action: SENT_LINE_PUT_BACK_ACTION, recordType: 'PortalOrderRequest', before: { lineId: LINE, seq: 2, takenOut: true }, after: { lineId: LINE, seq: 2, putBack: true, line: 'JK-100 Made-up race jacket', afterSend: true } })
+  const people = row({ id: '0195f5d0-0000-7000-8000-0000000000c2', at: '2026-12-17T09:11:00.000Z', action: SENT_PEOPLE_CHANGED_ACTION, recordType: 'PortalOrderRequest', before: { lineId: LINE, seq: 3, people: 2 }, after: { lineId: LINE, seq: 3, people: 5, afterSend: true } })
+
+  it('the customer reads each by "The factory", naming its line, what came back and how many people from → to', () => {
+    const rows = buildOrderLog([back, people], { ...base, door: 'portal', gate: { workerNamesOpen: false, viewerPartyId: ALPHA } })
+    expect(rows.map((entry) => entry.who)).toEqual([{ face: 'THE_FACTORY', name: null, departmentNo: null }, { face: 'THE_FACTORY', name: null, departmentNo: null }])
+    expect(rows[0]).toMatchObject({ action: 'PEOPLE_CHANGED', subject: { kind: 'LINE', label: '3' }, from: { kind: 'COUNT', n: 2 }, to: { kind: 'COUNT', n: 5 } })
+    expect(rows[1]).toMatchObject({ action: 'LINE_PUT_BACK', subject: { kind: 'LINE', label: '2' }, from: null, to: { kind: 'TEXT', text: 'JK-100 Made-up race jacket' } })
+  })
+
+  it('the office reads the same, by the name of who did it', () => {
+    const rows = buildOrderLog([back, people], { ...base, door: 'office', gate: { workerNamesOpen: true } })
+    expect(rows.map((entry) => entry.who.name)).toEqual(['Sam Sales', 'Sam Sales'])
+    expect(rows[0]).toMatchObject({ from: { kind: 'COUNT', n: 2 }, to: { kind: 'COUNT', n: 5 } })
+  })
+
+  it('a row that says no number or no words has none (never a raw value)', () => {
+    expect(valuesOf({ ...people, before: { people: 'Anna' }, after: {} })).toEqual({ from: null, to: null })
+    expect(valuesOf({ ...back, after: { seq: 2, line: null } })).toEqual({ from: null, to: null })
   })
 })

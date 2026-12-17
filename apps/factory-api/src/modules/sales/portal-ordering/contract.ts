@@ -414,7 +414,10 @@ const requestBody = output({
   removedFiles: z.array(removedDraftFile),
   /** B-CP-072 (D14): files go up here now; else why not, in words (live, until the virus scanner runs: send them by e-mail). */
   uploads: output({ open: z.boolean(), words: z.string().nullable() }),
-  /** owb- po1.3: a DRAFT's lines taken out, the last first (they count nowhere until put back); [] once sent. */
+  /**
+   * owb- po1.3: a DRAFT's lines taken out, the last first (they count nowhere until put back). s2-sent-lines: the office's read of a SENT
+   * request lists those taken out since it was sent (it may put them back); the customer's read of a sent one: [].
+   */
   removedLines: z.array(removedLine),
   /**
    * owr-s2-9 (web C's ask, walk 106: a "New: <kind>" line's Material select): the leathers the customer may pick — the ACTIVE values of

@@ -87,7 +87,7 @@ import { ownPriceView, type OwnPriced } from './people'
 import { priceNowOf } from './price-now' // s2-lines-tabs (PR 4)
 // owb- po1.2 (order workflow, "Take it back"): the base's audit action (order-log faces) and the customer's words.
 import { SENT_LINE_ADDED_ACTION, TAKE_BACK_ACTION } from '@nexus/factory-domain/sales/order-log/faces' // owb-of-wf3: + the office's line on a SENT order
-import { SENT_HEADER_CHANGED_ACTION, SENT_LINE_CHANGED_ACTION, SENT_LINE_REMOVED_ACTION } from '@nexus/factory-domain/sales/order-log/faces' // owb-of-wf5
+import { SENT_HEADER_CHANGED_ACTION, SENT_LINE_CHANGED_ACTION, SENT_LINE_PUT_BACK_ACTION /* s2-sent-lines */, SENT_LINE_REMOVED_ACTION } from '@nexus/factory-domain/sales/order-log/faces' // owb-of-wf5
 import { takeBackCodeOf, takeBackProblem, TAKE_BACK_WORDS, type TakeBackRefusal } from '@nexus/factory-domain/sales/portal-ordering/take-back'
 // owb- po1.3 (order workflow): copy a line, take it out (soft), put it back; a line's material (settle 4: its choices or colourway).
 import { LINE_MOVE_WORDS, materialOf, removedLineWords } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
@@ -433,8 +433,9 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const fileActs = await writer.inTenant((db) => requestFileActsOf(db, writer, row, stored))
   const fileView = (file: Parameters<typeof draftFileView>[0]) => ({ ...draftFileView(file, sheetsLocked && file.category === 'MEASUREMENTS'), ...(fileActs.get(file.id) ?? {}) })
   const removedFiles = await removedFilesOf(writer, row, lines.map((line) => line.id)) // s3-files (N11)
-  // owb- po1.3: a draft's lines taken out, to put back (a sent or decided request lists none: its lines are frozen).
-  const removedLines = draft ? await removedLinesOf(writer, row) : []
+  // owb- po1.3: a draft's lines taken out, to put back. s2-sent-lines: and in the office's read of a SENT request those taken out since it
+  // was sent (removedLinesOf); the customer's read of a sent request, and any decided one, lists none.
+  const removedLines = officeAdds ? await removedLinesOf(writer, row) : []
   // owr-s2-9 (web C's ask, walk 106): the leathers the customer may pick on a draft (names only; ./materials.ts); none once sent.
   // owr-s1-f4s (G2): + the office's read of a SENT request (officeAdds, above); the customer's read of a sent request carries none.
   const materials = officeAdds ? await writer.inTenant((db) => materialsOf(db, row.partyId, writer.locale)) : []
@@ -1198,7 +1199,7 @@ async function catalogueToCustomSize(writer: DraftWriter, row: RequestRow, line:
  */
 export async function removeLine(writer: DraftWriter, requestId: string, lineId: string, version: number, idempotencyKey?: string) {
   // owb-of-wf5 (prototype rec.js mayOut, oplus.js lineRemove: draft · sent; never the last line): a SENT request for the office too —
-  // never its last live line (409, the design's words); no "Put it back" there (the design has none: the log keeps what it was).
+  // never its last live line (409, the design's words). s2-sent-lines: the office puts it back there too (putBackLine).
   const row = await editableRequest(writer, requestId)
   await onEdit(writer, { draft: 'portalOrdering.removeLine', sent: SENT_LINE_REMOVED_ACTION }, row, version, { requestId, lineId, version }, idempotencyKey, async (tools) => {
     const line = await ownLine(tools.tx, row, lineId) // a live line (one already taken out is not found)
@@ -1223,9 +1224,14 @@ export async function pictureOf(scoped: DraftWriter['scoped'], fileId: string | 
 // ---- end owb- po1.5
 
 // ---- owb- po1.3 (order workflow; design § 5zi B "Copy · take away … Put it back") ----------------------------------------------------
-/** A draft's lines taken out, as the "Put it back" rows show them (the style's name in the tenant's scope, else the line's words). */
+/**
+ * A draft's lines taken out, as the "Put it back" rows show them (the style's name in the tenant's scope, else the line's words).
+ * s2-sent-lines: of a SENT request only those taken out since it was sent — what the customer took out of its own draft, and the empty
+ * rows its Send dropped (empty-rows.ts, at that very time), are no line the factory puts back.
+ */
 async function removedLinesOf(writer: DraftWriter, row: RequestRow): Promise<{ id: string; seq: number; words: string; removedAt: string }[]> {
-  const removed = await writer.scoped((client) => readRemovedLines(client, [row.id]))
+  const all = await writer.scoped((client) => readRemovedLines(client, [row.id]))
+  const removed = row.status === 'DRAFT' ? all : all.filter((line) => row.sentAt !== null && line.removedAt !== null && line.removedAt > row.sentAt)
   if (removed.length === 0) return []
   const styleIds = [...new Set(removed.flatMap((line) => (line.styleId ? [line.styleId] : [])))]
   const styles = styleIds.length === 0 ? new Map<string, string>() : await writer.inTenant(async (db) => new Map((await db.style.findMany({ where: { id: { in: styleIds }, OR: [{ brandPartyId: null }, { brandPartyId: row.partyId }] }, select: { id: true, code: true, name: true } })).map((style) => [style.id, `${style.code} ${style.name}`.trim()])))
@@ -1295,17 +1301,20 @@ export async function copyLine(writer: DraftWriter, requestId: string, lineId: s
 /**
  * POST /portal/order-requests/:id/lines/:lineId/put-back {version} (and the office's twin) — a line taken out comes back in its own
  * place, as it was (sizes, choices, people, files, own values never left). A line that is on the draft: 409 in words; another draft's
- * or customer's: not found.
+ * or customer's: not found. s2-sent-lines: the office puts a line back on a SENT request too (the confirmed order's right, as it takes one
+ * out there; the database lets nothing else of the line change with it) — the customer's news, with the line's words
+ * (SENT_LINE_PUT_BACK_ACTION); the customer itself puts back on its DRAFT only.
  */
 export async function putBackLine(writer: DraftWriter, requestId: string, lineId: string, version: number, idempotencyKey?: string) {
-  const row = await ownDraft(writer, requestId)
-  await onDraft(writer, 'portalOrdering.putBackLine', row, version, { requestId, lineId, version }, idempotencyKey, async (tools) => {
+  const row = await editableRequest(writer, requestId)
+  const sentWords = row.status === 'SENT' ? { line: (await removedLinesOf(writer, row)).find((line) => line.id === lineId)?.words ?? null, afterSend: true } : {} // s2-sent-lines: the history says which line
+  await onEdit(writer, { draft: 'portalOrdering.putBackLine', sent: SENT_LINE_PUT_BACK_ACTION }, row, version, { requestId, lineId, version }, idempotencyKey, async (tools) => {
     const line = isUuid(lineId) ? await tools.tx.portalOrderRequestLine.findFirst({ where: { id: lineId, requestId: row.id }, select: { id: true, seq: true, removedAt: true } }) : null
     if (!line) throw new NotFoundError('Line not found.')
     if (line.removedAt === null) throw new InvalidStateError(LINE_MOVE_WORDS.NOT_TAKEN_OUT[writer.locale])
     await assertRoomForLine(tools.tx, row, writer.locale)
     await tools.tx.portalOrderRequestLine.update({ where: { id: line.id }, data: { removedAt: null, removedById: null, version: { increment: 1 } }, select: { id: true } })
-    tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { lineId: line.id, seq: line.seq, takenOut: true }, after: { lineId: line.id, seq: line.seq, putBack: true } })
+    tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { lineId: line.id, seq: line.seq, takenOut: true }, after: { lineId: line.id, seq: line.seq, putBack: true, ...sentWords } })
     return null
   })
   return requestView(writer, (await ownRequest(writer, requestId))!)

@@ -15,7 +15,7 @@
       }
     },
     "PortalOrderRequestLine": {
-      "about": "The customer and the office (OD s.1) write and remove a draft's lines (style, colourway, the price shown, the past order line a reorder copied, its kind and words, its sizing, its open choices: names only; owr-b-1: the leather picked, materialValueId, a value of a MATERIAL group its style offers) while the request is a DRAFT (the guard); the office reads them to make the order or quote. s2-grid (owner round 2026-12-17, session 2 PR 1): both doors write a line's grid row key (clientKey, once per request) and its own delivery address (shipTo, the plain address, and shipToAddressId, the customer's address it was copied from) with the line; the customer reads them.",
+      "about": "The customer and the office (OD s.1) write and remove a draft's lines (style, colourway, the price shown, the past order line a reorder copied, its kind and words, its sizing, its open choices: names only; owr-b-1: the leather picked, materialValueId, a value of a MATERIAL group its style offers) while the request is a DRAFT (the guard); the office reads them to make the order or quote. s2-grid (owner round 2026-12-17, session 2 PR 1): both doors write a line's grid row key (clientKey, once per request) and its own delivery address (shipTo, the plain address, and shipToAddressId, the customer's address it was copied from) with the line; the customer reads them. s2-sent-lines (session 2 PR 4): on a SENT request the office puts a line taken out back (removedAt and removedById alone); the customer does not.",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId", "party": "partyId" },
       "access": {
@@ -33,7 +33,7 @@
       }
     },
     "PortalOrderRequestPerson": {
-      "about": "B-CP-005: the customer writes and removes the people of a by-person line of its draft (a name, maybe a number, and a size, a measurement sheet of the draft or 'sending later') while the request is a DRAFT (the guard); they go with their line or the discarded draft. OD s.1: the office writes and removes them too (orders.manage over the customer, checked by the API), and reads them (a draft from its first save, then the request it decides). Personal data of the person named (GDPR art. 6(1)(b)); the floor reads none of it.",
+      "about": "B-CP-005: the customer writes and removes the people of a by-person line of its draft (a name, maybe a number, and a size, a measurement sheet of the draft or 'sending later') while the request is a DRAFT (the guard); they go with their line or the discarded draft. OD s.1: the office writes and removes them too (orders.manage over the customer, checked by the API), and reads them (a draft from its first save, then the request it decides). s2-sent-lines (session 2 PR 4): a person may have no name yet (a made-to-measure row typed 3 has three people); on a SENT request the office alone adds and takes away people nobody filled in, and changes none. Personal data of the person named (GDPR art. 6(1)(b)); the floor reads none of it.",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId", "party": "partyId" },
       "access": {

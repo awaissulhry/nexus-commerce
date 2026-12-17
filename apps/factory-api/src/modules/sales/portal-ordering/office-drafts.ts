@@ -128,9 +128,9 @@ export async function officeCopyLine(app: FastifyInstance, request: FastifyReque
   return copyLine(await writerOf(app, request, requestId), requestId, lineId, version, idempotencyKey)
 }
 
-/** owb- po1.3: a row taken out put back. */
+/** owb- po1.3: a row taken out put back. s2-sent-lines: on a SENT request too, with the confirmed order's right (as officeRemoveLine). */
 export async function officePutBackLine(app: FastifyInstance, request: FastifyRequest, requestId: string, lineId: string, version: number, idempotencyKey?: string) {
-  return putBackLine(await writerOf(app, request, requestId), requestId, lineId, version, idempotencyKey)
+  return putBackLine((await officeAddLineWriter(app, request, requestId)).writer, requestId, lineId, version, idempotencyKey)
 }
 
 export async function officeAddPeople(app: FastifyInstance, request: FastifyRequest, requestId: string, lineId: string, body: Parameters<typeof addPeople>[3], idempotencyKey?: string) {
