@@ -1,9 +1,13 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { SECURITY_EVENTS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
+import { ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import type { Actor } from '@nexus/factory-domain/core/permissions'
+import { BUSINESS_TIME_ZONE, businessDate, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
+import { SECURITY_EVENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
 import type { CommandCaller } from '../../../core/command'
-import { SYSTEM_ACTOR_ID } from '../../../core/context'
+import { actorOf, SYSTEM_ACTOR_ID, type OfficeContext } from '../../../core/context'
+import { serverClock } from '../../../core/time'
+import { asksOf, dayWhere, filterWhere } from '../../list-filters/where' // N33
 import { assertEverywhere } from '../reads/everywhere'
 import { addressHashOf } from './address'
 import type { SecurityEventKindCode, SecurityEventView } from './contract'
@@ -15,6 +19,8 @@ import type { SecurityEventKindCode, SecurityEventView } from './contract'
 const WORDS = 'The security events are read only by the administrators and the Owner: it needs the right to see them over every company.'
 
 export interface SecurityEventsQuery {
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
   readonly kind?: readonly SecurityEventKindCode[] | undefined
   readonly view?: 'failed-sign-ins' | 'exports' | undefined
   readonly surface?: SecurityEventView['surface'] | undefined
@@ -59,14 +65,26 @@ function instantOf(value: string | undefined, path: string): Date | undefined {
   return parsed
 }
 
+const eventActor = (caller: CommandCaller) => actorOf(contextOf(caller))
+/** What the filter bar asks (N33). A result is its kinds' own (`RESULT`). */
+const barWhere = (actor: Actor, term: string | undefined): Prisma.SecurityEventWhereInput =>
+  filterWhere<typeof SECURITY_EVENT_FILTERS, Prisma.SecurityEventWhereInput>(SECURITY_EVENT_FILTERS, asksOf(actor, SECURITY_EVENT_FILTERS, term), {
+    event: (ask) => ({ kind: { in: [...ask.values] as SecurityEventKindCode[] } }),
+    who: (ask) => ({ actorId: { in: [...ask.values] } }),
+    surface: (ask) => ({ surface: { in: [...ask.values] as SecurityEventView['surface'][] } }),
+    result: (ask) => ({ kind: { in: (Object.keys(RESULT) as SecurityEventKindCode[]).filter((kind) => ask.values.includes(RESULT[kind])) } }),
+    when: (ask) => dayWhere<Prisma.SecurityEventWhereInput>(ask, { today: businessDate(serverClock.now()), column: (at) => ({ at: at as never }), zone: BUSINESS_TIME_ZONE }),
+  })
+
 /** The filters as a where (exported for the export source). */
-export function securityEventsWhere(query: SecurityEventsQuery): Prisma.SecurityEventWhereInput {
+export function securityEventsWhere(caller: CommandCaller, query: SecurityEventsQuery): Prisma.SecurityEventWhereInput {
   const from = instantOf(query.from, 'from')
   const to = instantOf(query.to, 'to')
   const kinds = query.kind && query.kind.length > 0 ? query.kind : undefined
   const viewKinds = query.view ? VIEW_KINDS[query.view] : undefined
   return {
     AND: [
+      barWhere(eventActor(caller), query.f),
       ...(kinds ? [{ kind: { in: [...kinds] } }] : []),
       ...(viewKinds ? [{ kind: { in: [...viewKinds] } }] : []),
       ...(query.surface ? [{ surface: query.surface }] : []),
@@ -116,10 +134,18 @@ export async function securityEventsPage(client: FactoryClient, where: Prisma.Se
   return { rows: shown, nextBefore: more ? shown[shown.length - 1]!.id : null }
 }
 
+/** The one door of the events' reads, for the choices of their bar too (N33). */
+export const securityEventsDoor = (caller: CommandCaller): OfficeContext => {
+  const context = contextOf(caller)
+  if (context.audience !== 'office') throw new ForbiddenError()
+  assertEverywhere(context, SECURITY_EVENTS_VIEW, WORDS)
+  return context
+}
+
 /** GET /audit/security-events */
 export async function listSecurityEvents(caller: CommandCaller, query: SecurityEventsQuery & { readonly before?: string | undefined; readonly limit: number }): Promise<{ events: SecurityEventView[]; nextBefore: string | null }> {
   assertEverywhere(contextOf(caller), SECURITY_EVENTS_VIEW, WORDS)
-  const where = securityEventsWhere(query)
+  const where = securityEventsWhere(caller, query)
   return caller.withClient(async (client) => {
     const { rows, nextBefore } = await securityEventsPage(client, where, query.before, query.limit)
     return { events: await eventViewsOf(client, rows), nextBefore }

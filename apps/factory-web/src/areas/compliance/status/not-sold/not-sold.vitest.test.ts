@@ -5,7 +5,8 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { CELL_STATES } from '../api'
 import { BOARD } from '../fixtures'
-import { CELL_TONE, firstCellOf, rowsShown } from '../model'
+import { boardRowMeets } from '@nexus/factory-domain/compliance/status/board'
+import { CELL_TONE, firstCellOf } from '../model'
 import { soldInFirstMarket } from './fixtures'
 import { marketsHref, NOT_SOLD_NAMESPACE, soldInWords, standingNoteKey } from './not-sold'
 
@@ -22,7 +23,7 @@ describe('Not sold there', () => {
     const board = soldInFirstMarket(BOARD)
     const row = board.rows[0]!
     expect(row.cells.slice(1).every((cell) => cell.state === 'NOT_SOLD')).toBe(true)
-    expect(rowsShown(board.rows, 'missing').some((entry) => entry.style.id === row.style.id)).toBe(false)
+    expect(board.rows.filter((entry) => boardRowMeets(entry, 'missing')).some((entry) => entry.style.id === row.style.id)).toBe(false)
     expect(firstCellOf(row)?.market).toBe(row.cells[0]!.marketCode)
   })
 

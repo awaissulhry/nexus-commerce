@@ -1,20 +1,24 @@
 import type { Translate } from '../../../../lib/i18n/messages'
-import { SECURITY_EVENT_VIEWS, SECURITY_SURFACES, type SecurityEvent, type SecurityEventView, type SecuritySurface } from './api'
+import { SECURITY_EVENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { termOfAddress, valuesIn, withOlder, withoutField } from '../../../../list-frame/filters/model'
+import { SECURITY_EVENT_VIEWS, SECURITY_SURFACES, type SecurityEvent, type SecurityEventView } from './api'
 
 /**
  * Admin › Security › Security events (SCR-166 section `events` and pop:event, B-W2b-413; design admin.security "Time, event in
  * words, who (or 'unknown'), IP country, result"; "Row → DetailModal; saved filters 'Failed sign-ins', 'Exports'"), pure: the
- * filters as the address holds them (the export's own terms: `view`, `surface`, `ip`; the open event `event`), and every code
+ * filters as the address holds them (the export's own terms: `view`, `ip` and the filter bar `f` (N33; an older link's `surface` is
+ * read into it); the open event `event`), and every code
  * in words (`admin-security-depth` `events.*`). Rows, never a count or a total per person; a floor worker never by name.
  */
 
 export interface EventFilters {
   view: SecurityEventView | null
-  surface: SecuritySurface | null
   /** The address typed (matched by its keyed hash; never shown back from an event). */
   ip: string | null
+  /** N33: the filter bar's term. */
+  f: string
 }
-export const NO_EVENT_FILTERS: EventFilters = { view: null, surface: null, ip: null }
+export const NO_EVENT_FILTERS: EventFilters = { view: null, ip: null, f: '' }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const oneOf = <T extends string>(list: readonly T[], value: string | null): T | null => (value !== null && (list as readonly string[]).includes(value) ? (value as T) : null)
@@ -28,7 +32,7 @@ export function eventsState(params: { get(name: string): string | null } | null 
   const ip = get('ip')
   const open = get('event')
   return {
-    filters: { view: oneOf(SECURITY_EVENT_VIEWS, get('view')), surface: oneOf(SECURITY_SURFACES, get('surface')), ip: ip && looksLikeAddress(ip) ? ip.trim() : null },
+    filters: { view: oneOf(SECURITY_EVENT_VIEWS, get('view')), ip: ip && looksLikeAddress(ip) ? ip.trim() : null, f: withOlder(SECURITY_EVENT_FILTERS, termOfAddress(params), { surface: oneOf(SECURITY_SURFACES, get('surface')) }) },
     open: open && UUID.test(open) ? open : null,
   }
 }
@@ -36,15 +40,20 @@ export function eventsState(params: { get(name: string): string | null } | null 
 /** The address terms for these filters and the open event, over the page's other terms (kept). */
 export function eventsQuery(current: string, filters: EventFilters, open: string | null): string {
   const out = new URLSearchParams(current)
-  for (const name of ['view', 'surface', 'ip', 'event']) out.delete(name)
+  for (const name of ['view', 'surface', 'ip', 'f', 'event']) out.delete(name)
   if (filters.view) out.set('view', filters.view)
-  if (filters.surface) out.set('surface', filters.surface)
   if (filters.ip) out.set('ip', filters.ip)
+  if (filters.f) out.set('f', filters.f)
   if (open) out.set('event', open)
   return out.toString()
 }
 
-export const filterCount = (filters: EventFilters): number => [filters.view, filters.surface, filters.ip].filter((value) => value !== null).length
+/** A saved filter (Failed sign-ins, Exports) speaks about the event: the event picked in the bar takes its place, and the saved filter takes the event out of the bar. */
+export const barPicked = (filters: EventFilters, f: string): EventFilters => ({ ...filters, f, view: valuesIn(SECURITY_EVENT_FILTERS, f, 'event').length > 0 ? null : filters.view })
+export const viewPicked = (filters: EventFilters, view: SecurityEventView | null): EventFilters => ({ ...filters, view, f: view ? withoutField(filters.f, 'event') : filters.f })
+
+/** What narrows the events beside the bar, which has its own Clear. */
+export const filterCount = (filters: EventFilters): number => [filters.view, filters.ip].filter((value) => value !== null).length
 
 export const RESULT_TONE = { SUCCEEDED: 'success', REFUSED: 'danger', LOCKED: 'warning', DONE: 'neutral' } as const
 

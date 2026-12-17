@@ -142,8 +142,12 @@ export const REQUEST_READ_LIMIT = 200
  * What waits (OPEN and COUNTERED), oldest first, as far as this reader reaches: the inbox's 'Customer request' source. No customer,
  * company or kind filter is sent: the API's wall decides whose requests come back (PW-H01).
  */
-export function listWaitingRequests(api: ApiClient, signal?: AbortSignal): Promise<BrandRequestList> {
-  return api.get('/production/brand-requests', { query: { status: 'WAITING', limit: REQUEST_READ_LIMIT }, schema: listSchema, signal })
+export async function listWaitingRequests(api: ApiClient, signal?: AbortSignal): Promise<BrandRequestList> {
+  const page = (offset: number) => api.get('/production/brand-requests', { query: { status: 'WAITING', limit: REQUEST_READ_LIMIT, offset: offset || undefined }, schema: listSchema, signal })
+  let answer = await page(0)
+  // N33: every page (at most five), so the inbox's filter bar looks in every waiting request.
+  for (let read = 1; read < 5 && answer.items.length >= read * REQUEST_READ_LIMIT; read += 1) answer = { ...answer, items: [...answer.items, ...(await page(read * REQUEST_READ_LIMIT)).items] }
+  return answer
 }
 
 // ---- F-SA-236 (sales page plan N2, N3, P5): one order's requests, every state — the sales order page's Changes tab (waiting ones on

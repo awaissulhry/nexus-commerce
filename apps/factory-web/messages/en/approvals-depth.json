@@ -139,9 +139,6 @@
   "countAtLeast": "At least {count} requests",
   "search": "Search requests",
   "filter": {
-    "kind": "Kind of request",
-    "anyKind": "Every kind",
-    "kindCount": "{kind} ({count})",
     "changedChip": "Changed since asked",
     "changedOff": "Show every request again"
   },

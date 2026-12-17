@@ -86,6 +86,7 @@
     "firm": "Firm",
     "protected_one": "{count} field kept",
     "protected_other": "{count} fields kept",
+    "kept": "Fields kept",
     "proposed": "Proposed",
     "ready": "Can be made real"
   },
@@ -274,6 +275,7 @@
     "table": "Action messages",
     "explain": "The plan never changes an existing order by itself: change the order, then mark the message done.",
     "count": "{open} open · {done} done · {ignored} ignored",
+    "truncated": "Only the first {count} of the plan are listed here: the counts above are all of them.",
     "noneOpen": "No open message.",
     "show": "Show",
     "showOpen": "Open",

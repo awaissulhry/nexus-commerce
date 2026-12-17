@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { ListFilterSpec } from '@nexus/factory-domain/views/filters/spec'
-import { ACCIDENT_LOG_FILTERS, ASKED_DECLARATION_FILTERS, DECLARATION_FILTERS, LOT_TEST_FILTERS, MATERIAL_PROFILE_FILTERS, REGISTER_FILTERS, SAFETY_REPORT_FILTERS, TECHNICAL_FILE_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance'
+import { ACCIDENT_LOG_FILTERS, ASKED_DECLARATION_FILTERS, DECLARATION_FILTERS, GATE_FEED_FILTERS, LOT_TEST_FILTERS, MATERIAL_PROFILE_FILTERS, REGISTER_FILTERS, SAFETY_REPORT_FILTERS, STATUS_BOARD_FILTERS, SUSTAINABILITY_CLAIM_FILTERS, TECHNICAL_FILE_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance'
 import type { CommandCaller } from '../../core/command'
 import { listDeclarations } from '../../modules/compliance/declarations/read'
 import { listRequests } from '../../modules/compliance/declarations-asked/read'
 import { listProfiles } from '../../modules/compliance/material-profiles/profiles'
+import { claimCounts, listClaims } from '../../modules/compliance/claims/reads'
+import { gateFeed } from '../../modules/compliance/gates/events'
+import { statusActions, statusBoard } from '../../modules/compliance/status/board'
 import { countEntries, listEntries } from '../../modules/compliance/register/register'
 import { listFiles } from '../../modules/compliance/techfiles/files'
 import { countLots, listLots } from '../../modules/quality/lab/lots'
@@ -27,6 +30,9 @@ const LISTS: readonly [ListFilterSpec, right: string, Ask, ...Ask[]][] = [
   [ASKED_DECLARATION_FILTERS, 'compliance.certificates.view', (caller, f) => listRequests(caller as never, { f, q: 'A' })],
   [MATERIAL_PROFILE_FILTERS, 'compliance.certificates.view', (caller, f) => listProfiles(caller as never, { f, q: 'A' })],
   [REGISTER_FILTERS, 'compliance.register.view', (caller, f) => listEntries(caller, { f, view: 'recalls', limit: 10 }), (caller, f) => countEntries(caller, { f, q: 'A' })],
+  [STATUS_BOARD_FILTERS, 'compliance.certificates.view', (caller, f) => statusBoard(caller as never, { f, q: 'A' }), (caller, f) => statusActions(caller as never, { f })],
+  [GATE_FEED_FILTERS, 'compliance.certificates.view', (caller, f) => gateFeed(caller as never, { f, q: 'WO' })],
+  [SUSTAINABILITY_CLAIM_FILTERS, 'compliance.certificates.view', (caller, f) => listClaims(caller, { f, state: 'all', q: 'A' }), (caller, f) => claimCounts(caller, { f })],
   [SAFETY_REPORT_FILTERS, 'sales.safety.view', (caller, f) => listReports(caller, { f, view: 'notSeen' }), (caller, f) => reportCounts(caller, { f, q: 'A' })],
   [ACCIDENT_LOG_FILTERS, 'sales.safety.view', (caller, f) => accidentLog(caller, { f, view: 'toTell' })],
 ]

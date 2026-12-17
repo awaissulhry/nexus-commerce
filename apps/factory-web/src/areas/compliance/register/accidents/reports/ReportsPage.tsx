@@ -10,7 +10,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/conte
 import { downloadText, liveMatches, useLive } from '../../../../quality/_shared/hooks'
 import { listReporters, listStyles, type PartyOption, type StyleOption } from '../../api'
 import { listReports, outsideOpen, recordReport, reportCounts, type Person, type ReportCounts, type ReportRow } from '../api'
-import { EMPTY_NEW, newReportProblems, NS, readProblemOf, refusalOf, reportHref, reportsAddressOf, reportsCsv, reportsQuery, safetyCan, type NewReportDraft, type ReportsAddress } from '../model'
+import { EMPTY_NEW, newReportProblems, NS, readProblemOf, refusalOf, reportHref, reportsAddressOf, reportsApiQuery, reportsCsv, reportsQuery, safetyCan, type NewReportDraft, type ReportsAddress } from '../model'
 import { SafetyMessages } from '../parts'
 import type { NewReportModel } from './view/NewReportDialog'
 import { ReportsListView } from './view/ReportsListView'
@@ -21,7 +21,7 @@ type NewState = Omit<NewReportModel, 'problems' | 'today' | 'camera'> & { tried:
 
 /**
  * `/w/<company>/compliance/register/accidents/reports` — Product-safety reports (SCR-421, B-W2b-357 on B-W2b-351's API): the
- * list with the address's terms (`?view=&source=&q=`, 50 a page, Show more by the cursor), the tiles, whether the doors from
+ * list with the address's terms (`?view=&f=&q=`: `f` the filter bar, N33; 50 a page, Show more by the cursor), the tiles, whether the doors from
  * outside are open, live changes behind "N updates · Show", Copy / Export of the selection (no reporter, no words, no injury),
  * and New report (`?new=1`; ONE call with one Idempotency-Key per body, then the report opens).
  */
@@ -43,7 +43,6 @@ function ReportsContainer() {
   const can = useMemo(() => safetyCan(session.permissions), [session.permissions])
   const prefix = companyPrefix(session.company?.code ?? '')
   const address = useMemo(() => reportsAddressOf(params), [params])
-  const [query, setQuery] = useState(address.q)
   const [rows, setRows] = useState<{ items: readonly ReportRow[] | null; more: string | null; problem: string | null }>({ items: null, more: null, problem: null })
   const [people, setPeople] = useState<readonly Person[] | null>(null)
   const [counts, setCounts] = useState<ReportCounts | null>(null)
@@ -57,7 +56,8 @@ function ReportsContainer() {
   const writeKey = useRef<{ body: string; key: string } | null>(null)
   const today = romeToday()
 
-  const effective = useMemo(() => ({ view: address.view, source: address.source, q: query }), [address.view, address.source, query])
+  const { view, f, q } = reportsApiQuery(address)
+  const effective = useMemo(() => ({ view, f, q }), [view, f, q])
 
   const load = useCallback(async () => {
     if (!can.view) return
@@ -65,7 +65,7 @@ function ReportsContainer() {
     const control = new AbortController()
     reading.current = control
     try {
-      const [list, tiles] = await Promise.all([listReports(api, effective, control.signal), reportCounts(api, control.signal).catch(() => null)])
+      const [list, tiles] = await Promise.all([listReports(api, effective, control.signal), reportCounts(api, effective, control.signal).catch(() => null)])
       if (control.signal.aborted) return
       setRows({ items: list.reports, more: list.nextCursor, problem: null })
       setPeople(list.people)
@@ -80,9 +80,9 @@ function ReportsContainer() {
   }, [api, effective, can.view])
 
   useEffect(() => {
-    const timer = setTimeout(() => void load(), query === address.q ? 0 : 250)
-    return () => clearTimeout(timer)
-  }, [load, query, address.q])
+    void load()
+    return () => reading.current?.abort()
+  }, [load])
 
   useEffect(() => {
     outsideOpen(api)
@@ -158,7 +158,7 @@ function ReportsContainer() {
         prefix,
         today,
         can,
-        address: { ...address, q: query },
+        address,
         rows: { items: rows.items, more: rows.more !== null, problem: rows.problem },
         counts,
         people,
@@ -171,15 +171,7 @@ function ReportsContainer() {
         selected,
       }}
       actions={{
-        onAddress: (patch) => {
-          if (patch.q !== undefined) setQuery(patch.q)
-          const next = { view: patch.view ?? address.view, source: patch.source !== undefined ? patch.source : address.source, q: patch.q ?? query }
-          go(next)
-        },
-        onClear: () => {
-          setQuery('')
-          go({ view: 'open', source: null, q: '' })
-        },
+        onAddress: (patch) => go({ ...address, ...patch }),
         onRetry: () => {
           setRows((current) => ({ ...current, problem: null }))
           void load()
@@ -188,8 +180,11 @@ function ReportsContainer() {
         onMore: () => {
           if (!rows.more || loadingMore) return
           setLoadingMore(true)
+          const list = reading.current
           listReports(api, { ...effective, cursor: rows.more })
             .then((page) => {
+              // The next page of a list that is no longer on screen is not its rows.
+              if (list !== reading.current) return
               setRows((current) => ({ items: [...(current.items ?? []), ...page.reports], more: page.nextCursor, problem: null }))
               setPeople((current) => [...(current ?? []), ...page.people.filter((person) => !(current ?? []).some((known) => known.id === person.id))])
             })

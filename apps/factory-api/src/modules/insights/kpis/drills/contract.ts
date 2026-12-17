@@ -3,6 +3,7 @@ import { businessDate, defineContract, id, input, instant, output } from '@nexus
 import { LEAD_KINDS } from '@nexus/factory-domain/insights/kpis/lead-times'
 import { OTIF_OUTCOMES, OTIF_PROMISES } from '@nexus/factory-domain/insights/kpis/otif'
 import { WIP_AGE_BUCKETS } from '@nexus/factory-domain/insights/kpis/wip'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { money } from '@nexus/factory-domain/money/marked'
 import { ITEM_KINDS } from '@nexus/factory-domain/product/materials/rules'
 import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules'
@@ -22,7 +23,8 @@ const period = output({ from: businessDate(), to: businessDate() })
 const rate = { due: z.number().int(), onTime: z.number().int(), pct: z.string().nullable() }
 const ISO_WEEK = /^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/
 
-const span = { from: businessDate().optional(), to: businessDate().optional() }
+/** The period, and what the filter bar asks (N33). */
+const span = { from: businessDate().optional(), to: businessDate().optional(), f: filterTerm() }
 
 // ---- on-time in full -------------------------------------------------------------------------------------------------------
 
@@ -131,6 +133,8 @@ const ageing = output(Object.fromEntries(WIP_AGE_BUCKETS.map((bucket) => [bucket
 
 export const wipDrillContract = defineContract({
   querystring: input({
+    /** N33: the filter bar. */
+    f: filterTerm(),
     siteId: id().optional(),
     /** A line of the site, or `none`: the work orders on no line. */
     lineId: z.union([id(), z.literal('none')]).optional(),

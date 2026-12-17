@@ -37,7 +37,9 @@ function Container() {
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
-  const filters = useMemo(() => filtersOf(params), [params])
+  const address = useMemo(() => filtersOf(params), [params])
+  // N33: what the operations are read by, without the bar of the waiting SMV changes (`address.f2`): a pick there reads only its own list.
+  const filters = useMemo(() => address, [address.view, address.q, address.kind, address.f])
   const can = useMemo(() => libraryCan(session.permissions), [session.permissions])
   const prefix = pathname.replace(/\/products\/operations\/?$/, '')
   const companyId = session.company?.id ?? null
@@ -64,7 +66,7 @@ function Container() {
   const [smvFor, setSmvFor] = useState<string | null>(null)
   const [smvNotice, setSmvNotice] = useState<Notice | null>(null)
   const reloadRef = useRef<() => void>(() => undefined)
-  const waiting = useWaiting({ api, companyId, open: filters.view === 'smv', enabled: smvCan.view, onApproved: () => reloadRef.current() })
+  const waiting = useWaiting({ api, companyId, open: filters.view === 'smv', f: address.f2, enabled: smvCan.view, onApproved: () => reloadRef.current() })
   const smv = useOperationMinutes({ api, operationId: smvFor, enabled: smvFor !== null, userId: session.user.id, can: smvCan, connections })
 
   // gh-s4 (glitch hunt SW-4): without product.routing.view the list says "forbidden" at once and neither it nor the tiles are asked.
@@ -180,7 +182,7 @@ function Container() {
   function openNew(open: boolean) {
     if (!open) {
       setNewOperation(null)
-      if (askedNew) router.replace(`${pathname}${searchOf(filters)}`)
+      if (askedNew) router.replace(`${pathname}${searchOf(address)}`)
       return
     }
     setNewOperation({ draft: emptyDraft(companyId), companies: session.companies.map((company) => ({ id: company.id, name: company.name })), busy: false, problem: null, refused: [] })
@@ -215,7 +217,7 @@ function Container() {
   const model: OperationsListViewModel = {
     prefix,
     can,
-    filters,
+    filters: address,
     rows,
     tiles,
     asOf,

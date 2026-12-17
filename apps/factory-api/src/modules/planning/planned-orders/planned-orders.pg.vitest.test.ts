@@ -368,6 +368,28 @@ describe('one customer per planned work order (B-PR-03)', { timeout: 90_000 }, (
     await runPlan()
     const again = (await planned('&status=PLANNED')).plannedOrders as Json[]
     expect([ofLine(again, lines.first)[0]?.id, ofLine(again, lines.other)[0]?.id]).toEqual([ofFirst[0].id, ofOther[0].id])
+    // N33: the bar and the search are asked of every planned order before the cut; the counts are what they leave, the choices the whole site's.
+    const asked = (term: string, q = '') => planned(`&f=${encodeURIComponent(term)}${q ? `&q=${encodeURIComponent(q)}` : ''}`)
+    const idsOf = (answer: Json) => (answer.plannedOrders as Json[]).map((row) => row.id)
+    const whole = await planned()
+    const [firstRow, otherRow] = [ofLine(again, lines.first)[0], ofLine(again, lines.other)[0]]
+    const ofCustomer = await asked(`customer:${other}`)
+    expect(idsOf(ofCustomer)).toEqual([otherRow.id])
+    expect(ofCustomer.counts).toEqual({ make: 1, subcontract: 0, firm: 0 })
+    expect(ofCustomer.choices).toEqual(whole.choices)
+    expect(whole.choices.customer.map((choice: Json) => choice.value)).toEqual(expect.arrayContaining([first, other]))
+    expect(whole.choices.customer.find((choice: Json) => choice.value === other).label, 'the code: this planner may not see customers').toBe(`T-PR03-C-${run}`)
+    expect(idsOf(await asked(`order:${otherRow.demand[0].orderId};product:${jkt02.styleId};kind:MAKE;state:PROPOSED`))).toEqual([otherRow.id])
+    expect(idsOf(await asked(`customer:${other}`, `t-pr03-first-${run}`))).toEqual([])
+    expect(idsOf(await planned(`&q=${encodeURIComponent(`T-PR03-FIRST-${run}`)}`))).toEqual([firstRow.id])
+    expect(idsOf(await asked(`due>=${otherRow.dueDate};due<=${otherRow.dueDate};customer:${other}`))).toEqual([otherRow.id])
+    if (otherRow.line) expect(idsOf(await asked(`lane:${otherRow.line.id}`))).toContain(otherRow.id)
+    // "Material too late" is what the calculated delays say, row by row; yes and no together are every row.
+    const late = new Set(((await ok('planner', 'GET', `/planning/delays?siteId=${A.siteA1}`)).demands as Json[]).map((demand) => demand.orderLine.id))
+    const [yes, no] = [idsOf(await asked('materialLate:yes')), idsOf(await asked('materialLate:no'))]
+    expect(yes.sort()).toEqual((whole.plannedOrders as Json[]).filter((row) => row.demand.some((entry: Json) => late.has(entry.orderLineId))).map((row) => row.id).sort())
+    expect([...yes, ...no].sort()).toEqual(idsOf(whole).sort())
+    expect((await refused('planner', 'GET', `/planning/planned-orders?siteId=${A.siteA1}&f=state:NOPE`, undefined, 400)).issues.length).toBeGreaterThan(0)
     const made = await convert('planner', [ofLine(again, lines.first)[0], ofLine(again, lines.other)[0]], {}, key())
     expect(made, JSON.stringify(made.results)).toMatchObject({ made: 2, held: 0 })
     const parties = await admin<{ partyId: string; line: string }>(

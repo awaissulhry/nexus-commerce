@@ -1,5 +1,7 @@
 import type { InboundStatus, MailVerdict } from '@nexus/factory-domain/email-in/rules'
 import { QUEUE_VIEWS, WORK_LIMITS, type QueueView, type WorkState } from '@nexus/factory-domain/mail-depth/rules'
+import { TEAM_INBOX_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
+import { addressBar, termOfAddress } from '../../../../list-frame/filters/model'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 
 /**
@@ -63,6 +65,9 @@ export type TeamInboxDialog =
 export interface QueueState {
   readonly inboxId: string
   readonly view: QueueView
+  /** N33: the filter bar's term, and each view's number under it (null: the bar asks nothing, the inbox's own counts stand). */
+  readonly f?: string
+  readonly counts?: Readonly<Record<string, number>> | null
   /** Null while the first page is read. */
   readonly rows: readonly QueueMail[] | null
   readonly more: boolean
@@ -137,6 +142,19 @@ export function bulkReach(rows: readonly QueueMail[], selected: readonly string[
   return chosen
 }
 
+/** N33: the bar and the views: Snoozed and Closed are a state, Mine, Nobody's and Follow-up speak of the assignee and the follow-up. */
+export const TEAM_INBOX_BAR = addressBar<typeof TEAM_INBOX_FILTERS, { readonly view: QueueView; readonly f: string }>(TEAM_INBOX_FILTERS, {
+  views: {
+    key: 'view',
+    field: 'state',
+    states: { SNOOZED: 'SNOOZED', CLOSED: 'CLOSED' },
+    all: 'ALL',
+    base: 'OPEN',
+    excludes: { MINE: ['SNOOZED', 'CLOSED'], UNASSIGNED: ['SNOOZED', 'CLOSED'] },
+    about: { MINE: 'assignee', UNASSIGNED: 'assignee', FOLLOW_UP: 'followUp' },
+  },
+})
+
 /** The view's count from the inbox's counts, when the API counts it ("—" for Closed and All). */
 export function viewCount(inbox: TeamInbox | undefined, view: QueueView): number | null {
   if (!inbox) return null
@@ -160,11 +178,11 @@ export function untilHeld(until: string, now: number): string | null {
   return null
 }
 
-/** The address terms of the page: which inbox and which view (`?inbox=<id>&view=OPEN`). */
-export function queueAddressOf(params: { get: (name: string) => string | null } | null): { inboxId: string | null; view: QueueView } {
+/** The address terms of the page: which inbox, which view, the filter bar (`?inbox=<id>&view=OPEN&f=…`). */
+export function queueAddressOf(params: { get: (name: string) => string | null } | null): { inboxId: string | null; view: QueueView; f: string } {
   const inboxId = params?.get('inbox') ?? null
   const view = params?.get('view') ?? 'OPEN'
-  return { inboxId: inboxId && /^[0-9a-f-]{36}$/i.test(inboxId) ? inboxId : null, view: (QUEUE_VIEWS as readonly string[]).includes(view) ? (view as QueueView) : 'OPEN' }
+  return { inboxId: inboxId && /^[0-9a-f-]{36}$/i.test(inboxId) ? inboxId : null, view: (QUEUE_VIEWS as readonly string[]).includes(view) ? (view as QueueView) : 'OPEN', f: termOfAddress(params) }
 }
 
 /**

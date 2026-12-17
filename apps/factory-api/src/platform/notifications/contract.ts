@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { grainedJson } from '@nexus/factory-domain/money/marked'
 import { BULK_MAX, NOTIFICATION_CATEGORIES, NOTIFICATION_STATES, NOTIFICATION_TABS } from '@nexus/factory-domain/notifications/rules'
 
@@ -50,14 +51,16 @@ const live = output({ events: z.array(z.string()) })
 export const listNotificationsContract = defineContract({
   querystring: input({
     tab: z.enum(NOTIFICATION_TABS).default('ALL'),
-    /** OPEN (not done, not snoozed now; default), DONE or SNOOZED. */
-    state: z.enum(NOTIFICATION_STATES).default('OPEN'),
+    /** OPEN (not done, not snoozed now; default), DONE or SNOOZED; N33: ALL, each row with its own state. */
+    state: z.enum([...NOTIFICATION_STATES, 'ALL']).default('OPEN'),
     /** Only the unread ones. */
     unread: z.enum(['true', 'false']).optional().transform((value) => value === 'true'),
+    /** N33: the filter bar. */
+    f: filterTerm(),
     cursor: z.string().max(200).optional(),
     limit: z.coerce.number().int().min(1).max(100).default(50),
   }),
-  response: { 200: output({ asOf: instant(), tab: z.enum(NOTIFICATION_TABS), state: z.enum(NOTIFICATION_STATES), counts, items: z.array(notification), nextCursor: z.string().nullable(), live }) },
+  response: { 200: output({ asOf: instant(), tab: z.enum(NOTIFICATION_TABS), state: z.enum([...NOTIFICATION_STATES, 'ALL']), counts, items: z.array(notification), nextCursor: z.string().nullable(), live }) },
 })
 
 export const countsContract = defineContract({ response: { 200: output({ asOf: instant(), unread: z.number().int(), complete: z.boolean(), tabs: counts.shape.tabs, live }) } })

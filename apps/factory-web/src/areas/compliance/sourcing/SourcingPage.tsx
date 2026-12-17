@@ -10,6 +10,7 @@ import {
   addressOf,
   addressText,
   bodyOf,
+  claimCountsQuery,
   draftOf,
   EMPTY_DRAFT,
   EMPTY_USE,
@@ -77,17 +78,19 @@ export function SourcingPage() {
     )
   }, [])
 
-  const readCountsNow = useCallback(() => (can.view ? settle('counts', setCounts, readCounts(api)) : Promise.resolve()), [api, can.view, settle])
-  const { state, kind, scope, q } = address
+  // The tiles count under the list's own bar and search (N33), so the same words as the rows are asked.
+  const { f: countsF, q } = claimCountsQuery(address)
+  const readCountsNow = useCallback(() => (can.view ? settle('counts', setCounts, readCounts(api, { f: countsF, q })) : Promise.resolve()), [api, can.view, settle, countsF, q])
+  const { state, f } = address
   const readClaimsNow = useCallback(
     () =>
       can.view
-        ? settle('claims', setClaims, listClaims(api, { state, kind, scope, q }).then((answer) => {
+        ? settle('claims', setClaims, listClaims(api, { state, f, q }).then((answer) => {
             setReadAt(new Date().toISOString())
             return answer
           }))
         : Promise.resolve(),
-    [api, can.view, settle, state, kind, scope, q],
+    [api, can.view, settle, state, f, q],
   )
 
   useEffect(() => {

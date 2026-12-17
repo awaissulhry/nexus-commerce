@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { INBOUND_STATUSES, MAIL_VERDICTS } from '@nexus/factory-domain/email-in/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { QUEUE_VIEWS, TEAM_INBOX_LIMITS, WORK_STATES } from '@nexus/factory-domain/mail-depth/rules'
 
 /**
@@ -82,8 +83,9 @@ export type QueueMailView = z.infer<typeof queueMailView>
 
 export const queueContract = defineContract({
   params: inboxParams,
-  querystring: input({ view: z.enum(QUEUE_VIEWS).default('OPEN'), cursor: z.string().max(80).optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }),
-  response: { 200: output({ mails: z.array(queueMailView), nextCursor: z.string().nullable() }) },
+  querystring: input({ view: z.enum(QUEUE_VIEWS).default('OPEN'), /** N33: the filter bar. */ f: filterTerm(), cursor: z.string().max(80).optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }),
+  /** `counts` (N33): how many mails each view holds under the bar, while the bar asks something; else the inbox's own counts stand. */
+  response: { 200: output({ mails: z.array(queueMailView), nextCursor: z.string().nullable(), counts: z.record(z.string(), z.number().int()).nullable() }) },
 })
 
 const answer = { 200: output({ mail: queueMailView }) }

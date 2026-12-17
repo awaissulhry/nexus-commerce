@@ -21,7 +21,8 @@
     "offline": "Offline — this waits until you are back online.",
     "busy": "A change is being sent.",
     "unknown": "The count is not known yet.",
-    "nothingUnread": "Nothing unread here."
+    "nothingUnread": "Nothing unread here.",
+    "filtered": "This marks every notification of “{tab}”, also the ones the filter hides: clear the filter first."
   },
   "tabs": {
     "title": "Which ones"

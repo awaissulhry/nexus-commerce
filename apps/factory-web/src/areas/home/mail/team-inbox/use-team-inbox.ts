@@ -10,7 +10,7 @@ import type { TeamInboxActions } from './view/TeamInboxQueue'
 
 /**
  * The container of Home › Mail's team inboxes (B-W2b-397 on B-W2b-394's API): the inboxes the person works with their counts
- * (`GET /email/team-inboxes?companyId`), the open inbox's queue by view (`?inbox=<id>&view=OPEN` in the address), the work on
+ * (`GET /email/team-inboxes?companyId`), the open inbox's queue by view (`?inbox=<id>&view=OPEN&f=…` in the address), the work on
  * its mail — take, assign, give back, close, reopen, snooze, wake, follow up, move — one call per mail with the version read,
  * and the live stream (email.inbound_worked, email.team_inbox_changed, email.inbound_sorted): the counts are read again at
  * once, the rows wait behind "N updates · Show" (rows never move under the cursor). Off (null model) without email.triage.
@@ -24,7 +24,7 @@ export function useTeamInbox(
   const params = useSearchParams()
   const address = queueAddressOf(params)
   const [inboxes, setInboxes] = useState<Read<{ inboxes: readonly TeamInbox[]; mayManage: boolean }>>({ status: 'loading' })
-  const [queue, setQueue] = useState<Omit<QueueState, 'inboxId' | 'view'> & { cursor: string | null }>({ rows: null, more: false, problem: null, selected: [], updates: 0, cursor: null })
+  const [queue, setQueue] = useState<Omit<QueueState, 'inboxId' | 'view' | 'f'> & { cursor: string | null }>({ rows: null, more: false, problem: null, selected: [], updates: 0, cursor: null })
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [dialog, setDialog] = useState<TeamInboxDialog | null>(null)
@@ -47,12 +47,13 @@ export function useTeamInbox(
       if (!options.enabled || !asked.inboxId) return
       if (more) setQueue((current) => ({ ...current, loadingMore: true }))
       try {
-        const page = await listQueue(api, asked.inboxId, asked.view, more ? cursor : null)
-        if (asked.inboxId !== wanted.current.inboxId || asked.view !== wanted.current.view) return
+        const page = await listQueue(api, asked.inboxId, asked.view, asked.f, more ? cursor : null)
+        if (asked.inboxId !== wanted.current.inboxId || asked.view !== wanted.current.view || asked.f !== wanted.current.f) return
         setQueue((current) => ({
           ...current,
           rows: more && current.rows ? [...current.rows, ...page.mails] : page.mails,
           cursor: page.nextCursor,
+          counts: page.counts ?? null,
           more: page.nextCursor !== null,
           loadingMore: false,
           problem: null,
@@ -60,6 +61,7 @@ export function useTeamInbox(
           selected: more ? current.selected : current.selected.filter((id) => page.mails.some((mail) => mail.id === id)),
         }))
       } catch (error) {
+        if (asked.inboxId !== wanted.current.inboxId || asked.view !== wanted.current.view || asked.f !== wanted.current.f) return
         setQueue((current) => ({ ...current, loadingMore: false, problem: readProblem(error) }))
       }
     },
@@ -74,7 +76,7 @@ export function useTeamInbox(
     setQueue({ rows: null, more: false, problem: null, selected: [], updates: 0, cursor: null })
     setDialog(null)
     void readQueue()
-  }, [address.inboxId, address.view, readQueue])
+  }, [address.inboxId, address.view, address.f, readQueue])
 
   useLiveChanges(
     {
@@ -92,12 +94,14 @@ export function useTeamInbox(
   )
 
   const go = useCallback(
-    (inboxId: string | null, view: QueueView = 'OPEN') => {
+    (inboxId: string | null, view: QueueView = 'OPEN', f = '') => {
       const next = new URLSearchParams(params?.toString() ?? '')
       next.delete('open')
+      next.delete('f')
       if (inboxId) {
         next.set('inbox', inboxId)
         next.set('view', view)
+        if (f) next.set('f', f)
       } else {
         next.delete('inbox')
         next.delete('view')
@@ -143,7 +147,7 @@ export function useTeamInbox(
     if (!options.enabled) return null
     return {
       inboxes,
-      queue: address.inboxId ? { inboxId: address.inboxId, view: address.view, rows: queue.rows, more: queue.more, loadingMore: queue.loadingMore, problem: queue.problem, selected: queue.selected, updates: queue.updates } : null,
+      queue: address.inboxId ? { inboxId: address.inboxId, view: address.view, f: address.f, counts: queue.counts, rows: queue.rows, more: queue.more, loadingMore: queue.loadingMore, problem: queue.problem, selected: queue.selected, updates: queue.updates } : null,
       me: options.me,
       prefix: options.prefix,
       busy,
@@ -152,11 +156,11 @@ export function useTeamInbox(
       now,
       canInquiry: options.canInquiry,
     }
-  }, [options.enabled, options.me, options.prefix, options.canInquiry, inboxes, address.inboxId, address.view, queue, busy, notice, dialog, now])
+  }, [options.enabled, options.me, options.prefix, options.canInquiry, inboxes, address.inboxId, address.view, address.f, queue, busy, notice, dialog, now])
 
   const actions: TeamInboxActions = {
     onInbox: (inboxId) => go(inboxId),
-    onView: (view) => go(address.inboxId, view),
+    onAddress: (next) => go(address.inboxId, next.view ?? address.view, next.f ?? address.f),
     onMore: () => void readQueue(true, queue.cursor),
     onShowUpdates: () => void readQueue(),
     onSelect: (ids) => setQueue((current) => ({ ...current, selected: ids })),

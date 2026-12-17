@@ -2,16 +2,18 @@ import { CLAIMS_VIEW } from '@nexus/factory-domain/compliance/claims/permissions
 import { CLAIM_KINDS, CLAIM_SCOPES, CLAIM_STATES, type ClaimKind, type ClaimScope, type ClaimState } from '@nexus/factory-domain/compliance/claims/rules'
 import { listClaims } from '../../../modules/compliance/claims/reads'
 import type { ClaimView } from '../../../modules/compliance/claims/store'
-import { defineExportSource } from '../source'
+import { SUSTAINABILITY_CLAIM_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
+import { EXPORT_LIMITS } from '@nexus/factory-domain/views/exports'
+import { barTerm, defineExportSource } from '../source'
 
 /**
  * Compliance › Sustainability › Sourcing & claims (`/compliance/sourcing`, the claims grid of SCR-215; B-W2b-264; design
  * "Export ▾ (This view (CSV))"): the claims as the list shows them, through the module's own read (compliance.certificates.view
  * over their companies). The address is the list's: `?state=current|all|DRAFT|APPROVED|BLOCKED|RETIRED`, `?kind=`, `?scope=`,
- * `?q=`. The words per language in one column (`it: …; en: …`); the evidence by file name; no money.
+ * `?q=`, the filter bar `?f=`. The words per language in one column (`it: …; en: …`); the evidence by file name; no money.
  */
 
-type Query = { readonly state?: 'current' | 'all' | ClaimState; readonly kind?: ClaimKind; readonly scope?: ClaimScope; readonly q?: string }
+type Query = { readonly state?: 'current' | 'all' | ClaimState; readonly kind?: ClaimKind; readonly scope?: ClaimScope; readonly q?: string; readonly f?: string | undefined }
 
 export const complianceClaims = defineExportSource<Query, ClaimView>({
   listKey: 'compliance.sourcing',
@@ -21,7 +23,9 @@ export const complianceClaims = defineExportSource<Query, ClaimView>({
     const kind = address.get('kind') ?? ''
     const scope = address.get('scope') ?? ''
     const q = (address.get('q') ?? '').trim()
+    const f = barTerm(address, SUSTAINABILITY_CLAIM_FILTERS)
     return {
+      ...(f ? { f } : {}),
       ...(state === 'current' || state === 'all' || (CLAIM_STATES as readonly string[]).includes(state) ? { state: state as Query['state'] } : {}),
       ...((CLAIM_KINDS as readonly string[]).includes(kind) ? { kind: kind as ClaimKind } : {}),
       ...((CLAIM_SCOPES as readonly string[]).includes(scope) ? { scope: scope as ClaimScope } : {}),
@@ -29,7 +33,7 @@ export const complianceClaims = defineExportSource<Query, ClaimView>({
     }
   },
   async read(caller, query) {
-    const answer = await listClaims(caller, query)
+    const answer = await listClaims(caller, { ...query, limit: EXPORT_LIMITS.maxRows })
     return { rows: answer.claims, next: null }
   },
   columns: {

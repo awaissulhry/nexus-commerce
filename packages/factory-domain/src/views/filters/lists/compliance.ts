@@ -1,15 +1,19 @@
 import { CERTIFICATE_KINDS, certificateKindOf } from '../../../compliance/certificates-depth/bodies'
+import { CLAIM_KINDS, CLAIM_SCOPES, CLAIM_STATES } from '../../../compliance/claims/rules'
 import { CERTIFICATE_STATUSES } from '../../../compliance/certificates/rules'
 import { COVERAGE_KINDS } from '../../../compliance/declarations/coverage'
 import { LABEL_KINDS, LABEL_TEMPLATE_STATUSES } from '../../../compliance/labels/rules'
 import { SHOWN_STATUSES } from '../../../compliance/declarations-asked/rules'
+import { GAP_TYPES } from '../../../compliance/reports/rules'
+import { COMPLIANCE_GATES } from '../../../compliance/requirements/rules'
+import { BOARD_STATUSES } from '../../../compliance/status/board'
 import { REGISTER_KINDS, REGISTER_RISKS, REGISTER_SOURCE_TYPES, REGISTER_STATUSES } from '../../../compliance/register/rules'
 import { ACCIDENT_OUTCOMES, REPORT_STATUSES, SAFETY_SOURCES } from '../../../sales/safety-reports/rules'
 import { DECLARATION_KINDS, RULE_CODES, RULE_MATERIAL_KINDS, RULE_SOURCES, SUBSTANCE_LISTS, SUBSTANCE_STATUSES, SUBSTANCE_TESTS } from '../../../compliance/substances/rules'
 import { PLAN_STATUSES, TEST_FREQUENCIES } from '../../../compliance/test-plans/rules'
 import { CR_VI_STATUSES } from '../../../planning/usable'
 import { ASSESSMENT_STATUSES, TECHNICAL_FILE_STATUSES } from '../../../compliance/techfiles/rules'
-import { DEADLINE_ALWAYS, listFilters, PAST, rowTest, type Ask, type RowValues } from '../spec'
+import { DEADLINE, DEADLINE_ALWAYS, listFilters, PAST, rowTest, type Ask, type RowValues } from '../spec'
 
 /**
  * N33 — the filter bars of Compliance. A list that is read whole (a register the page counts, searches and warns from) keeps its row
@@ -334,3 +338,49 @@ interface AccidentBarRow {
 }
 const ACCIDENT_VALUES: RowValues<typeof ACCIDENT_LOG_FILTERS, AccidentBarRow> = { outcome: (row) => row.outcome, told: (row) => (row.told ? 'yes' : 'no'), product: (row) => row.styleId, date: (row) => row.occurredOn }
 export const accidentTest = (asks: ReadonlyMap<string, Ask>, today: string): ((row: AccidentBarRow) => boolean) => rowTest<typeof ACCIDENT_LOG_FILTERS, AccidentBarRow>(ACCIDENT_LOG_FILTERS, asks, ACCIDENT_VALUES, today)
+
+// ---- the status board ------------------------------------------------------------------------------------------------------------
+
+/** Cr VI evidence belongs to lots, never to a style × market cell: the board has no such row to show (the page says where the lots are). */
+const BOARD_GAPS = GAP_TYPES.filter((gap) => gap !== 'crVi')
+
+/**
+ * Style × market. `market` picks the columns; `gap`: a cell with something missing or expiring of that type; `status`: the row over the
+ * markets shown (`boardRowMeets`). It narrows the whole board: its tiles and "Needs action" too.
+ */
+export const STATUS_BOARD_FILTERS = listFilters({
+  list: 'compliance.status',
+  fields: [
+    { key: 'market', kind: 'choice' },
+    { key: 'brand', kind: 'choice' },
+    { key: 'product', kind: 'choice' },
+    { key: 'gap', kind: 'choice', values: BOARD_GAPS },
+    { key: 'status', kind: 'choice', values: BOARD_STATUSES },
+  ],
+})
+
+/** Gate refusals. `state`: what became of it (OVERRIDE: the row is an override itself). No person: a refusal names nobody. */
+export const GATE_FEED_FILTERS = listFilters({
+  list: 'compliance.status.refusals',
+  fields: [
+    { key: 'gate', kind: 'choice', values: COMPLIANCE_GATES },
+    { key: 'state', kind: 'choice', values: ['BLOCKED', 'CLEARED', 'OVERRIDDEN', 'OVERRIDE'] },
+    { key: 'product', kind: 'choice' },
+    { key: 'market', kind: 'choice' },
+  ],
+})
+
+// ---- sustainability claims --------------------------------------------------------------------------------------------------------
+
+/** Sourcing & claims. `state`: what a claim reads as today (BLOCKED: approved, its evidence no longer holds); `validUntil` late: past its last valid day and not withdrawn. */
+export const SUSTAINABILITY_CLAIM_FILTERS = listFilters({
+  list: 'compliance.sourcing',
+  fields: [
+    { key: 'kind', kind: 'choice', values: CLAIM_KINDS },
+    { key: 'scope', kind: 'choice', values: CLAIM_SCOPES },
+    { key: 'product', kind: 'choice' },
+    { key: 'material', kind: 'choice' },
+    { key: 'state', kind: 'choice', values: CLAIM_STATES },
+    { key: 'validUntil', kind: 'day', words: DEADLINE },
+  ],
+})

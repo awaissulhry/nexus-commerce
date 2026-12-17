@@ -4,20 +4,21 @@ import { PRODUCT_CHANGES_VIEW } from '@nexus/factory-domain/product/changes/perm
 import { PRODUCT_MATERIALS_VIEW } from '@nexus/factory-domain/product/materials/permissions'
 import { PRODUCT_ROUTING_VIEW } from '@nexus/factory-domain/product/routing/permissions'
 import { SALES_SAMPLES_VIEW } from '@nexus/factory-domain/sales/samples/permissions'
-import { BRANDING_SET_FILTERS, CHANGE_FILTERS, COLOUR_FILTERS, GRADE_RULE_FILTERS, MATERIAL_FILTERS, OPERATION_FILTERS, OPTION_FILTERS, POM_FILTERS, PROJECT_FILTERS, RELEASED_FILTERS, SAMPLE_FILTERS, SIZE_SCALE_FILTERS, STYLE_FILTERS, TEMPLATE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { BRANDING_SET_FILTERS, CHANGE_FILTERS, COLOUR_FILTERS, GRADE_RULE_FILTERS, MATERIAL_FILTERS, OPERATION_FILTERS, OPTION_FILTERS, POM_FILTERS, PROJECT_FILTERS, RELEASED_FILTERS, SAMPLE_FILTERS, SIZE_SCALE_FILTERS, SMV_WAITING_FILTERS, STYLE_FILTERS, TEMPLATE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
 import { changeCustomers, changedStyles, releasedProducts } from '../../../modules/product/changes/bar'
 import { officeOf as productDoor } from '../../../modules/product/changes/store'
 import { setsWhere } from '../../../modules/product/branding-sets/store'
 import { colourWall } from '../../../modules/product/colours/library'
 import { gradedScales } from '../../../modules/product/grading/library'
 import { materialWall } from '../../../modules/product/materials/materials'
+import { smvOperations } from '../../../modules/product/minutes/store'
 import { operationWall } from '../../../modules/product/operations/operations'
 import { offeringStyles } from '../../../modules/product/options/groups'
 import { officeOf as projectsDoor, readableWhere } from '../../../modules/product/projects/store'
 import { styleWall } from '../../../modules/product/styles/styles'
 import { roundWall } from '../../../modules/sales/samples/rounds'
 import { officeOf as samplesDoor } from '../../../modules/sales/samples/store'
-import { filterSource, materialColourChoices, partyChoices, plainChoices, productTypeChoices, sizeScaleChoices, styleChoices, userChoices, type FilterSource } from '../source'
+import { filterSource, libraryOperationChoices, materialColourChoices, partyChoices, peopleOf, plainChoices, productTypeChoices, sizeScaleChoices, styleChoices, userChoices, type FilterSource } from '../source'
 
 /** N33 — the choices of the filter bars of the product pages, each through the list's own door and wall. */
 export const PRODUCTS_FILTERS: readonly FilterSource[] = [
@@ -48,6 +49,11 @@ export const PRODUCTS_FILTERS: readonly FilterSource[] = [
   filterSource(OPERATION_FILTERS, productDoor, PRODUCT_ROUTING_VIEW, {
     machine: plainChoices(async ({ db, actor }) => (await db.operation.findMany({ where: operationWall(actor), distinct: ['machineType'], select: { machineType: true } })).map((row) => row.machineType)),
     skill: plainChoices(async ({ db, actor }) => (await db.operation.findMany({ where: operationWall(actor), distinct: ['skill'], select: { skill: true } })).map((row) => row.skill)),
+  }),
+  // The SMV changes waiting (the same page): the operations that have one, and who proposed them, as the rows name them.
+  filterSource(SMV_WAITING_FILTERS, productDoor, PRODUCT_ROUTING_VIEW, {
+    operation: (caller, ask) => libraryOperationChoices((actor) => ({ AND: [smvOperations(actor, caller.companyId), { timeVersions: { some: { status: 'PROPOSED' } } }] }))(caller, ask),
+    askedBy: peopleOf(async ({ db, actor, companyId }) => (await db.operationTimeVersion.findMany({ where: { status: 'PROPOSED', operation: smvOperations(actor, companyId) }, distinct: ['proposedById'], select: { proposedById: true } })).map((row) => row.proposedById)),
   }),
   filterSource(COLOUR_FILTERS, productDoor, PRODUCT_STYLES_VIEW, {
     family: plainChoices(async ({ db, actor }) => (await db.colour.findMany({ where: colourWall(actor), distinct: ['family'], select: { family: true } })).map((row) => row.family)),

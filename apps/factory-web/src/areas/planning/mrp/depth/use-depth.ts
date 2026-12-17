@@ -33,6 +33,38 @@ function writeWords(error: unknown): string {
   return 'problem.write'
 }
 
+/**
+ * N33: one read of these parts, on its own, so that a pick in a bar reads only its list. A new question (site, bar, search) shows that
+ * it is being read; a run, a write or an event reads the same question again quietly. An older answer never lands on a newer question.
+ */
+function useOwnRead<T>(ask: (() => Promise<T>) | null, runId: string | null): { value: Loaded<T> | null; read: () => void; retry: () => void } {
+  const [value, setValue] = useState<Loaded<T> | null>(null)
+  const readId = useRef(0)
+  const shown = useRef<typeof ask>(null)
+  // The question of now, also for a write that began before the bar changed.
+  const latest = useRef(ask)
+  latest.current = ask
+  const read = useCallback(() => {
+    if (!latest.current) return
+    const id = ++readId.current
+    latest
+      .current()
+      .then((answer) => id === readId.current && setValue({ status: 'ready', value: answer }))
+      .catch((error: unknown) => id === readId.current && setValue({ status: 'error', problem: readProblem(error) }))
+  }, [])
+  useEffect(() => {
+    if (!ask) return
+    if (shown.current !== ask) setValue({ status: 'loading' })
+    shown.current = ask
+    read()
+  }, [ask, read, runId])
+  const retry = () => {
+    setValue({ status: 'loading' })
+    read()
+  }
+  return { value, read, retry }
+}
+
 export interface DepthHost {
   api: ApiClient
   siteId: string | null
@@ -40,6 +72,11 @@ export interface DepthHost {
   runId: string | null
   permissions: readonly string[]
   enabled: boolean
+  /** N33: the bar and the search of the planned orders, the bar and the switch of the messages (the page's address). */
+  f3: string
+  mq: string
+  f4: string
+  allMessages: boolean
   built: ReadonlySet<string>
   /** `?profile=` (the requirement line whose material's projected stock is open). */
   profileLine: string | null
@@ -57,44 +94,33 @@ export interface DepthHost {
  * of a run and the projected stock of a material (`?profile=`). Each write carries the version read.
  */
 export function useDepth(host: DepthHost): { model: DepthModel; actions: DepthActions; onLive: (type: string, siteId: unknown) => void } {
-  const { api, siteId, runId, enabled } = host
+  const { api, siteId, runId, enabled, f3, mq, f4, allMessages } = host
   const can = useMemo(() => depthCan(host.permissions), [host.permissions])
-  const [planned, setPlanned] = useState<Loaded<PlannedList> | null>(null)
-  const [messages, setMessages] = useState<Loaded<ActionMessages> | null>(null)
-  const [allMessages, setAllMessages] = useState(false)
-  const [delays, setDelays] = useState<Delays | null>(null)
+  const plannedRead = useOwnRead<PlannedList>(useMemo(() => (enabled && siteId ? () => listPlannedOrders(api, siteId, { q: mq, f: f3 }) : null), [api, siteId, enabled, mq, f3]), runId)
+  const messagesRead = useOwnRead<ActionMessages>(useMemo(() => (enabled && siteId ? () => listActionMessages(api, siteId, allMessages, f4) : null), [api, siteId, enabled, allMessages, f4]), runId)
+  const delaysRead = useOwnRead<Delays>(useMemo(() => (enabled && siteId ? () => getDelays(api, siteId) : null), [api, siteId, enabled]), runId)
+  const planned = plannedRead.value
+  const messages = messagesRead.value
+  const delays = delaysRead.value?.status === 'ready' ? delaysRead.value.value : null
+  // N33: the choices of the bars, of this site: an open menu keeps them while its list is read again.
+  const named = useRef<{ planned: PlannedList | null; messages: ActionMessages | null }>({ planned: null, messages: null })
+  if (planned?.status === 'ready') named.current.planned = planned.value
+  if (messages?.status === 'ready') named.current.messages = messages.value
   const [dialog, setDialog] = useState<DepthDialog | null>(null)
   const [notice, setNotice] = useState<DepthNotice | null>(null)
   const [busy, setBusy] = useState<string[]>([])
   const [log, setLog] = useState<{ runId: string; log: Loaded<RunLog> } | null>(null)
   const [profile, setProfile] = useState<{ lineId: string; profile: Loaded<ItemProfile> } | null>(null)
-  const readId = useRef(0)
   const shiftRead = useRef(0)
-  const plannedRef = useRef<PlannedOrder[]>([])
   const latest = useRef(host)
   latest.current = host
 
-  const read = useCallback(async () => {
-    if (!enabled || !siteId) return
-    const id = ++readId.current
-    const [plannedAnswer, messagesAnswer, delaysAnswer] = await Promise.allSettled([listPlannedOrders(api, siteId), listActionMessages(api, siteId, allMessages), getDelays(api, siteId)])
-    if (id !== readId.current) return
-    if (plannedAnswer.status === 'fulfilled') {
-      plannedRef.current = plannedAnswer.value.plannedOrders
-      setPlanned({ status: 'ready', value: plannedAnswer.value })
-    } else setPlanned({ status: 'error', problem: readProblem(plannedAnswer.reason) })
-    setMessages(messagesAnswer.status === 'fulfilled' ? { status: 'ready', value: messagesAnswer.value } : { status: 'error', problem: readProblem(messagesAnswer.reason) })
-    setDelays(delaysAnswer.status === 'fulfilled' ? delaysAnswer.value : null)
-  }, [api, siteId, enabled, allMessages])
-
-  useEffect(() => {
-    if (!enabled || !siteId) return
-    setPlanned((current) => current ?? { status: 'loading' })
-    setMessages((current) => current ?? { status: 'loading' })
-    void read()
-  }, [read, enabled, siteId, runId])
-
-  const reread = useCoalesced(() => void read(), 800)
+  const read = () => {
+    plannedRead.read()
+    messagesRead.read()
+    delaysRead.read()
+  }
+  const reread = useCoalesced(read, 800)
   const onLive = useCallback(
     (type: string, changeSite: unknown) => {
       if (!DEPTH_EVENTS.includes(type)) return
@@ -131,10 +157,10 @@ export function useDepth(host: DepthHost): { model: DepthModel; actions: DepthAc
     return loadProfile(host.profileLine)
   }, [host.profileLine, loadProfile])
 
-  const rowsOf = (ids: readonly string[]) => plannedRef.current.filter((row) => ids.includes(row.id))
+  const rowsOf = (ids: readonly string[]) => (planned?.status === 'ready' ? planned.value.plannedOrders : []).filter((row) => ids.includes(row.id))
   const refs = (rows: readonly PlannedOrder[]) => rows.map((row) => ({ id: row.id, version: row.version }))
   const afterWrite = (planChanged = false) => {
-    void read()
+    read()
     if (planChanged) latest.current.onPlanChanged()
   }
   const one = async (rowId: string, run: () => Promise<DepthNotice>) => {
@@ -167,9 +193,9 @@ export function useDepth(host: DepthHost): { model: DepthModel; actions: DepthAc
 
   const actions: DepthActions = {
     onRetry: () => {
-      setPlanned({ status: 'loading' })
-      setMessages({ status: 'loading' })
-      void read()
+      plannedRead.retry()
+      messagesRead.retry()
+      delaysRead.read()
     },
     onConvert: (kind, rowIds) => {
       const reach = convertReach(rowsOf(rowIds))
@@ -287,7 +313,6 @@ export function useDepth(host: DepthHost): { model: DepthModel; actions: DepthAc
           afterWrite()
         })
     },
-    onAllMessages: (all) => setAllMessages(all),
     onCloseDialog: () => setDialog((current) => (current?.kind === 'convert' && current.convert.phase === 'saving') || (current?.kind === 'shift' && current.shift.phase === 'saving') ? current : null),
     onDismissNotice: () => setNotice(null),
     onLog: (logRun) => {
@@ -306,6 +331,12 @@ export function useDepth(host: DepthHost): { model: DepthModel; actions: DepthAc
     },
   }
 
-  const model: DepthModel = { can, planned, messages, allMessages, delays, dialog, notice, busy, log, profile, built: host.built }
+  const kept = named.current
+  const model: DepthModel = {
+    can, planned, messages, allMessages, delays, delaysFailed: delaysRead.value?.status === 'error', f3, mq, f4,
+    choices: kept.planned?.siteId === siteId ? kept.planned.choices : null,
+    materials: kept.messages?.siteId === siteId ? kept.messages.materials : null,
+    dialog, notice, busy, log, profile, built: host.built,
+  }
   return { model, actions, onLive }
 }

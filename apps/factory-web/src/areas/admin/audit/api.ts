@@ -52,6 +52,8 @@ export interface AuditQuery {
   siteId?: string | null
   requestId?: string | null
   view?: AuditViewName | null
+  /** N33: the filter bar's term. */
+  f?: string
   from?: string | null
   to?: string | null
   /** B-W2b-413: an address typed: the search (GET /audit/search) is asked instead (search/api.ts). */
@@ -73,6 +75,7 @@ export function listAudit(api: ApiClient, query: AuditQuery = {}): Promise<Audit
       companyId: query.companyId ?? undefined,
       siteId: query.siteId ?? undefined,
       requestId: query.requestId ?? undefined,
+      f: query.f || undefined,
       view: query.view ?? undefined,
       from: query.from ?? undefined,
       to: query.to ?? undefined,

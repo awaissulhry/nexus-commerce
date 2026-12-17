@@ -29,14 +29,14 @@ export const securityEventSchema = z.object({
 })
 export type SecurityEvent = z.infer<typeof securityEventSchema>
 export type SecurityEventView = (typeof SECURITY_EVENT_VIEWS)[number]
-export type SecuritySurface = (typeof SECURITY_SURFACES)[number]
 
 const listAnswer = z.object({ events: z.array(securityEventSchema), nextBefore: z.string().nullable() })
 const oneAnswer = z.object({ event: securityEventSchema, related: z.array(securityEventSchema) })
 
 export interface SecurityEventsQuery {
   view?: SecurityEventView | null
-  surface?: SecuritySurface | null
+  /** N33: the filter bar's term. */
+  f?: string
   ip?: string | null
   before?: string | null
   limit?: number
@@ -44,7 +44,7 @@ export interface SecurityEventsQuery {
 
 export const listSecurityEvents = (api: ApiClient, query: SecurityEventsQuery) =>
   api.get('/audit/security-events', {
-    query: { view: query.view ?? undefined, surface: query.surface ?? undefined, ip: query.ip ?? undefined, before: query.before ?? undefined, limit: query.limit },
+    query: { view: query.view ?? undefined, ip: query.ip ?? undefined, f: query.f || undefined, before: query.before ?? undefined, limit: query.limit },
     schema: listAnswer,
   })
 

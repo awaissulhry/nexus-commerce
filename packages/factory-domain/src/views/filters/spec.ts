@@ -54,6 +54,10 @@ export interface ChoiceField extends FieldBase {
   readonly values?: readonly string[]
   /** Without `values`: the choices are codes (a carrier, a season), not the ids of records. */
   readonly codes?: true
+  /** Without `values`, for ids: the value NONE asks for the rows that have none (nobody yet). The list's where must read it. */
+  readonly none?: true
+  /** One value at a time: the list's read takes one (a report's period). Another pick takes its place. */
+  readonly one?: true
 }
 export interface DayField extends FieldBase {
   readonly kind: 'day'
@@ -129,8 +133,9 @@ export function readTerm(spec: ListFilterSpec, term: string | undefined | null, 
     }
     if (field.kind === 'choice') {
       if (op !== 'any') problems.push(problem(key, 'give the values (field:value).'))
+      else if (field.one && values.length > 1) problems.push(problem(key, 'one value at a time.'))
       else if (field.values && values.some((value) => !field.values!.includes(value))) problems.push(problem(key, `expected ${field.values.join(', ')}.`))
-      else if (!field.values && !field.codes && !values.every(isUuid)) problems.push(problem(key, 'expected ids.'))
+      else if (!field.values && !field.codes && !values.every((value) => isUuid(value) || (field.none === true && value === 'NONE'))) problems.push(problem(key, 'expected ids.'))
       else asks.set(key, { kind: 'choice', values })
       continue
     }

@@ -1,5 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { FILTER_LIMITS } from '@nexus/factory-domain/views/filters/term'
 import type { ListFilterSpec } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
 // The client class is no package export (every real query runs through a scope): a test reads it where it lives.
@@ -45,7 +46,7 @@ export function askOnlyCaller(client: FactoryClient, permissions: readonly Permi
 /** One term per way a list's bar can ask (every field, every word of a day, a window, a range), for a list to answer each without an error. */
 export const everyAsk = (spec: ListFilterSpec): string[] =>
   spec.fields.flatMap((field) => {
-    if (field.kind === 'choice') return [`${field.key}:${(field.values ?? [field.codes ? 'X' : ID]).join(',')}`]
+    if (field.kind === 'choice') return [`${field.key}:${(field.values ?? [field.codes ? 'X' : ID, ...(field.none ? ['NONE'] : [])]).slice(0, FILTER_LIMITS.values).join(',')}`]
     if (field.kind === 'day') return [`${field.key}:${field.words.join(',')}`, `${field.key}>=2026-12-01;${field.key}<=2026-12-09`]
     return [`${field.key}>=1;${field.key}<=9`]
   })

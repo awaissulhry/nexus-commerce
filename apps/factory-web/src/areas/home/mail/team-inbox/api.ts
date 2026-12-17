@@ -53,10 +53,10 @@ export async function listInboxes(api: ApiClient, companyId: string, signal?: Ab
   return api.get('/email/team-inboxes', { query: { companyId }, schema: z.object({ inboxes: z.array(inboxSchema), mayManage: z.boolean() }), signal })
 }
 
-/** GET /email/team-inboxes/:id/mail?view: one view of an inbox's queue, newest first, 50 at a time. */
-export async function listQueue(api: ApiClient, inboxId: string, view: QueueView, cursor?: string | null, signal?: AbortSignal): Promise<{ mails: QueueMail[]; nextCursor: string | null }> {
+/** GET /email/team-inboxes/:id/mail?view&f: one view of an inbox's queue under the filter bar (N33), newest first, 50 at a time. */
+export async function listQueue(api: ApiClient, inboxId: string, view: QueueView, f = '', cursor?: string | null, signal?: AbortSignal): Promise<{ mails: QueueMail[]; nextCursor: string | null; counts?: Record<string, number> | null }> {
   if (!QUEUE_VIEWS.includes(view)) throw new Error(`unknown view ${view}`)
-  return api.get(`/email/team-inboxes/${enc(inboxId)}/mail`, { query: { view, cursor: cursor ?? undefined, limit: 50 }, schema: z.object({ mails: z.array(mailSchema), nextCursor: z.string().nullable() }), signal })
+  return api.get(`/email/team-inboxes/${enc(inboxId)}/mail`, { query: { view, f: f || undefined, cursor: cursor ?? undefined, limit: 50 }, schema: z.object({ mails: z.array(mailSchema), nextCursor: z.string().nullable(), counts: z.record(z.string(), z.number().int()).nullable().optional() }), signal })
 }
 
 /** One change to a mail of an inbox, at the version read. */

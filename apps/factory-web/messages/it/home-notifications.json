@@ -21,7 +21,8 @@
     "offline": "Offline: aspetta finché torni in linea.",
     "busy": "Si sta inviando una modifica.",
     "unknown": "Il numero non è ancora noto.",
-    "nothingUnread": "Qui non c’è niente da leggere."
+    "nothingUnread": "Qui non c’è niente da leggere.",
+    "filtered": "Segna come lette tutte le notifiche di “{tab}”, anche quelle nascoste dal filtro: togli prima il filtro."
   },
   "tabs": {
     "title": "Quali"

@@ -19,7 +19,7 @@ export default defineRoutes('compliance.claims', manifest, async (app) => {
   const stepUpFor = (request: Parameters<typeof requireStepUp>[1]) => () => requireStepUp(officeAuthOf(app), request)
 
   app.get('/compliance/claims', { schema: listContract }, async (request) => listClaims(request, request.query))
-  app.get('/compliance/claims/counts', { schema: countsContract }, async (request) => claimCounts(request))
+  app.get('/compliance/claims/counts', { schema: countsContract }, async (request) => claimCounts(request, request.query))
   app.get('/compliance/claims/choices', { schema: choicesContract }, async (request) => claimChoices(request, request.query))
   app.get('/compliance/claims/:claimId', { schema: recordContract }, async (request) => claimRecord(request, request.params.claimId))
   app.post('/compliance/claims', { schema: createContract }, async (request, reply) => {

@@ -1,3 +1,7 @@
+import { businessDate } from '@nexus/factory-domain/core/time'
+import { APPROVAL_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
+import { readTerm, rowTest, type RowValues } from '@nexus/factory-domain/views/filters/spec'
+import { termOfAddress, withoutField, withOlder } from '../../../list-frame/filters/model'
 import type { ApprovalRow } from '../../sales/quotes/api'
 import type { TodayItem } from '../today/model'
 import type { TaskRow } from './api'
@@ -21,8 +25,8 @@ import { formatBareMoney, formatMoney } from '../../../lib/i18n/format'
  *               window here (`?open=<request id>`; a customer's batch is one row, `?open=<batch id>`); Today's rows of that kind
  *               give way to them once read
  *
- * The tiles: Waiting for me · Overdue (past its time) · Asked by me · Decided in the last 7 days. The filters: kind and
- * words, kept in the address (`?view=&kind=&q=&changed=1&open=`). Pure, so the tests hold it.
+ * The tiles: Waiting for me · Overdue (past its time) · Asked by me · Decided in the last 7 days. The filters: the bar (N33) and
+ * words, kept in the address (`?view=&f=&q=&changed=1&open=`; an older `?kind=` is read into the bar). Pure, so the tests hold it.
  */
 
 export const INBOX_VIEWS = ['waiting', 'overdue', 'mine', 'decided'] as const
@@ -116,25 +120,44 @@ export function rowsOf(view: InboxView, sources: { readonly tasks: readonly Task
 }
 
 export interface InboxFilter {
-  /** One kind, or null for every kind. */
-  readonly kind: string | null
+  /** N33: the filter bar. */
+  readonly f: string
   /** Words in the request, its record or who asked. */
   readonly q: string
   /** Only the requests that changed since they were asked (the notice's link). */
   readonly changed: boolean
 }
 
-/** The rows under the filter. `text` is the row's words as the screen says them (the sentence, the record, who asked). */
-export function filterRows(rows: readonly InboxRow[], filter: InboxFilter, text: (row: InboxRow) => string): InboxRow[] {
-  const needle = filter.q.trim().toLocaleLowerCase()
-  return rows.filter((row) => (filter.kind === null || row.kind === filter.kind) && (!filter.changed || row.task?.recheck === 'CHANGED') && (needle === '' || text(row).toLocaleLowerCase().includes(needle)))
+// ---- N33: the filter bar ------------------------------------------------------------------------------------------------------
+/** Who asked, as one choice of the bar: a person, every floor worker as one (their names are not shown here), a customer for its requests. */
+export function askerOf(row: InboxRow): { readonly id: string; readonly name: string | null; readonly me: boolean; readonly worker: boolean } | null {
+  if (row.task) return row.task.requester.kind === 'WORKER' ? { id: 'WORKER', name: null, me: false, worker: true } : { id: row.task.requester.id, name: row.task.requester.name, me: row.task.requester.me, worker: false }
+  if (row.quote?.askedBy?.id) return { id: row.quote.askedBy.id, name: row.quote.askedBy.name, me: row.quote.askedBy.you, worker: false }
+  if (row.request) return { id: leadOf(row.request).party.id, name: leadOf(row.request).party.name, me: false, worker: false }
+  return null
 }
+export const stateOf = (row: InboxRow): string => row.task?.status ?? row.quote?.status ?? 'PENDING'
 
-/** Every kind among the rows with its count, in the order first met (the kind filter's options). */
-export function kindsOf(rows: readonly InboxRow[]): { readonly kind: string; readonly count: number }[] {
-  const counts = new Map<string, number>()
-  for (const row of rows) counts.set(row.kind, (counts.get(row.kind) ?? 0) + 1)
-  return [...counts].map(([kind, count]) => ({ kind, count }))
+const INBOX_VALUES: RowValues<typeof APPROVAL_FILTERS, InboxRow> = {
+  kind: (row) => row.kind,
+  state: stateOf,
+  askedBy: (row) => askerOf(row)?.id,
+  since: (row) => dayOf(row.since),
+  due: (row) => ({ day: row.due === null ? null : dayOf(row.due), open: stateOf(row) === 'PENDING' }),
+  company: (row) => row.companyId,
+}
+const dayOf = (at: string): string => (at.length === 10 ? at : businessDate(new Date(at)))
+
+/** What a view says itself is not asked in its bar: the waiting ones are all waiting, the overdue ones past their time. */
+export const VIEW_SAYS: Readonly<Record<InboxView, readonly string[]>> = Object.freeze({ waiting: ['state'], overdue: ['state', 'due'], mine: [], decided: [] })
+/** The bar's term under another tile: what that tile says itself goes out. */
+export const termUnder = (view: InboxView, f: string): string => VIEW_SAYS[view].reduce(withoutField, f)
+
+/** The rows under the filter. `text` is the row's words as the screen says them (the sentence, the record, who asked). */
+export function filterRows(rows: readonly InboxRow[], filter: InboxFilter, text: (row: InboxRow) => string, today: string = businessDate(new Date())): InboxRow[] {
+  const needle = filter.q.trim().toLocaleLowerCase()
+  const passes = filter.f ? rowTest<typeof APPROVAL_FILTERS, InboxRow>(APPROVAL_FILTERS, readTerm(APPROVAL_FILTERS, filter.f, () => true).asks, INBOX_VALUES, today) : () => true
+  return rows.filter((row) => passes(row) && (!filter.changed || row.task?.recheck === 'CHANGED') && (needle === '' || text(row).toLocaleLowerCase().includes(needle)))
 }
 
 // ---- deciding --------------------------------------------------------------------------------------------------------------
@@ -253,7 +276,7 @@ export interface InboxControls extends InboxFilter {
 export function controlsOf(params: { get(name: string): string | null } | null | undefined): InboxControls {
   return {
     view: inboxViewOf(params?.get('view')),
-    kind: params?.get('kind') || null,
+    f: withOlder(APPROVAL_FILTERS, termOfAddress(params), { kind: params?.get('kind') }),
     q: params?.get('q') ?? '',
     changed: params?.get('changed') === '1',
     open: params?.get('open') || null,
@@ -263,7 +286,7 @@ export function controlsOf(params: { get(name: string): string | null } | null |
 export function inboxAddress(controls: InboxControls): string {
   const query = new URLSearchParams()
   if (controls.view !== 'waiting') query.set('view', controls.view)
-  if (controls.kind) query.set('kind', controls.kind)
+  if (controls.f) query.set('f', controls.f)
   if (controls.q.trim()) query.set('q', controls.q.trim())
   if (controls.changed) query.set('changed', '1')
   if (controls.open) query.set('open', controls.open)

@@ -29,6 +29,8 @@ export interface ListFilter {
    * read. A field that is not here is asked on the server. Never for a list read page by page: it would name only the rows on screen.
    */
   readonly own?: Readonly<Record<string, readonly FilterChoice[] | null>> | undefined
+  /** The words of a read field whose choices are codes the pages have words for (a kind of record): the server answers the codes of the rows. */
+  readonly says?: Readonly<Record<string, (value: string) => string | undefined>> | undefined
   /** The currency of the list's amounts, when they have only one (else the bound is a plain number: each amount in its own currency). */
   readonly currency?: string | undefined
 }

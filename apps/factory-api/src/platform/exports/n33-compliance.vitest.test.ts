@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { certificates } from './sources/certificates'
+import { complianceClaims } from './sources/compliance-claims'
 import { complianceDeclarations } from './sources/compliance-declarations'
 import { labels } from './sources/labels'
 import { register } from './sources/register'
@@ -31,5 +32,9 @@ describe('N33: the files of Compliance', () => {
     expect(ask(register, 'view=recalls')).toEqual({ view: 'recalls' })
     expect(ask(register, 'status=CLOSED&risk=NO')).toEqual({ f: 'status:CLOSED;risk:NO' })
     expect(() => ask(register, 'f=kind:LOST')).toThrow(WRONG)
+  })
+  it('claims: the rows, the bar and the search', () => {
+    expect(ask(complianceClaims, `state=all&q=pfas&f=product:${ID};state:DRAFT,RETIRED`)).toEqual({ state: 'all', q: 'pfas', f: `product:${ID};state:DRAFT,RETIRED` })
+    expect(() => ask(complianceClaims, 'f=state:LOST')).toThrow(WRONG)
   })
 })

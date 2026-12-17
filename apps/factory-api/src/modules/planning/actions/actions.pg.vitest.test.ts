@@ -281,10 +281,24 @@ describe('MRP you can trust', { timeout: 120_000 }, () => {
     if (decrease!.action === 'DECREASE') expect(Number(decrease!.toQuantity)).toBeLessThan(90000)
     expect(decrease!.message).toMatch(/^(Decrease|Cancel) TRUST-PO-1 line 10/)
     expect(JSON.stringify(decrease!.facts)).not.toMatch(/price|cost|amount/i)
+    // N33: the bar is asked of every message of the run; the counts are under it without its status, the choices and `openInRun` are the run's.
+    const asked = (term: string, query = '') => messages(`&f=${encodeURIComponent(term)}${query}`)
+    const material = decrease!.facts.material as string
+    const ofMaterial = await asked(`material:${encodeURIComponent(material)};recordType:PurchaseOrderLine;action:${decrease!.action}`)
+    expect((ofMaterial.messages as Json[]).map((row) => row.id)).toContain(decrease!.id)
+    expect((ofMaterial.messages as Json[]).every((row) => row.facts.material === material && row.action === decrease!.action && row.record.type === 'PurchaseOrderLine')).toBe(true)
+    expect(ofMaterial.counts.open).toBe(ofMaterial.messages.length)
+    expect(ofMaterial).toMatchObject({ openInRun: list.openInRun, truncated: false, materials: list.materials })
+    expect(list.openInRun).toBe(list.counts.open)
+    expect(list.materials).toContain(material)
+    expect((await asked('status:DONE', '&status=OPEN,DONE,IGNORED')).messages).toEqual([])
+    expect((await asked('status:DONE')).counts).toEqual(list.counts)
+    await refused('planner', 'GET', `/planning/action-messages?siteId=${A.siteA1}&f=status:OPEN`, undefined, 400)
     // Ignore it with a note; refusals: twice, and without the permission.
     const ignored = await ok('planner', 'POST', '/planning/action-messages/decide', { messages: [{ id: decrease!.id, version: decrease!.version }], status: 'IGNORED', note: 'Agreed with the tannery.' }, 200, key())
     expect(ignored.messages[0]).toMatchObject({ status: 'IGNORED', decisionNote: 'Agreed with the tannery.', may: { decide: false } })
     expect((await refused('planner', 'POST', '/planning/action-messages/decide', { messages: [{ id: decrease!.id, version: ignored.messages[0].version }], status: 'DONE' }, 409)).message).toContain('ignored already')
+    expect(((await asked('status:IGNORED', '&status=OPEN,DONE,IGNORED')).messages as Json[]).map((row) => row.id)).toEqual([decrease!.id])
     const other = (list.messages as Json[]).find((row) => row.id !== decrease!.id)
     if (other) {
       await refused('viewer', 'POST', '/planning/action-messages/decide', { messages: [{ id: other.id, version: other.version }], status: 'DONE' }, 403)

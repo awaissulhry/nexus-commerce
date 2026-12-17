@@ -97,8 +97,7 @@ p.fw-apv-hint[role='status'] {
 
 /* B-W2b-307: the inbox in depth (the band, the filters, the rule's "why is this mine?", the due line). */
 .fw-apv-status,
-.fw-apv-actions,
-.fw-apv-tools {
+.fw-apv-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

@@ -5,6 +5,7 @@ import { CELL_STATES } from '@nexus/factory-domain/compliance/status/board'
 import { GAP_TYPES } from '@nexus/factory-domain/compliance/reports/rules'
 // B-W2b-288 (FU2:02): where a style stands in a market (Style.marketCodes).
 import { MARKET_STANDINGS } from '@nexus/factory-domain/product/markets/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 
 /**
@@ -38,6 +39,8 @@ const boardQuery = {
   // "Needs action" over that type's lines only, the tiles the whole board's.
   brandId: id().optional(),
   gap: z.enum(GAP_TYPES).optional(),
+  /** N33: the filter bar (STATUS_BOARD_FILTERS): markets, brands, products, gap types, the rows' state. */
+  f: filterTerm(),
 }
 
 export const boardContract = defineContract({
@@ -63,7 +66,7 @@ export const boardContract = defineContract({
           blocked: z.boolean(),
         }),
       ),
-      /** More styles than the limit: narrow by company or search. */
+      /** More styles than are shown: narrow by brand, market, product or search. */
       more: z.boolean(),
       needsAction: output({ lines: z.array(action), count: z.number().int() }),
       asOf: instant(),

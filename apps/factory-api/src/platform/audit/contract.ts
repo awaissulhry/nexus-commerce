@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { grainedJson } from '@nexus/factory-domain/money/marked'
 
 /**
@@ -73,6 +74,8 @@ export const auditListContract = defineContract({
     view: z.enum(AUDIT_VIEWS).optional(),
     from: instant().optional(),
     to: instant().optional(),
+    /** N33: the filter bar. */
+    f: filterTerm(),
     /** Entries older than this one (paging, newest first). */
     before: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),

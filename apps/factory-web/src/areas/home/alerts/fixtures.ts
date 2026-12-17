@@ -68,7 +68,7 @@ const TILES: AlertsList['tiles'] = [
   { tile: 'RESOLVED_TODAY', count: 4, complete: true },
 ]
 const ready = (rows: readonly AlertRow[], extra: Partial<AlertsList> = {}): AlertsViewModel['list'] => ({ status: 'ready', data: { asOf: DEMO_AT(31, 9, 38), tiles: TILES, total: rows.length, complete: true, rows, more: false, loadingMore: false, ...extra } })
-const CONTROLS: AlertsViewModel['controls'] = { tile: null, severity: null, kind: null, q: '', open: null, rule: null }
+const CONTROLS: AlertsViewModel['controls'] = { tile: null, f: '', q: '', open: null, rule: null }
 
 function model(overrides: Partial<AlertsViewModel> = {}): AlertsViewModel {
   return {
@@ -143,7 +143,7 @@ export const designScreen = defineDesignScreen<AlertsViewModel>({
   cases: [
     { id: 'open', label: 'Open alerts and the rules', model: model(), note: 'Critical first, then the oldest; each alert in words; the record opens in a new tab with ⌘-click; the rules below, each as one sentence with its number edited in place and its switch.' },
     { id: 'tile-for-me', label: 'Open for me pressed', model: model({ controls: { ...CONTROLS, tile: 'OPEN_FOR_ME' }, list: ready(ROWS.filter((row) => row.forMe)) }), note: 'A tile is a saved filter of the list (pressed); pressing it again clears it.' },
-    { id: 'filtered', label: 'Critical, material short', model: model({ controls: { ...CONTROLS, severity: 'CRITICAL', kind: 'MATERIAL_SHORT' }, list: ready(ROWS.slice(0, 1)) }) },
+    { id: 'filtered', label: 'Critical, material short', model: model({ controls: { ...CONTROLS, f: 'kind:MATERIAL_SHORT;severity:CRITICAL' }, list: ready(ROWS.slice(0, 1)) }) },
     { id: 'selected', label: 'Three selected: Acknowledge 2', model: model({ selected: [ROWS[0]!.id, ROWS[1]!.id, ROWS[2]!.id], focusRow: 0 }), note: 'The acknowledged one cannot be ticked again (its box says why); Acknowledge 2 is all or none.' },
     { id: 'popup', label: 'The alert’s popup', model: model({ open: openCase }), note: 'What, why (the rule as a sentence), its history, similar open alerts; D acknowledge, Assign, Snooze, Resolve; J / K step through the list.' },
     { id: 'popup-resolved', label: 'A resolved alert', model: model({ controls: { ...CONTROLS, tile: 'RESOLVED_TODAY' }, list: ready([RESOLVED]), open: { id: RESOLVED.id, detail: { status: 'ready', data: RESOLVED_VIEW }, rule: { status: 'ready', data: HOLD_RULE } } }), note: 'Every button held: resolved, it changes no more. The note says what was done.' },

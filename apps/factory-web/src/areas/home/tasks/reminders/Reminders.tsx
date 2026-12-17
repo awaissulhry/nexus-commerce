@@ -1,12 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ReminderView } from '@nexus/factory-domain/reminders/rules'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useLiveBus } from '../../../../shell/live/use-live'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
 import { bulkReminders, fetchReminders, putOffReminder, reminderReadProblem, reminderWriteProblem, removeReminder, setReminderDone, type Reminder } from '../../../../shell/panels/remind-me/api'
+import type { RemindersAddress } from '../model'
 import { doneable, rowOf, type RemindersModel, type ReminderRow } from './model'
 import { RemindersView } from './view/RemindersView'
 
@@ -17,11 +17,12 @@ const REMINDER_EVENTS = new Set(['reminder.set', 'reminder.came_back', 'reminder
  * again on a reminder event, and finishes, puts off, undoes and removes them (one by one with the version as read, or Done N ·
  * Remove N all or none). A done one offers Undo in the notice. My tasks mounts it under the tasks.
  */
-export function Reminders() {
+export function Reminders({ address, onAddress }: { address: RemindersAddress; onAddress: (next: RemindersAddress) => void }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const prefix = companyPrefix(session.company?.code ?? '')
-  const [view, setView] = useState<ReminderView>('OPEN')
+  const { view, f2: f } = address // N33: in the page's address, so a link and Back keep them
+  const seq = useRef(0)
   const [list, setList] = useState<RemindersModel['list']>({ status: 'loading' })
   const [selected, setSelected] = useState<readonly string[]>([])
   const [busy, setBusy] = useState(false)
@@ -31,16 +32,20 @@ export function Reminders() {
   const lastDone = useRef<Reminder | null>(null)
 
   const load = useCallback(async () => {
+    const mine = ++seq.current
     try {
-      const answer = await fetchReminders(api, { view })
+      const answer = await fetchReminders(api, { view, f })
+      if (mine !== seq.current) return
       setList({ status: 'ready', data: { rows: answer.items.map((item) => rowOf(item, prefix, OFFICE_PAGES)), counts: answer.counts, asOf: answer.asOf, complete: answer.complete } })
       setSelected((current) => current.filter((id) => answer.items.some((item) => item.id === id)))
       setNow(Date.now())
     } catch (error) {
-      setList({ status: 'error', problem: reminderReadProblem(error) })
+      if (mine === seq.current) setList({ status: 'error', problem: reminderReadProblem(error) })
     }
-  }, [api, prefix, view])
+  }, [api, prefix, view, f])
   useEffect(() => {
+    setList({ status: 'loading' })
+    setSelected([])
     void load()
   }, [load])
   const live = useLiveBus({ onChange: (change) => REMINDER_EVENTS.has(change.type) && void load(), onReconnect: () => void load() })
@@ -61,16 +66,12 @@ export function Reminders() {
   }
   const rows = list.status === 'ready' ? list.data.rows : []
 
-  const model = useMemo<RemindersModel>(() => ({ view, list, selected, now, held: live === 'offline' ? 'held.offline' : busy ? 'held.busy' : null, notice, putOff }), [view, list, selected, now, live, busy, notice, putOff])
+  const model = useMemo<RemindersModel>(() => ({ view, f, list, selected, now, held: live === 'offline' ? 'held.offline' : busy ? 'held.busy' : null, notice, putOff }), [view, f, list, selected, now, live, busy, notice, putOff])
   return (
     <RemindersView
       model={model}
       actions={{
-        onView: (next) => {
-          setView(next)
-          setSelected([])
-          setList({ status: 'loading' })
-        },
+        onAddress: (next) => onAddress({ view: next.view ?? view, f2: next.f ?? f }),
         onSelect: setSelected,
         onDone: (row: ReminderRow) =>
           void act(

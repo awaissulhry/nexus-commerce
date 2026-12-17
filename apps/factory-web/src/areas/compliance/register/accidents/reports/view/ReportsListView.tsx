@@ -3,15 +3,18 @@
 import { useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { Copy, Download, Search, ShieldAlert, X } from 'lucide-react'
-import { REPORT_VIEWS, SAFETY_SOURCES } from '@nexus/factory-domain/sales/safety-reports/rules'
+import { REPORT_VIEWS } from '@nexus/factory-domain/sales/safety-reports/rules'
+import { SAFETY_REPORT_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Skeleton, Tag } from '@nexus/ui/primitives'
+import { listFilter } from '../../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../../list-frame/ListFrame'
+import { useListSearch } from '../../../../../../list-frame/search/use-list-search'
 import { Freshness, NoAccess, PageHead } from '../../../../../quality/_shared/parts'
 import type { LiveState } from '../../../../../quality/_shared/model'
 import type { Person, ReportCounts, ReportRow } from '../../api'
-import { LOG_PATH, nameOf, reportHref, type ReportsAddress, type ReportSource, type ReportView, type SafetyCan } from '../../model'
+import { LOG_PATH, nameOf, reportHref, REPORTS_BAR, type ReportsAddress, type ReportView, type SafetyCan } from '../../model'
 import { GarmentCell, OutcomeTag, SafetyMessages, SourceTag, StatusPill, useWords } from '../../parts'
 import { NewReportDialog, newReportHeld, type NewReportActions, type NewReportModel } from './NewReportDialog'
 
@@ -19,8 +22,8 @@ import { NewReportDialog, newReportHeld, type NewReportActions, type NewReportMo
  * SCR-421 — Product-safety reports (B-W2b-357; the office's place for B-W2b-351's reports: RECORD_PAGES.ProductSafetyReport;
  * reached from the PPE register's ⋯ › Accident log, the accident log, a SAFETY service case and the search): one sentence, the
  * doors from outside (closed until the privacy notice is published — the office types a report from a mail meanwhile), New
- * report (`c`), the tiles (Not seen · Being assessed · Accidents to tell the authority → the accident log), Rows ▾ and Source ▾
- * as chips, search, and the ONE list frame (select-all, shift range, Copy N numbers / Export N while rows are selected, keys in
+ * report (`c`), the tiles (Not seen · Being assessed · Accidents to tell the authority → the accident log), Rows ▾
+ * as a chip, search, the filter bar (N33), and the ONE list frame (select-all, shift range, Copy N numbers / Export N while rows are selected, keys in
  * the footer icon). A row never carries the reporter, what happened or anything of an injury (the API's list has none).
  * Fetches nothing: ReportsPage.tsx reads and writes.
  */
@@ -47,7 +50,6 @@ export interface ReportsListModel {
 
 export interface ReportsListActions {
   onAddress?: (patch: Partial<Omit<ReportsAddress, 'isNew'>>) => void
-  onClear?: () => void
   onRetry?: () => void
   onShowUpdates?: () => void
   onMore?: () => void
@@ -75,6 +77,7 @@ function ReportsBody({ model, actions }: { model: ReportsListModel; actions?: Re
   const selected = model.selected ?? []
   const selectedRows = (rows ?? []).filter((row) => selected.includes(row.id))
   const newHeld = newReportHeld(model.can, { busy: false })
+  const search = useListSearch(model.address.q, (q) => actions?.onAddress?.({ q }))
 
   // c: New report (outside fields, menus and dialogs).
   useEffect(() => {
@@ -158,24 +161,28 @@ function ReportsBody({ model, actions }: { model: ReportsListModel; actions?: Re
 
   const address = model.address
   const set = (patch: Partial<Omit<ReportsAddress, 'isNew'>>) => actions?.onAddress?.(patch)
-  const filtered = address.view !== 'open' || address.source !== null || address.q.trim() !== ''
+  const onView = (view: ReportView) => set(REPORTS_BAR.view(address, view))
+  const term = REPORTS_BAR.term(address)
+  // All and Not seen are rows the bar does not say; New, Being assessed and Closed are its own Status.
+  const beside = address.view === 'all' || address.view === 'notSeen'
+  const searched = address.q.trim() !== ''
+  const clearAll = () => {
+    search.reset('')
+    set({ view: 'open', f: '', q: '' })
+  }
   const counts = model.counts
   const tile = (id: 'notSeen' | 'assessing' | 'accidentsToTell') => {
     const value = counts ? counts.tiles[id] : null
-    const view: ReportView | null = id === 'notSeen' ? 'new' : id === 'assessing' ? 'assessing' : null
+    const view: ReportView | null = id === 'notSeen' ? 'notSeen' : id === 'assessing' ? 'assessing' : null
     const active = view !== null && address.view === view
     const shown = { label: t(`list.tile.${id}`), value: counts === null ? <Skeleton width={36} height={22} /> : String(value), hint: t(`list.tile.${id}Hint`) }
     // The accidents to tell open the accident log (a link tile); the others are saved rows of this list (filter tiles).
     if (view === null) return { ...shown, href: `${model.prefix}${LOG_PATH}?view=toTell` }
-    return { ...shown, active, onClick: () => set({ view: active ? 'open' : view }) }
+    return { ...shown, active, onClick: () => onView(active ? 'open' : view) }
   }
   const viewItems: MenuItemDef[] = [
     { id: 'heading', heading: true, label: t('list.rowsHeading') } as MenuItemDef,
-    ...REPORT_VIEWS.map((view) => ({ id: view, label: counts ? t('list.viewCount', { view: t(`viewName.${view}`), count: counts.rows[view] }) : t(`viewName.${view}`), checked: address.view === view, onSelect: () => set({ view }) }) as MenuItemDef),
-  ]
-  const sourceItems: MenuItemDef[] = [
-    { id: 'heading', heading: true, label: t('list.col.source') } as MenuItemDef,
-    ...SAFETY_SOURCES.map((source) => ({ id: source, label: t(`source.${source}`), checked: address.source === source, onSelect: () => set({ source: address.source === source ? null : (source as ReportSource) }) }) as MenuItemDef),
+    ...REPORT_VIEWS.map((view) => ({ id: view, label: counts ? t('list.viewCount', { view: t(`viewName.${view}`), count: counts.rows[view] }) : t(`viewName.${view}`), checked: address.view === view, onSelect: () => onView(view) }) as MenuItemDef),
   ]
   const chip = (key: string, label: string, onRemove: () => void) => (
     <FilterChip key={key} pressed onClick={onRemove} aria-label={t('list.removeFilter', { name: label })}>
@@ -185,13 +192,11 @@ function ReportsBody({ model, actions }: { model: ReportsListModel; actions?: Re
   const tools = (
     <>
       <Menu label={t('list.rows', { view: t(`viewName.${address.view}`) })} items={viewItems} />
-      <Menu label={address.source ? t('list.sourceIs', { source: t(`source.${address.source}`) }) : t('list.col.source')} items={sourceItems} />
-      {filtered && (
+      {(beside || searched) && (
         <span className="fw-acc-actions" aria-label={t('list.activeFilters')}>
-          {address.view !== 'open' && chip('view', t(`viewName.${address.view}`), () => set({ view: 'open' }))}
-          {address.source && chip('source', t(`source.${address.source}`), () => set({ source: null }))}
-          {address.q.trim() !== '' && chip('q', `“${address.q.trim()}”`, () => set({ q: '' }))}
-          <Button size="sm" variant="quiet" onClick={() => actions?.onClear?.()}>
+          {beside && chip('view', t(`viewName.${address.view}`), () => onView('open'))}
+          {searched && chip('q', `“${address.q.trim()}”`, () => { search.reset(''); set({ q: '' }) })}
+          <Button size="sm" variant="quiet" onClick={clearAll}>
             {t('list.clearAll')}
           </Button>
         </span>
@@ -219,11 +224,11 @@ function ReportsBody({ model, actions }: { model: ReportsListModel; actions?: Re
       }
     />
   ) : rows !== null && rows.length === 0 ? (
-    filtered ? (
+    term ? undefined : beside || searched ? (
       <EmptyState
         title={t('list.noMatch')}
         action={
-          <Button size="sm" onClick={() => actions?.onClear?.()}>
+          <Button size="sm" onClick={clearAll}>
             {t('list.clearAll')}
           </Button>
         }
@@ -278,11 +283,16 @@ function ReportsBody({ model, actions }: { model: ReportsListModel; actions?: Re
             leadingIcon={<Search size={14} aria-hidden />}
             aria-label={t('list.search')}
             placeholder={t('list.search')}
-            value={address.q}
-            onChange={(event) => set({ q: event.target.value })}
+            {...search.field}
           />
         }
         tools={tools}
+        filter={listFilter(SAFETY_REPORT_FILTERS, {
+          term,
+          onTerm: (next) => set(REPORTS_BAR.change(address, next)),
+          words: { source: (value) => t(`source.${value}`), status: (value) => t(`status.${value}`) },
+          labels: { owner: t('list.col.owner') },
+        })}
         selection={{ selected, onChange: (ids) => actions?.onSelect?.(ids), actions: bulk }}
         updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}
         more={more}

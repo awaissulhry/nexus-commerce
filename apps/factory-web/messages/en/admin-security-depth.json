@@ -250,7 +250,6 @@
     },
     "surface": {
       "label": "From",
-      "any": "Anywhere",
       "OFFICE": "Office",
       "PORTAL": "Portal",
       "FLOOR": "Floor",

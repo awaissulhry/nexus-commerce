@@ -13,7 +13,8 @@ import { assignTask, bulkTasks, createTask, getTask, listAssignees, listTasks, s
 import { createBody, doneLocally, TASK_EVENTS, type Assignable, type BulkAction, type TaskItem, type TaskList, type TaskStatus } from '../../../record-panels/tasks/model'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { useTodayLive } from '../today/live'
-import { bulkRows, scopeOf, tasksAddress, tileOf, updatesBetween, type TaskRow, type TasksDialog, type TasksNotice, type TasksViewModel } from './model'
+import { termOfAddress } from '../../../list-frame/filters/model'
+import { barPicked, bulkRows, remindersAddressOf, scopeOf, scopePicked, tasksAddress, tileOf, tilePicked, type RemindersAddress, updatesBetween, type TaskRow, type TasksDialog, type TasksNotice, type TasksViewModel } from './model'
 import { TasksView, type TasksDialogRequest } from './view/TasksView'
 
 interface ListState {
@@ -27,7 +28,7 @@ interface ListState {
 
 /**
  * `/w/<company>/home/tasks` (SCR-233): My tasks through the API client — GET /tasks (`?scope=MINE|CREATED`, `?tile=`,
- * `?q=`; the tiles over the whole scope), the popup's task (`?open=<id>`: its row, else GET /tasks/:id), who a task may be
+ * `?q=`, the filter bar `?f=`; the tiles over the whole scope), the popup's task (`?open=<id>`: its row, else GET /tasks/:id), who a task may be
  * given to (GET /tasks/assignees), and every change with the task's version as read and an Idempotency-Key: the Done box
  * and Mark done (at once, then the API; Undo reopens), Reopen, the popup's assignee, due day and checklist, Snooze, the
  * bulk actions (POST /tasks/bulk, all or none) and New task (`c`, `?new=1`). A refusal says why and the list is read
@@ -46,6 +47,7 @@ export function Tasks() {
   const scope = scopeOf(search.get('scope'))
   const tile = tileOf(search.get('tile'))
   const addressQ = search.get('q') ?? ''
+  const f = termOfAddress(search) // N33
   const openId = search.get('open')
   const wantsNew = search.get('new') === '1'
   // B-W2b-388: Board by status · Calendar by due date.
@@ -62,14 +64,15 @@ export function Tasks() {
   const [undoTask, setUndoTask] = useState<TaskItem | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const seq = useRef(0)
-  const query = useRef({ scope, tile, q: addressQ, mode })
-  query.current = { scope, tile, q: addressQ, mode }
+  const reminders = useMemo(() => remindersAddressOf(search), [search])
+  const query = useRef({ scope, tile, q: addressQ, f, reminders, mode })
+  query.current = { scope, tile, q: addressQ, f, reminders, mode }
   const openRef = useRef(openId)
   openRef.current = openId
 
   const go = useCallback(
-    (next: { scope?: typeof scope; tile?: typeof tile; q?: string; open?: string | null; newTask?: boolean; mode?: ListMode }) => {
-      const state = { scope: next.scope ?? query.current.scope, tile: next.tile === undefined ? query.current.tile : next.tile, q: next.q ?? query.current.q, open: next.open === undefined ? openRef.current : next.open, newTask: next.newTask ?? false, mode: next.mode ?? query.current.mode }
+    (next: { scope?: typeof scope; tile?: typeof tile; q?: string; f?: string; reminders?: RemindersAddress; open?: string | null; newTask?: boolean; mode?: ListMode }) => {
+      const state = { scope: next.scope ?? query.current.scope, tile: next.tile === undefined ? query.current.tile : next.tile, q: next.q ?? query.current.q, f: next.f ?? query.current.f, reminders: next.reminders ?? query.current.reminders, open: next.open === undefined ? openRef.current : next.open, newTask: next.newTask ?? false, mode: next.mode ?? query.current.mode }
       router.replace(`${pathname}${tasksAddress(state)}`, { scroll: false })
     },
     [router, pathname],
@@ -79,7 +82,7 @@ export function Tasks() {
   const load = useCallback(async () => {
     const mine = ++seq.current
     try {
-      const answer = await listTasks(api, { scope: query.current.scope, tile: query.current.tile, q: query.current.q })
+      const answer = await listTasks(api, { scope: query.current.scope, tile: query.current.tile, q: query.current.q, f: query.current.f })
       if (mine !== seq.current) return
       setNow(Date.now())
       setList({ status: 'ready', data: { answer, items: answer.items, cursor: answer.nextCursor, loadingMore: false, pending: null } })
@@ -92,7 +95,7 @@ export function Tasks() {
   const refresh = useCallback(async () => {
     const mine = ++seq.current
     try {
-      const answer = await listTasks(api, { scope: query.current.scope, tile: query.current.tile, q: query.current.q })
+      const answer = await listTasks(api, { scope: query.current.scope, tile: query.current.tile, q: query.current.q, f: query.current.f })
       if (mine !== seq.current) return
       setList((current) => {
         if (current.status !== 'ready') return { status: 'ready', data: { answer, items: answer.items, cursor: answer.nextCursor, loadingMore: false, pending: null } }
@@ -110,7 +113,7 @@ export function Tasks() {
     setList({ status: 'loading' })
     setSelected([])
     void load()
-  }, [allowed, scope, tile, addressQ, load])
+  }, [allowed, scope, tile, addressQ, f, load])
 
   // The search field writes the address after a short pause (the list reads it from there).
   useEffect(() => setQ(addressQ), [addressQ])
@@ -272,10 +275,10 @@ export function Tasks() {
   const rowOf = useCallback(
     (task: TaskItem): TaskRow => ({
       ...task,
-      href: `${prefix}/home/tasks${tasksAddress({ scope, tile, q: addressQ, open: task.id })}`,
+      href: `${prefix}/home/tasks${tasksAddress({ scope, tile, q: addressQ, f, reminders, open: task.id })}`,
       recordHref: task.record ? `${prefix}${recordAddress({ type: task.record.type, id: task.record.id, label: task.record.label, companyId: task.companyId, siteId: task.siteId }, OFFICE_PAGES)}` : null,
     }),
-    [prefix, scope, tile, addressQ],
+    [prefix, scope, tile, addressQ, f, reminders],
   )
   const model: TasksViewModel = {
     access: allowed ? 'open' : 'refused',
@@ -287,6 +290,7 @@ export function Tasks() {
     scope,
     tile,
     q,
+    f,
     list:
       list.status === 'ready'
         ? {
@@ -316,15 +320,19 @@ export function Tasks() {
       model={model}
       actions={{
         onMode: (next) => go({ mode: next, open: null }),
-        onScope: (next) => go({ scope: next, open: null }),
-        onTile: (next) => go({ tile: next, open: null }),
+        onScope: (next) => go({ ...scopePicked(next, query.current.f), open: null }),
+        onTile: (next) => go({ ...tilePicked(next, query.current.f), open: null }),
+        onFilter: (next) => go({ ...barPicked(query.current.tile, next), open: null }),
+        reminders: { address: reminders, onAddress: (next) => go({ reminders: next }) },
         onSearch: setQ,
         onMore: async () => {
           if (list.status !== 'ready' || list.data.cursor === null) return
           const cursor = list.data.cursor
+          const mine = seq.current
           setList({ status: 'ready', data: { ...list.data, loadingMore: true } })
           try {
-            const page = await listTasks(api, { scope, tile, q: addressQ, cursor })
+            const page = await listTasks(api, { scope, tile, q: addressQ, f, cursor })
+            if (mine !== seq.current) return // N33: the filters changed meanwhile: never a page of the old ones
             setList((current) => (current.status === 'ready' ? { status: 'ready', data: { ...current.data, items: [...current.data.items, ...page.items], cursor: page.nextCursor, loadingMore: false } } : current))
           } catch (error) {
             setList((current) => (current.status === 'ready' ? { status: 'ready', data: { ...current.data, loadingMore: false } } : current))

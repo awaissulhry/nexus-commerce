@@ -1,3 +1,7 @@
+import { readTerm } from '@nexus/factory-domain/views/filters/spec' // N33
+import { TASK_FILTERS } from '@nexus/factory-domain/views/filters/lists/home'
+import { termOfAddress, withoutField } from '../../../list-frame/filters/model'
+import { REMINDER_LISTS, type ReminderList } from './reminders/model'
 import type { ListKey } from '../../../list-frame/model'
 import type { ListMode } from '../../../list-frame/w2b/model'
 import type { Translate } from '../../../lib/i18n/messages'
@@ -7,7 +11,7 @@ import { TASK_TILES, type Assignable, type TaskItem, type TaskTile } from '../..
 /**
  * Home › My tasks (SCR-233; design home.tasks, W2a; COL-037): the ONE view model the page draws and its pure rules. The
  * rows, tiles and who may change what come from the API (platform/tasks: each row is the person's own — assigned to them
- * or made by them — never a figure about anyone else); the web adds the address (`?scope` `?tile` `?q` `?open` `?new`),
+ * or made by them — never a figure about anyone else); the web adds the address (`?scope` `?tile` `?q` `?f` `?open` `?new`),
  * the selection and its bulk actions, the keys and where each row opens.
  */
 
@@ -18,14 +22,38 @@ export type TasksScope = 'MINE' | 'CREATED'
 export const scopeOf = (value: string | null | undefined): TasksScope => (value === 'CREATED' ? 'CREATED' : 'MINE')
 export const tileOf = (value: string | null | undefined): TaskTile | null => ((TASK_TILES as readonly string[]).includes(value ?? '') ? (value as TaskTile) : null)
 
+const TILE_FIELDS = ['status', 'due'] as const
+
+/** N33: the bar changed. A tile speaks of the due day and the state: one of them asked in the bar takes the tile's place. */
+export const barPicked = (tile: TaskTile | null, f: string): { readonly f: string; readonly tile: TaskTile | null } => ({ f, tile: TILE_FIELDS.some((field) => readTerm(TASK_FILTERS, f, () => true).asks.has(field)) ? null : tile })
+/** A tile pressed takes the due day and the state out of the bar; pressed again, it clears. */
+export const tilePicked = (tile: TaskTile | null, f: string): { readonly f: string; readonly tile: TaskTile | null } => ({ tile, f: tile ? TILE_FIELDS.reduce(withoutField, f) : f })
+/** Mine · Created by me: the person of the other list goes out of the bar (in Mine every task is mine). */
+export const scopePicked = (scope: TasksScope, f: string): { readonly f: string; readonly scope: TasksScope } => ({ scope, f: withoutField(f, SCOPE_FIELD[scope]) })
+/** The field that says nothing in a scope. */
+export const SCOPE_FIELD: Readonly<Record<TasksScope, 'assignee' | 'createdBy'>> = { MINE: 'assignee', CREATED: 'createdBy' }
+
+/** The reminders' own terms of the address (the second list of the page): `?reminders=` its state, `?f2=` its bar. */
+export interface RemindersAddress {
+  readonly view: ReminderList
+  readonly f2: string
+}
+export const remindersAddressOf = (params: { get(name: string): string | null } | null | undefined): RemindersAddress => {
+  const view = params?.get('reminders') ?? ''
+  return { view: (REMINDER_LISTS as readonly string[]).includes(view) ? (view as ReminderList) : 'OPEN', f2: termOfAddress(params, 'f2') }
+}
+
 /** The address of the list (its own query: the API's filters, as the page reads them back). */
-export function tasksAddress(state: { readonly scope: TasksScope; readonly tile: TaskTile | null; readonly q: string; readonly open: string | null; readonly newTask?: boolean; /* B-W2b-388 */ readonly mode?: ListMode }): string {
+export function tasksAddress(state: { readonly scope: TasksScope; readonly tile: TaskTile | null; readonly q: string; /* N33 */ readonly f?: string; readonly reminders?: RemindersAddress; readonly open: string | null; readonly newTask?: boolean; /* B-W2b-388 */ readonly mode?: ListMode }): string {
   const query = new URLSearchParams()
   // B-W2b-388: the board or the calendar (the table drops the term).
   if (state.mode && state.mode !== 'table') query.set('mode', state.mode)
   if (state.scope !== 'MINE') query.set('scope', state.scope)
   if (state.tile) query.set('tile', state.tile)
   if (state.q.trim()) query.set('q', state.q.trim())
+  if (state.f) query.set('f', state.f)
+  if (state.reminders && state.reminders.view !== 'OPEN') query.set('reminders', state.reminders.view)
+  if (state.reminders?.f2) query.set('f2', state.reminders.f2)
   if (state.open) query.set('open', state.open)
   if (state.newTask) query.set('new', '1')
   const text = query.toString()
@@ -90,6 +118,8 @@ export interface TasksViewModel {
   readonly scope: TasksScope
   readonly tile: TaskTile | null
   readonly q: string
+  /** N33: the filter bar's term. */
+  readonly f?: string
   readonly list: PanelRead<TasksList>
   /** Live changes waiting behind "N updates · Show". */
   readonly updates: number

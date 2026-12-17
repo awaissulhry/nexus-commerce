@@ -1,17 +1,22 @@
-import type { Prisma } from '@nexus/factory-db'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { ApproveBody, OperationMinutesView, ProposeBody, RejectBody, WaitingQuery, WaitingView } from '@nexus/factory-domain/product/minutes/contracts'
 import { decisionRefusal, inForceOn, pendingOf, planProposal, rejectionProblems, waitingToTakeEffect } from '@nexus/factory-domain/product/minutes/rules'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
+import { SMV_WAITING_FILTERS, SMV_WAITING_VALUES, type SmvWaitingFacts } from '@nexus/factory-domain/views/filters/lists/products' // N33
+import { rowTest, type Ask } from '@nexus/factory-domain/views/filters/spec'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { asksOf } from '../../../platform/list-filters/where'
 import { changeAsks, smvBar } from '../changes/bar' // N33
 import {
   actorIdOf,
   contextOf,
   dateOf,
+  dayOf,
   lockOperation,
   mayDecide,
   mayPropose,
@@ -21,10 +26,10 @@ import {
   readVersions,
   readVersionsOf,
   settleOperation,
+  smvOperations,
   timeVersionViewOf,
   todayOf,
   userNames,
-  visibleOperations,
   type MinutesOperationRow,
   type VersionRecord,
 } from './store'
@@ -63,12 +68,41 @@ export async function getOperationMinutes(caller: CommandCaller, operationId: st
   return caller.withClient((client) => operationMinutesViewOf(client, context, row, todayOf(serverClock.now())))
 }
 
+const thousandths = (value: { toString(): string }): number => Math.round(Number(value.toString()) * 1000)
+
+/**
+ * N33: the bar of "SMV changes waiting" (Products › Operations) as a where. The size of a change is a difference of two records (the
+ * proposal and its operation), which a where cannot say, so the waiting rows (one per operation at most) are tested here: before the
+ * limit and the count.
+ */
+async function waitingBar(client: FactoryClient, asks: ReadonlyMap<string, Ask>, waiting: Prisma.OperationTimeVersionWhereInput, today: BusinessDate): Promise<Prisma.OperationTimeVersionWhereInput> {
+  if (asks.size === 0) return {}
+  const rows = await client.operationTimeVersion.findMany({ where: waiting, select: { id: true, operationId: true, proposedById: true, createdAt: true, effectiveFrom: true, standardMinutes: true, operation: { select: { standardMinutes: true } } } })
+  const inside = rowTest<typeof SMV_WAITING_FILTERS, SmvWaitingFacts>(SMV_WAITING_FILTERS, asks, SMV_WAITING_VALUES, today)
+  return {
+    id: {
+      in: rows
+        .filter((row) =>
+          inside({
+            operationId: row.operationId,
+            proposedById: row.proposedById,
+            raised: businessDate(row.createdAt),
+            effectiveFrom: dayOf(row.effectiveFrom),
+            oldMinutes: thousandths(row.operation.standardMinutes),
+            newMinutes: thousandths(row.standardMinutes),
+          }),
+        )
+        .map((row) => row.id),
+    },
+  }
+}
+
 /** GET /product/minutes/waiting: the proposals waiting for a decision, oldest first, on operations the caller may see. */
 export async function listWaiting(caller: CommandCaller, query: WaitingQuery): Promise<WaitingView> {
   const context = contextOf(caller)
   const today = todayOf(serverClock.now())
   return caller.withClient(async (client) => {
-    const operationWhere: Prisma.OperationWhereInput = { AND: [visibleOperations(context), query.companyId ? { OR: [{ companyId: query.companyId }, { companyId: null }] } : {}] }
+    const operationWhere = smvOperations(actorOf(context), query.companyId)
     const q = query.q
     // N33: Changes & versions asks its search, its "Waiting for me" and its filter bar here, before the limit; `mine` counts under them.
     const waiting: Prisma.OperationTimeVersionWhereInput = {
@@ -83,8 +117,9 @@ export async function listWaiting(caller: CommandCaller, query: WaitingQuery): P
       operation: { OR: [{ companyId: { in: decides.filter((id): id is string => id !== null) } }, ...(decides.includes(null) ? [{ companyId: null }] : [])] },
     }
     const actor = actorOf(context)
-    const mineCount = await client.operationTimeVersion.count({ where: { AND: [waiting, mine, smvBar(changeAsks(actor, query.f, false))] } })
-    const where: Prisma.OperationTimeVersionWhereInput = { AND: [waiting, query.mine ? mine : {}, smvBar(changeAsks(actor, query.f))] }
+    const own = await waitingBar(client, asksOf(actor, SMV_WAITING_FILTERS, query.f2), waiting, today) // N33: the Operations page's own list
+    const mineCount = await client.operationTimeVersion.count({ where: { AND: [waiting, mine, own, smvBar(changeAsks(actor, query.f, false))] } })
+    const where: Prisma.OperationTimeVersionWhereInput = { AND: [waiting, query.mine ? mine : {}, own, smvBar(changeAsks(actor, query.f))] }
     const rows = await client.operationTimeVersion.findMany({ where, select: { id: true, operationId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: query.limit })
     const count = await client.operationTimeVersion.count({ where })
     const operationIds = rows.map((row) => row.operationId)

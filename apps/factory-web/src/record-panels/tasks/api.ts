@@ -37,6 +37,8 @@ export interface TaskQuery {
   readonly tile?: TaskTile | null
   readonly status?: TaskStatus | 'ALL' | null
   readonly q?: string | null
+  /** N33: the filter bar of My tasks. */
+  readonly f?: string | null
   readonly cursor?: string | null
   readonly limit?: number
 }
@@ -52,6 +54,7 @@ export function listTasks(api: ApiClient, query: TaskQuery, signal?: AbortSignal
       tile: query.tile ?? undefined,
       status: query.status ?? undefined,
       q: query.q?.trim() || undefined,
+      f: query.f || undefined,
       cursor: query.cursor ?? undefined,
       limit: query.limit ?? 50,
     },

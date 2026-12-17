@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { termOfAddress } from '../../../list-frame/filters/model' // N33
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { getDrill, getKpi, type DrillAnswer, type KpiRecord } from './api'
@@ -10,7 +11,7 @@ import { drillNameOf, kpisCanOf, readProblem } from './model'
 import { RecordsView, type RecordsModel } from './view/RecordsView'
 
 /**
- * `/w/<company>/home/kpis/<key>/records?from=&to=` (SCR-471): reads the KPI (its drill and its current period), then the
+ * `/w/<company>/home/kpis/<key>/records?from=&to=&f=` (SCR-471): reads the KPI (its drill and its current period), then the
  * drill (GET /insights/kpis/drills/<name>) with the KPI's terms, the period of the address (else the KPI's current period)
  * and the address's company where the drill reads one. Changing the period writes the address. Without home.kpis.view
  * nothing is read.
@@ -27,6 +28,7 @@ export function RecordsPage() {
   const can = useMemo(() => kpisCanOf(session.permissions), [session.permissions])
   const companyId = session.company?.id ?? null
   const span = useMemo(() => spanOf(params), [params])
+  const f = termOfAddress(params) // N33
   const [kpi, setKpi] = useState<RecordsModel['kpi']>({ value: null, problem: null })
   const [drill, setDrill] = useState<RecordsModel['drill']>({ value: null, problem: null, reading: false })
   const asked = useRef('')
@@ -50,7 +52,7 @@ export function RecordsPage() {
       const name = drillNameOf(drillOf?.api ?? null)
       if (!isDrillName(name) || !drillOf) return
       const period = span.from && span.to ? span : { from: record.value.period?.from ?? null, to: record.value.period?.to ?? null }
-      const query = drillQuery(name, drillOf.terms, period, companyId)
+      const query = drillQuery(name, drillOf.terms, period, companyId, f)
       const ask = JSON.stringify(query)
       asked.current = ask
       setDrill((current) => ({ ...current, reading: true }))
@@ -61,7 +63,7 @@ export function RecordsPage() {
         if (asked.current === ask) setDrill((current) => ({ value: current.value, problem: drillProblem(error), reading: false }))
       }
     },
-    [api, span, companyId],
+    [api, span, companyId, f],
   )
 
   useEffect(() => {
@@ -70,9 +72,10 @@ export function RecordsPage() {
 
   return (
     <RecordsView
-      model={{ can, prefix, key, kpi, span, drill, built: OFFICE_PAGES }}
+      model={{ can, prefix, key, kpi, span, f, drill, built: OFFICE_PAGES }}
       actions={{
-        onSpan: (next) => router.replace(recordsHref(prefix, key, next), { scroll: false }),
+        onSpan: (next) => router.replace(recordsHref(prefix, key, next, f), { scroll: false }),
+        onFilter: (next) => router.replace(recordsHref(prefix, key, span, next), { scroll: false }),
         onRetry: () => (kpi.value ? void loadDrill(kpi.value) : void loadKpi()),
       }}
     />
