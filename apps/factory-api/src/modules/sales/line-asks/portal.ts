@@ -129,7 +129,7 @@ export const portalAsks = async (app: FastifyInstance, request: FastifyRequest, 
 
 const ADDRESS_SELECT = { id: true, name: true, line1: true, line2: true, postalCode: true, city: true, province: true, country: true, contactName: true, phone: true } as const satisfies Prisma.PartyAddressSelect
 
-interface WriteFacts {
+export interface WriteFacts {
   readonly byId: ReadonlyMap<string, AskRow>
   readonly byKey: ReadonlyMap<string, AskRow>
   readonly catalogue: CustomerCatalogue
@@ -159,8 +159,11 @@ async function writeFactsOf(app: FastifyInstance, request: FastifyRequest, place
   }
 }
 
-/** One row checked over its ask (or a new one): what it writes, or its verdict. Pure of writes. */
-function planRow(facts: WriteFacts, asked: AskRowBody, index: number, locale: 'it' | 'en'): AskPlan | AskRowVerdict {
+/**
+ * One row checked over its ask (or a new one): what it writes, or its verdict. Pure of writes. The product it names is checked by the
+ * draft's own rule (people.ts checkCustomLine): the customer's catalogue, or a design of its own the catalogue does not offer yet.
+ */
+export function planRow(facts: WriteFacts, asked: AskRowBody, index: number, locale: 'it' | 'en'): AskPlan | AskRowVerdict {
   const at = `body/rows/${index}`
   const row = asked.askId !== undefined ? (facts.byId.get(asked.askId) ?? null) : (facts.byKey.get(asked.key) ?? null)
   if (asked.askId !== undefined && !row) return refusal(asked.key, asked.askId, 'LINE_NOT_FOUND')

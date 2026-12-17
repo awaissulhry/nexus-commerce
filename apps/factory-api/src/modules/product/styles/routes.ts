@@ -45,7 +45,7 @@ import { createStyle, getStyle, listStyles, moveStyle, setGarmentTracking, updat
 export default defineRoutes('product.styles', manifest, async (app) => {
   app.get('/product/styles', { schema: listStylesContract }, async (request) => listStyles(request, request.query))
 
-  app.get('/product/styles/:styleId', { schema: getStyleContract }, async (request) => ({ style: await getStyle(request, request.params.styleId) }))
+  app.get('/product/styles/:styleId', { schema: getStyleContract }, async (request) => ({ style: await getStyle(request, request.params.styleId, request.query.forCustomer) }))
 
   // owb-pd1 1.1: where the product is used.
   app.get('/product/styles/:styleId/orders', { schema: styleOrdersContract }, async (request) => styleOrders(request, request.params.styleId))

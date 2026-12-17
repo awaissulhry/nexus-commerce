@@ -44,6 +44,7 @@ import { releasableStyles } from '../release/summary'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { STYLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
 import { asksOf, choiceOf, filterWhere } from '../../../platform/list-filters/where'
+import { coloursFor } from './colours-of-others'
 import { applyMatrixPlan, emitSkus } from './skus'
 import {
   assertMayWrite,
@@ -174,10 +175,16 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
   })
 }
 
-/** One style with its colourways, range, SKU matrix and revisions (SCR-041). */
-export async function getStyle(caller: CommandCaller, styleId: string): Promise<StyleView> {
+/**
+ * One style with its colourways, range, SKU matrix and revisions (SCR-041). `forCustomer` (s2-lines-tabs, the brand wall, D7): as ONE
+ * customer's order may take it, as the list's (F-CT-S1) — another brand's own style is not found, and neither the colours nor the SKUs of
+ * a colour made for another customer are in the answer; a customer the person may not see is not found (readParty).
+ */
+export async function getStyle(caller: CommandCaller, styleId: string, forCustomer?: string): Promise<StyleView> {
+  const customer = forCustomer === undefined ? null : await readParty(caller, forCustomer)
   const row = await readStyle(caller, styleId)
-  return styleViewOf(row, await caller.withClient((client) => readParts(client, row)))
+  if (customer && row.brandPartyId !== null && row.brandPartyId !== customer.id) throw new NotFoundError('Style not found.')
+  return styleViewOf(row, await caller.withClient((client) => readParts(client, row, customer ? coloursFor(customer.id) : undefined)))
 }
 
 // ---- shared -------------------------------------------------------------------------------------------------------------

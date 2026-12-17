@@ -55,8 +55,8 @@ export interface ConfirmActions {
  * stops of today, L1). owr-s2-ov2a: a refusal of warnings only opens the "Do it anyway…" window; its act sends the body again with the
  * reason (`override`).
  */
-export function useConfirmOrder(input: { api: ApiClient; record: DraftRecord | null; locale: Locale; today: string; send: (body: Omit<ConfirmBody, 'version'>) => Promise<ConfirmAnswer>; onDone: (made: ConfirmAnswer['made']) => void; /** gh-s1-quote (D6): the host reads the draft again (a refusal said it changed). */ onReread?: () => void }): { state: ConfirmState | null; details: Readonly<Record<string, StyleDetail>>; actions: ConfirmActions } {
-  const { api, record, locale, today, send, onDone } = input
+export function useConfirmOrder(input: { api: ApiClient; record: DraftRecord | null; /** The order's customer (the office read's party): no colour made for another one is offered (the brand wall). */ customerId: string | null; locale: Locale; today: string; send: (body: Omit<ConfirmBody, 'version'>) => Promise<ConfirmAnswer>; onDone: (made: ConfirmAnswer['made']) => void; /** gh-s1-quote (D6): the host reads the draft again (a refusal said it changed). */ onReread?: () => void }): { state: ConfirmState | null; details: Readonly<Record<string, StyleDetail>>; actions: ConfirmActions } {
+  const { api, record, customerId, locale, today, send, onDone } = input
   const router = useRouter() // owr-s1-f4c: a text order's "Open the sheet"
   const [state, setState] = useState<ConfirmState | null>(null)
   const [details, setDetails] = useState<Record<string, StyleDetail>>({})
@@ -74,11 +74,11 @@ export function useConfirmOrder(input: { api: ApiClient; record: DraftRecord | n
     (rowId: string, styleId: string) => {
       setState((now) => (now ? { ...now, entries: { ...now.entries, [rowId]: { ...now.entries[rowId]!, styleId: styleId || null, colourwayId: null } } } : now))
       if (styleId)
-        readStyle(api, styleId)
+        readStyle(api, styleId, undefined, customerId)
           .then((detail) => setDetails((now) => ({ ...now, [styleId]: detail })))
           .catch(() => undefined)
     },
-    [api],
+    [api, customerId],
   )
 
   // owr-s2-ov2a: one send for the window's act, "Confirm as order" and the "Do it anyway…" window's act (the body with its override).

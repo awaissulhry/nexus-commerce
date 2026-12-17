@@ -536,6 +536,19 @@ describe('lists, archive, idempotency and the walls', () => {
     expect((await call('viewer', 'GET', `/product/styles?forCustomer=${brand}`)).statusCode).toBe(404)
     expect((await call('otherTenant', 'GET', `/product/styles?forCustomer=${brand}`)).statusCode).toBe(404)
     expect((await call('customers', 'GET', '/product/styles?forCustomer=not-an-id')).statusCode).toBe(400)
+    // s2-lines-tabs (D7): one style as a customer's order may take it: no colour (nor its SKUs) made for another customer.
+    const range = (await ok('customers', 'GET', '/product/styles?q=GT-TRS-01&status=ALL')).styles[0] as Json
+    const [theirs, everyones] = [newId(), newId()]
+    for (const [id, code, party] of [[theirs, 'B2-TEAL', brandTwo], [everyones, 'SAND-D7', null]] as const) await admin(`INSERT INTO "Colourway" (id, "tenantId", "styleId", code, name, status, "brandPartyId", "updatedAt") VALUES ($1, $2, $3, $4, $4, 'ACTIVE', $5, now())`, [id, tenantA, range.id, code, party])
+    const coloursFor = async (query: string) => ((await ok('customers', 'GET', `/product/styles/${range.id}${query}`)).style.colourways as Json[]).map((row) => row.id as string)
+    expect(await coloursFor('')).toEqual(expect.arrayContaining([theirs, everyones]))
+    expect(await coloursFor(`?forCustomer=${brandTwo}`)).toEqual(expect.arrayContaining([theirs, everyones]))
+    const others = await ok('customers', 'GET', `/product/styles/${range.id}?forCustomer=${brand}`)
+    expect((others.style.colourways as Json[]).map((row) => row.id)).toContain(everyones)
+    expect(JSON.stringify(others)).not.toContain('B2-TEAL')
+    const second = (await ok('customers', 'GET', '/product/styles?q=B2-JKT-01&status=ALL')).styles[0] as Json
+    expect((await call('customers', 'GET', `/product/styles/${second.id}?forCustomer=${brand}`)).statusCode).toBe(404)
+    expect((await call('brandOnly', 'GET', `/product/styles/${range.id}?forCustomer=${brandTwo}`)).statusCode).toBe(404)
   })
 
   // gh-s4 (glitch hunt ST-1, B-PR-10 on the writes): a person limited to one brand made, re-branded or copied a product into ANOTHER

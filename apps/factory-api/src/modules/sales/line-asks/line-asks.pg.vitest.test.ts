@@ -369,6 +369,22 @@ describe('the factory answers', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(gap.issues.map((issue: Json) => issue.path)).toEqual(['body/asks/0/colourwayId'])
   })
 
+  it('an ask may name the customer\'s own draft design itself; another customer\'s design, and a colour made for another customer, are refused in words', async () => {
+    const make = async (who: Who, name: string) => (await ok(who, 'POST', '/portal/catalogue/designs', { name, kind: 'suit' }, 201)).styleId as string
+    const [own, theirs] = [await make('buyer', 'Made-up dawn suit'), await make('other', 'Made-up suit of customer B')]
+    const [mineColour, theirColour] = [newId(), newId()]
+    // The database refuses another customer's colour on this design (Colourway_brand_check); written past that guard, the read still leaves it out.
+    for (const [id, code, party] of [[mineColour, 'DAWN', P1], [theirColour, 'DUSK', world.partyId]]) await admin(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "Colourway" (id, "tenantId", "styleId", code, name, status, "brandPartyId", "updatedAt") VALUES ('${id}', '${T}', '${own}', '${code}', '${code}', 'ACTIVE', '${party}', now()); COMMIT;`)
+    const rows = [{ key: 'named-1', styleId: own, colourwayId: mineColour, size: '50', pieces: 1 }, { key: 'named-2', styleId: own, colourwayId: theirColour, size: '50', pieces: 1 }, { key: 'named-3', styleId: theirs, size: '50', pieces: 1 }]
+    const answer = await ok('buyer', 'PUT', `${asksUrl()}/rows`, { rows })
+    expect((answer.rows as Json[]).map((row) => [row.key, row.ok, (row.issues ?? []).map((issue: Json) => issue.message)])).toEqual([
+      ['named-1', true, []],
+      ['named-2', false, [expect.stringContaining('Not an available colour of')]],
+      ['named-3', false, ['Not a style of your catalogue.']],
+    ])
+    expect(answer.asks.find((entry: Json) => entry.id === answer.rows[0].askId)).toMatchObject({ kind: 'DESCRIBED', style: { id: own }, colourway: { id: mineColour } })
+  })
+
   it('needs orders.manage over the customer; an office person of another customer finds no order', async () => {
     const mine = await ask('rights')
     const body = { asks: [{ askId: mine.id, version: mine.version }] }
