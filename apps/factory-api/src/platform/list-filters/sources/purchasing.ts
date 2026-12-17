@@ -4,7 +4,7 @@ import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { OPEN_BALANCE_FILTERS, PURCHASE_ORDER_FILTERS, REQUEST_FILTERS, SAMPLE_ORDER_FILTERS, SUBCONTRACT_FILTERS, SUPPLIER_CLAIM_FILTERS, SUPPLIER_FILTERS, WORKSHOP_STOCK_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
 import { CLAIM_REASON_LIST } from '@nexus/factory-domain/purchasing/claims/rules'
-import { contextOf as partiesDoor, PARTY_SCOPE } from '../../../modules/parties/store'
+import { PARTY_SCOPE } from '../../../modules/parties/store'
 import { claimWall } from '../../../modules/purchasing/claims/claims'
 import { orderWall } from '../../../modules/purchasing/orders'
 import { everyRequest, supplierNameOf } from '../../../modules/purchasing/requests/queue'
@@ -86,7 +86,7 @@ export const PURCHASING_FILTERS: readonly FilterSource[] = [
         (row) => `${row.number} · ${row.style.code}`,
       ),
   }),
-  filterSource(SUPPLIER_FILTERS, partiesDoor, PARTIES_VIEW, {
+  filterSource(SUPPLIER_FILTERS, officeContextOf, PARTIES_VIEW, {
     country: namedCodes('region', async ({ db, actor }) => (await db.party.findMany({ where: supplierWall(actor), distinct: ['country'], select: { country: true } })).map((row) => row.country)),
     language: namedCodes('language', async ({ db, actor }) => (await db.party.findMany({ where: supplierWall(actor), distinct: ['language'], select: { language: true } })).map((row) => row.language)),
   }),
