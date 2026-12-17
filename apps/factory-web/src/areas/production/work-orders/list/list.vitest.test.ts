@@ -1,13 +1,20 @@
 import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import type { ComponentType } from 'react'
-import { leftKeys, renderView, textOf } from '../../../../lib/record-thread/parts/testing'
+import { leftKeys, render, renderView, textOf } from '../../../../lib/record-thread/parts/testing'
 import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { BLOCKED_BY, LIST_SORTS, WAITING_ON, WORK_ORDER_RISKS, type WorkOrderRow } from '../../_shared/api'
 import { designScreen, RISK_OPEN, RISK_ROWS, /* F-PR-18 */ URGENCY_ROWS } from '../fixtures'
+// N33: the filter bar.
+import { WORK_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { ListFilterContext, type ListFilterHost } from '../../../../list-frame/filters/host'
 import {
+  barChange,
+  barTermOf,
   blockedKeyOf,
+  countTermOf,
   boardMarksOf,
   cleared,
   customerCellOf,
@@ -107,10 +114,11 @@ describe('F-PR-03 — the tiles', () => {
     const tiles = listTiles(terms(''), counts)
     // F-PR-21: Mine first (`?supervisor=me`; its count not in this answer: "—").
     expect(tiles.map((tile) => [tile.id, tile.count])).toEqual([['mine', null], ['draft', 2], ['released', 1], ['inProgress', 4], ['late', 2], ['atRisk', 3], ['onHold', 1], ['waitingOnCustomer', 2]])
-    expect(tiles.find((tile) => tile.id === 'atRisk')!.next).toEqual({ risk: 'AT_RISK' })
+    // N33: the two computed tiles press the filter bar.
+    expect(tiles.find((tile) => tile.id === 'atRisk')!.next).toMatchObject({ f: 'risk:AT_RISK', risk: null, view: 'open' })
     const pressed = listTiles(terms('risk=AT_RISK&waitingOn=BRAND'), counts)
     expect(pressed.filter((tile) => tile.active).map((tile) => tile.id)).toEqual(['atRisk', 'waitingOnCustomer'])
-    expect(pressed.find((tile) => tile.id === 'waitingOnCustomer')!.next).toEqual({ waitingOn: null })
+    expect(pressed.find((tile) => tile.id === 'waitingOnCustomer')!.next).toMatchObject({ f: 'risk:AT_RISK', waitingOn: null, risk: null })
     expect(listTiles(terms('view=late'), counts).find((tile) => tile.id === 'late')).toMatchObject({ active: true, next: { view: 'open' } })
     // Not read: every tile says "—" (null), never 0; an older API without the new counts: those two "—".
     expect(listTiles(terms(''), null).every((tile) => tile.count === null)).toBe(true)
@@ -203,11 +211,11 @@ describe('F-PR-03 — the screen (both languages)', () => {
     }
   })
 
-  it('the toolbar: Sort (risk first selected), Group, the customer filter; the tiles At risk and Waiting on customer with their counts', () => {
+  it('the toolbar: Sort (risk first selected), Group; the tiles At risk and Waiting on customer with their counts', () => {
     const text = textOf(draw('risk'))
-    for (const words of ['Risk first', 'Due date', 'Newest first', 'No grouping', 'By customer', 'All customers', 'At risk', 'Waiting on customer']) expect(text).toContain(words)
+    for (const words of ['Risk first', 'Due date', 'Newest first', 'No grouping', 'By customer', 'At risk', 'Waiting on customer']) expect(text).toContain(words)
     const it = textOf(draw('risk', 'it'))
-    for (const words of ['Prima i più a rischio', 'Per cliente', 'Tutti i clienti', 'A rischio', 'Tocca al cliente']) expect(it).toContain(words)
+    for (const words of ['Prima i più a rischio', 'Per cliente', 'A rischio', 'Tocca al cliente']) expect(it).toContain(words)
   })
 
   it('PW-02: a person limited to one customer sees nothing of the other — not its name, code, order, PO or a filter choice', () => {
@@ -238,8 +246,12 @@ describe('F-PR-03 — the screen (both languages)', () => {
       expect(total).toContain(locale === 'en' ? 'All my customers' : 'Tutti i miei clienti')
       expect(total).not.toContain(t('customer.all'))
     }
-    // The same page for a person of every customer draws the filter (the check above is about the filter, not a missing label).
-    expect(draw('risk')).toContain(`aria-label="${createTranslator('en', messagesFor('en', ['production']).production!)('customer.filter')}"`)
+    // N33: the customer is a field of the filter bar; its choices are read through the rows this person may see (the API's wall).
+    const choices: string[] = []
+    const host: ListFilterHost = { can: () => true, choices: async (list, field) => (choices.push(`${list}/${field}`), { choices: [], more: false }), readOpen: () => false, writeOpen: () => undefined }
+    const bar = render(createElement(ListFilterContext.Provider, { value: host }, createElement(view, { model: limited })))
+    expect(textOf(bar)).toContain('Filters')
+    for (const other of ['Moto Demo', 'ALPHA', 'PO-ESEMPIO-7', 'SO-DEMO-0042']) expect(bar, other).not.toContain(other)
   })
 
   it('the dynamic words exist in both languages (risks, blocks, waiting choices, sorts, tiles, columns)', () => {
@@ -326,8 +338,9 @@ describe('F-PR-18 — Work orders: the Customer urgency column and filter', () =
       if (entry.urgencyState === 'ASKED') expect(asCards, entry.number).toContain(entry.number)
       else expect(asCards, entry.number).not.toContain(entry.number)
     }
-    // Nothing matches: the empty state offers to show every work order (the filter off with the others).
-    expect(textOf(draw('urgency-none'))).toContain(createTranslator('en', messagesFor('en', ['production']).production!)('list.clearFilters'))
+    // N33: nothing matches: the empty state says it is the filters, with Clear.
+    expect(textOf(draw('urgency-none'))).toContain('No rows with these filters')
+    expect(textOf(draw('urgency-none', 'it'))).toContain('Azzera i filtri')
   })
 })
 // ---- end F-PR-18
@@ -410,3 +423,63 @@ describe('F-SA-283 — Work orders: the style picture as a 76 px column and on t
   })
 })
 // ── end F-SA-283
+
+// ---- N33: the filter bar above the list --------------------------------------------------------------------------------------------
+describe('N33 — Work orders: the filter bar', () => {
+  it('an older link shows in the bar: its customer, its state, its deadline and the four computed filters', () => {
+    expect(barTermOf(terms(''))).toBe('')
+    const bar = barTermOf(terms(`party=${A}&view=DRAFT&due=overdue&waitingOn=BRAND&risk=AT_RISK&blockedBy=HOLD&customerUrgency=ASKED&rush=true`))
+    for (const part of [`customer:${A}`, 'status:DRAFT', 'due:late', 'waitingOn:BRAND', 'risk:AT_RISK', 'blockedBy:HOLD', 'urgency:ASKED', 'rush:true']) expect(bar.split(';')).toContain(part)
+    // The tabs Open, Late and All are not a status; a day the bar has no word for is not guessed.
+    for (const other of ['view=open', 'view=late', 'view=all', 'due=next-7-days']) expect(barTermOf(terms(other)), other).toBe('')
+  })
+
+  it('several customers at once; one alone stays the address key the other Production pages carry', () => {
+    const two = { ...terms(''), ...barChange(terms(''), `customer:${A},${B}`) }
+    expect(two).toMatchObject({ party: null, f: `customer:${A},${B}` })
+    expect(listQueryOf(two)).toMatchObject({ partyId: undefined, f: `customer:${A},${B}`, open: true })
+    const one = { ...two, ...barChange(two, `customer:${B}`) }
+    expect(one).toMatchObject({ party: B, f: '' })
+    expect(barTermOf(one)).toBe(`customer:${B}`)
+  })
+
+  it('a status in the bar looks in every work order; taken away the list is the open ones again; Late stays Late', () => {
+    expect(barChange(terms(''), 'status:COMPLETED')).toMatchObject({ view: 'COMPLETED', f: '' })
+    const two = { ...terms(''), ...barChange(terms(''), 'status:DRAFT,COMPLETED') }
+    expect(two).toMatchObject({ view: 'all', f: 'status:DRAFT,COMPLETED' })
+    expect(barChange(two, '')).toMatchObject({ view: 'open', f: '' })
+    expect(barChange(terms('view=all'), 'rush:true')).toMatchObject({ view: 'all' })
+    expect({ ...terms('view=late'), ...barChange(terms('view=late'), 'status:RELEASED') }).toMatchObject({ view: 'late', f: 'status:RELEASED' })
+    // A state tile replaces the bar's status: never two states that no row can have at once.
+    expect(listTiles(two, null).find((tile) => tile.id === 'released')!.next).toEqual({ view: 'RELEASED', f: '' })
+  })
+
+  it('a change of the bar never leaves the older form beside the new one; the address brings the same bar back (Back, a copied link)', () => {
+    const old = terms('risk=AT_RISK&due=this-week&rush=true')
+    const next = { ...old, ...barChange(old, `${barTermOf(old)};department:CUTTING`) }
+    expect(next).toMatchObject({ risk: null, due: null, rush: false })
+    const back = terms(listAddress('/p', next).split('?')[1]!)
+    expect(back).toEqual(next)
+    for (const part of ['risk:AT_RISK', 'due:this-week', 'rush:true', 'department:CUTTING']) expect(barTermOf(back).split(';')).toContain(part)
+  })
+
+  it('the tiles count under the bar, without the status they pick themselves; Clear filters takes the bar off', () => {
+    expect(countTermOf(terms(''))).toBeUndefined()
+    expect(countTermOf(terms(`party=${A}&view=DRAFT`))).toBe(`customer:${A}`)
+    expect(narrowed(terms('f=product:x'))).toBe(true)
+    expect(cleared(terms('f=product:x')).f).toBe('')
+  })
+
+  it('the bar’s fixed values are the API’s own (risk.ts) and every one has its words in both languages', () => {
+    const values = (key: string) => (WORK_ORDER_FILTERS.fields.find((field) => field.key === key) as { values?: readonly string[] }).values
+    expect(values('risk')).toEqual([...WORK_ORDER_RISKS])
+    expect(values('blockedBy')).toEqual([...BLOCKED_BY])
+    expect(values('urgency')).toEqual([...CUSTOMER_URGENCY_STATES])
+    for (const locale of LOCALES) {
+      const t = createTranslator(locale, messagesFor(locale, ['production']).production!)
+      const tf = createTranslator(locale, messagesFor(locale, ['list-filters'])['list-filters']!)
+      for (const key of [...values('status')!.map((value) => `status.${value}`), ...values('waitingOn')!.map((value) => `waitingChoice.${value}`), ...values('risk')!.map((value) => `risk.${value}`), ...values('blockedBy')!.map((value) => `blocked.${value}`)]) expect(t(key), `${locale} ${key}`).not.toBe(key)
+      for (const field of WORK_ORDER_FILTERS.fields) expect(tf(`field.${field.key}`), `${locale} ${field.key}`).not.toBe(`field.${field.key}`)
+    }
+  })
+})

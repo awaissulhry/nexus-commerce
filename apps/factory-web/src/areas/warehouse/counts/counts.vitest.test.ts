@@ -17,6 +17,8 @@ import { designScreen as listScreen } from './list/fixtures'
 import {
   addressOf,
   addressText,
+  COUNT_BAR,
+  ROW_VIEWS,
   COUNT_CSV_COLUMNS,
   countProblem,
   countsCan,
@@ -72,12 +74,26 @@ describe('counts: saved rows, the address and the tiles', () => {
 
   it('reads and writes the address (open is the default; ?new=1 opens New count)', () => {
     const address = addressOf(new URLSearchParams('view=waiting&q=rack&site=s1&new=1'))
-    expect(address).toEqual({ view: 'waiting', q: 'rack', siteId: 's1', isNew: true })
+    expect(address).toEqual({ view: 'waiting', q: 'rack', siteId: 's1', isNew: true, f: '' })
     expect(addressText(address)).toBe('?view=waiting&q=rack&site=s1&new=1')
     expect(addressOf(new URLSearchParams('view=nonsense')).view).toBe('open')
-    expect(addressText({ view: 'open', q: ' ', siteId: null, isNew: false })).toBe('')
+    expect(addressText({ view: 'open', q: ' ', siteId: null, isNew: false, f: '' })).toBe('')
     expect(recordTabOf('approval')).toBe('approval')
     expect(recordTabOf('x')).toBe('lines')
+  })
+
+  it('N33: the filter bar — a state row and a site of an old link show in it; several states look in every count; the rows and tiles follow it', () => {
+    const SITE = '0190f0e2-6666-7000-8000-000000000001'
+    const of = (query: string) => addressOf(new URLSearchParams(query))
+    expect(COUNT_BAR.term(of(`view=counting&site=${SITE}`))).toBe(`site:${SITE};status:COUNTING`)
+    expect(COUNT_BAR.term(of('view=waiting'))).toBe('')
+    expect(COUNT_BAR.change(of(''), 'status:APPLIED,SIGNED_OFF;started:last-week')).toEqual({ siteId: null, view: 'all', f: 'status:APPLIED,SIGNED_OFF;started:last-week' })
+    expect(COUNT_BAR.change(of('view=counting'), '')).toEqual({ siteId: null, view: 'open', f: '' })
+    expect(COUNT_BAR.change(of('view=waiting'), `site:${SITE}`)).toEqual({ siteId: SITE, f: '' })
+    expect(COUNT_BAR.counts(of('view=counting&f=kind:CYCLE'))).toBe('kind:CYCLE')
+    expect(addressText(of('view=waiting&f=kind:CYCLE'))).toBe('?view=waiting&f=kind%3ACYCLE')
+    // The rows that are no single state stay in the Rows menu; the single states are the bar's.
+    expect(LIST_VIEWS.filter((view) => !ROW_VIEWS.includes(view))).toEqual(['drafts', 'counting', 'applied', 'signedOff', 'cancelled'])
   })
 
   it('says the scope in parts: the whole site when nothing narrows it', () => {

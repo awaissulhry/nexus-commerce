@@ -224,6 +224,8 @@ export interface PartyQuery {
   work?: PartyWorkGroup
   sort?: PartySort
   band?: boolean
+  /** N33: the filter bar's term (Customers). */
+  f?: string | undefined
   limit?: number
   cursor?: string | null
 }
@@ -239,6 +241,7 @@ export function partyQueryParams(query: PartyQuery): Record<string, string | num
     work: query.work, // F-CL-201
     sort: query.sort, // F-CL-201
     band: query.band ? 'true' : undefined, // F-CL-201
+    f: query.f || undefined, // N33
     limit: query.limit ?? 50,
     cursor: query.cursor ?? undefined,
   }

@@ -9,7 +9,7 @@ import { createQuote, duplicateQuote, findCustomers, getParty, listQuotes, nextN
 // F-SA-212: the Picture cell is the ONE picture part (its batch read; #1649's browserAddress kept there).
 import { pictureReader } from '../../../../lib/record-picture/api'
 import { useDuplicate } from '../duplicate/use-duplicate'
-import { abilitiesOf, filtersOfTile, grainsOf, NO_FILTERS, quotesMoved, romeToday, tileCount, type ListFilters, type QuoteTile, type TileCount } from '../model'
+import { abilitiesOf, grainsOf, NO_FILTERS, quotesMoved, romeToday, tileBarTerm, tileCount, tileFilters, type ListFilters, type QuoteTile, type TileCount } from '../model'
 // F-CQ-102: the group and the order of the list (the band's doors, Most urgent first), and the urgent read's 2,000 refusal.
 import { isQuoteGroupTerm, isQuoteListSort, serverSortOf, URGENT_TOO_MANY, type QuoteGroupTerm, type QuoteListSort } from '../model'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
@@ -26,8 +26,10 @@ import { quoteRecordOf, quoteRightsOf, type QuoteActKind, type QuoteRecord } fro
 import { useQuoteDialog } from '../record/use-quote-dialog'
 import type { QuoteDialog } from '../record/record-model'
 // F-SA-224: the one customer filter of the Sales lists (`?party=`; names only: Quotes has no count read per customer).
-import { partyOfAddress, type SwitcherState } from '../../_shared/customer-switcher/model'
-import type { PartyRow } from '../api'
+import { partyOfAddress } from '../../_shared/customer-switcher/model'
+// N33: the filter bar above the list.
+import { QUOTE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import { termOfAddress, valuesIn, withoutField } from '../../../../list-frame/filters/model'
 import { readProblem, writeProblem } from '../problems'
 import type { NewQuoteModel, QuotesListActions, QuotesListViewModel } from './list-model'
 // B-W2b-316: New quote › Start from Template / Inquiry.
@@ -41,13 +43,13 @@ import type { ListScope } from '../../_shared/scoped-list-tools/ScopedListTools'
  * F-SA-277 (sales page plan R5, P18; 11-customer-page §3.6): the ONE Quotes list, for every page that shows it — Sales › Quotes and
  * the customer page's Quotes & incoming. The body of the Quotes page's container moved here as it was (SCR-034: the quotes the person
  * may see — quotes.view over companies and customers, the API filters —, the tiles' counts — one read per tile's status, so each
- * number is the list's total under that filter; "200+" past one page —, live changes behind "n updates · Show", the Customer
- * switcher, New quote with its customer, contacts, defaults and the number it will get, Duplicate, Cancel N). The host says:
+ * number is the list's total under that filter; "200+" past one page —, live changes behind "n updates · Show", the filter
+ * bar (N33), New quote with its customer, contacts, defaults and the number it will get, Duplicate, Cancel N). The host says:
  *
  *   basePath   its list's own path under /w/<company> ('/sales/quotes'): where the page writes its address and where Copy link of a
  *              saved view opens; the company prefix is the session's, never parsed from the path
  *   locked     `party`: one customer's quotes — in EVERY read (the rows, the tiles, the tools' query for Export ▾, Export N and saved
- *              views), never cleared (Clear all keeps it), and no Customer switcher and no customer chip (the view's filters never
+ *              views), never cleared (Clear all keeps it), and no customer field in the filter bar (the view's filters never
  *              hold it)
  *   embedded   the host draws what sits above the list (its title; no Quote speed under it — the page's own part)
  *   terms      'address' (default: Sales › Quotes — `?status=&mine=1&expiring=1&q=&party=`, so a filtered list can be shared and
@@ -140,6 +142,7 @@ export function filtersOf(params: { get(name: string): string | null } | null): 
     expiring: params?.get('expiring') === '1' && status === 'SENT',
     q: params?.get('q') ?? '',
     party: partyOfAddress(params), // F-SA-224
+    f: termOfAddress(params), // N33
     // F-CQ-102: the group and the order, only when the address says them.
     ...(isQuoteGroupTerm(params?.get('group')) ? { group: params?.get('group') as QuoteGroupTerm } : {}),
     ...(isQuoteListSort(params?.get('sort')) ? { sort: params?.get('sort') as QuoteListSort } : {}),
@@ -156,29 +159,31 @@ export function searchOf(filters: ListFilters): string {
   // F-CQ-102: the group and the order (Sales › Quotes keeps them in its address; a host's list in its memory).
   if (filters.group) search.set('group', filters.group)
   if (filters.sort) search.set('sort', filters.sort)
+  if (filters.f) search.set('f', filters.f) // N33
   const text = search.toString()
   return text ? `?${text}` : ''
 }
 
 // ---- F-SA-277: the host's lock and terms, pure (a test holds them without a DOM) ----
-/** The customer every read narrows to: the host's lock, else the switcher's choice. */
+/** The customer every read narrows to: the host's lock, else the ONE customer of the address (several are in the bar's term). */
 export const quotesPartyOf = (host: Lock, filters: Pick<ListFilters, 'party'>): string | null => host.locked?.party ?? filters.party ?? null
 
 /** The rows' read: the filters, the lock over the chosen customer. */
 export function quotesReadOf(host: Lock, filters: ListFilters): ListFilter {
   const partyId = quotesPartyOf(host, filters)
-  const sort = serverSortOf(filters.sort) // F-CQ-102: only Most urgent first is a server term
-  return { status: filters.status ?? undefined, mine: filters.mine, q: filters.q, ...(partyId ? { partyId } : {}), ...(filters.group ? { group: filters.group } : {}), ...(sort ? { sort } : {}) }
+  const sort = serverSortOf(filters.sort) // F-CQ-102; N33: the last day's order too
+  return { status: filters.status ?? undefined, mine: filters.mine, q: filters.q, ...(partyId ? { partyId } : {}), ...(filters.group ? { group: filters.group } : {}), ...(sort ? { sort } : {}), /* N33 */ ...(filters.expiring ? { expiring: true } : {}), ...(filters.f ? { f: filters.f } : {}) }
 }
 
-/** A tile's read (its own status, only mine), the lock over the chosen customer (a tile keeps the customer). */
-export function quotesTileReadOf(host: Lock, filters: Pick<ListFilters, 'party'>, tile: QuoteTile): ListFilter {
+/** A tile's read (its own status, only mine), the lock over the chosen customer (a tile keeps the customer; N33: and the rest of the bar). */
+export function quotesTileReadOf(host: Lock, filters: Pick<ListFilters, 'party'> & { readonly f?: string }, tile: QuoteTile): ListFilter {
   const partyId = quotesPartyOf(host, filters)
-  return { status: TILE_READS[tile].status, mine: TILE_READS[tile].mine, ...(partyId ? { partyId } : {}) }
+  const f = tileBarTerm(tile, filters.f ?? '')
+  return { status: TILE_READS[tile].status, mine: TILE_READS[tile].mine, ...(partyId ? { partyId } : {}), ...(tile === 'expiring' ? { expiring: true } : {}), ...(f ? { f } : {}) }
 }
 
-/** The filters the view draws and the list keeps: a locked customer is the host's (no switcher, no chip; Clear all keeps it). */
-export const quotesFiltersFor = (host: Lock, filters: ListFilters): ListFilters => withHostDefaults(host, host.locked?.party ? { ...filters, party: null } : filters)
+/** The filters the view draws and the list keeps: a locked customer is the host's (no customer field in the bar; Clear all keeps it). */
+export const quotesFiltersFor = (host: Lock, filters: ListFilters): ListFilters => withHostDefaults(host, host.locked?.party ? { ...filters, party: null, f: withoutField(filters.f, 'customer') /* N33 */ } : filters)
 
 /** F-CQ-102: a host's default group and order fill what the filters do not say (Clear all keeps them; null is "every state" on purpose). */
 function withHostDefaults(host: Lock, filters: ListFilters): ListFilters {
@@ -191,7 +196,7 @@ function withHostDefaults(host: Lock, filters: ListFilters): ListFilters {
 export const quotesAddress = (base: string, filters: ListFilters): string => `${base}${searchOf(filters)}`
 
 /** The list's terms as its tools read them on an embedding host (Export ▾, Export N, saved views): the lock in, so the file is the screen. */
-export const quotesToolsQuery = (host: Lock, filters: ListFilters): string => searchOf({ ...filters, party: quotesPartyOf(host, filters), sort: serverSortOf(filters.sort) ?? null /* F-CQ-102: the file follows a server order only */ }).replace(/^\?/, '')
+export const quotesToolsQuery = (host: Lock, filters: ListFilters): string => searchOf({ ...filters, party: quotesPartyOf(host, filters), sort: serverSortOf(filters.sort) ?? null /* F-CQ-102: the server's orders (newest is its default) */ }).replace(/^\?/, '')
 
 /** A saved view's terms back into the list's memory (a lock stays the host's). */
 export const quotesFromQuery = (host: Lock, query: string): ListFilters => quotesFiltersFor(host, filtersOf(new URLSearchParams(query.replace(/^\?/, ''))))
@@ -221,8 +226,8 @@ export function useQuotesList(host: QuotesListHost): { model: QuotesListViewMode
     if (lastGroup.current === hostGroup) return
     lastGroup.current = hostGroup
     setKept((now) => {
-      if (now.group === undefined && now.status === null) return now
-      const next: ListFilters = { ...now, status: null }
+      if (now.group === undefined && now.status === null && valuesIn(QUOTE_FILTERS, now.f, 'status').length === 0) return now
+      const next: ListFilters = { ...now, status: null, expiring: false, f: withoutField(now.f, 'status') /* N33 */ }
       delete next.group
       return next
     })
@@ -257,6 +262,7 @@ export function useQuotesList(host: QuotesListHost): { model: QuotesListViewMode
         setCursor(page.nextCursor)
         if (!more) setAsOf(new Date().toISOString())
       } catch (error) {
+        if (wanted !== filtersRef.current) return // N33
         // F-CQ-102: more than 2,000 quotes for Most urgent first: its own words (the view offers Newest first).
         setRows((current) => ({ ...current, problem: urgentRefused(error) ? URGENT_TOO_MANY : readProblem(error) }))
       }
@@ -266,8 +272,11 @@ export function useQuotesList(host: QuotesListHost): { model: QuotesListViewMode
 
   // F-SA-224: the tiles count the chosen customer's quotes as the rows do (F-SA-277: the host's lock wins).
   const tileParty = quotesPartyOf(lockHost, filters)
+  const tileTerm = withoutField(filters.f, 'status') // N33: the tiles count under the bar, but its state
+  const tilesId = useRef(0)
   const loadTiles = useCallback(async () => {
     if (noTiles) return // F-CQ-102: a host that draws no tiles reads none
+    const id = ++tilesId.current // N33: the numbers of the newest filter only
     const today = romeToday()
     const entries = await Promise.all(
       (Object.keys(TILE_READS) as QuoteTile[]).map(async (tile): Promise<[QuoteTile, TileCount]> => {
@@ -276,7 +285,7 @@ export function useQuotesList(host: QuotesListHost): { model: QuotesListViewMode
           let next: string | null = null
           // At most 4 pages (200 rows) per tile: past that the tile says "200+".
           for (let page = 0; page < 4; page++) {
-            const answer = await listQuotes(api, quotesTileReadOf(lockHost, { party: tileParty }, tile), next)
+            const answer = await listQuotes(api, quotesTileReadOf(lockHost, { party: tileParty, f: tileTerm }, tile), next)
             all.push(...answer.quotes)
             next = answer.nextCursor
             if (!next) break
@@ -287,8 +296,8 @@ export function useQuotesList(host: QuotesListHost): { model: QuotesListViewMode
         }
       }),
     )
-    setTiles(Object.fromEntries(entries) as Record<QuoteTile, TileCount>)
-  }, [api, session.user.id, tileParty, lockHost, noTiles])
+    if (id === tilesId.current) setTiles(Object.fromEntries(entries) as Record<QuoteTile, TileCount>)
+  }, [api, session.user.id, tileParty, tileTerm, lockHost, noTiles])
 
   useEffect(() => {
     setRows({ items: null, more: false, problem: null })
@@ -330,40 +339,7 @@ export function useQuotesList(host: QuotesListHost): { model: QuotesListViewMode
   })
 
   // F-SA-277: the page writes its address; a list in memory keeps its terms (the lock stays the host's).
-  const go = (next: ListFilters) => (memory ? setKept(quotesFiltersFor(lockHost, next)) : router.replace(quotesAddress(base, next)))
-
-  // ── F-SA-224: the Customer switcher — the customers the reader may see (GET /parties?role=CUSTOMER, searched on the server after
-  // 250 ms), the chosen one's name from the rows, else its record (a customer the reader may not open: named by no one). ──
-  const [customerQuery, setCustomerQuery] = useState('')
-  const [customerSearched, setCustomerSearched] = useState('')
-  const [customers, setCustomers] = useState<{ rows: PartyRow[] | null; problem: string | null }>({ rows: null, problem: null })
-  useEffect(() => {
-    const timer = setTimeout(() => setCustomerSearched(customerQuery.trim()), 250)
-    return () => clearTimeout(timer)
-  }, [customerQuery])
-  useEffect(() => {
-    if (lock) return // F-SA-277: a locked customer has no switcher (nothing to read)
-    const abort = new AbortController()
-    findCustomers(api, customerSearched, companyId || null, abort.signal)
-      .then((found) => !abort.signal.aborted && setCustomers({ rows: found, problem: null }))
-      .catch((error: unknown) => !abort.signal.aborted && setCustomers({ rows: [], problem: readProblem(error) }))
-    return () => abort.abort()
-  }, [api, customerSearched, companyId, lock])
-  const chosen = filters.party ?? null
-  const [chosenName, setChosenName] = useState<{ id: string; name: string | null } | null>(null)
-  const inRows = chosen ? ((rows.items ?? []).find((row) => row.partyId === chosen)?.partyName ?? customers.rows?.find((row) => row.id === chosen)?.legalName ?? null) : null
-  useEffect(() => {
-    if (!chosen || inRows || chosenName?.id === chosen) return
-    let gone = false
-    getParty(api, chosen)
-      .then((found) => !gone && setChosenName({ id: chosen, name: found.legalName }))
-      .catch(() => !gone && setChosenName({ id: chosen, name: null }))
-    return () => {
-      gone = true
-    }
-  }, [api, chosen, inRows, chosenName?.id])
-  const switcherState: SwitcherState = { customers: customers.rows?.map((row) => ({ id: row.id, code: row.code, name: row.tradeName ?? row.legalName, archived: row.status === 'ARCHIVED' })) ?? null, total: customers.rows?.length ?? 0, limited: false, problem: customers.problem }
-  // ── end F-SA-224 ──
+  const go = (next: ListFilters) => (memory ? setKept(quotesFiltersFor(lockHost, next)) : router.replace(quotesAddress(base, next), { scroll: false }))
 
   // ---- New quote ------------------------------------------------------------------------------------------------------
   const searchSeq = useRef(0)
@@ -390,7 +366,7 @@ export function useQuotesList(host: QuotesListHost): { model: QuotesListViewMode
     newFrom.reset()
     if (!open) {
       setNewQuote(null)
-      if (!memory && params?.get('new')) router.replace(quotesAddress(base, filters)) // F-SA-277: the page's own term
+      if (!memory && params?.get('new')) router.replace(quotesAddress(base, filters), { scroll: false }) // F-SA-277: the page's own term
       return
     }
     setNewQuote(emptyNew(session.companies, companyId))
@@ -543,8 +519,8 @@ export function useQuotesList(host: QuotesListHost): { model: QuotesListViewMode
     unread: readsThreads ? unread : null,
     readsRequests: session.permissions.includes('sales.inquiries.view'),
     readsOrders: session.permissions.includes('orders.view'),
-    // F-SA-224; F-SA-277: a host that locks the customer draws no switcher.
-    switcher: lock ? null : { state: switcherState, query: customerQuery, searching: customerQuery.trim() !== customerSearched, partyName: chosen ? (inRows ?? (chosenName?.id === chosen ? chosenName.name : undefined)) : undefined },
+    lockedCustomer: lock !== null, // F-SA-277; N33: its bar has no customer field
+    lockedParty: lock ?? undefined,
   }
 
 
@@ -564,8 +540,7 @@ export function useQuotesList(host: QuotesListHost): { model: QuotesListViewMode
 
   const actions: QuotesListActions & { onOpenRow: (id: string, newTab: boolean) => void } = {
     onFilters: go,
-    onTile: (tile) => go({ ...filtersOfTile(tile), party: filters.party ?? null /* F-SA-224: a tile keeps the customer */ }),
-    onCustomerSearch: setCustomerQuery, // F-SA-224
+    onTile: (tile) => go(tileFilters(tile, filters)),
     onMore: () => void load(true, cursor),
     onRetry: () => {
       setRows({ items: null, more: false, problem: null })

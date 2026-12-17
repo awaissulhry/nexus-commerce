@@ -86,6 +86,45 @@ export function onBehalfRefusal(facts: OnBehalfFacts): ScanRefusal | null {
   return null
 }
 
+// ---- S5 N25: Done for and Start for a person, with no scan (phone, tablet and office) ---------------------------------------------
+
+/**
+ * S5 N25 (owner round 2026-12-17; session-5 plan.md § 2 N25 "Done for" / "Start for"): the team leader (or the office) records that a
+ * person finished a basket at its step (a REPORT on behalf, as above) or STARTED it (a START on behalf, POST /production/on-behalf/start:
+ * the twin of the report — the same reason tiles, the same person rules and notice check, the leader as who entered it). The station
+ * is the one picked, else the device's own (a tablet's); a phone has none: a site that names workers records the work with no station
+ * (its phones' own scans do the same), a site that records stations needs one.
+ *   HERE     the station named is an ACTIVE station of the site
+ *   UNKNOWN  a station was named that is not
+ *   NONE     no station at all (none picked, none on the device)
+ */
+export type HandStation = 'HERE' | 'UNKNOWN' | 'NONE'
+
+export interface HandActFacts extends Omit<OnBehalfFacts, 'stationHere' | 'leadId'> {
+  /** Who enters it: the team leader signed in; in the office the person's own worker at the site, if they have one (their own work is their own scan). */
+  readonly leadId: string | null
+  readonly station: HandStation
+}
+
+/** Why this Done for / Start for cannot be entered, or null (see above). Words never name the person. */
+export function handActRefusal(facts: HandActFacts): ScanRefusal | null {
+  if (facts.station === 'UNKNOWN' || (facts.station === 'NONE' && facts.scanSubject === 'STATION')) return refused('BEHALF_STATION_UNKNOWN', 'This is not an active station of this site.', 'Pick a station of this site.')
+  const person = personRefusal(facts)
+  if (person) return person
+  const tile = ON_BEHALF_REASONS.find((reason) => reason.code === facts.reasonCode)
+  if (tile?.needsNote && !facts.note) return refused('BEHALF_NOTE_MISSING', 'With "Other" say why in a few words.', 'Write why, then send it again.')
+  return null
+}
+
+/** How an office entry's `reason` starts (never the team leader's mark: the record says who entered it). */
+export const OFFICE_HAND_MARK = 'Entered in the office'
+
+/** The `reason` of a Done for or a Start for: who entered it (the mark), the tile's English words, the note when there is one. */
+export function handReasonText(by: EnteredBy, code: OnBehalfReasonCode, note: string | null): string {
+  const lead = onBehalfReasonText(code, note)
+  return by === 'LEAD' ? lead : `${OFFICE_HAND_MARK}${lead.slice(ON_BEHALF_MARK.length)}`
+}
+
 // ---- owb-fl-lm16: the office counts at a chain's cell on someone's behalf ----------------------------------------------------------
 
 /**

@@ -1,5 +1,6 @@
 import { command } from '../../../core/command'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
+import { askHandlers } from './asks-follow' // owr-s3-asks
 import { followOrder } from './moves'
 import { followDepositInCommand } from './schedule'
 // B-OP-043 (order page N6, lines-derived): the orders a shipment carries.
@@ -31,12 +32,15 @@ import { orderOfCell } from '../../production/brand/facts'
  *   sales.ordersFollowDeposits     B-W2a-30 (SAL-216): payment.deposit_paid — the step of the order's payment schedule
  *                                  that names the request (the DEPOSIT step, or B-W2a-F2 a BEFORE_SHIPPING step's own
  *                                  request) becomes PAID (with the request's paidAt); nothing to do: no command
+ *   owr-s3-asks (./asks-follow.ts): what we asked the customer about an order follows it (a deposit to pay, an ended order, a worker's
+ *   question answered)
  */
 
 const SHIPPED_MOVES = new Set(['SHIPPED', 'DELIVERED', 'RETURNED'])
 
 export function orderHandlers(): EventHandler[] {
   return [
+    ...askHandlers(), // owr-s3-asks
     defineHandler({
       name: 'sales.ordersFollowWorkOrders',
       events: ['workorder.released'],

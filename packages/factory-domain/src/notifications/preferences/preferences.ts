@@ -80,6 +80,22 @@ export const DECIDED_MESSAGE_KEYS: ReadonlySet<string> = new Set([
   'notifications.production.customerRefusedTop',
   'notifications.production.customerRefusedNewDate',
   // ---- end B-PR-32
+  // ---- owr-s3-asks: the customer's other answers (factory-domain sales/orders/office-notices ANSWER_DECIDED_KEYS).
+  'notifications.orders.customerApprovedDesign',
+  'notifications.orders.customerApprovedDesignChanges',
+  'notifications.orders.customerRefusedDesign',
+  'notifications.orders.customerAcceptedChange',
+  'notifications.orders.customerRefusedChange',
+  'notifications.orders.customerApprovedSample',
+  'notifications.orders.customerApprovedSampleChanges',
+  'notifications.orders.customerRefusedSample',
+  'notifications.orders.customerApprovedColour',
+  'notifications.orders.customerApprovedColourChanges',
+  'notifications.orders.customerRefusedColour',
+  'notifications.orders.customerApprovedLeather',
+  'notifications.orders.customerApprovedLeatherChanges',
+  'notifications.orders.customerRefusedLeather',
+  // ---- end owr-s3-asks
 ])
 
 /** The ASSIGNMENT sentences of a mail given to a person (a team inbox's mail, B-W2b-394): their message keys start so. */

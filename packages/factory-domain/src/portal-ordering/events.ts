@@ -100,6 +100,31 @@ export const events = [
     live: { permission: 'orders.view', fields: ['noticeId', 'salesOrderId'] },
   }),
   // ---- end owb- po2.2
+  // ---- owr-s3-asks (N14 items 4 and 5): the office answered "I paid" (recorded, or not found), and a customer's ask of ours for a file
+  // (asked, asked again; answered with a file). Ids and states only: never the amount, the words of either side, a file's name or a
+  // person; the party only ROUTES the message.
+  defineEvent({
+    type: 'payment_notice.answered',
+    context: 'portal-ordering',
+    description: 'The office answered a customer who said it paid: the payment was recorded, or it was not found (the customer is told; nothing owed changes by it).',
+    payload: z.strictObject({ noticeId: z.uuid(), salesOrderId: z.uuid(), partyId: z.uuid(), answer: z.enum(['RECORDED', 'DISMISSED']) }),
+    live: { permission: 'orders.view', fields: ['noticeId', 'salesOrderId'] },
+  }),
+  defineEvent({
+    type: 'customer_file_ask.asked',
+    context: 'portal-ordering',
+    description: 'A customer asked the factory for a file on one of its orders, or asked again because the file that came was not right.',
+    payload: z.strictObject({ askId: z.uuid(), recordType: z.enum(['SalesOrder', 'PortalOrderRequest']), recordId: z.uuid(), partyId: z.uuid(), again: z.boolean() }),
+    live: { permission: 'orders.view', fields: ['askId', 'recordType', 'recordId'] },
+  }),
+  defineEvent({
+    type: 'customer_file_ask.answered',
+    context: 'portal-ordering',
+    description: "The office answered a customer's ask for a file with a file shared with it.",
+    payload: z.strictObject({ askId: z.uuid(), recordType: z.enum(['SalesOrder', 'PortalOrderRequest']), recordId: z.uuid(), partyId: z.uuid() }),
+    live: { permission: 'orders.view', fields: ['askId', 'recordType', 'recordId'] },
+  }),
+  // ---- end owr-s3-asks
   // B-W2b-F15: the office decided a delivery address a customer added in the portal (sales/portal-ordering address-check.ts:
   // approved or refused by hand, or approved by accepting a request that names it). The customer's person who asked hears it
   // (platform/portal/notifications rules/addresses.ts). Ids and the decision only: never the address, the reason or a name.

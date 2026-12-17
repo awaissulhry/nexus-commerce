@@ -12,6 +12,8 @@ import { SUPPLIER_DOCUMENT_SOURCE } from '../../../../modules/purchasing/portal-
 import { APPROVALS_SOURCE } from '../../../approvals-out/task-source'
 // B-W2b-256: a declaration asked of a supplier in its portal (answered by its upload).
 import { SUPPLIER_DECLARATION_SOURCE } from '../../../../modules/compliance/declarations-asked/task-source'
+// owr-s3-asks: what an order asks of its customer: the deposit, the rest before shipping, a worker's question.
+import { DEPOSIT_REQUEST_SOURCE, FLOOR_ASK_SOURCE, REST_REQUEST_SOURCE } from '../../../../modules/sales/orders/ask-sources'
 
 /**
  * Where partner tasks come from (B-W2b-167, COL-043; plan W2b-3 "Sources"): one file per source in this folder, one line in
@@ -51,6 +53,10 @@ export const TASK_SOURCES: readonly TaskSource[] = Object.freeze([
   APPROVALS_SOURCE,
   // B-W2b-256: a declaration asked of a supplier (REACH SVHC, RSL, PFAS-free, nickel, Cr VI), closed by its upload.
   SUPPLIER_DECLARATION_SOURCE,
+  // owr-s3-asks (N14 items 3, 13): kept to the order's facts by modules/sales/orders/asks-follow.ts; never marked done by hand.
+  DEPOSIT_REQUEST_SOURCE,
+  REST_REQUEST_SOURCE,
+  FLOOR_ASK_SOURCE,
 ])
 
 const byPrefix = new Map<string, TaskSource>()

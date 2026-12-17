@@ -6,6 +6,8 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { actorIdOf, dateOf, dayOf, officeOf, todayOf } from '../employees/access'
 import { lockStructure, lockUnit, readUnit, unitRecordView, type UnitRow } from './read'
 import { refuseAll, tenantOf, writableUnit } from './units'
+// S5 N26: who had which basket (the office's history): a merge gives the merged units' orders to the kept one.
+import { teamActs, trackActs, type TeamRowFact, type TrackAct } from '../../production/history/track'
 
 /**
  * Merge (owb-ss5 step 5.2; design § 5zb "Merge teams (or units), ANY number … Every person and every order moves. The others are
@@ -121,10 +123,13 @@ export async function mergeUnits(caller: CommandCaller, body: MergeBody, idempot
     for (const update of plan.updateRows) {
       await tx.orderTeam.update({ where: { id: update.rowId }, data: { inCharge: update.inCharge, basketShare: update.basketShare, bundleIds: [...update.bundleIds], version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     }
+    const made: (TeamRowFact & { readonly salesOrderId: string })[] = []
     for (const insert of plan.insertRows) {
+      const insertedId = newId()
+      made.push({ id: insertedId, teamId: kept.id, siteId: insert.siteId, salesOrderId: insert.salesOrderId })
       await tx.orderTeam.create({
         data: {
-          id: newId(),
+          id: insertedId,
           companyId: insert.companyId,
           partyId: insert.partyId,
           siteId: insert.siteId,
@@ -141,6 +146,14 @@ export async function mergeUnits(caller: CommandCaller, body: MergeBody, idempot
         select: { id: true },
       })
     }
+    // S5 N26: each order's teams before and after the merge (the merged units taken off, the kept one given where it is new).
+    const endedRows = new Set(plan.endRows)
+    const tracked: TrackAct[] = orderIds.flatMap((salesOrderId) => {
+      const before = orderRows.filter((row) => row.salesOrderId === salesOrderId)
+      const after = [...before.filter((row) => !endedRows.has(row.id)), ...made.filter((row) => row.salesOrderId === salesOrderId)]
+      return teamActs({ salesOrderId, before, after, reason: 'The teams were merged.' })
+    })
+    await trackActs(tools, tracked)
     const touched = [...plan.updateRows.map((row) => ({ salesOrderId: row.salesOrderId, fromRowIds: row.fromRowIds, inCharge: row.inCharge })), ...plan.insertRows.map((row) => ({ salesOrderId: row.salesOrderId, fromRowIds: row.fromRowIds, inCharge: row.inCharge }))]
     for (const order of touched) {
       const first = rowById.get(order.fromRowIds[0]!)!

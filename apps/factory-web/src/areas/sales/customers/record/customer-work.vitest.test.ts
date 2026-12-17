@@ -944,7 +944,7 @@ describe('F-CP-101: All orders by default, written once', () => {
   it('F-CW-102: the page\'s own customer is no narrowing — an empty sheet says "<customer> has no order yet."', async () => {
     const { hostEmptyOf } = await import('../../orders/list/view/OrdersListView')
     const view = readFileSync(new URL('../../orders/list/view/OrdersListView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain('(!!model.customer && !model.locked?.party)')
+    expect(view).toContain("hide: model.locked?.party ? ['customer'] : []") // N33: the customer is in the filter bar, but never the page's own
     const empty = { title: 'Brand Alpha has no order yet.', view: 'all' as const, newOrder: true }
     expect(hostEmptyOf({ empty, rows: 'all' }, false, false)).toBe(empty)
     expect(hostEmptyOf({ empty, rows: 'all' }, true, true)).toBeNull() // a search or another term: "No orders match"

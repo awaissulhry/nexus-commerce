@@ -26,11 +26,11 @@ export function CustomersPage() {
 }
 
 function Customers() {
-  const { depth, windows, sort, workTerm } = useCustomersDepth()
+  const { depth, windows, sort, workTerm, bar } = useCustomersDepth()
   return (
     <>
       {/* owr-s2-32 step 1 (look C-O8): square row tick boxes — N19 (2026-12-17): one rule for the whole Factory (shell/base.css). */}
-      <PartiesList side="customers" depth={depth} sort={sort} workTerm={workTerm} headActions={(reload) => <CustomersImport onApplied={reload} />} />
+      <PartiesList side="customers" depth={depth} sort={sort} workTerm={workTerm} bar={bar} headActions={(reload) => <CustomersImport onApplied={reload} />} />
       {windows}
     </>
   )

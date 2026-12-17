@@ -1,5 +1,5 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { parseScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
@@ -80,7 +80,9 @@ import { timingAfterReportInCommand, timingAfterUndoInCommand } from './hooks/ti
 import { undoViewer } from '@nexus/factory-domain/production/onbehalf/rules'
 import { PRODUCTION_SCAN_BEHALF } from '@nexus/factory-domain/production/onbehalf/permissions'
 import { checklistHoldInCommand } from './hooks/checklist'
-import { onBehalfRecordedInCommand, reportReason, type OnBehalf } from './hooks/onbehalf'
+import { onBehalfRecordedInCommand, reportReason, trackDoneFor, type OnBehalf } from './hooks/onbehalf'
+// S5 N26: an entry on behalf is a hand act of the office's history (DONE_FOR).
+import { prefetchTrack, type TrackPrefetch } from '../history/track'
 // owb-fl2 (S5): the basket's own route and place in the report, and the second Done (a FORWARD move, no second scan).
 import { basketInCommand, isSecondDone, secondDone, type MovedOn } from '../baskets/second-done'
 
@@ -135,6 +137,8 @@ export interface ReportInput {
   readonly override?: VerifiedOverride | undefined
   /** B-W2b-47: the team leader enters it for this person or station (POST /production/on-behalf/report; checked there). */
   readonly onBehalf?: OnBehalf | undefined
+  /** S5 N25 (G8): with `onBehalf` — another team's basket or person (dispatch/own-team.ts), passed with a reason (the override kit). Not part of "the same request". */
+  readonly ownTeam?: { readonly checks: readonly CheckResult[]; readonly override?: OverrideInput | undefined } | undefined
 }
 
 export interface UndoInput {
@@ -448,6 +452,9 @@ async function report(caller: CommandCaller, session: ReportSession, input: Repo
   // B-W2b-47 hook: an entry on behalf happened at the station picked, not at the team leader's tablet.
   const stationId = input.onBehalf ? input.onBehalf.stationId : await stationOf(caller, session)
   const timeZone = session.timeZone ?? (session.timeZone = await caller.withClient((client) => siteTimeZone(client, context.siteId)))
+  // S5 N26: an entry on behalf writes its history row; what the floor role cannot read of it is read now (history/track.ts).
+  const track = input.onBehalf ? await prefetchTrack(caller, { workOrderIds: [bundle.workOrderId], bundleIds: [bundle.id] }) : undefined
+  const { ownTeam: _checked, ...same } = input
 
   const outcome = await judged(
     async () => {
@@ -456,10 +463,10 @@ async function report(caller: CommandCaller, session: ReportSession, input: Repo
         {
           name: 'production.reportScan',
           idempotencyKey: keyOf(context, input.clientScanId),
-          input: { ...input, bundleId: bundle.id, lines: normal.lines },
+          input: { ...same, bundleId: bundle.id, lines: normal.lines },
           ...(deviceTime ? { deviceTime } : {}),
         },
-        (tools) => reportInCommand(tools, { sender: context, bundle, scanned, input, lines: normal.lines, counts, deviceTime, stationId, timeZone }),
+        (tools) => reportInCommand(tools, { sender: context, bundle, scanned, input, lines: normal.lines, counts, deviceTime, stationId, timeZone, track }),
       )
       // owb-fl2: a second Done answers the move, not a scan.
       if ('moved' in result) return { status: replayed ? 'duplicate' : 'accepted', moved: result } as Outcome
@@ -483,6 +490,8 @@ interface ReportWork {
   readonly deviceTime: Date | null
   readonly stationId: string | null
   readonly timeZone: string
+  /** S5 N26: an entry on behalf — the history's prefetch (history/track.ts prefetchTrack; none in the office). */
+  readonly track: TrackPrefetch | undefined
 }
 
 /** The report INSIDE its command: the locks, the facts read again, the rules, the row, its lines, audits and event. */
@@ -530,7 +539,14 @@ async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<S
   const doneAt = named ?? (station ? ((found) => (found.ok ? found.operation.id : null))(operationFor({ operations: basket.route, station: { code: station.code, kind: station.kind }, standing: flow.standing, bundleId: locked.bundle.id, bundle: bundleFacts })) : null)
   if (isOpenFor(workOrder.status, holdPassed) && locked.refusal === null && isSecondDone(basket, flow.standing, locked.bundle.id, doneAt)) {
     // owb-fl-lm16: the office's move names the person it counts for (the floor's, as before, its signed-in worker).
-    return secondDone(tools, { by: { workerId: context.deviceId === null ? (onBehalf?.workerId ?? null) : context.actorId, deviceId: context.deviceId }, workOrder, bundleId: locked.bundle.id, bundleCode: locked.bundle.code, basket, from: doneAt!, stationId: work.stationId, clientScanId: work.input.clientScanId, deviceTime: work.deviceTime })
+    if (work.input.ownTeam) await passChecks(tools, work.input.ownTeam.checks, work.input.ownTeam.override) // S5 N25 (G8)
+    const moved = await secondDone(tools, { by: { workerId: context.deviceId === null ? (onBehalf?.workerId ?? null) : context.actorId, deviceId: context.deviceId }, workOrder, bundleId: locked.bundle.id, bundleCode: locked.bundle.code, basket, from: doneAt!, stationId: work.stationId, clientScanId: work.input.clientScanId, deviceTime: work.deviceTime })
+    // S5 N26: a second Done entered for a person is a hand act: DONE_FOR, its source the move it wrote.
+    if (onBehalf) {
+      const move = await tx.basketMove.findFirst({ where: { groupId: moved.groupId, bundleId: locked.bundle.id }, select: { id: true } })
+      await trackDoneFor(tools, onBehalf, { siteId: workOrder.siteId, workOrderId: workOrder.id, bundleId: locked.bundle.id, operationId: doneAt!, source: { type: 'BasketMove', id: move!.id }, track: work.track, deviceTime: work.deviceTime })
+    }
+    return moved
   }
 
   const decision = reportDecision({
@@ -563,6 +579,8 @@ async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<S
   const guard = await guardReportInCommand(tools, { workOrder, bundle: { id: locked.bundle.id, code: locked.bundle.code, workOrderSizeId: work.bundle.workOrderSizeId }, quantity: flow.quantity, operations: basket.route, operation: decision.operation, standing: flow.standing, counts: work.counts, stationId: work.stationId, components: work.input.components, override: work.input.override, movedInto: movedHere === decision.operation.id })
   // B-W2b-47 hook (hooks/checklist.ts; MES-102): Finish waits for the operation's required steps.
   await checklistHoldInCommand(tools, { bundleId: locked.bundle.id, bundleCode: locked.bundle.code, operationId: decision.operation.id })
+  // S5 N25 (G8): a team leader's entry for another team's basket or person, passed with a reason (after every hard stop above).
+  if (work.input.ownTeam) await passChecks(tools, work.input.ownTeam.checks, work.input.ownTeam.override)
   // Who it names: the site's floor rules (the trigger checks the same).
   const subject = await floorRecordSubjectFor(tx, { siteId: workOrder.siteId, workerId: person, stationId: work.stationId })
   const otherKind = station !== null && station.kind !== decision.operation.workCentreKind
@@ -605,7 +623,7 @@ async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<S
   // B-W2b-46 hook: what the checks found, the override and the lots, kept and told.
   recordGuardsInCommand(tools, guard, { scan: row, workOrder, bundleId: locked.bundle.id, operation: decision.operation })
   // B-W2b-47 hook: the entry on behalf, kept and told.
-  onBehalfRecordedInCommand(tools, onBehalf, { scanId: id, workOrder, bundleId: locked.bundle.id, operationId: decision.operation.id })
+  await onBehalfRecordedInCommand(tools, onBehalf, { scanId: id, workOrder, bundleId: locked.bundle.id, operationId: decision.operation.id, track: work.track, deviceTime: work.deviceTime })
   // B-W2b-53 hook: the scrap above the site's limit waits for the team leader before it posts; the tablet is told. B-W2b-81: its ScrapApproval row is written here.
   return { ...scanView(row, operations, locked.bundle.code, work.lines), scrapWaits: await scrapWaitsInCommand(tools, { id, siteId: workOrder.siteId, scrapQuantity: row.scrapQuantity, createdById: subject.workerId ? context.actorId : null }) }
 }

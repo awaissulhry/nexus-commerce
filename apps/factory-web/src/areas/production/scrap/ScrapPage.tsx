@@ -8,11 +8,10 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { downloadText, useCoalesced, useLive } from '../_shared/hooks'
 import type { Replacement } from '../cutting/api'
-import { romeDayStart } from '../cutting/model'
 import { approveReduction, askReplacement, getScrap, openReductions, refuseReduction, type ScrapRow, type ScrapTiles } from './api'
-// F-PR-02: the customer filter.
-import { useProductionCustomers } from '../_shared/customer/use-customers'
-import { addressOf, addressText, csvOf, leftToReplace, periodFrom, phrase, readProblem, replaceBody, replaceHeld, SCRAP_NAMESPACE, scrapCanOf, writeProblem, type ScrapAddress } from './model'
+// F-PR-02: the customer of the address (N33: picked in the filter bar).
+import { useProductionParty } from '../_shared/customer/use-customers'
+import { addressOf, addressText, askOf, csvOf, leftToReplace, phrase, readProblem, replaceBody, replaceHeld, SCRAP_NAMESPACE, scrapCanOf, writeProblem, type ScrapAddress } from './model'
 import type { ReplaceDraftModel } from './view/ScrapDialogs'
 // B-W2b-126: second quality (MES-133) and a rework's repair (MES-132).
 import { getDowngradeOptions, getDowngrades, getRepair, postDowngrade, withdrawDowngrade } from './api'
@@ -29,9 +28,9 @@ const TIME_ZONE = 'Europe/Rome'
 const PAGE = 50
 
 /**
- * `/w/<company>/production/scrap` (SCR-140): the latest rows of the period (`?period=`, at most 500) with the tiles, the
- * open lower-quantity requests (to decide them), the filters of the address over those rows (`?view=` the tiles' saved
- * filters, `?kind=`, `?group=` a pareto bar in the `?by=` dimension, `?q=`), 50 shown at a time, the row's detail
+ * `/w/<company>/production/scrap` (SCR-140): the newest rows (at most 500) of the period (`?period=`) that the address's filters
+ * keep (N33: asked of the API, before the cut: the filter bar `?f=`, `?view=` the tiles' saved rows, `?group=` a pareto bar in the
+ * `?by=` dimension, `?q=`), with the tiles, the open lower-quantity requests (to decide them), 50 shown at a time, the row's detail
  * (`?open=`) and Replace scrapped quantity (`?replace=`), and live scrap, rework and replacement events behind "N
  * updates · Show".
  */
@@ -54,11 +53,13 @@ function Container() {
   const prefix = pathname.replace(/\/production\/scrap\/?$/, '')
   const can = useMemo(() => scrapCanOf(session.permissions), [session.permissions])
   const address = addressOf(params)
-  // F-PR-02: the customer filter (the rows, the tiles and the downgrades follow it).
-  const customers = useProductionCustomers('scrap')
-  const partyId = customers.partyId
+  const customers = useProductionParty()
+  // N33: what the address asks the API, in one text (the reads follow it; `now` only moves the period's start).
+  const askKey = JSON.stringify(askOf(address, 0))
 
   const [rows, setRows] = useState<ScrapModel['rows']>({ items: null, problem: null })
+  /** N33: the chart's rows: the same filters without the chart's own pressed bar. */
+  const [chart, setChart] = useState<readonly ScrapRow[]>([])
   const [tiles, setTiles] = useState<ScrapTiles | null>(null)
   const [reductions, setReductions] = useState<readonly Replacement[]>([])
   const [asOf, setAsOf] = useState<string | null>(null)
@@ -78,20 +79,20 @@ function Container() {
   const recutKey = useRef<string | null>(null)
   const writeKey = useRef<string | null>(null)
   const readId = useRef(0)
-  const todayStart = romeDayStart(new Date()).getTime()
 
-  const go = useCallback((next: Partial<ScrapAddress>) => router.replace(`${pathname}${addressText({ ...address, ...next })}`), [router, pathname, address])
+  const go = useCallback((next: Partial<ScrapAddress>) => router.replace(`${pathname}${addressText({ ...address, ...next })}`, { scroll: false }), [router, pathname, address])
 
   const load = useCallback(async () => {
     if (!can.view) return
     const id = ++readId.current
     try {
-      const from = periodFrom(address.period, Date.now())
+      const ask = askOf(address, Date.now())
       // B-W2b-126: the downgrades are their own read; a failed one leaves the scrap rows (its tile says "—").
-      const [page, open, downgrades] = await Promise.all([getScrap(api, { from, partyId }), openReductions(api).catch(() => [] as Replacement[]), getDowngrades(api, { from, partyId }).catch(() => null)])
+      const [page, whole, open, downgrades, pressed] = await Promise.all([getScrap(api, ask.list), address.group ? getScrap(api, ask.chart) : null, openReductions(api).catch(() => [] as Replacement[]), getDowngrades(api, ask.second).catch(() => null), ask.secondPressed ? getDowngrades(api, ask.secondPressed).catch(() => null) : null])
       if (id !== readId.current) return
-      setRows({ items: withDowngrades(page.rows, downgrades?.downgrades ?? null), problem: null })
-      setTiles(page.tiles)
+      setRows({ items: withDowngrades(page.rows, (ask.secondPressed ? pressed : downgrades)?.downgrades ?? null), problem: null })
+      setChart((whole ?? page).rows)
+      setTiles((whole ?? page).tiles)
       setSecond(downgrades?.garments ?? null)
       setReductions(open)
       setAsOf(new Date().toISOString())
@@ -100,19 +101,19 @@ function Container() {
       if (id !== readId.current) return
       setRows({ items: null, problem: readProblem(error) })
     }
-  }, [api, can.view, address.period, partyId])
+  }, [api, can.view, askKey])
 
   useEffect(() => {
     void load()
   }, [load])
 
-  useEffect(() => setShown(PAGE), [address.view, address.kind, address.group, address.q, address.period])
+  useEffect(() => setShown(PAGE), [askKey])
 
   useEffect(() => {
     setSlow(false)
     const timer = setTimeout(() => setSlow(true), 1000)
     return () => clearTimeout(timer)
-  }, [address.period])
+  }, [askKey])
 
   // Replace scrapped quantity follows the address (`?replace=`).
   const fillWhenRead = useRef<string | null>(null)
@@ -167,7 +168,7 @@ function Container() {
   }, [address.open, rows.items])
 
   const recount = useCoalesced(() => {
-    getScrap(api, { from: periodFrom(address.period, Date.now()), partyId })
+    getScrap(api, askOf(address, Date.now()).chart, 1)
       .then((page) => setTiles(page.tiles))
       .catch(() => undefined)
   }, 1200)
@@ -356,8 +357,8 @@ function Container() {
     address,
     customers: customers.state,
     timeZone: TIME_ZONE,
-    todayStart,
     rows,
+    chart,
     tiles,
     reductions,
     asOf,

@@ -452,7 +452,7 @@ function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow
         phase,
         // cw fx5 (walk W-11): a priority door's own sentence, the level in the words the Priority chip says it.
         priority: sheet.model.extra?.priority ? d(`priority.level.${sheet.model.extra.priority}`) : null,
-        plain: sheet.model.q.trim() === '' && !sheet.model.brand && !sheet.model.company && !sheet.model.cf && !sheet.model.kind && Object.keys(sheet.model.extra ?? {}).every((key) => key === 'phase' || key === 'priority'),
+        plain: sheet.model.q.trim() === '' && !sheet.model.brand && !sheet.model.company && !sheet.model.cf && !sheet.model.kind && !sheet.model.bar?.own /* N33 */ && Object.keys(sheet.model.extra ?? {}).every((key) => key === 'phase' || key === 'priority'),
         // F-CQ-303: the drafts' line opens Quotes & incoming at WRITING ("Customer is writing").
         drafts: typeof before?.drafts === 'number' ? { count: before.drafts, href: quotesGroupDoor(`${prefix}${basePath}`, 'WRITING') } : null,
       }) ??

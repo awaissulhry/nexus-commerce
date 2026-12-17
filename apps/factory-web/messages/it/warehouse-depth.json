@@ -161,8 +161,6 @@
       "byLabel": "Periodo per",
       "byEntry": "Giorno in cui è avvenuto",
       "byPosting": "Data contabile",
-      "datedLabel": "Data contabile",
-      "datedAny": "Qualsiasi data contabile",
       "datedBack": "Solo con data diversa",
       "datedSame": "Senza data diversa",
       "countsOn": "Conta il",
@@ -363,7 +361,8 @@
           "archived": "Un'ubicazione archiviata non ha etichetta.",
           "kind": "Un'ubicazione fuori dal sito o in transito non ha etichetta.",
           "other": "Non stampata."
-        }
+        },
+        "has": "Con etichetta"
       },
       "job": {
         "QUEUED": "In coda",

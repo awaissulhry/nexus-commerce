@@ -106,12 +106,12 @@ export const cutKey = (workOrderId: string): string => `WO:${workOrderId}`
 
 /**
  * The cut orders' read for a saved filter of the Cutting page (null: none, the filter is about the work orders' cuts only):
- * Waiting reads the open ones and keeps the planned and released (the list's `waitingOrders`), Held has no cut order (a cut
+ * Waiting reads the planned and released ones (N33: the API's `waiting`, so a page is never short), Held has no cut order (a cut
  * order is not held: its work order is).
  */
 export function orderViewOf(view: CutView): CutOrderView | null {
   if (view === 'held') return null
-  if (view === 'waiting') return 'open'
+  if (view === 'waiting') return 'waiting'
   if (view === 'cutting') return 'cutting'
   if (view === 'cut') return 'cut'
   if (view === 'all') return 'all'

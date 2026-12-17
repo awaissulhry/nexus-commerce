@@ -34,7 +34,7 @@ import { caseFromMailContract, openCaseFromMail } from './from-mail'
  */
 export default defineRoutes('sales.service', manifest, async (app) => {
   app.get('/sales/service/cases', { schema: listContract }, async (request) => listCases(request, request.query))
-  app.get('/sales/service/cases/counts', { schema: countsContract }, async (request) => caseCounts(request))
+  app.get('/sales/service/cases/counts', { schema: countsContract }, async (request) => caseCounts(request, request.query))
   app.get('/sales/service/cases/people', { schema: peopleContract }, async (request) => casePeople(request, request.query.companyId))
   app.post('/sales/service/cases/preview', { schema: previewContract }, async (request) => previewCase(request, request.body))
   app.post('/sales/service/cases', { schema: openContract }, async (request, reply) => reply.code(201).send(await openCase(request, request.body, idempotencyKeyFrom(request))))

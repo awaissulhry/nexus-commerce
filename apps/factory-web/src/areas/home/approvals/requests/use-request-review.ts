@@ -13,6 +13,7 @@ import type { Tone } from '../../../sales/quotes/model'
 import type { Loaded } from '../../../sales/quotes/record/record-model'
 import type { RequestFacts } from '../words/request-words'
 import { getTask } from '../api'
+import { isStepUpCancelled, useStepUp } from '../../../admin/shared/step-up' // owr-s3-asks (N14 item 10)
 import { acceptBatch, acceptProduction, acceptSales, counterRequest, getImpact, getRequest, listBatch, refuseBatch, refuseRequest, type BrandRequest, type RequestImpactRead, type RequestRecord, type Words } from './api'
 // F-SA-245: an id no listed row names may be a work-order change.
 import { getWorkOrderChange } from '../work-order-changes/api'
@@ -131,6 +132,9 @@ export function useRequestReview(host: RequestReviewHost): { readonly model: Req
   const [busy, setBusy] = useState(false)
   // owr-ov-b4 (BLOCKS B49): Accept asked why (the override kit's 409) — "Do it anyway…" over the window.
   const [anyway, setAnyway] = useState<readonly OverrideWarning[] | null>(null)
+  // owr-s3-asks (N14 item 10): refusing what the customer already agreed puts their yes back first: a fresh code, asked when the API wants it.
+  const codeAsk = useStepUp(api)
+  const withCode = <T,>(work: () => Promise<T>): Promise<T> => codeAsk.guard('stepUp.sentence', work)
   // ---- F-SA-241 / F-SA-242: the plan, the choices, the done view and its commands' keys, the conversation tick ----
   const [plan, setPlan] = useState<{ id: string; value: Loaded<ApplyPlan> } | null>(null)
   const [choices, setChoices] = useState<ApplyChoices>(NO_CHOICES)
@@ -310,12 +314,12 @@ export function useRequestReview(host: RequestReviewHost): { readonly model: Req
     setProblem(null)
     const told = tellsNow(currentTell(), words)
     try {
-      await refuseRequest(api, request, { version: request.version, answer: words })
+      await withCode(() => refuseRequest(api, request, { version: request.version, answer: words }))
       // F-SA-242: the same words in the order's conversation, when ticked (said beside the notice).
       const sent = told ? await tellNow(request, words) : 'no'
       answered({ key: 'notice.requestRefused', tone: 'success', request: noticeFactsOf(request), lines: tellLines(sent) }, request)
     } catch (error) {
-      failed(error)
+      if (!isStepUpCancelled(error)) failed(error)
     } finally {
       setBusy(false)
     }
@@ -366,9 +370,11 @@ export function useRequestReview(host: RequestReviewHost): { readonly model: Req
     setDialog({ ...current, state: { phase: 'saving' } })
     const key = newIdempotencyKey()
     try {
-      const result = current.answer === 'accept' ? await acceptBatch(api, openId, { items, answer: words, ...(rush ? { rushFloor: current.rushFloor } : {}) }, key) : await refuseBatch(api, openId, { items, answer: words }, key)
+      const result = current.answer === 'accept' ? await acceptBatch(api, openId, { items, answer: words, ...(rush ? { rushFloor: current.rushFloor } : {}) }, key) : await withCode(() => refuseBatch(api, openId, { items, answer: words }, key))
       setDialog({ ...current, state: { phase: 'done', results: batchResultsOf(result) } })
     } catch (error) {
+      // owr-s3-asks: the code window closed: nothing was sent, the batch stays open as it was.
+      if (isStepUpCancelled(error)) return setDialog(current)
       const refusals = batchRefusalsOf(error, items)
       setDialog({ ...current, state: refusals ? { phase: 'done', results: refusals } : { phase: 'failed', problem: answerProblem(error).key } })
     } finally {
@@ -396,6 +402,8 @@ export function useRequestReview(host: RequestReviewHost): { readonly model: Req
     // owr-ov-b4 (BLOCKS B49): the same Accept, with the reason for the colour already cut.
     onAcceptAnyway: (override) => void accept(false, override),
     onCloseAnyway: () => setAnyway(null),
+    onCode: (code) => void codeAsk.submitStepUp(code), // owr-s3-asks
+    onCloseCode: codeAsk.cancelStepUp,
     onRefuse: () => void refuse(),
     onCounter: () => setDialog({ kind: 'counter', busy: false, problem: null }),
     onCounterSend: (draft) => void counter(draft),
@@ -437,6 +445,7 @@ export function useRequestReview(host: RequestReviewHost): { readonly model: Req
     dialog,
     problem,
     anyway, // owr-ov-b4 (B49)
+    stepUp: codeAsk.stepUp.open ? codeAsk.stepUp : null, // owr-s3-asks
     orderHrefs: orderHrefsOf(request ? [request] : batch?.value.status === 'ready' ? batch.value.value : [], host.orderHref),
     today: todayIn(new Date()),
     can: { lift: host.mayLift },

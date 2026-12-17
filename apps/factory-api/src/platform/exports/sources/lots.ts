@@ -9,14 +9,15 @@ import { listStockLots, type StockLotQuery } from '../../../modules/inventory/st
 // B-W2b-320: the W2b views (Depleted, Documents expiring) and the Lifecycle column, through B-W2b-313's list.
 import { listLotsDepth } from '../../../modules/inventory/lots-depth/list'
 import type { LotLifecycle } from '@nexus/factory-domain/inventory/lots-depth/lifecycle'
-import { defineExportSource, /* B-PR-10 */ everyCustomerRefusal } from '../source'
+import { LOT_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse' // N33
+import { barTerm, defineExportSource, /* B-PR-10 */ everyCustomerRefusal } from '../source'
 
 /**
  * Warehouse › Lots & traceability (`/warehouse/lots`): the export of the list as the screen shows it. The address is
  * the list's own (apps/factory-web areas/warehouse/lots model.ts lotViewOf / lotQuery): `?view=waiting|inStock|all|
  * released|rejected|quarantine|crViPending|crViFailed|blocked` (or the API's own `?onHold=true`, `?quality=BLOCKED|
  * QUARANTINE`, `?crVi=PENDING|FAIL`; B-W2b-320 `?view=depleted|expiring` read B-W2b-313's list; nothing: what waits for release for a person who releases lots
- * (quality.lots.release), else the lots that hold stock), `?site=`, `?q=`. Read through the module's listStockLots
+ * (quality.lots.release), else the lots that hold stock), `?site=`, `?q=`, `?f=` the filter bar (N33). Read through the module's listStockLots
  * (inventory.stock.view, its companies and sites), a page at a time. No money. On hand is a decimal in the material's
  * base unit.
  */
@@ -27,7 +28,7 @@ const VIEWS = ['waiting', 'inStock', 'all', 'released', 'rejected', 'quarantine'
 const DEPTH_VIEWS: Readonly<Partial<Record<View, { view: 'DEPLETED' | 'ALL'; documentsExpiring?: boolean }>>> = { depleted: { view: 'DEPLETED' }, expiring: { view: 'ALL', documentsExpiring: true } }
 type View = (typeof VIEWS)[number]
 /** `default`: the screen's first view, which depends on who looks (resolved in the read, as the person). */
-type Query = { readonly view: View | 'default'; readonly siteId: string | undefined; readonly q: string | undefined }
+type Query = { readonly view: View | 'default'; readonly siteId: string | undefined; readonly q: string | undefined; /** N33 */ readonly f: string | undefined }
 
 const VIEW_FILTER: Readonly<Record<Exclude<View, 'depleted' | 'expiring'>, Omit<StockLotQuery, 'limit' | 'cursor' | 'siteId' | 'q'>>> = {
   waiting: { onHold: true },
@@ -60,17 +61,17 @@ export const lots = defineExportSource<Query, Row>({
   query(address) {
     const siteId = address.get('site') || undefined
     if (siteId && !isUuid(siteId)) throw new ValidationError('Not a site.', [{ path: 'query/site', message: 'A site id.' }])
-    return { view: viewOf(address), siteId, q: address.get('q')?.trim().slice(0, 80) || undefined }
+    return { view: viewOf(address), siteId, q: address.get('q')?.trim().slice(0, 80) || undefined, f: barTerm(address, LOT_FILTERS) }
   },
   async read(caller, query, cursor, limit) {
     const context = caller.factoryContext
     const view: View = query.view !== 'default' ? query.view : context && holds(actorOf(context), QUALITY_LOTS_RELEASE) ? 'waiting' : 'inStock'
     const depth = DEPTH_VIEWS[view]
     if (depth) {
-      const page = await listLotsDepth(caller, { ...depth, siteId: query.siteId, q: query.q, cursor: cursor ?? undefined, limit })
+      const page = await listLotsDepth(caller, { ...depth, siteId: query.siteId, q: query.q, f: query.f, cursor: cursor ?? undefined, limit })
       return { rows: page.lots, next: page.nextCursor }
     }
-    const page = await listStockLots(caller, { ...VIEW_FILTER[view as Exclude<View, 'depleted' | 'expiring'>], siteId: query.siteId, q: query.q, cursor: cursor ?? undefined, limit })
+    const page = await listStockLots(caller, { ...VIEW_FILTER[view as Exclude<View, 'depleted' | 'expiring'>], siteId: query.siteId, q: query.q, f: query.f, cursor: cursor ?? undefined, limit })
     // B-W2b-320: each row's lifecycle, read by id (the W1 list has none).
     const lifecycles = page.lots.length > 0 ? new Map((await listLotsDepth(caller, { ids: page.lots.map((row) => row.id), view: 'ALL', siteId: query.siteId, limit: page.lots.length })).lots.map((row) => [row.id, row.lifecycle])) : new Map<string, LotLifecycle>()
     return { rows: page.lots.map((row) => ({ ...row, lifecycle: lifecycles.get(row.id) ?? null })), next: page.nextCursor }

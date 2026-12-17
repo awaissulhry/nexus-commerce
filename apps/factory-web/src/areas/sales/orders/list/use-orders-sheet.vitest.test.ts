@@ -1,3 +1,5 @@
+import { doorAddress, laneQuery, rowsQuery } from '../model' // N33
+import { lanesShown } from './filter-bar' // N33
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
@@ -106,12 +108,11 @@ describe('a host\'s locks are in the address and every read, never cleared (F-SA
     expect(sheetAddress('/w/DEMO/x', { locked: { party: ALPHA, kind: 'mtm' }, keep: ['tab', 'dock'] }, params('tab=work&dock=SalesOrder.1&other=1'), { rows: 'open', q: '', layout: 'list', party: BETA })).toBe(`/w/DEMO/x?party=${ALPHA}&kind=mtm&tab=work&dock=SalesOrder.1`)
   })
 
-  it('a locked customer draws no switcher and no customer chip; the model says what is locked', () => {
+  it('a locked customer is no filter of the bar; the model says what is locked', () => {
     const model = draw({ basePath: `/sales/customers/${ALPHA}`, locked: { party: ALPHA } }, `party=${ALPHA}`).model
-    expect(model.switcher).toBeNull()
+    expect(model.bar).toEqual({ term: '', own: '', states: [] })
     expect(model.locked).toEqual({ party: true, kind: false })
     const orders = draw({ basePath: '/sales/orders' }).model
-    expect(orders.switcher).not.toBeNull()
     expect(orders.locked).toEqual({ party: false, kind: false })
   })
 })
@@ -281,3 +282,58 @@ describe('F-CP-110: an order\'s lines for the styles strip', () => {
   })
 })
 // ---- end F-CP-110
+
+describe('N33: the filter bar of the Orders sheet', () => {
+  const GAMMA = '0190f0e2-9a3a-7000-8000-000000000003'
+  const written = (at = -1) => new URL(nav.replaced.at(at)!, 'https://factory.example.com').searchParams
+  const mtm: OrdersSheetHost = { basePath: '/sales/made-to-measure', locked: { kind: 'mtm' }, embedded: true, keep: ['segment'] }
+
+  it('old links show in the bar: one customer, the label, our priority, one state (as the rows view or beside it)', () => {
+    expect(draw(mtm, `party=${ALPHA}&brand=own&priority=URGENT&status=READY`).model.bar!.term.split(';').sort()).toEqual(['brand:own', `customer:${ALPHA}`, 'priority:URGENT', 'status:READY'])
+    expect(draw(mtm, 'late=true&status=READY').model.bar).toMatchObject({ term: 'status:READY', own: '' })
+    expect(draw(mtm, 'late=true').model.bar!.term).toBe('')
+  })
+
+  it('several values go into the term of the address; one value stays the older term the rest of the page reads', () => {
+    draw(mtm, `party=${ALPHA}&status=READY&segment=orders`).actions.onBar?.(`customer:${ALPHA},${GAMMA};status:READY,SHIPPED;net>=100000`)
+    expect(written().get('f')).toBe(`customer:${ALPHA},${GAMMA};status:READY,SHIPPED;net>=100000`)
+    expect([written().get('party'), written().get('status'), written().get('rows'), written().get('segment'), written().get('kind')]).toEqual([null, null, 'all', 'orders', 'mtm'])
+    const again = draw(mtm, written().toString())
+    expect(again.model.bar).toMatchObject({ term: written().get('f'), states: ['READY', 'SHIPPED'] })
+    again.actions.onBar?.(`customer:${GAMMA};status:SHIPPED;priority:HIGH`)
+    expect([written().get('party'), written().get('status'), written().get('priority'), written().get('f')]).toEqual([GAMMA, 'SHIPPED', 'HIGH', null])
+    draw(mtm, written().toString()).actions.onBar?.('')
+    expect([...written().keys()].sort()).toEqual(['kind', 'segment']) // the bar cleared: the list as it opens
+    draw(mtm, 'late=true').actions.onBar?.('status:SHIPPED,CLOSED')
+    expect([written().get('late'), written().get('rows')]).toEqual([null, 'all']) // no late order is shipped: every order
+    draw(mtm, 'late=true').actions.onBar?.('status:READY,IN_PRODUCTION')
+    expect(written().get('late')).toBe('true')
+  })
+
+  it('a tile takes the place of the bar’s state and keeps the rest; a phase’s door stands alone; By promise week takes none along', () => {
+    const search = `rows=all&f=${encodeURIComponent('status:READY,SHIPPED;promised:this-week')}`
+    draw(mtm, search).actions.onRows?.('late')
+    expect([written().get('late'), written().get('f')]).toEqual(['true', 'promised:this-week'])
+    draw(mtm, search).actions.onPhase?.('READY')
+    expect([written().get('phase'), written().get('f')]).toEqual(['READY', null])
+    draw(mtm, `${search}&brand=own`).actions.onLayout?.('week')
+    expect([written().get('view'), written().get('f'), written().get('brand')]).toEqual(['week', null, null])
+  })
+
+  it('on a customer’s page the bar asks no customer, whatever a saved view holds; cleared, it is back on All orders', () => {
+    const host: OrdersSheetHost = { basePath: `/sales/customers/${ALPHA}`, locked: { party: ALPHA }, keep: ['tab'], clearTo: 'all' }
+    const { model, actions } = draw(host, `tab=work&party=${ALPHA}&rows=all&f=${encodeURIComponent(`customer:${BETA},${GAMMA};priority:HIGH,URGENT`)}`)
+    expect(model.bar!.term).toBe('priority:HIGH,URGENT')
+    actions.onBar?.('status:READY')
+    expect([written().get('party'), written().get('tab'), written().get('status'), written().get('f')]).toEqual([ALPHA, 'work', 'READY', null])
+    draw(host, written().toString()).actions.onBar?.('')
+    expect([written().get('rows'), written().get('status')]).toEqual(['all', null])
+  })
+
+  it('the list, the board’s lanes and the totals read the term; a total’s door keeps every term it was counted under', () => {
+    expect(rowsQuery('all', '', null, null, { f: 'site:x' })).toMatchObject({ f: 'site:x' })
+    expect(laneQuery('READY', 'open', '', null, { f: 'site:x' })).toMatchObject({ f: 'site:x', status: 'READY' })
+    expect(lanesShown('open', 'status:READY,CLOSED')).toEqual(['READY'])
+    expect(doorAddress('/x', { f: 'status:READY,SHIPPED', priority: 'HIGH', late: 'true' })).toBe(`/x?late=true&priority=HIGH&f=${encodeURIComponent('status:READY,SHIPPED')}`)
+  })
+})

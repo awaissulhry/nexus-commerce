@@ -61,6 +61,8 @@ const SESSIONS: Record<string, () => SessionContext> = {
   // The limited reader (SEED-R1 pattern): P1's quotes only; and one limited to a customer that holds none.
   onlyP1: () => ({ audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant(READS, [A.P1])] }),
   otherCustomer: () => ({ audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant(READS, [newId()])] }),
+  // N33: reads the amounts (the Net value filter).
+  priced: () => ({ audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant([...READS, 'money.price' as Permission])] }),
 }
 async function get(session: string, url: string): Promise<Json> {
   const response = await app.inject({ method: 'GET', url, headers: { 'x-test-session': session } })
@@ -255,3 +257,47 @@ describe('B-CQ-012 the row’s new facts, B-CQ-013 the file', () => {
     for (const address of ['group=NOPE', 'group=TO_ANSWER', 'sort=oldest']) expect(() => exportSource.query(new URLSearchParams(address)), address).toThrow()
   })
 })
+
+// ---- N33: the filter bar's term, the tile "Expiring" and the last day's order — over the whole list, page after page ----
+describe('N33 the filter bar of Quotes', () => {
+  const f = (term: string) => `partyId=${A.P1}&f=${encodeURIComponent(term)}`
+  const of = async (term: string, session = 'all') => sorted(numbers(await allRows(session, f(term))))
+
+  it('several states, the last day and the approval are the CURRENT version\'s; each page is full before it is cut', async () => {
+    expect(await of('status:SENT,DECLINED')).toEqual(sorted(['TEST-QT-U05', 'TEST-QT-U06', 'TEST-QT-U08', 'TEST-QT-U07']))
+    expect(await of('validUntil:late')).toEqual(['TEST-QT-U08'])
+    expect(await of(`validUntil>=${today};validUntil<=${addDays(today, 7)}`)).toEqual(['TEST-QT-U05'])
+    expect(await of('updated:last-30-days;status:SENT')).toEqual(sorted(['TEST-QT-U05', 'TEST-QT-U06']))
+    // An older version that the current one replaced never answers for the quote.
+    const other = newId()
+    await force(`CREATE TEMP TABLE n33_v AS SELECT * FROM "QuoteVersion" WHERE "quoteId" = '${S.u05}' AND revision = 1; UPDATE n33_v SET id = '${other}', revision = 2, "validUntil" = '${addDays(today, 60)}'; INSERT INTO "QuoteVersion" SELECT * FROM n33_v; DROP TABLE n33_v; UPDATE "Quote" SET "currentRevision" = 2 WHERE id = '${S.u05}'`)
+    try {
+      expect(await of(`validUntil>=${today};validUntil<=${addDays(today, 7)}`)).toEqual([])
+    } finally {
+      await force(`UPDATE "Quote" SET "currentRevision" = 1 WHERE id = '${S.u05}'; DELETE FROM "QuoteVersion" WHERE id = '${other}'`)
+    }
+  })
+
+  it('"Expiring" and "Valid until, soonest first" are the server\'s; the file holds the same rows in the same order', async () => {
+    expect(numbers(await allRows('all', `partyId=${A.P1}&status=SENT&expiring=true`))).toEqual(['TEST-QT-U05'])
+    const soonest = await allRows('all', `partyId=${A.P1}&status=SENT&sort=valid`)
+    expect(numbers(soonest)).toEqual(['TEST-QT-U08', 'TEST-QT-U05', 'TEST-QT-U06'])
+    const caller = callerFor(database, completeContext(SESSIONS.all!(), 'n33'))
+    const read = async (address: string) => (await exportSource.read(caller, exportSource.query(new URLSearchParams(address)), null, 100)).rows as Json[]
+    expect(numbers(await read(`party=${A.P1}&status=SENT&sort=valid`))).toEqual(numbers(soonest))
+    expect(numbers(await read(`party=${A.P1}&status=SENT&expiring=1`))).toEqual(['TEST-QT-U05'])
+    expect(sorted(numbers(await read(`party=${A.P1}&f=${encodeURIComponent('status:SENT,DECLINED')}`)))).toEqual(await of('status:SENT,DECLINED'))
+  })
+
+  it('the value needs the price right (403 without it, never a wider list); an unknown field is 400; the walls hold for rows and choices', async () => {
+    expect(await status('all', `/sales/quotes?${f('net>=1')}`)).toBe(403)
+    const all = await allRows('priced', `partyId=${A.P1}`, 200)
+    expect(await of('net>=1', 'priced')).toEqual(sorted(numbers(all.filter((row) => row.netAmount >= 1))))
+    expect(await status('all', `/sales/quotes?${f('nothing:X')}`)).toBe(400)
+    expect(await of(`customer:${A.P1}`, 'otherCustomer')).toEqual([])
+    const customers = async (session: string) => ((await get(session, '/list-filters/sales.quotes/customer')).choices as Json[]).map((choice) => choice.value)
+    expect(await customers('onlyP1')).toEqual([A.P1])
+    expect(await customers('otherCustomer')).toEqual([])
+  })
+})
+// ---- end N33

@@ -191,6 +191,8 @@ const pageView = {
   }),
   content: output({
     facts: z.array(output({ label: z.string(), value: z.string() })),
+    /** owr-s3-asks: the facts that say an amount (a priced change's parts, its fee, its extra deposit): the price grain. */
+    priceFacts: money.price(z.array(output({ label: z.string(), value: z.string() }))),
     revisedOrder: output({
       orderNumber: z.string(),
       revision: z.number().int(),

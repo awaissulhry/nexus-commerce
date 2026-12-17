@@ -1,12 +1,13 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { parseScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { NO_REASON_PAUSE } from '@nexus/factory-domain/production/events'
 import { standingForStart } from '@nexus/factory-domain/production/baskets/place'
 import { believedTime } from '@nexus/factory-domain/production/offstandard/rules'
+import { PRODUCTION_SCAN_BEHALF } from '@nexus/factory-domain/production/onbehalf/permissions'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { clientIdReusedRefusal, reportDecision, scansReadyRefusal, standingScans, subjectRefusal, unknownBundleRefusal, type ScanRefusal } from '@nexus/factory-domain/production/scans/rules'
 import type { ScanSubject } from '@nexus/factory-domain/production/settings/monitoring'
@@ -34,11 +35,12 @@ import {
   switchPauseNote,
   type TakeOverFacts,
   type TimingKind,
+  type TimingRefusal,
   type TimingSubject,
   type WorkPlace,
 } from '@nexus/factory-domain/production/terminal/rules'
 import { command, IdempotencyKeyReusedError, type CommandCaller, type CommandTools } from '../../../core/command'
-import { actorOf, type FloorContext } from '../../../core/context'
+import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { membersIn, readOpenCrew } from '../../../platform/auth/floor/crew-store'
 import { passChecks } from '../../../platform/overrides/overrides'
@@ -52,7 +54,7 @@ import { couponForScan } from '../bundles/coupons'
 import { lockBundleForScan, readBundle, readBundleByCode, type BundleRow } from '../bundles/store'
 import type { VerifiedOverride } from '../guards/override'
 import { endRunningBlock } from '../offstandard/writes'
-import { floorOf, mayScan, refuse as refuseScan, systemView } from '../scans/access'
+import { floorOf, mayScan, officeOf, refuse as refuseScan, systemView } from '../scans/access'
 import { refuseIfHeld } from '../scans/scans'
 import { firstPieceAt } from './first-piece'
 // owr-s5-c15-fold (BLOCKS.md C19): a passed run declares its passes.
@@ -64,6 +66,11 @@ import { refuseTiming } from './access'
 import { timedEvent } from './timed-event'
 // owr-s5-41: the team leader's take over of a basket another worker paused (the START's leader branch).
 import { closeForTakeOver, TAKE_OVER_ACTION, takeOverAudit, takeOverFactsOf } from './take-over'
+// S5 N26: who had which basket (the office's history): a take over is a row, written in the START's own command.
+import { prefetchTrack, trackActs, type TrackPrefetch } from '../history/track'
+// S5 N25: Start for a person (production/onbehalf/start.ts).
+import type { OnBehalfReasonCode } from '@nexus/factory-domain/production/onbehalf/rules'
+import { reportReason } from '../scans/hooks/onbehalf'
 // owr-s5-ov-c3 (C22): "B-1 runs: pause it and start this?" — the running one paused first, in the act's command.
 import { pauseForSwitch } from './switch'
 import { employeesOf, openCandidates, openCandidatesOfWorkers, readByClient, readMembers, readOperationRows, readRow, readBundlesRows, type TimingScanRow } from './store'
@@ -123,6 +130,29 @@ export interface TimingInput extends BundleRef {
   readonly override?: OverrideInput | undefined
 }
 
+/**
+ * S5 N25 (owner round 2026-12-17; session-5 plan.md § 2 N25 "Start for = a NEW twin"): a START the team leader enters for a person who
+ * could not scan (production/onbehalf/start.ts checked the person, their notice, the reason and the own team). The START's subject is
+ * that person (or, where the site records stations, the station): every START rule judges them — their notice, their other running
+ * work (paused first with a reason, the kit's OTHER_RUNNING), their qualification, their open off-standard block (it ends) — never
+ * the team leader's. The row names them, the leader is who entered it (createdById), its reason starts with the on-behalf mark. No
+ * take over (another person's open work stays refused: give it first, the give pauses it for them) and no crew.
+ */
+export interface StartFor {
+  readonly workerId: string | null
+  readonly stationId: string | null
+  readonly reasonCode: OnBehalfReasonCode
+  /** The mark, the tile's words, the note (onBehalfReasonText). */
+  readonly reason: string
+  /** The own-team warnings (dispatch/own-team.ts), passed with the START's other warnings. */
+  readonly checks: readonly CheckResult[]
+  /** The history's prefetch (history/track.ts prefetchTrack), read before the command. */
+  readonly track: TrackPrefetch | undefined
+}
+
+/** S5 N25: a Start for a basket someone else has open: the give pauses their work for them first. */
+const startForOpenElsewhere = (place: WorkPlace): TimingRefusal => ({ code: 'OPEN_BY_OTHER', message: `Another person has ${place.bundleCode} open at Op ${place.operation.seq}: it is not started for someone else.`, fix: 'Give it to this person first (their work is paused for them), then start it.', final: false })
+
 const COMMAND: Readonly<Record<TimingKind, `production.${string}`>> = Object.freeze({
   START: 'production.startOperation',
   PAUSE: 'production.pauseOperation',
@@ -131,8 +161,30 @@ const COMMAND: Readonly<Record<TimingKind, `production.${string}`>> = Object.fre
   PARTIAL: 'production.reportPiecesSoFar',
 })
 
+/** S5 N25: the audit action of a Start for (one row, on the START). */
+export const START_FOR_ACTION = 'production.startOperationFor'
+
 const at = (value: Date | null) => (value ? toUtcIso(value) : null)
-const keyOf = (context: FloorContext, clientScanId: string) => `${context.deviceId}.${clientScanId}`
+/**
+ * S5 N25: who sends a timing action (as scans.ts Sender for a report): a floor device (its own site, its signed-in worker,
+ * production.scan), or the office starting a basket for a person (Start for only, always with `onBehalf`): the basket's site, no device
+ * (the command's key `office.<send id>`, a resend answered from the row's client scan id), production.scan.behalf.
+ */
+interface TimingSender {
+  readonly reach: FloorContext | OfficeContext
+  readonly tenantId: string
+  readonly actorId: string
+  readonly siteId: string
+  /** null: the office. */
+  readonly deviceId: string | null
+  readonly right: Permission
+  readonly postedBy: 'FLOOR' | 'OFFICE'
+}
+
+const floorSender = (context: FloorContext): TimingSender => ({ reach: context, tenantId: context.tenantId, actorId: context.actorId, siteId: context.siteId, deviceId: context.deviceId, right: PRODUCTION_SCAN, postedBy: 'FLOOR' })
+const officeSender = (context: OfficeContext, siteId: string): TimingSender => ({ reach: context, tenantId: context.tenantId, actorId: context.actorId, siteId, deviceId: null, right: PRODUCTION_SCAN_BEHALF, postedBy: 'OFFICE' })
+
+const keyOf = (sender: { readonly deviceId: string | null }, clientScanId: string) => `${sender.deviceId ?? 'office'}.${clientScanId}`
 const opRef = (operation: Pick<OperationRow, 'id' | 'seq' | 'code' | 'name'>) => ({ id: operation.id, seq: operation.seq, code: operation.code, name: operation.name })
 
 // ---- views ------------------------------------------------------------------------------------------------------------------------
@@ -194,23 +246,24 @@ export interface TimingAnswer {
 // ---- the subject and the bundle -------------------------------------------------------------------------------------------------
 
 interface Facts {
-  readonly context: FloorContext
+  readonly context: TimingSender
   readonly stationId: string | null
   readonly scanSubject: ScanSubject
   readonly timeZone: string
 }
 
-async function factsOf(caller: CommandCaller): Promise<Facts> {
-  const context = floorOf(caller)
-  return caller.withClient(async (db) => ({ context, stationId: await deviceStationOf(db, context.deviceId), scanSubject: await scanSubjectFor(db, context.siteId), timeZone: await siteTimeZone(db, context.siteId) }))
+async function factsOf(caller: CommandCaller, context: TimingSender): Promise<Facts> {
+  return caller.withClient(async (db) => ({ context, stationId: context.deviceId ? await deviceStationOf(db, context.deviceId) : null, scanSubject: await scanSubjectFor(db, context.siteId), timeZone: await siteTimeZone(db, context.siteId) }))
 }
 
 /** The viewer as a timing subject: the signed-in worker where the site names workers, else the device's station. */
-export const subjectOf = (facts: Pick<Facts, 'context' | 'stationId' | 'scanSubject'>): TimingSubject =>
+export const subjectOf = (facts: Pick<Facts, 'stationId' | 'scanSubject'> & { readonly context: { readonly actorId: string } }): TimingSubject =>
   facts.scanSubject === 'WORKER' ? { workerId: facts.context.actorId, stationId: facts.stationId } : { workerId: null, stationId: facts.stationId }
 
 /** The bundle a request names (its ticket's code, a coupon's or its id) at the device's site, with the code scanned; or a 400 / 404. */
-export async function resolveBundle(caller: CommandCaller, context: FloorContext, ref: BundleRef): Promise<{ readonly bundle: BundleRow; readonly scanned: string; readonly workOrder: ScanHeader }> {
+export const resolveBundle = (caller: CommandCaller, context: FloorContext, ref: BundleRef) => resolveFor(caller, floorSender(context), ref)
+
+async function resolveFor(caller: CommandCaller, context: TimingSender, ref: BundleRef): Promise<{ readonly bundle: BundleRow; readonly scanned: string; readonly workOrder: ScanHeader }> {
   if ((ref.code === undefined) === (ref.bundleId === undefined)) {
     throw new ValidationError("Scan the bundle's ticket, or name the bundle.", [{ path: 'body/code', message: 'Send a code or a bundle id, not both.' }])
   }
@@ -228,7 +281,7 @@ export async function resolveBundle(caller: CommandCaller, context: FloorContext
   if (typeof bundle === 'string') throw new ValidationError(unknownBundleRefusal(bundle).message, [{ path: 'body/code', message: bundle }])
   if (!bundle || bundle.siteId !== context.siteId) throw new NotFoundError(unknownBundleRefusal().message)
   const workOrder = await caller.withClient((client) => readHeader(client, bundle.workOrderId))
-  if (!workOrder || !mayScan(context, PRODUCTION_SCAN, workOrder)) throw new NotFoundError('Not a bundle ticket of this site.')
+  if (!workOrder || !mayScan(context.reach, context.right, workOrder)) throw new NotFoundError('Not a bundle ticket of this site.')
   return { bundle, scanned: scanned ?? bundle.code, workOrder }
 }
 
@@ -276,7 +329,7 @@ export async function openWorkOfWorkers(db: Parameters<typeof openCandidates>[0]
 // ---- the action --------------------------------------------------------------------------------------------------------------------
 
 /** A resend under the same client scan id: the row recorded first (same kind and bundle), else CLIENT_ID_REUSED. */
-async function sentBefore(caller: CommandCaller, context: FloorContext, action: TimingKind, input: TimingInput): Promise<TimingAnswer | null> {
+async function sentBefore(caller: CommandCaller, context: TimingSender, action: TimingKind, input: TimingInput): Promise<TimingAnswer | null> {
   const found = await caller.withClient(async (db) => {
     const row = await readByClient(db, context.deviceId, input.clientScanId)
     if (!row) return null
@@ -291,7 +344,7 @@ async function sentBefore(caller: CommandCaller, context: FloorContext, action: 
   if (!found) return null
   const { sameBundle } = found
   if (found.row.kind !== action || !sameBundle || !found.operation || (input.workOrderOperationId !== undefined && input.workOrderOperationId !== found.row.workOrderOperationId)) refuseScan(clientIdReusedRefusal(input.clientScanId))
-  const facts = await factsOf(caller)
+  const facts = await factsOf(caller, context)
   const place: WorkPlace = { bundleCode: found.bundle?.code ?? '', operation: found.operation! }
   const closing = found.row.kind === 'START' ? found.rows.findIndex((entry) => entry.clientScanId === takeOverClientId(found.row.id)) : -1
   return {
@@ -310,14 +363,28 @@ async function sentBefore(caller: CommandCaller, context: FloorContext, action: 
  * it was a resend.
  */
 export async function timeOperation(caller: CommandCaller, action: TimingKind, input: TimingInput, options: { readonly override?: VerifiedOverride | undefined } = {}): Promise<TimingAnswer & { readonly replayed: boolean }> {
-  const context = floorOf(caller)
+  return timeAs(caller, floorSender(floorOf(caller)), action, input, options)
+}
+
+/**
+ * S5 N25: a START entered for a person, by the team leader on their device or by the office (`officeSiteId`: the basket's site). The
+ * entry's own checks (the person, their notice, the station, the reason, the own team) are production/onbehalf/start.ts's.
+ */
+export async function startOperationFor(caller: CommandCaller, input: TimingInput, onBehalf: StartFor, options: { readonly officeSiteId?: string | undefined } = {}): Promise<TimingAnswer & { readonly replayed: boolean }> {
+  const sender = options.officeSiteId ? officeSender(officeOf(caller), options.officeSiteId) : floorSender(floorOf(caller))
+  return timeAs(caller, sender, 'START', input, { onBehalf })
+}
+
+async function timeAs(caller: CommandCaller, context: TimingSender, action: TimingKind, input: TimingInput, options: { readonly override?: VerifiedOverride | undefined; readonly onBehalf?: StartFor | undefined }): Promise<TimingAnswer & { readonly replayed: boolean }> {
   const before = await sentBefore(caller, context, action, input)
   if (before) return { ...before, replayed: true }
-  const { bundle, scanned, workOrder } = await resolveBundle(caller, context, input)
-  const facts = await factsOf(caller)
+  const { bundle, scanned, workOrder } = await resolveFor(caller, context, input)
+  const facts = await factsOf(caller, context)
   // owr-s5-41: a START reads the take over's facts first — a team leader's team and the basket's (the tenant's system view: the floor
   // role reads no team); the rows are judged inside the command. Not a team leader: no read (./take-over.ts takeOverFactsOf).
-  const takeOver = action === 'START' ? await takeOverFactsOf(caller, context, { bundle, workOrder }) : undefined
+  const takeOver = action === 'START' && !options.onBehalf ? await takeOverFactsOf(caller, floorOf(caller), { bundle, workOrder }) : undefined
+  // S5 N26: a team leader's START may take work over: what its history row needs that the floor cannot read (the order, the open gives).
+  const track = takeOver?.lead ? await prefetchTrack(caller, { workOrderIds: [workOrder.id], bundleIds: [bundle.id] }) : undefined
   const working = action === 'START' || action === 'RESUME' || action === 'PARTIAL'
   if (working) {
     // The floor's readiness (B-W1-36, B-W1-37), read as the tenant's system caller, as a report's.
@@ -332,7 +399,7 @@ export async function timeOperation(caller: CommandCaller, action: TimingKind, i
     const { result, replayed } = await command(
       caller,
       { name: COMMAND[action], idempotencyKey: keyOf(context, input.clientScanId), input: { ...same, bundleId: bundle.id }, ...(deviceTime ? { deviceTime } : {}) },
-      (tools) => timeInCommand(tools, { action, input, bundle, scanned, workOrder, facts, deviceTime, override: options.override, takeOver }),
+      (tools) => timeInCommand(tools, { action, input, bundle, scanned, workOrder, facts, deviceTime, override: options.override, takeOver, track, onBehalf: options.onBehalf }),
     )
     if (!replayed && action === 'START') await startsWorkOrder(caller, workOrder, result.scan.id)
     return { ...result, replayed }
@@ -366,6 +433,10 @@ interface Work {
   readonly override: VerifiedOverride | undefined
   /** owr-s5-41: START only — the take over's facts (the caller a team leader? their team and the basket's), read before the command. */
   readonly takeOver: TakeOverFacts | undefined
+  /** S5 N26: a team leader's START — the history's prefetch (history/track.ts prefetchTrack), read before the command. */
+  readonly track?: TrackPrefetch | undefined
+  /** S5 N25: a START entered for a person (see StartFor). */
+  readonly onBehalf?: StartFor | undefined
 }
 
 const refusalOf = (refusal: ScanRefusal) => refuseScan(refusal)
@@ -373,8 +444,11 @@ const refusalOf = (refusal: ScanRefusal) => refuseScan(refusal)
 /** The action INSIDE its command: the locks, the facts read again, the rules, the row, its members, audit and event. */
 async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAnswer> {
   const { tx } = tools
-  const { context, stationId, scanSubject, timeZone } = work.facts
-  const { action, input } = work
+  const { context, scanSubject, timeZone } = work.facts
+  const { action, input, onBehalf } = work
+  // S5 N25: a Start for happens at its station (the picked one, else the device's) and for its person.
+  const stationId = onBehalf ? onBehalf.stationId : work.facts.stationId
+  const person = onBehalf ? onBehalf.workerId : context.actorId
   const working = action === 'START' || action === 'RESUME' || action === 'PARTIAL'
   await scanWorkOrderLock(tx, context.tenantId, work.bundle.workOrderId)
   const locked = await lockBundleForScan(tx, work.bundle.id, work.scanned)
@@ -396,10 +470,10 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
   }
   const workOrder = (await readHeader(tx, locked.bundle.workOrderId))!
   const operations = await readOperations(tx, workOrder.id)
-  const acknowledged = scanSubject === 'WORKER' ? await hasAcknowledgedNotice(tx, workOrder.siteId, context.actorId) : false
-  const notNamed = subjectRefusal({ scanSubject, workerId: context.actorId, acknowledged, stationId })
+  const acknowledged = scanSubject === 'WORKER' && person ? await hasAcknowledgedNotice(tx, workOrder.siteId, person) : false
+  const notNamed = subjectRefusal({ scanSubject, workerId: person, acknowledged, stationId })
   if (notNamed) refusalOf(notNamed)
-  const subject: TimingSubject = scanSubject === 'WORKER' ? { workerId: context.actorId, stationId } : { workerId: null, stationId }
+  const subject: TimingSubject = scanSubject === 'WORKER' ? { workerId: person, stationId } : { workerId: null, stationId }
   const now = tools.now
   const when = believedTime(work.deviceTime, now)
 
@@ -431,7 +505,7 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
       standing,
       // A START carries no counts: one garment stands in for the bundle so the report's rules decide the operation only.
       counts: { good: 1, scrap: 0, rework: 0 },
-      viewer: { scanSubject, workerId: context.actorId, stationId },
+      viewer: { scanSubject, workerId: person, stationId },
       stationCodes: new Map([...stations.values()].map((row) => [row.id, row.code])),
       timeZone,
       guarded: true,
@@ -466,10 +540,10 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
   // station"), the leader only as the one who entered it (createdById; nobody at a site of stations); a paused one says "paused already".
   // Only a Pause: a resume, a hand back or pieces stay the subject's own (nobody's clock is started for them).
   const runs = action === 'PAUSE' ? openStretchOf(stretchesOf(rows)) : null
-  const forOther = runs !== null && !sameSubject(runs, subject) && can(actorOf(context), 'floor.lead', { companyId: workOrder.companyId, siteId: workOrder.siteId })
+  const forOther = runs !== null && !sameSubject(runs, subject) && can(actorOf(context.reach), 'floor.lead', { companyId: workOrder.companyId, siteId: workOrder.siteId })
   const actsFor: TimingSubject = forOther && runs ? { workerId: runs.workerId, stationId: runs.stationId } : subject
   const stateRefusal = timingRefusal(action, { rows, subject: actsFor, place, scanSubject, takeOver: work.takeOver })
-  if (stateRefusal) refuseTiming(stateRefusal)
+  if (stateRefusal) refuseTiming(onBehalf && stateRefusal.code === 'OPEN_BY_OTHER' ? startForOpenElsewhere(place) : stateRefusal)
   // owr-s5-41 (./take-over.ts): the START of the basket team's leader on another worker's PAUSED work takes it over — that stretch is
   // closed first (below, before the START row). Its worker is named on the closing row, so they must have acknowledged the notice in
   // force (the database's rule; redo-close.ts leaves such a stretch open): else refused in words, nothing written.
@@ -516,8 +590,9 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
   // The team (MES-094): the crew members asked; a RESUME or PARTIAL with none asked carries the running team on while its
   // people are still in the tablet's crew.
   let members: string[] = []
-  if (action === 'START' || action === 'RESUME' || action === 'PARTIAL') {
-    const crew = await readOpenCrew(tx, context.deviceId)
+  // S5 N25: a Start for names one person, never a crew.
+  if ((action === 'START' && !onBehalf) || action === 'RESUME' || action === 'PARTIAL') {
+    const crew = context.deviceId ? await readOpenCrew(tx, context.deviceId) : null
     const crewIds = crew ? membersIn(crew).map((member) => member.workerId) : []
     let asked = [...(input.memberIds ?? [])]
     if (asked.length === 0 && action !== 'START') {
@@ -541,8 +616,8 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
   // lifts a skill hold, never an authorisation.
   let warning: TimingAnswer['qualification'] = null
   let overridden: TimingAnswer['override'] = null
-  if (action === 'START') {
-    const guard = qualificationGuard(await qualificationCheck(tx, { workerId: context.actorId, workOrderOperationId: operation.id, stationId }, { names: 'DISPLAY', now }))
+  if (action === 'START' && (!onBehalf || person !== null)) {
+    const guard = qualificationGuard(await qualificationCheck(tx, { workerId: person ?? context.actorId, workOrderOperationId: operation.id, stationId }, { names: 'DISPLAY', now }))
     if (guard) {
       const held = qualificationRefusal(guard)
       if (held && !(work.override && guard.overridable)) refuseTiming(held)
@@ -553,12 +628,12 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
   }
 
   // owr-s5-ov-c3 (C20, C22): the act's warnings, passed with a reason in ONE go (the override kit), after every hard stop above.
-  await passChecks(tools, warnings, input.override)
+  await passChecks(tools, [...warnings, ...(onBehalf?.checks ?? [])], input.override)
 
   // MES-156: scanning a bundle returns to standard work — the subject's running off-standard block ends first.
   if (action === 'START' || action === 'RESUME') await endRunningBlock(tools, { tenantId: context.tenantId, siteId: workOrder.siteId, subject, at: when, endedBy: 'SCAN' })
 
-  const named = await floorRecordSubjectFor(tx, { siteId: workOrder.siteId, workerId: context.actorId, stationId })
+  const named = await floorRecordSubjectFor(tx, { siteId: workOrder.siteId, workerId: person, stationId })
   // owr-s5-41: the closing row's id is made BEFORE the START's (UUIDv7: in order), so at the same server time it sorts first.
   const closeId = taken ? newId() : null
   const id = newId()
@@ -567,7 +642,7 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
     ? await pauseForSwitch(tools, { tenantId: context.tenantId, subject, running: switchFrom.entry, note: switchPauseNote(place), switchedTo: { bundleId: locked.bundle.id, operationId: operation.id, scanId: id }, actId: id, actorId: context.actorId, deviceId: context.deviceId, deviceTime: work.deviceTime })
     : null
   const closed =
-    taken && closeId
+    taken && closeId && context.deviceId
       ? await closeForTakeOver(tools, { workOrder, bundleId: locked.bundle.id, operationId: operation.id, taken, stationId: rows.at(-1)?.stationId ?? taken.stationId, closeId, startId: id, leadId: context.actorId, deviceId: context.deviceId, deviceTime: work.deviceTime })
       : null
   const otherKind = action === 'START' && !!input.kindReason?.trim()
@@ -581,7 +656,7 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
       kind: action,
       goodQuantity: pieces,
       pauseReasonCode: action === 'PAUSE' ? (pauseCode ?? NO_REASON_PAUSE) : null,
-      reason: action === 'PAUSE' ? note : otherKind ? input.kindReason!.trim() : null,
+      reason: action === 'PAUSE' ? note : onBehalf ? reportReason(onBehalf, otherKind ? input.kindReason!.trim() : null) : otherKind ? input.kindReason!.trim() : null,
       workerId: forOther ? actsFor.workerId : named.workerId,
       stationId: forOther ? actsFor.stationId : named.stationId,
       deviceId: context.deviceId,
@@ -603,10 +678,24 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
     // the row it closed — in the place of the START's own row. A START's own words (another kind of work) stay in `after`.
     tools.audit({ action: TAKE_OVER_ACTION, recordType: 'OperationScan', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after: { ...after, ...(row.reason ? { kindReason: row.reason } : {}), takeOver: takeOverAudit({ taken, closed, leadId: context.actorId }) }, reason: TAKE_OVER_REASON })
     tools.emit(timedEvent(workOrder, closed, operation.seq, 0, 'FLOOR'))
+    // S5 N26: the leader took the basket over from the worker (it ends that worker's give, when the history has one).
+    await trackActs(
+      tools,
+      [{ act: 'TAKEN_OVER', siteId: workOrder.siteId, workOrderId: workOrder.id, bundleId: locked.bundle.id, operationId: operation.id, toWorkerId: context.actorId, fromWorkerId: taken.workerId, source: { type: 'OperationScan', id }, deviceTime: work.deviceTime }],
+      { prefetch: work.track },
+    )
+  } else if (onBehalf) {
+    // S5 N25: ONE audit row naming who it started for and who entered it (the actor), and the history's STARTED_FOR.
+    tools.audit({ action: START_FOR_ACTION, recordType: 'OperationScan', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after: { ...after, onBehalf: true, reasonCode: onBehalf.reasonCode }, ...(row.reason ? { reason: row.reason } : {}) })
+    await trackActs(
+      tools,
+      [{ act: 'STARTED_FOR', siteId: workOrder.siteId, workOrderId: workOrder.id, bundleId: locked.bundle.id, operationId: operation.id, toWorkerId: row.workerId, source: { type: 'OperationScan', id }, reason: onBehalf.reason, deviceTime: work.deviceTime }],
+      { prefetch: onBehalf.track },
+    )
   } else {
     tools.audit({ action: COMMAND[action], recordType: 'OperationScan', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after, ...(row.reason ? { reason: row.reason } : {}) })
   }
-  tools.emit(timedEvent(workOrder, row, operation.seq, members.length, 'FLOOR'))
+  tools.emit(timedEvent(workOrder, row, operation.seq, members.length, context.postedBy))
   const allRows = closed ? [...rows, closed, row] : [...rows, row]
   const allMembers = new Map(runsMembers)
   if (members.length > 0) allMembers.set(id, members)

@@ -1,3 +1,4 @@
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { z } from 'zod'
 import { lineLayoutView, lineShipToView } from '../portal-ordering/grid-schemas' // s2-grid
 import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
@@ -571,6 +572,8 @@ const filterFields = {
   // ── B-SA-070 (sales page plan R5): the customer's Work tab's "Waiting on us" — the keeper says the order waits on us, or a customer
   // request on it is still OPEN; the list, the board's counts, the totals and the file alike ──
   waiting: z.enum(['us']).optional(),
+  /** N33: the filter bar (views/filters/lists/sales SALES_ORDER_FILTERS): the list, the board's counts, the totals and the file alike. */
+  f: filterTerm(),
 }
 
 /** B-TH-058: the list's every row term (the overall view's totals take the same, so each total opens exactly its rows). */

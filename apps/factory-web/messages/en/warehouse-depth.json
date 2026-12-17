@@ -161,8 +161,6 @@
       "byLabel": "Period by",
       "byEntry": "Day it happened",
       "byPosting": "Posting day",
-      "datedLabel": "Posting date",
-      "datedAny": "Any posting date",
       "datedBack": "Dated apart only",
       "datedSame": "Not dated apart",
       "countsOn": "Counts on",
@@ -363,7 +361,8 @@
           "archived": "An archived place carries no label.",
           "kind": "A place outside the site or in transit carries no label.",
           "other": "Not printed."
-        }
+        },
+        "has": "Has a label"
       },
       "job": {
         "QUEUED": "Queued",

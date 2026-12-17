@@ -7,6 +7,7 @@ import { moveView } from '../../inventory/ledger/contract'
 // B-W2b-103: the table's leather checks, "Cut anyway", the hide's photo.
 import { SHADE_RULES } from '@nexus/factory-domain/inventory/reservations/shade'
 import { CUT_OVERRIDE_REASON_CODES, CUT_WARNING_CODES, CUT_WARNING_KINDS, WRONG_HIDE_DIFFERENCES } from '@nexus/factory-domain/production/cutting/checks'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { fileView, presignedView } from '../../../platform/files/contract'
 import { floorFileView } from '../../../platform/files/floor-view' // owr-f1-wall3
 
@@ -440,6 +441,8 @@ export const cutsListContract = defineContract({
     q: z.string().trim().min(1).max(60).optional(),
     /** B-PR-04b: one customer's (inside the caller's reach: another customer's gives none). */
     partyId: id().optional(),
+    /** N33: the filter bar's term (factory-domain views/filters, CUTTING_FILTERS); the cut orders' list reads the same one. */
+    f: filterTerm(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),
   response: {

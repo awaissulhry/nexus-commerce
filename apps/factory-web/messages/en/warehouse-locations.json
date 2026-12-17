@@ -49,7 +49,8 @@
         "onHand": "On hand",
         "held": "On hold",
         "available": "Available"
-      }
+      },
+      "some": "Holds stock"
     },
     "menu": {
       "newInside": "New location inside",

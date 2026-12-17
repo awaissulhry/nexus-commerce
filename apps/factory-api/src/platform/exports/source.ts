@@ -8,6 +8,8 @@ import type { AskedColumn } from '@nexus/factory-domain/views/exports' // B-SA-0
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
 import type { ExportCell, ExportFormat, ExportLocale } from '@nexus/factory-domain/views/exports'
 import { LIST_KEY } from '@nexus/factory-domain/views/state'
+import { readTerm, withAsk, type ListFilterSpec } from '@nexus/factory-domain/views/filters/spec' // N33
+import { FILTER_TERM } from '@nexus/factory-domain/views/filters/term'
 import type { CommandCaller } from '../../core/command'
 
 /**
@@ -134,6 +136,34 @@ export function partyTerm(address: URLSearchParams): string | undefined {
   }
   return undefined
 }
+
+// ── N33 ──
+/**
+ * The filter bar's term in the address, checked against the list's description, so a filter the file cannot follow is an error in
+ * words and never a file with more rows than the screen. The list's own read refuses a field the person may not use.
+ */
+export function barTerm(address: URLSearchParams, spec: ListFilterSpec, name = FILTER_TERM): string | undefined {
+  const term = address.get(name)?.trim() || undefined
+  const { problems } = readTerm(spec, term, () => true)
+  if (problems.length > 0) throw new ValidationError('The file cannot follow this list: one of its filters is not known.', problems)
+  return term
+}
+
+/**
+ * The same, with the list's older single terms of the address (`?site=`, `?status=`, `?from=&to=`) read into it, as its screen does
+ * (`addressBar`): an old link, a saved view and a scheduled file keep their rows. A field the term asks already keeps the term's ask.
+ */
+export function barTermWith(address: URLSearchParams, spec: ListFilterSpec, older: Readonly<Record<string, string | { readonly from: string | null; readonly to: string | null } | null | undefined>>, name = FILTER_TERM): string | undefined {
+  let term = barTerm(address, spec, name) ?? ''
+  const { asks } = readTerm(spec, term, () => true)
+  for (const [key, value] of Object.entries(older)) {
+    if (!value || asks.has(key)) continue
+    if (typeof value === 'string') term = withAsk(term, key, { kind: 'choice', values: [value.trim()] })
+    else if (value.from || value.to) term = withAsk(term, key, { kind: 'day', words: [], from: value.from, to: value.to })
+  }
+  return barTerm(new URLSearchParams({ [FILTER_TERM]: term }), spec)
+}
+// ── end N33 ──
 
 /**
  * B-PR-09: the `refusal` of a list that adds up every customer's work (capacity, the material plan, the master schedule, a report

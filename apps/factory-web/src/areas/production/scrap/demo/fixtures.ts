@@ -17,7 +17,6 @@ const uid = (block: string, n: number) => `0190f0e2-${block}-7000-8000-${String(
 export const at = (day: number, hour: number, minute = 0) => new Date(Date.UTC(2026, 9, day, hour, minute)).toISOString()
 export const NOW = Date.parse(at(30, 9, 30))
 /** 30 October 2026 00:00 in Rome (UTC+1 after the clocks went back on the 25th). */
-export const TODAY_START = Date.parse('2026-10-29T23:00:00.000Z')
 
 const BASE = ['home.view', 'threads.read', 'threads.post', 'files.read']
 export const ROLES = {
@@ -84,7 +83,7 @@ export const ROWS: ScrapRow[] = [
   scrap(1, { pieces: 2, materials: [{ lotId: uid('5555', 1), lotCode: 'DEMO-LOT-0101', hideId: uid('4444', 1), hideCode: 'DEMO-HD-0001', itemId: uid('8888', 1), uom: 'FT2', area: '86.0000', value: 36120 }], value: 36120, replacements: [{ id: uid('1414', 1), kind: 'RECUT', status: 'OPEN', quantity: 1 }] }),
   scrap(2, { id: `scan:${uid('2626', 2)}:CUT_WRONG`, ...reason('CUT_WRONG', 'Taglio errato', 'Wrong cut'), operation: SLEEVE, part: 'sleeve', station: { id: uid('6767', 2), code: 'L1-07' }, replacements: [{ id: uid('1414', 3), kind: 'REDUCE', status: 'OPEN', quantity: 1 }] }),
   scrap(3, { workOrder: WO29, at: at(29, 15, 30), id: `scan:${uid('2626', 3)}:STAIN`, replacements: [{ id: uid('1414', 4), kind: 'REDUCE', status: 'OPEN', quantity: 1 }] }),
-  scrap(4, { at: at(29, 11, 10), id: `scan:${uid('2626', 4)}:HOLE`, ...reason('HOLE', 'Foro nella pelle', 'Hole in the leather'), operation: QC, replacements: [{ id: uid('1414', 5), kind: 'RECUT', status: 'DONE', quantity: 1 }] }),
+  scrap(4, { at: at(29, 11, 10), id: `scan:${uid('2626', 4)}:HOLE`, ...reason('HOLE', 'Foro nella pelle', 'Hole in the leather'), operation: QC, replacements: [{ id: uid('1414', 5), kind: 'RECUT', status: 'DONE', quantity: 1 }], downgraded: 1 }),
   scrap(5, { workOrder: WO36, at: at(27, 10), id: `scan:${uid('2626', 5)}:STAIN`, cell: { id: uid('9191', 9), colourwayCode: 'NER', size: '48' }, value: null, materials: [] }),
   {
     ...scrap(6, {}),

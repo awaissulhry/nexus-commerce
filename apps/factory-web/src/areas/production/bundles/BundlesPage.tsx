@@ -14,8 +14,8 @@ import { getRules } from '../settings/api'
 import { bundleTiles, findingsSummary, listBundles, listFindings, reprintTicket, reviewFinding, showWho, type BundleTiles, type Finding, type TrackedBundle } from './api'
 import type { BundlesModel, FindingsDialog, ReprintRun } from './list-model'
 // F-PR-02: the customer filter.
-import { useProductionCustomers } from '../_shared/customer/use-customers'
-import { addressOf, addressText, BUNDLES_NAMESPACE, BUNDLES_NAMESPACES, bundlesCanOf, csvCell, isBundleChange, oneHit, reviewProblem, viewQuery, whoProblem, type BundlesAddress, type FindingsAsk, type WhoPurpose } from './model'
+import { useProductionParty } from '../_shared/customer/use-customers'
+import { addressOf, addressText, BUNDLE_BAR, BUNDLES_NAMESPACE, BUNDLES_NAMESPACES, bundlesCanOf, csvCell, isBundleChange, oneHit, reviewProblem, viewQuery, whoProblem, type BundlesAddress, type FindingsAsk, type WhoPurpose } from './model'
 import { BundlesView } from './view/BundlesView'
 
 /**
@@ -46,8 +46,10 @@ function Container() {
   const can = useMemo(() => bundlesCanOf(session.permissions), [session.permissions])
   const address = addressOf(params)
   // F-PR-02: the customer filter (the list and its tiles follow it).
-  const customers = useProductionCustomers('bundles')
-  const partyId = customers.partyId
+  const { partyId } = useProductionParty()
+  // N33: the filter bar's term: for the rows, and without the place for the tiles (a tile picks its own).
+  const f = address.f || undefined
+  const countsTerm = BUNDLE_BAR.counts(address)
   const siteId = scope.siteId
 
   const [rows, setRows] = useState<BundlesModel['rows']>({ items: null, more: false, problem: null })
@@ -64,13 +66,13 @@ function Container() {
   const scanned = useRef<string | null>(null)
   const dialogKeys = useRef(new Map<string, string>())
 
-  const go = useCallback((next: Partial<BundlesAddress>) => router.replace(`${pathname}${addressText({ ...address, ...next })}`), [router, pathname, address])
+  const go = useCallback((next: Partial<BundlesAddress>) => router.replace(`${pathname}${addressText({ ...address, ...next })}`, { scroll: false }), [router, pathname, address])
 
   const load = useCallback(async () => {
     if (!can.view) return
     const id = ++readId.current
     try {
-      const page = await listBundles(api, viewQuery(address.view, address.q, siteId, null, partyId))
+      const page = await listBundles(api, viewQuery(address.view, address.q, siteId, null, partyId, f))
       if (id !== readId.current) return
       setRows({ items: page.bundles, more: page.nextCursor !== null, problem: null })
       setCursor(page.nextCursor)
@@ -87,10 +89,10 @@ function Container() {
       if (id !== readId.current) return
       setRows({ items: null, more: false, problem: readProblem(error) })
     }
-    bundleTiles(api, siteId, undefined, partyId)
+    bundleTiles(api, siteId, undefined, partyId, countsTerm, address.q)
       .then((answer) => id === readId.current && setTiles(answer))
       .catch(() => id === readId.current && setTiles(null))
-  }, [api, can.view, address.view, address.q, siteId, prefix, router, partyId])
+  }, [api, can.view, address.view, address.q, siteId, prefix, router, partyId, f, countsTerm])
 
   const loadSummary = useCallback(() => {
     if (!can.view) return
@@ -107,18 +109,21 @@ function Container() {
 
   const more = useCallback(async () => {
     if (!cursor) return
+    const id = readId.current // N33: a page of the old filter never comes under the new one
     try {
-      const page = await listBundles(api, viewQuery(address.view, address.q, siteId, cursor, partyId))
+      const page = await listBundles(api, viewQuery(address.view, address.q, siteId, cursor, partyId, f))
+      if (id !== readId.current) return
       setRows((current) => ({ items: [...(current.items ?? []), ...page.bundles.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
+      if (id !== readId.current) return
       setNotice({ tone: 'danger', words: { key: `production:${readProblem(error)}` } })
     }
-  }, [api, cursor, address.view, address.q, siteId, partyId])
+  }, [api, cursor, address.view, address.q, siteId, partyId, f])
 
   // Live: rows never move under the cursor; the tiles and the counts follow at once.
   const refresh = useCoalesced(() => {
-    bundleTiles(api, siteId, undefined, partyId)
+    bundleTiles(api, siteId, undefined, partyId, countsTerm, address.q)
       .then(setTiles)
       .catch(() => undefined)
     loadSummary()
@@ -265,14 +270,15 @@ function Container() {
     [rows.items, t],
   )
 
-  const model: BundlesModel = { prefix, can, view: address.view, q: address.q, rows, tiles, asOf, live, updates, notice, summary, findings, reprint, customers: customers.state }
+  const model: BundlesModel = { prefix, can, view: address.view, q: address.q, rows, tiles, asOf, live, updates, notice, summary, findings, reprint, term: BUNDLE_BAR.term(address) }
 
   return (
     <BundlesView
       model={model}
       actions={{
-        onView: (view) => go({ view }),
-        onCustomer: customers.onPick,
+        onView: (view) => go(BUNDLE_BAR.view(address, view)),
+        onFilter: (term) => go(BUNDLE_BAR.change(address, term)), // N33
+        onClear: () => go({ q: '', view: 'all', party: null, f: '' }),
         onSearch: (q) => go({ q }),
         onScan: (q) => {
           scanned.current = q

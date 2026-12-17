@@ -735,6 +735,22 @@ describe('GET /parties: the order, the work terms and the tax mode in force (B-C
     const second = await list('sales', `taxMode=EU_B2B&status=ALL&limit=1&cursor=${first.nextCursor}`)
     expect([...codes(first), ...codes(second)]).toEqual(codes(eu).slice(0, 2))
     expect([first.count, second.count, first.sortedBy]).toEqual([eu.count, eu.count, 'code'])
+    // N33: the filter bar says the same of its Tax mode (one or several), on the list and on its count.
+    expect(codes(await list('sales', 'f=taxMode:IT_B2B&status=ALL&limit=200'))).toEqual(codes(italian))
+    const both = await list('sales', 'f=taxMode:IT_B2B,EU_B2B&status=ALL&limit=200')
+    expect(codes(both)).toEqual([...codes(italian), ...codes(eu)].sort())
+    expect(both.count).toBe(both.parties.length)
+  })
+
+  it('N33: the filter bar narrows inside the wall; a status of the bar looks in every row; a field without its right is refused (403), a wrong one is a 400', async () => {
+    const every = await list('viewer', 'role=CUSTOMER,BRAND&status=ALL&limit=200')
+    const german = await list('viewer', 'role=CUSTOMER,BRAND&status=ALL&limit=200&f=country:DE')
+    expect(codes(german)).toEqual((every.parties as Json[]).filter((row) => row.country === 'DE').map((row) => row.code))
+    expect((await list('viewer', 'role=CUSTOMER,BRAND&limit=200&f=status:BLOCKED,ARCHIVED')).parties.map((row: Json) => row.code)).toEqual((every.parties as Json[]).filter((row) => row.status === 'BLOCKED' || row.status === 'ARCHIVED').map((row) => row.code))
+    // Limited to some customers: never a row outside them, whatever the bar asks.
+    const own = codes(await list('oneCustomer', 'status=ALL&limit=200'))
+    expect(codes(await list('oneCustomer', 'f=status:PROSPECT,ACTIVE,BLOCKED,ARCHIVED&limit=200'))).toEqual(own)
+    for (const [term, status] of [['work:NEEDS_US', 403], ['overdue:true', 403], ['status:LOST', 400], ['brand:X', 400]] as const) expect((await call('viewer', 'GET', `/parties?f=${term}`)).statusCode, term).toBe(status)
   })
 
   it('sort=name: A–Z by trade name, else legal name (letter case aside), then code; page by page with limit=1 is the one page', async () => {

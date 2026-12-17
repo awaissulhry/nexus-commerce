@@ -11,7 +11,7 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { LIST_PAGES, recordAddress } from '../../../lib/records/record-links'
 import { officeNavFor, OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { permissionCheck } from '../../../lib/session/session'
-import { cancelCall, comeToCall, listCalls, makeJob, nameOutcome, seeCall, solveCall, type Call, type CallsByHour } from './api'
+import { callCounts, cancelCall, comeToCall, listCalls, makeJob, nameOutcome, seeCall, solveCall, type Call, type CallsByHour } from './api'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { designScreen } from './fixtures'
@@ -22,6 +22,8 @@ import {
   ackTargets,
   addressOf,
   addressText,
+  barAddress,
+  CALL_BAR,
   callsCanOf,
   cancelHeld,
   chartHours,
@@ -36,7 +38,6 @@ import {
   refusalCode,
   RESOLUTIONS,
   rowHeld,
-  searchRows,
   solveBody,
   solveHeld,
   solveTargets,
@@ -84,16 +85,43 @@ const base: Call = {
 
 describe('help calls: the address and the tiles', () => {
   it('reads and writes its address; nonsense falls back to the open inbox', () => {
-    expect(address('view=all&tile=WAITING&kind=MATERIAL&q=sew&open=c1')).toEqual({ view: 'all', tile: 'WAITING', kind: 'MATERIAL', q: 'sew', open: 'c1' })
-    expect(address('view=x&tile=y&kind=z')).toEqual({ view: 'open', tile: null, kind: null, q: '', open: null })
+    expect(address('view=all&tile=WAITING&kind=MATERIAL&q=sew&open=c1')).toEqual({ view: 'all', tile: 'WAITING', kind: 'MATERIAL', q: 'sew', open: 'c1', f: '' })
+    expect(address('view=x&tile=y&kind=z')).toEqual({ view: 'open', tile: null, kind: null, q: '', open: null, f: '' })
     expect(addressText(address())).toBe('')
     expect(addressText({ ...address(), view: 'closed', kind: 'QUALITY' })).toBe('?view=closed&kind=QUALITY')
   })
 
   it('a tile is the API’s named filter: open calls for the first two, every call for “answered today”; pressed again: the inbox', () => {
-    expect(tileAddress(address(), 'WAITING')).toEqual({ tile: 'WAITING', view: 'open' })
-    expect(tileAddress(address(), 'ANSWERED_TODAY')).toEqual({ tile: 'ANSWERED_TODAY', view: 'all' })
+    expect(tileAddress(address(), 'WAITING')).toEqual({ tile: 'WAITING', view: 'open', f: '' })
+    expect(tileAddress(address(), 'ANSWERED_TODAY')).toEqual({ tile: 'ANSWERED_TODAY', view: 'all', f: '' })
     expect(tileAddress(address('tile=OPEN'), 'OPEN')).toEqual({ tile: null, view: 'open' })
+  })
+})
+
+describe('N33 the filter bar', () => {
+  const P = '0190f0e2-3333-7000-8000-00000000000a'
+
+  it('reads the older links, and keeps one kind and one customer as they were', () => {
+    expect(CALL_BAR.term(address(`kind=MATERIAL&party=${P}`))).toBe(`customer:${P};kind:MATERIAL`)
+    expect(addressText({ ...address(), ...barAddress(address(), 'kind:QUALITY') })).toBe('?kind=QUALITY')
+  })
+
+  it('a status looks in every call and takes the tile away; a tile takes the status away; the tiles count without it', () => {
+    const next = { ...address(), ...barAddress(address('tile=WAITING'), 'status:SOLVED,CANCELLED;opened:today') }
+    expect(next).toMatchObject({ view: 'all', tile: null, f: 'status:SOLVED,CANCELLED;opened:today' })
+    expect(address(addressText(next).slice(1))).toMatchObject({ view: 'all', f: next.f })
+    expect(CALL_BAR.counts(next)).toBe('opened:today')
+    expect(tileAddress(next, 'WAITING')).toEqual({ tile: 'WAITING', view: 'open', f: 'opened:today' })
+    expect(barAddress(address('tile=WAITING'), 'line:' + P)).not.toHaveProperty('tile')
+    expect(barAddress(address('view=closed'), 'status:SEEN')).toMatchObject({ view: 'all' })
+    expect(barAddress(address('view=closed'), 'status:SOLVED')).not.toHaveProperty('view')
+  })
+
+  it('the tiles count under the search too', async () => {
+    const asked: unknown[] = []
+    const api = { get: async (path: string, options: { query: unknown }) => void asked.push([path, options.query]) }
+    await callCounts(api as never, null, undefined, P, 'opened:today', ' sew-04 ')
+    expect(asked).toEqual([['/production/calls/counts', { siteId: undefined, partyId: P, f: 'opened:today', q: 'sew-04' }]])
   })
 })
 
@@ -112,12 +140,6 @@ describe('words', () => {
     expect(typeLabel({ ...base.type, labelEn: '' }, 'en')).toBe('MACHINE_STOP')
   })
 
-  it('the search finds station, line, work order and the type’s words', () => {
-    const other: Call = { ...base, id: 'c2', station: { id: 'x', code: 'QC-01', name: 'Controllo' }, line: null, workOrder: null }
-    expect(searchRows([base, other], 'sew', 'en').map((row) => row.id)).toEqual(['c1'])
-    expect(searchRows([base, other], 'wo-1', 'en').map((row) => row.id)).toEqual(['c1'])
-    expect(searchRows([base, other], 'machine', 'en').map((row) => row.id)).toEqual(['c1', 'c2'])
-  })
 })
 
 describe('steps and their reasons', () => {

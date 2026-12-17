@@ -40,8 +40,9 @@ export function KindPanelView({ page, model, actions }: { page: ApprovalPage; mo
 }
 
 function Facts({ page }: { page: ApprovalPage }) {
-  if (page.content.facts.length === 0) return null
-  return <KeyValue labelCase="sentence" items={page.content.facts.map((fact) => ({ label: fact.label, value: <span lang={page.locale}>{fact.value}</span> }))} />
+  const shown = [...page.content.facts, ...(page.content.priceFacts ?? [])] // owr-s3-asks: the amounts only with the price right
+  if (shown.length === 0) return null
+  return <KeyValue labelCase="sentence" items={shown.map((fact) => ({ label: fact.label, value: <span lang={page.locale}>{fact.value}</span> }))} />
 }
 
 function FilesPanel({ page, model, actions, title, hint, inlinePdf = false, sideBySide = false }: { page: ApprovalPage; model: ApproveViewModel; actions?: ApproveActions; title: string; hint: string; inlinePdf?: boolean; sideBySide?: boolean }) {

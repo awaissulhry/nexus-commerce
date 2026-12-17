@@ -1,11 +1,15 @@
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { changesOf, LABOUR_LIMITS, type Change, type EditKind } from '@nexus/factory-domain/production/labour/rules'
+import { LABOUR_CHANGE_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { rowTest, type ChoiceAsk, type DayAsk } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { asksOf } from '../../../platform/list-filters/where'
 import { legalGateFor, type GateReader } from '../../people/privacy/gate'
 import { officeOf } from './access'
 import type { EditsQuery } from './contract'
-import { defaultRange, linesInScope, reportsOf, sitesInScope } from './days'
+import { askedRange, defaultRange, linesInScope, reportsOf, sitesInScope } from './days'
 import { dayRange, isoDay, jsonObject, lineOf, lineSources, linesById, peopleNames, type Reader, type SiteRow } from './store'
 
 /**
@@ -49,9 +53,13 @@ async function openAttendanceSites(db: Reader, sites: readonly SiteRow[]): Promi
 }
 
 export async function listEdits(caller: CommandCaller, query: EditsQuery) {
-  officeOf(caller)
-  const { from, to } = defaultRange(query, serverClock.now(), 13)
-  const wants = (kind: EditKind) => !query.kind || query.kind === kind
+  const asks = asksOf(actorOf(officeOf(caller)), LABOUR_CHANGE_FILTERS, query.f)
+  const today = businessDate(serverClock.now())
+  const changed = asks.get('changed') as DayAsk | undefined
+  const { from, to } = defaultRange({ ...query, ...askedRange(changed, today) }, serverClock.now(), 13)
+  const kinds = (asks.get('kind') as ChoiceAsk | undefined)?.values
+  const wants = (kind: EditKind) => (!query.kind || query.kind === kind) && (!kinds || kinds.includes(kind))
+  const lineIds = (asks.get('line') as ChoiceAsk | undefined)?.values
   return caller.withClient(async (db) => {
     const sites = await sitesInScope(db, caller, query)
     const zoneOf = new Map(sites.map((site) => [site.id, site.timezone]))
@@ -61,16 +69,20 @@ export async function listEdits(caller: CommandCaller, query: EditsQuery) {
     }
     const ranges = sites.map((site) => dayRange(from, to, site.timezone))
     const window = ranges.length === 0 ? null : { gte: new Date(Math.min(...ranges.map((range) => range.start.getTime()))), lt: new Date(Math.max(...ranges.map((range) => range.end.getTime()))) }
-    const take = Math.min(query.limit, LABOUR_LIMITS.rows) + 1
+    // N33: a row tested after its read (the line of a report's correction, days with a gap between them, sites of two time zones) is
+    // read with every other one of the dates, never from a page cut before the test: a line's changes were missing while "more" said no.
+    const tested = query.lineId !== undefined || lineIds !== undefined || (changed !== undefined && changed.words.length > 0) || new Set(sites.map((site) => site.timezone)).size > 1
+    const limited: { readonly take?: number } = tested ? {} : { take: Math.min(query.limit, LABOUR_LIMITS.rows) + 1 }
+    const passes = rowTest<typeof LABOUR_CHANGE_FILTERS, Row>(LABOUR_CHANGE_FILTERS, asks, { kind: (row) => row.kind, line: (row) => row.lineId, changed: (row) => businessDate(row.at, zoneOf.get(row.siteId)) }, today)
     const rows: Row[] = []
     if (window && sites.length > 0) {
       const siteIds = sites.map((site) => site.id)
       if (wants('LABOUR_EDIT')) {
         const edits = await db.labourEdit.findMany({
-          where: { siteId: { in: siteIds }, createdAt: window, ...(query.lineId ? { lineId: query.lineId } : {}) },
+          where: { siteId: { in: siteIds }, createdAt: window, AND: [query.lineId ? { lineId: query.lineId } : {}, lineIds ? { lineId: { in: [...lineIds] } } : {}] },
           select: { id: true, siteId: true, lineId: true, workDate: true, recordType: true, recordId: true, workerId: true, before: true, after: true, reason: true, disputeId: true, createdAt: true, createdById: true },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-          take,
+          ...limited,
         })
         for (const edit of edits) {
           if (!inRange(edit.siteId, edit.createdAt)) continue
@@ -82,7 +94,7 @@ export async function listEdits(caller: CommandCaller, query: EditsQuery) {
           where: { siteId: { in: siteIds }, kind: 'CORRECTION', serverTime: window },
           select: { id: true, siteId: true, correctsId: true, goodQuantity: true, scrapQuantity: true, reworkQuantity: true, serverTime: true, approvedById: true, reason: true, workerId: true },
           orderBy: [{ serverTime: 'desc' }, { id: 'desc' }],
-          take,
+          ...limited,
         })
         const corrected = new Map((await db.operationScan.findMany({ where: { id: { in: corrections.flatMap((row) => (row.correctsId ? [row.correctsId] : [])) } }, select: { id: true, goodQuantity: true, scrapQuantity: true, reworkQuantity: true } })).map((row) => [row.id, row]))
         const roots = await reportsOf(db, corrections.map((row) => row.id))
@@ -111,13 +123,13 @@ export async function listEdits(caller: CommandCaller, query: EditsQuery) {
         }
       }
       // Attendance changes name no line: none when a line is asked for.
-      const attendanceSites = query.lineId || (!wants('ATTENDANCE_CORRECTION') && !wants('CLOCK_EDIT')) ? [] : await openAttendanceSites(db, sites)
+      const attendanceSites = query.lineId || lineIds || (!wants('ATTENDANCE_CORRECTION') && !wants('CLOCK_EDIT')) ? [] : await openAttendanceSites(db, sites)
       if (attendanceSites.length > 0) {
         const openIds = attendanceSites.map((site) => site.id)
         if (wants('ATTENDANCE_CORRECTION')) {
           const days = await db.attendanceDay.findMany({ where: { siteId: { in: openIds }, corrections: { some: { createdAt: window } } }, select: { id: true, siteId: true, date: true } })
           const dayOf = new Map(days.map((day) => [day.id, day]))
-          const corrections = days.length === 0 ? [] : await db.attendanceCorrection.findMany({ where: { dayId: { in: days.map((day) => day.id) }, createdAt: window }, select: { id: true, dayId: true, kind: true, minutesBefore: true, minutesAfter: true, reason: true, createdAt: true, createdById: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take })
+          const corrections = days.length === 0 ? [] : await db.attendanceCorrection.findMany({ where: { dayId: { in: days.map((day) => day.id) }, createdAt: window }, select: { id: true, dayId: true, kind: true, minutesBefore: true, minutesAfter: true, reason: true, createdAt: true, createdById: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], ...limited })
           for (const row of corrections) {
             const day = dayOf.get(row.dayId)
             if (!day || !inRange(day.siteId, row.createdAt)) continue
@@ -129,7 +141,7 @@ export async function listEdits(caller: CommandCaller, query: EditsQuery) {
             where: { siteId: { in: openIds }, createdAt: window, OR: [{ source: 'MANUAL' }, { kind: 'VOID' }] },
             select: { id: true, siteId: true, kind: true, source: true, occurredAt: true, reason: true, voidsEventId: true, createdAt: true, createdById: true },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-            take,
+            ...limited,
           })
           const voided = new Map((await db.clockEvent.findMany({ where: { id: { in: events.flatMap((row) => (row.voidsEventId ? [row.voidsEventId] : [])) } }, select: { id: true, kind: true, occurredAt: true } })).map((row) => [row.id, row]))
           for (const row of events) {
@@ -142,7 +154,7 @@ export async function listEdits(caller: CommandCaller, query: EditsQuery) {
       }
     }
     const limit = Math.min(query.limit, LABOUR_LIMITS.rows)
-    const sorted = rows.sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? 1 : -1))
+    const sorted = rows.filter(passes).sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? 1 : -1))
     const shown = sorted.slice(0, limit)
     const lines = await linesById(db, shown.map((row) => row.lineId))
     const names = await peopleNames(db, shown.map((row) => row.by))

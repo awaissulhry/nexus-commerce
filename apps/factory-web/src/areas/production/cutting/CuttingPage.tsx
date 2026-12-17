@@ -9,14 +9,14 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { downloadText, useCoalesced, useLive } from '../_shared/hooks'
 import { getAvailability, reserveHides } from '../work-orders/daily/api'
 import { listCuts, roomYield, type CutRow, type CutTiles, type CutView, type YieldFigures } from './api'
-import { addressOf, addressText, cutHref, CUTTING_NAMESPACE, cuttingCanOf, phrase, readProblem, romeDayStart, usedText, writeProblem, type CutAddress } from './model'
+import { addressOf, addressText, CUT_BAR, cutHref, CUTTING_NAMESPACE, cuttingCanOf, phrase, readProblem, romeDayStart, usedText, writeProblem, type CutAddress } from './model'
 import { createCutOrder, listCutOrders, siteStations, waitingGroups, type CutOrderSummary, type CutOrderTiles, type Station, type WaitingGroup } from './orders/api'
 import { groupKeyOf, listCsv, listRows, NO_DRAFT, newOrderBody, newOrderHeld, orderHref, orderProblem, ORDERS_NAMESPACE, ordersCanOf, orderViewOf, sheetHref, type ListRow, type NewOrderDraft } from './orders/model'
 import type { NewOrderModel } from './orders/view/NewCutOrderDialog'
 import type { AllocModel } from './view/CutDialogs'
 import { CuttingView, type CuttingModel } from './view/CuttingView'
 // F-PR-02: the customer filter.
-import { useProductionCustomers } from '../_shared/customer/use-customers'
+import { useProductionParty } from '../_shared/customer/use-customers'
 
 const TIME_ZONE = 'Europe/Rome'
 const PAGE = 50
@@ -49,8 +49,9 @@ function Container() {
   const can = useMemo(() => cuttingCanOf(session.permissions), [session.permissions])
   const orders = useMemo(() => ordersCanOf(session.permissions), [session.permissions])
   const address = addressOf(params)
-  const customers = useProductionCustomers('cutting')
+  const customers = useProductionParty()
   const partyId = customers.partyId
+  const f = address.f || undefined // N33: the filter bar's term, for the rows and the tiles
 
   const [cuts, setCuts] = useState<{ items: readonly CutRow[] | null; more: boolean; problem: string | null }>({ items: null, more: false, problem: null })
   const [orderRows, setOrderRows] = useState<{ items: readonly CutOrderSummary[] | null; more: boolean; problem: string | null }>({ items: null, more: false, problem: null })
@@ -71,7 +72,7 @@ function Container() {
   const createKey = useRef<string | null>(null)
   const readId = useRef(0)
 
-  const go = useCallback((next: Partial<CutAddress>) => router.replace(`${pathname}${addressText({ ...address, ...next })}`), [router, pathname, address])
+  const go = useCallback((next: Partial<CutAddress>) => router.replace(`${pathname}${addressText({ ...address, ...next })}`, { scroll: false }), [router, pathname, address])
 
   const loadYield = useCallback(() => {
     if (!can.view) return
@@ -83,10 +84,10 @@ function Container() {
 
   /** The fabric cut orders per status (the tiles): one row is enough, the counts come with it. */
   const loadFabric = useCallback(() => {
-    listCutOrders(api, { view: 'open', kind: 'FABRIC', limit: 1, partyId })
+    listCutOrders(api, { view: 'open', kind: 'FABRIC', q: address.q, limit: 1, partyId, f })
       .then((page) => setFabric(page.tiles))
       .catch(() => setFabric(null))
-  }, [api, partyId])
+  }, [api, address.q, partyId, f])
 
   const load = useCallback(async () => {
     if (!can.view) return
@@ -95,8 +96,8 @@ function Container() {
     loadFabric()
     const orderView = orderViewOf(address.view)
     const [cutsRead, ordersRead] = await Promise.allSettled([
-      listCuts(api, { view: address.view, q: address.q, limit, partyId }),
-      orderView ? listCutOrders(api, { view: orderView, q: address.q, limit, partyId }) : Promise.resolve(null),
+      listCuts(api, { view: address.view, q: address.q, limit, partyId, f }),
+      orderView ? listCutOrders(api, { view: orderView, q: address.q, limit, partyId, f }) : Promise.resolve(null),
     ])
     if (id !== readId.current) return
     if (cutsRead.status === 'fulfilled') {
@@ -107,13 +108,13 @@ function Container() {
     if (ordersRead.status === 'fulfilled') setOrderRows({ items: ordersRead.value?.rows ?? [], more: !!ordersRead.value?.nextCursor, problem: null })
     else setOrderRows({ items: null, more: false, problem: readProblem(ordersRead.reason) })
     setUpdates(0)
-  }, [api, can.view, address.view, address.q, limit, loadYield, loadFabric, partyId])
+  }, [api, can.view, address.view, address.q, limit, loadYield, loadFabric, partyId, f])
 
   useEffect(() => {
     void load()
   }, [load])
 
-  useEffect(() => setLimit(PAGE), [address.view, address.q, partyId])
+  useEffect(() => setLimit(PAGE), [address.view, address.q, partyId, f])
 
   // "Still loading…" after about a second (the design's slow note).
   useEffect(() => {
@@ -126,7 +127,7 @@ function Container() {
   const refreshTiles = useCoalesced(() => {
     loadYield()
     loadFabric()
-    listCuts(api, { view: address.view, q: address.q, limit: 1, partyId })
+    listCuts(api, { view: address.view, q: address.q, limit: 1, partyId, f })
       .then((page) => setTiles(page.tiles))
       .catch(() => undefined)
   }, 1000)
@@ -303,8 +304,9 @@ function Container() {
     <CuttingView
       model={model}
       actions={{
-        onView: (view: CutView) => go({ view }),
-        onCustomer: customers.onPick,
+        onView: (view: CutView) => go(CUT_BAR.view(address, view)),
+        onFilter: (term) => go(CUT_BAR.change(address, term)), // N33
+        onClear: () => go({ q: '', view: 'open', party: null, f: '' }),
         onSearch: (q) => go({ q }),
         onMore: () => setLimit((current) => Math.min(200, current + PAGE)),
         onRetry: () => {

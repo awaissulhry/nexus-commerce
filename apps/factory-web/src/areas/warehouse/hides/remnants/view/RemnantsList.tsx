@@ -6,6 +6,7 @@ import { Banner, EmptyState, KeyValue } from '@nexus/ui/components'
 import { type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Spinner, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
+import type { ListFilter } from '../../../../../list-frame/filters/model' // N33
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
@@ -40,15 +41,15 @@ export interface RemnantsListActions {
  * setting exists: said so). A row opens the piece with its history (tagged, state, moved; an office person by name, a floor
  * action by its audience only).
  */
-export function RemnantsList({ model, actions }: { model: RemnantsListModel; actions?: RemnantsListActions }) {
+export function RemnantsList({ model, actions, filter }: { model: RemnantsListModel; actions?: RemnantsListActions; /** N33: the page's filter bar. */ filter?: ListFilter }) {
   return (
     <HidesMessages>
-      <List model={model} actions={actions} />
+      <List model={model} actions={actions} filter={filter} />
     </HidesMessages>
   )
 }
 
-function List({ model, actions }: { model: RemnantsListModel; actions?: RemnantsListActions }) {
+function List({ model, actions, filter }: { model: RemnantsListModel; actions?: RemnantsListActions; filter?: ListFilter }) {
   const t = useHideWords()
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
@@ -111,7 +112,7 @@ function List({ model, actions }: { model: RemnantsListModel; actions?: Remnants
   const totals = (model.totals ?? []).filter((total) => total.pieces > 0)
   const state = model.rows.problem ? (
     <EmptyState title={t('rem.failed')} description={t(`stock:${model.rows.problem}`)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('lots:rec.retry')}</Button>} />
-  ) : model.rows.items && model.rows.items.length === 0 ? (
+  ) : model.rows.items && model.rows.items.length === 0 && !filter?.term /* N33: under the bar the frame says it */ ? (
     <EmptyState title={t('rem.empty')} description={t('rem.emptyBody')} />
   ) : undefined
   const opened = model.open
@@ -129,6 +130,7 @@ function List({ model, actions }: { model: RemnantsListModel; actions?: Remnants
         rows={state ? [] : model.rows.items}
         rowId={(row) => row.id}
         columns={columns}
+        filter={filter}
         count={model.rows.items ? t(model.rows.more ? 'rem.countMore' : 'rem.count', { count: model.rows.items.length }) : '—'}
         more={model.rows.more && model.rows.items && model.rows.items.length > 0 ? { label: t('lots:rec.showMore'), onMore: () => actions?.onMore?.() } : null}
         onOpen={(row) => actions?.onOpen?.(row.id)}

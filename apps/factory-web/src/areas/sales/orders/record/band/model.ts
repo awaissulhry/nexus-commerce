@@ -268,7 +268,7 @@ export interface OrderFlowActions {
   onPictureSaved?: () => void
   onRestrict?: (restricted: boolean) => void
   /** owb-of6: answer a customer's "I paid" notice (Recorded: seen — the payment is then recorded with Record a payment…; Dismissed). */
-  onNotice?: (noticeId: string, state: 'RECORDED' | 'DISMISSED') => void
+  onNotice?: (noticeId: string, state: 'RECORDED' | 'DISMISSED', words?: string | null /* owr-s3-asks: what the customer reads with it */) => void
   /** owb-of6: Download all — ONE zip of what this reader may open. */
   onZip?: () => void
   /** owb-of7: Send the design for approval (ONE `POST /approvals-out`, kind ARTWORK, the order's picture as the mockup). */

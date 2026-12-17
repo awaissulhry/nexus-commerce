@@ -1,10 +1,15 @@
 import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { FINDINGS, permissionsOf, ROWS, SUMMARY, TILES } from './fixtures'
+import { bundleTiles } from './api'
+import { designScreen, FINDINGS, permissionsOf, ROWS, SUMMARY, TILES } from './fixtures'
 import { RECORD } from './record/fixtures'
 import { ticketLabel } from '@nexus/factory-domain/production/bundles/ticket'
-import { addressOf, addressText, askOf, BUNDLE_TILES, BUNDLE_VIEWS, bundlesCanOf, bundleTabOf, csvCell, findingSelectable, isBundleChange, nextWords, oneHit, patternsState, placeWords, reasonOk, reprintHeld, reviewHeld, reviewManyHeld, rowsOfView, seenWords, stuckTile, stuckWords, ticketLayout, ticketOf, viewOfAddress, viewQuery, voidHeld, whoHeld, whoProblem, whoShowHeld } from './model'
+import { addressOf, addressText, askOf, BUNDLE_BAR, BUNDLE_TILES, BUNDLE_VIEWS, bundlesCanOf, bundleTabOf, csvCell, findingSelectable, isBundleChange, nextWords, oneHit, patternsState, placeWords, reasonOk, reprintHeld, reviewHeld, reviewManyHeld, seenWords, stuckTile, stuckWords, ticketLayout, ticketOf, viewOfAddress, viewQuery, voidHeld, whoHeld, whoProblem, whoShowHeld } from './model'
 import { ApiError } from '../../../lib/api/errors'
+import { messagesFor } from '../../../lib/i18n/messages'
+import { I18nProvider } from '../../../lib/i18n/provider'
 import { rightRef } from '../../../lib/i18n/rights'
 
 const params = (query: string) => new URLSearchParams(query)
@@ -21,16 +26,16 @@ describe('the address: the API\'s own filters', () => {
   })
 
   it('writes every view back as the same address, and reads it again', () => {
-    for (const view of BUNDLE_VIEWS) expect(viewOfAddress(params(addressText({ view, q: '', ask: null }).slice(1)))).toBe(view)
-    expect(addressText({ view: 'stuck', q: '', ask: null })).toBe('?stuck=true')
-    expect(addressText({ view: 'line', q: '', ask: null })).toBe('?place=LINE')
-    expect(addressText({ view: 'active', q: '', ask: null })).toBe('')
+    for (const view of BUNDLE_VIEWS) expect(viewOfAddress(params(addressText({ view, q: '', ask: null, f: '' }).slice(1)))).toBe(view)
+    expect(addressText({ view: 'stuck', q: '', ask: null, f: '' })).toBe('?stuck=true')
+    expect(addressText({ view: 'line', q: '', ask: null, f: '' })).toBe('?place=LINE')
+    expect(addressText({ view: 'active', q: '', ask: null, f: '' })).toBe('')
   })
 
   it('keeps the search and the count pressed, and ignores a kind it does not know', () => {
     const ask = { kind: 'GAP_BELOW_STANDARD', lineId: 'l1', operationCode: 'SCHIENA' } as const
-    const address = addressOf(params(addressText({ view: 'line', q: ' BN-1 ', ask }).slice(1)))
-    expect(address).toEqual({ view: 'line', q: 'BN-1', ask })
+    const address = addressOf(params(addressText({ view: 'line', q: ' BN-1 ', ask, f: '' }).slice(1)))
+    expect(address).toEqual({ view: 'line', q: 'BN-1', ask, f: '' })
     expect(addressOf(params('check=WHO_IS_SLOW')).ask).toBeNull()
   })
 
@@ -50,6 +55,46 @@ describe('the address: the API\'s own filters', () => {
   })
 })
 
+describe('N33 the filter bar', () => {
+  const at = (query: string) => addressOf(params(query))
+  const P = '0190f0e2-3333-7000-8000-00000000000a'
+
+  it('reads the older links (one place, one customer) and writes one of each back as they were', () => {
+    expect(BUNDLE_BAR.term(at(`place=LINE&party=${P}`))).toBe(`customer:${P};place:LINE`)
+    expect(BUNDLE_BAR.term(at('stuck=true'))).toBe('')
+    expect(addressText({ ...at(''), ...BUNDLE_BAR.change(at(''), `place:LINE;customer:${P}`) })).toBe(`?place=LINE&party=${P}`)
+  })
+
+  it('several places look in every bundle; the tiles count under the bar without its place; a tile takes the place away', () => {
+    const next = { ...at(''), ...BUNDLE_BAR.change(at(''), 'place:WAITING,QUALITY;size:48') }
+    expect(next).toMatchObject({ view: 'all', f: 'place:WAITING,QUALITY;size:48' })
+    expect(addressOf(params(addressText(next).slice(1)))).toEqual({ ...next, party: undefined })
+    expect(BUNDLE_BAR.counts(next)).toBe('size:48')
+    expect(BUNDLE_BAR.view(next, 'stuck')).toEqual({ view: 'stuck', f: 'size:48' })
+    expect(viewQuery('all', '', null, null, undefined, next.f).f).toBe(next.f)
+  })
+
+  it('a place that "No scan" or "On hold" can never show leaves that view', () => {
+    expect(BUNDLE_BAR.change(at('stuck=true'), 'place:QUALITY')).toMatchObject({ view: 'quality', f: '' })
+    expect(BUNDLE_BAR.change(at('place=QUALITY&hold=1'), 'place:LINE,FINISHED')).toMatchObject({ view: 'all', f: 'place:LINE,FINISHED' })
+    expect(BUNDLE_BAR.change(at('stuck=true'), 'place:LINE')).not.toHaveProperty('view')
+  })
+
+  it('the tiles count under the search too', async () => {
+    const asked: unknown[] = []
+    const api = { get: async (path: string, options: { query: unknown }) => (asked.push([path, options.query]), TILES) }
+    await bundleTiles(api as never, 'site-1', undefined, P, 'size:48', ' BN-1 ')
+    expect(asked).toEqual([['/production/bundles/tiles', { siteId: 'site-1', partyId: P, f: 'size:48', q: 'BN-1' }]])
+  })
+
+  it('nothing among the newest bundles is not "no rows": the older ones are offered', () => {
+    const html = (id: string) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['production-bundles', 'production', 'lists', 'records', 'shell', 'ds-words']) }, createElement(designScreen.view, { model: designScreen.cases.find((entry) => entry.id === id)!.model })))
+    expect(html('none-yet')).toContain('Look at the older ones')
+    expect(html('none-yet')).not.toContain('No rows match these filters')
+    expect(html('no-match')).toContain('No rows match these filters')
+  })
+})
+
 describe('the tiles and the views', () => {
   it('each tile but one is a view; Tickets replaced today only counts (the API has no filter for it)', () => {
     expect(BUNDLE_TILES.map((tile) => tile.view)).toEqual(['active', 'stuck', null, 'onHold', 'subcontractor'])
@@ -62,9 +107,9 @@ describe('the tiles and the views', () => {
     expect(stuckTile(null)).toEqual({ key: 'tile.stuckAny' })
   })
 
-  it('On hold keeps the holds: the API has one place for holds and rework', () => {
-    expect(rowsOfView('onHold', ROWS.slice(3, 5)).map((row) => row.qualityReason)).toEqual(['HOLD'])
-    expect(rowsOfView('quality', ROWS.slice(3, 5))).toHaveLength(2)
+  it('N33: On hold asks the API for the held ones of the quality place (the screen dropped the reworks of a cut page)', () => {
+    expect(viewQuery('onHold', '', null)).toMatchObject({ status: 'ACTIVE', place: ['QUALITY'], held: true })
+    expect(viewQuery('quality', '', null).held).toBeUndefined()
   })
 })
 

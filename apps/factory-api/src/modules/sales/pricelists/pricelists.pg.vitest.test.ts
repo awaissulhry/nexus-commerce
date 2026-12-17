@@ -78,6 +78,8 @@ const SESSIONS: Record<string, SessionContext> = Object.fromEntries(
     return [key, { audience: 'office', tenantId: tenant, actorId: person.actorId, grants: [grant] }]
   }),
 )
+// N33: a reader of the price lists limited to customer P4 (P1 is priced from PL-P1).
+SESSIONS.onlyP4 = { audience: 'office', tenantId: tenant, actorId: newId(), grants: [{ permissions: ['parties.view', 'pricelists.view'], companies: 'all', sites: 'all', parties: [P4] }] }
 SESSIONS.partner = { audience: 'partner', tenantId: tenant, actorId: newId(), partyId: P1, grants: [{ permissions: ['parties.view', 'pricelists.view', 'paymentterms.view', 'money.price'], companies: 'all', sites: 'all', parties: [P1] }] }
 
 type Json = Record<string, any>
@@ -299,6 +301,20 @@ describe("the customer's commercial terms (SAL-012)", () => {
     const current = (await ok('sales', 'GET', `/parties/${P4}/commercial-terms`)).terms
     expect((await refused('sales', 'PATCH', `/parties/${P4}/commercial-terms`, { version: current.version, paymentTermsId: terms.BB30FM.id }, 400)).message).toBe('BB30FM is archived: give the customer active terms.')
     terms.BB30FM = (await ok('finance', 'POST', `/sales/payment-terms/${terms.BB30FM.id}/reactivate`, { version: archived.version })).terms
+  })
+
+  it('N33: the filter bar — whose list it is inside the reader\'s own customers, the state per row, the tiles without the state', async () => {
+    const codes = async (session: string, f: string) => (await ok(session, 'GET', `/sales/price-lists?f=${encodeURIComponent(f)}`)).lists.map((row: Json) => row.code)
+    expect(await codes('sales', `customer:${P1}`)).toEqual(['PL-P1'])
+    expect(await codes('sales', 'state:DRAFT,IN_FORCE;kind:CUSTOMER')).toEqual(['PL-P1'])
+    expect(await codes('sales', 'validUntil:none;state:IN_FORCE')).toEqual(['PL-BASE', 'PL-P1'])
+    expect((await ok('sales', 'GET', '/sales/price-lists?f=state:DRAFT')).tiles).toEqual((await ok('sales', 'GET', '/sales/price-lists')).tiles)
+    // Limited to P4: P1's name is no choice, and asking for P1 tells nothing.
+    const choices = async (session: string) => (await ok(session, 'GET', `/list-filters/sales.price-lists/customer?picked=${P1}`)).choices.map((choice: Json) => choice.value)
+    expect(await choices('sales')).toEqual([P1])
+    expect(await choices('onlyP4')).toEqual([])
+    expect(await codes('onlyP4', `customer:${P1}`)).toEqual([])
+    expect((await refused('sales', 'GET', '/sales/price-lists?f=state:LOST', undefined, 400)).message).toBeTruthy()
   })
 })
 

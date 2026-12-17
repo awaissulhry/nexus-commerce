@@ -48,14 +48,14 @@ export type RemnantsPage = z.infer<typeof listSchema>
 
 export interface RemnantQuery {
   siteId: string | null
-  itemId?: string | null
-  lotId?: string | null
+  /** N33: the filter bar of the Hides page. */
+  f?: string | null
   q?: string | null
   cursor?: string | null
   limit?: number
 }
 export const listRemnants = (api: ApiClient, query: RemnantQuery, signal?: AbortSignal) =>
-  api.get('/inventory/remnants', { query: clean({ siteId: query.siteId, itemId: query.itemId, lotId: query.lotId, q: query.q?.trim() || null, cursor: query.cursor, limit: query.limit ?? 50 }), schema: listSchema, signal })
+  api.get('/inventory/remnants', { query: clean({ siteId: query.siteId, f: query.f, q: query.q?.trim() || null, cursor: query.cursor, limit: query.limit ?? 50 }), schema: listSchema, signal })
 
 const historySchema = z.object({ at: z.string(), action: z.enum(['TAGGED', 'STATE', 'MOVED']), from: z.string().nullable(), to: z.string().nullable(), by: z.string().nullable(), audience: z.string() })
 const recordSchema = z.object({ remnant: remnantSchema, minimum: z.object({ baseArea: z.string(), setting: z.boolean() }).nullable(), history: z.array(historySchema) })

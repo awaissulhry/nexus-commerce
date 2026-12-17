@@ -1,6 +1,6 @@
-import { DECLINE_WORDS, SOURCE_WORDS, STATUS_WORDS, type DeclineReason, type InquiryStatus } from '../inquiries/rules'
-import { REQUEST_STATUS_WORDS as CATALOGUE_STATUS_WORDS } from '../portal-ordering/rules'
-import { KIND_WORDS as CHANGE_KIND_WORDS, REQUEST_STATUS_WORDS as CHANGE_STATUS_WORDS } from '../change-requests/rules'
+import { DECLINE_WORDS, INQUIRY_STATUSES, SOURCE_WORDS, STATUS_WORDS, type DeclineReason, type InquiryStatus } from '../inquiries/rules'
+import { REQUEST_STATUSES as CATALOGUE_STATUSES, REQUEST_STATUS_WORDS as CATALOGUE_STATUS_WORDS } from '../portal-ordering/rules'
+import { KIND_WORDS as CHANGE_KIND_WORDS, REQUEST_STATUSES as CHANGE_STATUSES, REQUEST_STATUS_WORDS as CHANGE_STATUS_WORDS } from '../change-requests/rules'
 
 /** Words in both languages. */
 export interface Words {
@@ -126,6 +126,23 @@ export function stateWords(kind: IncomingKind, state: string, declineReason: Dec
   const words = CHANGE_STATUS_WORDS[state as keyof typeof CHANGE_STATUS_WORDS] ?? { it: state, en: state }
   return changeKind ? { it: `${CHANGE_KIND_WORDS[changeKind].it} · ${words.it}`, en: `${CHANGE_KIND_WORDS[changeKind].en} · ${words.en}` } : words
 }
+
+// ---- N33 (the filter bar's State) ----
+/** Each kind's own states, as its rows say them: a portal order never as a draft (the customer's alone), a change request as the row's contract names them. */
+export const INCOMING_STATES_OF: Readonly<Record<IncomingKind, readonly string[]>> = Object.freeze({
+  REQUEST: INQUIRY_STATUSES,
+  CATALOGUE_ORDER: CATALOGUE_STATUSES.filter((status) => status !== 'DRAFT'),
+  CHANGE_REQUEST: CHANGE_STATUSES.filter((status) => status !== 'COUNTERED'),
+})
+/** Every state a row of the list may have, once each (what waits first). */
+export const INCOMING_STATES: readonly string[] = [...new Set(INCOMING_KINDS.flatMap((kind) => INCOMING_STATES_OF[kind]))]
+/** A state's words over every kind that has it: one word when they agree, else each kind's ("Confirmed / Accepted"). */
+export function listStateWords(state: string): Words {
+  const own = INCOMING_KINDS.filter((kind) => INCOMING_STATES_OF[kind].includes(state)).map((kind) => stateWords(kind, state))
+  const joined = (locale: 'it' | 'en') => [...new Set(own.map((words) => words[locale]))].join(' / ') || state
+  return { it: joined('it'), en: joined('en') }
+}
+// ---- end N33
 
 /** How it came, in words: a request's own source; a catalogue order and a change request come from the portal. */
 export const sourceWordsOf = (kind: IncomingKind, source: keyof typeof SOURCE_WORDS | null): Words => (kind === 'REQUEST' && source ? SOURCE_WORDS[source] : SOURCE_WORDS.PORTAL)

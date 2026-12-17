@@ -78,6 +78,8 @@ const SESSIONS: Record<string, SessionContext> = {
   warehouse: office([grant(['inventory.stock.view', 'inventory.issue', 'inventory.reserve'])]),
   /** Sees stock, reserves nothing. */
   viewer: office([grant(['inventory.stock.view'])]),
+  /** N33: reaches one other customer only (never the brand of these work orders). */
+  otherBrand: office([{ ...grant(['inventory.stock.view']), parties: [newId()] }]),
   floor: {
     audience: 'floor',
     tenantId: A.tenant,
@@ -353,6 +355,26 @@ describe('Picking & kits (SCR-237): one row per work order with readiness, lines
     expect(paged.rows).toHaveLength(2)
     expect(paged.nextCursor).toBe('2')
     expect(keysOf(answer).filter((key) => MONEY.test(key))).toEqual([])
+  })
+
+  it('N33: the bar asks the customer, the product, the plan\'s word and the cut day before the page is cut; the tiles count under it; the choices keep the wall', async () => {
+    const read = (session: string, f: string, more = '') => ok(session, 'GET', `/inventory/picking/pick-lists?limit=200&f=${encodeURIComponent(f)}${more}`)
+    const all = await ok('viewer', 'GET', '/inventory/picking/pick-lists?limit=200')
+    const ids = (answer: Json) => (answer.rows as Json[]).map((row) => row.workOrder.id)
+    const word = rowOf(all, WO.one.id)!.readiness.word as string
+    const same = await read('viewer', `readiness:${word}`)
+    expect(ids(same)).toEqual((all.rows as Json[]).filter((row) => row.readiness.word === word).map((row) => row.workOrder.id))
+    expect(same.tiles.all).toBe(same.rows.length)
+    expect(same.total).toBe(same.rows.length)
+    expect(ids(await read('viewer', 'cutOn:none'))).toEqual((all.rows as Json[]).filter((row) => row.cutDate === null).map((row) => row.workOrder.id))
+    expect(ids(await read('viewer', `customer:${A.brand}`, `&q=${encodeURIComponent(WO.two.number)}`))).toEqual([WO.two.id])
+    expect(ids(await read('viewer', `customer:${newId()}`))).toEqual([])
+    // Another customer's person: no row and no choice of this customer, whatever the bar asks.
+    expect(ids(await read('otherBrand', `customer:${A.brand}`))).toEqual([])
+    const choices = async (session: string, field: string) => (await ok(session, 'GET', `/list-filters/warehouse.picking/${field}`)).choices as Json[]
+    expect((await choices('otherBrand', 'customer')).map((choice) => choice.value)).not.toContain(A.brand)
+    expect((await choices('viewer', 'customer')).map((choice) => choice.value)).toContain(A.brand)
+    expect((await choices('viewer', 'product')).map((choice) => choice.value)).toContain(A.style)
   })
 
   it('Create pick lists reserves each work order its need, oldest first and never the same hide twice; a second time reserves nothing', async () => {

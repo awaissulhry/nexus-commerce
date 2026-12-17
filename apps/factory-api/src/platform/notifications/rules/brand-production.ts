@@ -7,6 +7,7 @@ import { approvalOfficeNotice, askOfficeNotice, batchAskOfficeNotice, counterOff
 import { PRODUCTION_BRAND_MANAGE } from '@nexus/factory-domain/production-brand/permissions'
 import { effectiveSupervisor } from '@nexus/factory-domain/production-brand/supervisor'
 import { events as changeRequestEvents } from '@nexus/factory-domain/sales-change-requests/events'
+import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions' // owr-s3-asks
 import { customerDefaultsOf, orderSupervisorsOf } from '../../../modules/production/supervisor/resolver'
 import { mayOnThread } from '../../threads/records'
 import type { Draft, FanOutRule, Reader, RuleContext } from '../fan-out'
@@ -39,6 +40,9 @@ import type { Draft, FanOutRule, Reader, RuleContext } from '../fan-out'
  * is an ACTIVE office person who reads the record over its company and customer (the same wall; a person limited to another
  * customer, suspended or without threads.read is never told).
  *
+ * owr-s3-asks (N14 item 9): an ASK that waits for our answer also tells the people who answer it — orders.manage over the order's
+ * company and customer (Sales answers a change, a cancel, a design, a split) — beside the supervisor and the backup, each once.
+ *
  * THE WALL (PW-04, PW-09, PW-14): every order is read by its own row and kept only when it is the event's customer's (an order of
  * another customer named by mistake is dropped, never told); a person is told only while he is an ACTIVE office person who reads
  * the record the notice opens over its company and customer (threads.read there, `mayOnThread` over his live roles — re-checked
@@ -56,13 +60,13 @@ const approvalAnswered = approvalEvents[1] satisfies { readonly type: 'approval_
 /** The most requests of one batch a notice reads (a customer's bulk action holds at most 50 orders). */
 const BATCH_READ = 200
 
-interface Customer {
+export interface Customer {
   readonly id: string
   /** As the office reads it: its trade name, else its legal name. */
   readonly name: string
 }
 
-interface OwnOrder {
+export interface OwnOrder {
   readonly id: string
   readonly number: string
   readonly companyId: string
@@ -78,14 +82,14 @@ interface Subject {
 }
 
 /** The party when it is a customer (CUSTOMER or BRAND), by its own row. */
-async function customerOf(context: RuleContext, partyId: string): Promise<Customer | null> {
+export async function customerOf(context: RuleContext, partyId: string): Promise<Customer | null> {
   const party = await context.tx.party.findUnique({ where: { id: partyId }, select: { id: true, roles: true, tradeName: true, legalName: true } })
   if (!party || !isCustomer(party.roles as PartyRole[])) return null
   return { id: party.id, name: party.tradeName ?? party.legalName }
 }
 
 /** The named orders by their own rows, only the customer's (W06: the record's party, never the event's word), by number. */
-async function ownOrders(context: RuleContext, partyId: string, orderIds: readonly string[]): Promise<OwnOrder[]> {
+export async function ownOrders(context: RuleContext, partyId: string, orderIds: readonly string[]): Promise<OwnOrder[]> {
   const wanted = [...new Set(orderIds)]
   if (wanted.length === 0) return []
   const rows = await context.tx.salesOrder.findMany({ where: { id: { in: wanted } }, select: { id: true, number: true, companyId: true, partyId: true } })
@@ -141,10 +145,33 @@ async function audienceOf(context: RuleContext, partyId: string, subjects: reado
   return told
 }
 
+/** owr-s3-asks (N14): the active office people who act on the customer's orders there: orders.manage over its company and customer, and they read the record. */
+export async function orderManagersOf(context: RuleContext, recordType: string, companyId: string, partyId: string): Promise<string[]> {
+  const place = { companyId, siteId: null, partyId }
+  const found: string[] = []
+  for (const userId of await context.people()) {
+    const reader = await context.reader(userId)
+    if (reader && can(reader.actor, ORDERS_MANAGE, place) && mayOnThread(reader.actor, THREADS_READ, recordType, place)) found.push(userId)
+  }
+  return found
+}
+
 /** The notices of an act on the customer's orders: one per person, over the orders he is told of (the first named, how many). */
-async function orderDrafts(context: RuleContext, customer: Customer, orders: readonly OwnOrder[], noticeOf: (count: number) => OfficeNotice | null, options: { readonly batchId: string | null; readonly skip?: ReadonlySet<string>; /* fix-pr-4 */ readonly asker?: string | null }): Promise<Draft[]> {
+async function orderDrafts(context: RuleContext, customer: Customer, orders: readonly OwnOrder[], noticeOf: (count: number) => OfficeNotice | null, options: { readonly batchId: string | null; readonly skip?: ReadonlySet<string>; /* fix-pr-4 */ readonly asker?: string | null; /* owr-s3-asks: it waits for our answer */ readonly answerers?: boolean }): Promise<Draft[]> {
   if (orders.length === 0) return []
   const audience = await audienceOf(context, customer.id, orders.map((order): Subject => ({ orderId: order.id, recordType: 'SalesOrder', companyId: order.companyId })), options.asker ?? null)
+  // owr-s3-asks (N14 item 9): who answers it (orders.manage), of the orders each reads; a person told already keeps one notice.
+  if (options.answerers) {
+    const byCompany = new Map<string, string[]>()
+    for (const order of orders) {
+      const people = byCompany.get(order.companyId) ?? (await orderManagersOf(context, 'SalesOrder', order.companyId, customer.id))
+      byCompany.set(order.companyId, people)
+      for (const userId of people) {
+        const his = audience.get(userId) ?? []
+        if (!his.some((subject) => subject.orderId === order.id)) audience.set(userId, [...his, { orderId: order.id, recordType: 'SalesOrder', companyId: order.companyId }])
+      }
+    }
+  }
   const drafts: Draft[] = []
   for (const [userId, subjects] of audience) {
     if (options.skip?.has(userId)) continue
@@ -169,14 +196,14 @@ async function orderDrafts(context: RuleContext, customer: Customer, orders: rea
 
 // ---- an answered approval: the record it opens and the orders whose supervisor counts ------------------------------------------
 
-interface ApprovalAbout {
+export interface ApprovalAbout {
   readonly record: { readonly type: string; readonly id: string; readonly label: string }
   readonly companyId: string
   /** The orders it is about (their supervisors); none: the customer's default. */
   readonly orderIds: readonly string[]
 }
 
-interface AnsweredRequest {
+export interface AnsweredRequest {
   readonly id: string
   readonly companyId: string
   readonly partyId: string
@@ -204,7 +231,7 @@ async function styleAbout(context: RuleContext, styleId: string, request: Answer
 }
 
 /** What an answered request is about, by its record's own row (of the request's customer), or null: nothing to tell. */
-async function approvalAbout(context: RuleContext, request: AnsweredRequest): Promise<ApprovalAbout | null> {
+export async function approvalAbout(context: RuleContext, request: AnsweredRequest): Promise<ApprovalAbout | null> {
   const { tx } = context
   switch (request.recordType) {
     case 'SampleRound':
@@ -264,7 +291,7 @@ export const BRAND_PRODUCTION_RULES: readonly FanOutRule[] = Object.freeze([
       if (!customer) return []
       const orders = await ownOrders(context, customer.id, [event.orderId])
       const notice = askOfficeNotice(event.kind, event.wholeOrder)
-      return orderDrafts(context, customer, orders, () => notice, { batchId: null })
+      return orderDrafts(context, customer, orders, () => notice, { batchId: null, answerers: true })
     },
   },
   {
@@ -277,7 +304,7 @@ export const BRAND_PRODUCTION_RULES: readonly FanOutRule[] = Object.freeze([
       // The batch's requests by their own rows (one customer, one kind: the database's rule), only those that still wait.
       const requests = await context.tx.orderChangeRequest.findMany({ where: { batchId: event.batchId, partyId: customer.id, kind: event.kind, status: 'OPEN' }, select: { orderId: true }, orderBy: { id: 'asc' }, take: BATCH_READ })
       const orders = await ownOrders(context, customer.id, requests.map((request) => request.orderId))
-      return orderDrafts(context, customer, orders, (count) => batchAskOfficeNotice(event.kind, count), { batchId: event.batchId })
+      return orderDrafts(context, customer, orders, (count) => batchAskOfficeNotice(event.kind, count), { batchId: event.batchId, answerers: true })
     },
   },
   {

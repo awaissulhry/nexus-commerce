@@ -52,6 +52,9 @@ export const events = [
       // customer's own withdrawal): the change note's bell leaves them out, so one act is one bell item per person.
       alreadyTold: z.array(z.uuid()).max(50).optional(),
       // ---- end B-SA-051
+      // owr-s3-asks (N14 item 8): the approval request this message is the partner's answer to (written by its settle): the followers'
+      // bell leaves out whoever the answer's own notice told, so one answer is one bell item per person. Set by the API only.
+      approvalRequestId: z.uuid().optional(),
     }),
     live: { permission: 'threads.read', fields: ['threadId', 'messageId', 'recordType', 'recordId'] },
   }),

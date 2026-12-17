@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation'
 import { Check, ExternalLink, Layers, MessageSquareReply, Settings2, X, Zap } from 'lucide-react'
 import { Banner, Field, SummaryTable } from '@nexus/ui/components'
 import { Button, Input, Kbd, Pill, Tag } from '@nexus/ui/primitives'
-import { DateField, DetailModal, Modal, ReviewChangesModal, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { DateField, DetailModal, Modal, ReviewChangesModal, StepUpModal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { RequestCard } from '../../../../../lib/production/view/RequestCard'
@@ -98,7 +98,30 @@ const REVIEW_NAMESPACES = [DEPTH_NS, 'approvals', 'sales'] as const
 export function RequestReview(props: RequestReviewProps) {
   const review = props.review
   if (!review) return null
-  return <WithMessages namespaces={REVIEW_NAMESPACES}>{review.as === 'batch' ? <BatchReview {...props} review={review} /> : <OneReview {...props} review={review} />}</WithMessages>
+  return (
+    <WithMessages namespaces={REVIEW_NAMESPACES}>
+      {review.as === 'batch' ? <BatchReview {...props} review={review} /> : <OneReview {...props} review={review} />}
+      <CodeAsk review={review} actions={props.actions} />
+    </WithMessages>
+  )
+}
+
+/** owr-s3-asks (N14 item 10): refusing what the customer agreed (one request, or one of a batch) puts their yes back first: a fresh code. */
+function CodeAsk({ review, actions }: { readonly review: RequestReviewModel; readonly actions?: RequestActions | undefined }) {
+  const t = useT('approvals')
+  if (!review.stepUp) return null
+  return (
+    <StepUpModal
+      open
+      title={t(`${CR}.stepUp.title`)}
+      sentence={t(`${CR}.${review.stepUp.sentence}`)}
+      busy={review.stepUp.busy}
+      error={review.stepUp.problem ? t(`${CR}.${review.stepUp.problem}`) : null}
+      confirmLabel={t(`${CR}.stepUp.confirm`)}
+      onSubmit={(code) => actions?.onCode?.(code)}
+      onClose={() => actions?.onCloseCode?.()}
+    />
+  )
 }
 
 const navOf = (nav: RequestReviewNav, id: string, noun: string) => {

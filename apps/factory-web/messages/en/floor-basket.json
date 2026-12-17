@@ -352,7 +352,23 @@
     "forbidden": "This is not open to you. Ask your team leader.",
     "other": "This cannot be done now. Ask your team leader.",
     "CUSTOMER_PAUSE": "The customer paused this order. Ask your team leader.",
-    "OTHER_KIND": "This step is other work than this station does. Take the basket to a station of that work."
+    "OTHER_KIND": "This step is other work than this station does. Take the basket to a station of that work.",
+    "RESTRICTED_OTHER_TEAM": "This basket is restricted to its own team. Ask its team leader or the office.",
+    "NOT_GIVEN": "This basket is not given to this person today. There is nothing to take back.",
+    "WHOLE_STEP_ROW": "This person was given the whole step. Take it back as a whole.",
+    "WHOLE_STEP_SHARED": "This person was given a whole step that also holds another order. Take that one back by itself.",
+    "NO_TEAM": "You lead no team here. Ask the office to set it.",
+    "NOTHING_TO_GIVE": "No basket of this order is left to give: each is ready to ship, or this person has it already.",
+    "NOTHING_TO_TAKE_BACK": "This person has no basket of this order today.",
+    "GROUP_UNKNOWN": "There is nothing left to undo here.",
+    "PAUSE_FOR_NOTICE": "The person working on it has not read the worker notice yet, so their work cannot be paused for them. They read it on a tablet first.",
+    "BEHALF_STATION_UNKNOWN": "Pick your department and station first.",
+    "BEHALF_PERSON_NEEDED": "Pick the person who does the work.",
+    "BEHALF_PERSON_UNKNOWN": "This person is not an active worker of this site.",
+    "BEHALF_SELF": "Your own work is your own Start and Done, not an entry for someone.",
+    "BEHALF_NAMES_NOBODY": "This site records the station, not the person.",
+    "BEHALF_NO_NOTICE": "This person has not read the worker notice yet. They read it on a tablet first.",
+    "BEHALF_NOTE_MISSING": "Say why in a few words."
   },
   "anyway": {
     "QUALITY_HOLD": "This basket is on quality hold.",
@@ -363,6 +379,8 @@
     "OTHER_RUNNING": "You are working on another basket: it is paused first.",
     "NOT_QUALIFIED": "This person is not set up for this step yet.",
     "OTHER_KIND": "This step is other work than this station does: it is done here, with a reason.",
+    "BASKET_OTHER_TEAM": "This basket is another team’s: its own team leader hands it out.",
+    "PERSON_OTHER_TEAM": "This person is in another team today.",
     "NO_PHOTO": "{step}: this step is proved by a photo. No photo possible? Pick why; your PIN signs it.",
     "act": {
       "pass": "Work on it anyway",
@@ -371,6 +389,7 @@
       "takeOverRunning": "Pause for them and take over",
       "readyToShip": "Ready to ship anyway",
       "give": "Give it to {name}",
+      "giveRunning": "Pause for them and give it to {name}",
       "noPhoto": "Sign: no photo"
     }
   },

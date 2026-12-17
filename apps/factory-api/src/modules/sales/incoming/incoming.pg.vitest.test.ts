@@ -496,3 +496,49 @@ describe('B-CQ: the tiles TO_ANSWER and ENDED, the `kinds` term, and the before-
   // ---- end B-CQ-050
 })
 // ---- end B-CQ
+
+// ---- N33: the filter bar's term on the one read — several values, each kind through its own fields, the wall, the file ----
+describe('N33: the filter bar of Incoming', () => {
+  const f = (term: string, tile = 'ALL') => `tile=${tile}&f=${encodeURIComponent(term)}`
+  const choices = async (session: string, field: string, query = '') => (await get(session, `/list-filters/sales.inquiries/${field}${query ? `?${query}` : ''}`)).choices as { value: string; label: string }[]
+
+  it('several values of a field are any of them, two fields are both; a field a kind has not gives no row of that kind', async () => {
+    const all = (await list('sales', 'tile=ALL')).rows as Json[]
+    const keys = (rows: readonly Json[]) => rows.map((row) => row.key).sort()
+    const is = async (term: string, of: (row: Json) => boolean) => expect(keys((await list('sales', f(term))).rows), term).toEqual(keys(all.filter(of)))
+    await is(`customer:${P1},${P3}`, (row) => [P1, P3].includes(row.party?.id))
+    await is('kind:REQUEST,CHANGE_REQUEST', (row) => row.kind !== 'CATALOGUE_ORDER')
+    await is('state:SENT,QUOTED,OPEN', (row) => ['SENT', 'QUOTED', 'OPEN'].includes(row.state))
+    await is(`kind:CATALOGUE_ORDER;customer:${P1}`, (row) => row.kind === 'CATALOGUE_ORDER' && row.party?.id === P1)
+    await is('source:MAIL', (row) => row.kind === 'REQUEST' && row.request.source === 'MAIL')
+    await is('prospect:true', (row) => row.prospect === true)
+  })
+
+  it('the tiles count under the bar; the tile on screen counts its own rows; an unknown field or value is refused in words', async () => {
+    const term = `customer:${P1};kind:REQUEST,CATALOGUE_ORDER`
+    const open = await list('sales', f(term, 'OPEN'))
+    for (const tile of ['NEW', 'OPEN', 'ORDERED', 'ALL']) expect(open.counts[tile], tile).toBe((await list('sales', f(term, tile))).rows.length)
+    const sent = await list('sales', f('state:SENT', 'ALL'))
+    expect(sent.counts.ALL).toBe(sent.rows.length)
+    for (const wrong of ['nothing:X', 'kind:NOPE', 'wanted:sometimes']) expect((await call('sales', `/sales/incoming?${f(wrong)}`)).statusCode, wrong).toBe(400)
+  })
+
+  it('T30: a person limited to one customer finds none of the other\'s rows with the bar, and the choices never name the other', async () => {
+    expect((await list('onlyP3', f(`customer:${P1}`))).rows).toEqual([])
+    expect((await list('onlyP3', f(`customer:${P1},${P3}`))).rows.every((row: Json) => row.party?.id === P3)).toBe(true)
+    expect((await choices('onlyP3', 'customer')).map((choice) => choice.value)).toEqual([P3])
+    expect((await choices('onlyP1', 'customer')).map((choice) => choice.value)).toEqual([P1])
+    // A picked value of another customer is not named either.
+    expect(JSON.stringify(await choices('onlyP3', 'customer', `picked=${P1}`))).not.toContain(P1)
+    const owners = new Set(((await list('onlyP3', 'tile=ALL')).rows as Json[]).flatMap((row) => (row.request?.assignee ? [row.request.assignee.id] : [])))
+    for (const owner of await choices('onlyP3', 'owner')) expect(owners).toContain(owner.value)
+  })
+
+  it('the file holds the rows of the screen under the bar', async () => {
+    const caller = callerFor(h.database, completeContext(SESSIONS.sales!, 'n33'))
+    const address = f(`customer:${P1};kind:CATALOGUE_ORDER`)
+    const page = await exportSource.read(caller, exportSource.query(new URLSearchParams(address)), null, 100)
+    expect((page.rows as Json[]).map((row) => row.key)).toEqual((await list('sales', address)).rows.map((row: Json) => row.key))
+  })
+})
+// ---- end N33

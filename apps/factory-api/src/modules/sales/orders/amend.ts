@@ -4,7 +4,7 @@ import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
-import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, customerAsked, leftOutOf, nextRevision, snapshotOf, totalGoesUp, type AmendableLine, type AmendLineInput, type AmendmentDiff, type LineChangeKind, type OrderSnapshot, type SnapshotHeader, type SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
+import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, customerAsked, leftOutOf, nextRevision, snapshotOf, stillToAccept, totalGoesUp, type AmendableLine, type AmendLineInput, type AmendmentDiff, type LineChangeKind, type OrderSnapshot, type SnapshotHeader, type SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
 import type { QuietLineKey } from '@nexus/factory-domain/threads/quiet-lines'
 import { writeQuietLine } from '../../../platform/threads/quiet-lines' // owb-of-f1a (S1's ask, po2.3): the office Lines save's quiet lines
 import { reasonOr } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
@@ -705,6 +705,8 @@ export async function amendInCommand(
     readonly closeLeftOut?: boolean
     /** B-OP-014: a put-back of a change that closed these lines short reopens them (as Reopen lines does). */
     readonly reopen?: readonly string[]
+    /** owr-s3-asks (D3): the customer said yes to this change already (its own request: ../change-requests/office.ts). */
+    readonly customerSaidYes?: boolean
     /** owr-ov-a5 (BLOCKS A40): the office's own amendment (applyAmendment) — a kept line's colour or product may change in place. */
     readonly restyle?: boolean
   } = {} /* B-W2b-303: a split asks no re-acceptance */,
@@ -860,7 +862,7 @@ export async function amendInCommand(
   // restores what was accepted. B-OL-005 (order lines plan D3; 18 F10): else the office's tick, `askCustomer`; not said, only when
   // what the customer pays goes up — a higher net, or a fee (a priced change's, B-SA-042's CHARGE too). It used to ask on every
   // change of the net, a lower one too, and on every priced change (a priced change of nothing now asks only when ticked).
-  const reacceptanceNeeded = options.reacceptance === false || options.putBack === true ? false : customerAsked(body.askCustomer, { netBefore: plan.diff.netBefore, netAfter: plan.diff.netAfter, feeAmount: feeMinorOf(priced?.fee, order.currency) })
+  const reacceptanceNeeded = options.reacceptance === false || options.putBack === true ? false : stillToAccept(customerAsked(body.askCustomer, { netBefore: plan.diff.netBefore, netAfter: plan.diff.netAfter, feeAmount: feeMinorOf(priced?.fee, order.currency) }), options.customerSaidYes === true /* owr-s3-asks (D3) */, feeMinorOf(priced?.fee, order.currency))
   await tx.salesOrder.update({
     where: { id: order.id },
     data: {
@@ -1009,7 +1011,7 @@ export async function listAmendments(caller: CommandCaller, orderId: string, que
     const rows = query.only === 'askAcceptance' ? [] : await client.salesOrderAmendment.findMany({ where: { orderId: order.id, ...(query.amendmentId ? { id: query.amendmentId } : {}) }, select: AMENDMENT_COLUMNS, orderBy: { revision: 'desc' } })
     const names = await namesOf(client, rows.map((row) => row.createdById))
     // owr-s2-9 G2: whether "Ask <customer> to accept" applies now (orders.manage over the order), else why not (./ask-acceptance.ts).
-    const askAcceptance = await askAcceptanceStateOf(client, mayOn(context, ORDERS_MANAGE, order), order)
+    const askAcceptance = await askAcceptanceStateOf(client, mayOn(context, ORDERS_MANAGE, order), context.tenantId, order, new Date())
     return { orderId: order.id, number: order.number, reapprovalNeededAt: order.reapprovalNeededAt === null ? null : toUtcIso(order.reapprovalNeededAt), amendments: rows.map((row) => amendmentViewOf(row, names)), askAcceptance }
   })
 }

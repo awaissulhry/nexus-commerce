@@ -101,6 +101,11 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   // B-SA-054 (sales page plan R8): an outside workshop is told that a job's order changed ({label}: its own subcontract order's
   // number); never the customer, the sales order or a price.
   'portal.job.order_changed': { topic: 'ORDERS', category: 'FOLLOWING', en: 'Order changed — check quantities: {label}', it: 'Ordine cambiato — controllate le quantità: {label}' },
+  // owr-s3-asks (N14 items 4 and 5): our answer to "I paid" (to the people who see prices only; {reason}: the office's words, never an
+  // amount: the office's step refuses one), and the file the customer asked us for. Orders need them: a transactional topic.
+  'portal.payment.recorded': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We received the payment you told us about for {yours}{reason}', it: 'Abbiamo ricevuto il pagamento che ci avete comunicato per {yours}{reason}' },
+  'portal.payment.not_found': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We did not find the payment you told us about for {yours}{reason}', it: 'Non abbiamo trovato il pagamento che ci avete comunicato per {yours}{reason}' },
+  'portal.file.sent': { topic: 'ORDERS', category: 'FOLLOWING', en: 'The file you asked for on {yours} is here: check it', it: 'Il file che avete chiesto per {yours} è arrivato: controllatelo' },
   'portal.project.added': { topic: 'MESSAGES', category: 'FOLLOWING', en: '{company} added you to the project {label}', it: '{company} vi ha aggiunto al progetto {label}' },
 } as const satisfies Record<string, { readonly topic: PartnerEmailTopic | null; readonly category: 'ASSIGNMENT' | 'FOLLOWING' | 'SYSTEM'; readonly en: string; readonly it: string }>
 
@@ -175,7 +180,7 @@ export function partnerSentence(notice: PartnerNotice, locale: PortalLocale, com
   if (!isPartnerMessageKey(notice.messageKey)) return notice.recordLabel
   const params = paramsOf(notice.params)
   const kind = params.kind
-  const what = isPartnerTaskKind(kind) ? taskWords(kind, notice.recordLabel, locale) : notice.recordLabel
+  const what = isPartnerTaskKind(kind) ? taskWords(kind, notice.recordLabel, locale, typeof params.about === 'string' ? params.about : null /* owr-s3-asks: a deposit, a floor question */) : notice.recordLabel
   const dueAt = typeof params.dueAt === 'string' && !Number.isNaN(Date.parse(params.dueAt)) ? new Date(params.dueAt) : null
   const due = dueAt ? (locale === 'it' ? ` (entro il ${shortDate(dueAt, locale)})` : ` (by ${shortDate(dueAt, locale)})`) : ''
   // B-W2b-F15: a reason the office wrote, as it wrote it. Free text (the reason; an address typed by the customer as the
