@@ -11,16 +11,14 @@ import { useLiveBus } from '../../../../shell/live/use-live'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useT } from '../../../../lib/i18n/provider'
 import { COMPOSE_NS } from '../../../../lib/request-compose/model'
-import { heldProblem } from '../../../../lib/request-compose/files'
-import { contentTypeOf } from '../../../../lib/record-thread/attachments/model'
-import { putToStore, sha256Hex, StoreError } from '../../../../record-panels/store'
-import { TYPING_PAUSE_MS, changedByOf, choicesTyped, customLinesOf, draftFileCount, draftFilesOf, DRAFT_FILES_MAX, draftMailName, draftTitleOf, headerChanges, headerDirty, headerDraftOf, headerProblem, HEADER_FIELDS, filesAddHeld, optionHeld, personBody, personChanges, personDraftOf, personProblems, productRowsOf, sizesBody, shipToOptions, todayIn, uploadsOpenOf, type HeaderDraft, type HeaderField, type PersonDraft } from '../../../../lib/order-draft/model'
+import { sendDraftFiles } from '../../../../lib/order-draft/send-files'
+import { StoreError } from '../../../../record-panels/store'
+import { TYPING_PAUSE_MS, changedByOf, choicesTyped, customLinesOf, draftFilesOf, draftMailName, draftTitleOf, headerChanges, headerDirty, headerDraftOf, headerProblem, HEADER_FIELDS, filesAddHeld, optionHeld, personBody, personChanges, personDraftOf, personProblems, productRowsOf, sizesBody, shipToOptions, todayIn, uploadsOpenOf, type HeaderDraft, type HeaderField, type PersonDraft } from '../../../../lib/order-draft/model'
 import type { CustomLineFields, DraftChoice, DraftFile, DraftFilePart, DraftRecord, RowVerdict, SavedBy } from '../../../../lib/order-draft/schema'
 import type { ModelStyle } from '../../../../lib/order-lines/model'
 import type { SaveFactoryPrice, SaveGridRows } from '../../../../lib/lines-grid/draft/model'
 import { NotSavedWindow } from '../../../../lib/lines-grid/draft/NotSavedWindow'
-import { useSettledLines } from '../../../../lib/lines-grid/draft/use-settled-lines'
-import { linesLeftBy } from './leave-lines'
+import { useLeaveLines, useSettledLines } from '../../../../lib/lines-grid/draft/use-settled-lines'
 import { DRAFT_NS, DraftDoorProvider, useDraftWords } from '../../../../lib/order-draft/words'
 import type { UploadRow } from '../../../../lib/order-draft/view/files'
 import { attach } from '../../../../lib/order-draft/view/OrderTop'
@@ -299,21 +297,8 @@ function OfficeDraftContainer() {
   // Session 2 PR 2 (the lead's points 1 and 2): Confirm and leaving the lines wait for the typed cells; cells that were refused are said
   // first ("2 cells are not saved: line 3 Size …": without them, or go back). A tab of this draft leaves the lines too.
   const linesDoor = useSettledLines()
-  const { settled, busy: linesBusy, goToNew } = linesDoor
-  useEffect(() => {
-    const onClick = (event: MouseEvent) => {
-      if (!linesBusy()) return
-      const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null
-      const href = linesLeftBy(event, anchor instanceof HTMLAnchorElement ? { href: anchor.href, target: anchor.target, download: anchor.hasAttribute('download') } : null, window.location)
-      if (!href) return
-      // Before the link's own handler (the router's), as the confirmed order's lines (use-office-lines).
-      event.preventDefault()
-      event.stopPropagation()
-      void settled('leave').then((go) => (go ? router.push(href, { scroll: false }) : undefined))
-    }
-    window.addEventListener('click', onClick, true)
-    return () => window.removeEventListener('click', onClick, true)
-  }, [linesBusy, settled, router])
+  const { settled, goToNew } = linesDoor
+  useLeaveLines(linesDoor, (href) => router.push(href, { scroll: false }))
 
   // ── the first input makes the draft (for the picked customer) ─────────────────────────────────────────────────────────
   const making = useRef<Promise<DraftRecord> | null>(null)
@@ -609,28 +594,7 @@ function OfficeDraftContainer() {
       return null
     })
     if (!current) return
-    let room = DRAFT_FILES_MAX - draftFileCount(current.request)
-    for (const file of list) {
-      const key = newIdempotencyKey()
-      const contentType = contentTypeOf(file).split(';')[0]!.trim().toLowerCase()
-      const found = room <= 0 ? null : heldProblem({ name: file.name, type: contentType, size: file.size })
-      const why = room <= 0 ? t('draftPage.files.full') : found ? tc(found.key, found.params) : null
-      if (why) {
-        setUploads((rows) => [...rows, { key, part, lineId, name: file.name, state: 'failed', failure: why }])
-        continue
-      }
-      room -= 1
-      setUploads((rows) => [...rows, { key, part, lineId, name: file.name, state: 'uploading' }])
-      try {
-        const bytes = await file.arrayBuffer()
-        const { file: announced, upload } = await port.announceFile(current.request.id, { part, ...(lineId ? { lineId } : {}), originalName: file.name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes) }, key)
-        await putToStore(upload, new Blob([bytes], { type: contentType }))
-        await port.completeFile(current.request.id, announced.id, newIdempotencyKey())
-        setUploads((rows) => rows.filter((row) => row.key !== key))
-      } catch (error) {
-        setUploads((rows) => rows.map((row) => (row.key === key ? { ...row, state: 'failed' as const, failure: failureOf(error) } : row)))
-      }
-    }
+    await sendDraftFiles({ port, request: current.request, part, lineId, files: list, onRows: setUploads, words: { full: t('draftPage.files.full'), problem: tc, failure: failureOf } })
     const next = await port.read(current.request.id).catch(() => null)
     if (next) apply(next)
   }

@@ -1,8 +1,9 @@
-import { newIdempotencyKey, type ApiClient } from '../api/client'
+import type { ApiClient } from '../api/client'
 import { completeUpload, requestUpload } from '../../record-panels/api'
 import { putToStore, sha256Hex } from '../../record-panels/store'
 import { contentTypeOf } from '../record-thread/attachments/model'
 import type { OrderDraftPort } from '../order-draft/api-port'
+import { putDraftFile } from '../order-draft/send-files'
 import { pictureKindOf, type PictureChoice } from './order-picture'
 
 /**
@@ -46,12 +47,8 @@ export function officeOrderPictureUpload(api: ApiClient, input: { readonly order
 /** A Draft or Sent order's picture (office or portal): a reference of the request, through the draft's own upload. */
 export function draftPictureUpload(port: OrderDraftPort, requestId: string, onDone?: () => void): PictureUpload {
   return async (file) => {
-    const contentType = file.type || 'application/octet-stream'
-    const bytes = await file.arrayBuffer()
-    const { file: announced, upload } = await port.announceFile(requestId, { part: 'REFERENCE', originalName: file.name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes) }, newIdempotencyKey())
-    await putToStore(upload, new Blob([bytes], { type: contentType }))
-    await port.completeFile(requestId, announced.id, newIdempotencyKey())
+    const up = await putDraftFile(port, requestId, file, { part: 'REFERENCE' })
     onDone?.()
-    return { fileId: announced.id, name: file.name, kind: pictureKindOf({ type: contentType, name: file.name }), small: null }
+    return { fileId: up.id, name: file.name, kind: pictureKindOf({ type: contentTypeOf(file), name: file.name }), small: null }
   }
 }

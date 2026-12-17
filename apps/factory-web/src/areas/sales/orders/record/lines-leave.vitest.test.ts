@@ -6,7 +6,7 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { render, renderView, textOf } from '../../../../lib/record-thread/parts/testing'
 import { order } from '../_demo/fixtures'
 import { designScreen, oneMore50, tabOf, tabWith } from './fixtures'
-import { leavingHrefOf, type LeaveClick } from './leave-guard'
+import { leavingHrefOf, type LeaveClick } from '../../../../lib/lines-grid/leave-guard'
 import { LeaveConfirm } from './view/lines/LeaveConfirm'
 
 // The DS Modal draws into a portal once hydrated, never on the server: here it draws in place.

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 import type { ApiClient } from '../../api/client'
 import { findCustomerStyles, readStyle } from '../../../areas/sales/inquiries/api'
-import { linesLeftBy } from '../../../areas/sales/orders/draft/leave-lines'
+import { linesLeftBy } from './leave-lines'
 
 /** Session 2 PR 2 — the hosts of the draft's grid: nothing is sent, confirmed, closed or left while a typed cell waits or is refused. */
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')

@@ -24,11 +24,10 @@ import { isNewKey, type Typed, type TypedLine } from '../../../../lib/lines-grid
 import { useTypedLines } from '../../../../lib/lines-grid/order/use-typed-lines'
 import { ChangesBar } from '../../../../lib/lines-grid/view/ChangesBar'
 import type { LinesGridDoor } from '../../../../lib/lines-grid/view/LinesGrid'
-import { ownColumnsOfRecord, type ModelStyle } from '../../../../lib/order-lines/model'
+import { ownColumnsOfRecord } from '../../../../lib/order-lines/model'
 import type { OwnColumnsPort } from '../../../../lib/order-lines/api'
 import type { OwnValue } from '../../../../lib/order-lines/schema'
-import { askNewDesign, fetchDesignKinds } from '../../catalogue/api'
-import { readModelStyles } from '../../catalogue/model-styles'
+import { useModelStyles } from '../../catalogue/use-model-styles'
 import { putBackPortalFile, removePortalFile, renamePortalFile, replacePortalFile, type ChangeRules, type OrderRecord } from '../api'
 import { uploadFailureOf } from '../ask-model'
 import { countedLinesOf, orderTitleOf } from '../model'
@@ -127,20 +126,7 @@ function Lines(host: PortalLinesHost): ReactElement {
   useEffect(() => {
     void loadAsks()
   }, [loadAsks, refreshKey])
-  const [styles, setStyles] = useState<readonly ModelStyle[]>([])
-  useEffect(() => {
-    let here = true
-    readModelStyles(api)
-      .then(async (read) => {
-        if (here) setStyles(read.styles)
-        const withPictures = await read.pictures()
-        if (here) setStyles((before) => withPictures(before))
-      })
-      .catch(() => undefined) // the lines stand without it; a new product can still be typed in words
-    return () => {
-      here = false
-    }
-  }, [api])
+  const { styles, newProduct } = useModelStyles({ api, locale })
 
   // ---- the rows ---------------------------------------------------------------------------------------------------------------------------
   const known = useMemo(() => knownOf(styles), [styles])
@@ -453,15 +439,7 @@ function Lines(host: PortalLinesHost): ReactElement {
           materials={materials}
           addresses={(rules.read?.addresses ?? []).map((address) => ({ id: address.id, name: null, line: address.label, isDefault: false, state: 'OK' }))}
           offerOf={ruleOf}
-          newProduct={{
-            kinds: () => fetchDesignKinds(api).then((kinds) => kinds.map((kind) => ({ id: kind.id, words: kind.nameI18n?.[locale] ?? kind.name }))),
-            make: async ({ name, kindId }) => {
-              const made = await askNewDesign(api, { name, productTypeId: kindId }, newIdempotencyKey())
-              setStyles((before) => [...before, { id: made.styleId, code: made.code, name, ownLabel: true, colours: [] }])
-              return made.styleId
-            },
-            picture: false,
-          }}
+          newProduct={newProduct}
           heldOf={heldOf}
           {...(writes && ((may.ask && !shipped) || (may.own && own.length > 0) || typesPrice) ? { onWrite } : {})}
           marks={marks}

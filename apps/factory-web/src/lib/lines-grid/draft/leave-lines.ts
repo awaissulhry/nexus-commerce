@@ -1,4 +1,4 @@
-import { leavingHrefOf, type LeaveAnchor, type LeaveClick, type LeaveHere } from '../record/leave-guard'
+import { leavingHrefOf, type LeaveAnchor, type LeaveClick, type LeaveHere } from '../leave-guard'
 
 /**
  * Session 2 PR 2 (the lead's point 2) — which click leaves the draft's lines: an in-app link to another page, another draft or another tab

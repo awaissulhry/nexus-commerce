@@ -9,8 +9,8 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalFrame, usePortalLive, usePortalUnsaved } from '../../shell/frame'
 import { addAddress } from '../account/api'
 import { addressBody, addressProblems, addressTyped, EMPTY_ADDRESS, type AddressDraft } from '../account/model'
-import { askNewDesign, fetchCatalogue, fetchDesignKinds, fetchStyle } from '../catalogue/api'
-import { readModelStyles } from '../catalogue/model-styles'
+import { fetchCatalogue, fetchStyle } from '../catalogue/api'
+import { useModelStyles } from '../catalogue/use-model-styles'
 import { saveText, useOffline } from '../orders/hooks'
 import { useDraftBook } from '../orders/book-doors' // owr-s2-7 step 1: For your customer
 import { fetchOrder } from '../orders/api' // owr-portal-fa (L3): the remade order's subject
@@ -73,11 +73,8 @@ import { draftDiscardHeld, draftSendHeld, draftTitleOf, mayOf, noSendOf, whoMayO
 // ---- F-CP-151 (B-CP-072; D14): the draft's files — announced, PUT to the store, completed; taken out by their version.
 import { useT } from '../../../lib/i18n/provider'
 import { COMPOSE_NS } from '../../../lib/request-compose/model'
-import { heldProblem } from '../../../lib/request-compose/files'
-import { contentTypeOf } from '../../../lib/record-thread/attachments/model'
-import { putToStore, sha256Hex, StoreError } from '../../../record-panels/store'
+import { StoreError } from '../../../record-panels/store'
 import type { DraftFile, DraftFilePart } from './api'
-import { DRAFT_FILES_MAX, draftFileCount } from './model'
 import type { UploadRow } from '../../../lib/order-draft/view/files'
 // ---- end F-CP-151
 // ---- F-CP-154 (customer page plan C5; 12 §2 parts 1, 4, 6; B-CP-075, B-CP-076): lines of every kind, the People and sizes roster,
@@ -98,13 +95,15 @@ import { CUSTOM_LINE_LIMITS, ORDERING_LIMITS } from '@nexus/factory-domain/sales
 // the order, the after-Send state. The window is the shared part's (lib/order-draft/view/DraftWindow); the commands stay here.
 import { recordSchema } from './api'
 import { DraftWindow, type DraftWindowModel } from '../../../lib/order-draft/view/DraftWindow'
+import { sendDraftFiles } from '../../../lib/order-draft/send-files'
 import { draftSavedWords, lineHoldsOf, remakeNumberOf, sendHoldOf, shipToOptions, stillOpenFieldsOf } from '../../../lib/order-draft/model'
-import { lineRowsOfDraft, ownColumnsOfRecord, type LinePrices, type ModelStyle, type NewDesignKind } from '../../../lib/order-lines/model'
+import { lineRowsOfDraft, ownColumnsOfRecord, type LinePrices, type NewDesignKind } from '../../../lib/order-lines/model'
 import { ownColumnsPort } from '../../../lib/order-lines/api'
 import type { OwnColumn } from '../../../lib/order-lines/schema'
 import { OwnColumnsWindow } from '../../../lib/order-lines/own-columns/OwnColumnsWindow'
 import { OrderPictureWindow } from '../../../lib/record-picture/OrderPictureWindow'
 import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../lib/record-picture/api'
+import { draftPictureUpload } from '../../../lib/record-picture/upload-ports'
 import { pictureSetSeen } from '../../../lib/record-picture/changed' // N9 (owner round 2026-12-17, Session 3)
 import { pictureChangeOf } from '../../../lib/order-message/model' // N9
 import { pictureKindOf, type PictureChoice } from '../../../lib/record-picture/order-picture'
@@ -274,7 +273,6 @@ function NewOrderContainer() {
   const [sending, setSending] = useState(false)
   const sendingNow = useRef(false)
   const linesDoor = useSettledLines()
-  const [currency, setCurrency] = useState('EUR') // the customer's own (its catalogue says it), for a price typed before the draft exists
   const [reorder, setReorder] = useState<ReorderState>(NO_REORDER)
   const [sheet, setSheet] = useState<SheetState>({ state: 'idle' })
   const [picker, setPicker] = useState<PickerState | null>(null)
@@ -289,7 +287,8 @@ function NewOrderContainer() {
   // ---- F-CP-154: a person's window.
   const [personDialog, setPersonDialog] = useState<PersonDialogState | null>(null)
   // ---- od-w1.2 (R1): the styles the Product cell offers, a line by person's window.
-  const [styles, setStyles] = useState<ModelStyle[] | null>(null)
+  // The products the grid offers: the customer's catalogue, read once, and New…; `currency`: its own, for a price typed before the draft exists.
+  const { styles, currency, newProduct } = useModelStyles({ api, locale, enabled: allowed, upload: (picture) => uploadPicture(picture).then((up) => up.fileId), onSaid: (words) => setNotice({ lines: [words], undo: null }) })
   const [piecesWin, setPiecesWin] = useState<PiecesState | null>(null)
   // ---- end F-CP-154
   // ---- owb-po3: "Columns of your own" (the customer's columns: null while read), the picture window.
@@ -465,23 +464,6 @@ function NewOrderContainer() {
           return null
         }),
   })
-
-  // The styles the Product cell offers: the customer's catalogue, read once.
-  useEffect(() => {
-    if (!allowed || styles !== null) return
-    readModelStyles(api)
-      .then((read) => {
-        // Session 2 PR 2: the Product list (Your designs, The factory's range; picture and kind), the row's colours and sizes.
-        setCurrency(read.currency)
-        setStyles(read.styles)
-        void read
-          .pictures()
-          .then((withPictures) => setStyles((now) => (now ? withPictures(now) : now)))
-          .catch(() => undefined) // without pictures the list shows each kind's sign
-      })
-      .catch(() => setStyles([]))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allowed, api])
 
   // ── the header ──────────────────────────────────────────────────────────────────────────────────────────────────────
   const saveHeader = useCallback(
@@ -1092,30 +1074,7 @@ function NewOrderContainer() {
       return null
     })
     if (!current) return
-    let room = DRAFT_FILES_MAX - draftFileCount(current.request)
-    for (const file of list) {
-      const key = newIdempotencyKey()
-      const contentType = contentTypeOf(file).split(';')[0]!.trim().toLowerCase()
-      const problem = room <= 0 ? { words: dw.t('draftPage.files.full') } : (() => {
-        const found = heldProblem({ name: file.name, type: contentType, size: file.size })
-        return found ? { words: tc(found.key, found.params) } : null
-      })()
-      if (problem) {
-        setUploads((rows) => [...rows, { key, part, lineId, name: file.name, state: 'failed', failure: problem.words }])
-        continue
-      }
-      room -= 1
-      setUploads((rows) => [...rows, { key, part, lineId, name: file.name, state: 'uploading' }])
-      try {
-        const bytes = await file.arrayBuffer()
-        const { file: announced, upload } = await port.announceFile(current.request.id, { part, ...(lineId ? { lineId } : {}), originalName: file.name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes) }, key)
-        await putToStore(upload, new Blob([bytes], { type: contentType }))
-        await port.completeFile(current.request.id, announced.id, newIdempotencyKey())
-        setUploads((rows) => rows.filter((row) => row.key !== key))
-      } catch (error) {
-        setUploads((rows) => rows.map((row) => (row.key === key ? { ...row, state: 'failed' as const, failure: failureOf(error) } : row)))
-      }
-    }
+    await sendDraftFiles({ port, request: current.request, part, lineId, files: list, onRows: setUploads, words: { full: dw.t('draftPage.files.full'), problem: tc, failure: failureOf } })
     await refreshFiles()
   }
   const removeFile = (file: DraftFile) => {
@@ -1149,14 +1108,14 @@ function NewOrderContainer() {
   // ── owb-po3: the window ─────────────────────────────────────────────────────────────────────────────────────────────
   const request = record?.request ?? null
   const kinds: NewDesignKind[] = (request?.madeToMeasure?.garmentTypes ?? []).map((type) => ({ code: type.code, words: type.words[locale] }))
-  const lineRows = request ? lineRowsOfDraft(request, { styles: styles ?? [], kinds }) : []
+  const lineRows = request ? lineRowsOfDraft(request, { styles, kinds }) : []
   const isDraft = !request || request.status === 'DRAFT'
   // MONEY WALL: the draft's own answer says whether this reader sees prices; before the first save there is no draft, and the session says
   // the same right (the price grain, `money.price`: what the server's answer is made of): the price columns stand from the start (design 1).
   const seesPrices = record ? record.seesPrices : can('money.price')
   const prices: LinePrices | null = seesPrices
     ? {
-        currency: request?.currency ?? currency,
+        currency: request?.currency ?? currency ?? 'EUR',
         edit: isDraft && held === null,
         byLine: Object.fromEntries((request ? [...request.lines, ...customLinesOf(request)] : []).map((line) => [line.id, { list: line.priceNow ?? null, own: line.brandUnitPrice ?? null }] as const)),
       }
@@ -1228,13 +1187,7 @@ function NewOrderContainer() {
   /** A picture from the computer or the phone: it goes up as a file of the draft (a reference), then it is a choice of the window. */
   const uploadPicture = async (file: File): Promise<PictureChoice> => {
     const current = await ensureDraft()
-    const contentType = contentTypeOf(file).split(';')[0]!.trim().toLowerCase()
-    const bytes = await file.arrayBuffer()
-    const { file: announced, upload } = await port.announceFile(current.request.id, { part: 'REFERENCE', originalName: file.name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes) }, newIdempotencyKey())
-    await putToStore(upload, new Blob([bytes], { type: contentType }))
-    await port.completeFile(current.request.id, announced.id, newIdempotencyKey())
-    void refreshFiles()
-    return { fileId: announced.id, name: file.name, kind: pictureKindOf({ type: contentType, name: file.name }), small: null }
+    return draftPictureUpload(port, current.request.id, () => void refreshFiles())(file)
   }
   // owr-portal-fa (H1; prototype app.js:148 draftSend → the page under the window is Orders with `UI.sentNote`): after Send, Close (the X,
   // Esc, the backdrop) lands on Orders with the green line of this order ("Sent: Your order 7 · …", Take it back); before, as it was.
@@ -1347,7 +1300,7 @@ function NewOrderContainer() {
       rows: lineRows,
       mode: isDraft ? 'draft' : 'sent',
       columns: ownColumnsOfRecord(request?.ownColumns),
-      styles: styles ?? [],
+      styles,
       kinds,
       prices,
       pending: false,
@@ -1485,17 +1438,7 @@ function NewOrderContainer() {
               // D14: while uploads from outside are closed, the e-mail way naming the draft (the mail's own words).
               addHeld: heldWords ?? (record && !uploadsOpenOf(record.request) ? dw.t('draftPage.files.closed', { draft: draftName }) : fileCap ? dw.t(fileCap) : null),
             },
-            newProduct: {
-              kinds: () => fetchDesignKinds(api).then((kinds) => kinds.map((kind) => ({ id: kind.id, words: kind.nameI18n?.[locale] ?? kind.name }))),
-              make: async ({ name, kindId, picture }) => {
-                // The picture goes up as a file of this draft first; the factory copies it onto the new design.
-                const pictureFileId = picture ? (await uploadPicture(picture)).fileId : undefined
-                const made = await askNewDesign(api, { name, productTypeId: kindId, ...(pictureFileId ? { pictureFileId } : {}) }, newIdempotencyKey())
-                setStyles((now) => [...(now ?? []), { id: made.styleId, code: made.code, name, ownLabel: true, colours: [] }])
-                if (made.pictureWords) setNotice({ lines: [made.pictureWords[locale]], undo: null })
-                return made.styleId
-              },
-            },
+            newProduct,
           },
           lines: {
             onSizes: openPieces,

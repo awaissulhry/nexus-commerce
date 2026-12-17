@@ -6,6 +6,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr
 import { newIdempotencyKey } from '../../../../../lib/api/client'
 import { isApiError } from '../../../../../lib/api/errors' // F-OC fx4: an ask that still waits is no failure
 import type { RowColour } from '../../../../../lib/lines-grid/draft/row-product'
+import { leavingHrefOf } from '../../../../../lib/lines-grid/leave-guard' // F-OL-07
 import { isOrderLine, orderGridLinesOf } from '../../../../../lib/lines-grid/order/model'
 import { isNewKey, stepOf, typedCellsOf, typedCount, withoutRows, type Typed } from '../../../../../lib/lines-grid/order/typed'
 import { ownColumnsOfRecord } from '../../../../../lib/order-lines/model'
@@ -16,7 +17,6 @@ import { applyPricedChange, type Freeze } from '../../depth/api'
 import { frozenOffer, frozenProblemsOf, PRICED_EMPTY, pricedBodyOf } from '../../depth/model'
 import { keepAgreedPrices } from '../../keep-agreed'
 import { writeProblem, type OrderAbilities } from '../../model'
-import { leavingHrefOf } from '../leave-guard' // F-OL-07
 import { askDefaultOf, customerQuestionOf, goodsLines, savedNotice } from '../lines-draft'
 import { serverFiguresOf } from '../lines-table'
 import type { GridPlace, LinesReads, LinesTabActions, LinesTabModel, MovedState, ReviewState } from '../lines-tab-model'

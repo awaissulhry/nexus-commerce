@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LinesGridDoor } from '../view/LinesGrid'
+import { linesLeftBy } from './leave-lines'
 
 /** What the person is about to do with cells that are not saved. */
 export type LeavingAct = 'send' | 'confirm' | 'close' | 'leave' | 'ask' | 'save'
@@ -73,4 +74,27 @@ export function useSettledLines(): {
     return () => window.removeEventListener('beforeunload', onLeave)
   }, [busy])
   return { onDoor, settled, goToNew, busy, ask }
+}
+
+/**
+ * A link pressed while a cell of the draft's lines is not saved (leave-lines.ts says which links leave them): the cells get their answers
+ * first, then the page goes there. `go`: the router's push, which keeps the place on the page.
+ */
+export function useLeaveLines({ busy, settled }: Pick<ReturnType<typeof useSettledLines>, 'busy' | 'settled'>, go: (href: string) => void): void {
+  const goTo = useRef(go)
+  goTo.current = go
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (!busy()) return
+      const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null
+      const href = linesLeftBy(event, anchor instanceof HTMLAnchorElement ? { href: anchor.href, target: anchor.target, download: anchor.hasAttribute('download') } : null, window.location)
+      if (!href) return
+      // Before the link's own handler (the router's), as the confirmed order's lines (use-office-lines).
+      event.preventDefault()
+      event.stopPropagation()
+      void settled('leave').then((yes) => (yes ? goTo.current(href) : undefined))
+    }
+    window.addEventListener('click', onClick, true)
+    return () => window.removeEventListener('click', onClick, true)
+  }, [busy, settled])
 }
