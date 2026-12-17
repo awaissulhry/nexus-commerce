@@ -14,6 +14,8 @@ import { officeWorld, type OfficeWorld } from './testing/office-world'
  *   - ST-3 the refusals in words: the facts' own step, the same step again, a stale version, a short reason.
  *   - ST-4 Undo: the order shows its facts again; the row ends UNDONE by the person; event sales_order.step_undone; audit `step`.
  *   - ST-5 many: at most 50; one reason, one group; an order that may not move stays, told in words; Undo undoes the group as one.
+ *   - ST-8 a retry (the same Idempotency-Key) of a move of many, and of its Undo, reads the same answer: one group, one move, one undo.
+ *   - ST-9 the customer's live message: a step not shown that takes the place of a shown one still tells the customer's pages to read again.
  *   - ST-6 the brand wall: a person limited to another customer neither moves nor names A's orders (404; counted only).
  *   - ST-7 the facts take over: the status moves → the hand step ends by itself; the record shows the facts.
  * Every name is made up. Not run in the build (Owner rule: PG tests at the very end).
@@ -101,7 +103,7 @@ describe('ST-3 the refusals', () => {
     const order = await orderOf(w.ids.so3)
     const facts = await w.post('stepper', `${S}/${w.ids.so3}/step`, { version: order.version, step: order.status, reason: REASON })
     expect(facts.statusCode).toBe(409)
-    expect(facts.json().error.message).toBe(STEP_SET_REFUSAL_WORDS.SAME_AS_FACTS.en)
+    expect(facts.json().error).toMatchObject({ code: 'invalid_state', message: STEP_SET_REFUSAL_WORDS.SAME_AS_FACTS.en, issues: [{ path: 'refusal/SAME_AS_FACTS' }] })
     expect((await w.post('stepper', `${S}/${w.ids.so3}/step`, { version: order.version, step: otherThan(order.status), reason: 'ab' })).statusCode).toBe(400)
     expect((await w.post('stepper', `${S}/${w.ids.so3}/step`, { version: order.version + 9, step: otherThan(order.status), reason: REASON })).statusCode).toBe(409)
     expect((await w.post('stepper', `${S}/${w.ids.so3}/step`, { version: order.version, step: otherThan(order.status), reason: REASON })).statusCode).toBe(200)
@@ -149,6 +151,45 @@ describe('ST-5 + ST-6 many, the group, the brand wall', () => {
     expect(undo.json().undone).toHaveLength(answer.moved.length)
     expect(await w.admin(`SELECT DISTINCT "endedHow"::text AS how FROM "SalesOrderStepSet" WHERE "groupId" = $1`, [answer.groupId])).toEqual([{ how: 'UNDONE' }])
     expect(await untouched()).toEqual(counts)
+  })
+})
+
+describe('ST-8 + ST-9 a retry, and who reads again', () => {
+  it('the same key twice: the same group, one move; the Undo of the group the same way', async () => {
+    const order = await orderOf(w.ids.so1)
+    const body = { orderIds: [w.ids.so1], step: otherThan(order.status), reason: REASON, showCustomer: true }
+    const first = await w.post('stepper', `${S}/step-many`, body, 'n16-retry-set')
+    expect(first.statusCode, first.body.slice(0, 400)).toBe(200)
+    const again = await w.post('stepper', `${S}/step-many`, body, 'n16-retry-set')
+    expect(again.statusCode, again.body.slice(0, 400)).toBe(200)
+    expect(again.json()).toEqual(first.json())
+    const groupId = first.json().groupId as string
+    expect(await w.admin(`SELECT count(*)::int AS n FROM "SalesOrderStepSet" WHERE "groupId" = $1`, [groupId])).toEqual([{ n: 1 }])
+    expect(await standingOf(w.ids.so1)).toEqual([expect.objectContaining({ groupId })])
+    const undo = await w.post('stepper', `${S}/step-many/${groupId}/undo`, {}, 'n16-retry-undo')
+    expect(undo.statusCode, undo.body.slice(0, 400)).toBe(200)
+    const undoAgain = await w.post('stepper', `${S}/step-many/${groupId}/undo`, {}, 'n16-retry-undo')
+    expect(undoAgain.statusCode, undoAgain.body.slice(0, 400)).toBe(200)
+    expect(undoAgain.json()).toEqual(undo.json())
+    expect(await w.admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "tenantId" = $1 AND action = 'orders.undoStep' AND "after"->>'groupId' = $2`, [w.tenant, groupId])).toEqual([{ n: 1 }])
+  })
+
+  it('shown, then replaced by one not shown: both events tell the customer (customerReads); the next unshown one does not', async () => {
+    const order = await orderOf(w.ids.so1)
+    const steps = ['IN_PRODUCTION', 'READY', 'SHIPPED', 'DELIVERED'].filter((entry) => entry !== order.status).slice(0, 3)
+    let version = order.version
+    for (const [index, step] of steps.entries()) {
+      const set = await w.post('stepper', `${S}/${w.ids.so1}/step`, { version, step, reason: REASON, showCustomer: index === 0 })
+      expect(set.statusCode, set.body.slice(0, 400)).toBe(200)
+      version += 1
+    }
+    const told = await w.admin(`SELECT payload->>'shown' AS shown, payload->>'customerReads' AS reads FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'sales_order.step_set' AND payload->>'orderId' = $2 AND payload->>'step' = ANY($3) ORDER BY id DESC LIMIT 3`, [w.tenant, w.ids.so1, steps])
+    expect(told.reverse()).toEqual([
+      { shown: 'true', reads: 'true' },
+      { shown: 'false', reads: 'true' },
+      { shown: 'false', reads: 'false' },
+    ])
+    expect((await w.post('stepper', `${S}/${w.ids.so1}/step/undo`, { version })).statusCode).toBe(200)
   })
 })
 

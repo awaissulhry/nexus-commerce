@@ -263,7 +263,11 @@ function Page() {
         <StepWindow
           open
           onClose={close}
-          orders={shown.rows.map((row) => ({ ...stepOrderOfRow(row), picture: pictureOf(row) }))}
+          orders={shown.rows.flatMap((row) => {
+            const order = stepOrderOfRow(row)
+            return order ? [{ ...order, picture: pictureOf(row) }] : []
+          })}
+          stays={shown.stays}
           customers={customersOf(shown.rows)}
           prefix={model.prefix}
           onDone={(words) => done(words)}

@@ -39,7 +39,8 @@ export interface OfficeWorld {
   readonly people: Readonly<Record<OfficeKey, string>>
   readonly ids: { readonly so1: string; readonly so2: string; readonly so3: string; readonly rq1: string; readonly rq2: string; readonly rq3: string; readonly company: string; readonly p1: string; readonly p4: string }
   get(who: OfficeKey, url: string): Promise<LightMyRequestResponse>
-  post(who: OfficeKey, url: string, payload?: unknown): Promise<LightMyRequestResponse>
+  /** `key`: the request's own Idempotency-Key (a retry sends the same); absent: a fresh one. */
+  post(who: OfficeKey, url: string, payload?: unknown, key?: string): Promise<LightMyRequestResponse>
   admin<T = Json>(sql: string, values?: unknown[]): Promise<T[]>
   /** Rows written with the database's rules off (replica). */
   planted(rows: readonly { readonly sql: string; readonly values: unknown[] }[]): Promise<void>
@@ -123,7 +124,7 @@ export async function officeWorld(name: string): Promise<OfficeWorld> {
     people,
     ids,
     get: (who, url) => app.inject({ method: 'GET', url, headers: { 'x-test-session': who } }),
-    post: (who, url, payload) => app.inject({ method: 'POST', url, payload: (payload ?? {}) as object, headers: { 'x-test-session': who, 'idempotency-key': `owb-of1-${run}-${++serial}` } }),
+    post: (who, url, payload, key) => app.inject({ method: 'POST', url, payload: (payload ?? {}) as object, headers: { 'x-test-session': who, 'idempotency-key': key ?? `owb-of1-${run}-${++serial}` } }),
     admin,
     planted,
     async close() {

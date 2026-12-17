@@ -7,11 +7,10 @@ import { Banner, Field } from '@nexus/ui/components'
 import { Checkbox, Pill, RadioCard } from '@nexus/ui/primitives'
 import { useOfficeApi } from '../../../../lib/session/context'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
-import { isApiError } from '../../../../lib/api/errors'
 import { Textarea } from '../../../../lib/i18n/ds-parts'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { setOrderStep, setOrderSteps } from './api'
-import { actWordsOf, changesOf, factsKey, keepsOf, manyDoneWords, noteKeyOf, sayText, showHintOf, showWordsOf, STEP_SET_REASON_MAX, stepCardsOf, stepHeld, stepKey, stepSmallKey, windowLineOf, type ChangeLine, type HandStep, type KeepLine, type StepOrder } from './model'
+import { actWordsOf, changesOf, factsKey, failedWordsOf, keepsOf, manyDoneWords, noteKeyOf, sayText, showHintOf, showWordsOf, staysOf, STEP_SET_REASON_MAX, stepCardsOf, stepHeld, stepKey, stepSmallKey, windowLineOf, type ChangeLine, type HandStep, type KeepLine, type StepOrder } from './model'
 import './step.css'
 
 /**
@@ -27,6 +26,8 @@ export interface StepWindowProps {
   readonly onClose: () => void
   /** One order (its version guards the press) or many (≤ 50, one group). */
   readonly orders: readonly StepOrder[]
+  /** Many: the ticked rows that stay — those that cannot move, those over the 50. */
+  readonly stays?: { readonly other: number; readonly later: number } | undefined
   /** The customers' names, each once (the tick names them). */
   readonly customers: readonly string[]
   /** The company's address prefix (`/w/<company>`): the doors of What does NOT move. */
@@ -38,7 +39,7 @@ export interface StepWindowProps {
 const CHANGE_ICON: Readonly<Record<ChangeLine['key'], LucideIcon>> = { shown: Hand, history: History, chat: MessageSquare }
 const KEEP_ICON: Readonly<Record<KeepLine['key'], LucideIcon>> = { stock: Briefcase, work: Archive, shipments: Truck, ddt: FileText, money: Receipt }
 
-export function StepWindow({ open, onClose, orders, customers, prefix, onDone }: StepWindowProps) {
+export function StepWindow({ open, onClose, orders, stays, customers, prefix, onDone }: StepWindowProps) {
   const t = useT('orders')
   const locale = useLocale() === 'it' ? 'it' : 'en'
   const api = useOfficeApi()
@@ -72,7 +73,7 @@ export function StepWindow({ open, onClose, orders, customers, prefix, onDone }:
         onDone(manyDoneWords(answer, step, locale).map((words) => sayText(words, say)).join(' · '))
       }
     } catch (error) {
-      setProblem(isApiError(error) && error.kind === 'conflict' && one ? t('stepByHand.stale') : t('stepByHand.failed', { why: isApiError(error) ? error.message : t('stepByHand.refusedOther') }))
+      setProblem(failedWordsOf(error, 'stepByHand.failed', locale, say))
     } finally {
       setBusy(false)
     }
@@ -104,6 +105,11 @@ export function StepWindow({ open, onClose, orders, customers, prefix, onDone }:
             ))}
           </ul>
         )}
+        {staysOf(stays).map((words) => (
+          <p key={words.key} className="fw-step-note">
+            <Info size={14} aria-hidden /> {sayText(words, say)}
+          </p>
+        ))}
         <fieldset className="fw-step-pick">
           <legend className="fw-step-label">{t('stepByHand.pick')}</legend>
           <div className="fw-step-cards">

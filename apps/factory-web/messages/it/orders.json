@@ -4138,6 +4138,10 @@
     "undoFailed": "L'annullamento non è andato a buon fine: {why}",
     "stale": "Qualcuno ha appena cambiato questo ordine: rileggilo e riprova.",
     "refusedOther": "Il server l'ha rifiutato. Rileggi l'ordine e riprova.",
-    "menuCount": "Sposta {count} a una fase…"
+    "menuCount": "Sposta {count} a una fase…",
+    "stays": {
+      "later": "Al massimo {max} ordini alla volta: altri {count} restano come sono. Spostali dopo.",
+      "other": "{count} righe scelte restano: una bozza, un ordine inviato, oppure chiuse, annullate o in attesa di un sì."
+    }
   }
 }

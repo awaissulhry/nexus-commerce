@@ -4,9 +4,12 @@ import { describe, expect, it } from 'vitest'
 import en from '../../../../../messages/en/orders.json'
 import it_ from '../../../../../messages/it/orders.json'
 import { readFileSync } from 'node:fs'
-import { actWordsOf, changesOf, handChipOf, keepsOf, lifeHandOf, manyDoneWords, noteKeyOf, sayText, showHintOf, showWordsOf, stepCardsOf, stepHeld, stepOffered, stepPlanOf, stepSmallKey, windowLineOf, type StepOrder } from './model'
+import { STEP_SET_REFUSAL_WORDS } from '@nexus/factory-domain/sales/orders/step-set'
+import { apiErrorFrom } from '../../../../lib/api/errors'
+import { stepRowOpen } from '../list/office-sheet/map'
+import { actWordsOf, changesOf, failedWordsOf, handChipOf, keepsOf, lifeHandOf, manyDoneWords, noteKeyOf, sayText, showHintOf, showWordsOf, stepCardsOf, staysOf, stepHeld, stepOffered, stepPlanOf, stepSmallKey, windowLineOf, type StepOrder } from './model'
 import { StepChip } from './StepChip'
-import { customersOf, factsOfRow, handOfRow, stepOrderOfRow, stepRowsPlanOf } from '../list/office-sheet/step-rows'
+import { customersOf, handOfRow, stepOrderOfRow, stepRowsPlanOf } from '../list/office-sheet/step-rows'
 import { handLifeStepsOf } from '../record/view/overview/FlowParts'
 import { lifeOfOrder } from '../record/band/model'
 import { barAllowed, barHeld, NO_BAR_CAN } from '../list/sheet/bar'
@@ -121,16 +124,46 @@ describe('N16: Move to a step — the window', () => {
 })
 
 describe('N16: the sheets', () => {
-  const row = (over: Record<string, unknown>) => ({ kind: 'ORDER', id: 'o1', version: 1, number: 'SO-1', life: 'READY_TO_SHIP', byHand: null, party: { id: 'p1', code: 'C1', name: 'Made-up Racing Srl', tradeName: 'Made-up Racing' }, ...over }) as never
+  const row = (over: Record<string, unknown>) => ({ kind: 'ORDER', id: 'o1', version: 1, number: 'SO-1', life: 'READY_TO_SHIP', byHand: null, factStatus: 'READY', party: { id: 'p1', code: 'C1', name: 'Made-up Racing Srl', tradeName: 'Made-up Racing' }, ...over }) as never
   it('Sales › Orders: the facts of a row, its hand step, the plan (orders only, ≤ 50), each customer once', () => {
-    expect(factsOfRow(row({}))).toBe('READY')
-    expect(factsOfRow(row({ life: 'SHIPPED', byHand: { factsLife: 'READY_TO_SHIP' } }))).toBe('READY')
     expect(handOfRow(row({ life: 'SHIPPED', byHand: { factsLife: 'READY_TO_SHIP' } }))).toBe('SHIPPED')
     expect(handOfRow(row({}))).toBeNull()
-    expect(stepRowsPlanOf([row({}), row({ id: 'r1', kind: 'REQUEST', life: 'SENT' }), row({ id: 'o2', life: 'WITHDRAWN' })], ['ORDER:o1', 'REQUEST:r1', 'ORDER:o2'])).toMatchObject({ other: 2 })
+    expect(stepRowsPlanOf([row({}), row({ id: 'r1', kind: 'REQUEST', life: 'SENT', factStatus: null }), row({ id: 'o2', life: 'WITHDRAWN', factStatus: 'CANCELLED' })], ['ORDER:o1', 'REQUEST:r1', 'ORDER:o2'])).toMatchObject({ other: 2, later: 0 })
     expect(customersOf([row({}), row({ id: 'o2' })])).toEqual(['Made-up Racing'])
     expect(customersOf([row({}), row({ id: 'o2', party: { id: 'p2', code: 'C2', name: 'Other' } })])).toEqual(['Made-up Racing', 'Other'])
     expect(stepOrderOfRow(row({ subject: 'Race suits' }))).toMatchObject({ id: 'o1', number: 'SO-1', status: 'READY', hand: null, subject: 'Race suits' })
+  })
+  it('Sales › Orders reads the order\'s REAL status, never its life: Closed stays, Waiting for a yes stays, Partly shipped may go to Shipped', () => {
+    // Closed reads as the life Shipped or Delivered: never offered.
+    for (const life of ['SHIPPED', 'DELIVERED']) expect(stepOrderOfRow(row({ life, factStatus: 'CLOSED' }))).toBeNull()
+    expect(stepRowOpen(row({ life: 'DELIVERED', factStatus: 'CLOSED' }))).toBe(false)
+    // Waiting for a yes reads as the life Sent: never offered (and never "the facts say: Confirmed").
+    expect(stepOrderOfRow(row({ life: 'SENT', factStatus: 'PENDING_APPROVAL' }))).toBeNull()
+    // Partly shipped reads as the life Shipped: offered, and Shipped may be picked.
+    const partly = stepOrderOfRow(row({ life: 'SHIPPED', factStatus: 'PARTLY_SHIPPED' }))!
+    expect(partly.status).toBe('PARTLY_SHIPPED')
+    expect(stepCardsOf([partly], 'en').find((card) => card.step === 'SHIPPED')!.held).toBeNull()
+    // Delivered to our warehouse is Shipped in the facts: Shipped is the facts' own step.
+    expect(stepCardsOf([stepOrderOfRow(row({ life: 'AT_OUR_WAREHOUSE', factStatus: 'SHIPPED' }))!], 'en').find((card) => card.step === 'SHIPPED')!.held).not.toBeNull()
+    // A hand step keeps the facts beside it.
+    expect(stepOrderOfRow(row({ life: 'SHIPPED', byHand: { factsLife: 'READY_TO_SHIP' } }))).toMatchObject({ status: 'READY', hand: 'SHIPPED' })
+  })
+  it('more than 50 ticked: the first 50 go, the window says how many stay and why', () => {
+    const many = Array.from({ length: 53 }, (_, index) => row({ id: `m${index}` }))
+    const plan = stepRowsPlanOf([...many, row({ id: 'c1', life: 'DELIVERED', factStatus: 'CLOSED' })], [...many.map((_, index) => `ORDER:m${index}`), 'ORDER:c1'])
+    expect(plan.go).toHaveLength(50)
+    expect(plan).toMatchObject({ other: 1, later: 3 })
+    expect(staysOf(plan).map((entry) => sayText(entry, t))).toEqual([words['stepByHand.stays.later']!.replace('{max}', '50').replace('{count}', '3'), words['stepByHand.stays.other']!.replace('{count}', '1')])
+    expect(staysOf({ other: 0, later: 0 })).toEqual([])
+    expect(staysOf(undefined)).toEqual([])
+  })
+  it('a refusal says its own words in the person\'s language; "a moment ago" only for a stale version', () => {
+    const said = (code: string, message: string, issues: { path: string; message: string }[], locale: 'it' | 'en' = 'it') => failedWordsOf(apiErrorFrom(409, { error: { code, message, issues } }), 'stepByHand.failed', locale, t)
+    expect(said('conflict', 'changed', [{ path: 'version', message: 'x' }])).toBe(words['stepByHand.stale'])
+    expect(said('invalid_state', STEP_SET_REFUSAL_WORDS.CLOSED.en, [{ path: 'refusal/CLOSED', message: 'x' }])).toContain(STEP_SET_REFUSAL_WORDS.CLOSED.it)
+    expect(said('invalid_state', 'None …', [{ path: 'refusal/CLOSED/SO-1', message: 'x' }, { path: 'refusal/SAME_AS_FACTS/SO-2', message: 'x' }])).toContain(`SO-1: ${STEP_SET_REFUSAL_WORDS.CLOSED.it} SO-2: ${STEP_SET_REFUSAL_WORDS.SAME_AS_FACTS.it}`)
+    expect(said('conflict', 'The rule said no.', [{ path: 'refusal/DATABASE_RULE', message: 'x' }])).toContain('The rule said no.')
+    expect(failedWordsOf(new Error('x'), 'stepByHand.undoFailed', 'en', t)).toContain(words['stepByHand.refusedOther'])
   })
   it('the bar: Move N to a step… only with orders.step; held when none may move or more than 50', () => {
     expect(barAllowed('step', NO_BAR_CAN)).toBe(false)

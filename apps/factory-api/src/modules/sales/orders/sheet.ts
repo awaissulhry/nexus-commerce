@@ -331,6 +331,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         party,
         life: facts.life,
         byHand: facts.factsLife ? { factsLife: facts.factsLife } : null, // N16
+        factStatus: row.status as SalesOrderStatus, // N16: the facts, for the step window
         wantedFor: dayText(row.requestedDate),
         promised,
         daysLate: late,
@@ -374,6 +375,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       party,
       life,
       byHand: null, // N16: a Draft or Sent order has no step by hand
+      factStatus: null,
       wantedFor: dayText(row.requestedDate),
       promised: null,
       daysLate: null,

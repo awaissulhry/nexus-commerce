@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
+import { SALES_ORDER_STATUSES } from '@nexus/factory-domain/sales/orders/orders' // N16
 import { newIdempotencyKey, type ApiClient } from '../../../../../lib/api/client'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov1a
 import { browserAddress } from '../../../../../lib/api/browser-address' // owr-s2-40: a pair's small address through this app's /api
@@ -85,6 +86,8 @@ export const sheetRowSchema = z.object({
   life: z.enum(ORDER_LIFE),
   /** N16 (owner round 2026-12-17, Session 3): ORDER only — the life shown was set by hand; the facts' own life beside it. Absent: none. */
   byHand: z.object({ factsLife: z.enum(ORDER_LIFE) }).nullable().default(null),
+  /** N16: ORDER only — the order's real status (the facts): what Move to a step… offers and says. Null or absent: not offered. */
+  factStatus: z.enum(SALES_ORDER_STATUSES).nullable().default(null),
   wantedFor: z.string().nullable(),
   promised: z.string().nullable(),
   daysLate: z.number().nullable(),

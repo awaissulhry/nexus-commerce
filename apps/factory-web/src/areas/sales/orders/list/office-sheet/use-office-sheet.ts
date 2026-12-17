@@ -62,7 +62,7 @@ export type OfficeWindowState =
   | { readonly kind: 'print' | 'printAgain' | 'ship'; readonly orderId: string }
   | { readonly kind: 'designer'; readonly rows: readonly SheetRowRead[]; readonly skipped: number } /* owb-of4: Give to the designer */
   | { readonly kind: 'mockup'; readonly orderKey: string; readonly orderId: string; readonly lineId: string } /* owr-s5-f1011 (row 41) */
-  | { readonly kind: 'step'; readonly rows: readonly SheetRowRead[] } /* N16 (Session 3): Move N to a step… */
+  | { readonly kind: 'step'; readonly rows: readonly SheetRowRead[]; readonly stays?: { readonly other: number; readonly later: number } } /* N16 (Session 3): Move N to a step… (+ how many ticked rows stay) */
 
 export interface OfficeSheetModel {
   /** owr-s1-f4b (F4; P sheetGo): the sheet row key of the line "Open the sheet" named (its product cell takes the cursor); null: none. */
@@ -588,7 +588,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
             { id: 'restrict', words: t('office.bulk.restrict'), icon: 'lock', run: (keys: readonly string[]) => void runRestrict(keys), countOf: (keys: readonly string[]) => restrictPlanOf(rowsRef.current ?? [], keys).go.length },
           ]
         : []),
-      // N16 (owner round 2026-12-17, Session 3): Move N to a step… — the confirmed orders (≤ 50 at a time; the rest are told by the server).
+      // N16 (owner round 2026-12-17, Session 3): Move N to a step… — the orders that may move (≤ 50 at a time; the window says how many stay).
       ...(mayStep
         ? [
             {
@@ -598,7 +598,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
               wordsOf: (count: number) => o('stepByHand.menuCount', { count }),
               run: (keys: readonly string[]) => {
                 const plan = stepRowsPlanOf(rowsRef.current ?? [], keys)
-                if (plan.go.length > 0) setShown({ kind: 'step', rows: plan.go })
+                if (plan.go.length > 0) setShown({ kind: 'step', rows: plan.go, stays: { other: plan.other, later: plan.later } })
               },
               countOf: (keys: readonly string[]) => stepRowsPlanOf(rowsRef.current ?? [], keys).go.length,
             },

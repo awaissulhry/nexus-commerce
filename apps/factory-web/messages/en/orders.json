@@ -4138,6 +4138,10 @@
     "undoFailed": "Undo did not go through: {why}",
     "stale": "Someone changed this order a moment ago: read it again and retry.",
     "refusedOther": "The server refused it. Read the order again and retry.",
-    "menuCount": "Move {count} to a step…"
+    "menuCount": "Move {count} to a step…",
+    "stays": {
+      "later": "At most {max} orders at a time: {count} more stay as they are. Move them after this.",
+      "other": "{count} ticked rows stay: a draft, a sent order, or closed, cancelled or waiting for a yes."
+    }
   }
 }
