@@ -213,7 +213,6 @@
     "row": {
       "copy": "Copy row",
       "takeOut": "Take out",
-      "askPrice": "Ask for a price",
       "takeOutPeople_one": "Take out the line ({count} person)",
       "takeOutPeople_other": "Take out the line ({count} people)",
       "askOut": "Ask to take it out…",

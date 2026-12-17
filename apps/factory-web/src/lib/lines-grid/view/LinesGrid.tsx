@@ -314,7 +314,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   // save's answer: new column definitions draw every row anew, and an editor open in one is gone with what is typed in it. What a column
   // reads (its lists, the prices) comes from the newest one each time it is asked (`now`); the cells are drawn again above.
   const shape = JSON.stringify(shown.map((column) => [column.colId, labelOf(column, layout), column.band, column.width, column.pinned, column.number, column.money, column.edit?.kind, column.edit?.kind === 'list' && !!column.edit.chips, column.edit?.kind === 'number' && !!column.edit.keep, !!column.renderer]))
-  const hasRowActs = !!(props.actions && (props.actions.onCopy || props.actions.onTakeOut || props.actions.onHistory || props.actions.onAskPrice || props.actions.more))
+  const hasRowActs = !!(props.actions && (props.actions.onCopy || props.actions.onTakeOut || props.actions.onHistory || props.actions.more))
   const columnDefs = useMemo(() => {
     const cellOf = (column: LinesGridColumn<R>, startsBand: boolean): ColDef<GridRow<R>> => {
       const now = () => byIdRef.current.get(column.colId) ?? column

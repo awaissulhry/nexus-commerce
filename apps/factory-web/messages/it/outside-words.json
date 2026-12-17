@@ -213,7 +213,6 @@
     "row": {
       "copy": "Copiate la riga",
       "takeOut": "Togliete",
-      "askPrice": "Chiedete un prezzo",
       "takeOutPeople_one": "Togliete la riga ({count} persona)",
       "takeOutPeople_other": "Togliete la riga ({count} persone)",
       "askOut": "Chiedete di toglierla…",

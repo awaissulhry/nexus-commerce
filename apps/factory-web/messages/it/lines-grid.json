@@ -64,7 +64,6 @@
     "copy": "Copia la riga",
     "takeOut": "Togli",
     "history": "Storia",
-    "askPrice": "Chiedi un prezzo",
     "people": "Persone e misure…",
     "options": "Opzioni…",
     "lastLine": "Un ordine tiene una riga. Aggiungi prima l’altra riga, poi togli questa.",
@@ -79,7 +78,8 @@
     "refusedStays": "La fabbrica l’ha rifiutata. Resta qui, barrata, finché non la chiedi di nuovo.",
     "openDesign": "Apri il disegno",
     "notes": "Note…",
-    "openProduct": "Apri il prodotto"
+    "openProduct": "Apri il prodotto",
+    "historyOf": "Cronologia · {line}"
   },
   "bar": {
     "columns": "Colonne",
