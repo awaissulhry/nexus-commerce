@@ -60,10 +60,11 @@ describe('F-OC-101: every time with a day', () => {
   })
 
   // F-OM-101: the Money tab's ONE group, moneyTab, comes after it (the next lane's words go at the end).
-  it('the tab\'s words are ONE group, changesTab, at the end of orders.json in both languages (then moneyTab)', () => {
+  it('the tab\'s words are ONE group, changesTab, at the end of orders.json in both languages (then moneyTab, stepByHand)', () => {
     for (const locale of ['en', 'it'] as const) {
       const words = JSON.parse(source(`../../../../../../messages/${locale}/orders.json`)) as Record<string, unknown>
-      expect(Object.keys(words).slice(-2), locale).toEqual(['changesTab', 'moneyTab'])
+      // s3-steps, pin moved: N16's ONE group, stepByHand, comes after moneyTab (the next lane's words go at the end).
+      expect(Object.keys(words).slice(-3), locale).toEqual(['changesTab', 'moneyTab', 'stepByHand'])
     }
   })
 })

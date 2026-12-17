@@ -36,6 +36,7 @@ import { actorOf, type OfficeContext, type RequestContext } from '../../../core/
 import { serverClock } from '../../../core/time'
 import { seenOrdersWhere, seenRequestsWhere } from '../../../modules/sales/orders/access'
 import { ownOrdersOf } from '../../../modules/sales/orders/on-the-order'
+import { handStepOf, standingStepsOf } from '../../../modules/sales/orders/step-read' // N16: the step shown
 import { orderWallFilter, orderWallOf } from '../order-wall' // owr-f1-cap: orderWallOf
 import { groupFactsOf, mayOnThread, THREAD_GATES, wallScopesOf } from '../records' // owr-f1-cap: THREAD_GATES
 import { ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions' // owr-f1-cap
@@ -547,6 +548,8 @@ export async function conversationRowsOf(client: Reader, reader: ChatRowReader, 
   // One after another: a scoped client is one transaction (no Promise.all on it).
   const orders = orderIds.length === 0 ? [] : await client.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, companyId: true, partyId: true, number: true, customerSeq: true, status: true, pictureFileId: true } })
   const madeFrom = orderIds.length === 0 ? [] : await client.portalOrderRequest.findMany({ where: { salesOrderId: { in: orderIds } }, select: { salesOrderId: true, subject: true } })
+  // N16 (owner round 2026-12-17): the step set by hand, the chip's step while it stands (a portal reader: only the ones shown to it).
+  const standing = await standingStepsOf(client, orderIds, { customer: !office })
   const requests = requestIds.length === 0 ? [] : await client.portalOrderRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, companyId: true, partyId: true, number: true, status: true, subject: true, pictureFileId: true } })
   const groups = groupIds.length === 0 ? [] : await client.chatGroup.findMany({ where: { id: { in: groupIds } }, select: { id: true, companyId: true, partyId: true, name: true, tone: true, icon: true, photoFileId: true } })
   const members = groupIds.length === 0 ? [] : await client.chatGroupMember.findMany({ where: { groupId: { in: groupIds }, endedAt: null }, select: { groupId: true } })
@@ -638,7 +641,7 @@ export async function conversationRowsOf(client: Reader, reader: ChatRowReader, 
           ...officeKeys(order.companyId, order.partyId),
           title: { ref: office ? order.number : null, customerSeq: order.customerSeq, subject: madeFrom.find((row) => row.salesOrderId === order.id)?.subject ?? null, groupName: null, customerName: office ? nameOf(order.partyId) : null, companyName: null },
           picture: { kind: 'ORDER', recordType: 'SalesOrder', recordId: order.id, fileId: order.pictureFileId },
-          life: lifeOf(orderLifeOf({ order: { status: order.status as SalesOrderStatus } })),
+          life: lifeOf(orderLifeOf({ order: { status: order.status as SalesOrderStatus, handStep: handStepOf(order.status as SalesOrderStatus, standing.get(order.id)) } })), // N16
           memberCount: null,
         })
         break

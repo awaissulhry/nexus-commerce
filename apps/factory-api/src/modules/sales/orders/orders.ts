@@ -1,3 +1,4 @@
+import { handStepOf, shownStepWhere, standingStepsOf } from './step-read' // N16: the step shown (the ONE read)
 import type { Prisma } from '@nexus/factory-db'
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -172,7 +173,7 @@ export function whereOf(context: OfficeContext, filters: ListFilters, today: Bus
   return {
     AND: [
       seenOrdersWhere(context, own),
-      filters.status ? { status: filters.status } : {},
+      filters.status ? shownStepWhere([filters.status]) : {}, // N16: the step SHOWN (a standing hand step's, else the facts)
       filters.open === 'true' ? { status: { in: [...OPEN_STATUSES] } } : {},
       filters.companyId ? { companyId: filters.companyId } : {},
       filters.partyId ? { partyId: filters.partyId } : {},
@@ -441,6 +442,8 @@ export async function listOrders(caller: CommandCaller, query: ListQuery) {
     // rows whose production the reader may read (the sheet's wall: orders.view or workorders.view over the row); every other row null.
     const seesProduction = (row: { readonly companyId: string; readonly partyId: string }) => mayOn(context, ORDERS_VIEW, row) || mayOn(context, WORKORDERS_VIEW, row)
     const departments = query.production === 'true' ? await orderDepartmentsIn(client, page.filter(seesProduction).map((row) => ({ id: row.id, partyId: row.partyId, status: row.status })), serverClock.now()) : null
+    // N16 (owner round 2026-12-17): the step set by hand of each row while it stands (the export's Status says the step shown).
+    const standing = await standingStepsOf(client, ids)
     return {
       orders: page.map((row) => {
         const own = deposits.filter((deposit) => deposit.orderId === row.id && deposit.status !== 'CANCELLED')
@@ -460,6 +463,7 @@ export async function listOrders(caller: CommandCaller, query: ListQuery) {
           customerSeq: row.customerSeq ?? null, // B-SA-070b
           subject: subjects.get(row.id)?.subject ?? null, // owr-s2-29
           status: row.status,
+          stepByHand: ((hand) => (hand ? { step: hand } : null))(handStepOf(row.status, standing.get(row.id))), // N16: the step shown, set by hand
           // B-CW-012: + an EXTRA deposit still open on an order that needs none (money to collect, never a production gate: the
           // state stays NOT_NEEDED). A due day only, never an amount.
           deposit: { state, dueDate: open ? dayOf(open.dueDate) : null, extraOpenDue: !row.depositRequired && open ? dayOf(open.dueDate) : null },

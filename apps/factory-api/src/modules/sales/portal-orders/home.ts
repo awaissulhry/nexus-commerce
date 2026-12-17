@@ -6,6 +6,7 @@ import { isOpenForCustomer, isStillToShip, weekOf } from '@nexus/factory-domain/
 import type { HomeSource } from '../../../platform/portal/home/sources'
 import { portalReader } from './access'
 import { statusOfOrder } from './orders'
+import { handStepOf, standingStepsOf } from '../orders/step-read' // N16
 import { dayOrNull, readOrders, readShipments } from './store'
 
 /**
@@ -31,13 +32,14 @@ export const SALES_ORDER_COUNTS: HomeSource = Object.freeze<HomeSource>({
     const reader = portalReader(app, request)
     const none = { 'orders.open': null, 'orders.in_production': null, 'orders.shipping_this_week': null, 'orders.in_transit': null }
     if (!can(reader.actor, PORTAL_SALES_ORDERS_VIEW, { companyId: reader.session.company.id, partyId: reader.session.partyId })) return none
-    const { orders, shipments } = await request.withClient(async (client) => {
+    const { orders, shipments, standing } = await request.withClient(async (client) => {
       const orders = await readOrders(client, reader.session.company.id)
-      return { orders, shipments: await readShipments(client, orders.map((order) => order.id)) }
+      // N16 (D1): the steps set by hand the office showed this customer count as the step shown.
+      return { orders, shipments: await readShipments(client, orders.map((order) => order.id)), standing: await standingStepsOf(client, orders.map((order) => order.id), { customer: true }) }
     })
     const week = weekOf(businessDate(now))
     // B-OP-044 (order page N6): a shared shipment counts on every order it carries.
-    const statuses = orders.map((order) => ({ order, status: statusOfOrder(order, shipments.filter((row) => row.salesOrderIds.includes(order.id))) }))
+    const statuses = orders.map((order) => ({ order, status: statusOfOrder(order, shipments.filter((row) => row.salesOrderIds.includes(order.id)), handStepOf(order.status, standing.get(order.id))) }))
     const promised = (day: string | null): boolean => day !== null && day >= week.from && day <= week.to
     return {
       'orders.open': statuses.filter((entry) => isOpenForCustomer(entry.status)).length,

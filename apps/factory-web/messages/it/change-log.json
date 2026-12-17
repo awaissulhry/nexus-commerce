@@ -63,6 +63,9 @@
     "FLOOR_PHOTO_SHARED": "Foto del reparto condivisa",
     "STAGE_BY_HAND": "Fase impostata a mano",
     "STAGE_BY_HAND_CLEARED": "Fase a mano tolta",
+    "STEP_BY_HAND": "Fase dell’ordine impostata a mano",
+    "STEP_BY_HAND_UNDONE": "Fase a mano annullata",
+    "STEP_SHOWN": "Stato",
     "OTHER": "Una modifica"
   },
   "what": {
@@ -106,6 +109,9 @@
     "FLOOR_PHOTO_SHARED": "Foto",
     "STAGE_BY_HAND": "Fase",
     "STAGE_BY_HAND_CLEARED": "Fase",
+    "STEP_BY_HAND": "Stato",
+    "STEP_BY_HAND_UNDONE": "Stato",
+    "STEP_SHOWN": "Stato",
     "OTHER": "Una modifica"
   },
   "subject": {

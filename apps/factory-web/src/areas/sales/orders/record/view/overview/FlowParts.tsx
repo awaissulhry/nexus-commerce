@@ -2,9 +2,10 @@
 
 import { useRef, type ReactNode } from 'react'
 import Link from 'next/link' // owr-buildc-f5f6s (row 13): the written card's "Remake of …" flag is a door
-import { ArrowRight, Check, CheckCheck, Clock, Factory, FileText, Hourglass, Image as ImageIcon, Lock, Mail, Plus, Send, Shirt, SlidersHorizontal, Truck, Undo2, Users } from 'lucide-react'
+import { ArrowRight, Check, CheckCheck, Clock, Factory, FileText, Hand, Hourglass, Image as ImageIcon, Lock, Mail, Plus, Send, Shirt, SlidersHorizontal, Truck, Undo2, Users } from 'lucide-react'
 import { ChevronRight, Tag as PriceTag, type LucideIcon } from 'lucide-react' // owr-buildc-lk1: the ONE Linked records row (LinkRow)
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
+import type { HandStep, LifeHand } from '../../../step/model' // N16 (Session 3): the step set by hand, in the strip
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { useRecordPicture } from '../../../../../../lib/record-picture/use-record-picture'
@@ -175,11 +176,75 @@ export function lifeStepsOf(life: OrderLife): { readonly id: (typeof LIFE_STEPS)
 // green when done, filled blue when now, the line between them green after a done step; the word, then Done · Now · To come (in
 // production: the department; ready: Ready to ship; at our warehouse: its words). Not the DS MilestoneTracker: it draws no step icon.
 const LIFE_STEP_ICON = { SENT: Mail, CONFIRMED: Check, IN_PRODUCTION: Factory, SHIPPED: Truck, DELIVERED: CheckCheck } as const
-export function LifeSteps({ life, stage }: { readonly life: OrderLife; /** The department the order is in now (production), in words. */ readonly stage?: string | null }) {
+
+// ---- N16 (owner round 2026-12-17, Session 3; pictures 01–03): the strip while a step set by hand stands (its words: step/model lifeHandOf)
+const HAND_STEP_AT: Readonly<Record<HandStep, number>> = Object.freeze({ CONFIRMED: 1, IN_PRODUCTION: 2, READY: 2, SHIPPED: 3, DELIVERED: 4 })
+/** The facts finished this step: the order left it, or nothing is left to do in it (ready to ship: the work is done). */
+const FACTS_DONE: ReadonlySet<OrderLife> = new Set<OrderLife>(['SENT', 'CONFIRMED', 'READY_TO_SHIP', 'SHIPPED', 'DELIVERED'])
+/**
+ * The strip while a hand step stands: the hand step is "now", every other step says what the FACTS say — a tick only on a step the facts
+ * finished, "work" on the one they stand in, to come after it. `pill`: on the line after the facts' step (Delivered has no line: before it).
+ */
+export function handLifeStepsOf(life: OrderLife, hand: Pick<LifeHand, 'step' | 'partly'>): { readonly id: (typeof LIFE_STEPS)[number]; readonly state: 'hand' | 'done' | 'work' | 'todo'; readonly pill: boolean }[] {
+  const at = LIFE_STEP_AT[life]
+  if (at < -1) return []
+  const now = HAND_STEP_AT[hand.step]
+  const pillAt = Math.min(Math.max(at, 0), LIFE_STEPS.length - 2)
+  const factsDone = FACTS_DONE.has(life) && !hand.partly
+  return LIFE_STEPS.map((id, index) => ({ id, state: index === now ? 'hand' : index < at || (index === at && factsDone) ? 'done' : index === at ? 'work' : 'todo', pill: index === pillAt }))
+}
+
+function HandLifeSteps({ life, stage, hand }: { readonly life: OrderLife; readonly stage: string | null; readonly hand: LifeHand }) {
+  const f = useFlowWords()
+  const words = useCellWords()
+  const steps = handLifeStepsOf(life, hand)
+  if (steps.length === 0) return null
+  return (
+    <ol className="fw-flow-lifeline has-hand" aria-label={f('lm.steps.list')}>
+      {steps.map((step) => {
+        const Icon = step.state === 'hand' ? Hand : step.state === 'done' ? Check : LIFE_STEP_ICON[step.id]
+        const sub = step.state === 'done' ? f('lm.steps.done') : step.state === 'work' ? (life === 'IN_PRODUCTION' && stage ? stage : words.life(`life.${life}`)) : f('lm.steps.todo')
+        return (
+          <li key={step.id} className={[step.state === 'hand' ? 'is-hand' : step.state === 'done' ? 'is-done' : '', step.pill ? 'has-facts' : ''].filter(Boolean).join(' ') || undefined} aria-current={step.state === 'hand' ? 'step' : undefined}>
+            <span className="fw-flow-lifeline-dot" aria-hidden="true">
+              <Icon size={16} />
+            </span>
+            {step.pill ? <span className="fw-flow-lifeline-facts">{hand.facts}</span> : null}
+            <span className="fw-flow-lifeline-lab">
+              {step.id === 'IN_PRODUCTION' ? (
+                <>
+                  <span className="fw-flow-wide">{words.life('life.IN_PRODUCTION')}</span>
+                  <span className="fw-flow-narrow">{hand.makingShort}</span>
+                </>
+              ) : (
+                words.life(`life.${step.id}`)
+              )}
+            </span>
+            <span className="fw-flow-lifeline-sub">
+              {step.state === 'hand' ? (
+                <>
+                  <span className="fw-flow-wide">{hand.now}</span>
+                  <span className="fw-flow-narrow">{hand.nowShort}</span>
+                </>
+              ) : (
+                sub
+              )}
+            </span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+// ---- end N16
+
+export function LifeSteps({ life, stage, hand = null }: { readonly life: OrderLife; /** The department the order is in now (production), in words. */ readonly stage?: string | null; /** N16: the step set by hand while it stands; absent: the facts, as before. */ readonly hand?: LifeHand | null }) {
   const f = useFlowWords()
   const words = useCellWords()
   const shown = lifeStepsOf(life)
   if (shown.length === 0) return null
+  if (hand) return <HandLifeSteps life={life} stage={stage ?? null} hand={hand} />
   const sub = (step: (typeof shown)[number]): string => {
     if (step.state === 'done') return f('lm.steps.done')
     if (!step.current) return f('lm.steps.todo')
@@ -383,12 +448,13 @@ export function LinesTable({ rows, more = false }: { readonly rows: readonly Lin
  * The mockup beside the order's steps, the next box and — in production — the departments strip, else the lines and where each is (the
  * hero of "Where it is now"; one column in a narrow card). owb-of-lm2: the prototype's order (lifeLine · nextBox · deptStrip | whereTable).
  */
-export function WhereHero({ orderId, number, read, life, departments, stage, facts, lines, tone, printsNot = false, source = 'order', mockup, next, warehouse = null }: { /** owr-s2-4 step 1 (O7): the mockup viewer (each line's design page); absent: the order's ONE picture. */ readonly mockup?: ReactNode; readonly tone?: SectionTone; readonly printsNot?: boolean; /* owb-of-lm14 */ readonly source?: PictureSource; readonly orderId: string; readonly number: string; readonly read: ReadPictures | null; readonly life: OrderLife; /** owr-buildc-f5 (row 15): the next box's facts. */ readonly next?: NextFacts; /** owr-buildc-f5 (row 15): at our warehouse — the label came, where it waits (warehouseFactsOf's `here`). */ readonly warehouse?: { readonly label: boolean | null; readonly place: string | null } | null; readonly departments: readonly { readonly dept: Department; readonly count: number }[] | null; /* owb-of-lm2 */ readonly stage?: string | null; readonly facts?: readonly { readonly label: string; readonly value: string }[]; readonly lines?: ReactNode }) {
+export function WhereHero({ orderId, number, read, life, departments, stage, facts, lines, tone, printsNot = false, source = 'order', mockup, next, warehouse = null, said = null, hand = null }: { /** N16 (Session 3; picture 01): the head line over the steps ("Shipped · set by hand. The facts say: …") and the strip's hand step; absent: as before. */ readonly said?: ReactNode; readonly hand?: LifeHand | null; /** owr-s2-4 step 1 (O7): the mockup viewer (each line's design page); absent: the order's ONE picture. */ readonly mockup?: ReactNode; readonly tone?: SectionTone; readonly printsNot?: boolean; /* owb-of-lm14 */ readonly source?: PictureSource; readonly orderId: string; readonly number: string; readonly read: ReadPictures | null; readonly life: OrderLife; /** owr-buildc-f5 (row 15): the next box's facts. */ readonly next?: NextFacts; /** owr-buildc-f5 (row 15): at our warehouse — the label came, where it waits (warehouseFactsOf's `here`). */ readonly warehouse?: { readonly label: boolean | null; readonly place: string | null } | null; readonly departments: readonly { readonly dept: Department; readonly count: number }[] | null; /* owb-of-lm2 */ readonly stage?: string | null; readonly facts?: readonly { readonly label: string; readonly value: string }[]; readonly lines?: ReactNode }) {
   return (
-    <div className="fw-flow-hero">
+    <div className={said ? 'fw-flow-hero has-said' : 'fw-flow-hero'}>
+      {said ? <div className="fw-flow-hero-said">{said}</div> : null}
       {mockup ?? <MockupViewer orderId={orderId} number={number} read={read} source={source} />}
       <div className="fw-flow-hero-side">
-        <LifeSteps life={life} stage={stage ?? null} />
+        <LifeSteps life={life} stage={stage ?? null} hand={hand} />
         <NextBox life={life} facts={facts} tone={tone} printsNot={printsNot} {...(next ? { next } : {})} />
         {life === 'AT_OUR_WAREHOUSE' && warehouse ? <WarehouseNote label={warehouse.label} place={warehouse.place} /> : null}
         {life === 'IN_PRODUCTION' && departments && departments.length > 0 ? <DeptStrip tiles={departments} kind="baskets" /> : null}
