@@ -120,6 +120,7 @@ import { seedHeldMail } from './testing/held-mail' // B-TH-038
 import { seedCustomerPage } from './testing/customer-page' // B-CP-005
 import { seedOrderMoney } from './testing/order-money' // B-OM-019
 import { seedReturnsGrid } from './testing/returns-grid' // s4 returns grid
+import { seedLineAsks } from './testing/line-asks' // s2-lines-tabs
 import { seedOrderFiles } from './testing/order-files' // B-OF-030
 import { seedOrderWorkflow } from './testing/order-workflow' // owb-b1
 import { seedFloorBaskets } from './testing/floor-baskets' // owb-fl0
@@ -933,6 +934,11 @@ beforeAll(async () => {
   await seedReturnsGrid({ db: factory, namespace: 'iso-a' })
   await seedReturnsGrid({ db: factory, namespace: 'iso-b' })
   // ---- end s4
+  // ---- s2-lines-tabs (session 2 PR 3, schema wave "order line ask"; no CLI seed change): one new line P1 asks for after Confirm, in each
+  // tenant (testing/line-asks.ts).
+  await seedLineAsks({ db: factory, namespace: 'iso-a' })
+  await seedLineAsks({ db: factory, namespace: 'iso-b' })
+  // ---- end s2-lines-tabs
   // ---- B-OF-030 (order files tab, schema wave "order files 1/1"; no CLI seed change): an OPEN ask on SEED-SO-0002 to the seed's
   // office member (the first row a copy may repeat) and an OPEN floor ask to A1's team L1-A for photos of a step of SEED-WO-0001,
   // in each tenant (testing/order-files.ts).
@@ -1333,6 +1339,7 @@ it('covers every classified table and every runtime role', () => {
     'OrderDeliverTo', // owr-b-1
     'OrderFreezeRule',
     'OrderGate',
+    'OrderLineAsk', // s2-lines-tabs
     'OrderLineColumnUse', // owb-b1
     'OrderLineOwnValue', // owb-b1
     'OrderLineStructureKept', // owb-ssw

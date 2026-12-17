@@ -802,7 +802,18 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    layout changes on a draft and on a SENT request) and `factory_portal_order_request_line_guard` from
    `…_owr_b78_request_line_leather_guards` (the office changes a SENT line's own address), each newest body word for word but the lines
    marked `s2-grid`; NEW `factory_line_layout_ok` and `factory_line_ship_to_ok` with their checks, and
-   `factory_portal_request_line_key_check` (a grid row key is set once, never changed)):
+   `factory_portal_request_line_key_check` (a grid row key is set once, never changed)),
+   `…_s2_order_line_ask_guards` (session 2 PR 3 of the same round, plan item 7, after its generated `…_s2_order_line_ask_schema`: NEW
+   `factory_order_line_ask_guard` (`OrderLineAsk`: changed and withdrawn by the customer while ASKED, confirmed or refused once by the
+   office, end states frozen, never deleted or truncated), the checks `SalesOrderLine_customer_words` and
+   `OrderChangeRequestLine_asked_words`, and `factory_colourway_brand_check` (the customer a colour is made for is named at its making)),
+   `…_s2_change_ask_guards` (the same PR, plan item 8, no schema folder of its own: it redefines `factory_order_change_request_line_guard`
+   from `…_order_apply_guards`, its newest body word for word but the lines marked `s2-lines-tabs` (a CHANGE may ask a line's note,
+   material or address in one row with no size); NEW `factory_order_change_request_adds_to` (a change that takes a waiting one in)),
+   `…_s2_files_move_guards` (the same PR, no schema folder: NEW `factory_stored_file_moves`, true only for the office's move of a file from
+   an order request, its line or a new-line ask to the order or line of the same customer made from it; the `StoredFile_guard` trigger is
+   split in two, `StoredFile_guard` (insert, delete) and `StoredFile_guard_change` (update, all but that move): the function
+   `factory_stored_file_guard` itself is NOT redefined, so a later folder redefines it from its newest body as before)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new
