@@ -97,7 +97,7 @@ function Filled({ order, model, actions, detail, title, info }: { order: Order; 
   // ("24 % margin · € 260 · the target is 35 % · under the target."), the bar, then the lines' table open (Line · Pieces · Price · Cost ·
   // Margin, Finance's own part in place); what it is based on, the four tiles and where it went fold under "How it is counted".
   const tiles = (
-    <MetricStrip minTileWidth={150} metrics={view.tiles.map((tile) => ({ label: say(tile.label), value: <span className={tile.tone ? `fw-om-mg-v is-${tile.tone}` : undefined}>{say(tile.value)}</span>, hint: tile.points !== undefined ? t('moneyTab.margin.tile.points', { points: signedPoints(tile.points, locale) }) : tile.hint ? say(tile.hint) : undefined }))} />
+    <MetricStrip minTileWidth={150} className="fw-money" /* N18: the margin figures hide with the amounts */ metrics={view.tiles.map((tile) => ({ label: say(tile.label), value: <span className={tile.tone ? `fw-om-mg-v is-${tile.tone}` : undefined}>{say(tile.value)}</span>, hint: tile.points !== undefined ? t('moneyTab.margin.tile.points', { points: signedPoints(tile.points, locale) }) : tile.hint ? say(tile.hint) : undefined }))} />
   )
   const pair = (
         <div className="fw-om-mg2">
@@ -125,7 +125,7 @@ function Filled({ order, model, actions, detail, title, info }: { order: Order; 
     <Section id="margin" {...mark} title={title} answer={design ? <DesignMarginAnswer view={view} detail={detail} /> : lineOf(view.answer.map(say))} buttons={buttons} more={design ? undefined : <LineMenuButton label={t('moneyTab.margin.more')} items={items} />} info={info}>
       <div className="fw-om-mg">
         {design ? null : tiles}
-        <div className="fw-om-mg-m">
+        <div className="fw-om-mg-m fw-money" /* N18: the meter's margin figures hide with the amounts (lib/money-privacy) */>
           {/* F-OM-fx3 (W-09): the bar and the margin now (its sentence is its name); the ONE line under it says the rest, once. */}
           <MarginMeter size="mini" value={view.meter.now} floor={view.meter.floor} target={view.meter.target} allowed={marginCan.margin} format={pct} labels={ds.marginMeter} label={t('moneyTab.margin.meter.label')} />
           {/* owr-s2-37a step 4 (look round 6 S2-15: "Minimum 10 % (Owner role) · Above the minimum" · the design has no such line): the old face only. */}
@@ -221,7 +221,7 @@ function Where({ rows, say }: { rows: NonNullable<MarginView['where']>; say: Say
         {rows.map((row) => (
           <tr key={row.id} className={row.kind === 'end' ? 'is-sum' : undefined}>
             <td>{say(row.label)}</td>
-            <td className="fw-om-r">{row.pct !== undefined ? pctOf(row.pct, locale) : row.points !== undefined ? t('moneyTab.margin.whereRow.points', { points: signedPoints(row.points, locale) }) : ''}</td>
+            <td className="fw-om-r fw-money" /* N18 */>{row.pct !== undefined ? pctOf(row.pct, locale) : row.points !== undefined ? t('moneyTab.margin.whereRow.points', { points: signedPoints(row.points, locale) }) : ''}</td>
           </tr>
         ))}
       </tbody>
@@ -248,7 +248,7 @@ function Bridge({ rows, detail, say }: { rows: NonNullable<MarginView['bridge']>
                 </>
               ) : null}
             </td>
-            <td className="fw-om-r">
+            <td className="fw-om-r fw-money" /* N18 */>
               {row.kind === 'margin' && detail.estimateMarginPct ? `${amount(row.amount)} · ${pctOf(detail.estimateMarginPct, locale)}` : amount(row.amount)}
             </td>
           </tr>
@@ -276,7 +276,8 @@ export function DesignMarginAnswer({ view, detail }: { view: MarginView; detail:
   else if (view.meter.floor !== null) parts.push(f('owr.money.margin.floor', { pct: pctOf(view.meter.floor, locale) }))
   const under = against !== null && now < against
   return (
-    <>
+    // N18: the sentence's margin figures hide with the amounts (lib/money-privacy); its words stay.
+    <span className="fw-money">
       <strong>{f('owr.money.margin.pct', { pct: pctOf(now, locale) })}</strong>
       {parts.map((part, at) => (
         <span key={at}> · {part}</span>
@@ -288,7 +289,7 @@ export function DesignMarginAnswer({ view, detail }: { view: MarginView; detail:
         </>
       ) : null}
       .
-    </>
+    </span>
   )
 }
 

@@ -141,7 +141,8 @@ function MarginsPageView({ model, actions }: { model: MarginsModel; actions?: Ma
     const MarginCell = ({ data }: ICellRendererParams<OrderMarginRow>) =>
       data ? (
         <span className="fw-fmg-cell">
-          <span className="fw-fmg-inline">
+          {/* N18: the margin figures hide with the amounts (lib/money-privacy) */}
+          <span className="fw-fmg-inline fw-money">
             <span className="fw-fmg-num">{pctText(data.quotedMarginPct ?? null, locale)}</span>
             <span aria-hidden>→</span>
             <Pill tone={pctTone(data.estimateMarginPct)}>{pctText(data.estimateMarginPct ?? null, locale)}</Pill>
@@ -149,7 +150,7 @@ function MarginsPageView({ model, actions }: { model: MarginsModel; actions?: Ma
           {amounts && typeof data.marginChange === 'number' && <span className={`fw-fmg-cell-sub fw-fmg-tone is-${changeTone(data.marginChange)}`}>{t('row.change', { amount: signedMoney(data.marginChange, data.currency, locale) })}</span>}
         </span>
       ) : null
-    const ActualPctCell = ({ data }: ICellRendererParams<OrderMarginRow>) => (data ? <span className="fw-fmg-num">{data.started ? pctText(data.actualMarginPct ?? null, locale) : '—'}</span> : null)
+    const ActualPctCell = ({ data }: ICellRendererParams<OrderMarginRow>) => (data ? <span className="fw-fmg-num fw-money">{data.started ? pctText(data.actualMarginPct ?? null, locale) : '—'}</span> : null)
     const StateCell = ({ data }: ICellRendererParams<OrderMarginRow>) =>
       data ? (
         <span className="fw-fmg-inline">
@@ -200,7 +201,7 @@ function MarginsPageView({ model, actions }: { model: MarginsModel; actions?: Ma
   const styleCode = model.address.style ? (margins?.byStyle.find((group) => group.style.id === model.address.style)?.style.code ?? t('filter.style')) : null
 
   const metrics: Metric[] = [
-    { label: t('tiles.average'), value: tiles ? pctText(tiles.averageMarginPct ?? null, locale) : '—', hint: tiles && tiles.unknown > 0 ? t('tiles.unknown', { count: tiles.unknown }) : t('tiles.averageHint') },
+    { label: t('tiles.average'), value: tiles ? <span className="fw-money">{pctText(tiles.averageMarginPct ?? null, locale)}</span> : '—', hint: tiles && tiles.unknown > 0 ? t('tiles.unknown', { count: tiles.unknown }) : t('tiles.averageHint') },
     // B-W2b-416 (KA3:01): the orders below their floor, from the Sales settings' floors; a filter of the list.
     (() => {
       const tile = floorTileOf(tiles, model.address.floor === 'below')

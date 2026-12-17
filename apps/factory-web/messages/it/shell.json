@@ -319,6 +319,10 @@
       "labelNew_one": "Chat, {count} messaggio nuovo",
       "labelNew_other": "Chat, {count} messaggi nuovi",
       "open": "Apri o chiudi la chat"
+    },
+    "money": {
+      "hide": "Nascondi gli importi",
+      "tip": "Per la privacy: ogni importo sullo schermo appare come •••• su questo dispositivo finché non lo mostri di nuovo. Esportazioni e documenti stampati mantengono gli importi."
     }
   },
   "banner": {

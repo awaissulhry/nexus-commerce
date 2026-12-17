@@ -282,7 +282,7 @@ function Cell({ value, label, onCommit, prefix, suffix, title }: { value: string
   return (
     <Input
       size="sm"
-      className="fw-pd-mt-in"
+      className={prefix ? 'fw-pd-mt-in fw-money-input' : 'fw-pd-mt-in'} /* N18: the € cell (a cost) hides its typed value with the amounts */
       inputMode="decimal"
       aria-label={label}
       title={title}

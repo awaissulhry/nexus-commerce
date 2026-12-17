@@ -23,6 +23,7 @@ const owner: OfficeShellViewModel = {
   user: DEMO_USER,
   tenantTag: DEMO_TAG,
   banners: [],
+  moneyEye: true, // N18: the Owner holds every money grain — the eye before Chat
 }
 
 /** One case per area: the Owner on the area's first page, its Pages overlay open (Admin on Users: a page inside a group). */
