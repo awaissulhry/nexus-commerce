@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { movedDetails, type DetailsNow } from './line-details'
 
-const HOME = { name: 'Rider', line1: 'Via Roma 1', line2: null, postalCode: '20121', city: 'Milano', province: 'MI', country: 'IT', contactName: null, phone: null }
+const HOME = { name: 'Rider', line1: 'Via Roma 1', postalCode: '20121', city: 'Milano', province: 'MI', country: 'IT' }
 const line = (over: Partial<DetailsNow> = {}): DetailsNow => ({ customerNote: 'Said on the phone', materialText: null, shipTo: null, shipToAddressId: null, ...over })
 const NONE = { note: false, material: false, address: false }
 

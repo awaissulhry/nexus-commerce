@@ -50,7 +50,7 @@ export interface LinesProgress {
   readonly pieces: number
 }
 
-type Line = Pick<Order['lines'][number], 'id' | 'kind' | 'description' | 'style' | 'colourway' | 'quantity' | 'picture' | 'progress' | 'feeKind'>
+type Line = Pick<Order['lines'][number], 'id' | 'kind' | 'description' | 'style' | 'colourway' | 'quantity' | 'picture' | 'progress' | 'feeKind' | 'takenOut'>
 
 /** A line's name as the Overview says it (the same words as the lines in "Where it is now"): the style's name · the colourway's. */
 export const lineNameOf = (line: Pick<Line, 'style' | 'description' | 'kind' | 'colourway'>): string => [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · ')
