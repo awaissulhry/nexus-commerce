@@ -394,6 +394,29 @@ describe('the grants', () => {
     const [accept] = await sql(office(), `SELECT amount, "acceptsId"::text AS accepts FROM "ReturnPriceProposal" WHERE id = $1::uuid`, gridA.proposalIds.accept)
     expect(accept).toEqual({ amount: 4_000, accepts: gridA.proposalIds.factory })
   })
+
+  it('the floor receives a line, also one with an amount in force, whatever plan PostgreSQL picks (force_generic_plan)', async () => {
+    // The line guard names ReturnPriceProposal, on which the floor has no right: a generic plan checks the rights of every table
+    // an IF names, so the amount is read in an IF of its own, reached only when a row is taken out.
+    const rma = await newReturn()
+    const line = await newLine(rma)
+    await propose(rma, line, { side: 'BRAND', currency: CURRENCY })
+    const receipt = randomUUID()
+    await as(floor(), (client) =>
+      client.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe('SET LOCAL plan_cache_mode = force_generic_plan')
+        await tx.$executeRawUnsafe(
+          `INSERT INTO "ReturnReceipt" (id, "siteId", "returnId", "receivedAt", "parcelCondition", "requestId") VALUES ($1::uuid, $2::uuid, $3::uuid, now(), 'INTACT', 'test-s4-generic')`,
+          receipt,
+          A.siteA,
+          rma,
+        )
+        await tx.$executeRawUnsafe(`UPDATE "ReturnLine" SET "receivedQuantity" = 1, "receivedAt" = now(), "receiptId" = $2::uuid, version = version + 1 WHERE id = $1::uuid`, line, receipt)
+        await tx.$executeRawUnsafe(`UPDATE "ReturnAuthorisation" SET status = 'RECEIVED', "receivedAt" = now(), version = version + 1 WHERE id = $1::uuid`, rma)
+      }),
+    )
+    expect(await admin(`SELECT "receivedQuantity", "receiptId"::text AS receipt FROM "ReturnLine" WHERE id = $1`, [line])).toEqual([{ receivedQuantity: 1, receipt }])
+  })
 })
 
 describe('photo order (N30)', () => {

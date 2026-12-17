@@ -177,11 +177,14 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
   -- s4: taken out only with no amount in force (the API withdraws them first; a new amount reads the line FOR SHARE, so this
-  -- s4: waits for it and sees it). Read only when it is taken out: the floor, which never takes a line out, reads no amount.
-  IF NEW."removedAt" IS NOT NULL AND (TG_OP = 'INSERT' OR OLD."removedAt" IS NULL)
-     AND EXISTS (SELECT 1 FROM "ReturnPriceProposal" p WHERE p."tenantId" = NEW."tenantId" AND p."returnLineId" = NEW."id" AND p."withdrawnAt" IS NULL) THEN
-    RAISE EXCEPTION 'returns: RMA line % has an amount in force: it is withdrawn before the row is taken out', NEW."id"
-      USING ERRCODE = 'check_violation';
+  -- s4: waits for it and sees it). Two IFs on purpose, never one with AND: each IF is one SQL expression, and with a generic plan
+  -- s4: PostgreSQL checks the rights on every table it names, also behind a false AND. The floor has no right on the amounts and
+  -- s4: never takes a line out, so it never reaches the inner IF.
+  IF NEW."removedAt" IS NOT NULL AND (TG_OP = 'INSERT' OR OLD."removedAt" IS NULL) THEN
+    IF EXISTS (SELECT 1 FROM "ReturnPriceProposal" p WHERE p."tenantId" = NEW."tenantId" AND p."returnLineId" = NEW."id" AND p."withdrawnAt" IS NULL) THEN
+      RAISE EXCEPTION 'returns: RMA line % has an amount in force: it is withdrawn before the row is taken out', NEW."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
   END IF;
   IF NEW."unitPrice" < 0 OR NEW."creditAmount" < 0 OR NEW."discountPct" <= 0 OR NEW."discountPct" >= 100 THEN
     RAISE EXCEPTION 'returns: RMA line % has a price and a credit of 0 or more and a discount above 0 and below 100 percent, or none', NEW."id"
