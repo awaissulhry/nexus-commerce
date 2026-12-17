@@ -22,6 +22,7 @@ import { knownOf } from '../../../../lib/lines-grid/order/schema'
 import { askRulesOf, heldOfCell, OWN_COLOUR, portalAsksIn, portalLinesIn, portalPricesOf, refusedAsk, type HeldContext } from './model'
 import { PortalLines, type PortalLinesHost } from './PortalLines'
 import { sendAsks } from './send-asks'
+import { newLineProducts } from './use-product-materials'
 
 /** Session 2 PR 4 (N10, O1; design 3 and 7) — the customer's Lines tab of a confirmed order: its rows, what may be asked, the walls, the two
  * requests of "Ask the factory". Made-up data only. */
@@ -229,6 +230,14 @@ describe('what a change asked, said back in Asks & changes', () => {
   })
   it('its story holds the line and the words before → asked', () => {
     expect(askStoriesOf([askedOf({ lineFields: [{ ...line, note: { now: 'Old', asked: 'Logo back' } }] })], 'en')[0]).toMatchObject({ subject: { kind: 'LINE', label: '3' }, from: { kind: 'TEXT', text: 'Old' }, to: { kind: 'TEXT', text: 'Logo back' } })
+  })
+})
+
+describe('G3: the materials of a new line', () => {
+  it('are read for the products of new lines only, each once; a line of the order keeps its material in words', () => {
+    const product = { kind: 'pick' as const, value: 'st-2', label: 'Jacket' }
+    const rows = rowsOf([lineOf()], [[{ key: 'r-1', cells: { product } }, { key: 'r-2', cells: { product } }, { key: 'r-3', cells: { product: { kind: 'words', text: 'Lanyards' } } }]])
+    expect(newLineProducts(rows)).toEqual(['st-2'])
   })
 })
 

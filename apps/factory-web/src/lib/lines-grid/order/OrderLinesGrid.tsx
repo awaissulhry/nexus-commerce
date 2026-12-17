@@ -12,11 +12,12 @@ import type { ModelStyle } from '../../order-lines/model'
 import type { OwnColumn, OwnValue } from '../../order-lines/schema'
 import { PRODUCT_CELL_NS } from '../../product-cell/model'
 import { ProductCell } from '../../product-cell/view/ProductCell'
+import { plainWords } from '../choices'
 import { ownColumnOf, priceColumnsOf } from '../columns'
 import { MTM_VALUE, MTM_WORDS } from '../draft/model'
 import { createRowProducts, type RowColour, type RowProductLine } from '../draft/row-product'
 import type { GridLayout } from '../labels'
-import { LINES_GRID_NS, type CellChange, type CellMark, type GridRow, type GridRowActions, type KeepPrice, type LinesGridColumn, type WriteRows } from '../model'
+import { LINES_GRID_NS, type CellChange, type CellMark, type GridListOption, type GridRow, type GridRowActions, type KeepPrice, type LinesGridColumn, type WriteRows } from '../model'
 import { gridMoney, priceCheckOf, stateFaceOf, type StateVerb } from '../prices'
 import { deliverOptionsOf, useCellWindows, useProductOptions, type NewProductDoor } from '../view/cell-windows'
 import { StateChip } from '../view/cells'
@@ -37,6 +38,12 @@ export interface OrderGridPrices {
   readonly keepOf?: (row: TypedLine) => KeepPrice | null
 }
 
+/** What a new line's product is made in: the first names of its Material list. `only`: the one it takes when none is typed; null: none. */
+export interface RowMaterials {
+  readonly options: readonly { readonly id: string; readonly name: string; /** A second word where two have one name. */ readonly code?: string }[]
+  readonly only: string | null
+}
+
 /** A door's Lines tab of a confirmed order, as the grid needs it. */
 export interface OrderGridHost {
   readonly door: 'office' | 'portal'
@@ -51,7 +58,9 @@ export interface OrderGridHost {
   readonly styles: readonly ModelStyle[]
   readonly materials: readonly string[]
   readonly addresses: readonly ShipToOption[]
-  /** What a line of the order may become: its product's colours and sizes; null: not known (its own words only). */
+  /** What a new line's product is made in; null: not known (its own words only). A line of the order has its material in words. */
+  readonly materialsOf?: (row: TypedLine) => RowMaterials | null
+  /** What a line may become: its product's colours and sizes; null: not known (its own words only). */
   readonly offerOf: (row: TypedLine) => { readonly colours: readonly RowColour[]; readonly sizes: readonly string[] } | null
   readonly readColours?: (styleId: string) => Promise<readonly RowColour[]>
   readonly newProduct?: NewProductDoor
@@ -119,12 +128,7 @@ function Grid(host: OrderGridHost): ReactElement {
   const now = useRef(host)
   now.current = host
   const [products] = useState(() => createRowProducts({ styles: () => now.current.styles, read: () => now.current.readColours }))
-  const asProduct = (row: TypedLine | null): RowProductLine | null => {
-    if (!row) return null
-    const offer = isOrderLine(row) ? now.current.offerOf(row) : null
-    const style = row.product?.id ? now.current.styles.find((entry) => entry.id === row.product!.id) : undefined
-    return { product: row.product, colours: offer?.colours ?? [], offered: offer?.sizes ?? style?.sizes ?? [] }
-  }
+  const asProduct = (row: TypedLine | null): RowProductLine | null => (row ? productLineOf(row, now.current.offerOf(row), now.current.styles) : null)
   const windows = useCellWindows(host.newProduct)
   const { onNewProduct, onNewAddress } = windows
   const productOptions = useProductOptions(styles)
@@ -180,8 +184,9 @@ function Grid(host: OrderGridHost): ReactElement {
         label: t('col.material'),
         width: 130,
         cardAt: 3,
-        nothing: '—',
-        edit: { kind: 'list', options: () => materialsOf(materials, now.current.rows).map((name) => ({ value: name, label: name })), words: true },
+        // A product made in one leather: that one goes with the line, so it is said.
+        nothing: (row) => (isOrderLine(row) ? null : now.current.materialsOf?.(row)?.only) ?? '—',
+        edit: { kind: 'list', options: (row) => materialChoicesOf(row && !isOrderLine(row) ? (now.current.materialsOf?.(row) ?? null) : null, wordsOfMaterial(materials, now.current.rows), t), words: true },
         aliases: ['leather', 'fabric', 'materiale', 'pelle', 'tessuto'],
       },
       {
@@ -347,8 +352,26 @@ function Grid(host: OrderGridHost): ReactElement {
   )
 }
 
-/** The materials a row may pick: the customer's, then the ones this order's rows name. */
-function materialsOf(offered: readonly string[], rows: readonly TypedLine[]): string[] {
+/** A row's product as its lists read it: what the host knows of it (a product picked in a new row too), else the page's list. */
+export const productLineOf = (row: Pick<TypedLine, 'product'>, offer: ReturnType<OrderGridHost['offerOf']>, styles: readonly ModelStyle[]): RowProductLine => ({
+  product: row.product,
+  colours: offer?.colours ?? [],
+  offered: offer?.sizes ?? styles.find((style) => style.id === row.product?.id)?.sizes ?? [],
+})
+
+/** The Material list: what the row's product is made in (its id goes with the pick), then the names in use on this order. */
+export function materialChoicesOf(product: RowMaterials | null, names: readonly string[], t: (key: string) => string): GridListOption[] {
+  if (!product || product.options.length === 0) return names.map((name) => ({ value: name, label: name }))
+  const own = product.options
+  const named = (name: string) => own.filter((entry) => plainWords(entry.name) === plainWords(name))
+  return [
+    ...own.map(({ id, name, code }) => ({ value: id, label: name, group: t('material.ofProduct'), ...(code && named(name).length > 1 ? { sub: code } : {}) })),
+    ...names.filter((name) => named(name).length === 0).map((name) => ({ value: name, label: name, group: t('material.onOrder') })),
+  ]
+}
+
+/** The materials a row may name: the customer's, then the ones this order's rows name. */
+function wordsOfMaterial(offered: readonly string[], rows: readonly TypedLine[]): string[] {
   const out: string[] = []
   for (const word of [...offered, ...rows.flatMap((row) => (row.material ? [row.material] : []))]) {
     const name = word.trim()

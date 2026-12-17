@@ -4,6 +4,8 @@ import { AS_ORDER, MTM_VALUE, TYPED_ADDRESS } from '../draft/model'
 import { askRefusalOf, asksOf, reviewRowsOf } from './asks'
 import { backStep, isTypedOut, outStep, rowsWithTyped, saysTheSame, stepOf, typedCellsOf, typedCount, undoTyped, withoutRows, type Typed } from './typed'
 import { changeOf, copiedCellsOf, nowWordsOf, toneOf } from './cells'
+import { createRowProducts } from '../draft/row-product'
+import { materialChoicesOf, productLineOf } from './OrderLinesGrid'
 import { orderCountsOf, orderGridLinesOf, type LineStatus, type OrderAskIn, type OrderLineIn } from './model'
 
 const words = (en: string) => ({ en, it: en })
@@ -271,5 +273,27 @@ describe('what a cell says (design 3 and 4)', () => {
     expect(cells).toMatchObject({ product: pick('st-1', 'Race suit No. 27'), size: pick(MTM_VALUE, 'draft.mtm'), material: typedWords('Kangaroo') })
     expect(Object.keys(cells).sort()).toEqual(['colour', 'material', 'note', 'pieces', 'product', 'size'])
     expect(JSON.stringify(cells)).not.toContain('Marco')
+  })
+})
+
+describe('the lists of a new line: its product’s own choices (PR 4, G3)', () => {
+  const t = (key: string) => key
+  it('a product just picked in a new row: the Colour list has the colours the page read for it', () => {
+    const [row] = rowsWithTyped([], new Map([['r-1', { product: pick('st-1', 'Race suit No. 27') }]]), 'NOT_SAVED', () => null)
+    const list = [{ id: 'st-1', code: 'RS27', name: 'Race suit No. 27', ownLabel: true, sizes: ['48', '50'] }]
+    const products = createRowProducts({ styles: () => list, read: () => undefined })
+    expect(products.colours(productLineOf(row!, { colours: [{ id: 'c-red', name: 'Red' }], sizes: ['50'] }, list))).toEqual([{ id: 'c-red', name: 'Red' }])
+    expect(productLineOf(row!, null, list)).toMatchObject({ colours: [], offered: ['48', '50'] })
+  })
+  it('the Material list: what the product is made in first, each by its id; a name of this order that is one of them stands once', () => {
+    const product = { options: [{ id: 'v-1', name: 'Kangaroo', code: 'KAN-10' }, { id: 'v-2', name: 'Cowhide', code: 'COW-12' }], only: null }
+    expect(materialChoicesOf(product, ['kangaroo', 'Cordura'], t)).toEqual([
+      { value: 'v-1', label: 'Kangaroo', group: 'material.ofProduct' },
+      { value: 'v-2', label: 'Cowhide', group: 'material.ofProduct' },
+      { value: 'Cordura', label: 'Cordura', group: 'material.onOrder' },
+    ])
+    // Two of one name: the code says which.
+    expect(materialChoicesOf({ options: [...product.options, { id: 'v-3', name: 'Cowhide', code: 'COW-14' }], only: null }, [], t).map((choice) => choice.sub)).toEqual([undefined, 'COW-12', 'COW-14'])
+    expect(materialChoicesOf(null, ['Cordura'], t)).toEqual([{ value: 'Cordura', label: 'Cordura' }])
   })
 })

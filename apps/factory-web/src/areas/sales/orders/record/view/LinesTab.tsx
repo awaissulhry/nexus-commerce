@@ -37,7 +37,7 @@ import { useFlowWords } from '../flow-words'
 import { MAKE_STATUSES } from '../line-moves'
 import { autoReasonOf, goodsLines } from '../lines-draft'
 import { NO_LINES_READS } from '../lines-tab-model'
-import { cellFactsOf, checksOf, closesShort, coloursOf, heldOfOffice, isLineText, LINE_TEXTS, keptPricesOf, lineOf, missingOfNew, moneyNowOf, officeLinesIn, officePricesOf, officeRefusalOf, officeSameOf, piecesNowOf, priceSourceOf, sayOf, sizesOfStyle, takeOutWayOf, toMakeOf } from '../lines/office-model'
+import { cellFactsOf, checksOf, closesShort, coloursOf, heldOfOffice, isLineText, leatherOfNew, LINE_TEXTS, keptPricesOf, lineOf, missingOfNew, moneyNowOf, officeLinesIn, officePricesOf, officeRefusalOf, officeSameOf, piecesNowOf, priceSourceOf, sayOf, sizesOfStyle, takeOutWayOf, toMakeOf } from '../lines/office-model'
 import { priceCheckOf } from '../money/price'
 import { readOf } from '../overview/model'
 import type { OrderRecordActions, OrderRecordModel } from '../record-model'
@@ -142,6 +142,7 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
       return [notes.floor ? `${t('review.field.note')}: ${notes.floor}` : null, notes.order && notes.order !== shown ? `${t('review.field.description')}: ${notes.order}` : null].filter(Boolean).join(' · ') || null
     }
     if (cell === 'price:factory' && isNewKey(row.id)) return row.typed[cell] ? null : t('lines.row.listPrice')
+    if (cell === 'material' && isNewKey(row.id)) return row.product?.id && tab?.leathers[row.product.id] === null ? t('lines.row.leathersUnread') : null
     const unit = cell === 'size' && row.madeToMeasure ? lineOf(order, row) : null
     if (unit) return [unit.baseSize ? t('lines.mtm.unit', { count: unit.quantity, size: unit.baseSize }) : null, unit.rider ? t('lines.rider', { rider: unit.rider.name, garment: unit.rider.garmentType, revision: unit.rider.revision }) : null].filter(Boolean).join(' · ') || null
     const facts = writes ? cellFactsOf(row, cell, { floors, freeze }) : null
@@ -424,8 +425,10 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
     return [...changes, ...kept]
   }
   const incomplete = lines.rows.filter((row) => isNewKey(row.id)).map((row) => ({ row, missing: missingOfNew(row.typed, row.product?.id ? styleOf(row.product.id) : null) })).find((entry) => entry.missing.length > 0)
+  // Which leather a new line is in decides its price: it is known before the changes are looked over.
+  const reading = lines.rows.some((row) => isNewKey(row.id) && row.product?.id != null && tab?.leathers[row.product.id] === undefined)
   const clashes = tab?.clashes ?? []
-  const reviewHeld = busyWords ?? held.change ?? (clashes.length > 0 ? t('save.held.clash', { count: clashes.length }) : incomplete ? needs(incomplete.row, incomplete.missing) : tab?.sent && !tab.sent.keepsALine ? t('save.held.empty') : null)
+  const reviewHeld = busyWords ?? held.change ?? (clashes.length > 0 ? t('save.held.clash', { count: clashes.length }) : incomplete ? needs(incomplete.row, incomplete.missing) : reading ? t('lines.row.reading') : tab?.sent && !tab.sent.keepsALine ? t('save.held.empty') : null)
   const openReview = async () => {
     if (await settled.settled('save')) acts?.onReview?.()
   }
@@ -468,6 +471,10 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
           offerOf={(row) => {
             const style = row.product?.id ? styleOf(row.product.id) : null
             return style ? { colours: coloursOf(style), sizes: sizesOfStyle(style, row.typed.colour?.kind === 'pick' ? row.typed.colour.value : row.colour?.id) } : null
+          }}
+          materialsOf={(row) => {
+            const leathers = row.product?.id ? tab?.leathers[row.product.id] : null
+            return leathers ? { options: leathers, only: row.typed.material === undefined ? (leatherOfNew(row.typed, leathers)?.name ?? null) : null } : null
           }}
           {...(acts?.readColours ? { readColours: acts.readColours } : {})}
           heldOf={heldOf}

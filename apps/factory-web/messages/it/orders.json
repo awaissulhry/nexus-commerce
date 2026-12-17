@@ -520,7 +520,9 @@
       "closesShort": "Si chiuderà con meno capi: la fanno ordini di lavoro",
       "newActions": "Azioni della nuova riga · {name}",
       "orderDate": "La data dell'ordine",
-      "listPrice": "Nessun prezzo scritto: il prezzo concordato, altrimenti il listino"
+      "listPrice": "Nessun prezzo scritto: il prezzo concordato, altrimenti il listino",
+      "leathersUnread": "Le pelli di questo prodotto non si possono leggere: scrivi il materiale a parole",
+      "reading": "Il prodotto è ancora in lettura"
     },
     "short": {
       "tag": "Chiusa con meno capi",

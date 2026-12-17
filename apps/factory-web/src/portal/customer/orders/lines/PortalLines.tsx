@@ -40,6 +40,7 @@ import './portal-lines.css'
 import { addAskFile, askAgain, fetchLineAsks, putAskRows, saveOrderLayout, withdrawAsk, type LineAsksRead, type PortalLineAsk } from './api'
 import { askRulesOf, heldOfCell, OWN_COLOUR, portalAsksIn, portalLinesIn, portalPricesOf, type HeldContext } from './model'
 import { sendAsks } from './send-asks'
+import { useProductMaterials } from './use-product-materials'
 
 /** What the order's page gives its Lines tab. */
 export interface PortalLinesHost {
@@ -150,6 +151,7 @@ function Lines(host: PortalLinesHost): ReactElement {
   useEffect(() => now.current.onCount(lines.count), [lines.count])
   const own = useMemo(() => ownColumnsOfRecord(record.ownColumns), [record.ownColumns])
   const materials = useMemo(() => [...new Set(read.rows.flatMap((row) => (row.material ? [row.material] : [])))], [read.rows])
+  const productMaterials = useProductMaterials(api, lines.rows)
   const context: RowInputContext = { door: 'portal', own, materials, otherMaterial: t('draft.otherMaterial') }
   const ruleOf = (row: OrderGridLine | null) => (row?.lineId ? askRulesOf(rules.read?.lines.find((line) => line.lineId === row.lineId)) : null)
   const askOf = (row: OrderGridLine): PortalLineAsk | null => asks?.asks.find((ask) => ask.id === row.ask?.id) ?? null
@@ -439,6 +441,7 @@ function Lines(host: PortalLinesHost): ReactElement {
           materials={materials}
           addresses={(rules.read?.addresses ?? []).map((address) => ({ id: address.id, name: null, line: address.label, isDefault: false, state: 'OK' }))}
           offerOf={ruleOf}
+          materialsOf={productMaterials}
           newProduct={newProduct}
           heldOf={heldOf}
           {...(writes && ((may.ask && !shipped) || (may.own && own.length > 0) || typesPrice) ? { onWrite } : {})}

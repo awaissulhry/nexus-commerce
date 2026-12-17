@@ -257,6 +257,10 @@
     "putBack": "{line} · put it back",
     "askAgain": "{line} · ask again"
   },
+  "material": {
+    "ofProduct": "Of this product",
+    "onOrder": "On this order"
+  },
   "size": {
     "title": "Sizes of {product}",
     "titleNone": "Size",

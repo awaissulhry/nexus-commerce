@@ -4,7 +4,7 @@ import type { RowCells } from '../../../../../lib/lines-grid/model'
 import { orderGridLinesOf, sizeKey, type OrderGridLine } from '../../../../../lib/lines-grid/order/model'
 import { outStep, rowsWithTyped, stepOf, typedCellsOf, type Typed } from '../../../../../lib/lines-grid/order/typed'
 import type { Order, OrderLine } from '../../api'
-import { checksOf, closesShort, heldOfOffice, keepsALine, keptPricesOf, lostOf, missingOfNew, moneyNowOf, officeLinesIn, officePricesOf, officeRefusalOf, officeSameOf, piecesNowOf, priceSourceOf, rebaseTyped, sameClash, saveBodyOf, takeOutWayOf, toMakeOf, withoutCell, type OfficeRules } from './office-model'
+import { checksOf, closesShort, heldOfOffice, keepsALine, keptPricesOf, leatherOfNew, lostOf, missingOfNew, moneyNowOf, officeLinesIn, officePricesOf, officeRefusalOf, officeSameOf, piecesNowOf, priceSourceOf, rebaseTyped, sameClash, saveBodyOf, takeOutWayOf, toMakeOf, withoutCell, type OfficeRules } from './office-model'
 
 /**
  * Session 2 PR 4 (O1, O2, D5, D6) — the office's Lines tab, pure: the walls (no price without the price right), what a cell refuses and
@@ -12,6 +12,7 @@ import { checksOf, closesShort, heldOfOffice, keepsALine, keptPricesOf, lostOf, 
  * typed. Every name and number is made up.
  */
 
+const LEATHERS = [{ id: 'leather-cow', name: 'Cowhide', code: 'COW-12' }, { id: 'leather-kangaroo', name: 'Kangaroo', code: 'KAN-10' }]
 const confirmed = order('CONFIRMED')
 const black = confirmed.lines.find((line) => line.id === LINE_BLK)!
 const changed = (value: Order, lineId: string, over: Partial<OrderLine>): Order => ({ ...value, lines: value.lines.map((line) => (line.id === lineId ? { ...line, ...over } : line)) })
@@ -22,7 +23,7 @@ const pieces = (value: number): RowCells => ({ pieces: { kind: 'number', value }
 const price = (value: number, keep?: boolean): RowCells => ({ 'price:factory': { kind: 'number', value, ...(keep ? { keep } : {}) } })
 const words = (text: string) => ({ kind: 'words' as const, text })
 const BLK50 = sizeKey(LINE_BLK, '50')
-const bodyOf = (value: Order, cells: Readonly<Record<string, RowCells>>, sees = true) => saveBodyOf(value, rowsOf(value), cellsOn(value, cells), () => STYLE, sees)
+const bodyOf = (value: Order, cells: Readonly<Record<string, RowCells>>, sees = true) => saveBodyOf(value, rowsOf(value), cellsOn(value, cells), () => STYLE, sees, () => LEATHERS)
 const newBrown: RowCells = { product: { kind: 'pick', value: STYLE_ID, label: STYLE.name }, colour: { kind: 'pick', value: BRN.id, label: BRN.name }, size: words('50'), ...pieces(2) }
 
 describe('the money wall', () => {
@@ -92,13 +93,35 @@ describe('what "Review and save" sends: only what is typed', () => {
     expect(missingOfNew(newBrown, STYLE)).toEqual([])
   })
 
+  it('G3: the leather of a new line goes as the product\'s own option (it decides the agreed price), own words as words; a saved line keeps its words', () => {
+    const sent = (material: RowCells[string]) => {
+      const body = bodyOf(confirmed, { 'r-1': { ...newBrown, material } })
+      return [body.lines.at(-1), body.lineDetails]
+    }
+    const leather = [expect.objectContaining({ styleId: STYLE_ID, options: [{ valueId: 'leather-kangaroo' }] }), []]
+    expect(sent({ kind: 'pick', value: 'leather-kangaroo', label: 'Kangaroo' })).toEqual(leather)
+    // Typed, pasted, or copied from a line of the order: its name is enough.
+    expect(sent(words(' kangaroo '))).toEqual(leather)
+    expect(sent(words('Cordura'))).toEqual([{ styleId: STYLE_ID, colourwayId: BRN.id, sizes: [{ size: '50', quantity: 2 }] }, [{ newLine: 2, materialText: 'Cordura' }]])
+    expect(bodyOf(confirmed, { [BLK50]: { material: words('Kangaroo') } })).toMatchObject({ lines: [{ id: LINE_BLK }, { id: LINE_RED }], lineDetails: [{ lineId: LINE_BLK, materialText: 'Kangaroo' }] })
+  })
+  it('G3: a product of one leather needs no pick; a leather of the product picked before, or a name two have, is never guessed', () => {
+    const [cow] = LEATHERS
+    expect(leatherOfNew({}, [cow!])).toBe(cow)
+    expect(leatherOfNew({}, LEATHERS)).toBeNull()
+    expect(leatherOfNew({ material: words('Cordura') }, [cow!])).toBeNull()
+    expect(leatherOfNew({ material: { kind: 'pick', value: 'of-another', label: 'Buffalo' } }, LEATHERS)).toBeNull()
+    expect(leatherOfNew({ material: words('Cowhide') }, [...LEATHERS, { ...cow!, id: 'leather-cow-2' }])).toBeNull()
+    expect(leatherOfNew({ material: { kind: 'pick', value: 'leather-cow-2', label: 'Cowhide' } }, [...LEATHERS, { ...cow!, id: 'leather-cow-2' }])?.id).toBe('leather-cow-2')
+  })
+
   it('a cell typed back to what the line says is no change; a ticked price is one, also at the same amount', () => {
     expect(cellsOn(confirmed, { [BLK50]: pieces(2) }).size).toBe(0)
     expect(cellsOn(confirmed, { [BLK50]: price(450) }).size).toBe(0)
     const kept = cellsOn(confirmed, { [BLK50]: price(450, true) })
     expect(kept.size).toBeGreaterThan(0)
     expect(keptPricesOf(rowsOf(confirmed), kept)).toEqual([{ lineId: LINE_BLK, price: '450' }])
-    expect(saveBodyOf(confirmed, rowsOf(confirmed), kept, () => STYLE, true).lines[0]).toEqual({ id: LINE_BLK })
+    expect(saveBodyOf(confirmed, rowsOf(confirmed), kept, () => STYLE, true, () => []).lines[0]).toEqual({ id: LINE_BLK })
   })
 
   it('what is lost with it, each line once: for the question before the page is left', () => {

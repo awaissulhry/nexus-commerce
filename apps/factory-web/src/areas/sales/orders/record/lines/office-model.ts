@@ -1,5 +1,6 @@
 import type { OwnColumn, OwnValue } from '../../../../../lib/order-lines/schema'
 import type { LineShipTo } from '../../../../../lib/order-draft/schema'
+import { plainWords } from '../../../../../lib/lines-grid/choices'
 import { inputOfWrite, AS_ORDER, MTM_VALUE, TYPED_ADDRESS, type RowInputContext } from '../../../../../lib/lines-grid/draft/model'
 import type { CellInput, RowCells } from '../../../../../lib/lines-grid/model'
 import type { AskRefusal } from '../../../../../lib/lines-grid/order/asks'
@@ -128,6 +129,24 @@ export function missingOfNew(cells: RowCells, style: StyleDetail | null | undefi
 }
 /** The colours a product may be taken in now, as the Colour list says them. */
 export const coloursOf = (style: StyleDetail): { readonly id: string; readonly name: string }[] => activeColours(style).map((colour) => ({ id: colour.id, name: colour.name || colour.code }))
+/** A leather a product is offered in: the one picked decides the agreed price of a new line. */
+export interface ProductLeather {
+  /** The option value the server knows it by. */
+  readonly id: string
+  readonly name: string
+  readonly code: string
+}
+/**
+ * The leather of its product a new row says: the one picked, else the one its words name (typed, pasted, copied from a line); a product of
+ * one leather needs no pick. null: none, or words of the person's own.
+ */
+export function leatherOfNew(cells: RowCells, leathers: readonly ProductLeather[]): ProductLeather | null {
+  const word = wordsIn(cells.material)
+  if (word === null) return leathers.length === 1 ? leathers[0]! : null
+  const picked = cells.material?.kind === 'pick' ? cells.material.value : null
+  const named = leathers.filter((leather) => plainWords(leather.name) === plainWords(word))
+  return leathers.find((leather) => leather.id === picked) ?? (named.length === 1 ? named[0]! : null)
+}
 const activeColours = (style: StyleDetail | null | undefined) => (style?.colourways ?? []).filter((colour) => colour.status === 'ACTIVE')
 const colourOfNew = (cells: RowCells, style: StyleDetail | null | undefined): string | null => {
   if (cells.colour) return cells.colour.kind === 'pick' ? cells.colour.value : null
@@ -326,7 +345,7 @@ const sizeList = (sizes: Readonly<Record<string, number>>) => Object.entries(siz
  * Everything typed, as ONE body. A new row that still misses something is left out (`missingOfNew` holds the Review until it is complete).
  * Prices go only with the price right: without it nobody types one, and none is sent.
  */
-export function saveBodyOf(order: Pick<Order, 'lines'>, rows: readonly OrderGridLine[], cells: TypedCells, styleOf: OfficeRules['styleOf'], seesPrices: boolean): SaveBody {
+export function saveBodyOf(order: Pick<Order, 'lines'>, rows: readonly OrderGridLine[], cells: TypedCells, styleOf: OfficeRules['styleOf'], seesPrices: boolean, leathersOf: (styleId: string) => readonly ProductLeather[]): SaveBody {
   const lines: AmendLineInput[] = []
   const lineDetails: LineDetailsInput[] = []
   const of: string[] = []
@@ -356,6 +375,7 @@ export function saveBodyOf(order: Pick<Order, 'lines'>, rows: readonly OrderGrid
     const style = styleOf(typed.product.value)
     if (missingOfNew(typed, style).length > 0) continue
     const price = seesPrices ? numberIn(typed['price:factory']) : null
+    const leather = leatherOfNew(typed, leathersOf(typed.product.value))
     const newLine = lines.length
     of.push(key)
     added.push(key)
@@ -364,10 +384,11 @@ export function saveBodyOf(order: Pick<Order, 'lines'>, rows: readonly OrderGrid
       colourwayId: colourOfNew(typed, style)!,
       sizes: [{ size: sizeOfNew(typed, style)!, quantity: numberIn(typed.pieces)! }],
       ...(price !== null ? { unitPrice: String(price) } : {}),
+      ...(leather ? { options: [{ valueId: leather.id }] } : {}),
       ...(typed['text:order'] ? { description: wordsIn(typed['text:order']) } : {}),
       ...(typed['text:floor'] ? { note: wordsIn(typed['text:floor']) } : {}),
     })
-    const details = { ...(wordsIn(typed.note) ? { customerNote: wordsIn(typed.note) } : {}), ...(wordsIn(typed.material) ? { materialText: wordsIn(typed.material) } : {}), ...(typed.deliver && typed.deliver.kind === 'pick' && typed.deliver.value !== AS_ORDER ? deliverIn(typed.deliver) : {}) }
+    const details = { ...(wordsIn(typed.note) ? { customerNote: wordsIn(typed.note) } : {}), ...(!leather && wordsIn(typed.material) ? { materialText: wordsIn(typed.material) } : {}), ...(typed.deliver && typed.deliver.kind === 'pick' && typed.deliver.value !== AS_ORDER ? deliverIn(typed.deliver) : {}) }
     if (Object.keys(details).length > 0) lineDetails.push({ newLine, ...details })
   }
   return { lines, lineDetails, of, added }

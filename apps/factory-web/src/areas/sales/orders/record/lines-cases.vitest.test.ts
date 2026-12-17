@@ -3,8 +3,10 @@ import { describe, expect, it, vi } from 'vitest'
 import type { DesignScreen } from '../../../../lib/design/design-screen'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
+import { STYLE_ID } from '../_demo/fixtures'
 import type { Order } from '../api'
 import { designScreen } from './fixtures'
+import type { LinesTabModel } from './lines-tab-model'
 import type { OrderRecordModel } from './record-model'
 import { LinesTab } from './view/LinesTab'
 
@@ -35,6 +37,15 @@ describe('F-OL-10: the Lines cases of SCR-039', () => {
   it('every asked case is there, each once', () => {
     const ids = designScreen.cases.map((item) => item.id)
     for (const id of ['lines-sales', 'lines-read-only', 'lines-phone', 'lines-partly-shipped', 'lines-moved', 'lines-review', 'lines-review-tick-off']) expect(ids.filter((entry) => entry === id), id).toHaveLength(1)
+  })
+
+  // Session 2 PR 4, G3: which leather a new line is in decides its price.
+  it('Review waits until the leathers of a new line\'s product are read; without them the line goes with its words', () => {
+    const record = caseOf('lines-changing')
+    const drawn = (leathers: LinesTabModel['leathers']) => render(createElement(LinesTab, { order: (record.order as { value: Order }).value, model: { ...record, linesTab: { ...record.linesTab!, leathers } } }))
+    expect(drawn({})).toContain('The product is still being read')
+    expect(drawn(record.linesTab!.leathers)).not.toContain('The product is still being read')
+    expect(drawn({ [STYLE_ID]: null })).not.toContain('The product is still being read')
   })
 
   it('Sales: no money anywhere and no word of it (en, it)', () => {

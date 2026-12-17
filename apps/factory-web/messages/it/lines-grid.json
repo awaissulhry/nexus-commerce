@@ -257,6 +257,10 @@
     "putBack": "{line} · rimettila",
     "askAgain": "{line} · chiedi di nuovo"
   },
+  "material": {
+    "ofProduct": "Di questo prodotto",
+    "onOrder": "Su quest'ordine"
+  },
   "size": {
     "title": "Taglie di {product}",
     "titleNone": "Taglia",

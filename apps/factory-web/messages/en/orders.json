@@ -520,7 +520,9 @@
       "closesShort": "Will close with fewer pieces: work orders make it",
       "newActions": "Actions for the new line · {name}",
       "orderDate": "The order's date",
-      "listPrice": "No price typed: the agreed price, else the price list"
+      "listPrice": "No price typed: the agreed price, else the price list",
+      "leathersUnread": "The leathers of this product could not be read: type the material in words",
+      "reading": "The product is still being read"
     },
     "short": {
       "tag": "Closed with fewer pieces",

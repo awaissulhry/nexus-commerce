@@ -11,6 +11,7 @@ import { isOrderLine, orderGridLinesOf } from '../../../../../lib/lines-grid/ord
 import { isNewKey, stepOf, typedCellsOf, typedCount, withoutRows, type Typed } from '../../../../../lib/lines-grid/order/typed'
 import { ownColumnsOfRecord } from '../../../../../lib/order-lines/model'
 import { overrideWarningsOf } from '../../../../../lib/window-shell/override'
+import { getLeathers } from '../../../../products/styles/api'
 import { readStyle, type StyleDetail } from '../../../inquiries/api'
 import { applyAmendment, NOTHING_FOLLOWED, previewAmendment, type AmendPreview, type Order } from '../../api'
 import { applyPricedChange, type Freeze } from '../../depth/api'
@@ -117,7 +118,21 @@ export function useOfficeLines(input: OfficeLinesInput): { model: LinesTabModel;
   useEffect(() => {
     for (const [key, row] of cells) if (isNewKey(key) && row.product?.kind === 'pick' && styles[row.product.value] === undefined) styleOf(row.product.value).catch(() => undefined)
   }, [cells, styles, styleOf])
-  const body = useMemo(() => (order && cells.size > 0 ? saveBodyOf(order, rows, cells, (styleId) => styles[styleId], can.price) : null), [order, rows, cells, styles, can.price])
+  // Its leathers too: the one picked decides the agreed price of the new line. Each product once.
+  const [leathers, setLeathers] = useState<LinesTabModel['leathers']>({})
+  const leathersAsked = useRef(new Set<string>())
+  useEffect(() => {
+    for (const [key, row] of cells) {
+      const styleId = isNewKey(key) && row.product?.kind === 'pick' ? row.product.value : null
+      if (styleId === null || leathersAsked.current.has(styleId)) continue
+      leathersAsked.current.add(styleId)
+      getLeathers(api, styleId)
+        .then((read) => read.leathers.map(({ valueId, name, code }) => ({ id: valueId, name, code })))
+        .catch(() => null) // the Material stays in words, and its cell says so
+        .then((read) => setLeathers((before) => ({ ...before, [styleId]: read })))
+    }
+  }, [api, cells])
+  const body = useMemo(() => (order && cells.size > 0 ? saveBodyOf(order, rows, cells, (styleId) => styles[styleId], can.price, (styleId) => leathers[styleId] ?? []) : null), [order, rows, cells, styles, can.price, leathers])
   const key = body && order ? keyOf(body, order.version) : null
   const nothingTyped = cells.size === 0
   const latest = useRef({ rows, cells, body, key, reads, styles })
@@ -374,6 +389,7 @@ export function useOfficeLines(input: OfficeLinesInput): { model: LinesTabModel;
       clashes,
       moved,
       styles,
+      leathers,
       review,
       askFailed: askFailed !== null,
       askAgainBusy: askingAgain,
