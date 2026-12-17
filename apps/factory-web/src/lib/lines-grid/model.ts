@@ -1,4 +1,6 @@
 import type { ComponentType, ReactNode } from 'react'
+import { choiceInput } from './choices'
+import { numberInput } from './numbers'
 
 /**
  * Session 2 PR 2 (plan "The grid"; design 1, 2) — THE lines grid, the pure part. ONE generic grid on the design system (the orders
@@ -40,8 +42,17 @@ export type CellInput =
   | { readonly kind: 'words'; readonly text: string }
   /** `data`: what a host's own window made for this pick (an address typed for one line). */
   | { readonly kind: 'pick'; readonly value: string; readonly label: string; readonly data?: unknown }
-  | { readonly kind: 'number'; readonly value: number | null }
+  /** `text`: what was typed where it is no number (its value NaN: the host says what it wants). */
+  | { readonly kind: 'number'; readonly value: number | null; readonly text?: string }
+  /**
+   * What was typed can be read two ways ("1.200", a name two products have): the grid refuses it in its cell and says what to write or
+   * do (`say`: a key of the grid's catalogue). The host never gets one.
+   */
+  | { readonly kind: 'unclear'; readonly text: string; readonly say: { readonly key: string; readonly params: Readonly<Record<string, string | number>> } }
   | { readonly kind: 'clear' }
+
+/** A row's cells by column id, as they are typed or pasted now (over its line). */
+export type RowCells = Readonly<Record<string, CellInput>>
 
 /** One row of a write: the row's key (its line's id, or an empty row's own key) and its cells by column id. */
 export interface RowWrite {
@@ -92,6 +103,34 @@ export function afterAnswers(unsaved: Unsaved, writes: readonly RowWrite[], resu
   return next
 }
 
+/** A row that is not saved, as a person finds it: its number in the grid, and the cells typed in it. */
+export interface NotSavedRow {
+  readonly key: string
+  readonly n: number
+  readonly cells: readonly string[]
+  /** The cell to go back to: the one its refusal is about, else the first one typed. */
+  readonly at: string
+}
+
+/** The rows on screen with cells that are not saved, in the grid's order (after `settle`: every one of them was refused). */
+export function notSavedRowsOf<R>(unsaved: Unsaved, rows: readonly GridRow<R>[]): NotSavedRow[] {
+  return rows.flatMap((row, index) => {
+    const left = unsaved.get(row.key)
+    const cells = Object.keys(left?.cells ?? {})
+    return left && cells.length > 0 ? [{ key: row.key, n: index + 1, cells, at: left.refusal?.cell ?? cells[0]! }] : []
+  })
+}
+
+/** How many of them are named; the rest are counted. */
+const NAMED_ROWS = 4
+
+/** "2 cells are not saved: line 3 Size · line 5 Pieces, Note". */
+export function notSavedWords(rows: readonly NotSavedRow[], labelOfCell: (id: string) => string, t: (key: string, params?: Record<string, string | number>) => string): string {
+  const named = rows.slice(0, NAMED_ROWS).map((row) => t('notSaved.row', { n: row.n, cells: row.cells.map(labelOfCell).join(', ') }))
+  const more = rows.length - named.length
+  return t('notSaved.title', { count: rows.reduce((sum, row) => sum + row.cells.length, 0), cells: [...named, ...(more > 0 ? [t('notSaved.more', { count: more })] : [])].join(' · ') })
+}
+
 /** A choice of a list cell. `group` heads it ("Your designs"); `sub` is its second word (the kind); `leading` its picture. */
 export interface GridListOption {
   readonly value: string
@@ -108,7 +147,10 @@ export interface GridListOption {
 /** A list cell: its choices for this row, and whether the person's own words are taken (Other) and New… is offered. */
 export interface GridListEdit<R> {
   readonly kind: 'list'
-  readonly options: (line: R | null) => readonly GridListOption[]
+  /** Its choices for this row: the line, under the cells typed in it and not saved yet (a product just picked: its own colours). */
+  readonly options: (line: R | null, cells?: RowCells) => readonly GridListOption[]
+  /** Its choices are still to be read (a product's colours): a typed or pasted word waits for this before it meets them; null: they are there. */
+  readonly ready?: (line: R | null, cells: RowCells) => Promise<unknown> | null
   /** "Other": the person's own words become the cell's value. */
   readonly words?: boolean
   /** "New…": a small window of the host (a new product, a new address); what it made comes back as the cell's input (null: none). */
@@ -118,14 +160,15 @@ export interface GridListEdit<R> {
   readonly newHint?: string
   /** The design's Size list: the choices as chips under their heading, a choice of its own under them (`more`), the person's own words. */
   readonly chips?: {
-    readonly title: (line: R | null) => string
+    readonly title: (line: R | null, cells?: RowCells) => string
     readonly more: (line: R | null) => readonly GridListOption[]
     readonly ownWords: string
     readonly ownWordsHint: string
     readonly foot: string
   }
 }
-export type GridEdit<R> = { readonly kind: 'text' } | { readonly kind: 'number' } | GridListEdit<R>
+export type GridEdit<R> = { readonly kind: 'text' } | { readonly kind: 'number'; /** Whole numbers only (pieces). */ readonly whole?: boolean } | GridListEdit<R>
+
 
 /** What a host cell renderer gets: the row, the column and the grid's words. */
 export interface GridCellProps<R> {
@@ -194,6 +237,9 @@ export interface LinesGridColumn<R> {
 export interface GridRowActions<R> {
   readonly onCopy?: (row: GridRow<R>) => void
   readonly onTakeOut?: (row: GridRow<R>) => void
+  /** The ticked rows at once ("Take out 3"); `takeOutCount`: how many rows go with them (a line by person goes with all its people). */
+  readonly onTakeOutMany?: (rows: readonly GridRow<R>[]) => void
+  readonly takeOutCount?: (rows: readonly GridRow<R>[]) => number
   /** Take out's own words where it takes out more than the row (a line by person: all its people); null: "Take out". */
   readonly takeOutWords?: (row: GridRow<R>) => string | null
   readonly onHistory?: (row: GridRow<R>) => void
@@ -208,7 +254,10 @@ export const wordsValue = (text: string): string => `words:${text}`
 /** New… as the editor reports it (the typed search goes with it: it starts the new product's name). */
 export const newValue = (typed: string): string => `new:${typed}`
 
-/** What an editor reported, as the write's input (a plain string is typed words). */
+/**
+ * What an editor reported, as the write's input. A plain string was typed, filled down or pasted between cells: in a list cell it is the
+ * choice it names (`options`: every choice of the cell, `choicesOf`), else the person's own words (Other).
+ */
 export function inputOfEdit<R>(raw: unknown, edit: GridEdit<R> | undefined, options: readonly GridListOption[]): CellInput | { readonly kind: 'new'; readonly typed: string } {
   const text = raw === null || raw === undefined ? '' : String(raw)
   if (text.startsWith('new:')) return { kind: 'new', typed: text.slice(4) }
@@ -217,18 +266,11 @@ export function inputOfEdit<R>(raw: unknown, edit: GridEdit<R> | undefined, opti
     const option = options.find((entry) => entry.value === value)
     return { kind: 'pick', value, label: option?.label ?? value }
   }
-  const words = text.startsWith('words:') ? text.slice(6) : text
-  if (edit?.kind === 'number') return { kind: 'number', value: numberOf(words) }
+  const own = text.startsWith('words:')
+  const words = own ? text.slice(6) : text
+  if (edit?.kind === 'number') return numberInput(words, edit.whole)
   if (words.trim() === '') return { kind: 'clear' }
-  return { kind: 'words', text: words.trim() }
-}
-
-/** A typed number: digits (a comma or a point for decimals); '' = cleared (null); anything else NaN (refused by the host). */
-export function numberOf(text: string): number | null {
-  const plain = text.trim().replace(/\s/g, '')
-  if (plain === '') return null
-  if (!/^-?\d+([.,]\d+)?$/.test(plain)) return Number.NaN
-  return Number(plain.replace(',', '.'))
+  return (own || edit?.kind !== 'list' ? null : choiceInput(words, options)) ?? { kind: 'words', text: words.trim() }
 }
 
 /** An empty row's own key (the batch route's rule: letters, digits, - and _): it goes with the row's first write and stays the row's key. */

@@ -7,7 +7,8 @@ import { Card, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Modal } from '../../i18n/ds-parts'
 import { useT } from '../../i18n/provider'
 import { inputOfEdit, LINES_GRID_NS, type CellInput, type GridRow, type GridRowActions, type LinesGridColumn } from '../model'
-import { refusalOf, typedText, type GridCellContext } from './cells'
+import { choicesOf } from '../choices'
+import { refusalOf, typedNumberOf, typedText, type GridCellContext } from './cells'
 import { ChipsCellEditor } from './ChipsCellEditor'
 import { ListCellEditor, type ListEditorWords } from './ListCellEditor'
 
@@ -57,9 +58,10 @@ export function LineCards<R>(props: {
     .map(({ column }) => column)
   const may = (row: GridRow<R>, column: LinesGridColumn<R>) => props.writes && !!column.edit && (column.editable?.(row.line) ?? true)
   const edit = open?.column.edit
+  const typedOf = (row: GridRow<R>) => props.context.unsaved.get(row.key)?.cells
   const report = (raw: unknown) => {
     if (!open || edit?.kind !== 'list') return
-    const input = inputOfEdit(raw, edit, [...edit.options(open.row.line), ...(edit.chips?.more(open.row.line) ?? [])])
+    const input = inputOfEdit(raw, edit, choicesOf(edit, open.row.line, typedOf(open.row)))
     if (input.kind === 'new') props.onNew(open.row, open.column, input.typed)
     else props.onInput(open.row, open.column.colId, input)
   }
@@ -76,7 +78,7 @@ export function LineCards<R>(props: {
       {props.rows.map((row, index) => {
         const menu = rowMenuOf(row, props.actions, t)
         const value = (column: LinesGridColumn<R>, placeholder: string) => (
-          <CardValue row={row} column={column} may={may(row, column)} label={labelOf(column)} placeholder={placeholder} typed={props.context.unsaved.get(row.key)?.cells[column.colId]} refusal={refusalOf(row, column.colId, props.context)} onPick={() => setOpen({ row, column })} onInput={props.onInput} />
+          <CardValue row={row} column={column} may={may(row, column)} label={labelOf(column)} placeholder={placeholder} typed={typedOf(row)?.[column.colId]} refusal={refusalOf(row, column.colId, props.context)} onPick={() => setOpen({ row, column })} onInput={props.onInput} />
         )
         return (
           <Card key={row.key} padded className="fw-lg-card" data-row={row.key}>
@@ -103,9 +105,9 @@ export function LineCards<R>(props: {
       {open && edit?.kind === 'list' ? (
         <Modal open onClose={() => setOpen(null)} title={t('cards.listTitle', { column: labelOf(open.column), n: props.rows.findIndex((row) => row.key === open.row.key) + 1 })} size="sm" sheet>
           {edit.chips ? (
-            <ChipsCellEditor value={(open.column.editText ?? open.column.text)(open.row.line)} options={edit.options(open.row.line)} more={edit.chips.more(open.row.line)} title={edit.chips.title(open.row.line)} ownWords={edit.chips.ownWords} ownWordsHint={edit.chips.ownWordsHint} foot={edit.chips.foot} label={labelOf(open.column)} onValueChange={report} stopEditing={() => setOpen(null)} inSheet />
+            <ChipsCellEditor value={(open.column.editText ?? open.column.text)(open.row.line)} options={edit.options(open.row.line, typedOf(open.row))} more={edit.chips.more(open.row.line)} title={edit.chips.title(open.row.line, typedOf(open.row))} ownWords={edit.chips.ownWords} ownWordsHint={edit.chips.ownWordsHint} foot={edit.chips.foot} label={labelOf(open.column)} onValueChange={report} stopEditing={() => setOpen(null)} inSheet />
           ) : (
-            <ListCellEditor options={edit.options(open.row.line)} words={!!edit.words} offersNew={!!edit.onNew} labels={props.wordsOfList(open.column)} label={labelOf(open.column)} onValueChange={report} stopEditing={() => setOpen(null)} inSheet />
+            <ListCellEditor options={edit.options(open.row.line, typedOf(open.row))} words={!!edit.words} offersNew={!!edit.onNew} labels={props.wordsOfList(open.column)} label={labelOf(open.column)} onValueChange={report} stopEditing={() => setOpen(null)} inSheet />
           )}
         </Modal>
       ) : null}
@@ -117,7 +119,7 @@ export function LineCards<R>(props: {
 function CardValue<R>({ row, column, may, label, placeholder, typed, refusal, onPick, onInput }: { readonly row: GridRow<R>; readonly column: LinesGridColumn<R>; readonly may: boolean; readonly label: string; readonly placeholder: string; readonly typed: CellInput | undefined; readonly refusal: string | null; readonly onPick: () => void; readonly onInput: (row: GridRow<R>, columnId: string, input: CellInput) => void }): ReactElement {
   const [editing, setEditing] = useState<string | null>(null)
   const typedWords = typed ? typedText(typed) : null
-  const number = typed?.kind === 'number' && typed.value !== null && !Number.isNaN(typed.value) ? typed.value : null
+  const number = typedNumberOf(typed)
   const text = typedWords === null ? column.text(row.line) : number !== null && column.typedNumber ? column.typedNumber(number) : typedWords
   const start = typedWords ?? (column.editText ?? column.text)(row.line)
   const sub = typed ? null : (column.sub?.(row.line) ?? null)

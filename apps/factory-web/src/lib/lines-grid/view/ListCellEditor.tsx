@@ -6,7 +6,7 @@ import { Input } from '@nexus/ui/primitives'
 import { ListboxPanel } from '../../i18n/ds-parts'
 import type { ListboxPanelOption } from '@nexus/ui/components'
 import { newValue, pickValue, wordsValue, type GridListOption } from '../model'
-import { filterChoices } from '../paste'
+import { filterChoices } from '../choices'
 
 /** The editor's words (the grid's catalogue, passed in: the popup is drawn under the page's body). */
 export interface ListEditorWords {

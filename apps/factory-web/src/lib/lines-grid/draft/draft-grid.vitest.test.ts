@@ -7,9 +7,11 @@ import { describedLine, kindsRecord, mtmLine } from '../../../portal/customer/ne
 import { attachPartOf } from '../../order-draft/view/files'
 import { attach } from '../../order-draft/view/OrderTop'
 import { START_LAYOUT, type GridLayout } from '../labels'
-import type { CellInput, RowWrite } from '../model'
+import { gridRowsOf, type CellInput, type LinesGridColumn, type RowWrite } from '../model'
+import { parseTsv, pastePlan, writesOfPaste } from '../paste'
 import { lineAddressOf, missingPartOf } from './DeliverWindow'
-import { AS_ORDER, CELL_OF_CODE, cellOfVerdict, choicesWithMaterial, copyOfRow, draftGridLinesOf, inputOfWrite, layoutForDraft, layoutOfDraft, materialOptionsOf, MTM_VALUE, productFaceOfLine, TYPED_ADDRESS, writeDraftRows, type DraftGridLine, type RowInputContext } from './model'
+import { AS_ORDER, CELL_OF_CODE, cellOfVerdict, choicesWithMaterial, copyOfRow, draftGridLinesOf, inputOfWrite, layoutForDraft, layoutOfDraft, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, takeOutOf, TYPED_ADDRESS, writeDraftRows, type DraftGridLine, type RowInputContext } from './model'
+import { createRowProducts } from './row-product'
 
 const record = kindsRecord()
 const request = record.request
@@ -126,6 +128,86 @@ describe('a typed cell as the batch route’s row', () => {
   })
 })
 
+describe('the product in a row now: its colours and sizes (the lead’s point 5)', () => {
+  const SUIT = { id: 'S27', code: 'SR-27', name: 'Race suit No. 27', ownLabel: true, productType: 'SUIT', sizes: ['50', '52'] } as ModelStyle
+  const columnsOf = (products: ReturnType<typeof createRowProducts>): LinesGridColumn<DraftGridLine>[] => [
+    { colId: 'product', band: 'what', label: 'Product', text: () => '', edit: { kind: 'list', options: () => [{ value: 'S27', label: 'Race suit No. 27' }], words: true } },
+    { colId: 'colour', band: 'what', label: 'Colour', text: () => '', edit: { kind: 'list', options: (line, cells) => products.colours(line, cells).map((colour) => ({ value: colour.id, label: colour.name })), ready: products.ready, words: true } },
+    { colId: 'size', band: 'howMany', label: 'Size', text: () => '', edit: { kind: 'list', options: (line, cells) => (products.offered(line, cells)?.sizes ?? []).map((size) => ({ value: size, label: size })), words: true, chips: { title: () => '', more: () => [{ value: MTM_VALUE, label: 'Made to measure', searchText: MTM_WORDS }], own: '', ownHint: '', add: '' } as never } },
+    { colId: 'pieces', band: 'howMany', label: 'Pieces', text: () => '', edit: { kind: 'number', whole: true } },
+  ]
+  const paste = (text: string, products: ReturnType<typeof createRowProducts>) => {
+    const columns = columnsOf(products)
+    const plan = pastePlan(parseTsv(text), { shown: columns.map((column) => ({ id: column.colId, label: column.label, pasteable: true })), startColumn: 'product', startRow: 0, prices: false })
+    return writesOfPaste(plan, gridRowsOf<DraftGridLine>([], (line) => line.id, ['r-1']), columns, () => 'r-2')
+  }
+  const BLACK = { kind: 'pick', value: 'C1', label: 'Black' }
+  const ROW = 'Race suit No. 27\tBlack\t52\t2'
+
+  it('a row pasted into an EMPTY row: the product, its colour, its size and the pieces, all picked', () => {
+    const made = paste(ROW, createRowProducts({ styles: () => [{ ...SUIT, colours: [{ id: 'C1', name: 'Black' }] }], read: () => undefined }))
+    expect(made.waits).toEqual([])
+    expect(made.writes).toEqual([{ key: 'r-1', cells: { product: pick('S27', 'Race suit No. 27'), colour: BLACK, size: pick('52'), pieces: number(2) } }])
+  })
+  it('the office has no colours before it reads the product: the paste waits for them (read once), then picks', async () => {
+    const asked: string[] = []
+    const products = createRowProducts({ styles: () => [SUIT], read: () => async (id) => (asked.push(id), [{ id: 'C1', name: 'Black' }]) })
+    const first = paste(`${ROW}\n${ROW}`, products)
+    expect(first.waits).toHaveLength(2)
+    await Promise.all(first.waits)
+    expect(asked).toEqual(['S27'])
+    expect(paste(ROW, products).writes[0]!.cells.colour).toEqual(BLACK)
+    expect(paste(ROW, products).waits).toEqual([])
+  })
+  it('the colours could not be read: the colour stays in words; BRAND WALL: a product that is not in the list is never read', async () => {
+    const failing = createRowProducts({ styles: () => [SUIT], read: () => () => Promise.reject(new Error('offline')) })
+    await Promise.all(paste(ROW, failing).waits)
+    expect(paste(ROW, failing).writes[0]!.cells.colour).toEqual(words('Black'))
+    const asked: string[] = []
+    const products = createRowProducts({ styles: () => [SUIT], read: () => async (id) => (asked.push(id), []) })
+    expect(products.ready(null, { product: pick('ANOTHER-BRAND') })).toBeNull()
+    expect(products.colours(null, { product: pick('ANOTHER-BRAND') })).toEqual([])
+    expect(asked).toEqual([])
+  })
+  it('a product just picked wins over the line’s; Other has no colours', () => {
+    const line = { product: { id: 'OLD', name: 'Old' }, colours: [{ id: 'X', name: 'Red' }], offered: ['40'] } as unknown as DraftGridLine
+    const products = createRowProducts({ styles: () => [{ ...SUIT, colours: [{ id: 'C1', name: 'Black' }] }], read: () => undefined })
+    expect(products.colours(line).map((colour) => colour.name)).toEqual(['Red'])
+    expect(products.colours(line, { product: pick('S27') }).map((colour) => colour.name)).toEqual(['Black'])
+    expect(products.offered(line, { product: pick('S27') })?.sizes).toEqual(['50', '52'])
+    expect(products.colours(line, { product: words('Cardboard tags') })).toEqual([])
+  })
+  it('“Made to measure”, “Su misura” and “MTM” in Size pick made to measure, never a size in words', () => {
+    const products = createRowProducts({ styles: () => [SUIT], read: () => undefined })
+    for (const word of ['Made to measure', 'made  to measure', 'Su misura', 'MTM', 'mtm']) expect(paste(`Race suit No. 27\t\t${word}`, products).writes[0]!.cells.size, word).toEqual(pick(MTM_VALUE, 'Made to measure'))
+    expect(paste('Race suit No. 27\t\t52 long', products).writes[0]!.cells.size).toEqual(words('52 long'))
+  })
+})
+
+describe('Take out n: the ticked rows in as few writes as the routes allow (the lead’s point 6)', () => {
+  const sized = (lineId: string, size: string, of: number) => ({ id: `${lineId}-${size}`, lineId, lineSize: of > 1 ? size : null, size, rowsOfLine: of }) as unknown as DraftGridLine
+  it('sizes of lines that keep others go in ONE write; a line goes whole when all its sizes are ticked (Put it back)', () => {
+    const out = takeOutOf([sized('A', '48', 3), sized('A', '50', 3), sized('B', '48', 2), sized('B', '50', 2), sized('C', '52', 1)])
+    expect(out.sizes).toEqual([
+      { key: 'A-48', lineId: 'A', lineSize: '48', size: null, pieces: null },
+      { key: 'A-50', lineId: 'A', lineSize: '50', size: null, pieces: null },
+    ])
+    expect(out.lines).toEqual(['B', 'C'])
+    expect(out.rows).toBe(5)
+  })
+  it('one row of a line by person takes the line with all its people, and the count says so', () => {
+    const person = { id: 'P1', lineId: 'A', lineSize: null, rowsOfLine: 4 } as unknown as DraftGridLine
+    expect(takeOutOf([person])).toEqual({ sizes: [], lines: ['A'], rows: 4 })
+  })
+  it('a copy or a take-out of one size that is refused says why (the lead’s b)', () => {
+    const no: RowVerdict = { key: 'r-1', ok: false, code: 'SIZE_TWICE', words: { it: 'Già qui.', en: 'Already here.' }, issues: [] } as unknown as RowVerdict
+    const yes = { key: 'r-2', ok: true, lineId: 'L' } as unknown as RowVerdict
+    expect(refusedWordsOf([yes, no], 'en', 'failed')).toBe('Already here.')
+    expect(refusedWordsOf([yes], 'en', 'failed')).toBeNull()
+    expect(refusedWordsOf(null, 'it', 'failed')).toBe('failed')
+  })
+})
+
 describe('a refused row: which cell it is about (the words stand there)', () => {
   const verdict = (code: string, issues: { path: string; message: string }[] = []) => ({ key: 'r-1', ok: false, code, words: { it: 'no', en: 'no' }, issues }) as unknown as Extract<RowVerdict, { ok: false }>
   const cells = ['product', 'material', 'colour', 'size', 'pieces', 'note', 'deliver', 'price:brand']
@@ -209,6 +291,12 @@ describe('Attach (the order’s files)', () => {
 })
 
 describe('the grid’s words', () => {
+  it('the Customise window says the portal’s own truth about what it keeps (the lead’s d)', () => {
+    const kept = (reader: 'office' | 'outside') => createTranslator('en', catalogueFor('en', 'lines-grid', reader))('columns.keptHere')
+    expect(kept('outside')).toBe('Kept on this order. Your next order starts with these columns. The factory sees your names.')
+    expect(kept('office')).toContain('The customer sees your names')
+    expect(createTranslator('it', catalogueFor('it', 'lines-grid', 'outside'))('columns.keptHere')).toContain('vostr')
+  })
   it('say the same keys in both languages, and the local refusals have theirs', () => {
     for (const locale of ['en', 'it'] as const) {
       const t = createTranslator(locale, catalogueFor(locale, 'lines-grid', 'outside'))

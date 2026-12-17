@@ -11,8 +11,25 @@
     "idle": "Autosave on",
     "saving": "Saving…",
     "failed": "Not saved: the connection failed. Try again.",
+    "again": "Try again",
     "refusedRows_one": "{count} row not saved: point at its cell to see why",
     "refusedRows_other": "{count} rows not saved: point at their cells to see why"
+  },
+  "notSaved": {
+    "head": "Not everything is saved",
+    "title_one": "{count} cell is not saved: {cells}",
+    "title_other": "{count} cells are not saved: {cells}",
+    "row": "line {n} {cells}",
+    "more_one": "{count} more line",
+    "more_other": "{count} more lines",
+    "why": "Each cell says why. Go back to put them right.",
+    "go": {
+      "send": "Send without them",
+      "confirm": "Confirm without them",
+      "close": "Close without them",
+      "leave": "Leave without them"
+    },
+    "back": "Go back"
   },
   "paste": {
     "leftOut": "Pasted, without: {columns}"
@@ -31,6 +48,12 @@
     "choose": "Choose or type…",
     "notSaved": "Not saved: {words}"
   },
+  "unclear": {
+    "number": "Not clear. Write {whole} or {decimal}.",
+    "whole": "Not clear. Write {whole}.",
+    "choice_one": "{count} choice is called “{name}”: pick it in the list.",
+    "choice_other": "{count} choices are called “{name}”: pick one in the list."
+  },
   "row": {
     "copy": "Copy row",
     "takeOut": "Take out",
@@ -47,6 +70,11 @@
     "columnsHidden_one": "Columns · {count} hidden",
     "columnsHidden_other": "Columns · {count} hidden",
     "addLines": "Add lines",
+    "ticked_one": "{count} row ticked",
+    "ticked_other": "{count} rows ticked",
+    "takeOut_one": "Take out {count}",
+    "takeOut_other": "Take out {count}",
+    "untick": "Untick",
     "none": "No line yet: type in a row, or paste rows from Excel",
     "lines_one": "{count} line",
     "lines_other": "{count} lines",

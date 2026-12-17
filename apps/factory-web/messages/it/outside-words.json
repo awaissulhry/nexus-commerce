@@ -199,7 +199,8 @@
     "save": {
       "failed": "Non salvato: la connessione non ha risposto. Riprovate.",
       "refusedRows_one": "{count} riga non salvata: puntate la sua cella per sapere perché",
-      "refusedRows_other": "{count} righe non salvate: puntate le loro celle per sapere perché"
+      "refusedRows_other": "{count} righe non salvate: puntate le loro celle per sapere perché",
+      "again": "Riprovate"
     },
     "list": {
       "otherHint": "usate parole vostre",
@@ -218,7 +219,10 @@
     },
     "bar": {
       "addLines": "Aggiungete righe",
-      "none": "Ancora nessuna riga: scrivete in una riga, o incollate le righe da Excel"
+      "none": "Ancora nessuna riga: scrivete in una riga, o incollate le righe da Excel",
+      "takeOut_one": "Togliete {count}",
+      "takeOut_other": "Togliete {count}",
+      "untick": "Deselezionate"
     },
     "columns": {
       "title": "Personalizzate le colonne · questo ordine",
@@ -249,6 +253,22 @@
       "byPerson": "Questa riga è per persona: aprite le sue persone (Invio).",
       "addressFromList": "Scegliete un indirizzo dall’elenco, o Nuovo indirizzo…",
       "fromList": "Scegliete una voce dell’elenco."
+    },
+    "unclear": {
+      "number": "Non è chiaro. Scrivete {whole} oppure {decimal}.",
+      "whole": "Non è chiaro. Scrivete {whole}.",
+      "choice_one": "{count} voce si chiama “{name}”: sceglietela dall’elenco.",
+      "choice_other": "{count} voci si chiamano “{name}”: sceglietene una dall’elenco."
+    },
+    "notSaved": {
+      "why": "Ogni cella dice perché. Tornate indietro per correggerle.",
+      "go": {
+        "send": "Inviate senza queste celle",
+        "confirm": "Confermate senza queste celle",
+        "close": "Chiudete senza salvarle",
+        "leave": "Uscite senza salvarle"
+      },
+      "back": "Tornate indietro"
     }
   },
   "product-cell": {

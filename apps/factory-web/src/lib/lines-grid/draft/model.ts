@@ -172,12 +172,37 @@ export const shipToWords = (address: LineShipTo): string => address.name?.trim()
 // ---- the Size list's and the Deliver-to list's own values -------------------------------------------------------------------------
 /** "Made to measure" in the Size list. */
 export const MTM_VALUE = 'MTM'
+/** What "made to measure" is called in an Excel file, in either language. */
+export const MTM_WORDS = 'made to measure·to measure·su misura·mtm'
 /** "As the order" in the Deliver-to list. */
 export const AS_ORDER = 'ORDER'
 /** An address typed for this line only (the pick carries it). */
 export const TYPED_ADDRESS = 'TYPED'
 /** The topic a new Material choice gets (both doors read a material by it: `materialChoiceOf`). */
 export const MATERIAL_TOPIC = 'Material'
+
+/**
+ * Taking rows out (the ticked ones, or one): one size of a line that keeps others leaves by the batch route (all of them in one write);
+ * a line goes as a whole when all its sizes are taken, or when it is by person (its people are the line's): it is kept, "Put it back".
+ * `rows`: how many rows of the grid go.
+ */
+export function takeOutOf(picked: readonly DraftGridLine[]): { readonly sizes: GridRowInput[]; readonly lines: string[]; readonly rows: number } {
+  const byLine = new Map<string, DraftGridLine[]>()
+  for (const line of picked) byLine.set(line.lineId, [...(byLine.get(line.lineId) ?? []), line])
+  const sizes: GridRowInput[] = []
+  const lines: string[] = []
+  let rows = 0
+  for (const [lineId, taken] of byLine) {
+    const whole = taken[0]!.lineSize === null || taken.length === taken[0]!.rowsOfLine
+    rows += whole ? taken[0]!.rowsOfLine : taken.length
+    if (whole) lines.push(lineId)
+    else for (const line of taken) sizes.push({ key: line.id, lineId, lineSize: line.lineSize!, size: null, pieces: null })
+  }
+  return { sizes, lines, rows }
+}
+
+/** What a row act's answer says where it was refused (the first refused row's words; `failed`: the call itself failed); null: it is done. */
+export const refusedWordsOf = (verdicts: readonly RowVerdict[] | null, locale: Locale, failed: string): string | null => (verdicts === null ? failed : (verdicts.flatMap((verdict) => (verdict.ok ? [] : [verdict.words[locale]]))[0] ?? null))
 
 // ---- one row's write -------------------------------------------------------------------------------------------------------------------
 /** Why a row is not sent: the cell it is about and the words (a key of the grid's catalogue). */

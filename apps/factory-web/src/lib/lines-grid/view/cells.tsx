@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { Check, ChevronDown, Hourglass } from 'lucide-react'
 import { Button, Tag, Tooltip } from '@nexus/ui/primitives'
 import type { ICellRendererParams } from '@nexus/ui/grid'
-import { numberOf, type CellInput, type GridRow, type LinesGridColumn, type Unsaved } from '../model'
+import { type CellInput, type GridRow, type LinesGridColumn, type Unsaved } from '../model'
 import { stateFaceOf, type LineState, type PriceCheck } from '../prices'
 
 /** What every cell of the grid reads from the grid's context. */
@@ -36,7 +36,10 @@ export function refusalOf(row: Pick<GridRow<unknown>, 'key'> | null | undefined,
 }
 
 /** A typed cell's words, until its write is answered. */
-export const typedText = (input: CellInput): string => (input.kind === 'words' ? input.text : input.kind === 'pick' ? input.label : input.kind === 'number' ? (input.value === null || Number.isNaN(input.value) ? '' : String(input.value)) : '')
+export const typedText = (input: CellInput): string => (input.kind === 'words' || input.kind === 'unclear' ? input.text : input.kind === 'pick' ? input.label : input.kind === 'number' ? (typedNumberOf(input) === null ? (input.text ?? '') : String(input.value)) : '')
+
+/** A typed cell's number (null: cleared, no number, or no number cell). */
+export const typedNumberOf = (input: CellInput | undefined): number | null => (input?.kind === 'number' && input.value !== null && !Number.isNaN(input.value) ? input.value : null)
 
 type Params<R> = ICellRendererParams<GridRow<R>, unknown, GridCellContext> & { readonly gridColumn: LinesGridColumn<R> }
 
@@ -53,7 +56,7 @@ export function GridCell<R>(params: Params<R>): ReactElement | null {
   const refused = refusalOf(row, column.colId, context)
   const editable = context.writes && column.edit !== undefined && (column.editable?.(row.line) ?? true)
   const held = refused === null && context.writes && column.edit !== undefined && !editable ? (column.heldWhy?.(row.line) ?? null) : null
-  const body = <CellBody row={row} column={column} context={context} value={params.value} editable={editable} />
+  const body = <CellBody row={row} column={column} context={context} editable={editable} />
   if (refused === null && held === null) return body
   return (
     <CellReason words={refused ?? held!} spoken={refused !== null ? context.notSaved(refused) : held!} cell={params.eGridCell}>
@@ -62,14 +65,14 @@ export function GridCell<R>(params: Params<R>): ReactElement | null {
   )
 }
 
-function CellBody<R>({ row, column, context, value, editable }: { readonly row: GridRow<R>; readonly column: LinesGridColumn<R>; readonly context: GridCellContext; readonly value: unknown; readonly editable: boolean }): ReactElement {
+function CellBody<R>({ row, column, context, editable }: { readonly row: GridRow<R>; readonly column: LinesGridColumn<R>; readonly context: GridCellContext; readonly editable: boolean }): ReactElement {
   const typed = context.unsaved.get(row.key)?.cells[column.colId]
   if (column.renderer && row.line !== null && !typed) {
     const Own = column.renderer
     return <Own row={row} column={column} />
   }
-  const typedNumber = typed && column.typedNumber ? numberOf(String(value ?? '')) : null
-  const text = typed ? (typedNumber !== null && !Number.isNaN(typedNumber) ? column.typedNumber!(typedNumber) : typedText(typed)) : column.text(row.line)
+  const number = typedNumberOf(typed)
+  const text = typed ? (number !== null && column.typedNumber ? column.typedNumber(number) : typedText(typed)) : column.text(row.line)
   const sub = typed || row.line === null ? null : (column.sub?.(row.line) ?? null)
   const list = editable && column.edit?.kind === 'list'
   if (text === '' && row.line === null && context.firstChoice === column.colId && editable) {

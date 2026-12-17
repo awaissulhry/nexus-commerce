@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { catalogueFor, createTranslator } from '../i18n/messages'
 import type { Locale } from '../i18n/locales'
-import { ADD_ROWS, START_ROWS, addEmpties, afterAnswers, emptiesAfterUse, gridRowsOf, inputOfEdit, newRowKey, newValue, numberOf, pickValue, startEmpties, typedInto, withRefused, wordsValue, writesSomething, type LinesGridColumn, type RowWrite, type Unsaved } from './model'
-import { filterChoices, matchChoice, parseTsv, pastePlan, writesOfPaste, type PasteColumn } from './paste'
+import { ADD_ROWS, START_ROWS, addEmpties, afterAnswers, emptiesAfterUse, gridRowsOf, inputOfEdit, newRowKey, newValue, pickValue, startEmpties, typedInto, withRefused, wordsValue, writesSomething, type LinesGridColumn, type RowWrite, type Unsaved } from './model'
+import { filterChoices, matchChoice } from './choices'
+import { parseTsv, pastePlan, writesOfPaste, type PasteColumn } from './paste'
 import { hiddenCount, isHidden, labelOf, layoutOfPreferences, preferencesOfLayout, shownColumns, START_LAYOUT, type GridLayout } from './labels'
 import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf, priceCheckWords, stateFaceOf, LINE_STATES } from './prices'
 import { MONEY_DOTS, maskText } from '../money-privacy/mask'
@@ -98,9 +99,27 @@ describe("what an editor reports becomes the write's input", () => {
     expect(inputOfEdit('', { kind: 'text' }, [])).toEqual({ kind: 'clear' })
   })
   it('a typed number: a comma or a point; words are not a number', () => {
-    expect(numberOf('9,50')).toBe(9.5)
-    expect(numberOf('')).toBeNull()
-    expect(numberOf('two')).toBeNaN()
+    const typed = (text: string) => inputOfEdit(text, { kind: 'number' }, [])
+    expect(typed('9,50')).toEqual({ kind: 'number', value: 9.5 })
+    expect(typed('')).toEqual({ kind: 'number', value: null })
+    expect(typed('two')).toEqual({ kind: 'number', value: Number.NaN, text: 'two' }) // the cell keeps what was typed
+  })
+})
+
+describe('the fill handle (the lead’s point 3): a list cell’s plain text picks its choice, as a paste does', () => {
+  const list = (options: { value: string; label: string; searchText?: string }[], words = true) => ({ kind: 'list' as const, options: () => options, words })
+  const filled = (text: string, options: { value: string; label: string; searchText?: string }[], words = true) => inputOfEdit(text, list(options, words), options)
+  it('Product and Colour dragged down are picked, never made into Other', () => {
+    expect(filled('Race suit No. 27', [{ value: 'S27', label: 'Race suit No. 27', searchText: 'SR-27' }])).toEqual({ kind: 'pick', value: 'S27', label: 'Race suit No. 27' })
+    expect(filled('Black', [{ value: 'C1', label: 'Black' }, { value: 'C2', label: 'Black and red' }])).toEqual({ kind: 'pick', value: 'C1', label: 'Black' })
+  })
+  it('own words go down as words; an own Yes / No or Choice column is picked; a cleared cell is cleared', () => {
+    expect(filled('Cardboard tags', [{ value: 'S27', label: 'Race suit No. 27' }])).toEqual({ kind: 'words', text: 'Cardboard tags' })
+    expect(filled('Yes', [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }], false)).toEqual({ kind: 'pick', value: 'yes', label: 'Yes' })
+    expect(filled('', [{ value: 'yes', label: 'Yes' }])).toEqual({ kind: 'clear' })
+  })
+  it('two choices of the same name are not guessed: the cell says so', () => {
+    expect(filled('Race suit', [{ value: 'S1', label: 'Race suit' }, { value: 'S2', label: 'Race suit' }])).toEqual({ kind: 'unclear', text: 'Race suit', say: { key: 'unclear.choice', params: { count: 2, name: 'Race suit' } } })
   })
 })
 
@@ -177,7 +196,7 @@ describe('the paste from Excel (N4)', () => {
     const held: LinesGridColumn<Line> = { ...columns[1]!, editable: () => false }
     const rows = gridRowsOf<Line>([{ id: 'L1', product: 'x' }], (line) => line.id, [])
     const plan = pastePlan(parseTsv('maybe\t3'), { shown: [yesNo, held].map((column) => ({ id: column.colId, label: column.label, pasteable: true })), startColumn: 'own:c1', startRow: 0, prices: true })
-    expect(writesOfPaste(plan, rows, [yesNo, held], () => 'r-9')).toEqual({ writes: [], added: [], leftOut: [{ column: 'own:c1', word: 'maybe' }, { column: 'pieces', word: '3' }] })
+    expect(writesOfPaste(plan, rows, [yesNo, held], () => 'r-9')).toEqual({ writes: [], added: [], leftOut: [{ column: 'own:c1', word: 'maybe' }, { column: 'pieces', word: '3' }], waits: [] })
   })
   it('the list search finds by every typed word, in its groups', () => {
     expect(filterChoices('suit tag', [{ value: 'a', label: 'Race suit No. 27', group: 'Your designs' }, { value: 'b', label: 'Suit tag · woven', group: 'Factory' }, { value: 'c', label: 'Gloves' }]).map((option) => option.value)).toEqual(['b'])

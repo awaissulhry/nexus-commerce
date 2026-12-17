@@ -11,8 +11,25 @@
     "idle": "Salvataggio automatico",
     "saving": "Salvataggio…",
     "failed": "Non salvato: la connessione non ha risposto. Riprova.",
+    "again": "Riprova",
     "refusedRows_one": "{count} riga non salvata: punta la sua cella per sapere perché",
     "refusedRows_other": "{count} righe non salvate: punta le loro celle per sapere perché"
+  },
+  "notSaved": {
+    "head": "Non tutto è salvato",
+    "title_one": "{count} cella non è salvata: {cells}",
+    "title_other": "{count} celle non sono salvate: {cells}",
+    "row": "riga {n} {cells}",
+    "more_one": "{count} altra riga",
+    "more_other": "{count} altre righe",
+    "why": "Ogni cella dice perché. Torna indietro per correggerle.",
+    "go": {
+      "send": "Invia senza queste celle",
+      "confirm": "Conferma senza queste celle",
+      "close": "Chiudi senza salvarle",
+      "leave": "Esci senza salvarle"
+    },
+    "back": "Torna indietro"
   },
   "paste": {
     "leftOut": "Incollato, senza: {columns}"
@@ -31,6 +48,12 @@
     "choose": "Scegli o scrivi…",
     "notSaved": "Non salvato: {words}"
   },
+  "unclear": {
+    "number": "Non è chiaro. Scrivi {whole} oppure {decimal}.",
+    "whole": "Non è chiaro. Scrivi {whole}.",
+    "choice_one": "{count} voce si chiama “{name}”: sceglila dall’elenco.",
+    "choice_other": "{count} voci si chiamano “{name}”: scegline una dall’elenco."
+  },
   "row": {
     "copy": "Copia la riga",
     "takeOut": "Togli",
@@ -47,6 +70,11 @@
     "columnsHidden_one": "Colonne · {count} nascosta",
     "columnsHidden_other": "Colonne · {count} nascoste",
     "addLines": "Aggiungi righe",
+    "ticked_one": "{count} riga spuntata",
+    "ticked_other": "{count} righe spuntate",
+    "takeOut_one": "Togli {count}",
+    "takeOut_other": "Togli {count}",
+    "untick": "Deseleziona",
     "none": "Ancora nessuna riga: scrivi in una riga, o incolla le righe da Excel",
     "lines_one": "{count} riga",
     "lines_other": "{count} righe",

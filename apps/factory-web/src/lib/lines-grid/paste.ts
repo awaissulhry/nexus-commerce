@@ -1,4 +1,6 @@
-import type { CellInput, GridListOption, GridRow, LinesGridColumn, RowWrite } from './model'
+import { choiceInput, choicesOf, plainWords } from './choices'
+import type { CellInput, GridRow, LinesGridColumn, RowCells, RowWrite } from './model'
+import { numberInput } from './numbers'
 
 /**
  * Session 2 PR 2 (N4) — Excel paste, pure. A block copied from Excel (rows × columns, tab-separated) lands on the grid from the cell
@@ -43,15 +45,6 @@ export function parseTsv(text: string): string[][] {
   }
   return rows
 }
-
-/** Lower case, no accents, single spaces: how a pasted name meets a column name or a choice. */
-export const plainWords = (text: string): string =>
-  text
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim()
 
 /** A column as the paste sees it: its name (and other names), whether a paste may write it, and whether it is money. */
 export interface PasteColumn {
@@ -122,27 +115,11 @@ export function pastePlan(block: readonly (readonly string[])[], options: { read
   return { header, rows, leftOut: [...leftOut].filter((word) => word !== '') }
 }
 
-/** A pasted word against a list: the choice of the same name (or code) is picked; else null (the column says Other). */
-export function matchChoice(word: string, options: readonly GridListOption[]): GridListOption | null {
-  const plain = plainWords(word)
-  if (plain === '') return null
-  return options.find((option) => plainWords(option.label) === plain || (option.searchText ?? '').split('·').some((part) => plainWords(part) === plain)) ?? null
-}
-
-/** A column's write of a pasted word: its own `fromText`, else a number for a number column, else the words. */
-export function inputOfText<R>(column: LinesGridColumn<R>, text: string, line: R | null): CellInput | null {
+/** A column's write of a pasted word, beside the row's other cells: its own `fromText`, else a number, a choice, or the words. */
+export function inputOfText<R>(column: LinesGridColumn<R>, text: string, line: R | null, cells: RowCells = {}): CellInput | null {
   if (column.fromText) return column.fromText(text, line)
-  if (column.edit?.kind === 'number') {
-    const plain = text.trim().replace(/\s/g, '').replace(',', '.')
-    const value = /^-?\d+(\.\d+)?$/.test(plain) ? Number(plain) : Number.NaN
-    return { kind: 'number', value }
-  }
-  if (column.edit?.kind === 'list') {
-    const options = column.edit.options(line)
-    const choice = matchChoice(text, options)
-    if (choice) return { kind: 'pick', value: choice.value, label: choice.label }
-    return column.edit.words ? { kind: 'words', text: text.trim() } : null
-  }
+  if (column.edit?.kind === 'number') return numberInput(text, column.edit.whole)
+  if (column.edit?.kind === 'list') return choiceInput(text, choicesOf(column.edit, line, cells)) ?? (column.edit.words ? { kind: 'words', text: text.trim() } : null)
   return { kind: 'words', text: text.trim() }
 }
 
@@ -150,9 +127,13 @@ export function inputOfText<R>(column: LinesGridColumn<R>, text: string, line: R
  * The plan as ONE write: a row per pasted row — the grid's row at its place (a line or an empty row), or a new empty row when the
  * block runs past the end (`mint` gives its client key). Rows with nothing written are left out. `leftOut`: the words a cell could not
  * take (a list without Other that has no such choice; a cell held in that row), each with its column's name — said, never dropped quietly.
+ *
+ * A row's cells are read in the columns' own order (the product first), each beside the ones before it and what is typed in the row
+ * already (`typed`): a pasted colour meets the colours of the product pasted with it. `waits`: those colours are still to be read — the
+ * grid waits for them and makes the write again.
  */
-export function writesOfPaste<R>(plan: PastePlan, rows: readonly GridRow<R>[], columns: readonly LinesGridColumn<R>[], mint: () => string): { readonly writes: RowWrite[]; readonly added: string[]; readonly leftOut: { readonly column: string; readonly word: string }[] } {
-  const byId = new Map(columns.map((column) => [column.colId, column]))
+export function writesOfPaste<R>(plan: PastePlan, rows: readonly GridRow<R>[], columns: readonly LinesGridColumn<R>[], mint: () => string, typed: (key: string) => RowCells | undefined = () => undefined): { readonly writes: RowWrite[]; readonly added: string[]; readonly leftOut: { readonly column: string; readonly word: string }[]; readonly waits: Promise<unknown>[] } {
+  const waits: Promise<unknown>[] = []
   const writes: RowWrite[] = []
   const added: string[] = []
   const leftOut: { column: string; word: string }[] = []
@@ -162,24 +143,18 @@ export function writesOfPaste<R>(plan: PastePlan, rows: readonly GridRow<R>[], c
     if (!row) added.push(key)
     const line = row?.line ?? null
     const cells: Record<string, CellInput> = {}
-    for (const [id, word] of Object.entries(pasted.cells)) {
-      const column = byId.get(id)
-      if (!column) continue
-      const input = line !== null && column.editable && !column.editable(line) ? null : inputOfText(column, word, line)
+    for (const column of columns) {
+      const id = column.colId
+      const word = pasted.cells[id]
+      if (word === undefined) continue
+      const beside = { ...typed(key), ...cells }
+      const wait = column.edit?.kind === 'list' ? column.edit.ready?.(line, beside) : null
+      if (wait) waits.push(wait)
+      const input = line !== null && column.editable && !column.editable(line) ? null : inputOfText(column, word, line, beside)
       if (input) cells[id] = input
       else leftOut.push({ column: id, word })
     }
     if (Object.keys(cells).length > 0) writes.push({ key, cells })
   }
-  return { writes, added, leftOut }
-}
-
-/** The choices a typed search finds (every word of it in the choice's name, kind or other words), in their own order and groups. */
-export function filterChoices(query: string, options: readonly GridListOption[]): GridListOption[] {
-  const words = plainWords(query).split(' ').filter((word) => word !== '')
-  if (words.length === 0) return [...options]
-  return options.filter((option) => {
-    const hay = plainWords(`${option.label} ${option.sub ?? ''} ${option.searchText ?? ''}`)
-    return words.every((word) => hay.includes(word))
-  })
+  return { writes, added, leftOut, waits }
 }

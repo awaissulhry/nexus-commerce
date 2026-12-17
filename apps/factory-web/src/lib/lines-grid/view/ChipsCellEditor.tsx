@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } fr
 import { Pencil } from 'lucide-react'
 import { Button, Input } from '@nexus/ui/primitives'
 import { pickValue, wordsValue, type GridListOption } from '../model'
-import { matchChoice } from '../paste'
+import { matchChoice } from '../choices'
 
 export interface ChipsCellEditorProps {
   readonly value?: unknown
@@ -42,7 +42,7 @@ export function ChipsCellEditor({ value, eventKey, onValueChange, stopEditing, o
     input.current?.focus()
   }, [])
   const words = typed.trim()
-  const match = matchChoice(words, options)
+  const match = matchChoice(words, all)
 
   const report = (): string | null => {
     if (active >= 0) return pickValue(all[active]!.value)
