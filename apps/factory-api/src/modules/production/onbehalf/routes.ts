@@ -6,11 +6,12 @@ import { deviceCookieOf } from '../../../platform/auth/floor/cookies'
 import { parseSiteToken } from '../../../platform/auth/floor/tokens'
 import { AUTH_RATE_LIMITS } from '../../../platform/auth/sessions/office-auth'
 import { verifyOverride } from '../guards/override'
-import { onBehalfContract, onBehalfOverrideContract, optionsContract, severalContract, startForContract } from './contract'
+import { onBehalfContract, onBehalfOverrideContract, optionsContract, severalContract, startForContract, undoStartForContract } from './contract'
 import { manifest } from './manifest'
 import { onBehalfOptions, reportOnBehalf } from './report'
 import { finishSeveral } from './several'
 import { startFor } from './start'
+import { undoStartFor } from './undo-start'
 import { clientAddressOf } from '../../../core/client-address'
 
 /**
@@ -43,6 +44,12 @@ export default defineRoutes('production.onbehalf', manifest, async (app) => {
     sameKey(request, request.body.clientScanId)
     const { replayed, ...result } = await startFor(request, request.body)
     return reply.code(replayed ? 200 : 201).send(result)
+  })
+
+  // S5 N25: the one Undo of a Start for, right after it.
+  app.post('/production/on-behalf/start/:scanId/undo', { schema: undoStartForContract }, async (request) => {
+    sameKey(request, request.body.clientScanId)
+    return undoStartFor(request, request.params.scanId, request.body)
   })
 
   app.post('/production/on-behalf/override', { schema: onBehalfOverrideContract, config: perDevice }, async (request, reply) => {

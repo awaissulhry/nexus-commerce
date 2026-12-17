@@ -269,6 +269,24 @@ describe('Start for and Done for a person (N25)', () => {
     ])
   })
 
+  it('a Start for is undone once by the one who entered it: the stretch closes (time kept), the history says taken back; then nothing is left to undo', async () => {
+    const one = await basket()
+    const stationId = (await ok('lead', 'GET', '/production/on-behalf/options')).stations[0].id
+    const started = await ok('lead', 'POST', '/production/on-behalf/start', { clientScanId: eventId(), bundleId: one.id, workOrderOperationId: A.cut, stationId, workerId: A.operator, reasonCode: 'FORGOT_TO_SCAN' }, 201)
+    const url = `/production/on-behalf/start/${started.scan.id}/undo`
+    expect((await call('worker', 'POST', url, { clientScanId: eventId() })).statusCode).toBe(403)
+    const key = eventId()
+    const undone = await ok('lead', 'POST', url, { clientScanId: key })
+    expect(undone).toMatchObject({ bundleId: one.id, replayed: false })
+    expect(await ok('lead', 'POST', url, { clientScanId: key })).toMatchObject({ undone: undone.undone, replayed: true })
+    expect((await scans(one.id)).map((row) => [row.kind, row.workerId, row.createdById])).toEqual([
+      ['START', A.operator, A.lead],
+      ['HAND_BACK', A.operator, A.lead],
+    ])
+    expect((await tracks(one.id)).map((row) => row.act)).toEqual(['STARTED_FOR', 'TAKEN_BACK'])
+    expect(await no('lead', url, { clientScanId: eventId() })).toEqual(['refusal/NOT_LAST'])
+  })
+
   it('a person without the notice in force: BEHALF_NO_NOTICE, nothing written', async () => {
     const one = await basket()
     const stationId = (await ok('lead', 'GET', '/production/on-behalf/options')).stations[0].id
@@ -536,10 +554,11 @@ describe('the reads (N25 G1, G7; N27)', () => {
     expect(Object.keys(team.numbers).sort()).toEqual(['given', 'late', 'problem', 'waiting', 'working'])
     const all = (team.orders as Json[]).flatMap((entry) => entry.baskets as Json[])
     const row = all.find((entry) => entry.bundleId === one.id)
-    expect(row?.givenTo).toEqual({ name: expect.any(String), mine: false, assignmentId: given.assignment.id, version: given.assignment.version, wholeStep: false })
+    expect(row?.givenTo).toEqual({ name: expect.any(String), mine: false, assignmentId: given.assignment.id, version: given.assignment.version, wholeStep: false, at: expect.any(String), by: expect.any(String) })
     expect(team.numbers.given).toBe(all.filter((entry) => entry.givenTo !== null && entry.state !== 'WORKING').length)
     const person = (team.people as Json[]).find((entry) => entry.name === row!.givenTo.name)
     expect(person).toMatchObject({ given: expect.arrayContaining([one.code]), signedIn: true })
+    expect(person).toHaveProperty('signedInAt')
     // Statuto art. 4: no number about one person, anywhere in their entry.
     for (const entry of team.people as Json[]) expect(Object.values(entry).filter((value) => typeof value === 'number')).toEqual([])
   })

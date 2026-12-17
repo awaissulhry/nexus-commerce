@@ -3,6 +3,7 @@ import { defineContract, id, input, instant, output, overrideField } from '@nexu
 import { OVERRIDE_REASON_CODES } from '@nexus/factory-domain/production/guards/rules'
 import { ON_BEHALF_REASON_CODES, SEVERAL_LIMITS } from '@nexus/factory-domain/production/onbehalf/rules'
 import { SCAN_SUBJECTS } from '@nexus/factory-domain/production/settings/monitoring'
+import { TIMING_CLIENT_ID } from '@nexus/factory-domain/production/terminal/rules'
 import { reportContract } from '../scans/contract'
 import { startBody, startContract } from '../terminal/contract'
 
@@ -33,6 +34,13 @@ export const onBehalfBody = reportContract.body.extend({ ...forPerson, override:
 export const startForBody = startBody.omit({ memberIds: true }).extend(forPerson)
 
 export const startForContract = defineContract({ body: startForBody, response: startContract.response })
+
+/** S5 N25: the one Undo of a Start for (./undo-start.ts): the START's id; `undone`: the row that closed it. */
+export const undoStartForContract = defineContract({
+  params: input({ scanId: id() }),
+  body: input({ clientScanId: z.string().regex(TIMING_CLIENT_ID, 'Expected 8 to 64 letters, digits, dots, colons, underscores or hyphens.'), occurredAt: instant().optional() }),
+  response: { 200: output({ undone: id(), bundleId: id(), replayed: z.boolean() }) },
+})
 
 export const optionsContract = defineContract({
   /** The office names the site; a floor device reads its own. */
