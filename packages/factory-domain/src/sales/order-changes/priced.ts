@@ -219,9 +219,13 @@ export const CUSTOMER_DECISION_WORDS: Readonly<Record<CustomerDecision, Words>> 
   WITHDRAWN: { en: 'The request to the customer was taken back', it: 'La richiesta al cliente è stata ritirata' },
 })
 
-/** The customer's decision from the newest REVISED_ORDER request on the amendment (null: none asked). */
+/**
+ * The customer's decision from the newest REVISED_ORDER request on the amendment (null: none asked). owr-s3-asks (N14): a change that
+ * needed no yes but was asked all the same ("Ask <customer> to accept") says what its request says, never "need not accept it" while
+ * the order waits for the answer.
+ */
 export function customerDecisionOf(reacceptanceNeeded: boolean, requestStatus: string | null): CustomerDecision {
-  if (!reacceptanceNeeded) return 'NOT_NEEDED'
+  if (!reacceptanceNeeded && requestStatus === null) return 'NOT_NEEDED'
   switch (requestStatus) {
     case null:
       return 'NOT_ASKED'
