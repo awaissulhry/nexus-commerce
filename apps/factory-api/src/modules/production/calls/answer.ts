@@ -1,6 +1,6 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { parseInstant } from '@nexus/factory-domain/core/time'
+import { businessDate, parseInstant } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_CALLS_ANSWER } from '@nexus/factory-domain/production/calls/permissions'
 import { CALL_REFUSALS, sentAtOf, stepRefusal, type CallStatus, type CallStep, type OutcomeType } from '@nexus/factory-domain/production/calls/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
@@ -10,6 +10,7 @@ import { callRecord, lockCall, readCall, scopeOfCall, type CallRow, type Reader 
 // owr-s5-15: Answered on the locked basket's ask gives the basket to the one who asked — Give to…'s own preparation and command body.
 import { ACCESS_REFUSALS, isAccessAskCode } from '@nexus/factory-domain/production/baskets/signals'
 import { assignInCommand, prepareAssign, type PreparedAssign } from '../dispatch/assignments'
+import { dayColumn } from '../dispatch/store'
 
 /**
  * Answering help calls (B-W2b-35; MES-145 "Responder taps 'on my way' then 'resolved'; time to acknowledge and time to
@@ -69,11 +70,28 @@ export async function accessGiveOf(caller: CommandCaller, context: CallContext, 
   if (!call.bundleId) refuse(ACCESS_REFUSALS.NO_BASKET)
   const askerId = call.workerId!
   const bundleId = call.bundleId!
-  return { askerId, bundleId, prepared: await prepareAssign(caller, { workerId: askerId, bundleIds: [bundleId] }) }
+  // S5 N25 (G8): another team's restricted basket is refused here too (prepareAssign's own-team check); its warnings are left out: the
+  // person asked for this basket themself, the answer is the leader's yes.
+  const prepared = await prepareAssign(caller, { workerId: askerId, bundleIds: [bundleId] })
+  return {
+    askerId,
+    bundleId,
+    prepared: {
+      ...prepared,
+      teamChecks: () => {
+        prepared.teamChecks?.() // the refusal stays (said inside the command, ../dispatch/held-back.ts)
+        return []
+      },
+    },
+  }
 }
 
-/** owr-s5-15: the basket is given to the asker already (by the team leader's Give to…, or an earlier answer): nothing to give again. */
-const givenAlready = async (tx: CommandTx, give: AccessGive): Promise<boolean> => (await tx.dispatchAssignment.findFirst({ where: { workerId: give.askerId, bundleIds: { has: give.bundleId } }, select: { id: true } })) !== null
+/**
+ * owr-s5-15: the basket is given to the asker already (by the team leader's Give to…, or an earlier answer): nothing to give again.
+ * S5 N25: TODAY (dispatch/gives.ts) — a give of another day opens nothing now, so an ask answered today gives it anew.
+ */
+const givenAlready = async (tx: CommandTx, give: AccessGive, now: Date): Promise<boolean> =>
+  (await tx.dispatchAssignment.findFirst({ where: { workerId: give.askerId, workDate: dayColumn(businessDate(now, give.prepared.site.timezone)), bundleIds: { has: give.bundleId } }, select: { id: true } })) !== null
 
 /** A responder's step (seen, on the way, solved, cancelled) in ONE command. */
 export async function answerCall(caller: CommandCaller, callId: string, step: CallStep, body: AnswerBody, idempotencyKey?: string) {
@@ -96,7 +114,7 @@ export async function answerCall(caller: CommandCaller, callId: string, step: Ca
       reason: body.reason,
     })
     // owr-s5-15: the give in the same command (a refusal rolls the answer back: the ask stays open).
-    if (give && !(await givenAlready(tools.tx, give))) await assignInCommand(tools, give.prepared)
+    if (give && !(await givenAlready(tools.tx, give, tools.now))) await assignInCommand(tools, give.prepared)
     return { call: await callRecord(tools.tx, after, context, tools.now) }
   })
   return { ...result, replayed }

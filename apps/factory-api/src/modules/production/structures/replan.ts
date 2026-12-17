@@ -5,6 +5,8 @@ import { putPeopleOnOrder } from '../../sales/orders/people-writer'
 import { readOrder } from '../order-teams/read'
 import { isPrinted } from './facts'
 import { structurePlanOf } from './handlers'
+// S5 N26: who had which basket (the office's history): an order's teams changed by the rules (a replan).
+import { teamActs, trackActs, type TeamRowFact } from '../history/track'
 
 /**
  * An order that is not started follows the rules live (S3 fix list item 12; design order-workflow-2026-11-25 § 5zj C "When", prototype
@@ -50,7 +52,7 @@ async function replanOne(tools: CommandTools, orderId: string, oneOrder: boolean
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`factory.order-teams|${orderId}`}::text, 0))`
   const order = await readOrder(tx, orderId)
   if (!order || order.status !== 'CONFIRMED' || (await isPrinted(tx, orderId))) return false
-  const current = await tx.orderTeam.findMany({ where: { salesOrderId: orderId, endedAt: null }, select: { id: true, teamId: true, inCharge: true, basketShare: true, givenBy: true } })
+  const current = await tx.orderTeam.findMany({ where: { salesOrderId: orderId, endedAt: null }, select: { id: true, teamId: true, inCharge: true, basketShare: true, givenBy: true, siteId: true } })
   // A team given by hand wins: the order's teams no longer follow the rules.
   if (current.some((row) => row.givenBy !== 'RULE')) return false
   // planSync: an order with no team now follows the rules only when its last team came from a rule (a person took theirs off).
@@ -69,15 +71,20 @@ async function replanOne(tools: CommandTools, orderId: string, oneOrder: boolean
     const chargeOff = kept.filter((have) => have.inCharge && !next.find((row) => row.teamId === have.teamId)!.inCharge)
     const chargeOn = kept.filter((have) => !have.inCharge && next.find((row) => row.teamId === have.teamId)!.inCharge)
     for (const row of chargeOff) await tx.orderTeam.update({ where: { id: row.id }, data: { inCharge: false, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+    const made: TeamRowFact[] = []
     for (const row of next.filter((row) => !kept.some((have) => have.teamId === row.teamId))) {
+      const id = newId()
       await tx.orderTeam.create({
-        data: { id: newId(), companyId: order.companyId, partyId: order.partyId, siteId: row.siteId, salesOrderId: orderId, teamId: row.teamId, inCharge: row.inCharge, basketShare: row.basketShare, givenBy: 'RULE', createdAt: now, updatedAt: now, createdById: null },
+        data: { id, companyId: order.companyId, partyId: order.partyId, siteId: row.siteId, salesOrderId: orderId, teamId: row.teamId, inCharge: row.inCharge, basketShare: row.basketShare, givenBy: 'RULE', createdAt: now, updatedAt: now, createdById: null },
         select: { id: true },
       })
+      made.push({ id, teamId: row.teamId, siteId: row.siteId })
     }
     for (const row of chargeOn) await tx.orderTeam.update({ where: { id: row.id }, data: { inCharge: true, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     // gh-b-27: the live hint (the office menu's Teams number and the order's readers read again on it).
     tools.emit({ type: 'production.order_teams_changed', subject: orderId, companyId: order.companyId, payload: { salesOrderId: orderId, partyId: order.partyId, givenBy: 'RULE' } })
+    // S5 N26: the teams the rules give now and those they no longer give (by the person whose change re-planned it, or the system).
+    await trackActs(tools, teamActs({ salesOrderId: orderId, before: current, after: [...kept, ...made] }))
   }
   const peopleAdded = plan.people.length === 0 ? 0 : await putPeopleOnOrder(tools, { salesOrderId: orderId, userIds: plan.people, byUserId: null })
   if (!same || peopleAdded > 0) {

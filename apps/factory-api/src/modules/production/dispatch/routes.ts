@@ -7,18 +7,22 @@ import {
   assignContract,
   boardContract,
   floorLineContract,
+  giveGroupUndoContract,
   handoverContract,
   mineContract,
   moveContract,
   newHandoverContract,
   officeDispatchContract,
   operatorsContract,
+  orderGiveContract,
+  orderWithdrawContract,
   paperContract,
   printContract,
   reassignContract,
   removeContract,
   stationDispatchContract,
   takeBackContract,
+  withdrawContract,
   writeHandoverContract,
 } from './contract'
 import { officeDispatch, stationDispatch } from './dispatch'
@@ -31,6 +35,8 @@ import { myWorkPoll, myWorkPollContract } from './mywork-read'
 import { dispatchOperators } from './operators'
 import { printedPaper, printedPdf } from './print'
 import { takeBackGive } from './take-back'
+import { giveOrder, undoGiveGroup } from './order-give'
+import { withdrawGive, withdrawOrder } from './withdraw'
 
 /**
  * The dispatch list per line or station (B-W2a-34; MES-021; design floor.mywork "Next" and "Then"): the published plan's
@@ -55,6 +61,11 @@ export default defineRoutes('production.dispatch', manifest, async (app) => {
   app.post('/production/dispatch/assignments/:assignmentId/remove', { schema: removeContract }, async (request) => removeAssignment(request, request.params.assignmentId, request.body, idempotencyKeyFrom(request)))
   // owr-s5-2 step 2: one key per device and give (take-back.ts), whatever the header says.
   app.post('/production/dispatch/assignments/:assignmentId/take-back', { schema: takeBackContract }, async (request) => takeBackGive(request, request.params.assignmentId, request.body))
+  // S5 N25: take back any time (the office and the team leader), a whole order given or taken back at once, its one Undo.
+  app.post('/production/dispatch/assignments/:assignmentId/withdraw', { schema: withdrawContract }, async (request) => withdrawGive(request, request.params.assignmentId, request.body, idempotencyKeyFrom(request)))
+  app.post('/production/dispatch/orders/:salesOrderId/give', { schema: orderGiveContract }, async (request, reply) => reply.code(201).send(await giveOrder(request, request.params.salesOrderId, request.body, idempotencyKeyFrom(request))))
+  app.post('/production/dispatch/orders/:salesOrderId/withdraw', { schema: orderWithdrawContract }, async (request) => withdrawOrder(request, request.params.salesOrderId, request.body, idempotencyKeyFrom(request)))
+  app.post('/production/dispatch/give-groups/:groupId/undo', { schema: giveGroupUndoContract }, async (request) => undoGiveGroup(request, request.params.groupId, idempotencyKeyFrom(request)))
   app.post('/production/dispatch/moves', { schema: moveContract }, async (request) => moveWork(request, request.body, idempotencyKeyFrom(request)))
 
   app.get('/production/dispatch/mine', { schema: mineContract }, async (request) => myWork(request))
