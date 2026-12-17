@@ -1,8 +1,12 @@
 import type { CustomerRow, OpenItem, Payment, PaymentRow } from '../../_shared/api'
+import type { PaymentStatus } from '@nexus/factory-domain/payments/payments' // N33
+import { PAYMENT_FILTERS, REFUND_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance' // N33
+import { withAsk } from '@nexus/factory-domain/views/filters/spec' // N33
+import { termOfAddress, valuesIn, withOlder } from '../../../../list-frame/filters/model' // N33
 import type { LiveState, StepUpState } from '../../_shared/hooks'
 import type { FinanceAbilities, Phrase } from '../../_shared/model'
 import type { OpenRefunds, Refund, ToRefund } from '../refunds/api'
-import type { RefundAbilities, RefundDraft, RefundMove, RefundRows, RefundTarget } from '../refunds/model'
+import { REFUND_STATES_OF, type RefundAbilities, type RefundDraft, type RefundMove, type RefundRows, type RefundTarget } from '../refunds/model'
 import type { RefundDialogModel } from '../refunds/view/RefundDialogs'
 import type { RefundsListModel } from '../refunds/view/RefundsList'
 // B-W2b-425: what is not placed, what came back unpaid by Ri.Ba., the Ri.Ba. batch.
@@ -14,10 +18,59 @@ import type { NotPlacedListActions, NotPlacedListModel } from '../write-off/view
 /**
  * B-W2a-80: `refunds` (design "Rows ▾: … Refunds") shows the refunds and what is to refund in place of the payments.
  * B-W2b-425: `notPlaced` (design "Rows ▾: Not placed"; the tile "Not placed on an invoice") the unapplied queue, `ribaUnpaid`
- * (the tile "Ri.Ba. unpaid") the instalments that came back.
+ * (the tile "Ri.Ba. unpaid") the instalments that came back. N33: a payment's status (the older `received`, `voided`) is in the filter bar.
  */
-export const PAYMENT_ROWS_VIEWS = ['all', 'received', 'voided', 'refunds', 'notPlaced', 'ribaUnpaid'] as const
+export const PAYMENT_ROWS_VIEWS = ['all', 'refunds', 'notPlaced', 'ribaUnpaid'] as const
 export type PaymentRowsView = (typeof PAYMENT_ROWS_VIEWS)[number]
+
+// ---- N33: the address. The page draws ONE of its four lists, each with a filter bar of its own: the payments `f`, the refunds `f2`,
+// ---- the money not placed `f3`, the Ri.Ba. unpaid `f4`. A list that is not drawn has no filter (its tile counts every row).
+export interface PaymentsAddress {
+  readonly rows: PaymentRowsView
+  /** Every refund once the bar asks a state; else "To make now", or the rows the menu picked. */
+  readonly refunds: RefundRows
+  readonly f: string
+  readonly f2: string
+  readonly f3: string
+  readonly f4: string
+}
+
+const OLDER_STATUS: Readonly<Record<string, PaymentStatus>> = { received: 'RECEIVED', voided: 'VOIDED' }
+
+export function paymentsAddressOf(params: { get(name: string): string | null } | null): PaymentsAddress {
+  const asked = params?.get('rows') ?? ''
+  const rows = (PAYMENT_ROWS_VIEWS as readonly string[]).includes(asked) ? (asked as PaymentRowsView) : 'all'
+  const of = (list: PaymentRowsView, name: string) => (rows === list ? termOfAddress(params, name) : '')
+  const refunds = params?.get('refunds') ?? ''
+  const states = REFUND_STATES_OF[refunds]
+  const plain = of('refunds', 'f2')
+  const f2 = rows === 'refunds' && states && valuesIn(REFUND_FILTERS, plain, 'state').length === 0 ? withAsk(plain, 'state', { kind: 'choice', values: states }) : plain
+  return {
+    rows,
+    refunds: refunds === 'all' || valuesIn(REFUND_FILTERS, f2, 'state').length > 0 ? 'all' : 'open',
+    f: rows === 'all' ? withOlder(PAYMENT_FILTERS, termOfAddress(params), { status: OLDER_STATUS[asked] ?? null }) : '',
+    f2,
+    f3: of('notPlaced', 'f3'),
+    f4: of('ribaUnpaid', 'f4'),
+  }
+}
+
+/** The page's address with these terms changed. Another list drops the bars of the others; a bar's change takes the older words away. */
+export function paymentsAddressWith(search: string, next: Partial<PaymentsAddress>): string {
+  if (next.rows !== undefined) return next.rows === 'all' ? '' : `?rows=${next.rows}`
+  const params = new URLSearchParams(search)
+  if (next.f !== undefined && OLDER_STATUS[params.get('rows') ?? '']) params.delete('rows')
+  if (next.refunds !== undefined || (next.f2 !== undefined && params.get('refunds') !== 'all')) params.delete('refunds')
+  if (next.refunds === 'all') params.set('refunds', 'all')
+  for (const key of ['f', 'f2', 'f3', 'f4'] as const) {
+    const term = next[key]
+    if (term) params.set(key, term)
+    else if (term !== undefined) params.delete(key)
+  }
+  const text = params.toString()
+  return text ? `?${text}` : ''
+}
+// ---- end N33
 
 /**
  * gh-b-12 (glitch hunt 2026-12-07, wave 3, the page sweep): the payments and their tiles are read with payments.view (`GET /payments`,
@@ -61,6 +114,8 @@ export interface PaymentsListModel {
   /** The company a new payment is recorded in (the address's). */
   companyId: string | null
   rows: PaymentRowsView
+  /** N33: the filter bar of the payments. */
+  filter?: string
   list: { items: PaymentRow[] | null; more: boolean; problem: string | null }
   /** Money in this month, from the latest 200 payments; null while unread or failed. */
   tiles: { monthCount: number; monthAmount: number | null } | null
@@ -111,6 +166,9 @@ export interface RecordInput {
 
 export interface PaymentsListActions {
   onRows?: (rows: PaymentRowsView) => void
+  /** N33: the filter bar of the payments, of the refunds. */
+  onFilter?: (term: string) => void
+  onRefundFilter?: (term: string) => void
   onMore?: () => void
   onRetry?: () => void
   onShowUpdates?: () => void

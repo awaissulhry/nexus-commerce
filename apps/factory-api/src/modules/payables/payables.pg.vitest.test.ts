@@ -172,6 +172,27 @@ describe('the list and its tiles (design finance.payables "To handle")', () => {
     expect((await ok('otherSupplier', 'GET', '/payables/invoices')).items).toEqual([])
     expect((await call('otherSupplier', 'GET', url(accounting.supplierInvoiceId))).statusCode).toBe(404)
   })
+  it('N33: the filter bar narrows the list and the tiles; the amount needs the cost grain; a person limited to one supplier has no other choice', async () => {
+    const numbers = async (f: string, session = 'clerk') => (await ok(session, 'GET', `/payables/invoices?f=${encodeURIComponent(f)}`)).items.map((row: Json) => row.number)
+    expect(await numbers('status:RECEIVED;source:SDI;match:DIFFERENCES')).toEqual(['2026/0412'])
+    expect(await numbers('status:PAID')).toEqual([])
+    const gross = (await ok('clerk', 'GET', '/payables/invoices')).items[0].grossTotal
+    expect(await numbers(`gross>=${gross}`)).toEqual(['2026/0412'])
+    expect(await numbers(`gross>=${gross + 1}`)).toEqual([])
+    // A tile counts as the list stands once it is clicked: under the bar, without the state that would leave it no row.
+    const counts = async (query: string) => (await ok('clerk', 'GET', `/payables/invoices/counts?companyId=${A.company}&${query}`)).differences
+    expect(await counts(`f=${encodeURIComponent('status:PAID')}`)).toBe(1)
+    expect(await counts(`f=${encodeURIComponent('kind:CREDIT_NOTE')}`)).toBe(0)
+    expect(await counts('q=no-such-number')).toBe(0)
+    // Without the cost grain the amount is refused in words, never left out in silence.
+    expect((await call('viewer', 'GET', `/payables/invoices?f=${encodeURIComponent('gross>=1')}`)).statusCode).toBe(403)
+    expect((await call('viewer', 'GET', `/payables/invoices/counts?f=${encodeURIComponent('gross>=1')}`)).statusCode).toBe(403)
+    const supplier = (await ok('clerk', 'GET', '/payables/invoices')).items[0].supplier.id
+    const choices = async (session: string) => (await ok(session, 'GET', '/list-filters/finance.payables/supplier')).choices.map((choice: Json) => choice.value)
+    expect(await choices('clerk')).toContain(supplier)
+    expect(await choices('otherSupplier')).toEqual([])
+    expect(await numbers(`supplier:${supplier}`, 'otherSupplier')).toEqual([])
+  })
   it('walls: no floor, no other tenant', async () => {
     expect((await call('floor', 'GET', '/payables/invoices')).statusCode).toBe(403)
     expect((await call('otherTenant', 'GET', url(accounting.supplierInvoiceId))).statusCode).toBe(404)

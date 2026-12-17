@@ -93,8 +93,6 @@
         "closed": "Chiuse",
         "all": "Tutte"
       },
-      "kindFilter": "Tipo",
-      "kindAll": "Ogni tipo",
       "col": {
         "person": "Persona",
         "kind": "Tipo",
@@ -118,14 +116,16 @@
         "open": "Nessuna richiesta aperta.",
         "closed": "Nessuna richiesta chiusa.",
         "all": "Nessuna richiesta.",
-        "kind": "Nessuna richiesta di questo tipo qui.",
         "hint": "Una persona chiede per mail, lettera o telefono: registrala con Nuova richiesta sui dati; i 30 giorni partono da quando è arrivata.",
         "showAll": "Mostra tutte"
       },
       "held": {
         "manage": "Puoi leggere le richieste sui dati ma non lavorarle.",
         "erase": "Solo chi ha il permesso di cancellare i dati personali può rendere anonima una persona."
-      }
+      },
+      "whoAsks": "Chi chiede",
+      "extendedOnce": "Prorogata",
+      "cut": "Le prime {count}: restringi l'elenco con i filtri."
     },
     "record": {
       "title": "Richiesta di {kind} · {person}",

@@ -16,7 +16,7 @@ import { RECORD_TABS as WORK_ORDER_TABS } from '../../production/_shared/model'
 import { getMargins, getOrderMargin, SALES_ORDER_STATUSES, WATERFALL_REASONS } from './api'
 import { asSeenBy, DETAIL_1043, MARGINS, ROWS } from './demo/fixtures'
 import { designScreen as marginsScreen } from './fixtures'
-import { addressOf, barsOf, bridgeOf, changeTone, MARGINS_NAMESPACE, marginsCanOf, marginsCsv, marginsHref, marginsQueryOf, pointsBetween, showsMargin, waterfallOf } from './model'
+import { addressOf, barsOf, bridgeOf, changeTone, MARGINS_NAMESPACE, marginsCanOf, marginsCsv, marginsHref, marginsQueryOf, pickedOf, pointsBetween, showsMargin, waterfallOf, withPick } from './model'
 
 /**
  * Finance › Costing › Margins (SCR-155), the sales order's Margin tab (SCR-039 w2a-margin cases) and the orders list's
@@ -54,12 +54,21 @@ describe('who sees what', () => {
 })
 
 describe('the address', () => {
-  it('reads the dates, the customer, the style, the search and the open order; ignores what is not one', () => {
-    const party = MARGINS.byCustomer[0]!.party.id
-    expect(addressOf(new URLSearchParams(`from=2026-10-01&to=2026-10-31&party=${party}&q=SO&open=${ROWS[0]!.order.id}`))).toEqual({ from: '2026-10-01', to: '2026-10-31', party, style: null, q: 'SO', floor: null, open: ROWS[0]!.order.id })
-    expect(addressOf(new URLSearchParams('from=2026-13-01&party=x&style=y'))).toEqual({ from: null, to: null, party: null, style: null, q: null, floor: null, open: null })
-    expect(marginsHref('/w/DEMO', { ...addressOf(null), from: '2026-10-01', party })).toBe(`/w/DEMO/finance/margins?from=2026-10-01&party=${party}`)
-    expect(marginsQueryOf({ ...addressOf(null), q: 'SO' }, 'c1')).toEqual({ companyId: 'c1', partyId: null, styleId: null, from: null, to: null, q: 'SO', floor: null, cursor: null, limit: 50 })
+  const party = MARGINS.byCustomer[0]!.party.id
+
+  it('reads the bar, the search and the open order; ignores what is not one', () => {
+    expect(addressOf(new URLSearchParams(`f=customer:${party}&q=SO&open=${ROWS[0]!.order.id}`))).toEqual({ f: `customer:${party}`, q: 'SO', open: ROWS[0]!.order.id })
+    expect(addressOf(new URLSearchParams('from=2026-13-01&party=x&style=y'))).toEqual({ f: '', q: null, open: null })
+    expect(marginsHref('/w/DEMO', { ...addressOf(null), f: 'floor:yes' })).toBe('/w/DEMO/finance/margins?f=floor%3Ayes')
+    expect(marginsQueryOf({ ...addressOf(null), f: 'floor:yes', q: 'SO' }, 'c1')).toEqual({ companyId: 'c1', f: 'floor:yes', q: 'SO', cursor: null, limit: 50 })
+  })
+
+  it('N33: the older links (the dates, the customer, below the floor) are read into the bar; a pick of the page is the bar\'s own field', () => {
+    expect(addressOf(new URLSearchParams(`from=2026-10-01&to=2026-10-31&party=${party}`)).f).toBe(`ordered>=2026-10-01;ordered<=2026-10-31;customer:${party}`)
+    expect(addressOf(new URLSearchParams(`party=${party}&floor=below`)).f).toBe(`customer:${party};floor:yes`)
+    expect(pickedOf({ f: `customer:${party}` }, 'customer')).toBe(party)
+    expect(withPick({ f: 'margin<=20' }, 'floor', 'yes')).toBe('margin<=20;floor:yes')
+    expect(withPick({ f: 'margin<=20;floor:yes' }, 'floor', 'yes')).toBe('margin<=20')
   })
 })
 
@@ -143,8 +152,8 @@ describe('the calls', () => {
 
   it('reads the margins with the API\'s own filters, and one order', async () => {
     const list = recording(MARGINS)
-    await getMargins(list.api, { companyId: 'c1', from: '2026-10-01', q: 'SO', status: ['CONFIRMED', 'CANCELLED'], limit: 100 })
-    expect(list.calls[0]).toBe('http://api.test/costing/margins?companyId=c1&status=CONFIRMED%2CCANCELLED&from=2026-10-01&q=SO&limit=100')
+    await getMargins(list.api, { companyId: 'c1', from: '2026-10-01', q: 'SO', status: ['CONFIRMED', 'CANCELLED'], f: 'margin<=20', limit: 100 })
+    expect(list.calls[0]).toBe('http://api.test/costing/margins?companyId=c1&status=CONFIRMED%2CCANCELLED&from=2026-10-01&q=SO&f=margin%3C%3D20&limit=100')
     const one = recording(DETAIL_1043)
     const detail = await getOrderMargin(one.api, DETAIL_1043.order.id)
     expect(one.calls[0]).toBe(`http://api.test/costing/margins/orders/${DETAIL_1043.order.id}`)

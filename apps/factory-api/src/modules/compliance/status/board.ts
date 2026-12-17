@@ -3,20 +3,24 @@ import type { Prisma } from '@nexus/factory-db'
 import { CERTIFICATES_VIEW } from '@nexus/factory-domain/compliance/certificates/permissions'
 import { linesOf, type GateLine, type GateMarket, type GateTarget } from '@nexus/factory-domain/compliance/gates/gate'
 import { checkOf, notApplying, byGateOrder, ownerOf, type RequirementRow } from '@nexus/factory-domain/compliance/requirements/rules'
-import { cellOf, cellWords, expiryMonths, needsAction, windowEnd, type ActionInput, type CellSummary } from '@nexus/factory-domain/compliance/status/board'
+import { boardRowMeets, cellOf, cellWords, expiryMonths, needsAction, windowEnd, type ActionInput, type BoardStatus, type CellSummary } from '@nexus/factory-domain/compliance/status/board'
 import { gapTypeOf, type GapType } from '@nexus/factory-domain/compliance/reports/rules'
 import { QUALITY_LOTS_VIEW } from '@nexus/factory-domain/quality/lab/permissions'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
-import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { STATUS_BOARD_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { asksOf, choiceOf } from '../../../platform/list-filters/where'
 import { officeOf, rulesClock, type Reader } from '../register-of-rules/common'
 import { gateRequirements } from '../requirements/store'
+import { searchWhere } from '../gates/events' // N33
 import { checkerFor, checksAsked, readGateStyle, readMarkets, styleLabelTemplateId, type GateStyle } from '../gates/facts'
 import { crViGapLots, expiriesOf } from '../reports/facts'
 // B-W2b-288 (FU2:02): the markets a style is sold in (Style.marketCodes): a market it leaves out is "Not sold there".
 import { boardMarketsOf, notSoldCell, rowStateOf, standingOf } from './markets'
-import { styleReached } from '../wall' // fix-pr-8
+import { CERTIFICATE_SCOPE } from '../certificates/certificates'
+import { optionalStyleWall, styleReached } from '../wall' // fix-pr-8
 
 /**
  * The compliance status board's reads (B-W2b-254; PRD-277, PRD-271; design compliance.status SCR-119, screens B-W2b-266):
@@ -58,11 +62,25 @@ async function styleLines(db: Reader, style: GateStyle, requirements: readonly R
   return out
 }
 
-const styleWhere = (context: OfficeContext, query: { readonly companyId?: string | undefined; readonly q?: string | undefined; readonly brandId?: string | undefined }): Prisma.StyleWhereInput => ({
+/** N33: the styles of the board a person reads (the bar's choices too). */
+export const boardWall = (actor: Actor): Prisma.StyleWhereInput => ({
   AND: [
-    scopeWhere(actorOf(context), CERTIFICATES_VIEW, { company: { field: 'companyId', nullable: true }, party: { field: 'brandPartyId', nullable: true } }) as Prisma.StyleWhereInput, // B-PR-10: by brand too
+    scopeWhere(actor, CERTIFICATES_VIEW, { company: { field: 'companyId', nullable: true }, party: { field: 'brandPartyId', nullable: true } }) as Prisma.StyleWhereInput, // B-PR-10: by brand too
     // Styles in development and in production (an archived one sells nowhere).
     { status: { not: 'ARCHIVED' } },
+  ],
+})
+
+interface StyleTerms {
+  readonly companyId?: string | undefined
+  readonly q?: string | undefined
+  readonly brandId?: string | undefined
+}
+const styleWhere = (context: OfficeContext, query: StyleTerms, bar: BoardBar): Prisma.StyleWhereInput => ({
+  AND: [
+    boardWall(actorOf(context)),
+    bar.brands ? { brandPartyId: { in: [...bar.brands] } } : {},
+    bar.products ? { id: { in: [...bar.products] } } : {},
     query.companyId ? { companyId: query.companyId } : {},
     // B-W2b-266: one brand's styles (the board's brand picker).
     query.brandId ? { brandPartyId: query.brandId } : {},
@@ -78,6 +96,26 @@ export interface BoardQuery {
   /** B-W2b-266: one brand's styles; one gap type (cells and "Needs action" over its lines only: `gapView`). */
   readonly brandId?: string | undefined
   readonly gap?: GapType | undefined
+  readonly f?: string | undefined
+}
+
+/** N33: what the bar asks of the board (undefined: not asked). Gap and status are worked out per row, so a row is decided after its cells. */
+interface BoardBar {
+  readonly markets: readonly string[] | undefined
+  readonly brands: readonly string[] | undefined
+  readonly products: readonly string[] | undefined
+  readonly gaps: readonly GapType[] | undefined
+  readonly statuses: readonly BoardStatus[] | undefined
+}
+function barOf(context: OfficeContext, query: BoardQuery): BoardBar {
+  const asks = asksOf(actorOf(context), STATUS_BOARD_FILTERS, query.f)
+  return {
+    markets: choiceOf(asks, 'market') ?? marketCodesOf(query.markets),
+    brands: choiceOf(asks, 'brand'),
+    products: choiceOf(asks, 'product'),
+    gaps: (choiceOf(asks, 'gap') as readonly GapType[] | undefined) ?? (query.gap ? [query.gap] : undefined),
+    statuses: choiceOf(asks, 'status') as readonly BoardStatus[] | undefined,
+  }
 }
 
 const marketCodesOf = (value: string | undefined): string[] | undefined =>
@@ -92,54 +130,96 @@ function cellView(marketCode: string, cell: CellSummary) {
   return { marketCode, state: cell.state, words: cellWords(cell), missing: cell.missing, blocking: cell.blocking, expiring: cell.expiring, manual: cell.manual, blockedGates: [...cell.blockedGates], first: cell.first }
 }
 
-/** The matrix and its tiles (shared by the board and the actions list; B-W2b-272's compliance reports read it too). */
+interface MatrixRow {
+  readonly style: { readonly id: string; readonly code: string; readonly name: string; readonly companyId: string | null; readonly ppeCategory: string; readonly productType: string; readonly brand: { readonly id: string; readonly code: string; readonly name: string } | null; readonly soldUnderOurName: boolean; readonly marketCodes: string[] }
+  readonly cells: (ReturnType<typeof cellView> & { readonly summary: CellSummary })[]
+  readonly ready: boolean
+  readonly blocked: boolean
+}
+
+/**
+ * N33: a row as the bar asks it, or null when it is not one of its rows. A gap type (B-W2b-272's gap bars open the board with it): every
+ * cell over the lines of the types asked only (`gapTypeOf`, the reports' own rule), a style with nothing of them left out; a market the
+ * style is not sold in stays "Not sold there" (B-W2b-288). Then the row's state over those cells.
+ */
+function asAsked(row: MatrixRow, linesOfMarket: (marketCode: string) => readonly GateLine[], bar: Pick<BoardBar, 'gaps' | 'statuses'>): MatrixRow | null {
+  let shown = row
+  if (bar.gaps) {
+    const gaps = bar.gaps
+    const cells = row.cells.map((cell) => {
+      if (cell.state === 'NOT_SOLD') return cell
+      const summary = cellOf(linesOfMarket(cell.marketCode).filter((line) => gaps.includes(gapTypeOf(line))))
+      return { ...cellView(cell.marketCode, summary), summary }
+    })
+    if (!cells.some((cell) => cell.state !== 'READY' && cell.state !== 'NOT_SOLD')) return null
+    shown = { ...row, cells, ready: false, blocked: cells.some((cell) => cell.state === 'BLOCKED') }
+  }
+  return !bar.statuses || bar.statuses.some((status) => boardRowMeets(shown, status)) ? shown : null
+}
+
+/**
+ * The matrix and its tiles (shared by the board and the actions list; B-W2b-272's compliance reports read it too). `rows`: every style
+ * read; `shown`: the ones the bar asks (N33). A gap or a state is known only once a style's cells are worked out: the styles are then
+ * read on, page after page, until the list is full — never a filter over the first page alone.
+ */
 export async function readMatrix(db: Reader, context: OfficeContext, query: BoardQuery) {
   const now = rulesClock().now()
   const day = businessDate(now)
-  const markets = await boardMarkets(db, marketCodesOf(query.markets))
+  const bar = barOf(context, query)
+  const markets = await boardMarkets(db, bar.markets)
   const limit = Math.min(Math.max(query.limit ?? 100, 1), STYLES_MAX)
-  const styles = await db.style.findMany({ where: styleWhere(context, query), select: { id: true, code: true, name: true, companyId: true, brandPartyId: true, soldUnderOurName: true, ppeCategory: true, productType: true, marketCodes: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }], take: limit + 1 })
-  const more = styles.length > limit
-  const page = styles.slice(0, limit)
-  const brandIds = [...new Set(page.flatMap((style) => (style.brandPartyId ? [style.brandPartyId] : [])))]
-  const brands = new Map((brandIds.length > 0 ? await db.party.findMany({ where: { id: { in: brandIds } }, select: { id: true, code: true, legalName: true, tradeName: true } }) : []).map((party) => [party.id, party]))
   const requirements = await gateRequirements(db)
-  const rows = []
-  const actions: ActionInput[] = []
+  const rows: MatrixRow[] = []
+  const shown: MatrixRow[] = []
   // B-W2b-272 (compliance reports): every cell's lines, for the coverage KPI (ANA-025) and the gaps by type.
   const cellLines: { readonly styleId: string; readonly marketCode: string; readonly lines: readonly GateLine[] }[] = []
   let missingLanguages = 0
-  for (const style of page) {
-    const facts = await readGateStyle(db, style.id)
-    if (!facts) continue
-    // B-W2b-288 (FU2:02): only the markets the style is sold in are asked; the others are "Not sold there".
-    const { asked, notSold } = boardMarketsOf(style.marketCodes, markets)
-    const lines = asked.length > 0 ? await styleLines(db, facts, requirements, asked, day, now) : new Map<string, GateLine[]>()
-    const cells = markets.map((market) => {
-      if (notSold.has(market.code)) return cellView(market.code, notSoldCell())
-      const marketLines = lines.get(market.code) ?? []
-      const cell = cellOf(marketLines)
-      // B-W2b-266: the design's tile "Missing DoC or user-information languages" (= the cells `?gap=docLanguage` shows; a label's languages are the label gap).
-      if (marketLines.some((line) => line.state === 'MISSING' && (line.check === 'doc.languages' || line.check === 'userInfo.languages'))) missingLanguages += 1
-      actions.push({ styleId: style.id, styleCode: style.code, marketCode: market.code, marketName: market.name, cell })
-      cellLines.push({ styleId: style.id, marketCode: market.code, lines: marketLines })
-      return cellView(market.code, cell)
-    })
-    const brand = style.brandPartyId ? brands.get(style.brandPartyId) : undefined
-    rows.push({
-      style: { id: style.id, code: style.code, name: style.name, companyId: style.companyId, ppeCategory: style.ppeCategory, productType: style.productType, brand: brand ? { id: brand.id, code: brand.code, name: brand.tradeName ?? brand.legalName } : null, soldUnderOurName: style.soldUnderOurName, marketCodes: [...style.marketCodes] },
-      cells,
-      // B-W2b-288 (FU2:02): ready and blocked over the markets it is sold in.
-      ...rowStateOf(cells),
-    })
+  let more = false
+  for (let last: string | null = null; ; ) {
+    const styles: StyleRow[] = await db.style.findMany({ where: styleWhere(context, query, bar), select: STYLE_SELECT, orderBy: [{ code: 'asc' }, { id: 'asc' }], take: limit + 1, ...(last ? { cursor: { id: last }, skip: 1 } : {}) })
+    const page = styles.slice(0, limit)
+    more = styles.length > limit
+    const brandIds = [...new Set(page.flatMap((style) => (style.brandPartyId ? [style.brandPartyId] : [])))]
+    const brands = new Map((brandIds.length > 0 ? await db.party.findMany({ where: { id: { in: brandIds } }, select: { id: true, code: true, legalName: true, tradeName: true } }) : []).map((party) => [party.id, party]))
+    for (const style of page) {
+      const facts = await readGateStyle(db, style.id)
+      if (!facts) continue
+      // B-W2b-288 (FU2:02): only the markets the style is sold in are asked; the others are "Not sold there".
+      const { asked, notSold } = boardMarketsOf(style.marketCodes, markets)
+      const lines = asked.length > 0 ? await styleLines(db, facts, requirements, asked, day, now) : new Map<string, GateLine[]>()
+      const cells = markets.map((market) => {
+        if (notSold.has(market.code)) return { ...cellView(market.code, notSoldCell()), summary: notSoldCell() }
+        const marketLines = lines.get(market.code) ?? []
+        const summary = cellOf(marketLines)
+        // B-W2b-266: the design's tile "Missing DoC or user-information languages" (= the cells `?gap=docLanguage` shows; a label's languages are the label gap).
+        if (marketLines.some((line) => line.state === 'MISSING' && (line.check === 'doc.languages' || line.check === 'userInfo.languages'))) missingLanguages += 1
+        cellLines.push({ styleId: style.id, marketCode: market.code, lines: marketLines })
+        return { ...cellView(market.code, summary), summary }
+      })
+      const brand = style.brandPartyId ? brands.get(style.brandPartyId) : undefined
+      const row: MatrixRow = {
+        style: { id: style.id, code: style.code, name: style.name, companyId: style.companyId, ppeCategory: style.ppeCategory, productType: style.productType, brand: brand ? { id: brand.id, code: brand.code, name: brand.tradeName ?? brand.legalName } : null, soldUnderOurName: style.soldUnderOurName, marketCodes: [...style.marketCodes] },
+        cells,
+        // B-W2b-288 (FU2:02): ready and blocked over the markets it is sold in.
+        ...rowStateOf(cells),
+      }
+      rows.push(row)
+      const kept = asAsked(row, (code) => lines.get(code) ?? [], bar)
+      if (kept) shown.push(kept)
+    }
+    last = page[page.length - 1]?.id ?? null
+    if (!more || !last || !(bar.gaps || bar.statuses) || shown.length >= limit) break
   }
-  return { now, day, markets, rows, actions, missingLanguages, more, cellLines }
+  return { now, day, markets, rows, shown: shown.slice(0, limit), missingLanguages, more: more || shown.length > limit, unread: more, cellLines }
 }
 
+const STYLE_SELECT = { id: true, code: true, name: true, companyId: true, brandPartyId: true, soldUnderOurName: true, ppeCategory: true, productType: true, marketCodes: true } as const satisfies Prisma.StyleSelect
+type StyleRow = Prisma.StyleGetPayload<{ select: typeof STYLE_SELECT }>
+
 /** Shipments not gone yet with a shipment refusal of the last 30 days and no override in force (the "held by a gate" tile). */
-async function shipmentsHeld(db: Reader, context: OfficeContext, now: Date): Promise<number> {
+async function shipmentsHeld(db: Reader, context: OfficeContext, now: Date, words: string | undefined): Promise<number> {
   const refused = await db.gateEvent.findMany({
-    where: { AND: [scopeWhere(actorOf(context), CERTIFICATES_VIEW, { company: 'companyId' }) as Prisma.GateEventWhereInput, { gate: 'SHIPMENT', outcome: 'REFUSED', createdAt: { gte: new Date(now.getTime() - 30 * DAY_MS) } }] },
+    where: { AND: [scopeWhere(actorOf(context), CERTIFICATES_VIEW, { company: 'companyId' }) as Prisma.GateEventWhereInput, { gate: 'SHIPMENT', outcome: 'REFUSED', createdAt: { gte: new Date(now.getTime() - 30 * DAY_MS) } }, await searchWhere(db, words)] },
     select: { id: true, subjectId: true },
   })
   if (refused.length === 0) return 0
@@ -154,28 +234,13 @@ async function shipmentsHeld(db: Reader, context: OfficeContext, now: Date): Pro
 
 type Matrix = Awaited<ReturnType<typeof readMatrix>>
 
-/**
- * B-W2b-266: `?gap=<type>` (B-W2b-272's gap bars open the board with it): every cell and "Needs action" over the lines of that
- * gap type only (`gapTypeOf`, the reports' own rule); a style with nothing of that type is left out. The tiles stay the board's.
- */
-function gapView(matrix: Matrix, gap: GapType): { rows: Matrix['rows']; actions: ActionInput[] } {
+/** What "Needs action" reads: the cells of the rows shown (N33: the bar narrows it as it narrows the matrix). */
+function actionsOf(matrix: Matrix): ActionInput[] {
   const names = new Map(matrix.markets.map((market) => [market.code, market.name]))
-  const lines = new Map(matrix.cellLines.map((cell) => [`${cell.styleId}|${cell.marketCode}`, cell.lines.filter((line) => gapTypeOf(line) === gap)]))
-  const actions: ActionInput[] = []
-  const rows = matrix.rows.flatMap((row) => {
-    const cells = row.cells.map((shown) => {
-      // B-W2b-288 (FU2:02): a market the style is not sold in stays "Not sold there".
-      if (shown.state === 'NOT_SOLD') return shown
-      const cell = cellOf(lines.get(`${row.style.id}|${shown.marketCode}`) ?? [])
-      actions.push({ styleId: row.style.id, styleCode: row.style.code, marketCode: shown.marketCode, marketName: names.get(shown.marketCode) ?? shown.marketCode, cell })
-      return cellView(shown.marketCode, cell)
-    })
-    return cells.some((cell) => cell.state !== 'READY' && cell.state !== 'NOT_SOLD') ? [{ ...row, cells, ready: false, blocked: cells.some((cell) => cell.state === 'BLOCKED') }] : []
-  })
-  return { rows, actions }
+  return matrix.shown.flatMap((row) => row.cells.filter((cell) => cell.state !== 'NOT_SOLD').map((cell) => ({ styleId: row.style.id, styleCode: row.style.code, marketCode: cell.marketCode, marketName: names.get(cell.marketCode) ?? cell.marketCode, cell: cell.summary })))
 }
 
-const certificateWhere = (context: OfficeContext): Prisma.CertificateWhereInput => scopeWhere(actorOf(context), CERTIFICATES_VIEW, { company: { field: 'companyId', nullable: true } }) as Prisma.CertificateWhereInput
+const certificateWhere = (context: OfficeContext): Prisma.CertificateWhereInput => scopeWhere(actorOf(context), CERTIFICATES_VIEW, CERTIFICATE_SCOPE) as Prisma.CertificateWhereInput
 
 /** GET /compliance/status/board */
 export async function statusBoard(request: FastifyRequest, query: BoardQuery) {
@@ -184,11 +249,10 @@ export async function statusBoard(request: FastifyRequest, query: BoardQuery) {
     const matrix = await readMatrix(db, context, query)
     const within90 = windowEnd(matrix.day, 3)
     const expiring = await db.certificate.count({ where: { AND: [certificateWhere(context), { status: 'VALID', validTo: { gte: new Date(`${matrix.day}T00:00:00Z`), lte: new Date(`${within90}T00:00:00Z`) } }] } })
-    const held = await shipmentsHeld(db, context, matrix.now)
-    // B-W2b-266: ?gap= narrows the matrix and "Needs action"; lots in stock without Cr VI evidence = the reports' open Cr VI gaps
+    const held = await shipmentsHeld(db, context, matrix.now, query.q) // N33: under the page's search, as the refusals its press shows
+    // B-W2b-266: lots in stock without Cr VI evidence = the reports' open Cr VI gaps
     // (B-W2b-272 crViGapLots), counted for a reader of lots only (else null: the tile says it is not in the role).
-    const shown = query.gap ? gapView(matrix, query.gap) : { rows: matrix.rows, actions: matrix.actions }
-    const actions = needsAction(shown.actions, 5)
+    const actions = needsAction(actionsOf(matrix), 5)
     const actor = actorOf(context)
     const lotsWithoutCrVi = can(actor, QUALITY_LOTS_VIEW) ? await crViGapLots(db, { actor, company: null }) : null
     return {
@@ -201,7 +265,8 @@ export async function statusBoard(request: FastifyRequest, query: BoardQuery) {
         missingLanguages: matrix.missingLanguages,
         shipmentsHeld: held,
       },
-      rows: shown.rows,
+      tilesAtLeast: matrix.unread,
+      rows: matrix.shown.map((row) => ({ ...row, cells: row.cells.map(({ summary: _summary, ...cell }) => cell) })),
       more: matrix.more,
       needsAction: actions,
       asOf: toUtcIso(matrix.now),
@@ -214,8 +279,7 @@ export async function statusActions(request: FastifyRequest, query: BoardQuery) 
   const context = officeOf(request)
   return request.withClient(async (db) => {
     const matrix = await readMatrix(db, context, query)
-    // B-W2b-266: ?gap= as on the board.
-    return { ...needsAction(query.gap ? gapView(matrix, query.gap).actions : matrix.actions, 200), asOf: toUtcIso(matrix.now) }
+    return { ...needsAction(actionsOf(matrix), 200), asOf: toUtcIso(matrix.now) }
   })
 }
 
@@ -299,7 +363,7 @@ export async function statusExpiries(request: FastifyRequest, query: { readonly 
     const actor = actorOf(context)
     const answer = await expiriesOf(db, { actor, company: null, brand: null, today: day, sight: { certificates: true, register: false, lots: false, shipments: false } }, months, null)
     const claims = await db.sustainabilityClaim.findMany({
-      where: { AND: [scopeWhere(actor, CERTIFICATES_VIEW, { company: 'companyId' }) as Prisma.SustainabilityClaimWhereInput, { status: 'APPROVED', validUntil: { gte: new Date(`${day}T00:00:00Z`), lte: new Date(`${answer.end}T00:00:00Z`) } }] },
+      where: { AND: [scopeWhere(actor, CERTIFICATES_VIEW, { company: 'companyId' }) as Prisma.SustainabilityClaimWhereInput, optionalStyleWall(actor, CERTIFICATES_VIEW), { status: 'APPROVED', validUntil: { gte: new Date(`${day}T00:00:00Z`), lte: new Date(`${answer.end}T00:00:00Z`) } }] },
       select: { id: true, code: true, kind: true, status: true, validUntil: true, approvedAt: true },
       orderBy: [{ validUntil: 'asc' }, { code: 'asc' }],
       take: 500,

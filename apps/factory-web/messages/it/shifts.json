@@ -274,8 +274,10 @@
     "button": "Stampa o salva come PDF",
     "drafts_one": "{count} cella è una bozza: gli operatori non la vedono finché non è pubblicata.",
     "drafts_other": "{count} celle sono bozze: gli operatori non le vedono finché non sono pubblicate.",
+    "filters": "Filtri: {filters}",
     "held": "Nulla da stampare.",
     "meta": "{company} · stampato il {at} da {person}",
+    "team": "Squadra",
     "title": "Turni {range}"
   },
   "privacy": {
@@ -339,9 +341,6 @@
   },
   "scope": {
     "absencesOff": "Le assenze qui non compaiono: i dati di presenza sono spenti in questo sito finché informativa e valutazione d’impatto non sono registrate.",
-    "allLines": "Tutte le linee",
-    "allTeams": "Tutte le squadre",
-    "line": "Linea",
     "month": "Mese",
     "next": "Periodo successivo",
     "nextDay": "Giorno successivo",
@@ -349,7 +348,6 @@
     "previous": "Periodo precedente",
     "previousDay": "Giorno precedente",
     "span": "Settimana o mese",
-    "team": "Squadra",
     "thisWeek": "Questa settimana",
     "title": "Periodo e persone",
     "today": "Oggi",

@@ -418,7 +418,12 @@
       "more": "Show more contacts",
       "emptyTitle": "No partner contacts yet",
       "empty": "Contacts are added on each customer's and supplier's record.",
-      "clear": "Clear the search"
+      "clear": "Clear the search",
+      "filter": {
+        "reads": "Language they read",
+        "from": "Where it comes from",
+        "email": "Has an e-mail"
+      }
     },
     "send": {
       "noun": {
@@ -493,9 +498,8 @@
       },
       "filter": {
         "language": "Language",
-        "anyLanguage": "Italian and English",
         "record": "For",
-        "anyRecord": "Every kind of record"
+        "whose": "Whose"
       },
       "held": {
         "noRight": "Keeping saved replies needs the right to send e-mail.",

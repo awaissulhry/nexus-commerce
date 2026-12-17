@@ -20,9 +20,7 @@
   },
   "empty": {
     "all": "No delivery ever waited in the inbox.",
-    "dismissed": "No delivery is dismissed.",
-    "open": "Nothing waits: every delivery SDI handed over is recorded.",
-    "recorded": "No delivery of the inbox was recorded yet."
+    "open": "Nothing waits: every delivery SDI handed over is recorded."
   },
   "explain": "Invoices SDI handed over that the pickup could not record: why each waits, how often it was tried, and the file SDI sent.",
   "failed": "Couldn't read the SDI inbox ({why}).",
@@ -54,9 +52,7 @@
   "reopen": "Reopen",
   "rows": {
     "all": "Every delivery",
-    "dismissed": "Dismissed",
-    "open": "Waiting",
-    "recorded": "Recorded"
+    "open": "Waiting"
   },
   "rowsLabel": "Which deliveries",
   "sdiNumber": "SDI no. {number}",
@@ -67,5 +63,6 @@
   },
   "title": "SDI inbox",
   "tried_one": "{count} pickup",
-  "tried_other": "{count} pickups"
+  "tried_other": "{count} pickups",
+  "more": "Show more"
 }

@@ -66,7 +66,7 @@ const all = preventiveCan(PREVENTIVE_ROLES_DEMO.maintenance)
 
 describe('the address keeps the page’s state; a tile is a filter', () => {
   it('round trip: view, month, filters, every dialog', () => {
-    const address = { ...EMPTY_ADDRESS, view: 'list' as const, month: '2026-12', day: '2026-12-03', due: 'OVERDUE' as const, missing: true, outcome: 'FAILED' as const, plan: 'p1', record: 'new', move: 'p2', date: '2026-12-10' }
+    const address = { ...EMPTY_ADDRESS, view: 'list' as const, month: '2026-12', day: '2026-12-03', due: 'OVERDUE' as const, missing: true, outcome: 'FAILED' as const, plan: 'p1', record: 'new', move: 'p2', date: '2026-12-10', f: 'machine:m', f2: 'outcome:PASSED', f3: 'kind:DUE' }
     const text = preventiveAddressText(address)
     expect(preventiveAddressOf(new URLSearchParams(text.slice(1)))).toEqual(address)
     expect(text).toContain('record=1')
@@ -81,9 +81,9 @@ describe('the address keeps the page’s state; a tile is a filter', () => {
       { id: 'REPORTS_MISSING', value: 3 },
     ])
     expect(tilesOf(null).every((tile) => tile.value === null)).toBe(true)
-    expect(tileChange('OVERDUE', EMPTY_ADDRESS)).toEqual({ due: 'OVERDUE', ended: false })
-    expect(tileChange('OVERDUE', { ...EMPTY_ADDRESS, due: 'OVERDUE' })).toEqual({ due: null, ended: false })
-    expect(tileChange('REPORTS_MISSING', EMPTY_ADDRESS)).toEqual({ missing: true })
+    expect(tileChange('OVERDUE', EMPTY_ADDRESS)).toEqual({ ended: false, due: null, f: 'due:late' })
+    expect(tileChange('OVERDUE', { ...EMPTY_ADDRESS, due: 'OVERDUE' })).toEqual({ ended: false, due: null, f: '' })
+    expect(tileChange('REPORTS_MISSING', EMPTY_ADDRESS)).toEqual({ missing: false, outcome: null, f2: 'reportMissing:yes' })
   })
 
   it('windows: the month ± 1 within the API’s 400 days; the List 35 days back to a year on; the print three years', () => {

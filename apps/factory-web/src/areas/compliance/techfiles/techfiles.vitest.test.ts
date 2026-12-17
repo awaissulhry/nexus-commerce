@@ -100,9 +100,9 @@ describe('technical files: the list (SCR-120)', () => {
   it('reads and writes its address; a tile is a saved filter of the API', () => {
     const params = new URLSearchParams('status=OPEN&q=JKT&tile=ITEMS_MISSING&new=1&pack=abc')
     const address = listAddressOf(params)
-    expect(address).toEqual({ status: 'OPEN', q: 'JKT', tile: 'ITEMS_MISSING', add: true, pack: 'abc' })
-    expect(listSearch(address)).toBe('?status=OPEN&q=JKT&tile=ITEMS_MISSING&new=1&pack=abc')
-    expect(listAddressOf(new URLSearchParams('status=LOST&tile=NOPE'))).toMatchObject({ status: null, tile: null, add: false })
+    expect(address).toEqual({ f: 'status:OPEN', q: 'JKT', tile: 'ITEMS_MISSING', add: true, pack: 'abc' })
+    expect(listSearch(address)).toBe('?f=status%3AOPEN&q=JKT&tile=ITEMS_MISSING&new=1&pack=abc')
+    expect(listAddressOf(new URLSearchParams('status=LOST&tile=NOPE'))).toMatchObject({ f: '', tile: 'ALL', add: false })
     expect(tileOfAddress(address)).toBe('itemsMissing')
     expect(LIST_TILES).toEqual(['COMPLETE', 'ITEMS_MISSING', 'BATCHES_WITHOUT_EVIDENCE', 'RETENTION_ENDING', 'AUTHORITY_PACKS'])
   })

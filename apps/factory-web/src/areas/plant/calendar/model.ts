@@ -1,7 +1,11 @@
-import { addDays, daysBetween, DEADLINE_KINDS, DEADLINE_LIMITS, DEADLINE_REFUSALS, KNOWN_CALENDAR_KINDS, CALENDAR_WINDOW_MAX_DAYS, type DeadlineKind, type ItemState, type RepeatUnit } from '@nexus/factory-domain/safety/calendar/rules'
+import { CALENDAR_BAR_VALUES, DEADLINE_KINDS, DEADLINE_LIMITS, DEADLINE_REFUSALS, KNOWN_CALENDAR_KINDS, listDays, windowAsked, type DeadlineKind, type ItemState, type RepeatUnit } from '@nexus/factory-domain/safety/calendar/rules'
 import { ORGANISATION_LIMITS, ORGANISATION_REFUSALS, RLS_ROLES, SAFETY_ROLES, TEAM_ROLES, type AppointmentSignMethod, type SafetyRole } from '@nexus/factory-domain/safety/organisation/rules'
+import { SAFETY_CALENDAR_FILTERS, SAFETY_ORGANISATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
+import { readTerm, rowTest } from '@nexus/factory-domain/views/filters/spec'
 import { issuePath, isApiError } from '../../../lib/api/errors'
 import { hasRecordPage, recordAddress } from '../../../lib/records/record-links'
+import { addressBar, barAt, olderWindow, termOfAddress, valuesIn, withOlder, type AddressRules } from '../../../list-frame/filters/model'
+import { pressTile, tileOn } from '../_shared/bar-tile'
 import { isIsoDay, isIsoMonth, monthBounds, moveMonth, stateRank } from '../_shared/calendar/model'
 import type { Appointment, CalendarItem, CountsAnswer, Deadline, DeadlineEdit, MissingRole, NewAppointmentBody, NewDeadlineBody, OrgPlace, RlsNotice } from './api'
 
@@ -55,21 +59,20 @@ export function sectionsOfChange(change: { readonly type: string }): PageSection
 export type PageSection = 'counts' | 'calendar' | 'organisation' | 'notices'
 
 export type CalendarMode = 'month' | 'list'
-export type CalendarTile = 'overdue' | 'dueSoon'
 export const TILES = ['overdue', 'dueSoon', 'roles', 'rls'] as const
 export type TileId = (typeof TILES)[number]
 
 /**
- * `?view=month|list&month=YYYY-MM&day=&tile=overdue|dueSoon&from=&to=&ended=1&open=<item key>&new=1&appoint=new|<id>
- * &role=<ROLE>&at=<site id>&filing=<notice id>` — a tile is a filter of the List (the export reads `tile`, `from`, `to`).
+ * `?view=month|list&month=YYYY-MM&day=&f=&f2=&ended=1&open=<item key>&new=1&appoint=new|<id>&role=<ROLE>&at=<site id>
+ * &filing=<notice id>` — N33: `f` is the calendar's filter bar (an older `?tile=` and `?from=&to=` are read into it), `f2` the
+ * organisation's.
  */
 export interface CalendarAddress {
   view: CalendarMode
   month: string | null
   day: string | null
-  tile: CalendarTile | null
-  from: string | null
-  to: string | null
+  f: string
+  f2: string
   ended: boolean
   /** An item key (`DEADLINE:<id>`) whose window is open. */
   open: string | null
@@ -85,9 +88,14 @@ export interface CalendarAddress {
   filing: string | null
 }
 
-export const EMPTY_ADDRESS: CalendarAddress = Object.freeze({ view: 'month', month: null, day: null, tile: null, from: null, to: null, ended: false, open: null, newDeadline: false, appoint: null, role: null, at: null, filing: null }) as CalendarAddress
+export const EMPTY_ADDRESS: CalendarAddress = Object.freeze({ view: 'month', month: null, day: null, f: '', f2: '', ended: false, open: null, newDeadline: false, appoint: null, role: null, at: null, filing: null }) as CalendarAddress
 
 const isRole = (value: unknown): value is SafetyRole => typeof value === 'string' && (SAFETY_ROLES as readonly string[]).includes(value)
+
+/** The two tiles that are one state of an item. */
+const TILE_STATE = { overdue: 'OVERDUE', dueSoon: 'DUE_SOON' } as const
+export const CALENDAR_BAR: AddressRules<CalendarAddress> = addressBar<typeof SAFETY_CALENDAR_FILTERS, CalendarAddress>(SAFETY_CALENDAR_FILTERS, {})
+export const ORGANISATION_BAR: AddressRules<CalendarAddress> = barAt('f2', addressBar<typeof SAFETY_ORGANISATION_FILTERS, CalendarAddress>(SAFETY_ORGANISATION_FILTERS, {}))
 
 export function calendarAddressOf(params: Pick<URLSearchParams, 'get'> | null): CalendarAddress {
   const get = (name: string) => params?.get(name) ?? null
@@ -103,9 +111,8 @@ export function calendarAddressOf(params: Pick<URLSearchParams, 'get'> | null): 
     view: get('view') === 'list' || asTile ? 'list' : 'month',
     month: isIsoMonth(month) ? month : null,
     day: isIsoDay(day) ? day : null,
-    tile: asTile,
-    from: isIsoDay(from) ? from : null,
-    to: isIsoDay(to) ? to : null,
+    f: withOlder(SAFETY_CALENDAR_FILTERS, termOfAddress({ get }), { state: asTile ? TILE_STATE[asTile] : null, due: olderWindow(isIsoDay(from) ? from : null, isIsoDay(to) ? to : null) }),
+    f2: termOfAddress({ get }, 'f2'),
     ended: get('ended') === '1',
     open: get('open') || null,
     newDeadline: get('new') === '1',
@@ -118,12 +125,11 @@ export function calendarAddressOf(params: Pick<URLSearchParams, 'get'> | null): 
 
 export function calendarAddressText(address: CalendarAddress): string {
   const query = new URLSearchParams()
-  if (address.view === 'list' && !address.tile) query.set('view', 'list')
+  if (address.view === 'list') query.set('view', 'list')
   if (address.month) query.set('month', address.month)
   if (address.day) query.set('day', address.day)
-  if (address.tile) query.set('tile', address.tile)
-  if (address.from) query.set('from', address.from)
-  if (address.to) query.set('to', address.to)
+  if (address.f) query.set('f', address.f)
+  if (address.f2) query.set('f2', address.f2)
   if (address.ended) query.set('ended', '1')
   if (address.open) query.set('open', address.open)
   if (address.newDeadline) query.set('new', '1')
@@ -150,20 +156,19 @@ export function monthWindow(month: string): { from: string; to: string } {
   return { from: monthBounds(moveMonth(month, -1)).first, to: monthBounds(moveMonth(month, 1)).last }
 }
 
-/** The List reads 35 days back to a year on (400 days, the API's longest window), or the address's own `from` / `to`. */
-export const LIST_BACK_DAYS = 35
-export const LIST_AHEAD_DAYS = 365
-
-export function listWindow(today: string, address: Pick<CalendarAddress, 'from' | 'to'>): { from: string; to: string } {
-  if (address.from && address.to && address.from <= address.to && daysBetween(address.from, address.to) <= CALENDAR_WINDOW_MAX_DAYS) return { from: address.from, to: address.to }
-  return { from: addDays(today, -LIST_BACK_DAYS), to: addDays(today, LIST_AHEAD_DAYS) }
+/** The days the bar asks from the calendar ("Due from – to"); a word ("This week") lies inside the usual days. */
+function daysAsked(term: string): { from: string | null; to: string | null } {
+  const ask = readTerm(SAFETY_CALENDAR_FILTERS, term, () => true).asks.get('due')
+  return ask?.kind === 'day' ? { from: ask.from, to: ask.to } : { from: null, to: null }
 }
 
-/** The calendar print: this month and the next 11, or the address's `from` / `to` (at most 400 days). */
-export function printWindow(today: string, address: Pick<CalendarAddress, 'from' | 'to'>): { from: string; to: string } {
-  if (address.from && address.to && address.from <= address.to && daysBetween(address.from, address.to) <= CALENDAR_WINDOW_MAX_DAYS) return { from: address.from, to: address.to }
+/** The List reads 35 days back to a year on (400 days, the API's longest window), or the days the bar asks: the read follows them. */
+export const listWindow = (today: string, address: Pick<CalendarAddress, 'f'>): { from: string; to: string } => windowAsked(daysAsked(address.f), listDays(today))
+
+/** The calendar print: this month and the next 11, or the days the bar asks (at most 400 days). */
+export function printWindow(today: string, address: Pick<CalendarAddress, 'f'>): { from: string; to: string } {
   const month = today.slice(0, 7)
-  return { from: monthBounds(month).first, to: monthBounds(moveMonth(month, 11)).last }
+  return windowAsked(daysAsked(address.f), { from: monthBounds(month).first, to: monthBounds(moveMonth(month, 11)).last })
 }
 
 // ---- an item in words -------------------------------------------------------------------------------------------------------
@@ -284,10 +289,13 @@ export const parentKey = (type: string | null): string => (type === 'Machine' ||
 
 // ---- the list ---------------------------------------------------------------------------------------------------------------
 
-/** The List's rows: the tile's state (if any), by due day, then worst first. */
-export function listRows(items: readonly CalendarItem[], tile: CalendarTile | null): CalendarItem[] {
-  const state: ItemState | null = tile === 'overdue' ? 'OVERDUE' : tile === 'dueSoon' ? 'DUE_SOON' : null
-  return items.filter((item) => !state || item.state === state).sort((a, b) => a.dueOn.localeCompare(b.dueOn) || stateRank(a.state) - stateRank(b.state) || a.key.localeCompare(b.key))
+/** The items under the calendar's bar: the page reads the days whole, so it filters them itself; the API's tiles and export do the same. */
+export const itemsUnder = (items: readonly CalendarItem[], term: string, today: string): CalendarItem[] =>
+  term ? items.filter(rowTest<typeof SAFETY_CALENDAR_FILTERS, CalendarItem>(SAFETY_CALENDAR_FILTERS, readTerm(SAFETY_CALENDAR_FILTERS, term, () => true).asks, CALENDAR_BAR_VALUES, today)) : [...items]
+
+/** The List's rows: by due day, then worst first. */
+export function listRows(items: readonly CalendarItem[]): CalendarItem[] {
+  return [...items].sort((a, b) => a.dueOn.localeCompare(b.dueOn) || stateRank(a.state) - stateRank(b.state) || a.key.localeCompare(b.key))
 }
 
 const OPEN_STATES = new Set<ItemState>(['OVERDUE', 'DUE_SOON', 'PLANNED', 'TO_CONFIRM'])
@@ -306,7 +314,7 @@ export const doneRefusedFirst = (item: Pick<CalendarItem, 'evidence'>): boolean 
 /** The calendar print: the items by month (an open item from before the window under its own month), each by due day. */
 export function monthGroups(items: readonly CalendarItem[]): { month: string; items: CalendarItem[] }[] {
   const groups = new Map<string, CalendarItem[]>()
-  for (const item of listRows(items, null)) {
+  for (const item of listRows(items)) {
     const month = item.dueOn.slice(0, 7)
     groups.set(month, [...(groups.get(month) ?? []), item])
   }
@@ -329,6 +337,10 @@ export function tilesOf(counts: CountsAnswer | null): TileValue[] {
   ]
 }
 
+/** A tile that is on; pressed, it shows its state in the List beside the rest of the bar (the roles and the notices only go to their section). */
+export const tileActive = (id: TileId, address: CalendarAddress): boolean => (id === 'overdue' || id === 'dueSoon') && tileOn(SAFETY_CALENDAR_FILTERS, address.f, 'state', TILE_STATE[id])
+export const tileChange = (id: 'overdue' | 'dueSoon', address: CalendarAddress): Partial<CalendarAddress> => ({ view: 'list', f: pressTile(SAFETY_CALENDAR_FILTERS, address.f, 'state', TILE_STATE[id]) })
+
 // ---- the organisation -------------------------------------------------------------------------------------------------------
 
 /** The training of a role's holder in words (from People › Skills). */
@@ -343,6 +355,23 @@ export function trainingWords(training: Appointment['training']): Words {
     default:
       return { key: 'training.notTracked' }
   }
+}
+
+const ORGANISATION_VALUES = {
+  role: (row: Appointment) => row.role,
+  status: (row: Appointment) => (row.ended ? 'ENDED' : row.inForce ? 'IN_FORCE' : 'LATER'),
+  until: (row: Appointment) => row.untilDate,
+  site: (row: Appointment) => row.siteId,
+}
+
+/** The terms under the organisation's bar (the page reads them whole). */
+export const termsUnder = (rows: readonly Appointment[], term: string, today: string): Appointment[] =>
+  term ? rows.filter(rowTest<typeof SAFETY_ORGANISATION_FILTERS, Appointment>(SAFETY_ORGANISATION_FILTERS, readTerm(SAFETY_ORGANISATION_FILTERS, term, () => true).asks, ORGANISATION_VALUES, today)) : [...rows]
+
+/** Whether the ended terms are read too: the switch, or a bar that asks for them (ended, or days typed, which may be past). */
+export function readsEnded(address: Pick<CalendarAddress, 'ended' | 'f2'>): boolean {
+  const until = readTerm(SAFETY_ORGANISATION_FILTERS, address.f2, () => true).asks.get('until')
+  return address.ended || valuesIn(SAFETY_ORGANISATION_FILTERS, address.f2, 'status').includes('ENDED') || (until?.kind === 'day' && (until.from !== null || until.to !== null))
 }
 
 /** Why a term may not be selected for End term (null: it may). */

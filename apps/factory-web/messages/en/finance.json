@@ -446,7 +446,6 @@
     "title": "Edit the lines"
   },
   "list": {
-    "clearFilters": "Show all invoices",
     "countMore_one": "{count} invoice shown, more to load",
     "countMore_other": "{count} invoices shown, more to load",
     "count_one": "{count} invoice",
@@ -462,18 +461,14 @@
     "keyInvoiceShipped": "Invoice shipped goods",
     "keysTitle": "Keyboard shortcuts",
     "more": "Show more",
-    "noMatch": {
-      "body": "No invoice is in this view now.",
-      "title": "Nothing in this view"
-    },
     "notYet": "Not read yet",
     "open": "Open",
     "openAmount": "{amount} to pay",
     "openNewTab": "Open in a new tab",
     "rowMenu": "More for {number}",
-    "rowsLabel": "Rows",
     "title": "All invoices",
-    "updated": "Updated {time}"
+    "updated": "Updated {time}",
+    "rowsLabel": "Rows"
   },
   "live": {
     "connecting": "Refreshes every 30 s",
@@ -606,13 +601,12 @@
     "OVERDUE_other": "Overdue {count} days",
     "PAID": "Paid",
     "PART_PAID": "Part paid",
-    "UNPAID": "Unpaid"
+    "UNPAID": "Unpaid",
+    "overdueAny": "Overdue"
   },
   "payRows": {
     "all": "All payments",
-    "received": "Received",
-    "refunds": "Refunds",
-    "voided": "Voided"
+    "refunds": "Refunds"
   },
   "payTile": {
     "month": "Received this month",
@@ -836,16 +830,6 @@
     "OPEN": "Waiting for payment",
     "PAID": "Paid",
     "WAIVED": "Waived"
-  },
-  "rows": {
-    "all": "All invoices",
-    "atSdi": "At SDI",
-    "creditNotes": "Credit notes",
-    "custom": "The filter in the address",
-    "depositInvoices": "Deposit invoices",
-    "drafts": "Drafts",
-    "notDelivered": "Not delivered",
-    "rejected": "Rejected by SDI"
   },
   "sdi": {
     "about": "SDI is the tax agency’s post office for invoices: in Italy the invoice is the XML file SDI accepts; the PDF is only a courtesy copy.",

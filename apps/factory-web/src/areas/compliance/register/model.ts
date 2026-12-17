@@ -1,13 +1,14 @@
 import { csvLine } from '../../quality/_shared/hooks'
 import type { LiveState, Notice, QualityCan, Read } from '../../quality/_shared/model'
-import { REGISTER_KINDS, type Entry, type EntryDetail, type EntryQuery, type PartyOption, type RegisterKind, type RegisterRisk, type ReversedRelease, type StyleOption, type Trace } from './api'
+import { REGISTER_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
+import { addressBar, termOfAddress, withOlder } from '../../../list-frame/filters/model'
+import { REGISTER_KINDS, REGISTER_RISKS, type Entry, type EntryDetail, type EntryQuery, type PartyOption, type RegisterCounts, type RegisterKind, type RegisterRisk, type ReversedRelease, type StyleOption, type Trace } from './api'
 // B-W2b-357: the register header's ⋯ › Accident log.
 import type { AccidentLogLink } from '../../../lib/safety-reports/words'
 
 /**
  * The PPE register's rules without React or the API (SCR-113; design compliance.register; Reg. (EU) 2016/425 art. 8(4),
- * 8(8)): the saved views (tiles and Rows ▾ are ONE model: a tile is a view), the query each sends, the tile counts from
- * the rows read, the next duty of an entry and why an action is held, the CSV of the view, and where an entry's source
+ * 8(8)): the saved views (tiles and Rows ▾ are ONE model: a tile is a view), the query each sends, the next duty of an entry and why an action is held, the CSV of the view, and where an entry's source
  * opens. Words are message keys of the `register` catalogue.
  */
 
@@ -22,99 +23,61 @@ export type RegisterView = (typeof VIEWS)[number]
 export const TILES = ['open', 'risk', 'notices', 'recalls', 'assessing', 'uninformed', 'closed'] as const
 export type TileId = (typeof TILES)[number]
 
-export interface RegisterFilters {
-  readonly kind?: RegisterKind | null
-  readonly risk?: RegisterRisk | null
-}
-
 /** The list reads 50 a page; "Show more" reads a larger page, up to the API's 500 (the list has no cursor). */
 export const PAGE = 50
 export const LIST_MAX = 500
 
+/** What the list shows, all in the address: the view, the filter bar (N33, REGISTER_FILTERS) and the search. */
+export interface RegisterAddress {
+  readonly view: RegisterView
+  readonly f: string
+  readonly q: string
+}
+
+/** N33: Open and Closed are the bar's own Status. The others stand beside it (four hold only open entries); the three that choose a risk give way to a Risk picked in the bar. */
+export const REGISTER_BAR = addressBar<typeof REGISTER_FILTERS, RegisterAddress>(REGISTER_FILTERS, {
+  views: {
+    key: 'view',
+    field: 'status',
+    states: { open: 'OPEN', closed: 'CLOSED' },
+    all: 'all',
+    base: 'all',
+    excludes: { risk: ['CLOSED'], assessing: ['CLOSED'], uninformed: ['CLOSED'], notices: ['CLOSED'] },
+    about: { risk: 'risk', assessing: 'risk', notices: 'risk' },
+  },
+})
+const BESIDE: readonly RegisterView[] = ['risk', 'assessing', 'uninformed', 'notices', 'recalls']
+const RISK_VIEWS: readonly RegisterView[] = ['risk', 'assessing', 'notices']
+
 /**
- * The view an address names: `?view=` when it is one, else the API's own filters (`?status=OPEN&risk=YES` → risk, Today's
- * `?status=OPEN` → open), else every entry. `kind` and a `risk` the view does not take become filters.
+ * The list an address names: `?view=` when it is one, else an older link's own words (`?status=OPEN&risk=YES` → risk, Today's
+ * `?status=OPEN` → open), else every entry. `kind` and a `risk` the view does not choose itself are read into the bar.
  */
-export function addressState(params: { get(name: string): string | null } | null): { view: RegisterView; filters: RegisterFilters } {
-  const view = params?.get('view') ?? ''
+export function addressState(params: { get(name: string): string | null } | null): RegisterAddress {
+  const asked = params?.get('view') ?? ''
   const status = params?.get('status')
   const risk = params?.get('risk')
-  const kind = params?.get('kind')
-  // B-W2b-271: every kind of the register (B-W2b-260 added WITHDRAWAL and AUTHORITY_REQUEST).
-  const kindFilter = kind && (REGISTER_KINDS as readonly string[]).includes(kind) ? (kind as RegisterKind) : null
-  const riskValue = risk === 'NO' || risk === 'ASSESSING' || risk === 'YES' ? risk : null
-  if ((VIEWS as readonly string[]).includes(view)) return { view: view as RegisterView, filters: { kind: kindFilter, risk: riskValue } }
-  if (status === 'OPEN' && riskValue === 'YES') return { view: 'risk', filters: { kind: kindFilter } }
-  if (status === 'OPEN' && riskValue === 'ASSESSING') return { view: 'assessing', filters: { kind: kindFilter } }
-  if (status === 'OPEN') return { view: 'open', filters: { kind: kindFilter, risk: riskValue } }
-  if (status === 'CLOSED') return { view: 'closed', filters: { kind: kindFilter, risk: riskValue } }
-  return { view: 'all', filters: { kind: kindFilter, risk: riskValue } }
+  const view: RegisterView = (VIEWS as readonly string[]).includes(asked) ? (asked as RegisterView) : status === 'OPEN' ? (risk === 'YES' ? 'risk' : risk === 'ASSESSING' ? 'assessing' : 'open') : status === 'CLOSED' ? 'closed' : 'all'
+  const known = (values: readonly string[], value: string | null | undefined) => (value && values.includes(value) ? value : null)
+  const f = withOlder(REGISTER_FILTERS, termOfAddress(params), { kind: known(REGISTER_KINDS, params?.get('kind')), risk: RISK_VIEWS.includes(view) ? null : known(REGISTER_RISKS, risk) })
+  return { view, f, q: params?.get('q') ?? '' }
 }
 
-/** The API query of a view with its filters and search. A view's own risk wins over a risk filter. */
-export function viewQuery(view: RegisterView, filters: RegisterFilters, q: string, limit: number): EntryQuery {
-  const base: EntryQuery = { kind: filters.kind ?? null, risk: filters.risk ?? null, q: q.trim() || null, limit }
-  switch (view) {
-    case 'open':
-    case 'uninformed':
-      return { ...base, status: 'OPEN' }
-    case 'risk':
-    case 'notices':
-      return { ...base, status: 'OPEN', risk: 'YES' }
-    case 'assessing':
-      return { ...base, status: 'OPEN', risk: 'ASSESSING' }
-    case 'closed':
-      return { ...base, status: 'CLOSED' }
-    default:
-      return base
-  }
+/** The address of a list, for router.replace (the older words are not written again). */
+export function addressText(address: RegisterAddress): string {
+  const search = new URLSearchParams()
+  if (address.view !== 'all') search.set('view', address.view)
+  if (address.f) search.set('f', address.f)
+  if (address.q.trim()) search.set('q', address.q.trim())
+  const text = search.toString()
+  return text ? `?${text}` : ''
 }
 
-/**
- * The rows a view shows from what the API answered. "Distributors not yet informed" has no API filter (the list rows
- * carry no duties): it keeps the OPEN entries not marked as informed, which is what the row fields prove.
- */
-export function viewRows(view: RegisterView, rows: readonly Entry[], recallEntryIds: ReadonlySet<string> | null = null): Entry[] {
-  if (view === 'uninformed') return rows.filter((row) => row.status === 'OPEN' && row.distributorsInformedAt === null)
-  // B-W2b-271: the authority must be told (risk yes) and no notice was sent (W1's date is filled by the first one sent).
-  if (view === 'notices') return rows.filter(noticeDue)
-  // B-W2b-271: the entries with a recall or withdrawal in progress (GET /compliance/recalls?status=ACTIVE names them).
-  if (view === 'recalls') return recallEntryIds === null ? [] : rows.filter((row) => recallEntryIds.has(row.id))
-  return [...rows]
-}
+/** The API query of the list. */
+export const viewQuery = (address: RegisterAddress, limit: number): EntryQuery => ({ view: BESIDE.includes(address.view) ? (address.view as EntryQuery['view']) : null, f: REGISTER_BAR.term(address) || null, q: address.q.trim() || null, limit })
 
-/** B-W2b-271: an open entry whose risk is yes and whose authority notice has not been sent (the API's `risksWithoutNotice`). */
-export const noticeDue = (row: Pick<Entry, 'status' | 'risk' | 'authorityNotifiedAt'>): boolean => row.status === 'OPEN' && row.risk === 'YES' && row.authorityNotifiedAt === null
-
-/** A tile's count, or "at least N" when the read stopped at the API's limit. */
-export interface TileCount {
-  readonly count: number
-  readonly complete: boolean
-}
-
-/**
- * The tile counts from two reads (every OPEN entry and every CLOSED one, up to 500 each): the counts and the lists agree
- * because both come from the same rows and the same rules (`viewRows`).
- */
-export function tileCounts(open: readonly Entry[] | null, closed: readonly Entry[] | null, limit = LIST_MAX, activeRecalls: number | null = null): Partial<Record<TileId, TileCount | null>> {
-  const openComplete = open !== null && open.length < limit
-  const of = (rows: readonly Entry[] | null, complete: boolean, keep: (row: Entry) => boolean): TileCount | null => (rows === null ? null : { count: rows.filter(keep).length, complete })
-  return {
-    open: of(open, openComplete, () => true),
-    risk: of(open, openComplete, (row) => row.risk === 'YES'),
-    assessing: of(open, openComplete, (row) => row.risk === 'ASSESSING'),
-    uninformed: of(open, openComplete, (row) => row.distributorsInformedAt === null),
-    // B-W2b-271: notices due counted from the open rows; recalls in progress as the API counts them (ACTIVE recalls).
-    notices: of(open, openComplete, noticeDue),
-    recalls: activeRecalls === null ? null : { count: activeRecalls, complete: true },
-    closed: of(closed, closed !== null && closed.length < limit, () => true),
-  }
-}
-
-/** Whether the list shows anything but every entry (a view, a filter or a search). */
-export function isFiltered(view: RegisterView, filters: RegisterFilters, q: string): boolean {
-  return view !== 'all' || !!filters.kind || !!filters.risk || q.trim() !== ''
-}
+/** What the tiles count under: the bar and the search (each tile picks its own status and risk, on the server). */
+export const countsQuery = (address: RegisterAddress): Pick<EntryQuery, 'f' | 'q'> => ({ f: REGISTER_BAR.term(address) || null, q: address.q.trim() || null })
 
 // ---- words of a row -------------------------------------------------------------------------------------------------------
 
@@ -304,11 +267,10 @@ export interface RegisterListModel {
   readonly prefix: string
   readonly can: QualityCan
   readonly rows: Read<readonly Entry[]>
-  readonly view: RegisterView
-  readonly filters: RegisterFilters
-  readonly query: string
+  readonly address: RegisterAddress
   readonly limit: number
-  readonly tiles: Partial<Record<TileId, TileCount | null>>
+  /** N33: counted by the database under the bar and the search (undefined: not read yet; null: could not be counted). */
+  readonly tiles: RegisterCounts | null | undefined
   /** B-W2b-271: the API's tiles behind "Authority notices due or sent" and "Recalls in progress" (null: could not be read). */
   readonly depthTiles?: { readonly notices: { drafts: number; sentThisYear: number } | null; readonly recalls: { unitsStillOut: number } | null } | null
   readonly asOf: string | null

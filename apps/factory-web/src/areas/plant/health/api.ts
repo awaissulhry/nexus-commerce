@@ -122,7 +122,8 @@ export type VisitRow = z.infer<typeof visitRowSchema>
 export interface VisitQuery {
   readonly siteId: string | null
   readonly status: 'open' | 'done' | 'cancelled' | 'all'
-  readonly type: VisitType | null
+  /** N33: the filter bar's term, in the body. */
+  readonly f: string
 }
 
 /** Rows per read of the due list (the API's most). */
@@ -131,7 +132,7 @@ export const VISIT_PAGE = 200
 /** POST /safety/health/visits/list (safety.health.view): the due list with names — recorded LIST, one per company. */
 export const listVisits = (api: ApiClient, query: VisitQuery, offset = 0) =>
   api.post('/safety/health/visits/list', {
-    body: { ...(query.siteId ? { siteId: query.siteId } : {}), status: query.status, ...(query.type ? { type: query.type } : {}), offset, limit: VISIT_PAGE },
+    body: { ...(query.siteId ? { siteId: query.siteId } : {}), status: query.status, ...(query.f ? { f: query.f } : {}), offset, limit: VISIT_PAGE },
     schema: z.object({ today: z.string(), visits: z.array(visitRowSchema), more: z.boolean(), recorded: z.boolean() }),
   })
 
@@ -201,8 +202,8 @@ export type JudgementRow = z.infer<typeof judgementRowSchema>
 export type JudgementFilter = JudgementState | 'current' | 'all'
 
 /** GET /safety/health/judgements (view): ANONYMISED — day, expiry, state, from a visit, a copy on file. Nothing recorded. */
-export const listJudgements = (api: ApiClient, siteId: string | null, state: JudgementFilter, offset = 0, signal?: AbortSignal) =>
-  api.get('/safety/health/judgements', { query: { ...(siteId ? { siteId } : {}), state, offset: String(offset), limit: String(VISIT_PAGE) }, schema: z.object({ today: z.string(), judgements: z.array(judgementRowSchema), more: z.boolean() }), signal })
+export const listJudgements = (api: ApiClient, siteId: string | null, state: JudgementFilter, f = '', offset = 0, signal?: AbortSignal) =>
+  api.get('/safety/health/judgements', { query: { ...(siteId ? { siteId } : {}), state, ...(f ? { f } : {}), offset: String(offset), limit: String(VISIT_PAGE) }, schema: z.object({ today: z.string(), judgements: z.array(judgementRowSchema), more: z.boolean() }), signal })
 
 const judgementValues = { employee: person, outcome: z.enum(FITNESS_OUTCOMES), taskLimits: z.string().nullable(), unfitUntil: z.string().nullable() }
 export const shownSchema = judgementRowSchema.extend(judgementValues)

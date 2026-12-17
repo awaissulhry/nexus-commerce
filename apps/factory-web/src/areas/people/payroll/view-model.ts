@@ -163,7 +163,8 @@ export interface PayrollActions extends ExportDialogActions {
   onDismissNotice?: () => void
   onRetryMonth?: () => void
   // the Exports
-  onYear?: (year: number | null) => void
+  /** N33: the bar of the Exports changed. */
+  onBar?: (term: string) => void
   onMore?: () => void
   onRetryExports?: () => void
   onShowUpdates?: () => void

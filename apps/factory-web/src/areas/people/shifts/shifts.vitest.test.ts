@@ -28,7 +28,7 @@ import {
   datesOf,
   draftsOf,
   echoOf,
-  filterOptions,
+  linesSeen,
   heldCells,
   holds,
   hoursWords,
@@ -79,7 +79,7 @@ const marta = DEMO_ROWS[5]!
 describe('the address and its range', () => {
   it('reads and writes the terms, defaults left out, other terms kept', () => {
     const address = shiftsAddressOf(params('span=month&from=2026-11-10&line=l1&team=t1&open=r1&print=1'))
-    expect(address).toEqual({ span: 'month', from: '2026-11-10', to: null, lineId: 'l1', teamId: 't1', open: 'r1', isNew: false })
+    expect(address).toEqual({ span: 'month', from: '2026-11-10', to: null, lineId: 'l1', teamId: 't1', f: '', f2: '', open: 'r1', isNew: false })
     expect(shiftsAddressText(address, params('print=1'))).toBe('?print=1&span=month&from=2026-11-10&line=l1&team=t1&open=r1')
     expect(shiftsAddressText(shiftsAddressOf(params('')))).toBe('')
     expect(shiftsAddressOf(params('from=not-a-day')).from).toBeNull()
@@ -132,10 +132,8 @@ describe('the sheet', () => {
     expect(foot?.kind === 'foot' && foot.days['2026-11-02']?.shifts[0]).toEqual({ label: 'Morning', startMinute: 360, endMinute: 840, people: 3 })
   })
 
-  it('keeps the filter\'s lines and teams when a read is narrowed', () => {
-    const all = filterOptions(DEMO_ROWS, { lines: [], teams: [] })
-    expect(filterOptions(DEMO_ROWS.slice(0, 1), all).lines).toHaveLength(2)
-    expect(all.teams.map((team) => team.code)).toEqual(['T-A1', 'T-B1'])
+  it('keeps the lines a request may name when a read is narrowed', () => {
+    expect(linesSeen(DEMO_ROWS.slice(0, 1), linesSeen(DEMO_ROWS, []))).toHaveLength(2)
   })
 
   it('a range covers people only: group and foot rows are left out', () => {
@@ -412,10 +410,9 @@ describe('calls', () => {
 
   it('reads the roster with the filters set, and writes cells as one command', async () => {
     const { calls, api } = recorder()
-    await readRoster(api, { siteId: 's1', from: '2026-11-02', to: '2026-11-08', lineId: null, teamId: 't1' }).catch(() => undefined)
+    await readRoster(api, { siteId: 's1', from: '2026-11-02', to: '2026-11-08', f: 'team:t1' }).catch(() => undefined)
     expect(calls[0]?.path).toContain('/people/shifts/roster?')
-    expect(calls[0]?.path).toContain('teamId=t1')
-    expect(calls[0]?.path).not.toContain('lineId')
+    expect(calls[0]?.path).toContain('f=team%3At1')
     await writeCells(api, [{ employeeId: 'e1', date: '2026-11-03', version: null, set: { kind: 'OFF' } }], 'key-1').catch(() => undefined)
     expect(calls[1]).toMatchObject({ method: 'POST', key: 'key-1', body: { cells: [{ employeeId: 'e1', date: '2026-11-03', version: null, set: { kind: 'OFF' } }] } })
   })

@@ -136,6 +136,12 @@ describe('a card and a SEPA debit payment of a payment intent read back (B-W2b-F
     expect(new Set(banks.map((row: Json) => row.method))).toEqual(new Set(['BANK_TRANSFER']))
     const all = (await ok('GET', `/payments?companyId=${A.company}&limit=200`)).payments
     expect(new Set(all.map((row: Json) => row.method))).toEqual(new Set(['BANK_TRANSFER', 'CARD', 'SEPA_DEBIT']))
+    // N33: the filter bar — several methods, the amount, the bank reference by its payment.
+    const bar = async (term: string) => (await ok('GET', `/payments?companyId=${A.company}&limit=200&f=${encodeURIComponent(term)}`)).payments.map((row: Json) => row.id)
+    expect(await bar('method:CARD,SEPA_DEBIT')).toEqual(all.filter((row: Json) => row.method !== 'BANK_TRANSFER').map((row: Json) => row.id))
+    expect(await bar('amount>=24400;amount<=24400;received:today')).toEqual(all.filter((row: Json) => row.amount === 24_400 && row.receivedOn === TODAY).map((row: Json) => row.id))
+    expect(await bar(`reference:${ids.CARD}`)).toEqual([ids.CARD])
+    expect((await ok('GET', '/list-filters/finance.payments/reference?q=pi-w2bf7-card')).choices).toEqual([{ value: ids.CARD, label: 'PI-W2BF7-CARD' }])
   })
 
   it('the accounting export’s PAYMENTS journal carries each method as recorded', async () => {

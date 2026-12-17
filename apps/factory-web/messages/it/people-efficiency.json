@@ -23,8 +23,6 @@
     "label": "Ambito",
     "line": "Linea",
     "allLines": "Tutte le linee",
-    "style": "Modello",
-    "allStyles": "Tutti i modelli",
     "compare": "Confronta col periodo precedente"
   },
   "updates_one": "{count} aggiornamento · Mostra",

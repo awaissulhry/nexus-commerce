@@ -145,6 +145,27 @@ describe('the HR register (SCR-084)', () => {
     expect((await ok('hr', 'GET', '/people/employees/unlinked-workers')).workers.map((row: Json) => [row.id, row.site.code, row.displayName])).toEqual([[T.b1Lead, 'B1', 'Seed Worker B1-2']])
   })
 
+  it('N33: the filter bar narrows the list and its tiles alike, its choices stay behind the list’s wall', async () => {
+    const codes = async (session: string, f: string, more = '') => (await ok(session, 'GET', `/people/employees?f=${encodeURIComponent(f)}${more}`)).employees.map((row: Json) => row.lastName)
+    // The notice is worked out from each floor sign-in; a person with none is in no state.
+    expect(await codes('hr', 'notice:MISSING')).toContain('Employee Two')
+    expect(await codes('hr', 'notice:MISSING')).not.toContain('Employee One')
+    expect(await codes('hr', 'notice:ACKNOWLEDGED')).toContain('Employee One')
+    expect(await codes('hr', 'notice:MISSING,ACKNOWLEDGED,NONE_IN_FORCE')).not.toContain('Office Clerk')
+    // A step of the record's life, as the Status column says it.
+    expect(await codes('hr', 'status:LEAVING,LEFT', '&rows=ALL')).toEqual(expect.arrayContaining(['Office Clerk']))
+    expect(await codes('hr', 'status:LEAVING,LEFT', '&rows=ALL')).not.toContain('Employee One')
+    expect(await codes('hr', `team:${people.teamIds.a}`)).toEqual(['Agency Worker', 'Employee One', 'Employee Two'])
+    const under = await ok('hr', 'GET', `/people/employees/counts?f=${encodeURIComponent(`team:${people.teamIds.a}`)}`)
+    expect(under.tiles).toMatchObject({ ACTIVE: 3, LEAVING: 0 })
+    expect(under.problems.map((problem: Json) => problem.code)).toEqual(['NOTICE_NOT_ACKNOWLEDGED', 'UNLINKED_WORKERS']) // never narrowed
+    // Company B's reader is offered company B only.
+    const sites = async (session: string) => (await ok(session, 'GET', `/list-filters/people.employees/site?picked=${T.siteA1}`)).choices.map((choice: Json) => choice.value)
+    expect(await sites('hr')).toEqual(expect.arrayContaining([T.siteA1, T.siteB1]))
+    expect(await sites('companyB')).toEqual([T.siteB1])
+    expect((await call('none', 'GET', '/list-filters/people.employees/site')).statusCode).toBe(403)
+  })
+
   it('opens the record: floor sign-in read only, team history, loans, the leaver steps, what we do not keep', async () => {
     const e1 = await ok('hr', 'GET', `/people/employees/${people.employeeIds.e1}`)
     expect(e1.floorSignIns).toEqual([expect.objectContaining({ workerId: T.a1Operator, status: 'ACTIVE', badge: expect.objectContaining({ state: 'ACTIVE' }), notice: expect.objectContaining({ state: 'ACKNOWLEDGED' }), floorRoles: [{ key: 'operator', name: expect.any(String) }] })])

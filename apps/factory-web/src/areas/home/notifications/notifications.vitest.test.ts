@@ -12,7 +12,7 @@ import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { designScreen as shellScreen } from '../../../shell/office/fixtures'
 import { fetchCounts, fetchNotifications, markDone, markRead, markTabRead, muteProblem, muteRecord, readProblem, saveDigest, snoozeNotifications, wakeNotifications, writeProblem } from './api'
 import { designScreen } from './fixtures'
-import { bellWords, digestProblem, digestTimes, freshCount, idsOf, openAddress, pageKey, stateOf, tabOf, unreadOf, whenGroup, writeHeld, type Notification } from './model'
+import { barPicked, bellWords, digestProblem, digestTimes, freshCount, idsOf, NOTIFICATIONS_BAR, openAddress, pageKey, stateOf, tabOf, tabPicked, unreadOf, whenGroup, writeHeld, type Notification } from './model'
 import { listSchema, rowsOf, togetherWords } from './model' // B-TH-239
 import { rowWords } from './words' // B-TH-239
 import { notificationKeys } from './view/NotificationsView'
@@ -59,11 +59,22 @@ const base: Notification = {
 }
 const LIST = { asOf: '2026-10-29T09:42:00.000Z', tab: 'ALL', state: 'OPEN', counts: COUNTS, items: [base], nextCursor: null, live: { events: ['notification.created'] } }
 
+describe('N33 — the filter bar', () => {
+  it('a state is its button, a kind takes the tab’s place, and a tab takes the kind out', () => {
+    const mentions = { tab: 'MENTION', state: 'SNOOZED', f: 'unread:yes' } as const
+    expect(NOTIFICATIONS_BAR.term(mentions)).toBe('unread:yes;state:SNOOZED')
+    expect(barPicked(mentions, 'state:OPEN,DONE')).toEqual({ state: 'ALL', f: 'state:OPEN,DONE' })
+    expect(barPicked(mentions, 'kind:ALERT;state:SNOOZED')).toEqual({ tab: 'ALL', state: 'SNOOZED', f: 'kind:ALERT' })
+    expect(barPicked(mentions, '')).toEqual({ state: 'OPEN', f: '' })
+    expect(tabPicked({ tab: 'ALL', state: 'OPEN', f: 'kind:ALERT;unread:yes' }, 'APPROVAL')).toEqual({ tab: 'APPROVAL', f: 'unread:yes' })
+  })
+})
+
 describe('Notifications call the API through its one client (SCR-005)', () => {
   it('reads my list by tab and state, and the bell’s counts', async () => {
     const list = client(() => json(200, LIST))
-    const answer = await fetchNotifications(list.api, { tab: 'MENTION', state: 'SNOOZED', cursor: 'c2' })
-    expect(list.sent().url).toBe('/api/notifications?tab=MENTION&state=SNOOZED&cursor=c2&limit=50')
+    const answer = await fetchNotifications(list.api, { tab: 'MENTION', state: 'SNOOZED', f: 'unread:yes', cursor: 'c2' })
+    expect(list.sent().url).toBe('/api/notifications?tab=MENTION&state=SNOOZED&f=unread%3Ayes&cursor=c2&limit=50')
     expect(list.sent().headers.get('x-factory-company')).toBe('DEMO')
     expect(answer.items[0]!.id).toBe('n1')
     const bell = client(() => json(200, { asOf: LIST.asOf, ...COUNTS, live: LIST.live }))

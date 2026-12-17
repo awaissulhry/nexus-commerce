@@ -35,8 +35,6 @@
     "count_one": "{count} chiave",
     "count_other": "{count} chiavi",
     "search": "Cerca chiavi o conti",
-    "kindLabel": "Tipo di chiave",
-    "allKinds": "Ogni tipo",
     "viewsLabel": "Quali chiavi",
     "view": {
       "all": "Tutte",
@@ -72,7 +70,7 @@
     "whoAt": "{who} il {at}",
     "noMatch": {
       "title": "Nessuna chiave corrisponde",
-      "body": "Nessuna chiave di questo tipo e vista corrisponde alla ricerca.",
+      "body": "Nessuna chiave di questa vista corrisponde alla ricerca.",
       "other": "Ogni riga indica una chiave registrata da Nexus: nulla è tenuto a parte."
     },
     "clear": "Mostra tutte le chiavi",

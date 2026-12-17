@@ -29,6 +29,8 @@ export interface ListFilter {
    * read. A field that is not here is asked on the server. Never for a list read page by page: it would name only the rows on screen.
    */
   readonly own?: Readonly<Record<string, readonly FilterChoice[] | null>> | undefined
+  /** The words of a read field whose choices are codes the pages have words for (a kind of record): the server answers the codes of the rows. */
+  readonly says?: Readonly<Record<string, (value: string) => string | undefined>> | undefined
   /** The currency of the list's amounts, when they have only one (else the bound is a plain number: each amount in its own currency). */
   readonly currency?: string | undefined
 }
@@ -45,6 +47,19 @@ export function rowChoices<Row>(rows: readonly Row[] | null | undefined, read: (
   const found = new Map<string, FilterChoice>()
   for (const row of rows) for (const choice of [read(row) ?? []].flat() as FilterChoice[]) found.set(choice.value, choice)
   return [...found.values()].sort((a, b) => a.label.localeCompare(b.label))
+}
+
+/** A language or a country as a choice of a whole list, by its name in the reader's language (the code when it has none). */
+export function codeChoice(type: 'language' | 'region', code: string): FilterChoice {
+  const nameIn = (locale: 'en' | 'it'): string => {
+    try {
+      const name = new Intl.DisplayNames([locale], { type }).of(code) ?? code
+      return name.charAt(0).toLocaleUpperCase(locale) + name.slice(1)
+    } catch {
+      return code
+    }
+  }
+  return { value: code, label: nameIn('en'), names: { en: nameIn('en'), it: nameIn('it') } }
 }
 
 /** The term as this person may read it. `refused`: fields of the link that are not available to them. */
@@ -171,7 +186,8 @@ export function addressBar<const Spec extends ListFilterSpec, Address extends Ba
         const view = viewOf(address)
         const picked = valuesIn(spec, next, views.field)
         const about = views.about?.[view]
-        const said = about !== undefined && valuesIn(spec, next, about).length > 0
+        // Any kind of field: a view may speak about a day ("Overdue" is the due day), not only about a choice.
+        const said = about !== undefined && readTerm(spec, next, () => true).asks.has(about)
         const beside = !said && view !== views.all && view !== views.base && views.states[view] === undefined && !picked.some((state) => views.excludes?.[view]?.includes(state))
         const own = picked.length === 1 ? Object.keys(views.states).find((name) => views.states[name] === picked[0]) : undefined
         if (!beside) {

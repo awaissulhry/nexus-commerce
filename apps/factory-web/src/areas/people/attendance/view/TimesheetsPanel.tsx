@@ -3,16 +3,18 @@
 import { useMemo } from 'react'
 import Link from 'next/link'
 import { FileQuestion, Stamp, ThumbsUp } from 'lucide-react'
+import { TIMESHEET_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { SelectionLabel } from '@nexus/ui/grid'
 import { EmptyState } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import { listFilter } from '../../../../list-frame/filters/model'
 import type { TimesheetRow } from '../api'
-import { dayShort, monthWords, TIMESHEET_TONE, timesheetNotSelectable, timesheetVerb } from '../model'
+import { dayShort, monthWords, placesHidden, SHEETS_BAR, TIMESHEET_TONE, timesheetNotSelectable, timesheetVerb } from '../model'
 import type { AttendanceActions, AttendanceModel } from '../view-model'
-import { useAttendanceWords } from './parts'
+import { placeChoices, useAttendanceWords } from './parts'
 
 /**
  * Timesheets (MES-230; design new tab "Person timesheet"): the month per person, approved by the lead, then HR. A row says the
@@ -45,6 +47,15 @@ export function TimesheetsPanel({ model, actions, onHelp }: { model: AttendanceM
 
   const picked = useMemo(() => (items ?? []).filter((row) => model.timesheets.selected.includes(row.id) && row.ready && timesheetVerb(row, can)), [items, model.timesheets.selected, can])
   const decides = can.timesheetLead || can.timesheetHr
+  // N33: the list's filter bar.
+  const bar = listFilter(TIMESHEET_FILTERS, {
+    term: SHEETS_BAR.term(model.address),
+    onTerm: (term) => actions?.onAddress(SHEETS_BAR.change(model.address, term)),
+    labels: { line: t('col.line'), stage: t('col.stage') },
+    words: { stage: (value) => t(`stage.${value}`) },
+    hide: placesHidden(model),
+    own: placeChoices(model),
+  })
   const prepare = model.timesheets.canPrepare ? (
     <Button size="sm" variant="secondary" onClick={() => actions?.onPrepare()} heldReason={model.timesheets.busy ? t('held.working') : model.scope.allSites ? t('held.pickSite') : null}>
       {t('timesheets.prepare', { month: monthWords(model.month, locale) })}
@@ -66,6 +77,7 @@ export function TimesheetsPanel({ model, actions, onHelp }: { model: AttendanceM
         onHelp={onHelp}
         onOpen={(row) => window.open(href(row), '_blank', 'noopener')}
         cards={{ hrefOf: href }}
+        filter={bar}
         {...(prepare ? { right: prepare } : {})}
         {...(model.timesheets.more ? { more: { label: t('days.more'), onMore: () => actions?.onMoreTimesheets() } } : {})}
         {...(decides
@@ -97,7 +109,7 @@ export function TimesheetsPanel({ model, actions, onHelp }: { model: AttendanceM
                 </Button>
               }
             />
-          ) : items && items.length === 0 ? (
+          ) : items && items.length === 0 && !bar.term ? (
             <EmptyState icon={<Stamp size={22} aria-hidden />} title={t('timesheets.none')} description={t(model.timesheets.canPrepare ? 'timesheets.noneBody' : 'timesheets.noneLead')} />
           ) : undefined
         }

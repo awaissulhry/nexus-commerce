@@ -215,6 +215,10 @@ describe('the SDI inbox (Z8:06)', () => {
     await ok('finance', 'POST', '/payables/sdi/pickup', { companyId: A.company })
     const inbox = await ok('finance', 'GET', `/payables/sdi/inbox?companyId=${A.company}&status=OPEN`)
     expect(inbox.counts).toMatchObject({ open: 1 })
+    // N33: the filter bar narrows the rows; the counts are of the whole inbox.
+    const waiting = async (f: string) => ok('finance', 'GET', `/payables/sdi/inbox?companyId=${A.company}&f=${encodeURIComponent(f)}`)
+    expect((await waiting('state:OPEN;reason:SUPPLIER_UNKNOWN;received:today')).items).toHaveLength(1)
+    expect(await waiting('reason:UNREADABLE')).toMatchObject({ items: [], counts: { open: 1 } })
     expect(inbox.items[0]).toMatchObject({ problem: 'SUPPLIER_UNKNOWN', attempts: 2, status: 'OPEN', problemText: expect.stringContaining('not a supplier among the parties') })
     itemId = inbox.items[0].id
     const status = await ok('finance', 'GET', `/payables/sdi?companyId=${A.company}`)

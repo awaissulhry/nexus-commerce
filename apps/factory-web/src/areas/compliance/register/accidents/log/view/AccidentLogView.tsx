@@ -3,24 +3,25 @@
 import { useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { Copy, Download, ScrollText, X } from 'lucide-react'
-import { ACCIDENT_OUTCOMES, type AccidentOutcome } from '@nexus/factory-domain/sales/safety-reports/rules'
+import { ACCIDENT_LOG_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Skeleton } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../../lib/i18n/ds-parts'
+import { listFilter } from '../../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../../list-frame/ListFrame'
 import { Freshness, NoAccess, PageHead } from '../../../../../quality/_shared/parts'
 import type { LiveState } from '../../../../../quality/_shared/model'
 import type { AccidentLog, LogEntry } from '../../api'
-import { logFiltered, logRows, reportHref, REPORTS_PATH, type LogAddress, type SafetyCan } from '../../model'
+import { LOG_BAR, LOG_MAX, LOG_VIEWS, reportHref, REPORTS_PATH, type LogAddress, type LogView, type SafetyCan } from '../../model'
 import { AuthorityCell, OutcomeTag, SafetyMessages, useWords } from '../../parts'
 
 /**
  * SCR-422 — the accident log (design compliance.register page.h "Accident log (W2b)", moved here from W2b-4 with SAL-423; Reg.
  * (EU) 2023/988 art. 20): one line per accident a safety report recorded — its newest revision — with the day, the place, the
  * product, what came of it (coarsely, never the injury) and whether the market surveillance authority was told; the ones to
- * tell (a death or serious harm, not told) first. Tiles = saved views; Rows ▾, What came of it ▾, Period ▾ as chips; the ONE
+ * tell (a death or serious harm, not told) first. Tiles = saved views; Rows ▾; the filter bar (N33); the ONE
  * list frame (select-all, shift range, Copy N numbers and Export N while rows are selected, keys in the footer icon). A row
  * opens its report; ⋯ Record a revision… / The authority was told… open the report's own dialog. GPSR's reach to PPE is the
  * Owner's open question (Q37): the log is kept either way, and the page says so. Fetches nothing.
@@ -30,13 +31,12 @@ export interface AccidentLogModel {
   readonly prefix: string
   readonly can: SafetyCan
   readonly address: LogAddress
-  readonly rows: { readonly items: readonly LogEntry[] | null; readonly problem: string | null }
+  /** `total`: the accidents the filters keep (`items` may be the first page of them). */
+  readonly rows: { readonly items: readonly LogEntry[] | null; readonly problem: string | null; readonly total?: number | null; readonly loadingMore?: boolean }
   readonly tiles: AccidentLog['tiles'] | null
   readonly asOf: string | null
   readonly live: LiveState
   readonly updates: number
-  /** Today (`YYYY-MM-DD`) for the period presets. */
-  readonly today: string
   readonly selected?: readonly string[]
   readonly focusRow?: number
   readonly keysOpen?: boolean
@@ -44,7 +44,7 @@ export interface AccidentLogModel {
 
 export interface AccidentLogActions {
   onAddress?: (patch: Partial<LogAddress>) => void
-  onClear?: () => void
+  onMore?: () => void
   onRetry?: () => void
   onShowUpdates?: () => void
   onOpen?: (entry: LogEntry) => void
@@ -61,30 +61,12 @@ export function AccidentLogView({ model, actions }: { model: AccidentLogModel; a
   )
 }
 
-type Period = 'all' | 'year' | 'twelve' | 'thirty'
-const PERIODS: readonly Period[] = ['all', 'year', 'twelve', 'thirty']
-
-/** A period's first day from today (none for all). */
-export function periodFrom(period: Period, today: string): string | null {
-  if (period === 'all') return null
-  if (period === 'year') return `${today.slice(0, 4)}-01-01`
-  const day = new Date(`${today}T12:00:00Z`)
-  if (period === 'twelve') day.setUTCFullYear(day.getUTCFullYear() - 1)
-  else day.setUTCDate(day.getUTCDate() - 30)
-  return day.toISOString().slice(0, 10)
-}
-
-function periodOf(address: LogAddress, today: string): Period | null {
-  if (!address.from && !address.to) return 'all'
-  return PERIODS.find((period) => period !== 'all' && address.to === null && periodFrom(period, today) === address.from) ?? null
-}
-
 function LogBody({ model, actions }: { model: AccidentLogModel; actions?: AccidentLogActions }) {
   const { t, day } = useWords()
   const ds = useDsWords()
   const live = useRef({ actions, model })
   live.current = { actions, model }
-  const rows = useMemo(() => (model.rows.items ? logRows(model.rows.items, model.address) : null), [model.rows.items, model.address])
+  const rows = model.rows.items
   const selected = model.selected ?? []
   const selectedRows = (rows ?? []).filter((row) => selected.includes(row.reportId))
 
@@ -136,54 +118,35 @@ function LogBody({ model, actions }: { model: AccidentLogModel; actions?: Accide
 
   const address = model.address
   const set = (patch: Partial<LogAddress>) => actions?.onAddress?.(patch)
-  const filtered = logFiltered(address)
-  const period = periodOf(address, model.today)
+  const onView = (view: LogView) => set(LOG_BAR.view(address, view))
+  const term = LOG_BAR.term(address)
   const tile = (id: 'entries' | 'toTell' | 'told') => {
-    const active = id === 'entries' ? !filtered : id === 'toTell' ? address.toTell : address.told === 'yes' && !address.toTell
+    const view: LogView = id === 'entries' ? 'all' : id
+    const active = address.view === view
     const value = model.tiles ? model.tiles[id] : null
     return {
       label: t(`log.tile.${id}`),
       value: model.rows.items === null && !model.rows.problem ? <Skeleton width={36} height={22} /> : value === null ? '—' : String(value),
       hint: t(`log.tile.${id}Hint`),
       active,
-      onClick: () => (id === 'entries' ? actions?.onClear?.() : id === 'toTell' ? set({ toTell: !address.toTell, told: null }) : set({ told: address.told === 'yes' ? null : 'yes', toTell: false })),
+      onClick: () => onView(active ? 'all' : view),
     }
   }
   const viewItems: MenuItemDef[] = [
     { id: 'heading', heading: true, label: t('log.rowsHeading') } as MenuItemDef,
-    { id: 'all', label: t('log.view.all'), checked: !address.toTell && address.told === null, onSelect: () => set({ toTell: false, told: null }) },
-    { id: 'toTell', label: t('log.view.toTell'), checked: address.toTell, onSelect: () => set({ toTell: true, told: null }) },
-    { id: 'told', label: t('log.view.told'), checked: address.told === 'yes' && !address.toTell, onSelect: () => set({ toTell: false, told: 'yes' }) },
-    { id: 'notTold', label: t('log.view.notTold'), checked: address.told === 'no' && !address.toTell, onSelect: () => set({ toTell: false, told: 'no' }) },
+    ...LOG_VIEWS.map((view) => ({ id: view, label: t(`log.view.${view}`), checked: address.view === view, onSelect: () => onView(view) }) as MenuItemDef),
   ]
-  const outcomeItems: MenuItemDef[] = [
-    { id: 'heading', heading: true, label: t('log.col.outcome') } as MenuItemDef,
-    ...ACCIDENT_OUTCOMES.map((outcome) => ({ id: outcome, label: t(`outcome.${outcome}`), checked: address.outcome === outcome, onSelect: () => set({ outcome: address.outcome === outcome ? null : (outcome as AccidentOutcome) }) }) as MenuItemDef),
-  ]
-  const periodItems: MenuItemDef[] = [
-    { id: 'heading', heading: true, label: t('log.period') } as MenuItemDef,
-    ...PERIODS.map((value) => ({ id: value, label: t(`log.periodValue.${value}`), checked: period === value, onSelect: () => set({ from: periodFrom(value, model.today), to: null }) }) as MenuItemDef),
-  ]
-  const viewWord = address.toTell ? t('log.view.toTell') : address.told === 'yes' ? t('log.view.told') : address.told === 'no' ? t('log.view.notTold') : t('log.view.all')
   const chip = (key: string, label: string, onRemove: () => void) => (
     <FilterChip key={key} pressed onClick={onRemove} aria-label={t('list.removeFilter', { name: label })}>
       {label} <X size={12} aria-hidden />
     </FilterChip>
   )
-  const periodWord = period ? t(`log.periodValue.${period}`) : t('log.periodRange', { from: day(address.from), to: day(address.to) })
   const tools = (
     <>
-      <Menu label={t('log.rows', { view: viewWord })} items={viewItems} />
-      <Menu label={address.outcome ? t('log.outcomeIs', { outcome: t(`outcome.${address.outcome}`) }) : t('log.col.outcome')} items={outcomeItems} />
-      <Menu label={t('log.periodIs', { period: periodWord })} items={periodItems} />
-      {filtered && (
+      <Menu label={t('log.rows', { view: t(`log.view.${address.view}`) })} items={viewItems} />
+      {address.view === 'toTell' && (
         <span className="fw-acc-actions" aria-label={t('list.activeFilters')}>
-          {(address.toTell || address.told) && chip('view', viewWord, () => set({ toTell: false, told: null }))}
-          {address.outcome && chip('outcome', t(`outcome.${address.outcome}`), () => set({ outcome: null }))}
-          {(address.from || address.to) && chip('period', periodWord, () => set({ from: null, to: null }))}
-          <Button size="sm" variant="quiet" onClick={() => actions?.onClear?.()}>
-            {t('list.clearAll')}
-          </Button>
+          {chip('view', t('log.view.toTell'), () => onView('all'))}
         </span>
       )}
     </>
@@ -209,11 +172,11 @@ function LogBody({ model, actions }: { model: AccidentLogModel; actions?: Accide
       }
     />
   ) : rows !== null && rows.length === 0 ? (
-    filtered ? (
+    term ? undefined : address.view === 'toTell' ? (
       <EmptyState
         title={t('list.noMatch')}
         action={
-          <Button size="sm" onClick={() => actions?.onClear?.()}>
+          <Button size="sm" onClick={() => onView('all')}>
             {t('list.clearAll')}
           </Button>
         }
@@ -247,8 +210,15 @@ function LogBody({ model, actions }: { model: AccidentLogModel; actions?: Accide
         rows={model.rows.problem ? [] : rows}
         rowId={(row) => row.reportId}
         columns={columns}
-        count={t('log.count', { count: rows?.length ?? 0 })}
+        count={t('log.count', { count: model.rows.total ?? rows?.length ?? 0 })}
         tools={tools}
+        filter={listFilter(ACCIDENT_LOG_FILTERS, {
+          term,
+          onTerm: (next) => set(LOG_BAR.change(address, next)),
+          words: { outcome: (value) => t(`outcome.${value}`) },
+          labels: { outcome: t('log.col.outcome'), date: t('log.col.day') },
+        })}
+        more={rows !== null && (model.rows.total ?? 0) > rows.length && rows.length < LOG_MAX ? { label: t('list.showMore'), onMore: () => actions?.onMore?.(), held: model.rows.loadingMore ? t('common.loading') : null } : null}
         selection={{ selected, onChange: (ids) => actions?.onSelect?.(ids), actions: bulk }}
         updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}
         onOpen={(row) => actions?.onOpen?.(row)}

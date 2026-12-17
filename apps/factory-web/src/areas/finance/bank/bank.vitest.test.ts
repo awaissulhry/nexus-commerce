@@ -13,6 +13,7 @@ import { F1_ANSWER, L_FEES, L_MATCHED, L_OUT, L_STALE, L_SURE, L_TWO, PLAN, ROLE
 import {
   acceptHeld,
   addressOf,
+  BANK_BAR,
   bankCanOf,
   bankHref,
   chooseHeld,
@@ -86,9 +87,19 @@ describe('the lists equal factory-domain’s', () => {
 describe('the page’s address', () => {
   it('keeps the view, the open line, the statement, the import and the figures', () => {
     const address = addressOf(new URLSearchParams(`view=SURE&line=${L_SURE.id}&import=1&figures=new`))
-    expect(address).toEqual({ view: 'SURE', statement: null, line: L_SURE.id, importing: true, figures: 'new', correct: false })
+    expect(address).toEqual({ f: '', view: 'SURE', statement: null, line: L_SURE.id, importing: true, figures: 'new', correct: false })
     expect(bankHref('/w/DEMO', address)).toBe(`/w/DEMO/finance/bank?view=SURE&line=${L_SURE.id}&import=1&figures=new`)
     expect(bankHref('/w/DEMO', EMPTY_ADDRESS)).toBe('/w/DEMO/finance/bank')
+    // N33: "Matched" is a state of the filter bar (its old link is read into it); a tile and the bar stand together.
+    const at = (query: string) => addressOf(new URLSearchParams(query))
+    expect(BANK_BAR.term(at('view=MATCHED&f=direction:IN'))).toBe('direction:IN;state:MATCHED')
+    expect(BANK_BAR.change(at('view=SURE'), 'direction:IN')).toEqual({ f: 'direction:IN' })
+    expect(BANK_BAR.change(at('view=SURE'), 'state:MATCHED')).toEqual({ f: '', view: 'MATCHED' })
+    expect(BANK_BAR.change(at('view=MATCHED'), 'direction:IN')).toEqual({ f: 'direction:IN', view: 'TO_MATCH' })
+    expect(BANK_BAR.change(at(''), 'state:TO_MATCH')).toEqual({ f: 'state:TO_MATCH', view: 'ALL' })
+    expect(BANK_BAR.view(at('view=MATCHED&f=direction:IN'), 'OLD')).toEqual({ f: 'direction:IN', view: 'OLD' })
+    expect(BANK_BAR.counts(at('view=MATCHED&f=direction:IN'))).toBe('direction:IN')
+    expect(bankHref('/w/DEMO', { ...at(`statement=${L_SURE.statementId}`), ...BANK_BAR.change(at(''), 'state:MATCHED') })).toBe(`/w/DEMO/finance/bank?statement=${L_SURE.statementId}&view=MATCHED`)
     // A statement wins over the view; a wrong view is the default; a correction needs figures open.
     expect(addressOf(new URLSearchParams(`view=NOPE&statement=${L_SURE.statementId}&correct=1`))).toMatchObject({ view: 'TO_MATCH', statement: L_SURE.statementId, correct: false })
   })

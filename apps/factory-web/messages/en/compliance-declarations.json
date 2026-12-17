@@ -75,11 +75,26 @@
   "tile": {
     "title": "Declaration tiles",
     "failed": "The tiles could not be read",
-    "issued": { "label": "Issued", "hint": "Signed declarations and leaflets in force" },
-    "drafts": { "label": "Drafts", "hint": "Generated drafts stay drafts until GATE-PPE-TEXTS" },
-    "languagesMissing": { "label": "Languages missing for markets sold", "hint": "A market you sell in needs a language no document has" },
-    "supersededIn30Days": { "label": "Superseded in 30 days", "hint": "Replaced by a newer revision this month" },
-    "batchesShippedWithoutVersion": { "label": "Batches shipped without a recorded version", "hint": "Should be 0: record what travelled" }
+    "issued": {
+      "label": "Issued",
+      "hint": "Signed declarations and leaflets in force"
+    },
+    "drafts": {
+      "label": "Drafts",
+      "hint": "Generated drafts stay drafts until GATE-PPE-TEXTS"
+    },
+    "languagesMissing": {
+      "label": "Languages missing for markets sold",
+      "hint": "A market you sell in needs a language no document has"
+    },
+    "supersededIn30Days": {
+      "label": "Superseded in 30 days",
+      "hint": "Replaced by a newer revision this month"
+    },
+    "batchesShippedWithoutVersion": {
+      "label": "Batches shipped without a recorded version",
+      "hint": "Should be 0: record what travelled"
+    }
   },
   "coverage": {
     "title": "Language coverage",
@@ -90,7 +105,12 @@
     "styleRev": "{name} · rev. {revision}",
     "cellLabel": "{style}, {kind}, {language}: {state}",
     "addLabel": "Add {language} to {style}",
-    "col": { "style": "Style", "kind": "Kind", "gaps": "Missing" },
+    "col": {
+      "style": "Style",
+      "kind": "Kind",
+      "gaps": "Missing",
+      "missingLanguage": "Missing language"
+    },
     "none": "None",
     "count_one": "{count} row",
     "count_other": "{count} rows",
@@ -109,23 +129,36 @@
     "MISSING": "Missing",
     "NOT_NEEDED": "Not needed"
   },
-  "kind": { "DECLARATION_OF_CONFORMITY": "EU declaration of conformity", "USER_INFORMATION": "User information" },
-  "kindShort": { "DECLARATION_OF_CONFORMITY": "DoC", "USER_INFORMATION": "User information" },
-  "status": { "DRAFT": "Draft", "ISSUED": "Issued", "SUPERSEDED": "Superseded", "WITHDRAWN": "Withdrawn" },
-  "origin": { "SIGNED": "Signed (uploaded)", "GENERATED": "Generated" },
-  "translation": { "DRAFT": "Ready to check", "IN_TRANSLATION": "In translation", "CHECKED": "Checked" },
-  "maker": { "COMPANY": "our company", "BRAND": "the brand" },
+  "kind": {
+    "DECLARATION_OF_CONFORMITY": "EU declaration of conformity",
+    "USER_INFORMATION": "User information"
+  },
+  "kindShort": {
+    "DECLARATION_OF_CONFORMITY": "DoC",
+    "USER_INFORMATION": "User information"
+  },
+  "status": {
+    "DRAFT": "Draft",
+    "ISSUED": "Issued",
+    "SUPERSEDED": "Superseded",
+    "WITHDRAWN": "Withdrawn"
+  },
+  "origin": {
+    "SIGNED": "Signed (uploaded)",
+    "GENERATED": "Generated"
+  },
+  "translation": {
+    "DRAFT": "Ready to check",
+    "IN_TRANSLATION": "In translation",
+    "CHECKED": "Checked"
+  },
+  "maker": {
+    "COMPANY": "our company",
+    "BRAND": "the brand"
+  },
   "grid": {
     "title": "Declarations",
     "search": "Number, style code or name",
-    "filterKind": "Kind",
-    "allKinds": "Every kind",
-    "filterStatus": "Status",
-    "allStatuses": "Every status",
-    "filterOrigin": "Origin",
-    "allOrigins": "Signed and generated",
-    "filterLanguage": "Language",
-    "allLanguages": "Every language",
     "failed": "The declarations could not be read",
     "noNumber": "No number yet",
     "translation": "Translation",
@@ -263,7 +296,9 @@
     "exported_other": "{count} rows exported as CSV.",
     "created": "Draft made. It stays a draft until a PPE consultant checks its template."
   },
-  "csv": { "file": "declarations {day}.csv" },
+  "csv": {
+    "file": "declarations {day}.csv"
+  },
   "new": {
     "title": "New declaration",
     "create_one": "Create draft ({count} language)",
@@ -334,7 +369,14 @@
     "translate_one": "Translate the gaps ({count} row)",
     "translate_other": "Translate the gaps ({count} rows)",
     "body": "Per style and kind: the languages the markets you sell in need (Rules & markets) against what is issued, gaps first.",
-    "col": { "style": "Style", "kind": "Kind", "needed": "Needed", "issued": "Issued", "gaps": "Missing", "next": "Next" },
+    "col": {
+      "style": "Style",
+      "kind": "Kind",
+      "needed": "Needed",
+      "issued": "Issued",
+      "gaps": "Missing",
+      "next": "Next"
+    },
     "noneIssued": "None issued",
     "noGaps": "Covered",
     "forMarkets": "for {markets}",
@@ -348,7 +390,13 @@
     "failed": "The list could not be read",
     "noneTitle": "Every batch is recorded",
     "none": "Every PPE batch that left has its DoC and user information version on record.",
-    "col": { "shipment": "Shipment", "shipped": "Shipped", "batch": "Batch · work order", "style": "Style", "next": "Next" },
+    "col": {
+      "shipment": "Shipment",
+      "shipped": "Shipped",
+      "batch": "Batch · work order",
+      "style": "Style",
+      "next": "Next"
+    },
     "record": "Record what travelled",
     "pack": "Compliance pack"
   },
@@ -434,7 +482,15 @@
     "styleFacts_one": "Revision {revision} · {category} · {count} garment",
     "styleFacts_other": "Revision {revision} · {category} · {count} garments",
     "documents": "Documents in the pack",
-    "col": { "document": "Document", "language": "Language", "revision": "Revision", "issued": "Issued", "file": "File", "path": "In the ZIP", "sha": "SHA-256" },
+    "col": {
+      "document": "Document",
+      "language": "Language",
+      "revision": "Revision",
+      "issued": "Issued",
+      "file": "File",
+      "path": "In the ZIP",
+      "sha": "SHA-256"
+    },
     "fallback": "{language} (not the buyer's)",
     "certificate": "Certificate {number} ({standard}), {body} ({bodyNumber}), valid to {to}.",
     "certificateNotValid": "Certificate {number} ({standard}), {body} ({bodyNumber}) was not valid on the shipping day (to {to}).",
@@ -459,7 +515,12 @@
     "sameShared": "Nothing changed: version {version} is shared with the customer.",
     "noDocuments": "No signed document of this style is in the pack."
   },
-  "category": { "NOT_PPE": "not PPE", "CATEGORY_I": "category I", "CATEGORY_II": "category II", "CATEGORY_III": "category III" },
+  "category": {
+    "NOT_PPE": "not PPE",
+    "CATEGORY_I": "category I",
+    "CATEGORY_II": "category II",
+    "CATEGORY_III": "category III"
+  },
   "record": {
     "back": "Declarations & instructions",
     "pdf": "PDF in a new tab",
@@ -477,7 +538,12 @@
     "withdrawn": "Withdrawn",
     "withdrawnBody": "A withdrawn draft stays on record. Batches already shipped keep the signed version recorded with them."
   },
-  "tab": { "content": "Content", "languages": "Languages", "batches": "Versions by batch", "publication": "Publication" },
+  "tab": {
+    "content": "Content",
+    "languages": "Languages",
+    "batches": "Versions by batch",
+    "publication": "Publication"
+  },
   "content": {
     "stale_one": "The records changed since this draft was made: {count} point differs.",
     "stale_other": "The records changed since this draft was made: {count} points differ.",
@@ -512,14 +578,33 @@
     "title": "Protector positions and fit",
     "sub": "From the style's protector placements (Annex II 1.3.1 and 1.4(b)).",
     "none": "No protector placement.",
-    "col": { "zone": "Zone", "protector": "Protector", "level": "Standard · level", "sizes": "Sizes", "note": "How to adjust" },
+    "col": {
+      "zone": "Zone",
+      "protector": "Protector",
+      "level": "Standard · level",
+      "sizes": "Sizes",
+      "note": "How to adjust"
+    },
     "everySize": "Every size"
   },
-  "zone": { "SHOULDER": "Shoulder", "ELBOW": "Elbow", "BACK": "Back", "CHEST": "Chest", "HIP": "Hip", "KNEE": "Knee" },
+  "zone": {
+    "SHOULDER": "Shoulder",
+    "ELBOW": "Elbow",
+    "BACK": "Back",
+    "CHEST": "Chest",
+    "HIP": "Hip",
+    "KNEE": "Knee"
+  },
   "spares": {
     "title": "Compatible spare protectors",
     "none": "No certified spare protector.",
-    "col": { "protector": "Protector", "zones": "Zones", "level": "Standard · level", "certificate": "Certificate", "placed": "Fitted" },
+    "col": {
+      "protector": "Protector",
+      "zones": "Zones",
+      "level": "Standard · level",
+      "certificate": "Certificate",
+      "placed": "Fitted"
+    },
     "validTo": "{number}, valid to {date}",
     "placed": "Fitted in the garment",
     "alternate": "Approved alternative"
@@ -539,7 +624,15 @@
     "title": "Languages",
     "sub": "Each language of this document, its state, who checked it and what is still to type.",
     "add": "Add a language",
-    "col": { "language": "Language", "status": "Status", "translation": "Translation", "checkedBy": "Checked by", "toType": "Still to type", "market": "Made for", "next": "Open" },
+    "col": {
+      "language": "Language",
+      "status": "Status",
+      "translation": "Translation",
+      "checkedBy": "Checked by",
+      "toType": "Still to type",
+      "market": "Made for",
+      "next": "Open"
+    },
     "nothingToType": "Nothing",
     "toType_one": "{count} part ({list})",
     "toType_other": "{count} parts ({list})",
@@ -552,7 +645,12 @@
   "packs": {
     "title": "Language packs per market",
     "sub": "Per market: the user-information languages it needs and their state for this revision (PRD-351).",
-    "col": { "market": "Market", "languages": "Languages", "live": "Ready for sale", "missing": "Missing" },
+    "col": {
+      "market": "Market",
+      "languages": "Languages",
+      "live": "Ready for sale",
+      "missing": "Missing"
+    },
     "off": "not sold there",
     "liveYes": "Yes: every language signed and issued",
     "liveNo": "Not yet"
@@ -653,7 +751,9 @@
     "notPpe": "Not PPE: no declaration needed.",
     "intro": "Revision {revision}, per language the markets need. Generated drafts stay drafts until GATE-PPE-TEXTS.",
     "none": "No market needs a language for this style yet.",
-    "col": { "language": "Language" },
+    "col": {
+      "language": "Language"
+    },
     "open": "{kind} {language}: {state}",
     "drafts": "Drafts made from the records",
     "draftNote": "draft until checked",

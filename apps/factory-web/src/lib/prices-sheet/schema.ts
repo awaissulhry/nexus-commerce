@@ -88,6 +88,8 @@ export const pricesReadSchema = z.object({
   kpis: z.object({ notEqual: z.number(), notPriced: z.number(), equal: z.number(), ownTotal: moneyText, officialTotal: moneyText }),
   tabs: z.object({ all: z.number(), neq: z.number(), open: z.number(), eq: z.number() }),
   lastChange: z.string().nullable(),
+  /** N33, the office: more orders wait than one read holds. */
+  cut: z.boolean().optional(),
 })
 export type PricesRead = z.infer<typeof pricesReadSchema>
 

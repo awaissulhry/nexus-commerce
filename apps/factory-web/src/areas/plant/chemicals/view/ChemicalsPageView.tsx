@@ -7,7 +7,7 @@ import { Button, Skeleton } from '@nexus/ui/primitives'
 import { UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { isListKey } from '../../../../list-frame/model'
-import { tilesOf, type TileId } from '../model'
+import { tileActive, tileChange, tilesOf, type TileId } from '../model'
 import type { ChemicalsPageActions, ChemicalsPageModel } from '../view-model'
 import '../chemicals.css'
 import { AddChemicalDialog } from './AddChemicalDialog'
@@ -80,9 +80,8 @@ function Page({ model, actions }: { model: ChemicalsPageModel; actions?: Chemica
 
   const counts = model.counts.status === 'ready' ? model.counts.value : null
   const tileClick = (id: TileId) => {
-    if (id === 'withoutSds' || id === 'toRequest') actions?.onAddress?.({ tile: address.tile === id ? null : id, status: 'ACTIVE' })
-    else if (id === 'cabinets') return actions?.onAddress?.({ qr: true })
-    else actions?.onAddress?.({ tile: null, status: 'ACTIVE' })
+    if (id === 'cabinets') return actions?.onAddress?.({ qr: true })
+    actions?.onAddress?.(tileChange(id, address))
     goTo(registerRef)
   }
   const metrics: Metric[] = tilesOf(counts).map((tile): Metric => ({
@@ -90,7 +89,7 @@ function Page({ model, actions }: { model: ChemicalsPageModel; actions?: Chemica
     value: tile.value === null ? model.counts.status === 'loading' ? <Skeleton width={40} height={24} /> : '—' : String(tile.value),
     hint: t(`tile.${tile.id}.hint`),
     onClick: () => tileClick(tile.id),
-    active: (tile.id === 'withoutSds' || tile.id === 'toRequest') && address.tile === tile.id,
+    active: tileActive(tile.id, address),
     ...(tile.id === 'withoutSds' && (tile.value ?? 0) > 0 ? { accent: 'var(--nds-danger)' } : {}),
     ...(tile.id === 'toRequest' && (tile.value ?? 0) > 0 ? { accent: 'var(--nds-warning)' } : {}),
   }))

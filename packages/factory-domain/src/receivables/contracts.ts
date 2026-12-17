@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, id, input, instant, output } from '../core/contracts'
 import { MAX_ADDRESS_LENGTH, MAX_RECIPIENTS } from '../email/rules'
 import { money } from '../money/marked'
+import { filterTerm } from '../views/filters/term' // N33
 import { LATE_INTEREST_MODES, MAX_LADDER_STEPS, MAX_OFFSET_DAYS, MIN_OFFSET_DAYS, REMINDER_ACTIONS, SWITCH_BLOCKERS, TEMPLATE_KEY } from './ladder'
 import { RATE_LIMITS, RATE_PATTERN } from './interest'
 import { AGEING_BUCKETS, MOVEMENT_KINDS } from './ledger'
@@ -38,6 +39,8 @@ export const ageingQuery = input({
   q: z.string().trim().min(1).max(100).optional(),
   /** A tile clicked: only the customers with money in that bucket (OVERDUE: any late one). */
   bucket: z.enum(AGEING_FILTERS).optional(),
+  /** N33: the filter bar. The tiles count under it, but not under its age and its overdue: those are what a tile picks. */
+  f: filterTerm(),
   limit: z.coerce.number().int().min(1).max(500).default(100),
   /** The row to start from (the `next` of the page before). */
   cursor: z.coerce.number().int().min(0).optional(),
@@ -223,10 +226,13 @@ export const remindersQuery = input({
   /** toApprove: PREPARED (default) · waiting: APPROVED, not sent · sent · closed: skipped or cancelled · all. */
   view: z.enum(REMINDER_VIEWS).default('toApprove'),
   level: z.coerce.number().int().min(1).max(MAX_LADDER_STEPS).optional(),
+  f: filterTerm(), // N33: the filter bar
   limit: z.coerce.number().int().min(1).max(200).default(50),
   cursor: id().optional(),
 })
 export type RemindersQuery = z.infer<typeof remindersQuery>
+/** N33: the counts under the list's own filter bar. */
+export const reminderCountsQuery = input({ companyId: id().optional(), f: filterTerm() })
 
 export const reminderParams = input({ reminderId: id() })
 

@@ -8,9 +8,9 @@ import type { ApiClient } from '../../../../../lib/api/client'
 import { useT } from '../../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
 import { liveMatches, useLive } from '../../../../quality/_shared/hooks'
-import { LIST_MAX, listLots } from '../../../../quality/_shared/lots'
 import type { LiveState } from '../../../../quality/_shared/model'
-import { LOT_TILES, tileCounts, type LotTile, type TileCount } from '../../model'
+import { countLotTests } from '../../api'
+import { LOT_TILES, NO_LOT_FILTERS, type LotTileRead } from '../../model'
 import { listRequests } from '../../declarations/api'
 import { listProfiles } from '../../profiles/api'
 import { DEPTH_NAMESPACE, useDepthMetrics, ViewSwitch } from './parts'
@@ -19,7 +19,7 @@ import { activeDepthTile, DEPTH_COUNTS_UNKNOWN, DEPTH_COUNTS_UNREAD, DEPTH_TILE_
 /**
  * The containers' side of the page frame (B-W2b-267): the W2b tiles' counts (the declarations' and the profiles' own tile
  * counts — both reads answer them over every row, so each asks for its shortest filter), the Lot tests tiles on a W2b view
- * (W1's own two reads), live re-reads (coalesced), and what the Lot tests view (W1's container) mounts: the view switch, the
+ * (W1's own counts), live re-reads (coalesced), and what the Lot tests view (W1's container) mounts: the view switch, the
  * three W2b tiles and two ⋯ items ("Restricted substance list", "Test plan rules"). Reading needs compliance.certificates.view;
  * without it the W2b tiles are not shown at all.
  */
@@ -98,20 +98,20 @@ export function useLotsDepth(prefix: string): LotsDepth {
   )
 }
 
-const EMPTY_LOT_TILES: Record<LotTile, TileCount> = { onHold: { count: undefined, atLeast: false }, waiting: { count: undefined, atLeast: false }, failed: { count: undefined, atLeast: false }, released: { count: undefined, atLeast: false } }
-
-/** W1's four lot tiles on a W2b view (the same two reads as the Lot tests view; a tile opens that view with its filter). */
+/** W1's four lot tiles on a W2b view (the same counts as the Lot tests view; a tile opens that view with its filter). */
 export function useLotMetrics(prefix: string, canLots: boolean): Metric[] {
   const api = useOfficeApi()
   const router = useRouter()
   const t = useT('lab')
-  const [tiles, setTiles] = useState<Record<LotTile, TileCount>>(EMPTY_LOT_TILES)
+  const [tiles, setTiles] = useState<LotTileRead>(undefined)
   useEffect(() => {
     if (!canLots) return
     let gone = false
-    void Promise.all([listLots(api, { onHold: true, limit: LIST_MAX }).catch(() => null), listLots(api, { status: 'RELEASED', limit: LIST_MAX }).catch(() => null)]).then(([held, released]) => {
-      if (!gone) setTiles(tileCounts(held, released))
-    })
+    void countLotTests(api, NO_LOT_FILTERS)
+      .catch(() => null)
+      .then((counts) => {
+        if (!gone) setTiles(counts)
+      })
     return () => {
       gone = true
     }
@@ -119,12 +119,11 @@ export function useLotMetrics(prefix: string, canLots: boolean): Metric[] {
   if (!canLots) return []
   // A W2b view never has a lot filter pressed: a tile opens the Lot tests view with its saved filter.
   return LOT_TILES.map((id) => {
-    const entry = tiles[id]
-    const count = entry.count
+    const count = tiles ? tiles[id] : tiles
     return {
       label: t(`tile.${id}`),
-      value: count === undefined ? <Skeleton width={36} height={22} /> : count === null ? '—' : entry.atLeast ? t('tile.atLeast', { count }) : String(count),
-      hint: count === null ? t('tile.unknown') : t(`tile.${id}Hint`, { max: LIST_MAX }),
+      value: count === undefined ? <Skeleton width={36} height={22} /> : count === null ? '—' : String(count),
+      hint: count === null ? t('tile.unknown') : t(`tile.${id}Hint`),
       active: false,
       onClick: () => router.push(`${prefix}/compliance/tests?view=${id}`, { scroll: false }),
     }

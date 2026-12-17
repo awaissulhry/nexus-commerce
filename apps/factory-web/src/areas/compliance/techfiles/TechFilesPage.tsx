@@ -11,7 +11,7 @@ import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { csvLine, downloadText, liveMatches, useLive } from '../../quality/_shared/hooks'
 import { archiveFile, createFile, listFiles, readStyles, type ListAnswer, type StyleOption } from './api'
-import { CSV_COLUMNS, csvRows, failed, LOADING, listAddressOf, listSearch, NAMESPACE, problemOf, ready, recordAddress, refusalDetail, romeToday, techfilesCan, valueOf, type ListAddress, type Read } from './model'
+import { CSV_COLUMNS, csvRows, failed, LOADING, listAddressOf, listSearch, NAMESPACE, problemOf, ready, recordAddress, refusalDetail, romeToday, techfilesCan, valueOf, type ListAddress, type Read, TECHFILES_BAR } from './model'
 import { useOnline } from './use-online'
 import { usePackDialog } from './use-pack-dialog'
 import type { Notice } from './view/parts'
@@ -41,16 +41,16 @@ export function TechFilesPage() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [add, setAdd] = useState<NewFileState | null>(null)
   const [archive, setArchive] = useState<ArchiveManyState | null>(null)
-  const [query, setQuery] = useState({ status: address.status, q: address.q, tile: address.tile })
+  const [query, setQuery] = useState({ f: TECHFILES_BAR.term(address), q: address.q, tile: address.tile })
 
   const go = useCallback((patch: Partial<ListAddress>) => router.replace(`${pathname}${listSearch({ ...address, ...patch })}`, { scroll: false }), [address, pathname, router])
 
   // The words typed are read after a short pause; the other filters at once.
   useEffect(() => {
-    const next = { status: address.status, q: address.q.trim(), tile: address.tile }
-    const timer = window.setTimeout(() => setQuery((now) => (now.status === next.status && now.q === next.q && now.tile === next.tile ? now : next)), next.q === query.q ? 0 : 300)
+    const next = { f: TECHFILES_BAR.term(address), q: address.q.trim(), tile: address.tile }
+    const timer = window.setTimeout(() => setQuery((now) => (now.f === next.f && now.q === next.q && now.tile === next.tile ? now : next)), next.q === query.q ? 0 : 300)
     return () => window.clearTimeout(timer)
-  }, [address.status, address.q, address.tile])
+  }, [address.f, address.q, address.tile])
 
   const read = useCallback(
     (quiet = false, signal?: AbortSignal) => {
@@ -133,7 +133,7 @@ export function TechFilesPage() {
       (error) => {
         if (isApiError(error) && error.kind === 'conflict') {
           // The style has a live file: find it and offer to open it.
-          listFiles(api, { status: null, q: '', tile: null, styleId: add.styleId }).then(
+          listFiles(api, { f: '', q: '', tile: 'ALL', styleId: add.styleId }).then(
             (answer) => {
               const live = answer.files.find((row) => row.status !== 'ARCHIVED')
               setAdd((current) => (current ? { ...current, busy: false, existing: live ? { id: live.id, number: live.number } : null, problem: live ? null : { tone: 'warning', key: 'new.conflict', detail: refusalDetail(error) } } : current))

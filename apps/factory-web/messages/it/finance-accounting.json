@@ -126,15 +126,6 @@
       "title": "Ancora nessuna esportazione",
       "body": "Prepara la prima esportazione numerata per il commercialista con Nuova esportazione."
     },
-    "noMatch": {
-      "title": "Nessuna esportazione corrisponde",
-      "body": "Nessuna esportazione con questo stato in questo anno."
-    },
-    "clearFilters": "Togli i filtri",
-    "statusLabel": "Stato",
-    "allStatuses": "Tutti gli stati",
-    "yearLabel": "Anno",
-    "allYears": "Tutti gli anni",
     "col": {
       "batch": "Esportazione",
       "period": "Periodo",

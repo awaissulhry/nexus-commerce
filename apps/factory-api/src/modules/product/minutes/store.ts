@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Actor, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { OperationMinutesView, TimeVersionView } from '@nexus/factory-domain/product/minutes/contracts'
 import { PRODUCT_SMV_APPROVE, PRODUCT_SMV_PROPOSE } from '@nexus/factory-domain/product/minutes/permissions'
@@ -119,8 +119,10 @@ export async function readOperationFor(caller: CommandCaller, operationId: strin
   return row
 }
 
-/** The operations whose minutes the caller may see, as a `where`. */
-export const visibleOperations = (context: RequestContext): Prisma.OperationWhereInput => scopeWhere(actorOf(context), PRODUCT_ROUTING_VIEW, OPERATION_SCOPE) as Prisma.OperationWhereInput
+/** The operations whose minutes the reader may see, as a `where`; `companyId`: of this company and of every company. The waiting list and the choices of its filter bar (N33) ask the same. */
+export const smvOperations = (actor: Actor, companyId?: string | undefined): Prisma.OperationWhereInput => ({
+  AND: [scopeWhere(actor, PRODUCT_ROUTING_VIEW, OPERATION_SCOPE) as Prisma.OperationWhereInput, companyId ? { OR: [{ companyId }, { companyId: null }] } : {}],
+})
 
 export const mayPropose = (context: RequestContext, companyId: string | null): boolean => context.audience === 'office' && mayWrite(actorOf(context), PRODUCT_SMV_PROPOSE, companyId)
 export const mayDecide = (context: RequestContext, companyId: string | null): boolean => context.audience === 'office' && mayWrite(actorOf(context), PRODUCT_SMV_APPROVE, companyId)

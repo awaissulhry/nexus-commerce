@@ -109,7 +109,7 @@ export function changeRow(value: WorkOrderChange = change()): InboxRow {
 
 const inbox = (overrides: Partial<InboxViewModel> = {}): InboxViewModel =>
   depthModel({ rows: { items: [...DEPTH_ROWS.WAITING_ROWS, changeRow()], problem: null }, counts: { waiting: 11, overdue: 1, mine: 2, decided: 6 }, ...overrides })
-const open = (value: string) => ({ view: 'waiting' as const, kind: null, q: '', changed: false, open: value })
+const open = (value: string) => ({ view: 'waiting' as const, f: '', q: '', changed: false, open: value })
 
 export const CHANGE_FIXTURES = { WORK_ORDER, ORDER, RED50, RED52 }
 

@@ -2,21 +2,23 @@
 
 import { useEffect, useMemo } from 'react'
 import Link from 'next/link'
-import { ClipboardList, FileText, Printer, ShieldCheck, Users } from 'lucide-react'
+import { ClipboardList, FileText, Printer, Users } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import { DueCell } from '@nexus/ui/components/DueCell/index'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
+import { RISK_ASSESSMENT_FILTERS, RISK_MEASURE_FILTERS, ROLE_SHEET_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { listFilter, rowChoices } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { siteColumn } from '../../../../shell/scope/scope-context'
 import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
 import type { Assessment, MeasureView, SheetRow } from '../api'
-import { addressText, assessmentsOf, LAW, localName, MEASURE_VIEWS, planPrintHref, recordHref, roleSheetsHref, sheetsOf, signingVersion, surveillanceWords, versionNo, withAddress } from '../model'
+import { addressText, ASSESSMENTS_BAR, assessmentsUnder, LAW, localName, MEASURE_VIEWS, MEASURES_BAR, planPrintHref, recordHref, ROLES_BAR, roleSheetsHref, signingVersion, surveillanceWords, versionNo, withAddress } from '../model'
 import type { RiskPageActions, RiskPageModel } from '../view-model'
 import { useMeasureColumns, withheldCost } from './MeasureParts'
-import { InForcePill, Law, PAGE_KEYS, SectionFailed, SectionHead, SectionLoading, SignersLine, useDay, useWhen, useWords } from './parts'
+import { InForcePill, Law, PAGE_KEYS, failedIn, SectionHead, SignersLine, useDay, useWhen, useWords } from './parts'
 
 const openNewTab = (href: string) => window.open(href, '_blank', 'noopener')
 
@@ -32,7 +34,17 @@ export function AssessmentsSection({ model, actions, onHelp }: { model: RiskPage
   const day = useDay()
   const { scope, address } = model
   const answer = model.assessments.status === 'ready' ? model.assessments.value : null
-  const rows = useMemo(() => (answer ? assessmentsOf(answer.assessments, address.tile) : null), [answer, address.tile])
+  const term = ASSESSMENTS_BAR.term(address)
+  const rows = useMemo(() => (answer ? assessmentsUnder(answer.assessments, term, model.today) : null), [answer, term, model.today])
+  // The assessments are read whole (one per site or unit), so their own rows name the sites.
+  const bar = listFilter(RISK_ASSESSMENT_FILTERS, {
+    term,
+    onTerm: (next) => actions?.onAddress?.(ASSESSMENTS_BAR.change(address, next)),
+    labels: { state: t('assessments.col.version'), review: t('assessments.col.review') },
+    words: { state: (value) => t(value === 'NONE' ? 'version.noneSigned' : `version.state.${value}`) },
+    own: { site: rowChoices(answer?.assessments ?? null, (row) => ({ value: row.siteId, label: `${row.site.code} · ${row.site.name}` })) },
+    hide: scope.allSites ? [] : ['site'],
+  })
   const selected = model.selected?.assessments ?? []
   useEffect(() => {
     if (rows && selected.some((id) => !rows.some((row) => row.id === id))) actions?.onSelected?.({ assessments: selected.filter((id) => rows.some((row) => row.id === id)) })
@@ -82,31 +94,11 @@ export function AssessmentsSection({ model, actions, onHelp }: { model: RiskPage
 
   const head = (
     <SectionHead id="fw-rk-dvrs" title={t('assessments.title')} note={<Law law={answer?.law ?? LAW.dvr} plain={t('law.dvr')} />}>
-      {address.tile === 'reviews' || address.tile === 'signatures' ? (
-        <Button size="sm" variant="quiet" aria-label={t('filter.clear')} onClick={() => actions?.onAddress?.({ tile: null })}>
-          {t(`filter.${address.tile}`)} ×
-        </Button>
-      ) : null}
       <ScopeSiteChip model={scope} />
     </SectionHead>
   )
-  if (model.assessments.status === 'error') {
-    return (
-      <>
-        {head}
-        <SectionFailed title={t('assessments.failed')} problem={model.assessments.problem} onRetry={actions?.onRetryAssessments} />
-      </>
-    )
-  }
-  if (!answer || !rows) {
-    return (
-      <>
-        {head}
-        <SectionLoading rows={3} />
-      </>
-    )
-  }
-  const picked = rows.filter((row) => selected.includes(row.id))
+  const failed = failedIn(model.assessments, t('assessments.failed'), actions?.onRetryAssessments)
+  const picked = (rows ?? []).filter((row) => selected.includes(row.id))
   const addHeld = !model.can.manage ? t('held.manage') : !model.companyId ? t('held.company') : null
   return (
     <>
@@ -118,7 +110,8 @@ export function AssessmentsSection({ model, actions, onHelp }: { model: RiskPage
         rows={rows}
         rowId={(row) => row.id}
         columns={columns}
-        count={t('assessments.count', { count: rows.length })}
+        count={rows ? t('assessments.count', { count: rows.length }) : '—'}
+        filter={bar}
         selection={{
           selected,
           onChange: (ids) => actions?.onSelected?.({ assessments: ids }),
@@ -134,22 +127,19 @@ export function AssessmentsSection({ model, actions, onHelp }: { model: RiskPage
         onHelp={onHelp}
         onOpen={(row) => actions?.onGo?.(recordHref(model.prefix, row.id))}
         state={
-          rows.length === 0 ? (
-            address.tile ? (
-              <EmptyState icon={<ShieldCheck size={22} aria-hidden />} title={t('assessments.noneFiltered')} description={t(`filter.${address.tile}None`)} />
-            ) : (
-              <EmptyState
-                icon={<FileText size={22} aria-hidden />}
-                title={t('assessments.emptyTitle')}
-                description={t('assessments.empty')}
-                action={
-                  <Button size="sm" variant="primary" heldReason={addHeld} onClick={() => actions?.onAddress?.({ add: 'version' })}>
-                    {t('assessments.addCurrent')}
-                  </Button>
-                }
-              />
-            )
-          ) : undefined
+          failed ??
+          (rows?.length === 0 && !bar.term ? (
+            <EmptyState
+              icon={<FileText size={22} aria-hidden />}
+              title={t('assessments.emptyTitle')}
+              description={t('assessments.empty')}
+              action={
+                <Button size="sm" variant="primary" heldReason={addHeld} onClick={() => actions?.onAddress?.({ add: 'version' })}>
+                  {t('assessments.addCurrent')}
+                </Button>
+              }
+            />
+          ) : undefined)
         }
         cards={{ fields: { name: { role: 'title' }, version: { role: 'subtitle' } }, hrefOf: (row) => recordHref(model.prefix, row.id) }}
       />
@@ -173,28 +163,21 @@ export function MeasuresSection({ model, actions, onHelp }: { model: RiskPageMod
   }, [rows, selected, actions])
   const columns = useMeasureColumns({ frame: model, cells: model.cells, owners: model.owners, site: scope.allSites, evidence: false, hrefOf: (row) => recordHref(model.prefix, row.assessmentId, { tab: 'plan', measure: row.id }), actions })
   const title = scope.allSites ? t('measures.titleAll') : t('measures.title')
+  // N33. Never a measure's owner (a person): "Mine" stays among the rows to show.
+  const bar = listFilter(RISK_MEASURE_FILTERS, {
+    term: MEASURES_BAR.term(address),
+    onTerm: (term) => actions?.onAddress?.(MEASURES_BAR.change(address, term)),
+    labels: { due: t('measures.col.due'), source: t('measures.col.source') },
+    words: { status: (value) => t(`status.${value}`), source: (value) => t(`source.${value}`) },
+    hide: scope.allSites ? [] : ['site'],
+  })
   const head = (
     <SectionHead id="fw-rk-measures" title={title} note={<Law law={answer?.law ?? LAW.plan} plain={t('law.plan')} />}>
       <ScopeSiteChip model={scope} />
     </SectionHead>
   )
-  if (model.measures.status === 'error') {
-    return (
-      <>
-        {head}
-        <SectionFailed title={t('measures.failed')} problem={model.measures.problem} onRetry={actions?.onRetryMeasures} />
-      </>
-    )
-  }
-  if (!answer || !rows) {
-    return (
-      <>
-        {head}
-        <SectionLoading rows={5} />
-      </>
-    )
-  }
-  const picked = rows.filter((row) => selected.includes(row.id))
+  const failed = failedIn(model.measures, t('measures.failed'), actions?.onRetryMeasures)
+  const picked = (rows ?? []).filter((row) => selected.includes(row.id))
   return (
     <>
       {head}
@@ -205,10 +188,11 @@ export function MeasuresSection({ model, actions, onHelp }: { model: RiskPageMod
         rows={rows}
         rowId={(row) => row.id}
         columns={columns}
-        count={t('measures.count', { count: rows.length })}
+        filter={bar}
+        count={rows ? t('measures.count', { count: rows.length }) : '—'}
         // owr-gh-s2-nl-plant: the view is a filter, not a search: beside the count with Columns after it, not in the search's wide slot
         tools={
-          <Select size="sm" value={address.view} aria-label={t('measures.viewLabel')} onChange={(event) => actions?.onAddress?.({ view: event.target.value as MeasureView })}>
+          <Select size="sm" value={address.view} aria-label={t('measures.viewLabel')} onChange={(event) => actions?.onAddress?.(MEASURES_BAR.view(address, event.target.value as MeasureView))}>
             {MEASURE_VIEWS.map((view) => (
               <option key={view} value={view}>
                 {t(`view.${view}`)}
@@ -228,9 +212,9 @@ export function MeasuresSection({ model, actions, onHelp }: { model: RiskPageMod
         keys={PAGE_KEYS(t)}
         onHelp={onHelp}
         onOpen={(row) => actions?.onGo?.(recordHref(model.prefix, row.assessmentId, { tab: 'plan', measure: row.id }))}
-        more={answer.complete ? null : { label: t('measures.more'), onMore: () => undefined, held: t('measures.moreHeld') }}
+        more={!answer || answer.complete ? null : { label: t('measures.more'), onMore: () => undefined, held: t('measures.moreHeld') }}
         withheld={withheldCost(t, model.can.cost)}
-        state={rows.length === 0 ? <EmptyState icon={<ClipboardList size={22} aria-hidden />} title={t(address.view === 'open' ? 'measures.empty' : 'measures.noneInView')} description={t('measures.emptyHint')} /> : undefined}
+        state={failed ?? (rows?.length === 0 && !bar.term ? <EmptyState icon={<ClipboardList size={22} aria-hidden />} title={t(address.view === 'open' ? 'measures.empty' : 'measures.noneInView')} description={t('measures.emptyHint')} /> : undefined)}
         cards={{ fields: { title: { role: 'title' }, status: { role: 'subtitle' } }, hrefOf: (row) => recordHref(model.prefix, row.assessmentId, { tab: 'plan', measure: row.id }) }}
       />
     </>
@@ -248,7 +232,14 @@ export function RolesSection({ model, actions, onHelp }: { model: RiskPageModel;
   const when = useWhen()
   const { scope, address } = model
   const answer = model.sheets.status === 'ready' ? model.sheets.value : null
-  const rows = useMemo(() => (answer ? sheetsOf(answer.roleSheets, address.tile) : null), [answer, address.tile])
+  const rows = answer?.roleSheets ?? null
+  const bar = listFilter(ROLE_SHEET_FILTERS, {
+    term: ROLES_BAR.term(address),
+    onTerm: (term) => actions?.onAddress?.(ROLES_BAR.change(address, term)),
+    labels: { changed: t('roles.col.updated') },
+    words: { missing: (value) => t(value === 'KIT' ? 'roles.noKit' : 'roles.noCourses') },
+    hide: scope.allSites ? [] : ['site'],
+  })
   const selected = model.selected?.sheets ?? []
   useEffect(() => {
     if (rows && selected.some((id) => !rows.some((row) => row.id === id))) actions?.onSelected?.({ sheets: selected.filter((id) => rows.some((row) => row.id === id)) })
@@ -287,34 +278,14 @@ export function RolesSection({ model, actions, onHelp }: { model: RiskPageModel;
   const head = (
     <SectionHead id="fw-rk-roles" title={t('roles.title')} note={<Law law={answer?.law.roleSheet ?? LAW.roleSheet} plain={t('law.roleSheet')} />}>
       <Input size="sm" type="search" value={address.q} placeholder={t('roles.search')} aria-label={t('roles.search')} onChange={(event) => actions?.onAddress?.({ q: event.target.value })} />
-      {address.tile === 'roles' && (
-        <Button size="sm" variant="quiet" aria-label={t('filter.clear')} onClick={() => actions?.onAddress?.({ tile: null })}>
-          {t('filter.roles')} ×
-        </Button>
-      )}
       <Button size="sm" heldReason={canAdd ? (model.companyId ? null : t('held.company')) : t('held.sheets')} onClick={() => actions?.onAddress?.({ add: 'role' })}>
         <Users size={13} aria-hidden /> {t('roles.add')}
       </Button>
       <ScopeSiteChip model={scope} />
     </SectionHead>
   )
-  if (model.sheets.status === 'error') {
-    return (
-      <>
-        {head}
-        <SectionFailed title={t('roles.failed')} problem={model.sheets.problem} onRetry={actions?.onRetrySheets} />
-      </>
-    )
-  }
-  if (!answer || !rows) {
-    return (
-      <>
-        {head}
-        <SectionLoading rows={4} />
-      </>
-    )
-  }
-  const picked = rows.filter((row) => selected.includes(row.id))
+  const failed = failedIn(model.sheets, t('roles.failed'), actions?.onRetrySheets)
+  const picked = (rows ?? []).filter((row) => selected.includes(row.id))
   return (
     <>
       {head}
@@ -325,7 +296,8 @@ export function RolesSection({ model, actions, onHelp }: { model: RiskPageModel;
         rows={rows}
         rowId={(row) => row.id}
         columns={columns}
-        count={t('roles.count', { count: rows.length })}
+        count={rows ? t('roles.count', { count: rows.length }) : '—'}
+        filter={bar}
         selection={{
           selected,
           onChange: (ids) => actions?.onSelected?.({ sheets: ids }),
@@ -338,10 +310,11 @@ export function RolesSection({ model, actions, onHelp }: { model: RiskPageModel;
         keys={PAGE_KEYS(t)}
         onHelp={onHelp}
         onOpen={(row) => actions?.onAddress?.({ sheet: row.id })}
-        more={answer.complete ? null : { label: t('roles.more'), onMore: () => undefined, held: t('roles.moreHeld') }}
+        more={!answer || answer.complete ? null : { label: t('roles.more'), onMore: () => undefined, held: t('roles.moreHeld') }}
         state={
-          rows.length === 0 ? (
-            address.q || address.tile ? (
+          failed ??
+          (rows?.length === 0 && !bar.term ? (
+            address.q ? (
               <EmptyState icon={<Users size={22} aria-hidden />} title={t('roles.noneFiltered')} description={t('roles.noneFilteredHint')} />
             ) : (
               <EmptyState
@@ -357,7 +330,7 @@ export function RolesSection({ model, actions, onHelp }: { model: RiskPageModel;
                 }
               />
             )
-          ) : undefined
+          ) : undefined)
         }
         cards={{ fields: { role: { role: 'title' }, surveillance: { role: 'subtitle' } } }}
       />

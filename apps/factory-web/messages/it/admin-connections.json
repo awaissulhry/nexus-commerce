@@ -365,10 +365,8 @@
       "count_other": "{count} e-mail",
       "more": "Mostra le precedenti",
       "loadingMore": "Carico le e-mail precedenti…",
-      "noneFiltered": "Nessuna e-mail con questo filtro.",
       "emptyTitle": "Nessuna e-mail ancora inviata",
       "emptyBody": "Le e-mail compaiono qui appena un preventivo, un ordine, una fattura o un'e-mail di accesso lascia la fabbrica.",
-      "filtered": "Mostro: {state}",
       "person": "Una persona (qui senza nome)",
       "noRecord": "Un'e-mail senza documento",
       "digestCarried_one": "Conteneva 1 notifica",
@@ -438,7 +436,9 @@
         "DOCUMENT_VIEW": "Documenti (link)",
         "DEPOSIT_INFO": "Pagina dell'acconto (link)",
         "other": "Un link"
-      }
+      },
+      "filterLink": "Con un link",
+      "tileDays": "Nei giorni chiesti dal filtro."
     },
     "blocked": {
       "title": "Indirizzi bloccati",

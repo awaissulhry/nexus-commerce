@@ -7,8 +7,10 @@ import { ACCOUNTING_EXPORT, ACCOUNTING_LOCK, ACCOUNTING_VIEW } from '@nexus/fact
 import { isYearEndPeriod, monthLabel, periodOfDays, periodOfMonth, type Period } from '@nexus/factory-domain/accounting/periods'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { ACCOUNTING_EXPORT_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { asksOf, dayWhere, filterWhere } from '../../platform/list-filters/where' // N33
 import { StaleVersionError, type CommandCaller, type CommandTools } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { downloadFile, prepareFileCopy, putGeneratedFile, recordGeneratedFile, systemCallerOf, type PreparedGeneratedFile } from '../../platform/files/files'
@@ -158,15 +160,30 @@ async function viewsOf(db: Reader, rows: readonly ExportRow[]): Promise<ExportRo
   })
 }
 
+/** N33: the batches a person may list (the choices of the bar). */
+export const exportWall = (actor: Actor): Prisma.AccountingExportWhereInput => scopeWhere(actor, ACCOUNTING_VIEW, { company: 'companyId' }) as Prisma.AccountingExportWhereInput
+const ofYear = (year: number): Prisma.AccountingExportWhereInput => ({ periodStart: { gte: dateOf(`${year}-01-01`), lte: dateOf(`${year}-12-31`) } })
+
+/** N33: the filter bar, beside the wall. */
+const barWhere = (actor: Actor, term: string | undefined): Prisma.AccountingExportWhereInput =>
+  filterWhere<typeof ACCOUNTING_EXPORT_FILTERS, Prisma.AccountingExportWhereInput>(ACCOUNTING_EXPORT_FILTERS, asksOf(actor, ACCOUNTING_EXPORT_FILTERS, term), {
+    status: ({ values }) => ({ status: { in: values as ExportRow['status'][] } }),
+    year: ({ values }) => ({ OR: values.map(Number).filter((year) => Number.isInteger(year) && year >= 2000 && year <= 2999).map(ofYear) }),
+    package: ({ values }) => ({ packages: { hasSome: values as AccountingPackage[] } }),
+    exported: (ask) => dayWhere<Prisma.AccountingExportWhereInput>(ask, { today: businessDate(accountingClock().now()), zone: BUSINESS_TIME_ZONE, column: (exportedAt) => ({ exportedAt }) }),
+    amends: ({ values }) => (values.length === 2 ? {} : { supersedesId: values[0] === 'yes' ? { not: null } : null }),
+  })
+
 /** GET /accounting/exports: the batches of the companies the caller may see, newest period first. */
 export async function listExports(caller: CommandCaller, query: ExportsQuery) {
   const context = officeOf(caller)
   const where: Prisma.AccountingExportWhereInput = {
     AND: [
-      scopeWhere(actorOf(context), ACCOUNTING_VIEW, { company: 'companyId' }) as Prisma.AccountingExportWhereInput,
+      exportWall(actorOf(context)),
       query.companyId ? { companyId: query.companyId } : {},
       query.status ? { status: query.status } : {},
-      query.year ? { periodStart: { gte: dateOf(`${query.year}-01-01`), lte: dateOf(`${query.year}-12-31`) } } : {},
+      query.year ? ofYear(query.year) : {},
+      barWhere(actorOf(context), query.f),
     ],
   }
   return caller.withClient(async (db) => {

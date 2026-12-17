@@ -29,6 +29,12 @@ export const VERSION_STATUSES = ['DRAFT', 'PROVISIONAL', 'PUBLISHED', 'SUPERSEDE
 export type VersionStatus = (typeof VERSION_STATUSES)[number]
 export const RATE_BASES = ['SMV_RATE', 'FIXED'] as const
 export type RateBasis = (typeof RATE_BASES)[number]
+/** The page's two tiles about rates: a trial that ended or ends soon; told to workers of whom some have not read it. */
+export const RATE_TILES = ['TRIAL', 'UNREAD'] as const
+export type RateTile = (typeof RATE_TILES)[number]
+export const inRateTile = (tile: RateTile, version: { readonly state: string; readonly trialEndsOn: string | null; readonly readBy: { readonly read: number; readonly of: number } }, today: BusinessDate): boolean =>
+  tile === 'UNREAD' ? version.readBy.of > version.readBy.read : version.state === 'PROVISIONAL' && version.trialEndsOn !== null && version.trialEndsOn <= plusDays(today, TRIAL_ENDING_DAYS)
+
 /** What the rate table shows as a version's status (design "Provisional until … / Confirmed / Superseded"). */
 export const VERSION_STATES = ['DRAFT', 'PROVISIONAL', 'CONFIRMED', 'SUPERSEDED', 'CANCELLED'] as const
 export type VersionState = (typeof VERSION_STATES)[number]

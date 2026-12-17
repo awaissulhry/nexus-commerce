@@ -138,7 +138,7 @@ export function PrivacyPage() {
       const next = new URLSearchParams(params?.toString() ?? '')
       if (change.view !== undefined) (change.view === 'notices' ? next.delete('view') : next.set('view', change.view))
       // B-W2b-414: Data requests' own terms leave with the list.
-      if (change.view !== undefined && change.view !== 'requests') for (const name of ['requests', 'kind', 'request', 'new']) next.delete(name)
+      if (change.view !== undefined && change.view !== 'requests') for (const name of ['requests', 'f', 'kind', 'request', 'new']) next.delete(name)
       if (change.company !== undefined) (change.company ? next.set('company', change.company) : next.delete('company'))
       if (change.open !== undefined) (change.open ? next.set('open', change.open) : next.delete('open'))
       const query = next.toString()

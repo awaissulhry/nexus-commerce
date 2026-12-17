@@ -83,5 +83,10 @@
   "role": {
     "SALES": "Sales",
     "DESIGNER": "Designer"
+  },
+  "filter": {
+    "OTHER": "Another role",
+    "nobody": "Works for nobody",
+    "work": "Kind of work"
   }
 }

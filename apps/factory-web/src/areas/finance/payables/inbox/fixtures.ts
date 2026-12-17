@@ -75,11 +75,11 @@ export const designScreen = defineDesignScreen<InboxCase>({
     { id: 'dismiss', label: 'Finance · Dismiss…: the reason', model: base('finance', { dismissing: OPEN[0]!, reason: 'Non è un nostro fornitore: consegna sbagliata dello SDI' }) },
     { id: 'dismiss-empty', label: 'Finance · Dismiss…: no reason yet (held with why)', model: base('finance', { dismissing: OPEN[0]! }) },
     { id: 'dismiss-refused', label: 'Finance · Refused: recorded meanwhile (said in the dialog)', model: base('finance', { dismissing: OPEN[0]!, reason: 'Consegna di prova', writeProblem: { key: 'problem.write.state' } }) },
-    { id: 'dismissed', label: 'Finance · Dismissed (notice); the rows Dismissed: Reopen', model: base('finance', { rows: 'dismissed', list: { value: list([DISMISSED], { open: 2, dismissed: 1 }), problem: null }, notice: { key: 'notice.dismissed', params: { file: DISMISSED.fileName } } }) },
+    { id: 'dismissed', label: 'Finance · Dismissed (notice); the state Dismissed in the filter bar: Reopen', model: base('finance', { rows: 'all', filter: 'state:DISMISSED', list: { value: list([DISMISSED], { open: 2, dismissed: 1 }), problem: null }, notice: { key: 'notice.dismissed', params: { file: DISMISSED.fileName } } }) },
     { id: 'all', label: 'Finance · Every delivery: waiting, dismissed, recorded (Open the invoice)', model: rows('all', [...OPEN, DISMISSED, RECORDED]) },
     { id: 'file-failed', label: 'Finance · The file could not be opened (in words)', model: base('finance', { fileProblem: 'problem.read.unavailable' }) },
     { id: 'sales', label: 'Sales · Read only: Dismiss held with why', model: base('sales') },
-    { id: 'empty-recorded', label: 'Finance · The rows Recorded with none yet', model: rows('recorded', []) },
+    { id: 'empty-recorded', label: 'Finance · The state Recorded in the filter bar, with none yet', model: base('finance', { rows: 'all', filter: 'state:RECORDED', list: { value: list([]), problem: null } }) },
     { id: 'error', label: 'The read failed (in words, Try again)', model: base('finance', { list: { value: null, problem: 'problem.read.unavailable' } }) },
   ],
 })

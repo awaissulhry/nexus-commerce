@@ -30,7 +30,7 @@ export interface WaitingActions {
  * count always (one read when the list mounts and on live `smv_version.changed`), the rows while the tile's view is
  * open, and Approve N — one approval per change, each at its version, never one's own (the rows say which may be picked).
  */
-export function useWaiting({ api, companyId, open, enabled, onApproved }: { api: ApiClient; companyId: string | null; open: boolean; enabled: boolean; onApproved?: () => void }): { model: WaitingModel; actions: WaitingActions } {
+export function useWaiting({ api, companyId, open, f, enabled, onApproved }: { api: ApiClient; companyId: string | null; open: boolean; /** N33: the list's filter bar; the tile counts under it. */ f: string; enabled: boolean; onApproved?: () => void }): { model: WaitingModel; actions: WaitingActions } {
   const [count, setCount] = useState<number | null>(null)
   const [entries, setEntries] = useState<WaitingEntry[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -47,7 +47,7 @@ export function useWaiting({ api, companyId, open, enabled, onApproved }: { api:
       setEntries(null)
       setProblem(null)
     }
-    listWaiting(api, companyId, open ? 200 : 1)
+    listWaiting(api, companyId, open ? 200 : 1, f)
       .then((answer) => {
         if (mine !== seq.current) return
         setCount(answer.count)
@@ -58,7 +58,10 @@ export function useWaiting({ api, companyId, open, enabled, onApproved }: { api:
         setCount(null)
         if (open) setProblem(readProblem(error))
       })
-  }, [api, companyId, open, enabled])
+  }, [api, companyId, open, f, enabled])
+  // N33: after Approve N the list is read as it is asked then (the bar may have changed meanwhile).
+  const latestLoad = useRef(load)
+  latestLoad.current = load
 
   useEffect(() => {
     load()
@@ -88,7 +91,7 @@ export function useWaiting({ api, companyId, open, enabled, onApproved }: { api:
         return false
       } finally {
         setBusy(false)
-        load()
+        latestLoad.current()
         approved.current?.()
       }
     },

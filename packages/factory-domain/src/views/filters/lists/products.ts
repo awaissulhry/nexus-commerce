@@ -11,7 +11,7 @@ import { PPE_CATEGORIES, PRODUCT_TYPES } from '../../../product/styles/rules'
 import { OPERATION_STATUSES, WORK_CENTRE_KINDS } from '../../../product/routing/operations'
 import { PROJECT_LINK_TYPES, PROJECT_STATUSES } from '../../../projects/rules'
 import { SAMPLE_DECISIONS, SAMPLE_KINDS, SAMPLE_STAGES } from '../../../sales/samples/rules'
-import { DEADLINE, listFilters, PAST } from '../spec'
+import { DEADLINE, DEADLINE_ALWAYS, listFilters, PAST, type RowValues } from '../spec'
 
 /** N33 — the filter bars of the product pages. */
 
@@ -137,6 +137,45 @@ export const OPERATION_FILTERS = listFilters({
     { key: 'minutes', kind: 'number' },
   ],
 })
+
+/** Which way a proposed SMV goes against the operation's minutes of today. SAME: only how it is built changes (its allowances). */
+export const SMV_DIRECTIONS = ['MORE', 'FEWER', 'SAME'] as const
+
+/**
+ * SMV changes waiting (the same page, its own view). `askedBy`: who proposed it, as the row names them. `effective`: the day it would
+ * apply from; `late`: that day is past and the change still waits (every row of the list does). `change`: the difference in minutes,
+ * without its sign; `direction` says which way.
+ */
+export const SMV_WAITING_FILTERS = listFilters({
+  list: 'products.operations.2',
+  fields: [
+    { key: 'operation', kind: 'choice' },
+    { key: 'askedBy', kind: 'choice' },
+    { key: 'raised', kind: 'day', words: PAST },
+    { key: 'effective', kind: 'day', words: DEADLINE_ALWAYS },
+    { key: 'direction', kind: 'choice', values: SMV_DIRECTIONS },
+    { key: 'change', kind: 'number' },
+  ],
+})
+
+export interface SmvWaitingFacts {
+  readonly operationId: string
+  readonly proposedById: string
+  /** The business day it was proposed on. */
+  readonly raised: string
+  readonly effectiveFrom: string
+  /** In thousandths of a minute, as both columns keep them: no rounding between them. */
+  readonly oldMinutes: number
+  readonly newMinutes: number
+}
+export const SMV_WAITING_VALUES: RowValues<typeof SMV_WAITING_FILTERS, SmvWaitingFacts> = {
+  operation: (row) => row.operationId,
+  askedBy: (row) => row.proposedById,
+  raised: (row) => row.raised,
+  effective: (row) => row.effectiveFrom,
+  direction: (row) => (row.newMinutes > row.oldMinutes ? 'MORE' : row.newMinutes < row.oldMinutes ? 'FEWER' : 'SAME'),
+  change: (row) => Math.abs(row.newMinutes - row.oldMinutes) / 1000,
+}
 
 /** Colours & artwork. `family`: the word the office wrote; `photo`: a picture of the colour is there. */
 export const COLOUR_FILTERS = listFilters({

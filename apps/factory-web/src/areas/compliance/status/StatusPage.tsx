@@ -10,7 +10,7 @@ import { useCoalesced, useLive } from '../../_shared/buying/hooks'
 import { downloadText, isStepUpCancelled, liveMatches, useStepUp } from '../../quality/_shared/hooks'
 import { problemKey } from '../../quality/_shared/model'
 import { getActions, getBoard, getCell, getExpiries, getFeed, postOverride, type Actions, type Board, type CellDetail, type Expiries, type Feed, type GateEvent } from './api'
-import { boardQueryOf, csvName, csvText, defaultOverrideDay, overrideRefusalKey, romeDay, statusAddressOf, statusAddressText, statusCan, untilOf, type CellRef, type OverrideDraft, type StatusAddress } from './model'
+import { boardQueryOf, feedQueryOf, csvName, csvText, defaultOverrideDay, overrideRefusalKey, romeDay, statusAddressOf, statusAddressText, statusCan, untilOf, type CellRef, type OverrideDraft, type StatusAddress } from './model'
 import { STATUS_SECTIONS, type OverrideState, type Read } from './view/types'
 import { StatusView } from './view/StatusView'
 
@@ -39,7 +39,7 @@ const LAYOUT_KEY = 'compliance.status.layout'
 const sectionSpecs = (): SectionSpec[] => STATUS_SECTIONS.map((id) => ({ id, label: id, defaultWidth: 'full' as const }))
 
 /**
- * `/w/<company>/compliance/status?markets=&brand=&gap=&status=&q=&gate=&feed=&days=` (SCR-119): the board (tiles, Needs action
+ * `/w/<company>/compliance/status?f=&q=&f2=&days=` (SCR-119; model.ts StatusAddress): the board (tiles, Needs action
  * and the matrix in one read), the gate refusals and what expires next, each read on its own; the cell checklist, "See all",
  * the override (step-up when the API asks), live re-reads, Arrange saved per person on this device, the files, the print
  * window (SCR-314) in a new tab.
@@ -56,13 +56,13 @@ export function StatusPage() {
   const enabled = can.view
   const query = useMemo(() => boardQueryOf(address), [address])
   const queryKey = JSON.stringify(query)
+  const feedQuery = useMemo(() => feedQueryOf(address), [address])
+  const feedKey = JSON.stringify(feedQuery)
 
   const [board, setBoard] = useState<Read<Board>>({ status: 'idle' })
   const [feed, setFeed] = useState<Read<Feed>>({ status: 'idle' })
   const [expiries, setExpiries] = useState<Read<Expiries>>({ status: 'idle' })
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [knownMarkets, setKnownMarkets] = useState<{ code: string; name: string }[]>([])
-  const [brands, setBrands] = useState<{ id: string; code: string; name: string }[]>([])
   const [arranging, setArranging] = useState(false)
   const specs = useMemo(() => sectionSpecs(), [])
   const [layout, setLayout] = useState<SectionLayoutValue>(() => defaultSectionLayout(specs))
@@ -78,32 +78,33 @@ export function StatusPage() {
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
   const overrideKey = useRef<string | null>(null)
 
+  // N33: an answer of terms no longer asked never draws the board or the refusals.
+  const boardId = useRef(0)
+  const feedId = useRef(0)
   const readBoard = useCallback(async () => {
     if (!enabled) return
+    const id = ++boardId.current
     try {
       const value = await getBoard(api, query)
+      if (id !== boardId.current) return
       setBoard({ status: 'ready', value })
       setAsOf(value.asOf)
-      if (query.markets.length === 0) setKnownMarkets(value.markets.map((market) => ({ code: market.code, name: market.name })))
-      else setKnownMarkets((known) => [...known, ...value.markets.filter((market) => !known.some((entry) => entry.code === market.code))])
-      setBrands((known) => {
-        const next = new Map(known.map((brand) => [brand.id, brand]))
-        for (const row of value.rows) if (row.style.brand) next.set(row.style.brand.id, row.style.brand)
-        return [...next.values()].sort((a, b) => a.code.localeCompare(b.code))
-      })
     } catch (error) {
-      setBoard({ status: 'error', problem: problemKey(error) })
+      if (id === boardId.current) setBoard({ status: 'error', problem: problemKey(error) })
     }
     // queryKey stands for the query (a new object per address, the same words).
   }, [api, enabled, queryKey])
   const readFeed = useCallback(async () => {
     if (!enabled) return
+    const id = ++feedId.current
     try {
-      setFeed({ status: 'ready', value: await getFeed(api, { days: address.days, gate: address.gate }) })
+      const value = await getFeed(api, feedQuery)
+      if (id === feedId.current) setFeed({ status: 'ready', value })
     } catch (error) {
-      setFeed({ status: 'error', problem: problemKey(error) })
+      if (id === feedId.current) setFeed({ status: 'error', problem: problemKey(error) })
     }
-  }, [api, enabled, address.days, address.gate])
+    // feedKey stands for the query, as queryKey.
+  }, [api, enabled, feedKey])
   const readExpiries = useCallback(async () => {
     if (!enabled) return
     try {
@@ -206,8 +207,6 @@ export function StatusPage() {
         board,
         feed,
         expiries,
-        knownMarkets,
-        brands,
         live,
         asOf,
         layout,

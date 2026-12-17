@@ -57,6 +57,8 @@ export interface DiesQuery {
   styleId?: string | null
   condition?: readonly DieCondition[] | null
   q?: string | null
+  /** N33: the filter bar's term. */
+  f?: string
   cursor?: string | null
   limit?: number
 }
@@ -67,7 +69,7 @@ export type DiesPage = z.infer<typeof pageSchema>
 /** GET /plant/dies (plant.view): the register, number order, pages of `limit`. */
 export const listDies = (api: ApiClient, query: DiesQuery, signal?: AbortSignal) =>
   api.get('/plant/dies', {
-    query: clean({ siteId: query.siteId, styleId: query.styleId, condition: query.condition?.length ? query.condition.join(',') : undefined, q: query.q?.trim(), cursor: query.cursor, limit: query.limit }),
+    query: clean({ siteId: query.siteId, styleId: query.styleId, condition: query.condition?.length ? query.condition.join(',') : undefined, q: query.q?.trim(), f: query.f, cursor: query.cursor, limit: query.limit }),
     schema: pageSchema,
     signal,
   })

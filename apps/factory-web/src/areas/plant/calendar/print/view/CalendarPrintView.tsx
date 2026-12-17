@@ -23,6 +23,8 @@ export interface CalendarPrintModel {
   /** With "All sites" each row says its site. */
   allSites: boolean
   window: { from: string; to: string }
+  /** N33: the filter bar of the page was on: the paper says so. */
+  filtered?: boolean
   canView: boolean
   calendar: { value: CalendarAnswer | null; problem: string | null }
 }
@@ -33,7 +35,7 @@ const monthText = (month: string, locale: string): string => {
 }
 
 /**
- * Design new tab "Calendar (print)": the window (this month and the next 11, or `?from=&to=`) grouped by month — due,
+ * Design new tab "Calendar (print)": the window (this month and the next 11, or the days the page's filter asks) grouped by month — due,
  * what, site, owner, state; a health visit is a count, never a name; what is still open from before the window comes
  * first; a source that could not be read is said on the paper too.
  */
@@ -60,7 +62,7 @@ function Print({ model }: { model: CalendarPrintModel }) {
       meta={[model.company, model.site ?? t('orgPrint.allSites')]}
       printedAt={formatDateTime(model.at, { locale })}
       printedBy={model.person}
-      filters={[{ label: t('calPrint.window'), value: `${day(model.window.from)} – ${day(model.window.to)}` }]}
+      filters={[{ label: t('calPrint.window'), value: `${day(model.window.from)} – ${day(model.window.to)}` }, ...(model.filtered ? [{ label: t('calPrint.filters'), value: t('calPrint.filtered') }] : [])]}
       printHeld={waiting ? t('common.stillLoading') : null}
       labels={ds.printView}
     >

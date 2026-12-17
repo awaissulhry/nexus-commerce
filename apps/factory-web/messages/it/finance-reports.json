@@ -18,10 +18,6 @@
   },
   "scope": {
     "label": "Cosa mostra il report",
-    "site": "Sede",
-    "allSites": "Tutte le sedi",
-    "category": "Categoria",
-    "allCategories": "Tutte le categorie",
     "group": "Raggruppa per categoria",
     "search": "Cerca un articolo, un lotto o un ordine di lavoro",
     "privacy": "Per articolo, lotto, sede e ordine di lavoro: mai per persona."
@@ -75,9 +71,9 @@
     },
     "noMatch": {
       "title": "Nessun risultato",
-      "body": "Nessuna giacenza corrisponde a sede, categoria o ricerca."
+      "body": "Nessuna giacenza corrisponde alla ricerca."
     },
-    "clearFilters": "Togli i filtri"
+    "clearFilters": "Togli la ricerca"
   },
   "col": {
     "category": "Categoria",
@@ -203,7 +199,9 @@
     "title": "Valorizzazione del magazzino · {company} · al {day}",
     "meta": "Letto il {at} · stampato da {person}",
     "held": "Attendi la lettura del report.",
-    "button": "Stampa o salva in PDF"
+    "button": "Stampa o salva in PDF",
+    "filtered": "Filtrato per: {fields}",
+    "searched": "Ricerca: {text}"
   },
   "noAccess": {
     "title": "Non puoi vedere la valorizzazione del magazzino",

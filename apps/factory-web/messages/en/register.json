@@ -19,7 +19,6 @@
     "uninformedHint": "Open entries not yet marked as informed",
     "closed": "Closed",
     "closedHint": "Closed with a reason",
-    "atLeast": "at least {count}",
     "unknown": "Could not be counted"
   },
   "view": {
@@ -100,8 +99,6 @@
     },
     "rowsHeading": "Saved views",
     "rows": "Rows: {view}",
-    "filters": "Filters",
-    "filtersCount": "Filters ({count})",
     "activeFilters": "Filters in use",
     "removeFilter": "Remove the filter {name}",
     "clearAll": "Clear filters",
@@ -126,7 +123,6 @@
     "actionDone": "The corrective action is recorded as done: add a note instead of rewriting it.",
     "informed": "The distributors are already recorded as informed.",
     "notified": "The authority is already recorded as notified.",
-    "viewSetsRisk": "This view already chooses the risk",
     "atMax": "The list shows at most {max} entries: narrow the filters or search.",
     "noSubject": "This entry names no batch or serial to trace."
   },

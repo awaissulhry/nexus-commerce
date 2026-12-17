@@ -141,5 +141,10 @@
     "retry": "Try again",
     "cancel": "Cancel",
     "dismiss": "Dismiss"
+  },
+  "waits": {
+    "ORDERS": "Orders",
+    "RELEASES": "Releases",
+    "SHIPMENTS": "Shipments"
   }
 }

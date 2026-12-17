@@ -55,7 +55,7 @@ export function otherTerms(params: ParamsLike & { forEach?: (fn: (value: string,
   return out
 }
 
-export const PAGE_TERMS = ['view', 'q', 'site', 'class', 'new', 'section', 'need'] as const
+export const PAGE_TERMS = ['view', 'q', 'site', 'class', 'f', 'new', 'section', 'need'] as const
 
 // ---- the register's columns ------------------------------------------------------------------------------------------------
 

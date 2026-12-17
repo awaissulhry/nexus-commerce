@@ -59,6 +59,7 @@ import {
   wizardHref,
   type Step,
   type Words,
+  EXPORTS_BAR,
 } from './model'
 import { useExportDialogs } from './use-export-dialogs'
 import { MAKING_IDLE, PREVIEW_IDLE, type CellMark, type CodesView, type ColumnsDialog, type ConfirmDialog, type MakingState, type PayrollActions, type PayrollModel, type PreviewState, type ShowDialog } from './view-model'
@@ -78,7 +79,7 @@ const failed = (error: unknown) => ({ status: 'error' as const, problem: payroll
 const GATE_CLOSED = { status: 'error' as const, problem: 'problem.gate' }
 
 /**
- * `/w/<company>/people/payroll` (SCR-159): the Exports of the company (`?year=`) and the month in the band; the wizard
+ * `/w/<company>/people/payroll` (SCR-159): the Exports of the company (`?f=`, older `?year=`) and the month in the band; the wizard
  * (`?new=1`, `?month=&step=&layout=`) reads the month for the layout in use, so its checks are the checks of that file. The
  * code mapping is read on its step, each code saved on its own (autosave, the version read). "Show me" and the preview are
  * recorded POSTs on the person's click: their names and figures live in this page's state alone, and leave it with the step.
@@ -119,22 +120,28 @@ function Page() {
   const [updates, setUpdates] = useState(0)
   const cursor = useRef<string | null>(null)
   cursor.current = exportsRead.nextCursor
+  const exportsTerm = EXPORTS_BAR.term(address)
+  const exportsTurn = useRef(0)
   const readExports = useCallback(
     async (more = false) => {
       if (!can.view || !companyId) return
+      // An older answer never lands under a newer filter.
+      const turn = ++exportsTurn.current
       const slow = setTimeout(() => setExportsRead((current) => (current.rows || current.problem ? current : { ...current, slow: true })), SLOW_MS)
       try {
-        const page = await listExports(api, { companyId, year: address.year, cursor: more ? cursor.current : null })
+        const page = await listExports(api, { companyId, f: exportsTerm, cursor: more ? cursor.current : null })
+        if (turn !== exportsTurn.current) return
         setExportsRead((current) => ({ rows: more && current.rows ? [...current.rows, ...page.rows] : page.rows, nextCursor: page.nextCursor, problem: null, slow: false }))
         setAsOf(new Date().toISOString())
         if (!more) setUpdates(0)
       } catch (error) {
+        if (turn !== exportsTurn.current) return
         setExportsRead((current) => ({ ...current, rows: more ? current.rows : null, problem: readProblem(error), slow: false }))
       } finally {
         clearTimeout(slow)
       }
     },
-    [api, can.view, companyId, address.year],
+    [api, can.view, companyId, exportsTerm],
   )
   useEffect(() => {
     setExportsRead((current) => ({ ...current, rows: null, problem: null }))
@@ -335,7 +342,7 @@ function Page() {
     ...exportDialogs.actions,
     onDismissNotice: () => setNotice(null),
     onRetryMonth: () => void readMonth(),
-    onYear: (year) => router.replace(payrollHref(prefix, year), { scroll: false }),
+    onBar: (term) => router.replace(payrollHref(prefix, EXPORTS_BAR.change(address, term)), { scroll: false }),
     onMore: () => void readExports(true),
     onRetryExports: () => void readExports(),
     onShowUpdates: () => void readExports(),
@@ -354,7 +361,7 @@ function Page() {
     },
     onOpenExport: (id) => router.push(recordHref(prefix, id)),
     onStart: () => router.push(wizardHref(prefix, value?.month ?? null)),
-    onLeave: () => router.push(payrollHref(prefix, address.year)),
+    onLeave: () => router.push(payrollHref(prefix, address)),
     onMonth: (target) => router.replace(wizardHref(prefix, target, 'period', address.layoutId), { scroll: false }),
     onStep: go,
     onContinue: () => {

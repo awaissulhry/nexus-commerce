@@ -82,6 +82,7 @@ export const plannedOrderSchema = z.object({
 })
 export type PlannedOrder = z.infer<typeof plannedOrderSchema>
 
+const choices = z.array(z.object({ value: z.string(), label: z.string() }))
 const plannedListSchema = z.object({
   siteId: z.string(),
   run: z.object({ id: z.string(), startedAt: z.string(), finishedAt: z.string().nullable() }).nullable(),
@@ -89,12 +90,14 @@ const plannedListSchema = z.object({
   plannedOrders: z.array(plannedOrderSchema),
   /** gh-s4 (glitch hunt PL-12): more planned orders than the list holds (the first 500 by start day). */
   truncated: z.boolean().optional(),
+  /** N33: what the site's planned orders name, whatever the bar asks: the choices of the bar. */
+  choices: z.object({ customer: choices, order: choices, product: choices, lane: choices }),
 })
 export type PlannedList = z.infer<typeof plannedListSchema>
 
-/** The site's planned orders still PLANNED ("To make"), soonest start first. */
-export function listPlannedOrders(api: ApiClient, siteId: string, signal?: AbortSignal): Promise<PlannedList> {
-  return api.get('/planning/planned-orders', { query: { siteId }, schema: plannedListSchema, signal })
+/** The site's planned orders still PLANNED ("To make"), soonest start first. N33: its search and its bar, asked before the list is cut. */
+export function listPlannedOrders(api: ApiClient, siteId: string, asked: { readonly q?: string; readonly f?: string } = {}, signal?: AbortSignal): Promise<PlannedList> {
+  return api.get('/planning/planned-orders', { query: { siteId, q: asked.q?.trim() || undefined, f: asked.f || undefined }, schema: plannedListSchema, signal })
 }
 
 const convertResultSchema = z.object({
@@ -194,12 +197,16 @@ const messagesSchema = z.object({
   counts: z.object({ open: z.number(), done: z.number(), ignored: z.number() }),
   byAction: z.array(z.object({ action: z.enum(MRP_ACTIONS), open: z.number() })),
   messages: z.array(actionMessageSchema),
+  /** N33: every open message of the plan, whatever the bar asks; more messages than the list holds; the materials they name (the bar's choices). */
+  openInRun: z.number(),
+  truncated: z.boolean(),
+  materials: z.array(z.string()),
 })
 export type ActionMessages = z.infer<typeof messagesSchema>
 
-/** The latest DONE run's messages (open ones by default; `all` adds the decided ones). */
-export function listActionMessages(api: ApiClient, siteId: string, all: boolean, signal?: AbortSignal): Promise<ActionMessages> {
-  return api.get('/planning/action-messages', { query: { siteId, ...(all ? { status: 'OPEN,DONE,IGNORED' } : {}) }, schema: messagesSchema, signal })
+/** The latest DONE run's messages (open ones by default; `all` adds the decided ones). N33: `f`, their bar. */
+export function listActionMessages(api: ApiClient, siteId: string, all: boolean, f?: string, signal?: AbortSignal): Promise<ActionMessages> {
+  return api.get('/planning/action-messages', { query: { siteId, ...(all ? { status: 'OPEN,DONE,IGNORED' } : {}), f: f || undefined }, schema: messagesSchema, signal })
 }
 
 /** Done or Ignored (with a note), ONE command for every message named (all or nothing). */

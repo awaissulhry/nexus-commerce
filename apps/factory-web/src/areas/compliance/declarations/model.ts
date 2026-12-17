@@ -2,9 +2,13 @@ import { CELL_STATES, type CoverageKind, type CoverageState } from '@nexus/facto
 import { REASON_MAX, REASON_MIN, WORDS_MAX } from '@nexus/factory-domain/compliance/declarations/rules'
 import { SECTION_LAW, type SectionKey } from '@nexus/factory-domain/compliance/user-information/template'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { COVERAGE_FILTERS, coverageTest, DECLARATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
+import { readTerm } from '@nexus/factory-domain/views/filters/spec'
+import type { FilterChoice } from '../../../list-frame/filters/host'
+import { addressBar, codeChoice, rowChoices, termOfAddress, withOlder } from '../../../list-frame/filters/model'
 import { recordAddress } from '../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
-import type { ApiProblem, Coverage, CoverageRow, DeclarationDetail, DeclarationRow, DocKind, DocStatus, LeafletDetail, ProtectorPosition, Source, SpareProtector, TimelineGroup, LanguagePack } from './api'
+import type { ApiProblem, Coverage, CoverageRow, DeclarationDetail, DeclarationRow, DocKind, DocStatus, LeafletDetail, ListAnswer, ProtectorPosition, Source, SpareProtector, TimelineGroup, LanguagePack } from './api'
 
 /**
  * Compliance › Declarations & instructions (SCR-052; B-W2b-268), the pure rules: the page's and the record's addresses, what
@@ -70,16 +74,16 @@ export const mayGenerateAny = (can: DeclarationsCan): boolean => can.generate ||
 // ---- the page's address -------------------------------------------------------------------------------------------------------
 
 /**
- * `/w/<company>/compliance/declarations?kind=&status=&origin=&language=&q=&gaps=1&new=1&style=&newKind=&check=1&unrecorded=1`:
- * the grid's filters are the API's own (the export reads the same terms); `gaps=1` shows only the coverage rows with a missing
+ * `/w/<company>/compliance/declarations?f=&f2=&tile=&q=&gaps=1&new=1&style=&newKind=&check=1&unrecorded=1`: `f` is the filter bar
+ * of the documents (N33, the export reads the same terms), `f2` the one of the coverage; an older link's `kind`, `status`,
+ * `origin` and `language` are read into them; `gaps=1` shows only the coverage rows with a missing
  * language (the "Languages missing" tile); `new=1` opens New declaration (`style`, `newKind`, `lang` prefill it, as the style's
  * Compliance tab and a coverage cell do); `check=1` the Language check; `unrecorded=1` the batches that left without a version.
  */
 export interface DeclarationsAddress {
-  readonly kind: DocKind | null
-  readonly status: DocStatus | null
-  readonly origin: Origin | null
-  readonly language: string | null
+  readonly f: string
+  readonly f2: string
+  readonly tile: DocTile
   readonly q: string
   readonly gaps: boolean
   readonly add: boolean
@@ -90,7 +94,16 @@ export interface DeclarationsAddress {
   readonly unrecorded: boolean
 }
 
-export const EMPTY_ADDRESS: DeclarationsAddress = { kind: null, status: null, origin: null, language: null, q: '', gaps: false, add: false, newStyle: null, newKind: null, newLanguage: null, check: false, unrecorded: false }
+/** The tiles that pick documents; `all`: none of them. */
+const DOC_TILES = ['all', 'issued', 'drafts', 'supersededIn30Days'] as const
+type DocTile = (typeof DOC_TILES)[number]
+
+export const EMPTY_ADDRESS: DeclarationsAddress = { f: '', f2: '', tile: 'all', q: '', gaps: false, add: false, newStyle: null, newKind: null, newLanguage: null, check: false, unrecorded: false }
+
+/** N33: the tiles Issued and Drafts are the bar's own Status; the one of the last 30 days holds only superseded documents. */
+export const DECLARATIONS_BAR = addressBar<typeof DECLARATION_FILTERS, DeclarationsAddress>(DECLARATION_FILTERS, {
+  views: { key: 'tile', field: 'status', states: { issued: 'ISSUED', drafts: 'DRAFT' }, all: 'all', base: 'all', excludes: { supersededIn30Days: ['DRAFT', 'ISSUED', 'WITHDRAWN'] } },
+})
 
 const LANGUAGE_TAG = /^[a-z]{2,3}$/
 const oneOf = <T extends string>(list: readonly T[], value: string | null | undefined): T | null => (value && (list as readonly string[]).includes(value) ? (value as T) : null)
@@ -99,11 +112,11 @@ export function addressOf(params: { get(name: string): string | null } | null): 
   const get = (name: string) => params?.get(name) ?? null
   const language = get('language')
   const newLanguage = get('lang')
+  const kind = oneOf(KINDS, get('kind'))
   return {
-    kind: oneOf(KINDS, get('kind')),
-    status: oneOf(STATUSES, get('status')),
-    origin: oneOf(ORIGINS, get('origin')),
-    language: language && LANGUAGE_TAG.test(language) ? language : null,
+    f: withOlder(DECLARATION_FILTERS, termOfAddress(params), { kind, status: oneOf(STATUSES, get('status')), origin: oneOf(ORIGINS, get('origin')), language: language && LANGUAGE_TAG.test(language) ? language : null }),
+    f2: withOlder(COVERAGE_FILTERS, termOfAddress(params, 'f2'), { kind }),
+    tile: oneOf(DOC_TILES, get('tile')) ?? 'all',
     q: (get('q') ?? '').slice(0, 100),
     gaps: get('gaps') === '1',
     add: get('new') === '1',
@@ -123,10 +136,9 @@ export const withAddress = (address: DeclarationsAddress, change: Partial<Declar
 
 export function addressText(address: DeclarationsAddress): string {
   const search = new URLSearchParams()
-  if (address.kind) search.set('kind', address.kind)
-  if (address.status) search.set('status', address.status)
-  if (address.origin) search.set('origin', address.origin)
-  if (address.language) search.set('language', address.language)
+  if (address.f) search.set('f', address.f)
+  if (address.f2) search.set('f2', address.f2)
+  if (address.tile !== 'all') search.set('tile', address.tile)
   if (address.q) search.set('q', address.q)
   if (address.gaps) search.set('gaps', '1')
   if (address.add) {
@@ -141,7 +153,8 @@ export function addressText(address: DeclarationsAddress): string {
   return text ? `?${text}` : ''
 }
 
-export const isFiltered = (address: DeclarationsAddress): boolean => !!(address.kind || address.status || address.origin || address.language || address.q)
+/** The tile and the search over the documents (the bar says itself what it filters). */
+export const isFiltered = (address: DeclarationsAddress): boolean => address.tile !== 'all' || !!address.q
 
 /** The page's address of New declaration, prefilled (the style's Compliance tab, a coverage cell). */
 export const newDeclarationHref = (prefix: string, prefill: { styleId?: string | null; kind?: DocKind | null; language?: string | null } = {}): string =>
@@ -154,28 +167,19 @@ export type TileId = (typeof TILES)[number]
 
 /** What a tile sets in the address (a tile is a chip: a second click clears it). */
 export function tileChange(tile: TileId, address: DeclarationsAddress): Partial<DeclarationsAddress> {
-  const active = tileOf(address) === tile
-  switch (tile) {
-    case 'issued':
-      return { status: active ? null : 'ISSUED' }
-    case 'drafts':
-      return { status: active ? null : 'DRAFT' }
-    case 'supersededIn30Days':
-      return { status: active ? null : 'SUPERSEDED' }
-    case 'languagesMissing':
-      return { gaps: !active }
-    case 'batchesShippedWithoutVersion':
-      return { unrecorded: true }
-  }
+  if (tile === 'languagesMissing') return { gaps: !address.gaps }
+  if (tile === 'batchesShippedWithoutVersion') return { unrecorded: true }
+  return DECLARATIONS_BAR.view(address, address.tile === tile ? 'all' : tile)
 }
 
-/** The tile the address shows as chosen. */
-export function tileOf(address: DeclarationsAddress): TileId | null {
-  if (address.gaps) return 'languagesMissing'
-  if (address.status === 'ISSUED') return 'issued'
-  if (address.status === 'DRAFT') return 'drafts'
-  if (address.status === 'SUPERSEDED') return 'supersededIn30Days'
-  return null
+/** The address shows the tile as chosen. */
+export const tileOn = (tile: TileId, address: DeclarationsAddress): boolean => (tile === 'languagesMissing' ? address.gaps : address.tile === tile)
+
+/** The tiles' numbers: the documents' from their list and the missing languages from the coverage, each under its own bar and the search. */
+export function tileValue(tile: TileId, address: DeclarationsAddress, coverage: Coverage | null, list: ListAnswer | null): number | null {
+  if (tile === 'batchesShippedWithoutVersion') return coverage?.tiles[tile] ?? null
+  if (tile === 'languagesMissing') return coverage ? coverageRows(coverage, { ...address, gaps: false }).reduce((sum, row) => sum + gapsOf(row).length, 0) : null
+  return list?.tiles[tile] ?? null
 }
 
 // ---- the grid -----------------------------------------------------------------------------------------------------------------
@@ -260,11 +264,20 @@ export const neededOf = (row: CoverageRow): string[] => row.cells.filter((cell) 
 
 export const rowKey = (row: Pick<CoverageRow, 'style' | 'kind'>): string => `${row.style.id}|${row.kind}`
 
-/** The coverage rows the page shows: gaps first when asked, the words typed (style code or name), the kind chosen. */
-export function coverageRows(coverage: Coverage, address: Pick<DeclarationsAddress, 'gaps' | 'q' | 'kind'>): CoverageRow[] {
+/** The choices of the coverage's bar: what its rows say (the page reads them all). */
+export function coverageChoices(coverage: Coverage | null): Readonly<Record<'product' | 'language', readonly FilterChoice[] | null>> {
+  return {
+    product: rowChoices(coverage?.rows, (row) => ({ value: row.style.id, label: `${row.style.code} · ${row.style.name}` })),
+    language: rowChoices(coverage?.rows, (row) => gapsOf(row).map((code) => codeChoice('language', code))),
+  }
+}
+
+/** The coverage rows the page shows: only the ones with a gap when asked, the words typed (style code or name), its filter bar. */
+export function coverageRows(coverage: Coverage, address: Pick<DeclarationsAddress, 'gaps' | 'q' | 'f2'>): CoverageRow[] {
+  const passes = coverageTest(readTerm(COVERAGE_FILTERS, address.f2, () => true).asks)
   const words = address.q.trim().toLowerCase()
   return coverage.rows.filter(
-    (row) => (!address.gaps || gapsOf(row).length > 0) && (!address.kind || row.kind === address.kind) && (!words || row.style.code.toLowerCase().includes(words) || row.style.name.toLowerCase().includes(words)),
+    (row) => (!address.gaps || gapsOf(row).length > 0) && passes(row) && (!words || row.style.code.toLowerCase().includes(words) || row.style.name.toLowerCase().includes(words)),
   )
 }
 

@@ -52,6 +52,14 @@ describe('owb-of3 step 2 — each "Waits · news" fact is its chip, and each chi
     expect(chipsOf({ late: true })[0]).toMatchObject({ words: 'Late', tone: 'danger', icon: 'clock' })
   })
 
+  // s3-after-print (Session 3, plan § 2 N11): the papers on the floor may be old; it comes before this person's news, and names no file.
+  it('"File changed after print" opens the Files tab, first after "N for you"; an older answer without it: no chip', () => {
+    expect(chipsOf({ fileChangedAfterPrint: true, newFiles: 1, next: 'PRINT_AGAIN' }, { waitCounts: { forYou: 2, onOther: 0 } }).map((chip) => chip.words)).toEqual(['2 for you', 'File changed after print', '1 new file', 'Print again'])
+    expect(chipsOf({ fileChangedAfterPrint: true })[0]).toMatchObject({ tone: 'warning', icon: 'alert-triangle', hint: 'The customer changed a file after the print: open the files', door: { kind: 'page', target: 'page:/w/demo/sales/orders/order-1?tab=files' } })
+    expect(chipsOf({ fileChangedAfterPrint: false })).toEqual([])
+    expect(createTranslator('it', catalogueFor('it', 'orders-sheet', 'office'))('office.chip.fileAfterPrint')).toBe('File cambiato dopo la stampa')
+  })
+
   it('no fact, no chip; facts keep the design’s order', () => {
     expect(chipsOf({})).toEqual([])
     expect(newsChipsOf(PRODUCTION_ROW, PREFIX, t).map((chip) => chip.words)).toEqual(['3 new', '2 problems', 'Late'])

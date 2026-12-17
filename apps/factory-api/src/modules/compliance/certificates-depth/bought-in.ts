@@ -1,7 +1,10 @@
 import { boughtInCheck, type BoughtInCheck, type PartCoverage } from '@nexus/factory-domain/compliance/certificates-depth/bought-in'
+import { CERTIFICATES_VIEW } from '@nexus/factory-domain/compliance/certificates/permissions'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
+import { itemBrandWhere } from '../../product/styles/store'
 import { dayOf, todayOf } from '../certificates/certificates'
 import { officeOf } from '../register-of-rules/common'
 import { SUMMARY_SELECT, summaryOf, visibleCertificates } from './bodies'
@@ -43,7 +46,7 @@ export async function checkBoughtIn(caller: CommandCaller, query: BoughtInQuery)
   const context = officeOf(caller)
   const on = query.on ?? todayOf()
   return caller.withClient(async (db) => {
-    const item = await db.item.findUnique({ where: { id: query.itemId }, select: { id: true, code: true, name: true } })
+    const item = await db.item.findFirst({ where: { AND: [{ id: query.itemId }, itemBrandWhere(actorOf(context), CERTIFICATES_VIEW)] }, select: { id: true, code: true, name: true } })
     if (!item) throw new NotFoundError('Part not found.')
     const rows = await db.certificateCoverage.findMany({
       where: { itemId: item.id, status: 'ACTIVE', certificate: visibleCertificates(context) },

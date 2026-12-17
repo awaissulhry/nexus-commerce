@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { asked } from '../../list-frame/filters/testing/asked'
 import * as changes from './changes/model'
 import * as materials from './materials/model'
 import * as colours from './colours/model'
 import * as options from './options/model'
+import { listWaiting } from './operations/depth/api'
 import * as operations from './operations/model'
 import * as projects from './projects/list-model'
 import { listOrders, listReleased, listRequests } from './changes/api'
@@ -192,6 +194,17 @@ describe('N33 Operations', () => {
     expect(BAR.view(both, 'unused')).toMatchObject({ view: 'unused', f: 'skill:Cucitrice' })
     expect(changed(BAR, read('view=unused'), 'used:yes')).toMatchObject({ view: 'open', f: 'used:yes' })
     expect(changed(BAR, read('view=differs'), 'department:SEWING')).toMatchObject({ view: 'differs' })
+  })
+
+  it('the SMV changes waiting have their own term: a change of one bar keeps the other, and their read sends it', async () => {
+    const page = read('view=smv&q=zip&f=department:SEWING&f2=direction:FEWER')
+    expect(page.f2).toBe('direction:FEWER')
+    expect(read(searchOf(page).slice(1))).toEqual(page)
+    expect(changed(BAR, page, 'machine:Piana')).toMatchObject({ view: 'smv', f2: 'direction:FEWER' })
+    expect({ ...page, ...BAR.view(page, 'unused') }).toMatchObject({ view: 'unused', f: 'department:SEWING', f2: 'direction:FEWER' })
+    expect(JSON.stringify([listQuery(page, null), tileQuery(page, 'unused')])).not.toContain('direction')
+    expect(await asked((api) => listWaiting(api, 'c1', 200, page.f2))).toMatchObject({ path: '/product/minutes/waiting', query: { companyId: 'c1', f2: 'direction:FEWER', limit: '200' } })
+    expect((await asked((api) => listWaiting(api, null, 1))).query).toEqual({ limit: '1' })
   })
 })
 

@@ -1,5 +1,9 @@
 import { issuePath, isApiError } from '../../../lib/api/errors'
-import type { AssessmentRecord, Assessment, Catalogue, CountsAnswer, DvrVersion, FreezeBody, ImpactLine, ImpactRefs, Measure, MeasureBody, MeasureView, RoleSheet, SheetChanges, SheetDraftBody, SheetRow, Signer, SignerPlan, VersionBrief } from './api'
+import { RISK_ASSESSMENT_FILTERS, RISK_MEASURE_FILTERS, ROLE_SHEET_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
+import { readTerm, rowTest } from '@nexus/factory-domain/views/filters/spec'
+import { addressBar, barAt, termOfAddress, type AddressRules } from '../../../list-frame/filters/model'
+import { pressTile, tileOn } from '../_shared/bar-tile'
+import type { AssessmentRecord, Assessment, Catalogue, CountsAnswer, DvrVersion, FreezeBody, ImpactLine, ImpactRefs, Measure, MeasureBody, MeasureView, RoleSheet, SheetChanges, SheetDraftBody, Signer, SignerPlan, VersionBrief } from './api'
 
 /**
  * Plant › Health & safety › Risk assessment (SCR-209; B-W2b-144; design plant.risk): the page's rules, pure. The words of the
@@ -153,18 +157,19 @@ export function riskCan(permissions: readonly string[]): RiskCan {
 // ---- the page's address (/plant/risk) -------------------------------------------------------------------------------------
 
 export const MEASURE_VIEWS: readonly MeasureView[] = ['open', 'overdue', 'dueSoon', 'mine', 'done', 'cancelled', 'all']
-/** A tile that filters the assessments or the role sheets on the page (the measures' tiles set the plan's view). */
-export type PageTile = 'reviews' | 'signatures' | 'roles'
 export type NewDialog = 'measure' | 'version' | 'role'
 export type SheetMode = 'view' | 'edit'
 
 /**
- * `?view=open|overdue|dueSoon|mine|done|cancelled|all&tile=reviews|signatures|roles&q=&new=measure|version|role
+ * `?view=open|overdue|dueSoon|mine|done|cancelled|all&f=&f2=&f3=&q=&new=measure|version|role
  * &assessment=<id>&sheet=<id>&do=edit&measure=<id>` — the plan's view is the API's own; a role sheet opens in its window.
  */
 export interface RiskAddress {
   view: MeasureView
-  tile: PageTile | null
+  /** N33: the filter bars of the assessments, the plan and the role sheets (an older `?tile=` is read into them). */
+  f: string
+  f2: string
+  f3: string
   q: string
   add: NewDialog | null
   /** The assessment a new measure or version is for (the dialog's first choice). */
@@ -175,14 +180,35 @@ export interface RiskAddress {
   measure: string | null
 }
 
-export const EMPTY_ADDRESS: RiskAddress = { view: 'open', tile: null, q: '', add: null, assessment: null, sheet: null, mode: 'view', measure: null }
+export const EMPTY_ADDRESS: RiskAddress = { view: 'open', f: '', f2: '', f3: '', q: '', add: null, assessment: null, sheet: null, mode: 'view', measure: null }
 
 const oneOf = <T extends string>(value: string | null, all: readonly T[]): T | null => (value && (all as readonly string[]).includes(value) ? (value as T) : null)
 
+const OPEN_STATES = ['PLANNED', 'IN_PROGRESS']
+const CLOSED_STATES = ['DONE', 'VERIFIED', 'CANCELLED']
+export const ASSESSMENTS_BAR: AddressRules<RiskAddress> = addressBar<typeof RISK_ASSESSMENT_FILTERS, RiskAddress>(RISK_ASSESSMENT_FILTERS, {})
+/** The plan's saved rows stay beside its bar: Cancelled is one state, Overdue and Due in 30 days speak about the due day. */
+export const MEASURES_BAR: AddressRules<RiskAddress> = barAt('f2', addressBar<typeof RISK_MEASURE_FILTERS, RiskAddress>(RISK_MEASURE_FILTERS, {
+  views: {
+    key: 'view',
+    field: 'status',
+    states: { cancelled: 'CANCELLED' },
+    all: 'all',
+    base: 'open',
+    excludes: { overdue: CLOSED_STATES, dueSoon: CLOSED_STATES, mine: CLOSED_STATES, done: [...OPEN_STATES, 'CANCELLED'] },
+    about: { overdue: 'due', dueSoon: 'due' },
+  },
+}))
+export const ROLES_BAR: AddressRules<RiskAddress> = barAt('f3', addressBar<typeof ROLE_SHEET_FILTERS, RiskAddress>(ROLE_SHEET_FILTERS, {}))
+
 export function addressOf(params: { get(name: string): string | null }): RiskAddress {
+  const tile = oneOf(params.get('tile'), ['reviews', 'signatures', 'roles'] as const)
+  const older = (term: string, mine: boolean) => (term === '' && mine ? askOf(TILE_ASKS[tile!]) : term)
   return {
     view: oneOf(params.get('view'), MEASURE_VIEWS) ?? 'open',
-    tile: oneOf(params.get('tile'), ['reviews', 'signatures', 'roles'] as const),
+    f: older(termOfAddress(params), tile === 'reviews' || tile === 'signatures'),
+    f2: termOfAddress(params, 'f2'),
+    f3: older(termOfAddress(params, 'f3'), tile === 'roles'),
     q: params.get('q')?.trim().slice(0, 80) ?? '',
     add: oneOf(params.get('new'), ['measure', 'version', 'role'] as const),
     assessment: params.get('assessment')?.trim() || null,
@@ -204,7 +230,9 @@ export function withAddress(address: RiskAddress, change: Partial<RiskAddress>):
 export function addressText(address: RiskAddress): string {
   const params = new URLSearchParams()
   if (address.view !== 'open') params.set('view', address.view)
-  if (address.tile) params.set('tile', address.tile)
+  if (address.f) params.set('f', address.f)
+  if (address.f2) params.set('f2', address.f2)
+  if (address.f3) params.set('f3', address.f3)
   if (address.q) params.set('q', address.q)
   if (address.add) params.set('new', address.add)
   if (address.add && address.assessment) params.set('assessment', address.assessment)
@@ -290,11 +318,12 @@ export const recordHref = (prefix: string, id: string, change: Partial<RecordAdd
 export const dvrHref = (prefix: string, assessmentId: string, versionId: string, show: 'pdf' | 'seal' = 'pdf'): string =>
   `${prefix}/plant/risk/dvr?assessment=${encodeURIComponent(assessmentId)}&version=${encodeURIComponent(versionId)}${show === 'seal' ? '&show=seal' : ''}`
 export const roleSheetsHref = (prefix: string, ids: readonly string[]): string => `${prefix}/plant/risk/role-sheets?${ids.map((id) => `id=${encodeURIComponent(id)}`).join('&')}`
-export const planPrintHref = (prefix: string, query: { assessments?: readonly string[]; ids?: readonly string[]; view?: MeasureView }): string => {
+export const planPrintHref = (prefix: string, query: { assessments?: readonly string[]; ids?: readonly string[]; view?: MeasureView; f?: string }): string => {
   const params = new URLSearchParams()
   for (const id of query.assessments ?? []) params.append('assessment', id)
   for (const id of query.ids ?? []) params.append('id', id)
   if (query.view && query.view !== 'open') params.set('view', query.view)
+  if (query.f) params.set('f', query.f)
   const text = params.toString()
   return `${prefix}/plant/risk/plan${text ? `?${text}` : ''}`
 }
@@ -318,31 +347,34 @@ export const tilesOf = (counts: CountsAnswer | null): Tile[] =>
     return { id, value, tone }
   })
 
-/** What a tile does: a measures tile sets the plan's view; the others filter their section. */
-export function tileAction(id: TileId): { view: MeasureView } | { tile: PageTile } {
-  switch (id) {
-    case 'measuresOverdue':
-      return { view: 'overdue' }
-    case 'measuresDueSoon':
-      return { view: 'dueSoon' }
-    case 'reviewsDue':
-      return { tile: 'reviews' }
-    case 'rolesWithoutKitOrTraining':
-      return { tile: 'roles' }
-    case 'signaturesMissing':
-      return { tile: 'signatures' }
-  }
+/** The list a tile speaks about, and what it asks there: a view of the plan, or one field of a bar. */
+const TILE_ASKS: Readonly<Record<'reviews' | 'signatures' | 'roles', readonly [key: string, value: string]>> = { reviews: ['review', 'late,next-30-days'], signatures: ['state', 'AWAITING_SIGNATURES'], roles: ['missing', 'KIT,TRAINING'] }
+const askOf = ([key, value]: readonly [string, string]): string => `${key}:${value}`
+export const tileList = (id: TileId): 'measures' | 'assessments' | 'roles' => (id === 'measuresOverdue' || id === 'measuresDueSoon' ? 'measures' : id === 'rolesWithoutKitOrTraining' ? 'roles' : 'assessments')
+
+export function tileActive(id: TileId, address: RiskAddress): boolean {
+  if (id === 'measuresOverdue' || id === 'measuresDueSoon') return address.view === (id === 'measuresOverdue' ? 'overdue' : 'dueSoon')
+  return id === 'rolesWithoutKitOrTraining' ? tileOn(ROLE_SHEET_FILTERS, address.f3, ...TILE_ASKS.roles) : tileOn(RISK_ASSESSMENT_FILTERS, address.f, ...TILE_ASKS[id === 'reviewsDue' ? 'reviews' : 'signatures'])
 }
 
-/** The assessments a tile keeps (the API's counts read the same facts). */
-export function assessmentsOf(rows: readonly Assessment[], tile: PageTile | null): Assessment[] {
-  if (tile === 'reviews') return rows.filter((row) => row.reviewState === 'OVERDUE' || row.reviewState === 'DUE_SOON')
-  if (tile === 'signatures') return rows.filter((row) => !!row.waiting && row.waiting.signers.some((signer) => !signer.signedOn))
-  return [...rows]
+/** A tile pressed: its view or its field beside the rest of the bar; pressed again, off. */
+export function tileChange(id: TileId, address: RiskAddress): Partial<RiskAddress> {
+  if (id === 'measuresOverdue' || id === 'measuresDueSoon') return MEASURES_BAR.view(address, tileActive(id, address) ? 'open' : id === 'measuresOverdue' ? 'overdue' : 'dueSoon')
+  return id === 'rolesWithoutKitOrTraining' ? { f3: pressTile(ROLE_SHEET_FILTERS, address.f3, ...TILE_ASKS.roles) } : { f: pressTile(RISK_ASSESSMENT_FILTERS, address.f, ...TILE_ASKS[id === 'reviewsDue' ? 'reviews' : 'signatures']) }
 }
 
-/** The role sheets a tile keeps: "Roles without PPE kit or training set". */
-export const sheetsOf = (rows: readonly SheetRow[], tile: PageTile | null): SheetRow[] => (tile === 'roles' ? rows.filter((row) => row.ppeItems === 0 || row.courses === 0) : [...rows])
+/** The assessments under their bar: the page reads them whole (one per site or unit), so it filters them itself; the API's tiles count the same. */
+export const assessmentsUnder = (rows: readonly Assessment[], term: string, today: string): Assessment[] =>
+  term
+    ? rows.filter(
+        rowTest<typeof RISK_ASSESSMENT_FILTERS, Assessment>(
+          RISK_ASSESSMENT_FILTERS,
+          readTerm(RISK_ASSESSMENT_FILTERS, term, () => true).asks,
+          { state: (row) => [row.inForce ? 'IN_FORCE' : 'NONE', row.waiting ? 'AWAITING_SIGNATURES' : null], review: (row) => row.nextReviewOn, site: (row) => row.siteId },
+          today,
+        ),
+      )
+    : [...rows]
 
 // ---- versions and signers in words -------------------------------------------------------------------------------------------
 

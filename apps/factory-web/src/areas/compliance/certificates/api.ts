@@ -61,6 +61,8 @@ export const certificateSchema = z.object({
   daysToExpiry: z.number().int(),
   nextStatuses: z.array(certificateStatus),
   coverageCount: z.number().int(),
+  /** N33: the styles and materials its active coverages cover (the register's rows only). */
+  covered: z.object({ styles: z.array(ref), items: z.array(ref) }).optional(),
   version: z.number().int(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -74,13 +76,10 @@ const one = z.object({ certificate: certificateDetailSchema })
 
 // ---- the register (SCR-050) ---------------------------------------------------------------------------------------------
 
-/** The API answers at most this many certificates in one read (no cursor). */
-export const REGISTER_MAX = 500
-
 const register = z.object({ certificates: z.array(certificateSchema), today: z.string() })
 export type Register = z.infer<typeof register>
 
-/** `GET /compliance/certificates`: the whole register the person may see (≤ 500, by last valid day), and today's date. */
+/** `GET /compliance/certificates`: the whole register the person may see (by last valid day), and today's date. */
 export function listCertificates(api: ApiClient, signal?: AbortSignal): Promise<Register> {
   return api.get('/compliance/certificates', { schema: register, signal })
 }

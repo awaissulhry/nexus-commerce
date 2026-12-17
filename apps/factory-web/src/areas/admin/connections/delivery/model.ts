@@ -1,8 +1,10 @@
 import { recordAddress } from '../../../../lib/records/record-links'
 import { bulkHeld, reachOf, type BulkNotice, type Reach } from '../../kit/bulk-model'
 import type { Ledger } from '../model'
-import { DELIVERY_STATES } from '@nexus/factory-domain/email-delivery/rules'
-import type { BlockedAddress, DeliveryCounts, DeliveryMail, DeliveryQuery, DeliveryRecord, DeliveryState } from './api'
+import { MAIL_LOG_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { readTerm, withAsk } from '@nexus/factory-domain/views/filters/spec'
+import { valuesIn, withoutField } from '../../../../list-frame/filters/model'
+import type { BlockedAddress, DeliveryCounts, DeliveryMail, DeliveryRecord, DeliveryState } from './api'
 
 /**
  * SCR-087 "Delivery log and blocked addresses" (design admin.connections sec:delivery; B-W2a-41, PLT-149): every mail the
@@ -13,18 +15,29 @@ import type { BlockedAddress, DeliveryCounts, DeliveryMail, DeliveryQuery, Deliv
  * with a reason; each address one call with its version). Pure: the tests hold every rule.
  */
 
-/** The log's filters: a state (the tiles), or what the mail is about. */
+/** The log's quick filters: a state (the tiles), or what the mail is about. Each sets the same field as the filter bar (N33). */
 export const ABOUT_FILTERS = ['INVOICES', 'LINKS'] as const
 export type AboutFilter = (typeof ABOUT_FILTERS)[number]
-export type DeliveryFilter = DeliveryState | AboutFilter | null
+export type DeliveryFilter = DeliveryState | AboutFilter
 
-export const isState = (filter: DeliveryFilter): filter is DeliveryState => filter !== null && (DELIVERY_STATES as readonly string[]).includes(filter)
+/** What a quick filter says in the bar: its field and the one value. */
+const quickOf = (filter: DeliveryFilter): readonly [key: string, value: string] => (filter === 'INVOICES' ? ['recordType', 'Invoice'] : filter === 'LINKS' ? ['link', 'yes'] : ['state', filter])
 
-/** The API's query for a filter. */
-export function queryOf(filter: DeliveryFilter): Pick<DeliveryQuery, 'state' | 'about'> {
-  if (filter === null) return {}
-  return isState(filter) ? { state: filter } : { about: filter }
+/** A quick filter is pressed when the bar asks its field for that one value. */
+export function pressed(f: string | undefined, filter: DeliveryFilter): boolean {
+  const [key, value] = quickOf(filter)
+  const picked = valuesIn(MAIL_LOG_FILTERS, f ?? '', key)
+  return picked.length === 1 && picked[0] === value
 }
+
+/** Pressing it: its field in the bar, or taken out when it was pressed; the bar's other fields stay. */
+export function press(f: string | undefined, filter: DeliveryFilter): string {
+  const [key, value] = quickOf(filter)
+  return pressed(f, filter) ? withoutField(f ?? '', key) : withAsk(f, key, { kind: 'choice', values: [value] })
+}
+
+/** The bar asks for days: the tiles count those, not the last 30. */
+export const ownDays = (f: string | undefined): boolean => readTerm(MAIL_LOG_FILTERS, f, () => true).asks.has('when')
 
 /** The pill of a state. */
 export const STATE_TONE: Readonly<Record<DeliveryState, 'neutral' | 'info' | 'success' | 'danger' | 'warning'>> = {
@@ -103,7 +116,9 @@ export interface DeliveryModel {
   counts: DeliveryCounts | null
   /** Addresses blocked now. */
   blockedCount: number | null
-  filter: DeliveryFilter
+  /** N33: the filter bar's terms of the log and of the blocked addresses. */
+  f?: string
+  blockedF?: string
   blocked: Ledger<BlockedAddress>
   blockedView: BlockedView
   /** email.delivery.unblock over every company (the API says). */
@@ -119,7 +134,9 @@ export interface DeliveryModel {
 
 /** What the section asks of its container (use-delivery.ts). */
 export interface DeliveryActions {
-  onFilter?: (filter: DeliveryFilter) => void
+  /** The log's filter bar (a tile and the quick buttons set it too) and the blocked addresses'. */
+  onBar?: (f: string) => void
+  onBlockedBar?: (f: string) => void
   onMore?: () => void
   onRetry?: () => void
   onBlockedView?: (view: BlockedView) => void

@@ -1,6 +1,10 @@
 import { CHEMICAL_REFUSALS, CHEMICAL_USES, chemicalProblems, isSheetLanguage, QUANTITY_UNITS, sheetProblems, statementsOf, type ChemicalUse, type QuantityUnit, type SignalWord } from '@nexus/factory-domain/safety/chemicals/rules'
+import { CHEMICAL_FILTERS, DATA_SHEET_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
+import { readTerm, rowTest } from '@nexus/factory-domain/views/filters/spec'
 import { issuePath, isApiError } from '../../../lib/api/errors'
-import type { Chemical, ChemicalBody, CountsAnswer, SheetFacts } from './api'
+import { addressBar, barAt, termOfAddress, withOlder, withoutField, type AddressRules } from '../../../list-frame/filters/model'
+import { pressTile, tileOn } from '../_shared/bar-tile'
+import type { Chemical, ChemicalBody, CountsAnswer, LibraryRow, SheetFacts } from './api'
 
 /**
  * Plant › Health & safety › Chemicals & waste (SCR-213; B-W2b-143; design plant.chemicals): the page's rules, pure. The address
@@ -22,20 +26,19 @@ export const chemicalsCan = (permissions: readonly string[]): ChemicalsCan => ({
 
 export const TILES = ['active', 'withoutSds', 'toRequest', 'cabinets'] as const
 export type TileId = (typeof TILES)[number]
-export type RegisterTile = 'withoutSds' | 'toRequest'
 export type RegisterStatus = 'ACTIVE' | 'ARCHIVED' | 'all'
 /** What the open chemical's window shows: its facts, the edit form, Replace SDS, Archive. */
 export type ChemicalMode = 'view' | 'edit' | 'replace' | 'archive'
 
 /**
- * `?tile=withoutSds|toRequest&status=ACTIVE|ARCHIVED|all&use=<USE>&cabinet=<code>&q=&open=<id>&do=edit|replace|archive
+ * `?status=ACTIVE|ARCHIVED|all&f=&f2=&q=&open=<id>&do=edit|replace|archive
  * &sheet=<sheet id>&new=1&qr=1` — the register's filters are the API's own (the export reads the same terms).
+ * N33: `f` is the register's filter bar (an older `?tile=`, `?use=`, `?cabinet=` is read into it), `f2` the data sheet library's.
  */
 export interface ChemicalsAddress {
-  tile: RegisterTile | null
   status: RegisterStatus
-  use: ChemicalUse | null
-  cabinet: string | null
+  f: string
+  f2: string
   q: string
   open: string | null
   mode: ChemicalMode
@@ -44,9 +47,18 @@ export interface ChemicalsAddress {
   qr: boolean
 }
 
-export const EMPTY_ADDRESS: ChemicalsAddress = { tile: null, status: 'ACTIVE', use: null, cabinet: null, q: '', open: null, mode: 'view', sheet: null, add: false, qr: false }
+export const EMPTY_ADDRESS: ChemicalsAddress = { status: 'ACTIVE', f: '', f2: '', q: '', open: null, mode: 'view', sheet: null, add: false, qr: false }
 
 const MODES: readonly ChemicalMode[] = ['view', 'edit', 'replace', 'archive']
+
+/** The two tiles that are one state of a product's data sheets. */
+const TILE_SHEET = { withoutSds: 'MISSING', toRequest: 'OTHER_LANGUAGE' } as const
+
+/** The rows the register opens with (in use) stay beside the bar; Archived is one status. */
+export const REGISTER_BAR: AddressRules<ChemicalsAddress> = addressBar<typeof CHEMICAL_FILTERS, ChemicalsAddress>(CHEMICAL_FILTERS, {
+  views: { key: 'status', field: 'status', states: { ARCHIVED: 'ARCHIVED' }, all: 'all', base: 'ACTIVE' },
+})
+export const LIBRARY_BAR: AddressRules<ChemicalsAddress> = barAt('f2', addressBar<typeof DATA_SHEET_FILTERS, ChemicalsAddress>(DATA_SHEET_FILTERS, {}))
 
 export function addressOf(params: { get(name: string): string | null }): ChemicalsAddress {
   const tile = params.get('tile')
@@ -54,10 +66,13 @@ export function addressOf(params: { get(name: string): string | null }): Chemica
   const use = params.get('use')
   const mode = params.get('do')
   return {
-    tile: tile === 'withoutSds' || tile === 'toRequest' ? tile : null,
+    f: withOlder(CHEMICAL_FILTERS, termOfAddress(params), {
+      sheet: tile === 'withoutSds' || tile === 'toRequest' ? TILE_SHEET[tile] : null,
+      use: use && (CHEMICAL_USES as readonly string[]).includes(use) ? use : null,
+      cabinet: params.get('cabinet')?.trim().slice(0, 40),
+    }),
+    f2: termOfAddress(params, 'f2'),
     status: status === 'ARCHIVED' || status === 'all' ? status : 'ACTIVE',
-    use: use && (CHEMICAL_USES as readonly string[]).includes(use) ? (use as ChemicalUse) : null,
-    cabinet: params.get('cabinet')?.trim() || null,
     q: params.get('q')?.trim().slice(0, 80) ?? '',
     open: params.get('open')?.trim() || null,
     mode: mode && (MODES as readonly string[]).includes(mode) ? (mode as ChemicalMode) : 'view',
@@ -80,10 +95,9 @@ export function withAddress(address: ChemicalsAddress, change: Partial<Chemicals
 
 export function addressText(address: ChemicalsAddress): string {
   const params = new URLSearchParams()
-  if (address.tile) params.set('tile', address.tile)
   if (address.status !== 'ACTIVE') params.set('status', address.status)
-  if (address.use) params.set('use', address.use)
-  if (address.cabinet) params.set('cabinet', address.cabinet)
+  if (address.f) params.set('f', address.f)
+  if (address.f2) params.set('f2', address.f2)
   if (address.q) params.set('q', address.q)
   if (address.open) params.set('open', address.open)
   if (address.open && address.mode !== 'view') params.set('do', address.mode)
@@ -103,6 +117,21 @@ export interface Tile {
 
 /** The design's tiles that are built (restricted substances and waste stay Later: never a tile that says nothing). */
 export const tilesOf = (counts: CountsAnswer | null): Tile[] => TILES.map((id) => ({ id, value: counts ? counts[id === 'active' ? 'active' : id] : null }))
+
+/** A tile of the register that is pressed: the products in use with that state of their sheets. */
+export const tileActive = (id: TileId, address: ChemicalsAddress): boolean => (id === 'withoutSds' || id === 'toRequest') && address.status === 'ACTIVE' && tileOn(CHEMICAL_FILTERS, address.f, 'sheet', TILE_SHEET[id])
+
+/** A tile pressed: its products beside the rest of the bar; "in use", and a pressed tile, take the sheets out of it. */
+export function tileChange(id: Exclude<TileId, 'cabinets'>, address: ChemicalsAddress): Partial<ChemicalsAddress> {
+  const bare = ['status', 'sheet'].reduce(withoutField, address.f)
+  return { status: 'ACTIVE', f: id === 'active' || tileActive(id, address) ? bare : pressTile(CHEMICAL_FILTERS, bare, 'sheet', TILE_SHEET[id]) }
+}
+
+const LIBRARY_VALUES = { language: (row: LibraryRow) => row.language, revised: (row: LibraryRow) => row.revisedOn, site: (row: LibraryRow) => row.siteId }
+
+/** The library under its bar: the page reads it whole, so it filters it itself. */
+export const libraryUnder = (rows: readonly LibraryRow[], term: string, today: string): LibraryRow[] =>
+  term ? rows.filter(rowTest<typeof DATA_SHEET_FILTERS, LibraryRow>(DATA_SHEET_FILTERS, readTerm(DATA_SHEET_FILTERS, term, () => true).asks, LIBRARY_VALUES, today)) : [...rows]
 
 // ---- the register's words ----------------------------------------------------------------------------------------------------
 

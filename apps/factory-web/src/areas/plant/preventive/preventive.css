@@ -40,8 +40,7 @@
 .fw-pv-actions,
 .fw-pv-tools,
 .fw-pv-row,
-.fw-pv-head-title,
-.fw-pv-filter {
+.fw-pv-head-title {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

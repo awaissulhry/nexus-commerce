@@ -12,7 +12,7 @@ import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { whatYouSee } from '../_shared/api'
 import { csvText, TIME_ZONE, todayIn } from '../_shared/model'
 import type { Notice, SightState } from '../_shared/parts'
-import { dayShort, datesOf, movedRange, rangeOf, rosterCsvRows, shiftsAddressOf, shiftsAddressText, shiftsCan, type ShiftsAddress, type Words } from './model'
+import { dayShort, datesOf, movedRange, rangeOf, REQUESTS_BAR, ROSTER_BAR, rosterCsvRows, shiftsAddressOf, shiftsAddressText, shiftsCan, type ShiftsAddress, type Words } from './model'
 import { useShiftDialogs } from './use-dialogs'
 import { useOvertime } from './use-overtime'
 import { useRoster } from './use-roster'
@@ -20,8 +20,8 @@ import type { ShiftsActions, ShiftsModel } from './view-model'
 import { ShiftsView } from './view/ShiftsView'
 
 /**
- * `/w/<company>/people/shifts` (SCR-263): the address holds the range (`?span=month`, `?from=`, `?to=`), the line and team
- * (`?line=`, `?team=`), the open overtime request (`?open=`) and `?overtime=1`; the site is the top bar's. The privacy note's
+ * `/w/<company>/people/shifts` (SCR-263): the address holds the range (`?span=month`, `?from=`, `?to=`), the filter bars
+ * (`?f=` of the sheet, `?f2=` of the requests; an older `?line=` and `?team=` show in them), the open overtime request (`?open=`) and `?overtime=1`; the site is the top bar's. The privacy note's
  * rules are read FIRST, then the roster and the requests. Live: `shift.assigned` and `roster.published` read the sheet again
  * (someone else's change is said in the band), overtime events the list and the "+2 h"s, a calendar change the shading.
  */
@@ -79,17 +79,17 @@ export function ShiftsPage() {
   }, [api, sightSite])
 
   const enabled = can.view && sightRead
-  const roster = useRoster({ api, enabled, siteId, range, lineId: address.lineId, teamId: address.teamId, say, onNotice: setNotice })
+  const term = ROSTER_BAR.term(address)
+  const roster = useRoster({ api, enabled, siteId, range, term, say, onNotice: setNotice })
   const rereadRoster = useRef(roster.read)
   rereadRoster.current = roster.read
   const onRequestChanged = useCallback(() => void rereadRoster.current(true), [])
-  const overtime = useOvertime({ api, enabled, can, siteId, lineId: address.lineId, range, openId: address.open, onNotice: setNotice, onChanged: onRequestChanged })
+  const overtime = useOvertime({ api, enabled, can, siteId, term: REQUESTS_BAR.term(address), range, openId: address.open, onNotice: setNotice, onChanged: onRequestChanged })
   const dialogs = useShiftDialogs({
     api,
     siteId,
     range,
-    lineId: address.lineId,
-    teamId: address.teamId,
+    term,
     today,
     rows: roster.rows,
     choices: roster.choices,
@@ -178,7 +178,6 @@ export function ShiftsPage() {
     dates: datesOf(range),
     choices: roster.choices,
     lines: roster.lines,
-    teams: roster.teams,
     marks: roster.marks,
     save: roster.save,
     canRetry: roster.canRetry,
@@ -206,8 +205,7 @@ export function ShiftsPage() {
       if (longest.to !== to) setNotice({ tone: 'info', words: { key: 'notice.rangeCut', params: { days: SHIFT_LIMITS.rangeDays } } })
       go({ from, to: longest.to })
     },
-    onLine: (lineId) => go({ lineId, teamId: null }),
-    onTeam: (teamId) => go({ teamId }),
+    onAddress: go,
     onRetryRead: () => void roster.read(false),
     onEdits: roster.onEdits,
     onKey: roster.onKey,

@@ -147,17 +147,17 @@ const key = () => newIdempotencyKey()
 
 // ---- reads ---------------------------------------------------------------------------------------------------------------------
 
-export const lineCounts = (api: ApiClient, companyId: string, signal?: AbortSignal): Promise<LineCounts> => api.get('/payments/bank/lines/counts', { query: { companyId }, schema: countsSchema, signal })
+export const lineCounts = (api: ApiClient, companyId: string, /** N33: the filter bar's term. */ f?: string, signal?: AbortSignal): Promise<LineCounts> => api.get('/payments/bank/lines/counts', { query: { companyId, f: f || undefined }, schema: countsSchema, signal })
 
-export const listLines = (api: ApiClient, query: { companyId: string; view: LineView; cursor?: string | null }, signal?: AbortSignal): Promise<LinesPage> =>
-  api.get('/payments/bank/lines', { query: { companyId: query.companyId, view: query.view, cursor: query.cursor ?? undefined, limit: 50 }, schema: linesPage, signal })
+export const listLines = (api: ApiClient, query: { companyId: string; view: LineView; f?: string | undefined; cursor?: string | null }, signal?: AbortSignal): Promise<LinesPage> =>
+  api.get('/payments/bank/lines', { query: { companyId: query.companyId, view: query.view, f: query.f || undefined, cursor: query.cursor ?? undefined, limit: 50 }, schema: linesPage, signal })
 
 export const getLine = (api: ApiClient, lineId: string, signal?: AbortSignal): Promise<BankLine> => api.get(`/payments/bank/lines/${encodeURIComponent(lineId)}`, { schema: z.object({ line: lineSchema }), signal }).then((answer) => answer.line)
 
 export const listAccounts = (api: ApiClient, companyId: string, signal?: AbortSignal): Promise<BankAccount[]> =>
   api.get('/payments/bank/accounts', { query: { companyId }, schema: z.object({ accounts: z.array(accountSchema) }), signal }).then((answer) => answer.accounts)
 
-export const getStatement = (api: ApiClient, statementId: string, signal?: AbortSignal): Promise<BankStatement> => api.get(`/payments/bank/statements/${encodeURIComponent(statementId)}`, { schema: statementSchema, signal })
+export const getStatement = (api: ApiClient, statementId: string, f?: string, signal?: AbortSignal): Promise<BankStatement> => api.get(`/payments/bank/statements/${encodeURIComponent(statementId)}`, { query: { f: f || undefined }, schema: statementSchema, signal })
 
 // ---- matching ------------------------------------------------------------------------------------------------------------------
 

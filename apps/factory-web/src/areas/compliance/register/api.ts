@@ -122,9 +122,9 @@ const oneEntry = z.object({ entry: entryDetailSchema })
 
 /** The list's filters as the API reads them. */
 export interface EntryQuery {
-  readonly status?: RegisterStatus | null
-  readonly kind?: RegisterKind | null
-  readonly risk?: RegisterRisk | null
+  /** N33: a view that is more than one state, and the filter bar. */
+  readonly view?: 'risk' | 'assessing' | 'uninformed' | 'notices' | 'recalls' | null
+  readonly f?: string | null
   readonly q?: string | null
   readonly limit: number
 }
@@ -133,9 +133,8 @@ export interface EntryQuery {
 export async function listEntries(api: ApiClient, query: EntryQuery, signal?: AbortSignal): Promise<Entry[]> {
   const answer = await api.get('/compliance/register', {
     query: {
-      ...(query.status ? { status: query.status } : {}),
-      ...(query.kind ? { kind: query.kind } : {}),
-      ...(query.risk ? { risk: query.risk } : {}),
+      ...(query.view ? { view: query.view } : {}),
+      ...(query.f ? { f: query.f } : {}),
       ...(query.q?.trim() ? { q: query.q.trim() } : {}),
       limit: query.limit,
     },
@@ -144,6 +143,13 @@ export async function listEntries(api: ApiClient, query: EntryQuery, signal?: Ab
   })
   return answer.entries
 }
+
+const countsSchema = z.object({ open: z.number().int(), closed: z.number().int(), risk: z.number().int(), assessing: z.number().int(), uninformed: z.number().int(), notices: z.number().int(), recalls: z.number().int() })
+export type RegisterCounts = z.infer<typeof countsSchema>
+
+/** N33: `GET /compliance/register/counts`: the tiles under the list's bar and search. */
+export const countEntries = (api: ApiClient, query: Pick<EntryQuery, 'f' | 'q'>, signal?: AbortSignal): Promise<RegisterCounts> =>
+  api.get('/compliance/register/counts', { query: { ...(query.f ? { f: query.f } : {}), ...(query.q?.trim() ? { q: query.q.trim() } : {}) }, schema: z.object({ counts: countsSchema }), signal }).then((answer) => answer.counts)
 
 export function getEntry(api: ApiClient, entryId: string, signal?: AbortSignal): Promise<EntryDetail> {
   return api.get(`/compliance/register/${encodeURIComponent(entryId)}`, { schema: oneEntry, signal }).then((answer) => answer.entry)

@@ -1,12 +1,14 @@
 import type { FastifyRequest } from 'fastify'
 import type { FactoryDatabase } from '@nexus/factory-db'
-import { NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
+import { DomainError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
+import { newId } from '@nexus/factory-domain/core/ids'
 import { isLinkLive, isLinkPurpose, linkGrants, type LinkPurpose } from '@nexus/factory-domain/links/purposes'
 import { matchesLinkHash, parseLinkToken } from '@nexus/factory-domain/links/token'
 import type { Authenticator, SessionContext } from '../../core/context'
 import type { Clock } from '../../core/time'
 // B-W2b-200: a RECORD_INVITE link opens only while its share lives.
-import { linkLiveCheck } from './records'
+import { linkAskedAgainCheck, linkLiveCheck } from './records'
+import { asSystem } from '../outbox/system'
 
 /**
  * The link authenticator (plan A1 §3.2 step 1, §3.10 "Links"; features SAL-099, PLT-007). A request that carries a
@@ -24,7 +26,8 @@ import { linkLiveCheck } from './records'
  *
  * Every failure, whatever it is (a malformed token, an unknown link, a wrong secret, a forged party, expired, revoked,
  * used up, a suspended tenant), is the same 404 with the same message, so an answer tells nothing about a link. No
- * CSRF check: the token travels in a header another site cannot set, never in a cookie.
+ * CSRF check: the token travels in a header another site cannot set, never in a cookie. s2-lines-tabs, the one thing more: who holds the
+ * true token of a link we took back because its party is asked again by a newer one reads that too (the issue `askedAgain`).
  */
 
 export const LINK_HEADER = 'x-factory-link'
@@ -33,6 +36,10 @@ export const LINK_HEADER = 'x-factory-link'
 export const LINK_UNAVAILABLE = 'This link is not valid or no longer available. Ask the sender for a new one.'
 
 export const linkUnavailable = (): NotFoundError => new NotFoundError(LINK_UNAVAILABLE)
+
+/** s2-lines-tabs: the same 404 for a link taken back because a newer one asks again (./records.ts): the issue's path says so to the page. */
+export const ASKED_AGAIN_ISSUE = 'askedAgain'
+const linkAskedAgain = (): DomainError => new DomainError('not_found', LINK_UNAVAILABLE, [{ path: ASKED_AGAIN_ISSUE, message: 'It was asked again after this link was sent: the newest link answers it.' }])
 
 /** What the link routes need to know about the request's link, beyond the context. */
 export interface LinkSession {
@@ -86,14 +93,17 @@ export function linkAuthenticator(core: { readonly database: FactoryDatabase; re
     const scope = { audience: 'partner', tenantId: token.tenantId, actorId: token.linkId, partyId: token.partyId } as const
     const link = await core.database.withScope(scope, (client) => client.oneOffLink.findUnique({ where: { id: token.linkId }, select: LINK_SELECT }))
     // A purpose factory-domain does not know (none since B-W2b-163: the schema's thirteen are its thirteen) opens nothing.
-    if (!link || !matchesLinkHash(token, link.tokenHash) || link.partyId !== token.partyId || !isLinkLive(link, now) || !isLinkPurpose(link.purpose)) throw linkUnavailable()
+    if (!link || !matchesLinkHash(token, link.tokenHash) || link.partyId !== token.partyId || !isLinkPurpose(link.purpose)) throw linkUnavailable()
+    const tenantActive = async () => (await core.database.withScope({ audience: 'platform' }, (client) => client.tenant.findUnique({ where: { id: token.tenantId }, select: { status: true } })))?.status === 'ACTIVE'
+    if (!isLinkLive(link, now)) {
+      const askedAgain = link.revokedAt === null ? undefined : linkAskedAgainCheck(link.purpose)
+      if (askedAgain && (await tenantActive()) && (await asSystem(core.database, token.tenantId, newId(), (client) => askedAgain(client, link)).catch(() => false))) throw linkAskedAgain()
+      throw linkUnavailable()
+    }
     // B-W2b-200: what the link stands for must still live (a RECORD_INVITE link's share), on every request.
     const live = linkLiveCheck(link.purpose)
     if (live && !(await core.database.withScope(scope, (client) => live(client, link, now)).catch(() => false))) throw linkUnavailable()
-    const tenant = await core.database.withScope({ audience: 'platform' }, (client) =>
-      client.tenant.findUnique({ where: { id: token.tenantId }, select: { status: true } }),
-    )
-    if (tenant?.status !== 'ACTIVE') throw linkUnavailable()
+    if (!(await tenantActive())) throw linkUnavailable()
 
     const record = { type: link.recordType, id: link.recordId }
     sessions.set(request, {

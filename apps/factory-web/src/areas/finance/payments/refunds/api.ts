@@ -46,8 +46,8 @@ export type RefundPage = z.infer<typeof refundPage>
  * The refunds, newest first (payments.view): due, paid, closed (cancelled or voided) or all. F-CM-103 (customer MONEY tab): optional
  * `companyId` and `partyId` — one customer's refunds (the API's own terms); absent: the request of today.
  */
-export function listRefunds(api: ApiClient, query: { view?: RefundView; creditNoteId?: string; paymentId?: string; cursor?: string | null; limit?: number; companyId?: string | null; partyId?: string | null }, signal?: AbortSignal): Promise<RefundPage> {
-  return api.get('/payments/refunds', { query: { view: query.view, creditNoteId: query.creditNoteId, paymentId: query.paymentId, cursor: query.cursor ?? undefined, limit: query.limit ?? 50, companyId: query.companyId ?? undefined, partyId: query.partyId ?? undefined }, schema: refundPage, signal })
+export function listRefunds(api: ApiClient, query: { view?: RefundView; creditNoteId?: string; paymentId?: string; cursor?: string | null; limit?: number; companyId?: string | null; partyId?: string | null; /** N33: the filter bar's term. */ f?: string }, signal?: AbortSignal): Promise<RefundPage> {
+  return api.get('/payments/refunds', { query: { view: query.view, creditNoteId: query.creditNoteId, paymentId: query.paymentId, cursor: query.cursor ?? undefined, limit: query.limit ?? 50, companyId: query.companyId ?? undefined, partyId: query.partyId ?? undefined, f: query.f || undefined }, schema: refundPage, signal })
 }
 
 export const toRefundSchema = z.object({

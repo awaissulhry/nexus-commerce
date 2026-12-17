@@ -12,7 +12,7 @@ import { EmployeeTrainingView, type EmployeeTrainingModel } from './view/Employe
 
 const LIVE = ['training.recorded', 'instruction.changed', 'training_requirement.changed', 'role_sheet.changed', 'safety_course.changed']
 /** The tab opens no lens and no address-driven pop-up: only Record training and Add entry. */
-const NO_LENS: TrainingAddress = { lens: 'matrix', status: 'ACTIVE', course: null, need: null, entries: 'all', q: '' }
+const NO_LENS: TrainingAddress = { lens: 'matrix', status: 'ACTIVE', course: null, need: null, entries: 'all', q: '', f: '', f2: '' }
 
 /**
  * The W2b-2 sections of Employee › Skills & training (B-W2b-146): GET /safety/training/people/:id (safety.view) — the person's

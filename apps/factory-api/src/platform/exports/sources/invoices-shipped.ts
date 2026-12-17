@@ -1,13 +1,18 @@
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
+import { actorOf } from '../../../core/context'
+import { SHIPPED_FILTERS, SHIPPED_VALUES } from '@nexus/factory-domain/views/filters/lists/finance'
+import { rowTest } from '@nexus/factory-domain/views/filters/spec'
 import { shippedNotInvoiced } from '../../../modules/invoicing/from-shipment/queue'
-import { defineExportSource } from '../source'
+import { officeContextOf } from '../../../modules/invoicing/store'
+import { asksOf } from '../../list-filters/where'
+import { barTerm, defineExportSource } from '../source'
 
 /**
  * Finance › Invoices (SCR-080, `/finance/invoices`), its FIRST list frame "Shipped, not invoiced" (so the page's own list
  * key; "All invoices" below it is `finance.invoices.2`, ./invoices.ts): every DDT shipped and not invoiced yet, by
  * customer, as the screen shows it. The address is the screen's: `?shipped=deferred` (the tile's saved filter: the DDTs
- * a monthly deferred invoice takes), nothing: every DDT. Read through invoicing's own shippedNotInvoiced (invoices.view,
- * its companies and customers), which reads at most 500 DDTs (its own cap). The value and the deposit paid are the price
+ * a monthly deferred invoice takes), nothing: every DDT; N33: the list's filter bar, the page's second term `?f2=`, with the screen's
+ * own row test. Read through invoicing's own shippedNotInvoiced (invoices.view, its companies and customers), whole. The value and the deposit paid are the price
  * grain (absent from the file without it), in EUR as the screen shows them.
  */
 
@@ -28,15 +33,17 @@ function toInvoice(row: Row): number {
 /** The deadline the DDT counts down to (by the customer's preset; else its 12 days). */
 const deadlineOf = (row: Row) => row.deadline ?? row.immediate
 
-export const invoicesShipped = defineExportSource<{ readonly deferred: boolean }, Row>({
+export const invoicesShipped = defineExportSource<{ readonly deferred: boolean; readonly f?: string | undefined }, Row>({
   listKey: 'finance.invoices',
   permission: INVOICES_VIEW,
   query(address) {
-    return { deferred: address.get('shipped') === 'deferred' }
+    return { deferred: address.get('shipped') === 'deferred', f: barTerm(address, SHIPPED_FILTERS, 'f2') }
   },
   async read(caller, query) {
+    const asks = asksOf(actorOf(officeContextOf(caller)), SHIPPED_FILTERS, query.f)
     const queue = await shippedNotInvoiced(caller, {})
-    const rows: Row[] = queue.customers.flatMap((customer) => customer.ddts.map((ddt) => ({ ...ddt, customer })))
+    const passes = rowTest(SHIPPED_FILTERS, asks, SHIPPED_VALUES, queue.asOf)
+    const rows: Row[] = queue.customers.flatMap((customer) => customer.ddts.map((ddt) => ({ ...ddt, customer }))).filter((row) => passes({ partyId: row.partyId, orders: row.orders, shippedOn: row.date, deadline: deadlineOf(row) }))
     if (!query.deferred) return { rows, next: null }
     // The tile's saved filter: the DDTs of the months a monthly deferred invoice (TD24) takes (invoicing's deferredDue rule).
     const deferred = new Set(

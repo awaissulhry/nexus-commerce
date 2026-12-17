@@ -2,6 +2,9 @@ import { formatNumber, MAX_FISCAL_NUMBER_LENGTH, MAX_PATTERN_LENGTH, parsePatter
 import { defaultPattern, DOCUMENT_KINDS, isFiscalKind, isRunningKind, MAX_NUMBER, SERIES_CODE } from '@nexus/factory-domain/numbering/kinds'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
 import type { CompanyLegal } from '@nexus/factory-domain/documents/model'
+import { NUMBER_SERIES_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import type { RowValues } from '@nexus/factory-domain/views/filters/spec'
+import { barTest } from '../kit/bar'
 import type { Company } from '../shared/api'
 import type { Loaded, StepUpModel } from '../shared/model'
 import { reachOf, type BulkNotice, type Reach } from '../kit/bulk-model'
@@ -49,6 +52,8 @@ export interface DocumentsViewModel {
   /** The company the lists show; 'all' for every company the person reaches. */
   companyId: string
   series: Loaded<Series>
+  /** N33: the filter bar's term. */
+  f?: string
   proofs: Readonly<Record<string, ProofRead>>
   asOf: string | null
   can: {
@@ -250,11 +255,21 @@ export function draftBody(draft: SeriesDraft) {
 
 const KIND_ORDER = new Map<string, number>(DOCUMENT_KINDS.map((kind, index) => [kind, index]))
 
-/** The series a list shows: the chosen company's (or all), by company, document, code and newest period. */
-export function seriesRows(series: readonly Series[], companyId: string, companies: readonly CompanyOption[]): Series[] {
+/** N33: what a series gives the filter bar. `year` NONE: it never starts again. */
+const SERIES_VALUES: RowValues<typeof NUMBER_SERIES_FILTERS, Series> = {
+  kind: (row) => row.kind,
+  state: (row) => row.status,
+  year: (row) => periodOf(row) ?? 'NONE',
+  fiscal: (row) => (row.fiscal ? 'yes' : 'no'),
+  lastIssued: (row) => row.lastIssuedDate,
+}
+
+/** The series a list shows: the chosen company's (or all), under the filter bar, by company, document, code and newest period. */
+export function seriesRows(series: readonly Series[], companyId: string, companies: readonly CompanyOption[], f = ''): Series[] {
+  const passes = barTest<typeof NUMBER_SERIES_FILTERS, Series>(NUMBER_SERIES_FILTERS, f, SERIES_VALUES)
   const companyOrder = new Map(companies.map((company, index) => [company.id, index]))
   return series
-    .filter((row) => companyId === 'all' || row.companyId === companyId)
+    .filter((row) => (companyId === 'all' || row.companyId === companyId) && passes(row))
     .sort(
       (a, b) =>
         (companyOrder.get(a.companyId) ?? 99) - (companyOrder.get(b.companyId) ?? 99) ||

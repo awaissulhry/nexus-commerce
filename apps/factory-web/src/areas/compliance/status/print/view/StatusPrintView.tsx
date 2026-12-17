@@ -11,7 +11,7 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import { useValidityWords } from '../../../_shared/validity/ValidityBar'
 import type { Actions, Board, Expiries, Feed } from '../../api'
-import { marketName, rowsShown, TILE_KEYS, type StatusAddress } from '../../model'
+import { boardAsked, marketName, TILE_KEYS, tileNumber, type StatusAddress } from '../../model'
 import { cellOfLine, cellWord, lineHead, monthLabel } from '../../view/Panels'
 import '../../status.css'
 
@@ -33,8 +33,6 @@ export interface StatusPrintModel {
   expiries: Expiries | null
   /** A message key (namespace quality) of the first part that failed. */
   problem: string | null
-  /** The brand's name when one is picked (its code · name). */
-  brandName: string | null
 }
 
 /**
@@ -61,15 +59,19 @@ function Print({ model }: { model: StatusPrintModel }) {
   const { board, actions, feed, expiries } = model
   const ready = !!board && !!actions && !!feed && !!expiries
   const address = model.address
+  const asked = boardAsked(address)
+  const styles = (board?.rows ?? []).map((row) => row.style)
+  const nameOf = (ids: readonly string[], known: readonly ({ readonly id: string; readonly code: string; readonly name: string } | null)[]) => [...new Set(known.flatMap((entry) => (entry && ids.includes(entry.id) ? [`${entry.code} · ${entry.name}`] : [])))].join(', ')
   const filters = [
-    { label: t('print.markets'), value: address.markets.length > 0 ? address.markets.join(', ') : t('scope.marketsAll') },
-    { label: t('print.brand'), value: model.brandName ?? t('scope.allBrands') },
-    { label: t('print.gap'), value: address.gap ? t(`gap.${address.gap}`) : t('print.none') },
-    { label: t('print.status'), value: address.status ? t(`matrix.status.${address.status}`) : t('matrix.statusAll') },
+    { label: t('print.markets'), value: asked.markets.length > 0 ? asked.markets.join(', ') : t('scope.marketsAll') },
+    { label: t('print.brand'), value: asked.brands.length > 0 ? nameOf(asked.brands, styles.map((style) => style.brand)) || t('scope.thisBrand') : t('scope.allBrands') },
+    ...(asked.products.length > 0 ? [{ label: t('print.product'), value: nameOf(asked.products, styles) || t('print.none') }] : []),
+    { label: t('print.gap'), value: asked.gaps.length > 0 ? asked.gaps.map((gap) => t(`gap.${gap}`)).join(', ') : t('print.none') },
+    { label: t('print.status'), value: asked.statuses.length > 0 ? asked.statuses.map((status) => t(`matrix.status.${status}`)).join(', ') : t('matrix.statusAll') },
     ...(address.q.trim() ? [{ label: t('print.search'), value: address.q.trim() }] : []),
     { label: t('print.scope'), value: t('scope.every') },
   ]
-  const rows = board ? rowsShown(board.rows, address.status) : []
+  const rows = board?.rows ?? []
   const markets = board?.markets ?? []
   return (
     <PrintView
@@ -98,7 +100,7 @@ function Print({ model }: { model: StatusPrintModel }) {
               label={t('section.kpi')}
               columns={[t('print.figure'), t('print.value')]}
               align={[undefined, 'right']}
-              rows={TILE_KEYS.map((key) => ({ id: key, cells: [t(`tile.${key}`), board!.tiles[key] === null ? t('tile.notInRole') : String(board!.tiles[key])] }))}
+              rows={TILE_KEYS.map((key) => ({ id: key, cells: [t(`tile.${key}`), board!.tiles[key] === null ? t('tile.notInRole') : tileNumber(key, String(board!.tiles[key]), board!)] }))}
             />
           </PrintSection>
           <PrintSection title={t('print.actionsTitle', { count: actions!.count })}>

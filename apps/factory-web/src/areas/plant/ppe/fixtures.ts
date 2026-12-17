@@ -105,7 +105,7 @@ export const designScreen = defineDesignScreen<PpeCase>({
       note: 'Tiles (people missing kit items, receipts not signed, replacements due; "Items below minimum" stays Later: not drawn) · the four lenses · Gaps: person, role, missing items, last issue, Issue now and the PPE card. i issues PPE, c adds an item, 1–4 switch the lenses.',
     },
     { id: 'all-sites', label: 'All sites: a Site column and the site chip', model: base('safety', { gaps: ready(gapsAnswer({ people: GAPS_ALL_SITES })), kits: ready(KITS_ALL) }, {}, SCOPE_ALL) },
-    { id: 'gaps-replace', label: 'Gaps · Replacements due (the tile as the filter)', model: base('safety', { gaps: ready(gapsAnswer({ people: GAPS_EVERYONE })) }, { show: 'replace' }) },
+    { id: 'gaps-replace', label: 'Gaps · Replacements due (the tile as the filter)', model: base('safety', { gaps: ready(gapsAnswer({ people: GAPS_EVERYONE.filter((row) => row.replace > 0) })) }, { show: 'replace' }) },
     { id: 'gaps-everyone', label: 'Gaps · Everyone (with a person without a role)', model: base('safety', { gaps: ready(gapsAnswer({ people: GAPS_EVERYONE })) }, { show: 'all' }) },
     { id: 'gaps-selected', label: 'Gaps · two people chosen: Print 2 PPE cards', model: base('safety', { selected: [GAP_MARIO.employee.id, GAPS_EVERYONE[1]!.employee.id] }) },
     { id: 'gaps-empty', label: 'Gaps empty: "Everyone has their kit."', model: base('safety', { gaps: ready(gapsAnswer({ people: [], withoutRole: 0 })), counts: ready({ ...COUNTS, peopleMissingKit: 0 }) }) },

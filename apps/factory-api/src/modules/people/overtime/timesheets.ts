@@ -22,6 +22,7 @@ import { serverClock } from '../../../core/time'
 import { assertVersion, dateOf, dayOf, may, officeOf, problemsError, refuse } from '../employees/access'
 import { userNames } from '../employees/employees'
 import { ownEmployeeId, requireAttendance, siteFor } from '../attendance/access'
+import { timesheetBar } from '../attendance/bar'
 import { lockPerson } from '../attendance/compute'
 import { DAY_SELECT, fullName, monthClosed, personOf, type Client, type PersonRow } from '../attendance/store'
 import { assertPersonDecides } from '../privacy/decide'
@@ -136,7 +137,7 @@ export async function listTimesheets(caller: CommandCaller, query: TimesheetsQue
       ...(led ? { employeeId: { in: led } } : {}),
       employee: { siteId: site.id, ...(query.lineId ? { homeLineId: query.lineId } : {}), ...(query.teamId ? { teamMemberships: { some: { teamId: query.teamId, ...overlaps(range) } } } : {}) },
     }
-    const rows = await db.timesheetApproval.findMany({ where: { AND: [where, after] }, select: { ...SELECT, employee: { select: { homeLineId: true } } }, orderBy: [{ id: 'desc' }], take: limit + 1 })
+    const rows = await db.timesheetApproval.findMany({ where: { AND: [where, timesheetBar(context, query.f, range), after] }, select: { ...SELECT, employee: { select: { homeLineId: true } } }, orderBy: [{ id: 'desc' }], take: limit + 1 })
     const page = rows.slice(0, limit)
     const ids = page.map((row) => row.employeeId)
     const open = await openCounts(db, ids, range)

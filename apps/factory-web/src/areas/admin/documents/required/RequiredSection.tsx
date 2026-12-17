@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { useBarTerm } from '../../kit/use-bar-term' // N33
 import { problemKey, type Loaded } from '../../shared/model'
 import type { CompanyOption } from '../model'
 import { changeRule, createRule, listRules, type Rule } from './api'
@@ -29,6 +30,7 @@ export function RequiredSection({ companies, askedCompany, onView, onCompany }: 
   )
   const companyId = askedCompany ?? (choices.length === 1 ? choices[0]!.id : null)
   const showOff = params?.get('off') === '1'
+  const { f, onBar } = useBarTerm() // N33
   const wantsDialog = params?.get('rule') === 'new'
   const [read, setRead] = useState<Read>({ status: 'loading' })
   const [selected, setSelected] = useState<readonly string[]>([])
@@ -40,10 +42,10 @@ export function RequiredSection({ companies, askedCompany, onView, onCompany }: 
 
   const go = useCallback(
     (change: { showOff?: boolean; dialog?: boolean }) => {
-      const query = requiredQuery({ companyId, showOff: change.showOff ?? showOff, dialog: change.dialog ?? wantsDialog })
+      const query = requiredQuery({ companyId, showOff: change.showOff ?? showOff, dialog: change.dialog ?? wantsDialog, f })
       router.replace(`${pathname}?${query}`, { scroll: false })
     },
-    [companyId, pathname, router, showOff, wantsDialog],
+    [companyId, f, pathname, router, showOff, wantsDialog],
   )
 
   const load = useCallback(async () => {
@@ -91,7 +93,7 @@ export function RequiredSection({ companies, askedCompany, onView, onCompany }: 
     }
   }
 
-  const model: RequiredModel = { companies: choices, companyId, read, showOff, selected, dialog, saving, notice, asOf }
+  const model: RequiredModel = { companies: choices, companyId, read, showOff, f, selected, dialog, saving, notice, asOf }
 
   return (
     <RequiredView
@@ -99,6 +101,7 @@ export function RequiredSection({ companies, askedCompany, onView, onCompany }: 
       actions={{
         onView: (next) => (next === 'required' ? undefined : onView(next)),
         onCompany: (next) => (next ? onCompany(next) : onCompany('all')),
+        onBar, // N33
         onShowOff: (show) => go({ showOff: show }),
         onSelect: setSelected,
         onRetry: () => {

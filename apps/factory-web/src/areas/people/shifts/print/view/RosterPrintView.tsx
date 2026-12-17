@@ -6,7 +6,8 @@ import { Banner } from '@nexus/ui/components'
 import { Button, Spinner } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
-import { TIME_ZONE } from '../../../_shared/model'
+import { ROSTER_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
+import { filteredBy, TIME_ZONE } from '../../../_shared/model'
 import type { Roster } from '../../api'
 import { datesOf, dayLong, draftsOf, paperCell, paperLines, rangeText, sheetRowsOf, type DayRange } from '../../model'
 import { ShiftMessages, useShiftWords } from '../../view/parts'
@@ -17,6 +18,8 @@ export interface RosterPrintModel {
   readonly at: string
   readonly company: string
   readonly range: DayRange
+  /** N33: what the sheet's filter bar asks. */
+  readonly term: string
   readonly roster: { readonly value: Roster | null; readonly problem: string | null }
 }
 
@@ -41,6 +44,7 @@ function Paper({ model }: { model: RosterPrintModel }) {
         <div>
           <h1 className="fw-rs-print-title">{t('print.title', { range: rangeText(model.range, locale) })}</h1>
           <p className="fw-pp-hint" suppressHydrationWarning>{t('print.meta', { company: model.company, at: formatDateTime(model.at, { locale, timeZone: TIME_ZONE }), person: model.person })}</p>
+          {model.term && <p className="fw-pp-hint">{t('print.filters', { filters: filteredBy(ROSTER_FILTERS, model.term, (field) => t(field === 'line' ? 'ot.line' : field === 'site' ? 'sheet.site' : 'print.team')) })}</p>}
         </div>
         <Button className="fw-rs-print-button" variant="secondary" onClick={() => window.print()} heldReason={lines.length > 0 ? null : t('print.held')}>
           <Printer size={14} aria-hidden /> {t('print.button')}

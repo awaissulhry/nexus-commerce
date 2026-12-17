@@ -221,6 +221,18 @@ describe('the collector', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(viewer.items.every((item) => item.retry.held !== null)).toBe(true)
   })
 
+  it('N33: the bar narrows the queue and its counts beside the wall; Nexus itself is a service too', async () => {
+    const f = (term: string) => `view=all&f=${encodeURIComponent(term)}`
+    const own = await list('admin', f('provider:NONE'))
+    expect(own.items.map((item) => item.operation).sort()).toEqual(['email.send', 'quote.sent'])
+    expect(own.counts).toEqual({ open: 2, retried: 0, dismissed: 0 })
+    const several = await list('admin', f('provider:SDI,NONE;source:CALL,WEBHOOK'))
+    expect(several.items.every((item) => item.source !== 'OUTBOX')).toBe(true)
+    expect((await list('admin', f('reason:timeout'))).items.map((item) => item.operation)).toEqual(['mail.send'])
+    expect((await list('admin-one', f(`company:${companyTwo}`))).items).toEqual([])
+    expect((await call('admin', 'GET', '/integrations/errors?f=nope:X')).statusCode).toBe(400)
+  })
+
   it('a key that went through after it failed marks its open item RETRIED by the system', async () => {
     await admin(
       `INSERT INTO "IntegrationCall" (id, "tenantId", "accountId", provider, mode, operation, "requestId", "idempotencyKey", "startedAt", "finishedAt", "durationMs", attempts, status) VALUES ($1, $2, $3, 'SES', 'FAKE', 'mail.send', 'req-ok2', 'mail-k1', $4, $4, 30, 1, 'SUCCEEDED')`,

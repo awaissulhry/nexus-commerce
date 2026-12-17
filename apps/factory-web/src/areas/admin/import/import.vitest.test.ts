@@ -8,10 +8,11 @@ import { createApiClient, type ApiClient } from '../../../lib/api/client'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import { applyImport, cancelImport, listImports, sheetContentType, uploadSheet, type ImportJob } from './api'
+import { applyImport, cancelImport, listImportPage, listImports, sheetContentType, uploadSheet, type ImportJob } from './api'
 import { bulkHeld } from '../kit/bulk-model'
 import { AdminPageMessages } from '../kit/messages'
 import { designScreen } from './fixtures'
+import { IMPORT_PHASES } from '@nexus/factory-domain/views/filters/lists/admin'
 import type { ImportViewModel } from './model'
 import { ImportWizardInline } from './view/ImportWizard'
 import { JobCell, rowsWords } from './view/ImportView'
@@ -21,6 +22,7 @@ import { differenceWords, doneHeld, doneWords, importHeld, importLink, nothingHe
 import { FirstLoadConfirmInline } from './guided/view/FirstLoadSection'
 import {
   applicable,
+  importQuery,
   applyHeld,
   blankDraft,
   cancelReach,
@@ -213,6 +215,16 @@ describe('the import calls (platform/imports)', () => {
     expect(calls[0]!.headers.get('idempotency-key')).toMatch(/^[0-9a-f-]{36}$/)
     expect(calls[1]).toMatchObject({ method: 'POST', url: `/api/imports/${job.id}/cancel`, body: { version: 4 } })
     expect(calls[2]).toMatchObject({ method: 'GET', url: '/api/imports?importerKey=inventory.opening&status=APPLIED&limit=5' })
+  })
+
+  it('N33: the page of Recent imports is asked under the bar, older ones after the last; the wizard keeps the bar', async () => {
+    const job = base()
+    const { api, calls } = mockApi([{ status: 200, body: { jobs: [job], nextBefore: job.id } }])
+    expect((await listImportPage(api, { f: 'state:applyFailed', before: job.id, limit: 50 })).nextBefore).toBe(job.id)
+    expect(calls[0]!.url).toBe(`/api/imports?f=state%3AapplyFailed&before=${job.id}&limit=50`)
+    expect([importQuery('state:applied', { job: job.id }), importQuery('', { new: '1' }), importQuery('')]).toEqual([`?job=${job.id}&f=state%3Aapplied`, '?new=1', ''])
+    // The cards say the newest import of their kind whatever the bar shows.
+    expect(LOCALES.every((locale) => IMPORT_PHASES.every((phase) => `imp.state.${phase}` in (CATALOGUE[locale]['admin-import'] ?? {})))).toBe(true)
   })
 
   it('a job of an unknown shape is a contract error, never half-read', async () => {

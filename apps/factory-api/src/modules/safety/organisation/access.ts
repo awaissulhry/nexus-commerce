@@ -1,5 +1,5 @@
 import { NotFoundError, ForbiddenError } from '@nexus/factory-domain/core/errors'
-import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { actorOf, type OfficeContext } from '../../../core/context'
 
 /**
@@ -32,15 +32,19 @@ export function assertMayWriteAt(context: OfficeContext, permission: Permission,
  * A list's filter for a table with `companyId` and a nullable `siteId`: the rows the permission reaches (a whole-company
  * row with every site of a company the grant reaches), inside the screen's company (`/w/<company>`) when it names one.
  */
-export function placeScope(context: OfficeContext, permission: Permission, columns: { readonly company: string; readonly site: string } = { company: 'companyId', site: 'siteId' }): Record<string, unknown> {
-  const reach = scopeWhere(actorOf(context), permission, { company: columns.company, site: { field: columns.site, nullable: true } }) as Record<string, unknown>
-  return context.companyId ? { AND: [reach, { [columns.company]: context.companyId }] } : reach
-}
+export const placeScope = (context: OfficeContext, permission: Permission, columns?: { readonly company: string; readonly site: string }): Record<string, unknown> => placeWall(actorOf(context), permission, context.companyId, columns)
 
 /** The same filter for a table whose site is not nullable (machines' plans, risk assessments). */
-export function siteScope(context: OfficeContext, permission: Permission): Record<string, unknown> {
-  const reach = scopeWhere(actorOf(context), permission, { company: 'companyId', site: 'siteId' }) as Record<string, unknown>
-  return context.companyId ? { AND: [reach, { companyId: context.companyId }] } : reach
+export const siteScope = (context: OfficeContext, permission: Permission): Record<string, unknown> => siteWall(actorOf(context), permission, context.companyId)
+
+/** The two filters for an actor and the screen's company (N33: the choices of a list's filter bar stand behind the list's own wall). */
+export function siteWall(actor: Actor, permission: Permission, companyId: string | undefined): Record<string, unknown> {
+  const reach = scopeWhere(actor, permission, { company: 'companyId', site: 'siteId' }) as Record<string, unknown>
+  return companyId ? { AND: [reach, { companyId }] } : reach
+}
+export function placeWall(actor: Actor, permission: Permission, companyId: string | undefined, columns: { readonly company: string; readonly site: string } = { company: 'companyId', site: 'siteId' }): Record<string, unknown> {
+  const reach = scopeWhere(actor, permission, { company: columns.company, site: { field: columns.site, nullable: true } }) as Record<string, unknown>
+  return companyId ? { AND: [reach, { [columns.company]: companyId }] } : reach
 }
 
 /** The narrowing a read asks for (`?companyId=&siteId=`): a site's rows and the whole company's. */

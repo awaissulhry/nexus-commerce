@@ -3,6 +3,7 @@ import { BATCH_NUMBER_MAX } from '@nexus/factory-domain/compliance/declarations/
 import { COVERAGE_KINDS, CELL_STATES } from '@nexus/factory-domain/compliance/declarations/coverage'
 import { NAME_MAX, NOTE_MAX, NUMBER_MAX, PLACE_MAX, REASON_MAX, TRANSLATION_STATES, WORDS_MAX } from '@nexus/factory-domain/compliance/declarations/rules'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { ppeGateView } from '../ppe-texts/contract'
 
 /**
@@ -100,6 +101,9 @@ const detailAnswer = output({ declaration: declarationDetail })
 
 export const listContract = defineContract({
   querystring: input({
+    // N33: the filter bar (DECLARATION_FILTERS); `recent`: only the ones superseded in the last 30 days (its tile).
+    f: filterTerm(),
+    recent: z.literal('SUPERSEDED').optional(),
     styleId: id().optional(),
     kind: kind.optional(),
     origin: origin.optional(),
@@ -108,7 +112,7 @@ export const listContract = defineContract({
     q: z.string().trim().min(1).max(100).optional(),
     limit: z.coerce.number().int().min(1).max(500).optional(),
   }),
-  response: { 200: output({ declarations: z.array(declarationRow), more: z.boolean(), asOf: instant(), gate }) },
+  response: { 200: output({ declarations: z.array(declarationRow), more: z.boolean(), /** Counted under the bar (but for its status) and the search. */ tiles: output({ issued: z.number().int(), drafts: z.number().int(), supersededIn30Days: z.number().int() }), asOf: instant(), gate }) },
 })
 
 export const coverageContract = defineContract({

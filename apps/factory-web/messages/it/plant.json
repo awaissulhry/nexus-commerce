@@ -410,8 +410,6 @@
     "sheet": "Scheda di lavoro (stampa)",
     "assignMany_one": "Assegna {count}",
     "assignMany_other": "Assegna {count}",
-    "thisMachine": "Macchina {machine}",
-    "clearMachine": "Mostra tutte le macchine",
     "foot": "Solo per macchina e intervento: nessun dato nomina un tecnico.",
     "footEdit": "Priorità, scadenza e tecnico si salvano appena li cambi. Solo per macchina e intervento: nessun dato nomina un tecnico."
   },
@@ -549,7 +547,6 @@
     "new": "Nuova macchina",
     "more": "Altro per le macchine",
     "search": "Cerca matricola, marca, modello, seriale",
-    "allTypes": "Tutti i tipi",
     "tableLabel": "Macchine e attrezzature",
     "failed": "Non è stato possibile leggere le macchine",
     "noMatch": "Nessuna macchina corrisponde",
@@ -655,7 +652,8 @@
     "requestsTable": "Richieste aperte",
     "requestsFoot": "Prima le non sicure, poi le più vecchie. Nessun lavoratore è nominato sulla carta.",
     "none": "Nessuna richiesta aperta.",
-    "done": "Fatto ✓"
+    "done": "Fatto ✓",
+    "filtered": "Solo le richieste aperte che i filtri dell’elenco mostrano."
   },
   "sheet": {
     "title": "Scheda di lavoro · {number} · {machine}",

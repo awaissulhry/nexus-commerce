@@ -8,8 +8,10 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { FibreShare } from '@nexus/factory-domain/product/materials/rules'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { MATERIAL_PROFILE_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { runCommand, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 import { mayWrite } from '../../product/materials/store'
 import { companyReach, namesFor, officeOf } from '../register-of-rules/common'
 import { substancesClock, substancesGuarded, substancesSettings } from '../substances/common'
@@ -130,20 +132,33 @@ export interface ListQuery {
   readonly state?: 'INCOMPLETE' | 'COMPLETE' | 'BLOCKED' | 'NONE' | undefined
   readonly kind?: string | undefined
   readonly q?: string | undefined
+  readonly f?: string | undefined
 }
+
+/** N33: the materials of the list: active, never a finished garment, of the companies the person reads (the bar's choices too). */
+export const profileWall = (actor: Actor): Prisma.ItemWhereInput => ({ AND: [companyReach(actor, SUBSTANCES_VIEW) as Prisma.ItemWhereInput, { kind: { not: 'FINISHED' } }, { status: 'ACTIVE' }] })
+
+/** N33: the bar of the list. */
+const barWhere = (actor: Actor, f: string | undefined): Prisma.ItemWhereInput =>
+  filterWhere<typeof MATERIAL_PROFILE_FILTERS, Prisma.ItemWhereInput>(MATERIAL_PROFILE_FILTERS, asksOf(actor, MATERIAL_PROFILE_FILTERS, f), {
+    materialKind: (ask) => ({ kind: { in: [...ask.values] as never } }),
+    state: (ask) => ({ OR: [{ complianceProfiles: { some: { state: { in: ask.values.filter((state) => state !== 'NONE') as never } } } }, ...(ask.values.includes('NONE') ? [{ complianceProfiles: { none: {} } }] : [])] }),
+    supplier: (ask) => ({ defaultSupplierId: { in: [...ask.values] } }),
+    country: (ask) => ({ complianceProfiles: { some: { originCountry: { in: [...ask.values] } } } }),
+  })
 
 /** GET /compliance/material-profiles — every active material the person reads with its profile, and the tiles' counts. */
 export async function listProfiles(request: FastifyRequest, query: ListQuery) {
   const actor = actorOf(officeOf(request))
   const now = substancesClock().now()
   return request.withClient(async (db) => {
-    const reach = companyReach(actor, SUBSTANCES_VIEW) as Prisma.ItemWhereInput
-    const base: Prisma.ItemWhereInput = { AND: [reach, { kind: { not: 'FINISHED' } }, { status: 'ACTIVE' }] }
+    const base = profileWall(actor)
     const stateWhere: Prisma.ItemWhereInput[] =
       query.state === 'NONE' ? [{ complianceProfiles: { none: {} } }] : query.state ? [{ complianceProfiles: { some: { state: query.state } } }] : []
     const where: Prisma.ItemWhereInput = {
       AND: [
         base,
+        barWhere(actor, query.f),
         ...stateWhere,
         ...(query.kind ? [{ kind: query.kind as never }] : []),
         ...(query.q ? [{ OR: [{ code: { contains: query.q, mode: 'insensitive' as const } }, { name: { contains: query.q, mode: 'insensitive' as const } }] }] : []),

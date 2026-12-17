@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { reachesEveryParty, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, businessDayRange, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate, businessDayRange, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { fromMinorUnits, toMinorUnits } from '@nexus/factory-domain/core/money'
 import { pickRate, type LabourRate } from '@nexus/factory-domain/costing/inputs'
 import type { LedgerEntryView, LedgerQuery, WorkOrderCostRowView, WorkOrderCostsQuery, WorkOrderCostView } from '@nexus/factory-domain/costing/ledger/contracts'
@@ -11,6 +11,7 @@ import {
   actualOf,
   biggestReason,
   bridgeOf,
+  COSTED_WORK_ORDER_STATUSES,
   estimateOf,
   isOver,
   minorParts,
@@ -25,9 +26,12 @@ import {
 import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { decimalOf, decimalText } from '@nexus/factory-domain/product/units/units'
+import { COST_LEDGER_FILTERS, WORK_ORDER_COST_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where' // N33
 import { contextOf } from '../../product/materials/store'
 import { methodInForce } from '../method/method'
 import { planCosts } from './post'
@@ -73,7 +77,6 @@ interface PartyFilter {
 /** The actor with only its grants that reach every customer: what a total that mixes customers may count. */
 const everyPartyOf = (actor: Actor): Actor => ({ ...actor, grants: actor.grants.filter((grant) => grant.parties === 'all') })
 // ── end B-PR-05 ──
-const OPEN_STATUSES = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CLOSED'] as const
 const FINAL = new Set(['COMPLETED', 'CLOSED'])
 
 interface CellFacts {
@@ -266,7 +269,7 @@ const orderWhere = (caller: CommandCaller, query: Pick<WorkOrderCostsQuery, 'com
       query.partyId ? { partyId: query.partyId } : {},
       query.companyId ? { companyId: query.companyId } : {},
       query.siteId ? { siteId: query.siteId } : {},
-      { status: { in: query.status && query.status.length > 0 ? [...query.status] : [...OPEN_STATUSES] } },
+      { status: { in: query.status && query.status.length > 0 ? [...query.status] : [...COSTED_WORK_ORDER_STATUSES] } },
       query.q ? { OR: [{ number: { contains: query.q, mode: 'insensitive' } }, { batchNumber: { contains: query.q, mode: 'insensitive' } }] } : {},
       // B-W2b-22 (Z9:05): completed on these Europe/Rome days ("Closed in <month>"); the tiles then count the same work orders.
       query.completedFrom ? { completedAt: { gte: businessDayStart(query.completedFrom) } } : {},
@@ -280,35 +283,62 @@ const orderWhere = (caller: CommandCaller, query: Pick<WorkOrderCostsQuery, 'com
   }
 }
 
-/** GET /costing/work-orders: a page of work orders, standard vs actual, and the tiles over every one in scope. */
+/** N33: the filter bar's columns, beside the wall. Over its standard and the biggest reason are computed: the list keeps those rows itself. */
+const barWhere = (asks: ReadonlyMap<string, Ask>, now: Date): Prisma.WorkOrderWhereInput =>
+  filterWhere<typeof WORK_ORDER_COST_FILTERS, Prisma.WorkOrderWhereInput>(WORK_ORDER_COST_FILTERS, asks, {
+    customer: ({ values }) => ({ partyId: { in: [...values] } }),
+    product: ({ values }) => ({ styleId: { in: [...values] } }),
+    status: ({ values }) => ({ status: { in: values as (typeof COSTED_WORK_ORDER_STATUSES)[number][] } }),
+    over: null,
+    reason: null,
+    closed: (ask) => dayWhere<Prisma.WorkOrderWhereInput>(ask, { today: businessDate(now), zone: BUSINESS_TIME_ZONE, column: (closedAt) => ({ status: 'CLOSED', closedAt }) }),
+  })
+
+/** N33: the work orders whose cost a person may list (the choices of the bar). */
+export const costedWall = (actor: Actor): Prisma.WorkOrderWhereInput => ({ AND: [workOrderWhere(actor, COSTING_VIEW), { status: { in: [...COSTED_WORK_ORDER_STATUSES] } }] })
+export const ledgerWall = (actor: Actor): Prisma.WorkOrderCostEntryWhereInput => viaWorkOrder(actor, COSTING_VIEW) as Prisma.WorkOrderCostEntryWhereInput
+
+/** One work order of the list: its row, and what the tiles add up. */
+interface Costed {
+  readonly row: WorkOrderCostRowView
+  readonly variance: number | null
+  readonly completedAt: Date | null
+}
+
+const CHUNK = 100
+
+/**
+ * GET /costing/work-orders: a page of work orders, standard vs actual, and the tiles over every one in scope. Every work order in scope
+ * is computed once, before the page is cut (N33: over its standard and the biggest reason are no columns): a page holds as many rows
+ * as it is asked for. The tiles count under the bar, whatever is picked for "Over standard" (the first tile picks it).
+ */
 export async function workOrderCosts(caller: CommandCaller, query: WorkOrderCostsQuery & PartyFilter) {
   const now = serverClock.now()
-  const where = orderWhere(caller, query)
+  const asks = asksOf(actorOf(contextOf(caller)), WORK_ORDER_COST_FILTERS, query.f)
+  const [over, reasons] = [choiceOf(asks, 'over'), choiceOf(asks, 'reason')]
+  const where: Prisma.WorkOrderWhereInput = { AND: [orderWhere(caller, query), barWhere(asks, now)] }
   return caller.withClient(async (db) => {
-    const page = await readWorkOrders(db, { AND: [where, query.cursor ? { id: { lt: query.cursor } } : {}] }, query.limit + 1)
-    const shown = page.slice(0, query.limit)
-    const rows = (await costFactsOf(db, shown, now)).map(compute).map(rowOf)
-    const tiles = await tilesOf(caller, db, where, now)
-    return { rows: query.over ? rows.filter((row) => row.over) : rows, nextCursor: page.length > query.limit ? shown.at(-1)!.id : null, tiles }
+    const all = await readWorkOrders(db, where)
+    const costed: Costed[] = []
+    for (let index = 0; index < all.length; index += CHUNK) {
+      for (const computed of (await costFactsOf(db, all.slice(index, index + CHUNK), now)).map(compute)) {
+        const row = rowOf(computed)
+        if (reasons && !(row.biggestReason && reasons.includes(row.biggestReason))) continue
+        costed.push({ row, variance: computed.variance, completedAt: computed.facts.workOrder.completedAt })
+      }
+    }
+    const kept = costed.filter(({ row }) => (!query.over || row.over) && (!over || over.includes(row.over ? 'yes' : 'no')) && (!query.cursor || row.workOrder.id < query.cursor))
+    const page = kept.slice(0, query.limit).map(({ row }) => row)
+    return { rows: page, nextCursor: kept.length > query.limit ? page.at(-1)!.workOrder.id : null, tiles: await tilesOf(caller, db, costed, now) }
   })
 }
 
-const TILE_CHUNK = 100
-
-async function tilesOf(caller: CommandCaller, db: Reader, where: Prisma.WorkOrderWhereInput, now: Date) {
+async function tilesOf(caller: CommandCaller, db: Reader, all: readonly Costed[], now: Date) {
   const actor = actorOf(contextOf(caller))
   const month = romeDay(now).slice(0, 7)
-  const all = await readWorkOrders(db, where)
-  let overStandard = 0
-  let varianceThisMonth = 0
-  for (let index = 0; index < all.length; index += TILE_CHUNK) {
-    for (const computed of (await costFactsOf(db, all.slice(index, index + TILE_CHUNK), now)).map(compute)) {
-      if (computed.variance !== null && computed.basisParts && isOver(computed.variance, computed.basisParts.total)) overStandard += 1
-      const completed = computed.facts.workOrder.completedAt
-      if (computed.variance !== null && completed && romeDay(completed).slice(0, 7) === month) varianceThisMonth += computed.variance
-    }
-  }
-  const currencies = unique(all.map((row) => row.currency))
+  const overStandard = all.filter(({ row }) => row.over).length
+  const varianceThisMonth = all.reduce((sum, { variance, completedAt }) => sum + (variance !== null && completedAt && romeDay(completedAt).slice(0, 7) === month ? variance : 0), 0)
+  const currencies = unique(all.map(({ row }) => row.currency))
   // B-PR-05 (the brand wall): the stock's value and its unvalued moves are totals that mix customers: only over the places the
   // caller reaches EVERY customer at (its grants of every party); a person limited to some customers gets no stock value.
   const everyParty = everyPartyOf(actor)
@@ -326,7 +356,7 @@ async function tilesOf(caller: CommandCaller, db: Reader, where: Prisma.WorkOrde
   })
   const oneCurrency = currencies.length <= 1
   return {
-    overStandard: all.length === 0 ? 0 : overStandard,
+    overStandard,
     varianceThisMonth: asMoney('cost', oneCurrency ? varianceThisMonth : null),
     stockValue: asMoney('cost', !seesStock ? null : values.length === 0 ? 0 : values.length === 1 ? (values[0]!._sum.valueAmount ?? 0) : null),
     unvaluedMoves,
@@ -485,6 +515,14 @@ export async function ledger(caller: CommandCaller, query: LedgerQuery & PartyFi
             ],
           }
         : {},
+      // N33: the filter bar.
+      filterWhere<typeof COST_LEDGER_FILTERS, Prisma.WorkOrderCostEntryWhereInput>(COST_LEDGER_FILTERS, asksOf(actor, COST_LEDGER_FILTERS, query.f), {
+        kind: ({ values }) => ({ kind: { in: values as LedgerEntryView['kind'][] } }),
+        workOrder: ({ values }) => ({ workOrderId: { in: [...values] } }),
+        customer: ({ values }) => ({ workOrder: { is: { partyId: { in: [...values] } } } }),
+        item: ({ values }) => ({ itemId: { in: [...values] } }),
+        date: (ask) => dayWhere<Prisma.WorkOrderCostEntryWhereInput>(ask, { today: businessDate(serverClock.now()), zone: BUSINESS_TIME_ZONE, column: (occurredAt) => (occurredAt ? { occurredAt } : { id: { in: [] } }) }),
+      }),
       query.cursor ? { id: { lt: query.cursor } } : {},
     ],
   }

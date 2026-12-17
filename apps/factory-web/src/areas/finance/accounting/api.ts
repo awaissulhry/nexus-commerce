@@ -256,14 +256,14 @@ const clean = (query: Readonly<Record<string, string | number | null | undefined
 
 export interface ExportsQuery {
   readonly companyId: string | null
-  readonly status?: ExportStatus | null
-  readonly year?: number | null
+  /** N33: the filter bar's term (ACCOUNTING_EXPORT_FILTERS). */
+  readonly f?: string | null
   readonly cursor?: string | null
 }
 
 /** GET /accounting/exports: the batches, newest month first (50 a page). */
 export function listExports(api: ApiClient, query: ExportsQuery, signal?: AbortSignal): Promise<ExportsPage> {
-  return api.get('/accounting/exports', { query: clean({ companyId: query.companyId, status: query.status, year: query.year, cursor: query.cursor, limit: 50 }), schema: exportsSchema, signal })
+  return api.get('/accounting/exports', { query: clean({ companyId: query.companyId, f: query.f, cursor: query.cursor, limit: 50 }), schema: exportsSchema, signal })
 }
 
 /** GET /accounting/exports/:id: one batch with its checks as kept, its files and what may be done with it. */

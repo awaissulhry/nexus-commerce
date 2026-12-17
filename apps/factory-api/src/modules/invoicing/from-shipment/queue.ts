@@ -3,7 +3,7 @@ import { toMinorUnits } from '@nexus/factory-domain/core/money'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { chooseInvoiceType, immediateDeadline, presetDeadline } from '@nexus/factory-domain/invoicing/from-shipment/deadlines'
-import { notInvoiced } from '@nexus/factory-domain/invoicing/from-shipment/shipped'
+import { notInvoiced, type NotInvoicedRow } from '@nexus/factory-domain/invoicing/from-shipment/shipped'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { monthOf } from '@nexus/factory-domain/invoicing/fatturapa/format'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -13,7 +13,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { officeContextOf } from '../store'
-import { freightBilledOf, invoicedOf, orderPrices, presetsOf, readDdts, shippedOf } from './store'
+import { freightBilledOf, invoicedOf, orderPrices, presetsOf, readDdts, shippedOf, type DdtRow } from './store'
 // B-W2b-GB02 (G148): goods shipped without a DDT (their immediate invoice) are in the list too.
 import { queueWithoutDdt } from './without-ddt'
 // owb- (order workflow, S3 ss1 step 1.3): our warehouse first.
@@ -24,13 +24,16 @@ import { BILLABLE_DDT } from '../../shipping/warehouse-leg/invoice-filter'
  * DELIVERED shipment with goods no issued invoice bills, grouped by customer (and company), with what each DDT carried
  * per order line and size, what is invoiced and what sits in a draft, its value at the order's prices (price grain),
  * the deposits paid on its orders, and the legal deadlines in words: the DDT's own (TD01, 12 days) and the month's
- * (TD24, the 15th of the next month), with the type the rule suggests for the month's DDTs of the customer. The 500
- * oldest DDTs at most (W1).
+ * (TD24, the 15th of the next month), with the type the rule suggests for the month's DDTs of the customer. N33: every one of
+ * them, whole (it read the 500 oldest DDTs and dropped the invoiced ones after, so behind 500 invoiced DDTs a new one was never
+ * listed): the page filters this answer in the browser, its Export file with the same test (SHIPPED_VALUES).
  *
  * B-W2a-54: the customer's preset (Party.invoiceTiming: per shipment TD01, monthly TD24) is the suggestion whenever the
  * law allows it, and each DDT carries its own deadline by it (`deadline`, the one the date timers count down to:
  * deadlines.ts); each DDT says its shipment's freight (price grain) and whether an invoice or a draft bills it already.
  */
+
+const BATCH = 500
 
 export interface QueueQuery {
   readonly companyId?: string | undefined
@@ -50,11 +53,17 @@ export async function shippedNotInvoiced(caller: CommandCaller, query: QueueQuer
   }
   const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
-    const ddts = await readDdts(client, where, 500)
-    const rows = notInvoiced(await shippedOf(client, ddts), await invoicedOf(client, ddts.map((ddt) => ddt.id)))
-    const open = rows.filter((row) => row.notInvoiced.gt(0))
+    // N33: 500 DDTs at a time until none is left; what is still to invoice of each batch is kept.
+    const open: NotInvoicedRow[] = []
+    const openDdts: DdtRow[] = []
+    for (let skip = 0; ; skip += BATCH) {
+      const ddts = await readDdts(client, where, BATCH, skip)
+      const left = notInvoiced(await shippedOf(client, ddts), await invoicedOf(client, ddts.map((ddt) => ddt.id))).filter((row) => row.notInvoiced.gt(0))
+      open.push(...left)
+      openDdts.push(...ddts.filter((ddt) => left.some((row) => row.ddtId === ddt.id)))
+      if (ddts.length < BATCH) break
+    }
     const prices = await orderPrices(client, open.map((row) => row.salesOrderLineId))
-    const openDdts = ddts.filter((ddt) => open.some((row) => row.ddtId === ddt.id))
     const parties = await client.party.findMany({ where: { id: { in: [...new Set(openDdts.map((ddt) => ddt.partyId))] } }, select: { id: true, code: true, legalName: true } })
     const orderIds = [...new Set([...prices.values()].map((price) => price.orderId))]
     const paid = orderIds.length > 0 ? await client.paymentAllocation.findMany({ where: { depositRequest: { orderId: { in: orderIds } } }, select: { amount: true, depositRequest: { select: { orderId: true } } } }) : []

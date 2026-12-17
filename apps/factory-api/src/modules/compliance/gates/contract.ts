@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { COMPLIANCE_GATES, FIX_PLACES, WHO } from '@nexus/factory-domain/compliance/requirements/rules'
 import { LINE_STATES } from '@nexus/factory-domain/compliance/gates/gate'
 import { OVERRIDE_REASON_MAX, OVERRIDE_REASON_MIN } from '@nexus/factory-domain/compliance/gates/override'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 
 /**
@@ -19,6 +20,9 @@ export const feedContract = defineContract({
     outcome: z.enum(['REFUSED', 'OVERRIDDEN']).optional(),
     subjectType: z.enum(['WorkOrder', 'Shipment']).optional(),
     subjectId: id().optional(),
+    /** N33: the board's search: the work order's or shipment's number, or the style; and the filter bar (GATE_FEED_FILTERS). */
+    q: z.string().trim().min(1).max(100).optional(),
+    f: filterTerm(),
     limit: z.coerce.number().int().min(1).max(200).optional(),
   }),
   response: {
@@ -48,6 +52,8 @@ export const feedContract = defineContract({
           mayOverride: z.boolean(),
         }),
       ),
+      /** More refusals in these days than are shown. */
+      more: z.boolean(),
       days: z.number().int(),
       asOf: instant(),
     }),

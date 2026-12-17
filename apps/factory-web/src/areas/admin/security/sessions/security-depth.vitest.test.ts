@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { createApiClient } from '../../../../lib/api/client'
 import { ApiError } from '../../../../lib/api/errors'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
-import { SECURITY_ACTOR_KINDS, SECURITY_EVENT_KINDS, SECURITY_RESULTS, SECURITY_SURFACES } from '../events/api'
-import { detailLines, eventsQuery, eventsState, looksLikeAddress, summaryOf, whoWords } from '../events/model'
+import { listSecurityEvents, SECURITY_ACTOR_KINDS, SECURITY_EVENT_KINDS, SECURITY_RESULTS, SECURITY_SURFACES } from '../events/api'
+import { barPicked, detailLines, eventsQuery, eventsState, looksLikeAddress, summaryOf, viewPicked, whoWords } from '../events/model'
 import { actionKey, fixedKey, stepUpChanges, stepUpOf, stepUpWider, switched } from '../step-up/model'
 import { STEP_UP_FIXED } from './api'
 import { DEMO_EVENTS, DEMO_SETTINGS } from './fixtures'
@@ -65,11 +66,21 @@ describe('actions that ask for a fresh code', () => {
 describe('security events', () => {
   it('the address holds the export’s own terms and the open event', () => {
     const state = eventsState(new URLSearchParams(`view=failed-sign-ins&surface=FLOOR&ip=192.0.2.10&event=${ID}&tab=x`))
-    expect(state).toEqual({ filters: { view: 'failed-sign-ins', surface: 'FLOOR', ip: '192.0.2.10' }, open: ID })
-    expect(eventsState(new URLSearchParams('view=all&surface=MOON&ip=nope&event=1'))).toEqual({ filters: { view: null, surface: null, ip: null }, open: null })
-    expect(eventsQuery('tab=x&event=old', { view: 'exports', surface: null, ip: null }, null)).toBe('tab=x&view=exports')
+    expect(state).toEqual({ filters: { view: 'failed-sign-ins', ip: '192.0.2.10', f: 'surface:FLOOR' }, open: ID })
+    expect(eventsState(new URLSearchParams('view=all&surface=MOON&ip=nope&event=1'))).toEqual({ filters: { view: null, ip: null, f: '' }, open: null })
+    expect(eventsQuery('tab=x&event=old&surface=FLOOR', { view: 'exports', ip: null, f: 'surface:FLOOR' }, null)).toBe('tab=x&view=exports&f=surface%3AFLOOR')
     expect(looksLikeAddress('2001:db8::1')).toBe(true)
     expect(looksLikeAddress('192.0.2')).toBe(false)
+  })
+
+  it('N33: the page asks the bar; an event picked in the bar and a saved filter take each other’s place', async () => {
+    const seen: string[] = []
+    const api = createApiClient({ baseUrl: '/api', fetch: (async (url: string) => (seen.push(String(url)), new Response(JSON.stringify({ events: [], nextBefore: null }), { status: 200, headers: { 'content-type': 'application/json' } }))) as never })
+    await listSecurityEvents(api, { view: null, ip: null, f: 'result:LOCKED', limit: 50 })
+    expect(new URL(seen[0]!, 'http://x').searchParams.get('f')).toBe('result:LOCKED')
+    expect(barPicked({ view: 'exports', ip: null, f: '' }, 'event:SIGN_IN')).toEqual({ view: null, ip: null, f: 'event:SIGN_IN' })
+    expect(barPicked({ view: 'exports', ip: null, f: '' }, 'surface:OFFICE')).toEqual({ view: 'exports', ip: null, f: 'surface:OFFICE' })
+    expect(viewPicked({ view: null, ip: null, f: 'event:SIGN_IN;surface:OFFICE' }, 'exports')).toEqual({ view: 'exports', ip: null, f: 'surface:OFFICE' })
   })
 
   it('who: a person by name, a floor worker never; details from codes only', () => {

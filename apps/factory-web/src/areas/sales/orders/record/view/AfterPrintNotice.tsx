@@ -5,9 +5,15 @@ import { Check, Printer, TriangleAlert } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
+import { customerNameOf } from '../../../../../lib/order-cells/customer-name'
+import { orderFilesOf } from '../../../../../lib/record-thread/files-view/model'
 import { FILES_VIEW_NS } from '../../../../../lib/record-thread/files-view/view/FilesView'
 import { afterPrintNoticeOf, type AfterPrintChange } from '../../../../../lib/record-thread/files-view/tiles'
+import { WithMessages } from '../../../../../record-panels/i18n'
+import type { Order } from '../../api'
+import { printAgainShownOf } from '../print/model'
 import { PrintAgainWindow } from '../print/PrintAgainWindow'
+import type { OrderRecordActions, OrderRecordModel } from '../record-model'
 
 /**
  * s3-files (N31; contract § 5; picture 14): the customer changed a file after the print — ONE notice above "Waiting for files", office
@@ -61,5 +67,27 @@ export function AfterPrintNotice({ change, orderId, companyId, customer, files, 
       </Banner>
       {mayPrintAgain ? <PrintAgainWindow open={again} onClose={() => setAgain(false)} companyId={companyId} orderId={orderId} /> : null}
     </section>
+  )
+}
+
+/**
+ * s3-after-print (plan § 2, N11 "after Print"): the order page's ONE mount of the notice — the same on Files and at the top of Overview:
+ * the order read's change, Print again… by the door's own rule, the one [Seen]; then the order is read again and it goes on both.
+ */
+export function OrderAfterPrintNotice({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions | undefined }) {
+  if (!order.customerFileChangedAfterPrint) return null
+  return (
+    <WithMessages namespaces={[FILES_VIEW_NS]}>
+      <AfterPrintNotice
+        change={order.customerFileChangedAfterPrint}
+        orderId={order.id}
+        companyId={order.companyId}
+        customer={order.party ? customerNameOf(order.party) : null}
+        files={model.files?.read ? orderFilesOf(model.files.read) : null}
+        mayPrintAgain={printAgainShownOf({ status: order.status, printedAt: order.chain.printedAt }, !!model.can.printStart)}
+        see={actions?.files?.onFileChangeSeen}
+        onSeen={actions?.onReload}
+      />
+    </WithMessages>
   )
 }

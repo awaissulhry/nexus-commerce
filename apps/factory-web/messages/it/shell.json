@@ -489,6 +489,11 @@
         "body": "{sender} lo ha ritirato. Chiedetene uno nuovo se vi serve ancora.",
         "bodyAnonymous": "È stato ritirato. Se vi serve ancora, chiedetene uno nuovo a chi ve l'ha inviato."
       },
+      "asked_again": {
+        "title": "L'ordine è cambiato ancora",
+        "body": "{sender} ha cambiato l'ordine dopo avervi inviato questo link, che quindi è chiuso. Usate quello dell'email più recente: se non è ancora arrivata, arriva tra una decina di minuti.",
+        "bodyAnonymous": "L'ordine è cambiato dopo l'invio di questo link, che quindi è chiuso. Usate quello dell'email più recente: se non è ancora arrivata, arriva tra una decina di minuti."
+      },
       "unavailable": {
         "title": "Questo link non si può più aprire",
         "body": "Potrebbe essere già stato usato, scaduto o ritirato. Chiedete a {sender} un nuovo link.",

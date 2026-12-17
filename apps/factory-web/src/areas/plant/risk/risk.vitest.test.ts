@@ -8,6 +8,7 @@ import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { DUE_SOON_DAYS as DOMAIN_DUE_SOON } from '@nexus/factory-domain/safety/calendar/rules'
 import * as risk from '@nexus/factory-domain/safety/risk/rules'
 import * as rolesheets from '@nexus/factory-domain/safety/rolesheets/rules'
+import { RISK_MEASURE_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { ApiError } from '../../../lib/api/errors'
 import type { DesignScreen } from '../../../lib/design/design-screen'
 import { LOCALES } from '../../../lib/i18n/locales'
@@ -16,7 +17,7 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { LIST_PAGES, recordAddress } from '../../../lib/records/record-links'
 import { permissionCheck } from '../../../lib/session/session'
 import { OFFICE_PAGES, officeNavFor, WINDOW_PAGES } from '../../../shell/nav/office-nav'
-import { assessmentsAnswer, CATALOGUE as PICKERS, CUTTER, CUTTER_PREVIEW, MEASURES, measuresAnswer, northRecord, NORTH, SHEET_ROWS, sheetsAnswer, TODAY, V3, VISITS_PREVIEW } from './_demo/fixtures'
+import { assessmentsAnswer, CATALOGUE as PICKERS, CUTTER, CUTTER_PREVIEW, MEASURES, measuresAnswer, northRecord, NORTH, sheetsAnswer, TODAY, V3, VISITS_PREVIEW } from './_demo/fixtures'
 import { recordSchema, sheetSchema, versionSchema } from './api'
 import { designScreen as dvrScreen } from './dvr/fixtures'
 import { designScreen } from './fixtures'
@@ -24,7 +25,7 @@ import {
   addressOf,
   addressText,
   AUTHOR_KINDS,
-  assessmentsOf,
+  assessmentsUnder,
   changeRows,
   DUE_SOON_DAYS,
   EMPTY_ADDRESS,
@@ -57,11 +58,11 @@ import {
   sheetChangedParts,
   sheetDraftOf,
   sheetProblems,
-  sheetsOf,
   SIGN_METHODS,
   signerActs,
   SIGNER_ROLES,
-  tileAction,
+  tileActive,
+  tileChange,
   tilesOf,
   VERSION_STATUSES,
   withAddress,
@@ -80,6 +81,10 @@ describe('risk: the mirrors of factory-domain', () => {
     expect(SIGN_METHODS).toEqual(risk.DVR_SIGN_METHODS)
     expect(MEASURE_STATUSES).toEqual(risk.MEASURE_STATUSES)
     expect(MEASURE_SOURCES).toEqual(risk.MEASURE_SOURCES)
+    // N33: the filter bar writes them out too.
+    const valuesOf = (key: string) => RISK_MEASURE_FILTERS.fields.find((field) => field.key === key)
+    expect(valuesOf('status')).toMatchObject({ values: risk.MEASURE_STATUSES })
+    expect(valuesOf('source')).toMatchObject({ values: risk.MEASURE_SOURCES })
     expect(RISK_REFUSALS).toEqual(risk.RISK_REFUSALS)
     expect(ITEM_KINDS).toEqual(rolesheets.ROLE_SHEET_ITEM_KINDS)
     expect(SHEET_STATUSES).toEqual(rolesheets.ROLE_SHEET_STATUSES)
@@ -133,7 +138,7 @@ describe('risk: who may do what, and where the pages are', () => {
 describe('risk: the addresses, the tiles, the sections', () => {
   it('keeps every dialog and filter in the page’s address', () => {
     const address = addressOf(params('view=overdue&tile=roles&q=tag&new=measure&assessment=a1&sheet=s1&do=edit&measure=m1'))
-    expect(address).toEqual({ view: 'overdue', tile: 'roles', q: 'tag', add: 'measure', assessment: 'a1', sheet: 's1', mode: 'edit', measure: 'm1' })
+    expect(address).toEqual({ view: 'overdue', f: '', f2: '', f3: 'missing:KIT,TRAINING', q: 'tag', add: 'measure', assessment: 'a1', sheet: 's1', mode: 'edit', measure: 'm1' })
     expect(addressOf(params(addressText(address).slice(1)))).toEqual(address)
     expect(addressOf(params('view=x&tile=y&new=delete&do=burn'))).toEqual(EMPTY_ADDRESS)
     expect(withAddress(address, { sheet: 'other' }).mode).toBe('view')
@@ -158,11 +163,13 @@ describe('risk: the addresses, the tiles, the sections', () => {
       ['rolesWithoutKitOrTraining', null],
       ['signaturesMissing', 'danger'],
     ])
-    expect(tileAction('measuresOverdue')).toEqual({ view: 'overdue' })
-    expect(tileAction('reviewsDue')).toEqual({ tile: 'reviews' })
-    expect(assessmentsOf([NORTH], 'signatures')).toHaveLength(1)
-    expect(assessmentsOf([{ ...NORTH, waiting: null }], 'signatures')).toHaveLength(0)
-    expect(sheetsOf(SHEET_ROWS, 'roles').map((row) => row.code)).toEqual(['MAG'])
+    expect(tileChange('measuresOverdue', EMPTY_ADDRESS)).toMatchObject({ view: 'overdue' })
+    expect(tileChange('reviewsDue', EMPTY_ADDRESS)).toEqual({ f: 'review:late,next-30-days' })
+    expect(tileActive('reviewsDue', { ...EMPTY_ADDRESS, f: 'review:next-30-days,late' })).toBe(true)
+    expect(tileChange('rolesWithoutKitOrTraining', { ...EMPTY_ADDRESS, f3: 'missing:KIT,TRAINING' })).toEqual({ f3: '' })
+    expect(assessmentsUnder([NORTH], 'state:AWAITING_SIGNATURES', TODAY)).toHaveLength(1)
+    expect(assessmentsUnder([{ ...NORTH, waiting: null }], 'state:AWAITING_SIGNATURES', TODAY)).toHaveLength(0)
+    expect(assessmentsUnder([{ ...NORTH, inForce: null }], 'state:NONE', TODAY)).toHaveLength(1)
   })
 })
 

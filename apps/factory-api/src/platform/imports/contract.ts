@@ -4,6 +4,7 @@ import { GRAINS } from '@nexus/factory-domain/auth/grains/grains'
 import { NUMBER_FORMATS } from '@nexus/factory-domain/imports/cells'
 import { ROW_ACTIONS } from '@nexus/factory-domain/imports/importer'
 import { CSV_ENCODINGS, IMPORT_LIMITS, IMPORT_MODES, IMPORT_STATUSES, ROW_OUTCOMES } from '@nexus/factory-domain/imports/job'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { grainedJson } from '@nexus/factory-domain/money/marked'
 import { presignedView } from '../files/contract'
 
@@ -141,13 +142,16 @@ const oneJob = { 200: output({ job: jobView }) }
 
 export const listImportsContract = defineContract({
   querystring: input({
+    /** N33: the filter bar's term. */
+    f: filterTerm(),
     status: z.enum(IMPORT_STATUSES).optional(),
     importerKey: z.string().max(100).optional(),
     /** Jobs created before this one (paging, newest first). */
     before: id().optional(),
     limit: z.coerce.number().int().min(1).max(100).optional(),
   }),
-  response: { 200: output({ jobs: z.array(jobView) }) },
+  // N33: `nextBefore`: the job to page on from (`before`), null when these are the last ones.
+  response: { 200: output({ jobs: z.array(jobView), nextBefore: id().nullable() }) },
 })
 
 export const getImportContract = defineContract({ params: importParams, response: oneJob })

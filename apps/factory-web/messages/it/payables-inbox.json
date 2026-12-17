@@ -20,9 +20,7 @@
   },
   "empty": {
     "all": "Nessuna consegna è mai rimasta in attesa.",
-    "dismissed": "Nessuna consegna è scartata.",
-    "open": "Niente in attesa: ogni consegna dello SDI è registrata.",
-    "recorded": "Nessuna consegna della casella è ancora registrata."
+    "open": "Niente in attesa: ogni consegna dello SDI è registrata."
   },
   "explain": "Fatture consegnate dallo SDI che il prelievo non ha potuto registrare: perché aspettano, quante volte sono state ritentate e il file inviato dallo SDI.",
   "failed": "Impossibile leggere la casella SDI ({why}).",
@@ -54,9 +52,7 @@
   "reopen": "Riapri",
   "rows": {
     "all": "Tutte le consegne",
-    "dismissed": "Scartate",
-    "open": "In attesa",
-    "recorded": "Registrate"
+    "open": "In attesa"
   },
   "rowsLabel": "Quali consegne",
   "sdiNumber": "SDI n. {number}",
@@ -67,5 +63,6 @@
   },
   "title": "Casella SDI",
   "tried_one": "{count} prelievo",
-  "tried_other": "{count} prelievi"
+  "tried_other": "{count} prelievi",
+  "more": "Mostra altre"
 }

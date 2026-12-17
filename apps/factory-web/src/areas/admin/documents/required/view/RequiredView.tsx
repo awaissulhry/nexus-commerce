@@ -8,13 +8,16 @@ import { Button, Checkbox, SegmentedControl, Select, Tag, Toggle } from '@nexus/
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { REQUIRED_DOCUMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import type { FilterChoice } from '../../../../../list-frame/filters/host'
+import { listFilter, rowChoices } from '../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { useKeysHelp, useLatest, useSelection } from '../../../kit/list'
 import { BulkButton, FrameState, PageHead } from '../../../shared/view/parts'
 import type { Rule } from '../api'
-import { draftHeld, hiddenOff, newHeld, PARTY_ROLE_CHOICES, rowHeld, rowsOf, statusesOf, switchReach, type RequiredDraft, type RequiredModel } from '../model'
+import { draftHeld, hiddenOff, newHeld, ofCompany, PARTY_ROLE_CHOICES, rowHeld, rowsOf, statusesOf, switchReach, type RequiredDraft, type RequiredModel } from '../model'
 import '../../documents.css'
 import '../required.css'
 
@@ -27,6 +30,8 @@ import '../required.css'
 export interface RequiredActions {
   onView?: (view: 'numbers' | 'documents' | 'mail' | 'branding' | 'required') => void
   onCompany?: (companyId: string | null) => void
+  /** N33: the filter bar's new term. */
+  onBar?: (f: string) => void
   onShowOff?: (show: boolean) => void
   onSelect?: (ids: string[]) => void
   onRetry?: () => void
@@ -148,9 +153,10 @@ function Required({ model, actions }: { model: RequiredModel; actions?: Required
   const held = newHeld(model)
   const hidden = hiddenOff(model)
   const read = model.read
+  const choices = (of: (rule: Rule) => FilterChoice) => rowChoices(read.status === 'ready' ? ofCompany(model) : null, of)
   const state = read.status === 'failed' ? (
     <FrameState problem={read.problem} onRetry={actions?.onRetry} />
-  ) : read.status === 'ready' && rows.length === 0 ? (
+  ) : read.status === 'ready' && rows.length === 0 && !model.f /* N33: else the frame says it */ ? (
     <FrameState
       empty={{
         icon: <FileCheck2 size={24} aria-hidden />,
@@ -211,6 +217,18 @@ function Required({ model, actions }: { model: RequiredModel; actions?: Required
             <Checkbox label={t('req.showOff', { count: hidden })} checked={model.showOff} onChange={(event) => actions?.onShowOff?.(event.target.checked)} />
           </>
         }
+        filter={listFilter(REQUIRED_DOCUMENT_FILTERS, {
+          term: model.f ?? '',
+          onTerm: (f) => actions?.onBar?.(f),
+          words: { level: (value) => t(`req.level.${value}`) },
+          labels: { recordType: t('req.col.recordType'), document: t('req.col.category'), before: t('req.col.beforeStatus'), party: t('req.col.partyRole'), level: t('req.col.level') },
+          own: {
+            recordType: choices((rule) => ({ value: rule.recordType, label: words.type(rule.recordType) })),
+            document: choices((rule) => ({ value: rule.category, label: words.category(rule.category) })),
+            before: choices((rule) => ({ value: rule.beforeStatus, label: words.status(rule.beforeStatus) })),
+            party: choices((rule) => ({ value: rule.partyRole ?? 'ANY', label: words.role(rule.partyRole) })),
+          },
+        })}
         selection={{
           selected,
           onChange,

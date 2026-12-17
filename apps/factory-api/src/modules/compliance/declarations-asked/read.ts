@@ -1,12 +1,14 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { SUPPLIER_DECLARATIONS_MANAGE, SUPPLIER_DECLARATIONS_VIEW } from '@nexus/factory-domain/compliance/declarations-asked/permissions'
-import { holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { OPEN, type ShownStatus } from '@nexus/factory-domain/compliance/declarations-asked/rules'
+import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { OPEN, SHOWN_STATUSES, type ShownStatus } from '@nexus/factory-domain/compliance/declarations-asked/rules'
 import type { DeclarationKind } from '@nexus/factory-domain/compliance/substances/rules'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { ASKED_DECLARATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { actorOf } from '../../../core/context'
-import { companyReach, officeOf } from '../register-of-rules/common'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
+import { officeOf } from '../register-of-rules/common'
 import { substancesClock } from '../substances/common'
 import { mayManage, readRequest } from './common'
 import { dayOf, dayValue, newestListVersion, REQUEST_SELECT, requestDetail, requestViews } from './store'
@@ -25,6 +27,46 @@ export interface ListQuery {
   readonly partyId?: string | undefined
   readonly itemId?: string | undefined
   readonly q?: string | undefined
+  readonly f?: string | undefined
+}
+
+type Where = Prisma.SupplierDeclarationRequestWhereInput
+
+/** N33: the requests the person reads: the wall of the list, its tiles and the bar's choices. fix-pr-8 (the brand wall): only the parties the person is given (a customer that also supplies is a customer).
+ * A request always has a company: the reach that also asks for "no company" is refused by the database here, so a person of one company saw no list at all. */
+export const requestWall = (actor: Actor): Where => scopeWhere(actor, SUPPLIER_DECLARATIONS_VIEW, { company: 'companyId', party: 'partyId' }) as Where
+
+/** N33: a status as the list shows it (the domain's `shownStatus`), asked of the database: before, it was picked from the newest 500 read. */
+export function shownWhere(shown: ShownStatus, today: string, newestListId: string | null): Where {
+  const standing: Where = { status: 'ACCEPTED', OR: [{ validTo: null }, { validTo: { gte: dayValue(today) } }] }
+  const grown: Where = { kind: 'REACH_SVHC', OR: [{ answeredListVersionId: { not: null }, NOT: { answeredListVersionId: newestListId } }, { answeredListVersionId: null, OR: [{ svhcListVersionId: null }, { NOT: { svhcListVersionId: newestListId } }] }] }
+  switch (shown) {
+    case 'REQUESTED':
+      return { status: 'SENT' }
+    case 'REJECTED':
+      return { status: 'REFUSED' }
+    case 'OVERDUE':
+    case 'ANSWERED':
+    case 'CANCELLED':
+      return { status: shown }
+    case 'EXPIRED':
+      return { status: 'ACCEPTED', validTo: { lt: dayValue(today) } }
+    case 'REREQUEST_NEEDED':
+      return newestListId === null ? { id: { in: [] } } : { AND: [standing, grown] } // no Candidate List recorded: nothing to ask again
+    case 'ACCEPTED':
+      return newestListId === null ? standing : { AND: [standing, { NOT: grown }] }
+  }
+}
+
+/** N33: the bar of the list. */
+function barWhere(actor: Actor, f: string | undefined, today: string, newestListId: string | null): Where {
+  return filterWhere<typeof ASKED_DECLARATION_FILTERS, Where>(ASKED_DECLARATION_FILTERS, asksOf(actor, ASKED_DECLARATION_FILTERS, f), {
+    supplier: (ask) => ({ partyId: { in: [...ask.values] } }),
+    material: (ask) => ({ lines: { some: { itemId: { in: [...ask.values] } } } }),
+    kind: (ask) => ({ kind: { in: [...ask.values] as never } }),
+    status: (ask) => ({ OR: SHOWN_STATUSES.filter((shown) => ask.values.includes(shown)).map((shown) => shownWhere(shown, today, newestListId)) }),
+    due: (ask) => dayWhere<Where>(ask, { today, column: (dueOn) => ({ dueOn: dueOn as never }), open: { status: { in: ['SENT', 'OVERDUE'] } } }),
+  })
 }
 
 /** GET /compliance/declarations-asked — the list (newest first), the tiles' counts and `mayAsk`. */
@@ -33,15 +75,15 @@ export async function listRequests(request: FastifyRequest, query: ListQuery) {
   const now = substancesClock().now()
   const today = businessDate(now)
   return request.withClient(async (db) => {
-    // fix-pr-8 (the brand wall): only the parties the person is given (a customer that also supplies is a customer).
-    const reach = { AND: [companyReach(actor, SUPPLIER_DECLARATIONS_VIEW), scopeWhere(actor, SUPPLIER_DECLARATIONS_VIEW, { party: 'partyId' })] } as Prisma.SupplierDeclarationRequestWhereInput
+    const reach = requestWall(actor)
+    const newest = await newestListVersion(db)
     const statuses = query.status ? query.status.split(',').filter(Boolean) : null
     const where: Prisma.SupplierDeclarationRequestWhereInput = {
       AND: [
         reach,
         ...(statuses ? [{ status: { in: statuses as never } }] : []),
-        ...(query.shown === 'EXPIRED' || query.shown === 'REREQUEST_NEEDED' || query.shown === 'ACCEPTED' ? [{ status: 'ACCEPTED' as const }] : []),
-        ...(query.shown === 'REQUESTED' ? [{ status: 'SENT' as const }] : query.shown === 'OVERDUE' ? [{ status: 'OVERDUE' as const }] : query.shown === 'ANSWERED' ? [{ status: 'ANSWERED' as const }] : query.shown === 'REJECTED' ? [{ status: 'REFUSED' as const }] : query.shown === 'CANCELLED' ? [{ status: 'CANCELLED' as const }] : []),
+        ...(query.shown ? [shownWhere(query.shown, today, newest?.id ?? null)] : []),
+        barWhere(actor, query.f, today, newest?.id ?? null),
         ...(query.kind ? [{ kind: query.kind }] : []),
         ...(query.partyId ? [{ partyId: query.partyId }] : []),
         ...(query.itemId ? [{ lines: { some: { itemId: query.itemId } } }] : []),
@@ -49,11 +91,10 @@ export async function listRequests(request: FastifyRequest, query: ListQuery) {
       ],
     }
     const rows = await db.supplierDeclarationRequest.findMany({ where, select: REQUEST_SELECT, orderBy: [{ sentAt: 'desc' }, { number: 'desc' }], take: LIST_LIMIT + 1 })
-    const views = (await requestViews(db, rows.slice(0, LIST_LIMIT), now)).filter((view) => !query.shown || view.shown === query.shown)
+    const views = await requestViews(db, rows.slice(0, LIST_LIMIT), now)
     // The tiles (design ts-metrics): overdue, to decide, to ask again because the Candidate List grew, expired.
     const overdue = await db.supplierDeclarationRequest.count({ where: { AND: [reach, { OR: [{ status: 'OVERDUE' }, { status: 'SENT', dueOn: { lt: dayValue(today) } }] }] } })
     const answered = await db.supplierDeclarationRequest.count({ where: { AND: [reach, { status: 'ANSWERED' }] } })
-    const newest = await newestListVersion(db)
     const accepted = await db.supplierDeclarationRequest.findMany({ where: { AND: [reach, { status: 'ACCEPTED' }] }, select: { kind: true, validTo: true, svhcListVersionId: true, answeredListVersionId: true } })
     const expired = accepted.filter((row) => row.validTo !== null && dayOf(row.validTo) < today).length
     const rerequest = accepted.filter((row) => row.kind === 'REACH_SVHC' && newest !== null && (row.answeredListVersionId ?? row.svhcListVersionId) !== newest.id && (row.validTo === null || dayOf(row.validTo) >= today)).length

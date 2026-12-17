@@ -13,6 +13,7 @@ import { serverClock } from '../../../core/time'
 import { assertVersion, dateOf, dayOf, may, officeOf, problemsError, refuse } from '../employees/access'
 import { userNames } from '../employees/employees'
 import { ownEmployeeId, rangeOf, requireAttendance, siteFor } from '../attendance/access'
+import { overtimeBar } from '../attendance/bar'
 import { lockPerson } from '../attendance/compute'
 import { dayOfPerson, fullName, monthClosed, personOf, type Client } from '../attendance/store'
 import { limitFacts, type LimitFacts } from '../limits/worked'
@@ -80,7 +81,7 @@ export async function listEntries(caller: CommandCaller, query: EntriesQuery) {
     const cursor = query.cursor ? /^(\d{4}-\d{2}-\d{2})\|([0-9a-f-]{36})$/.exec(query.cursor) : null
     if (query.cursor && !cursor) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', message: 'Use nextCursor as given.' }])
     const after: Prisma.OvertimeEntryWhereInput = cursor ? { OR: [{ date: { lt: dateOf(cursor[1]!) } }, { date: dateOf(cursor[1]!), id: { lt: cursor[2]! } }] } : {}
-    const rows = await db.overtimeEntry.findMany({ where: { AND: [where, after] }, select: ENTRY_SELECT, orderBy: [{ date: 'desc' }, { id: 'desc' }], take: limit + 1 })
+    const rows = await db.overtimeEntry.findMany({ where: { AND: [where, overtimeBar(context, query.f, range.today).where, after] }, select: ENTRY_SELECT, orderBy: [{ date: 'desc' }, { id: 'desc' }], take: limit + 1 })
     const page = rows.slice(0, limit)
     const ids = [...new Set(page.map((row) => row.employeeId))]
     const people = ids.length === 0 ? [] : await peopleFacts(db, { id: { in: ids } })
@@ -117,13 +118,14 @@ export async function listEntries(caller: CommandCaller, query: EntriesQuery) {
   })
 }
 
-/** The tile: what waits, for groups of the company's minimum size or more (ANA-075). */
+/** The tile: what waits under the list's bar (N33), for groups of the company's minimum size or more (ANA-075). */
 export async function entryCounts(caller: CommandCaller, query: EntryCountsQuery) {
   const context = officeOf(caller)
   return caller.withClient(async (db) => {
     const site = await siteFor(db, context, query.siteId, READ)
     await requireAttendance(db, site.id)
     const range = rangeOf(query, site.timezone)
+    const bar = overtimeBar(context, query.f, range.today)
     const minimum = await minimumGroupSizeFor(db, site.companyId)
     const people = await db.employee.count({
       where: {
@@ -131,11 +133,12 @@ export async function entryCounts(caller: CommandCaller, query: EntryCountsQuery
           { siteId: site.id, startDate: { lte: dateOf(range.to) }, OR: [{ endDate: null }, { endDate: { gte: dateOf(range.from) } }] },
           query.teamId ? { teamMemberships: { some: { teamId: query.teamId, ...currentMember(range.today) } } } : {},
           query.lineId ? { homeLineId: query.lineId } : {},
+          bar.people,
         ],
       },
     })
     if (!groupShown(people, minimum)) return { siteId: site.id, from: range.from, to: range.to, people: null, tooFew: true, words: TOO_FEW_WORDS, tiles: { waitingEntries: null, waitingMinutes: null, notPlanned: null } }
-    const waiting: Prisma.OvertimeEntryWhereInput = { AND: [selectionWhere(site.id, range, query), { status: 'PENDING' }] }
+    const waiting: Prisma.OvertimeEntryWhereInput = { AND: [selectionWhere(site.id, range, query), bar.where, { status: 'PENDING' }] }
     const sum = await db.overtimeEntry.aggregate({ where: waiting, _count: { _all: true }, _sum: { minutes: true } })
     const notPlanned = await db.overtimeEntry.count({ where: { AND: [waiting, { requestId: null }] } })
     return { siteId: site.id, from: range.from, to: range.to, people, tooFew: false, words: null, tiles: { waitingEntries: sum._count._all, waitingMinutes: sum._sum.minutes ?? 0, notPlanned } }

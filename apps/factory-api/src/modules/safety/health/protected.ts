@@ -20,8 +20,10 @@ import {
   type VisitType,
   type VoidReason,
 } from '@nexus/factory-domain/safety/health/rules'
+import { HEALTH_VISIT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { command, type CommandCaller } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { downloadFile, systemCallerOf } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
 import { roleNeedsOf } from '../rolesheets/needs'
@@ -128,9 +130,20 @@ export interface VisitListBody {
   readonly type?: VisitType | undefined
   readonly from?: BusinessDate | undefined
   readonly to?: BusinessDate | undefined
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
   readonly offset?: number | undefined
   readonly limit?: number | undefined
 }
+
+/** N33 — the filter bar of the due list. Never a person, a role or an absence. */
+export const visitBar = (context: OfficeContext, term: string | undefined, today: BusinessDate): Prisma.HealthVisitWhereInput =>
+  filterWhere<typeof HEALTH_VISIT_FILTERS, Prisma.HealthVisitWhereInput>(HEALTH_VISIT_FILTERS, asksOf(actorOf(context), HEALTH_VISIT_FILTERS, term), {
+    status: (ask) => ({ status: { in: ask.values as VisitStatus[] } }),
+    type: (ask) => ({ type: { in: ask.values as VisitType[] } }),
+    due: (ask) => dayWhere<Prisma.HealthVisitWhereInput>(ask, { today, open: { status: { in: ['DUE', 'BOOKED'] } }, column: (value) => (value ? { OR: [{ bookedOn: value }, { bookedOn: null, dueOn: value }] } : { id: { in: [] } }) }),
+    site: (ask) => ({ employee: { is: { siteId: { in: [...ask.values] } } } }),
+  })
 
 /** POST /safety/health/visits/list: the due list (open visits by due day, by default). */
 export async function listVisits(caller: CommandCaller, body: VisitListBody, now: Date = new Date()) {
@@ -142,6 +155,7 @@ export async function listVisits(caller: CommandCaller, body: VisitListBody, now
     status: { in: [...STATUS_OF[body.status ?? 'open']] },
     ...(body.type ? { type: body.type } : {}),
     ...(body.from || body.to ? { dueOn: { ...(body.from ? { gte: dateOf(body.from) } : {}), ...(body.to ? { lte: dateOf(body.to) } : {}) } } : {}),
+    AND: [visitBar(context, body.f, today)],
   }
   // The rows' ids and companies first (nothing of them shown), then the views, then the values of exactly those rows.
   const found = await caller.withClient((client) => client.healthVisit.findMany({ where, orderBy: [{ dueOn: 'asc' }, { id: 'asc' }], skip: body.offset ?? 0, take: limit + 1, select: { id: true, companyId: true } }))

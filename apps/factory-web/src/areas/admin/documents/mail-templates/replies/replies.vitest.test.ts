@@ -49,7 +49,7 @@ describe('Saved replies draw every case in both languages with no key left on sc
     expect(draw('th3-279-replies')).toContain('A saved reply sends nothing by itself')
     expect(draw('th3-279-replies')).toContain('written in Italian, English, German, French or Spanish') // th-backend-g step 3
     expect(draw('th3-279-replies', 'it')).toContain('Risposte salvate')
-    expect(draw('th3-279-requests')).toContain('A request (Sales › Incoming)')
+    expect(draw('th3-279-new')).toContain('A request (Sales › Incoming)') // N33: the list's own Select is the filter bar's
     expect(draw('th3-279-new-no-share')).toContain('Sharing with the office needs the right to keep the shared replies.')
     // th-backend-g step 1 (§0.5): the sample names the request as the customer reads it (its own "#7"), never the office's series.
     expect(draw('th3-279-new')).toContain('#7')

@@ -308,6 +308,10 @@
       "partial_other": "{count} of {total} series closed. Not closed:",
       "failed_one": "The series was not closed:",
       "failed_other": "None of the {count} series was closed:"
+    },
+    "filter": {
+      "year": "Year",
+      "noYear": "No year: never starts again"
     }
   }
 }

@@ -7,6 +7,7 @@ import { defineManifest } from '../../../core/manifest'
  */
 export const manifest = defineManifest({
   'GET /quality/lots': { audiences: ['office'], permission: 'quality.lots.view', scope: 'record' },
+  'GET /quality/lots/counts': { audiences: ['office'], permission: 'quality.lots.view', scope: 'record' },
   'GET /quality/lots/:lotId': { audiences: ['office'], permission: 'quality.lots.view', scope: 'record' },
   'GET /quality/lots/:lotId/release-check': { audiences: ['office'], permission: 'quality.lots.view', scope: 'record' },
   'GET /quality/lots/:lotId/results': { audiences: ['office'], permission: 'quality.lots.view', scope: 'record' },

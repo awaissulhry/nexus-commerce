@@ -173,6 +173,21 @@ describe('stock valuation at any date (FIN-039)', () => {
     expect((await ok('otherTenant', 'GET', '/costing/valuation')).rows).toEqual([])
   })
 
+  it('N33: the filter bar narrows the rows and the totals; a value needs the cost grain; the choices are the sites, items and lots seen', async () => {
+    const read = (f: string) => ok('finance', 'GET', `/costing/valuation?companyId=${companyA}&f=${encodeURIComponent(f)}`)
+    const leather = await lotOf('SEED-LOT-LEA-01')
+    expect(Object.keys(rowsBy(await read('category:LEATHER,WIP')))).toEqual(['SEED-LOT-LEA-01', 'SEED-WO-0001'])
+    const lot = await read(`lot:${leather.id}`)
+    expect(Object.keys(rowsBy(lot))).toEqual(['SEED-LOT-LEA-01'])
+    expect(lot).toMatchObject({ value: 21_756 })
+    expect(Object.keys(rowsBy(await read(`item:${leather.itemId};site:${leather.siteId}`)))).toEqual(['SEED-LOT-LEA-01'])
+    expect(Object.keys(rowsBy(await read('value>=30000')))).toEqual(['SEED-LOT-LIN-01', 'SEED-WO-0001'])
+    expect((await read(`site:${newId()}`)).rows).toEqual([])
+    expect((await call('warehouse', 'GET', `/costing/valuation?f=${encodeURIComponent('value>=30000')}`)).statusCode).toBe(403)
+    expect((await ok('finance', 'GET', '/list-filters/finance.reports/lot?q=SEED-LOT-LEA-01')).choices.map((choice: Json) => choice.value)).toEqual([leather.id])
+    expect((await call('sales', 'GET', '/list-filters/finance.reports/lot')).statusCode).toBe(403)
+  })
+
   it('shows the warehouse and the planner the quantities, never a value; sales (no stock view) is refused', async () => {
     for (const session of ['warehouse', 'planner']) {
       const answer = await ok(session, 'GET', '/costing/valuation')

@@ -105,8 +105,8 @@ export type RateRow = z.infer<typeof rateRow>
 const ratesSchema = z.object({ today: z.string(), payShown: z.boolean(), rows: z.array(rateRow), complete: z.boolean() })
 export type RatesPage = z.infer<typeof ratesSchema>
 
-export const readRates = (api: ApiClient, siteId: string, view: 'CURRENT' | 'ALL', q?: string | null) =>
-  api.get('/people/piece-rates/rates', { query: clean({ siteId, view, q: q?.trim(), limit: 2000 }), schema: ratesSchema })
+export const readRates = (api: ApiClient, siteId: string, view: 'CURRENT' | 'ALL', under: { q?: string | null; tile?: 'TRIAL' | 'UNREAD' | null; f?: string } = {}) =>
+  api.get('/people/piece-rates/rates', { query: clean({ siteId, view, tile: under.tile, f: under.f, q: under.q?.trim(), limit: 2000 }), schema: ratesSchema })
 
 const tableView = z.object({
   id: z.string(),
@@ -479,7 +479,7 @@ const heldRecord = heldRow.extend({
   resolution: z.object({ at: z.string().nullable(), note: z.string().nullable(), fixRecordType: z.string().nullable(), fixRecordId: z.string().nullable() }).nullable(),
 })
 export type HeldRecord = z.infer<typeof heldRecord>
-export const readHeld = (api: ApiClient, query: { siteId: string | null; status?: HoldStatus | null }) => api.get('/people/held-scans', { query: clean({ siteId: query.siteId, status: query.status, limit: 200 }), schema: z.object({ held: z.array(heldRow) }) }).then((answer) => answer.held)
+export const readHeld = (api: ApiClient, query: { siteId: string | null; status?: HoldStatus | null; f?: string }) => api.get('/people/held-scans', { query: clean({ siteId: query.siteId, status: query.status, f: query.f, limit: 200 }), schema: z.object({ held: z.array(heldRow), complete: z.boolean() }) })
 export const readHeldRecord = (api: ApiClient, id: string) => api.get(`/people/held-scans/${seg(id)}`, { schema: heldRecord })
 export const countHeld = (api: ApiClient, id: string, version: number, note?: string) => api.post(`/people/held-scans/${seg(id)}/count`, { body: { version, ...(note ? { note } : {}) }, schema: heldRecord, ...key() })
 export const notPaidHeld = (api: ApiClient, id: string, version: number, reason: string) => api.post(`/people/held-scans/${seg(id)}/not-paid`, { body: { version, reason }, schema: heldRecord, ...key() })
@@ -513,10 +513,12 @@ export interface LedgerQuery {
   periodId?: string | null
   lineId?: string | null
   kind?: EarningsKind | null
+  /** N33: the filter bar. */
+  f?: string
   cursor?: string | null
 }
 const ledgerSchema = z.object({ entries: z.array(entryRow), nextCursor: z.string().nullable() })
-export const readLedger = (api: ApiClient, query: LedgerQuery) => api.get('/people/earnings/ledger', { query: clean({ siteId: query.siteId, periodId: query.periodId, lineId: query.lineId, kind: query.kind, cursor: query.cursor, limit: 100 }), schema: ledgerSchema })
+export const readLedger = (api: ApiClient, query: LedgerQuery) => api.get('/people/earnings/ledger', { query: clean({ siteId: query.siteId, periodId: query.periodId, lineId: query.lineId, kind: query.kind, f: query.f, cursor: query.cursor, limit: 100 }), schema: ledgerSchema })
 export const readEntry = (api: ApiClient, id: string) => api.get(`/people/earnings/entries/${seg(id)}`, { schema: entryRecord })
 export const correctEntry = (api: ApiClient, id: string, reason: string, amount: number | null) => api.post(`/people/earnings/entries/${seg(id)}/correct`, { body: { reason, ...(amount === null ? {} : { amount }) }, schema: entryRecord, ...key() })
 const countsSchema = z.object({ heldOpen: z.number(), disputesOpen: z.number(), asOf: z.string() })

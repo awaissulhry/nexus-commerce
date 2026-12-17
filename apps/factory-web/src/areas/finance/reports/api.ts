@@ -104,20 +104,20 @@ export const layersSchema = z.object({
 })
 export type Layers = z.infer<typeof layersSchema>
 
-/** The report's filters as the API reads them (the page's address holds the same, `site` for siteId). */
+/** The report's filters as the API reads them (the page's address holds the same). */
 export interface ValuationQuery {
   readonly asOf?: string | null
   readonly companyId?: string | null
-  readonly siteId?: string | null
-  readonly category?: ValuationCategory | null
   readonly q?: string | null
+  /** N33: the filter bar's term (STOCK_VALUE_FILTERS). */
+  readonly f?: string | null
 }
 
 const clean = (query: Readonly<Record<string, string | number | null | undefined>>) => Object.fromEntries(Object.entries(query).filter(([, value]) => value !== null && value !== undefined && value !== ''))
 
 /** GET /costing/valuation: every stock key and work order valued on the day (inventory.stock.view; values: cost grain). */
 export function getValuation(api: ApiClient, query: ValuationQuery, signal?: AbortSignal): Promise<Valuation> {
-  return api.get('/costing/valuation', { query: clean({ asOf: query.asOf, companyId: query.companyId, siteId: query.siteId, category: query.category, q: query.q }), schema: valuationSchema, signal })
+  return api.get('/costing/valuation', { query: clean({ asOf: query.asOf, companyId: query.companyId, q: query.q, f: query.f }), schema: valuationSchema, signal })
 }
 
 /** The stock key of a row (WIP has none: its value is the work order's cost ledger). */

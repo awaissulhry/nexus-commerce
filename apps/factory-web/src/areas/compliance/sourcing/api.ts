@@ -121,17 +121,17 @@ export type ChoiceFile = Choices['files'][number]
 
 export interface ListQuery {
   readonly state: string
-  readonly kind: ClaimKind | null
-  readonly scope: ClaimScope | null
+  /** N33: the filter bar. */
+  readonly f: string
   readonly q: string
 }
 
 /** GET /compliance/claims: the list's filters are the API's own (the export reads the same terms). */
 export const listClaims = (api: ApiClient, query: ListQuery, signal?: AbortSignal) =>
-  api.get('/compliance/claims', { query: { ...(query.state !== 'current' ? { state: query.state } : {}), ...(query.kind ? { kind: query.kind } : {}), ...(query.scope ? { scope: query.scope } : {}), ...(query.q ? { q: query.q } : {}) }, schema: listAnswer, signal })
+  api.get('/compliance/claims', { query: { ...(query.state !== 'current' ? { state: query.state } : {}), ...(query.f ? { f: query.f } : {}), ...(query.q ? { q: query.q } : {}) }, schema: listAnswer, signal })
 
-/** GET /compliance/claims/counts: the tiles. */
-export const readCounts = (api: ApiClient, signal?: AbortSignal) => api.get('/compliance/claims/counts', { schema: countsAnswer, signal })
+/** GET /compliance/claims/counts: the tiles, under the list's bar and search. */
+export const readCounts = (api: ApiClient, query: Pick<ListQuery, 'f' | 'q'>, signal?: AbortSignal) => api.get('/compliance/claims/counts', { query: { ...(query.f ? { f: query.f } : {}), ...(query.q ? { q: query.q } : {}) }, schema: countsAnswer, signal })
 
 /** GET /compliance/claims/:id: the claim, its uses, its activity, the checker's findings. */
 export const readClaim = (api: ApiClient, id: string, signal?: AbortSignal) => api.get(`/compliance/claims/${seg(id)}`, { schema: recordAnswer, signal })

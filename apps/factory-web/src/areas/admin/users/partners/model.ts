@@ -6,6 +6,7 @@ import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/format'
 import type { LiveChange } from '../../../../shell/live/use-live'
 import type { User } from '../../shared/api'
 import { matches } from '../../shared/model'
+import { PARTNER_BAR, partnerTest } from '../bar' // N33
 import { reachOf, type BulkReach } from '../../shared/reach'
 import type { Capability, ChangeBody, InviteBody, Organisation, PartnerKind, PartnerPerson, PartnerRole, PersonAction, PortalAccess, PortalSettings, Seats, SettingsBody } from './api'
 
@@ -424,22 +425,24 @@ export interface PartnerUserRow {
   organisation: Organisation | null
 }
 
-/** The Partners list: deactivated people only under their tile; by organisation, then name. */
-export function partnerUserRows(users: readonly User[], organisations: readonly Organisation[], tile: PartnerTile | null, query: string, now: Date): PartnerUserRow[] {
+/** The Partners list: deactivated people only under their tile or when the bar asks the state (N33); by organisation, then name. */
+export function partnerUserRows(users: readonly User[], organisations: readonly Organisation[], tile: PartnerTile | null, query: string, now: Date, f = ''): PartnerUserRow[] {
+  const bar = partnerTest({ tile: tile ?? 'all', f }, organisations, now)
   const byParty = new Map(organisations.map((entry) => [entry.party.id, entry]))
   return users
     .filter(isPartnerUser)
-    .filter((user) => (tile ? partnerTileMatch(tile, user, now) : user.status !== 'DEACTIVATED'))
+    .filter((user) => (tile ? partnerTileMatch(tile, user, now) : bar.anyStatus || user.status !== 'DEACTIVATED') && bar.passes(user))
     .map((user) => ({ user, organisation: user.partyId ? (byParty.get(user.partyId) ?? null) : null }))
     .filter((row) => matches(query, row.user.displayName, row.user.email, row.organisation?.party.name, row.organisation?.party.code))
     .sort((a, b) => (a.organisation?.party.name ?? '').localeCompare(b.organisation?.party.name ?? '') || a.user.displayName.localeCompare(b.user.displayName))
 }
 
-/** The tiles' counts; "Access ends soon" is the API's own count (GET /partners) once read. */
-export function partnerTileCounts(users: readonly User[] | null, counts: { accessEndingSoon: number } | null, now: Date): Record<PartnerTile, number | null> {
-  const partners = users?.filter(isPartnerUser) ?? null
-  const count = (tile: PartnerTile) => (partners ? partners.filter((user) => partnerTileMatch(tile, user, now)).length : null)
-  return { invited: count('invited'), endsSoon: counts ? counts.accessEndingSoon : count('endsSoon'), suspended: count('suspended'), deactivated: count('deactivated') }
+/** The tiles' counts, under the bar and the search (N33); with neither, "Access ends soon" is the API's own count (GET /partners) once read. */
+export function partnerTileCounts(users: readonly User[] | null, counts: { accessEndingSoon: number } | null, now: Date, under: { organisations: readonly Organisation[]; tile: PartnerTile | null; query: string; f: string } = { organisations: [], tile: null, query: '', f: '' }): Record<PartnerTile, number | null> {
+  const address = { tile: under.tile ?? 'all', f: under.f }
+  const narrowed = under.query.trim() !== '' || PARTNER_BAR.counts(address) !== undefined
+  const count = (tile: PartnerTile) => (users ? partnerUserRows(users, under.organisations, tile, under.query, now, PARTNER_BAR.view(address, tile).f ?? '').length : null)
+  return { invited: count('invited'), endsSoon: counts && !narrowed ? counts.accessEndingSoon : count('endsSoon'), suspended: count('suspended'), deactivated: count('deactivated') }
 }
 
 /** Where a partner's organisation opens: the customer's or the supplier's record, on its Portal access tab. */

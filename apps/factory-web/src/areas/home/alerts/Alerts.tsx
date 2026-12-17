@@ -29,7 +29,7 @@ interface ListState {
 const ALERT_EVENTS = ['alert.raised', 'alert.acknowledged', 'alert.assigned', 'alert.snoozed', 'alert.resolved', 'alert.rule_changed']
 
 /**
- * `/w/<company>/home/alerts` (SCR-234): Home › Alerts through the API client — GET /alerts (`?tile=` `?severity=` `?kind=`
+ * `/w/<company>/home/alerts` (SCR-234): Home › Alerts through the API client — GET /alerts (`?tile=` `?f=`
  * `?q=`; the tiles over the company), the popup (`?open=<id>`: GET /alerts/:id for its history and similar alerts, its rule
  * from the rules list or GET /alerts/rules/:id), who it may be given to (GET /alerts/:id/assignees), and every change with
  * the alert's version as read and an Idempotency-Key: Acknowledge (one, or the selection: all or none), Assign, Snooze,
@@ -46,7 +46,7 @@ export function Alerts() {
   const can = useMemo(() => alertsCan(session.permissions), [session.permissions])
   const prefix = companyPrefix(session.company?.code ?? '')
   const controls = controlsOf(search)
-  const { tile, severity, kind, q: addressQ, open: openId, rule: ruleParam } = controls
+  const { tile, f, q: addressQ, open: openId, rule: ruleParam } = controls
 
   const [list, setList] = useState<PanelRead<ListState>>({ status: 'loading' })
   const [q, setQ] = useState(addressQ)
@@ -69,7 +69,7 @@ export function Alerts() {
   )
 
   // ---- reads -------------------------------------------------------------------------------------------------------
-  const read = useCallback(() => listAlerts(api, { tile: query.current.tile, severity: query.current.severity, ruleKind: query.current.kind, q: query.current.q }), [api])
+  const read = useCallback(() => listAlerts(api, { tile: query.current.tile, f: query.current.f, q: query.current.q }), [api])
   const load = useCallback(async () => {
     const mine = ++seq.current
     try {
@@ -104,7 +104,7 @@ export function Alerts() {
     setList({ status: 'loading' })
     setSelected([])
     void load()
-  }, [can.view, tile, severity, kind, addressQ, load])
+  }, [can.view, tile, f, addressQ, load])
 
   // The search field writes the address after a short pause (the list reads it from there).
   useEffect(() => setQ(addressQ), [addressQ])
@@ -257,8 +257,10 @@ export function Alerts() {
           const cursor = list.data.cursor
           setList({ status: 'ready', data: { ...list.data, loadingMore: true } })
           try {
-            const page = await listAlerts(api, { tile, severity, ruleKind: kind, q: addressQ, cursor })
-            setList((current) => (current.status === 'ready' ? { status: 'ready', data: { ...current.data, items: [...current.data.items, ...page.items], cursor: page.nextCursor, loadingMore: false } } : current))
+            const page = await listAlerts(api, { tile, f, q: addressQ, cursor })
+            // N33: never a page of the old filters. A live refresh that keeps the rows keeps this page too (the cursor is still theirs).
+            if (query.current.tile !== tile || query.current.q !== addressQ || query.current.f !== f) return
+            setList((current) => (current.status === 'ready' && current.data.cursor === cursor ? { status: 'ready', data: { ...current.data, items: [...current.data.items, ...page.items], cursor: page.nextCursor, loadingMore: false } } : current))
           } catch (error) {
             setList((current) => (current.status === 'ready' ? { status: 'ready', data: { ...current.data, loadingMore: false } } : current))
             setNotice({ key: readProblemOf(error), tone: 'danger' })

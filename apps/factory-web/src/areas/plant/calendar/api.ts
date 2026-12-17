@@ -58,7 +58,7 @@ export const readCalendar = (api: ApiClient, window: { from: string; to: string;
   api.get('/safety/calendar', { query: { from: window.from, to: window.to, ...(window.siteId ? { siteId: window.siteId } : {}), ...(window.late ? { late: 'true' } : {}) }, schema: calendarAnswer, signal })
 
 /** GET /safety/calendar/counts (safety.view): the four tiles. */
-export const readCounts = (api: ApiClient, siteId: string | null, signal?: AbortSignal) => api.get('/safety/calendar/counts', { query: siteId ? { siteId } : {}, schema: countsAnswer, signal })
+export const readCounts = (api: ApiClient, siteId: string | null, f?: string, signal?: AbortSignal) => api.get('/safety/calendar/counts', { query: { ...(siteId ? { siteId } : {}), ...(f ? { f } : {}) }, schema: countsAnswer, signal })
 
 // ---- the deadlines typed here ---------------------------------------------------------------------------------------------
 

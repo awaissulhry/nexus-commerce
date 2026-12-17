@@ -2,10 +2,10 @@ import type { Prisma } from '@nexus/factory-db'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, isBusinessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { markMoney, asMoney } from '@nexus/factory-domain/money/marked'
-import { bankReferenceProblem, manualMethodRefusal, normaliseBankReference, openOnDeposit, openOnInvoice, PAYMENT_REFUSALS, planAllocations, voidProblems, type AllocationAsk, type AllocationTarget, type PaymentMethod } from '@nexus/factory-domain/payments/payments'
+import { bankReferenceProblem, manualMethodRefusal, normaliseBankReference, openOnDeposit, openOnInvoice, PAYMENT_REFUSALS, planAllocations, voidProblems, type AllocationAsk, type AllocationTarget, type PaymentMethod, type PaymentStatus } from '@nexus/factory-domain/payments/payments'
 import { PAYMENTS_RECORD, PAYMENTS_VIEW, PAYMENTS_VOID } from '@nexus/factory-domain/payments/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../core/command'
 import { actorOf } from '../../core/context'
@@ -17,6 +17,8 @@ import { markDepositPaid } from '../sales/deposits/deposits'
 import { lockAll, lockMoney } from './locks'
 import { refundedOf } from './refunds'
 import { overpaymentsWrittenOff, overpaymentWrittenOff, underpaymentWrittenOff } from './write-offs/sums'
+import { PAYMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance' // N33
+import { asksOf, dayWhere, filterWhere, numberRange } from '../../platform/list-filters/where' // N33
 import { allocatedOf, assertMay, officeContextOf, officePayment, paymentDetail, placedOn, readPayment, targetLabels, type PaymentDetail, type PaymentRow, type Reader } from './store'
 
 /**
@@ -276,16 +278,33 @@ export interface ListPaymentsQuery {
   readonly method?: PaymentMethod | undefined
   readonly from?: string | undefined
   readonly to?: string | undefined
+  /** N33: the filter bar's term (factory-domain views/filters, PAYMENT_FILTERS). */
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit: number
 }
+
+// ---- N33: the filter bar
+/** The payments this person's list holds (the choices of the bar are read through it too). */
+export const paymentWall = (actor: Actor): Prisma.PaymentWhereInput => scopeWhere(actor, PAYMENTS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.PaymentWhereInput
+const barWhere = (actor: Actor, term: string | undefined): Prisma.PaymentWhereInput =>
+  filterWhere<typeof PAYMENT_FILTERS, Prisma.PaymentWhereInput>(PAYMENT_FILTERS, asksOf(actor, PAYMENT_FILTERS, term), {
+    customer: ({ values }) => ({ partyId: { in: [...values] } }),
+    received: (ask) => dayWhere<Prisma.PaymentWhereInput>(ask, { today: businessDate(serverClock.now()), column: (receivedOn) => (receivedOn ? { receivedOn } : { id: { in: [] } }) }),
+    reference: ({ values }) => ({ id: { in: [...values] } }),
+    method: ({ values }) => ({ method: { in: [...values] as PaymentMethod[] } }),
+    status: ({ values }) => ({ status: { in: [...values] as PaymentStatus[] } }),
+    amount: (ask) => ({ amount: numberRange(ask) }),
+  })
+// ---- end N33
 
 /** The payments the caller may see (its companies and parties), newest first. */
 export async function listPayments(caller: CommandCaller, query: ListPaymentsQuery) {
   const context = officeContextOf(caller)
   const where: Prisma.PaymentWhereInput = {
     AND: [
-      scopeWhere(actorOf(context), PAYMENTS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.PaymentWhereInput,
+      paymentWall(actorOf(context)),
+      barWhere(actorOf(context), query.f), // N33
       query.companyId ? { companyId: query.companyId } : {},
       query.partyId ? { partyId: query.partyId } : {},
       query.status ? { status: query.status } : {},

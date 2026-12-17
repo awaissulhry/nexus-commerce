@@ -11,9 +11,10 @@ import { runBulk, type BulkResult } from '../shared/bulk'
 import { bulkNotice } from '../shared/reach'
 import { adminHref, failed, loaded, loading, problemKey, type Loaded, type Notice, type ScopeOption } from '../shared/model'
 import { isStepUpCancelled, useStepUp } from '../shared/step-up'
-import { endOfDay, isPartnerUser } from './partners/model'
+import { FLOOR_BAR, OFFICE_BAR, tileAddressOf, usersQueryOf, type UsersAddress } from './bar' // N33
+import { endOfDay, isPartnerUser, PARTNER_TILES } from './partners/model'
 import { usePartnersAudience } from './partners/use-partners'
-import { inviteByHand, invitees, inviteWent, type Audience, type FloorAction, type FloorTile, type InviteDraft, type InviteResult, type OfficeAction, type OfficeTile, type SiteOption, type UsersDialog, type WorkerDraft } from './model'
+import { FLOOR_TILES, inviteByHand, invitees, inviteWent, OFFICE_TILES, type Audience, type FloorAction, type FloorTile, type InviteDraft, type InviteResult, type OfficeAction, type OfficeTile, type SiteOption, type UsersDialog, type WorkerDraft } from './model'
 import { UsersView } from './view/UsersView'
 
 /**
@@ -22,7 +23,7 @@ import { UsersView } from './view/UsersView'
  * role applies, the worker's site). Invites one person per call (each with its Idempotency-Key, so a retry never mails
  * twice) after a fresh code; adds a floor worker; runs a bulk action as one call per person (`POST /auth/users/:id/
  * suspend|reactivate|deactivate`, `POST /auth/floor/workers/:id/deactivate|reactivate`: the API has no bulk route).
- * `?audience=floor` opens the floor list; `?new=invite` the invite.
+ * `?audience=floor` opens the floor list, `?tile=` and `?f=` (N33) are its tile and its filter bar; `?new=invite` the invite.
  */
 export function UsersPage() {
   const api = useOfficeApi()
@@ -42,9 +43,14 @@ export function UsersPage() {
     reactivate: held.has('users.reactivate'),
     deactivate: held.has('users.deactivate'),
   }
-  const [audience, setAudience] = useState<Audience>(
-    params?.get('audience') === 'partners' && held.has('partners.view') ? 'partners' : params?.get('audience') === 'floor' || !can.viewUsers ? 'floor' : 'office',
-  )
+  // N33: the list, its tile and its filter bar are the address (`bar.ts`), so a filtered list can be shared and Back works.
+  const audience: Audience = params?.get('audience') === 'partners' && held.has('partners.view') ? 'partners' : params?.get('audience') === 'floor' || !can.viewUsers ? 'floor' : 'office'
+  const address = tileAddressOf(params, audience === 'partners' ? PARTNER_TILES : audience === 'floor' ? FLOOR_TILES : OFFICE_TILES)
+  const tile = address.tile === 'all' ? null : (address.tile as OfficeTile | FloorTile)
+  const go = (next: Partial<UsersAddress<Audience>>) => {
+    const query = usersQueryOf({ audience, ...address, ...next }, can.viewUsers ? 'office' : 'floor')
+    router.replace(`${adminHref(prefix, '/users')}${query ? `?${query}` : ''}`, { scroll: false })
+  }
   const [users, setUsers] = useState<Loaded<User>>(loading())
   // B-W2b-180: the people of the partner organisations (audience PARTNER) are the Partners audience, never office people.
   const [partnerUsers, setPartnerUsers] = useState<Loaded<User>>(loading())
@@ -52,7 +58,6 @@ export function UsersPage() {
   const [roles, setRoles] = useState<Role[] | null>(null)
   const [companies, setCompanies] = useState<ScopeOption[]>([])
   const [sites, setSites] = useState<SiteOption[]>([])
-  const [tile, setTile] = useState<OfficeTile | FloorTile | null>(null)
   const [query, setQuery] = useState('')
   const [pages, setPages] = useState(1)
   const [asOf, setAsOf] = useState<string | null>(null)
@@ -115,7 +120,7 @@ export function UsersPage() {
   useEffect(() => {
     void load()
   }, [load])
-  const partners = usePartnersAudience({ api, permissions: session.permissions, prefix, users: partnerUsers, query, guard, reload: () => void load() })
+  const partners = usePartnersAudience({ api, permissions: session.permissions, prefix, users: partnerUsers, query, address, onAddress: go, guard, reload: () => void load() })
 
   const closeDialog = () => {
     setDialogProblem(null)
@@ -124,7 +129,7 @@ export function UsersPage() {
     inviteKeys.current.clear()
     inviteLinks.current.clear()
     workerKey.current = null
-    if (dialog) router.replace(adminHref(prefix, '/users'))
+    if (dialog) go({})
   }
 
   const onInvite = async (draft: InviteDraft): Promise<boolean> => {
@@ -219,15 +224,18 @@ export function UsersPage() {
 
   return (
     <UsersView
-      model={{ prefix, audience, users, workers, roles, companies, sites, tile, query, pages, asOf, me: session.user.id, can, notice, dialog, busy, dialogProblem, inviteResults, workerMade, stepUp, partners: partners.model }}
+      model={{ prefix, audience, users, workers, roles, companies, sites, tile, f: address.f, query, pages, asOf, me: session.user.id, can, notice, dialog, busy, dialogProblem, inviteResults, workerMade, stepUp, partners: partners.model }}
       actions={{
         onAudience: (next) => {
-          setAudience(next)
-          setTile(null)
+          go({ audience: next, tile: 'all', f: '' })
           setPages(1)
         },
         onTile: (next) => {
-          setTile(next)
+          go((audience === 'floor' ? FLOOR_BAR : OFFICE_BAR).view(address, next ?? 'all'))
+          setPages(1)
+        },
+        onBar: (term) => {
+          go((audience === 'floor' ? FLOOR_BAR : OFFICE_BAR).change(address, term))
           setPages(1)
         },
         onQuery: (next) => {

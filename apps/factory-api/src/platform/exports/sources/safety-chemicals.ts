@@ -1,17 +1,19 @@
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
-import { CHEMICAL_USES, type ChemicalUse } from '@nexus/factory-domain/safety/chemicals/rules'
+import { CHEMICAL_USES } from '@nexus/factory-domain/safety/chemicals/rules'
+import { EXPORT_LIMITS } from '@nexus/factory-domain/views/exports'
+import { CHEMICAL_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { listChemicals } from '../../../modules/safety/chemicals/reads'
 import type { ChemicalView } from '../../../modules/safety/chemicals/store'
-import { defineExportSource } from '../source'
+import { barTermWith, defineExportSource } from '../source'
 
 /**
  * Plant › Health & safety › Chemicals & waste (`/plant/chemicals`, the register of SCR-213; B-W2b-143; design "⋯ Export
  * register"): the chemical register as the list shows it, through the module's own read (safety.view over its companies
  * and sites). The address is the list's: `?siteId=`, `?status=ACTIVE|ARCHIVED|all`, `?tile=withoutSds|toRequest`, `?use=`,
- * `?cabinet=`, `?q=`. The codes stay CLP's (H225, P210); no person, no money.
+ * `?cabinet=`, `?f=` (N33: the filter bar, the older terms read into it), `?q=`. The codes stay CLP's (H225, P210); no person, no money.
  */
 
-type Query = { readonly siteId?: string; readonly status?: 'ACTIVE' | 'ARCHIVED' | 'all'; readonly tile?: 'withoutSds' | 'toRequest'; readonly use?: ChemicalUse; readonly cabinet?: string; readonly q?: string }
+type Query = { readonly siteId?: string; readonly status?: 'ACTIVE' | 'ARCHIVED' | 'all'; readonly f?: string; readonly q?: string }
 
 const UUID = /^[0-9a-f-]{36}$/i
 
@@ -25,17 +27,18 @@ export const safetyChemicals = defineExportSource<Query, ChemicalView>({
     const use = address.get('use') ?? ''
     const cabinet = (address.get('cabinet') ?? '').trim()
     const q = (address.get('q') ?? '').trim()
+    const older = tile === 'withoutSds' ? 'MISSING' : tile === 'toRequest' ? 'OTHER_LANGUAGE' : null
+    const f = barTermWith(address, CHEMICAL_FILTERS, { sheet: older, use: (CHEMICAL_USES as readonly string[]).includes(use) ? use : null, cabinet: cabinet && cabinet.length <= 40 ? cabinet : null })
     return {
       ...(UUID.test(siteId) ? { siteId } : {}),
+      ...(f ? { f } : {}),
       ...(status === 'ACTIVE' || status === 'ARCHIVED' || status === 'all' ? { status } : {}),
-      ...(tile === 'withoutSds' || tile === 'toRequest' ? { tile } : {}),
-      ...((CHEMICAL_USES as readonly string[]).includes(use) ? { use: use as ChemicalUse } : {}),
-      ...(cabinet && cabinet.length <= 40 ? { cabinet } : {}),
       ...(q && q.length <= 80 ? { q } : {}),
     }
   },
   async read(caller, query) {
-    const answer = await listChemicals(caller, query)
+    // One row more than a file takes: the export then says it is too many, never a file cut without a word.
+    const answer = await listChemicals(caller, { ...query, limit: EXPORT_LIMITS.maxRows + 1 })
     return { rows: answer.chemicals, next: null }
   },
   columns: {

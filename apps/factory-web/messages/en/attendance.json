@@ -127,7 +127,6 @@
   },
   "common": {
     "cancel": "Cancel",
-    "clearFilters": "Clear filters",
     "close": "Close",
     "no": "No",
     "retry": "Try again",
@@ -194,9 +193,6 @@
   },
   "days": {
     "addCode": "Add a code…",
-    "allAnomalies": "All anomalies",
-    "allStatuses": "All statuses",
-    "anomalyFilter": "Anomaly",
     "approveSelected_one": "Approve {count} clean day",
     "approveSelected_other": "Approve {count} clean days",
     "approved_one": "{count} day approved.",
@@ -207,17 +203,13 @@
     "count_other": "{count} days",
     "failed": "Couldn't read the days",
     "manual": "Manual",
-    "manualChip": "Manual days",
-    "manualOnly": "Manual only",
     "more": "Show more",
-    "noMatch": "No day matches",
-    "noMatchBody": "Nothing in this view: clear the filters to see the month.",
     "noShift": "No shift",
     "none": "No attendance yet",
     "noneBody": "Clock-ins start on the floor (Clock in & out).",
     "noneClean": "No clean day to approve.",
+    "notAbsent": "No absence",
     "notClocked": "Not clocked",
-    "statusFilter": "Status",
     "title": "Days",
     "toApproveNote": "Days with an open anomaly are under Open anomalies.",
     "willBeHeld_one": "{count} held",
@@ -656,15 +648,12 @@
   },
   "tile": {
     "ANOMALIES": {
-      "chip": "Open anomalies",
       "label": "Open anomalies"
     },
     "NO_CODE": {
-      "chip": "Absences without a code",
       "label": "Absences without a code"
     },
     "TO_APPROVE": {
-      "chip": "Days to approve",
       "label": "Days to approve"
     },
     "clockedIn": {

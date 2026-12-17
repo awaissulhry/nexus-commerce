@@ -68,7 +68,7 @@
     "clearFilters": "Azzera i filtri",
     "noMatch": {
       "title": "Nessuna riga corrisponde a questi filtri",
-      "body": "Cambia la ricerca o la vista delle righe."
+      "body": "Cambia la ricerca o lo stabilimento."
     },
     "empty": {
       "title": "Nessun ordine di lavoro in questo periodo",
@@ -76,10 +76,7 @@
     }
   },
   "rows": {
-    "label": "Righe",
-    "all": "Tutti gli ordini con costi",
-    "over": "Oltre lo standard",
-    "closed": "Chiusi in {month}"
+    "all": "Tutti gli ordini con costi"
   },
   "bulk": {
     "export_one": "Esporta {count} (CSV)",
@@ -267,7 +264,8 @@
       "subcontract": "Lavorazione esterna",
       "overhead": "Costi generali",
       "total": "Totale unitario"
-    }
+    },
+    "source": "Ricavato da"
   },
   "itemKind": {
     "FINISHED": "Capo finito",
@@ -289,8 +287,6 @@
       "title": "Nessuna registrazione di costo in questo periodo",
       "body": "Niente è stato registrato a costo in {month}."
     },
-    "kindLabel": "Tipo",
-    "allKinds": "Ogni tipo",
     "provisional": "Provvisorio",
     "noDocument": "Nessun documento",
     "isReversal": "Storno",
@@ -371,7 +367,8 @@
     "total_one": "Totale di {count} ordine di lavoro",
     "total_other": "Totale di {count} ordini di lavoro",
     "more_one": "È stampato solo {count} ordine di lavoro: restringi l'ambito per stampare il resto.",
-    "more_other": "Sono stampati solo i primi {count} ordini di lavoro: restringi l'ambito per stampare il resto."
+    "more_other": "Sono stampati solo i primi {count} ordini di lavoro: restringi l'ambito per stampare il resto.",
+    "filtered": "Filtrato per: {fields}"
   },
   "labourTab": {
     "title": "Manodopera e costo",

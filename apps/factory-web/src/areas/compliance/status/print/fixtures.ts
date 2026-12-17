@@ -25,7 +25,6 @@ const model = (over: Partial<StatusPrintModel> = {}): StatusPrintModel => ({
   feed: FEED,
   expiries: EXPIRIES,
   problem: null,
-  brandName: null,
   ...over,
 })
 
@@ -39,7 +38,7 @@ export const designScreen = defineDesignScreen<StatusPrintModel>({
   view: PrintDesign,
   cases: [
     { id: 'board', label: 'The whole board', model: model() },
-    { id: 'filters', label: 'With filters written at the top', model: model({ address: { ...EMPTY_ADDRESS, markets: ['DE', 'FR'], status: 'blocked', gap: 'docLanguage' }, brandName: 'DEMO-B1 · Marchio Demo Uno' }) },
+    { id: 'filters', label: 'With filters written at the top', model: model({ address: { ...EMPTY_ADDRESS, f: 'market:DE,FR;gap:docLanguage;status:blocked' } }) },
     { id: 'loading', label: 'Loading (Print held)', model: model({ board: null, actions: null, feed: null, expiries: null }) },
     { id: 'error', label: 'A part failed', model: model({ board: null, actions: null, feed: null, expiries: null, problem: 'problem.unavailable' }) },
     { id: 'no-permission', label: 'No right', model: model({ can: false, board: null, actions: null, feed: null, expiries: null }) },

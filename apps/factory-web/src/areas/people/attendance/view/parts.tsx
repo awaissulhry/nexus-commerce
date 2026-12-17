@@ -9,11 +9,12 @@ import { PrivacyNote } from '@nexus/ui/components/PrivacyNote/index'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
+import { rowChoices } from '../../../../list-frame/filters/model'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { Notice } from '../../_shared/parts'
 import type { DayRow, LimitTone } from '../api'
 import { DAY_TONE, ruleWords, toneOf, type AttendanceCan, type DayStatus, type Words } from '../model'
-import type { GateState } from '../view-model'
+import type { AttendanceModel, GateState } from '../view-model'
 import '../../_shared/people.css'
 import '../attendance.css'
 
@@ -32,6 +33,12 @@ export function useAttendanceWords(): AttendanceWords {
 }
 
 export const said = (t: AttendanceWords, words: Words | null | undefined): string => (words ? t(words.key, words.params) : '')
+
+/** N33: the teams and lines of the page's site, which the page reads whole: the choices of its three filter bars. */
+export const placeChoices = ({ teams, lines }: Pick<AttendanceModel, 'teams' | 'lines'>) => {
+  const said = (place: { readonly id: string; readonly code: string; readonly name: string }) => ({ value: place.id, label: `${place.code} · ${place.name}` })
+  return { team: rowChoices(teams, said), line: rowChoices(lines, said) }
+}
 
 /** The page's one notice, in this page's words. */
 export function AttendanceNotice({ notice, onDismiss }: { notice: Notice | null; onDismiss?: (() => void) | undefined }) {

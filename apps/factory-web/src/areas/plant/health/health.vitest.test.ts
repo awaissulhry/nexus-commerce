@@ -15,7 +15,7 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { LIST_PAGES, recordAddress } from '../../../lib/records/record-links'
 import { permissionCheck } from '../../../lib/session/session'
 import { OFFICE_PAGES, officeNavFor, WINDOW_PAGES } from '../../../shell/nav/office-nav'
-import { BOOKED_VISIT, DONE_VISIT, GIULIA, MARCO, PERIODIC_VISIT, PLAN_CUT, PLAN_FIN, PROPOSALS, RETURN_VISIT, STARTER_VISIT, TODAY, VISITS } from './_demo/fixtures'
+import { BOOKED_VISIT, DONE_VISIT, GIULIA, MARCO, PERIODIC_VISIT, PLAN_CUT, PLAN_FIN, PROPOSALS, RETURN_VISIT, TODAY } from './_demo/fixtures'
 import { bookVisits, listJudgements, listVisits, openVisit, readViews, recordJudgement } from './api'
 import { designScreen as copyScreen } from './copy/fixtures'
 import { designScreen } from './fixtures'
@@ -29,7 +29,6 @@ import {
   EMPTY_ADDRESS,
   healthCan,
   healthOfChange,
-  inTile,
   judgementBody,
   judgementHeld,
   moveHeld,
@@ -45,8 +44,8 @@ import {
   problemOf,
   proposalKey,
   readProblemOf,
+  tileActive,
   tileChange,
-  tileRows,
   visitSelectHeld,
 } from './model'
 import { designScreen as printScreen } from './print/fixtures'
@@ -62,22 +61,19 @@ const refused = (code: string, path?: string) => new ApiError('conflict', 409, '
 
 describe('health: the address and the tiles', () => {
   it('round-trips every term; ids only as uuids, never a name; bad terms are dropped', () => {
-    const address = addressOf(new URLSearchParams(`tile=overdue&status=all&type=PERIODIC&jstate=VOIDED&judge=${PERIODIC_VISIT.id}&planVisits=1&visit=${RETURN_VISIT.id}&judgement=${PLAN_CUT.id}&plan=${PLAN_FIN.id}`))
-    expect(address).toMatchObject({ tile: 'overdue', status: 'all', type: 'PERIODIC', jstate: 'VOIDED', judge: PERIODIC_VISIT.id, planVisits: true, visit: RETURN_VISIT.id })
+    const address = addressOf(new URLSearchParams(`tile=overdue&status=all&type=PERIODIC&jstate=VOIDED&judge=${PERIODIC_VISIT.id}&planVisits=1&visit=${RETURN_VISIT.id}&judgement=${PLAN_CUT.id}&plan=${PLAN_FIN.id}&f2=expiry:late`))
+    expect(address).toMatchObject({ status: 'open', f: 'due:late;type:PERIODIC', jstate: 'VOIDED', judge: PERIODIC_VISIT.id, planVisits: true, visit: RETURN_VISIT.id })
     expect(addressOf(new URLSearchParams(addressTerms(address).slice(1)))).toEqual(address)
     expect(addressOf(new URLSearchParams('tile=unfitEnding&status=maybe&type=X&jstate=x&judge=Giulia&visit=Marco%20Prova'))).toEqual(EMPTY_ADDRESS)
     expect(addressTerms({ ...EMPTY_ADDRESS, status: 'open', jstate: 'current' })).toBe('')
     expect(addressOf(new URLSearchParams('judge=1')).judge).toBe('1')
   })
 
-  it('a tile filters the rows read (no new read); pressing it again lets go; the unfit ending are judgements', () => {
-    expect(tileRows(VISITS, 'overdue', TODAY).map((row) => row.id)).toEqual([RETURN_VISIT.id])
-    expect(tileRows(VISITS, 'dueIn30', TODAY).map((row) => row.id).sort()).toEqual([STARTER_VISIT.id, BOOKED_VISIT.id, PERIODIC_VISIT.id].sort())
-    expect(tileRows(VISITS, 'beforeTask', TODAY).map((row) => row.id)).toEqual([STARTER_VISIT.id])
-    expect(tileRows(VISITS, 'returnVisits', TODAY).map((row) => row.id)).toEqual([RETURN_VISIT.id])
-    expect(inTile(DONE_VISIT, 'dueIn30', TODAY)).toBe(false)
-    expect(tileChange('overdue', { ...EMPTY_ADDRESS, status: 'all', type: 'PERIODIC' })).toEqual({ tile: 'overdue', status: null, type: null })
-    expect(tileChange('overdue', { ...EMPTY_ADDRESS, tile: 'overdue' })).toEqual({ tile: null })
+  it('a tile is its own field of the bar over every open visit; pressing it again lets go; the unfit ending are judgements', () => {
+    expect(tileChange('overdue', { ...EMPTY_ADDRESS, status: 'all', f: 'type:PERIODIC' })).toEqual({ status: 'open', f: 'due:late' })
+    expect(tileChange('overdue', { ...EMPTY_ADDRESS, f: 'due:late' })).toEqual({ status: 'open', f: '' })
+    expect(tileActive('beforeTask', addressOf(new URLSearchParams('tile=beforeTask')))).toBe(true)
+    expect(tileActive('overdue', { ...EMPTY_ADDRESS, f: 'due:late;type:PERIODIC' })).toBe(false)
   })
 })
 
@@ -191,7 +187,7 @@ describe('health: the API\'s answers, live, the copy', () => {
       return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as typeof fetch
     const api = createApiClient({ baseUrl: '/api', fetch: fetcher, csrfToken: () => 't' })
-    await listVisits(api, { siteId: 's1', status: 'open', type: null })
+    await listVisits(api, { siteId: 's1', status: 'open', f: '' })
     expect(seen[0]!.url).toBe('/api/safety/health/visits/list')
     expect(JSON.parse(String(seen[0]!.init?.body))).toEqual({ siteId: 's1', status: 'open', offset: 0, limit: 200 })
     expect(new Headers(seen[0]!.init?.headers).get('idempotency-key')).toBeNull()

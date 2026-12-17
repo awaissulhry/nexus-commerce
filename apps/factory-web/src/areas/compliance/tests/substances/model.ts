@@ -1,12 +1,15 @@
 import { LIMIT_BOUNDS, SUBSTANCE_LISTS, SUBSTANCE_TESTS, UNIT_WORDS } from '@nexus/factory-domain/compliance/substances/rules'
 import { PLAN_ITEM_KINDS, PLAN_LIMITS, planProblems, planSwitchRefusal, TEST_FREQUENCIES } from '@nexus/factory-domain/compliance/test-plans/rules'
 import { switchRefusal } from '@nexus/factory-domain/compliance/substances/rules'
-import type { CandidateListVersion, PlanBody, Substance, SubstanceList, SubstanceRule, TestPlan } from './api'
+import { SUBSTANCE_FILTERS, SUBSTANCE_RULE_FILTERS, substanceRuleTest, substanceTest, TEST_PLAN_FILTERS, testPlanTest } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
+import { readTerm, type ListFilterSpec, type TermRead } from '@nexus/factory-domain/views/filters/spec'
+import { termOfAddress, withOlder } from '../../../../list-frame/filters/model'
+import type { CandidateListVersion, PlanBody, Substance, SubstanceRule, TestPlan } from './api'
 
 /**
  * The Substance list, its rules and the test plan rules (B-W2b-267; design compliance.tests sec:ts-rsl, page.h "Restricted
  * substance list (W2b)", "Test plan rules (W2b)") without React: the view's address (`part` substances | rules | plans, the
- * API's own filters, the dialogs `switch`, `plan`, `version`), the limit in our words from its figure, unit and bound (never
+ * filter bar's term of that part, the dialogs `switch`, `plan`, `version`), the limit in our words from its figure, unit and bound (never
  * the API's sentence), the switch's held reasons (an OFF rule says why: the Owner's 11-09 Q5 A keeps CMR and PFAS off), the
  * plan rule's draft and its problems, and the CSV. Pure.
  */
@@ -19,7 +22,8 @@ export type SubstancesPart = (typeof PARTS)[number]
 
 export interface SubstancesAddress {
   readonly part: SubstancesPart
-  readonly list: SubstanceList | null
+  /** N33: the filter bar of the part on screen (SUBSTANCE_FILTERS, SUBSTANCE_RULE_FILTERS or TEST_PLAN_FILTERS). An older link's `?list=` is read into it. */
+  readonly f: string
   readonly q: string
   /** Archived rows too (`?all=1`: the API's `status=ALL`). */
   readonly all: boolean
@@ -32,11 +36,13 @@ export interface SubstancesAddress {
 }
 
 export function substancesAddressOf(params: { get(name: string): string | null } | null | undefined): SubstancesAddress {
-  const part = params?.get('part') ?? ''
+  const said = params?.get('part') ?? ''
+  const part = (PARTS as readonly string[]).includes(said) ? (said as SubstancesPart) : 'substances'
   const list = params?.get('list') ?? ''
+  const f = termOfAddress(params)
   return {
-    part: (PARTS as readonly string[]).includes(part) ? (part as SubstancesPart) : 'substances',
-    list: (SUBSTANCE_LISTS as readonly string[]).includes(list) ? (list as SubstanceList) : null,
+    part,
+    f: part === 'substances' && (SUBSTANCE_LISTS as readonly string[]).includes(list) ? withOlder(SUBSTANCE_FILTERS, f, { list }) : f,
     q: params?.get('q') ?? '',
     all: params?.get('all') === '1',
     switchId: params?.get('switch') || null,
@@ -49,7 +55,7 @@ export function substancesAddressText(address: SubstancesAddress): string {
   const search = new URLSearchParams()
   search.set('view', 'substances')
   if (address.part !== 'substances') search.set('part', address.part)
-  if (address.part === 'substances' && address.list) search.set('list', address.list)
+  if (address.f) search.set('f', address.f)
   if (address.q.trim()) search.set('q', address.q.trim())
   if (address.all) search.set('all', '1')
   if (address.switchId) search.set('switch', address.switchId)
@@ -73,6 +79,22 @@ export interface Held {
   readonly key: string
   readonly params?: Readonly<Record<string, string | number>>
 }
+
+// ---- N33: the rows of each part (each is read whole: the archived ones too) --------------------------------------------------
+
+/** The rows of a part: the bar, the search, and only the ones in use unless the Status or "Show archived" asks for the others. */
+function shownRows<Row extends { readonly status: string }>(rows: readonly Row[], spec: ListFilterSpec, address: Pick<SubstancesAddress, 'f' | 'q' | 'all'>, test: (asks: TermRead['asks']) => (row: Row) => boolean, texts: (row: Row) => readonly (string | null)[]): Row[] {
+  const { asks } = readTerm(spec, address.f, () => true)
+  const passes = test(asks)
+  const needle = address.q.trim().toLowerCase()
+  const inUse = !address.all && !asks.has('status')
+  return rows.filter((row) => (!inUse || row.status === 'ACTIVE') && passes(row) && (!needle || texts(row).some((text) => text?.toLowerCase().includes(needle))))
+}
+type Asked = Pick<SubstancesAddress, 'f' | 'q' | 'all'>
+export const shownSubstances = (rows: readonly Substance[], address: Asked): Substance[] => shownRows(rows, SUBSTANCE_FILTERS, address, substanceTest, (row) => [row.name, ...Object.values(row.nameI18n), row.casNumber, row.ecNumber, row.groupCode])
+export const shownRules = (rows: readonly SubstanceRule[], address: Asked): SubstanceRule[] => shownRows(rows, SUBSTANCE_RULE_FILTERS, address, substanceRuleTest, (row) => [row.key, row.name, row.legalReference])
+/** The plan rules have no search: an older link's `q` finds nothing to look in. */
+export const shownPlans = (rows: readonly TestPlan[], address: Asked): TestPlan[] => shownRows(rows, TEST_PLAN_FILTERS, { ...address, q: '' }, testPlanTest, () => [])
 
 // ---- limits and sources in our words -------------------------------------------------------------------------------------
 

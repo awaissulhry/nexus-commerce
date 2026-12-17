@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { money } from '@nexus/factory-domain/money/marked'
 import { DIE_CONDITIONS, DIE_LIMITS, DIE_MAX_COST } from '@nexus/factory-domain/plant/machines/dies'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 /**
  * The clicking-die register's routes (B-W2b-136; QHS-173; design plant.machines "Clicking dies"). Money: only a die's
@@ -52,6 +53,8 @@ export const listDiesContract = defineContract({
     condition: csv(DIE_CONDITIONS).optional(),
     /** The number, piece, rack, material or the style's code contains it. */
     q: z.string().trim().min(1).max(80).optional(),
+    /** N33: the filter bar's term. */
+    f: filterTerm(),
     cursor: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),

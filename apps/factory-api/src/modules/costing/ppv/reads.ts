@@ -1,13 +1,16 @@
 import type { Prisma } from '@nexus/factory-db'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, businessDayRange, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
+import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { BUSINESS_TIME_ZONE, businessDate, businessDayRange, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { PpvAnswer, PpvQuery, PpvRowView } from '@nexus/factory-domain/costing/ppv/contracts'
 import { ppvWords, type PpvAt } from '@nexus/factory-domain/costing/ppv/rules'
 import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
+import { PPV_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { serverClock } from '../../../core/time'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where' // N33
 import { contextOf } from '../../product/materials/store'
 import { unique, type Reader } from '../actual/store'
 import { waitsOf } from './settings'
@@ -89,15 +92,19 @@ export async function ppvViews(db: Reader, rows: readonly VarianceRow[]): Promis
   })
 }
 
-/** GET /costing/ppv */
+/** N33: the variances a person may read (the choices of the bar). */
+export const ppvWall = (actor: Actor): Prisma.PurchasePriceVarianceWhereInput => scopeWhere(actor, COSTING_VIEW, SCOPE) as Prisma.PurchasePriceVarianceWhereInput
+
+/** GET /costing/ppv: the page and its totals under the same filters. */
 export async function ppvList(caller: CommandCaller, query: PpvQuery): Promise<PpvAnswer> {
   const actor = actorOf(contextOf(caller))
   const limit = query.limit ?? PAGE
+  const asks = asksOf(actor, PPV_FILTERS, query.f)
   return caller.withClient(async (db) => {
     const receiptLineIds = query.receiptId ? (await db.goodsReceiptLine.findMany({ where: { receiptId: query.receiptId }, select: { id: true } })).map((row) => row.id) : null
     const invoiceLineIds = query.supplierInvoiceId ? (await db.supplierInvoiceLine.findMany({ where: { invoiceId: query.supplierInvoiceId }, select: { id: true } })).map((row) => row.id) : null
     const base: Prisma.PurchasePriceVarianceWhereInput[] = [
-      scopeWhere(actor, COSTING_VIEW, SCOPE) as Prisma.PurchasePriceVarianceWhereInput,
+      ppvWall(actor),
       query.companyId ? { companyId: query.companyId } : {},
       query.partyId ? { partyId: query.partyId } : {},
       query.itemId ? { itemId: query.itemId } : {},
@@ -106,6 +113,13 @@ export async function ppvList(caller: CommandCaller, query: PpvQuery): Promise<P
       query.to ? { postedAt: { lt: businessDayRange(query.to).end } } : {},
       receiptLineIds ? { receiptLineId: { in: receiptLineIds } } : {},
       invoiceLineIds ? { supplierInvoiceLineId: { in: invoiceLineIds } } : {},
+      // N33: the filter bar.
+      filterWhere<typeof PPV_FILTERS, Prisma.PurchasePriceVarianceWhereInput>(PPV_FILTERS, asks, {
+        supplier: ({ values }) => ({ partyId: { in: [...values] } }),
+        material: ({ values }) => ({ itemId: { in: [...values] } }),
+        document: ({ values }) => ({ at: { in: values as PpvAt[] } }),
+        date: (ask) => dayWhere<Prisma.PurchasePriceVarianceWhereInput>(ask, { today: businessDate(serverClock.now()), zone: BUSINESS_TIME_ZONE, column: (postedAt) => (postedAt ? { postedAt } : { id: { in: [] } }) }),
+      }),
     ]
     const rows = await db.purchasePriceVariance.findMany({ where: { AND: [...base, query.cursor ? { id: { lt: query.cursor } } : {}] }, select: VARIANCE_COLUMNS, orderBy: { id: 'desc' }, take: limit + 1 })
     const page = rows.slice(0, limit)

@@ -16,7 +16,7 @@ import { manifest } from './manifest'
  */
 export default defineRoutes('admin-integration-health', manifest, async (app) => {
   app.get('/integrations/errors', { schema: listErrorsContract }, async (request) =>
-    listErrors(request, { view: request.query.view, source: request.query.source, before: request.query.before, limit: request.query.limit }),
+    listErrors(request, { view: request.query.view, source: request.query.source, f: request.query.f, before: request.query.before, limit: request.query.limit }),
   )
   app.get('/integrations/errors/:itemId', { schema: getErrorContract }, async (request) => getError(request, request.params.itemId))
   app.post('/integrations/errors/:itemId/retry', { schema: retryErrorContract }, async (request) => ({ item: await retryError(request, request.params.itemId, request.body, idempotencyKeyFrom(request)) }))

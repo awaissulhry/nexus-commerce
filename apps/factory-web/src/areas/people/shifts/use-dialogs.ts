@@ -6,15 +6,15 @@ import { getEmployee } from '../_shared/api'
 import { minutesOfHours } from '../_shared/model'
 import type { Notice } from '../_shared/parts'
 import { applyAssign, applyCopy, checkOvertime, createRequest, previewAssign, previewCopy, publishRoster, setDefaultShift, type AssignBody, type PlanPreview, type ShiftChoice } from './api'
-import { copyWeeks, minuteOfClock, pickOf, plannedOfPreview, problemOf, setOfOption, personRows, type CellRef, type DayRange, type PlannedCell, type SheetRow, type Words } from './model'
+import { copyWeeks, minuteOfClock, oneLine, pickOf, plannedOfPreview, problemOf, setOfOption, personRows, type CellRef, type DayRange, type PlannedCell, type SheetRow, type Words } from './model'
 import type { AssignDraft, OvertimeDraft, ShiftsDialog } from './view-model'
 
 export interface DialogArgs {
   readonly api: ApiClient
   readonly siteId: string | null
   readonly range: DayRange
-  readonly lineId: string | null
-  readonly teamId: string | null
+  /** N33: the sheet's filter bar: copy and publish mean the people it shows. */
+  readonly term: string
   readonly today: string
   readonly rows: readonly SheetRow[]
   readonly choices: readonly ShiftChoice[]
@@ -35,7 +35,7 @@ const CHECK_MS = 350
 const key = (words: Words): string => words.key
 
 /** Assign shifts, Copy last week, Publish and Request overtime: each pop-up's state, its preview and its one write. */
-export function useShiftDialogs({ api, siteId, range, lineId, teamId, today, rows, choices, drafts, onNotice, onChanged, onRequests, remember, undoBatch, onPicked }: DialogArgs) {
+export function useShiftDialogs({ api, siteId, range, term, today, rows, choices, drafts, onNotice, onChanged, onRequests, remember, undoBatch, onPicked }: DialogArgs) {
   const [dialog, setDialog] = useState<ShiftsDialog | null>(null)
   const batch = useRef<PlannedCell[]>([])
   const assignKey = useRef<string | null>(null)
@@ -145,7 +145,7 @@ export function useShiftDialogs({ api, siteId, range, lineId, teamId, today, row
   }, [undoBatch, onChanged])
 
   // ---- Copy last week --------------------------------------------------------------------------------------------------------
-  const copyBody = useCallback((week: string) => ({ siteId: siteId ?? '', week, ...(lineId ? { lineId } : {}), ...(teamId ? { teamId } : {}) }), [siteId, lineId, teamId])
+  const copyBody = useCallback((week: string) => ({ siteId: siteId ?? '', week, ...(term ? { f: term } : {}) }), [siteId, term])
 
   const readCopy = useCallback(async () => {
     const weeks = copyWeeks(range)
@@ -182,22 +182,22 @@ export function useShiftDialogs({ api, siteId, range, lineId, teamId, today, row
     if (current?.kind !== 'publish' || current.busy || !siteId) return
     setDialog({ ...current, busy: true, problem: null })
     try {
-      const answer = await publishRoster(api, { siteId, from: range.from, to: range.to, ...(lineId ? { lineId } : {}), ...(teamId ? { teamId } : {}) })
+      const answer = await publishRoster(api, { siteId, from: range.from, to: range.to, ...(term ? { f: term } : {}) })
       setDialog(null)
       onChanged()
       onNotice({ tone: 'success', words: { key: 'notice.published', params: { count: answer.published, people: answer.people } } })
     } catch (error) {
       setDialog({ ...current, busy: false, problem: key(problemOf(error)) })
     }
-  }, [api, dialog, siteId, range, lineId, teamId, onChanged, onNotice])
+  }, [api, dialog, siteId, range, term, onChanged, onNotice])
 
   // ---- Request overtime -----------------------------------------------------------------------------------------------------
   const onOvertime = useCallback(
     (peopleIds?: readonly string[]) => {
       const start = today > range.from && today <= range.to ? today : range.from > today ? range.from : today
-      setDialog({ kind: 'overtime', draft: { siteId, date: start, lineId, start: '', hours: '2', reason: '', picked: [...(peopleIds ?? [])], checks: null, checking: false, busy: false, problem: null, tried: false } })
+      setDialog({ kind: 'overtime', draft: { siteId, date: start, lineId: oneLine(term), start: '', hours: '2', reason: '', picked: [...(peopleIds ?? [])], checks: null, checking: false, busy: false, problem: null, tried: false } })
     },
-    [siteId, lineId, today, range],
+    [siteId, term, today, range],
   )
   const onOvertimeDraft = useCallback((patch: Partial<OvertimeDraft>) => setDialog((before) => (before?.kind === 'overtime' ? { ...before, draft: { ...before.draft, ...patch, problem: null } } : before)), [])
 

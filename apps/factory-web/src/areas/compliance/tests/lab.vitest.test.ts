@@ -6,8 +6,9 @@ import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { canFor } from '../../quality/_shared/fixtures'
-import { LIST_MAX, type Lot } from '../../quality/_shared/lots'
-import { demoChecklist, demoDetail, designScreen as listScreen, lotByCode, LOTS } from './fixtures'
+import type { Lot } from '../../quality/_shared/lots'
+import { demoChecklist, demoDetail, designScreen as listScreen, lotByCode } from './fixtures'
+import { countLotTests, listLotTests } from './api'
 import {
   blankDocument,
   blankResult,
@@ -15,7 +16,6 @@ import {
   decisionHeld,
   decisionsFor,
   documentProblems,
-  hasMore,
   liveVerdict,
   loosens,
   lotsCsvRows,
@@ -23,10 +23,11 @@ import {
   primaryDecision,
   recordResultHeld,
   resultProblems,
-  tileCounts,
+  LOTS_BAR,
+  lotFiltersOf,
+  lotsQuery,
+  NO_LOT_FILTERS,
   viewFromAddress,
-  viewQuery,
-  viewRows,
 } from './model'
 import { designScreen as lotScreen } from './record/fixtures'
 // B-TH-267: the lot on RecordFrame (tabs 4 → 2, the docked thread).
@@ -56,31 +57,26 @@ describe('views and tiles: one filter model (a tile is a view; the count and the
     expect(viewFromAddress(null)).toBe('all')
   })
 
-  it('asks the API for each view; waiting and failed are filtered here from the lots on hold (read in full)', () => {
-    expect(viewQuery('all', ' 023 ', 50)).toEqual({ q: '023', limit: 50 })
-    expect(viewQuery('onHold', '', 100)).toEqual({ onHold: true, q: null, limit: 100 })
-    expect(viewQuery('waiting', '', 50)).toEqual({ onHold: true, q: null, limit: LIST_MAX })
-    expect(viewQuery('rejected', '', 50)).toEqual({ status: 'REJECTED', q: null, limit: 50 })
-    const held = LOTS.filter((lot) => lot.qualityStatus === 'QUARANTINE' || lot.qualityStatus === 'BLOCKED')
-    expect(viewRows('waiting', held).map((lot) => lot.code)).toEqual(['DEMO-L-0231', 'DEMO-L-0234'])
-    expect(viewRows('failed', held).map((lot) => lot.code)).toEqual(['DEMO-L-0233', 'DEMO-L-0215'])
-    expect(hasMore('all', 50, 50)).toBe(true)
-    expect(hasMore('all', 50, LIST_MAX)).toBe(false)
-    expect(hasMore('waiting', 200, LIST_MAX)).toBe(false)
+  it('N33: the view, the bar and the search live in the address; one status is its own row', () => {
+    const filters = { view: 'waiting' as const, f: 'tested:none', q: '023' }
+    expect(lotFiltersOf(address(lotsQuery(filters)))).toEqual(filters)
+    expect(lotsQuery(NO_LOT_FILTERS)).toBe('')
+    expect(LOTS_BAR.term({ ...NO_LOT_FILTERS, view: 'blocked', f: 'crVi:FAIL' })).toBe('crVi:FAIL;status:BLOCKED')
+    expect(LOTS_BAR.change(NO_LOT_FILTERS, 'status:RELEASED')).toEqual({ view: 'released', f: '' })
+    expect(LOTS_BAR.change({ ...NO_LOT_FILTERS, view: 'onHold' }, 'status:RELEASED,BLOCKED')).toEqual({ view: 'all', f: 'status:RELEASED,BLOCKED' })
   })
 
-  it('counts the tiles from the lots on hold and the released lots; a failed read is unknown, a cut read "at least"', () => {
-    const held = LOTS.filter((lot) => lot.qualityStatus === 'QUARANTINE' || lot.qualityStatus === 'BLOCKED')
-    const released = LOTS.filter((lot) => lot.qualityStatus === 'RELEASED')
-    expect(tileCounts(held, released)).toEqual({
-      onHold: { count: 6, atLeast: false },
-      waiting: { count: 2, atLeast: false },
-      failed: { count: 2, atLeast: false },
-      released: { count: 3, atLeast: false },
-    })
-    expect(tileCounts(null, released).onHold.count).toBeNull()
-    const many = Array.from({ length: LIST_MAX }, () => LOTS[0]!)
-    expect(tileCounts(many, []).waiting).toEqual({ count: LIST_MAX, atLeast: true })
+  it('N33: the server answers the view, the bar and the search, a page at a time; the tiles leave the status out', async () => {
+    const asked: [string, Record<string, unknown>][] = []
+    const api = { get: async (path: string, { query }: { query: Record<string, unknown> }) => (asked.push([path, query]), { lots: [], nextCursor: null }) } as never
+    await listLotTests(api, { view: 'failed', f: 'site:s1', q: ' 02 ' }, 'lot-9')
+    await listLotTests(api, { view: 'released', f: 'crVi:PASS', q: '' })
+    await countLotTests(api, { view: 'released', f: 'crVi:PASS', q: 'L' })
+    expect(asked).toEqual([
+      ['/quality/lots', { view: 'failed', f: 'site:s1', q: '02', cursor: 'lot-9', limit: 50 }],
+      ['/quality/lots', { f: 'crVi:PASS;status:RELEASED', limit: 50 }],
+      ['/quality/lots/counts', { f: 'crVi:PASS', q: 'L' }],
+    ])
   })
 })
 

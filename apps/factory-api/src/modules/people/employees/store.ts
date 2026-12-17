@@ -124,9 +124,15 @@ export interface EmployeeView {
 
 const refOf = (row: { readonly id: string; readonly code: string; readonly name: string } | undefined | null): Ref | null => (row ? { id: row.id, code: row.code, name: row.name } : null)
 
+export type NoticeState = 'ACKNOWLEDGED' | 'MISSING' | 'NONE_IN_FORCE'
+
+/** One person's state over their floor sign-ins: one missing is missing. Null: no sign-in. */
+export const noticeStateOf = (states: readonly (NoticeState | undefined)[]): NoticeState | null =>
+  states.length === 0 ? null : states.includes('MISSING') ? 'MISSING' : states.every((state) => state === 'NONE_IN_FORCE') ? 'NONE_IN_FORCE' : 'ACKNOWLEDGED'
+
 /** The worker-notice state of each worker (by site: the version in force at the site's company). */
-async function noticesOf(client: Client, workers: readonly { readonly id: string; readonly siteId: string }[]): Promise<Map<string, 'ACKNOWLEDGED' | 'MISSING' | 'NONE_IN_FORCE'>> {
-  const answer = new Map<string, 'ACKNOWLEDGED' | 'MISSING' | 'NONE_IN_FORCE'>()
+export async function noticesOf(client: Client, workers: readonly { readonly id: string; readonly siteId: string }[]): Promise<Map<string, NoticeState>> {
+  const answer = new Map<string, NoticeState>()
   const bySite = new Map<string, string[]>()
   for (const worker of workers) bySite.set(worker.siteId, [...(bySite.get(worker.siteId) ?? []), worker.id])
   for (const [siteId, ids] of bySite) {
@@ -198,7 +204,7 @@ export async function employeeViews(client: Client, rows: readonly EmployeeRow[]
       floor: {
         signIns: own.length,
         badge: own.some((worker) => worker.badges.length > 0) ? 'ACTIVE' : 'NONE',
-        notice: own.length === 0 ? null : states.includes('MISSING') ? 'MISSING' : states.every((state) => state === 'NONE_IN_FORCE') ? 'NONE_IN_FORCE' : 'ACKNOWLEDGED',
+        notice: noticeStateOf(states),
       },
       officeAccount: row.userId !== null,
       status: row.status as EmployeeStatus,

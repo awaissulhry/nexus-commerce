@@ -70,6 +70,7 @@ export const BOARD: Board = {
   tiles: { stylesReady: 1, stylesBlocked: 3, certificatesExpiring90: 2, lotsWithoutCrVi: 2, missingLanguages: 1, shipmentsHeld: 1 },
   rows: ROWS,
   more: false,
+  tilesAtLeast: false,
   needsAction: { lines: LINES, count: MORE_LINES.length },
   asOf: NOW,
 }
@@ -205,7 +206,7 @@ const EVENTS: GateEvent[] = [
   }),
   event({ id: uid('7308', 6), at: '2026-11-05T09:00:00.000Z', state: 'CLEARED', subject: { type: 'WorkOrder', id: uid('7306', 4), number: 'DEMO-WO-0127', status: 'RELEASED' }, mayOverride: false }),
 ]
-export const FEED: Feed = { events: EVENTS, days: 7, asOf: NOW }
+export const FEED: Feed = { events: EVENTS, more: false, days: 7, asOf: NOW }
 
 export const EXPIRIES: Expiries = {
   from: TODAY,
@@ -246,8 +247,6 @@ function model(over: Partial<StatusModel> = {}, role: RoleCase = 'owner', addres
     board: { status: 'ready', value: lots ? BOARD : { ...BOARD, tiles: { ...BOARD.tiles, lotsWithoutCrVi: null } } },
     feed: { status: 'ready', value: FEED },
     expiries: { status: 'ready', value: EXPIRIES },
-    knownMarkets: MARKETS,
-    brands: [BRAND],
     live: 'live',
     asOf: NOW,
     layout: defaultSectionLayout(specs),
@@ -283,11 +282,11 @@ export const designScreen = defineDesignScreen<StatusModel>({
     { id: 'loading', label: 'Loading', model: model({ board: loading, feed: loading, expiries: loading, asOf: null }) },
     { id: 'error', label: 'Two parts failed', model: model({ board: { status: 'error', problem: 'problem.unavailable' }, expiries: { status: 'error', problem: 'problem.unavailable' } }), note: 'The refusals stand; each failed part says so with Try again.' },
     { id: 'empty', label: 'Nothing yet', model: model({ board: { status: 'ready', value: { ...BOARD, rows: [], tiles: { stylesReady: 0, stylesBlocked: 0, certificatesExpiring90: 0, lotsWithoutCrVi: 0, missingLanguages: 0, shipmentsHeld: 0 }, needsAction: { lines: [], count: 0 } } }, feed: { status: 'ready', value: { ...FEED, events: [] } }, expiries: { status: 'ready', value: { ...EXPIRIES, count: 0, months: EXPIRIES.months.map((month) => ({ ...month, count: 0, items: [] })) } } }) },
-    { id: 'tile-blocked', label: 'Tile "Styles blocked" pressed', model: model({}, 'owner', { status: 'blocked' }) },
-    { id: 'gap', label: 'A gap from the reports (?gap=docLanguage)', model: model({ board: { status: 'ready', value: GAP_BOARD } }, 'owner', { gap: 'docLanguage' }), note: 'Cells and Needs action over the DoC and user-information lines only; the tiles stay the whole board\'s.' },
-    { id: 'gap-crvi', label: 'Cr VI gap (lots, not cells)', model: model({}, 'owner', { gap: 'crVi' }) },
+    { id: 'tile-blocked', label: 'Tile "Styles blocked" pressed', model: model({ board: { status: 'ready', value: { ...BOARD, rows: BOARD.rows.filter((row) => row.blocked) } } }, 'owner', { f: 'status:blocked' }) },
+    { id: 'gap', label: 'A gap from the reports (?gap=docLanguage)', model: model({ board: { status: 'ready', value: GAP_BOARD } }, 'owner', { f: 'gap:docLanguage' }), note: 'Cells and Needs action over the DoC and user-information lines only; the tiles stay the whole board\'s.' },
+    { id: 'gap-crvi', label: 'Cr VI gap (lots, not cells)', model: model({}, 'owner', { crVi: true }) },
     { id: 'no-match', label: 'No rows match', model: model({ board: { status: 'ready', value: { ...BOARD, rows: [] } } }, 'owner', { q: 'ZZZ' }) },
-    { id: 'held-shipments', label: 'Tile "Shipments held" pressed', model: model({ feed: { status: 'ready', value: { ...FEED, days: 30, events: [EVENTS[1]!] } } }, 'owner', { gate: 'SHIPMENT', feed: 'blocked', days: 30 }) },
+    { id: 'held-shipments', label: 'Tile "Shipments held" pressed', model: model({ feed: { status: 'ready', value: { ...FEED, days: 30, events: [EVENTS[1]!] } } }, 'owner', { f2: 'gate:SHIPMENT;state:BLOCKED', days: 30 }) },
     { id: 'cell', label: 'Cell checklist (DEMO-JKT-01 × Germania)', model: model({ cell: { at: { styleId: ids.jacket, market: 'DE' }, read: { status: 'ready', value: CELL } } }), note: 'J / K walk the row\'s markets, ⇧J / ⇧K the rows; Fix is held where its page is not built yet.' },
     { id: 'cell-loading', label: 'Cell checklist loading', model: model({ cell: { at: { styleId: ids.jacket, market: 'DE' }, read: loading } }) },
     { id: 'cell-error', label: 'Cell checklist failed', model: model({ cell: { at: { styleId: ids.jacket, market: 'DE' }, read: { status: 'error', problem: 'problem.unavailable' } } }) },

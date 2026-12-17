@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { DELIVERY_STATES, UNBLOCK_REASON_MAX, UNBLOCK_REASON_MIN } from '@nexus/factory-domain/email-delivery/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { OUTBOUND_STATUSES, SUPPRESSION_REASONS } from '@nexus/factory-domain/email/rules'
 
 /**
@@ -47,6 +48,8 @@ const stateCounts = output(Object.fromEntries(DELIVERY_STATES.map((state) => [st
 
 export const listDeliveryContract = defineContract({
   querystring: input({
+    /** N33: the filter bar's term; the tiles count under it (but their own state). */
+    f: filterTerm(),
     state: z.enum(DELIVERY_STATES).optional(),
     /** Mail about one record. */
     recordType: z.string().regex(/^[A-Z][A-Za-z]{1,63}$/).optional(),
@@ -96,6 +99,7 @@ export const listBlockedContract = defineContract({
     /** BLOCKED (default): mail is refused to these now; UNBLOCKED: lifted by a person, kept as a record. */
     state: z.enum(['BLOCKED', 'UNBLOCKED']).optional(),
     reason: z.enum(SUPPRESSION_REASONS).optional(),
+    f: filterTerm(), // N33
     before: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).optional(),
   }),

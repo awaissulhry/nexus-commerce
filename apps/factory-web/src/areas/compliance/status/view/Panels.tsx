@@ -2,26 +2,28 @@
 
 import Link from 'next/link'
 import { useMemo, useRef, type ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, Clock, Download, Minus, Search, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock, Download, Minus, Search, X, XCircle } from 'lucide-react'
 import { Card, EmptyState, HoverCard, MetricStrip, type MenuItemDef, type Metric } from '@nexus/ui/components'
 import { GateExplainer, type GateCheck } from '@nexus/ui/components/GateExplainer/index'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Select, Skeleton, Tag } from '@nexus/ui/primitives'
+import { Button, FilterChip, Input, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { GATE_FEED_FILTERS, STATUS_BOARD_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import { useListSearch } from '../../../../list-frame/search/use-list-search'
 import { useValidityWords, ValidityBar } from '../../_shared/validity/ValidityBar'
-import { GATES, type ActionLine, type Board, type BoardRow, type Cell, type CellState, type ExpiryItem, type GateEvent } from '../api'
+import { type ActionLine, type Board, type BoardRow, type Cell, type CellState, type ExpiryItem, type GateEvent } from '../api'
 import {
+  boardAsked,
   boardCsvRows,
   CELL_TONE,
   crViHref,
-  FEED_FILTERS,
   FEED_TONE,
   feedCsvRows,
-  feedShown,
   firstCellOf,
   fixHeld,
   fixHref,
@@ -29,14 +31,13 @@ import {
   overrideHeld,
   overridesInForce,
   recordHref,
-  rowsShown,
   styleHref,
   subjectHref,
   TILE_KEYS,
   tileAct,
   tileActive,
+  tileNumber,
   tileToggle,
-  type FeedFilter,
   type TileKey,
 } from '../model'
 import type { Read, StatusActions, StatusModel } from './types'
@@ -120,7 +121,7 @@ export function KpiPanel({ model, actions }: Props) {
   const read = model.board
   const state = stateOf(read, t('kpi.failed'), 'tiles', () => actions?.onRetry?.('board'))
   const value = read.status === 'ready' ? read.value : null
-  const empty = value !== null && value.rows.length === 0 && !model.address.gap && !model.address.q && !model.address.brandId
+  const empty = value !== null && value.rows.length === 0 && !model.address.f && !model.address.q
   const number = (count: number | null) => (count === null || empty ? '—' : new Intl.NumberFormat(INTL_LOCALE[locale]).format(count))
   const metrics: Metric[] = value
     ? TILE_KEYS.map((key: TileKey) => {
@@ -132,9 +133,9 @@ export function KpiPanel({ model, actions }: Props) {
             {act.kind === 'none' && count !== null ? <span className="fw-cs-muted">{t(act.held)}</span> : null}
           </span>
         )
-        const base = { label: t(`tile.${key}`), value: number(count), hint }
+        const base = { label: t(`tile.${key}`), value: empty ? number(count) : tileNumber(key, number(count), value), hint }
         if (act.kind === 'link') return { ...base, href: act.href }
-        if (act.kind === 'filter') return { ...base, onClick: () => actions?.onAddress?.(tileToggle(key, model.address, act)), active: tileActive(key, model.address) }
+        if (act.kind === 'filter') return { ...base, onClick: () => actions?.onAddress?.(tileToggle(key, model.address)), active: tileActive(key, model.address) }
         return base
       })
     : []
@@ -181,6 +182,12 @@ export function lineChecks(t: T, lines: readonly ActionLine[], board: Board | nu
   })
 }
 
+/** "Needs action" says when it reads some gap types only (the filter bar's). */
+export function gapsHint(t: T, model: StatusModel): string | null {
+  const { gaps } = boardAsked(model.address)
+  return gaps.length > 0 ? t('actions.hintGap', { gap: gaps.map((gap) => t(`gap.${gap}`)).join(', ') }) : null
+}
+
 export function ActionsPanel({ model, actions }: Props) {
   const t = useT('compliance-status')
   const locale = useLocale()
@@ -192,7 +199,7 @@ export function ActionsPanel({ model, actions }: Props) {
   return (
     <Card padded>
       <section aria-labelledby="cs-actions-title" className="fw-cs-panel" id="cs-actions">
-        <Head id="cs-actions-title" title={t('section.actions')} hint={model.address.gap ? t('actions.hintGap', { gap: t(`gap.${model.address.gap}`) }) : t('actions.hint')}>
+        <Head id="cs-actions-title" title={t('section.actions')} hint={gapsHint(t, model) ?? t('actions.hint')}>
           {count > 5 ? (
             <Button size="sm" onClick={() => actions?.onAllActions?.(true)}>
               {t('actions.seeAll', { count })}
@@ -218,7 +225,8 @@ export function MatrixPanel({ model, actions }: Props) {
   const read = model.board
   const value = read.status === 'ready' ? read.value : null
   const markets = useMemo(() => value?.markets ?? [], [value])
-  const rows = value ? rowsShown(value.rows, model.address.status) : null
+  const rows = value?.rows ?? null
+  const search = useListSearch(model.address.q, (q) => actions?.onAddress?.({ q }))
   const latest = useRef({ model, actions })
   latest.current = { model, actions }
 
@@ -271,16 +279,16 @@ export function MatrixPanel({ model, actions }: Props) {
     return [{ colId: 'style', headerName: t('matrix.col.style'), sortable: false, flex: 2, minWidth: 220, cellRenderer: StyleCell, valueGetter: (params) => (params.data ? `${params.data.style.code} · ${params.data.style.name}` : '') }, ...markets.map((market) => marketColumn(market.code, marketName(market.code, markets, locale)))]
   }, [t, markets, locale])
 
-  const filtered = model.address.status !== null || model.address.q.trim() !== '' || model.address.gap !== null || model.address.brandId !== null
+  const searched = model.address.q.trim() !== ''
   const state =
     read.status === 'error' ? (
       <Failed title={t('matrix.failed')} problem={read.problem} onRetry={() => actions?.onRetry?.('board')} />
     ) : rows && rows.length === 0 ? (
-      filtered ? (
+      model.address.f ? undefined : searched ? (
         <EmptyState
           title={t('matrix.noMatch')}
           action={
-            <Button size="sm" onClick={() => actions?.onAddress?.({ status: null, q: '', gap: null, brandId: null })}>
+            <Button size="sm" onClick={() => { search.reset(''); actions?.onAddress?.({ q: '' }) }}>
               {t('matrix.clear')}
             </Button>
           }
@@ -308,7 +316,7 @@ export function MatrixPanel({ model, actions }: Props) {
             ))}
           </span>
         </Head>
-        {model.address.gap === 'crVi' ? <CrViNote model={model} /> : null}
+        {model.address.crVi ? <CrViNote model={model} /> : null}
         {value?.more ? <p className="fw-cs-hint">{t('matrix.more', { count: value.rows.length })}</p> : null}
         <ListFrame<BoardRow>
           label={t('section.matrix')}
@@ -316,18 +324,9 @@ export function MatrixPanel({ model, actions }: Props) {
           rows={read.status === 'error' ? [] : rows}
           rowId={(row) => row.style.id}
           columns={columns}
-          count={rows && value ? (rows.length === value.rows.length ? t('matrix.count', { count: rows.length }) : t('matrix.countOf', { count: rows.length, total: value.rows.length })) : '—'}
-          search={<Input size="sm" type="search" leadingIcon={<Search size={14} aria-hidden />} aria-label={t('matrix.search')} placeholder={t('matrix.search')} value={model.address.q} onChange={(event) => actions?.onAddress?.({ q: event.target.value })} />}
-          tools={
-            <Select size="sm" aria-label={t('matrix.statusFilter')} value={model.address.status ?? ''} onChange={(event) => actions?.onAddress?.({ status: (event.target.value || null) as StatusModel['address']['status'] })}>
-              <option value="">{t('matrix.statusAll')}</option>
-              {(['ready', 'missing', 'blocked', 'expiring'] as const).map((status) => (
-                <option key={status} value={status}>
-                  {t(`matrix.status.${status}`)}
-                </option>
-              ))}
-            </Select>
-          }
+          count={rows ? t('matrix.count', { count: rows.length }) : '—'}
+          search={<Input size="sm" type="search" leadingIcon={<Search size={14} aria-hidden />} aria-label={t('matrix.search')} placeholder={t('matrix.search')} {...search.field} />}
+          filter={listFilter(STATUS_BOARD_FILTERS, { term: model.address.f, onTerm: (f) => actions?.onAddress?.({ f }), words: { gap: (value) => t(`gap.${value}`), status: (value) => t(`matrix.status.${value}`) }, drawn: true })}
           selection={{
             selected,
             onChange: (ids) => actions?.onSelectStyles?.(ids),
@@ -373,7 +372,7 @@ export function GatesPanel({ model, actions }: Props) {
   const locale = useLocale()
   const read = model.feed
   const value = read.status === 'ready' ? read.value : null
-  const rows = value ? feedShown(value.events, model.address.feed) : null
+  const rows = value?.events ?? null
   // The board's market names (the columns are drawn again once they are read).
   const board = model.board.status === 'ready' ? model.board.value : null
   const markets = useMemo(() => board?.markets ?? [], [board])
@@ -467,13 +466,13 @@ export function GatesPanel({ model, actions }: Props) {
     ]
   }, [t, locale, markets])
 
-  const filtered = model.address.feed !== 'all' || model.address.gate !== null
+  const words = model.address.q.trim()
   const state =
     read.status === 'error' ? (
       <Failed title={t('feed.failed')} problem={read.problem} onRetry={() => actions?.onRetry?.('feed')} />
     ) : rows && rows.length === 0 ? (
-      filtered && (value?.events.length ?? 0) > 0 ? (
-        <EmptyState title={t('feed.noMatch')} action={<Button size="sm" onClick={() => actions?.onAddress?.({ feed: 'all', gate: null, days: 7 })}>{t('matrix.clear')}</Button>} />
+      model.address.f2 ? undefined : words ? (
+        <EmptyState title={t('feed.noMatch')} action={<Button size="sm" onClick={() => actions?.onAddress?.({ q: '' })}>{t('matrix.clear')}</Button>} />
       ) : (
         <EmptyState title={t('feed.empty', { count: model.address.days })} />
       )
@@ -494,36 +493,29 @@ export function GatesPanel({ model, actions }: Props) {
     <Card padded>
       <section aria-labelledby="cs-gates-title" className="fw-cs-panel" id="cs-gates">
         <Head id="cs-gates-title" title={t('section.gates')} hint={t('feed.hint', { count: model.address.days })} />
+        {value?.more ? <p className="fw-cs-hint">{t('feed.more', { count: value.events.length })}</p> : null}
         <ListFrame<GateEvent>
           label={t('section.gates')}
           listKey={null}
           rows={read.status === 'error' ? [] : rows}
           rowId={(row) => row.id}
           columns={columns}
-          count={rows && value ? (rows.length === value.events.length ? t('feed.count', { count: rows.length }) : t('feed.countOf', { count: rows.length, total: value.events.length })) : '—'}
+          count={rows ? t('feed.count', { count: rows.length }) : '—'}
           tools={
             <>
-              <Select size="sm" aria-label={t('feed.gateFilter')} value={model.address.gate ?? ''} onChange={(event) => actions?.onAddress?.({ gate: (event.target.value || null) as StatusModel['address']['gate'] })}>
-                <option value="">{t('feed.gateAll')}</option>
-                {GATES.map((gate) => (
-                  <option key={gate} value={gate}>
-                    {t(`gate.${gate}`)}
-                  </option>
-                ))}
-              </Select>
-              <Select size="sm" aria-label={t('feed.stateFilter')} value={model.address.feed} onChange={(event) => actions?.onAddress?.({ feed: event.target.value as FeedFilter })}>
-                {FEED_FILTERS.map((filter) => (
-                  <option key={filter} value={filter}>
-                    {t(`feed.filter.${filter}`)}
-                  </option>
-                ))}
-              </Select>
               <Select size="sm" aria-label={t('feed.daysFilter')} value={String(model.address.days)} onChange={(event) => actions?.onAddress?.({ days: Number(event.target.value) === 30 ? 30 : 7 })}>
                 <option value="7">{t('feed.days', { count: 7 })}</option>
                 <option value="30">{t('feed.days', { count: 30 })}</option>
               </Select>
+              {/* The page's search reads the refusals too (a link of an order names its work order). */}
+              {words ? (
+                <FilterChip pressed onClick={() => actions?.onAddress?.({ q: '' })} aria-label={t('feed.searchClear', { words })}>
+                  {`“${words}”`} <X size={12} aria-hidden />
+                </FilterChip>
+              ) : null}
             </>
           }
+          filter={listFilter(GATE_FEED_FILTERS, { term: model.address.f2, onTerm: (f2) => actions?.onAddress?.({ f2 }), words: { gate: (value) => t(`gate.${value}`), state: (value) => t(`feed.state.${value}`) }, labels: { gate: t('feed.gateFilter') } })}
           selection={{
             selected,
             onChange: (ids) => actions?.onSelectEvents?.(ids),

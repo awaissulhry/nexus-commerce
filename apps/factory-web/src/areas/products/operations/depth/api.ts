@@ -43,9 +43,9 @@ export const approveSmv = (api: ApiClient, operationId: string, version: Pick<Ti
 export const rejectSmv = (api: ApiClient, operationId: string, version: Pick<TimeVersionView, 'id' | 'version'>, note: string): Promise<OperationMinutesView> =>
   api.post(`${path(operationId)}/minutes/versions/${enc(version.id)}/reject`, { body: { version: version.version, note: note.trim() }, schema: minutesAnswer, ...key() }).then((answer) => answer.minutes)
 
-/** GET /product/minutes/waiting (product.routing.view): the SMV changes waiting for approval, oldest first, with the count. */
-export const listWaiting = (api: ApiClient, companyId: string | null, limit = 200): Promise<WaitingView> =>
-  api.get('/product/minutes/waiting', { query: { companyId: companyId ?? undefined, limit }, schema: waitingView })
+/** GET /product/minutes/waiting (product.routing.view): the SMV changes waiting for approval, oldest first, with the count. N33: `f`, the list's own bar (the API's `f2`). */
+export const listWaiting = (api: ApiClient, companyId: string | null, limit = 200, f = ''): Promise<WaitingView> =>
+  api.get('/product/minutes/waiting', { query: { companyId: companyId ?? undefined, f2: f || undefined, limit }, schema: waitingView })
 
 // ---- machine and stitch settings (B-W2b-225, PRD-118) -----------------------------------------------------------------------
 

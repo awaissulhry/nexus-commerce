@@ -7,8 +7,11 @@ import { ACTION_LABELS, actionMessagesOf, decideProblem, ignoredBefore, type Act
 import { PLANNING_ACTIONS_MANAGE } from '@nexus/factory-domain/planning/actions/permissions'
 import type { DetectMaterial } from '@nexus/factory-domain/planning/exceptions/detect'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
+import { MRP_MESSAGE_FILTERS, MRP_MESSAGE_VALUES, type MessageFacts } from '@nexus/factory-domain/views/filters/lists/planning' // N33
+import { rowTest, type Ask } from '@nexus/factory-domain/views/filters/spec'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { asksOf } from '../../../platform/list-filters/where'
 import { everyPartySiteFor, mayAt, officeContextOf } from '../access'
 import type { PlanInputs } from '../inputs'
 import { latestDoneRun } from '../inputs'
@@ -211,29 +214,48 @@ export interface ListMessagesQuery {
   readonly status?: string | undefined
   readonly action?: MrpAction | undefined
   readonly recordType?: ActionRecordType | undefined
+  /** N33: the list's filter bar. */
+  readonly f?: string | undefined
 }
 
-/** GET /planning/action-messages: the latest DONE run's messages (or the run named), OPEN unless asked. */
+/** N33: the messages one list answer holds (the first ones in the run's order); `truncated` says there are more. */
+export const MESSAGES_PAGE = 1000
+/** The material a message names (with its colour), as its row says it; null: it is about an order. */
+const materialOf = (facts: Prisma.JsonValue): string | null => { const { material } = factsOf(facts); return typeof material === 'string' && material !== '' ? material : null }
+
+/**
+ * GET /planning/action-messages: the latest DONE run's messages (or the run named), OPEN unless asked. N33: the bar is asked of every
+ * message of the run, then the list is cut; the numbers per status and action are what it leaves.
+ */
 export async function listActionMessages(caller: CommandCaller, query: ListMessagesQuery) {
   const office = officeContextOf(caller)
   const site = await everyPartySiteFor(caller, query.siteId, PLANNING_VIEW) // B-PR-07: the material plan's messages mix customers
+  const asks = asksOf(actorOf(office), MRP_MESSAGE_FILTERS, query.f)
+  // A message has no day to filter: the test needs no today.
+  const testOf = (of: ReadonlyMap<string, Ask>) => rowTest<typeof MRP_MESSAGE_FILTERS, MessageFacts>(MRP_MESSAGE_FILTERS, of, MRP_MESSAGE_VALUES, '')
+  const asked = testOf(asks)
+  const countedIn = testOf(new Map([...asks].filter(([key]) => key !== 'status')))
   return caller.withClient(async (db) => {
     const run = query.runId ? await db.planningRun.findFirst({ where: { id: query.runId, siteId: site.id }, select: { id: true, startedAt: true, finishedAt: true, status: true } }) : await latestDoneRun(db, site.id)
     if (query.runId && !run) throw new NotFoundError('Run not found.')
-    if (!run) return { siteId: site.id, run: null, counts: { open: 0, done: 0, ignored: 0 }, byAction: [], messages: [] }
+    if (!run) return { siteId: site.id, run: null, counts: { open: 0, done: 0, ignored: 0 }, byAction: [], messages: [], openInRun: 0, truncated: false, materials: [] }
     const statuses = (query.status ?? 'OPEN').split(',').map((value) => value.trim()).filter((value) => value !== '')
     const scope = scopeWhere(actorOf(office), PLANNING_VIEW, { site: 'siteId' }) as Prisma.MrpActionMessageWhereInput
-    const where: Prisma.MrpActionMessageWhereInput = { AND: [scope, { runId: run.id }, { status: { in: statuses as ('OPEN' | 'DONE' | 'IGNORED')[] } }, query.action ? { action: query.action } : {}, query.recordType ? { recordType: query.recordType } : {}] }
-    const rows = await db.mrpActionMessage.findMany({ where, select: MESSAGE_COLUMNS, orderBy: [{ seq: 'asc' }, { id: 'asc' }], take: 1000 })
-    const all = await db.mrpActionMessage.groupBy({ by: ['status', 'action'], where: { runId: run.id }, _count: { _all: true } })
-    const count = (status: string) => all.filter((row) => row.status === status).reduce((sum, row) => sum + row._count._all, 0)
-    const actions = [...new Set(all.filter((row) => row.status === 'OPEN').map((row) => row.action))]
+    const every = (await db.mrpActionMessage.findMany({ where: { AND: [scope, { runId: run.id }] }, select: { id: true, recordType: true, action: true, status: true, facts: true }, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })).map(({ facts, ...row }) => ({ ...row, material: materialOf(facts) }))
+    const counted = every.filter(countedIn)
+    const open = counted.filter((row) => row.status === 'OPEN')
+    const listed = every.filter((row) => asked(row) && statuses.includes(row.status) && (!query.action || row.action === query.action) && (!query.recordType || row.recordType === query.recordType))
+    const ids = listed.slice(0, MESSAGES_PAGE).map((row) => row.id)
+    const rows = ids.length === 0 ? [] : await db.mrpActionMessage.findMany({ where: { id: { in: ids } }, select: MESSAGE_COLUMNS, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })
     return {
       siteId: site.id,
       run: { id: run.id, startedAt: toUtcIso(run.startedAt), finishedAt: run.finishedAt ? toUtcIso(run.finishedAt) : null },
-      counts: { open: count('OPEN'), done: count('DONE'), ignored: count('IGNORED') },
-      byAction: actions.map((action) => ({ action: action as MrpAction, open: all.filter((row) => row.status === 'OPEN' && row.action === action).reduce((sum, row) => sum + row._count._all, 0) })),
+      counts: { open: open.length, done: counted.filter((row) => row.status === 'DONE').length, ignored: counted.filter((row) => row.status === 'IGNORED').length },
+      byAction: [...new Set(open.map((row) => row.action))].map((action) => ({ action: action as MrpAction, open: open.filter((row) => row.action === action).length })),
       messages: await messageViews(db, rows, office),
+      openInRun: every.filter((row) => row.status === 'OPEN').length,
+      truncated: listed.length > MESSAGES_PAGE,
+      materials: [...new Set(every.flatMap((row) => row.material ?? []))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
     }
   })
 }

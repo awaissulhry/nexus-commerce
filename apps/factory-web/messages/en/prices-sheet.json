@@ -9,7 +9,8 @@
     "retry": {
       "office": "Try again",
       "portal": "Try again"
-    }
+    },
+    "cut": "Only the newest {count} drafts and sent orders and the newest {count} confirmed orders are shown here. Use the filters to find an older one."
   },
   "note": {
     "title": "Only people who may see prices open this page.",

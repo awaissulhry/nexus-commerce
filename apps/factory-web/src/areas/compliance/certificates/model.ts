@@ -1,5 +1,10 @@
+import { CERTIFICATE_KINDS, certificateKindOf } from '@nexus/factory-domain/compliance/certificates-depth/bodies'
 import { addDays, addYears, certificateProblems, daysBetween, en17092ClassOf, MAX_VALIDITY_YEARS, type CertificateFields } from '@nexus/factory-domain/compliance/certificates/rules'
 import { isBusinessDate } from '@nexus/factory-domain/core/time'
+import { CERTIFICATE_FILTERS, certificateTest } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
+import { readTerm } from '@nexus/factory-domain/views/filters/spec'
+import type { FilterChoice } from '../../../list-frame/filters/host'
+import { addressBar, rowChoices, termOfAddress, withOlder } from '../../../list-frame/filters/model'
 import type { LiveState, Notice, Read } from '../../quality/_shared/model'
 import type { BrandOption, Certificate, CertificateDetail, CertificateFile, CertificateInput, CertificateStatus, Coverage, GateReasonCode, GateResult, MaterialOption, StyleFacts, StyleOption } from './api'
 import type { RenewalsModel } from './renewals/model'
@@ -40,17 +45,9 @@ export const todayInRome = (now: Date = new Date()): string => new Intl.DateTime
 
 // ---- kinds and states -----------------------------------------------------------------------------------------------------
 
-export const CERTIFICATE_KINDS = ['GARMENT', 'PROTECTOR', 'GLOVE', 'OTHER'] as const
-export type CertificateKind = (typeof CERTIFICATE_KINDS)[number]
-
-/** What the standard certifies: an EN 17092 garment, an EN 1621 protector, an EN 13594 glove, or another standard. */
-export function kindOf(standard: string): CertificateKind {
-  const text = standard.trim().toUpperCase().replace(/\s+/g, ' ')
-  if (/^EN ?17092\b/.test(text)) return 'GARMENT'
-  if (/^EN ?1621\b/.test(text)) return 'PROTECTOR'
-  if (/^EN ?13594\b/.test(text)) return 'GLOVE'
-  return 'OTHER'
-}
+export { CERTIFICATE_KINDS }
+/** What the standard certifies: an EN 17092 garment, an EN 1621 protector, an EN 13594 glove, or another standard (the domain's). */
+export const kindOf = certificateKindOf
 
 export const STATUS_TONE: Record<CertificateStatus, 'neutral' | 'success' | 'warning' | 'danger'> = {
   DRAFT: 'neutral',
@@ -125,11 +122,26 @@ export type CertTile = (typeof CERT_TILES)[number]
 
 export interface CertFilters {
   view: CertView
-  kind: CertificateKind | 'all'
+  /** N33: the filter bar's term (CERTIFICATE_FILTERS). An older link's `?kind=` is read into it. */
+  f: string
   q: string
 }
 
-export const NO_FILTERS: CertFilters = { view: 'all', kind: 'all', q: '' }
+export const NO_FILTERS: CertFilters = { view: 'all', f: '', q: '' }
+
+/** N33: "Drafts" is the bar's own Status; the views by kind and by brand give way to a Kind or a Holder picked in the bar; the others stand beside it. */
+const NOT_VALID = ['DRAFT', 'SUSPENDED', 'WITHDRAWN', 'EXPIRED']
+export const CERT_BAR = addressBar<typeof CERTIFICATE_FILTERS, CertFilters>(CERTIFICATE_FILTERS, {
+  views: {
+    key: 'view',
+    field: 'status',
+    states: { drafts: 'DRAFT' },
+    all: 'all',
+    base: 'all',
+    excludes: { valid: NOT_VALID, expiring: NOT_VALID, expiring90: NOT_VALID, suspended: ['DRAFT', 'VALID', 'EXPIRED'], expired: ['DRAFT', 'WITHDRAWN'] },
+    about: { garment: 'kind', protectors: 'kind', gloves: 'kind', privateLabel: 'holder' },
+  },
+})
 
 /** `waiting`: the changes to the approved type waiting for the notified body, per certificate (the `changes` view). */
 export function inView(certificate: Certificate, view: CertView, waiting: Readonly<Record<string, number>> = {}): boolean {
@@ -170,19 +182,37 @@ export function matchesQuery(certificate: Certificate, q: string): boolean {
   return words.every((word) => text.includes(word))
 }
 
-export function filterRows(certificates: readonly Certificate[], filters: CertFilters, waiting: Readonly<Record<string, number>> = {}): Certificate[] {
-  return certificates.filter((certificate) => inView(certificate, filters.view, waiting) && (filters.kind === 'all' || kindOf(certificate.standard) === filters.kind) && matchesQuery(certificate, filters.q))
+/** The rows of a view, the filter bar and the search (`today`: the register's business date). */
+export function filterRows(certificates: readonly Certificate[], filters: CertFilters, waiting: Readonly<Record<string, number>> = {}, today: string = todayInRome()): Certificate[] {
+  const passes = certificateTest(readTerm(CERTIFICATE_FILTERS, CERT_BAR.term(filters), () => true).asks, today)
+  return certificates.filter((certificate) => inView(certificate, filters.view, waiting) && passes(certificate) && matchesQuery(certificate, filters.q))
 }
 
-export const isFiltered = (filters: CertFilters): boolean => filters.view !== 'all' || filters.kind !== 'all' || filters.q.trim() !== ''
+/** Something narrows the register besides the bar (which says so itself). */
+export const isFiltered = (filters: CertFilters): boolean => filters.view !== 'all' || filters.q.trim() !== ''
 
-/** The filters in the address (`?view=expiring&kind=PROTECTOR&q=0000`), so a filtered register can be shared. */
+/** The bar's choices: what the register's rows say (the page reads it whole). A holder whose name the person may not read is no choice. */
+export function certificateChoices(certificates: readonly Certificate[] | null, holderName: (certificate: Certificate) => string | null): Readonly<Record<'product' | 'material' | 'holder' | 'standard' | 'body', readonly FilterChoice[] | null>> {
+  const named = (ref: { id: string; code: string; name: string }): FilterChoice => ({ value: ref.id, label: `${ref.code} · ${ref.name}` })
+  return {
+    product: rowChoices(certificates, (row) => row.covered?.styles.map(named)),
+    material: rowChoices(certificates, (row) => row.covered?.items.map(named)),
+    holder: rowChoices(certificates, (row) => {
+      const [id, name] = [row.holderPartyId ?? row.companyId, holderName(row)]
+      return id && name ? { value: id, label: name } : null
+    }),
+    standard: rowChoices(certificates, (row) => ({ value: row.standard, label: row.standard })),
+    body: rowChoices(certificates, (row) => ({ value: row.notifiedBodyNumber, label: `${row.notifiedBodyNumber} · ${row.notifiedBodyName}` })),
+  }
+}
+
+/** The filters in the address (`?view=expiring&f=kind:PROTECTOR&q=0000`), so a filtered register can be shared. */
 export function filtersFromAddress(params: URLSearchParams | null): CertFilters {
   const view = params?.get('view') ?? ''
   const kind = params?.get('kind') ?? ''
   return {
     view: (CERT_VIEWS as readonly string[]).includes(view) ? (view as CertView) : 'all',
-    kind: (CERTIFICATE_KINDS as readonly string[]).includes(kind) ? (kind as CertificateKind) : 'all',
+    f: withOlder(CERTIFICATE_FILTERS, termOfAddress(params), { kind: (CERTIFICATE_KINDS as readonly string[]).includes(kind) ? kind : null }),
     q: params?.get('q') ?? '',
   }
 }
@@ -190,7 +220,7 @@ export function filtersFromAddress(params: URLSearchParams | null): CertFilters 
 export function addressOf(filters: CertFilters): string {
   const search = new URLSearchParams()
   if (filters.view !== 'all') search.set('view', filters.view)
-  if (filters.kind !== 'all') search.set('kind', filters.kind)
+  if (filters.f) search.set('f', filters.f)
   if (filters.q.trim()) search.set('q', filters.q.trim())
   const text = search.toString()
   return text ? `?${text}` : ''
@@ -206,15 +236,17 @@ export interface TileCounts {
   within30: number
 }
 
-export function tileCounts(certificates: readonly Certificate[]): TileCounts {
-  const valid = certificates.filter((certificate) => inView(certificate, 'expiring'))
+/** The tiles' numbers, under the bar and the search: what each tile shows when it is pressed. */
+export function tileCounts(certificates: readonly Certificate[], filters: CertFilters = NO_FILTERS, today: string = todayInRome()): TileCounts {
+  const of = (view: CertTile) => filterRows(certificates, { ...filters, ...CERT_BAR.view(filters, view) }, {}, today)
+  const expiring = of('expiring')
   return {
-    valid: certificates.filter((certificate) => inView(certificate, 'valid')).length,
-    expiring: valid.length,
-    suspended: certificates.filter((certificate) => inView(certificate, 'suspended')).length,
-    drafts: certificates.filter((certificate) => inView(certificate, 'drafts')).length,
-    within90: valid.filter((certificate) => certificate.daysToExpiry <= 90).length,
-    within30: valid.filter((certificate) => certificate.daysToExpiry <= 30).length,
+    valid: of('valid').length,
+    expiring: expiring.length,
+    suspended: of('suspended').length,
+    drafts: of('drafts').length,
+    within90: expiring.filter((certificate) => certificate.daysToExpiry <= 90).length,
+    within30: expiring.filter((certificate) => certificate.daysToExpiry <= 30).length,
   }
 }
 
@@ -442,7 +474,7 @@ export function registerChecks(certificate: CertificateDetail, today: string): R
     { id: 'pdf', ok: certificate.hasPdf },
     { id: 'data', ok: problems.length === 0, problems },
     { id: 'validity', ok: isBusinessDate(certificate.validTo) && daysBetween(today, certificate.validTo) >= 0 },
-    { id: 'coverage', ok: certificate.coverage.some((entry) => entry.status === 'ACTIVE') },
+    { id: 'coverage', ok: certificate.coverageCount > 0 },
   ]
 }
 
@@ -511,6 +543,9 @@ export interface LapseCell {
   colourwayCode: string
   size: string
 }
+
+/** The brand wall: it covers more than the person sees named (a private-label style of a customer outside their role). The count is the list's own. */
+export const coversUnnamed = (certificate: Pick<CertificateDetail, 'coverage' | 'coverageCount'>): boolean => certificate.coverageCount > certificate.coverage.filter((entry) => entry.status === 'ACTIVE').length
 
 /** At most this many garments are asked about in one check (a gate call each). */
 export const LAPSE_MAX = 200
@@ -643,7 +678,7 @@ export interface CertificatesListModel {
   companies: ReadonlyArray<{ id: string; name: string }>
   brands: readonly BrandOption[] | null
   filters: CertFilters
-  /** The whole register read (≤ REGISTER_MAX); the view's rows are filtered here. */
+  /** The whole register read (N33: never cut); the view's rows are filtered here. */
   rows: Read<Certificate[]>
   /** W2a: the changes to the approved type waiting for the notified body, per certificate id (null: not read). */
   waiting: Read<Record<string, number>> | null

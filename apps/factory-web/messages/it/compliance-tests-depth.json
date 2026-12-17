@@ -81,12 +81,6 @@
     "count_one": "{count} richiesta",
     "count_other": "{count} richieste",
     "search": "Cerca numero, fornitore o materiale",
-    "statusHeading": "Stato",
-    "allStatuses": "Ogni stato",
-    "statusMenu": "Stato: {status}",
-    "kindHeading": "Tipo di dichiarazione",
-    "allKinds": "Ogni tipo",
-    "kindMenu": "Tipo: {kind}",
     "col": {
       "number": "Richiesta",
       "supplier": "Fornitore",
@@ -435,13 +429,6 @@
     "countPlain_one": "{count} materiale",
     "countPlain_other": "{count} materiali",
     "search": "Cerca codice o nome",
-    "stateHeading": "Profilo",
-    "allStates": "Ogni profilo",
-    "stateMenu": "Profilo: {state}",
-    "stateCount": "{state} ({count})",
-    "kindHeading": "Tipo",
-    "allKinds": "Ogni tipo",
-    "kindMenu": "Tipo: {kind}",
     "col": {
       "material": "Materiale",
       "kind": "Tipo",
@@ -692,9 +679,6 @@
     "count_one": "{count} sostanza",
     "count_other": "{count} sostanze",
     "search": "Cerca nome, CAS o gruppo",
-    "listHeading": "Elenco",
-    "allLists": "Ogni elenco",
-    "listMenu": "Elenco: {list}",
     "showArchived": "Mostra archiviate",
     "group": "Gruppo {group}",
     "archived": "Archiviata",
@@ -722,6 +706,10 @@
     "empty": {
       "title": "Ancora nessuna sostanza soggetta a restrizione",
       "body": "Carica l'elenco di partenza di legge, poi importa l'elenco AFIRM annuale o l'RSL di un marchio."
+    },
+    "status": {
+      "ACTIVE": "In uso",
+      "ARCHIVED": "Archiviata"
     }
   },
   "rules": {
@@ -744,6 +732,11 @@
       "proof": "Provata da",
       "law": "Norma",
       "switch": "Interruttore"
+    },
+    "source": {
+      "LAW": "Legge",
+      "INDUSTRY": "Elenco del settore",
+      "CUSTOMER": "Un marchio"
     }
   },
   "evidence": {

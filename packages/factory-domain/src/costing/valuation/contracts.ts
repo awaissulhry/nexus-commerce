@@ -3,6 +3,7 @@ import { businessDate, id, input, instant, output } from '../../core/contracts'
 import { STOCK_MOVE_REASONS } from '../../inventory/ledger/moves'
 import { VALUATION_METHODS } from '../../inventory/ledger/valuation'
 import { money } from '../../money/marked'
+import { filterTerm } from '../../views/filters/term' // N33
 import { ITEM_KINDS, ITEM_TRACKINGS } from '../../product/materials/rules'
 import { UOMS } from '../../product/units/units'
 import { COSTING_METHODS } from '../ledger/entries'
@@ -31,6 +32,8 @@ export const valuationQuery = input({
   lotId: id().optional(),
   /** An item's code or name, a lot's code, a work order's number. */
   q: z.string().trim().min(1).max(100).optional(),
+  /** N33: the filter bar's term (STOCK_VALUE_FILTERS); the totals by category are over it too. */
+  f: filterTerm(),
 })
 export type ValuationQuery = z.infer<typeof valuationQuery>
 

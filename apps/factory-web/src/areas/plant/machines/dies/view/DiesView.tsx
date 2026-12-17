@@ -5,12 +5,14 @@ import { AlertCircle, Archive, Check, Download, MoreHorizontal, Plus, Search } f
 import { Banner, EmptyState, Menu } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Spinner } from '@nexus/ui/primitives'
+import { DIE_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { Cost, KeysModal, LiveLine, NoPlantAccess, PlantMessages } from '../../../_shared/parts'
 import { DIE_SETTABLE_CONDITIONS, type Die, type DieSettableCondition } from '../api'
-import { CONDITION_TONE, DIE_ROWS, diesFiltered, retireHeldOf } from '../model'
+import { CONDITION_TONE, DIE_ROWS, DIES_BAR, diesFiltered, retireHeldOf } from '../model'
 import type { DieCellState, DiesActions, DiesModel } from '../view-model'
 import { DieDialogs } from './DieDialogs'
 import { DIES_NAMESPACES, sayDie, useDieWords } from './words'
@@ -87,7 +89,7 @@ function Dies({ model, actions }: { model: DiesModel; actions?: DiesActions }) {
   const [help, setHelp] = useState(!!model.helpOpen)
   const rowsKey = model.rows.items?.map((row) => row.id).join(',') ?? ''
   useEffect(() => setSelected((current) => current.filter((id) => rowsKey.includes(id))), [rowsKey])
-  const allSites = model.sites.length > 1 && model.siteId === null
+  const allSites = model.sites.length > 1 && model.address.siteId === null
   const canEdit = model.can.manage
 
   useEffect(() => {
@@ -199,6 +201,13 @@ function Dies({ model, actions }: { model: DiesModel; actions?: DiesActions }) {
   // Retired dies stay selectable for Export; Retire N counts the others and says why it waits when none is left.
   const retirable = picked.filter((row) => retireHeldOf(row) === null)
   const filtered = diesFiltered(model.address)
+  // N33: the dies' bar; the empty list under it is the frame's "No rows with these filters".
+  const bar = listFilter(DIE_FILTERS, {
+    term: DIES_BAR.term(model.address),
+    onTerm: (term) => actions?.onAddress?.(DIES_BAR.change(model.address, term)),
+    words: { condition: (value) => t(`condition.${value}`) },
+    hide: model.sites.length > 1 ? [] : ['site'],
+  })
   const ownKeys: ListKey[] = [{ keys: ['c'], does: t('keys.newDie') }]
   const newButton = (
     <Button size="sm" variant="primary" heldReason={model.can.manage ? null : t('held.noManage')} onClick={() => actions?.onNew?.()} aria-keyshortcuts="c">
@@ -209,7 +218,7 @@ function Dies({ model, actions }: { model: DiesModel; actions?: DiesActions }) {
   let state: ReactNode = undefined
   if (model.rows.problem) {
     state = <EmptyState title={t('dies.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  } else if (model.rows.items && model.rows.items.length === 0) {
+  } else if (model.rows.items && model.rows.items.length === 0 && (filtered || !bar.term)) {
     state = filtered ? (
       <EmptyState
         title={t('dies.noMatch')}
@@ -295,6 +304,7 @@ function Dies({ model, actions }: { model: DiesModel; actions?: DiesActions }) {
         count={model.rows.items ? t(model.rows.more ? 'dies.countMore' : 'dies.count', { count: model.rows.items.length }) : '—'}
         search={search}
         tools={tools}
+        filter={bar}
         selection={{
           selected,
           onChange: setSelected,

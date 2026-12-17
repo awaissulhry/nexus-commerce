@@ -128,10 +128,12 @@ export interface MatrixQuery {
   tile?: 'TRAINEES' | 'AUTHORISATIONS_ENDING' | 'TRAINING_OVERDUE' | 'TRAINING_DUE_SOON' | 'AUTHORISATIONS_HELD' | 'LANGUAGE_NOT_CHECKED' | null
   sort?: 'TEAM' | 'NAME'
   q?: string | null
+  /** N33: the filter bar. */
+  f?: string | null
 }
 
 export const getMatrix = (api: ApiClient, query: MatrixQuery) =>
-  api.get('/people/skills/matrix', { query: clean({ siteId: query.siteId, show: query.show, tile: query.tile, sort: query.sort, q: query.q?.trim() }), schema: matrixSchema })
+  api.get('/people/skills/matrix', { query: clean({ siteId: query.siteId, show: query.show, tile: query.tile, sort: query.sort, q: query.q?.trim(), f: query.f }), schema: matrixSchema })
 
 const employeeSkillsSchema = z.object({
   employee: z.object({ id: z.string(), name: z.string(), companyId: z.string(), siteId: z.string(), status: z.enum(['ACTIVE', 'LEFT']) }),

@@ -216,12 +216,9 @@ const clean = (query: Readonly<Record<string, string | number | null | undefined
 export interface WorkOrderCostsQuery {
   readonly companyId?: string | null
   readonly siteId?: string | null
-  readonly status?: readonly CostedStatus[] | null
-  readonly over?: boolean | null
   readonly q?: string | null
-  // B-W2b-GB02 (G053): closed on these Europe/Rome days, both included ("Closed in <month>").
-  readonly closedFrom?: string | null
-  readonly closedTo?: string | null
+  /** N33: the filter bar's term (WORK_ORDER_COST_FILTERS). */
+  readonly f?: string | null
   readonly cursor?: string | null
   readonly limit?: number
 }
@@ -229,7 +226,7 @@ export interface WorkOrderCostsQuery {
 /** GET /costing/work-orders: a page of work orders with standard, estimate at release, actual so far and variance, and the tiles. */
 export function getWorkOrderCosts(api: ApiClient, query: WorkOrderCostsQuery, signal?: AbortSignal): Promise<WorkOrderCosts> {
   return api.get('/costing/work-orders', {
-    query: clean({ companyId: query.companyId, siteId: query.siteId, status: query.status?.length ? query.status.join(',') : null, over: query.over ? 'true' : null, q: query.q, closedFrom: query.closedFrom, closedTo: query.closedTo, cursor: query.cursor, limit: query.limit ?? 50 }),
+    query: clean({ companyId: query.companyId, siteId: query.siteId, q: query.q, f: query.f, cursor: query.cursor, limit: query.limit ?? 50 }),
     schema: workOrderCostsSchema,
     signal,
   })
@@ -246,6 +243,8 @@ export interface LedgerQuery {
   readonly siteId?: string | null
   readonly workOrderId?: string | null
   readonly kinds?: readonly CostEntryKind[] | null
+  /** N33: the filter bar's term (COST_LEDGER_FILTERS). */
+  readonly f?: string | null
   readonly from?: string | null
   readonly to?: string | null
   readonly cursor?: string | null
@@ -255,7 +254,7 @@ export interface LedgerQuery {
 /** GET /costing/ledger: the cost ledger, newest first (every valuation event; a mistake is reversed, never edited). */
 export function getLedger(api: ApiClient, query: LedgerQuery, signal?: AbortSignal): Promise<Ledger> {
   return api.get('/costing/ledger', {
-    query: clean({ companyId: query.companyId, siteId: query.siteId, workOrderId: query.workOrderId, kind: query.kinds?.length ? query.kinds.join(',') : null, from: query.from, to: query.to, cursor: query.cursor, limit: query.limit ?? 50 }),
+    query: clean({ companyId: query.companyId, siteId: query.siteId, workOrderId: query.workOrderId, kind: query.kinds?.length ? query.kinds.join(',') : null, f: query.f, from: query.from, to: query.to, cursor: query.cursor, limit: query.limit ?? 50 }),
     schema: ledgerSchema,
     signal,
   })
@@ -271,6 +270,8 @@ export interface StandardsQuery {
   /** FROZEN and in force on this day. */
   readonly on?: string | null
   readonly kind?: 'FINISHED' | 'MATERIAL' | null
+  /** N33: the filter bar's term (STANDARD_COST_FILTERS). */
+  readonly f?: string | null
   readonly q?: string | null
   readonly cursor?: string | null
   readonly limit?: number
@@ -279,7 +280,7 @@ export interface StandardsQuery {
 /** GET /costing/standards?on=: the frozen standard per item in force on the day. */
 export function getStandards(api: ApiClient, query: StandardsQuery, signal?: AbortSignal): Promise<Standards> {
   return api.get('/costing/standards', {
-    query: clean({ companyId: query.companyId, on: query.on, status: query.on ? null : 'FROZEN', kind: query.kind, q: query.q, cursor: query.cursor, limit: query.limit ?? 50 }),
+    query: clean({ companyId: query.companyId, on: query.on, status: query.on ? null : 'FROZEN', kind: query.kind, q: query.q, f: query.f, cursor: query.cursor, limit: query.limit ?? 50 }),
     schema: standardsSchema,
     signal,
   })

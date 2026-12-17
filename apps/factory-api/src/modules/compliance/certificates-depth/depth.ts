@@ -12,7 +12,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { certificatesClock, dayOf, mayManage, readCertificate, todayOf } from '../certificates/certificates'
+import { certificatesClock, coverageWall, dayOf, mayManage, readCertificate, todayOf } from '../certificates/certificates'
 import { officeOf, type Reader } from '../register-of-rules/common'
 import { BODY_SELECT, bodyViews, namingBody, SUMMARY_SELECT, summaryOf, visibleCertificates } from './bodies'
 import type { DepthView } from './contract'
@@ -93,7 +93,7 @@ export async function certificateDepth(db: Reader, context: OfficeContext, certi
       : []
 
   const items = await db.certificateCoverage.findMany({
-    where: { certificateId: row.id, itemId: { not: null }, status: 'ACTIVE' },
+    where: { AND: [{ certificateId: row.id, itemId: { not: null }, status: 'ACTIVE' }, coverageWall(actorOf(context))] }, // the brand wall, as on the certificate's page
     select: { id: true, version: true, note: true, supplierArticleCode: true, item: { select: { id: true, code: true, name: true } }, supplierParty: { select: { id: true, legalName: true, tradeName: true } } },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })

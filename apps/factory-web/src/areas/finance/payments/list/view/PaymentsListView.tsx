@@ -27,6 +27,9 @@ import { DepositUnlocked, DepositUnlockNote } from '../../deposit-unlock/view/De
 import { PAY_DEPTH } from '../../riba/depth'
 import { RibaUnpaidList } from '../../riba/unpaid/view/RibaUnpaidList'
 import { NotPlacedList } from '../../write-off/view/NotPlacedList'
+// N33: the filter bar.
+import { PAYMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import '../../../_shared/finance.css'
 
 export type { PaymentsListActions, PaymentsListModel } from '../list-model'
@@ -140,20 +143,16 @@ function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; acti
   const picked = (items ?? []).filter((row) => selected.includes(row.id))
   const state = model.list.problem ? (
     <EmptyState title={t('payments.failed')} description={t(model.list.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : items && items.length === 0 ? (
-    model.rows !== 'all' ? (
-      <EmptyState title={t('list.noMatch.title')} description={t('list.noMatch.body')} action={<Button size="sm" onClick={() => actions?.onRows?.('all')}>{t('list.clearFilters')}</Button>} />
-    ) : (
-      <EmptyState
-        title={t('payments.empty.title')}
-        description={t('payments.empty.body')}
-        action={
-          <Button size="sm" heldReason={recordHeld} onClick={() => actions?.onDialog?.({ kind: 'record', step: 1, customer: null, invoiceId: null })}>
-            {t('step.recordPayment')}
-          </Button>
-        }
-      />
-    )
+  ) : items && items.length === 0 && !model.filter /* N33: the frame says that no row has these filters */ ? (
+    <EmptyState
+      title={t('payments.empty.title')}
+      description={t('payments.empty.body')}
+      action={
+        <Button size="sm" heldReason={recordHeld} onClick={() => actions?.onDialog?.({ kind: 'record', step: 1, customer: null, invoiceId: null })}>
+          {t('step.recordPayment')}
+        </Button>
+      }
+    />
   ) : undefined
 
   const rowsSelect = (
@@ -262,6 +261,7 @@ function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; acti
           onHelp={() => setHelp(true)}
           actions={{
             onRows: actions?.onRefundRows,
+            onFilter: actions?.onRefundFilter,
             onMore: actions?.onRefundMore,
             onRetry: actions?.onRetryRefunds,
             onRefund: (note) => actions?.onOpenRefund?.(note),
@@ -281,6 +281,11 @@ function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; acti
         columns={columns}
         count={items ? t(model.list.more ? 'payments.countMore' : 'payments.count', { count: items.length }) : '—'}
         tools={rowsSelect}
+        filter={listFilter(PAYMENT_FILTERS, {
+          term: model.filter ?? '',
+          onTerm: (term) => actions?.onFilter?.(term),
+          words: { method: (value) => t(`payments.method.${value}`), status: (value) => t(`paymentStatus.${value}`) },
+        })}
         selection={{
           selected,
           onChange: setSelected,

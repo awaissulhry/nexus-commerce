@@ -7,7 +7,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { fieldLinesOf } from '../../threads/timeline/field-lines'
 import type { AuditViewName } from '../contract'
-import { AUDIT_VIEW_ACTIONS, auditScope } from '../read'
+import { AUDIT_VIEW_ACTIONS, auditBarWhere, auditScope } from '../read'
 import { addressHashOf } from '../security-events/address'
 import type { SearchEntryView } from './contract'
 
@@ -27,6 +27,8 @@ export interface SearchQuery {
   readonly siteId?: string | undefined
   readonly requestId?: string | undefined
   readonly view?: AuditViewName | undefined
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
   readonly from?: string | undefined
   readonly to?: string | undefined
 }
@@ -100,6 +102,7 @@ export async function searchWhere(client: FactoryClient, actor: Actor, query: Se
   return {
     AND: [
       scope,
+      auditBarWhere(actor, query.f),
       ...(from || to ? [{ at: { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) } }] : []),
       ...(query.actorId ? [{ actorId: query.actorId }] : []),
       ...(query.audience ? [{ audience: query.audience }] : []),

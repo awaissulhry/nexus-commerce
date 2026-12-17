@@ -6,6 +6,8 @@ import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
 import { fingerprintOf } from '@nexus/factory-domain/safety/rolesheets/rules'
 import { SAFETY_TRAINING_MANAGE } from '@nexus/factory-domain/safety/training/permissions'
+import { COURSE_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
+import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 import {
   AGREEMENT_LAW,
   cleanCourse,
@@ -68,6 +70,8 @@ export interface ListQuery {
   readonly status?: 'ACTIVE' | 'ARCHIVED' | 'all' | undefined
   readonly type?: CourseType | undefined
   readonly q?: string | undefined
+  /** N33: the filter bar (COURSE_FILTERS). */
+  readonly f?: string | undefined
 }
 
 /** GET /safety/training/courses. */
@@ -77,11 +81,17 @@ export async function listCourses(caller: CommandCaller, query: ListQuery, now: 
     const status = query.status ?? 'ACTIVE'
     const q = query.q?.trim()
     const company = query.companyId ?? context.companyId
+    const bar = filterWhere<typeof COURSE_FILTERS, Prisma.SafetyCourseWhereInput>(COURSE_FILTERS, asksOf(actorOf(context), COURSE_FILTERS, query.f), {
+      type: ({ values }) => ({ type: { in: values as CourseType[] } }),
+      inPerson: ({ values }) => ({ OR: values.map((value) => ({ inPersonRequired: value === 'yes' })) }),
+      status: ({ values }) => ({ status: { in: values as ('ACTIVE' | 'ARCHIVED')[] } }),
+    })
     const rows = (await client.safetyCourse.findMany({
       where: {
         AND: [
           ...(status === 'all' ? [] : [{ status }]),
           ...(query.type ? [{ type: query.type }] : []),
+          bar,
           ...(company ? [{ OR: [{ companyId: null }, { companyId: company }] }] : []),
           ...(q ? [{ OR: [{ code: { contains: q, mode: 'insensitive' as const } }, { name: { contains: q, mode: 'insensitive' as const } }, { provider: { contains: q, mode: 'insensitive' as const } }] }] : []),
         ],

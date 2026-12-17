@@ -6,7 +6,9 @@ import { AlertCircle, ArrowRightLeft, Check, Download, IdCard, MoreHorizontal, P
 import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, SegmentedControl, Select, Spinner, Tag } from '@nexus/ui/primitives'
+import { EMPLOYEE_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import { listFilter } from '../../../../list-frame/filters/model'
 import type { ListKey } from '../../../../list-frame/model'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
@@ -14,7 +16,7 @@ import { siteColumn } from '../../../../shell/scope/scope-context'
 import { siteNameOf } from '../../../../shell/scope/scope-model'
 import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
 import type { Employee } from '../../_shared/api'
-import { currentNotice, employeesAddressText, hoursText, isFiltered, LIST_TILES, noticeKey, ROW_CHOICES, type RowChoice } from '../../_shared/model'
+import { currentNotice, EMPLOYEE_BAR, employeesAddressText, hoursText, isFiltered, LIST_TILES, noticeKey, ROW_CHOICES, type RowChoice } from '../../_shared/model'
 import { KeysModal, KindTag, languageText, LifecyclePill, LiveLine, NoPeopleAccess, NoticeBanner, PeopleMessages, PeoplePrivacyNote, say, useWords } from '../../_shared/parts'
 import { personOf, type CellState, type EmployeesListActions, type EmployeesListModel } from '../view-model'
 import { EmployeeDialogs } from './EmployeeDialogs'
@@ -241,6 +243,14 @@ function Employees({ model, actions, extra, teamThread, teamThreadEmpty }: { mod
     { keys: ['t'], does: t('keys.teams') },
   ]
   const unlinkedTile = model.address.tile === 'UNLINKED_WORKERS'
+  // N33: the register's filter bar. "No rows with these filters" is the frame's; the page's own words are for its tile, rows and search.
+  const bar = listFilter(EMPLOYEE_FILTERS, {
+    term: EMPLOYEE_BAR.term(model.address),
+    onTerm: (term) => actions?.onAddress?.(EMPLOYEE_BAR.change(model.address, term)),
+    labels: { line: t('col.homeLine') },
+    words: { kind: (value) => t(`kind.${value}`), contract: (value) => t(`contract.${value}`), status: (value) => t(`lifecycle.${value}`), notice: (value) => t(`noticeState.${value}`) },
+    hide: model.sites.length === 1 ? ['site'] : [],
+  })
   const newButton = (
     <Button size="sm" variant="primary" heldReason={can.manageEmployees ? null : t('held.noManageEmployees')} onClick={() => actions?.onNew?.()} aria-keyshortcuts="c">
       <Plus size={14} aria-hidden /> {t('list.new')}
@@ -257,7 +267,7 @@ function Employees({ model, actions, extra, teamThread, teamThreadEmpty }: { mod
 
   const state = model.rows.problem ? (
     <EmptyState title={t('list.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : model.rows.items && model.rows.items.length === 0 ? (
+  ) : model.rows.items && model.rows.items.length === 0 && (filtered || !bar.term) ? (
     filtered ? (
       <EmptyState
         title={t('list.noMatch')}
@@ -267,9 +277,7 @@ function Employees({ model, actions, extra, teamThread, teamThreadEmpty }: { mod
             size="sm"
             onClick={() => {
               setQuery('')
-              actions?.onSearch?.('')
-              actions?.onTile?.(null)
-              actions?.onRows?.('ACTIVE')
+              actions?.onAddress?.({ q: '', tile: null, rows: 'ACTIVE', f: '' })
             }}
           >
             {t('common.clearFilters')}
@@ -379,7 +387,7 @@ function Employees({ model, actions, extra, teamThread, teamThreadEmpty }: { mod
                   <Link href={`${model.prefix}/admin/privacy`}>{t('dataProblem.openNotices')}</Link>
                 </Button>
               ) : problem.problem.code === 'NO_EMPLOYEE_CODE' ? (
-                <Button size="sm" onClick={() => actions?.onRows?.('MISSING_DATA')}>
+                <Button size="sm" onClick={() => actions?.onMissingCodes?.()}>
                   {t('dataProblem.show')}
                 </Button>
               ) : (
@@ -422,6 +430,7 @@ function Employees({ model, actions, extra, teamThread, teamThreadEmpty }: { mod
             rowId={(row) => row.id}
             columns={columns}
             count={model.rows.items ? t(model.rows.more ? 'list.countMore' : 'list.count', { count: model.rows.items.length }) : '—'}
+            filter={bar}
             search={search}
             tools={tools}
             selection={{

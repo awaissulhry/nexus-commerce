@@ -5,8 +5,10 @@ import Link from 'next/link'
 import { ArrowLeft, Download, Link2, MoreHorizontal, Search } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, FilterChip, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
+import { Button, FilterChip, Input, Pill, Tag } from '@nexus/ui/primitives'
 import { Modal, StepUpModal } from '../../../../../lib/i18n/ds-parts'
+import { ACCOUNT_MAPPING_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { listFilter, valuesIn } from '../../../../../list-frame/filters/model' // N33
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { listKeys } from '../../../../../list-frame/model'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
@@ -14,8 +16,8 @@ import { useLocale } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { accountingHref } from '../../model'
 import { ACCOUNTING_NAMESPACES, useAccountingWords } from '../../checks/words'
-import { MAPPING_KINDS, type MappingKey, type MappingKind } from '../api'
-import { keyId, keysOf, keyWordsOf, mappingHref, MAPPING_VIEWS, viewCounts, type MappingView as View } from '../model'
+import type { MappingKey } from '../api'
+import { keyId, keysOf, keyWordsOf, MAPPING_BAR, mappingHref, MAPPING_VIEWS, viewCounts, type MappingView as View } from '../model'
 import type { MappingActions, MappingPageModel } from '../view-model'
 import { BulkDialog } from './BulkDialog'
 import { JournalsCard, SwitchDialog } from './JournalsCard'
@@ -53,11 +55,12 @@ function Mapping({ model, actions }: { model: MappingPageModel; actions?: Mappin
   const answer = model.answer
   const query = typed ?? model.address.q
 
-  const rows = useMemo(() => (answer ? keysOf(answer.keys, { kind: model.address.kind, view: model.address.view, q: query }) : null), [answer, model.address.kind, model.address.view, query])
+  const rows = useMemo(() => (answer ? keysOf(answer.keys, { f: model.address.f, view: model.address.view, q: query }, answer.today) : null), [answer, model.address.f, model.address.view, query])
   // The selection is of the keys on screen: a key mapped out of this view (Map N keys) or filtered away leaves it.
   const visible = new Set((rows ?? []).map(keyId))
   const selected = (model.selected ? [...model.selected] : selectedOwn).filter((id) => visible.has(id))
-  const counts = answer ? viewCounts(answer.keys, model.address.kind) : null
+  const counts = answer ? viewCounts(answer.keys, { ...model.address, q: query }, answer.today) : null
+  const oneKind = valuesIn(ACCOUNT_MAPPING_FILTERS, model.address.f, 'kind').length === 1
   const day = (value: string) => formatDate(dayInstant(value), { locale })
 
   const columns = useMemo<ColDef<MappingKey>[]>(() => {
@@ -71,7 +74,7 @@ function Mapping({ model, actions }: { model: MappingPageModel; actions?: Mappin
           </Link>
           <span className="fw-fac-cell-sub">
             <code className="fw-fam-code">{data.key}</code>
-            {model.address.kind ? null : ` · ${t(`mapping.kind.${data.kind}`)}`}
+            {oneKind ? null : ` · ${t(`mapping.kind.${data.kind}`)}`}
           </span>
         </span>
       )
@@ -128,7 +131,7 @@ function Mapping({ model, actions }: { model: MappingPageModel; actions?: Mappin
       { colId: 'next', headerName: t('mapping.col.next'), minWidth: 180, flex: 1, cellRenderer: NextCell },
       { colId: 'earlier', headerName: t('mapping.col.earlier'), minWidth: 170, flex: 1, cellRenderer: EarlierCell },
     ]
-  }, [t, locale, model.prefix, model.address])
+  }, [t, locale, model.prefix, model.address, oneKind])
 
   if (!model.can.view) {
     return (
@@ -142,8 +145,8 @@ function Mapping({ model, actions }: { model: MappingPageModel; actions?: Mappin
   const bulkHold = model.can.manage ? (picked.some((key) => !key.posted) ? t('mapping.held.bulkNotPosted', { count: picked.filter((key) => !key.posted).length }) : undefined) : t('mapping.held.noManage')
   const state = model.problem ? (
     <EmptyState title={t('mapping.failed')} description={t(model.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : rows && rows.length === 0 ? (
-    query || model.address.kind || model.address.view !== 'all' ? (
+  ) : rows && rows.length === 0 && !model.address.f /* N33: the frame says that no row has these filters */ ? (
+    query || model.address.view !== 'all' ? (
       <EmptyState
         title={t('mapping.noMatch.title')}
         description={t(model.address.view === 'other' ? 'mapping.noMatch.other' : 'mapping.noMatch.body')}
@@ -179,22 +182,12 @@ function Mapping({ model, actions }: { model: MappingPageModel; actions?: Mappin
     />
   )
   const tools = (
-    <span className="fw-fac-inline">
-      <Select size="sm" aria-label={t('mapping.kindLabel')} value={model.address.kind ?? ''} onChange={(event) => actions?.onKind?.((event.target.value || null) as MappingKind | null)}>
-        <option value="">{t('mapping.allKinds')}</option>
-        {MAPPING_KINDS.map((kind) => (
-          <option key={kind} value={kind}>
-            {t(`mapping.kind.${kind}`)}
-          </option>
-        ))}
-      </Select>
-      <span className="fw-fac-inline" role="group" aria-label={t('mapping.viewsLabel')}>
-        {MAPPING_VIEWS.map((view: View) => (
-          <FilterChip key={view} pressed={model.address.view === view} count={counts ? String(counts[view]) : undefined} onClick={() => actions?.onView?.(view)}>
-            {t(`mapping.view.${view}`)}
-          </FilterChip>
-        ))}
-      </span>
+    <span className="fw-fac-inline" role="group" aria-label={t('mapping.viewsLabel')}>
+      {MAPPING_VIEWS.map((view: View) => (
+        <FilterChip key={view} pressed={model.address.view === view} count={counts ? String(counts[view]) : undefined} onClick={() => actions?.onView?.(view)}>
+          {t(`mapping.view.${view}`)}
+        </FilterChip>
+      ))}
     </span>
   )
 
@@ -244,7 +237,7 @@ function Mapping({ model, actions }: { model: MappingPageModel; actions?: Mappin
           <h3 className="fw-fac-h3">{t('mapping.factsTitle')}</h3>
           {answer ? (
             <ul className="fw-fac-list">
-              <li>{t('mapping.facts.keys', { count: viewCounts(answer.keys, null).all })}</li>
+              <li>{t('mapping.facts.keys', { count: answer.keys.filter((key) => key.posted).length })}</li>
               <li>{answer.unmapped > 0 ? t('mapping.facts.unmapped', { count: answer.unmapped }) : t('mapping.facts.allMapped')}</li>
               <li>{t('mapping.facts.rule')}</li>
               <li>{t('mapping.facts.where')}</li>
@@ -275,6 +268,7 @@ function Mapping({ model, actions }: { model: MappingPageModel; actions?: Mappin
           count={rows ? t('mapping.count', { count: rows.length }) : '—'}
           search={search}
           tools={tools}
+          filter={listFilter(ACCOUNT_MAPPING_FILTERS, { term: MAPPING_BAR.term(model.address), onTerm: (term) => actions?.onFilter?.(term), words: { kind: (value) => t(`mapping.kind.${value}`) } })}
           selection={{
             selected,
             onChange: setSelected,

@@ -51,6 +51,7 @@ import {
   receivablesHref,
   refusalOf,
   reminderSelectable,
+  remindersTerm,
   rowStatement,
   statementKey,
   statementOfAddress,
@@ -58,9 +59,11 @@ import {
   statementPdfHref,
   stepPhrase,
   tileAmount,
-  tileFilter,
+  tileOf,
+  tileTerm,
   TILE_IDS,
 } from './model'
+import { withParams } from '../_shared/model'
 import { designScreen as statementPdfScreen } from './statement/fixtures'
 import { EMAIL_STATUSES } from './view/ReminderDialog'
 import { rightRef } from '../../../lib/i18n/rights'
@@ -141,7 +144,7 @@ describe('the address', () => {
     const company = ROWS[0]!.company.id
     const address = addressOf(new URLSearchParams(`bucket=D61_90&q=gamma&asOf=2026-09-30&statement=${party}&company=${company}&currency=EUR&reminders=waiting`))
     expect(address).toMatchObject({
-      bucket: 'D61_90',
+      f: 'ageing:D61_90', // N33: the older word, in the filter bar
       q: 'gamma',
       asOf: '2026-09-30',
       statement: party,
@@ -151,16 +154,15 @@ describe('the address', () => {
       reminder: null,
     })
     expect(addressOf(new URLSearchParams('bucket=NOPE&asOf=2026-13-01&reminders=x&statement=nope'))).toMatchObject({
-      bucket: null,
+      f: '',
       asOf: null,
       reminders: 'toApprove',
       statement: null,
     })
-    expect(receivablesHref('/w/DEMO', address)).toBe(`/w/DEMO/finance/receivables?bucket=D61_90&q=gamma&asOf=2026-09-30&statement=${party}&company=${company}&currency=EUR&reminders=waiting`)
+    expect(receivablesHref('/w/DEMO', address)).toBe(`/w/DEMO/finance/receivables?f=ageing%3AD61_90&q=gamma&asOf=2026-09-30&statement=${party}&company=${company}&currency=EUR&reminders=waiting`)
     expect(receivablesHref('/w/DEMO', addressOf(null))).toBe('/w/DEMO/finance/receivables')
-    expect(ageingQueryOf(address, 'c1')).toEqual({ companyId: 'c1', partyId: null, asOf: '2026-09-30', q: 'gamma', bucket: 'D61_90', limit: 100, cursor: null })
-    expect(ageingQueryOf(addressOf(new URLSearchParams(`party=${party}`)), null).partyId).toBe(party)
-    expect(receivablesHref('/w/DEMO', addressOf(new URLSearchParams(`party=${party}&bucket=OVERDUE`)))).toBe(`/w/DEMO/finance/receivables?bucket=OVERDUE&party=${party}`)
+    expect(ageingQueryOf(address, 'c1')).toEqual({ companyId: 'c1', asOf: '2026-09-30', q: 'gamma', f: 'ageing:D61_90', limit: 100, cursor: null })
+    expect(addressOf(new URLSearchParams(`party=${party}&bucket=OVERDUE`)).f).toBe(`customer:${party};overdue:yes`)
     expect(statementOfAddress(address, null)).toEqual({
       partyId: party,
       companyId: company,
@@ -185,9 +187,28 @@ describe('the address', () => {
   })
 })
 
+describe('N33 the four filter bars of the page (f customers, f2 reminders, f3 credit limits, f4 stops)', () => {
+  const at = (query: string) => addressOf(new URLSearchParams(query))
+  it('a state picked for the reminders shows every reminder of it; taken out: the ones to approve', () => {
+    expect(at('reminders=waiting&f2=state:SKIPPED')).toMatchObject({ reminders: 'all', f2: 'state:SKIPPED' })
+    expect(remindersTerm(at('reminders=waiting'), 'level:2')).toEqual({ f2: 'level:2' })
+    expect(remindersTerm(at('f2=state:SKIPPED;level:2'), 'level:2')).toEqual({ f2: 'level:2', reminders: 'toApprove' })
+  })
+  it('the terms of one section never take away another section’s', () => {
+    const now = new URLSearchParams('f=overdue:yes&credit=OVER&f3=held:ORDERS&stops=all&f4=reason:DISPUTE')
+    expect(receivablesHref('/w/DEMO', addressOf(now), now)).toBe('/w/DEMO/finance/receivables?f=overdue%3Ayes&credit=OVER&f3=held%3AORDERS&stops=all&f4=reason%3ADISPUTE')
+    expect(withParams(now.toString(), { credit: null, f3: '' })).toBe('?f=overdue%3Ayes&stops=all&f4=reason%3ADISPUTE')
+  })
+})
+
 describe('tiles, age bar, words', () => {
-  it("each tile filters by the API's bucket; Open shows everyone; amounts by tile", () => {
-    expect(TILE_IDS.map(tileFilter)).toEqual([null, 'OVERDUE', 'D1_30', 'D31_60', 'D61_90', 'OVER_90'])
+  it('N33: a tile is the bar’s age; Open shows everyone; the other fields stay; amounts by tile', () => {
+    expect(TILE_IDS.map((tile) => tileTerm('', tile))).toEqual(['', 'overdue:yes', 'ageing:D1_30', 'ageing:D31_60', 'ageing:D61_90', 'ageing:OVER_90'])
+    for (const tile of TILE_IDS) expect(tileOf(tileTerm('country:IT;ageing:D1_30', tile)), tile).toBe(tile === 'D1_30' ? 'OPEN' : tile)
+    expect(tileTerm('country:IT;overdue:yes', 'OVER_90')).toBe('country:IT;ageing:OVER_90')
+    expect(tileTerm('country:IT;overdue:yes', 'OVERDUE')).toBe('country:IT')
+    expect(tileOf('ageing:D1_30,OVER_90')).toBeNull()
+    expect(tileOf('overdue:no')).toBeNull()
     const tile = AGEING.tiles[0]!
     expect(tileAmount(tile, 'OPEN')).toBe(2318000)
     expect(tileAmount(tile, 'OVERDUE')).toBe(1525000)

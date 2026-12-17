@@ -1,10 +1,13 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { reachesEveryParty, scopeWhere, type Actor, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
+import { AUDIT_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { asksOf, dayWhere, filterWhere } from '../list-filters/where' // N33
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains' // B-CP-025
 import { COST_HELD_ACTION_PREFIXES, COST_HELD_ACTIONS, COST_HELD_RECORDS, seesCostChanges } from './cost-held' // owr-b-81
+import { serverClock } from '../../core/time'
 import { fileRecordScope, reachesFileRecord } from '../files/record-scope'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { parseInstant } from '@nexus/factory-domain/core/time'
 import type { AuditEntryView, AuditListEntryView, AuditViewName } from './contract'
@@ -150,7 +153,21 @@ function viewWhere(view: AuditViewName): Prisma.AuditLogWhereInput {
   }
 }
 
+/** What the filter bar asks (N33), always beside the person's own scope. */
+export const auditBarWhere = (actor: Actor, term: string | undefined): Prisma.AuditLogWhereInput =>
+  filterWhere<typeof AUDIT_FILTERS, Prisma.AuditLogWhereInput>(AUDIT_FILTERS, asksOf(actor, AUDIT_FILTERS, term), {
+    who: (ask) => ({ actorId: { in: [...ask.values] } }),
+    surface: (ask) => ({ audience: { in: [...ask.values] as AuditEntryView['audience'][] } }),
+    recordType: (ask) => ({ recordType: { in: [...ask.values] } }),
+    area: (ask) => ({ OR: ask.values.map((area) => ({ action: { startsWith: `${area}.` } })) }),
+    company: (ask) => ({ companyId: { in: [...ask.values] } }),
+    site: (ask) => ({ siteId: { in: [...ask.values] } }),
+    when: (ask) => dayWhere<Prisma.AuditLogWhereInput>(ask, { today: businessDate(serverClock.now()), column: (at) => ({ at: at as never }), zone: BUSINESS_TIME_ZONE }),
+  })
+
 export interface AuditListQuery {
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
   readonly actorId?: string | undefined
   readonly audience?: AuditEntryView['audience'] | undefined
   readonly recordType?: string | undefined
@@ -219,6 +236,7 @@ export async function listAudit(
     ...(query.requestId ? [{ requestId: query.requestId }] : []),
     ...(query.view ? [viewWhere(query.view)] : []),
   ]
+  const bar = auditBarWhere(actor, query.f)
   let page: Prisma.AuditLogWhereInput = {}
   if (query.before) {
     const anchor = await client.auditLog.findFirst({ where: { AND: [scope, { id: query.before }] }, select: { id: true, at: true } })
@@ -226,7 +244,7 @@ export async function listAudit(
     page = { OR: [{ at: { lt: anchor.at } }, { at: anchor.at, id: { lt: anchor.id } }] }
   }
   const rows = await client.auditLog.findMany({
-    where: { AND: [scope, window, ...own, page] },
+    where: { AND: [scope, window, bar, ...own, page] },
     orderBy: [{ at: 'desc' }, { id: 'desc' }],
     take: query.limit + 1,
     select: ENTRY_SELECT,
@@ -250,7 +268,9 @@ export async function listAudit(
   }))
   let counts: Record<AuditViewName, number> | null = null
   if (query.withCounts) {
-    const count = (view: AuditViewName) => client.auditLog.count({ where: { AND: [scope, window, viewWhere(view)] } })
+    // N33: under the bar (and the record a history names), never under the view pressed now.
+    const record = query.recordType && query.recordId ? { recordType: query.recordType, recordId: query.recordId } : {}
+    const count = (view: AuditViewName) => client.auditLog.count({ where: { AND: [scope, window, bar, record, viewWhere(view)] } })
     const [roles, access, deletes, settings] = await Promise.all([count('roles'), count('access'), count('deletes'), count('settings')])
     counts = { roles, access, deletes, settings }
   }

@@ -16,6 +16,8 @@ import {
   type UseKind,
   type WordingFinding,
 } from '@nexus/factory-domain/compliance/claims/rules'
+import { SUSTAINABILITY_CLAIM_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
+import { addressBar, termOfAddress, withOlder } from '../../../list-frame/filters/model'
 import { issuePath, isApiError } from '../../../lib/api/errors'
 import type { Choices, Claim, ClaimBody, ClaimRecord, CountsAnswer } from './api'
 
@@ -47,7 +49,7 @@ export const sourcingCan = (permissions: readonly string[]): SourcingCan => ({
 
 /** The list's rows: current (drafts, approved, blocked), one state, or every claim. */
 export const STATE_FILTERS = ['current', 'all', ...CLAIM_STATES] as const
-export type StateFilter = (typeof STATE_FILTERS)[number]
+type StateFilter = (typeof STATE_FILTERS)[number]
 
 /** The design's tiles that are built (LWG certificates expiring stays Later: never a tile that says nothing). */
 export const TILES = ['approved', 'blocked', 'drafts'] as const
@@ -63,13 +65,14 @@ export type ClaimMode = 'view' | 'edit' | 'approve' | 'withdraw' | 'use'
 const MODES: readonly ClaimMode[] = ['view', 'edit', 'approve', 'withdraw', 'use']
 
 /**
- * `?state=current|all|DRAFT|APPROVED|BLOCKED|RETIRED&kind=<KIND>&scope=<SCOPE>&q=&open=<id>&tab=wording|evidence|where|activity
- * &do=edit|approve|withdraw|use&new=1&replaces=<id>` — the list's filters are the API's own (the export reads the same terms).
+ * `?state=current|all|DRAFT|APPROVED|BLOCKED|RETIRED&f=&q=&open=<id>&tab=wording|evidence|where|activity
+ * &do=edit|approve|withdraw|use&new=1&replaces=<id>` — the list's filters are the API's own (the export reads the same terms); an older
+ * link's `kind=` and `scope=` are read into `f`.
  */
 export interface SourcingAddress {
   state: StateFilter
-  kind: ClaimKind | null
-  scope: ClaimScope | null
+  /** The filter bar's term (N33): kind, scope, product, material, state, valid to. */
+  f: string
   q: string
   open: string | null
   tab: ClaimTab
@@ -79,7 +82,7 @@ export interface SourcingAddress {
   replaces: string | null
 }
 
-export const EMPTY_ADDRESS: SourcingAddress = { state: 'current', kind: null, scope: null, q: '', open: null, tab: 'wording', mode: 'view', add: false, replaces: null }
+export const EMPTY_ADDRESS: SourcingAddress = { state: 'current', f: '', q: '', open: null, tab: 'wording', mode: 'view', add: false, replaces: null }
 
 export function addressOf(params: { get(name: string): string | null }): SourcingAddress {
   const state = params.get('state')
@@ -89,8 +92,7 @@ export function addressOf(params: { get(name: string): string | null }): Sourcin
   const mode = params.get('do')
   return {
     state: state && (STATE_FILTERS as readonly string[]).includes(state) ? (state as StateFilter) : 'current',
-    kind: kind && (CLAIM_KINDS as readonly string[]).includes(kind) ? (kind as ClaimKind) : null,
-    scope: scope && (CLAIM_SCOPES as readonly string[]).includes(scope) ? (scope as ClaimScope) : null,
+    f: withOlder(SUSTAINABILITY_CLAIM_FILTERS, termOfAddress(params), { kind: kind && (CLAIM_KINDS as readonly string[]).includes(kind) ? kind : null, scope: scope && (CLAIM_SCOPES as readonly string[]).includes(scope) ? scope : null }),
     q: params.get('q')?.trim().slice(0, 80) ?? '',
     open: params.get('open')?.trim() || null,
     tab: tab && (CLAIM_TABS as readonly string[]).includes(tab) ? (tab as ClaimTab) : 'wording',
@@ -116,8 +118,7 @@ export function withAddress(address: SourcingAddress, change: Partial<SourcingAd
 export function addressText(address: SourcingAddress): string {
   const params = new URLSearchParams()
   if (address.state !== 'current') params.set('state', address.state)
-  if (address.kind) params.set('kind', address.kind)
-  if (address.scope) params.set('scope', address.scope)
+  if (address.f) params.set('f', address.f)
   if (address.q) params.set('q', address.q)
   if (address.open) params.set('open', address.open)
   if (address.open && address.tab !== 'wording') params.set('tab', address.tab)
@@ -128,8 +129,17 @@ export function addressText(address: SourcingAddress): string {
   return text ? `?${text}` : ''
 }
 
-/** Whether the list shows less than the default (an empty answer is then "nothing matches", not "no claims"). */
-export const isFiltered = (address: SourcingAddress): boolean => address.state !== 'current' || address.kind !== null || address.scope !== null || address.q !== ''
+/**
+ * The claims' filter bar: one state is its tile or its own `state=`; the list opens with the current ones (drafts, approved, blocked),
+ * "Retired too" beside the bar shows every claim, and a state picked in the bar looks in all of them.
+ */
+export const CLAIMS_BAR = addressBar<typeof SUSTAINABILITY_CLAIM_FILTERS, SourcingAddress>(SUSTAINABILITY_CLAIM_FILTERS, {
+  views: { key: 'state', field: 'state', states: { DRAFT: 'DRAFT', APPROVED: 'APPROVED', BLOCKED: 'BLOCKED', RETIRED: 'RETIRED' }, all: 'all', base: 'current' },
+})
+
+/** What the list and the tiles ask: the same bar and search (the tiles without the state: each picks its own). */
+export const claimsQuery = (address: SourcingAddress) => ({ state: address.state, f: address.f, q: address.q })
+export const claimCountsQuery = (address: SourcingAddress) => ({ f: CLAIMS_BAR.counts(address) ?? '', q: address.q })
 
 // ---- the tiles ----------------------------------------------------------------------------------------------------------------
 

@@ -8,7 +8,7 @@ import { UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { isListKey } from '../../../../list-frame/model'
 import { monthStep, moveMonth } from '../../_shared/calendar/model'
-import { failedKey, tilesOf, type TileId } from '../model'
+import { failedKey, tileActive, tileChange, type TileId, tilesOf } from '../model'
 import type { CalendarPageActions, CalendarPageModel } from '../view-model'
 import '../calendar.css'
 import { CalendarSection } from './CalendarSection'
@@ -92,7 +92,7 @@ function Page({ model, actions }: { model: CalendarPageModel; actions?: Calendar
   const tileClick = (id: TileId) => {
     if (id === 'roles') return goTo(orgRef)
     if (id === 'rls') return goTo(rlsRef)
-    actions?.onAddress?.({ tile: address.tile === id ? null : id, view: 'list' })
+    actions?.onAddress?.(tileChange(id, address))
     goTo(calendarRef)
   }
   const metrics: Metric[] = tilesOf(counts).map((tile): Metric => ({
@@ -100,7 +100,7 @@ function Page({ model, actions }: { model: CalendarPageModel; actions?: Calendar
     value: tile.value === null ? model.counts.status === 'loading' ? <Skeleton width={40} height={24} /> : '—' : String(tile.value),
     hint: t(`tile.${tile.id}.hint`),
     onClick: () => tileClick(tile.id),
-    active: (tile.id === 'overdue' || tile.id === 'dueSoon') && address.tile === tile.id,
+    active: tileActive(tile.id, address),
     ...(tile.id === 'overdue' && (tile.value ?? 0) > 0 ? { accent: 'var(--nds-danger)' } : {}),
     ...(tile.id === 'roles' && (tile.value ?? 0) > 0 ? { accent: 'var(--nds-warning)' } : {}),
   }))
@@ -127,7 +127,7 @@ function Page({ model, actions }: { model: CalendarPageModel; actions?: Calendar
             triggerProps={{ 'aria-label': t('band.more') }}
             items={[
               { id: 'org-print', label: t('band.printOrganisation'), href: `${model.prefix}/plant/calendar/organisation`, target: '_blank' },
-              { id: 'cal-print', label: t('band.printCalendar'), href: `${model.prefix}/plant/calendar/print`, target: '_blank' },
+              { id: 'cal-print', label: t('band.printCalendar'), href: `${model.prefix}/plant/calendar/print${address.f ? `?f=${encodeURIComponent(address.f)}` : ''}`, target: '_blank' },
               { id: 'export', label: t('band.export'), description: t('band.exportHint'), onSelect: () => actions?.onAddress?.({ view: 'list' }) },
               { id: 'keys', label: t('keys.title'), onSelect: () => setKeysOpen(true) },
             ]}

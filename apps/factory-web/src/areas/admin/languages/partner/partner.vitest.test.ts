@@ -45,7 +45,7 @@ describe('a partner contact’s language', () => {
     expect(languageName('de', 'en')).toBe('German')
   })
 
-  it('reads the contacts with the search and the cursor; writes a contact’s language at its version', async () => {
+  it('reads the contacts with the bar (N33), the search and the cursor; writes a contact’s language at its version', async () => {
     const calls: Array<{ method: string; url: string; body: unknown }> = []
     const answers = [
       { contacts: [row], nextCursor: 'n1', languages: ['it', 'en'] },
@@ -56,9 +56,9 @@ describe('a partner contact’s language', () => {
       return new Response(JSON.stringify(answers.shift()), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof globalThis.fetch
     const api = createApiClient({ baseUrl: '/api', fetch, company: 'DEMO', csrfToken: () => 'csrf' })
-    expect((await listContactLanguages(api, { q: ' anna ', cursor: 'c0' })).nextCursor).toBe('n1')
+    expect((await listContactLanguages(api, { f: 'out:en;from:PARTY', q: ' anna ', cursor: 'c0' })).nextCursor).toBe('n1')
     await setContactLanguage(api, row, 'en').catch(() => undefined)
-    expect(calls[0]!.url).toBe('/api/templates/languages/contacts?q=anna&cursor=c0&limit=50')
+    expect(calls[0]!.url).toBe('/api/templates/languages/contacts?f=out%3Aen%3Bfrom%3APARTY&q=anna&cursor=c0&limit=50')
     expect(`${calls[1]!.method} ${calls[1]!.url}`).toBe('PATCH /api/parties/p1/contacts/k1')
     expect(calls[1]!.body).toEqual({ version: 3, language: 'en' })
   })

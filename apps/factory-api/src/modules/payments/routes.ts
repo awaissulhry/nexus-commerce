@@ -153,7 +153,7 @@ export default defineRoutes('payments', manifest, async (app) => {
 
   app.get('/payments/bank/statements', { schema: listStatementsContract }, async (request) => listStatements(request, request.query))
 
-  app.get('/payments/bank/statements/:statementId', { schema: getStatementContract }, async (request) => getStatement(request, request.params.statementId))
+  app.get('/payments/bank/statements/:statementId', { schema: getStatementContract }, async (request) => getStatement(request, request.params.statementId, request.query))
 
   app.post('/payments/bank/statements/uploads', { schema: announceStatementContract }, async (request, reply) => reply.code(201).send(await announceStatement(request, request.body, idempotencyKeyFrom(request))))
 

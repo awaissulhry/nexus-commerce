@@ -62,8 +62,8 @@ export type CourseRef = z.infer<typeof courseRefSchema>
 const coursesSchema = z.object({ courses: z.array(courseSchema), complete: z.boolean(), canAdd: z.boolean(), canAddGroupWide: z.boolean(), law, today: z.string() })
 export type Courses = z.infer<typeof coursesSchema>
 
-export const listCourses = (api: ApiClient, query: { companyId?: string | null; status?: 'ACTIVE' | 'ARCHIVED' | 'all'; q?: string } = {}) =>
-  api.get('/safety/training/courses', { query: clean({ companyId: query.companyId, status: query.status, q: query.q?.trim() }), schema: coursesSchema })
+export const listCourses = (api: ApiClient, query: { companyId?: string | null; status?: 'ACTIVE' | 'ARCHIVED' | 'all'; q?: string; f?: string } = {}) =>
+  api.get('/safety/training/courses', { query: clean({ companyId: query.companyId, status: query.status, q: query.q?.trim(), f: query.f }), schema: coursesSchema })
 
 const roleRef = z.object({ id: z.string(), code: z.string(), name: z.string(), nameI18n: names, companyId: z.string(), siteId: z.string(), site: codeName })
 const classRef = z.object({ id: z.string(), code: z.string(), label: z.record(z.string(), z.string()), icon: z.string().nullable(), active: z.boolean() })
@@ -414,8 +414,8 @@ export type InstructionView = 'all' | 'unsigned' | 'signed' | 'voided'
 const instructionListSchema = z.object({ entries: z.array(instructionSchema), complete: z.boolean(), canAdd: z.boolean(), law: z.object({ instruction: z.string(), language: z.string() }), today: z.string() })
 export type InstructionList = z.infer<typeof instructionListSchema>
 
-export const listInstruction = (api: ApiClient, query: { companyId?: string | null; siteId?: string | null; employeeId?: string | null; view?: InstructionView; q?: string }) =>
-  api.get('/safety/training/instruction', { query: clean({ companyId: query.companyId, siteId: query.siteId, employeeId: query.employeeId, view: query.view, q: query.q?.trim() }), schema: instructionListSchema })
+export const listInstruction = (api: ApiClient, query: { companyId?: string | null; siteId?: string | null; employeeId?: string | null; view?: InstructionView; q?: string; f?: string }) =>
+  api.get('/safety/training/instruction', { query: clean({ companyId: query.companyId, siteId: query.siteId, employeeId: query.employeeId, view: query.view, q: query.q?.trim(), f: query.f }), schema: instructionListSchema })
 
 export interface InstructionBody {
   employeeId: string

@@ -81,9 +81,22 @@ const listSchema = z.object({
 })
 export type TaskList = z.infer<typeof listSchema>
 
-/** The inbox at a tile (at most 200 rows: the page says when there are more). */
+/** The inbox at a tile: every page of 200, at most INBOX_PAGES of them (the page says when there are more). N33: the bar filters whole rows. */
 export async function listTasks(api: ApiClient, tile: ApprovalTile, signal?: AbortSignal): Promise<TaskList> {
-  return api.get('/approvals/tasks', { query: { tile, limit: 200 }, schema: listSchema, signal })
+  return everyPage(
+    (cursor) => api.get('/approvals/tasks', { query: { tile, limit: 200, cursor: cursor ?? undefined }, schema: listSchema, signal }),
+    (first, next) => ({ ...first, notice: { changedSinceAsked: first.notice.changedSinceAsked + next.notice.changedSinceAsked }, rows: [...first.rows, ...next.rows], nextCursor: next.nextCursor }),
+  )
+}
+
+/** Pages of 200 the inbox reads of each source at most. */
+export const INBOX_PAGES = 5
+
+/** A list read page after page until it ends (or INBOX_PAGES pages): one answer, its `nextCursor` says whether more is left. */
+export async function everyPage<Answer extends { readonly nextCursor: string | null }>(read: (cursor: string | null) => Promise<Answer>, join: (sofar: Answer, next: Answer) => Answer): Promise<Answer> {
+  let answer = await read(null)
+  for (let page = 1; page < INBOX_PAGES && answer.nextCursor !== null; page += 1) answer = join(answer, await read(answer.nextCursor))
+  return answer
 }
 
 export async function getTask(api: ApiClient, id: string, signal?: AbortSignal): Promise<TaskDetail> {

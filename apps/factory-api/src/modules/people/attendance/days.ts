@@ -28,6 +28,7 @@ import { minimumGroupSizeFor, refusePersonKeys } from '../privacy/groups'
 // B-W2b-42: what an approved timesheet covers changes only after it is sent back.
 import { refuseCoveredDay } from '../overtime/timesheets'
 import { ownEmployeeId, personFor, rangeOf, refuseOwnDay, requireAttendance, siteFor } from './access'
+import { daysBar } from './bar'
 import { dayFactsOf, lockPerson, syncDayInCommand, type DayFacts } from './compute'
 import type { CountsQuery, ListDaysQuery } from './contract'
 import { presenceAt } from './presence'
@@ -39,7 +40,7 @@ import { absencesOf, anomaliesOf, DAY_SELECT, fullName, personOf, settingsOf, si
  *
  *   GET  /people/attendance/days                       the days of a site and range: their state, never a name or one
  *                                                      person's minutes (Owner answer W1); filters by team, line, status,
- *                                                      anomaly, manual; a person key is refused in words
+ *                                                      anomaly, manual and the filter bar (N33); a person key is refused in words
  *   GET  /people/attendance/counts                     the tiles (what blocks the month close), for groups of the
  *                                                      company's minimum size or more (ANA-075)
  *   GET  /people/attendance/days/:dayId                one person's day: the name, the clock events with their source,
@@ -84,6 +85,7 @@ export async function listDays(caller: CommandCaller, query: ListDaysQuery) {
     await requireAttendance(db, site.id)
     const range = rangeOf(query, site.timezone)
     const limit = query.limit ?? 100
+    const bar = daysBar(context, query.f, range.today)
     const where: Prisma.AttendanceDayWhereInput = {
       ...selectionWhere(site.id, range, query),
       ...(query.status ? { status: query.status } : {}),
@@ -93,7 +95,7 @@ export async function listDays(caller: CommandCaller, query: ListDaysQuery) {
     const cursor = query.cursor ? /^(\d{4}-\d{2}-\d{2})\|([0-9a-f-]{36})$/.exec(query.cursor) : null
     if (query.cursor && !cursor) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', message: 'Use nextCursor as given.' }])
     const after: Prisma.AttendanceDayWhereInput = cursor ? { OR: [{ date: { lt: dateOf(cursor[1]!) } }, { date: dateOf(cursor[1]!), id: { lt: cursor[2]! } }] } : {}
-    const rows = await db.attendanceDay.findMany({ where: { AND: [where, after] }, select: DAY_SELECT, orderBy: [{ date: 'desc' }, { id: 'desc' }], take: limit + 1 })
+    const rows = await db.attendanceDay.findMany({ where: { AND: [where, bar.where, after] }, select: DAY_SELECT, orderBy: [{ date: 'desc' }, { id: 'desc' }], take: limit + 1 })
     const page = rows.slice(0, limit)
     const ids = page.map((row) => row.id)
     const open = ids.length === 0 ? [] : await db.attendanceAnomaly.findMany({ where: { dayId: { in: ids }, resolvedAt: null }, select: { dayId: true, kind: true } })
@@ -136,32 +138,35 @@ export async function listDays(caller: CommandCaller, query: ListDaysQuery) {
 
 // ---- the tiles -------------------------------------------------------------------------------------------------------
 
+/** The tiles under the page's month, team and line and the list's bar (N33; the page leaves the state out of it, which each tile picks itself). */
 export async function dayCounts(caller: CommandCaller, query: CountsQuery) {
   const context = officeOf(caller)
   return caller.withClient(async (db) => {
     const site = await siteFor(db, context, query.siteId, READ)
     await requireAttendance(db, site.id)
     const range = rangeOf(query, site.timezone)
+    const bar = daysBar(context, query.f, range.today)
     const minimum = await minimumGroupSizeFor(db, site.companyId)
     const peopleWhere: Prisma.EmployeeWhereInput = {
       AND: [
         { siteId: site.id, startDate: { lte: dateOf(range.to) }, OR: [{ endDate: null }, { endDate: { gte: dateOf(range.from) } }] },
         query.teamId ? { teamMemberships: { some: { teamId: query.teamId, ...currentMember(range.today) } } } : {},
         query.lineId ? { homeLineId: query.lineId } : {},
+        bar.people,
       ],
     }
     const people = await db.employee.count({ where: peopleWhere })
     const empty = { openAnomalies: null, daysToApprove: null, cleanDaysToApprove: null, absencesWithoutCode: null, manualDays: null, clockedInNow: null }
     if (!groupShown(people, minimum)) return { siteId: site.id, from: range.from, to: range.to, people: null, tooFew: true, words: TOO_FEW_WORDS, tiles: empty }
-    const days = selectionWhere(site.id, range, query)
+    const days: Prisma.AttendanceDayWhereInput = { AND: [selectionWhere(site.id, range, query), bar.where] }
     const past = { date: { lt: dateOf(range.today) } }
     const uncoded: Prisma.AttendanceDayWhereInput = { plannedStartMinute: { not: null }, firstInAt: null, absenceMinutes: 0 }
-    const openAnomalies = await db.attendanceAnomaly.count({ where: { resolvedAt: null, day: days } })
+    const openAnomalies = await db.attendanceAnomaly.count({ where: { resolvedAt: null, day: days, ...(bar.kinds ? { kind: { in: [...bar.kinds] } } : {}) } })
     const daysToApprove = await db.attendanceDay.count({ where: { AND: [days, past, { status: { in: ['OPEN', 'NEEDS_FIX'] } }] } })
     const cleanDaysToApprove = await db.attendanceDay.count({ where: { AND: [days, past, { status: 'OPEN' }, { NOT: uncoded }] } })
     const absencesWithoutCode = await db.attendanceDay.count({ where: { AND: [days, past, uncoded, { status: { in: ['OPEN', 'NEEDS_FIX'] } }] } })
     const manualDays = await db.attendanceDay.count({ where: { AND: [days, { manual: true }] } })
-    const presence = await presenceAt(db, site, serverClock.now(), query)
+    const presence = await presenceAt(db, site, serverClock.now(), { teamId: query.teamId, lineId: query.lineId, teams: bar.teams, lines: bar.lines })
     return {
       siteId: site.id,
       from: range.from,

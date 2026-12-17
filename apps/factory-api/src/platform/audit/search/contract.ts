@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { grainedJson } from '@nexus/factory-domain/money/marked'
 import { fieldLineView } from '../../threads/contract'
 import { AUDIT_AUDIENCES, AUDIT_VIEWS, auditListEntry, RECORD_TYPE } from '../contract'
@@ -34,6 +35,8 @@ export const searchQuery = {
   siteId: id().optional(),
   requestId: z.string().min(1).max(100).optional(),
   view: z.enum(AUDIT_VIEWS).optional(),
+  /** N33: the filter bar. */
+  f: filterTerm(),
   from: instant().optional(),
   to: instant().optional(),
 }

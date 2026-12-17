@@ -81,12 +81,6 @@
     "count_one": "{count} request",
     "count_other": "{count} requests",
     "search": "Search number, supplier or material",
-    "statusHeading": "Status",
-    "allStatuses": "Every status",
-    "statusMenu": "Status: {status}",
-    "kindHeading": "Kind of declaration",
-    "allKinds": "Every kind",
-    "kindMenu": "Kind: {kind}",
     "col": {
       "number": "Request",
       "supplier": "Supplier",
@@ -435,13 +429,6 @@
     "countPlain_one": "{count} material",
     "countPlain_other": "{count} materials",
     "search": "Search code or name",
-    "stateHeading": "Profile",
-    "allStates": "Every profile",
-    "stateMenu": "Profile: {state}",
-    "stateCount": "{state} ({count})",
-    "kindHeading": "Kind",
-    "allKinds": "Every kind",
-    "kindMenu": "Kind: {kind}",
     "col": {
       "material": "Material",
       "kind": "Kind",
@@ -692,9 +679,6 @@
     "count_one": "{count} substance",
     "count_other": "{count} substances",
     "search": "Search name, CAS or group",
-    "listHeading": "List",
-    "allLists": "Every list",
-    "listMenu": "List: {list}",
     "showArchived": "Show archived",
     "group": "Group {group}",
     "archived": "Archived",
@@ -722,6 +706,10 @@
     "empty": {
       "title": "No restricted substances yet",
       "body": "Load the starter list of public law, then import your yearly AFIRM list or a brand's RSL."
+    },
+    "status": {
+      "ACTIVE": "In use",
+      "ARCHIVED": "Archived"
     }
   },
   "rules": {
@@ -744,6 +732,11 @@
       "proof": "Proved by",
       "law": "Law",
       "switch": "Switch"
+    },
+    "source": {
+      "LAW": "Law",
+      "INDUSTRY": "Industry list",
+      "CUSTOMER": "A brand"
     }
   },
   "evidence": {

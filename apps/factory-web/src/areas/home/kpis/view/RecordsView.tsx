@@ -14,7 +14,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../lib/records/record-links'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { DrillAnswer, KpiRecord } from '../api'
-import { drillColumnWidths, drillView, PERIOD_DRILLS, spanProblem, type DrillRow, type DrillSpan } from '../drills'
+import { drillColumnWidths, drillFilter, drillView, PERIOD_DRILLS, spanProblem, type DrillRow, type DrillSpan } from '../drills'
 import { drillNameOf, kpiHref, wordsOf, type KpisAbilities } from '../model'
 import '../kpis.css'
 
@@ -35,6 +35,8 @@ export interface RecordsModel {
   readonly kpi: Loaded<KpiRecord>
   /** The period read (from the address, else the KPI's current period). */
   readonly span: DrillSpan
+  /** N33: the filter bar's term. */
+  readonly f?: string
   readonly drill: Loaded<DrillAnswer> & { readonly reading?: boolean }
   /** The office pages that are built (company-free): a row opens its record's page, else its panels. */
   readonly built: ReadonlySet<string>
@@ -43,6 +45,7 @@ export interface RecordsModel {
 
 export interface RecordsActions {
   onSpan?: (span: { from: string; to: string }) => void
+  onFilter?: (term: string) => void
   onRetry?: () => void
 }
 
@@ -154,7 +157,7 @@ function RecordsScreen({ model, actions }: { model: RecordsModel; actions?: Reco
         </div>
       )}
 
-      {problem && !model.drill.value ? (
+      {problem && !model.drill.value && !model.f /* N33: the bar stays, to take a wrong filter out */ ? (
         <Card padded>
           <EmptyState
             icon={<ShieldOff size={24} aria-hidden />}
@@ -176,7 +179,8 @@ function RecordsScreen({ model, actions }: { model: RecordsModel; actions?: Reco
               {t(problem.key, problem.params)}
             </Banner>
           )}
-          {view ? <MetricStrip minTileWidth={180} metrics={view.metrics.map((metric) => ({ label: metric.label, value: metric.value, hint: metric.hint }))} /> : <Skeleton width="100%" height={72} />}
+          {view ? <MetricStrip minTileWidth={180} metrics={view.metrics.map((metric) => ({ label: metric.label, value: metric.value, hint: metric.hint }))} /> : problem ? null : <Skeleton width="100%" height={72} />}
+          {view && model.f ? <p className="fw-kpilib-muted">{t('records.filtered')}</p> : null}
           {view?.notes.map((note) => (
             <p key={note} className="fw-kpilib-muted">
               {note}
@@ -188,12 +192,13 @@ function RecordsScreen({ model, actions }: { model: RecordsModel; actions?: Reco
             </h2>
             <ListFrame<DrillRow>
               label={t('records.rows')}
-              rows={view ? view.rows : null}
+              rows={view ? view.rows : problem ? [] : null}
               rowId={(row) => row.id}
               columns={columns}
               count={view ? (view.more > 0 ? t('records.countMore', { count: view.rows.length, more: view.more }) : t('records.count', { count: view.rows.length })) : '—'}
               cards={{ hrefOf: (row) => `${model.prefix}${recordAddress(row.record, model.built)}` }}
-              state={view && view.rows.length === 0 ? <EmptyState icon={<ListTree size={22} aria-hidden />} title={t('records.empty')} description={t(withPeriod ? 'records.emptyBody' : 'records.emptyNow')} /> : null}
+              filter={drillFilter(drillName, { term: model.f ?? '', onTerm: (next) => actions?.onFilter?.(next) }, t)}
+              state={view && view.rows.length === 0 && !model.f ? <EmptyState icon={<ListTree size={22} aria-hidden />} title={t('records.empty')} description={t(withPeriod ? 'records.emptyBody' : 'records.emptyNow')} /> : null}
               title={name ?? t('records.rows')}
             />
             {view && view.more > 0 && <p className="fw-kpilib-muted">{t('records.more', { count: view.more })}</p>}

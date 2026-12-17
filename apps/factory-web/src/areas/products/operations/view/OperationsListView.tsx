@@ -248,7 +248,7 @@ function OperationsList({ model, actions }: { model: OperationsListViewModel; ac
           ) : undefined,
         },
         onRetry: () => actions?.onRetry?.(),
-        onClear: () => actions?.onFilters?.(NO_FILTERS),
+        onClear: () => actions?.onFilters?.({ ...NO_FILTERS, f2: model.filters.f2 }),
       })
     : undefined
   const archiveReason = archiveHeld(picked, model.can)
@@ -311,7 +311,7 @@ function OperationsList({ model, actions }: { model: OperationsListViewModel; ac
       <SmvFromList model={model.smvChange ?? null} notice={model.smvNotice} actions={actions?.smvChange} onClose={() => actions?.onProposeSmv?.(null)} onDismissNotice={() => actions?.onDismissSmvNotice?.()} />
       {model.filters.view === 'smv' && model.waiting ? (
         // B-W2b-235: the tile's view — the SMV changes waiting for approval, Approve N.
-        <WaitingList model={model.waiting} actions={actions?.waiting} prefix={model.prefix} userId={model.userId ?? null} selected={model.waitingSelected} confirmOpen={model.waitingConfirm} />
+        <WaitingList model={model.waiting} term={model.filters.f2} onTerm={(f2) => actions?.onFilters?.({ ...model.filters, f2 })} actions={actions?.waiting} prefix={model.prefix} userId={model.userId ?? null} selected={model.waitingSelected} confirmOpen={model.waitingConfirm} />
       ) : (
         <ListFrame<OperationRow>
           label={t('operations.list.tableLabel')}

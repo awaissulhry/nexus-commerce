@@ -43,10 +43,6 @@
     "unknown": "Non ancora noto",
     "active": "Mostra solo questi: premi di nuovo per tutti gli ordini"
   },
-  "filter": {
-    "below": "Sotto il minimo",
-    "clear": "Mostra tutti gli ordini (togli Sotto il minimo)"
-  },
   "detail": {
     "floorTitle": "Margine minimo",
     "quotedBelow": "Il suo preventivo era stato approvato sotto il minimo: un sì lo ha lasciato passare."

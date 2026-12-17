@@ -6,17 +6,18 @@ import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/
 import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Pill, SegmentedControl, Tag } from '@nexus/ui/primitives'
-import { SUBSTANCE_LISTS } from '@nexus/factory-domain/compliance/substances/rules'
+import { SUBSTANCE_FILTERS, SUBSTANCE_RULE_FILTERS, TEST_PLAN_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { listFilter, rowChoices } from '../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import { Freshness, NoAccess, NoticeBanner, PageHead } from '../../../../quality/_shared/parts'
 import { ShortcutsDialog, useListWords } from '../../view/parts'
 import type { Substance, SubstanceRule, TestPlan } from '../api'
 import { DEPTH_NAMESPACE, DepthMessages } from '../frame/parts'
-import { limitOf, newestOf, PARTS, ruleSwitchHeld, rulesOf, sourceKeys, type Held, type SubstancesAddress, type SubstancesPart } from '../model'
+import { limitOf, newestOf, PARTS, ruleSwitchHeld, rulesOf, shownPlans, shownRules, shownSubstances, sourceKeys, type Held, type SubstancesAddress, type SubstancesPart } from '../model'
 import type { SubstancesViewModel } from '../view-model'
 import { SubstanceDialogs, type SubstanceDialogActions } from './dialogs'
 
@@ -77,7 +78,7 @@ function Substances({ model, actions }: { model: SubstancesViewModel; actions?: 
       {model.frame.tiles.length > 0 && <MetricStrip metrics={[...model.frame.tiles]} />}
       {model.frame.switcher}
       <div className="fw-mt-parts">
-        <SegmentedControl ariaLabel={t('rsl.parts')} options={PARTS.map((value) => ({ value, label: t(`rsl.part.${value}`) }))} value={part} onChange={(value) => choose({ part: value as SubstancesPart, switchId: null, plan: null, q: '', list: null })} />
+        <SegmentedControl ariaLabel={t('rsl.parts')} options={PARTS.map((value) => ({ value, label: t(`rsl.part.${value}`) }))} value={part} onChange={(value) => choose({ part: value as SubstancesPart, switchId: null, plan: null, q: '', f: '' })} />
       </div>
       {part === 'substances' && <SubstancesPartView model={model} actions={actions} ownKeys={ownKeys} />}
       {part === 'rules' && <RulesPartView model={model} actions={actions} ownKeys={ownKeys} />}
@@ -108,7 +109,9 @@ function SubstancesPartView({ model, actions, ownKeys }: PartProps) {
   const q = useT('quality')
   const locale = useLocale()
   const address = model.address
-  const rows = useMemo(() => model.substances.value?.substances ?? [], [model.substances.value])
+  const whole = model.substances.value?.substances
+  const rows = useMemo(() => shownSubstances(whole ?? [], address), [whole, address])
+  const groups = useMemo(() => rowChoices(whole, (row) => (row.groupCode ? { value: row.groupCode, label: row.groupCode } : null)), [whole]) // N33: read whole, so the bar says the list's own groups
   const bulk = useBulk(model, actions, 'substances')
   const choose = (change: Partial<SubstancesAddress>) => actions?.onAddress?.(change)
   const columns = useMemo<ColDef<Substance>[]>(() => {
@@ -159,15 +162,8 @@ function SubstancesPartView({ model, actions, ownKeys }: PartProps) {
 
   const versions = model.versions.value?.versions ?? []
   const newest = newestOf(versions)
-  const filtered = address.list !== null || address.q.trim() !== '' || address.all
+  const filtered = address.q.trim() !== '' || address.all
   const starterHeld = !model.can.manage ? t('held.substances') : !model.online ? t('held.offline') : null
-  const listItems: MenuItemDef[] = [
-    { id: 'heading', heading: true, label: t('rsl.listHeading') },
-    { id: 'all', label: t('rsl.allLists'), checked: address.list === null, onSelect: () => choose({ list: null }) },
-    ...SUBSTANCE_LISTS.map((list) => ({ id: list, label: t(`list.${list}`), checked: address.list === list, onSelect: () => choose({ list }) })),
-    { id: 'sep', separator: true },
-    { id: 'archived', label: t('rsl.showArchived'), checked: address.all, onSelect: () => choose({ all: !address.all }) },
-  ]
   const moreItems: MenuItemDef[] = [
     { id: 'starter', label: t('rsl.starter'), onSelect: () => actions?.onStarter?.(true), disabled: !!starterHeld, description: starterHeld ?? t('rsl.starterHint') },
     model.can.imports ? { id: 'import', label: t('rsl.import'), href: `${model.prefix}/admin/import?importer=compliance.substances`, description: t('rsl.importHint') } : { id: 'import', label: t('rsl.import'), disabled: true, description: t('held.imports') },
@@ -182,9 +178,9 @@ function SubstancesPartView({ model, actions, ownKeys }: PartProps) {
   )
   const state = model.substances.problem ? (
     failedState(t, q, model.substances.problem, actions?.onRetry)
-  ) : model.substances.value !== null && rows.length === 0 ? (
-    filtered ? (
-      <EmptyState title={t('list.noMatch')} action={<Button size="sm" onClick={() => choose({ list: null, q: '', all: false })}>{t('list.clearAll')}</Button>} />
+  ) : whole && rows.length === 0 ? (
+    address.f ? undefined : whole.length > 0 ? (
+      <EmptyState title={t('list.noMatch')} action={filtered ? <Button size="sm" onClick={() => choose({ q: '', all: false })}>{t('list.clearAll')}</Button> : undefined} />
     ) : (
       <EmptyState icon={<FlaskConical size={24} aria-hidden />} title={t('rsl.empty.title')} description={t('rsl.empty.body')} action={<Button variant="primary" heldReason={starterHeld} onClick={() => actions?.onStarter?.(true)}>{t('rsl.starter')}</Button>} />
     )
@@ -210,20 +206,20 @@ function SubstancesPartView({ model, actions, ownKeys }: PartProps) {
         search={<Input size="sm" type="search" leadingIcon={<Search size={14} aria-hidden />} aria-label={t('rsl.search')} placeholder={t('rsl.search')} value={address.q} onChange={(event) => choose({ q: event.target.value })} />}
         tools={
           <>
-            <Menu label={t('rsl.listMenu', { list: address.list ? t(`list.${address.list}`) : t('rsl.allLists') })} items={listItems} />
-            {filtered && (
+            <FilterChip pressed={address.all} onClick={() => choose({ all: !address.all })}>
+              {t('rsl.showArchived')}
+            </FilterChip>
+            {address.q.trim() !== '' && (
               <span className="fw-q-chips" aria-label={t('list.activeFilters')}>
-                {address.list && chip('list', t(`list.${address.list}`), () => choose({ list: null }))}
-                {address.all && chip('all', t('rsl.showArchived'), () => choose({ all: false }))}
-                {address.q.trim() !== '' && chip('q', `“${address.q.trim()}”`, () => choose({ q: '' }))}
+                {chip('q', `“${address.q.trim()}”`, () => choose({ q: '' }))}
               </span>
             )}
           </>
         }
+        filter={listFilter(SUBSTANCE_FILTERS, { term: address.f, onTerm: (f) => choose({ f }), words: { list: (value) => t(`list.${value}`), status: (value) => t(`rsl.status.${value}`) }, own: { group: groups } })}
         right={<Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('list.more') }} items={moreItems} />}
         selection={{ selected: model.selected, onChange: (ids) => actions?.onSelect?.(ids), actions: bulk }}
         updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}
-        more={model.substances.value?.more ? { label: t('list.showMore', { count: 50 }), onMore: () => undefined, held: t('held.listMax', { max: 2000 }) } : null}
         keys={ownKeys}
         onHelp={() => actions?.onKeys?.(true)}
         state={state}
@@ -238,7 +234,9 @@ function RulesPartView({ model, actions, ownKeys }: PartProps) {
   const ds = useDsWords()
   const locale = useLocale()
   const address = model.address
-  const rows = useMemo(() => model.rules.value?.rules ?? [], [model.rules.value])
+  const whole = model.rules.value?.rules
+  const rows = useMemo(() => shownRules(whole ?? [], address), [whole, address])
+  const brands = useMemo(() => rowChoices(whole, (rule) => (rule.customer ? { value: rule.customer.id, label: rule.customer.name } : null)), [whole]) // N33
   const bulk = useBulk(model, actions, 'rules')
   const live = useRef({ model, actions })
   live.current = { model, actions }
@@ -316,12 +314,18 @@ function RulesPartView({ model, actions, ownKeys }: PartProps) {
             {t('rsl.showArchived')}
           </FilterChip>
         }
+        filter={listFilter(SUBSTANCE_RULE_FILTERS, {
+          term: address.f,
+          onTerm: (f) => choose({ f }),
+          words: { rule: (value) => t(`ruleCode.${value}`), materialKind: (value) => t(`materialKind.${value}`), source: (value) => t(`rules.source.${value}`), status: (value) => t(`rsl.status.${value}`) },
+          own: { brand: brands },
+        })}
         right={<Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('list.more') }} items={[{ id: 'export', label: t('list.exportView'), onSelect: () => actions?.onExport?.('rules', null), disabled: rows.length === 0 }, { id: 'sep', separator: true }, { id: 'keys', label: t('keys.title'), onSelect: () => actions?.onKeys?.(true) }]} />}
         selection={{ selected: model.selected, onChange: (ids) => actions?.onSelect?.(ids), actions: bulk }}
         updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}
         keys={ownKeys}
         onHelp={() => actions?.onKeys?.(true)}
-        state={model.rules.problem ? failedState(t, q, model.rules.problem, actions?.onRetry) : model.rules.value && rows.length === 0 ? <EmptyState title={t('rules.empty')} /> : undefined}
+        state={model.rules.problem ? failedState(t, q, model.rules.problem, actions?.onRetry) : whole && rows.length === 0 && !address.f ? <EmptyState title={t(whole.length > 0 ? 'list.noMatch' : 'rules.empty')} /> : undefined}
       />
     </>
   )
@@ -331,7 +335,9 @@ function PlansPartView({ model, actions, ownKeys }: PartProps) {
   const t = useT(DEPTH_NAMESPACE)
   const q = useT('quality')
   const address = model.address
-  const rows = useMemo(() => model.plans.value?.plans ?? [], [model.plans.value])
+  const whole = model.plans.value?.plans
+  const rows = useMemo(() => shownPlans(whole ?? [], address), [whole, address])
+  const materials = useMemo(() => rowChoices(whole, (plan) => (plan.item ? { value: plan.item.id, label: `${plan.item.code} · ${plan.item.name}` } : null)), [whole]) // N33
   const bulk = useBulk(model, actions, 'plans')
   const live = useRef({ model, actions })
   live.current = { model, actions }
@@ -409,6 +415,12 @@ function PlansPartView({ model, actions, ownKeys }: PartProps) {
             {t('rsl.showArchived')}
           </FilterChip>
         }
+        filter={listFilter(TEST_PLAN_FILTERS, {
+          term: address.f,
+          onTerm: (f) => choose({ f }),
+          words: { test: (value) => t(`test.${value}`), materialKind: (value) => t(`materialKind.${value}`), frequency: (value) => t(`frequency.${value}`), status: (value) => t(`rsl.status.${value}`) },
+          own: { material: materials },
+        })}
         right={<Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('list.more') }} items={[{ id: 'export', label: t('list.exportView'), onSelect: () => actions?.onExport?.('plans', null), disabled: rows.length === 0 }, { id: 'sep', separator: true }, { id: 'keys', label: t('keys.title'), onSelect: () => actions?.onKeys?.(true) }]} />}
         selection={{ selected: model.selected, onChange: (ids) => actions?.onSelect?.(ids), actions: bulk }}
         updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}
@@ -418,7 +430,7 @@ function PlansPartView({ model, actions, ownKeys }: PartProps) {
         state={
           model.plans.problem ? (
             failedState(t, q, model.plans.problem, actions?.onRetry)
-          ) : model.plans.value && rows.length === 0 ? (
+          ) : whole && rows.length === 0 && !address.f ? (
             <EmptyState icon={<Power size={24} aria-hidden />} title={t('plan.empty.title')} description={t('plan.empty.body')} action={<Button variant="primary" heldReason={manageHeld} onClick={() => choose({ plan: 'new' })}>{t('plan.new')}</Button>} />
           ) : undefined
         }

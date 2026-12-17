@@ -9,10 +9,10 @@ import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { useCoalesced, useLive } from '../../_shared/buying/hooks'
 import { liveMatches } from '../../quality/_shared/hooks'
 import { whatYouSee } from '../_shared/api'
-import { csvText, TIME_ZONE } from '../_shared/model'
+import { csvText, TIME_ZONE, todayIn } from '../_shared/model'
 import type { SightState } from '../_shared/parts'
 import { decide, getOperation, getOperations, getOverview, getReview, getTrend, type Operations, type OperationRow, type Overview, type ReviewEntry, type ReviewQueue, type Trend } from './api'
-import { efficiencyAddressOf, efficiencyAddressText, efficiencyCan, efficiencyProblem, LAYOUT_KEY, linesCsvRows, operationLabel, operationsRange, privacyFirst, sectionSpecs, type DecisionChoice, type EfficiencyAddress, type EfficiencyProblem } from './model'
+import { efficiencyAddressOf, efficiencyAddressText, efficiencyCan, efficiencyProblem, LAYOUT_KEY, linesCsvRows, operationLabel, operationsRange, privacyFirst, REVIEW_BAR, reviewUnder, sectionSpecs, type DecisionChoice, type EfficiencyAddress, type EfficiencyProblem } from './model'
 import { usePersonDialog } from './use-person'
 import { useReviewDetail } from './use-review'
 import { EfficiencyView, type BulkState, type CsvWords, type EfficiencyNotice, type OperationPop, type Read } from './view/EfficiencyView'
@@ -23,7 +23,7 @@ const OWN_MS = 5000
 
 type Ref = { id: string; code: string; name: string }
 
-/** The refs seen so far, kept across a narrowed read: a chosen line or style stays offered. */
+/** The refs seen so far, kept across a narrowed read: a chosen line stays offered. */
 const merged = (current: readonly Ref[], seen: readonly Ref[]): Ref[] => {
   const all = new Map(current.map((entry) => [entry.id, entry]))
   for (const entry of seen) all.set(entry.id, entry)
@@ -57,7 +57,6 @@ export function EfficiencyPage() {
   const [operations, setOperations] = useState<Read<Operations>>({ status: 'idle' })
   const [review, setReview] = useState<Read<ReviewQueue>>({ status: 'idle' })
   const [lines, setLines] = useState<Ref[]>([])
-  const [styles, setStyles] = useState<Ref[]>([])
   const [updates, setUpdates] = useState(0)
   const [notice, setNotice] = useState<EfficiencyNotice | null>(null)
   const [bulk, setBulk] = useState<BulkState | null>(null)
@@ -101,7 +100,7 @@ export function EfficiencyPage() {
   }, [api, siteId])
 
   // The scope's terms one by one: opening the review's detail changes the address, not the figures.
-  const { from, to, lineId, styleId, compare, day } = address
+  const { from, to, lineId, compare, day } = address
   const readFigures = useCallback(async () => {
     if (!siteId) return
     const turn = ++generation.current
@@ -115,10 +114,10 @@ export function EfficiencyPage() {
     await Promise.all([
       settle(setOverview, getOverview(api, { ...scopeOf, compare })),
       settle(setTrend, getTrend(api, scopeOf)),
-      settle(setOperations, getOperations(api, { ...scopeOf, ...operationsRange({ from, to, day }), styleId })),
+      settle(setOperations, getOperations(api, { ...scopeOf, ...operationsRange({ from, to, day }) })),
       readReview(),
     ])
-  }, [api, siteId, from, to, lineId, styleId, compare, day, readReview])
+  }, [api, siteId, from, to, lineId, compare, day, readReview])
 
   useEffect(() => {
     if (!can.view || !sightReady) {
@@ -138,14 +137,10 @@ export function EfficiencyPage() {
 
   useEffect(() => {
     setLines([])
-    setStyles([])
   }, [siteId])
   useEffect(() => {
     if (overview.status === 'ready') setLines((current) => merged(current, overview.value.lines.flatMap((row) => (row.line ? [row.line] : []))))
   }, [overview])
-  useEffect(() => {
-    if (operations.status === 'ready') setStyles((current) => merged(current, operations.value.operations.map((row) => row.style)))
-  }, [operations])
 
   const later = useCoalesced(() => setUpdates((count) => count + 1), 1000)
   const refreshQueue = useCoalesced(() => void readReview(), 1000)
@@ -158,7 +153,7 @@ export function EfficiencyPage() {
     can.view && sightReady,
   )
 
-  const go = (change: Partial<EfficiencyAddress>) => router.replace(`${pathname}${efficiencyAddressText({ ...address, ...change })}`)
+  const go = (change: Partial<EfficiencyAddress>) => router.replace(`${pathname}${efficiencyAddressText({ ...address, ...change })}`, { scroll: false })
 
   const queue = review.status === 'ready' ? review.value : null
   const detail = useReviewDetail(api, siteId, address.open, () => {
@@ -249,7 +244,6 @@ export function EfficiencyPage() {
         operations,
         review,
         lines,
-        styles,
         updates,
         notice,
         bulk,
@@ -259,7 +253,7 @@ export function EfficiencyPage() {
         specs,
         arranging,
         timeZone: TIME_ZONE,
-        detail: address.open ? { ...detail.state, ids: queue?.queue.map((row) => row.routingOperationId) ?? [], id: address.open } : null,
+        detail: address.open ? { ...detail.state, ids: queue ? reviewUnder(queue.queue, REVIEW_BAR.term(address), todayIn()).map((row) => row.routingOperationId) : [], id: address.open } : null,
         person: person.state,
       }}
       actions={{

@@ -175,3 +175,18 @@ export const isAgreedYear = (year: number): boolean => Number.isInteger(year) &&
 
 /** The words of a refusal in the person's language. */
 export const agreedWords = (key: AgreedWordKey, locale: 'en' | 'it' = 'en'): string => AGREED_WORDS[key][locale]
+
+/** What `sheetOfProducts` reads of a sheet. */
+interface SheetParts {
+  readonly rows: readonly { readonly styleId: string; readonly materialValueId: string | null; readonly cells: readonly { readonly state: string | null; readonly ask: unknown }[] }[]
+  readonly counts: { readonly agreed: number; readonly offers: number; readonly asks: number }
+  readonly choices: readonly { readonly styleId: string }[]
+}
+
+/** N33: a sheet under the filter bar's products: their rows, the counts those rows say, and only their choices for a new row. `also`: rows kept beside them. */
+export function sheetOfProducts<Sheet extends SheetParts>(sheet: Sheet, products: readonly string[], also: (row: SheetParts['rows'][number]) => boolean = () => false): Sheet {
+  const rows = sheet.rows.filter((row) => products.includes(row.styleId) || also(row))
+  const count = (has: (cell: SheetParts['rows'][number]['cells'][number]) => boolean) => rows.reduce((total, row) => total + row.cells.filter(has).length, 0)
+  const counts = { agreed: count((cell) => cell.state === 'AGREED'), offers: count((cell) => cell.state === 'OFFER'), asks: count((cell) => cell.ask !== null) }
+  return { ...sheet, rows, counts, choices: sheet.choices.filter((choice) => products.includes(choice.styleId)) }
+}

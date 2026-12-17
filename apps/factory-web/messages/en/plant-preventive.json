@@ -17,9 +17,18 @@
   "tile": {
     "title": "What is due",
     "failed": "The tiles could not be read",
-    "OVERDUE": { "label": "Checks overdue", "hint": "Past their due date: shows them in Plans" },
-    "DUE_SOON": { "label": "Due in 30 days", "hint": "Due within 30 days: shows them in Plans" },
-    "REPORTS_MISSING": { "label": "Reports missing", "hint": "Results in force with no report on file: shows them in the register" }
+    "OVERDUE": {
+      "label": "Checks overdue",
+      "hint": "Past their due date: shows them in Plans"
+    },
+    "DUE_SOON": {
+      "label": "Due in 30 days",
+      "hint": "Due within 30 days: shows them in Plans"
+    },
+    "REPORTS_MISSING": {
+      "label": "Reports missing",
+      "hint": "Results in force with no report on file: shows them in the register"
+    }
   },
   "calendar": {
     "title": "Calendar",
@@ -77,8 +86,6 @@
     "countMore_other": "{count} plans shown, more to read",
     "noneTitle": "No plans",
     "none": "New plan puts a machine's statutory check on the calendar.",
-    "noneFilteredTitle": "None in this tile",
-    "noneFiltered": "No plan is in this state now. Clear the tile to see every plan.",
     "noneEndedTitle": "No ended plans",
     "noneEnded": "A plan ends when it is replaced or its machine leaves."
   },
@@ -150,8 +157,6 @@
     "title": "Check register",
     "label": "Check register",
     "law": "Every result of a periodic check of work equipment is kept at least three years, and shown to an inspector on request.",
-    "outcome": "Outcome",
-    "anyOutcome": "Any outcome",
     "failed": "The check register could not be read",
     "count_one": "{count} result",
     "count_other": "{count} results",
@@ -159,8 +164,6 @@
     "countMore_other": "{count} results shown, more to read",
     "noneTitle": "No results yet",
     "none": "Record a check result once a check is done: it stays here at least three years.",
-    "noneFilteredTitle": "None with this filter",
-    "noneFiltered": "No result matches. Clear the filter to see the whole register.",
     "correctedBy": "Corrected by the result of {date}",
     "corrects": "Corrects the result of {date}",
     "noJobYet": "No job yet: open"
@@ -198,7 +201,6 @@
     "byPlan": "By the plan's interval"
   },
   "list": {
-    "clearTile": "Clear",
     "more": "Show more"
   },
   "facts": {

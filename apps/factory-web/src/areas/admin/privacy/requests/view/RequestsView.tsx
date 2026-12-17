@@ -9,13 +9,15 @@ import { Button, Pill, Select } from '@nexus/ui/primitives'
 import { StepUpModal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { DATA_REQUEST_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { useKeysHelp } from '../../../kit/list'
 import { EraseDialog, type EraseActions } from '../../erase/view/EraseDialog'
 import { REQUEST_VIEWS, type DataRequest, type RequestView } from '../api'
-import { KIND_ORDER, requestHref, requestRows, STATUS_PILL, type RequestsViewModel } from '../model'
+import { REQUESTS_BAR, requestHref, STATUS_PILL, type RequestsViewModel } from '../model'
 import { Clock } from './Clock'
 import { NewRequestDialog, type NewRequestActions } from './NewRequestDialog'
 import { RequestDialog, type RequestDialogActions } from './RequestDialog'
@@ -23,7 +25,8 @@ import '../requests.css'
 
 export interface RequestsActions extends RequestDialogActions, NewRequestActions {
   onView?: (view: RequestView) => void
-  onKind?: (kind: string | null) => void
+  /** N33: the filter bar's new term. */
+  onBar?: (f: string) => void
   onOpen?: (requestId: string) => void
   onSelect?: (ids: string[]) => void
   onExport?: (ids: string[]) => void
@@ -97,7 +100,8 @@ function Requests({ model, actions }: { model: RequestsViewModel; actions?: Requ
   const t = useT('admin-privacy-depth')
   const admin = useT('admin')
   const lists = useT('lists')
-  const rows = requestRows(model.list.value, model.address.kind)
+  const rows = model.list.value?.requests ?? null
+  const term = REQUESTS_BAR.term(model.address)
   const columns = useColumns(model, actions)
   const selected = model.selected.filter((id) => rows?.some((row) => row.id === id))
   const ownKeys: ListKey[] = [{ keys: ['1', '2', '3', '4', '5'], does: t('dp.keys.views') }]
@@ -114,10 +118,10 @@ function Requests({ model, actions }: { model: RequestsViewModel; actions?: Requ
         </Button>
       }
     />
-  ) : rows && rows.length === 0 ? (
+  ) : rows && rows.length === 0 && !term /* N33: else the frame says it */ ? (
     <EmptyState
       icon={<Inbox size={22} aria-hidden />}
-      title={t(model.address.kind ? 'dp.req.empty.kind' : `dp.req.empty.${model.address.view}`)}
+      title={t(`dp.req.empty.${model.address.view}`)}
       description={t('dp.req.empty.hint')}
       action={
         model.address.view !== 'all' ? (
@@ -165,16 +169,15 @@ function Requests({ model, actions }: { model: RequestsViewModel; actions?: Requ
                 </option>
               ))}
             </Select>
-            <Select size="sm" aria-label={t('dp.req.kindFilter')} value={model.address.kind ?? ''} onChange={(event) => actions?.onKind?.(event.target.value || null)}>
-              <option value="">{t('dp.req.kindAll')}</option>
-              {KIND_ORDER.map((kind) => (
-                <option key={kind} value={kind}>
-                  {t(`dp.kind.${kind}`)}
-                </option>
-              ))}
-            </Select>
+            {model.list.value?.more && <span className="fw-dprq-muted">{t('dp.req.cut', { count: rows?.length ?? 0 })}</span>}
           </span>
         }
+        filter={listFilter(DATA_REQUEST_FILTERS, {
+          term,
+          onTerm: (f) => actions?.onBar?.(f),
+          words: { state: (value) => t(`dp.status.${value}`), kind: (value) => t(`dp.kind.${value}`), personKind: (value) => t(`dp.personKind.${value}`) },
+          labels: { kind: t('dp.req.col.kind'), personKind: t('dp.req.whoAsks'), due: t('dp.req.col.due'), received: t('dp.req.col.received'), extended: t('dp.req.extendedOnce') },
+        })}
         selection={{
           selected,
           onChange: (ids) => actions?.onSelect?.(ids),

@@ -18,10 +18,6 @@
   },
   "scope": {
     "label": "What the report shows",
-    "site": "Site",
-    "allSites": "All sites",
-    "category": "Category",
-    "allCategories": "All categories",
     "group": "Group by category",
     "search": "Search an item, a lot or a work order",
     "privacy": "Per item, lot, site and work order: never per person."
@@ -75,9 +71,9 @@
     },
     "noMatch": {
       "title": "Nothing matches",
-      "body": "No stock matches the site, the category or the search."
+      "body": "No stock matches the search."
     },
-    "clearFilters": "Clear the filters"
+    "clearFilters": "Clear the search"
   },
   "col": {
     "category": "Category",
@@ -203,7 +199,9 @@
     "title": "Stock valuation · {company} · as at {day}",
     "meta": "Read {at} · printed by {person}",
     "held": "Wait until the report is read.",
-    "button": "Print or save as PDF"
+    "button": "Print or save as PDF",
+    "filtered": "Filtered by: {fields}",
+    "searched": "Search: {text}"
   },
   "noAccess": {
     "title": "You cannot see the stock valuation",

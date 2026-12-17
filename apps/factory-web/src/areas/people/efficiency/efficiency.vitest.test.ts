@@ -79,7 +79,7 @@ describe('efficiency: who may do what', () => {
 describe('efficiency: the address', () => {
   it('keeps the scope and ignores what is not a date; no person term exists', () => {
     const address = efficiencyAddressOf(new URLSearchParams('from=2026-10-01&to=bad&line=l1&style=s1&compare=1&day=2026-10-02&open=o1&employeeId=e1'))
-    expect(address).toEqual({ from: '2026-10-01', to: null, lineId: 'l1', styleId: 's1', compare: true, day: '2026-10-02', open: 'o1' })
+    expect(address).toEqual({ from: '2026-10-01', to: null, lineId: 'l1', styleId: 's1', compare: true, day: '2026-10-02', open: 'o1', f: '', f2: '' })
     expect(efficiencyAddressText(address)).toBe('?from=2026-10-01&line=l1&style=s1&compare=1&day=2026-10-02&open=o1')
     expect(efficiencyAddressText(address)).not.toContain('employee')
   })

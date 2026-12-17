@@ -180,8 +180,8 @@ export const archiveLayout = (api: ApiClient, layoutId: string, version: number)
 // ---- exports ---------------------------------------------------------------------------------------------------------------------
 
 const exportsSchema = z.object({ rows: z.array(exportRow), nextCursor: z.string().nullable() })
-export const listExports = (api: ApiClient, query: { companyId: string; year?: number | null; cursor?: string | null }) =>
-  api.get('/people/payroll/exports', { query: { companyId: query.companyId, ...(query.year ? { year: String(query.year) } : {}), ...(query.cursor ? { cursor: query.cursor } : {}) }, schema: exportsSchema })
+export const listExports = (api: ApiClient, query: { companyId: string; /** N33: the filter bar. */ f?: string; cursor?: string | null }) =>
+  api.get('/people/payroll/exports', { query: { companyId: query.companyId, ...(query.f ? { f: query.f } : {}), ...(query.cursor ? { cursor: query.cursor } : {}) }, schema: exportsSchema })
 
 const fileRow = z.object({ id: z.string(), seq: z.number(), kind: z.enum(['DATA', 'SUMMARY']), format: z.string(), rowCount: z.number(), name: z.string(), contentType: z.string(), sizeBytes: z.number(), sha256: z.string() })
 export type ExportFile = z.infer<typeof fileRow>

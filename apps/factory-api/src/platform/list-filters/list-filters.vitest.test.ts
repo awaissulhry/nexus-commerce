@@ -63,6 +63,9 @@ describe('N33 — what a term asks', () => {
   })
 })
 
+/** The page's second and third grid keep their bar under another name in the address; their file reads that one. */
+const OTHER_NAME: Readonly<Record<string, string>> = { 'people.piecerates.ledger': 'f2', 'plant.preventive.register': 'f2' }
+
 describe('N33 — every list with a bar', () => {
   const SOURCES = filterSources()
 
@@ -84,9 +87,10 @@ describe('N33 — every list with a bar', () => {
       const term = spec.fields
         .map((field) => (field.kind === 'choice' ? `${field.key}:${field.values?.[0] ?? (field.codes ? 'X' : ID)}` : field.kind === 'day' ? `${field.key}:${field.words[0]}` : `${field.key}>=1`))
         .join(';')
-      const query = file.query(new URLSearchParams({ f: term })) as { f?: string }
+      const name = OTHER_NAME[spec.list] ?? 'f'
+      const query = file.query(new URLSearchParams({ [name]: term })) as { f?: string }
       expect(JSON.stringify(query), spec.list).toContain(JSON.stringify(term).slice(1, -1))
-      expect(() => file.query(new URLSearchParams({ f: 'notAField:1' })), spec.list).toThrow(/one of its filters is not known/)
+      expect(() => file.query(new URLSearchParams({ [name]: 'notAField:1' })), spec.list).toThrow(/one of its filters is not known/)
     }
   })
 

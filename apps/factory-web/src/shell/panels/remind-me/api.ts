@@ -37,7 +37,7 @@ export type Reminder = z.infer<typeof reminderSchema>
 
 export const remindersSchema = z.object({
   asOf: z.string(),
-  view: z.enum(REMINDER_VIEWS),
+  view: z.enum([...REMINDER_VIEWS, 'ALL']),
   counts: z.object({ waiting: z.number().int(), cameBack: z.number().int(), done: z.number().int() }),
   items: z.array(reminderSchema),
   complete: z.boolean(),
@@ -56,8 +56,8 @@ export interface ReminderAsk {
   readonly note: string | null
 }
 
-export function fetchReminders(api: ApiClient, query: { readonly view: ReminderView; readonly record?: { readonly type: string; readonly id: string } | null }, signal?: AbortSignal): Promise<RemindersAnswer> {
-  return api.get('/reminders', { query: { view: query.view, recordType: query.record?.type, recordId: query.record?.id }, schema: remindersSchema, signal })
+export function fetchReminders(api: ApiClient, query: { readonly view: ReminderView | 'ALL'; /* N33: the filter bar */ readonly f?: string; readonly record?: { readonly type: string; readonly id: string } | null }, signal?: AbortSignal): Promise<RemindersAnswer> {
+  return api.get('/reminders', { query: { view: query.view, f: query.f || undefined, recordType: query.record?.type, recordId: query.record?.id }, schema: remindersSchema, signal })
 }
 
 export async function setReminder(api: ApiClient, ask: ReminderAsk): Promise<Reminder> {

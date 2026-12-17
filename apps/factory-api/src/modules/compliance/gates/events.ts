@@ -8,8 +8,10 @@ import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domai
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { GATE_FEED_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { asksOf, choiceOf } from '../../../platform/list-filters/where'
 import { heldRoles } from '../../../platform/auth/roles/access'
 import { namesFor, officeOf, rulesClock, rulesGuarded, type Reader } from '../register-of-rules/common'
 import { overridesFor, readGateStyle } from './facts'
@@ -89,18 +91,37 @@ export interface FeedQuery {
   readonly outcome?: 'REFUSED' | 'OVERRIDDEN' | undefined
   readonly subjectType?: 'WorkOrder' | 'Shipment' | undefined
   readonly subjectId?: string | undefined
+  readonly q?: string | undefined
+  readonly f?: string | undefined
   readonly limit?: number | undefined
 }
 
-/** GET /compliance/gates/events — the Gate refusals feed (7 days by default, at most 90; at most 200 rows). */
+/** N33: the subjects and styles a search finds (a refusal holds the ids only). */
+export async function searchWhere(db: Reader, words: string | undefined): Promise<Prisma.GateEventWhereInput> {
+  const q = words?.trim()
+  if (!q) return {}
+  const text = { contains: q, mode: 'insensitive' } as const
+  const workOrders = await db.workOrder.findMany({ where: { number: text }, select: { id: true } })
+  const shipments = await db.shipment.findMany({ where: { number: text }, select: { id: true } })
+  return { OR: [{ subjectId: { in: [...workOrders, ...shipments].map((row) => row.id) } }, { style: { is: { OR: [{ code: text }, { name: text }] } } }] }
+}
+
+/**
+ * GET /compliance/gates/events — the Gate refusals feed (7 days by default, at most 90; at most 200 rows, `more` says when there are
+ * others). N33: what became of a refusal is worked out here, so the bar's State is decided over every refusal of the days, before the cut.
+ */
 export async function gateFeed(request: FastifyRequest, query: FeedQuery) {
   const context = officeOf(request)
   const actor = actorOf(context)
   const now = rulesClock().now()
   const days = Math.min(Math.max(query.days ?? 7, 1), 90)
   const limit = Math.min(Math.max(query.limit ?? 100, 1), 200)
+  const asks = asksOf(actor, GATE_FEED_FILTERS, query.f)
+  const states = choiceOf(asks, 'state')
+  const [gates, products, markets] = [choiceOf(asks, 'gate'), choiceOf(asks, 'product'), choiceOf(asks, 'market')]
   return request.withClient(async (db) => {
-    const rows = await db.gateEvent.findMany({
+    const search = await searchWhere(db, query.q)
+    const found = await db.gateEvent.findMany({
       where: {
         AND: [
           scopeWhere(actor, CERTIFICATES_VIEW, { company: 'companyId' }) as Prisma.GateEventWhereInput,
@@ -109,11 +130,14 @@ export async function gateFeed(request: FastifyRequest, query: FeedQuery) {
           query.outcome ? { outcome: query.outcome } : {},
           query.subjectType ? { subjectType: query.subjectType } : {},
           query.subjectId ? { subjectId: query.subjectId } : {},
+          gates ? { gate: { in: [...gates] as ComplianceGate[] } } : {},
+          products ? { styleId: { in: [...products] } } : {},
+          markets ? { marketCode: { in: [...markets] } } : {},
+          search,
         ],
       },
       select: EVENT_SELECT,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: limit,
     }).then(async (found) => {
       // B-PR-10: only events about the work orders and shipments the caller reaches, of styles of brands it reaches.
       const reached = await reachedSubjects(db, actor, CERTIFICATES_VIEW)
@@ -121,6 +145,8 @@ export async function gateFeed(request: FastifyRequest, query: FeedQuery) {
       const brands = new Map((await db.style.findMany({ where: { id: { in: [...new Set(found.flatMap((row) => (row.styleId ? [row.styleId] : [])))] } }, select: { id: true, brandPartyId: true } })).map((style) => [style.id, style.brandPartyId]))
       return found.filter((row) => subjectReached(reached, row.subjectType, row.subjectId) && (!row.styleId || reachesBrand(actor, CERTIFICATES_VIEW, brands.get(row.styleId) ?? null)))
     })
+    // Without a State asked, the rows past the cut need no work.
+    const rows = states ? found : found.slice(0, limit)
     const requirementIds = [...new Set(rows.map((row) => row.requirementId))]
     const requirements = new Map(
       (requirementIds.length > 0
@@ -193,7 +219,8 @@ export async function gateFeed(request: FastifyRequest, query: FeedQuery) {
         mayOverride,
       })
     }
-    return { events: out, days, asOf: toUtcIso(now) }
+    const kept = states ? out.filter((event) => states.includes(event.state)) : out
+    return { events: kept.slice(0, limit), more: states ? kept.length > limit : found.length > limit, days, asOf: toUtcIso(now) }
   })
 }
 

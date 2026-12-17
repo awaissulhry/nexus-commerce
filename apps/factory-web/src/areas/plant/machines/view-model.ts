@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Machine, MachineClass, MachineRecord, MachineTiles, PlantSite, SupplierChoice } from '../_shared/api'
 import type { LiveState } from '../_shared/hooks'
-import type { MachinesAddress, PlantCan, Words } from '../_shared/model'
+import type { MachineRowsAddress, MachinesAddress, PlantCan, Words } from '../_shared/model'
 import type { Loaded, Notice, StepUpState } from '../_shared/parts'
 import type { HistoryAnswer, MachineDepth, TagJob } from './depth/api'
 import type { DepthAddress, WallFilter } from './depth/model'
@@ -52,7 +52,7 @@ export type MachinesDialog =
 export interface MachinesListModel {
   prefix: string
   can: PlantCan
-  address: Pick<MachinesAddress, 'view' | 'q' | 'siteId' | 'classId'>
+  address: MachinesAddress
   sites: PlantSite[]
   classes: MachineClass[]
   rows: MachineRows
@@ -87,10 +87,10 @@ export interface ListDepth {
 }
 
 export interface MachinesListActions {
+  /** N33: the filter bar changed the address. */
+  onAddress?: (change: Partial<MachineRowsAddress>) => void
   onView?: (view: MachinesAddress['view']) => void
   onSearch?: (q: string) => void
-  onSite?: (siteId: string | null) => void
-  onClass?: (classId: string | null) => void
   onRetry?: () => void
   onMore?: () => void
   onShowUpdates?: () => void
@@ -107,7 +107,8 @@ export interface MachinesListActions {
   onDismissNotice?: () => void
   // B-W2b-136
   onSection?: (section: DepthAddress['section']) => void
-  onNeed?: (need: DepthAddress['need']) => void
+  /** A depth tile pressed (again: off). */
+  onNeed?: (need: NonNullable<DepthAddress['need']>) => void
   onWallFilter?: (filter: WallFilter) => void
   onRetryWall?: () => void
   onOpenTags?: (machines: Machine[]) => void

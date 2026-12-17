@@ -5,8 +5,10 @@ import { otifOf, type OtifOutcome, type OtifPromise } from '@nexus/factory-domai
 import { onTimePct } from '@nexus/factory-domain/insights/kpis/supplier-on-time'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { SalesOrderPriorityLevel } from '@nexus/factory-domain/sales/orders-depth/rules'
+import { OTIF_RECORD_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
 import type { CommandCaller } from '../../../../core/command'
 import { serverClock } from '../../../../core/time'
+import { asksOf, choiceOf, filterWhere } from '../../../../platform/list-filters/where' // N33
 import { readOtifLines } from '../../facts/sources/delivery'
 import { asOf, companiesFor, drillActor, groupBy, limited, namesOf, refOf, spanOf } from './access'
 
@@ -18,6 +20,8 @@ import { asOf, companiesFor, drillActor, groupBy, limited, namesOf, refOf, spanO
  */
 
 export interface OtifDrillQuery {
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
   readonly from?: BusinessDate | undefined
   readonly to?: BusinessDate | undefined
   readonly promise?: OtifPromise | undefined
@@ -40,10 +44,21 @@ export async function otifDrill(caller: CommandCaller, query: OtifDrillQuery) {
   const kpiKey = promise === 'FIRST' ? 'delivery.otif' : 'delivery.otif_current'
   const actor = drillActor(caller, [kpiKey])
   const span = spanOf(kpiKey, query)
+  const asks = asksOf(actor, OTIF_RECORD_FILTERS, query.f)
+  const outcomes = choiceOf(asks, 'outcome')
   return caller.withClient(async (db) => {
     const companies = await companiesFor(db, actor, ORDERS_VIEW, query.companyId)
     const zone = new Map(companies.map((company) => [company.id, company.timezone]))
+    const bar = filterWhere<typeof OTIF_RECORD_FILTERS, Prisma.SalesOrderLineWhereInput>(OTIF_RECORD_FILTERS, asks, {
+      customer: (ask) => ({ partyId: { in: [...ask.values] } }),
+      product: (ask) => ({ styleId: { in: [...ask.values] } }),
+      site: (ask) => ({ siteId: { in: [...ask.values] } }),
+      season: (ask) => ({ order: { seasonId: { in: [...ask.values] } } }),
+      priority: (ask) => ({ order: { priorityLevel: { in: [...ask.values] as SalesOrderPriorityLevel[] } } }),
+      outcome: () => ({}), // worked out below, before the rows are counted or cut
+    })
     const extra: Prisma.SalesOrderLineWhereInput = {
+      AND: [bar],
       ...(query.siteId ? { siteId: query.siteId } : {}),
       ...(query.partyId ? { partyId: query.partyId } : {}),
       ...(query.styleId ? { styleId: query.styleId } : {}),
@@ -55,6 +70,7 @@ export async function otifDrill(caller: CommandCaller, query: OtifDrillQuery) {
       const result = otifOf(line, promise, today)
       if (!result || result.promise < span.from || result.promise > span.to) return []
       if (query.outcome && result.outcome !== query.outcome) return []
+      if (outcomes && !outcomes.includes(result.outcome)) return []
       return [{ line, result, outcome: result.outcome }]
     })
     // Late first, the most days late first; then the promise and the order.

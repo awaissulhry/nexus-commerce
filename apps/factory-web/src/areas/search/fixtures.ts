@@ -49,7 +49,7 @@ const COUNTS = [
 ]
 const ready: SearchResultsViewModel = {
   q: 'pista',
-  type: null,
+  f: '',
   state: 'ready',
   words: ['pista'],
   rows: PISTA,
@@ -69,7 +69,7 @@ export const designScreen = defineDesignScreen<SearchResultsViewModel>({
     {
       id: 'one-type',
       label: 'One type (chip)',
-      model: { ...ready, type: 'SalesOrder', rows: PISTA.filter((entry) => entry.recordType === 'SalesOrder'), total: 4, more: false },
+      model: { ...ready, f: 'type:SalesOrder', rows: PISTA.filter((entry) => entry.recordType === 'SalesOrder'), total: 4, more: false },
       note: '`?type=SalesOrder`: the chip is pressed; All types goes back.',
     },
     {

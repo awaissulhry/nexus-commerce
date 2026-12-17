@@ -176,7 +176,7 @@ const batch = (overrides: Partial<BatchReview> = {}): BatchReview => ({
   can: { lift: true },
   ...overrides,
 })
-const open = (id: string) => ({ view: 'waiting' as const, kind: null, q: '', changed: false, open: id })
+const open = (id: string) => ({ view: 'waiting' as const, f: '', q: '', changed: false, open: id })
 // F-CP-160: the design reader holds the price grain (finance).
 const LINES = batchLinesOf(BATCH_ROWS, 'accept', true)
 
@@ -249,7 +249,7 @@ export const REQUEST_FIXTURES = { RUSH, HOLD, CANCEL, AGREED, BATCH, BATCH_ROWS,
 
 export const REQUEST_CASES: readonly { id: string; label: string; model: InboxViewModel; note?: string }[] = [
   { id: 'f-pr-08-inbox', label: 'F-PR-08 · customer requests in one inbox: Urgent – asked, a pause, a batch of 6 cancels as one row', model: inbox(), note: '"Customer request" rows open their window here; the batch is ONE row "Cancel · 6 orders · Brand Alpha" (5 still wait); chips say what was already fixed, a price that may apply, the earliest date.' },
-  { id: 'f-pr-08-filtered', label: 'F-PR-08 · the Overview tile’s door: ?kind=ORDER_CHANGE_REQUEST', model: inbox({ controls: { view: 'waiting', kind: 'ORDER_CHANGE_REQUEST', q: '', changed: false, open: null } }) },
+  { id: 'f-pr-08-filtered', label: 'F-PR-08 · the Overview tile’s door: ?kind=ORDER_CHANGE_REQUEST', model: inbox({ controls: { view: 'waiting', f: 'kind:ORDER_CHANGE_REQUEST', q: '', changed: false, open: null } }) },
   { id: 'f-pr-08-rush', label: 'F-PR-08 · "Urgent – asked": Accept as urgent / Accept and rush the floor', model: inbox({ controls: open(RUSH.id), requestReview: one(RUSH) }), note: 'Two accepts: as urgent it moves only among Brand Alpha’s own orders; rush the floor also puts its work orders first on every tablet. Suggest something else and Refuse beside them.' },
   { id: 'f-pr-08-rush-words', label: 'F-PR-08 · the words the customer reads, with their preview', model: inbox({ controls: open(RUSH.id), requestReview: one(RUSH, { words: 'We cannot make 10 December; 15 December is possible.' }) }) },
   { id: 'f-pr-08-cancel', label: 'F-PR-08 · a cancel (Sales answers it): what is fixed and its fee for a price reader', model: inbox({ controls: open(CANCEL.id), requestReview: one(CANCEL) }), note: 'Line 2 · the whole line 40 → 0; already cut: a price applies; the fee € 360.00 only with the price grain.' },

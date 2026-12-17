@@ -5,23 +5,24 @@ import Link from 'next/link'
 import { FileClock, Search } from 'lucide-react'
 import { Banner, Card, DetailPopover, EmptyState, KeyValue, MetricStrip, SummaryTable } from '@nexus/ui/components'
 import { IdentityCell, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, SegmentedControl, Select, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Input, SegmentedControl, Spinner, Tag } from '@nexus/ui/primitives'
 import { DetailModal } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { AUDIT_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { ListFilterBar, NoRowsWithFilters } from '../../../../list-frame/filters/ListFilterBar'
+import { listFilter, rowChoices, valuesIn, type ListFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import { useKeysHelp } from '../../kit/list'
 import { FrameState } from '../../shared/view/parts'
 import { AdminPageMessages } from '../../kit/messages'
-import { AUDIT_SURFACES, type AuditEntry } from '../api'
+import type { AuditEntry } from '../api'
 import { countryName } from '../../../me/sessions/model'
 import { WhoLookedCard, type WhoLookedActions } from '../reads/view/WhoLookedCard'
-import { lastWeek } from '../search/model'
-import { IpField, RangeField } from '../search/view/SearchFilters'
+import { IpField } from '../search/view/SearchFilters'
 import {
-  ACTION_AREAS,
-  AUDIT_PERIODS,
+  asksDays,
   changedRows,
   changeRows,
   deviceTimeDiffers,
@@ -29,8 +30,8 @@ import {
   entryHref,
   fieldKey,
   fieldWords,
-  filterCount,
   findOnPage,
+  narrowed,
   NO_FILTERS,
   paramsOf,
   RECORD_TYPES,
@@ -55,6 +56,8 @@ export type { AuditViewModel } from '../model'
 
 export interface AuditActions {
   onFilters?: (filters: AuditFilters) => void
+  /** N33: the filter bar's new term. */
+  onBar?: (term: string) => void
   onMode?: (mode: AuditMode) => void
   onFind?: (find: string) => void
   onOpen?: (id: string | null) => void
@@ -161,6 +164,7 @@ function Audit({ model, actions }: { model: AuditViewModel; actions?: AuditActio
       onChange={(event) => actions?.onFind?.(event.target.value)}
     />
   )
+  const bar = barOf(model, actions, words)
   return (
     <div className="fw-adm fw-adm-audit">
       <div className="fw-adm-head">
@@ -189,28 +193,29 @@ function Audit({ model, actions }: { model: AuditViewModel; actions?: AuditActio
           onClick: () => actions?.onFilters?.({ ...filters, view: filters.view === tile ? null : tile }),
         }))}
       />
-      <p className="fw-adm-hint">{t('audit.tilesWindow')}</p>
+      {!asksDays(filters.f) && <p className="fw-adm-hint">{t('audit.tilesWindow')}</p>}
+      <ListFilterBar filter={bar} />
 
       {model.mode === 'table' ? (
         <>
           {(filters.view || filters.recordId) && <Showing model={model} />}
           {model.hiddenGrains.length > 0 && <p className="fw-adm-hint">{t('audit.hidden', { grains: model.hiddenGrains.map((grain) => ta(`grains.short.${grain}`)).join(', ') })}</p>}
-          <Table model={model} entries={shown} actions={actions} find={find} tools={<Filters model={model} actions={actions} compact />} />
+          <Table model={model} entries={shown} actions={actions} find={find} bar={bar} tools={<><ModeSwitch model={model} actions={actions} /><Tools model={model} actions={actions} /></>} />
         </>
       ) : (
         <>
           <div className="fw-adm-toolbar fw-adm-audit-toolbar">
             <ModeSwitch model={model} actions={actions} />
             <span className="fw-adm-toolbar-search">{find}</span>
+            <Tools model={model} actions={actions} />
           </div>
-          <Filters model={model} actions={actions} />
           {(filters.view || filters.recordId) && <Showing model={model} />}
           {model.hiddenGrains.length > 0 && <p className="fw-adm-hint">{t('audit.hidden', { grains: model.hiddenGrains.map((grain) => ta(`grains.short.${grain}`)).join(', ') })}</p>}
           {model.entries.problem || items === null ? (
             <States problem={model.entries.problem} onRetry={actions?.onRetry} />
           ) : items.length === 0 ? (
             <Card padded>
-              <NothingYet model={model} actions={actions} />
+              {filters.f ? <NoRowsWithFilters filter={bar} /> : <NothingYet model={model} actions={actions} />}
             </Card>
           ) : shown.length === 0 ? (
             <Card padded>
@@ -255,90 +260,42 @@ function ModeSwitch({ model, actions }: { model: AuditViewModel; actions?: Audit
   )
 }
 
-/**
- * The filters (who, where it came from, record type, area, company, period) and Clear: under the find field in the
- * Story; in the Table they are the frame's tools (with Story / Table first), each select named by its label.
- */
-function Filters({ model, actions, compact = false }: { model: AuditViewModel; actions?: AuditActions; compact?: boolean }) {
-  const words = useWords()
-  const { t } = words
+/** The filter bar (N33), above the Story and the Table alike. The people, the companies and the sites are those the page may name (`users.view`, `companies.view`). */
+function barOf(model: AuditViewModel, actions: AuditActions | undefined, words: { t: (key: string) => string; type: (recordType: string) => string }): ListFilter {
+  const { t, type } = words
+  const { f } = model.filters
+  const rows = model.entries.items ?? []
+  const types = [...new Set([...RECORD_TYPES, ...rows.map((entry) => entry.recordType), ...valuesIn(AUDIT_FILTERS, f, 'recordType')])]
+  const sites = model.companies.flatMap((company) => company.sites.map((site) => ({ value: site.id, label: model.companies.length > 1 ? `${company.name} › ${site.name}` : site.name })))
+  return listFilter(AUDIT_FILTERS, {
+    term: f,
+    onTerm: (next) => actions?.onBar?.(next),
+    words: { surface: (value) => t(`audit.surface.${value}`), area: (value) => t(`audit.area.${value}`) },
+    labels: { who: t('audit.filter.who'), surface: t('audit.filter.surface'), area: t('audit.filter.area') },
+    own: {
+      // Without the right to see people a link's person is named as the rows name them.
+      who: model.people ? model.people.map((person) => ({ value: person.id, label: person.name })) : rowChoices(rows, (entry) => (entry.actorName ? { value: entry.actorId, label: entry.actorName } : null)),
+      recordType: types.map((value) => ({ value, label: type(value) })).sort((a, b) => a.label.localeCompare(b.label)),
+      company: model.companies.map((company) => ({ value: company.id, label: company.name })),
+      site: sites,
+    },
+    hide: [...(model.people ? [] : ['who']), ...(model.companies.length > 0 ? [] : ['company']), ...(sites.length > 0 ? [] : ['site'])],
+    drawn: true,
+  })
+}
+
+/** An address typed (matched through the sessions signed in from it: B-W2b-413), and the way out of a saved view, a record's history or an address. */
+function Tools({ model, actions }: { model: AuditViewModel; actions?: AuditActions }) {
   const ta = useT('admin')
-  const filters = model.filters
-  const set = (next: Partial<AuditFilters>) => actions?.onFilters?.({ ...filters, ...next })
-  const selects = (
+  return (
     <>
-      {model.people && (
-        <FilterSelect compact={compact} label={t('audit.filter.who')} value={filters.actorId ?? ''} onChange={(value) => set({ actorId: value || null })} any={t('audit.filter.anyone')}>
-          {model.people.map((person) => (
-            <option key={person.id} value={person.id}>
-              {person.name}
-            </option>
-          ))}
-        </FilterSelect>
-      )}
-      <FilterSelect compact={compact} label={t('audit.filter.surface')} value={filters.audience ?? ''} onChange={(value) => set({ audience: (value || null) as AuditFilters['audience'] })} any={t('audit.filter.anySurface')}>
-        {AUDIT_SURFACES.map((surface) => (
-          <option key={surface} value={surface}>
-            {t(`audit.surface.${surface}`)}
-          </option>
-        ))}
-      </FilterSelect>
-      <FilterSelect compact={compact} label={t('audit.filter.type')} value={filters.recordType ?? ''} onChange={(value) => set({ recordType: value || null, recordId: null })} any={t('audit.filter.anyType')}>
-        {[...new Set([...RECORD_TYPES, ...(filters.recordType ? [filters.recordType] : [])])].map((type) => (
-          <option key={type} value={type}>
-            {words.type(type)}
-          </option>
-        ))}
-      </FilterSelect>
-      <FilterSelect compact={compact} label={t('audit.filter.area')} value={filters.area ?? ''} onChange={(value) => set({ area: (value || null) as AuditFilters['area'] })} any={t('audit.filter.anyArea')}>
-        {ACTION_AREAS.map((area) => (
-          <option key={area} value={area}>
-            {t(`audit.area.${area}`)}
-          </option>
-        ))}
-      </FilterSelect>
-      {model.companies.length > 0 && (
-        <FilterSelect compact={compact} label={t('audit.filter.company')} value={filters.companyId ?? ''} onChange={(value) => set({ companyId: value || null })} any={t('audit.filter.anyCompany')}>
-          {model.companies.map((company) => (
-            <option key={company.id} value={company.id}>
-              {company.name}
-            </option>
-          ))}
-        </FilterSelect>
-      )}
-      <FilterSelect
-        compact={compact}
-        label={t('audit.filter.period')}
-        value={filters.period}
-        onChange={(value) => set(value === 'range' ? { period: 'range', ...(filters.from && filters.to ? {} : lastWeek(new Date())) } : { period: value as AuditFilters['period'], from: null, to: null })}
-      >
-        {AUDIT_PERIODS.map((period) => (
-          <option key={period} value={period}>
-            {t(`audit.period.${period}`)}
-          </option>
-        ))}
-      </FilterSelect>
-      {/* B-W2b-413: between two days, and an address typed (matched through the sessions signed in from it). */}
-      {filters.period === 'range' && <RangeField from={filters.from} to={filters.to} onChange={(range) => set({ period: 'range', ...range })} />}
-      <IpField value={filters.ip} onApply={(ip) => set({ ip })} />
-      {filterCount(filters) > 0 && (
+      <IpField value={model.filters.ip} onApply={(ip) => actions?.onFilters?.({ ...model.filters, ip })} />
+      {narrowed(model.filters) && (
         <Button size="sm" variant="quiet" onClick={() => actions?.onFilters?.(NO_FILTERS)}>
           {ta('list.clearFilters')}
         </Button>
       )}
     </>
-  )
-  if (compact)
-    return (
-      <>
-        <ModeSwitch model={model} actions={actions} />
-        {selects}
-      </>
-    )
-  return (
-    <div className="fw-adm-audit-filters" role="group" aria-label={t('audit.filter.label')}>
-      {selects}
-    </div>
   )
 }
 
@@ -358,14 +315,14 @@ function Showing({ model }: { model: AuditViewModel }) {
 function NothingYet({ model, actions }: { model: AuditViewModel; actions?: AuditActions }) {
   const { t } = useWords()
   const ta = useT('admin')
-  const narrowed = filterCount(model.filters) > 0
+  const asked = narrowed(model.filters)
   return (
     <EmptyState
       icon={<FileClock size={24} aria-hidden />}
-      title={narrowed ? t('audit.empty.filteredTitle') : t('audit.empty.title')}
-      description={narrowed ? t('audit.empty.filteredBody') : t('audit.empty.body')}
+      title={asked ? t('audit.empty.filteredTitle') : t('audit.empty.title')}
+      description={asked ? t('audit.empty.filteredBody') : t('audit.empty.body')}
       action={
-        narrowed ? (
+        asked ? (
           <Button size="sm" onClick={() => actions?.onFilters?.(NO_FILTERS)}>
             {ta('list.clearFilters')}
           </Button>
@@ -388,25 +345,6 @@ function NoMatch({ actions }: { actions?: AuditActions }) {
         </Button>
       }
     />
-  )
-}
-
-function FilterSelect({ label, value, onChange, any, children, compact = false }: { label: string; value: string; onChange: (value: string) => void; any?: string; children?: ReactNode; compact?: boolean }) {
-  if (compact)
-    return (
-      <Select size="sm" aria-label={label} title={label} value={value} onChange={(event) => onChange(event.target.value)}>
-        {any !== undefined && <option value="">{any}</option>}
-        {children}
-      </Select>
-    )
-  return (
-    <label className="fw-adm-audit-filter">
-      <span className="fw-adm-audit-filter-label">{label}</span>
-      <Select size="sm" value={value} onChange={(event) => onChange(event.target.value)}>
-        {any !== undefined && <option value="">{any}</option>}
-        {children}
-      </Select>
-    </label>
   )
 }
 
@@ -618,7 +556,7 @@ export function useAuditColumns(model: Pick<AuditViewModel, 'prefix' | 'filters'
 }
 
 /** The Table: the Office's read-only list frame (search = the find field, tools = Story / Table and the filters). */
-function Table({ model, entries, actions, find, tools }: { model: AuditViewModel; entries: readonly AuditEntry[]; actions?: AuditActions; find: ReactNode; tools: ReactNode }) {
+function Table({ model, entries, actions, find, tools, bar }: { model: AuditViewModel; entries: readonly AuditEntry[]; actions?: AuditActions; find: ReactNode; tools: ReactNode; bar: ListFilter }) {
   const words = useWords()
   const { t } = words
   const ta = useT('admin')
@@ -629,7 +567,7 @@ function Table({ model, entries, actions, find, tools }: { model: AuditViewModel
   const state: ReactNode = model.entries.problem ? (
     <FrameState problem={model.entries.problem} onRetry={actions?.onRetry} />
   ) : items && items.length === 0 ? (
-    <NothingYet model={model} actions={actions} />
+    model.filters.f ? undefined /* N33: the frame says it */ : <NothingYet model={model} actions={actions} />
   ) : items && entries.length === 0 ? (
     <NoMatch actions={actions} />
   ) : undefined
@@ -644,6 +582,7 @@ function Table({ model, entries, actions, find, tools }: { model: AuditViewModel
         count={items ? t('audit.count', { shown: entries.length, total: items.length }) : '—'}
         search={find}
         tools={tools}
+        filter={bar}
         right={<TimeHelp />}
         more={older ? { label: t('audit.older'), onMore: () => actions?.onOlder?.(), held: model.older?.loading ? t('audit.held.loading') : null } : null}
         keys={own}

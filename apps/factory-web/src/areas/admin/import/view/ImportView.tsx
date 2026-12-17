@@ -9,6 +9,8 @@ import { Button, Pill } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { IMPORT_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import { bulkHeld, leftCounts } from '../../kit/bulk-model'
@@ -18,7 +20,7 @@ import { PageNotice } from '../../kit/parts'
 import { adminHref } from '../../shared/model'
 import { BulkButton, FrameState, ListState, NoAccess, PageHead } from '../../shared/view/parts'
 import type { ImportJob, ImportStatus } from '../api'
-import { cancelReach, lastImportOf, leftToApply, phaseOf, templateHref, type ImportRights, type ImportViewModel } from '../model'
+import { cancelReach, hasOwnWords, importQuery, lastImportOf, leftToApply, phaseOf, templateHref, type ImportRights, type ImportViewModel } from '../model'
 import { ImportWizard, useImporterWords, type WizardActions } from './ImportWizard'
 import { TemplatesDialog } from './TemplatesDialog'
 import { FirstLoadSection, type FirstLoadActions } from '../guided/view/FirstLoadSection'
@@ -31,6 +33,9 @@ export interface ImportActions extends WizardActions {
   /** Open the wizard for a new upload (an importer chosen, or the picker). */
   onNew?: (importerKey: string | null) => void
   onRetry?: () => void
+  /** N33: the filter bar's new term; the older imports. */
+  onBar?: (f: string) => void
+  onMore?: () => void
   onApplyAgain?: (job: ImportJob) => void
   /** Enter on a job: reopen it in the wizard. */
   onOpenJob?: (job: ImportJob) => void
@@ -113,10 +118,10 @@ export function JobCell({ job, href, canApply, onApplyAgain }: { job: ImportJob;
 }
 
 /** Recent imports' columns (one job per row, newest first). */
-export function useJobColumns(model: Pick<ImportViewModel, 'prefix' | 'companies' | 'people'> & { can: Pick<ImportRights, 'apply'> }, onApplyAgain?: (job: ImportJob) => void): ColDef<ImportJob>[] {
+export function useJobColumns(model: Pick<ImportViewModel, 'prefix' | 'companies' | 'people' | 'f'> & { can: Pick<ImportRights, 'apply'> }, onApplyAgain?: (job: ImportJob) => void): ColDef<ImportJob>[] {
   const t = useT('admin-import')
   const locale = useLocale()
-  const { prefix, companies, people } = model
+  const { prefix, companies, people, f } = model
   const canApply = model.can.apply
   const latest = useLatest(onApplyAgain)
   return useMemo<ColDef<ImportJob>[]>(() => {
@@ -129,7 +134,7 @@ export function useJobColumns(model: Pick<ImportViewModel, 'prefix' | 'companies
         headerName: t('imp.col.importer'),
         flex: 1.4,
         minWidth: 170,
-        cellRenderer: ({ data }: ICellRendererParams<ImportJob>) => (data ? <JobCell job={data} href={`${base}?job=${encodeURIComponent(data.id)}`} canApply={canApply} onApplyAgain={applyAgain} /> : null),
+        cellRenderer: ({ data }: ICellRendererParams<ImportJob>) => (data ? <JobCell job={data} href={`${base}${importQuery(f, { job: data.id })}`} canApply={canApply} onApplyAgain={applyAgain} /> : null),
       },
       { colId: 'file', headerName: t('imp.col.file'), flex: 1.5, minWidth: 170, cellClass: 'fw-adm-code', valueGetter: ({ data }) => data?.fileName ?? '', tooltipValueGetter: ({ value }) => value as string },
       { colId: 'company', headerName: t('imp.col.company'), flex: 1.2, minWidth: 140, valueGetter: ({ data }) => (data ? company(data.companyId) : '') },
@@ -138,7 +143,7 @@ export function useJobColumns(model: Pick<ImportViewModel, 'prefix' | 'companies
       { colId: 'who', headerName: t('imp.col.who'), flex: 1, minWidth: 120, valueGetter: ({ data }) => (data ? ((data.createdById ? people[data.createdById] : null) ?? '—') : '') },
       { colId: 'when', headerName: t('imp.col.when'), flex: 1, minWidth: 150, valueGetter: ({ data }) => (data ? formatDateTime(data.createdAt, { locale }) : '') },
     ]
-  }, [t, locale, prefix, companies, people, canApply, latest])
+  }, [t, locale, prefix, companies, people, f, canApply, latest])
 }
 
 /** The page's own key, listed in the list's footer icon. */
@@ -152,7 +157,9 @@ function Imports({ model, actions, slots }: { model: ImportViewModel; actions?: 
   const locale = useLocale()
   const words = useImporterWords()
   const base = adminHref(model.prefix, '/import')
-  const jobs = model.jobs.items
+  const list = model.listed ?? { ...model.jobs, more: null } // N33: under the filter bar; the cards read the newest imports
+  const newest = model.jobs.items
+  const jobs = list.items
   const { selected, onChange } = useSelection(model.selected, actions?.onSelect, (jobs ?? []).map((job) => job.id))
   const columns = useJobColumns(model, actions?.onApplyAgain)
   const own = usePageKeys()
@@ -184,9 +191,9 @@ function Imports({ model, actions, slots }: { model: ImportViewModel; actions?: 
   const reach = cancelReach((jobs ?? []).filter((job) => selected.includes(job.id)))
   const cancelHeld = bulkHeld(reach, model.can.run, { right: 'imp.held.noRunRight', none: 'imp.bulk.none' })
   const nameOf = (id: string) => (jobs ?? []).find((job) => job.id === id)?.fileName ?? id
-  const state: ReactNode = model.jobs.problem ? (
-    <FrameState problem={model.jobs.problem} onRetry={actions?.onRetry} />
-  ) : jobs && jobs.length === 0 ? (
+  const state: ReactNode = list.problem ? (
+    <FrameState problem={list.problem} onRetry={actions?.onRetry} />
+  ) : jobs && jobs.length === 0 && !model.f /* N33: else the frame says it */ ? (
     <EmptyState icon={<Upload size={24} aria-hidden />} title={t('imp.recent.emptyTitle')} description={t('imp.recent.emptyBody')} />
   ) : undefined
 
@@ -222,7 +229,7 @@ function Imports({ model, actions, slots }: { model: ImportViewModel; actions?: 
         ) : (
           <div className="fw-adm-imp-cards">
             {importers.map((importer) => {
-              const last = jobs ? lastImportOf(jobs, importer.key) : null
+              const last = newest ? lastImportOf(newest, importer.key) : null
               const xlsx = templateHref(importer.key, 'xlsx', locale)
               const csv = templateHref(importer.key, 'csv', locale)
               return (
@@ -230,7 +237,7 @@ function Imports({ model, actions, slots }: { model: ImportViewModel; actions?: 
                   <div className="fw-adm-imp-card-body">
                     <p className="fw-adm-intro">{words.fills(importer.key, importer.description)}</p>
                     <p className="fw-adm-hint">
-                      {jobs === null
+                      {newest === null
                         ? t('imp.what.lastUnknown')
                         : last
                           ? t('imp.what.last', { when: formatDateTime(last.createdAt, { locale }), state: t(`imp.state.${phaseOf(last)}`) })
@@ -239,7 +246,7 @@ function Imports({ model, actions, slots }: { model: ImportViewModel; actions?: 
                     <div className="fw-adm-actions">
                       {model.can.run ? (
                         <Button asChild size="sm">
-                          <Link href={`${base}?importer=${encodeURIComponent(importer.key)}`}>{t('imp.what.start')}</Link>
+                          <Link href={`${base}${importQuery(model.f, { importer: importer.key })}`}>{t('imp.what.start')}</Link>
                         </Button>
                       ) : (
                         <Button size="sm" heldReason={t('imp.held.noRunRight')}>
@@ -275,10 +282,18 @@ function Imports({ model, actions, slots }: { model: ImportViewModel; actions?: 
         </h2>
         <ListFrame<ImportJob>
           label={t('imp.recent.title')}
-          rows={model.jobs.problem ? [] : jobs}
+          rows={list.problem ? [] : jobs}
           rowId={(job) => job.id}
           columns={columns}
           count={jobs ? t('imp.recent.count', { count: jobs.length }) : '—'}
+          filter={listFilter(IMPORT_FILTERS, {
+            term: model.f ?? '',
+            onTerm: (f) => actions?.onBar?.(f),
+            words: { state: (value) => t(`imp.state.${value}`) },
+            labels: { importer: t('imp.col.importer'), state: t('imp.col.state'), who: t('imp.col.who'), company: t('imp.col.company'), started: t('imp.col.when'), refused: t('imp.recent.refused') },
+            says: { importer: (key) => (hasOwnWords(key) ? words.name(key) : undefined) },
+          })}
+          more={list.more ? { label: t('imp.recent.older'), onMore: () => actions?.onMore?.(), held: list.loadingMore ? t('imp.recent.loadingOlder') : null } : null}
           selection={{
             selected,
             onChange,
@@ -314,7 +329,7 @@ function CancelManyModal({ model, actions }: { model: ImportViewModel; actions?:
   const words = useImporterWords()
   const ids = model.cancelMany ?? null
   if (!ids) return null
-  const chosen = ids.flatMap((id) => (model.jobs.items ?? []).filter((job) => job.id === id))
+  const chosen = ids.flatMap((id) => ((model.listed ?? model.jobs).items ?? []).filter((job) => job.id === id))
   const reach = cancelReach(chosen)
   const count = reach.applies.length
   const held = bulkHeld(reach, model.can.run, { right: 'imp.held.noRunRight', none: 'imp.bulk.none' })

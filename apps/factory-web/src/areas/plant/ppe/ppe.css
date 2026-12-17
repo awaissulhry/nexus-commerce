@@ -7,7 +7,6 @@
 .fw-ppe,
 .fw-ppe-section,
 .fw-ppe-form,
-.fw-ppe-loading,
 .fw-ppe-stack {
   display: flex;
   flex-direction: column;
@@ -19,8 +18,7 @@
   gap: var(--nds-space-20);
 }
 
-.fw-ppe-section,
-.fw-ppe-loading {
+.fw-ppe-section {
   gap: var(--nds-space-8);
 }
 

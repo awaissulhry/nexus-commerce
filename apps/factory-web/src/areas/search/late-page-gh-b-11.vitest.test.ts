@@ -29,7 +29,7 @@ describe('gh-b-11 — a late Show-more page of an older search is dropped', () =
     // A new search (other words, another chip, Try again) aborts the request on screen first.
     expect(source).toMatch(/const load = useCallback\(async \(\) => \{\s*request\.current\?\.abort\(\)/)
     expect(source).toMatch(/const asked = request\.current\s*if \(!answer\?\.nextOffset \|\| loadingMore \|\| !asked\) return/)
-    expect(source).toMatch(/searchRecords\(api, \{ q: terms\.q, type: terms\.type, limit: SEARCH_LIMITS\.page, offset: answer\.nextOffset \}, asked\.signal\)/)
+    expect(source).toMatch(/searchRecords\(api, \{ q: terms\.q, f, limit: SEARCH_LIMITS\.page, offset: answer\.nextOffset \}, asked\.signal\)/)
     expect(source).toMatch(/const next = rowsAfterMore\(rows, rowsOf\(page\), asked\.signal\)\s*if \(!next\) return\s*setAnswer\(page\)\s*setRows\(next\)/)
     // An aborted page is not a failure: no "could not search" notice.
     expect(source).toMatch(/if \(asked\.signal\.aborted \|\| \(error as \{ name\?: string \} \| null\)\?\.name === 'AbortError'\) return\s*setNotice\(\{ tone: 'danger', key: 'state\.errorTitle' \}\)/)

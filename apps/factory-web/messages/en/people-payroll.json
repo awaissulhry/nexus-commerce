@@ -360,7 +360,6 @@
     "USED_UP": "Used up"
   },
   "list": {
-    "allYears": "All years",
     "cancel": "Cancel draft",
     "changed": "{people} people, {values} values",
     "correct": "Make correction",
@@ -379,10 +378,6 @@
     "firstFile": "First file",
     "lead": "Every file made, with what changed since the previous one. No money and no person here.",
     "more": "Show more",
-    "noMatch": {
-      "body": "Show every year to see the others.",
-      "title": "No export in {year}"
-    },
     "noNumber": "No number yet",
     "notDownloaded": "Not downloaded",
     "notSent": "Not sent",
@@ -390,11 +385,11 @@
     "replaced": "Replaced",
     "rowMenu": "Actions of {month} v{version}",
     "send": "Send by secure link",
+    "sentLabel": "Sent by link",
     "slow": "Still loading the exports…",
     "someone": "Someone",
     "summary": "Export summary (PDF)",
-    "title": "Exports",
-    "yearLabel": "Year"
+    "title": "Exports"
   },
   "mapping": {
     "count_one": "{count} code",

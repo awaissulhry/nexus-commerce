@@ -74,7 +74,7 @@ export interface ListQuery {
   readonly code?: string | undefined
 }
 
-/** SCR-053's list: the templates the caller may view, by code and revision. */
+/** SCR-053's list: the templates the caller may view, by code and revision, all of them (N33: the page counts, searches and filters what it read). */
 export async function listTemplates(caller: CommandCaller, query: ListQuery): Promise<{ templates: TemplateView[]; today: string }> {
   const context = officeOf(caller)
   const today = todayOf()
@@ -88,7 +88,7 @@ export async function listTemplates(caller: CommandCaller, query: ListQuery): Pr
     ],
   }
   return caller.withClient(async (client) => {
-    const rows = await client.labelTemplate.findMany({ where, select: TEMPLATE_SELECT, orderBy: [{ code: 'asc' }, { revision: 'asc' }], take: 500 })
+    const rows = await client.labelTemplate.findMany({ where, select: TEMPLATE_SELECT, orderBy: [{ code: 'asc' }, { revision: 'asc' }] })
     const styleIds = [...new Set(rows.flatMap((row) => (row.styleId ? [row.styleId] : [])))]
     const styles = new Map<string, StyleRow>()
     for (const styleId of styleIds) {

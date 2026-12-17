@@ -89,8 +89,6 @@
     "unknown": "Questa copia non è né un PDF né un’immagine: non si può mostrare qui."
   },
   "due": {
-    "allTypes": "Tutti i tipi di visita",
-    "clear": "Togli i filtri",
     "count_one": "{count} visita",
     "count_other": "{count} visite",
     "dueOn": "Entro il {date}",
@@ -105,7 +103,6 @@
     "recorded": "Nomi a schermo: questa lettura è stata registrata alle {time}",
     "statusLabel": "Stato",
     "title": "Scadenzario visite",
-    "typeLabel": "Tipo di visita",
     "waiting": "Letto dopo che la nota qui sopra è a schermo"
   },
   "dueStatus": {
@@ -577,5 +574,8 @@
     "ROLE_CHANGED": "La mansione è cambiata",
     "STARTER": "Nuovo assunto: prima della mansione",
     "UNFIT_ENDS": "Una inidoneità temporanea finisce"
+  },
+  "visitStatus": {
+    "DUE": "Da prenotare"
   }
 }

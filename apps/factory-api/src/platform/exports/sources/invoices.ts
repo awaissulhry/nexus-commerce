@@ -1,21 +1,22 @@
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { INVOICE_DOC_TYPES, INVOICE_STATUSES, type InvoiceDocType, type InvoiceStatus } from '@nexus/factory-domain/invoicing/invoices'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
+import { INVOICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { listInvoices, type ListInvoicesQuery } from '../../../modules/invoicing/invoices'
-import { defineExportSource } from '../source'
+import { barTermWith, defineExportSource } from '../source'
 
 /**
  * Finance › Invoices (SCR-080, `/finance/invoices`), its SECOND list frame "All invoices" (list key `finance.invoices.2`;
  * the page's first frame, "Shipped, not invoiced", is ./invoices-shipped.ts): every invoice, deposit invoice and credit
  * note with its SDI and payment state, newest first, as the screen shows it. The address is the screen's
  * (apps/factory-web areas/finance/_shared model.ts queryFromAddress): `?status=` and `?docType=` in the API's own names
- * (the saved rows views drafts, atSdi, rejected, notDelivered, creditNotes, depositInvoices are these); nothing: every
- * invoice. Read through invoicing's own listInvoices (invoices.view, its companies and customers). Net, VAT, total and
+ * (a tile, an old link: read into the bar, as the screen does) and N33's filter bar `?f=`; nothing: every invoice. (`?f2=` is the
+ * bar of "Shipped, not invoiced" on the same page.) Read through invoicing's own listInvoices (invoices.view, its companies and customers). Net, VAT, total and
  * the payment state (it is made from the amounts paid and open) are the price grain: absent from the file without it.
  */
 
 type Row = Awaited<ReturnType<typeof listInvoices>>['invoices'][number]
-type Query = Pick<ListInvoicesQuery, 'status' | 'docType'>
+type Query = Pick<ListInvoicesQuery, 'f'>
 
 const isStatus = (value: string | null): value is InvoiceStatus => value !== null && (INVOICE_STATUSES as readonly string[]).includes(value)
 const isDocType = (value: string | null): value is InvoiceDocType => value !== null && (INVOICE_DOC_TYPES as readonly string[]).includes(value)
@@ -48,8 +49,8 @@ export const invoices = defineExportSource<Query, Row>({
   permission: INVOICES_VIEW,
   query(address) {
     const status = address.get('status')
-    const docType = address.get('docType')
-    return { ...(isStatus(status) ? { status } : {}), ...(isDocType(docType) ? { docType } : {}) }
+    const type = address.get('docType')
+    return { f: barTermWith(address, INVOICE_FILTERS, { status: isStatus(status) ? status : null, type: isDocType(type) ? type : null }) }
   },
   async read(caller, query, cursor, limit) {
     const page = await listInvoices(caller, { ...query, cursor: cursor ?? undefined, limit })

@@ -489,6 +489,11 @@
         "body": "{sender} withdrew it. Ask them for a new one if you still need it.",
         "bodyAnonymous": "It was withdrawn. If you still need it, ask whoever sent it to you for a new one."
       },
+      "asked_again": {
+        "title": "The order changed again",
+        "body": "{sender} changed the order after sending you this link, so the link is closed. Use the one in the newest email: if it is not there yet, it comes in about ten minutes.",
+        "bodyAnonymous": "The order changed after this link was sent to you, so the link is closed. Use the one in the newest email: if it is not there yet, it comes in about ten minutes."
+      },
       "unavailable": {
         "title": "This link can no longer be opened",
         "body": "It may have been used, have expired or been withdrawn. Ask {sender} for a new link.",

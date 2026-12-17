@@ -2,11 +2,13 @@
 
 import { useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { CheckCheck, CloudDownload, FilePlus2, MoreHorizontal, Search, X } from 'lucide-react'
+import { CheckCheck, CloudDownload, FilePlus2, MoreHorizontal, Search } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type Metric } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, FilterChip, Input, Pill, Tag } from '@nexus/ui/primitives'
+import { Button, Input, Pill, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
+import { PAYABLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { formatDate, formatTime } from '../../../../lib/i18n/format'
@@ -14,7 +16,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { dayInstant, money } from '../../_shared/model'
 import type { InvoiceCounts, InvoiceRow, PickupAnswer, SdiStatus, SupplierOption } from '../api'
-import { daysLate, invoiceHref, MATCH_TONE, PAYABLES_NAMESPACE, rowHeld, STATUS_TONE, tilesOf, type ForeignDraft, type PayablesAddress, type PayablesCan, type Phrase } from '../model'
+import { daysLate, invoiceHref, MATCH_TONE, PAYABLES_NAMESPACE, rowHeld, STATUS_TONE, tilesOf, withBar, withTile, type ForeignDraft, type PayablesAddress, type PayablesCan, type Phrase } from '../model'
 import { ForeignDialog } from './ForeignDialog'
 import '../payables.css'
 
@@ -92,7 +94,7 @@ export interface PayablesListActions {
  * SCR-153 — Finance › Payables & bank › Supplier invoices (design finance.payables; FIN-136, FIN-137): the band (when it
  * was read, live, "Last SDI pickup", Pick up now; Add foreign invoice; Payment proposal (B-W2b-425, `proposal`); ⋯ Self-invoices
  * TD17/18/19 — W2b, held), the "To handle" tiles (saved filters: New from SDI, Differences to check, To approve, Due this
- * week; a tile filters the list), and the invoices on the ONE list frame: supplier, number and date, amount (the cost
+ * week; a tile filters the list, beside the filter bar — N33), and the invoices on the ONE list frame: supplier, number and date, amount (the cost
  * grain: the column is not drawn without it), source (SDI · e-mail · typed), match in words, approval, due, paid; select
  * with the header box, shift-click, x; "Approve N" asks each invoice's own approval (separation of duties per row: the
  * answer says which were approved and why the others were not). A row's number is a real link to the record (⌘-click: a
@@ -204,7 +206,7 @@ function ListPage({ model, actions, selfInvoices, proposal, inbox }: { model: Pa
     label: t(`tile.${tile.id}`),
     value: tile.count === null ? '—' : String(tile.count),
     hint: tile.id === 'DUE_THIS_WEEK' && model.counts.value ? t('tile.dueHint', { date: day(model.counts.value.weekEnds) }) : t(`tile.${tile.id}Hint`),
-    onClick: () => actions?.onAddress?.({ tile: model.address.tile === tile.id ? null : tile.id }),
+    onClick: () => actions?.onAddress?.(withTile(model.address, model.address.tile === tile.id ? null : tile.id)),
     active: model.address.tile === tile.id,
   }))
 
@@ -222,20 +224,15 @@ function ListPage({ model, actions, selfInvoices, proposal, inbox }: { model: Pa
       }}
     />
   )
-  const chips = model.address.tile ? (
-    <FilterChip pressed onClick={() => actions?.onAddress?.({ tile: null })} aria-label={t('filter.clear', { name: t(`tile.${model.address.tile}`) })}>
-      {t(`tile.${model.address.tile}`)} <X size={12} aria-hidden />
-    </FilterChip>
-  ) : undefined
   const clear = (
     <Button
       size="sm"
       onClick={() => {
         setTyped(null)
-        actions?.onAddress?.({ tile: null, q: null })
+        actions?.onAddress?.({ tile: null, q: null, f: '' })
       }}
     >
-      {t('list.clearFilters')}
+      {t('list.showAll')}
     </Button>
   )
   const state = model.list.problem ? (
@@ -251,7 +248,7 @@ function ListPage({ model, actions, selfInvoices, proposal, inbox }: { model: Pa
   ) : rows && rows.length === 0 ? (
     filtered ? (
       <EmptyState title={t('list.noMatch.title')} description={t('list.noMatch.body')} action={clear} />
-    ) : (
+    ) : model.address.f ? undefined /* N33: the frame says that no row has these filters */ : (
       <EmptyState title={t('list.empty.title')} description={t('list.empty.body')} />
     )
   ) : undefined
@@ -393,7 +390,11 @@ function ListPage({ model, actions, selfInvoices, proposal, inbox }: { model: Pa
           columns={columns}
           count={rows ? t('list.count', { count: rows.length, total: model.count ?? rows.length }) : '—'}
           search={search}
-          tools={chips}
+          filter={listFilter(PAYABLE_FILTERS, {
+            term: model.address.f,
+            onTerm: (term) => actions?.onAddress?.(withBar(model.address, term)),
+            words: { status: (value) => t(`status.${value}`), match: (value) => t(`match.${value}`), source: (value) => t(`source.${value}`), kind: (value) => t(`kind.${value}`) },
+          })}
           selection={{
             selected,
             onChange: setSelected,

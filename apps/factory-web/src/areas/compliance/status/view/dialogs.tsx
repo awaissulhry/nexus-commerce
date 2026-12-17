@@ -10,7 +10,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ActionLine } from '../api'
 import { actionsCsvRows, fixHeld, fixHref, marketName } from '../model'
-import { cellOfLine, Failed, lineHead } from './Panels'
+import { cellOfLine, Failed, gapsHint, lineHead } from './Panels'
 import type { StatusActions, StatusModel } from './types'
 
 /**
@@ -93,7 +93,7 @@ export function AllActionsDialog({ model, actions }: { model: StatusModel; actio
       }
     >
       <div className="fw-cs-dialog">
-        <p className="fw-cs-hint">{model.address.gap ? t('actions.hintGap', { gap: t(`gap.${model.address.gap}`) }) : t('all.intro')}</p>
+        <p className="fw-cs-hint">{gapsHint(t, model) ?? t('all.intro')}</p>
         <ListFrame<ActionLine>
           label={t('section.actions')}
           listKey={null}

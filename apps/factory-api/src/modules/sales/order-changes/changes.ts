@@ -29,6 +29,7 @@ import { asksToChangeStyles } from '../line-checks/target-overrides'
 import { serverClock } from '../../../core/time'
 import { caparraPenitenzialeOn, ORDER_DEPOSIT_ONLY } from '../deposits/deposits'
 import { officeContextOf } from '../orders/access'
+import { askAgainStep } from '../orders/ask-again' // s2-lines-tabs
 import { planLineDetails } from '../orders/line-details' // s2-lines-tabs
 import { amendInCommand, diffView, planAmendment, plannedGap, type AmendBody } from '../orders/amend'
 // B-OP-013 (order page plan N2): the preview says what each work order will do, read as the command reads it.
@@ -70,7 +71,8 @@ import { putBackReasonWords, serverReasonOf } from '@nexus/factory-domain/sales/
  *                                                        (its latest), when the yes was refused or the customer refused it
  *                                                        (B-OC-013: or its ask expired unanswered):
  *                                                        a new amendment (no yes asked, no re-acceptance), its extra deposit
- *                                                        cancelled while nothing is paid on it
+ *                                                        cancelled while nothing is paid on it. s2-lines-tabs: an EARLIER
+ *                                                        change still to accept is asked on the new version (orders/ask-again.ts)
  *   GET  /sales/deposit-kinds?companyId=                 orders.view: the deposit kinds with their words and whether the
  *                                                        company asks each now (the caparra penitenziale: off until the
  *                                                        accountant's wording, GATE-ACCOUNTANT)
@@ -149,10 +151,12 @@ export async function previewPricedChange(caller: CommandCaller, orderId: string
 export async function applyPricedChange(caller: CommandCaller, orderId: string, body: PricedBody, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
+  const askAgain = await askAgainStep(caller, context, order, 'WINDOW') // s2-lines-tabs: what waited already; the window asks for the change itself
   // The command's result is plain JSON (a replay answers from its receipt): the amendment's id, never amendInCommand's `before` Map.
   const { result } = await withAutoApply((autoApply) =>
     command(caller, { name: 'orders.pricedChange', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
       const done = await amendInCommand(tools, context.tenantId, order, amendOf(body), { priced: pricedOf(body), autoApply })
+      await askAgain?.(tools)
       return { amendmentId: done.amendmentId, workOrders: done.workOrders }
     }),
   )
@@ -229,7 +233,11 @@ async function changesOf(db: Reader, order: OrderRow, context: ReturnType<typeof
   const deposits = await db.depositRequest.findMany({ where: { id: { in: rows.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : [])) } }, select: { id: true, kind: true, amount: true, status: true, dueDate: true, depositPct: true } })
   // ── B-OC-010: the customer's request each change carried out, and the put-backs (each names the change it restored) ──
   const carried = new Map((await db.orderChangeRequest.findMany({ where: { orderId: order.id, amendmentId: { in: rows.map((row) => row.id) } }, select: { id: true, amendmentId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })).flatMap((request) => (request.amendmentId ? [[request.amendmentId, request.id] as const] : [])))
-  const putBacks = putBacksOf(await db.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: order.id, action: 'orders.putBackChange' }, select: { after: true } }))
+  const acts = await db.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: order.id, action: { in: ['orders.putBackChange', 'orders.askAcceptance'] } }, select: { action: true, after: true } })
+  const putBacks = putBacksOf(acts.filter((act) => act.action === 'orders.putBackChange'))
+  // s2-lines-tabs: a change that asked for no yes itself may be asked only because an older one waits (orders/ask-again.ts). The customer's
+  // no is to that one, and restoring this one would bring it back: no reason to restore it.
+  const askedByHand = new Set(acts.flatMap((act) => (act.action === 'orders.askAcceptance' ? [((act.after ?? {}) as Record<string, unknown>).amendmentId] : [])))
   // ── end B-OC-010 ──
   const names = await namesOf(db, [...rows.map((row) => row.createdById), /* B-OC-010 */ ...tasks.map((task) => task.decidedById)])
   const mayManage = can(actorOf(context), ORDERS_MANAGE, { companyId: order.companyId, partyId: order.partyId })
@@ -247,7 +255,8 @@ async function changesOf(db: Reader, order: OrderRow, context: ReturnType<typeof
     const deposit = deposits.find((entry) => entry.id === row.depositRequestId)
     const facts = changeFactsOf(row)
     const diff = amendmentDiff(facts.before, facts.after)
-    const why = putBackWhy(index === 0, yesTask?.status ?? null, request?.status ?? null, order)
+    const answerToIt = row.reacceptanceNeeded || askedByHand.has(row.id) ? (request?.status ?? null) : null // s2-lines-tabs
+    const why = putBackWhy(index === 0, yesTask?.status ?? null, answerToIt, order)
     return {
       id: row.id,
       revision: row.revision,
@@ -283,7 +292,7 @@ async function changesOf(db: Reader, order: OrderRow, context: ReturnType<typeof
         ourReason: seesWords && request?.decidedForPartyById ? (request.decidedForPartyReason ?? null) : null, // owr-buildc-ns3
       },
       // B-OC-010: `offered` — the latest change with a reason to restore it, to a reader who may (orders.manage); `why` in words.
-      putBack: { offered: index === 0 && putBackCause(yesTask?.status ?? null, request?.status ?? null) && mayManage, may: why === null && mayManage, why },
+      putBack: { offered: index === 0 && putBackCause(yesTask?.status ?? null, answerToIt) && mayManage, may: why === null && mayManage, why },
     }
   })
 }
@@ -319,6 +328,7 @@ export function putBackBody(before: OrderSnapshot, linesNow: ReadonlySet<string>
 export async function putBackChange(caller: CommandCaller, orderId: string, amendmentId: string, body: { readonly version: number; readonly reason?: string | undefined }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
+  const askAgain = await askAgainStep(caller, context, order, 'WINDOW') // s2-lines-tabs
   const { result } = await withAutoApply((autoApply) => command(caller, { name: 'orders.putBackChange', idempotencyKey, input: { orderId, amendmentId, ...body } }, async (tools) => {
     const { tx } = tools
     // amendInCommand takes the locks in their order (lines, deposit requests, then the order at this version).
@@ -364,6 +374,8 @@ export async function putBackChange(caller: CommandCaller, orderId: string, amen
       cleared = count === 1
     }
     tools.audit({ action: 'orders.putBackChange', recordType: 'SalesOrder', recordId: fresh.id, companyId: fresh.companyId, after: { amendmentId, revision: row.revision, putBackAmendmentId: putBackId, putBackRevision: after.revision, depositCancelled, reacceptanceCleared: cleared }, reason })
+    // s2-lines-tabs: an earlier change still to accept is asked on this version; the asks of the version that is gone end.
+    await askAgain?.(tools, { putBack: row.revision })
     return { amendmentId: putBackId, depositCancelled, workOrders }
   }))
   const change = await caller.withClient(async (client) => (await changesOf(client, (await readOrder(client, order.id))!, context)).find((entry) => entry.id === result.amendmentId)!)

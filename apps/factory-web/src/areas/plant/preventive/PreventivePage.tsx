@@ -7,7 +7,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { useCoalesced, useLive } from '../_shared/hooks'
 import { readCalendar, readCounts, readPlans, readResults, reportAddress, type CalendarAnswer, type CheckPlan, type CheckResult, type CountsAnswer } from './api'
-import { listWindow, monthWindow, preventiveAddressOf, preventiveAddressText, preventiveCan, readProblemOf, sectionsOfChange, todayIn, withAddress, type PageSection, type PreventiveAddress } from './model'
+import { listWindow, monthWindow, PLANS_BAR, preventiveAddressOf, preventiveAddressText, preventiveCan, readProblemOf, REGISTER_BAR, sectionsOfChange, todayIn, withAddress, type PageSection, type PreventiveAddress } from './model'
 import { usePreventiveDialogs } from './use-dialogs'
 import type { PageNotice, Paged, Read } from './view-model'
 import { PreventivePageView } from './view/PreventivePageView'
@@ -65,19 +65,22 @@ export function PreventivePage() {
     )
   }, [])
 
-  const readCountsNow = useCallback(() => (can.view ? settle('counts', setCounts, readCounts(api, siteId)) : Promise.resolve()), [api, can.view, settle, siteId])
+  // N33: each list under its own bar; the tiles count under the bar of the list they filter.
+  const f = PLANS_BAR.term(address)
+  const f2 = REGISTER_BAR.term(address)
+  const readCountsNow = useCallback(() => (can.view ? settle('counts', setCounts, readCounts(api, siteId, { plans: f, register: f2 })) : Promise.resolve()), [api, can.view, settle, siteId, f, f2])
   const { from, to } = span
   const readCalendarNow = useCallback(() => {
     if (!can.view) return Promise.resolve()
     setCalendarReading(true)
     return settle('calendar', setCalendar, readCalendar(api, { from, to, siteId })).finally(() => setCalendarReading(false))
   }, [api, can.view, settle, from, to, siteId])
-  const plansQuery = useMemo(() => ({ siteId, status: address.ended ? ('ENDED' as const) : ('ACTIVE' as const), due: address.ended ? null : address.due }), [siteId, address.ended, address.due])
+  const plansQuery = useMemo(() => ({ siteId, status: address.ended ? ('ENDED' as const) : ('ACTIVE' as const), f }), [siteId, address.ended, f])
   const readPlansNow = useCallback(
     () => (can.view ? settle('plans', setPlans, readPlans(api, plansQuery).then((answer): Paged<CheckPlan> => ({ rows: answer.plans, next: answer.nextCursor, more: false }))) : Promise.resolve()),
     [api, can.view, settle, plansQuery],
   )
-  const registerQuery = useMemo(() => ({ siteId, outcome: address.outcome, reportMissing: address.missing }), [siteId, address.outcome, address.missing])
+  const registerQuery = useMemo(() => ({ siteId, f: f2 }), [siteId, f2])
   const readRegisterNow = useCallback(
     () => (can.view ? settle('register', setRegister, readResults(api, registerQuery).then((answer): Paged<CheckResult> => ({ rows: answer.results, next: answer.nextCursor, more: false }))) : Promise.resolve()),
     [api, can.view, settle, registerQuery],
@@ -114,7 +117,7 @@ export function PreventivePage() {
       (answer) => {
         if (turn === turns.current.plans) setPlans({ status: 'ready', value: { rows: [...current.rows, ...answer.plans.filter((plan) => !current.rows.some((row) => row.id === plan.id))], next: answer.nextCursor, more: true } })
       },
-      () => setNotice({ tone: 'warning', key: 'problem.more' }),
+      () => turn === turns.current.plans && setNotice({ tone: 'warning', key: 'problem.more' }),
     ).finally(() => setPlansMore(false))
   }
   const moreRegister = () => {
@@ -126,7 +129,7 @@ export function PreventivePage() {
       (answer) => {
         if (turn === turns.current.register) setRegister({ status: 'ready', value: { rows: [...current.rows, ...answer.results.filter((result) => !current.rows.some((row) => row.id === result.id))], next: answer.nextCursor, more: true } })
       },
-      () => setNotice({ tone: 'warning', key: 'problem.more' }),
+      () => turn === turns.current.register && setNotice({ tone: 'warning', key: 'problem.more' }),
     ).finally(() => setRegisterMore(false))
   }
 

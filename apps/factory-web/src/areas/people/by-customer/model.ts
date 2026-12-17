@@ -1,5 +1,8 @@
 import type { ByCustomer, ExtraRight, Given, PersonAnswer } from './api'
 import { RIGHTS_OF_WORK, type CustomerWork } from '@nexus/factory-domain/people/by-customer/rules'
+import { PEOPLE_BY_CUSTOMER_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
+import { readTerm, rowTest } from '@nexus/factory-domain/views/filters/spec'
+import { valuesIn } from '../../../list-frame/filters/model'
 
 /**
  * owb-of4 step 3 — People by customer (design § 5f, § 5h, round 36), pure: who works for which customer (a tick per person and
@@ -51,6 +54,20 @@ export function withEvery(read: ByCustomer, userId: string, isGiven: boolean, an
 /** An extra right's answer put into the read. */
 export function withExtra(read: ByCustomer, answer: PersonAnswer): ByCustomer {
   return { ...read, people: read.people.map((person) => (person.userId === answer.person.userId ? { ...person, extra: answer.person.extra } : person)) }
+}
+
+/** N33: what the filter bar leaves: the people (rows) and the customers (columns). "Works for nobody" counts every customer, not only the columns shown. */
+export function shownUnder(read: ByCustomer, term: string): Pick<ByCustomer, 'people' | 'customers'> {
+  const picked = valuesIn(PEOPLE_BY_CUSTOMER_FILTERS, term, 'customer')
+  const busy = new Set(read.given.map((row) => row.userId))
+  type Person = ByCustomer['people'][number]
+  const passes = rowTest<typeof PEOPLE_BY_CUSTOMER_FILTERS, Person>(
+    PEOPLE_BY_CUSTOMER_FILTERS,
+    readTerm(PEOPLE_BY_CUSTOMER_FILTERS, term, () => true).asks,
+    { customer: () => picked, work: (person) => person.kind ?? 'OTHER', nobody: (person) => (busy.has(person.userId) ? 'no' : 'yes') },
+    '',
+  )
+  return { people: read.people.filter(passes), customers: picked.length > 0 ? read.customers.filter((customer) => picked.includes(customer.partyId)) : read.customers }
 }
 
 /** A tick's next value (what PUT sends): the opposite of now. */

@@ -59,8 +59,8 @@ export interface DaysQuery {
   teamId?: string | null
   lineId?: string | null
   status?: DayRow['status'] | null
-  anomaly?: DayRow['anomalies']['kinds'][number] | null
-  manual?: boolean | null
+  /** N33: the filter bar. */
+  f?: string | null
   cursor?: string | null
   limit?: number
 }
@@ -70,7 +70,7 @@ export type DayPage = z.infer<typeof dayPage>
 
 export const readDays = (api: ApiClient, query: DaysQuery): Promise<DayPage> =>
   api.get('/people/attendance/days', {
-    query: clean({ siteId: query.siteId, from: query.from, to: query.to, teamId: query.teamId, lineId: query.lineId, status: query.status, anomaly: query.anomaly, manual: query.manual === null || query.manual === undefined ? null : String(query.manual), cursor: query.cursor, limit: query.limit }),
+    query: clean({ siteId: query.siteId, from: query.from, to: query.to, teamId: query.teamId, lineId: query.lineId, status: query.status, f: query.f, cursor: query.cursor, limit: query.limit }),
     schema: dayPage,
   })
 
@@ -84,16 +84,18 @@ export interface Selection {
   to: string
   teamId?: string | null
   lineId?: string | null
+  /** N33: the list's filter bar. */
+  f?: string | null
 }
 
 export const readCounts = (api: ApiClient, query: Selection): Promise<DayCounts> =>
-  api.get('/people/attendance/counts', { query: clean({ siteId: query.siteId, from: query.from, to: query.to, teamId: query.teamId, lineId: query.lineId }), schema: countsSchema })
+  api.get('/people/attendance/counts', { query: clean({ siteId: query.siteId, from: query.from, to: query.to, teamId: query.teamId, lineId: query.lineId, f: query.f }), schema: countsSchema })
 
 const entryCountsSchema = z.object({ tooFew: z.boolean(), tiles: z.object({ waitingEntries: tile, waitingMinutes: tile, notPlanned: tile }) })
 export type EntryCounts = z.infer<typeof entryCountsSchema>
 
 export const readEntryCounts = (api: ApiClient, query: Selection): Promise<EntryCounts> =>
-  api.get('/people/overtime/counts', { query: clean({ siteId: query.siteId, from: query.from, to: query.to, teamId: query.teamId, lineId: query.lineId }), schema: entryCountsSchema })
+  api.get('/people/overtime/counts', { query: clean({ siteId: query.siteId, from: query.from, to: query.to, teamId: query.teamId, lineId: query.lineId, f: query.f }), schema: entryCountsSchema })
 
 // ---- one person's day -----------------------------------------------------------------------------------------------------------
 
@@ -238,7 +240,7 @@ export type EntryRow = z.infer<typeof entryRow>
 
 export const readEntries = (api: ApiClient, query: Selection & { status?: EntryRow['status'] | null; cursor?: string | null; limit?: number }) =>
   api.get('/people/overtime/entries', {
-    query: clean({ siteId: query.siteId, from: query.from, to: query.to, teamId: query.teamId, lineId: query.lineId, status: query.status, cursor: query.cursor, limit: query.limit }),
+    query: clean({ siteId: query.siteId, from: query.from, to: query.to, teamId: query.teamId, lineId: query.lineId, status: query.status, f: query.f, cursor: query.cursor, limit: query.limit }),
     schema: z.object({ entries: z.array(entryRow), nextCursor: z.string().nullable() }),
   })
 
@@ -292,8 +294,8 @@ export type TimesheetRow = z.infer<typeof timesheetRow>
 const timesheetPage = z.object({ timesheets: z.array(timesheetRow), nextCursor: z.string().nullable(), canPrepare: z.boolean() })
 export type TimesheetPage = z.infer<typeof timesheetPage>
 
-export const readTimesheets = (api: ApiClient, query: { siteId: string; month: string; teamId?: string | null; lineId?: string | null; cursor?: string | null; limit?: number }): Promise<TimesheetPage> =>
-  api.get('/people/timesheets', { query: clean({ siteId: query.siteId, month: query.month, teamId: query.teamId, lineId: query.lineId, cursor: query.cursor, limit: query.limit }), schema: timesheetPage })
+export const readTimesheets = (api: ApiClient, query: { siteId: string; month: string; teamId?: string | null; lineId?: string | null; f?: string | null; cursor?: string | null; limit?: number }): Promise<TimesheetPage> =>
+  api.get('/people/timesheets', { query: clean({ siteId: query.siteId, month: query.month, teamId: query.teamId, lineId: query.lineId, f: query.f, cursor: query.cursor, limit: query.limit }), schema: timesheetPage })
 
 export const prepareTimesheets = (api: ApiClient, body: { siteId: string; month: string }) =>
   api.post('/people/timesheets/prepare', { body, schema: z.object({ created: z.number(), existing: z.number() }), idempotencyKey: newIdempotencyKey() })

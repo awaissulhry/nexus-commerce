@@ -130,12 +130,6 @@
     "noneFiltered": "No course matches",
     "search": "Search course or code",
     "standard": "Start from the standard list",
-    "status": {
-      "ACTIVE": "Active",
-      "ARCHIVED": "Archived",
-      "all": "All"
-    },
-    "statusFilter": "Which courses",
     "title": "Course catalogue"
   },
   "done": {
@@ -238,12 +232,10 @@
     "search": "Search person or task",
     "title": "Instruction register",
     "view": {
-      "all": "All",
       "signed": "Signed",
       "unsigned": "Waiting to be signed",
       "voided": "Voided"
-    },
-    "viewFilter": "Which entries"
+    }
   },
   "entry": {
     "add": "Add entry",
@@ -484,7 +476,12 @@
     "overdue_other": "{count} overdue",
     "title": "Who needs what",
     "within_one": "within {count} day",
-    "within_other": "within {count} days"
+    "within_other": "within {count} days",
+    "state": {
+      "DUE": "Due",
+      "MET": "Done",
+      "OVERDUE": "Overdue"
+    }
   },
   "pdf": {
     "en": "English",

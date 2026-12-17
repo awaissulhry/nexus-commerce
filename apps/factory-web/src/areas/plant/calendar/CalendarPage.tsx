@@ -9,7 +9,7 @@ import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { useCoalesced, useLive } from '../_shared/hooks'
 import { markDeadlineDone, readCalendar, readCounts, readDeadline, readNotices, readOrganisation, type CalendarAnswer, type CalendarItem, type CountsAnswer, type NoticesAnswer, type Organisation } from './api'
-import { calendarAddressOf, calendarAddressText, calendarCan, doneRefusedFirst, listWindow, monthWindow, openTargetOf, pageKey, problemOf, readProblemOf, sectionsOfChange, todayIn, withAddress, type CalendarAddress, type PageSection as Section } from './model'
+import { calendarAddressOf, calendarAddressText, calendarCan, doneRefusedFirst, listWindow, monthWindow, openTargetOf, pageKey, problemOf, readProblemOf, readsEnded, sectionsOfChange, todayIn, withAddress, type CalendarAddress, type PageSection as Section } from './model'
 import { useCalendarDialogs } from './use-dialogs'
 import type { PageNotice, Read } from './view-model'
 import { CalendarPageView } from './view/CalendarPageView'
@@ -19,7 +19,7 @@ import { CalendarPageView } from './view/CalendarPageView'
  * /safety/calendar/counts), the calendar of the month shown or the List's window (GET /safety/calendar), the safety
  * organisation (GET /safety/organisation) and the RLS notices (GET /safety/rls-notices) — each loads and fails on its own
  * (a failed read is said with Try again, never drawn as empty), all with the top bar's site. The address holds the view,
- * the month, the tile, the window and every dialog (`model.ts` calendarAddressOf). Live: an appointment, a notice, a
+ * the month, the two filter bars (N33) and every dialog (`model.ts` calendarAddressOf). Live: an appointment, a notice, a
  * deadline of this page and the other pages' deadline events read the parts they move again (coalesced). Mark done N runs
  * one call per deadline, each at the version read just before. The dialogs live in `use-dialogs.ts`.
  */
@@ -67,7 +67,9 @@ export function CalendarPage() {
     )
   }, [])
 
-  const readCountsNow = useCallback(() => (can.view ? settle('counts', setCounts, readCounts(api, siteId)) : Promise.resolve()), [api, can.view, settle, siteId])
+  const { f } = address
+  const ended = readsEnded(address)
+  const readCountsNow = useCallback(() => (can.view ? settle('counts', setCounts, readCounts(api, siteId, f)) : Promise.resolve()), [api, can.view, settle, siteId, f])
   const { from, to } = span
   const readCalendarNow = useCallback(() => {
     if (!can.view) return Promise.resolve()
@@ -77,11 +79,12 @@ export function CalendarPage() {
       return answer
     })).finally(() => setCalendarReading(false))
   }, [api, can.view, settle, from, to, siteId, late])
-  const readOrganisationNow = useCallback(() => (can.view ? settle('organisation', setOrganisation, readOrganisation(api, { siteId, ended: address.ended })) : Promise.resolve()), [api, can.view, settle, siteId, address.ended])
+  const readOrganisationNow = useCallback(() => (can.view ? settle('organisation', setOrganisation, readOrganisation(api, { siteId, ended })) : Promise.resolve()), [api, can.view, settle, siteId, ended])
   const readNoticesNow = useCallback(() => (can.view ? settle('notices', setNotices, readNotices(api)) : Promise.resolve()), [api, can.view, settle])
 
   useEffect(() => {
-    setCounts({ status: 'loading' })
+    // The figures stay while they are counted again under another filter.
+    setCounts((current) => (current.status === 'ready' ? current : { status: 'loading' }))
     void readCountsNow()
   }, [readCountsNow])
   // A new month keeps the last items on screen while it reads ("Reading again…"); a new site or view starts afresh.

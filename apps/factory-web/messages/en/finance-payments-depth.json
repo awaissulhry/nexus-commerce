@@ -835,14 +835,6 @@
       "holding": {
         "body": "Every reminder can go ahead. Stop one from inside a reminder.",
         "title": "No stop in force"
-      },
-      "lifted": {
-        "body": "Stops lifted by a person are listed here.",
-        "title": "No stop lifted"
-      },
-      "over": {
-        "body": "Stops whose last day passed are listed here.",
-        "title": "No stop is over"
       }
     },
     "failed": "Couldn't load the stops: {reason}",
@@ -885,9 +877,7 @@
     "rowMenu": "Actions for the stop on {invoice}",
     "rows": {
       "all": "All",
-      "holding": "In force",
-      "lifted": "Lifted",
-      "over": "Over"
+      "holding": "In force"
     },
     "rowsLabel": "Rows",
     "state": {
@@ -896,7 +886,8 @@
       "over": "Over"
     },
     "title": "Reminder stops",
-    "untilLifted": "Until lifted"
+    "untilLifted": "Until lifted",
+    "cut": "Only the newest {count} stops are shown. Use the filters to find the older ones."
   },
   "tile": {
     "notPlaced": "Not placed on an invoice",

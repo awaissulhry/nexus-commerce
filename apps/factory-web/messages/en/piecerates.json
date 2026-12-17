@@ -205,6 +205,7 @@
     "count_other": "{count} held scans",
     "counted_one": "{count} scan counted.",
     "counted_other": "{count} scans counted.",
+    "cut": "More scans are held than this page reads: filter to see the others.",
     "decided": "Decided already.",
     "empty": "Nothing held",
     "emptyBody": "A scan by a worker not clocked in appears here.",
@@ -262,9 +263,6 @@
     "body": "Pay periods, the earnings ledger and held scans appear here once piece pay has started at this site."
   },
   "ledger": {
-    "allLines": "All lines",
-    "allPeriods": "All periods",
-    "allSources": "All sources",
     "amount": "Amount",
     "bundle": "Bundle",
     "corrects": "Corrects",
@@ -277,7 +275,6 @@
     "minutes": "Minutes",
     "more": "Show more",
     "noRight": "The ledger opens with the rights to open earnings records and to see pay.",
-    "period": "Period",
     "pieces": "Pieces",
     "rate": "Rate",
     "reason": "Why",

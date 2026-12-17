@@ -69,6 +69,8 @@ const boardSchema = z.object({
   }),
   rows: z.array(row),
   more: z.boolean(),
+  /** N33: the styles' tiles and the languages count the styles read so far ("at least"). */
+  tilesAtLeast: z.boolean(),
   needsAction: z.object({ lines: z.array(action), count: z.number() }),
   asOf: z.string(),
 })
@@ -147,23 +149,20 @@ const event = z.object({
   mayOverride: z.boolean(),
 })
 export type GateEvent = z.infer<typeof event>
-const feedSchema = z.object({ events: z.array(event), days: z.number(), asOf: z.string() })
+const feedSchema = z.object({ events: z.array(event), more: z.boolean(), days: z.number(), asOf: z.string() })
 export type Feed = z.infer<typeof feedSchema>
 
 const overrideSchema = z.object({ override: z.object({ id: z.string(), refusedEventId: z.string(), gate, subjectType: z.string(), subjectId: z.string(), requirementCode: z.string(), until: z.string(), reason: z.string() }) })
 export type OverrideAnswer = z.infer<typeof overrideSchema>
 
 export interface BoardQuery {
-  readonly markets?: readonly string[]
-  readonly brandId?: string | null
-  readonly gap?: GapType | null
+  /** N33: the filter bar of the board. */
+  readonly f?: string | null
   readonly q?: string | null
 }
 
 const boardTerms = (query: BoardQuery) => ({
-  markets: query.markets && query.markets.length > 0 ? query.markets.join(',') : undefined,
-  brandId: query.brandId ?? undefined,
-  gap: query.gap ?? undefined,
+  f: query.f ?? undefined,
   q: query.q ? query.q : undefined,
   limit: 200,
 })
@@ -181,8 +180,8 @@ export const getCell = (api: ApiClient, styleId: string, market: string, signal?
 export const getExpiries = (api: ApiClient, months = 12, signal?: AbortSignal): Promise<Expiries> => api.get('/compliance/status/expiries', { query: { months }, schema: expiriesSchema, signal })
 
 /** GET /compliance/gates/events — the gate refusals and overrides of the last days (cs-gates; 7 by default). */
-export const getFeed = (api: ApiClient, query: { readonly days: number; readonly gate?: Gate | null }, signal?: AbortSignal): Promise<Feed> =>
-  api.get('/compliance/gates/events', { query: { days: query.days, gate: query.gate ?? undefined, limit: 200 }, schema: feedSchema, signal })
+export const getFeed = (api: ApiClient, query: { readonly days: number; readonly f?: string | null; readonly q?: string | null }, signal?: AbortSignal): Promise<Feed> =>
+  api.get('/compliance/gates/events', { query: { days: query.days, f: query.f ?? undefined, q: query.q ?? undefined, limit: 200 }, schema: feedSchema, signal })
 
 /** POST /compliance/gates/events/:id/override — one refusal lifted for its subject until a time (a fresh step-up first). */
 export const postOverride = (api: ApiClient, eventId: string, body: { readonly reason: string; readonly until: string }, idempotencyKey: string): Promise<OverrideAnswer> =>

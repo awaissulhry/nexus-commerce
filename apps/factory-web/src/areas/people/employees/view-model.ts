@@ -128,6 +128,10 @@ export interface EmployeesListModel {
 export interface EmployeesListActions {
   onTile?: (tile: EmployeesAddress['tile']) => void
   onRows?: (rows: EmployeesAddress['rows']) => void
+  /** The data notice "no employee code": exactly the people it counts. */
+  onMissingCodes?: () => void
+  /** N33: a filter bar changed (the register's, the Teams view's, the floor workers'): the address terms it says. */
+  onAddress?: (next: Partial<EmployeesAddress & { teamId: string | null }>) => void
   onSearch?: (q: string) => void
   onView?: (view: EmployeesAddress['view']) => void
   onRetry?: () => void

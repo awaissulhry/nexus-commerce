@@ -296,9 +296,10 @@ const certificatesExpiring: Dated = async (tx, rule, now, only) => {
     where: { ...idIn(only), ...company, status: 'VALID', successorId: null, validTo: { gte: asDate(today), lte: asDate(plusCalendarDays(today, daysBefore + TIMER_HORIZON_DAYS)) } },
     orderBy: [{ validTo: 'asc' }, { id: 'asc' }],
     take: FIND_LIMIT,
-    select: { id: true, number: true, companyId: true, validTo: true },
+    select: { id: true, number: true, companyId: true, holderPartyId: true, validTo: true },
   })
-  return rows.map((row) => ({ recordType: 'Certificate', recordId: row.id, label: row.number, scope: { companyId: row.companyId, siteId: null, partyId: null }, date: dayOf(row.validTo) }))
+  // The holder is in the scope (the brand wall): a person of some customers is not told of a certificate another customer holds.
+  return rows.map((row) => ({ recordType: 'Certificate', recordId: row.id, label: row.number, scope: { companyId: row.companyId, siteId: null, partyId: row.holderPartyId }, date: dayOf(row.validTo) }))
 }
 
 /**

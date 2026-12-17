@@ -4,6 +4,7 @@ import { ACTION_RECORD_TYPES, ACTION_STATUSES, DECISIONS, MAX_DECIDE, MAX_DECISI
 import { MAX_BULK_EDIT, MAX_SHIFT_DAYS, MAX_SIZE_QUANTITY } from '@nexus/factory-domain/planning/actions/protect'
 import { MAX_SIZES, PROTECTABLE_FIELDS } from '@nexus/factory-domain/planning/planned-orders/rules'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { lineView } from '../contract'
 import { plannedOrderView } from '../planned-orders/contract'
 
@@ -53,15 +54,23 @@ export const listActionMessagesContract = defineContract({
     status: z.string().regex(/^(OPEN|DONE|IGNORED)(,(OPEN|DONE|IGNORED))*$/).optional(),
     action: z.enum(MRP_ACTIONS).optional(),
     recordType: z.enum(ACTION_RECORD_TYPES).optional(),
+    /** N33: the list's filter bar (MRP_MESSAGE_FILTERS), asked before the list is cut. */
+    f: filterTerm(),
   }),
   response: {
     200: output({
       siteId: id(),
       run: output({ id: id(), startedAt: instant(), finishedAt: instant().nullable() }).nullable(),
-      /** Of the run's whole list, never of the filter. */
+      /** Of the run's whole list; N33: under the filter bar, without its status (each number is a status). */
       counts: output({ open: z.number().int(), done: z.number().int(), ignored: z.number().int() }),
       byAction: z.array(output({ action: z.enum(MRP_ACTIONS), open: z.number().int() })),
       messages: z.array(actionMessageView),
+      /** N33: every open message of the run, whatever the bar asks: the page's notice says it. */
+      openInRun: z.number().int(),
+      /** N33: more messages than the list holds (the first ones in the run's order are listed). */
+      truncated: z.boolean(),
+      /** N33: the materials the run's messages name, whatever the bar asks: the choices of the bar. */
+      materials: z.array(z.string()),
     }),
   },
 })

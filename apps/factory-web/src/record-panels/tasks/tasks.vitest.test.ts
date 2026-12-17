@@ -92,8 +92,8 @@ describe('the calls (one client: company header, CSRF, Idempotency-Key, the vers
     expect(c.sent().url).toBe('/api/tasks?scope=RECORD&recordType=Quote&recordId=q1&status=OPEN&limit=100')
     await listTasks(c.api, { scope: 'MINE', tile: 'DONE_7D' })
     expect(c.sent(1).url).toBe('/api/tasks?scope=MINE&tile=DONE_7D&limit=50')
-    await listTasks(c.api, { scope: 'CREATED', q: ' tannery ', cursor: 'c2' })
-    expect(c.sent(2).url).toBe('/api/tasks?scope=CREATED&q=tannery&cursor=c2&limit=50')
+    await listTasks(c.api, { scope: 'CREATED', q: ' tannery ', f: 'due:late', cursor: 'c2' })
+    expect(c.sent(2).url).toBe('/api/tasks?scope=CREATED&q=tannery&f=due%3Alate&cursor=c2&limit=50')
     expect(c.sent().headers.get('x-factory-company')).toBe('DEMO')
   })
 

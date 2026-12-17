@@ -1,7 +1,10 @@
-import { JOB_MOVE_RULES } from '@nexus/factory-domain/plant/rules'
+import { JOB_MOVE_RULES, JOB_STATUSES, OPEN_JOB_STATUSES, OPEN_REQUEST_STATUSES } from '@nexus/factory-domain/plant/rules'
+import { BREAKDOWN_FILTERS, MACHINE_FILTERS, REPAIR_JOB_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { Translate } from '../../../lib/i18n/messages'
+import { pressTile, tileOn } from './bar-tile'
+import { addressBar, termOfAddress, type AddressRules } from '../../../list-frame/filters/model'
 import type { JobMove, JobStatus, MachineAfter, MachineStatus, MaintenanceJob, Person, Priority, RequestStatus } from './api'
 
 /**
@@ -283,6 +286,8 @@ export interface RequestsAddress {
   /** The Report a problem dialog (`?report=1`), optionally for one machine (`?machine=`). */
   report: boolean
   machineId: string | null
+  /** N33: the filter bar's term (one site stays `?site=`: the locks and the duplicates read it too). */
+  f: string
 }
 
 const REQUEST_TILE_SET = ['NEW', 'UNSAFE', 'DOWN', 'WAITING', 'DUPLICATES'] as const
@@ -295,6 +300,7 @@ export function requestsAddressOf(params: ParamsLike | null): RequestsAddress {
     open: params?.get('open') || null,
     report: params?.get('report') === '1',
     machineId: params?.get('machine') || null,
+    f: termOfAddress(params),
   }
 }
 
@@ -304,24 +310,48 @@ export function requestsAddressText(address: RequestsAddress): string {
   if (address.tile) query.set('tile', address.tile)
   if (address.siteId) query.set('site', address.siteId)
   if (address.open) query.set('open', address.open)
+  if (address.f) query.set('f', address.f)
   if (address.report) query.set('report', '1')
   if (address.machineId) query.set('machine', address.machineId)
   const text = query.toString()
   return text ? `?${text}` : ''
 }
 
-/** The API query of the requests list for a saved row or a tile (the queue: unsafe first, then the oldest). */
-export function requestsQuery(address: Pick<RequestsAddress, 'view' | 'tile' | 'siteId'>): { open?: boolean; tile?: RequestsAddress['tile']; status?: RequestStatus[]; siteId: string | null } {
-  if (address.tile) return { tile: address.tile, siteId: address.siteId }
+const DONE_REQUESTS = ['JOB_MADE', 'MERGED', 'CLOSED'] as const satisfies readonly RequestStatus[]
+
+/**
+ * N33 — the filter bar of the calls. A tile and a saved row are one thing here (`rows`): New is the bar's Status; down, waiting and
+ * duplicates hold open calls only, so a done status in the bar looks in every call; Unsafe speaks about the bar's Unsafe.
+ */
+type RequestRows = Omit<RequestsAddress, 'view' | 'tile'> & { rows: string }
+const REQUEST_ROWS = addressBar<typeof BREAKDOWN_FILTERS, RequestRows>(BREAKDOWN_FILTERS, {
+  single: { site: 'siteId' },
+  views: { key: 'rows', field: 'status', states: { NEW: 'NEW' }, all: 'all', base: 'open', excludes: { DOWN: DONE_REQUESTS, WAITING: DONE_REQUESTS, DUPLICATES: DONE_REQUESTS, closed: OPEN_REQUEST_STATUSES }, about: { UNSAFE: 'unsafe', unsafe: 'unsafe' } },
+})
+const toRows = ({ view, tile, ...rest }: RequestsAddress): RequestRows => ({ ...rest, rows: tile ?? view })
+const isTile = (rows: string): rows is NonNullable<RequestsAddress['tile']> => (REQUEST_TILE_SET as readonly string[]).includes(rows)
+const ofRows = ({ rows, ...rest }: Partial<RequestRows>): Partial<RequestsAddress> => ({ ...rest, ...(rows === undefined ? {} : isTile(rows) ? { tile: rows } : { tile: null, view: rows as RequestView }) })
+export const REQUESTS_BAR: AddressRules<RequestsAddress> = {
+  term: (address) => REQUEST_ROWS.term(toRows(address)),
+  change: (address, term) => ofRows(REQUEST_ROWS.change(toRows(address), term)),
+  /** A saved row or a tile is picked. */
+  view: (address, rows) => ofRows(REQUEST_ROWS.view(toRows(address), rows)),
+  counts: (address) => REQUEST_ROWS.counts(toRows(address)),
+}
+
+/** The API query of the requests list for a saved row or a tile (the queue: unsafe first, then the oldest), under the filter bar. */
+export function requestsQuery(address: Pick<RequestsAddress, 'view' | 'tile' | 'siteId' | 'f'>): { open?: boolean; tile?: RequestsAddress['tile']; status?: RequestStatus[]; siteId: string | null; f?: string } {
+  const under = { siteId: address.siteId, ...(address.f ? { f: address.f } : {}) }
+  if (address.tile) return { tile: address.tile, ...under }
   switch (address.view) {
     case 'unsafe':
-      return { tile: 'UNSAFE', siteId: address.siteId }
+      return { tile: 'UNSAFE', ...under }
     case 'all':
-      return { siteId: address.siteId }
+      return under
     case 'closed':
-      return { status: ['JOB_MADE', 'MERGED', 'CLOSED'], siteId: address.siteId }
+      return { status: [...DONE_REQUESTS], ...under }
     default:
-      return { open: true, siteId: address.siteId }
+      return { open: true, ...under }
   }
 }
 
@@ -331,6 +361,8 @@ export interface JobsAddress {
   machineId: string | null
   mode: 'list' | 'board'
   isNew: boolean
+  /** N33: the filter bar's term (one site and one machine stay `?site=` and `?machine=`: a new job starts with that machine). */
+  f: string
 }
 
 export function jobsAddressOf(params: ParamsLike | null): JobsAddress {
@@ -340,6 +372,7 @@ export function jobsAddressOf(params: ParamsLike | null): JobsAddress {
     machineId: params?.get('machine') || null,
     mode: params?.get('mode') === 'board' ? 'board' : 'list',
     isNew: params?.get('new') === '1',
+    f: termOfAddress(params),
   }
 }
 
@@ -348,14 +381,33 @@ export function jobsAddressText(address: JobsAddress): string {
   if (address.view !== 'open') query.set('view', address.view)
   if (address.siteId) query.set('site', address.siteId)
   if (address.machineId) query.set('machine', address.machineId)
+  if (address.f) query.set('f', address.f)
   if (address.mode === 'board') query.set('mode', 'board')
   if (address.isNew) query.set('new', '1')
   const text = query.toString()
   return text ? `?${text}` : ''
 }
 
-export function jobsQuery(address: Pick<JobsAddress, 'view' | 'siteId' | 'machineId'>): { open?: boolean; mine?: boolean; tile?: 'OPEN' | 'OVERDUE' | 'UNSAFE' | 'WAITING_PARTS' | 'CLOSED_THIS_WEEK'; status?: JobStatus[]; siteId: string | null; machineId: string | null } {
-  const base = { siteId: address.siteId, machineId: address.machineId }
+/**
+ * N33 — the filter bar of the jobs. Waiting parts is the bar's Status; a status a saved row never holds looks in every job; Overdue
+ * speaks about the due day.
+ */
+const not = (...shown: readonly JobStatus[]): readonly JobStatus[] => JOB_STATUSES.filter((status) => !shown.includes(status))
+export const JOBS_BAR = addressBar<typeof REPAIR_JOB_FILTERS, JobsAddress>(REPAIR_JOB_FILTERS, {
+  single: { site: 'siteId', machine: 'machineId' },
+  views: {
+    key: 'view',
+    field: 'status',
+    states: { waiting: 'WAITING_PARTS' },
+    all: 'all',
+    base: 'open',
+    excludes: { mine: not(...OPEN_JOB_STATUSES), unsafe: not(...OPEN_JOB_STATUSES), overdue: ['HANDED_BACK', 'CLOSED', 'CANCELLED'], closedWeek: not('CLOSED'), closed: OPEN_JOB_STATUSES },
+    about: { overdue: 'due' },
+  },
+})
+
+export function jobsQuery(address: Pick<JobsAddress, 'view' | 'siteId' | 'machineId' | 'f'>): { open?: boolean; mine?: boolean; tile?: 'OPEN' | 'OVERDUE' | 'UNSAFE' | 'WAITING_PARTS' | 'CLOSED_THIS_WEEK'; status?: JobStatus[]; siteId: string | null; machineId: string | null } {
+  const base = { siteId: address.siteId, machineId: address.machineId, ...(address.f ? { f: address.f } : {}) }
   switch (address.view) {
     case 'mine':
       return { ...base, open: true, mine: true }
@@ -382,6 +434,8 @@ export interface MachinesAddress {
   siteId: string | null
   classId: string | null
   isNew: boolean
+  /** N33: the filter bar's term (one site and one type stay `?site=` and `?class=`: the status wall and the dies read the site). */
+  f: string
 }
 
 export function machinesAddressOf(params: ParamsLike | null): MachinesAddress {
@@ -391,6 +445,7 @@ export function machinesAddressOf(params: ParamsLike | null): MachinesAddress {
     siteId: params?.get('site') || null,
     classId: params?.get('class') || null,
     isNew: params?.get('new') === '1',
+    f: termOfAddress(params),
   }
 }
 
@@ -400,13 +455,36 @@ export function machinesAddressText(address: MachinesAddress): string {
   if (address.q.trim()) query.set('q', address.q.trim())
   if (address.siteId) query.set('site', address.siteId)
   if (address.classId) query.set('class', address.classId)
+  if (address.f) query.set('f', address.f)
   if (address.isNew) query.set('new', '1')
   const text = query.toString()
   return text ? `?${text}` : ''
 }
 
-export function machinesQuery(address: Pick<MachinesAddress, 'view' | 'q' | 'siteId' | 'classId'>): { tile?: 'DOWN' | 'DO_NOT_USE' | 'UNDER_MAINTENANCE'; status?: MachineStatus[]; q?: string; siteId: string | null; classId: string | null } {
-  const base = { siteId: address.siteId, classId: address.classId, ...(address.q.trim().length > 0 ? { q: address.q.trim() } : {}) }
+/** The register's address with its two tiles of `?need=` (older links: Checks overdue, No CE): they are the bar's Next check and CE now. */
+export interface MachineRowsAddress extends MachinesAddress {
+  need: 'ce' | 'checks' | null
+}
+/** N33 — the filter bar of the machines: the status tiles are its Status, the two depth tiles its Next check and CE. */
+export const MACHINES_BAR = addressBar<typeof MACHINE_FILTERS, MachineRowsAddress>(MACHINE_FILTERS, {
+  single: { site: 'siteId', machineType: 'classId' },
+  views: { key: 'view', field: 'status', states: { down: 'DOWN', doNotUse: 'DO_NOT_USE', underMaintenance: 'UNDER_MAINTENANCE', retired: 'RETIRED' }, all: 'all', base: 'inUse' },
+  older: { nextCheck: (address) => (address.need === 'checks' ? 'overdue' : null), ce: (address) => (address.need === 'ce' ? 'no' : null) },
+  cleared: { need: null },
+})
+const NEED_ASKS: Readonly<Record<'ce' | 'checks', readonly [key: string, value: string]>> = { ce: ['ce', 'no'], checks: ['nextCheck', 'late'] }
+/** A depth tile is on: the bar asks exactly what it says. */
+export function needOn(address: MachineRowsAddress, need: 'ce' | 'checks'): boolean {
+  return tileOn(MACHINE_FILTERS, MACHINES_BAR.term(address), ...NEED_ASKS[need])
+}
+/** A depth tile pressed, or pressed again: it sets its field over the machines in use, beside the rest of the bar. */
+export function pressNeed(address: MachineRowsAddress, need: 'ce' | 'checks'): Partial<MachineRowsAddress> {
+  const inUse = { ...address, ...MACHINES_BAR.view(address, 'inUse') }
+  return { view: 'inUse', ...MACHINES_BAR.change(inUse, pressTile(MACHINE_FILTERS, MACHINES_BAR.term(inUse), ...NEED_ASKS[need])) }
+}
+
+export function machinesQuery(address: Pick<MachinesAddress, 'view' | 'q' | 'siteId' | 'classId' | 'f'>): { tile?: 'DOWN' | 'DO_NOT_USE' | 'UNDER_MAINTENANCE'; status?: MachineStatus[]; q?: string; siteId: string | null; classId: string | null } {
+  const base = { siteId: address.siteId, classId: address.classId, ...(address.q.trim().length > 0 ? { q: address.q.trim() } : {}), ...(address.f ? { f: address.f } : {}) }
   switch (address.view) {
     case 'down':
       return { ...base, tile: 'DOWN' }

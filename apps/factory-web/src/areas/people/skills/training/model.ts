@@ -1,6 +1,9 @@
 import { addMonths } from '@nexus/factory-domain/safety/calendar/rules'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import { COURSE_FILTERS, INSTRUCTION_FILTERS, TRAINING_NEED_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
+import { readTerm, rowTest, type RowValues } from '@nexus/factory-domain/views/filters/spec'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
+import { addressBar, barAt, termOfAddress } from '../../../../list-frame/filters/model'
 import type { Course, CourseDraftBody, CourseType, DueCellValue, InstructionBody, InstructionEntry, InstructionView, NewCourseBody, RecordTrainingBody, RequirementLine, Requirements, StandardCourse } from './api'
 import { COURSE_CODE, COURSE_TYPES, HOURS, LANGUAGE, LIMITS, RECORDS_REFUSAL_CODES, TRAINING_REFUSALS } from './constants'
 
@@ -75,7 +78,14 @@ export interface TrainingAddress {
   /** Instruction register: all (default), unsigned, signed, voided. */
   entries: InstructionView
   q: string
+  /** N33: the matrix's filter bar (`f`, kept beside the lenses) and the bar of the lens on screen (`f2`). */
+  f: string
+  f2: string
 }
+
+/** The filter bars of the three lenses (N33). The catalogue opens with its active courses; the register with every entry. */
+export const COURSES_BAR = barAt<TrainingAddress>('f2', addressBar<typeof COURSE_FILTERS, TrainingAddress>(COURSE_FILTERS, { views: { key: 'status', field: 'status', states: { ARCHIVED: 'ARCHIVED' }, all: 'all', base: 'ACTIVE' } }))
+export const ENTRIES_BAR = barAt<TrainingAddress>('f2', addressBar<typeof INSTRUCTION_FILTERS, TrainingAddress>(INSTRUCTION_FILTERS, { views: { key: 'entries', field: 'state', states: { unsigned: 'unsigned', signed: 'signed', voided: 'voided' }, all: 'all', base: 'all' } }))
 
 const oneOf = <T extends string>(values: readonly T[], value: string | null | undefined, fallback: T): T => ((values as readonly string[]).includes(value ?? '') ? (value as T) : fallback)
 
@@ -88,10 +98,12 @@ export function trainingAddressOf(params: URLSearchParams | null, can: Pick<Trai
     need: need && /^(role|class):[\w-]+$/.test(need) ? need : null,
     entries: oneOf(INSTRUCTION_VIEWS, params?.get('entries'), 'all'),
     q: params?.get('tq')?.slice(0, 80) ?? '',
+    f: termOfAddress(params),
+    f2: termOfAddress(params, 'f2'),
   }
 }
 
-const TRAINING_TERMS = ['view', 'status', 'course', 'need', 'entries', 'tq']
+const TRAINING_TERMS = ['view', 'status', 'course', 'need', 'entries', 'tq', 'f2']
 
 /** The address of a lens state; the matrix's own terms (tile, show, sort, line, team, q) and others are kept. */
 export function trainingAddressText(address: TrainingAddress, keep: URLSearchParams | null, defaultLens: Lens): string {
@@ -103,6 +115,7 @@ export function trainingAddressText(address: TrainingAddress, keep: URLSearchPar
   if (address.need) terms.set('need', address.need)
   if (address.entries !== 'all') terms.set('entries', address.entries)
   if (address.q.trim()) terms.set('tq', address.q.trim())
+  if (address.f2) terms.set('f2', address.f2)
   const text = terms.toString()
   return text ? `?${text}` : ''
 }
@@ -320,6 +333,14 @@ export function needRowsOf(answer: Pick<Requirements, 'roleSheets' | 'machineCla
   const classes = answer.machineClasses.map((entry): NeedRow => ({ id: `class:${entry.id}`, kind: 'class', refId: entry.id, code: entry.code, label: entry.label[locale] ?? entry.label.en ?? entry.code, site: null, people: entry.people, courses: entry.courses, met: sum(entry.courses, 'met'), due: sum(entry.courses, 'due'), overdue: sum(entry.courses, 'overdue') }))
   return [...roles, ...classes]
 }
+
+/** The rows of "Who needs what" under its filter bar (N33): the page reads them whole, so the browser picks. `state`: some of its courses is so. */
+const NEED_VALUES: RowValues<typeof TRAINING_NEED_FILTERS, NeedRow> = {
+  kind: (row) => row.kind,
+  course: (row) => row.courses.map((line) => line.courseId),
+  state: (row) => [row.overdue > 0 ? 'OVERDUE' : null, row.due > 0 ? 'DUE' : null, row.met > 0 ? 'MET' : null],
+}
+export const needsUnder = (rows: readonly NeedRow[], term: string): NeedRow[] => rows.filter(rowTest<typeof TRAINING_NEED_FILTERS, NeedRow>(TRAINING_NEED_FILTERS, readTerm(TRAINING_NEED_FILTERS, term, () => true).asks, NEED_VALUES, ''))
 
 export const needOf = (address: string | null): { kind: 'role' | 'class'; id: string } | null => {
   const match = address ? /^(role|class):(.+)$/.exec(address) : null

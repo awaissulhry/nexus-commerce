@@ -114,7 +114,7 @@ export const designScreen = defineDesignScreen<Case>({
       id: 'tile',
       label: 'Tile "Overdue" pressed: only customers with money late',
       model: base('finance', {
-        address: { ...ADDRESS, bucket: 'OVERDUE' },
+        address: { ...ADDRESS, f: 'overdue:yes' },
         rows: ROWS.filter((row) => (row.overdue ?? 0) > 0),
       }),
     },
@@ -122,7 +122,7 @@ export const designScreen = defineDesignScreen<Case>({
       id: 'tile-90',
       label: 'Tile "Over 90 days" pressed',
       model: base('finance', {
-        address: { ...ADDRESS, bucket: 'OVER_90' },
+        address: { ...ADDRESS, f: 'ageing:OVER_90' },
         rows: ROWS.filter((row) => (row.buckets?.OVER_90 ?? 0) > 0),
       }),
     },

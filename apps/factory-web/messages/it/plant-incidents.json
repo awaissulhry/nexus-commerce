@@ -289,7 +289,6 @@
     "peoplePlain": "I dati sulla salute sono categorie particolari: li vede solo chi ne ha bisogno e ogni vista è registrata."
   },
   "list": {
-    "clear": "Togli i filtri",
     "count_one": "{count} evento",
     "count_other": "{count} eventi",
     "empty": "Chiunque segnala da una postazione o dal telefono in tre tocchi; l’ufficio segnala da qui.",
@@ -303,7 +302,6 @@
     "note": "Anonimo: nessuna persona nell’elenco.",
     "rows": "Righe",
     "search": "Numero",
-    "status": "Stato",
     "title": "Infortuni e quasi incidenti"
   },
   "madeInto": {
@@ -431,12 +429,13 @@
   },
   "print": {
     "allSites": "Tutti i siti",
+    "filtered": "Solo gli eventi che i filtri dell’elenco mostrano",
+    "filters": "Filtri",
     "more": "Si stampano solo i primi {count} eventi: restringi i filtri per gli altri.",
     "note": "Elenco anonimo per la riunione sulla sicurezza: nessuna persona, lesione o tipo di denuncia.",
     "number": "Numero",
     "tableLabel": "Infortuni",
-    "title": "Infortuni e quasi incidenti (anonimo)",
-    "window": "Quando"
+    "title": "Infortuni e quasi incidenti (anonimo)"
   },
   "priority": {
     "P1": "P1 · urgente",
@@ -579,11 +578,12 @@
     "notSeen": "Non ancora vista"
   },
   "rows": {
-    "HAZARD": "Pericoli",
-    "INAIL_DUE": "Denunce INAIL aperte",
-    "INJURY": "Infortuni",
-    "NEAR_MISS": "Quasi incidenti",
-    "all": "Tutti i tipi"
+    "all": "Tutti, anche annullati",
+    "cancelled": "Annullati",
+    "closed": "Chiusi",
+    "current": "Aperti e chiusi",
+    "inail": "Denunce INAIL aperte",
+    "open": "Aperti"
   },
   "rule": {
     "manual": "L’INAIL non è collegato a Nexus: la denuncia si invia sul suo portale, poi si registra qui.",
@@ -605,13 +605,6 @@
     "CANCELLED": "Annullato",
     "CLOSED": "Chiuso",
     "OPEN": "Aperto"
-  },
-  "statusFilter": {
-    "ALL": "Tutti, anche annullati",
-    "CANCELLED": "Annullati",
-    "CLOSED": "Chiusi",
-    "OPEN": "Aperti",
-    "default": "Aperti e chiusi"
   },
   "tab": {
     "actions": "Azioni",

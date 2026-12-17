@@ -49,7 +49,7 @@ export function useDepthDuties(companyId: string | null): DepthDutiesModel {
   const retention = useMemo(() => retentionCan(session.permissions), [session.permissions])
   const [model, setModel] = useState<DepthDutiesModel>({ requests: null, retention: null })
   const load = useCallback(async () => {
-    const [r, k] = await Promise.allSettled([requests.view ? listRequests(api, { companyId, view: 'open', kind: null }) : Promise.reject(), retention.view ? listRetention(api, companyId) : Promise.reject()])
+    const [r, k] = await Promise.allSettled([requests.view ? listRequests(api, { companyId, view: 'open' }) : Promise.reject(), retention.view ? listRetention(api, companyId) : Promise.reject()])
     setModel({
       requests: r.status === 'fulfilled' ? { open: r.value.counts.open, late: r.value.counts.overdue } : null,
       retention: k.status === 'fulfilled' ? { rules: k.value.rules.filter((rule) => rule.active).length, applying: k.value.rules.filter((rule) => rule.active && rule.applyOn).length } : null,

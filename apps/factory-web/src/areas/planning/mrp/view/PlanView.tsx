@@ -480,7 +480,7 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
           tone="info"
           title={d('msg.notice', { count: openMessageCount(model.depth.messages) ?? 0 })}
           action={
-            <Button size="sm" onClick={() => actions?.onView?.('toMake')}>
+            <Button size="sm" onClick={() => actions?.depth?.onMessages?.()}>
               {d('msg.noticeShow')}
             </Button>
           }

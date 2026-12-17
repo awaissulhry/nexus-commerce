@@ -48,7 +48,7 @@ const SEARCH_MS = 300
 
 /**
  * `/w/<company>/finance/payables` (SCR-153): reads the tiles (`GET /payables/invoices/counts`), the SDI pickup state
- * (`GET /payables/sdi`) and the invoices of the address (`?tile=&q=`, 50 a page with Show more); counts the live
+ * (`GET /payables/sdi`) and the invoices of the address (`?f=&tile=&q=`, 50 a page with Show more; N33: `f` is the filter bar, under which the tiles count too); counts the live
  * supplier-invoice events behind "N updates · Show" (the tiles are read again at once). Writes: the bulk approval (each
  * invoice its own command; the answer per row in words), Pick up now, and "Add foreign invoice" (the PDF put on the
  * supplier, then ONE registration that copies it onto the invoice; the new record opens). Without payables.view it asks
@@ -84,27 +84,38 @@ export function PayablesPage() {
   const asked = useRef(address)
   asked.current = address
 
-  const loadTiles = useCallback(async () => {
+  // N33: an answer of filters that no longer stand is dropped (the list's and the tiles' reads each have their number).
+  const countsId = useRef(0)
+  const loadCounts = useCallback(async () => {
     if (!can.view) return
+    const id = ++countsId.current
     try {
-      setCounts({ value: await getCounts(api, companyId), problem: null })
+      const value = await getCounts(api, queryOf(asked.current, companyId))
+      if (id === countsId.current) setCounts({ value, problem: null })
     } catch (error) {
-      setCounts((current) => ({ value: current.value, problem: readProblem(error) }))
+      if (id === countsId.current) setCounts((current) => ({ value: current.value, problem: readProblem(error) }))
     }
+  }, [api, can.view, companyId])
+  const loadSdi = useCallback(async () => {
+    if (!can.view) return
     try {
       setSdi({ value: await getSdiStatus(api, companyId), problem: null })
     } catch (error) {
       setSdi({ value: null, problem: readProblem(error) })
     }
   }, [api, can.view, companyId])
+  const loadTiles = useCallback(async () => {
+    await Promise.all([loadCounts(), loadSdi()])
+  }, [loadCounts, loadSdi])
 
+  const readId = useRef(0)
   const loadList = useCallback(async () => {
     if (!can.view) return
-    const target = asked.current
+    const id = ++readId.current
     const slow = setTimeout(() => setList((current) => ({ ...current, slow: true })), SLOW_MS)
     try {
-      const page = await listInvoices(api, queryOf(target, companyId))
-      if (asked.current !== target) return
+      const page = await listInvoices(api, queryOf(asked.current, companyId))
+      if (id !== readId.current) return
       setRows(page.items)
       setCount(page.count)
       setCursor(page.nextCursor)
@@ -112,7 +123,7 @@ export function PayablesPage() {
       setReadAt(Date.now())
       setUpdates(0)
     } catch (error) {
-      if (asked.current === target) {
+      if (id === readId.current) {
         setRows(null)
         setList({ problem: readProblem(error), slow: false })
       }
@@ -121,15 +132,19 @@ export function PayablesPage() {
     }
   }, [api, can.view, companyId])
 
-  const filterKey = `${address.tile}|${address.q}`
+  const filterKey = `${address.f}|${address.tile}|${address.q}`
   useEffect(() => {
     setRows(null)
+    setCursor(null) // N33: "Show more" waits for the new filter's own first page
     setList({ problem: null, slow: false })
     void loadList()
   }, [loadList, filterKey])
   useEffect(() => {
-    void loadTiles()
-  }, [loadTiles])
+    void loadCounts()
+  }, [loadCounts, address.f, address.q])
+  useEffect(() => {
+    void loadSdi()
+  }, [loadSdi])
 
   // "Add foreign invoice" opened: the suppliers and workshops are listed at once (the search narrows them).
   useEffect(() => {
@@ -153,7 +168,7 @@ export function PayablesPage() {
     can.view,
   )
 
-  const go = (next: Partial<PayablesAddress>) => router.replace(payablesHref(prefix, { ...address, ...next }), { scroll: false })
+  const go = (next: Partial<PayablesAddress>) => router.replace(payablesHref(prefix, { ...asked.current, ...next }, params), { scroll: false })
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const supplierTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(
@@ -166,12 +181,14 @@ export function PayablesPage() {
 
   const more = async () => {
     if (!cursor) return
+    const id = readId.current
     try {
-      const page = await listInvoices(api, queryOf(address, companyId, cursor))
+      const page = await listInvoices(api, queryOf(asked.current, companyId, cursor))
+      if (id !== readId.current) return
       setRows((current) => [...(current ?? []), ...page.items.filter((row) => !current?.some((seen) => seen.id === row.id))])
       setCursor(page.nextCursor)
     } catch (error) {
-      setNotice({ tone: 'danger', phrases: writeProblem(error).phrases })
+      if (id === readId.current) setNotice({ tone: 'danger', phrases: writeProblem(error).phrases })
     }
   }
 

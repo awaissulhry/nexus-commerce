@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { businessDate, currency, defineContract, id, input, instant, output, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { money } from '@nexus/factory-domain/money/marked'
-import { CHANGE_REASONS, RATE_BASES, RATES_MAX, VERSION_REFUSALS, VERSION_STATES, VERSION_STATUSES } from '@nexus/factory-domain/people/piecerates/rates'
+import { CHANGE_REASONS, RATE_BASES, RATE_TILES, RATES_MAX, VERSION_REFUSALS, VERSION_STATES, VERSION_STATUSES } from '@nexus/factory-domain/people/piecerates/rates'
 import { PRECONDITION_CODES, SWITCH_STATES } from '@nexus/factory-domain/people/piecerates/switch'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 /**
  * Piece rates and the legal switch of piece pay (B-W2b-34; MES-254, MES-255, MES-262; design people.piecerates "Legal
@@ -109,6 +110,9 @@ export const ratesContract = defineContract({
     /** CURRENT (default): per table the version in force today, those to come and the drafts; ALL: every version. */
     view: z.enum(['CURRENT', 'ALL']).optional(),
     state: z.enum(VERSION_STATES).optional(),
+    /** N33: the page's tile, and the filter bar (RATE_FILTERS): both before the rows are cut. */
+    tile: z.enum(RATE_TILES).optional(),
+    f: filterTerm(),
     q: z.string().max(100).optional(),
     limit: z.coerce.number().int().min(1).max(2000).optional(),
   }),

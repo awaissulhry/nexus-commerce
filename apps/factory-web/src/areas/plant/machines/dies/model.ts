@@ -1,5 +1,7 @@
 import { DIE_REFUSALS, DIE_ROW_CONDITIONS, DIE_ROWS, normalDieCode, DIE_CODE, type DieRows } from '@nexus/factory-domain/plant/machines/dies'
+import { DIE_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
+import { addressBar, termOfAddress } from '../../../../list-frame/filters/model'
 import { costMinorOf, minorText, type Tone } from '../../_shared/model'
 import type { DieCondition, DieFields, Die, StyleChoice } from './api'
 
@@ -40,27 +42,39 @@ export interface DiesAddress {
   rows: DieRows
   /** `dnew=1`: the New die dialog. */
   isNew: boolean
+  /** The page's one site (`site`): the machines, the status wall and the dies share it. */
+  siteId: string | null
+  /** N33 `f2`: the dies' filter bar (`f` is the machines'). */
+  f: string
 }
 
 export function diesAddressOf(params: ParamsLike | null): DiesAddress {
   const rows = params?.get('drows') ?? ''
-  return { q: params?.get('dq') ?? '', rows: (DIE_ROWS as readonly string[]).includes(rows) ? (rows as DieRows) : 'inUse', isNew: params?.get('dnew') === '1' }
+  return { q: params?.get('dq') ?? '', rows: (DIE_ROWS as readonly string[]).includes(rows) ? (rows as DieRows) : 'inUse', isNew: params?.get('dnew') === '1', siteId: params?.get('site') || null, f: termOfAddress(params, 'f2') }
 }
 
 /** The page's address with the section's terms set (every other term kept as it was). */
 export function withDiesAddress(current: string, next: DiesAddress): string {
   const query = new URLSearchParams(current.startsWith('?') ? current.slice(1) : current)
-  for (const name of ['dq', 'drows', 'dnew']) query.delete(name)
+  for (const name of ['dq', 'drows', 'dnew', 'site', 'f2']) query.delete(name)
+  if (next.siteId) query.set('site', next.siteId)
   if (next.q.trim()) query.set('dq', next.q.trim())
   if (next.rows !== 'inUse') query.set('drows', next.rows)
+  if (next.f) query.set('f2', next.f)
   if (next.isNew) query.set('dnew', '1')
   const text = query.toString()
   return text ? `?${text}` : ''
 }
 
-/** The API's filters of a saved row and a search, at the page's site (null: every site the person reaches). */
-export function diesQuery(address: Pick<DiesAddress, 'q' | 'rows'>, siteId: string | null): { siteId: string | null; condition: DieCondition[]; q?: string } {
-  return { siteId, condition: [...DIE_ROW_CONDITIONS[address.rows]], ...(address.q.trim() ? { q: address.q.trim() } : {}) }
+/** N33 — the dies' filter bar: Retired is its Condition; Worn or damaged holds two, so a good or a retired die picked in the bar looks in all. */
+export const DIES_BAR = addressBar<typeof DIE_FILTERS, DiesAddress>(DIE_FILTERS, {
+  single: { site: 'siteId' },
+  views: { key: 'rows', field: 'condition', states: { retired: 'RETIRED' }, all: 'all', base: 'inUse', excludes: { worn: ['GOOD', 'RETIRED'] } },
+})
+
+/** The API's filters of a saved row, the bar and a search, at the page's site (null: every site the person reaches). */
+export function diesQuery(address: Pick<DiesAddress, 'q' | 'rows' | 'siteId' | 'f'>): { siteId: string | null; condition: DieCondition[]; q?: string; f?: string } {
+  return { siteId: address.siteId, condition: [...DIE_ROW_CONDITIONS[address.rows]], ...(address.q.trim() ? { q: address.q.trim() } : {}), ...(address.f ? { f: address.f } : {}) }
 }
 
 /** Something narrows the list (an empty answer is then "nothing matches", not "no dies registered"). */

@@ -15,6 +15,7 @@ import {
   acceptsCoverage,
   acceptsPdf,
   coverageGrid,
+  coversUnnamed,
   draftProblems,
   firstProblem,
   GATE_STOPS,
@@ -163,7 +164,7 @@ function Ready({ certificate, model, actions, thread, back }: { certificate: Cer
     label: t(`tab.${tab}`),
     count:
       tab === 'coverage'
-        ? certificate.coverage.filter((entry) => entry.status === 'ACTIVE').length
+        ? certificate.coverageCount
         : tab === 'renewals'
           ? // W2a: the changes to the approved type still waiting (null while unread: nothing drawn).
             model.renewals?.reviews.value
@@ -360,7 +361,8 @@ function CoverageTab({ certificate, model, actions }: { certificate: Certificate
           </Button>
         }
       >
-        {active.length === 0 ? (
+        {coversUnnamed(certificate) && <p className="fw-q-hint">{t('coverage.unnamed', { covers: t('list.covers', { count: certificate.coverageCount }) })}</p>}
+        {active.length === 0 && coversUnnamed(certificate) ? null : active.length === 0 ? (
           <EmptyState title={t('coverage.empty.title')} description={t(certificate.status === 'DRAFT' ? 'coverage.empty.draft' : 'coverage.empty.body')} />
         ) : (
           <div className="fw-ce-coverages">

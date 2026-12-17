@@ -16,15 +16,12 @@ import type { ArtworkWaitingView } from './contract'
  * the reader made the proof, so cannot approve it). A retired label takes no artwork: its drafts are left out.
  */
 
-/** As many labels as W1's list reads (its own cap). */
-const LIST_CAP = 500
-
 /** GET /compliance/label-artwork/waiting */
 export async function readWaitingArtwork(caller: CommandCaller): Promise<ArtworkWaitingView> {
   const context = officeOf(caller)
   const where: Prisma.LabelTemplateWhereInput = { AND: [scopeWhere(actorOf(context), LABELS_VIEW, LABEL_SCOPE) as Prisma.LabelTemplateWhereInput, { status: { not: 'RETIRED' } }] }
   return caller.withClient(async (db) => {
-    const templates = await db.labelTemplate.findMany({ where, select: { id: true }, orderBy: [{ code: 'asc' }, { revision: 'asc' }], take: LIST_CAP })
+    const templates = await db.labelTemplate.findMany({ where, select: { id: true } })
     const rows =
       templates.length === 0
         ? []

@@ -2,18 +2,21 @@ import type { Prisma } from '@nexus/factory-db'
 import { monthLabel } from '@nexus/factory-domain/accounting/periods'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import type { Permission } from '@nexus/factory-domain/core/permissions'
+import type { Actor, Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { storedChecks } from '@nexus/factory-domain/people/payroll/checks'
 import { PEOPLE_PAYROLL_MANAGE, PEOPLE_PAYROLL_RECORDS, PEOPLE_PAYROLL_VIEW } from '@nexus/factory-domain/people/payroll/permissions'
 import { carriesPay, changeCounts, parseValues, valueChanges, valuesText } from '@nexus/factory-domain/people/payroll/values'
+import { PAYROLL_FILE_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { COMMAND_SETTINGS, command, runCommand, type CommandCaller, type CommandSettings, type CommandTools } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { downloadFile, putGeneratedFile, recordGeneratedFile, systemCallerOf, type PreparedGeneratedFile } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
+import { asksOf, choiceOf, filterWhere } from '../../../platform/list-filters/where'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import type { FastifyRequest } from 'fastify'
+import type { Client } from '../attendance/store'
 import { companyFor, placeOf, reachesCompany, type Place } from '../close/store'
 import { assertVersion, bodyIssue, dateOf, officeOf } from '../employees/access'
 import { settleCase } from '../leavers/automatic'
@@ -62,11 +65,25 @@ export async function visibleExport(caller: CommandCaller, exportId: string, per
 }
 
 /** GET /people/payroll/exports: newest month first. */
+const yearWhere = (year: number): Prisma.PayrollExportWhereInput => ({ periodStart: { gte: dateOf(`${year}-01-01`), lte: dateOf(`${year}-12-31`) } })
+/** N33: the filter bar. A file was sent when a link of it carries an e-mail address, as the column says it. */
+export async function exportsBar(db: Client, actor: Actor, companyId: string, term: string | undefined): Promise<Prisma.PayrollExportWhereInput> {
+  const asks = asksOf(actor, PAYROLL_FILE_FILTERS, term)
+  const links = choiceOf(asks, 'sent')?.length === 1 ? await db.oneOffLink.findMany({ where: { recordType: 'PayrollExport', email: { not: null }, recordId: { in: (await db.payrollExport.findMany({ where: { companyId }, select: { id: true } })).map((row) => row.id) } }, select: { recordId: true } }) : []
+  const sent = links.map((link) => link.recordId)
+  return filterWhere<typeof PAYROLL_FILE_FILTERS, Prisma.PayrollExportWhereInput>(PAYROLL_FILE_FILTERS, asks, {
+    year: ({ values }) => ({ OR: values.map(Number).filter((year) => Number.isInteger(year) && year >= 2000 && year <= 2100).map(yearWhere) }),
+    status: ({ values }) => ({ status: { in: values as ExportRow['status'][] } }),
+    sent: ({ values }) => (values.length === 2 ? {} : values[0] === 'yes' ? { id: { in: sent } } : { id: { notIn: sent } }),
+    layout: ({ values }) => ({ layoutId: { in: [...values] } }),
+  })
+}
+
 export async function listExports(caller: CommandCaller, query: ExportsQuery) {
   const context = officeOf(caller)
   return caller.withClient(async (db) => {
     const place = await companyFor(db, context, query.companyId, [PEOPLE_PAYROLL_VIEW])
-    const where: Prisma.PayrollExportWhereInput = { companyId: place.company.id, ...(query.year ? { periodStart: { gte: dateOf(`${query.year}-01-01`), lte: dateOf(`${query.year}-12-31`) } } : {}) }
+    const where: Prisma.PayrollExportWhereInput = { AND: [{ companyId: place.company.id }, query.year ? yearWhere(query.year) : {}, await exportsBar(db, actorOf(context), place.company.id, query.f)] }
     const rows = await db.payrollExport.findMany({ where, select: EXPORT_SELECT, orderBy: [{ periodStart: 'desc' }, { revision: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }], take: query.limit + 1, ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}) })
     const page = rows.slice(0, query.limit)
     return { rows: await exportRows(db, page), nextCursor: rows.length > query.limit ? page.at(-1)!.id : null }

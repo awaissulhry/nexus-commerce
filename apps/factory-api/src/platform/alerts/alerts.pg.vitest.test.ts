@@ -279,6 +279,12 @@ describe('the alerts (home.alerts)', () => {
     const mine = await ok('planner', 'GET', '/alerts?tile=OPEN_FOR_ME')
     expect((mine.items as Json[]).map((item) => item.record.label).sort()).toEqual(['SEED-SO-0001', 'SEED-SO-0002'])
     expect((mine.items as Json[]).every((item) => item.forMe && item.verbs.includes('ACKNOWLEDGE'))).toBe(true)
+    // N33: the bar is asked of what the person may see; a tile counts under it what it opens.
+    const bar = encodeURIComponent('severity:WARNING')
+    const warned = await ok('planner', 'GET', `/alerts?f=${bar}`)
+    expect((warned.items as Json[]).map((item) => item.id)).toEqual((planner.items as Json[]).filter((item) => item.severity === 'WARNING').map((item) => item.id))
+    expect((await ok('planner', 'GET', `/alerts?tile=OPEN_FOR_ME&f=${bar}`)).items).toHaveLength(tile(warned, 'OPEN_FOR_ME'))
+    expect((await ok('planner', 'GET', `/alerts?f=${encodeURIComponent('kind:HOLD_TOO_LONG')}`)).items).toEqual([])
     const so2 = (planner.items as Json[]).find((item) => item.record.label === 'SEED-SO-0002')!
     expect(so2).toMatchObject({ kindLabel: 'Orders at risk of being late', ruleName: 'Order at risk of being late', severity: 'WARNING', state: 'OPEN', words: { key: 'alerts.ORDER_LATE_RISK.AT_RISK' } })
     expect(so2.sentence).toMatch(/^Order SEED-SO-0002 is promised for .* \(2 days left\) and is not ready\.$/)

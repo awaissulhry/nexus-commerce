@@ -60,6 +60,7 @@ const LIVE = ['DRAFT', 'PACKED', 'SHIPPED', 'DELIVERED'] as const
 /** owb- (S3 ss1): straight to the customer (no leg through our warehouse), or its leg sent on. */
 const SENT_ON_OR_STRAIGHT: Prisma.ShipmentWhereInput = { OR: [{ warehouseLeg: { is: null } }, { warehouseLeg: { is: { forwardedAt: { not: null } } } }] }
 const LEFT = ['SHIPPED', 'DELIVERED'] as const
+const BATCH = 500 // N33
 const day = (value: Date): BusinessDate => value.toISOString().slice(0, 10)
 
 export interface ShipmentRow {
@@ -79,11 +80,12 @@ export interface ShipmentRow {
 }
 
 /** The shipments without a DDT these conditions find (cancelled and returned ones never), oldest first. */
-export async function shipmentsWithoutDdt(db: Reader, where: Prisma.ShipmentWhereInput, take = 500): Promise<ShipmentRow[]> {
+export async function shipmentsWithoutDdt(db: Reader, where: Prisma.ShipmentWhereInput, take = 500, /* N33 */ skip = 0): Promise<ShipmentRow[]> {
   const rows = await db.shipment.findMany({
     // B-OP-033: a shipment made elsewhere has no Nexus DDT either (its paper DDT travelled with it).
     where: { AND: [where, { OR: [{ ddtRequired: false }, { origin: 'ELSEWHERE' }], status: { in: [...LIVE] } }] },
     take,
+    ...(skip > 0 ? { skip } : {}),
     orderBy: [{ shippedAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }, { id: 'asc' }],
     select: {
       id: true,
@@ -145,8 +147,15 @@ export async function leftWithoutDdt(db: Reader, shipments: readonly ShipmentRow
 export async function queueWithoutDdt(db: Reader, where: Prisma.ShipmentWhereInput, today: BusinessDate) {
   // owb- (order workflow, S3 ss1; settle L5, S3 lead yes 09:05): a shipment through our warehouse first is listed once the warehouse
   // sent it on to the customer (until then the goods are ours: nothing is sold).
-  const shipments = await shipmentsWithoutDdt(db, { AND: [where, { status: { in: [...LEFT] } }, SENT_ON_OR_STRAIGHT] })
-  const rows = (await leftWithoutDdt(db, shipments)).filter((row) => row.notInvoiced.gt(0))
+  // N33: every one of them, 500 at a time (it stopped at the oldest 500 and dropped the invoiced ones after: a newer one was never listed).
+  const shipments: ShipmentRow[] = []
+  const rows: NotInvoicedRow[] = []
+  for (let skip = 0; ; skip += BATCH) {
+    const batch = await shipmentsWithoutDdt(db, { AND: [where, { status: { in: [...LEFT] } }, SENT_ON_OR_STRAIGHT] }, BATCH, skip)
+    shipments.push(...batch)
+    rows.push(...(await leftWithoutDdt(db, batch)).filter((row) => row.notInvoiced.gt(0)))
+    if (batch.length < BATCH) break
+  }
   if (rows.length === 0) return []
   const prices = await orderPrices(db, rows.map((row) => row.salesOrderLineId))
   const open = shipments.filter((shipment) => rows.some((row) => row.ddtId === shipment.id))
