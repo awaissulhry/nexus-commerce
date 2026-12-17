@@ -213,17 +213,19 @@
       "copy": "Copy row",
       "takeOut": "Take out",
       "askPrice": "Ask for a price",
-      "copyN": "Copy row {n}",
-      "takeOutN": "Take out row {n}"
+      "takeOutPeople_one": "Take out the line ({count} person)",
+      "takeOutPeople_other": "Take out the line ({count} people)"
     },
     "bar": {
-      "addLines": "Add lines"
+      "addLines": "Add lines",
+      "none": "No line yet: type in a row, or paste rows from Excel"
     },
     "columns": {
       "title": "Customise columns · this order",
       "namesHint": "Give a column your own name.",
       "own": "{name} (yours)",
-      "add": "Add a column…"
+      "add": "Add a column…",
+      "keptHere": "Kept on this order. Your next order starts with these columns. The factory sees your names."
     },
     "state": {
       "COUNTER": "Counter-offer · your turn"
@@ -231,11 +233,22 @@
     "band": {
       "yours": "Yours"
     },
+    "removed": {
+      "putBack": "{line} · put it back"
+    },
+    "size": {
+      "own": "Your own words"
+    },
+    "deliver": {
+      "title": "Deliver this line to…",
+      "missing": "Write this first.",
+      "only": "Only for this line: it is not added to your address book. The factory packs this line apart.",
+      "use": "Use for this line"
+    },
     "draft": {
-      "catalogueProduct": "A line from the catalogue keeps its product: take it out and add another.",
-      "severalSizes": "This line has several sizes: change them in its sizes window.",
-      "severalSizesHint": "Several sizes: open the sizes window (Enter).",
-      "sizeFirst": "Choose the size first."
+      "byPerson": "This line is made by person: open its people (Enter).",
+      "addressFromList": "Choose an address from the list, or New address…",
+      "fromList": "Choose one of the list."
     }
   },
   "product-cell": {
@@ -253,7 +266,8 @@
       "add": "Add to the line",
       "needName": "Write a name first.",
       "needKind": "Choose the kind first.",
-      "failed": "The product was not made: try again."
+      "failed": "The product was not made: try again.",
+      "kindsNone": "The factory’s kinds cannot be read now: close this window and try again."
     }
   },
   "files-cell": {

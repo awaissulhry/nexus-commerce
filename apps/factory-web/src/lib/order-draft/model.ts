@@ -715,35 +715,17 @@ export function stillOpenEntries(stillOpen: StillOpen | undefined, rows: readonl
   return out
 }
 
-/** How "saved by" says when (od-fx8 W-21): the time today ("10:42"), else the day and the time ("12/11/2026, 10:42"). */
+/** How "saved" says when (od-fx8 W-21): the time today ("10:42"), else the day and the time ("12/11/2026, 10:42"). */
 export interface SavedWhen {
   readonly time: (iso: string) => string
   /** The day of a stamp; absent: the time only. */
   readonly day?: (iso: string) => string
   /** Today, YYYY-MM-DD in the site's zone (`todayIn`). */
   readonly today?: string
-  /** od-fx8 W-09: the office names every person — a customer's person with the customer ("Bianca Brand (Seed Racing)"). */
-  readonly door?: 'portal' | 'office'
-  readonly customer?: string | null
-}
-
-/**
- * Who saved the draft last, in words (R1): your own save "Draft saved 10:42", a colleague's "Saved 10:42 by …"; an office save reads
- * "… by the factory" on the portal (never a worker's name) and names the person in the office (od-fx8 W-09).
- */
-export function savedByWords(request: Pick<DraftRequest, 'updatedAt' | 'lastEditedAt' | 'lastEditedBy'> & Partial<Pick<DraftRequest, 'savedBy'>>, t: Translate, at: SavedWhen | ((iso: string) => string)): string {
-  const how: SavedWhen = typeof at === 'function' ? { time: at } : at
-  const when = savedWhenOf(request, t, how)
-  const by = request.savedBy
-  const office = how.door === 'office'
-  if (by?.who === 'FACTORY') return office && by.name ? t('head.savedBy', { when, name: by.name }) : t('head.savedByFactory', { when })
-  if (by?.who === 'COLLEAGUE' && by.name) return office && how.customer ? t('head.savedByCustomer', { when, name: by.name, customer: how.customer }) : t('head.savedBy', { when, name: by.name })
-  if (!by && request.lastEditedBy) return t('head.savedBy', { when, name: request.lastEditedBy })
-  return t('save.draftSaved', { when })
 }
 
 /** When the draft was saved last, in words: the time today ("10:42"), else the day and the time ("12/11/2026, 10:42"). */
-function savedWhenOf(request: Pick<DraftRequest, 'updatedAt' | 'lastEditedAt'>, t: Translate, how: SavedWhen): string {
+export function savedWhenOf(request: Pick<DraftRequest, 'updatedAt' | 'lastEditedAt'>, t: Translate, how: SavedWhen): string {
   const stamp = request.lastEditedAt ?? request.updatedAt
   const sameDay = !how.day || !how.today || todayIn(new Date(stamp)) === how.today
   return sameDay ? t('head.at', { time: how.time(stamp) }) : t('head.on', { day: how.day!(stamp), time: how.time(stamp) })
@@ -751,7 +733,7 @@ function savedWhenOf(request: Pick<DraftRequest, 'updatedAt' | 'lastEditedAt'>, 
 
 /**
  * owb-po-lm2e (prototype `cmp-saved`, lead: no "by …" in the window): the New order window's head says only "Draft saved 10:42" —
- * whoever saved it (the draft page keeps `savedByWords`). Another day keeps its day ("Draft saved 12/11/2026, 10:42"): never a time that
+ * whoever saved it. Another day keeps its day ("Draft saved 12/11/2026, 10:42"): never a time that
  * reads as today's.
  */
 export function draftSavedWords(request: Pick<DraftRequest, 'updatedAt' | 'lastEditedAt'>, t: Translate, how: SavedWhen): string {

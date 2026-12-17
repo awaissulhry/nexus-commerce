@@ -213,17 +213,19 @@
       "copy": "Copiate la riga",
       "takeOut": "Togliete",
       "askPrice": "Chiedete un prezzo",
-      "copyN": "Copiate la riga {n}",
-      "takeOutN": "Togliete la riga {n}"
+      "takeOutPeople_one": "Togliete la riga ({count} persona)",
+      "takeOutPeople_other": "Togliete la riga ({count} persone)"
     },
     "bar": {
-      "addLines": "Aggiungete righe"
+      "addLines": "Aggiungete righe",
+      "none": "Ancora nessuna riga: scrivete in una riga, o incollate le righe da Excel"
     },
     "columns": {
       "title": "Personalizzate le colonne · questo ordine",
       "namesHint": "Date a una colonna un nome vostro.",
       "own": "{name} (vostra)",
-      "add": "Aggiungete una colonna…"
+      "add": "Aggiungete una colonna…",
+      "keptHere": "Resta su questo ordine. Il vostro prossimo ordine parte con queste colonne. La fabbrica vede i vostri nomi."
     },
     "state": {
       "COUNTER": "Controproposta · tocca a voi"
@@ -231,11 +233,22 @@
     "band": {
       "yours": "Vostre"
     },
+    "removed": {
+      "putBack": "{line} · rimettetela"
+    },
+    "size": {
+      "own": "Parole vostre"
+    },
+    "deliver": {
+      "title": "Consegnate questa riga a…",
+      "missing": "Scrivete prima questo.",
+      "only": "Solo per questa riga: non entra nella vostra rubrica. La fabbrica imballa questa riga a parte.",
+      "use": "Usate per questa riga"
+    },
     "draft": {
-      "catalogueProduct": "Una riga del catalogo tiene il suo prodotto: toglietela e aggiungetene un’altra.",
-      "severalSizes": "Questa riga ha più taglie: cambiatele nella sua finestra delle taglie.",
-      "severalSizesHint": "Più taglie: aprite la finestra delle taglie (Invio).",
-      "sizeFirst": "Scegliete prima la taglia."
+      "byPerson": "Questa riga è per persona: aprite le sue persone (Invio).",
+      "addressFromList": "Scegliete un indirizzo dall’elenco, o Nuovo indirizzo…",
+      "fromList": "Scegliete una voce dell’elenco."
     }
   },
   "product-cell": {
@@ -253,7 +266,8 @@
       "add": "Aggiungete alla riga",
       "needName": "Scrivete prima un nome.",
       "needKind": "Scegliete prima il tipo.",
-      "failed": "Il prodotto non è stato creato: riprovate."
+      "failed": "Il prodotto non è stato creato: riprovate.",
+      "kindsNone": "I tipi della fabbrica non si leggono ora: chiudete la finestra e riprovate."
     }
   },
   "files-cell": {

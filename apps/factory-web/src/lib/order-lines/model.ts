@@ -27,6 +27,11 @@ export interface ModelStyle {
   readonly ownLabel: boolean
   /** Its colourways (the Material of a line with this style); absent: not known. */
   readonly colours?: readonly { readonly id: string; readonly name: string }[]
+  /** Session 2 PR 2 (the lines grid): its sizes, its product type and the factory's own name of its kind; absent: not known. */
+  readonly sizes?: readonly string[]
+  readonly productType?: string | null
+  readonly kindName?: string | null
+  readonly picture?: string | null
 }
 /** A kind of new design (race suit, jacket…): code + its words in the page's language. */
 export interface NewDesignKind {
