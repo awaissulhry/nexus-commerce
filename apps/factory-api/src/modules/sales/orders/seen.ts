@@ -10,6 +10,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { databaseNow } from '../../../platform/audit/security-events/record'
+import { contentWalledFor } from '../../../platform/files/content-wall'
 import { notHiddenFor } from '../../../platform/threads/chat/deleted'
 import { mayOnThread } from '../../../platform/threads/records'
 import { ownersOf } from '../file-acts/acts'
@@ -139,7 +140,11 @@ async function otherSidesFiles(
     take: FILES_MAX,
   })
   const owners = await ownersOf(db, found)
+  // The customer's door: a file whose content is another customer's is left out and uncounted (content-wall), as the card's files are.
+  const walled = new Set<string>()
+  if (!office) for (const partyId of new Set(partyOf.values())) for (const id of await contentWalledFor(db, partyId, found.filter((file) => file.partyId === partyId).map((file) => file.id))) walled.add(id)
   for (const file of found) {
+    if (walled.has(file.id)) continue
     const rowId = rowOf.get(`${file.recordType}:${file.recordId}`) ?? lines.get(`${file.recordType}:${file.recordId}`)
     const partyId = rowId ? partyOf.get(rowId) : undefined
     if (!rowId || !partyId || file.partyId !== partyId) continue
@@ -154,19 +159,19 @@ async function otherSidesFiles(
   return out
 }
 
-/** The other side's newest shared message on each row's chat (the office: only a chat the reader may read). */
+/** The other side's newest shared message on each row's chat, only of a chat the reader may read (a bold row always says why: no chat right, no chat news). */
 async function otherSidesMessages(db: Reader, reader: SeenReader, partyOf: ReadonlyMap<string, string>, rowOf: ReadonlyMap<string, string>, heads: readonly Prisma.ThreadWhereInput[], after: Date): Promise<Map<string, Date>> {
   const out = new Map<string, Date>()
   const office = reader.door === 'office'
   const threads = (await db.thread.findMany({ where: { OR: [...heads], lastMessageAt: { gt: after } }, select: { id: true, recordType: true, recordId: true, companyId: true, siteId: true, partyId: true } })).filter((thread) => {
     const rowId = rowOf.get(`${thread.recordType}:${thread.recordId}`)
-    return rowId !== undefined && partyOf.get(rowId) === thread.partyId && (!office || mayOnThread(reader.actor, THREADS_READ, thread.recordType, thread))
+    return rowId !== undefined && partyOf.get(rowId) === thread.partyId && (office ? mayOnThread(reader.actor, THREADS_READ, thread.recordType, thread) : can(reader.actor, THREADS_READ, { companyId: thread.companyId, partyId: thread.partyId }))
   })
   if (threads.length === 0) return out
   const newest = await db.message.groupBy({
     by: ['threadId'],
-    // A quiet line (eventKey) is never news, as it is never unread (platform/threads/reads).
-    where: { threadId: { in: threads.map((thread) => thread.id) }, audience: 'PARTNER', authorKind: office ? 'PARTY' : 'USER', eventKey: null, at: { gt: after }, ...notHiddenFor(reader.personId) },
+    // A quiet line (eventKey) is never news, as it is never unread (platform/threads/reads); a floor message the office shows to the customer is.
+    where: { threadId: { in: threads.map((thread) => thread.id) }, audience: 'PARTNER', authorKind: office ? 'PARTY' : { in: ['USER', 'WORKER'] }, eventKey: null, at: { gt: after }, ...notHiddenFor(reader.personId) },
     _max: { at: true },
   })
   const rowOfThread = new Map(threads.map((thread) => [thread.id, rowOf.get(`${thread.recordType}:${thread.recordId}`)!]))

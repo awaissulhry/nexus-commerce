@@ -195,6 +195,19 @@ describe('PP-2 not read', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect((await rowOf('designer', A.so)).unread).toBe(true)
   })
 
+  it('a copy of another customer\'s file on their order is no news to them: not bold, not counted (the content wall)', async () => {
+    await ok('buyer', 'POST', `/portal/sales-orders/${A.so}/seen`)
+    const foreign = factoryFile(B.sent, 'made-up-of-brand-b.pdf')
+    const copy = factoryFile(A.so, 'made-up-copy.pdf')
+    await planted([
+      foreign,
+      { sql: `UPDATE "StoredFile" SET "recordType" = 'PortalOrderRequest', "partyId" = $2 WHERE id = $1`, values: [foreign.values[0], world.partyId] },
+      copy,
+      { sql: `UPDATE "StoredFile" SET "sourceFileId" = $2 WHERE id = $1`, values: [copy.values[0], foreign.values[0]] },
+    ])
+    expect(await rowOf('buyer', A.so)).toMatchObject({ unread: false, news: { newFiles: 0 } })
+  })
+
   it('by hand, one and many; another customer marks nothing of it', async () => {
     expect(await ok('buyer', 'POST', '/portal/sales-orders/unread-many', { ids: [A.so, A.sent, B.sent] })).toEqual({ marked: 2 })
     expect((await rowOf('buyer', A.so)).unread).toBe(true)
