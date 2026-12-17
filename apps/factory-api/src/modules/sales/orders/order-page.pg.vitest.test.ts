@@ -15,6 +15,7 @@ import { officeWorld, type Json, type OfficeKey, type OfficeWorld } from './test
  *   - OP-4 N14 the one count: each ask +1 when asked, −1 when answered; the list's numbers are the window's rows; "I paid" only with the
  *          price right; the designer on the order counts no payment; another customer's reader counts nothing.
  *   - OP-5 N9 the picture: who set it and when; the event carries ids only.
+ *   - OP-6 N11 after the print: the list's chip and the order's notice come and go together; only with the files right, never another customer's.
  * Every name is made up. Not run in the build (Owner rule: PG tests at the very end).
  */
 
@@ -247,5 +248,41 @@ describe('OP-5 the picture, live on the other door', () => {
     const events = await w.admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'sales_order.picture_set' ORDER BY "occurredAt" DESC`, [w.tenant])
     expect(Object.keys(events[0]!.payload).sort()).toEqual(['number', 'orderId', 'partyId'])
     expect(JSON.stringify(events[0]!.payload)).not.toContain(fileId)
+  })
+})
+
+describe('OP-6 the customer changed a file after the print', () => {
+  it('the list and the order say it until somebody of the office presses Seen; before the print, and to other readers, nothing', async () => {
+    const says = async (who: OfficeKey) => [(await sheetRow(who, w.ids.so2))?.news.fileChangedAfterPrint, (await orderOf(who, w.ids.so2)).customerFileChangedAfterPrint]
+    const change = (afterPrint: boolean) => {
+      const [file] = customerFile('SalesOrder', w.ids.so2, 'made-up-sizes.pdf')
+      const fileId = file!.values[0] as string
+      return {
+        fileId,
+        rows: [
+          file!,
+          {
+            sql: `INSERT INTO "AuditLog" (id, "tenantId", "companyId", "partyId", at, audience, "actorId", action, "recordType", "recordId", after, "requestId") VALUES ($1, $2, $3, $4, now(), 'PARTNER', $5, 'portal.files.replace', 'StoredFile', $6, $7::jsonb, $8)`,
+            values: [newId(), w.tenant, w.ids.company, w.ids.p1, newId(), fileId, JSON.stringify({ fileIds: [fileId], orderId: w.ids.so2, act: 'REPLACED', afterPrint }), newId()],
+          },
+        ],
+      }
+    }
+    await w.planted(change(false).rows)
+    expect(await says('sales')).toEqual([false, null])
+    const printed = change(true)
+    await w.planted([
+      { sql: `INSERT INTO "OrderPrint" (id, "tenantId", "companyId", "partyId", "salesOrderId", kind, pages, cards) SELECT $1, "tenantId", "companyId", "partyId", id, 'FIRST', '[]', '[]' FROM "SalesOrder" WHERE id = $2 AND NOT EXISTS (SELECT 1 FROM "OrderPrint" WHERE "salesOrderId" = $2)`, values: [newId(), w.ids.so2] },
+      ...printed.rows,
+    ])
+    expect(await says('sales')).toEqual([true, expect.objectContaining({ fileId: printed.fileId, act: 'REPLACED' })])
+    expect((await sheetRow('sales', w.ids.so1))!.news.fileChangedAfterPrint).toBe(false)
+    expect((await w.get('onlyP4', `${S}/sheet?limit=100`)).body).not.toContain('"fileChangedAfterPrint":true')
+    // Opening the order is this person's "seen"; the warning stays for everybody until Seen on the notice.
+    await marked('sales', `${S}/${w.ids.so2}/seen`)
+    expect((await says('sales'))[0]).toBe(true)
+    const seen = await w.post('sales', `${S}/${w.ids.so2}/file-change-seen`, {})
+    expect(seen.statusCode, seen.body.slice(0, 400)).toBe(200)
+    for (const who of ['sales', 'priced'] as const) expect(await says(who)).toEqual([false, null])
   })
 })

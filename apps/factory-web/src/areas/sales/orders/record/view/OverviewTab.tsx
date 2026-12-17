@@ -17,6 +17,7 @@ import { RequestsCard } from './overview/RequestsCard'
 import { LinkedCard } from './overview/LinkedCard'
 import { FactsCard } from './overview/FactsCard'
 // ---- end F-OO-100
+import { OrderAfterPrintNotice } from './AfterPrintNotice' // s3-after-print (N11): the customer changed a file after the print
 import { MessageSection } from './overview/MessageSection' // N32 (owner round 2026-12-17, Session 3): the message card, for the old text card
 import { FlowProgressCard } from './overview/FlowProgressCard' // owr-ord-fin1: the design's "Progress by line" (rec.js:103)
 // ---- F-CO-K1 (the shared overview kit): the tab's column and its pairs are the kit's parts; the kit brings its ONE stylesheet (the
@@ -84,6 +85,8 @@ function FlowOverview({ order, model, actions, customFields, waiting }: { order:
   const life = lifeOfOrder(order, model.flow.legs).life
   return (
     <Overview>
+      {/* s3-after-print (N11): the customer changed a file after the print — on top until Seen, as on Files. */}
+      <OrderAfterPrintNotice order={order} model={model} actions={actions} />
       <WhereCard order={order} model={model} actions={actions} waiting={waiting} />
       {model.page ? <MessageSection model={model.page.message.model} actions={model.page.message.actions} mayReply={model.page.mayReply} /> : null}
       {/* owr-ord-fin1 (prototype rec.js:103, :71): pic · Piece · Where it is · Basket · Worker, "N lines, N pieces.", All lines. */}

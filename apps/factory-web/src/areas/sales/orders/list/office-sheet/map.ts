@@ -88,6 +88,7 @@ const windowDoor = (act: OfficeWindow | 'confirm', key: string): SheetChip['door
  * Waits for the label · n to answer · n open · Late · n "I paid". Tones: the design's colours said with the five grid tones.
  * N14, N15 (owner round 2026-12-17, Session 3 PR 2; picture 10): first "N for you" (the order with its window open), then what is new since
  * this person last opened it: "New order" · "n new file" (its Files) · "n new" (its messages; an answer without them: the chat's unread).
+ * N11 (s3-after-print): between the two "File changed after print" (its Files), until somebody of the office presses Seen.
  */
 export function newsChipsOf(row: SheetRowRead, prefix: string, t: Translate, waits: Translate = waitsWordsFor('en')): SheetChip[] {
   const key = orderKeyOf(row)
@@ -100,6 +101,8 @@ export function newsChipsOf(row: SheetRowRead, prefix: string, t: Translate, wai
   const chat = row.kind === 'ORDER' || row.life === 'SENT'
   const talk = chat ? windowDoor('chat', key) : home
   out.push(...waitsChipOf(row.waitCounts, waits, `page:${withWaitsOpen(pageOf(prefix, row))}`))
+  // s3-after-print (N11): the papers on the floor may be old — it stays until somebody presses Seen on the order (not this person's news).
+  if (news.fileChangedAfterPrint) add('warning', 'alert-triangle', t('office.chip.fileAfterPrint'), page(pageOf(prefix, row, 'files')), t('office.chip.fileAfterPrintHint'))
   const isNews = (chip: SheetChip): SheetChip => ({ ...chip, mark: 'news' })
   if (news.newOrder) out.push(isNews({ tone: 'info', icon: 'plus', words: t('office.chip.newOrder'), hint: t('office.chip.newOrderHint'), door: home }))
   const files = news.newFiles ?? 0
