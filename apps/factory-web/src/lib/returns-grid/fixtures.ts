@@ -14,7 +14,7 @@ import { NewReturnFrame } from './new/NewReturnFrame'
 import { NewReturnLines } from './new/NewReturnLines'
 import { BLANK_DRAFT, blankRow, photoRefusal, withFiles, withoutFile, type DeliveredItem, type DraftFile, type ReturnDraft } from './new/model'
 import type { ReturnDraftDesk } from './new/use-return-draft'
-import { ReturnsGridView, roomOf, type ReturnsGridViewProps } from './view/ReturnsGridView'
+import { ReturnsGridView, type ReturnsGridViewProps } from './view/ReturnsGridView'
 import { useReturnsWords } from './words'
 
 /**
