@@ -348,13 +348,14 @@ const READERS: Readonly<Record<NcrFromType, (db: Reader, id: string, options?: R
     }
   },
   ReturnAuthorisation: async (db, id) => {
-    const rma = await db.returnAuthorisation.findUnique({ where: { id }, select: { id: true, number: true, companyId: true, siteId: true, receivedAt: true, lines: { select: { id: true }, orderBy: { seq: 'asc' } } } })
+    // s4 (N28, review #11): the live rows only (a taken-out row is not part of what came back).
+    const rma = await db.returnAuthorisation.findUnique({ where: { id }, select: { id: true, number: true, companyId: true, siteId: true, receivedAt: true, lines: { where: { removedAt: null }, select: { id: true }, orderBy: { seq: 'asc' } } } })
     if (!rma) return null
     if (rma.lines.length === 1) {
       const line = await READERS.ReturnLine(db, rma.lines[0]!.id)
       if (line) return { ...line, label: `Return ${rma.number}` }
     }
-    const quantity = await db.returnLine.aggregate({ where: { returnId: rma.id }, _sum: { quantity: true } })
+    const quantity = await db.returnLine.aggregate({ where: { returnId: rma.id, removedAt: null }, _sum: { quantity: true } })
     return {
       label: `Return ${rma.number}`,
       companyId: rma.companyId,

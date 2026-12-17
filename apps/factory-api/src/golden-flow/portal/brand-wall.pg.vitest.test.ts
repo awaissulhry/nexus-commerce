@@ -152,6 +152,8 @@ async function alphaIds(): Promise<Record<string, string[]>> {
     projectId: await ids(`SELECT id::text AS id FROM "Project" WHERE "partyId" = $1 ORDER BY id LIMIT 3`),
     // B-PR-19: inspections of Brand Alpha's goods (GET /portal/production/:orderId/quality/report/:inspectionId).
     inspectionId: await ids(`SELECT DISTINCT i.id::text AS id FROM "Inspection" i JOIN "WorkOrderSize" c ON c."workOrderId" = i."workOrderId" WHERE c."partyId" = $1 ORDER BY 1 LIMIT 3`),
+    // s4 (review #2): Brand Alpha's return rows (/portal/returns/:returnId/lines/:lineId…: its rows, their amounts and history).
+    lineId: await ids(`SELECT l.id::text AS id FROM "ReturnLine" l JOIN "ReturnAuthorisation" r ON r.id = l."returnId" WHERE r."partyId" = $1 ORDER BY l.id LIMIT 3`),
   }
 }
 

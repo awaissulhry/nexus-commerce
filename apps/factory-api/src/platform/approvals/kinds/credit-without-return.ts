@@ -71,6 +71,9 @@ const LINE_SELECT = {
   discountPct: true,
   reasonCode: true,
   version: true,
+  // s4 (N28, N29; review #11)
+  kind: true,
+  removedAt: true,
 } as const
 
 async function askedOf(client: Reader, lineId: string): Promise<number | null> {
@@ -92,11 +95,15 @@ async function readSubject(client: Reader, lineId: string): Promise<ApprovalSubj
   const pieces = line.quantity === 1 ? '1 piece' : `${line.quantity} pieces`
   const held = !CREDIT_WITHOUT_RETURN_STATUSES.includes(rma.status as ReturnStatus)
     ? `Return ${rma.number} is ${rma.status.toLowerCase()}: nothing more is credited on it.`
-    : line.disposition !== null
-      ? `Line ${line.seq} of ${rma.number} is decided already.`
-      : line.receivedQuantity > 0
-        ? `Pieces of line ${line.seq} of ${rma.number} arrived: they are decided at the inspection.`
-        : null
+    : line.removedAt !== null // s4 (N28, review #11): a taken-out row is never credited
+      ? `Line ${line.seq} of ${rma.number} is taken out.`
+      : line.kind === 'FREE' // s4 (N29): a FREE row has no price until it is linked to a delivered line
+        ? `Line ${line.seq} of ${rma.number} is a free row: link it to a delivered line first.`
+        : line.disposition !== null
+          ? `Line ${line.seq} of ${rma.number} is decided already.`
+          : line.receivedQuantity > 0
+            ? `Pieces of line ${line.seq} of ${rma.number} arrived: they are decided at the inspection.`
+            : null
   return {
     companyId: rma.companyId,
     siteId: rma.siteId,
@@ -153,7 +160,7 @@ export const CREDIT_WITHOUT_RETURN_KIND: ApprovalKindDefinition = Object.freeze(
     await tx.$queryRaw`SELECT 1 FROM "ReturnLine" WHERE id = ${recordId}::uuid FOR UPDATE`
   },
   async recent(client: Reader, companyId: string | null, limit: number) {
-    const rows = await client.returnLine.findMany({ where: companyId ? { rma: { companyId } } : {}, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit, select: { id: true } })
+    const rows = await client.returnLine.findMany({ where: { removedAt: null /* s4 (N28) */, ...(companyId ? { rma: { companyId } } : {}) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit, select: { id: true } })
     return rows.map((row) => row.id)
   },
   async onApproved(tools: CommandTools, task: TaskRef) {

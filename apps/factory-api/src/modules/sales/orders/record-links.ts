@@ -17,6 +17,7 @@ import { readProposals } from '../../planning/promise-keep/store'
 import { officeContextOf } from './access'
 import { officeOrder } from './moves'
 import type { Reader } from './store'
+import { caseWishOf } from '../returns/store' // s4 (review #22)
 // B-OP-043 (order page N6, lines-derived): an order's shipments through their lines.
 import { shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
 // B-SC-005 (stage control B, the red notice in plain words): what a phrase key prints, to say a refusal without its code.
@@ -260,7 +261,7 @@ export async function orderLinks(caller: CommandCaller, orderId: string) {
       ? await (async () => {
           const rows = await db.returnAuthorisation.findMany({
             // B-OS-004 (H4-B2): also a return naming another order (or none) whose lines are of this order's lines.
-            where: { partyId: order.partyId, companyId: order.companyId, OR: [{ salesOrderId: order.id }, ...(orderLineIds.length > 0 ? [{ lines: { some: { salesOrderLineId: { in: orderLineIds } } } }] : [])] },
+            where: { partyId: order.partyId, companyId: order.companyId, OR: [{ salesOrderId: order.id }, ...(orderLineIds.length > 0 ? [{ lines: { some: { salesOrderLineId: { in: orderLineIds }, removedAt: null /* s4 (N28) */ } } }] : [])] },
             select: { id: true, companyId: true, siteId: true, partyId: true, number: true, status: true, requestedAt: true, closedAt: true, outcomeWanted: true, /* B-OS-004 */ replacementOrderId: true, /* owr-s2-39a */ customerNote: true, createdById: true },
             orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }],
             take: LIMIT + 1, // B-OS-004 (H4-B3)
@@ -270,7 +271,7 @@ export async function orderLinks(caller: CommandCaller, orderId: string) {
           // B-OS-004: each return's pieces of THIS order's lines (one read), and its replacement order's number (one read).
           const pieces =
             visible.length > 0 && orderLineIds.length > 0
-              ? new Map((await db.returnLine.groupBy({ by: ['returnId'], where: { returnId: { in: visible.map((row) => row.id) }, salesOrderLineId: { in: orderLineIds } }, _sum: { quantity: true } })).map((row) => [row.returnId, row._sum.quantity ?? 0]))
+              ? new Map((await db.returnLine.groupBy({ by: ['returnId'], where: { returnId: { in: visible.map((row) => row.id) }, salesOrderLineId: { in: orderLineIds }, removedAt: null /* s4 (N28, review #11) */ }, _sum: { quantity: true } })).map((row) => [row.returnId, row._sum.quantity ?? 0]))
               : new Map<string, number>()
           const replacementIds = [...new Set(visible.flatMap((row) => (row.replacementOrderId ? [row.replacementOrderId] : [])))]
           const replacements = new Map((replacementIds.length > 0 ? await db.salesOrder.findMany({ where: { id: { in: replacementIds }, partyId: order.partyId }, select: { id: true, number: true } }) : []).map((row) => [row.id, row.number]))
@@ -278,7 +279,7 @@ export async function orderLinks(caller: CommandCaller, orderId: string) {
           // lines are the return's own, of the same customer: W27) — and who made it. The line's prices are never read here.
           const notes = new Map<string, string>()
           if (visible.length > 0) {
-            for (const line of await db.returnLine.findMany({ where: { returnId: { in: visible.map((row) => row.id) }, partyId: order.partyId, reasonNote: { not: null } }, select: { returnId: true, reasonNote: true }, orderBy: [{ seq: 'asc' }] })) {
+            for (const line of await db.returnLine.findMany({ where: { returnId: { in: visible.map((row) => row.id) }, partyId: order.partyId, reasonNote: { not: null }, removedAt: null /* s4 (N28) */ }, select: { returnId: true, reasonNote: true }, orderBy: [{ seq: 'asc' }] })) {
               const said = line.reasonNote?.trim() ?? ''
               if (said !== '' && !notes.has(line.returnId)) notes.set(line.returnId, said)
             }
@@ -290,7 +291,7 @@ export async function orderLinks(caller: CommandCaller, orderId: string) {
             status: row.status,
             requestedAt: toUtcIso(row.requestedAt),
             closedAt: iso(row.closedAt),
-            outcomeWanted: row.outcomeWanted,
+            outcomeWanted: caseWishOf(row.outcomeWanted), // s4 (review #22): NOTICE_ONLY is a row's wish, never the case's
             // ── B-OS-004 ──
             pieces: pieces.get(row.id) ?? 0,
             replacementOrder: row.replacementOrderId && replacements.has(row.replacementOrderId) ? { id: row.replacementOrderId, number: replacements.get(row.replacementOrderId)! } : null,

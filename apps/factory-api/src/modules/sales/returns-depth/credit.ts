@@ -1,5 +1,5 @@
 import { chooseRules } from '@nexus/factory-domain/approvals/rules'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { SALES_RETURNS_DECIDE } from '@nexus/factory-domain/sales/returns/permissions'
@@ -11,8 +11,10 @@ import { askApproval } from '../../../platform/approvals/engine'
 import { kindOf } from '../../../platform/approvals/kinds'
 import { CREDIT_WITHOUT_RETURN_RECORD, creditChanges, withAskedCredit } from '../../../platform/approvals/kinds/credit-without-return'
 import { officeReturn } from '../returns/access'
-import { lockReturn } from '../returns/rma'
+import { lockReturn, takenOutWords } from '../returns/rma'
 import { currencyOf, LINE_COLUMNS, lineKeyOf, lineValue, soldFactsOf, type LineRow, type Reader } from '../returns/store'
+// s4 (N28, D6): the credit starts from the amount both sides agreed when it is not above the value.
+import { checkOfLines, proposalsOf } from '../returns/amounts-store'
 import { creditWithoutReturnInCommand } from './credit-write'
 
 /**
@@ -46,14 +48,21 @@ interface LineFacts {
   readonly value: number | null
   readonly currency: string | null
   readonly waiting: { readonly taskId: string; readonly requestedAt: Date } | null
+  /** s4 (N28): the amount both sides agreed for the line, when it is not above the value (the law's cap); else null. */
+  readonly agreed: number | null
 }
 
 async function lineFacts(db: Reader, returnId: string, lineId: string): Promise<LineFacts> {
   const line = isUuid(lineId) ? await db.returnLine.findFirst({ where: { id: lineId, returnId }, select: LINE_COLUMNS }) : null
   if (!line) throw new NotFoundError('Return line not found.')
+  // s4 (N28, review #11; C1): a taken-out row is never credited without the goods (the guard refuses it too).
+  if (line.removedAt !== null) throw new InvalidStateError(takenOutWords(line.seq))
   const sold = (await soldFactsOf(db, [line])).get(lineKeyOf(line))
   const task = await db.approvalTask.findFirst({ where: { kind: 'CREDIT_WITHOUT_RETURN', recordType: CREDIT_WITHOUT_RETURN_RECORD, recordId: line.id, status: 'PENDING' }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { id: true, requestedAt: true } })
-  return { line, value: lineValue(sold, line.quantity), currency: currencyOf(sold), waiting: task ? { taskId: task.id, requestedAt: task.requestedAt } : null }
+  const value = lineValue(sold, line.quantity)
+  const agreed = checkOfLines([{ id: line.id, value }], (await proposalsOf(db, [returnId])).filter((row) => row.returnLineId === line.id)).get(line.id)
+  const agreedAmount = agreed && value !== null && !agreed.aboveValue ? agreed.agreedAmount : null
+  return { line, value, currency: currencyOf(sold), waiting: task ? { taskId: task.id, requestedAt: task.requestedAt } : null, agreed: agreedAmount }
 }
 
 const problemsOf = (status: string, facts: LineFacts, creditAmount: number | undefined) =>
@@ -66,7 +75,7 @@ export async function previewCreditWithoutReturn(caller: CommandCaller, returnId
     const facts = await lineFacts(client, rma.id, lineId)
     const creditAmount = body.creditAmount ?? undefined
     const problems = problemsOf(rma.status, facts, creditAmount)
-    const credit = creditAmount ?? facts.value ?? 0
+    const credit = creditAmount ?? facts.agreed ?? facts.value ?? 0
     // Whether a rule switched on would ask a yes, and from whom (the engine's own choice, never the person asking).
     const kind = kindOf('CREDIT_WITHOUT_RETURN')
     let approval: { needed: boolean; approverRoleId: string | null; approverUserId: string | null; nobodyElse: boolean } = { needed: false, approverRoleId: null, approverUserId: null, nobodyElse: false }
@@ -116,7 +125,7 @@ export async function creditWithoutReturn(caller: CommandCaller, returnId: strin
       // An amount is the body's (400); a line decided, partly back or waiting for a yes is its state (409).
       throw problems.some((problem) => problem.path === 'body/creditAmount') ? new ValidationError(words, problems) : new DomainError('conflict', words, problems)
     }
-    const credit = creditAmount ?? facts.value!
+    const credit = creditAmount ?? facts.agreed ?? facts.value!
     const outcome = await withAskedCredit(facts.line.id, credit, () => askApproval(tools, { kind: 'CREDIT_WITHOUT_RETURN', recordId: facts.line.id, requester: { userId: context.actorId }, note, changes: creditChanges(credit) }))
     if (!outcome.asked) {
       await creditWithoutReturnInCommand(tools, { lineId: facts.line.id, creditAmount: credit, decidedById: context.actorId, taskId: null })

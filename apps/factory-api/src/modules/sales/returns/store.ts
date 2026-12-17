@@ -6,6 +6,7 @@ import {
   closeWarningsOf,
   effectWithAmount,
   effectWords,
+  expectsGoods,
   followUpOf,
   freightPayerOf,
   isSafetyReturn,
@@ -24,6 +25,7 @@ import {
   type ReturnPolicy,
   type ReturnStatus,
 } from '@nexus/factory-domain/sales/returns/rules'
+import type { RecordedOutcomeWanted } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { CREDIT_WITHOUT_RETURN_EFFECT } from '@nexus/factory-domain/sales/returns-depth/rules'
 import type { CommandTx } from '../../../core/command'
 import { reasonWords } from '../../../platform/reasons/service'
@@ -143,6 +145,11 @@ export const FLOOR_LINE_COLUMNS = {
   parentLineId: true,
   creditWithoutReturn: true,
   exchangeSize: true,
+  // s4 (N28, N29): a SOLD line or a FREE row in the customer's words, the customer's wish for it (NOTICE_ONLY: no goods
+  // expected), and when it was taken out (the floor reads when, never who or why: hidden columns).
+  kind: true,
+  outcomeWanted: true,
+  removedAt: true,
   version: true,
   createdAt: true,
   updatedAt: true,
@@ -150,7 +157,8 @@ export const FLOOR_LINE_COLUMNS = {
 export type FloorLineRow = Prisma.ReturnLineGetPayload<{ select: typeof FLOOR_LINE_COLUMNS }>
 
 // B-W2b-341 (SAL-343): the fee withheld from the credit and its rule (the dock never reads the fee).
-export const LINE_COLUMNS = { ...FLOOR_LINE_COLUMNS, unitPrice: true, discountPct: true, creditAmount: true, feeRuleId: true, feeAmount: true } as const satisfies Prisma.ReturnLineSelect
+// s4 (N28): who took a row out and why (the office's words: never to the floor or a customer).
+export const LINE_COLUMNS = { ...FLOOR_LINE_COLUMNS, unitPrice: true, discountPct: true, creditAmount: true, feeRuleId: true, feeAmount: true, removedById: true, removeReason: true } as const satisfies Prisma.ReturnLineSelect
 export type LineRow = Prisma.ReturnLineGetPayload<{ select: typeof LINE_COLUMNS }>
 
 export const RECEIPT_COLUMNS = {
@@ -263,12 +271,25 @@ export async function readRma(db: Reader, returnId: string): Promise<RmaRow | nu
   return db.returnAuthorisation.findUnique({ where: { id: returnId }, select: RMA_COLUMNS })
 }
 
-export async function readLines(db: Reader, returnId: string): Promise<LineRow[]> {
-  return db.returnLine.findMany({ where: { returnId }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
+/**
+ * s4 (review #22): the case's wish as the reads say it. NOTICE_ONLY is a ROW's wish ("Only tell us"); the API never writes it on
+ * the case (report-A 9: the table does not refuse it), so a case read keeps to the recorded wishes and says none for it.
+ */
+export const caseWishOf = (value: Prisma.ReturnAuthorisationGetPayload<{ select: { outcomeWanted: true } }>['outcomeWanted']): RecordedOutcomeWanted | null => (value === null || value === 'NOTICE_ONLY' ? null : value)
+
+/** s4 (N28): a line's reads leave the taken-out rows out, unless `removed` (the grid's "taken out" fold, a seq to number). */
+export interface LineReadOptions {
+  readonly removed?: boolean | undefined
 }
 
-export async function readFloorLines(db: Reader, returnId: string): Promise<FloorLineRow[]> {
-  return db.returnLine.findMany({ where: { returnId }, select: FLOOR_LINE_COLUMNS, orderBy: { seq: 'asc' } })
+const liveWhere = (options: LineReadOptions | undefined): Prisma.ReturnLineWhereInput => (options?.removed ? {} : { removedAt: null })
+
+export async function readLines(db: Reader, returnId: string, options?: LineReadOptions): Promise<LineRow[]> {
+  return db.returnLine.findMany({ where: { returnId, ...liveWhere(options) }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
+}
+
+export async function readFloorLines(db: Reader, returnId: string, options?: LineReadOptions): Promise<FloorLineRow[]> {
+  return db.returnLine.findMany({ where: { returnId, ...liveWhere(options) }, select: FLOOR_LINE_COLUMNS, orderBy: { seq: 'asc' } })
 }
 
 /** Photo counts per record id of a record type (not deleted). */
@@ -457,13 +478,14 @@ export function returnView(facts: RecordFacts, now: Date) {
     authorisedAt: iso(rma.authorisedAt),
     authorisedById: rma.authorisedById,
     goodsDueBy: dayOrNull(rma.goodsDueBy),
-    late: rma.status === 'AUTHORISED' && rma.goodsDueBy !== null && dayOf(rma.goodsDueBy) < today,
+    // s4 (review #10): never late when no live row expects goods back (every row "Only tell us").
+    late: rma.status === 'AUTHORISED' && rma.goodsDueBy !== null && dayOf(rma.goodsDueBy) < today && facts.lines.some((line) => expectsGoods(line)),
     receivedAt: iso(rma.receivedAt),
     inspectedAt: iso(rma.inspectedAt),
     closedAt: iso(rma.closedAt),
     statusReason: rma.statusReason,
     channel: rma.channel,
-    outcomeWanted: rma.outcomeWanted,
+    outcomeWanted: caseWishOf(rma.outcomeWanted),
     customerNote: rma.customerNote,
     ownerId: rma.ownerId,
     internalNote: rma.internalNote,
@@ -499,8 +521,9 @@ export function returnView(facts: RecordFacts, now: Date) {
     }),
     actions: returnActions({
       status: rma.status as ReturnStatus,
-      // B-W2b-341 (SAL-342): a line credited without the goods expects no more pieces.
-      lines: facts.lines.map((line) => ({ quantity: line.creditWithoutReturn ? line.receivedQuantity : line.quantity, received: line.receivedQuantity, graded: line.grade !== null, disposition: w2aDispositionOf(line.disposition), goodsOutcome: line.goodsOutcome as GoodsOutcome | null, replaced: line.replacementLineId !== null })),
+      // B-W2b-341 (SAL-342): a line credited without the goods expects no more pieces; s4 (review #10): nor does a row that
+      // expects no goods ("Only tell us"; the dock still takes them if they come).
+      lines: facts.lines.map((line) => ({ quantity: line.creditWithoutReturn || !expectsGoods(line) ? line.receivedQuantity : line.quantity, received: line.receivedQuantity, graded: line.grade !== null, disposition: w2aDispositionOf(line.disposition), goodsOutcome: line.goodsOutcome as GoodsOutcome | null, replaced: line.replacementLineId !== null })),
       replacementOrder: rma.replacementOrderId !== null,
     }),
     // B-W2b-16: said in the close dialog before the click (the close answers the same warnings).

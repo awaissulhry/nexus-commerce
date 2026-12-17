@@ -51,7 +51,9 @@ async function auditHistoryScope(client: FactoryClient, actor: Actor, recordType
   if (reachesEveryParty(actor, AUDIT_READ)) return wide
   if (!isUuid(recordId) || !actor.tenantId) return auditScope(actor)
   // B-CP-025: an order's customer's prices are one history whose record id is the order: it is read through the order.
-  const found = await fileRecordScope(client, actor.tenantId, PRICE_HELD_RECORDS.includes(recordType) ? { recordType: 'SalesOrder', recordId } : { recordType, recordId })
+  // s4 (N28): a return row's two amounts are one history whose record id is the row: it is read through the row (→ its RMA).
+  const heldBy = PRICE_HELD_PARENTS.get(recordType)
+  const found = await fileRecordScope(client, actor.tenantId, heldBy ? { recordType: heldBy, recordId } : { recordType, recordId })
   return reachesFileRecord(actor, AUDIT_READ, found, null) ? wide : auditScope(actor)
 }
 // ── end fix-pr-8 ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -59,12 +61,23 @@ async function auditHistoryScope(client: FactoryClient, actor: Actor, recordType
 // ── B-CP-025 (customer page plan C4, the money wall; review B3) ──────────────────────────────────────────────────────────────
 /**
  * The records whose whole history is behind the price grain: an order's customer's prices (modules/sales/brand-prices, audited
- * under `OrderBrandPrice` with the order as its record id). Their rows name a price, a removal or a dispute even where the
+ * under `OrderBrandPrice` with the order as its record id); s4 (N28): a return row's two amounts (`ReturnPriceProposal`, the
+ * return line as its record id). Their rows name a price, a removal or a dispute even where the
  * amounts are marked (the action, who, when): a person without the price grain reads none of them — not in GET /audit, a
  * record's history, the audit search, its export, one entry or an entry's siblings (each reads through auditScope or
  * auditHistoryScope). The thread timeline never reads them: it reads the thread's own record (an order is `SalesOrder`).
  */
-export const PRICE_HELD_RECORDS: readonly string[] = Object.freeze(['OrderBrandPrice'])
+export const PRICE_HELD_RECORDS: readonly string[] = Object.freeze(['OrderBrandPrice', /* s4 (N28) */ 'ReturnPriceProposal'])
+
+/**
+ * The record a price-held history is read through (its record id is that record's): an order's customer's prices through the
+ * order; s4 (N28): a return row's two amounts (modules/sales/returns amounts-store, recordType ReturnPriceProposal, recordId the
+ * return line) through the line (platform/files record-scope reaches a ReturnLine through its RMA).
+ */
+export const PRICE_HELD_PARENTS: ReadonlyMap<string, string> = new Map([
+  ['OrderBrandPrice', 'SalesOrder'],
+  ['ReturnPriceProposal', 'ReturnLine'],
+])
 
 /** The scope, less the price-held records for a person without the price grain. */
 function priceHeld(actor: Actor, scope: Prisma.AuditLogWhereInput): Prisma.AuditLogWhereInput {

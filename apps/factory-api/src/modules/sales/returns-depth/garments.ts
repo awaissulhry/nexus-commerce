@@ -71,7 +71,8 @@ export function suggestedOf(shipped: Shipped, quantity: number): { garmentBatch:
 }
 
 async function lineOf(db: Reader, returnId: string, lineId: string): Promise<FloorLineRow> {
-  const line = isUuid(lineId) ? await db.returnLine.findFirst({ where: { id: lineId, returnId }, select: FLOOR_LINE_COLUMNS }) : null
+  // s4 (N28, review #11): a taken-out row names no garment (it is not at the dock).
+  const line = isUuid(lineId) ? await db.returnLine.findFirst({ where: { id: lineId, returnId, removedAt: null }, select: FLOOR_LINE_COLUMNS }) : null
   if (!line) throw new NotFoundError('Return line not found.')
   return line
 }
@@ -140,7 +141,7 @@ export async function fillGarments(caller: CommandCaller, returnId: string, body
   const { rma: seen } = await officeReturn(caller, returnId, SALES_RETURNS_MANAGE)
   const { result } = await command(caller, { name: 'returnsDepth.fillGarments', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
     const rma = await lockReturn(tools, seen.id, body.version, OPEN_RETURN_STATUSES, 'the garments of its lines are named')
-    const lines = await tools.tx.returnLine.findMany({ where: { returnId: rma.id }, select: FLOOR_LINE_COLUMNS, orderBy: { seq: 'asc' } })
+    const lines = await tools.tx.returnLine.findMany({ where: { returnId: rma.id, removedAt: null /* s4 (N28) */ }, select: FLOOR_LINE_COLUMNS, orderBy: { seq: 'asc' } })
     const filled: { lineId: string; seq: number; garmentBatch: string | null; garmentSerial: string | null }[] = []
     const toPick: { lineId: string; seq: number; batches: number; serials: number }[] = []
     for (const line of lines) {
@@ -176,7 +177,7 @@ export async function scanGarment(caller: CommandCaller, returnId: string, body:
   // serial): only this RMA's lines are matched, and nothing but their ids, the serial and its batch leaves this read.
   const reader = context.audience === 'floor' ? asTenantSystem(caller, context) : caller
   const match = await reader.withClient(async (client) => {
-    const lines = await client.returnLine.findMany({ where: { returnId: seen.id }, select: FLOOR_LINE_COLUMNS, orderBy: { seq: 'asc' } })
+    const lines = await client.returnLine.findMany({ where: { returnId: seen.id, removedAt: null /* s4 (N28) */ }, select: FLOOR_LINE_COLUMNS, orderBy: { seq: 'asc' } })
     const rma = await client.returnAuthorisation.findUnique({ where: { id: seen.id }, select: { companyId: true, partyId: true } })
     if (!rma) return null
     const sold = await soldFactsOf(client, lines)

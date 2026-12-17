@@ -6,6 +6,9 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { SALES_RETURNS_DECIDE } from '@nexus/factory-domain/sales/returns/permissions'
 import {
+  AGREED_ABOVE_VALUE_WORDS,
+  agreedCutWords,
+  agreedForReceived,
   decisionProblems,
   defaultCredit,
   DECIDING_STATUSES,
@@ -22,6 +25,7 @@ import {
   type ReturnDisposition,
   type ReturnGrade,
   type ReturnStatus,
+  type Words,
 } from '@nexus/factory-domain/sales/returns/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { postMoves, type MoveDraft } from '../../inventory/ledger/post-moves'
@@ -43,6 +47,8 @@ import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { blindPriceHeld } from '@nexus/factory-domain/sales/blind-price'
 import { mayOn } from './access'
+// s4 (N28, D6; review #15): Decide starts a CREDIT_ONLY line from the amount both sides agreed (cut to the pieces that came).
+import { askedPiecesOf, checkOfLines, proposalsOf } from './amounts-store'
 
 /**
  * The decision (B-W2a-43; SAL-341 "Disposition decides the outcome"; design rma.inspection "Each line inspected and
@@ -110,7 +116,14 @@ interface PlannedDecision {
   readonly feeAmount: number | null
   /** B-W2b-346 (SAL-351): the size a SIZE_EXCHANGE gives instead; null for every other disposition. */
   readonly exchangeSize: string | null
+  /** s4 (N28): the amount both sides agreed, for the pieces that came back (review #15); null: none agreed. */
+  readonly agreed: number | null
+  /** s4: the words of the agreed amount (cut in proportion; above the value): the preview's, money (the price grain). */
+  readonly agreedWords: readonly Words[]
 }
+
+/** s4 (N29): a free row is credited only once the office linked it to a delivered line. */
+const FREE_ROW_CREDIT_WORDS = 'Link this free row to a delivered line first: a free row is credited only once it names what was sold.'
 
 const gradedOf = (line: LineRow, sold: SoldFacts | undefined) =>
   line.grade ? { grade: line.grade as ReturnGrade, cause: line.cause as ReturnCause | null, ppe: sold?.style?.ppe ?? false, reasonCode: line.reasonCode } : null
@@ -149,6 +162,9 @@ async function planDecisions(db: Reader, rma: Pick<RmaRow, 'id' | 'siteId' | 'co
   const lines = await readLines(db, rma.id)
   const byId = new Map(lines.map((line) => [line.id, line]))
   const sold = await soldFactsOf(db, lines)
+  // s4 (N28): the agreed amount of each line (for all the pieces it was asked for: its own and those split from it).
+  const agreedOf = checkOfLines(lines.map((line) => ({ id: line.id, value: null })), await proposalsOf(db, [rma.id]))
+  const askedOf = askedPiecesOf(lines)
   const planned: PlannedDecision[] = []
   const seen = new Set<string>()
   for (const [index, entry] of body.lines.entries()) {
@@ -166,12 +182,25 @@ async function planDecisions(db: Reader, rma: Pick<RmaRow, 'id' | 'siteId' | 'co
     const value = lineValue(facts, line.receivedQuantity)
     const graded = gradedOf(line, facts)
     const decision = { disposition, goodsOutcome, ...(entry.creditAmount !== undefined && entry.creditAmount !== null ? { creditAmount: entry.creditAmount } : {}) }
+    // s4 (N28; review #15): the agreed amount cut to the pieces that came back (agreed × received ÷ asked, rounded down).
+    const agreedAll = agreedOf.get(line.id)?.agreedAmount ?? null
+    const asked = askedOf.get(line.id) ?? line.quantity
+    const agreed = agreedAll === null ? null : agreedForReceived(agreedAll, line.receivedQuantity, asked)
+    const agreedWords: Words[] = []
+    if (agreed !== null) {
+      const cut = agreedCutWords(line.receivedQuantity, asked)
+      if (cut) agreedWords.push(cut)
+      if (value !== null && agreed > value) agreedWords.push(AGREED_ABOVE_VALUE_WORDS)
+    }
     // B-W2b-360 (SAL-353): REMAKE is taken for a made-to-measure unit whose template's made-to-measure rules are on, its goods
     // scrapped or held in quarantine (fittings/remake.ts); W2a's other checks run as for a Replace.
     const remake = disposition === 'REMAKE' && line.receivedQuantity > 0 && line.grade ? await remakeDecisionFor(db, line, goodsOutcome, at) : null
     if (remake) problems.push(...remake.problems)
-    for (const problem of decisionProblems(remake ? { ...decision, disposition: 'REPLACE' } : decision, { received: line.receivedQuantity, value, ...(graded ?? {}) })) problems.push({ path: `${at}/${problem.path}`, message: problem.message })
-    const creditAmount = entry.creditAmount ?? defaultCredit(disposition, value)
+    // s4 (N29): a free row (nothing sold named yet) takes no credit until it is linked to a delivered line: said in words.
+    const free = line.kind === 'FREE'
+    if (free && (disposition === 'CREDIT_ONLY' || (entry.creditAmount ?? 0) > 0)) problems.push({ path: `${at}/creditAmount`, message: FREE_ROW_CREDIT_WORDS })
+    for (const problem of decisionProblems(remake ? { ...decision, disposition: 'REPLACE' } : decision, { received: line.receivedQuantity, value, agreed, ...(graded ?? {}) })) if (!free || problem.path !== 'creditAmount') problems.push({ path: `${at}/${problem.path}`, message: problem.message })
+    const creditAmount = entry.creditAmount ?? defaultCredit(disposition, value, agreed)
     const { place, problems: placeProblems } = await placeFor(db, rma.siteId, goodsOutcome, entry.toLocationId, at)
     problems.push(...placeProblems)
     let sku: SkuRow | null = null
@@ -186,7 +215,7 @@ async function planDecisions(db: Reader, rma: Pick<RmaRow, 'id' | 'siteId' | 'co
     // B-W2b-346 (SAL-351): a size exchange names another size of the style; no other disposition names one.
     const exchange = await exchangeProblemsFor(db, line, facts, disposition, entry.exchangeSize, at)
     problems.push(...exchange.problems)
-    planned.push({ index, line, sold: facts, disposition, goodsOutcome, creditAmount, value, place, sku, problems, feeRuleId: null, feeAmount: null, exchangeSize: exchange.size })
+    planned.push({ index, line, sold: facts, disposition, goodsOutcome, creditAmount, value, place, sku, problems, feeRuleId: null, feeAmount: null, exchangeSize: exchange.size, agreed, agreedWords })
   }
   // B-W2b-341 (SAL-343): on a return checked against a policy, the fee rules withhold their fee from each credit.
   const fees = await decisionFees(db, rma, planned.map((entry) => ({ lineId: entry.line.id, reasonCode: entry.line.reasonCode, cause: entry.line.cause as ReturnCause | null, credit: entry.creditAmount, currency: currencyOf(entry.sold) })))
@@ -199,7 +228,7 @@ async function planDecisions(db: Reader, rma: Pick<RmaRow, 'id' | 'siteId' | 'co
 const amountText = (amount: number | null, currency: string | null): string | null => (amount !== null && currency ? `${fromMinorUnits(amount, currency).toFixed(2)} ${currency}` : null)
 
 /** Every disposition with its outcomes for a line, each held with its reason; B-W2b-368: REMAKE only for a made-to-measure unit's line. */
-function optionsOf(line: LineRow, sold: SoldFacts | undefined, value: number | null, remake: RemakeChoice | undefined) {
+function optionsOf(line: LineRow, sold: SoldFacts | undefined, value: number | null, remake: RemakeChoice | undefined, agreed: number | null) {
   const graded = gradedOf(line, sold)
   return RETURN_DISPOSITIONS.filter((disposition) => disposition !== 'REMAKE' || remake !== undefined).map((disposition) => ({
     disposition,
@@ -207,7 +236,7 @@ function optionsOf(line: LineRow, sold: SoldFacts | undefined, value: number | n
       const held = decisionProblems({ disposition, goodsOutcome: outcome }, { received: line.receivedQuantity, value, ...(graded ?? {}) }).find((problem) => problem.path === 'goodsOutcome')
       return { outcome, held: (disposition === 'REMAKE' ? (remake?.refusal ?? null) : null) ?? held?.message ?? null }
     }),
-    defaultCredit: asMoney('price', defaultCredit(disposition, value)),
+    defaultCredit: asMoney('price', defaultCredit(disposition, value, agreed)),
   }))
 }
 
@@ -230,12 +259,17 @@ export async function previewDecisions(caller: CommandCaller, returnId: string, 
           goodsOutcome: entry.goodsOutcome,
           creditAmount: asMoney('price', entry.creditAmount),
           receivedValue: asMoney('price', entry.value),
+          // s4 (N28): the amount both sides agreed for what came back (cut in proportion, review #15), whether it is above the
+          // value (the credit then starts from the value: the law's cap), and why in words — all the price grain.
+          agreedAmount: asMoney('price', entry.agreed),
+          agreedAboveValue: asMoney('price', entry.agreed !== null && entry.value !== null && entry.agreed > entry.value),
+          agreedWords: asMoney('price', [...entry.agreedWords]),
           currency,
           place: entry.place,
           followUp: followUpOf(entry.disposition, entry.creditAmount),
           effect: effectWords(decision, entry.place?.code ?? null),
           effectWithAmount: asMoney('price', effectWithAmount(decision, entry.place?.code ?? null, amountText(entry.creditAmount, currency))),
-          options: optionsOf(entry.line, entry.sold, entry.value, remakes.get(entry.line.id)),
+          options: optionsOf(entry.line, entry.sold, entry.value, remakes.get(entry.line.id), entry.agreed),
           problems: entry.problems,
         }
       }),
