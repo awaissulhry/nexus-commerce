@@ -12,9 +12,11 @@ import type { DispatchRefusal } from './rules'
  *                    (RESTRICTED_OTHER_TEAM), never passed. A basket or a person of NO team is nobody else's: no warning and
  *                    no stop (a site that uses no teams gives as before). The office has no team of its own: its acts are checked by its rights
  *                    and the brand wall, as before (the API leaves this out for the office)
- *   givenBasketsOf   which baskets today's gives hand to a person (G1): a row naming baskets hands those; a row of the whole step
+ *   givenBasketsOf   which baskets today's gives hand to a person (G1): a row naming baskets hands those while they stand at its step; a row of the whole step
  *                    (no basket named) hands every basket standing at that step of its work order. Only rows of TODAY are passed in
  *                    (a give opens a restricted basket only while it is open: never a give of another day)
+ *   rowOpens         need to know: a row of today that names a basket opens it for its person the whole day, also after they finished
+ *                    its step (their own Undo, their own work read back); a whole-step row only while the basket stands there
  *   givenRowsOf      the reverse: the give each basket is out on today (a row naming the basket first; else a whole-step row)
  *   givenToOf        … and to whom
  *   orderSteps       a whole order given at once (G6): its baskets grouped by the step each stands at (one give per step, in ONE
@@ -105,11 +107,19 @@ export interface PlacedBasket {
   readonly operationId: string | null
 }
 
-/** Whether a row hands this basket to its person: it names it, or it is the whole step the basket stands at. */
+/**
+ * Whether a row hands this basket to its person NOW: it names it (at the row's step, when it has one: a basket worked on to the next
+ * step is not given any more), or it is the whole step the basket stands at.
+ */
 export function rowGives(row: GiveRow, basket: PlacedBasket): boolean {
   if (row.workerId === null || basket.operationId === null) return false
-  if (row.bundleIds.length > 0) return row.bundleIds.includes(basket.bundleId)
+  if (row.bundleIds.length > 0) return row.bundleIds.includes(basket.bundleId) && (row.workOrderOperationId === null || row.workOrderOperationId === basket.operationId)
   return row.workOrderId === basket.workOrderId && row.workOrderOperationId === basket.operationId
+}
+
+/** Whether a row of today opens this basket for its person (need to know): it names it, at any step of the day, or it hands it now. */
+export function rowOpens(row: GiveRow, basket: PlacedBasket): boolean {
+  return row.workerId !== null && (row.bundleIds.includes(basket.bundleId) || rowGives(row, basket))
 }
 
 /** The baskets today's rows hand to one person (see the file's head). */

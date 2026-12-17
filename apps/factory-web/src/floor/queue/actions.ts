@@ -55,6 +55,8 @@ export const WHAT_KEY = {
   'andon.call.answer': 'callAnswer',
   'andon.handover.write': 'handover',
   'production.scan.onBehalf': 'onBehalf',
+  // S5 N25: a start for a person (the report's twin).
+  'production.scan.onBehalfStart': 'onBehalfStart',
   // B-W2b-69: the operation screen every shift.
   'production.scan.start': 'start',
   'production.scan.pause': 'pause',

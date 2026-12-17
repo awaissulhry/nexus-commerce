@@ -338,22 +338,25 @@ describe('"Pause for ‹name› and give" (G3)', () => {
 })
 
 describe('a whole order in one command (G6)', () => {
-  it('every open basket of the order goes to one person under one group; ONE Undo puts each back', async () => {
-    const [one, two] = [await basket(), await basket()]
+  it('every open basket of the order goes to one person under one group; ONE Undo puts each back, but one done since stays', async () => {
+    const [one, two, done] = [await basket(), await basket(), await basket()]
     await give('lead', A.second, [two.id])
-    const answer = await ok('lead', 'POST', `/production/dispatch/orders/${orderId}/give`, { workerId: A.operator, override: pass('NOT_QUALIFIED') }, 201)
+    const answer = await ok('lead', 'POST', `/production/dispatch/orders/${orderId}/give`, { workerId: A.operator, override: pass('NOT_QUALIFIED', 'TAKE_OVER_RUNNING') }, 201)
     floorSafe(JSON.stringify(answer))
     const given = (answer.gives as Json[]).flatMap((row) => row.bundleIds as string[])
-    expect(given).toEqual(expect.arrayContaining([one.id, two.id]))
+    expect(given).toEqual(expect.arrayContaining([one.id, two.id, done.id]))
     const groups = new Set((await admin<{ group: string }>(`SELECT DISTINCT "groupId"::text AS "group" FROM "BasketTrack" WHERE "bundleId" = ANY($1::uuid[]) AND act IN ('GIVEN', 'PASSED_ON') AND "workerId" = $2 AND "groupId" = $3`, [given, A.operator, answer.groupId])).map((row) => row.group))
     expect([...groups]).toEqual([answer.groupId])
 
-    // Nothing left: the same give again is refused in words.
-    expect(await no('lead', `/production/dispatch/orders/${orderId}/give`, { workerId: A.operator, override: pass('NOT_QUALIFIED') })).toEqual(['refusal/NOTHING_TO_GIVE'])
+    // Nothing left at these steps: the same give again is refused in words.
+    expect(await no('lead', `/production/dispatch/orders/${orderId}/give`, { workerId: A.operator, override: pass('NOT_QUALIFIED', 'TAKE_OVER_RUNNING') })).toEqual(['refusal/NOTHING_TO_GIVE'])
+
+    const stationId = (await ok('lead', 'GET', '/production/on-behalf/options')).stations[0].id
+    await ok('lead', 'POST', '/production/on-behalf/report', { clientScanId: eventId(), bundleId: done.id, workOrderOperationId: A.cut, goodQuantity: 2, stationId, workerId: A.operator, reasonCode: 'CALLED_AWAY' }, 201)
 
     const undone = await ok('lead', 'POST', `/production/dispatch/give-groups/${answer.groupId}/undo`)
-    expect([...undone.undone].sort()).toEqual([...given].sort())
-    expect(undone.changed).toEqual([])
+    expect([...undone.undone].sort()).toEqual(given.filter((bundleId) => bundleId !== done.id).sort())
+    expect(undone.changed).toEqual([done.id])
     expect(await gives(one.id)).toEqual([])
     expect((await gives(two.id)).map((row) => row.workerId)).toEqual([A.second])
     expect(await no('lead', `/production/dispatch/give-groups/${answer.groupId}/undo`, {})).toEqual(['refusal/GROUP_UNKNOWN'])
@@ -361,7 +364,7 @@ describe('a whole order in one command (G6)', () => {
 
   it('the matching take back: everything of the order the person has today, one group', async () => {
     const one = await basket()
-    await ok('lead', 'POST', `/production/dispatch/orders/${orderId}/give`, { workerId: A.operator, override: pass('NOT_QUALIFIED') }, 201)
+    await ok('lead', 'POST', `/production/dispatch/orders/${orderId}/give`, { workerId: A.operator, override: pass('NOT_QUALIFIED', 'TAKE_OVER_RUNNING') }, 201)
     const back = await ok('lead', 'POST', `/production/dispatch/orders/${orderId}/withdraw`, { workerId: A.operator })
     expect(back.takenBack).toContain(one.id)
     expect((await tracks(one.id)).at(-1)).toMatchObject({ act: 'TAKEN_BACK', from: A.operator, group: back.groupId })

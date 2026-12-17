@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { handActRefusal, handReasonText, isOnBehalfEntry, type HandActFacts } from '../onbehalf/rules'
-import { BASKET_OTHER_TEAM, givenBasketsOf, givenToOf, HAND_REFUSALS, isRefusal, orderSteps, ownTeamOf, PERSON_OTHER_TEAM, personDay, rowGives, withdrawPlan, type GiveRow, type PlacedBasket } from './hand'
+import { BASKET_OTHER_TEAM, givenBasketsOf, givenToOf, HAND_REFUSALS, isRefusal, orderSteps, ownTeamOf, PERSON_OTHER_TEAM, personDay, rowGives, rowOpens, withdrawPlan, type GiveRow, type PlacedBasket } from './hand'
 
 // S5 N25 + N27: the team leader manages the team by hand (hand.ts's head).
 
@@ -74,6 +74,15 @@ describe('today’s gives (G1)', () => {
   it('a basket that moved on from the step of its give is not given any more; ready to ship never', () => {
     expect(givenBasketsOf(rows, 'omar', [{ bundleId: 'b1', workOrderId: 'wo1', operationId: 'op2' }]).size).toBe(0)
     expect(givenBasketsOf([{ id: 'r', workerId: 'omar', workOrderId: 'wo1', workOrderOperationId: 'op1', bundleIds: ['b4'] }], 'omar', baskets).size).toBe(0)
+  })
+
+  it('need to know: a row naming a basket opens it all day, also past its step; a whole-step row only while it stands there', () => {
+    const moved = { bundleId: 'b1', workOrderId: 'wo1', operationId: 'op2' }
+    expect(rowOpens(rows[0]!, moved)).toBe(true)
+    expect(rowOpens(rows[0]!, { ...moved, operationId: null })).toBe(true)
+    expect(rowOpens(rows[1]!, baskets[1]!)).toBe(true)
+    expect(rowOpens(rows[1]!, { ...baskets[1]!, operationId: 'op1' })).toBe(false)
+    expect(rowOpens(rows[2]!, baskets[2]!)).toBe(false)
   })
 
   it('who each basket is given to: a row naming it before a whole-step row', () => {

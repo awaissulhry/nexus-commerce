@@ -1,4 +1,5 @@
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { rowOpens } from '@nexus/factory-domain/production/dispatch/hand'
 import { siteTimeZone, type Reader } from '../scans/store'
 import { ASSIGNMENT_SELECT, dayColumn, type AssignmentRow } from './store'
 
@@ -11,7 +12,7 @@ import { ASSIGNMENT_SELECT, dayColumn, type AssignmentRow } from './store'
  *
  *   todayAt       the site's business day now
  *   givesToday    the site's rows of today (one person's, when named)
- *   givenToday    one basket given to one person today: a row of today naming it, or a whole-step row of today of its work order at
+ *   givenToday    one basket OPEN for one person today (need to know; factory-domain dispatch/hand rowOpens): a row of today naming it, or a whole-step row of today of its work order at
  *                 the step it stands at (when the caller knows that step; else only a row naming it)
  */
 
@@ -29,6 +30,6 @@ export function givesToday(db: Reader, siteId: string, day: BusinessDate, worker
 
 export async function givenToday(db: Reader, input: { readonly siteId: string; readonly workerId: string; readonly bundleId: string; readonly workOrderId: string; readonly operationId?: string | null | undefined; readonly now: Date }): Promise<boolean> {
   const day = await todayAt(db, input.siteId, input.now)
-  const rows = await db.dispatchAssignment.findMany({ where: { siteId: input.siteId, workerId: input.workerId, workDate: dayColumn(day), workOrderId: input.workOrderId }, select: { bundleIds: true, workOrderOperationId: true } })
-  return rows.some((row) => row.bundleIds.includes(input.bundleId) || (row.bundleIds.length === 0 && !!input.operationId && row.workOrderOperationId === input.operationId))
+  const rows = await db.dispatchAssignment.findMany({ where: { siteId: input.siteId, workerId: input.workerId, workDate: dayColumn(day), workOrderId: input.workOrderId }, select: { id: true, workerId: true, workOrderId: true, bundleIds: true, workOrderOperationId: true } })
+  return rows.some((row) => rowOpens(row, { bundleId: input.bundleId, workOrderId: input.workOrderId, operationId: input.operationId ?? null }))
 }

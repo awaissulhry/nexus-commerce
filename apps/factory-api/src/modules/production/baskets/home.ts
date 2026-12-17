@@ -15,7 +15,7 @@ import { deviceStationOf, SCAN_COLUMNS, siteTimeZone, workerNames, type Reader }
 import { scanSubjectFor } from '../settings/subject'
 import { readBundlesRows, readMembers } from '../terminal/store'
 import { stateView, subjectOf } from '../terminal/timing'
-import { rowGives } from '@nexus/factory-domain/production/dispatch/hand'
+import { rowGives, rowOpens } from '@nexus/factory-domain/production/dispatch/hand'
 import { givesToday, todayAt } from '../dispatch/gives'
 import type { ForYouCallView, HomeView } from './contract'
 import { routeAndPlace } from './read'
@@ -125,11 +125,13 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const nextId = nextOfPlace(route, place)
     const at = read.stepDepartment.get(place.operationId)?.id ?? null
     const next = nextId ? (read.stepDepartment.get(nextId)?.id ?? null) : null
-    return [{ bundle, operationId: place.operationId, given: read.gives.some((row) => rowGives(row, { bundleId: bundle.id, workOrderId: bundle.workOrderId, operationId: place.operationId })), list: departmentId === null ? null : at === departmentId ? ('here' as const) : next === departmentId ? ('comingNext' as const) : null }]
+    const here = { bundleId: bundle.id, workOrderId: bundle.workOrderId, operationId: place.operationId }
+    return [{ bundle, operationId: place.operationId, given: read.gives.some((row) => rowGives(row, here)), opened: read.gives.some((row) => rowOpens(row, here)), list: departmentId === null ? null : at === departmentId ? ('here' as const) : next === departmentId ? ('comingNext' as const) : null }]
   })
   // S5 N25 (G1): a basket given to the worker today is listed wherever it stands ("Given to you"), not only in this department.
   const listed = placed.filter((entry) => entry.list !== null || entry.given)
-  const given = new Set(placed.filter((entry) => entry.given).map((entry) => entry.bundle.id))
+  // The basket read's rule (./read.ts `given`): a give of today opens it all day, also after its step is done.
+  const opened = new Set(placed.filter((entry) => entry.opened).map((entry) => entry.bundle.id))
 
   // What the floor role may not read: the order (restricted? its picture) and the customer's code, through the system view.
   const system = systemView(caller)
@@ -148,7 +150,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const team = scope ? basketTeamOf(scope.teams, bundle.id) : null
     return read.workerTeam !== null && team !== null && team !== read.workerTeam
   }
-  const hiddenFrom = (bundle: { readonly id: string; readonly workOrderId: string }) => !lead && !given.has(bundle.id) && (restrictedOf(bundle) || otherTeam(bundle))
+  const hiddenFrom = (bundle: { readonly id: string; readonly workOrderId: string }) => !lead && !opened.has(bundle.id) && (restrictedOf(bundle) || otherTeam(bundle))
   const shown = listed.filter((entry) => !hiddenFrom(entry.bundle))
 
   // The work state of each shown basket at its step, in the viewer's words, and who holds it now (the open stretch there).

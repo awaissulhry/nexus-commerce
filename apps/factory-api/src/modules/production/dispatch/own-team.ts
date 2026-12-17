@@ -1,5 +1,5 @@
 import type { CheckResult } from '@nexus/factory-domain/core/overrides'
-import { ownTeamOf, rowGives } from '@nexus/factory-domain/production/dispatch/hand'
+import { ownTeamOf, rowOpens } from '@nexus/factory-domain/production/dispatch/hand'
 import type { CommandCaller } from '../../../core/command'
 import type { FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -66,7 +66,7 @@ export async function ownTeamChecks(caller: CommandCaller, context: DispatchCont
     const baskets = touched.map((bundle) => {
       const scope = scopes.get(bundle.id)
       const placed = { bundleId: bundle.id, workOrderId: bundle.workOrderId, operationId: places.get(bundle.id)?.operationId ?? null }
-      return { bundleId: bundle.id, teams: scope ? basketTeamsOf(scope.teams, bundle.id) : [], restricted: scope?.restricted ?? false, givenToCaller: mine.some((row) => rowGives(row, placed)) }
+      return { bundleId: bundle.id, teams: scope ? basketTeamsOf(scope.teams, bundle.id) : [], restricted: scope?.restricted ?? false, givenToCaller: mine.some((row) => rowOpens(row, placed)) }
     })
     // The leader giving themself work is never another team's person.
     const theirTeams = input.personId === null || input.personId === floor.actorId ? [] : await teamsOfPerson(db, input.personId, dayColumn(today))

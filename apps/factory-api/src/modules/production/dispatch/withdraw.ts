@@ -2,7 +2,7 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { HAND_REFUSALS, isRefusal, withdrawPlan, type WithdrawPlan } from '@nexus/factory-domain/production/dispatch/hand'
+import { HAND_REFUSALS, isRefusal, rowGives, withdrawPlan, type WithdrawPlan } from '@nexus/factory-domain/production/dispatch/hand'
 import { PRODUCTION_DISPATCH_MANAGE } from '@nexus/factory-domain/production/dispatch/permissions'
 import { DISPATCH_REFUSALS, isPastDay } from '@nexus/factory-domain/production/dispatch/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -142,7 +142,7 @@ export async function withdrawOrder(caller: CommandCaller, salesOrderId: string,
   const now = serverClock.now()
   // The order's baskets at the site (on the floor: the leader's team's), read in the system view after the checks above.
   const { baskets, mixed } = await orderBaskets(caller, context, { salesOrderId, siteId: site.id })
-  const ofOrder = new Set(baskets.map((basket) => basket.bundleId))
+  const ofOrder = new Map(baskets.map((basket) => [basket.bundleId, basket]))
   const workOrders = new Set(baskets.map((basket) => basket.workOrderId))
   const day = await caller.withClient((db: Reader) => todayAt(db, site.id, now))
   const rows = await caller.withClient((db: Reader) => givesToday(db, site.id, day, worker.id))
@@ -151,7 +151,11 @@ export async function withdrawOrder(caller: CommandCaller, salesOrderId: string,
   const planned = rows.flatMap((row) => {
     if (!row.workOrderId || !workOrders.has(row.workOrderId)) return []
     if (row.bundleIds.length === 0) return mixed.has(row.workOrderId) ? [] : [{ rowId: row.id, named: undefined as readonly string[] | undefined, taken: [] as string[] }]
-    const taken = row.bundleIds.filter((bundleId) => ofOrder.has(bundleId))
+    // Only what they still have: a basket worked on past the give's step is done, not taken back.
+    const taken = row.bundleIds.filter((bundleId) => {
+      const basket = ofOrder.get(bundleId)
+      return basket !== undefined && rowGives(row, basket)
+    })
     return taken.length > 0 ? [{ rowId: row.id, named: taken as readonly string[] | undefined, taken }] : []
   })
   if (planned.length === 0) refuse(HAND_REFUSALS.NOTHING_TO_TAKE_BACK)

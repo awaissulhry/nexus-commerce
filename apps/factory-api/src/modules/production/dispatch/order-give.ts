@@ -9,6 +9,7 @@ import { openStretchOf, stretchesOf } from '@nexus/factory-domain/production/ter
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { assertPersonDecides } from '../../people/privacy/decide'
+import { basketPlacesOf } from '../baskets/board-store'
 import { prefetchTrack, trackActs, type TrackAct } from '../history/track'
 import { systemView } from '../scans/access'
 import { lockBundleScans, scanWorkOrderLock, type Reader } from '../scans/store'
@@ -128,7 +129,7 @@ export async function undoGiveGroup(caller: CommandCaller, groupId: string, idem
     const touched = new Set<string>()
     for (const item of items) {
       const row = await assignmentRow(tools.tx, item.rowId)
-      if (!row || row.workerId !== item.fromWorkerId || !row.bundleIds.includes(item.bundleId) || (await openNow(tools, context, site.id, item))) {
+      if (!row || row.workerId !== item.fromWorkerId || !row.bundleIds.includes(item.bundleId) || (await workedSince(tools, context, site.id, item))) {
         changed.push(item.bundleId)
         continue
       }
@@ -183,9 +184,11 @@ async function takeOff(tools: CommandTools, row: { readonly id: string; readonly
   if (count !== 1) refuse(DISPATCH_REFUSALS.STALE)
 }
 
-/** Whether someone has the basket open at the step now (locked first): an undo never moves work under a person's hands. */
-async function openNow(tools: CommandTools, context: DispatchContext, siteId: string, item: UndoItem): Promise<boolean> {
+/** Whether the basket was worked on since (locked first): someone has it open at the step now, or it stands at another step (done, moved). */
+async function workedSince(tools: CommandTools, context: DispatchContext, siteId: string, item: UndoItem): Promise<boolean> {
   await scanWorkOrderLock(tools.tx, context.tenantId, item.workOrderId)
   await lockBundleScans(tools.tx, context.tenantId, siteId, item.bundleId)
-  return openStretchOf(stretchesOf(await readOperationRows(tools.tx as unknown as Reader, item.bundleId, item.operationId))) !== null
+  const db = tools.tx as unknown as Reader
+  if (openStretchOf(stretchesOf(await readOperationRows(db, item.bundleId, item.operationId))) !== null) return true
+  return (await basketPlacesOf(db, [item.bundleId])).get(item.bundleId)?.operationId !== item.operationId
 }
