@@ -396,9 +396,9 @@ export function MessageRow({
             )}
             {files.held.map((file) => (
               <p key={file.id} className="fw-rt-held-file">
-                {file.status === 'DELETED' ? <Trash2 size={13} aria-hidden /> : <Lock size={13} aria-hidden />}
+                {file.status === 'DELETED' || file.status === 'REMOVED' /* s3-files */ ? <Trash2 size={13} aria-hidden /> : <Lock size={13} aria-hidden />}
                 <span>
-                  <b>{file.name}</b> · {t(file.status === 'DELETED' ? 'files.removed' : file.status === 'QUARANTINED' ? 'files.quarantined' : 'files.pending')}
+                  <b>{file.name}</b> · {t(file.status === 'DELETED' || file.status === 'REMOVED' ? 'files.removed' : file.status === 'QUARANTINED' ? 'files.quarantined' : 'files.pending')}
                 </span>
               </p>
             ))}

@@ -64,6 +64,7 @@ import { clearDraftInCommand } from './draft-keys'
 import { doneOf, reopenOnSharedMessage, type DoneView } from './work-state'
 // ---- fix-wall-1: a file whose content is another customer's (an old copy of a mixed lot's photo) never reaches a portal or a link.
 import { contentWalledFor, walledForOutside } from '../files/content-wall'
+import { LIVE_FILE_STATUS } from '../files/live' // s3-files (N11)
 // ---- B-SA-061: what a message is about (a part of its order), checked in words before the database's own guard.
 import { aboutOf, aboutProblems, aboutShapeProblems, aboutsHeldBack, NONE_HELD, OFFICE_ONLY_ABOUT_KINDS, ABOUT_THREAD_TYPE, type About } from './about'
 // owr-s5-1 (the floor chat): a basket's message on its work order's thread.
@@ -1220,7 +1221,7 @@ export function floorPriceHeld(bodyText: string): DomainError | null {
  */
 async function floorRoomFileProblems(tx: CommandTx, fileIds: readonly string[]): Promise<Issue[]> {
   if (fileIds.length === 0) return []
-  const shared = new Set((await tx.storedFile.findMany({ where: { id: { in: [...fileIds] }, visibility: { has: 'FLOOR' }, priced: false }, select: { id: true } })).map((row) => row.id))
+  const shared = new Set((await tx.storedFile.findMany({ where: { id: { in: [...fileIds] }, status: LIVE_FILE_STATUS, visibility: { has: 'FLOOR' }, priced: false }, select: { id: true } })).map((row) => row.id))
   const known = new Set((await tx.storedFile.findMany({ where: { id: { in: [...fileIds] } }, select: { id: true } })).map((row) => row.id))
   return fileIds.flatMap((fileId, index) => (known.has(fileId) && !shared.has(fileId) ? [{ path: `body/attachments/${index}`, message: OFFICE_FLOOR_WORDS.ROOM_FILE_NOT_FLOOR.en }] : []))
 }

@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { LIVE_FILE_STATUS } from '../../files/live' // s3-files (N11)
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
@@ -331,7 +332,7 @@ async function seenOf(caller: CommandCaller, context: FloorContext, rows: readon
   const files = await caller.withClient(async (db: Reader) => ({
     // owr-s5-9: + durationSeconds (the floor role reads it: a voice note's length).
     // Session 5 N24: + papers (ATTACHMENT), never a priced file (a priced file never has the FLOOR mark: asked again here).
-    files: fileIds.length === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: fileIds }, status: { not: 'DELETED' }, kind: { in: [...CHAT_FILE_KINDS] }, visibility: { has: 'FLOOR' }, priced: false }, select: { id: true, kind: true, status: true, contentType: true, storeAccountId: true, storageKey: true, durationSeconds: true } }),
+    files: fileIds.length === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: fileIds }, status: LIVE_FILE_STATUS /* s3-files: a removed file is gone from the floor */, kind: { in: [...CHAT_FILE_KINDS] }, visibility: { has: 'FLOOR' }, priced: false }, select: { id: true, kind: true, status: true, contentType: true, storeAccountId: true, storageKey: true, durationSeconds: true } }),
     namesWorkers: (await scanSubjectFor(db, context.siteId)) === 'WORKER',
   }))
   const links = await linksOf(caller, files.files)
@@ -359,7 +360,7 @@ async function bridgeSeenOf(caller: CommandCaller, bridge: FloorBridge, rows: re
     fileIds.length === 0
       ? []
       : await system.withClient((db: Reader) =>
-          db.storedFile.findMany({ where: { id: { in: fileIds }, recordType: 'ChatGroup', recordId: bridge.groupId, status: { not: 'DELETED' } }, select: { id: true, kind: true, status: true, contentType: true, storeAccountId: true, storageKey: true, durationSeconds: true, visibility: true, priced: true } }),
+          db.storedFile.findMany({ where: { id: { in: fileIds }, recordType: 'ChatGroup', recordId: bridge.groupId, status: LIVE_FILE_STATUS }, select: { id: true, kind: true, status: true, contentType: true, storeAccountId: true, storageKey: true, durationSeconds: true, visibility: true, priced: true } }),
         )
   // Session 5 N24: + papers (ATTACHMENT): with their FLOOR mark only (bridgeFileReachesFloor), never priced.
   const files = stored.filter((file) => (CHAT_FILE_KINDS as readonly string[]).includes(file.kind) && bridgeFileReachesFloor({ kind: file.kind, visibility: file.visibility, priced: file.priced }))

@@ -199,7 +199,11 @@
       "personTakenOut": "{who} نے {whom} کو ہٹا دیا",
       "promiseChanged": "{who} نے وعدے کی تاریخ بدلی",
       "ownColumnNamed": "{who} نے لائنوں میں کالم “{column}” شامل کیا",
-      "fileAskedAgain": "{who} نے فائل دوبارہ مانگی"
+      "fileAskedAgain": "{who} نے فائل دوبارہ مانگی",
+      "fileRenamed": "{who} نے ایک فائل کا نام بدلا",
+      "fileReplaced": "{who} نے ایک فائل بدل دی",
+      "fileRemoved": "{who} نے ایک فائل ہٹا دی",
+      "filePutBack": "{who} نے ایک فائل واپس رکھ دی"
     },
     "side": {
       "CUSTOMER": "گاہک",

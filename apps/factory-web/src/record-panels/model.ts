@@ -17,7 +17,7 @@ import type { FollowReason } from '@nexus/factory-domain/threads/followers'
 export const FILE_KINDS = ['ATTACHMENT', 'DOCUMENT', 'PHOTO', 'CERTIFICATE', 'FISCAL_ARCHIVE', 'AUDIO'] as const
 export type FileKind = (typeof FILE_KINDS)[number]
 /** platform/files/rules.ts FILE_STATUSES. */
-export const FILE_STATUSES = ['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED', 'DELETED'] as const
+export const FILE_STATUSES = ['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED', 'DELETED', /* s3-files (N11): removed, it can come back */ 'REMOVED'] as const
 export type FileStatus = (typeof FILE_STATUSES)[number]
 /** platform/files/rules.ts FILE_AUDIENCES (COL-050). */
 export const FILE_AUDIENCES = ['OFFICE', 'FLOOR', 'PARTNER', 'LINK'] as const

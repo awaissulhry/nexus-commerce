@@ -19,6 +19,10 @@ const CHIP_OF: Readonly<Partial<Record<OrderLogAction, Exclude<LogChip, 'all'>>>
   PROMISE_MOVED: 'dates',
   DELIVER_TO: 'dates',
   FILE_ADDED: 'design',
+  FILE_RENAMED: 'design', // s3-files (N11): a file renamed, replaced, removed or put back
+  FILE_REPLACED: 'design',
+  FILE_REMOVED: 'design',
+  FILE_PUT_BACK: 'design',
   ARTWORK_SHARED: 'design',
   PICTURE_SET: 'design',
   DRAFT_STARTED: 'status',

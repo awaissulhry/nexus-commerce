@@ -43,3 +43,13 @@ export async function addVersion(api: ApiClient, fileId: string, file: File, nam
   const done = await completeUpload(api, made.file.id)
   return { id: done.file.id, status: done.file.status }
 }
+
+// ── s3-files (N11; contract § 3, § 5): Remove (it can come back), Put back, and "Seen" on the after-print notice ──
+/** POST /files/:fileId/remove { reason? } (the order's files right): the file AND its copies leave every list; the bytes stay. */
+export const removeFile = (api: ApiClient, fileId: string, body: { readonly reason?: string } = {}) => api.post(`/files/${enc(fileId)}/remove`, { body: { ...body }, schema: anyAnswer, idempotencyKey: key() })
+
+/** POST /files/:fileId/put-back: a removed file (and its copies) back in every list. */
+export const putBackFile = (api: ApiClient, fileId: string) => api.post(`/files/${enc(fileId)}/put-back`, { body: {}, schema: anyAnswer, idempotencyKey: key() })
+
+/** POST /sales/orders/:orderId/file-change-seen: the office saw that the customer changed a file after the print (the notice goes). */
+export const seeFileChange = (api: ApiClient, orderId: string) => api.post(`/sales/orders/${enc(orderId)}/file-change-seen`, { body: {}, schema: anyAnswer, idempotencyKey: key() })

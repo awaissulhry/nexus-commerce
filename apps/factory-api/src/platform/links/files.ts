@@ -15,6 +15,7 @@ import { mintUnlock, unlockOpens } from '@nexus/factory-domain/links/unlock'
 import { PAY_BY_LINK_REFUSAL, PAYROLL_EXPORT, payByLinkProblem } from '@nexus/factory-domain/links/pay'
 import { mayOpenPriced, PRICED_REFUSALS, PRICED_WORDS, seesPrices } from '@nexus/factory-domain/files/priced' // B-CP-023
 import { LINKS_MANAGE } from '@nexus/factory-domain/links/permissions'
+import { pricedMayGo } from '../files/priced-send' // s3-files (N31)
 import { linkTerms, PURPOSE_RULES, type LinkPurpose } from '@nexus/factory-domain/links/purposes'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
 import type { CommandCaller } from '../../core/command'
@@ -89,6 +90,7 @@ const SET_FILE = {
   storeAccountId: true,
   storageKey: true,
   thumbnailKey: true,
+  priced: true, // s3-files (contract § 6): checked again when the file goes
 } as const satisfies Prisma.StoredFileSelect
 type SetFile = Prisma.StoredFileGetPayload<{ select: typeof SET_FILE }> & { readonly position: number }
 
@@ -432,7 +434,15 @@ async function fileOfSet(request: FastifyRequest, fileId: string) {
   const file = set.files.find((entry) => entry.id === fileId)
   if (!file) throw new NotFoundError('File not found.')
   if (file.status !== 'AVAILABLE') throw new InvalidStateError('This file is no longer available. Ask the sender for it.')
-  return { link, file, system: systemCallerOf(request)(link.tenantId) }
+  const system = systemCallerOf(request)(link.tenantId)
+  // s3-files (N31; contract § 6): a file marked priced since the link was made goes only while its maker still sees prices and still
+  // makes links over this customer (else as if it were gone: the holder learns nothing of prices).
+  if (file.priced) {
+    const maker = await system.withClient((client) => client.oneOffLink.findUnique({ where: { id: link.id }, select: { createdById: true } }))
+    const goes = await system.withClient((client) => pricedMayGo(client, file, { tenantId: link.tenantId, userId: maker?.createdById ?? null, now, right: { permission: LINKS_MANAGE, scope: { companyId: link.companyId, partyId: link.partyId } } }))
+    if (!goes) throw new InvalidStateError('This file is no longer available. Ask the sender for it.')
+  }
+  return { link, file, system }
 }
 
 /** The key the link is shown: a picture only as its stripped copy. Made before the use counts, so a refusal uses nothing. */

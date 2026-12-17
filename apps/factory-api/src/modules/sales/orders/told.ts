@@ -286,6 +286,10 @@ export function speakerViewOf(speaker: Speaker | null, facts: SpeakerFacts) {
       const number = facts.changeOrderNumberOf(speaker.changeOrderId)
       return { kind: speaker.kind, changeOrder: number ? { number } : null }
     }
+    // s3-files (N11): a customer file changed after the print is not one of SPEAKER_KINDS yet (the web reads that list as it is):
+    // its change reads as one kept before the speaker (null). storedSpeakerOf never answers it either.
+    case 'CUSTOMER_FILE':
+      return null
   }
 }
 // ── end B-OC-009 ──

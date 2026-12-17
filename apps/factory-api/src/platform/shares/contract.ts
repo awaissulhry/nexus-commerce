@@ -135,7 +135,7 @@ export const linkNotifyContract = defineContract({
   response: { 200: output({ notifyByEmail: z.boolean(), version: z.number().int() }) },
 })
 
-const uploadedFile = output({ id: id(), originalName: z.string(), contentType: z.string(), sizeBytes: z.number().int(), status: z.enum(['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED', 'DELETED']) })
+const uploadedFile = output({ id: id(), originalName: z.string(), contentType: z.string(), sizeBytes: z.number().int(), status: z.enum(['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED', 'DELETED', 'REMOVED' /* s3-files */]) })
 
 export const linkAnnounceContract = defineContract({
   body: input({

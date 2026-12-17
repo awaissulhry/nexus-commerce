@@ -51,7 +51,7 @@ export function deliveryMark(status: Delivery): { readonly icon: 'clock' | 'chec
   return { icon: 'alert', tone: 'bad' }
 }
 
-export const CARD_FILE_STATUSES = ['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED', 'DELETED'] as const
+export const CARD_FILE_STATUSES = ['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED', 'DELETED', /* s3-files (N11) */ 'REMOVED'] as const
 export type CardFileStatus = (typeof CARD_FILE_STATUSES)[number]
 
 export interface CardFile {

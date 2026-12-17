@@ -21,8 +21,10 @@ import { freshGuard, mailedCode, portalBrowser } from '../../../platform/auth/po
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Answer, type Browser, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { useScanner } from '../../../platform/files/scan/service'
+import { officePutBackFile as officePutBackFamilyFile, officeRemoveFile as officeRemoveFamilyFile, refuseEndedRequestFile } from '../file-acts/acts' // s3-files
+import { FILE_ACT_REFUSALS } from '../file-acts/rules' // s3-files
 import { listOfficeRequests, officeRequestView } from './office'
-import { officeAnnounceFile, officeCompleteFile, officeRemoveFile } from './office-drafts' // owr-s5-f1011
+import { officeAnnounceFile, officeCompleteFile, officeDraftView, officeRemoveFile } from './office-drafts' // owr-s5-f1011; s3-files: + officeDraftView
 
 /**
  * B-CP-072 (customer page plan C5, 12 §2 parts 2–4; D14 — the virus scanner's spend O7 NOT approved; walls W-CP-1, W-CP-3) on the
@@ -40,6 +42,8 @@ import { officeAnnounceFile, officeCompleteFile, officeRemoveFile } from './offi
  *   - owr-s5-f1011 (plan-S2 F11 row 39, the lead's Q2): the OFFICE attaches a line's size sheet to a SENT order and takes it out (a Sent
  *     line write: still SENT, no "saved by", SENT_LINE_CHANGED_ACTION); the portal still 409; a logo or an order-level sheet on a SENT
  *     order 409 in words; an office person of another customer 404, without files.upload 403; a sheet measuring people stays (409).
+ *   - s3-files: a renamed file shows once and counts once (its version in force), a discarded draft takes every version with it; a
+ *     measurement sheet is changed by neither door's file routes (409 in words), the draft's own remove sets its people back to "later".
  * Every name and figure is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/sales/portal-ordering/draft-files`.
  */
 
@@ -237,7 +241,7 @@ describe('B-CP-072: a draft order’s files', { timeout: SLOW_TEST_TIMEOUT_MS },
     expect(stale.status).toBe(409)
     const removed = await ok('aBuyer', 'DELETE', `/portal/order-requests/${G.draft.id}/files/${G.reference.id}?version=${G.reference.version}`)
     expect(removed.request.files.references).toEqual([])
-    expect((await admin<{ status: string }>('SELECT status::text AS status FROM "StoredFile" WHERE id = $1', [G.reference.id]))[0]!.status).toBe('DELETED')
+    expect((await admin<{ status: string }>('SELECT status::text AS status FROM "StoredFile" WHERE id = $1', [G.reference.id]))[0]!.status).toBe('REMOVED') // s3-files, pin moved: a draft's file is removed (bytes kept), never deleted
     // The cap: a new draft takes DRAFT_FILES_MAX announced files (left waiting for their bytes: they count), then one more is refused.
     const capped = await draftWithLine()
     for (let index = 0; index < DRAFT_FILES_MAX; index += 1) await ok('aBuyer', 'POST', `/portal/order-requests/${capped.id}/files`, meta('REFERENCE', `made-up-${index}.pdf`, 'application/pdf', pdf(`n${index}`)), 201)
@@ -380,6 +384,108 @@ describe('B-CP-072: a draft order’s files', { timeout: SLOW_TEST_TIMEOUT_MS },
     const again = await ok('aBuyer', 'DELETE', `/portal/order-requests/${draft.id}/lines/${draft.lineId}?version=${back.request.version}`)
     expect(await ok('aBuyer', 'DELETE', `/portal/order-requests/${draft.id}?version=${again.request.version}`)).toEqual({ discarded: true, withdrawn: false })
     expect((await admin<{ status: string }>('SELECT status::text AS status FROM "StoredFile" WHERE id = $1', [sheet.id]))[0]!.status).toBe('DELETED')
-    expect((await admin<{ status: string }>('SELECT status::text AS status FROM "StoredFile" WHERE id = $1', [logo.id]))[0]!.status).toBe('DELETED')
+    expect((await admin<{ status: string }>('SELECT status::text AS status FROM "StoredFile" WHERE id = $1', [logo.id]))[0]!.status).toBe('REMOVED') // s3-files, pin moved: only a discarded draft's sheets (body data) are deleted
+  })
+
+  it('s3-files 3: a renamed file of a draft shows once, and counts once; a Replace not there yet changes nothing; a discarded draft takes every version', async () => {
+    const draft = await draftWithLine()
+    const logo = await upload('aBuyer', draft.id, 'LOGO', 'made-up-alpha-first.png', 'image/png', png('first'))
+    const renamed = await ok('aBuyer', 'POST', `/portal/files/${logo.id}/rename`, { name: 'made-up-alpha-second.png' }, 201)
+    const logos = async () => ((await ok('aBuyer', 'GET', `/portal/order-requests/${draft.id}`)).request.files.logos as Json[]).map((file) => [file.id, file.originalName])
+    expect(await logos()).toEqual([[renamed.file.id, 'made-up-alpha-second.png']])
+    // A new version announced, its bytes not sent: the one in force stays, alone.
+    const bytes = png('third')
+    await ok('aBuyer', 'POST', `/portal/files/${renamed.file.id}/versions`, { originalName: 'made-up-alpha-third.png', contentType: 'image/png', sizeBytes: bytes.length, sha256: sha(bytes) }, 201)
+    expect(await logos()).toEqual([[renamed.file.id, 'made-up-alpha-second.png']])
+    // The cap counts documents, not versions: DRAFT_FILES_MAX - 1 more still fit, then one is refused.
+    for (let index = 1; index < DRAFT_FILES_MAX; index += 1) await ok('aBuyer', 'POST', `/portal/order-requests/${draft.id}/files`, meta('REFERENCE', `made-up-v${index}.pdf`, 'application/pdf', pdf(`v${index}`)), 201)
+    expect((await call('aBuyer', 'POST', `/portal/order-requests/${draft.id}/files`, meta('REFERENCE', 'made-up-v-more.pdf', 'application/pdf', pdf('v more')))).status).toBe(409)
+    const read = await ok('aBuyer', 'GET', `/portal/order-requests/${draft.id}`)
+    await ok('aBuyer', 'DELETE', `/portal/order-requests/${draft.id}?version=${read.request.version}`)
+    expect(await admin(`SELECT "versionNo", status::text AS status FROM "StoredFile" WHERE id = $1 OR "seriesId" = $1 ORDER BY "versionNo"`, [logo.id])).toEqual([
+      { versionNo: 1, status: 'REMOVED' },
+      { versionNo: 2, status: 'REMOVED' },
+      { versionNo: 3, status: 'DELETED' },
+    ])
+  })
+
+  it('s3-files: the read’s removedFiles — the customer’s and the factory’s removes, the newest first, no sheet; put back by the one who may; none offered once withdrawn; customer B reads nothing', async () => {
+    const draft = await draftWithLine()
+    const url = `/portal/order-requests/${draft.id}`
+    const logo = await upload('aBuyer', draft.id, 'LOGO', 'made-up-alpha-gone-logo.png', 'image/png', png('gone logo'))
+    const reference = await upload('aBuyer', draft.id, 'REFERENCE', 'made-up-alpha-gone-mood.pdf', 'application/pdf', pdf('gone mood'), draft.lineId)
+    const sheet = await upload('aBuyer', draft.id, 'SHEET', 'made-up-alpha-gone-sizes.pdf', 'application/pdf', pdf('gone sizes'), draft.lineId)
+    const kept = await upload('aBuyer', draft.id, 'REFERENCE', 'made-up-alpha-kept.pdf', 'application/pdf', pdf('kept'))
+    expect((await ok('aBuyer', 'GET', url)).request.removedFiles).toEqual([])
+    await ok('aBuyer', 'DELETE', `${url}/files/${sheet.id}?version=${sheet.version}`)
+    await ok('aBuyer', 'POST', `/portal/files/${logo.id}/remove`)
+    const office = officeRequest(['orders.view', 'orders.manage', 'files.read', 'files.upload', 'files.delete'])
+    await officeRemoveFile(processFiles(), h.app, office, draft.id, reference.id, reference.version, `s3files-${newId()}`)
+    const removed = (await ok('aBuyer', 'GET', url)).request.removedFiles as Json[]
+    expect(removed).toEqual([
+      { id: reference.id, lineId: draft.lineId, name: 'made-up-alpha-gone-mood.pdf', kind: 'DOCUMENT', category: null, contentType: 'application/pdf', sizeBytes: reference.sizeBytes, status: 'REMOVED', removedAt: expect.any(String), removedBy: { side: 'FACTORY', name: 'The factory' }, canPutBack: false, from: { side: 'CUSTOMER', name: expect.any(String) } },
+      expect.objectContaining({ id: logo.id, lineId: null, name: 'made-up-alpha-gone-logo.png', category: 'ARTWORK', removedBy: { side: 'CUSTOMER', name: people.aBuyer.split('@')[0] }, canPutBack: true }),
+    ])
+    expect(((await officeDraftView(h.app, office, draft.id)) as Json).request.removedFiles.map((file: Json) => [file.id, file.canPutBack, file.removedBy.side])).toEqual([[reference.id, true, 'FACTORY'], [logo.id, true, 'CUSTOMER']])
+    // BRAND WALL: B finds no such order; B's own draft lists nothing of A's.
+    expect((await call('bBuyer', 'GET', url)).status).toBe(404)
+    const theirs = await ok('bBuyer', 'POST', '/portal/order-requests', {}, 201)
+    expect(theirs.request.removedFiles).toEqual([])
+    await ok('aBuyer', 'POST', `/portal/files/${logo.id}/put-back`)
+    const read = (await ok('aBuyer', 'GET', url)).request
+    expect(read.files.logos.map((file: Json) => file.id)).toEqual([logo.id])
+    expect(read.removedFiles.map((file: Json) => file.id)).toEqual([reference.id])
+    // Sent, then withdrawn: still listed, nothing to put back.
+    await ok('aBuyer', 'POST', `/portal/files/${logo.id}/remove`)
+    const priced = await ok('aBuyer', 'POST', `${url}/prices`, { version: read.version })
+    const sent = await ok('aBuyer', 'POST', `${url}/send`, { version: priced.request.version })
+    expect((sent.request.removedFiles as Json[]).find((file) => file.id === logo.id)!.canPutBack).toBe(true)
+    await ok('aBuyer', 'POST', `${url}/withdraw`, { version: sent.request.version })
+    const ended = (await ok('aBuyer', 'GET', url)).request
+    expect((ended.removedFiles as Json[]).map((file) => file.canPutBack)).toEqual([false, false])
+    expect(ended.files.references.map((file: Json) => [file.id, file.canChange])).toEqual([[kept.id, { rename: false, replace: false, remove: false }]])
+    // The routes refuse as well, at both doors (409 in words).
+    for (const [route, body] of [
+      [`${logo.id}/put-back`, {}],
+      [`${kept.id}/remove`, {}],
+      [`${kept.id}/rename`, { name: 'made-up-alpha-other.pdf' }],
+      [`${kept.id}/versions`, { originalName: 'x.pdf', contentType: 'application/pdf', sizeBytes: 10, sha256: 'a'.repeat(64) }],
+    ] as const) {
+      const refused = await call('aBuyer', 'POST', `/portal/files/${route}`, body)
+      expect([refused.status, refused.body.error?.message], route).toEqual([409, FILE_ACT_REFUSALS.ENDED_REQUEST.en])
+    }
+    const words = { kind: 'conflict', message: FILE_ACT_REFUSALS.ENDED_REQUEST.en }
+    expect(await thrown(officePutBackFamilyFile(office, logo.id))).toEqual(words)
+    expect(await thrown(officeRemoveFamilyFile(office, kept.id, {}))).toEqual(words)
+    expect(await thrown(refuseEndedRequestFile(office, kept.id))).toEqual(words) // the files module's Rename, new version, Restore
+    // BRAND WALL: an office person of customer B only is told "not found", never that the order ended.
+    expect((await thrown(refuseEndedRequestFile(officeRequest(['orders.view', 'files.read', 'files.upload'], [partyB]), kept.id)))?.kind).toBe('not_found')
+  })
+
+  it('s3-files 4: a measurement sheet of a draft is not renamed, replaced or removed by the file routes (409 in words); the draft’s own remove sets its people back to later', async () => {
+    const draft = await draftWithLine()
+    const sheet = await upload('aBuyer', draft.id, 'SHEET', 'made-up-alpha-rider.pdf', 'application/pdf', pdf('rider sizes'), draft.lineId)
+    const read = await ok('aBuyer', 'GET', `/portal/order-requests/${draft.id}`)
+    expect(read.request.files.sheets).toEqual([expect.objectContaining({ id: sheet.id, canChange: { rename: false, replace: false, remove: false } })])
+    for (const [url, body] of [
+      [`/portal/files/${sheet.id}/remove`, {}],
+      [`/portal/files/${sheet.id}/rename`, { name: 'made-up-alpha-rider-2.pdf' }],
+      [`/portal/files/${sheet.id}/versions`, { originalName: 'x.pdf', contentType: 'application/pdf', sizeBytes: 10, sha256: 'a'.repeat(64) }],
+    ] as const) {
+      const refused = await call('aBuyer', 'POST', url, body)
+      expect([refused.status, refused.body.error?.message], url).toEqual([409, FILE_ACT_REFUSALS.REQUEST_SHEET.en])
+    }
+    const person = newId()
+    await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "PortalOrderRequestPerson" (id, "tenantId", "partyId", "requestId", "lineId", seq, name, "measureBy", "measurementFileId") VALUES ('${person}', '${T}', '${partyA}', '${draft.id}', '${draft.lineId}', 1, 'Made-up rider', 'SHEET', '${sheet.id}'); COMMIT;`)
+    const removed = await ok('aBuyer', 'DELETE', `/portal/order-requests/${draft.id}/files/${sheet.id}?version=${sheet.version}`)
+    expect(removed.request.files.sheets).toEqual([])
+    expect((await admin<{ file: string | null }>(`SELECT "measurementFileId" AS file FROM "PortalOrderRequestPerson" WHERE id = $1`, [person]))[0]).toEqual({ file: null })
+    // Body data: deleted at once (as before s3-files), so there is nothing to put back.
+    expect((await admin<{ status: string }>('SELECT status::text AS status FROM "StoredFile" WHERE id = $1', [sheet.id]))[0]!.status).toBe('DELETED')
+    expect((await call('aBuyer', 'POST', `/portal/files/${sheet.id}/put-back`)).status).toBe(404)
+    // An upload that never arrived is taken out too: deleted, nothing to put back.
+    const now = (await ok('aBuyer', 'POST', `/portal/order-requests/${draft.id}/files`, meta('REFERENCE', 'made-up-never-sent.pdf', 'application/pdf', pdf('never sent')), 201)).file
+    const left = await ok('aBuyer', 'DELETE', `/portal/order-requests/${draft.id}/files/${now.id}?version=${now.version}`)
+    expect([left.request.files.references, left.request.removedFiles]).toEqual([[], []])
   })
 })

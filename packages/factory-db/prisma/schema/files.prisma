@@ -409,11 +409,15 @@ enum FileCategory {
 
 /// Where a file is: PENDING_UPLOAD (row written, the upload not confirmed) → AVAILABLE (confirmed) or QUARANTINED (it
 /// did not match what was announced); any of them → DELETED (final; its object removed from the store).
+/// Session 3 PR 1 (owner round 2026-12-17, N11 "files like Gmail"): AVAILABLE → REMOVED (a person took it out of an order's
+/// files: the bytes stay, it can come back) and REMOVED → AVAILABLE (put back); REMOVED → DELETED only by a system purge
+/// (privacy erasure, a dated retention or expiry purge; the API's file machine refuses every person's delete of it).
 enum FileStatus {
   PENDING_UPLOAD
   AVAILABLE
   QUARANTINED
   DELETED
+  REMOVED
 }
 
 /// The virus scan of a file (PLT-245): NOT_SCANNED → PENDING → CLEAN | INFECTED | FAILED; CLEAN | FAILED → PENDING

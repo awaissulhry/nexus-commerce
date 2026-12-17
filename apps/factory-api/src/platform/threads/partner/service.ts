@@ -78,6 +78,7 @@ import { floorKindsOf, isFloorBridge, messagesWithWaitingPaper } from '../chat/b
 import { chatRefusal } from '../chat/refusals'
 import { voiceLengthFits, voiceTooLong } from '../chat/voice'
 // ---- end owr-s1-3
+import { LIVE_FILE_STATUS } from '../../files/live' // s3-files (N11)
 
 /**
  * A record's thread in a portal session (B-W2b-168; COL-059, COL-060; design portal.frame › thread "Ask a question /
@@ -827,7 +828,7 @@ export async function announcePartnerFile(files: FilesRuntime, request: FastifyR
   const kind = portalFileKindOf(contentType, { voice: true })
   if (kind === 'AUDIO' && !voiceLengthFits(body.durationSeconds)) throw voiceTooLong('portal', caller.session.person.locale)
   // The party's own uploads on the record (made by the system for the portal: no office person made them), voice and the rest apart.
-  const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: ref.type, recordId: ref.id, partyId: place.partyId, createdById: null, status: { not: 'DELETED' }, kind: kind === 'AUDIO' ? 'AUDIO' : { not: 'AUDIO' } } }))
+  const held = await uploader.withClient((client) => client.storedFile.count({ where: { recordType: ref.type, recordId: ref.id, partyId: place.partyId, createdById: null, status: LIVE_FILE_STATUS /* s3-files: a removed file frees its room (put back never counts again) */, kind: kind === 'AUDIO' ? 'AUDIO' : { not: 'AUDIO' } } }))
   if (kind === 'AUDIO' && held >= PORTAL_VOICE_PER_RECORD) {
     const words = portalUploadWords('TOO_MANY_VOICE', caller.session.person.locale)
     throw new DomainError('conflict', words, [{ path: 'refusal/TOO_MANY_VOICE', message: words }])

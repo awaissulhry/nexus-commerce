@@ -28,6 +28,7 @@ import type { FilesRuntime } from '../../../platform/files/service'
 import { officeContextOf } from '../access'
 import { readShipment, type ShipmentHeader } from '../store'
 import { officeShipment } from '../shipments/shipments'
+import { LIVE_FILE_STATUS } from '../../../platform/files/live' // s3-files (N11)
 
 /**
  * Intra-EU transport evidence (B-W2a-48; LOG-090; art. 41 DL 331/1993, Reg. (EU) 282/2011 art. 45a; design
@@ -67,7 +68,7 @@ export interface Paper {
 /** The papers filed for a shipment: its files with an evidence category (B-W2b-19), not deleted. */
 async function papersOf(db: CommandTx, shipmentId: string): Promise<Paper[]> {
   const files = await db.storedFile.findMany({
-    where: { recordType: 'Shipment', recordId: shipmentId, category: { in: [...EVIDENCE_KINDS] }, status: { not: 'DELETED' } },
+    where: { recordType: 'Shipment', recordId: shipmentId, category: { in: [...EVIDENCE_KINDS] }, status: LIVE_FILE_STATUS /* s3-files */ },
     select: { id: true, category: true, originalName: true, contentType: true, sizeBytes: true, status: true, createdAt: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })

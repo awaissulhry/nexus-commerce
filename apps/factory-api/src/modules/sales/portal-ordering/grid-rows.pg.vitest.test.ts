@@ -12,6 +12,7 @@ import { freshGuard, mailedCode, portalBrowser, portalWorld, type PortalWorld } 
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Answer, type Browser, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { setOrderLineLayout } from '../orders/line-layout'
+import { valuedLines } from './empty-rows' // s3-files
 import { acceptRequest } from './office'
 import { officeSaveRows } from './rows'
 
@@ -301,6 +302,22 @@ describe('s2-grid: the brand wall', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
 })
 
 describe('s2-grid: rows with no value, and what Confirm carries', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('s3-files 5: a file is a row’s value while it is there; once removed the row has none, and it is taken out at Send', async () => {
+    const made = await draft(browsers.buyer, 'Made-up grid order, a file on a row')
+    const saved = await ok(browsers.buyer, 'PUT', rowsUrl(made.id), { version: made.version, rows: [{ key: 'real', styleId: jkt02, colourwayId: blk02, size: '50', pieces: 1 }, { key: 'file-only' }] })
+    const [real, fileOnly] = (await liveLines(made.id)).map((line) => line.id as string)
+    const fileId = newId()
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica;
+      INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "partyId", "availableAt")
+      VALUES ('${fileId}', '${T}', '${companyA}', 'PortalOrderRequestLine', '${fileOnly}', 'DOCUMENT', 'made-up-row.pdf', 'application/pdf', 10, '${'a'.repeat(64)}', '${newId()}', 't/${T}/c/${companyA}/2026/${newId()}', 'AVAILABLE', '{OFFICE,PARTNER}', '${P1}', now()); COMMIT;`)
+    const valued = async () => (await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, (client) => valuedLines(client, made.id))).map((line) => line.id)
+    expect(await valued()).toEqual([real, fileOnly])
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET status = 'REMOVED' WHERE id = '${fileId}'; COMMIT;`)
+    expect(await valued()).toEqual([real])
+    await ok(browsers.buyer, 'POST', `/portal/order-requests/${made.id}/send`, { version: saved.request.version })
+    expect((await liveLines(made.id)).map((line) => line.key)).toEqual(['real'])
+  })
+
   it('a row with no value is taken out at Send (never sent); the layout and a line’s address go onto the order at Confirm', async () => {
     const made = await draft(browsers.buyer, 'Made-up grid order to confirm')
     const saved = await ok(browsers.buyer, 'PUT', rowsUrl(made.id), {

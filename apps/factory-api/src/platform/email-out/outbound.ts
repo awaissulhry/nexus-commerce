@@ -66,6 +66,7 @@ import { clearDraftInCommand } from '../threads/draft-keys'
 // Session 5 N23 (the money wall): no email goes out of a chat with the floor.
 import { bridgeOfThread } from '../threads/chat/bridge-walls'
 import { chatRefusal, OFFICE_DOOR } from '../threads/chat/refusals'
+import { pricedMayGo } from '../files/priced-send' // s3-files (N31)
 
 /**
  * Mail out on record threads (plan A1 §3.3 `email-out`, §3.7; features PLT-139, PLT-149, COL-024):
@@ -722,12 +723,12 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
  * through the file store (one `files.read` gateway call each, never inside a command). A file that no longer qualifies
  * fails the mail (a plain Error: final); a store that does not answer fails the try (the gateway's error: retried).
  */
-async function attachmentsOf(runtime: EmailRuntime, caller: CommandCaller, thread: { readonly recordType: string; readonly recordId: string; readonly partyId: string | null }, fileIds: readonly string[]): Promise<MimeAttachment[]> {
+async function attachmentsOf(runtime: EmailRuntime, caller: CommandCaller, thread: { readonly recordType: string; readonly recordId: string; readonly partyId: string | null }, fileIds: readonly string[], /* s3-files */ sender: { readonly tenantId: string; readonly userId: string | null; readonly now: Date } | null = null): Promise<MimeAttachment[]> {
   if (fileIds.length === 0) return []
   const rows = await caller.withClient((client) =>
     client.storedFile.findMany({
       where: { id: { in: [...fileIds] } },
-      select: { id: true, originalName: true, contentType: true, sizeBytes: true, status: true, recordType: true, recordId: true, partyId: true, storeAccountId: true, storageKey: true },
+      select: { id: true, originalName: true, contentType: true, sizeBytes: true, status: true, recordType: true, recordId: true, partyId: true, storeAccountId: true, storageKey: true, priced: true /* s3-files */ },
     }),
   )
   const files = fileIds.map((id) => {
@@ -737,6 +738,14 @@ async function attachmentsOf(runtime: EmailRuntime, caller: CommandCaller, threa
     }
     return file
   })
+  // s3-files (N31; contract § 6): a file marked priced since the mail was written goes only while its writer still sees prices (no
+  // writer known: it does not go).
+  if (files.some((file) => file.priced)) {
+    if (!sender) throw new Error('an attachment shows prices and the mail names no sender who sees prices')
+    for (const file of files) {
+      if (!(await caller.withClient((client) => pricedMayGo(client, file, sender)))) throw new Error(`attachment ${file.id} shows prices and its sender no longer sees prices`)
+    }
+  }
   const total = files.reduce((sum, file) => sum + file.sizeBytes, 0)
   if (total > MAX_ATTACHMENT_BYTES) throw new Error(`the attachments hold ${total} bytes; a mail carries at most ${MAX_ATTACHMENT_BYTES}`)
   const attached: MimeAttachment[] = []
@@ -755,10 +764,13 @@ export function threadMailBuilder(runtime: EmailRuntime, caller: CommandCaller, 
     const { threadId, messageId, identity } = row
     const { thread, message } = await caller.withClient(async (client) => ({
       thread: await client.thread.findUniqueOrThrow({ where: { id: threadId }, select: { replyToken: true, recordType: true, recordId: true, partyId: true } }),
-      message: await client.message.findUniqueOrThrow({ where: { id: messageId }, select: { bodyText: true, authorName: true, attachmentFileIds: true } }),
+      message: await client.message.findUniqueOrThrow({ where: { id: messageId }, select: { bodyText: true, authorName: true, attachmentFileIds: true, authorId: true /* s3-files */ } }),
     }))
     const company = await companyLegalOf(caller, row.companyId)
-    const attachments = await attachmentsOf(runtime, caller, thread, message.attachmentFileIds)
+    // s3-files (N31; contract § 6): its writer, for a file marked priced since (attachmentsOf).
+    const context = caller.factoryContext
+    const sender = context && 'tenantId' in context && typeof context.tenantId === 'string' ? { tenantId: context.tenantId, userId: message.authorId, now: (clock ?? COMMAND_SETTINGS.clock).now() } : null
+    const attachments = await attachmentsOf(runtime, caller, thread, message.attachmentFileIds, sender)
     const mail = compose(
       { template: 'thread.message', body: message.bodyText, senderName: message.authorName, companyName: identity.displayName, attachmentNames: attachments.map((file) => file.filename) },
       { locale: localeOf(row.locale), company, privacyUrl: privacyNoticeUrl(runtime.webOrigin, row.companyId) },

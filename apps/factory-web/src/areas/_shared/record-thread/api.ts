@@ -480,6 +480,9 @@ export function searchThread(api: ApiClient, record: RecordKey, q: string, signa
 // ---- end B-TH-288
 
 // ── F-SA-237 (sales page plan N9, P14, R7): a sales order's files from its one walled read (the Files tab and this thread's window) ──
+/** s3-files (contract § 4): what the reader may change on a file; `removedBy` the face (or plain words). */
+export const fileChangeSchema = z.object({ rename: z.boolean(), replace: z.boolean(), remove: z.boolean() })
+export const removedBySchema = z.union([z.object({ side: z.enum(['CUSTOMER', 'FACTORY']).nullable().optional().catch(undefined), name: z.string().nullable().optional() }), z.string()]).nullable()
 const orderFileRef = z.object({ type: z.string(), id: z.string(), label: z.string() })
 const orderFileSchema = z.object({
   id: z.string(),
@@ -492,7 +495,13 @@ const orderFileSchema = z.object({
   at: z.string(),
   // F-OF-101 (B-OF-003, S3): an annulled DDT's paper, an invoice's replaced file — optional until it lands.
   // F-OF-101 (B-OF-003, S3): + a DDT's paper names the shipment it travels with (drawn inside that shipment's block).
-  from: orderFileRef.extend({ state: z.enum(['ANNULLED', 'REPLACED']).nullable().optional(), shipment: z.object({ id: z.string(), label: z.string(), /* fx5w (W-12, fx5s) */ shippedOn: z.string().nullable().optional(), ddtNumber: z.string().nullable().optional() }).nullable().optional() }),
+  from: orderFileRef.extend({
+    state: z.enum(['ANNULLED', 'REPLACED']).nullable().optional(),
+    shipment: z.object({ id: z.string(), label: z.string(), /* fx5w (W-12, fx5s) */ shippedOn: z.string().nullable().optional(), ddtNumber: z.string().nullable().optional() }).nullable().optional(),
+    // s3-files (contract § 4; § 9 note: read INSIDE `from`): who sent it — absent or unreadable: not said.
+    side: z.enum(['CUSTOMER', 'FACTORY']).nullable().optional().catch(undefined),
+    name: z.string().nullable().optional().catch(undefined),
+  }),
   line: z.object({ id: z.string(), seq: z.number() }).nullable(),
   audience: z.enum(['CUSTOMER_CAN_SEE', 'OFFICE_ONLY']),
   bodyData: z.boolean(),
@@ -519,6 +528,14 @@ const orderFileSchema = z.object({
   askId: z.string().nullable().optional(),
   // owr-s2-16 (owr-s2-9c #2353): the earlier versions of an ORDER / LINES file's document, newest first (the design's Versions rows).
   earlier: z.array(z.object({ versionNo: z.number(), name: z.string(), at: z.string() })).optional().catch(undefined),
+  // ---- s3-files (contract § 4; optional until the server half lands: then the web's own rule decides, tiles.ts tileChangeOf) ----
+  canChange: fileChangeSchema.optional().catch(undefined),
+  // `?removed=true`: a removed file, who removed it (the face, or words) and whether the reader may put it back.
+  status: z.string().nullable().optional().catch(undefined),
+  removedAt: z.string().nullable().optional().catch(undefined),
+  removedBy: removedBySchema.optional().catch(undefined),
+  canPutBack: z.boolean().optional().catch(undefined),
+  // ---- end s3-files
 })
 // F-OF-102 (B-OF-002, S3): one of the reader's own uploads the virus scan holds (a card; never opened, never previewed).
 const orderHeldSchema = z.object({ id: z.string(), name: z.string(), group: z.string(), at: z.string(), reason: z.enum(['SCAN_PENDING', 'INFECTED', 'SCAN_FAILED', 'OTHER']) })
@@ -596,6 +613,11 @@ export const orderFilesSchema = z.object({
 /** GET /sales/orders/:orderId/files — every file of the order by where it comes from (orders.view + files.read per file). */
 export function readOrderFiles(api: ApiClient, orderId: string, signal?: AbortSignal): Promise<z.infer<typeof orderFilesSchema>> {
   return api.get(`/sales/orders/${enc(orderId)}/files`, { schema: orderFilesSchema, signal })
+}
+
+/** s3-files (contract § 4): GET /sales/orders/:orderId/files?removed=true — the order's REMOVED files only (the same walls). */
+export function readRemovedOrderFiles(api: ApiClient, orderId: string, signal?: AbortSignal): Promise<z.infer<typeof orderFilesSchema>> {
+  return api.get(`/sales/orders/${enc(orderId)}/files`, { query: { removed: true }, schema: orderFilesSchema, signal })
 }
 
 const openSchema = z.object({ open: z.object({ mode: z.enum(['inline', 'download']), method: z.literal('GET'), url: z.string(), headers: z.record(z.string(), z.string()), expiresAt: z.string() }) })

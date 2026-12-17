@@ -199,7 +199,11 @@
       "personTakenOut": "{who} removed {whom}",
       "promiseChanged": "{who} changed the promised date",
       "ownColumnNamed": "{who} added the column “{column}” to the lines",
-      "fileAskedAgain": "{who} asked again for the file"
+      "fileAskedAgain": "{who} asked again for the file",
+      "fileRenamed": "{who} renamed a file",
+      "fileReplaced": "{who} replaced a file",
+      "fileRemoved": "{who} removed a file",
+      "filePutBack": "{who} put a file back"
     },
     "side": {
       "CUSTOMER": "The customer",

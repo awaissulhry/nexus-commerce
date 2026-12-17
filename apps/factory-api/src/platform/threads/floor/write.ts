@@ -20,6 +20,7 @@ import { deviceStationOf, readStations, workerNames, type Reader } from '../../.
 import { hasAcknowledgedNotice, scanSubjectFor } from '../../../modules/production/settings/subject'
 import { asFloorFile } from '../../files/floor-view' // owr-f1-wall2: the one floor view of a file
 import { completeUpload, requestUpload } from '../../files/files'
+import { LIVE_FILE_STATUS } from '../../files/live' // s3-files (N11)
 import type { FileAudience } from '../../files/rules'
 import { processFiles } from '../../files/service'
 import { attachmentProblems, ensureThread, floorPriceHeld, writeMessage, type MessageInput } from '../threads'
@@ -219,7 +220,7 @@ export async function postFloorChat(caller: CommandCaller, rawKey: string, input
         if (fileIds.length > 0) {
           // A photo, a voice message or (session 5 N24) a paper of this chat (its record's), shared with the floor and never priced (a
           // priced file never has the FLOOR mark: files pricedFileProblem; asked again here); then the thread's own file rules.
-          const ours = await tools.tx.storedFile.findMany({ where: { id: { in: fileIds }, recordType: thread.recordType, recordId: thread.recordId, kind: { in: [...CHAT_FILE_KINDS] }, visibility: { has: 'FLOOR' }, priced: false }, select: { id: true, recordType: true, kind: true, visibility: true } })
+          const ours = await tools.tx.storedFile.findMany({ where: { id: { in: fileIds }, recordType: thread.recordType, recordId: thread.recordId, status: LIVE_FILE_STATUS, kind: { in: [...CHAT_FILE_KINDS] }, visibility: { has: 'FLOOR' }, priced: false }, select: { id: true, recordType: true, kind: true, visibility: true } })
           if (ours.length !== fileIds.length) refuse(FLOOR_CHAT_REFUSALS.FILE_NOT_HERE)
           // Session 5 N23: in a chat with the brand a photo and a voice message go out with the message (shared with the group's party: the
           // shared message's own file rules); a paper rides on it for the office only (no PARTNER mark: the brand is given nothing of it)
@@ -345,7 +346,7 @@ export async function completeChatFile(request: FastifyRequest, rawKey: string, 
   // owr-f1-wall: only a file shared with the floor, as the post and the read take (a floor upload is born OFFICE + FLOOR). An office-only
   // file of the same chat — available or still pending — is the same "File not found." as an unknown id: never named, never confirmed.
   // Session 5 N24: a paper (ATTACHMENT) of the chat too.
-  const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: record.recordType, recordId: record.recordId, kind: { in: [...CHAT_FILE_KINDS] }, visibility: { has: 'FLOOR' } }, select: { id: true } })) : null
+  const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: record.recordType, recordId: record.recordId, status: LIVE_FILE_STATUS, kind: { in: [...CHAT_FILE_KINDS] }, visibility: { has: 'FLOOR' } }, select: { id: true } })) : null
   if (!file) throw new NotFoundError('File not found.')
   return { file: asFloorFile(await completeUpload(processFiles(), uploader, fileId, idempotencyKey)) }
 }

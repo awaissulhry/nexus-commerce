@@ -50,6 +50,8 @@ export function uploadingRefusal(series: readonly VersionedFile[]): string | nul
 export function newVersionRefusal(named: VersionedFile, series: readonly VersionedFile[]): string | null {
   if (named.kind === 'FISCAL_ARCHIVE') return 'A fiscal archive file has no later version: a correction is a new document.'
   if (named.status === 'DELETED') return 'This file is deleted; add the new version to a version that is kept.'
+  // s3-files (N11): a removed file takes no new version (sweep A row): put it back first.
+  if (named.status === 'REMOVED') return 'This file is removed: put it back first, then add the new version.'
   return uploadingRefusal(series)
 }
 
