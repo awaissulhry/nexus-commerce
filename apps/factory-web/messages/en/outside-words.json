@@ -213,6 +213,7 @@
     "row": {
       "copy": "Copy row",
       "takeOut": "Take out",
+      "putBack": "Put it back",
       "takeOutPeople_one": "Take out the line ({count} person)",
       "takeOutPeople_other": "Take out the line ({count} people)",
       "askOut": "Ask to take it out…",
@@ -224,6 +225,8 @@
       "none": "No line yet: type in a row, or paste rows from Excel",
       "takeOut_one": "Take out {count}",
       "takeOut_other": "Take out {count}",
+      "putBack_one": "Put back {count}",
+      "putBack_other": "Put back {count}",
       "untick": "Untick"
     },
     "columns": {

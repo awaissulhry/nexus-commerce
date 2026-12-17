@@ -16,14 +16,14 @@ import { ownColumnOf, priceColumnsOf } from '../columns'
 import { MTM_VALUE, MTM_WORDS } from '../draft/model'
 import { createRowProducts, type RowColour, type RowProductLine } from '../draft/row-product'
 import type { GridLayout } from '../labels'
-import { LINES_GRID_NS, type CellChange, type CellMark, type GridRowActions, type KeepPrice, type LinesGridColumn, type WriteRows } from '../model'
+import { LINES_GRID_NS, type CellChange, type CellMark, type GridRow, type GridRowActions, type KeepPrice, type LinesGridColumn, type WriteRows } from '../model'
 import { gridMoney, priceCheckOf, stateFaceOf, type StateVerb } from '../prices'
 import { deliverOptionsOf, useCellWindows, useProductOptions, type NewProductDoor } from '../view/cell-windows'
 import { StateChip } from '../view/cells'
 import { LinesGrid, type LinesGridDoor } from '../view/LinesGrid'
 import { changeOf, nowWordsOf, ownWordsOf, productFaceOfRow, toneOf, type OrderCell } from './cells'
 import { isOrderLine } from './model'
-import { isNewKey, type TypedLine } from './typed'
+import { isNewKey, isTypedOut, type TypedLine } from './typed'
 
 /** The prices of the order's lines by line id, and by row id where a size has its own: only for a reader with the price right (the money wall: else there is no price column). */
 export interface OrderGridPrices {
@@ -75,9 +75,13 @@ export interface OrderGridHost {
   readonly hintOf: (row: TypedLine) => string | null
   /** What there is to know of a cell before it is typed in (pieces are cut or sent already; a rule that asks for a reason). */
   readonly cellHintOf?: (row: TypedLine, cell: string) => string | null
+  /** A second, quiet line under a cell's words ("3 to make" under the pieces of a line closed with fewer); null: none. */
+  readonly cellSubOf?: (row: TypedLine, cell: 'pieces' | 'note') => string | null
   /** Confirm… / Answer… / See… / Ask again, beside the state of a row. */
   readonly onVerb?: (row: TypedLine, verb: StateVerb) => void
   readonly actions: GridRowActions<TypedLine>
+  /** "Put it back", for rows typed to 0 pieces here; absent: nothing is taken out here. */
+  readonly onPutBack?: (rows: readonly TypedLine[]) => void
   readonly layout: GridLayout
   readonly onLayout?: (next: GridLayout) => void
   readonly onAddColumn?: () => void
@@ -139,6 +143,7 @@ function Grid(host: OrderGridHost): ReactElement {
       editable: (row: TypedLine | null) => row === null || now.current.heldOf(row, id) === null,
       heldWhy: (row: TypedLine | null) => (row ? now.current.heldOf(row, id) : null),
       ...(host.cellHintOf ? { hint: (row: TypedLine) => now.current.cellHintOf?.(row, id) ?? null } : {}),
+      ...(id === 'pieces' || id === 'note' ? { sub: (row: TypedLine | null) => (row ? (now.current.cellSubOf?.(row, id) ?? null) : null) } : {}),
     })
     const out: LinesGridColumn<TypedLine>[] = [
       {
@@ -282,7 +287,8 @@ function Grid(host: OrderGridHost): ReactElement {
           check: (row) => (row.lineId ? priceCheckOf(of(row)?.brand ?? null, factory(row)) : null),
           brandSub: (row) => (row.rowsOfLine > 1 && of(row)?.brand ? t('price.allSizes', { count: row.rowsOfLine }) : null),
           ...(prices.source ? { factorySub: prices.source } : {}),
-          factoryNothing: (row) => (priced(row) ? t(door === 'portal' ? 'price.toFollow' : 'price.toSet') : row.state === 'REFUSED' ? '—' : t('price.atConfirm')),
+          // A line added here without a price takes the agreed one, else the price list's: it is not "to set".
+          factoryNothing: (row) => (priced(row) ? t(isNewKey(row.id) ? 'price.fromList' : door === 'portal' ? 'price.toFollow' : 'price.toSet') : row.state === 'REFUSED' ? '—' : t('price.atConfirm')),
           ...(host.cellHintOf ? { factoryHint: (row: TypedLine) => now.current.cellHintOf?.(row, 'price:factory') ?? null } : {}),
           typesBrand: prices.typesBrand,
           typesFactory: prices.typesFactory,
@@ -302,6 +308,13 @@ function Grid(host: OrderGridHost): ReactElement {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t, pc, locale, door, products, productOptions, deliverOptions, delivers, byPerson, materials, own, prices, onNewProduct, onNewAddress, makesNew, host.customer, !!host.cellHintOf])
 
+  const { onPutBack } = host
+  const inRows = (picked: readonly GridRow<TypedLine>[]) => picked.flatMap((row) => (row.line ? [row.line] : []))
+  const actions: GridRowActions<TypedLine> = {
+    ...host.actions,
+    ...(onPutBack ? { out: { is: ({ line }: GridRow<TypedLine>) => line !== null && isTypedOut(line), putBack: (picked: readonly GridRow<TypedLine>[]) => onPutBack(inRows(picked)) } } : {}),
+  }
+
   return (
     <>
       <LinesGrid<TypedLine>
@@ -316,7 +329,7 @@ function Grid(host: OrderGridHost): ReactElement {
         prices={prices !== null}
         {...(host.onWrite ? { onWrite: host.onWrite } : {})}
         heldWhy={host.heldWhy}
-        actions={host.actions}
+        actions={actions}
         rowTone={toneOf}
         {...(host.marks ? { marks: host.marks } : {})}
         layout={host.layout}

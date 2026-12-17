@@ -292,7 +292,7 @@ function Lines(host: PortalLinesHost): ReactElement {
   const takeOut = (picked: readonly TypedLine[]) => {
     const free = picked.filter((row) => takeOutHeld(row) === null)
     if (free.length === 0) return picked.length > 0 ? say(takeOutHeld(picked[0]!)!) : undefined
-    lines.drop(free.filter((row) => isNewKey(row.id)).map((row) => row.id))
+    const fresh = free.filter((row) => isNewKey(row.id))
     const waiting = free.filter((row) => row.ask !== null)
     if (waiting.length > 0)
       void act(async () => {
@@ -305,8 +305,8 @@ function Lines(host: PortalLinesHost): ReactElement {
     const whole = new Set(ofOrder.flatMap((row) => (ofOrder.filter((other) => other.lineId === row.lineId).length >= row.rowsOfLine ? [row.lineId!] : [])))
     const sizes = ofOrder.filter((row) => !whole.has(row.lineId!))
     const stays = sizes.map((row) => heldOf(row, 'pieces')).find((why) => why !== null)
+    lines.takeOut([...fresh, ...(stays ? [] : sizes)].map((row) => row.id))
     if (stays) return say(stays)
-    if (sizes.length > 0) lines.type(sizes.map((row) => ({ key: row.id, cells: { pieces: { kind: 'number', value: 0 } } })), () => null)
     if (whole.size > 0) now.current.onTakeOutLines([...whole])
   }
   const copy = (row: TypedLine) => {
@@ -459,6 +459,7 @@ function Lines(host: PortalLinesHost): ReactElement {
             if (verb === 'again' && row.ask) void act(() => askAgain(api, orderId, row.ask!.id), 'notice.askedAgain')
           }}
           actions={actions}
+          {...(actions.onTakeOut ? { onPutBack: (rows: readonly TypedLine[]) => lines.putBack(rows.map((row) => row.id)) } : {})}
           layout={layout}
           {...(may.own && writes ? { onLayout } : {})}
           {...(host.onColumns && !shipped ? { onAddColumn: host.onColumns } : {})}
@@ -469,7 +470,7 @@ function Lines(host: PortalLinesHost): ReactElement {
           loading={asks === null && !asksFailed && record.lines.length === 0}
         />
       </div>
-      {lines.count > 0 ? <ChangesBar words={t('changes.notAsked', { count: lines.count })} act={t('changes.reviewAsk')} held={stopped} onUndo={lines.undo} onDiscard={discard} onReview={() => void openReview()} /> : null}
+      {lines.count > 0 || lines.tookOut > 0 ? <ChangesBar words={lines.count > 0 ? t('changes.notAsked', { count: lines.count }) : t('changes.tookOut', { count: lines.tookOut })} act={lines.count > 0 ? t('changes.reviewAsk') : null} held={stopped} onUndo={lines.undo} onDiscard={discard} onReview={() => void openReview()} /> : null}
       <NotSavedWindow ask={settled.ask} />
       {review ? (
         <ReviewAskWindow

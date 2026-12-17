@@ -17,9 +17,11 @@ import { PriceCellEditor } from './PriceCellEditor'
 export function rowMenuOf<R>(row: GridRow<R>, actions: GridRowActions<R> | undefined, t: (key: string) => string): MenuItemDef[] {
   if (!row.line || !actions) return []
   const held = actions.takeOutHeld?.(row) ?? null
+  const isOut = actions.out?.is(row) ?? false
   return [
     ...(actions.onCopy ? [{ id: 'copy', label: t('row.copy'), onSelect: () => actions.onCopy?.(row) }] : []),
-    ...(actions.onTakeOut ? [{ id: 'takeOut', label: actions.takeOutWords?.(row) ?? t('row.takeOut'), ...(held ? { disabled: true, description: held } : {}), onSelect: () => actions.onTakeOut?.(row) }] : []),
+    ...(isOut ? [{ id: 'putBack', label: t('row.putBack'), onSelect: () => actions.out?.putBack([row]) }] : []),
+    ...(actions.onTakeOut && !isOut ? [{ id: 'takeOut', label: actions.takeOutWords?.(row) ?? t('row.takeOut'), ...(held ? { disabled: true, description: held } : {}), onSelect: () => actions.onTakeOut?.(row) }] : []),
     ...(actions.onHistory ? [{ id: 'history', label: t('row.history'), onSelect: () => actions.onHistory?.(row) }] : []),
     ...(actions.more?.(row) ?? []).map((act) => ({ id: act.id, label: act.label, ...(act.held ? { disabled: true, description: act.held } : {}), onSelect: act.onSelect })),
   ]

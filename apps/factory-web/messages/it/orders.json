@@ -520,11 +520,13 @@
       "closesShort": "Si chiuderà con meno capi: la fanno ordini di lavoro",
       "newActions": "Azioni della nuova riga · {name}",
       "orderDate": "La data dell'ordine",
-      "listPrice": "Prezzo dal listino di {customer}"
+      "listPrice": "Nessun prezzo scritto: il prezzo concordato, altrimenti il listino"
     },
     "short": {
       "tag": "Chiusa con meno capi",
       "figures": "{ordered} ordinati · {make} da fare · {cancelled} annullati",
+      "toMake_one": "{count} da fare",
+      "toMake_other": "{count} da fare",
       "by": "da {name}, il {day}"
     },
     "mtm": {
@@ -542,6 +544,7 @@
       "add": "Aggiungi una nota",
       "customer": "Sull'ordine — la vede il cliente",
       "floor": "Per il reparto — senza prezzi",
+      "alsoFloor": "+ per il reparto",
       "filesLabel": "File"
     },
     "addSizeLabel": "Aggiungi una taglia",

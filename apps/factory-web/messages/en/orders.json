@@ -520,11 +520,13 @@
       "closesShort": "Will close with fewer pieces: work orders make it",
       "newActions": "Actions for the new line · {name}",
       "orderDate": "The order's date",
-      "listPrice": "Price from {customer}'s price list"
+      "listPrice": "No price typed: the agreed price, else the price list"
     },
     "short": {
       "tag": "Closed with fewer pieces",
       "figures": "{ordered} ordered · {make} to make · {cancelled} cancelled",
+      "toMake_one": "{count} to make",
+      "toMake_other": "{count} to make",
       "by": "by {name}, {day}"
     },
     "mtm": {
@@ -542,6 +544,7 @@
       "add": "Add a note",
       "customer": "On the order — the customer sees it",
       "floor": "For the floor — no prices",
+      "alsoFloor": "+ for the floor",
       "filesLabel": "Files"
     },
     "addSizeLabel": "Add a size",

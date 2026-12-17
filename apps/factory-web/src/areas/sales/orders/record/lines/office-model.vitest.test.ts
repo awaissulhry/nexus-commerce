@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { BRN, canOf, LINE_BLK, LINE_RED, order, STYLE, STYLE_ID } from '../../_demo/fixtures'
 import type { RowCells } from '../../../../../lib/lines-grid/model'
 import { orderGridLinesOf, sizeKey, type OrderGridLine } from '../../../../../lib/lines-grid/order/model'
-import { rowsWithTyped, stepOf, typedCellsOf, type Typed } from '../../../../../lib/lines-grid/order/typed'
+import { outStep, rowsWithTyped, stepOf, typedCellsOf, type Typed } from '../../../../../lib/lines-grid/order/typed'
 import type { Order, OrderLine } from '../../api'
-import { checksOf, heldOfOffice, keepsALine, keptPricesOf, lostOf, missingOfNew, moneyNowOf, officeLinesIn, officePricesOf, officeRefusalOf, officeSameOf, piecesNowOf, priceSourceOf, rebaseTyped, sameClash, saveBodyOf, takeOutWayOf, withoutCell, type OfficeRules } from './office-model'
+import { checksOf, closesShort, heldOfOffice, keepsALine, keptPricesOf, lostOf, missingOfNew, moneyNowOf, officeLinesIn, officePricesOf, officeRefusalOf, officeSameOf, piecesNowOf, priceSourceOf, rebaseTyped, sameClash, saveBodyOf, takeOutWayOf, toMakeOf, withoutCell, type OfficeRules } from './office-model'
 
 /**
  * Session 2 PR 4 (O1, O2, D5, D6) — the office's Lines tab, pure: the walls (no price without the price right), what a cell refuses and
@@ -172,6 +172,34 @@ describe('taking a line out', () => {
     expect(takeOutWayOf(confirmed, LINE_BLK, {}, canOf('manager'))).toMatchObject({ way: 'held', why: { key: 'held.noManage' } })
     const closed = changed(confirmed, LINE_BLK, { closedShort: { quantity: 1, at: null, byId: null, reason: null, reasonCode: null } })
     expect(takeOutWayOf(closed, LINE_BLK, {}, canOf('owner'))).toMatchObject({ way: 'held', why: { key: 'lineMenu.held.removeClosed' } })
+  })
+})
+
+describe('lost words of the old table (the parity list: G6, G7)', () => {
+  const shown = (value: Order, cells: Readonly<Record<string, RowCells>>) => rowsWithTyped(rowsOf(value), cellsOn(value, cells), 'NOT_SAVED', () => null)
+  const none = Object.fromEntries(black.sizes.map((size) => [sizeKey(LINE_BLK, size.size!), pieces(0)]))
+  it('a line taken out whole while work orders make it closes with fewer pieces; one size of it, or a line nobody makes, goes', () => {
+    const made = changed(confirmed, LINE_BLK, { progress: { ...black.progress, inWorkOrders: 3 } })
+    const at = (rows: ReturnType<typeof shown>) => rows.find((entry) => entry.id === BLK50)!
+    expect(closesShort(made, shown(made, none), at(shown(made, none)))).toBe(true)
+    expect(closesShort(made, shown(made, { [BLK50]: pieces(0) }), at(shown(made, { [BLK50]: pieces(0) })))).toBe(false)
+    const free = changed(confirmed, LINE_BLK, { progress: { ...black.progress, inWorkOrders: 0 } })
+    expect(closesShort(free, shown(free, none), at(shown(free, none)))).toBe(false)
+  })
+  it('a line closed with fewer pieces: how many each size is still made in; an open line says nothing', () => {
+    const closed = changed(confirmed, LINE_BLK, {
+      closedShort: { quantity: 3, at: null, byId: null, reason: null, reasonCode: null },
+      sizes: black.sizes.map((size) => ({ ...size, progress: { ...size.progress, closedShort: size.size === '50' ? 2 : size.size === '52' ? 1 : 0 } })),
+    })
+    const made = (value: Order) => Object.fromEntries(rowsOf(value).filter((row) => row.lineId === LINE_BLK).map((row) => [row.size, toMakeOf(value, row)]))
+    expect(made(closed)).toEqual({ '48': 2, '50': 0, '52': 1, '54': 2 })
+    expect(Object.values(made(confirmed))).toEqual([null, null, null, null])
+    // A line whose sizes come later has one row: the line's own figure.
+    const unsized = changed(closed, LINE_BLK, { sizes: [], quantity: 8 })
+    expect(rowsOf(unsized).filter((row) => row.lineId === LINE_BLK).map((row) => toMakeOf(unsized, row))).toEqual([5])
+  })
+  it('Take theirs on another cell of it keeps a new row taken out', () => {
+    expect(withoutCell([outStep(['r-1'])], { rowId: BLK50, cell: 'note' }, rowsOf(confirmed))).toEqual([outStep(['r-1'])])
   })
 })
 
