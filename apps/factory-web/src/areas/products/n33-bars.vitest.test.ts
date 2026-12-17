@@ -5,6 +5,7 @@ import * as colours from './colours/model'
 import * as options from './options/model'
 import * as operations from './operations/model'
 import * as projects from './projects/list-model'
+import { listRounds } from './samples/api'
 import * as samples from './samples/model'
 import * as depth from './sizes/depth/model'
 import * as sizes from './sizes/model'
@@ -66,6 +67,15 @@ describe('N33 Samples & prototypes', () => {
     const two = { ...pinned, ...barChange(pinned, `product:${jacket},${gloves};owner:me;due:late`) }
     expect(two).toMatchObject({ style: null, revision: null, f: `product:${jacket},${gloves};owner:me;due:late` })
     expect(read(addressText(two).slice(1))).toEqual(two)
+  })
+
+  it('the page asks the server for the bar’s term', async () => {
+    const asked: Record<string, unknown>[] = []
+    const api = { get: async (_path: string, options: { query: Record<string, unknown> }) => (asked.push(options.query), {}) }
+    await listRounds(api as never, { tile: null, revisionId: null, q: ' race ', f: BAR.term(read(`kind=FIT&party=${customer}&f=stage:SENT`)) })
+    await listRounds(api as never, { tile: null, f: '' })
+    expect(asked[0]).toMatchObject({ q: 'race', f: `stage:SENT;kind:FIT;customer:${customer}` })
+    expect(asked[1]!.f).toBeUndefined()
   })
 
   it('a tile stands beside the bar, until the bar picks a stage the tile never shows', () => {

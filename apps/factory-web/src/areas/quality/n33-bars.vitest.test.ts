@@ -83,8 +83,8 @@ describe('N33 Holds', () => {
   const read = (text: string) => addressOf(params(text))
 
   it('the open view and an older link by kind show in the bar; one record stays a chip of its own', () => {
-    expect(BAR.term(read(''))).toBe('status:ACTIVE')
-    expect(BAR.term(read('subjectType=WorkOrder'))).toBe('subject:WorkOrder;status:ACTIVE')
+    expect(BAR.term(read(''))).toBe('') // the page opens with the holds still on: Rows ▾ says so, Clear comes back to it
+    expect(BAR.term(read('subjectType=WorkOrder'))).toBe('subject:WorkOrder')
     expect(BAR.term(read('status=RELEASED'))).toBe('status:RELEASED')
     expect(queryOf(read(`view=overdue&subjectId=${one}`))).toEqual({ status: 'ACTIVE', overdue: true, subjectId: one, q: null, f: undefined })
   })

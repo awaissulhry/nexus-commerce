@@ -132,6 +132,8 @@ export interface BarRules<Address, Field extends string> {
  */
 export function addressBar<const Spec extends ListFilterSpec, Address extends BarAddress>(spec: Spec, rules: BarRules<Address, KeyOf<Spec>>) {
   const { views, cleared } = rules
+  // Clear opens the list as it opens: a first view that IS one state would put that state back into the bar (Clear then does nothing).
+  if (views && views.states[views.base]) throw new Error(`${spec.list}: the view the list opens with is not a state of its bar`)
   const single = Object.entries(rules.single ?? {}) as [string, KeysOf<Address, string | null>][]
   const older = Object.entries(rules.older ?? {}) as [string, (address: Address) => string | null | undefined][]
   const viewOf = (address: Address): string => (views ? (address[views.key] as string) : '')
@@ -193,6 +195,26 @@ export function addressBar<const Spec extends ListFilterSpec, Address extends Ba
       const f = withoutField(term(address), views.field)
       return (about === undefined ? f : withoutField(f, about)) || undefined
     },
+  }
+}
+
+/** The rules of a bar (`addressBar`), without the list's own types. */
+export interface AddressRules<Address> {
+  term(address: Address): string
+  change(address: Address, next: string): Partial<Address>
+  view(address: Address, next: string): Partial<Address>
+  counts(address: Address, view?: string): string | undefined
+}
+
+/** The bar of a page's second or third list: the same rules, its term in an address key of its own (`?f2=`, `?f3=`). */
+export function barAt<Address extends BarAddress>(key: KeysOf<Address, string>, bar: AddressRules<Address>): AddressRules<Address> {
+  const at = (address: Address): Address => ({ ...address, f: address[key] })
+  const back = ({ f, ...rest }: Partial<Address>): Partial<Address> => ({ ...rest, ...(f === undefined ? {} : { [key]: f }) }) as unknown as Partial<Address>
+  return {
+    term: (address) => bar.term(at(address)),
+    change: (address, next) => back(bar.change(at(address), next)),
+    view: (address, next) => back(bar.view(at(address), next)),
+    counts: (address, view) => bar.counts(at(address), view),
   }
 }
 

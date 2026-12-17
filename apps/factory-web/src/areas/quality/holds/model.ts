@@ -87,11 +87,11 @@ export const addressOf = (params: Params): HoldsAddress => ({ view: viewFromAddr
 const ENDED = ['RELEASED', 'CLOSED']
 export const HOLD_BAR = addressBar<typeof HOLD_FILTERS, HoldsAddress>(HOLD_FILTERS, {
   single: { subject: 'subjectType' },
-  views: { key: 'view', field: 'status', states: { open: 'ACTIVE', released: 'RELEASED', closed: 'CLOSED' }, all: 'all', base: 'open', excludes: { mine: ENDED, overdue: ENDED, system: ENDED, quarantine: ENDED } },
+  views: { key: 'view', field: 'status', states: { released: 'RELEASED', closed: 'CLOSED' }, all: 'all', base: 'open', excludes: { mine: ENDED, overdue: ENDED, system: ENDED, quarantine: ENDED } },
 })
 
-/** The views that stand beside the bar: holds still on, and one thing more. */
-const BESIDE: Readonly<Partial<Record<View, HoldsQuery>>> = { mine: { ownerId: 'me' }, overdue: { overdue: true }, system: { system: true }, quarantine: { quarantine: 'ASKED' } }
+/** The views that stand beside the bar: holds still on (the page opens with them), and one thing more. */
+const BESIDE: Readonly<Partial<Record<View, HoldsQuery>>> = { open: {}, mine: { ownerId: 'me' }, overdue: { overdue: true }, system: { system: true }, quarantine: { quarantine: 'ASKED' } }
 
 /** What the list asks: the view and the bar (a view that is one state is the bar's State). */
 export const queryOf = (address: HoldsAddress, q = ''): HoldsQuery => ({
