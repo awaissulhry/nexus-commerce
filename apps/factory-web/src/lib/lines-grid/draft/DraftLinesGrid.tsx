@@ -5,6 +5,7 @@ import { personPlaceWords } from '@nexus/factory-domain/sales/portal-ordering/pe
 import { Tag } from '@nexus/ui/primitives'
 import { Menu } from '@nexus/ui/components'
 import { WithMessages } from '../../../record-panels/i18n'
+import type { ReadOrderLog } from '../../change-log/api'
 import { useLocale, useT } from '../../i18n/provider'
 import type { OrderLinesActions, OrderLinesModel } from '../../order-lines/view/OrderLinesTable'
 import { FilesCell } from '../../files-cell/view/FilesCell'
@@ -19,6 +20,7 @@ import { LINES_GRID_NS, newRowKey, type GridRow, type LinesGridColumn, type RowW
 import { ownColumnOf, priceColumnsOf } from '../columns'
 import { createRowProducts } from './row-product'
 import type { DraftFiles } from './use-draft-files'
+import { LineHistoryWindow } from './LineHistoryWindow'
 import { type GridLayout } from '../labels'
 import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf } from '../prices'
 import { LinesGrid, type LinesGridDoor } from '../view/LinesGrid'
@@ -48,6 +50,8 @@ export interface DraftGridHost {
   readonly saveFactoryPrice?: SaveFactoryPrice
   /** A row's options that are no column of the grid (its choices beside the material), behind the ⋯. */
   readonly onOptions?: (lineId: string) => void
+  /** The history of one line (the office: the server gives it there only); absent: no History. Give it a stable function. */
+  readonly history?: (lineId: string) => ReadOrderLog
   /** What holds Send, line by line (the portal): each said on its own cell; absent: nothing does. */
   readonly holds?: readonly LineHold[]
   /** What else the bar says after its count ("the customer's message is on Overview"). */
@@ -372,6 +376,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
     if (out.sizes.length > 0) void act(out.sizes).then((saved) => setSizesOut((before) => [...before, ...sizesOutOf(picked, saved, newRowKey, { door, priceOf })]))
     for (const lineId of out.lines) actions?.onTakeOut?.(lineId)
   }
+  const [historyFor, setHistoryFor] = useState<{ readonly lineId: string; readonly line: string } | null>(null)
   const rowActions = {
     ...(actions?.onCopy
       ? {
@@ -392,6 +397,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
           takeOutWords: ({ line }: GridRow<DraftGridLine>) => (line?.person && line.rowsOfLine > 1 ? t('row.takeOutPeople', { count: line.rowsOfLine }) : null),
         }
       : {}),
+    ...(grid.history ? { onHistory: ({ line }: GridRow<DraftGridLine>) => line && setHistoryFor({ lineId: line.lineId, line: [line.seq, line.product?.name ?? line.words].filter(Boolean).join(' · ') }) } : {}),
     ...(grid.onOptions || (opensPeople && lines.some((line) => line.byPerson))
       ? {
           more: ({ line }: GridRow<DraftGridLine>) => [
@@ -471,6 +477,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
           onClose={() => setFilesFor(null)}
         />
       ) : null}
+      {historyFor && grid.history ? <LineHistoryWindow lineId={historyFor.lineId} title={t('row.historyOf', { line: historyFor.line })} log={grid.history} onClose={() => setHistoryFor(null)} /> : null}
       {windows.window}
     </>
   )

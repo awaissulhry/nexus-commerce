@@ -64,7 +64,6 @@
     "copy": "Copy row",
     "takeOut": "Take out",
     "history": "History",
-    "askPrice": "Ask for a price",
     "people": "People and measures…",
     "options": "Options…",
     "lastLine": "An order keeps one line. Add the other line first, then take this one out.",
@@ -79,7 +78,8 @@
     "refusedStays": "The factory refused it. It stays here, struck, until you ask again.",
     "openDesign": "Open the design",
     "notes": "Notes…",
-    "openProduct": "Open the product"
+    "openProduct": "Open the product",
+    "historyOf": "History · {line}"
   },
   "bar": {
     "columns": "Columns",

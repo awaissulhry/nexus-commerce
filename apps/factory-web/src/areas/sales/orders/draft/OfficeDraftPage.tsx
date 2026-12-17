@@ -19,6 +19,7 @@ import type { CustomLineFields, DraftChoice, DraftFile, DraftFilePart, DraftReco
 import type { ModelStyle } from '../../../../lib/order-lines/model'
 import type { SaveFactoryPrice, SaveGridRows } from '../../../../lib/lines-grid/draft/model'
 import { NotSavedWindow } from '../../../../lib/lines-grid/draft/NotSavedWindow'
+import { orderLogPath, orderLogReader } from '../../../../lib/change-log/api'
 import { useDraftFiles } from '../../../../lib/lines-grid/draft/use-draft-files'
 import { useSettledLines } from '../../../../lib/lines-grid/draft/use-settled-lines'
 import { linesLeftBy } from './leave-lines'
@@ -830,6 +831,8 @@ function OfficeDraftContainer() {
   // else orders.manage: sales and the owner, never the designer); the draft's references and logos that may be its picture.
   const pictureRead = useMemo(() => pictureReader(api), [api])
   const requestId = record?.request.id ?? null
+  // Session 2 PR 4: History of one line (the request's log, the rows that name it).
+  const lineHistory = useMemo(() => (requestId ? (lineId: string) => orderLogReader(api, orderLogPath('office', 'request', requestId), lineId) : null), [api, requestId])
   const mayPicture = band ? band.may.picture : manages
   const pictureSave = useMemo(() => (requestId && mayPicture ? orderPictureSaver(api, orderPicturePath('office', 'request', requestId)) : null), [api, requestId, mayPicture])
   // owr-s2-13 (step 3; P/oplus.js coverModal): "Choose an image or a PDF…" — a reference of the request (the draft's own upload, orders.manage
@@ -989,6 +992,7 @@ function OfficeDraftContainer() {
           onOptions: (rowId) => setOptionsWin({ rowId, topic: '', typed: '', busy: false, failed: null }),
           ...(mayTypePrice ? { saveFactoryPrice } : {}),
           readColours,
+          ...(lineHistory ? { history: lineHistory } : {}),
           onDoor: linesDoor.onDoor,
           files: {
             onAdd: (rowId, sheets, list) => void addFiles(sheets ? 'SHEET' : 'REFERENCE', list, rowId),

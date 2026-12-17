@@ -35,6 +35,10 @@ describe('the route: ?party= the typed order, ?draft= the draft, nothing the sta
 })
 
 describe('the start and the draft, drawn (it, en)', () => {
+  it('the customer\'s own designs are told apart from everybody\'s in the product list: a product with a brand is theirs', () => {
+    expect(src('./OfficeDraftPage.tsx')).toContain('ownLabel: !!style.brand')
+  })
+
   it('the start: the customer first; every field waits for it ("Pick the customer first."); the message and the attachments stand on top', () => {
     for (const locale of ['it', 'en'] as const) {
       const html = draw('start', locale)
