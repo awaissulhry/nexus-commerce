@@ -1,5 +1,6 @@
 'use client'
 
+import type { DraftGridHost } from '../../../../../lib/lines-grid/draft/DraftLinesGrid'
 import type { ReactNode } from 'react'
 import { useBandSlot } from '../../../../../shell/office/band-slot' // owb-of-lm20
 import { BandDoorsContext } from '../../record/band/view/BandDoors' // owb-of-lm20
@@ -147,6 +148,8 @@ export interface OfficeDraftActions {
   table?: ProductsTableActions
   /** owr-s2-fl2 (full list row 9; rec.js:385): the customer's own columns on the Sent lines ("Add a column…" and a line's value). */
   ownColumns?: Pick<OrderLinesActions, 'onOwnValue' | 'onColumns'>
+  /** Session 2 PR 2: the draft's lines on THE grid (lib/lines-grid) — the page's write door; absent: the old table (a design case). */
+  grid?: DraftGridHost
   pieces?: PiecesWindowActions
   options?: OptionsWindowActions
   rowFiles?: FilesBoxActions & { onClose?: () => void }
@@ -247,6 +250,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         files: actions?.files,
         table: actions?.table,
         ownColumns: actions?.ownColumns, // owr-s2-fl6: the same window and port as the Sent lines
+        ...(actions?.grid ? { grid: actions.grid } : {}),
         onStillOpen: (entry) => actions?.onStillOpen?.(entry.rowId),
       }}
       onSendKey={() => (model.mayConfirm && record ? actions?.confirm?.onOpen?.() : undefined)}

@@ -8,6 +8,7 @@ import { DateField, Textarea } from '../../i18n/ds-parts'
 import { useHeldModel } from '../../order-lines/redraw'
 import { OrderLinesColumnsDoor, OrderLinesTable, type OrderLinesActions, type OrderLinesModel } from '../../order-lines/view/OrderLinesTable'
 import { WindowShell } from '../../window-shell/view/WindowShell'
+import { DraftLinesGrid, type DraftGridHost } from '../../lines-grid/draft/DraftLinesGrid'
 import type { ReadPictures } from '../../record-picture/cache'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
 import { SUBJECT_MAX, type HeaderDraft, type HeaderField, type ShipToOption, type StillOpenEntry } from '../model'
@@ -106,6 +107,8 @@ export interface DraftWindowActions {
   /** owr-s2-11 (walk 108): "Use <name> as the picture of the order" on a file of the mail (saved at once). */
   readonly onUsePicture?: (file: DraftFile) => void
   readonly lines?: OrderLinesActions
+  /** Session 2 PR 2: the lines on THE grid (lib/lines-grid) — its write door and the draft; absent: the old table (a design fixture). */
+  readonly grid?: DraftGridHost
   readonly onStillOpen?: (entry: StillOpenEntry) => void
   readonly onBanner?: (run: 'reload' | 'undo' | 'dismiss') => void
   readonly onOpenOrder?: () => void
@@ -438,9 +441,9 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
               {model.side.lines > 0 ? <Tag tone="neutral">{model.side.lines}</Tag> : null}
               <span className="fw-od-quiet">{t('window.linesHint')}</span>
               <span className="fw-odw-grow" />
-              <OrderLinesColumnsDoor model={model.lines} actions={actions.lines} />
+              {actions.grid ? null : <OrderLinesColumnsDoor model={model.lines} actions={actions.lines} />}
             </div>
-            <OrderLinesTable model={model.lines} actions={actions.lines} columnsDoor="host" />
+            {actions.grid ? <DraftLinesGrid model={model.lines} {...(actions.lines ? { actions: actions.lines } : {})} grid={actions.grid} /> : <OrderLinesTable model={model.lines} actions={actions.lines} columnsDoor="host" />}
             {slots?.panels}
           </section>
           </Card>

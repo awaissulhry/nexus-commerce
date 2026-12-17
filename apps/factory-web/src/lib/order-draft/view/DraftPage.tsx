@@ -19,7 +19,8 @@ import { StillOpen } from './StillOpen'
 import { Card } from '@nexus/ui/components'
 import { Tag } from '@nexus/ui/primitives'
 import { lineRowsOfDraft, ownColumnsOfRecord, type LinePrices, type LineRow, type ModelStyle, type NewDesignKind } from '../../order-lines/model'
-import { OrderLinesTable, type OrderLinesActions } from '../../order-lines/view/OrderLinesTable'
+import { OrderLinesTable, type OrderLinesActions, type OrderLinesModel } from '../../order-lines/view/OrderLinesTable'
+import { DraftLinesGrid, type DraftGridHost } from '../../lines-grid/draft/DraftLinesGrid'
 import '../order-draft.css'
 
 /**
@@ -89,6 +90,8 @@ export interface DraftPageActions {
   lines?: OrderLinesActions
   /** owr-s2-fl6 (row 9 on a DRAFT; prototype rec.js:385): the customer's own columns, joined to the `table`-mapped actions (SentLines' way). */
   ownColumns?: Pick<OrderLinesActions, 'onOwnValue' | 'onColumns'>
+  /** Session 2 PR 2: the lines on THE grid (lib/lines-grid) — its write door and the draft; absent: the old table (a design fixture). */
+  grid?: DraftGridHost
   /** A Still open item: the focus moves to its row (or the date card). */
   onStillOpen?: (entry: StillOpenEntry) => void
 }
@@ -331,6 +334,21 @@ function LinesCard({ model, request, actions, below, door }: { model: DraftPageM
   const fromTable = linesFromTable(actions?.table, rows, kinds)
   const lines = actions?.lines ?? (fromTable ? { ...fromTable, ...(actions?.ownColumns ?? {}) } : undefined)
   const count = rows.length
+  const linesModel: OrderLinesModel = {
+    rows,
+    mode: !request || request.status === 'DRAFT' ? 'draft' : 'sent',
+    columns: ownColumnsOfRecord(request?.ownColumns),
+    styles,
+    kinds,
+    prices: model.prices ?? null,
+    pending: false, // owr-s2-addline: the office's "Add a line" opens its window (no empty row)
+    removed: request?.removedLines ?? [],
+    writeHeld: model.writeHeld,
+    saving: model.saving,
+    columnsDoor: model.columnsDoor ?? false,
+    refusals: model.lineRefusals,
+    door,
+  }
   return (
     <Card padded>
       <section className="fw-od-section" id="od-products" tabIndex={-1} aria-labelledby="od-products-title">
@@ -340,25 +358,15 @@ function LinesCard({ model, request, actions, below, door }: { model: DraftPageM
           </h2>
           {count > 0 ? <Tag tone="neutral">{count === 1 ? t('tbl.count_one', { n: count }) : t('tbl.count_other', { n: count })}</Tag> : null}
         </div>
-        <OrderLinesTable
-          model={{
-            rows,
-            mode: !request || request.status === 'DRAFT' ? 'draft' : 'sent',
-            columns: ownColumnsOfRecord(request?.ownColumns),
-            styles,
-            kinds,
-            prices: model.prices ?? null,
-            pending: false, // owr-s2-addline: the office's "Add a line" opens its window (no empty row)
-            removed: request?.removedLines ?? [],
-            writeHeld: model.writeHeld,
-            saving: model.saving,
-            columnsDoor: model.columnsDoor ?? false,
-            refusals: model.lineRefusals,
-            door,
-          }}
-          actions={lines}
-          foot={below}
-        />
+        {actions?.grid ? (
+          // Session 2 PR 2: the lines on THE grid (lib/lines-grid); the host's write door and the draft as read.
+          <>
+            <DraftLinesGrid model={linesModel} {...(lines ? { actions: lines } : {})} grid={actions.grid} />
+            {below}
+          </>
+        ) : (
+          <OrderLinesTable model={linesModel} actions={lines} foot={below} />
+        )}
       </section>
     </Card>
   )

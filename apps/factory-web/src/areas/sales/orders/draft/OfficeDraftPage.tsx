@@ -14,7 +14,7 @@ import { COMPOSE_NS } from '../../../../lib/request-compose/model'
 import { heldProblem } from '../../../../lib/request-compose/files'
 import { contentTypeOf } from '../../../../lib/record-thread/attachments/model'
 import { putToStore, sha256Hex, StoreError } from '../../../../record-panels/store'
-import { TYPING_PAUSE_MS, changedByOf, choicesTyped, customLinesOf, draftFileCount, draftFilesOf, DRAFT_FILES_MAX, draftTitleOf, headerChanges, headerDirty, headerDraftOf, headerProblem, HEADER_FIELDS, optionHeld, personBody, personChanges, personDraftOf, personProblems, productRowsOf, sizesBody, todayIn, type HeaderDraft, type HeaderField, type PersonDraft } from '../../../../lib/order-draft/model'
+import { TYPING_PAUSE_MS, changedByOf, choicesTyped, customLinesOf, draftFileCount, draftFilesOf, DRAFT_FILES_MAX, draftMailName, draftTitleOf, headerChanges, headerDirty, headerDraftOf, headerProblem, HEADER_FIELDS, filesAddHeld, optionHeld, personBody, personChanges, personDraftOf, personProblems, productRowsOf, sizesBody, todayIn, uploadsOpenOf, type HeaderDraft, type HeaderField, type PersonDraft } from '../../../../lib/order-draft/model'
 import type { CustomLineFields, DraftChoice, DraftFile, DraftFilePart, DraftRecord, SavedBy } from '../../../../lib/order-draft/schema'
 import { DRAFT_NS, DraftDoorProvider, useDraftWords } from '../../../../lib/order-draft/words'
 import type { UploadRow } from '../../../../lib/order-draft/view/files'
@@ -421,6 +421,9 @@ function OfficeDraftContainer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [held, partyId, ensureDraft, write, port, today],
   )
+
+  // Session 2 PR 2: the draft holds 50 files at most (the grid's files window says so).
+  const fileCap = record ? filesAddHeld(record.request, { preview: false, offline: false, busy: false }) : null
 
   // ── the products table ────────────────────────────────────────────────────────────────────────────────────────────────
   const rowOf = (rowId: string) => (recordRef.current ? productRowsOf(recordRef.current.request, locale).find((row) => row.id === rowId) : undefined)
@@ -855,6 +858,18 @@ function OfficeDraftContainer() {
           onFiles: (rowId) => setRowFilesId(rowId),
           onRemove: remove,
           onAdd: () => addLine.open(), // owr-s2-addline: THE window (was the empty row)
+        },
+        // Session 2 PR 2: the draft's lines on THE grid — every typed cell and every paste through this page's one-row write (the seam).
+        grid: {
+          request: record?.request ?? null,
+          writeRow: (rowId, fields) => writeRow(rowId, fields),
+          onOwnValue: saveOwnValue,
+          files: {
+            onAdd: (rowId, sheets, list) => void addFiles(sheets ? 'SHEET' : 'REFERENCE', list, rowId),
+            onRemove: removeFile,
+            uploads,
+            addHeld: held ?? (record && !uploadsOpenOf(record.request) ? t('draftPage.files.closed', { draft: draftMailName(record.request, t) }) : fileCap ? t(fileCap) : null),
+          },
         },
         // owr-s2-fl2 (full list row 9): the customer's own columns on the Sent lines (the door: sentAdds); owr-s2-fl6: and a DRAFT's (draftColumns)
         ownColumns: {

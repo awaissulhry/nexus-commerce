@@ -9,7 +9,7 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalFrame, usePortalLive, usePortalUnsaved } from '../../shell/frame'
 import { addAddress } from '../account/api'
 import { addressBody, addressProblems, addressTyped, EMPTY_ADDRESS, type AddressDraft } from '../account/model'
-import { fetchCatalogue, fetchStyle } from '../catalogue/api'
+import { askNewDesign, fetchCatalogue, fetchStyle } from '../catalogue/api'
 import { saveText, useOffline } from '../orders/hooks'
 import { useDraftBook } from '../orders/book-doors' // owr-s2-7 step 1: For your customer
 import { fetchOrder } from '../orders/api' // owr-portal-fa (L3): the remade order's subject
@@ -103,7 +103,7 @@ import { pictureKindOf, type PictureChoice } from '../../../lib/record-picture/o
 import { NewAddressDialog, StylePickerDialog } from './view/Dialogs'
 import { ReorderPanel } from './view/ReorderPanel'
 import { UploadPanel } from './view/UploadPanel'
-import { OptionsWindow, PiecesWindow, RowFilesWindow } from '../../../lib/order-draft/view/RowWindows'
+import { OptionsWindow, PiecesWindow } from '../../../lib/order-draft/view/RowWindows'
 import { PersonDialog } from '../../../lib/order-draft/view/PeopleRoster'
 import { closedOf, draftListWords } from './model'
 import { ADD_TERM, draftAddDoorOf, withoutAddTerm } from '../../../lib/order-draft/add-door' // owr-s2-fl1 row 1: S4's add=1 door
@@ -288,7 +288,6 @@ function NewOrderContainer() {
   const [styles, setStyles] = useState<ModelStyle[] | null>(null)
   const [piecesWin, setPiecesWin] = useState<PiecesState | null>(null)
   const [optionsWin, setOptionsWin] = useState<OptionsState | null>(null)
-  const [rowFilesId, setRowFilesId] = useState<string | null>(null)
   const ownPricesRef = useRef(ownPrices)
   ownPricesRef.current = ownPrices
   // ---- end F-CP-154
@@ -1180,7 +1179,6 @@ function NewOrderContainer() {
 
   const piecesRow = piecesWin ? rowOf(piecesWin.rowId) : undefined
   const optionsRow = optionsWin ? rowOf(optionsWin.rowId) : undefined
-  const filesRow = rowFilesId ? rowOf(rowFilesId) : undefined
   const piecesLine = piecesRow && record ? (customLinesOf(record.request).find((line) => line.id === piecesRow.id && line.byPerson) ?? null) : null
   const draftName = record ? draftMailName(record.request, dw.t) : ''
   const fileCap = record ? filesAddHeld(record.request, { preview: false, offline: false, busy: false }) : null
@@ -1553,6 +1551,24 @@ function NewOrderContainer() {
             if (href) router.push(href)
           },
           onNewOrder: () => router.push(newOrderHref(frame.prefix)),
+          // Session 2 PR 2: the lines on THE grid — every typed cell and every paste through this page's one-row write (the seam);
+          // New… makes the customer's own design (only they and the factory see it) and puts it on the row.
+          grid: {
+            request: record?.request ?? null,
+            writeRow: (rowId, fields) => writeRow(rowId, fields),
+            files: {
+              onAdd: (rowId, sheets, list) => void addFiles(sheets ? 'SHEET' : 'REFERENCE', list, rowId),
+              onRemove: removeFile,
+              uploads,
+              // D14: while uploads from outside are closed, the e-mail way naming the draft (the mail's own words).
+              addHeld: heldWords ?? (record && !uploadsOpenOf(record.request) ? dw.t('draftPage.files.closed', { draft: draftName }) : fileCap ? dw.t(fileCap) : null),
+            },
+            newProduct: async ({ name, kind }) => {
+              const made = await askNewDesign(api, { name, kind }, newIdempotencyKey())
+              setStyles((now) => [...(now ?? []), { id: made.styleId, code: made.code, name, ownLabel: true, colours: [] }])
+              return made.styleId
+            },
+          },
           lines: {
             onModel: (rowId, choice) => void writeRow(rowId, modelFields(choice)),
             onMaterial: (rowId, value) => {
@@ -1641,16 +1657,6 @@ function NewOrderContainer() {
         <OptionsWindow
           model={{ row: optionsRow, topic: optionsWin.topic, typed: optionsWin.typed, addHeld: optionHeld(optionsRow.choices, optionsWin.topic, optionsWin.typed), busy: optionsWin.busy, failed: optionsWin.failed, writeHeld: heldWords }}
           actions={optionsActions}
-        />
-      ) : null}
-      {filesRow && record ? (
-        <RowFilesWindow
-          model={{
-            row: filesRow,
-            files: { files: filesRow.files, uploading: uploads.filter((row) => row.lineId === filesRow.id), open: uploadsOpenOf(record.request), addHeld: heldWords ?? (fileCap ? dw.t(fileCap) : null), removeHeld: heldWords, draftName, dropKey: 'mail.drop', accept: filesRow.sizing === 'MADE_TO_MEASURE' ? ACCEPT.SHEET : ACCEPT.REFERENCE },
-          }}
-          actions={{ onFiles: (list) => void addFiles(filesRow.sizing === 'MADE_TO_MEASURE' ? 'SHEET' : 'REFERENCE', list, filesRow.id), onRemove: removeFile }}
-          onClose={() => setRowFilesId(null)}
         />
       ) : null}
       {personModel ? <PersonDialog model={personModel} actions={personActions} /> : null}
