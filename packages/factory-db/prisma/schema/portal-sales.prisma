@@ -156,6 +156,12 @@ model PortalOrderRequest {
   /// partner role (its customer reads its request and its draft, never the link).
   inquiryId           String?   @db.Uuid
   // ── end owr-s2-ov1c
+  // ── s2-grid (owner round 2026-12-17, session 2 PR 1; plan D4): the lines grid's layout as the customer or the office left it —
+  // { "hidden": [key…], "order": [key…], "labels": { key: words } }, a key a built-in column's (status, product, size …) or
+  // "own:<id>" (one of the customer's own columns); null: the grid's own. Copied onto the order at Confirm; the customer's next
+  // draft starts with its last one. Never a price.
+  lineLayout          Json?     @db.JsonB
+  // ── end s2-grid
 
   company    Company                  @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   party      Party                    @relation(fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -301,6 +307,16 @@ model PortalOrderRequestLine {
   /// @grain price
   handUnitPrice     Decimal?  @db.Decimal(18, 6)
   // ── end owb-of-wf4
+  // ── s2-grid (owner round 2026-12-17, session 2 PR 1; plan items 1 and 5, D8)
+  /// The grid's own key of the row (1 to 64 letters, digits, "-" or "_"), once per request: a row sent twice with its key is
+  /// one line. null: a line written one at a time.
+  clientKey         String?
+  /// Where this line goes when not to the order's address: the plain address (the shape of SalesOrder.shipTo: name, line1,
+  /// line2, postalCode, city, province, country, contactName, phone), and the customer's address it was copied from (null:
+  /// typed for this line only, never added to the address book). Both null: the order's address. Never on a print paper or the floor.
+  shipTo            Json?     @db.JsonB
+  shipToAddressId   String?   @db.Uuid
+  // ── end s2-grid
 
   request         PortalOrderRequest       @relation(fields: [tenantId, partyId, requestId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
   // B-CP-005: optional (a DESCRIBED or MADE_TO_MEASURE line may name none); Restrict, not Prisma's SetNull default for an
@@ -317,8 +333,13 @@ model PortalOrderRequestLine {
   ownValues       OrderLineOwnValue[]      @relation("OrderLineOwnValueRequestLine")
   // owr-b-1: the leather picked (Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId).
   materialValue   OptionValue?             @relation("PortalOrderRequestLineMaterial", fields: [tenantId, materialValueId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  // s2-grid: the customer's address the line's own address was copied from (Restrict, not Prisma's SetNull default for an optional
+  // relation: that would also clear tenantId and partyId).
+  shipToAddress   PartyAddress?            @relation("PortalOrderRequestLineShipTo", fields: [tenantId, partyId, shipToAddressId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([tenantId, requestId, seq])
+  // s2-grid: one line per grid row key on a request (null keys are many).
+  @@unique([tenantId, requestId, clientKey])
   // The target of its size rows' reference: a size of the same party.
   @@unique([tenantId, partyId, id])
 }
@@ -608,11 +629,18 @@ model OrderChangeRequestLine {
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
   /// The partner user who asked.
   createdById    String?  @db.Uuid
+  /// s2-grid (owner round 2026-12-17, session 2 PR 1; plan item 5): the line's own delivery address asked, as on the order line
+  /// (the shape of SalesOrder.shipTo, and the customer's address it was copied from, or null: typed for this line only). Set
+  /// with the row, never changed (the row's guard). Both null: none asked.
+  shipTo          Json?   @db.JsonB
+  shipToAddressId String? @db.Uuid
 
   request   OrderChangeRequest @relation(fields: [tenantId, partyId, requestId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
   orderLine SalesOrderLine     @relation("OrderChangeRequestLineOrderLine", fields: [tenantId, partyId, orderLineId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
   // B-PR-23. Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId.
   colourway Colourway?         @relation("OrderChangeRequestLineColourway", fields: [tenantId, styleId, colourwayId], references: [tenantId, styleId, id], onDelete: Restrict, onUpdate: Restrict)
+  // s2-grid. Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId and partyId.
+  shipToAddress PartyAddress?  @relation("OrderChangeRequestLineShipTo", fields: [tenantId, partyId, shipToAddressId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([tenantId, requestId, orderLineId, size])
 }
