@@ -81,6 +81,12 @@ export function fileActsOf(file: CellFile, door: { /** The host opens it, or sav
   return acts
 }
 
+/**
+ * Which address the files window may let go of when its big view closes: only one it made itself (a file read through the host's
+ * `onView`). A host's own address (a draft's preview, a `blob:` the host keeps for its cells) is never on that list.
+ */
+export const madeByWindow = (made: ReadonlySet<string>, url: string | null | undefined): url is string => !!url && made.has(url)
+
 // ---- the honest words: what may go up (the server's KIND_RULES; it checks again) -------------------------------------------------
 export const PICTURE_MAX_BYTES = 15 * 1024 * 1024
 export const FILE_MAX_BYTES = 25 * 1024 * 1024

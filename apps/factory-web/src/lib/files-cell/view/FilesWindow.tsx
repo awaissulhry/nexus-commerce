@@ -1,13 +1,13 @@
 'use client'
 
-import { useMemo, useRef, useState, type ClipboardEvent, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactElement, type ReactNode } from 'react'
 import { Download, Eye, Pencil, RefreshCcw, RotateCcw, Trash2 } from 'lucide-react'
 import { Button, Input } from '@nexus/ui/primitives'
 import { Banner, Thumbnail } from '@nexus/ui/components'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { FileDropzone, FileRow, Lightbox, Modal } from '../../i18n/ds-parts'
 import { useT } from '../../i18n/provider'
-import { FILES_ACCEPT, FILES_CELL_NS, FILES_PER_ORDER, fileActsOf, fileRefusalOf, fileSignOf, liveFiles, removedFiles, renamedOf, type CellFile, type FileAct } from '../model'
+import { FILES_ACCEPT, FILES_CELL_NS, FILES_PER_ORDER, fileActsOf, fileRefusalOf, fileSignOf, liveFiles, madeByWindow, removedFiles, renamedOf, type CellFile, type FileAct } from '../model'
 import { signIconOf } from './FilesCell'
 
 /** A file going up now, or one that did not go (its words). */
@@ -93,15 +93,34 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
   const [unread, setUnread] = useState<string | null>(null)
   /** The file could not be read: said here, the window stays. */
   const failed = (file: CellFile) => () => setUnread(t('file.openFailed', { name: file.name ?? '' }))
+  /** The addresses this window made (a read through `onView`): only these are let go of; a host's own stay as they are. */
+  const made = useRef(new Set<string>())
+  const open = useRef(true)
+  useEffect(
+    () => () => {
+      open.current = false
+      for (const url of made.current) URL.revokeObjectURL(url)
+      made.current.clear()
+    },
+    [],
+  )
   const view = (file: CellFile) => {
     setUnread(null)
     if (!door.onView) return setBig(file)
     Promise.resolve(door.onView(file))
-      .then((url) => (url ? setBig({ ...file, url }) : undefined))
+      .then((url) => {
+        if (!url) return
+        if (!open.current) return URL.revokeObjectURL(url) // the window closed while it was read
+        made.current.add(url)
+        setBig({ ...file, url })
+      })
       .catch(failed(file))
   }
   const closeBig = () => {
-    if (big?.url?.startsWith('blob:')) URL.revokeObjectURL(big.url)
+    if (madeByWindow(made.current, big?.url)) {
+      made.current.delete(big!.url!)
+      URL.revokeObjectURL(big!.url!)
+    }
     setBig(null)
   }
   const download = (file: CellFile) => {

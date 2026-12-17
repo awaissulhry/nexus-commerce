@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { catalogueFor, createTranslator } from '../i18n/messages'
-import { cellFacesOf, fileActsOf, fileRefusalOf, fileSignOf, liveFiles, renamedOf, FILES_PER_ORDER, type CellFile } from './model'
+import { cellFacesOf, fileActsOf, fileRefusalOf, fileSignOf, liveFiles, madeByWindow, renamedOf, FILES_PER_ORDER, type CellFile } from './model'
 
 const file = (over: Partial<CellFile> & { id: string }): CellFile => ({ name: `${over.id}.pdf`, contentType: 'application/pdf', sizeBytes: 1000, status: 'AVAILABLE', ...over })
 const ALL_DOOR = { rename: true, replace: true, remove: true, putBack: true }
@@ -70,5 +71,21 @@ describe('honest words: what may go up', () => {
     expect(renamedOf('logo.pdf', 'Logo front')).toBe('Logo front.pdf')
     expect(renamedOf('logo.pdf', 'logo.pdf')).toBeNull()
     expect(renamedOf('logo.pdf', '  ')).toBeNull()
+  })
+})
+
+describe('the big view lets go only of what the window made', () => {
+  it('a host’s own blob: address (a draft’s preview) is never let go of; one read through onView is', () => {
+    const made = new Set(['blob:made-here'])
+    expect(madeByWindow(made, 'blob:of-the-draft')).toBe(false)
+    expect(madeByWindow(made, 'https://files.example.com/a.webp')).toBe(false)
+    expect(madeByWindow(made, null)).toBe(false)
+    expect(madeByWindow(made, 'blob:made-here')).toBe(true)
+  })
+  it('the window revokes through that rule only, and what is left when it closes', () => {
+    const view = readFileSync(new URL('./view/FilesWindow.tsx', import.meta.url), 'utf8')
+    expect(view).not.toMatch(/startsWith\('blob:'\)/)
+    expect(view).toContain('if (madeByWindow(made.current, big?.url))')
+    expect(view).toContain('for (const url of made.current) URL.revokeObjectURL(url)')
   })
 })
