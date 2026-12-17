@@ -18,6 +18,7 @@ import {
 import type { CustomerFileAct } from '@nexus/factory-domain/sales/orders/change-notes'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { quietText, type QuietLineKey } from '@nexus/factory-domain/threads/quiet-lines'
+import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { portalUploadWords } from '@nexus/factory-domain/threads/partner/uploads'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import type { FileView } from '../../../platform/files/contract'
@@ -25,6 +26,7 @@ import { contentWalledFor } from '../../../platform/files/content-wall'
 import { completeUpload, contextOf, mayWrite, readOfficeReached, SELECT_FOR, systemCallerOf, tenantOf, viewOf, type OfficeRow } from '../../../platform/files/files'
 import { MADE_WORDS, madePapersOf } from '../../../platform/files/made'
 import { fileLivePartyId } from '../../../platform/files/record-scope'
+import { assertOutsideUploadsOpen, outsideUploadsWords } from '../../../platform/files/multipart/outside'
 import { fileMachine, uploadProblems, type FileKind } from '../../../platform/files/rules'
 import { SCAN_REASONS } from '../../../platform/files/scan/rules'
 import type { FilesRuntime } from '../../../platform/files/service'
@@ -35,6 +37,7 @@ import { partnerUploader, UPLOAD_ACTION } from '../../../platform/threads/partne
 import { writeQuietLine, writeQuietLineAfter } from '../../../platform/threads/quiet-lines'
 import { portalReader, type PortalReader } from '../portal-orders/access'
 import { familyPlaceOf, familyRecordsOf, isOpenOrder, isOrderFamily, type FamilyPlace } from './family'
+import { FILE_ACT_REFUSALS, isClosedOrder, isEndedRequest, isRequestFile, isRequestSheet, portalChangeRefusal, portalPutBackRefusal, putBackOffered, type FileActRefusal } from './rules'
 
 /**
  * s3-files (owner round 2026-12-17, Session 3 PR 1, N11 / N31; contract § 1, § 3, § 5) — files like Gmail on an order's family
@@ -53,7 +56,10 @@ import { familyPlaceOf, familyRecordsOf, isOpenOrder, isOrderFamily, type Family
  * THE WALLS: a file is found by its id only through its record (./family.ts): another company's or customer's file — and a file the
  * person may not open (not shared with the party, priced without the price grain, walled content) — is "File not found." (404, never
  * 403, never counted). The factory's own file on the customer's order: 403 in words. A file outside the family: 409 in words (it is
- * deleted as before). A fiscal paper or a paper Nexus made is never removed.
+ * deleted as before). A fiscal paper or a paper Nexus made is never removed. ./rules.ts: nothing changes from the portal on a closed or
+ * cancelled order, from either door on a withdrawn or refused request; a measurement sheet of a Draft / Sent order is changed by neither door here (the draft's own remove deletes it, with its
+ * people); the customer puts back only what its own side removed. A new version from the portal is an upload from outside: it waits
+ * for the virus scanner as every other one (assertOutsideUploadsOpen).
  *
  * WRITES: one command per act — the files (status, its version), one audit row on the file asked (the act, every file id, the order's
  * place), file.removed / file.put_back. The portal's act runs as the tenant's system over the order's company and the party (the
@@ -292,14 +298,33 @@ async function officeFamilyFile(caller: CommandCaller, fileId: string): Promise<
   const place = await caller.withClient((client) => familyPlaceOf(client, file))
   if (!place) throw new ConflictError(FILE_ACT_WORDS.notFamily)
   mayWrite(caller, FILES_DELETE, { companyId: place.companyId, floorSiteId: null, partyId: place.partyId })
+  if (isRequestFile(file) && isEndedRequest(place.requestStatus)) throw new ConflictError(FILE_ACT_REFUSALS.ENDED_REQUEST.en)
+  if (isRequestSheet(file)) throw new ConflictError(FILE_ACT_REFUSALS.REQUEST_SHEET.en)
   return { file, place }
 }
 
-/** Whether a file is one of the order family's (the office's Delete then removes it: ./routes.ts and platform/files/routes.ts). */
+/**
+ * The files module's own Rename, new version and Restore (platform/files/routes.ts) on a file of a Draft / Sent order withdrawn or not
+ * accepted: refused (409 in words), as Remove and Put back. A file out of the person's reach stays "File not found." (404).
+ */
+export async function refuseEndedRequestFile(caller: CommandCaller, fileId: string): Promise<void> {
+  if (!isUuid(fileId) || contextOf(caller).audience !== 'office') return
+  const row = await caller.withClient((client) => client.storedFile.findUnique({ where: { id: fileId }, select: { recordType: true, recordId: true } }))
+  if (!row || !isRequestFile(row)) return
+  const place = await caller.withClient((client) => familyPlaceOf(client, row))
+  if (!isEndedRequest(place?.requestStatus ?? null)) return
+  await readOfficeReached(caller, fileId)
+  throw new ConflictError(FILE_ACT_REFUSALS.ENDED_REQUEST.en)
+}
+
+/**
+ * Whether a file is one of the order family's (the office's Delete then removes it: ./routes.ts and platform/files/routes.ts). A
+ * request's measurement sheet is not (./rules.ts): its Delete stays the files module's own (body data: gone for good, as before).
+ */
 export async function isFamilyFile(caller: CommandCaller, fileId: string): Promise<boolean> {
   if (!isUuid(fileId) || contextOf(caller).audience !== 'office') return false
-  const row = await caller.withClient((client) => client.storedFile.findUnique({ where: { id: fileId }, select: { recordType: true, recordId: true } }))
-  return row !== null && (await caller.withClient((client) => familyPlaceOf(client, row))) !== null
+  const row = await caller.withClient((client) => client.storedFile.findUnique({ where: { id: fileId }, select: { recordType: true, recordId: true, category: true } }))
+  return row !== null && !isRequestSheet(row) && (await caller.withClient((client) => familyPlaceOf(client, row))) !== null
 }
 
 /** The office's quiet line of an act on a file the customer can open (inside the act's command). */
@@ -407,7 +432,8 @@ interface PortalFile {
 /**
  * The customer's OWN file of the family as the person may change it now: found only through its record (another company's or
  * customer's, not shared with the party, priced without the price grain, walled: "File not found."), never a preview, portal.upload
- * over the order, the customer's own document (else 403 in words).
+ * over the order, the customer's own document (else 403 in words), on an order still going (not closed, withdrawn or refused), never a
+ * request's measurement sheet (409 in words: ./rules.ts).
  */
 async function portalOwnFile(app: FastifyInstance, request: FastifyRequest, fileId: string, status: 'AVAILABLE' | 'REMOVED' | 'PENDING_UPLOAD' | 'ANY_LIVE'): Promise<PortalFile> {
   const reader = portalReader(app, request)
@@ -427,8 +453,13 @@ async function portalOwnFile(app: FastifyInstance, request: FastifyRequest, file
   }
   const owner = await system.withClient((client) => ownerOf(client, file))
   if (owner.side !== 'CUSTOMER' || owner.partyId !== partyId) throw new ForbiddenError(FILE_ACT_WORDS.factoryFile)
+  const refusal = portalChangeRefusal(file, place.orderStatus, place.requestStatus)
+  if (refusal) throw refusedInWords(refusal, reader)
   return { reader, file, place, uploader: partnerUploader(request, reader.session.tenantId, place.companyId, partyId), system }
 }
+
+/** A refusal of ./rules.ts in the person's language (409). */
+const refusedInWords = (refusal: FileActRefusal, reader: PortalReader): InvalidStateError => new InvalidStateError(FILE_ACT_REFUSALS[refusal][partnerLocaleOf(reader.session.person.locale)])
 
 /** The person's own row of a portal act (the order log names them) and, after the print, the change the office and the floor hear of. */
 async function portalPersonRow(app: FastifyInstance, request: FastifyRequest, own: PortalFile, args: { readonly action: Permission; readonly fileId: string; readonly fileIds: readonly string[]; readonly act: CustomerFileAct | null; readonly idempotencyKey: string | undefined; readonly reason?: string | null; readonly more?: Record<string, unknown> }): Promise<void> {
@@ -466,8 +497,8 @@ async function portalView(own: PortalFile, fileId: string): Promise<FileView> {
 /** POST /portal/files/:fileId/remove */
 export async function portalRemoveFile(app: FastifyInstance, request: FastifyRequest, fileId: string, input: { readonly reason?: string | null | undefined }, idempotencyKey?: string): Promise<{ file: FileView }> {
   const own = await portalOwnFile(app, request, fileId, 'AVAILABLE')
-  const { result: done } = await command(own.uploader, { name: 'files.removeForCustomer', idempotencyKey, input: { fileId, reason: input.reason ?? null } }, async (tools) => {
-    const act = await removeInCommand(tools, { fileId, place: own.place, action: 'files.removeForCustomer', reason: input.reason })
+  const { result: done } = await command(own.uploader, { name: PORTAL_REMOVE_SYSTEM_ACTION, idempotencyKey, input: { fileId, reason: input.reason ?? null } }, async (tools) => {
+    const act = await removeInCommand(tools, { fileId, place: own.place, action: PORTAL_REMOVE_SYSTEM_ACTION, reason: input.reason })
     return { fileIds: [...act.fileIds] }
   })
   await portalPersonRow(app, request, own, { action: PORTAL_FILE_REMOVED_ACTION, fileId, fileIds: done.fileIds, act: 'REMOVED', idempotencyKey, reason: input.reason })
@@ -475,9 +506,12 @@ export async function portalRemoveFile(app: FastifyInstance, request: FastifyReq
   return { file: await portalView(own, fileId) }
 }
 
-/** POST /portal/files/:fileId/put-back */
+/** POST /portal/files/:fileId/put-back — only what the customer's own side removed (a file the factory removed: 409 in words). */
 export async function portalPutBackFile(app: FastifyInstance, request: FastifyRequest, fileId: string, idempotencyKey?: string): Promise<{ file: FileView }> {
   const own = await portalOwnFile(app, request, fileId, 'REMOVED')
+  const removed = await own.system.withClient((client) => removedFactsOf(client, 'portal', own.reader.session.partyId, [own.file]))
+  const refusal = portalPutBackRefusal(removed.get(fileId)?.removedBy)
+  if (refusal) throw refusedInWords(refusal, own.reader)
   const { result: done } = await command(own.uploader, { name: 'files.putBackForCustomer', idempotencyKey, input: { fileId } }, async (tools) => {
     const act = await putBackInCommand(tools, { fileId, place: own.place, action: 'files.putBackForCustomer' })
     return { fileIds: [...act.fileIds] }
@@ -498,6 +532,7 @@ export async function portalRenameFile(runtime: FilesRuntime, app: FastifyInstan
 
 /** POST /portal/files/:fileId/versions — the office's new version (announced; its bytes go to the store), on the customer's own file. */
 export async function portalNewVersion(runtime: FilesRuntime, app: FastifyInstance, request: FastifyRequest, fileId: string, input: { readonly originalName: string; readonly contentType: string; readonly sizeBytes: number; readonly sha256: string }, idempotencyKey?: string) {
+  assertOutsideUploadsOpen()
   const own = await portalOwnFile(app, request, fileId, 'AVAILABLE')
   // The sharing stays the current version's (the customer chooses none); the answer: the partner's columns of the new version.
   const made = await requestNewVersion(runtime, own.uploader, fileId, { originalName: input.originalName, contentType: input.contentType, sizeBytes: input.sizeBytes, sha256: input.sha256 }, idempotencyKey, { commandName: 'files.requestVersionForCustomer' })
@@ -538,12 +573,13 @@ export interface ListedFile {
   readonly sha256: string
   readonly recordType: string
   readonly recordId: string
+  readonly category: OfficeRow['category']
 }
 
 /** A version sent in parts, too large to copy: it is renamed by a new upload only. */
 const tooLargeToCopy = (file: Pick<OfficeRow, 'kind' | 'contentType' | 'sizeBytes' | 'sha256'>): boolean => uploadProblems({ kind: file.kind as FileKind, contentType: file.contentType, sizeBytes: file.sizeBytes, sha256: file.sha256 }).length > 0
 
-/** The office: rename and replace with files.upload, remove with files.delete over the order; never a fiscal paper or a paper Nexus made. */
+/** The office: rename and replace with files.upload, remove with files.delete over the order; never a fiscal paper, a paper Nexus made or a request's measurement sheet (./rules.ts). */
 export async function officeCanChange(db: Reader, actor: Parameters<typeof can>[0], scope: ScopedRecord, files: readonly ListedFile[]): Promise<Map<string, CanChange>> {
   const out = new Map<string, CanChange>()
   if (files.length === 0) return out
@@ -551,23 +587,28 @@ export async function officeCanChange(db: Reader, actor: Parameters<typeof can>[
   const upload = can(actor, FILES_UPLOAD, scope)
   const remove = can(actor, FILES_DELETE, scope)
   for (const file of files) {
-    const fixed = file.kind === 'FISCAL_ARCHIVE' || made.has(file.id)
+    const fixed = file.kind === 'FISCAL_ARCHIVE' || made.has(file.id) || isRequestSheet(file)
     const family = isOrderFamily(file.recordType)
     out.set(file.id, fixed ? NO_CHANGE : { rename: upload && !tooLargeToCopy(file), replace: upload, remove: remove && family })
   }
   return out
 }
 
-/** The portal: the customer's own files of the family only, with portal.upload, never a preview. */
-export async function portalCanChange(db: Reader, who: { readonly preview: boolean; readonly actor: Parameters<typeof can>[0] }, scope: ScopedRecord & { readonly partyId: string }, files: readonly ListedFile[]): Promise<Map<string, CanChange>> {
+/**
+ * The portal: the customer's own files of the family only, with portal.upload, never a preview, nothing on a closed order and never a
+ * request's measurement sheet (./rules.ts); Replace only while uploads from outside are open (it is one). `orderStatus`: the order's
+ * (null: a request not confirmed yet).
+ */
+export async function portalCanChange(db: Reader, who: { readonly preview: boolean; readonly actor: Parameters<typeof can>[0] }, scope: ScopedRecord & { readonly partyId: string }, files: readonly ListedFile[], orderStatus: string | null): Promise<Map<string, CanChange>> {
   const out = new Map<string, CanChange>()
-  if (files.length === 0 || who.preview || !can(who.actor, PORTAL_UPLOAD, scope)) return out
+  if (files.length === 0 || isClosedOrder(orderStatus) || who.preview || !can(who.actor, PORTAL_UPLOAD, scope)) return out
   const made = await madePapersOf(db, files.map((file) => file.id))
   const owners = await ownersOf(db, files)
+  const replace = outsideUploadsWords() === null
   for (const file of files) {
-    if (!isOrderFamily(file.recordType) || file.kind === 'FISCAL_ARCHIVE' || made.has(file.id)) continue
+    if (!isOrderFamily(file.recordType) || file.kind === 'FISCAL_ARCHIVE' || made.has(file.id) || portalChangeRefusal(file, orderStatus)) continue
     const owner = owners.get(file.id)
-    if (owner?.side === 'CUSTOMER' && owner.partyId === scope.partyId) out.set(file.id, { rename: !tooLargeToCopy(file), replace: true, remove: true })
+    if (owner?.side === 'CUSTOMER' && owner.partyId === scope.partyId) out.set(file.id, { rename: !tooLargeToCopy(file), replace, remove: true })
   }
   return out
 }
@@ -603,8 +644,14 @@ export interface RemovedFacts {
   readonly removedBy: SenderFace
 }
 
-/** The audit actions of a remove (the office's, and the customer person's own row of a portal act). */
-const REMOVE_ROWS = [FILE_REMOVED_ACTION, PORTAL_FILE_REMOVED_ACTION] as const
+/**
+ * The audit actions of a remove on the file: the office's, the customer person's own row of a portal act, and that act's system half
+ * (the customer's as well: it stands alone when the person's row was never written).
+ */
+const PORTAL_REMOVE_SYSTEM_ACTION = 'files.removeForCustomer'
+const REMOVE_ROWS = [FILE_REMOVED_ACTION, PORTAL_FILE_REMOVED_ACTION, PORTAL_REMOVE_SYSTEM_ACTION] as const
+/** A draft's own remove (portal-ordering/draft-files.ts): the person's row on the request, the file in `after.fileId`. */
+const DRAFT_REMOVE_ACTION = 'portalOrdering.removeDraftFile'
 
 /**
  * When and by whom each removed file was removed (the newest remove naming it): the office reads the person by name (an office person,
@@ -615,15 +662,23 @@ export async function removedFactsOf(db: Reader, door: 'office' | 'portal', view
   if (files.length === 0) return out
   const ids = files.map((file) => file.id)
   const rows = await db.auditLog.findMany({
-    where: { action: { in: [...REMOVE_ROWS] }, recordType: 'StoredFile', OR: [{ recordId: { in: ids } }, ...ids.slice(0, 200).map((id) => ({ after: { path: ['fileIds'], array_contains: [id] } }))] },
-    select: { at: true, audience: true, actorId: true, partyId: true, recordId: true, after: true },
+    where: {
+      OR: [
+        { action: { in: [...REMOVE_ROWS] }, recordType: 'StoredFile', OR: [{ recordId: { in: ids } }, ...ids.slice(0, 200).map((id) => ({ after: { path: ['fileIds'], array_contains: [id] } }))] },
+        { action: DRAFT_REMOVE_ACTION, recordType: 'PortalOrderRequest', OR: ids.slice(0, 200).map((id) => ({ after: { path: ['fileId'], equals: id } })) },
+      ],
+    },
+    select: { at: true, action: true, audience: true, actorId: true, partyId: true, recordId: true, after: true },
     orderBy: [{ at: 'desc' }, { id: 'desc' }],
     take: 1000,
   })
   const names = await namesOf(db, rows.map((row) => row.actorId))
   for (const file of files) {
-    const row = rows.find((entry) => entry.recordId === file.id || (Array.isArray((entry.after as { fileIds?: unknown } | null)?.fileIds) && ((entry.after as { fileIds: unknown[] }).fileIds).includes(file.id)))
-    const customer = row !== undefined && (row.audience === 'PARTNER' || row.audience === 'LINK')
+    const row = rows.find((entry) => {
+      const after = entry.after as { fileId?: unknown; fileIds?: unknown } | null
+      return entry.recordId === file.id || after?.fileId === file.id || (Array.isArray(after?.fileIds) && after.fileIds.includes(file.id))
+    })
+    const customer = row !== undefined && (row.audience === 'PARTNER' || row.audience === 'LINK' || row.action === PORTAL_REMOVE_SYSTEM_ACTION)
     const name = row ? (names.get(row.actorId) ?? '') : ''
     const removedBy: SenderFace = customer
       ? { side: 'CUSTOMER', name: door === 'portal' && row!.partyId !== viewerPartyId ? '' : name }
@@ -640,22 +695,64 @@ export interface FileActsFace {
   readonly canChange: CanChange
 }
 
+interface RequestActsReader {
+  readonly door: 'portal' | 'office'
+  readonly preview: boolean
+  readonly actor: Parameters<typeof can>[0]
+}
+interface RequestOfFiles {
+  readonly companyId: string
+  readonly partyId: string
+  readonly salesOrderId: string | null
+  readonly status: string
+}
+
+/** The status of the order a request became (null: none yet): the routes ask it, and a closed one changes nothing from the portal. */
+const orderStatusOf = async (db: Reader, request: RequestOfFiles): Promise<string | null> =>
+  request.salesOrderId ? ((await db.salesOrder.findUnique({ where: { id: request.salesOrderId }, select: { status: true } }))?.status ?? null) : null
+
 /**
  * The request read's files (contract § 4, the request twin): who sent each one and what the reader may change on it — the office by its
  * files rights, the portal on its own files only (never a preview). Read in the tenant's scope (`db`: the partner role reads no creator).
  */
-export async function requestFileActsOf(db: Reader, who: { readonly door: 'portal' | 'office'; readonly preview: boolean; readonly actor: Parameters<typeof can>[0] }, scope: { readonly companyId: string; readonly partyId: string }, files: readonly ListedFile[]): Promise<Map<string, FileActsFace>> {
+export async function requestFileActsOf(db: Reader, who: RequestActsReader, request: RequestOfFiles, files: readonly ListedFile[], orderStatus?: string | null): Promise<Map<string, FileActsFace>> {
   const out = new Map<string, FileActsFace>()
   if (files.length === 0) return out
+  const scope = { companyId: request.companyId, partyId: request.partyId }
   const owners = await ownersOf(db, files)
   const names = await namesOf(db, [...owners.values()].flatMap((owner) => (owner.actorId ? [owner.actorId] : [])))
-  const change = who.door === 'office' ? await officeCanChange(db, who.actor, scope, files) : await portalCanChange(db, who, scope, files)
+  const change = isEndedRequest(request.status) ? new Map<string, CanChange>() : who.door === 'office' ? await officeCanChange(db, who.actor, scope, files) : await portalCanChange(db, who, scope, files, orderStatus === undefined ? await orderStatusOf(db, request) : orderStatus)
   for (const file of files) {
     const owner = owners.get(file.id)
     const name = owner?.actorId ? names.get(owner.actorId) : undefined
     const own = owner?.side === 'CUSTOMER' && owner.partyId === scope.partyId
     const from: SenderFace = own ? { side: 'CUSTOMER', name: name ?? '' } : { side: 'FACTORY', name: who.door === 'portal' ? THE_FACTORY : (name ?? THE_FACTORY) }
     out.set(file.id, { from, canChange: change.get(file.id) ?? NO_CHANGE })
+  }
+  return out
+}
+
+export interface RemovedFileFace {
+  readonly from: SenderFace
+  readonly removedAt: Date
+  readonly removedBy: SenderFace
+  readonly canPutBack: boolean
+}
+
+/**
+ * The request read's REMOVED files (`removedFiles`; contract § 9): who sent each one, when and by whom it was removed, and whether the
+ * reader may put it back (./rules.ts putBackOffered). Read in the tenant's scope, for the rows the reader's own scope and walls let through.
+ */
+export async function requestRemovedFilesOf(db: Reader, who: RequestActsReader, request: RequestOfFiles, files: readonly (ListedFile & { readonly updatedAt: Date })[]): Promise<Map<string, RemovedFileFace>> {
+  const out = new Map<string, RemovedFileFace>()
+  if (files.length === 0) return out
+  const orderStatus = await orderStatusOf(db, request)
+  const acts = await requestFileActsOf(db, who, request, files, orderStatus)
+  const facts = await removedFactsOf(db, who.door, who.door === 'portal' ? request.partyId : null, files)
+  for (const file of files) {
+    const act = acts.get(file.id)
+    const fact = facts.get(file.id)
+    if (act && fact) out.set(file.id, { from: act.from, ...fact, canPutBack: putBackOffered({ door: who.door, mayRemove: act.canChange.remove, requestStatus: request.status, orderStatus, removedBy: fact.removedBy }) })
   }
   return out
 }

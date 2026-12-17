@@ -21,8 +21,10 @@ import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard, mailedCode, portalBrowser, portalWorld } from '../../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Browser, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { useScanner } from '../../../platform/files/scan/service'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { findMarkers, markersOf, productionTwoBrands, twoBrandIds, twoBrandSessions, type Marker, type ProductionTwoBrands } from '../../production/testing/two-brands'
+import { FILE_ACT_REFUSALS } from './rules'
 
 /**
  * s3-files (owner round 2026-12-17, Session 3 PR 1, N11 / N31; contract § 8) — files like Gmail on an order's files, through the real
@@ -31,7 +33,9 @@ import { findMarkers, markersOf, productionTwoBrands, twoBrandIds, twoBrandSessi
  * Alpha, an office-only file, and Alpha's own file (uploaded from Alpha's portal). The brand wall on every new route, the customer's own
  * file only (D2), Remove hiding the file from every list (both doors, the zip, the generic list, the download) and Put back bringing it
  * back, the quiet lines (none for an office-only file), the person's Delete of a removed file refused, the bytes kept, and an office
- * upload named like a price paper born priced. Every name is made up. Run with
+ * upload named like a price paper born priced. The review's rules (./rules.ts): a file the factory removed is put back by the factory
+ * only, no new version from the portal while uploads from outside are closed, nothing changes on a closed or cancelled order. Every
+ * name is made up. Run with
  * `node scripts/factory/run-pg-tests.mjs modules/sales/file-acts/file-acts`.
  */
 
@@ -300,6 +304,74 @@ describe('s3-files: files like Gmail on an order (contract § 8)', { timeout: SL
     const answer = await office('POST', '/files', { companyId: companyA, recordType: 'SalesOrder', recordId: w.a.salesOrderId, kind: 'DOCUMENT', originalName: 'listino.pdf', contentType: 'application/pdf', sizeBytes: bytes.length, sha256: sha(bytes) })
     expect(answer.status, JSON.stringify(answer.body).slice(0, 300)).toBe(201)
     expect(await admin(`SELECT priced FROM "StoredFile" WHERE id = $1`, [answer.body.file.id])).toEqual([{ priced: true }])
+  })
+
+  it('6: the customer does not put back its own file the FACTORY removed (409 in words, no button); the factory puts it back', async () => {
+    const removed = await office('POST', `/files/${files.own}/remove`, { reason: 'Made-up: not for this order' })
+    expect(removed.status, JSON.stringify(removed.body)).toBe(200)
+    expect(everyFile(await get('alpha', portalFiles(w.a.salesOrderId, true))).find((file) => file.id === files.own)).toMatchObject({ status: 'REMOVED', removedBy: { side: 'FACTORY' }, canPutBack: false })
+    const refused = await post('alpha', `/portal/files/${files.own}/put-back`, {})
+    expect([refused.status, refused.body.error?.message]).toEqual([409, FILE_ACT_REFUSALS.FACTORY_REMOVED.en])
+    expect(await admin(`SELECT status::text AS status FROM "StoredFile" WHERE id = $1`, [files.own])).toEqual([{ status: 'REMOVED' }])
+    expect(everyFile((await office('GET', officeFiles(w.a.salesOrderId, true))).body).find((file) => file.id === files.own)).toMatchObject({ canPutBack: true })
+    expect((await office('POST', `/files/${files.own}/put-back`, {})).status).toBe(200)
+    expect(listed(await get('alpha', portalFiles(w.a.salesOrderId)))).toContain(files.own)
+  })
+
+  it('2: while uploads from outside are closed (staging, no virus scanner) the portal sends no new version and shows no Replace', async () => {
+    const before = process.env.FACTORY_ENV
+    useScanner(null)
+    process.env.FACTORY_ENV = 'staging'
+    try {
+      const own = everyFile(await get('alpha', portalFiles(w.a.salesOrderId))).find((file) => file.id === files.own)
+      expect(own).toMatchObject({ canChange: { rename: true, replace: false, remove: true } })
+      const refused = await post('alpha', `/portal/files/${files.own}/versions`, { originalName: 'T-S3F-A next.pdf', contentType: 'application/pdf', sizeBytes: 10, sha256: 'a'.repeat(64) })
+      expect([refused.status, refused.body.error?.issues?.[0]?.path]).toEqual([503, 'refusal/UPLOADS_CLOSED'])
+    } finally {
+      if (before === undefined) delete process.env.FACTORY_ENV
+      else process.env.FACTORY_ENV = before
+      useScanner(undefined)
+    }
+    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "StoredFile" WHERE "seriesId" = $1 AND "versionNo" > 1`, [files.own]))[0]!.n).toBe(0)
+  })
+
+  it('1: on a closed or cancelled order nothing changes from the portal — no button, every route 409 in words', async () => {
+    const orderId = w.a.salesOrderId
+    const [was] = await admin<{ status: string }>(`SELECT status::text AS status FROM "SalesOrder" WHERE id = $1`, [orderId])
+    const bytes = pdf('alpha next version')
+    const pending = await post('alpha', `/portal/files/${files.own}/versions`, { originalName: 'T-S3F-A own logo 2.pdf', contentType: 'application/pdf', sizeBytes: bytes.length, sha256: sha(bytes) })
+    expect(pending.status, JSON.stringify(pending.body)).toBe(201)
+    const gone = await fileOn('SalesOrder', orderId, 'T-S3F-A gone.pdf', ids.a)
+    expect((await office('POST', `/files/${gone}/remove`, {})).status).toBe(200)
+    const setStatus = (status: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "SalesOrder" SET status = '${status}', "closedAt" = ${status === 'CLOSED' ? 'now()' : 'NULL'}, "cancelReason" = ${status === 'CANCELLED' ? `'Made-up reason'` : 'NULL'} WHERE id = '${orderId}'; COMMIT;`)
+    try {
+      for (const status of ['CLOSED', 'CANCELLED']) {
+        await setStatus(status)
+        for (const file of everyFile(await get('alpha', portalFiles(orderId)))) expect(file.canChange, `${status} ${file.id}`).toEqual({ rename: false, replace: false, remove: false })
+        for (const file of everyFile(await get('alpha', portalFiles(orderId, true)))) expect(file.canPutBack).toBe(false)
+        for (const [url, body] of [
+          [`/portal/files/${files.own}/remove`, {}],
+          [`/portal/files/${files.own}/rename`, { name: 'T-S3F-A other.pdf' }],
+          [`/portal/files/${files.own}/versions`, { originalName: 'x.pdf', contentType: 'application/pdf', sizeBytes: 10, sha256: 'a'.repeat(64) }],
+          [`/portal/files/${pending.body.file.id}/complete`, {}],
+        ] as const) {
+          const answer = await post('alpha', url, body)
+          expect([answer.status, answer.body.error?.message], `${status} ${url}`).toEqual([409, FILE_ACT_REFUSALS.CLOSED.en])
+        }
+      }
+    } finally {
+      await setStatus(was!.status)
+    }
+    // Its own removed file on a closed order: not put back either.
+    expect((await post('alpha', `/portal/files/${files.own}/remove`, {})).status).toBe(200)
+    await setStatus('CLOSED')
+    try {
+      const refused = await post('alpha', `/portal/files/${files.own}/put-back`, {})
+      expect([refused.status, refused.body.error?.message]).toEqual([409, FILE_ACT_REFUSALS.CLOSED.en])
+    } finally {
+      await setStatus(was!.status)
+    }
+    expect((await post('alpha', `/portal/files/${files.own}/put-back`, {})).status).toBe(200)
   })
 
   it('nothing Beta’s buyer got names Alpha', () => {

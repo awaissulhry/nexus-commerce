@@ -58,7 +58,7 @@ import type { SheetOf } from './people'
 import { holdsSend } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { choiceProblems, choicesOf, type DraftChoice } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import { draftStillOpen, shipToInUseOf, writeChoices } from './people'
-import { dayText, dayValue, iso, lockRequest, priceOrNull, readDraftFiles, readLines, readRequest, REQUEST_COLUMNS, type DraftFileRow, type LineRow, type Reader, type RequestRow } from './store'
+import { dayText, dayValue, DRAFT_FILE_COLUMNS, iso, lockRequest, priceOrNull, readDraftFiles, readLines, readRequest, removedDraftFilesWhere, REQUEST_COLUMNS, type DraftFileRow, type LineRow, type Reader, type RequestRow } from './store'
 import { catalogueLines, isCatalogueLine, ownWordsOf, type CatalogueLineRow } from './store' // B-CP-005
 import { gridFieldsOf } from './store' // s2-grid
 import { dropEmptyRowsInCommand } from './empty-rows' // s2-grid
@@ -94,7 +94,8 @@ import { nextLineSeq, readAllLines, readRemovedLines } from './store'
 import { choicesData } from './people'
 // owb- po1.4 (order workflow): the customer's own columns on the draft (the ONE reader).
 import { NO_OWN_COLUMNS, ownColumnsOf } from '../own-columns/read'
-import { requestFileActsOf } from '../file-acts/acts' // s3-files (N11, N31)
+import { requestFileActsOf, requestRemovedFilesOf } from '../file-acts/acts' // s3-files (N11, N31)
+import { contentWalledFor } from '../../../platform/files/content-wall' // s3-files
 
 /**
  * The customer's order requests in the portal (B-W2b-190; SAL-074 "portal orders arrive as requests", the draft of
@@ -417,8 +418,9 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   }
   const customViews = custom.map((line) => ({ ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */, priceNow: asMoney('price', customPriceNow(line)) }))
   // s3-files (N11, N31; contract § 4, the request twin): + who sent each file and what the reader may change on it.
-  const fileActs = await writer.inTenant((db) => requestFileActsOf(db, writer, { companyId: row.companyId, partyId: row.partyId }, stored))
+  const fileActs = await writer.inTenant((db) => requestFileActsOf(db, writer, row, stored))
   const fileView = (file: Parameters<typeof draftFileView>[0]) => ({ ...draftFileView(file, sheetsLocked && file.category === 'MEASUREMENTS'), ...(fileActs.get(file.id) ?? {}) })
+  const removedFiles = await removedFilesOf(writer, row, lines.map((line) => line.id)) // s3-files (N11)
   // owb- po1.3: a draft's lines taken out, to put back (a sent or decided request lists none: its lines are frozen).
   const removedLines = draft ? await removedLinesOf(writer, row) : []
   // owr-s2-9 (web C's ask, walk 106): the leathers the customer may pick on a draft (names only; ./materials.ts); none once sent.
@@ -495,6 +497,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       may: { send: draft && may.order, withdraw: row.status === 'SENT' && may.order, discard: draft && may.discard, takeBack: writer.door === 'portal' && may.order && takeBackProblem({ status: row.status as RequestStatus, designStarted }) === null },
       // B-CP-072: logos, references and measurement sheets (the draft's own and its lines'); uploads open here, or why not.
       files: { logos: files.logos.map(fileView), references: files.references.map(fileView), sheets: files.sheets.map(fileView) },
+      removedFiles, // s3-files (N11)
       uploads: { open: closed === null, words: closed },
       removedLines, // owb- po1.3
       materials, // owr-s2-9
@@ -582,6 +585,40 @@ export const draftFileView = (file: DraftFileRow & { readonly lineId: string | n
   createdAt: iso(file.createdAt)!,
   locked,
 })
+
+/**
+ * s3-files (N11; contract § 9): the request's removed files, the last removed first — read in the reader's own scope (the portal: its
+ * party's rows), the content wall on the portal as on the order's own removed files, then who sent and who removed each (file-acts).
+ */
+async function removedFilesOf(writer: DraftWriter, row: RequestRow, lineIds: readonly string[]) {
+  const found = await writer.scoped((client) => client.storedFile.findMany({ where: removedDraftFilesWhere(row.id, lineIds, writer), select: { ...DRAFT_FILE_COLUMNS, updatedAt: true }, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], take: REMOVED_FILES_MAX }))
+  if (found.length === 0) return []
+  const walled = writer.door === 'portal' ? await writer.inTenant((db) => contentWalledFor(db, row.partyId, found.map((file) => file.id))) : new Set<string>()
+  const shown = found.filter((file) => !walled.has(file.id))
+  const faces = await writer.inTenant((db) => requestRemovedFilesOf(db, writer, row, shown))
+  return shown
+    .flatMap((file) => {
+      const face = faces.get(file.id)
+      return face ? [{ file, face }] : []
+    })
+    .sort((a, b) => b.face.removedAt.getTime() - a.face.removedAt.getTime())
+    .map(({ file, face }) => ({
+      id: file.id,
+      lineId: file.recordType === 'PortalOrderRequestLine' ? file.recordId : null,
+      name: file.originalName,
+      kind: file.kind,
+      category: file.category,
+      contentType: file.contentType,
+      sizeBytes: file.sizeBytes,
+      status: 'REMOVED' as const,
+      removedAt: iso(face.removedAt)!,
+      removedBy: face.removedBy,
+      canPutBack: face.canPutBack,
+      from: face.from,
+    }))
+}
+/** At most this many removed files are listed (the last removed ones). */
+const REMOVED_FILES_MAX = 200
 
 /** The order or quote a request became (partner reads: their number). */
 async function outcomeOf(writer: DraftWriter, row: Pick<RequestRow, 'salesOrderId' | 'quoteId'>) {

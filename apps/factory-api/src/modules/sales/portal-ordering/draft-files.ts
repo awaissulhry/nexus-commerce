@@ -20,7 +20,7 @@ import { partnerUploader } from '../../../platform/threads/partner/service'
 import type { DraftWriter } from './writer' // od-s s.2: the portal's session or the office person
 import { discardDraft, draftChanged, draftFileView, ownDraft, requestView } from './requests'
 import { editableRequest } from './requests' // owr-s5-f1011 (row 39): a SENT request for the office, as its other Sent line writes
-import { DRAFT_FILE_COLUMNS, draftFilesWhere, readAllLines, readLines, type RequestRow } from './store'
+import { DRAFT_FILE_COLUMNS, draftFilesWhere, everyDraftFileWhere, readAllLines, readLines, type RequestRow } from './store'
 import { markEdited } from './store' // B-CP-075: who saved the draft
 import type { CommandTools } from '../../../core/command'
 // od-ts t.6: a file moved between the draft's parts (the "Logo" toggle).
@@ -28,7 +28,7 @@ import { StaleVersionError } from '../../../core/command'
 import { readRequest } from './store'
 import { staleDraftError } from './requests'
 import { isOrderPictureType } from '../orders/picture-set' // owr-s1-r5-6: the picture's ONE type rule (an image a browser shows or a PDF)
-import { removeOrphanFile, systemRemoveFile } from '../file-acts/acts' // s3-files (N11): a draft's file is removed, never deleted
+import { removeOrphanFile, systemRemoveFile } from '../file-acts/acts' // s3-files (N11): a draft's file is removed, not deleted (a sheet is)
 import { looksPriced } from '@nexus/factory-domain/files/priced-name' // s3-files (N31): the office's price paper is born priced
 
 /**
@@ -206,7 +206,7 @@ export async function completeDraftFile(files: FilesRuntime, writer: DraftWriter
 }
 
 /** DELETE /portal/order-requests/:requestId/files/:fileId?version= : the file out of the draft; the draft as the customer reads it. */
-export async function removeDraftFile(_files: FilesRuntime, writer: DraftWriter, requestId: string, fileId: string, version: number, idempotencyKey?: string) {
+export async function removeDraftFile(files: FilesRuntime, writer: DraftWriter, requestId: string, fileId: string, version: number, idempotencyKey?: string) {
   const row = await filePlace(writer, requestId, true) // owr-s5-f1011 (row 39)
   const remover = uploaderOf(writer, row, [FILES_DELETE])
   const { file, lineId } = await draftFile(remover, row, fileId)
@@ -217,8 +217,12 @@ export async function removeDraftFile(_files: FilesRuntime, writer: DraftWriter,
     const words = OFFICE_DRAFT_WORDS.SENT_SHEET_PEOPLE.en
     throw new DomainError('conflict', words, [{ path: 'refusal/SENT_SHEET_PEOPLE', message: words }])
   }
-  // s3-files (owner round 2026-12-17, N11; contract § 1): taken out = REMOVED (the bytes stay; "Put back" brings it back), never deleted.
-  await systemRemoveFile(remover, fileId, { version, reason: `Taken out of the draft order by ${writer.door === 'office' ? 'the factory' : 'the customer'}.` }, idempotencyKey)
+  // s3-files (owner round 2026-12-17, N11; contract § 1): taken out = REMOVED (the bytes stay; "Put back" brings it back). Deleted at
+  // once, as before: a measurement sheet (body data: never listed as removed, never put back) and a file that is not there (its upload
+  // never arrived, or its virus scan holds it: nothing to put back).
+  const out = { version, reason: `Taken out of the draft order by ${writer.door === 'office' ? 'the factory' : 'the customer'}.` }
+  if (file.category === DRAFT_FILE_CATEGORY.SHEET || file.status !== 'AVAILABLE') await deleteFile(files, remover, fileId, out, idempotencyKey)
+  else await systemRemoveFile(remover, fileId, out, idempotencyKey)
   await recordOnDraft(writer, row, 'portalOrdering.removeDraftFile', idempotencyKey, { fileId, lineId, removed: true }, row.status === 'SENT' ? undefined : (tools) => sheetPeopleLater(tools, row, fileId)) // B-CP-075
   return requestView(writer, await editableRequest(writer, requestId)) // owr-s5-f1011: a SENT request for the office (the portal: ownDraft's rule)
 }
@@ -263,10 +267,14 @@ export async function moveDraftFile(writer: DraftWriter, requestId: string, file
 
 // ---- a discarded draft takes its files with it ------------------------------------------------------------------------------------
 
-/** The party's files on the draft — its own and every line's (owb- po1.3: a line taken out too), read before they go. */
+/**
+ * The party's files on the draft — its own and every line's (owb- po1.3: a line taken out too), read before they go. s3-files (N11): a
+ * replaced version too when it goes on its own — a sheet (body data: every version deleted) or one that is not there; the others go
+ * with their version in force (removeOrphanFile takes the whole series).
+ */
 async function filesToDrop(uploader: CommandCaller, row: RequestRow): Promise<DroppedFile[]> {
   const lines = (await uploader.withClient((client) => readAllLines(client, [row.id]))).map((line) => line.id)
-  return uploader.withClient((client) => client.storedFile.findMany({ where: { AND: [draftFilesWhere([row.id], lines), { partyId: row.partyId }] }, select: { id: true, status: true, category: true } }))
+  return uploader.withClient((client) => client.storedFile.findMany({ where: { AND: [everyDraftFileWhere([row.id], lines), { partyId: row.partyId }, { OR: [{ supersededAt: null }, { category: DRAFT_FILE_CATEGORY.SHEET }, { status: { not: 'AVAILABLE' } }] }] }, select: { id: true, status: true, category: true } }))
 }
 
 type DroppedFile = { readonly id: string; readonly status: string; readonly category: string | null }

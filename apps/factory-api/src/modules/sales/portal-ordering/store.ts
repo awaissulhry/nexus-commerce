@@ -178,10 +178,35 @@ export async function lockRequest(tx: CommandTx, requestId: string, expected: nu
 export const DRAFT_FILE_COLUMNS = { id: true, recordType: true, recordId: true, category: true, kind: true, originalName: true, contentType: true, sizeBytes: true, status: true, version: true, createdAt: true, seriesId: true, sha256: true } as const satisfies Prisma.StoredFileSelect
 export type DraftFileRow = Prisma.StoredFileGetPayload<{ select: typeof DRAFT_FILE_COLUMNS }>
 
-/** The where of the files of these drafts and of their lines (read in the caller's scope: a portal session sees its party's only). */
+/**
+ * The where of the files of these drafts and of their lines (read in the caller's scope: a portal session sees its party's only).
+ * s3-files (N11): each document ONCE, by the version in force — a renamed or replaced file's earlier version is superseded, and its new
+ * version counts only when it is there (until then, or while its virus scan holds it, the one before it is still in force).
+ */
 export const draftFilesWhere = (requestIds: readonly string[], lineIds: readonly string[]): Prisma.StoredFileWhereInput => ({
+  ...everyDraftFileWhere(requestIds, lineIds),
+  supersededAt: null,
+  NOT: { versionNo: { gt: 1 }, status: { not: 'AVAILABLE' } },
+})
+
+/** Every version of them, the replaced ones too (a discarded draft takes them all with it: draft-files.ts filesToDrop). */
+export const everyDraftFileWhere = (requestIds: readonly string[], lineIds: readonly string[]): Prisma.StoredFileWhereInput => ({
   status: LIVE_FILE_STATUS, // s3-files (N11): a removed file is out of the draft's files (its ?removed read shows it)
   OR: [{ recordType: 'PortalOrderRequest', recordId: { in: [...requestIds] } }, ...(lineIds.length > 0 ? [{ recordType: 'PortalOrderRequestLine', recordId: { in: [...lineIds] } }] : [])],
+})
+
+/**
+ * s3-files (N11): the request's REMOVED files (its own and its live lines'), each document once — the read's `removedFiles`. Never a
+ * measurement sheet (it goes with its people: file-acts/rules.ts), only what is shared with the customer on the portal, and a priced
+ * one only for a reader who sees prices.
+ */
+export const removedDraftFilesWhere = (requestId: string, lineIds: readonly string[], reader: { readonly door: 'portal' | 'office'; readonly seesPrices: boolean }): Prisma.StoredFileWhereInput => ({
+  ...everyDraftFileWhere([requestId], lineIds),
+  status: 'REMOVED',
+  supersededAt: null,
+  ...(reader.door === 'portal' ? { visibility: { has: 'PARTNER' as const } } : {}),
+  ...(reader.seesPrices ? {} : { priced: false }),
+  AND: [{ OR: [{ category: null }, { category: { not: 'MEASUREMENTS' } }] }],
 })
 
 export async function readDraftFiles(db: Reader, requestIds: readonly string[], lineIds: readonly string[]): Promise<DraftFileRow[]> {

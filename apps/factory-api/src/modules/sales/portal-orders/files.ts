@@ -21,7 +21,8 @@ import { askWordsOf } from '../customer-file-asks/contract'
 import { portalViewsOf } from '../customer-file-asks/portal'
 import { LISTED_WHERE, PORTAL_ASK_COLUMNS } from '../customer-file-asks/views'
 // s3-files (N11, N31): the sender, the acts and the remove of each file (modules/sales/file-acts).
-import { NO_CHANGE, portalCanChange, portalSendersOf, removedFactsOf, THE_FACTORY, type CanChange, type ListedFile, type RemovedFacts } from '../file-acts/acts'
+import { NO_CHANGE, portalCanChange, portalSendersOf, removedFactsOf, THE_FACTORY, type ListedFile, type RemovedFacts } from '../file-acts/acts'
+import { portalPutBackRefusal } from '../file-acts/rules'
 
 /**
  * B-SA-037 (Sales page plan N9, P14, R6, R7; 13-backend B11 "Portal face"; 13 §9.9): GET /portal/sales-orders/:orderId/files — the
@@ -257,8 +258,8 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
   // the tenant: the partner role reads no creator; this party's files only, already walled above).
   const acts = await reader.inTenant(async (client) => ({
     senders: await portalSendersOf(client, reader.session.partyId, ownRowsShown),
-    change: removed || CLOSED_ORDER.has(order.status) ? new Map<string, CanChange>() : await portalCanChange(client, { preview: reader.session.preview, actor: reader.actor }, place, ownRowsShown),
-    putBack: removed && !CLOSED_ORDER.has(order.status) ? await portalCanChange(client, { preview: reader.session.preview, actor: reader.actor }, place, ownRowsShown) : new Map<string, CanChange>(),
+    // What it may change (a listed file), or put back (a removed one): never on a closed order (file-acts/rules.ts, as the routes).
+    change: await portalCanChange(client, { preview: reader.session.preview, actor: reader.actor }, place, ownRowsShown, order.status),
     removedFacts: removed ? await removedFactsOf(client, 'portal', reader.session.partyId, ownRowsShown) : new Map<string, RemovedFacts>(),
   }))
   const actsOf = (file: Pick<PortalOrderFile, 'id' | 'from'>) => {
@@ -268,7 +269,7 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
     return {
       from: { ...file.from, ...(sender ? { side: sender.side, name: sender.name } : { side: 'FACTORY' as const, name: THE_FACTORY }) },
       ...(removed
-        ? { status: 'REMOVED' as const, ...(facts ? { removedAt: toUtcIso(facts.removedAt), removedBy: facts.removedBy } : {}), canPutBack: acts.putBack.get(file.id)?.remove ?? false }
+        ? { status: 'REMOVED' as const, ...(facts ? { removedAt: toUtcIso(facts.removedAt), removedBy: facts.removedBy } : {}), canPutBack: change.remove && portalPutBackRefusal(facts?.removedBy) === null /* the factory puts back what it removed */ }
         : { canChange: { rename: change.rename, replace: change.replace, remove: change.remove } }),
     }
   }

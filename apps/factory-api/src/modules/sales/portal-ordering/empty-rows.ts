@@ -1,5 +1,6 @@
 import { rowHasValue } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import type { CommandTools } from '../../../core/command'
+import { LIVE_FILE_STATUS } from '../../../platform/files/live'
 import { readLines, type LineRow, type Reader } from './store'
 
 /**
@@ -30,7 +31,7 @@ export async function valuedLines(db: Reader, requestId: string): Promise<LineRo
 async function emptyLinesOf(db: Reader, lines: readonly LineRow[]): Promise<LineRow[]> {
   if (lines.length === 0) return []
   const ids = lines.map((line) => line.id)
-  const files = await db.storedFile.groupBy({ by: ['recordId'], where: { recordType: 'PortalOrderRequestLine', recordId: { in: ids }, status: { not: 'DELETED' } }, _count: { _all: true } })
+  const files = await db.storedFile.groupBy({ by: ['recordId'], where: { recordType: 'PortalOrderRequestLine', recordId: { in: ids }, status: LIVE_FILE_STATUS /* s3-files (N11): a removed file is no value */ }, _count: { _all: true } })
   const values = await db.orderLineOwnValue.groupBy({ by: ['portalOrderRequestLineId'], where: { portalOrderRequestLineId: { in: ids }, OR: [{ valueText: { not: null } }, { valueNumber: { not: null } }, { valueDate: { not: null } }, { valueBool: { not: null } }] }, _count: { _all: true } })
   const people = await db.portalOrderRequestPerson.groupBy({ by: ['lineId'], where: { lineId: { in: ids } }, _count: { _all: true } })
   const filesOf = new Map(files.map((entry) => [entry.recordId, entry._count._all]))

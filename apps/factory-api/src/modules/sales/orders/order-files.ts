@@ -1008,7 +1008,7 @@ interface FileActs {
 /** The office's facts of the shown files (a few batched queries): the sender, the acts the reader may take, the remove. */
 async function officeFileActsOf(db: Db, actor: Actor, scope: { readonly companyId: string | null; readonly partyId: string | null }, ids: readonly string[], removed: boolean): Promise<FileActs> {
   if (ids.length === 0) return { senders: new Map(), change: new Map(), removedFacts: new Map() }
-  const rows = await db.storedFile.findMany({ where: { id: { in: [...ids] } }, select: { id: true, seriesId: true, kind: true, contentType: true, sizeBytes: true, sha256: true, recordType: true, recordId: true, updatedAt: true } })
+  const rows = await db.storedFile.findMany({ where: { id: { in: [...ids] } }, select: { id: true, seriesId: true, kind: true, contentType: true, sizeBytes: true, sha256: true, recordType: true, recordId: true, category: true, updatedAt: true } })
   const owners = await ownersOf(db, rows)
   const actorIds = unique([...owners.values()].flatMap((owner) => (owner.actorId ? [owner.actorId] : [])))
   const names = new Map((actorIds.length === 0 ? [] : await db.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))

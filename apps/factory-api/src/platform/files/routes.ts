@@ -41,7 +41,7 @@ import { useFileOn, useOnTargets } from './use-on'
 import { setPricedContract } from './contract'
 import { setPriced } from './files'
 // s3-files (owner round 2026-12-17, N11): an order's files are removed, not deleted; their acts speak in the order's chat.
-import { isFamilyFile, officeRemoveFile, officeRenameQuiet, officeReplacedQuiet } from '../../modules/sales/file-acts/acts'
+import { isFamilyFile, officeRemoveFile, officeRenameQuiet, officeReplacedQuiet, refuseEndedRequestFile } from '../../modules/sales/file-acts/acts'
 
 /**
  * Files on R2 (platform part; plan A1 §3.6, features COL-045, COL-050): announce an upload, confirm it, list a record's
@@ -116,11 +116,14 @@ export default defineRoutes('files', manifest, async (app) => {
   })
 
   // B-W2b-160 (COL-046, PLT-216): a new version of a file's series, its versions, an earlier one restored.
+  // s3-files: refused on a file of a Draft / Sent order withdrawn or not accepted (its files no longer change; here, Restore and Rename).
   app.post('/files/:fileId/versions', { schema: requestVersionContract }, async (request, reply) => {
+    await refuseEndedRequestFile(request, request.params.fileId)
     return reply.code(201).send(await requestNewVersion(processFiles(), request, request.params.fileId, request.body, idempotencyKeyFrom(request)))
   })
   app.get('/files/:fileId/versions', { schema: listVersionsContract }, async (request) => ({ versions: await listVersions(request, request.params.fileId) }))
   app.post('/files/:fileId/restore', { schema: restoreVersionContract }, async (request, reply) => {
+    await refuseEndedRequestFile(request, request.params.fileId)
     return reply.code(201).send({ file: await restoreVersion(processFiles(), request, request.params.fileId, idempotencyKeyFrom(request)) })
   })
   // B-OF-010 / B-OF-011 (order files tab): delete a whole document with a reason; rename as a new version.
@@ -129,7 +132,10 @@ export default defineRoutes('files', manifest, async (app) => {
     (await isFamilyFile(request, request.params.fileId)) ? officeRemoveFile(request, request.params.fileId, { reason: request.body.reason }, idempotencyKeyFrom(request)) : deleteDocument(processFiles(), request, request.params.fileId, request.body, idempotencyKeyFrom(request)),
   )
   // s3-files: + the quiet chat line of an order's file the customer opens.
-  app.post('/files/:fileId/rename', { schema: renameFileContract }, async (request, reply) => reply.code(201).send({ file: await renameFile(processFiles(), request, request.params.fileId, request.body, idempotencyKeyFrom(request), { also: officeRenameQuiet }) }))
+  app.post('/files/:fileId/rename', { schema: renameFileContract }, async (request, reply) => {
+    await refuseEndedRequestFile(request, request.params.fileId)
+    return reply.code(201).send({ file: await renameFile(processFiles(), request, request.params.fileId, request.body, idempotencyKeyFrom(request), { also: officeRenameQuiet }) })
+  })
 
   // B-W2b-160 (COL-047): open in the browser (a picture or a PDF), else a download; 60 seconds.
   app.get('/files/:fileId/preview', { schema: previewContract }, async (request) => ({
@@ -141,6 +147,7 @@ export default defineRoutes('files', manifest, async (app) => {
     return reply.code(201).send(await startLargeUpload(processFiles(), request, request.body, idempotencyKeyFrom(request)))
   })
   app.post('/files/:fileId/versions/uploads', { schema: startLargeVersionContract }, async (request, reply) => {
+    await refuseEndedRequestFile(request, request.params.fileId) // s3-files
     return reply.code(201).send(await startLargeVersion(processFiles(), request, request.params.fileId, request.body, idempotencyKeyFrom(request)))
   })
   app.get('/files/uploads/:sessionId', { schema: getLargeUploadContract }, async (request) => getLargeUpload(request, request.params.sessionId))
