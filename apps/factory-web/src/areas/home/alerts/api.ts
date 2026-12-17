@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ALERT_SEVERITIES, type AlertSeverity, type RuleKind } from '@nexus/factory-domain/alerts/kinds'
+import { ALERT_SEVERITIES, type AlertSeverity } from '@nexus/factory-domain/alerts/kinds'
 import { ALERT_RESOLUTIONS, ALERT_STATES, ALERT_TILES, ALERT_VERBS, type AlertTile } from '@nexus/factory-domain/alerts/rules'
 import type { ApiClient } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'

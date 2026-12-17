@@ -14,7 +14,7 @@ import { I18nProvider } from '../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
 import { accidentLog, listReports, reportCounts } from './api'
-import { asReadOnly, CLOSED_REPORT, LOG, NEW_REPORT, REPORT, ROWS } from './demo/fixtures'
+import { asReadOnly, CLOSED_REPORT, NEW_REPORT, REPORT, ROWS } from './demo/fixtures'
 import { designScreen as logScreen } from './log/fixtures'
 import {
   actionHeld,

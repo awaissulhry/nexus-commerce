@@ -34,7 +34,6 @@ import {
   type NotificationsDialog,
   type NotificationState,
   type NotificationsViewModel,
-  type NotificationTab,
 } from '../model'
 import { rowWords } from '../words'
 import { DigestDialog } from './DigestDialog'

@@ -9,6 +9,8 @@ import { Button, Pill } from '@nexus/ui/primitives'
 import { ActionConfirm } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
+import { DOCUMENT_TEMPLATE_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { listFilter, rowChoices } from '../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { leftCounts } from '../../../kit/bulk-model'
@@ -17,7 +19,7 @@ import { adminHref } from '../../../shared/model'
 import { BulkButton, FrameState, PageHead } from '../../../shared/view/parts'
 import { editorHref, useKindWords } from '../../template-editor/view/DocTemplateEditorView'
 import { printsNowHref } from '../api'
-import { bulkReach, counts, openTarget, rowHeld, rowsOf, startHeld, type DocBulk, type DocRow, type DocTemplatesModel } from '../model'
+import { bulkReach, counts, docRowsUnder, openTarget, rowHeld, rowsOf, startHeld, type DocBulk, type DocRow, type DocTemplatesModel } from '../model'
 import { usePageViewKeyList, usePageViewKeys, ViewSwitch, type PageView } from './ViewSwitch'
 import '../../documents.css'
 import '../../template-editor/templates.css'
@@ -35,6 +37,8 @@ import { useTplWords } from '../../template-editor/view/words'
 export interface DocTemplatesActions {
   onView?: (view: PageView) => void
   onCompany?: (companyId: string) => void
+  /** N33: the filter bar's new term. */
+  onBar?: (f: string) => void
   onSelect?: (ids: string[]) => void
   onRetry?: () => void
   onShowUpdates?: () => void
@@ -61,7 +65,8 @@ function DocTemplates({ model, actions }: { model: DocTemplatesModel; actions?: 
   const locale = useLocale()
   const words = useKindWords()
   const answer = model.read.status === 'ready' ? model.read.answer : null
-  const rows = useMemo(() => rowsOf(answer), [answer])
+  const all = useMemo(() => rowsOf(answer), [answer])
+  const rows = useMemo(() => docRowsUnder(all, model.f), [all, model.f]) // N33
   const mayManage = answer?.mayManage ?? false
   const { selected, onChange } = useSelection(model.selected, actions?.onSelect, rows.map((row) => row.id))
   const latest = useLatest({ model, actions })
@@ -232,6 +237,13 @@ function DocTemplates({ model, actions }: { model: DocTemplatesModel; actions?: 
         columns={columns}
         count={answer ? t('tpl.list.count', { inUse: tally.inUse, drafts: tally.drafts, fixed: tally.fixed }) : '—'}
         tools={<ViewSwitch view="documents" companies={model.companies} companyId={model.companyId} onView={actions?.onView} onCompany={actions?.onCompany} />}
+        filter={listFilter(DOCUMENT_TEMPLATE_FILTERS, {
+          term: model.f ?? '',
+          onTerm: (f) => actions?.onBar?.(f),
+          words: { inUse: (value) => t(value === 'FIXED' ? 'tpl.list.fixed' : 'tpl.inUse.COMPANY') },
+          labels: { kind: t('tpl.list.col.document'), language: t('tpl.list.col.language'), inUse: t('tpl.list.col.inUse'), draft: t('tpl.list.col.draft'), changed: t('tpl.list.col.changed') },
+          own: { kind: answer && rowChoices(all, (row) => ({ value: row.kind, label: words.kind(row.kind) })), language: answer && rowChoices(all, (row) => ({ value: row.language, label: words.language(row.language) })) },
+        })}
         selection={{
           selected,
           onChange,

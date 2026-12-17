@@ -40,6 +40,7 @@ import {
   isRequestEvent,
   newRequestHeld,
   problemOf,
+  REQUESTS_BAR,
   requestsAddressOf,
   requestsCan,
   requestsCsv,
@@ -57,7 +58,7 @@ const COLLECT_POLL_MS = 5000
 
 /**
  * Admin › Privacy › Data requests, live (B-W2b-414 on B-W2b-405's API): the list of the page's company in the address
- * (`?view=requests&requests=&kind=`), the request open in its dialog (`&request=<id>`), New data request (`&new=1`, the page
+ * (`?view=requests&requests=&f=`), the request open in its dialog (`&request=<id>`), New data request (`&new=1`, the page
  * head's primary button), the erasure behind a fresh code asked FIRST (it always asks one), every write a command with its
  * version and Idempotency-Key. Live privacy.request_changed reads the open request again and puts the list's changes behind
  * "N updates · Show".
@@ -94,17 +95,22 @@ export function DataRequests({ companyId, companies }: { companyId: string | nul
   )
 
   // ---- the list ----
+  const f = REQUESTS_BAR.term(address) // N33
+  const reading = useRef(0)
   const load = useCallback(async () => {
     if (!can.view) return
+    const turn = ++reading.current
     try {
-      const value = await listRequests(api, { companyId, view: address.view, kind: address.kind })
+      const value = await listRequests(api, { companyId, view: address.view, f })
+      if (turn !== reading.current) return // an answer to an older filter
       setList({ value, problem: null })
       setNow(Date.now())
       setUpdates(0)
     } catch (error) {
+      if (turn !== reading.current) return
       setList({ value: null, problem: problemOf(error) })
     }
-  }, [api, can.view, companyId, address.view, address.kind])
+  }, [api, can.view, companyId, address.view, f])
   useEffect(() => {
     setList(LOADING)
     void load()
@@ -312,8 +318,8 @@ export function DataRequests({ companyId, companies }: { companyId: string | nul
     <RequestsView
       model={model}
       actions={{
-        onView: (view) => go({ view }),
-        onKind: (kind) => go({ kind: kind as RequestsAddress['kind'] }),
+        onView: (view) => go(REQUESTS_BAR.view(address, view)),
+        onBar: (term) => go(REQUESTS_BAR.change(address, term)),
         onOpen: (requestId) => go({ request: requestId }),
         onSelect: setSelected,
         onExport: (ids) => downloadText(`data-requests-${todayIn(TIME_ZONE)}.csv`, requestsCsv((list.value?.requests ?? []).filter((row) => ids.includes(row.id)))),

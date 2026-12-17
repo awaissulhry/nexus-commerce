@@ -46,7 +46,8 @@ export const requestSchema = z.object({
 export type DataRequest = z.infer<typeof requestSchema>
 export type RequestActionName = keyof DataRequest['actions']
 
-const listAnswer = z.object({ requests: z.array(requestSchema), counts: z.object({ open: z.number(), overdue: z.number() }) })
+// N33: `more`: the API answers 200 at most, and says when there are others.
+const listAnswer = z.object({ requests: z.array(requestSchema), more: z.boolean().optional(), counts: z.object({ open: z.number(), overdue: z.number() }) })
 export type RequestList = z.infer<typeof listAnswer>
 const oneAnswer = z.object({ request: requestSchema })
 const download = z.object({ download: z.object({ url: z.string(), expiresAt: z.string() }) })
@@ -57,7 +58,8 @@ export type RequestView = (typeof REQUEST_VIEWS)[number]
 export interface RequestQuery {
   readonly companyId: string | null
   readonly view: RequestView
-  readonly kind: DataRequestKind | null
+  /** N33: the filter bar's term. */
+  readonly f?: string
 }
 
 const enc = encodeURIComponent
@@ -66,7 +68,7 @@ const key = (idempotencyKey?: string) => ({ idempotencyKey: idempotencyKey ?? ne
 
 /** Open first by the due time in force, then the closed ones newest first (at most 200), with the open and late counts. */
 export const listRequests = (api: ApiClient, query: RequestQuery, signal?: AbortSignal): Promise<RequestList> =>
-  api.get('/privacy/requests', { query: { companyId: query.companyId ?? undefined, view: query.view, kind: query.kind ?? undefined }, schema: listAnswer, signal })
+  api.get('/privacy/requests', { query: { companyId: query.companyId ?? undefined, view: query.view, f: query.f || undefined }, schema: listAnswer, signal })
 
 export const getRequest = (api: ApiClient, requestId: string, signal?: AbortSignal): Promise<DataRequest> => api.get(at(requestId), { schema: oneAnswer, signal }).then((answer) => answer.request)
 

@@ -7,6 +7,8 @@ import { Button } from '@nexus/ui/primitives'
 import { StepUpModal } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { RECORD_TYPE_NAMESPACES } from '../../../../list-frame/filters/record-types'
+import { WithMessages } from '../../../../record-panels/i18n'
 import { AdminPageMessages } from '../../kit/messages'
 import type { Notice, StepUpModel } from '../../shared/model'
 import type { SecretState } from '../api'
@@ -21,7 +23,12 @@ import '../connections.css'
 
 /** The page's words: `admin` (common words), `records` (the panels) and `admin-connections` (conn.*, mail.*). */
 export function ConnectionsMessages({ children }: { children?: ReactNode }) {
-  return <AdminPageMessages namespace="admin-connections">{children}</AdminPageMessages>
+  return (
+    <AdminPageMessages namespace="admin-connections">
+      {/* N33: the record types of the mail log's filter bar. */}
+      <WithMessages namespaces={RECORD_TYPE_NAMESPACES}>{children}</WithMessages>
+    </AdminPageMessages>
+  )
 }
 
 /** Copies a text; "Copied" is said in a polite live region and on the button for 4 s (part of CopyField, DS gap). */

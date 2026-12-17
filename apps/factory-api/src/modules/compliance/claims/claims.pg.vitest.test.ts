@@ -244,6 +244,14 @@ describe('expired evidence flags the claim, its uses and the gate', () => {
       expect(list.claims.map((claim: Json) => claim.code)).toEqual(expect.arrayContaining(['CL-T-NEW']))
       expect(list.claims.find((claim: Json) => claim.code === 'CL-T-NEW').blockReasons).toEqual([{ cause: 'VALID_UNTIL', fileId: null, day: '2027-12-31' }])
       expect((await ok('viewer', 'GET', '/compliance/claims/counts')).blocked).toBeGreaterThanOrEqual(1)
+      // N33: what a claim reads as today is decided before the cut, with the rest of the bar; the tiles count the same rows.
+      const bar = encodeURIComponent('state:BLOCKED;validUntil:late')
+      const narrowed = (await ok('viewer', 'GET', `/compliance/claims?state=all&f=${bar}`)).claims as Json[]
+      expect(narrowed.map((claim) => claim.code)).toContain('CL-T-NEW')
+      expect(narrowed.every((claim) => claim.state === 'BLOCKED')).toBe(true)
+      const scope = encodeURIComponent('scope:STYLE')
+      expect((await ok('viewer', 'GET', `/compliance/claims/counts?f=${scope}`)).blocked).toBe(((await ok('viewer', 'GET', `/compliance/claims?state=BLOCKED&f=${scope}`)).claims as Json[]).length)
+      expect((await ok('companyB', 'GET', `/compliance/claims?state=all&f=${bar}`)).claims).toEqual([])
       expect(await no('keeper', 'POST', `/compliance/claims/${replacement.id}/uses`, { kind: 'WEB_SHOP', recordId: seeded.styleId, label: 'Product page (made-up)' }, 409)).toContain('refusal/NOT_HOLDING')
     } finally {
       useClaimsClock(undefined)

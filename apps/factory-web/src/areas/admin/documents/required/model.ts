@@ -1,4 +1,6 @@
 import { sameRuleKey } from '@nexus/factory-domain/files/required/rules'
+import { REQUIRED_DOCUMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { barTest } from '../../kit/bar'
 import type { Rule, RulesAnswer } from './api'
 
 /**
@@ -38,6 +40,8 @@ export interface RequiredModel {
   readonly companyId: string | null
   readonly read: Read
   readonly showOff: boolean
+  /** N33: the filter bar's term. */
+  readonly f?: string
   readonly selected: readonly string[]
   readonly dialog: RequiredDialog | null
   /** Rules being saved now (their switches wait). */
@@ -50,11 +54,22 @@ export const PARTY_ROLE_CHOICES = ['', 'SUPPLIER', 'SUBCONTRACTOR', 'CUSTOMER', 
 
 export const EMPTY_DRAFT: RequiredDraft = { recordType: 'PurchaseOrder', category: 'SUPPLIER_CERTIFICATE', beforeStatus: 'CONFIRMED', partyRole: 'SUPPLIER', level: 'BLOCK' }
 
-/** The rows shown: the company's (or all), on ones first, then by record type, status and document. */
-export function rowsOf(model: Pick<RequiredModel, 'read' | 'companyId' | 'showOff'>): Rule[] {
-  if (model.read.status !== 'ready') return []
-  return model.read.answer.rules
-    .filter((rule) => (model.companyId === null || rule.companyId === model.companyId) && (model.showOff || rule.active))
+/** The company's rules (or all), the switched-off ones only when asked: what the filter bar's choices are read from (N33). */
+export const ofCompany = (model: Pick<RequiredModel, 'read' | 'companyId' | 'showOff'>): Rule[] =>
+  model.read.status === 'ready' ? model.read.answer.rules.filter((rule) => (model.companyId === null || rule.companyId === model.companyId) && (model.showOff || rule.active)) : []
+
+/** The rows shown: the company's (or all) under the filter bar, on ones first, then by record type, status and document. */
+export function rowsOf(model: Pick<RequiredModel, 'read' | 'companyId' | 'showOff' | 'f'>): Rule[] {
+  return ofCompany(model)
+    .filter(
+      barTest<typeof REQUIRED_DOCUMENT_FILTERS, Rule>(REQUIRED_DOCUMENT_FILTERS, model.f, {
+        recordType: (rule) => rule.recordType,
+        document: (rule) => rule.category,
+        before: (rule) => rule.beforeStatus,
+        party: (rule) => rule.partyRole ?? 'ANY',
+        level: (rule) => rule.level,
+      }),
+    )
     .sort((a, b) => Number(b.active) - Number(a.active) || a.recordType.localeCompare(b.recordType) || a.beforeStatus.localeCompare(b.beforeStatus) || a.category.localeCompare(b.category))
 }
 
@@ -108,10 +123,11 @@ export function switchReach(model: Pick<RequiredModel, 'read' | 'saving'>, rows:
 }
 
 /** The address of the section: `?view=required&company=&off=1&rule=new`. */
-export function requiredQuery(state: { readonly companyId: string | null; readonly showOff: boolean; readonly dialog: boolean }): string {
+export function requiredQuery(state: { readonly companyId: string | null; readonly showOff: boolean; readonly dialog: boolean; readonly f?: string }): string {
   const query = new URLSearchParams({ view: 'required' })
   if (state.companyId) query.set('company', state.companyId)
   if (state.showOff) query.set('off', '1')
+  if (state.f) query.set('f', state.f)
   if (state.dialog) query.set('rule', 'new')
   return query.toString()
 }

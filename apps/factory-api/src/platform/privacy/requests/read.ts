@@ -1,8 +1,8 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRIVACY_REQUESTS_VIEW } from '@nexus/factory-domain/privacy/retention/permissions'
 import {
   clockOf,
@@ -16,8 +16,11 @@ import {
   type RequestAction,
   type RequestHeld,
 } from '@nexus/factory-domain/privacy/retention/requests'
+import { DATA_REQUEST_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import type { DayAsk } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { asksOf, dayWhere, filterWhere } from '../../list-filters/where' // N33
 import { mayOn, officeOf } from '../access'
 import { personFacts } from '../erasure/sources/person'
 import type { Reader } from '../erasure/sources/type'
@@ -174,13 +177,35 @@ export interface ListQuery {
   readonly view?: 'open' | 'closed' | 'all' | undefined
   readonly kind?: DataRequestKind | undefined
   readonly personKind?: DataSubjectKind | undefined
+  readonly f?: string | undefined
 }
 
-/** GET /privacy/requests: open first by their due time (the countdown), then closed newest first; at most 200. */
+/** N33: the filter bar. The due time in force is the extended one when there is one; Late is said by the clock, as the list and its count say it. */
+function barWhere(actor: Actor, f: string | undefined, now: Date): Prisma.DataRequestWhereInput {
+  const open: Prisma.DataRequestWhereInput = { status: { in: [...OPEN_REQUEST_STATUSES] } }
+  const inForce = (at: object): Prisma.DataRequestWhereInput => ({ OR: [{ extendedDueAt: at }, { extendedDueAt: null, dueAt: at }] })
+  const days = { today: businessDate(now), zone: BUSINESS_TIME_ZONE }
+  const due = (ask: DayAsk) => dayWhere<Prisma.DataRequestWhereInput>(ask, { ...days, column: (at) => inForce(at!) }) as Prisma.DataRequestWhereInput
+  return filterWhere<typeof DATA_REQUEST_FILTERS, Prisma.DataRequestWhereInput>(DATA_REQUEST_FILTERS, asksOf(actor, DATA_REQUEST_FILTERS, f), {
+    state: (ask) => ({ status: { in: [...ask.values] as DataRequestStatus[] } }),
+    kind: (ask) => ({ kind: { in: [...ask.values] as DataRequestKind[] } }),
+    personKind: (ask) => ({ personKind: { in: [...ask.values] as DataSubjectKind[] } }),
+    due: (ask) => {
+      if (!ask.words.includes('late')) return due(ask)
+      const words = ask.words.filter((word) => word !== 'late')
+      return { AND: [due({ ...ask, words: [] }), { OR: [{ AND: [open, inForce({ lt: now })] }, ...(words.length > 0 ? [due({ kind: 'day', words, from: null, to: null })] : [])] }] }
+    },
+    received: (ask) => dayWhere<Prisma.DataRequestWhereInput>(ask, { ...days, column: (at) => ({ receivedAt: at as never }) }),
+    extended: (ask) => ({ OR: ask.values.map((value) => ({ extendedDueAt: value === 'yes' ? { not: null } : null })) }),
+  })
+}
+
+/** GET /privacy/requests: open first by their due time (the countdown), then closed newest first; at most 200 (`more`: there are others). */
 export async function listRequests(caller: CommandCaller, query: ListQuery, now: Date) {
   const context = officeOf(caller)
   const view = query.view ?? 'open'
-  const visible = scopeWhere(actorOf(context), PRIVACY_REQUESTS_VIEW, { company: 'companyId' }) as Prisma.DataRequestWhereInput
+  const actor = actorOf(context)
+  const visible = scopeWhere(actor, PRIVACY_REQUESTS_VIEW, { company: 'companyId' }) as Prisma.DataRequestWhereInput
   const where: Prisma.DataRequestWhereInput = {
     AND: [
       visible,
@@ -188,10 +213,12 @@ export async function listRequests(caller: CommandCaller, query: ListQuery, now:
       view === 'open' ? { status: { in: [...OPEN_REQUEST_STATUSES] } } : view === 'closed' ? { status: { notIn: [...OPEN_REQUEST_STATUSES] } } : {},
       query.kind ? { kind: query.kind } : {},
       query.personKind ? { personKind: query.personKind } : {},
+      barWhere(actor, query.f, now),
     ],
   }
   return caller.withClient(async (client) => {
-    const rows = await client.dataRequest.findMany({ where, select: REQUEST_SELECT, orderBy: [{ dueAt: 'asc' }, { id: 'asc' }], take: 200 })
+    const found = await client.dataRequest.findMany({ where, select: REQUEST_SELECT, orderBy: [{ dueAt: 'asc' }, { id: 'asc' }], take: 201 })
+    const rows = found.slice(0, 200)
     const open = rows.filter((row) => (OPEN_REQUEST_STATUSES as readonly string[]).includes(row.status))
     const closed = rows.filter((row) => !(OPEN_REQUEST_STATUSES as readonly string[]).includes(row.status)).sort((a, b) => (b.decidedAt?.getTime() ?? 0) - (a.decidedAt?.getTime() ?? 0))
     open.sort((a, b) => (a.extendedDueAt ?? a.dueAt).getTime() - (b.extendedDueAt ?? b.dueAt).getTime())
@@ -200,6 +227,6 @@ export async function listRequests(caller: CommandCaller, query: ListQuery, now:
     for (const row of [...open, ...closed]) requests.push(await requestViewOf(client, row, now, names))
     const counts = await client.dataRequest.findMany({ where: { AND: [visible, query.companyId ? { companyId: query.companyId } : {}, { status: { in: [...OPEN_REQUEST_STATUSES] } }] }, select: { dueAt: true, extendedDueAt: true } })
     const overdue = counts.filter((row) => (row.extendedDueAt ?? row.dueAt).getTime() < now.getTime()).length
-    return { requests, counts: { open: counts.length, overdue } }
+    return { requests, more: found.length > rows.length, counts: { open: counts.length, overdue } }
   })
 }

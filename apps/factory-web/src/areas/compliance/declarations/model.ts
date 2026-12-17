@@ -8,7 +8,7 @@ import type { FilterChoice } from '../../../list-frame/filters/host'
 import { addressBar, codeChoice, rowChoices, termOfAddress, withOlder } from '../../../list-frame/filters/model'
 import { recordAddress } from '../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
-import type { ApiProblem, Coverage, CoverageRow, DeclarationDetail, DeclarationRow, DocKind, DocStatus, LeafletDetail, ProtectorPosition, Source, SpareProtector, TimelineGroup, LanguagePack } from './api'
+import type { ApiProblem, Coverage, CoverageRow, DeclarationDetail, DeclarationRow, DocKind, DocStatus, LeafletDetail, ListAnswer, ProtectorPosition, Source, SpareProtector, TimelineGroup, LanguagePack } from './api'
 
 /**
  * Compliance › Declarations & instructions (SCR-052; B-W2b-268), the pure rules: the page's and the record's addresses, what

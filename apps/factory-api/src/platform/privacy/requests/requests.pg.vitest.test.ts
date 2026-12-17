@@ -220,6 +220,23 @@ describe("a prospect's access request: the 30-day clock, identity first, the pac
     const refused = (await ok('POST', `/privacy/requests/${correction.id}/refuse`, { version: correction.version, reason: 'The data is correct as recorded (made up).' })).request
     expect(refused).toMatchObject({ status: 'REFUSED', refusalReason: 'The data is correct as recorded (made up).' })
   })
+
+  it('N33: the bar filters on the server beside the company; the time in force decides, Late by the clock and only while open', async () => {
+    const received = new Date(Date.now() - 31 * 86_400_000).toISOString()
+    const late = (await ok('POST', '/privacy/requests', { companyId: companyA, personKind: 'PROSPECT', personRecordId: inquiryId, kind: 'ACCESS', receivedAt: received }, 201)).request
+    const ids = async (f: string, view = 'all') => (await ok('GET', `/privacy/requests?companyId=${companyA}&view=${view}&f=${encodeURIComponent(f)}`)).requests.map((row: Json) => row.id)
+    expect(await ids('due:late')).toContain(late.id)
+    expect(await ids('due:late', 'closed')).toEqual([])
+    expect(await ids('extended:yes')).toContain(request.id) // done, extended: its first due day is not the one in force
+    expect(await ids('extended:yes;due:next-30-days')).not.toContain(request.id)
+    expect(await ids('state:REFUSED;kind:CORRECTION')).toHaveLength(1)
+    expect(await ids('personKind:WORKER;kind:ACCESS;state:REFUSED')).toEqual([])
+    const listed = await ok('GET', `/privacy/requests?companyId=${companyA}&view=all&f=${encodeURIComponent('kind:ERASURE')}`)
+    expect(listed.more).toBe(false)
+    expect(listed.counts.overdue).toBeGreaterThan(0) // the company's own numbers, whatever the bar asks
+    expect((await as('viewer', 'GET', '/privacy/requests?f=person:X')).statusCode).toBe(400)
+    await ok('POST', `/privacy/requests/${late.id}/refuse`, { version: late.version, reason: 'Asked twice (made up).' })
+  })
 })
 
 describe('an erasure: previewed with the law’s exceptions, a fresh code and the typed name, logged (PLT-203, PV1:01, PV1:02)', () => {

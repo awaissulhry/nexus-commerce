@@ -1,4 +1,4 @@
-import { CERTIFICATE_KINDS, certificateKindOf, type CertificateKind } from '@nexus/factory-domain/compliance/certificates-depth/bodies'
+import { CERTIFICATE_KINDS, certificateKindOf } from '@nexus/factory-domain/compliance/certificates-depth/bodies'
 import { addDays, addYears, certificateProblems, daysBetween, en17092ClassOf, MAX_VALIDITY_YEARS, type CertificateFields } from '@nexus/factory-domain/compliance/certificates/rules'
 import { isBusinessDate } from '@nexus/factory-domain/core/time'
 import { CERTIFICATE_FILTERS, certificateTest } from '@nexus/factory-domain/views/filters/lists/compliance' // N33

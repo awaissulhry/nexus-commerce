@@ -8,12 +8,15 @@ import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
+import { PARTNER_USER_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { listFilter, rowChoices } from '../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { ConfirmBox } from '../../../../sales/customers/portal/view/ConfirmBox'
 import { heldWords, NoticeLine, PortalAccessMessages, usePortalT } from '../../../../sales/customers/portal/view/parts'
 import type { User } from '../../../shared/api'
 import { shownOf, type Loaded } from '../../../shared/model'
 import { namesLine } from '../../../shared/reach'
+import { PARTNER_BAR, portalRoleOf } from '../../bar'
 import { PERSON_ACTIONS, type Organisations, type PersonAction } from '../api'
 import { accessEnded, endsSoon, organisationHref, PARTNER_TILES, partnerTileCounts, partnerUserReach, partnerUserRows, STATUS_TONE, type PartnerCan, type PartnerTile, type PartnerUserRow } from '../model'
 import type { PortalNotice } from '../../../../sales/customers/portal/model'
@@ -26,6 +29,8 @@ export interface PartnersAudienceModel {
   /** GET /partners: the organisations and the counts ("Partners (n)", "Access ends soon"). */
   organisations: { value: Organisations | null; problem: string | null }
   tile: PartnerTile | null
+  /** N33: the filter bar's term (`../bar.ts`). */
+  f?: string
   query: string
   pages: number
   /** Now (ISO): "ends soon". */
@@ -41,6 +46,8 @@ export interface PartnersAudienceModel {
 
 export interface PartnersAudienceActions {
   onTile?: (tile: PartnerTile | null) => void
+  /** N33: the filter bar's new term. */
+  onBar?: (term: string) => void
   onMore?: () => void
   onRetry?: () => void
   onOpen?: (href: string) => void
@@ -79,10 +86,10 @@ function People({ model, actions, tools, search }: { model: PartnersAudienceMode
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
   useEffect(() => setSelected(model.selected ?? []), [model.selected])
   const organisations = model.organisations.value?.organisations ?? []
-  const all = model.users.items ? partnerUserRows(model.users.items, organisations, model.tile, model.query, now) : null
+  const all = model.users.items ? partnerUserRows(model.users.items, organisations, model.tile, model.query, now, model.f) : null
   const shown = shownOf(all ?? [], model.pages)
   const picked = shown.rows.filter((row) => selected.includes(row.user.id))
-  const counts = partnerTileCounts(model.users.items, model.organisations.value?.counts ?? null, now)
+  const counts = partnerTileCounts(model.users.items, model.organisations.value?.counts ?? null, now, { organisations, tile: model.tile, query: model.query, f: model.f ?? '' })
   const reach = (action: PersonAction) => partnerUserReach(action, picked.map((row) => row.user), model.can)
   const select = (ids: string[]) => {
     setSelected(ids)
@@ -135,6 +142,26 @@ function People({ model, actions, tools, search }: { model: PartnersAudienceMode
     ]
   }, [t, locale, now, model.prefix, orgsRead])
 
+  // N33: the bar works on the people the page read whole; its choices are what their rows say.
+  const bar = listFilter(PARTNER_USER_FILTERS, {
+    term: PARTNER_BAR.term({ tile: model.tile ?? 'all', f: model.f ?? '' }),
+    onTerm: (term) => actions?.onBar?.(term),
+    words: { kind: (value) => t(`kind.${value}`), status: (value) => t(`status.${value}`) },
+    labels: { organisation: t('partners.col.organisation'), role: t('people.col.role'), status: t('people.col.status'), accessEnds: t('people.col.until'), lastSignIn: t('people.col.lastSignIn') },
+    own: {
+      organisation: orgsRead
+        ? rowChoices(model.users.items, (user) => {
+            const party = organisations.find((entry) => entry.party.id === user.partyId)?.party
+            return party ? { value: party.id, label: party.name } : null
+          })
+        : null,
+      role: rowChoices(model.users.items, (user) => {
+        const role = portalRoleOf(user)
+        return role ? { value: role, label: t(`role.${role}`) } : null
+      }),
+    },
+  })
+
   const problem = model.users.problem ?? model.organisations.problem
   const state = problem ? (
     <EmptyState
@@ -147,7 +174,7 @@ function People({ model, actions, tools, search }: { model: PartnersAudienceMode
       }
     />
   ) : all && all.length === 0 ? (
-    model.tile || model.query ? (
+    bar.term !== '' ? undefined /* N33: the frame says it, with the bar's own Clear */ : model.query ? (
       <EmptyState
         title={t('partners.noMatch')}
         action={
@@ -212,6 +239,7 @@ function People({ model, actions, tools, search }: { model: PartnersAudienceMode
           ),
         }}
         state={state}
+        filter={bar}
       />
       <p className="fw-pa-hint">{t('partners.inviteWhere')}</p>
       <ConfirmBox

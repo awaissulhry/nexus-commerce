@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { DISMISS_REASON, ERROR_SOURCES, ERROR_STATES, FIX_PLACES, RETRY_HELD } from '@nexus/factory-domain/integration-health/errors'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { INTEGRATION_PROVIDERS } from '../connections/contract'
 
 /**
@@ -81,6 +82,8 @@ export const listErrorsContract = defineContract({
   querystring: input({
     view: z.enum(['open', 'retried', 'dismissed', 'all']).default('open'),
     source: z.enum(ERROR_SOURCES).optional(),
+    /** N33: the filter bar's term; the counts per state are under it. */
+    f: filterTerm(),
     before: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),

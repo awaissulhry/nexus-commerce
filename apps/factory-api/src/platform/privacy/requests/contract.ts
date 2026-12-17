@@ -3,6 +3,7 @@ import { defineContract, id, input, instant, output } from '@nexus/factory-domai
 import { ERASURE_BLOCKED, ERASURE_LIMITS, KEPT_WHY } from '@nexus/factory-domain/privacy/retention/erasure'
 import { DATA_REQUEST_KINDS, DATA_REQUEST_STATUSES, DATA_SUBJECT_KINDS, REQUEST_HELD, REQUEST_LIMITS } from '@nexus/factory-domain/privacy/retention/requests'
 import { ERASURE_METHODS } from '@nexus/factory-domain/privacy/retention/retention'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { presignedView } from '../../files/contract'
 
 /**
@@ -65,8 +66,10 @@ export const listRequestsContract = defineContract({
     view: z.enum(['open', 'closed', 'all']).optional(),
     kind: z.enum(DATA_REQUEST_KINDS).optional(),
     personKind: z.enum(DATA_SUBJECT_KINDS).optional(),
+    /** N33: the filter bar's term; `counts` stay those of the company, `more` says the answer was cut. */
+    f: filterTerm(),
   }),
-  response: { 200: output({ requests: z.array(requestView), counts: output({ open: count(), overdue: count() }) }) },
+  response: { 200: output({ requests: z.array(requestView), more: z.boolean(), counts: output({ open: count(), overdue: count() }) }) },
 })
 
 export const getRequestContract = defineContract({ params: requestParams, response: requestAnswer })

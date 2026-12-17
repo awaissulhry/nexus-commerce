@@ -7,7 +7,7 @@ import { LOCALES } from '../../../lib/i18n/locales'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { canFor } from '../../quality/_shared/fixtures'
 import type { Lot } from '../../quality/_shared/lots'
-import { demoChecklist, demoDetail, designScreen as listScreen, lotByCode, LOTS } from './fixtures'
+import { demoChecklist, demoDetail, designScreen as listScreen, lotByCode } from './fixtures'
 import { countLotTests, listLotTests } from './api'
 import {
   blankDocument,

@@ -9,6 +9,7 @@ import { listCompanies } from '../shared/api'
 import { adminReads, failed, loaded, loading, problemKey, problemNotice, type Loaded } from '../shared/model'
 import { isStepUpCancelled, useStepUp } from '../shared/step-up'
 import { runBulk } from '../shared/bulk'
+import { useBarTerm } from '../kit/use-bar-term'
 import { bulkNotice, type BulkNotice } from '../kit/bulk-model'
 import { advanceSeries, closeSeries, createSeries, listSeries, seriesAllocations, setSeriesStart, type Allocation, type Series, type SeriesProof } from './api'
 import { draftBody, fiscalRows, hasIssued, legalOf, type CompanyOption, type DocumentsDialog, type DocumentsView as ViewName, type ProofRead, type SeriesDraft } from './model'
@@ -58,6 +59,7 @@ export function DocumentsPage() {
   const view: ViewName = asked === 'documents' && can.documents ? 'documents' : asked === 'mail' && can.documents ? 'mail' : asked === 'branding' && can.documents ? 'branding' : asked === 'required' && can.documents ? 'required' : 'numbers'
   const companyId = params?.get('company') ?? 'all'
   const dialog = dialogOf(params)
+  const { f, onBar } = useBarTerm() // N33
   const [companies, setCompanies] = useState<Loaded<CompanyOption>>(loading())
   const [series, setSeries] = useState<Loaded<Series>>(loading())
   const [proofs, setProofs] = useState<Record<string, ProofRead>>({})
@@ -79,13 +81,14 @@ export function DocumentsPage() {
       const nextCompany = change.company ?? companyId
       if (nextView !== 'numbers') next.set('view', nextView)
       if (nextCompany !== 'all') next.set('company', nextCompany)
+      if (f && nextView === view) next.set('f', f) // N33: each list has its own filter bar
       const nextDialog = change.dialog === undefined ? dialog : change.dialog
       if (nextDialog?.kind === 'new') next.set('new', 'series')
       else if (nextDialog) next.set(nextDialog.kind, nextDialog.seriesId)
       const query = next.toString()
       router.replace(query ? `${pathname}?${query}` : (pathname ?? ''), { scroll: false })
     },
-    [companyId, dialog, pathname, router, view],
+    [companyId, dialog, f, pathname, router, view],
   )
 
   const readProof = useCallback(
@@ -191,10 +194,11 @@ export function DocumentsPage() {
 
   return (
     <DocumentsView
-      model={{ prefix, view, companies, companyId, series, proofs, asOf, can, dialog, numbers, selected, closeMany, notice, busy, dialogProblem, stepUp }}
+      model={{ prefix, view, companies, companyId, series, f, proofs, asOf, can, dialog, numbers, selected, closeMany, notice, busy, dialogProblem, stepUp }}
       actions={{
         onView: (next) => go({ view: next }),
         onCompany: (next) => go({ company: next }),
+        onBar, // N33
         onDialog: (next) => {
           setDialogProblem(null)
           if (next?.kind === 'new') createKey.current = newIdempotencyKey()

@@ -10,6 +10,8 @@ import { DetailModal, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { DOCUMENT_KINDS, isFiscalKind } from '@nexus/factory-domain/numbering/kinds'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { NUMBER_SERIES_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { listFilter, rowChoices } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import { bulkHeld, leftCounts } from '../../kit/bulk-model'
@@ -55,6 +57,8 @@ export type { DocumentsViewModel } from '../model'
 export interface DocumentsActions {
   onView?: (view: ViewName) => void
   onCompany?: (companyId: string) => void
+  /** N33: the filter bar's new term. */
+  onBar?: (f: string) => void
   onDialog?: (dialog: DocumentsDialog | null) => void
   onCreate?: (draft: SeriesDraft) => Promise<void> | void
   onSetStart?: (series: Series, startValue: number) => Promise<void> | void
@@ -238,16 +242,17 @@ export function seriesName(t: (key: string) => string, series: Pick<Series, 'kin
 }
 
 /** `?series=<id>` (or another dialog) on this page's address, keeping the list and the company. */
-export function dialogHref(model: Pick<DocumentsViewModel, 'prefix' | 'view' | 'companyId'>, key: 'series' | 'numbers', id: string) {
+export function dialogHref(model: Pick<DocumentsViewModel, 'prefix' | 'view' | 'companyId' | 'f'>, key: 'series' | 'numbers', id: string) {
   const query = new URLSearchParams()
   if (model.view !== 'numbers') query.set('view', model.view)
   if (model.companyId !== 'all') query.set('company', model.companyId)
+  if (model.f) query.set('f', model.f)
   query.set(key, id)
   return `${adminHref(model.prefix, '/documents')}?${query.toString()}`
 }
 
 /** A series in the list: its document and period (a link to the series), its code and the fiscal lock. */
-export function SeriesCell({ model, series }: { model: Pick<DocumentsViewModel, 'prefix' | 'view' | 'companyId'>; series: Series }) {
+export function SeriesCell({ model, series }: { model: Pick<DocumentsViewModel, 'prefix' | 'view' | 'companyId' | 'f'>; series: Series }) {
   const t = useT('admin-documents')
   const title = `${t(kindKey(series.kind))} ${periodOf(series) ?? ''}`.trim()
   return (
@@ -277,12 +282,12 @@ export function NextCell({ series }: { series: Series }) {
 }
 
 /** The Numbers list's columns (one series per row); the company has a column while every company is listed. */
-export function useSeriesColumns(model: Pick<DocumentsViewModel, 'prefix' | 'view' | 'companyId' | 'companies'>): ColDef<Series>[] {
+export function useSeriesColumns(model: Pick<DocumentsViewModel, 'prefix' | 'view' | 'companyId' | 'companies' | 'f'>): ColDef<Series>[] {
   const t = useT('admin-documents')
   const locale = useLocale()
-  const { prefix, view, companyId, companies } = model
+  const { prefix, view, companyId, companies, f } = model
   return useMemo<ColDef<Series>[]>(() => {
-    const at = { prefix, view, companyId }
+    const at = { prefix, view, companyId, f }
     return [
       { colId: 'document', headerName: t('docs.col.document'), flex: 1.6, minWidth: 165, cellRenderer: ({ data }: ICellRendererParams<Series>) => (data ? <SeriesCell model={at} series={data} /> : null) },
       ...(companyId === 'all'
@@ -304,13 +309,14 @@ export function useSeriesColumns(model: Pick<DocumentsViewModel, 'prefix' | 'vie
           ) : null,
       },
     ]
-  }, [t, locale, prefix, view, companyId, companies])
+  }, [t, locale, prefix, view, companyId, companies, f])
 }
 
 function Numbers({ model, actions }: { model: DocumentsViewModel; actions?: DocumentsActions }) {
   const t = useT('admin-documents')
   const items = model.series.items
-  const rows = useMemo(() => (items ? seriesRows(items, model.companyId, model.companies.items ?? []) : []), [items, model.companyId, model.companies.items])
+  const rows = useMemo(() => (items ? seriesRows(items, model.companyId, model.companies.items ?? [], model.f) : []), [items, model.companyId, model.companies.items, model.f])
+  const ofCompany = items ? items.filter((row) => model.companyId === 'all' || row.companyId === model.companyId) : null
   const { selected, onChange } = useSelection(model.selected, actions?.onSelect, rows.map((row) => row.id))
   const columns = useSeriesColumns(model)
   const own = usePageKeys(model.can.documents)
@@ -320,7 +326,7 @@ function Numbers({ model, actions }: { model: DocumentsViewModel; actions?: Docu
   const held = newSeriesHeld(model)
   const state: ReactNode = model.series.problem ? (
     <FrameState problem={model.series.problem} onRetry={actions?.onRetry} />
-  ) : items && rows.length === 0 ? (
+  ) : items && rows.length === 0 && !model.f /* N33: else the frame says it */ ? (
     <EmptyState
       icon={<Hash size={24} aria-hidden />}
       title={t('docs.empty.title')}
@@ -342,6 +348,16 @@ function Numbers({ model, actions }: { model: DocumentsViewModel; actions?: Docu
         columns={columns}
         count={items ? t('docs.count', { count: rows.length }) : '—'}
         tools={<ListTools model={model} actions={actions} />}
+        filter={listFilter(NUMBER_SERIES_FILTERS, {
+          term: model.f ?? '',
+          onTerm: (f) => actions?.onBar?.(f),
+          words: { state: (value) => t(`docs.status.${value}`) },
+          labels: { kind: t('docs.col.document'), state: t('docs.col.state'), year: t('docs.filter.year'), fiscal: t('docs.fiscal.tag'), lastIssued: t('docs.col.lastIssued') },
+          own: {
+            kind: rowChoices(ofCompany, (row) => ({ value: row.kind, label: t(kindKey(row.kind)) })),
+            year: rowChoices(ofCompany, (row) => ({ value: periodOf(row) ?? 'NONE', label: periodOf(row) ?? t('docs.filter.noYear') })),
+          },
+        })}
         selection={{
           selected,
           onChange,

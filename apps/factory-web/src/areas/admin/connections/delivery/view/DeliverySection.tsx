@@ -8,6 +8,9 @@ import { Button, Pill, SegmentedControl, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { BLOCKED_ADDRESS_FILTERS, MAIL_LOG_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { listFilter } from '../../../../../list-frame/filters/model'
+import { useRecordTypeWord } from '../../../../../list-frame/filters/record-types'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
 import { leftCounts } from '../../../kit/bulk-model'
@@ -20,8 +23,10 @@ import {
   ABOUT_FILTERS,
   blockedSelectable,
   hasComplaint,
-  isState,
   linkKey,
+  ownDays,
+  press,
+  pressed,
   problemKeyOf,
   reasonProblem,
   recordHref,
@@ -62,9 +67,9 @@ export function DeliverySection({ model, actions, prefix, built = OFFICE_PAGES }
         metrics={DELIVERY_STATES.map((state) => ({
           label: t(`conn.delivery.tile.${state}`),
           value: tileValue(model.counts, state),
-          hint: t(`conn.delivery.tileHint.${state}`),
-          active: model.filter === state,
-          onClick: () => actions?.onFilter?.(model.filter === state ? null : state),
+          hint: t(ownDays(model.f) ? 'conn.delivery.tileDays' : `conn.delivery.tileHint.${state}`),
+          active: pressed(model.f, state),
+          onClick: () => actions?.onBar?.(press(model.f, state)),
         }))}
       />
       <MailLog model={model} actions={actions} prefix={prefix} built={built} />
@@ -159,21 +164,11 @@ function MailLog({ model, actions, prefix, built }: { model: DeliveryModel; acti
   const columns = useMailColumns(prefix, built)
   const { onHelp, help } = useKeysHelp([], false)
   const mails = model.mails.items
-  const filter = model.filter
-  const clear = () => actions?.onFilter?.(null)
+  const typeWord = useRecordTypeWord()
   const state: ReactNode = model.mails.problem && !mails ? (
     <FrameState problem={model.mails.problem} onRetry={actions?.onRetry} />
   ) : mails && mails.length === 0 ? (
-    filter ? (
-      <EmptyState
-        title={t('conn.delivery.noneFiltered')}
-        action={
-          <Button size="sm" onClick={clear}>
-            {tAdmin('list.clearFilter')}
-          </Button>
-        }
-      />
-    ) : (
+    model.f ? undefined /* N33: the frame says it */ : (
       <EmptyState icon={<MailCheck size={20} aria-hidden />} title={t('conn.delivery.emptyTitle')} description={t('conn.delivery.emptyBody')} />
     )
   ) : undefined
@@ -188,18 +183,19 @@ function MailLog({ model, actions, prefix, built }: { model: DeliveryModel; acti
         tools={
           <>
             {ABOUT_FILTERS.map((about) => (
-              <Button key={about} size="sm" variant={filter === about ? 'primary' : 'secondary'} aria-pressed={filter === about} onClick={() => actions?.onFilter?.(filter === about ? null : about)}>
+              <Button key={about} size="sm" variant={pressed(model.f, about) ? 'primary' : 'secondary'} aria-pressed={pressed(model.f, about)} onClick={() => actions?.onBar?.(press(model.f, about))}>
                 {t(`conn.delivery.about.${about}`)}
               </Button>
             ))}
-            {filter && isState(filter) && <Tag tone="info">{t('conn.delivery.filtered', { state: t(`conn.delivery.tile.${filter}`) })}</Tag>}
-            {filter && (
-              <Button size="sm" variant="quiet" onClick={clear}>
-                {tAdmin('list.clearFilter')}
-              </Button>
-            )}
           </>
         }
+        filter={listFilter(MAIL_LOG_FILTERS, {
+          term: model.f ?? '',
+          onTerm: (f) => actions?.onBar?.(f),
+          words: { state: (value) => t(`conn.delivery.state.${value}`), kind: (value) => t(`conn.delivery.kind.${value}`) },
+          labels: { state: t('conn.delivery.col.state'), link: t('conn.delivery.filterLink'), when: t('conn.delivery.col.at') },
+          says: { recordType: typeWord },
+        })}
         more={model.mails.more ? { label: t('conn.delivery.more'), onMore: () => actions?.onMore?.(), held: model.mails.loadingMore ? t('conn.delivery.loadingMore') : null } : null}
         onHelp={onHelp}
         listKey="admin.connections.delivery"
@@ -307,7 +303,7 @@ function BlockedList({ model, actions, prefix, built }: { model: DeliveryModel; 
   const heldKey = unblockHeld(reach, model.canUnblock)
   const state: ReactNode = model.blocked.problem && !rows ? (
     <FrameState problem={model.blocked.problem} onRetry={actions?.onBlockedRetry} />
-  ) : rows && rows.length === 0 ? (
+  ) : rows && rows.length === 0 && !model.blockedF /* N33: else the frame says it */ ? (
     <EmptyState icon={<MailCheck size={20} aria-hidden />} title={t(unblockedView ? 'conn.blocked.noneUnblocked' : 'conn.blocked.emptyTitle')} description={unblockedView ? undefined : t('conn.blocked.emptyBody')} />
   ) : undefined
   return (
@@ -340,6 +336,12 @@ function BlockedList({ model, actions, prefix, built }: { model: DeliveryModel; 
             ]}
           />
         }
+        filter={listFilter(BLOCKED_ADDRESS_FILTERS, {
+          term: model.blockedF ?? '',
+          onTerm: (f) => actions?.onBlockedBar?.(f),
+          words: { reason: (value) => t(`conn.blocked.reason.${value}`) },
+          labels: { reason: t('conn.blocked.col.why'), since: t('conn.blocked.col.since') },
+        })}
         {...(unblockedView
           ? {}
           : {

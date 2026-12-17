@@ -8,6 +8,8 @@ import { Button, CheckboxCard, Input, SegmentedControl, Select, Tag } from '@nex
 import { DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { FLOOR_USER_FILTERS, OFFICE_USER_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { codeChoice, listFilter, rowChoices } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import type { Role, User, Worker } from '../../shared/api'
@@ -49,6 +51,7 @@ import {
   type UsersViewModel,
   type WorkerDraft,
 } from '../model'
+import { FLOOR_BAR, floorTest, OFFICE_BAR, officeTest } from '../bar'
 import { floorColumns, officeColumns } from './columns'
 import { CopyLink } from './CopyLink'
 import { addDays, dayOf } from '../partners/model'
@@ -59,6 +62,8 @@ export type { UsersViewModel } from '../model'
 export interface UsersActions {
   onAudience?: (audience: Audience) => void
   onTile?: (tile: OfficeTile | FloorTile | null) => void
+  /** N33: the filter bar's new term. */
+  onBar?: (term: string) => void
   onQuery?: (query: string) => void
   /** "Show 50 more". */
   onMore?: () => void
@@ -152,8 +157,37 @@ function UsersList({ model, actions }: { model: UsersViewModel; actions?: UsersA
   const officeCols = useMemo(() => officeColumns(context), [t, locale, model.prefix, words, model.roles, model.companies, model.sites])
   const floorCols = useMemo(() => floorColumns(context), [t, locale, model.prefix, words, model.roles, model.companies, model.sites])
 
-  const officeAll = officeRows(model.users.items ?? [], model.tile as OfficeTile | null, model.query)
-  const floorAll = floorRows(model.workers.items ?? [], model.tile as FloorTile | null, model.query, model.sites)
+  // N33: the bar works on the rows the page read whole; its choices are what they say.
+  const address = { tile: model.tile ?? 'all', f: model.f ?? '' }
+  const officeAll = officeRows(model.users.items ?? [], model.tile as OfficeTile | null, model.query, officeTest(address, model.companies.map((company) => company.id)))
+  const floorAll = floorRows(model.workers.items ?? [], model.tile as FloorTile | null, model.query, model.sites, floorTest(address))
+  const bar = office
+    ? listFilter(OFFICE_USER_FILTERS, {
+        term: OFFICE_BAR.term(address),
+        onTerm: (term) => actions?.onBar?.(term),
+        words: { status: (value) => t(`users.status.${value}`), twoFactor: (value) => t(value === 'ON' ? 'users.mfa.on' : 'users.mfa.off') },
+        labels: { status: t('users.col.status'), twoFactor: t('users.col.twoFactor'), company: t('users.col.where'), lastSignIn: t('users.col.lastSignIn') },
+        own: {
+          role: rowChoices(model.users.items, (user) => (user.roles.length > 0 ? user.roles.map((role) => ({ value: role.roleId, label: words.name({ key: role.roleKey, name: role.roleName }) })) : { value: 'NONE', label: t('users.noRole') })),
+          company: model.companies.map((company) => ({ value: company.id, label: company.name })),
+        },
+        hide: model.companies.length > 1 ? [] : ['company'],
+      })
+    : listFilter(FLOOR_USER_FILTERS, {
+        term: FLOOR_BAR.term(address),
+        onTerm: (term) => actions?.onBar?.(term),
+        words: { status: (value) => t(`users.status.${value}`), pin: (value) => t(`users.pin.${value === 'SET' ? 'set' : value === 'NONE' ? 'none' : 'mustChange'}`) },
+        labels: { status: t('users.col.status'), pin: t('users.col.pin') },
+        own: {
+          role: rowChoices(model.workers.items, (worker) => (worker.roles.length > 0 ? worker.roles.map((role) => ({ value: role.roleId, label: words.name(role) })) : { value: 'NONE', label: t('users.noRole') })),
+          site: rowChoices(model.workers.items, (worker) => {
+            const site = model.sites.find((entry) => entry.id === worker.siteId)
+            return site ? { value: site.id, label: site.name } : null
+          }),
+          language: rowChoices(model.workers.items, (worker) => codeChoice('language', worker.locale)),
+        },
+        hide: model.sites.length > 1 ? [] : ['site'],
+      })
   const officeShown = shownOf(officeAll, model.pages)
   const floorShown = shownOf(floorAll, model.pages)
   const pickedUsers = selectedAmong(officeShown.rows, selected)
@@ -187,7 +221,7 @@ function UsersList({ model, actions }: { model: UsersViewModel; actions?: UsersA
           ) : undefined,
       }}
     />
-  ) : items && total === 0 ? (
+  ) : items && total === 0 && bar.term === '' /* N33: else the frame says it, with the bar's own Clear */ ? (
     <FrameState noMatch={{ onClear: clearFilters }} />
   ) : undefined
 
@@ -231,6 +265,7 @@ function UsersList({ model, actions }: { model: UsersViewModel; actions?: UsersA
     keys: own,
     onHelp: () => setHelp(true),
     state,
+    filter: bar,
   }
   const button = (reach: BulkReach<unknown>, icon: ReactNode, label: string, verb: string, onClick: () => void, tone?: 'danger-outline') => (
     <BulkButton icon={icon} label={reach.held ? t(verb) : t(label, { count: reach.items.length })} held={heldText(t, reach.held)} tone={tone} onClick={onClick} />

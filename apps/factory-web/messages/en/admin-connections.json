@@ -365,10 +365,8 @@
       "count_other": "{count} mails",
       "more": "Show older",
       "loadingMore": "Loading older mail…",
-      "noneFiltered": "No mail matches this filter.",
       "emptyTitle": "No mail sent yet",
       "emptyBody": "Mail appears here as soon as a quote, an order, an invoice or a sign-in mail leaves the factory.",
-      "filtered": "Showing: {state}",
       "person": "A person (not named here)",
       "noRecord": "A mail without a record",
       "digestCarried_one": "Carried 1 notification",
@@ -438,7 +436,9 @@
         "DOCUMENT_VIEW": "Documents (link)",
         "DEPOSIT_INFO": "Deposit page (link)",
         "other": "A link"
-      }
+      },
+      "filterLink": "Carried a link",
+      "tileDays": "In the days the filter asks."
     },
     "blocked": {
       "title": "Blocked addresses",

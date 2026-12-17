@@ -19,7 +19,7 @@ export function askOnlyClient(): { readonly client: FactoryClient; /** The SQL a
     queryRaw: async (query: { sql: string }) => {
       asked.push(query.sql)
       // A count (alone, or beside a first or last value) answers one row: zero and nothing. Every other read answers none, a count by group too.
-      if (!/^SELECT COUNT\(/i.test(query.sql) || / GROUP BY /i.test(query.sql)) return { columnNames: [], columnTypes: [], rows: [] }
+      if (!/^SELECT (COUNT|MAX|MIN)\(/i.test(query.sql) || / GROUP BY /i.test(query.sql)) return { columnNames: [], columnTypes: [], rows: [] }
       const columns = [...query.sql.split(' FROM ')[0]!.matchAll(/AS "([^"]+)"/g)].map((match) => match[1]!)
       return { columnNames: columns, columnTypes: columns.map(() => 1), rows: [columns.map((name) => (name.startsWith('_count') ? 0 : null))] }
     },

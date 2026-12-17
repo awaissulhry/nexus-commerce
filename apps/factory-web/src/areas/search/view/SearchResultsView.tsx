@@ -9,6 +9,8 @@ import { Banner, EmptyState } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { PageHeader } from '@nexus/ui/patterns'
 import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
+import { SEARCH_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { listFilter, valuesIn } from '../../../list-frame/filters/model'
 import { ListFrame } from '../../../list-frame/ListFrame'
 import { formatTime } from '../../../lib/i18n/format'
 import { useLocale, useScopedT, useT } from '../../../lib/i18n/provider'
@@ -43,7 +45,8 @@ export interface SearchResultRow {
 
 export interface SearchResultsViewModel {
   q: string
-  type: string | null
+  /** N33: the filter bar's term; its record types are the pressed chips. */
+  f: string
   /** start: nothing to search yet · loading · slow · error · ready · noAccess: the person's roles open no record type */
   state: 'start' | 'loading' | 'slow' | 'error' | 'ready' | 'noAccess'
   /** The query's words as the search read them (marked in the rows). */
@@ -64,6 +67,8 @@ export interface SearchResultsViewModel {
 export interface SearchResultsViewActions {
   onSearch?: (q: string) => void
   onType?: (type: string | null) => void
+  /** N33: the filter bar's new term. */
+  onBar?: (f: string) => void
   onMore?: () => void
   onRetry?: () => void
   onOpen?: (row: SearchResultRow) => void
@@ -184,15 +189,16 @@ function Results({ model, actions }: { model: SearchResultsViewModel; actions?: 
     />
   )
 
+  const types = valuesIn(SEARCH_FILTERS, model.f, 'type') // N33
   const all = model.counts.reduce((sum, entry) => sum + entry.count, 0)
   const chips =
     model.state === 'ready' && model.counts.length > 0 ? (
       <div className="fw-search-chips" role="group" aria-label={t('page.chipsLabel')}>
-        <FilterChip pressed={model.type === null} count={all} onClick={() => actions?.onType?.(null)}>
+        <FilterChip pressed={types.length === 0} count={all} onClick={() => actions?.onType?.(null)}>
           {t('page.allTypes')}
         </FilterChip>
         {model.counts.map((entry) => (
-          <FilterChip key={entry.recordType} pressed={model.type === entry.recordType} count={entry.count} onClick={() => actions?.onType?.(model.type === entry.recordType ? null : entry.recordType)}>
+          <FilterChip key={entry.recordType} pressed={types.includes(entry.recordType)} count={entry.count} onClick={() => actions?.onType?.(types.length === 1 && types[0] === entry.recordType ? null : entry.recordType)}>
             {t(chipKey(entry.recordType))}
           </FilterChip>
         ))}
@@ -213,7 +219,7 @@ function Results({ model, actions }: { model: SearchResultsViewModel; actions?: 
       <EmptyState title={t('state.noAccessTitle')} description={t('state.noAccess')} />
     ) : model.state === 'error' ? (
       <EmptyState title={t('state.errorTitle')} description={t('state.error')} action={retry} />
-    ) : model.state === 'ready' && model.rows.length === 0 ? (
+    ) : model.state === 'ready' && model.rows.length === 0 && !model.f /* N33: else the frame says it */ ? (
       <EmptyState title={t('state.emptyTitle')} description={t('state.empty')} />
     ) : undefined
   const loading = model.state === 'loading' || model.state === 'slow'
@@ -255,6 +261,17 @@ function Results({ model, actions }: { model: SearchResultsViewModel; actions?: 
         // do; a lone "—" and a greyed "Select" stood under the search box on a phone.
         count={model.state === 'ready' ? (model.more ? t('page.countOf', { shown: model.rows.length, total: model.total }) : t('page.count', { count: model.total })) : loading ? '—' : null}
         search={search}
+        // N33: as the count line, only once there is a search (a filter alone looks for nothing).
+        filter={
+          model.state === 'start' || model.state === 'noAccess'
+            ? undefined
+            : listFilter(SEARCH_FILTERS, {
+                term: model.f,
+                onTerm: (f) => actions?.onBar?.(f),
+                labels: { type: t('col.type'), status: t('col.status'), company: t('col.company') },
+                says: { type: (value) => t(chipKey(value)), status: (value) => (statusKey(value) ? t(statusKey(value)!) : undefined) },
+              })
+        }
         {...(model.state === 'ready' && model.rows.length > 0
           ? {
               selection: {

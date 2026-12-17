@@ -17,11 +17,11 @@ import { ERASURE_FIELDS, ERASURE_TYPES, eraseHeld, fieldKeys, sectionsOf, typeKe
 import { privacyCan, viewOf, viewsFor } from '../model'
 import { designScreen as retentionScreen } from '../retention/fixtures'
 import { bulkSweepable, changeAsksCode, draftOfRule, KEPT_KEYS, lastSweepPhrase, periodParts, PURGE_KEYS, RETENTION_TYPE_NAMES, retentionCan, ruleDraftHeld, ruleHeld, rulePatch, typeKey } from '../retention/model'
-import { REQUEST_VIEWS } from './api'
+import { listRequests, REQUEST_VIEWS } from './api'
 import { depthDutyLines } from './DepthDuties'
 import { DEMO_REQUESTS, designScreen, NOW } from './fixtures'
 import { Clock } from './view/Clock'
-import { actionHeld, clockTone, emptyDraft, formHeld, isDepthEvent, newRequestHeld, problemOf, requestsAddressOf, requestsCan, requestsCsv, withRequestsAddress } from './model'
+import { actionHeld, clockTone, emptyDraft, formHeld, isDepthEvent, newRequestHeld, problemOf, REQUESTS_BAR, requestsAddressOf, requestsCan, requestsCsv, withRequestsAddress } from './model'
 
 /**
  * B-W2b-414 data protection on screen: the requests' clock, held steps and CSV (never a name), New data request's checks, the
@@ -60,10 +60,23 @@ describe('data requests', () => {
   })
 
   it('the address keeps the page\'s terms and drops the defaults', () => {
-    expect(requestsAddressOf(new URLSearchParams('view=requests&requests=all&kind=ERASURE&request=r1&new=1'))).toEqual({ view: 'all', kind: 'ERASURE', request: 'r1', creating: true })
-    expect(requestsAddressOf(new URLSearchParams('requests=nope&kind=X'))).toEqual({ view: 'open', kind: null, request: null, creating: false })
+    expect(requestsAddressOf(new URLSearchParams('view=requests&requests=all&kind=ERASURE&request=r1&new=1'))).toEqual({ view: 'all', f: '', kind: 'ERASURE', request: 'r1', creating: true })
+    expect(requestsAddressOf(new URLSearchParams('requests=nope&kind=X'))).toEqual({ view: 'open', f: '', kind: null, request: null, creating: false })
     expect(withRequestsAddress('company=c1&view=notices', { view: 'open', request: 'r2' })).toBe('company=c1&view=requests&request=r2')
     expect(withRequestsAddress('view=requests&new=1&requests=closed', { creating: false, view: 'open' })).toBe('view=requests')
+  })
+
+  it('N33: an older kind link shows in the bar; a state looks in every request; the read sends the bar', async () => {
+    const older = requestsAddressOf(new URLSearchParams('view=requests&kind=ERASURE'))
+    expect(REQUESTS_BAR.term(older)).toBe('kind:ERASURE')
+    const change = REQUESTS_BAR.change(older, 'kind:ERASURE;state:DONE')
+    expect(change).toEqual({ view: 'all', kind: null, f: 'kind:ERASURE;state:DONE' })
+    expect(withRequestsAddress('view=requests&kind=ERASURE', change)).toBe('view=requests&requests=all&f=kind%3AERASURE%3Bstate%3ADONE')
+    expect(REQUESTS_BAR.view({ ...older, ...change }, 'closed')).toEqual({ view: 'closed', f: 'kind:ERASURE' })
+    const asked: unknown[] = []
+    const api = { get: async (_path: string, options: { query: unknown }) => (asked.push(options.query), { requests: [], more: false, counts: { open: 0, overdue: 0 } }) }
+    await listRequests(api as never, { companyId: 'c1', view: 'all', f: 'due:late' })
+    expect(asked).toEqual([{ companyId: 'c1', view: 'all', f: 'due:late' }])
   })
 
   it('New data request: the right, the company, the person of that company, a time not in the future', () => {

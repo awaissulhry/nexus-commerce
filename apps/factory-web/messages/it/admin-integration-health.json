@@ -755,6 +755,12 @@
       "open": "In attesa",
       "retried": "Inviati di nuovo",
       "withCount": "{view} · {count}"
+    },
+    "lastFailed": "Ultimo errore",
+    "source": {
+      "OUTBOX": "Un evento o un lavoro di Nexus",
+      "WEBHOOK": "Un messaggio ricevuto",
+      "CALL": "Una chiamata a un servizio"
     }
   }
 }

@@ -308,6 +308,10 @@
       "partial_other": "{count} serie su {total} chiuse. Non chiuse:",
       "failed_one": "La serie non è stata chiusa:",
       "failed_other": "Nessuna delle {count} serie è stata chiusa:"
+    },
+    "filter": {
+      "year": "Anno",
+      "noYear": "Nessun anno: non ricomincia mai"
     }
   }
 }

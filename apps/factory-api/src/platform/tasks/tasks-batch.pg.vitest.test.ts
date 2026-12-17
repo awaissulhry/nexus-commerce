@@ -220,6 +220,10 @@ describe("B-SA-072 GET /tasks?scope=PARTY: the open tasks on a customer's record
     for (const item of answer.items as Json[]) expect([order1, order2, partyA]).toContain(item.record.id)
     expect((answer.items as Json[]).every((item) => item.status === 'OPEN')).toBe(true)
     expect((answer.items as Json[]).find((item) => item.record.id === order1)).toMatchObject({ record: { type: 'SalesOrder', label: 'SEED-SO-0001' }, assignee: { id: expect.any(String) } })
+    // N33: the bar narrows them by the kind of record and by the customer, and never opens another customer's.
+    const bar = async (person: Person, f: string) => ((await ok(person, 'GET', `/tasks?scope=PARTY&partyId=${partyA}&limit=200&f=${encodeURIComponent(f)}`)).items as Json[]).map((item) => item.record.type)
+    expect(new Set(await bar('sales', 'recordType:Party'))).toEqual(new Set(['Party']))
+    expect(await bar('sales', `customer:${partyB}`)).toEqual([])
     // A done task leaves the open list.
     const task = made.find((row) => row.record.id === order1)!.task
     await ok('owner', 'POST', `/tasks/${task.id}/status`, { version: task.version, status: 'DONE' })

@@ -5,12 +5,13 @@ import { newIdempotencyKey } from '../../../../../lib/api/client'
 import { companyPrefix } from '../../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
 import { useLiveBus } from '../../../../../shell/live/use-live'
+import { useBarTerm } from '../../../kit/use-bar-term' // N33
 import { problemKey } from '../../../shared/model'
 import type { CompanyChoice, ListNotice } from '../../doc-templates/model'
 import type { PageView } from '../../doc-templates/view/ViewSwitch'
 import { refusalOf, refusalReloads } from '../../template-editor/model'
 import { createSavedReply, deleteSavedReply, listSavedReplies, updateSavedReply, type SavedReply } from './api'
-import { draftBody, draftOf, newDraft, NO_FILTER, repliesHeld, saveHeld, type MailPart, type RepliesFilter, type SavedRepliesModel } from './model'
+import { draftBody, draftOf, newDraft, repliesHeld, saveHeld, type MailPart, type RepliesFilter, type SavedRepliesModel } from './model'
 import { SavedRepliesView } from './view/SavedRepliesView'
 
 const OWN_ECHO_MS = 8000
@@ -29,7 +30,10 @@ export function SavedRepliesSection({ companies, companyId, onView, onPart, onCo
   // gh-b-11: the list's read asks email.send; without it nothing is read and the section says why.
   const held = repliesHeld(session.permissions)
   const [read, setRead] = useState<SavedRepliesModel['read']>({ status: 'loading' })
-  const [filter, setFilter] = useState<RepliesFilter>(NO_FILTER)
+  // N33: the bar is the address's; the search stays in the page.
+  const { f, onBar } = useBarTerm()
+  const [q, setQ] = useState('')
+  const filter: RepliesFilter = { f, q }
   const [selected, setSelected] = useState<readonly string[]>([])
   const [editor, setEditor] = useState<SavedRepliesModel['editor']>(null)
   const [confirm, setConfirm] = useState<SavedRepliesModel['confirm']>(null)
@@ -129,7 +133,10 @@ export function SavedRepliesSection({ companies, companyId, onView, onPart, onCo
         onView,
         onPart,
         onCompany,
-        onFilter: setFilter,
+        onFilter: (next) => {
+          setQ(next.q)
+          if (next.f !== f) onBar(next.f)
+        },
         onSelect: setSelected,
         onRetry: () => {
           setRead({ status: 'loading' })

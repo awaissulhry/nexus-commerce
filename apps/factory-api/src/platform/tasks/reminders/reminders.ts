@@ -18,6 +18,7 @@ import {
   type ReminderBulkAction,
   type ReminderKind,
   type ReminderRefusal,
+  type ReminderState,
   type ReminderView,
 } from '@nexus/factory-domain/reminders/rules'
 import { callerFor, command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'

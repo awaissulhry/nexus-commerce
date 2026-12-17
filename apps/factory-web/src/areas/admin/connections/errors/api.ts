@@ -72,8 +72,8 @@ const listAnswer = z.object({
 })
 export type ErrorList = z.infer<typeof listAnswer>
 
-export const listErrors = (api: ApiClient, query: { view: ErrorView; before?: string | null; limit?: number }) =>
-  api.get('/integrations/errors', { query: { view: query.view, before: query.before ?? undefined, limit: query.limit }, schema: listAnswer })
+export const listErrors = (api: ApiClient, query: { view: ErrorView; f?: string; before?: string | null; limit?: number }) =>
+  api.get('/integrations/errors', { query: { view: query.view, f: query.f || undefined, before: query.before ?? undefined, limit: query.limit }, schema: listAnswer })
 
 export const getError = (api: ApiClient, itemId: string) => api.get(`/integrations/errors/${encodeURIComponent(itemId)}`, { schema: z.object({ item: errorItemSchema, detail: errorDetailSchema }) })
 

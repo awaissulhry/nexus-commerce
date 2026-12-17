@@ -1,5 +1,8 @@
 import { REPLY_LIMITS, REPLY_RECORD_TYPES, replyPlaceholdersOf, type ReplyRecordType } from '@nexus/factory-domain/templates/replies'
 import { fillPlaceholders, type PlaceholderValues } from '@nexus/factory-domain/templates/placeholders'
+import { SAVED_REPLY_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { valuesIn } from '../../../../../list-frame/filters/model'
+import { barDay, barTest } from '../../../kit/bar'
 import type { CompanyChoice, ListNotice, ListRead } from '../../doc-templates/model'
 import { wordProblems, type Said } from '../../template-editor/model'
 import type { SavedRepliesAnswer, SavedReply, SavedReplyBody } from './api'
@@ -36,12 +39,12 @@ export type MailPart = (typeof MAIL_PARTS)[number]
 export const mailPartOf = (params: { get(name: string): string | null } | null): MailPart => (params?.get('part') === 'replies' ? 'replies' : 'templates')
 
 export interface RepliesFilter {
-  readonly language: ReplyLanguage | null
-  readonly record: RecordChoice | null
+  /** N33: the filter bar's term (language, record, whose, changed). */
+  readonly f: string
   readonly q: string
 }
 
-export const NO_FILTER: RepliesFilter = { language: null, record: null, q: '' }
+export const NO_FILTER: RepliesFilter = { f: '', q: '' }
 
 /** A reply as typed in the editor: a new one (no id), or a change of one read at its version. */
 export interface ReplyDraft {
@@ -80,13 +83,19 @@ const typeOf = (record: RecordChoice): ReplyRecordType | null => (record === 'AN
 // th-backend-g step 3: a reply keeps its own language (a German one stays German when edited); none of the five reads as Italian.
 const languageOf = (language: string): ReplyLanguage => (isMessageLanguage(language) ? language : 'it')
 
-/** The rows of the filter: a language, a kind of record (ANY = the replies for any record), a search in the name and the words. */
+/** The rows of the filter bar (record ANY = the replies for any record) and of the search in the name and the words. */
 export function replyRowsOf(answer: SavedRepliesAnswer | null, filter: RepliesFilter = NO_FILTER): SavedReply[] {
   if (!answer) return []
   const q = filter.q.trim().toLowerCase()
   return answer.replies
-    .filter((reply) => (filter.language ? reply.language === filter.language : true))
-    .filter((reply) => (filter.record ? recordOf(reply.recordType) === filter.record : true))
+    .filter(
+      barTest<typeof SAVED_REPLY_FILTERS, SavedReply>(SAVED_REPLY_FILTERS, filter.f, {
+        language: (reply) => reply.language,
+        recordType: (reply) => recordOf(reply.recordType),
+        whose: (reply) => (reply.shared ? 'SHARED' : 'OWN'),
+        changed: (reply) => barDay(reply.updatedAt),
+      }),
+    )
     .filter((reply) => (q ? reply.name.toLowerCase().includes(q) || reply.body.toLowerCase().includes(q) : true))
     .sort((a, b) => Number(b.shared) - Number(a.shared) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
 }
@@ -97,8 +106,14 @@ export const whoseKey = (reply: Pick<SavedReply, 'shared'>): string => (reply.sh
 /** The kind of record in words (`tpl.replies.record.Inquiry` = "A request (Sales › Incoming)"). */
 export const recordKey = (type: string | null): string => `tpl.replies.record.${recordOf(type)}`
 
-/** A new reply: the filter's language and record when one is chosen; own unless the reader keeps the shared ones and asks. */
-export const newDraft = (filter: RepliesFilter = NO_FILTER, shared = false): ReplyDraft => ({ id: null, version: null, name: '', language: filter.language ?? 'it', record: filter.record ?? 'Inquiry', shared, body: '' })
+/** The one value a field of the bar picks (a new reply starts with it); null: none, or several. */
+const onePicked = (filter: RepliesFilter, key: string): string | null => {
+  const picked = valuesIn(SAVED_REPLY_FILTERS, filter.f, key)
+  return picked.length === 1 ? picked[0]! : null
+}
+
+/** A new reply: the bar's language and record when one is chosen; own unless the reader keeps the shared ones and asks. */
+export const newDraft = (filter: RepliesFilter = NO_FILTER, shared = false): ReplyDraft => ({ id: null, version: null, name: '', language: languageOf(onePicked(filter, 'language') ?? 'it'), record: (onePicked(filter, 'recordType') as RecordChoice | null) ?? 'Inquiry', shared, body: '' })
 
 export const draftOf = (reply: SavedReply): ReplyDraft => ({ id: reply.id, version: reply.version, name: reply.name, language: languageOf(reply.language), record: recordOf(reply.recordType), shared: reply.shared, body: reply.body })
 

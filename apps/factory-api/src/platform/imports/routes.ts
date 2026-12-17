@@ -38,7 +38,7 @@ export default defineRoutes('imports', manifest, async (app) => {
   })
 
   app.get('/imports', { schema: listImportsContract }, async (request) => {
-    return { jobs: await listImports(request, request.query) }
+    return listImports(request, request.query)
   })
 
   app.get('/imports/:importId', { schema: getImportContract }, async (request) => {

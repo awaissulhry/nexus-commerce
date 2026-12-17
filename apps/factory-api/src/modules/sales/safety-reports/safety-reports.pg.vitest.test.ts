@@ -235,6 +235,11 @@ describe('a report the office types from a mail: the SAFETY case, the injury apa
     const read = await ok(browsers.reader, `/sales/safety-reports/${mailed.id}`)
     expect(read.report).toMatchObject({ reporter: null, reporterHidden: true, injury: { recorded: true, mayOpen: false } })
     expect((await ok(browsers.quality, '/sales/safety-reports/counts')).tiles).toMatchObject({ notSeen: 2, assessing: 1 })
+    // N33: a tile opens as many rows as it says, alone and under the bar.
+    expect((await ok(browsers.reader, '/sales/safety-reports?view=notSeen')).reports).toHaveLength(2)
+    const bar = encodeURIComponent('source:MAIL;received:today')
+    const under = (await ok(browsers.reader, `/sales/safety-reports/counts?f=${bar}`)).tiles
+    expect((await ok(browsers.reader, `/sales/safety-reports?view=notSeen&f=${bar}`)).reports).toHaveLength(under.notSeen)
   })
 
   it('opens the injury for the product-safety role only, each opening recorded before the words are read', async () => {
@@ -280,6 +285,10 @@ describe('quality follows it up: seen, assessed, filed in the register, the auth
     expect(graded.entry).toMatchObject({ revision: 2, outcome: 'SERIOUS_HARM', place: 'Made-up: a track day, turn 4', authority: null })
     expect(graded.report.accidentLog.state).toMatchObject({ told: false, mustTell: true })
     expect((await ok(browsers.quality, '/sales/safety-reports/counts')).tiles.accidentsToTell).toBe(1)
+    // N33: the bar asks the newest revision of an accident, never one it corrected.
+    const inLog = async (f: string) => ((await ok(browsers.reader, `/sales/safety-reports/accident-log?f=${encodeURIComponent(f)}`)).entries as Json[]).map((entry) => entry.reportId)
+    expect(await inLog('outcome:SERIOUS_HARM;told:no')).toContain(mailed.id)
+    expect(await inLog('outcome:NOT_KNOWN')).not.toContain(mailed.id)
     // The office's commands run on the server's clock (the harness clock moved ahead with the portal sign-ins): told a while ago.
     const toldAt = new Date(Date.now() - 10 * 60_000).toISOString()
     const told = await done(await post(browsers.quality, `/sales/safety-reports/${mailed.id}/accident-log`, { version: graded.report.version, authorityToldAt: toldAt, authorityReference: 'MADE-UP-SBG-0001', note: 'Made-up: told through the Safety Business Gateway.' }), 201)
