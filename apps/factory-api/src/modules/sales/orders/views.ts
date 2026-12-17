@@ -1,3 +1,4 @@
+import { officeStepOf } from './step-read' // N16: the step by hand (the ONE read)
 import type { MinorUnits } from '@nexus/factory-domain/core/money'
 import type { LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid' // s2-grid
 import { layoutView } from '../portal-ordering/grid-schemas' // s2-grid
@@ -61,6 +62,7 @@ import { designerFollowed } from './designer-helps' // owr-s2-f1 (finish rows 2,
 import { NO_OWN_COLUMNS, ownColumnsOf } from '../own-columns/read' // owr-s2-f2a (finish row 5): the customer's own columns on the order
 import { remakePastsOf } from '../portal-orders/remakes' // owr-buildc-f5f6s (row 13): the ONE remake rule
 import { maySeeOrder } from './on-the-order' // owr-buildc-f5f6s (row 13): the past order is named only to who may see it
+import { fileChangeAfterPrintOf } from '../file-acts/after-print' // s3-files (N31): the customer's file change after the print
 
 /**
  * The order record as the office reads it (A2 SCR-039; the design's Order record): the header with its dates (the
@@ -196,7 +198,8 @@ const LIVE_RULES: readonly { readonly match: (type: string) => boolean; readonly
   // ── end B-OM-008 ──
   // ── B-OF-004 (order files tab; 13-backend §3): a file deleted (a whole document), shared or taken back, marked priced, and an ask for a
   // file made, answered, decided or changed re-read the Files tab (the order's and its lines' files: their ids are watched below).
-  { match: (type) => type === 'file.removed' || type === 'file.visibility_changed' || type === 'file.priced_changed' || type.startsWith('file_ask.'), parts: ['files'] },
+  // s3-files (N11): + a file put back (file.put_back).
+  { match: (type) => type === 'file.removed' || type === 'file.put_back' || type === 'file.visibility_changed' || type === 'file.priced_changed' || type.startsWith('file_ask.'), parts: ['files'] },
   // ── end B-OF-004 ──
 ]
 
@@ -848,6 +851,11 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
     ownColumns: (await ownColumnsOf(db, { orderIds: [order.id] })).get(order.id) ?? NO_OWN_COLUMNS,
     remakeOf: await remakeOfOrder(db, order, office), // owr-buildc-f5f6s (OFFICE-ORDERS row 13)
     confirmedAt: await confirmedAtOf(db, order), // owr-buildc-f5f6s (walk W15 "since dd/mm", the lead's A)
+    // s3-files (N31; contract § 5): the customer changed a file after the print, not seen yet (the office's read only).
+    customerFileChangedAfterPrint: office ? await fileChangeAfterPrintOf(db, order.id, viewer) : null,
+    // N16 (owner round 2026-12-17, Session 3 PR 3): the step shown, set by hand while it stands (the header chip, its Undo and "The facts
+    // say: …"); null: the order shows its facts (`status`). The office's own read: who, when, why, shown to the customer or not, the group.
+    stepByHand: await officeStepOf(db, order),
   }
 }
 

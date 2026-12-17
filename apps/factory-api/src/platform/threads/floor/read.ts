@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { LIVE_FILE_STATUS } from '../../files/live' // s3-files (N11)
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
@@ -271,7 +272,7 @@ async function seenOf(caller: CommandCaller, context: FloorContext, rows: readon
   const fileIds = [...new Set(rows.flatMap((row) => row.attachmentFileIds))]
   const files = await caller.withClient(async (db: Reader) => ({
     // owr-s5-9: + durationSeconds (the floor role reads it: a voice note's length).
-    files: fileIds.length === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: fileIds }, status: { not: 'DELETED' }, kind: { in: ['PHOTO', 'AUDIO'] }, visibility: { has: 'FLOOR' } }, select: { id: true, kind: true, status: true, contentType: true, storeAccountId: true, storageKey: true, durationSeconds: true } }),
+    files: fileIds.length === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: fileIds }, status: LIVE_FILE_STATUS /* s3-files: a removed file is gone from the floor */, kind: { in: ['PHOTO', 'AUDIO'] }, visibility: { has: 'FLOOR' } }, select: { id: true, kind: true, status: true, contentType: true, storeAccountId: true, storageKey: true, durationSeconds: true } }),
     namesWorkers: (await scanSubjectFor(db, context.siteId)) === 'WORKER',
   }))
   const links = await linksOf(caller, files.files)

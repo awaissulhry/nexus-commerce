@@ -9,6 +9,7 @@ import { useActiveTabInView } from '../../../shell/view/active-tab'
 import { usePageWords } from '../page-words'
 import type { RequestFrame, RequestTab } from '../request-record'
 import type { TextCard } from '../../../../lib/order-draft/written' // owr-s2-6 (P3)
+import { FilesToasts } from '../../../../lib/record-thread/files-view/view/FilesView' // s3-files: the tab's short messages
 import { RequestFiles, RequestMoney, RequestOverview, RequestShipments, type RequestLook, type RequestTabActions } from './RequestTabs'
 import { DesignWindow, type DesignWindowActions, type DesignWindowModel } from './DesignWindow' // owr-s1-r5-4: the confirmed order's ONE window
 import '../orders.css'
@@ -117,7 +118,11 @@ export function RequestOrderView({ model, actions }: { model: RequestOrderViewMo
         : null}
       {model.tab === 'money' && frame.seesPrices ? <RequestMoney pricesHref={look?.pricesHref ?? null} /> : null}
       {model.tab === 'shipments' && look ? <RequestShipments lines={look.lines} moneyHref={frame.seesPrices ? tabHref('money') : null} /> : null}
-      {model.tab === 'files' && look ? <RequestFiles title={frame.title} lines={look.lines} files={look.files} waiting={look.waitingLines ?? []} actions={actions} /> : null}
+      {model.tab === 'files' && look ? (
+        <FilesToasts>
+          <RequestFiles title={frame.title} lines={look.lines} files={look.files} waiting={look.waitingLines ?? []} actions={actions} />
+        </FilesToasts>
+      ) : null}
       {model.design ? <DesignWindow model={model.design} actions={actions?.design} /> : null}
     </div>
   )

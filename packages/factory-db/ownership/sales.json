@@ -121,6 +121,15 @@
       "access": {
         "factory_runtime": { "privileges": ["select", "insert", "update"] }
       }
+    },
+    "SalesOrderStepSet": {
+      "about": "N16 'Step by hand' (owner round 2026-12-17, Session 3 PR 3; D1, D4): the office (the right orders.step, through apps/factory-api's modules/sales/orders/step-set.ts, always with command()) sets the step SHOWN on an order beside the facts, ends it with Undo or a later move, and reads every row of the tenant (the API scopes it by company and customer: the brand wall is in the API). The trigger on SalesOrder.status ends a standing row when the facts move, in the status writer's own office scope. The order's customer reads, by party, ONLY the rows the office chose to show it (showCustomer, onlyValues) and of them only the plain step, when it was set and when it ended: never the reason, who set or ended it, the bulk group, the facts' step at the set or how it ended. The floor and link sessions read nothing. Never deleted; the end fields are set once (the …_sales_order_step_set_guards triggers, for every login).",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] },
+        "factory_partner_runtime": { "privileges": ["select"], "scopedBy": ["party"], "hiddenColumns": ["factStatusAtSet", "reason", "groupId", "setById", "endedHow", "endedById"], "onlyValues": { "showCustomer": ["true"] } }
+      }
     }
   }
 }

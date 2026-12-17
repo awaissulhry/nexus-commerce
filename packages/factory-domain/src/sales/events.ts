@@ -59,6 +59,9 @@ import { REPAIR_KINDS, REPAIR_STAGES, SAFETY_RESULTS } from './repairs/rules'
  * owb-of1 (order workflow, settle L6; live: orders.view):
  *   sales_order.floor_restricted the order was restricted on the floor (only workers given its baskets by name open them) or
  *                                opened to its departments again (orders.manage)
+ * N16 (owner round 2026-12-17, step by hand; live: orders.view; the portal only when `shown`):
+ *   sales_order.step_set         the step shown on the order was set by hand (orders.step), alone or in a group of many
+ *   sales_order.step_undone      a step set by hand was undone (the order shows its facts again)
  * B-W2a-43 (customer returns; live: sales.returns.view; the dock's events also reach the floor of the RMA's site):
  *   return.authorised            an RMA was made (AUTHORISED, numbered), with the lines that come back and the deadline
  *   return.lines_changed         lines were added, changed or taken out before the goods arrived; s4 (N28): a taken-out
@@ -332,6 +335,24 @@ export const events = [
     payload: z.strictObject({ orderId: z.uuid(), number: z.string(), restricted: z.boolean(), partyId: livePartyId() }),
     live: { ...orderLive, fields: ['orderId', 'number', 'restricted'] },
   }),
+  // N16 (owner round 2026-12-17, Session 3 PR 3; D1): the step SHOWN on an order set by hand, or undone — never status_changed, so no
+  // stock, mail, milestone, shipment or invoice moves. Ids, the step and `shown` only (never the reason or who: the audit row). The
+  // customer's portal reads again only when the step was shown to it, or took the place of one that was (`customerReads`); an Undo, when
+  // the undone one was shown (dom/portal/notifications/live.ts; the party from the payload).
+  defineEvent({
+    type: 'sales_order.step_set',
+    context: 'sales',
+    description: "A person of the office set the step shown on a sales order by hand (one order, or one move of many: the group); its real step and everything that follows it did not move.",
+    payload: z.strictObject({ orderId: z.uuid(), number: z.string(), step: orderStatus, factStatus: orderStatus, shown: z.boolean(), customerReads: z.boolean(), groupId: z.uuid().nullable(), partyId: livePartyId() }),
+    live: { ...orderLive, fields: ['orderId', 'number', 'step', 'shown', 'customerReads'] },
+  }),
+  defineEvent({
+    type: 'sales_order.step_undone',
+    context: 'sales',
+    description: 'A step set by hand on a sales order was undone (one order, or a move of many as one group): the order shows its facts again.',
+    payload: z.strictObject({ orderId: z.uuid(), number: z.string(), step: orderStatus, shown: z.boolean(), groupId: z.uuid().nullable(), partyId: livePartyId() }),
+    live: { ...orderLive, fields: ['orderId', 'number', 'shown'] },
+  }),
   // B-W2a-43: customer returns (ids, numbers and what changed; never an amount, a price or a credit value).
   defineEvent({
     type: 'return.authorised',
@@ -460,4 +481,16 @@ export const events = [
     payload: z.strictObject({ depositRequestId: z.uuid(), orderId: z.uuid(), number: z.string(), partyId: z.uuid(), milestoneIds: z.array(z.uuid()) }),
     live: { ...orderLive, fields: ['depositRequestId', 'orderId', 'number', 'partyId' /* F-CM-S1 */] },
   }),
+  // ---- s3-files (owner round 2026-12-17, Session 3 PR 1, N11): the customer replaced, removed or put back one of its own files on a
+  // printed, open order (a rename is a quiet chat line only). The change-note writer (sales.orderChangeNotes) tells the office (a note,
+  // the bell) and the floor of the line's open work orders ("Line n: the design changed. Check before you cut."); the order's notice
+  // and its list chip "File changed after print" read it. Ids only: never the file's name, never a person.
+  defineEvent({
+    type: 'sales_order.customer_file_changed',
+    context: 'sales',
+    description: 'The customer replaced, removed or put back one of its own files on an order after the order was printed.',
+    payload: z.strictObject({ orderId: z.uuid(), fileId: z.uuid(), act: z.enum(['REPLACED', 'REMOVED', 'PUT_BACK']), lineId: z.uuid().nullable(), partyId: livePartyId() }),
+    live: { ...orderLive, fields: ['orderId', 'fileId', 'act', 'lineId'] },
+  }),
+  // ---- end s3-files
 ] as const

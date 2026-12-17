@@ -173,7 +173,7 @@ export const documentFileVersionView = output({
   contentType: z.string(),
   sizeBytes: z.number().int(),
   sha256: z.string(),
-  status: z.enum(['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED', 'DELETED']),
+  status: z.enum(['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED', 'DELETED', 'REMOVED' /* s3-files */]),
   quarantineReason: z.string().nullable(),
   availableAt: instant().nullable(),
   retainUntil: instant().nullable(),

@@ -164,15 +164,16 @@ describe('owr-s2-27 step 4: the Files tab as the design — its answer line, its
     expect(tab).toContain('const design = filesAnswerOfDesign(read, waits)') // owr-s2-f3 (row 34): the lines that still wait count too
   })
 
-  it('one low row per file: the 40 px tile, the name over ONE quiet line, then the chip, Download and the ⋯ at its end', () => {
+  // s3-files (owner round 12-17, N11 + N31 "Files like Gmail"; pin moved on purpose): the low row became a tile — the preview, the name,
+  // ONE quiet line "from <who> · day · size", Download and the ⋯ at its end; no source chip (no groups, no "who can see").
+  it('one tile per file: the preview, the name over ONE quiet line, then Download and the ⋯ at its end', () => {
     const view = read('../../../../lib/record-thread/files-view/view/FilesView.tsx')
-    expect(view).toContain('<span className="fw-rtv-card-meta fw-of-card-sub">')
-    expect(view).toContain('<div className="fw-of-card-end">')
-    // "on the order" is the group head's: no chip for it; another source is said in the quiet line.
-    expect(view).toContain("!customer && source.key !== 'order.source.order' ? t(source.key, source.params) : null")
-    const css = read('../../../../lib/record-thread/files-view/view/files-tab.css')
-    expect(css).toContain('.fw-of-card-in { display: grid; grid-template-columns: 40px minmax(10rem, 1fr) auto;') // owr-b-77 (F17 W5, pin moved): the name keeps 10rem
-    expect(css).toContain('.fw-of-card .fw-of-card-sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis;')
+    expect(view).toContain('<span className="fw-ft-meta">{meta}</span>')
+    expect(view).toContain('<span className="fw-ft-acts">')
+    expect(view).not.toContain("source.key !== 'order.source.order'")
+    const css = read('../../../../lib/record-thread/files-view/view/files-tiles.css')
+    expect(css).toContain('.fw-ft-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));')
+    expect(css).toContain('.fw-ft-meta { display: block; color: var(--nds-text-2); font-size: var(--nds-font-size-xs);')
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,6}\b|rgba?\(/)
   })
 })

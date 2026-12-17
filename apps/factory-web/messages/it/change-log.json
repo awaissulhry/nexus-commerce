@@ -36,6 +36,10 @@
     "FILE_ASK_CANCELLED": "Richiesta di file annullata",
     "FILE_ACCEPTED": "File accettato",
     "FILE_ASKED_AGAIN": "File richiesto di nuovo",
+    "FILE_RENAMED": "File rinominato",
+    "FILE_REPLACED": "File sostituito",
+    "FILE_REMOVED": "File rimosso",
+    "FILE_PUT_BACK": "File rimesso",
     "ARTWORK_SHARED": "Grafica condivisa",
     "SENT": "Inviato",
     "TAKEN_BACK": "Riportato in bozza",
@@ -63,6 +67,9 @@
     "FLOOR_PHOTO_SHARED": "Foto del reparto condivisa",
     "STAGE_BY_HAND": "Fase impostata a mano",
     "STAGE_BY_HAND_CLEARED": "Fase a mano tolta",
+    "STEP_BY_HAND": "Fase dell’ordine impostata a mano",
+    "STEP_BY_HAND_UNDONE": "Fase a mano annullata",
+    "STEP_SHOWN": "Stato",
     "OTHER": "Una modifica"
   },
   "what": {
@@ -79,6 +86,10 @@
     "FILE_ASK_CANCELLED": "Richiesta di file annullata",
     "FILE_ACCEPTED": "File accettato",
     "FILE_ASKED_AGAIN": "File richiesto di nuovo",
+    "FILE_RENAMED": "Nome del file",
+    "FILE_REPLACED": "Versione del file",
+    "FILE_REMOVED": "File rimosso",
+    "FILE_PUT_BACK": "File rimesso",
     "ARTWORK_SHARED": "Grafica",
     "SENT": "Stato",
     "TAKEN_BACK": "Stato",
@@ -106,6 +117,9 @@
     "FLOOR_PHOTO_SHARED": "Foto",
     "STAGE_BY_HAND": "Fase",
     "STAGE_BY_HAND_CLEARED": "Fase",
+    "STEP_BY_HAND": "Stato",
+    "STEP_BY_HAND_UNDONE": "Stato",
+    "STEP_SHOWN": "Stato",
     "OTHER": "Una modifica"
   },
   "subject": {

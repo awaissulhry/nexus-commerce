@@ -44,7 +44,8 @@
     "PENDING_UPLOAD": "still uploading",
     "AVAILABLE": "ready",
     "QUARANTINED": "held for the virus check",
-    "DELETED": "deleted"
+    "DELETED": "deleted",
+    "REMOVED": "removed"
   },
   "list": {
     "title": "Work instructions",

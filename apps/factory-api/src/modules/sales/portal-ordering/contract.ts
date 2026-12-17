@@ -62,7 +62,39 @@ const ownPriceText = () => z.string().regex(/^\d{1,12}(\.\d{1,6})?$/, 'A price o
 
 // ---- B-CP-072 (customer page plan C5): a draft's files, as the customer reads them -------------------------------------------
 // od-s s.2: on the office's draft page a measurement sheet the reader may not open (no sales.measurements.view) is `locked`, nameless.
-const draftFile = output({ id: id(), lineId: id().nullable(), originalName: z.string().nullable(), kind: z.string(), contentType: z.string(), sizeBytes: z.number().int(), status: z.string(), version, createdAt: at, locked: z.boolean() })
+// s3-files (N11, N31; contract § 4, the request twin): + who sent it (`from`: the customer's own file, by its person's name, or the factory's)
+// and what the reader may change on it (`canChange`; the portal: its own files only) — on the request read (absent elsewhere).
+const draftFile = output({
+  id: id(),
+  lineId: id().nullable(),
+  originalName: z.string().nullable(),
+  kind: z.string(),
+  contentType: z.string(),
+  sizeBytes: z.number().int(),
+  status: z.string(),
+  version,
+  createdAt: at,
+  locked: z.boolean(),
+  from: output({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string() }).optional(),
+  canChange: output({ rename: z.boolean(), replace: z.boolean(), remove: z.boolean() }).optional(),
+})
+// s3-files (N11; contract § 9): one REMOVED file of the Draft / Sent order, as the order's own ?removed=true read says it (name, sizeBytes,
+// when and by whom — the portal: its own person by name or "The factory"), and whether the reader may put it back.
+const removedFileSide = output({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string() })
+const removedDraftFile = output({
+  id: id(),
+  lineId: id().nullable(),
+  name: z.string(),
+  kind: z.string(),
+  category: z.string().nullable(),
+  contentType: z.string(),
+  sizeBytes: z.number().int(),
+  status: z.enum(['REMOVED']),
+  removedAt: at,
+  removedBy: removedFileSide,
+  canPutBack: z.boolean(),
+  from: removedFileSide,
+})
 const draftFiles = output({ logos: z.array(draftFile), references: z.array(draftFile), sheets: z.array(draftFile) })
 // ---- end B-CP-072
 
@@ -366,6 +398,8 @@ const requestBody = output({
   may: output({ send: z.boolean(), withdraw: z.boolean(), discard: z.boolean(), takeBack: z.boolean() }),
   /** B-CP-072: its logos, references and measurement sheets (the draft's own and its lines'). */
   files: draftFiles,
+  /** s3-files (N11): its removed files, the last removed first (never a measurement sheet); [] when none. */
+  removedFiles: z.array(removedDraftFile),
   /** B-CP-072 (D14): files go up here now; else why not, in words (live, until the virus scanner runs: send them by e-mail). */
   uploads: output({ open: z.boolean(), words: z.string().nullable() }),
   /** owb- po1.3: a DRAFT's lines taken out, the last first (they count nowhere until put back); [] once sent. */

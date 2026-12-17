@@ -4,6 +4,15 @@
 - **`LightboxItem.fallback` / `MediaPreview fallback`**: the host's own words where a photo cannot be shown, in the person's
   language; with them no "Open original" link is drawn (a presigned address ends). All left out: nothing changes. Tested.
 
+## Factory N33 — the filter bar speaks the person's language — 2026-12-17
+
+- **`FilterBar labels`** (`layout="panel"` and `"inline"`) and **`FilterPanel labels`**: the bar's own words ("Filters",
+  "Show", "Clear", "All", "3 selected", "Done", the phone button, the days, the names of the date and range boxes) come from
+  the host. English `FILTER_BAR_LABELS` beside it, `mergeLabels`; left out, every word and every byte is as before (tested).
+  `layout="chips"` keeps its own sentences.
+- **`MultiSelect onSearch`** and the bar's multiselect `onSearch`: the host reads a long list itself while the person types;
+  no "Select all" row then. **Range `format` / `inputClassName`**: a bound said as an amount, a class on the two boxes.
+
 ## ISR v2 — Runway labels stay inside the chart — 2026-12-15
 
 - **`RunwayChart`**: at every measured width no words leave the plot (they move in from the left or right edge) and none

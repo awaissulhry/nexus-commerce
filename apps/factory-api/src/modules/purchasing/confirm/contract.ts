@@ -39,7 +39,7 @@ const linkPage = {
 export const openLinkOrderContract = defineContract({ response: { 200: output(linkPage) } })
 
 /** The supplier's own confirmation PDF, uploaded through the link before answering (SCM-090; design links.po "answer"). */
-const supplierFile = output({ id: id(), originalName: z.string(), sizeBytes: z.number().int(), status: z.enum(['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED', 'DELETED']) })
+const supplierFile = output({ id: id(), originalName: z.string(), sizeBytes: z.number().int(), status: z.enum(['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED', 'DELETED', 'REMOVED' /* s3-files */]) })
 
 const endState = output({
   ...linkPage,

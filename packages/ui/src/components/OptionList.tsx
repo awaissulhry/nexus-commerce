@@ -65,6 +65,8 @@ export interface OptionListProps {
   minSelected?: number
   /** Text the search field starts with — the key that opened a grid cell by typing (AG's `eventKey`). */
   initialQuery?: string
+  /** Called with what the person types, for a host that reads the matching options itself (it passes them in `options`). */
+  onSearch?: (query: string) => void
   /** B-W2b-F41: the list's words in the person's language; a word left out stays English. */
   labels?: Partial<OptionListLabels>
 }
@@ -89,6 +91,7 @@ export function OptionList({
   emptyLabel,
   minSelected = 0,
   initialQuery = '',
+  onSearch,
   labels,
 }: OptionListProps) {
   const words = mergeLabels(OPTION_LIST_LABELS, labels)
@@ -114,7 +117,7 @@ export function OptionList({
           <input
             autoFocus
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => { setQ(e.target.value); onSearch?.(e.target.value) }}
             placeholder={searchPlaceholder === undefined ? words.search : searchPlaceholder}
             aria-label={words.searchOptions}
           />
