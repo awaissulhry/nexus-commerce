@@ -33,7 +33,7 @@ describe('owr-s2-40 M-2 the Confirm window\'s two days (prototype q-office.css:1
 
 describe('owr-s2-40 S2-5 the New order window\'s head fields (prototype q-portal.css:24)', () => {
   const head = css('./order-draft.css')
-  it('every field of the mail part: 32 px (design 1 and 2), a phone's 40 (design 6)', () => {
+  it('every field of the mail part: 32 px (design 1 and 2), 40 on a phone (design 6)', () => {
     const rule = head.slice(head.indexOf('.fw-ot-fields .nds-field-w > .nds-field:not(.sm, .xs),'))
     expect(rule.slice(0, rule.indexOf('}') + 1)).toBe(
       [
