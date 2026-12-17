@@ -1,5 +1,9 @@
 'use client'
 
+import { StepWindow } from '../../step/StepWindow' // N16
+import { customersOf, stepOrderOfRow } from './step-rows' // N16
+import { PairPicture } from '../../../../../lib/orders-sheet/view/PairPicture' // N16: the order's small picture in the step window
+import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture' // N16
 import Link from 'next/link' // owr-s2-7: Prices ›
 import { useEffect, useRef, useState } from 'react'
 import type { PreferencesValue } from '@nexus/ui/patterns'
@@ -18,7 +22,8 @@ import { SheetPicturesProvider } from '../../../../../lib/orders-sheet/pictures'
 import { PrintStartWindow } from '../../record/print/PrintStartWindow'
 import { PrintAgainWindow } from '../../record/print/PrintAgainWindow'
 import { ShipWholeOrderWindow } from '../../record/shipments/ShipWholeOrderWindow'
-import { isSheetFilter } from './api'
+import { isSheetFilter, type SheetRowRead } from './api'
+import { sheetPairOf } from '../../../../../lib/orders-sheet/rows' // N16
 import { NS, OFFICE_COLUMNS, TILES, boardHrefOf, filtersOf, tilesOf } from './map'
 import { TILE_LOOK } from './tile-look'
 import { OfficeTiles } from '../../../../../lib/orders-sheet/view/OfficeCards'
@@ -90,6 +95,14 @@ function Page() {
       // kept for this visit only
     }
   }
+  // N16 (Session 3; picture 19): the order's small picture in "Move N orders to a step" — the row's own (its first line's front, else the order's).
+  const pictureOf = (row: SheetRowRead) => (
+    <PairPicture
+      pair={{ front: sheetPairOf(row.pictures)?.front ?? null, back: null }}
+      words={{ both: '', front: '' }}
+      fallback={<RecordPicture source={model.pictures.sourceOf({ kind: row.kind })} recordId={row.id} number={row.number ?? ''} size="cell" read={model.pictures.read} />}
+    />
+  )
   const done = actions.onDone
   const close = actions.onCloseWindow
   // owb-of-wf2 (W1–W3): the design's 8 tabs with their counts, and its view switch "Sheet | List" — the same for both views.
@@ -245,6 +258,21 @@ function Page() {
       {shown?.kind === 'print' && <PrintStartWindow open onClose={() => done(null)} companyId={model.companyId} orderId={shown.orderId} />}
       {shown?.kind === 'printAgain' && <PrintAgainWindow open onClose={() => done(null)} companyId={model.companyId} orderId={shown.orderId} />}
       {shown?.kind === 'ship' && <ShipWholeOrderWindow open onClose={() => done(null)} companyId={model.companyId} orderId={shown.orderId} />}
+      {/* N16 (owner round 2026-12-17, Session 3): Move N to a step… — the ONE step window (the order page's own). */}
+      {shown?.kind === 'step' && (
+        <StepWindow
+          open
+          onClose={close}
+          orders={shown.rows.flatMap((row) => {
+            const order = stepOrderOfRow(row)
+            return order ? [{ ...order, picture: pictureOf(row) }] : []
+          })}
+          stays={shown.stays}
+          customers={customersOf(shown.rows)}
+          prefix={model.prefix}
+          onDone={(words) => done(words)}
+        />
+      )}
     </div>
   )
 }

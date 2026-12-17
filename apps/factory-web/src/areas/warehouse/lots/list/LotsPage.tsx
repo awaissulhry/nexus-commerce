@@ -145,10 +145,12 @@ function LotsContainer() {
 
   const more = useCallback(async () => {
     if (!cursor) return
+    const id = readId.current // N33: a page of the old filter never comes under the new one
     try {
       // B-W2b-320: a W2b view's next page comes from B-W2b-313's list (with its columns); a W1 view's gets them by id.
       const depthPage = isDepthView(view) ? await listLotsDepth(api, { ...depthViewQuery(view), siteId, q, f, cursor, limit: 50 }) : null
       const w1Page = depthPage ? null : await listLots(api, lotQuery(view, q, siteId, cursor, f))
+      if (id !== readId.current) return
       const lots: readonly LotRow[] = depthPage ? depthPage.lots : w1Page!.lots
       const next = depthPage ? depthPage.nextCursor : w1Page!.nextCursor
       setRows((current) => ({ items: [...(current.items ?? []), ...lots.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: next !== null, problem: null }))
@@ -157,6 +159,7 @@ function LotsContainer() {
       else void enrich(lots.map((row) => row.id), true)
     } catch (error) {
       // owr-s5-gh-office-p2 (glitch hunt S5-25): a failed next page keeps the button ("Couldn't load more · Try again"); the list never looks complete.
+      if (id !== readId.current) return
       setRows((current) => ({ ...current, more: true, moreFailed: true, problem: current.items ? null : readProblem(error) }))
     }
   }, [api, cursor, view, q, siteId, f, enrich])

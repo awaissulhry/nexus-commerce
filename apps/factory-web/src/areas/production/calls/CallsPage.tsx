@@ -347,12 +347,14 @@ function Container() {
         onMore: () => {
           if (!cursor || loadingMore) return
           setLoadingMore(true)
+          const id = readId.current // N33: a page of the old filter never comes under the new one
           listCalls(api, { siteId, view: address.view, tile: address.tile, kind: address.kind, cursor, limit: PAGE, partyId, f, q: address.q })
             .then((page) => {
+              if (id !== readId.current) return
               setRows((current) => ({ items: [...(current.items ?? []), ...page.calls.filter((call) => !(current.items ?? []).some((row) => row.id === call.id))], problem: null }))
               setCursor(page.nextCursor)
             })
-            .catch((error: unknown) => setNotice({ tone: 'danger', words: { key: readProblem(error) } }))
+            .catch((error: unknown) => id === readId.current && setNotice({ tone: 'danger', words: { key: readProblem(error) } }))
             .finally(() => setLoadingMore(false))
         },
         onRetry: () => {

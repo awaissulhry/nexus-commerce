@@ -6,7 +6,7 @@ import { BandDoorsContext } from '../band/view/BandDoors' // owb-of-lm20: the ba
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation' // F-OP-210: the tab links keep the dock's scope
 import { CheckCheck, FileX, Printer, Send, ShieldOff, Truck, Warehouse } from 'lucide-react'
-import { Banner, Card, EmptyState, Tabs, useToast, type MenuItemDef, type TabItem } from '@nexus/ui/components'
+import { Banner, Card, EmptyState, Tabs, ToastProvider, useToast, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { StepUpModal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
@@ -52,6 +52,9 @@ import { planningHref } from '../../../../../lib/production/work-order-acts/mode
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { tabHref } from '../../../../_shared/record-frame/address' // F-OP-210
 import { TabLink } from '../../../../../lib/tab-link/TabLink' // F-OP-210
+import { StepChip } from '../../step/StepChip' // N16 (Session 3): the step set by hand — the header chip and its Undo
+import { StepWindow } from '../../step/StepWindow' // N16: Move to a step…
+import { stepOffered } from '../../step/model' // N16
 // ---- B-TH-256: what points at the order (its complaints and returns, planning's re-promises, the gates' refusals) ----
 import { DeclineDialog, GateNotices, LinksSaid, RePromiseNotices } from '../links/view/OrderLinks'
 import '../../orders.css'
@@ -137,10 +140,14 @@ export type { OrderRecordActions, OrderRecordModel } from '../record-model'
 // F-OO-211 (11-design §8.1): `customFields` — the order's custom fields (the container's RecordCustomFields, built once), drawn by
 // Overview beside Order facts (the 7 + 8 pair); the order page no longer fills the frame's `fields` slot (every other record page does).
 export function OrderRecordView({ model, actions, thread, customFields }: { model: OrderRecordModel; actions?: OrderRecordActions; thread?: ReactNode; /* F-OO-211 */ customFields?: ReactNode }) {
+  // s3-steps: the page's toasts (a step moved, Undo, Copy the number, a leg's window) are its own provider's, over every state of the page,
+  // so what was said stays while the order is read again (the DS fallback logged "no <ToastProvider> above it").
   return (
-    <WithMessages namespaces={['orders', 'sales', 'lists', 'records', DEPTH /* B-W2b-323 */, SUPERVISOR_NS, NOTES_NS /* F-SA-230 */, OWNER_WORDS_NS /* F-OO-111 */]}>
-      <OrderRecord model={model} actions={actions} thread={thread} customFields={customFields} />
-    </WithMessages>
+    <ToastProvider>
+      <WithMessages namespaces={['orders', 'sales', 'lists', 'records', DEPTH /* B-W2b-323 */, SUPERVISOR_NS, NOTES_NS /* F-SA-230 */, OWNER_WORDS_NS /* F-OO-111 */]}>
+        <OrderRecord model={model} actions={actions} thread={thread} customFields={customFields} />
+      </WithMessages>
+    </ToastProvider>
   )
 }
 
@@ -212,6 +219,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   const locale = useLocale()
   const { toast } = useToast() // gh-s1-words (A16): Copy the number says it
   const frameRef = useRef<RecordFrameState | null>(null) // F-OP-102: the frame's doors for the band's ⋯ (FrameBridge fills it)
+  const [stepOpen, setStepOpen] = useState(false) // N16 (Session 3): Move to a step…
   const shellSlot = useBandSlot() // owb-of-lm20: the shell's Live, placed on the Overview by the design band's page (owr-s2-25: no Print)
   // owr-s1-14 (look r23; prototype chat.js:38 `peopleBtn` → app.js:119 `chatPeople`): inside the office chat panel's host the band's
   // People is the frame's faces slot (S1's BandPeopleFaces: the ONE people read, a press opens the ORDER CHAT INFO in the panel), never
@@ -439,6 +447,8 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
         ...(model.elsewhere ? [{ id: 'elsewhere', label: t('elsewhere.title'), disabled: !!model.elsewhere.held, description: held(model.elsewhere.held), onSelect: () => actions?.onRecordElsewhere?.() }] : []),
         // owr-a-f15 (W8; no function lost): Close order… for a shipped-in-full order whose main act is not Close (a delivered one has none, as P).
         ...(closeInMenuOf(order, step) ? [{ id: 'close', label: t('step.close'), disabled: !!closeHeld(order, model.can), description: held(closeHeld(order, model.can)), onSelect: () => actions?.onDialog?.({ kind: 'close' }) }] : []),
+        // N16 (owner round 2026-12-17, Session 3; D4): Move to a step… — orders.step (the Owner only for now), an order that may move.
+        ...(stepOffered(!!model.can.step, order.status) ? [{ id: 'step', label: t('stepByHand.menu'), onSelect: () => setStepOpen(true) }] : []),
     ],
     edit: [
         ...(!isFinal(order) && model.can.manage
@@ -536,7 +546,9 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
             </span>
           ),
           // owb-of5 (L9): ONE state chip — the order's life in the nine words (the base's StateChip), never a second word map.
-          status: <BandStateChip life={life} baskets={model.flow?.baskets ?? null} />,
+          // N16 (Session 3; pictures 01–03): while a step set by hand stands, ONE chip says it in that place — "Shipped · set by hand",
+          // Undo, "The facts say: …"; never a second chip beside the facts' own.
+          status: order.stepByHand ? <StepChip order={order} may={!!model.can.step} onUndone={() => actions?.onReload?.()} /> : <BandStateChip life={life} baskets={model.flow?.baskets ?? null} />,
           ...(model.flow
             ? {
                 picture: (
@@ -760,6 +772,21 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
       {/* owr-s2-f3 (rows 5, 16): a waiting row's Print again… (S3's ONE window, the order's: every page and card ticked) and the design
           desk's "Done — tell the worker", mounted once for the page. */}
       <PrintAgainWindow open={againOpen} onClose={() => setAgainOpen(false)} companyId={order.companyId} orderId={order.id} />
+      {/* N16 (Session 3): Move to a step… — the ONE window (the ⋯ opens it), mounted once for the page. */}
+      {stepOpen && (
+        <StepWindow
+          open
+          onClose={() => setStepOpen(false)}
+          orders={[{ id: order.id, number: order.number, status: order.status, version: order.version, hand: order.stepByHand?.step ?? null, subject }]}
+          customers={order.party ? [customerNameOf(order.party)] : []}
+          prefix={model.prefix}
+          onDone={(words) => {
+            setStepOpen(false)
+            toast(words, 'success')
+            actions?.onReload?.()
+          }}
+        />
+      )}
       <FloorDoneWindow model={model.floorAsks} actions={actions?.floorAsks} />
       {/* F-OM-101 / 201: the payment plan's windows (Waive…, Open for payment, every hand act, Undo this payment…), mounted ONCE for the
           page — the GateDialogs pattern. */}

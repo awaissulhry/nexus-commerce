@@ -12,7 +12,7 @@ import { formatDate, formatMoney } from '../../lib/i18n/format'
 import { useLocale, useT } from '../../lib/i18n/provider'
 import { WithMessages } from '../../record-panels/i18n'
 import { useListFilterHost, type FilterChoice, type ListFilterHost } from './host'
-import { boundText, fieldsFor, fits, rangeTyped, readFilter, unusable, windowTyped, type ListFilter } from './model'
+import { boundText, fieldsFor, fits, rangeTyped, readFilter, stillTyped, unusable, windowTyped, type ListFilter } from './model'
 import './filters.css'
 
 /**
@@ -133,24 +133,41 @@ function Bar({ filter, host }: { filter: ListFilter; host: ListFilterHost }) {
 
   // What is typed and does not filter yet (half a date, half an amount).
   const [typed, setTyped] = useState<Readonly<Record<string, readonly [string, string]>>>({})
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  // Each field waits by itself: an amount typed right before a date still filters.
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+  const stopAll = () => {
+    timers.current.forEach((timer) => clearTimeout(timer))
+    timers.current.clear()
+  }
+  useEffect(() => stopAll, [])
   const latest = useRef(term)
   latest.current = term
-  useEffect(() => () => clearTimeout(timer.current), [])
-  useEffect(() => setTyped({}), [term])
+  // A field the term asks otherwise now (typed, picked, Back) shows the term; what is half typed in another field stays.
+  const before = useRef(term)
+  useEffect(() => {
+    const was = before.current
+    before.current = term
+    setTyped((current) => stillTyped(current, was, term))
+  }, [term])
 
   const ask = (key: string, next: Ask | null) => {
+    clearTimeout(timers.current.get(key))
     const changed = withAsk(latest.current, key, next)
     setFull(!fits(changed))
-    if (fits(changed)) setTerm(changed)
+    if (!fits(changed)) return
+    latest.current = changed // two fields may ask before the page draws again
+    setTerm(changed)
   }
   const type = (key: string, from: string, to: string, next: () => Ask | null | undefined) => {
     setTyped((current) => ({ ...current, [key]: [from, to] }))
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => {
-      const asked = next()
-      if (asked !== undefined) ask(key, asked)
-    }, TYPED_MS)
+    clearTimeout(timers.current.get(key))
+    timers.current.set(
+      key,
+      setTimeout(() => {
+        const asked = next()
+        if (asked !== undefined) ask(key, asked)
+      }, TYPED_MS),
+    )
   }
 
   const ownKeys = Object.keys(filter.own ?? {}).join()
@@ -256,15 +273,18 @@ function Bar({ filter, host }: { filter: ListFilter; host: ListFilterHost }) {
     }),
     [t, ds, locale],
   )
+  const frame = useRef<HTMLDivElement>(null)
   const clear = () => {
-    clearTimeout(timer.current)
+    stopAll()
     setTyped({})
     setFull(false)
     setTerm('')
+    // Clear goes off with the last filter: the keyboard stays in the bar, on its title line (a phone's sheet keeps its own).
+    if (frame.current?.contains(document.activeElement)) frame.current.querySelector<HTMLElement>('button[aria-expanded]')?.focus()
   }
 
   return (
-    <div className="fw-filters" onFocusCapture={() => setTouched(true)} onPointerDownCapture={() => setTouched(true)}>
+    <div ref={frame} className="fw-filters" onFocusCapture={() => setTouched(true)} onPointerDownCapture={() => setTouched(true)}>
       <FilterBar
         layout={phone ? 'inline' : 'panel'}
         dimensions={dimensions}

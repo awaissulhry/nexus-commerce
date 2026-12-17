@@ -8,7 +8,7 @@ import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { DAY_WORDS, listFilters } from '@nexus/factory-domain/views/filters/spec'
 import { ListFilterBar, NoRowsWithFilters } from './ListFilterBar'
 import { ListFilterContext, type ListFilterHost } from './host'
-import { addressBar, boundText, fieldsFor, listFilter, olderWindow, rangeTyped, readFilter, rowChoices, unusable, windowTyped, withOlder } from './model'
+import { addressBar, boundText, fieldsFor, listFilter, olderWindow, rangeTyped, readFilter, rowChoices, stillTyped, unusable, windowTyped, withOlder } from './model'
 
 /**
  * N33 — the one filter bar: closed it says what is filtered with Clear; a field without its right is not drawn, and a link that uses
@@ -94,6 +94,29 @@ describe('N33 — what is typed', () => {
     expect(windowTyped('0202-12-01', '')).toBeNull()
     expect(windowTyped('2026-12-01', '')).toEqual({ from: '2026-12-01', to: null })
     expect(windowTyped('', '')).toEqual({ from: null, to: null })
+  })
+
+  it('a field that filters now gives its text up; what is half typed in another field stays; Clear takes all', () => {
+    const typed = { due: ['2026-12-01', ''], total: ['12', ''] } as const
+    expect(stillTyped(typed, '', 'total>=1200')).toEqual({ due: ['2026-12-01', ''] })
+    expect(stillTyped(typed, '', 'status:OPEN')).toBe(typed)
+    expect(stillTyped(typed, 'due:late;total>=1200', '')).toEqual({})
+  })
+
+  it('each typed field waits by itself, and a pick of the same field stops its wait', () => {
+    const bar = readFileSync(new URL('./ListFilterBar.tsx', import.meta.url), 'utf8')
+    expect(bar).toContain('clearTimeout(timers.current.get(key))')
+    expect(bar).toContain('latest.current = changed')
+  })
+
+  it('Show more: a page asked under the old filter never comes under the new one', () => {
+    const pages = ['production/bundles/BundlesPage', 'production/calls/CallsPage', 'production/work-orders/WorkOrdersPage', 'sales/mtm/MtmPage', 'sales/service/list/ServicePage', 'warehouse/counts/list/CountsPage', 'warehouse/hides/list/HidesPage', 'warehouse/lots/list/LotsPage', 'warehouse/moves/MovesPage', 'warehouse/picking/list/PickingPage', 'warehouse/shipments/list/ShipmentsPage']
+    for (const page of pages) {
+      const source = readFileSync(new URL(`../../areas/${page}.tsx`, import.meta.url), 'utf8')
+      const more = source.slice(source.search(/const more = useCallback|onMore: \(\) => \{/)).split('\n').slice(0, 26).join('\n')
+      expect(more, page).toContain('const id = readId.current')
+      expect(more, page).toContain('if (id !== readId.current) return')
+    }
   })
 
   it('amounts as people type them, English and Italian; a word is no amount', () => {

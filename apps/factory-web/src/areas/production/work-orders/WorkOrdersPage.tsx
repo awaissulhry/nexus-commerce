@@ -162,18 +162,21 @@ function WorkOrdersContainer() {
 
   const more = useCallback(async () => {
     if (!cursor) return
+    const id = readId.current // N33: a page of the old filter never comes under the new one
     try {
       const page = await listWorkOrders(api, listQueryOf(termsRef.current, cursor))
+      if (id !== readId.current) return
       setRows((current) => ({ items: [...(current.items ?? []), ...page.workOrders.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
+      if (id !== readId.current) return
       setNotice({ tone: 'danger', words: { key: readProblem(error) } })
     }
   }, [api, cursor, readKey])
 
   // Live: a work order changed somewhere → "N updates · Show" (the tiles follow at once: they never move the cursor).
   const recount = useCoalesced(() => {
-    countWorkOrders(api, undefined, undefined, countTermOf(termsRef.current)) // N33
+    countWorkOrders(api, undefined, undefined, countTermOf(termsRef.current), termsRef.current.q) // N33
       .then(setCounts)
       .catch(() => undefined)
   }, 800)
@@ -184,7 +187,7 @@ function WorkOrdersContainer() {
   useEffect(() => {
     for (const partyId of groupsToCount(groups, groupCounts)) {
       setGroupCounts((current) => ({ ...current, [partyId]: 'reading' }))
-      countWorkOrders(api, undefined, partyId, countTermOf(termsRef.current)) // N33: a group's figures are the rows under the bar
+      countWorkOrders(api, undefined, partyId, countTermOf(termsRef.current), termsRef.current.q) // N33: a group's figures are the rows under the bar
         .then((answer) => setGroupCounts((current) => (partyId in current ? { ...current, [partyId]: answer } : current)))
         .catch(() => setGroupCounts((current) => (partyId in current ? { ...current, [partyId]: 'failed' } : current)))
     }

@@ -118,19 +118,22 @@ function ReceiptsContainer() {
   const more = useCallback(async () => {
     const at = view === 'expected' ? expectedCursor : cursor
     if (!at) return
+    const read = view === 'expected' ? expectedId : readId
+    const id = read.current // N33: a page of the old filter never comes under the new one
     try {
       if (view === 'expected') {
-        const id = expectedId.current
         const page = await expectedPage(api, { q, f: f2, cursor: at })
-        if (id !== expectedId.current) return
+        if (id !== read.current) return
         setExpected((current) => ({ items: [...(current.items ?? []), ...page.lines], more: page.nextCursor !== null, problem: null }))
         setExpectedCursor(page.nextCursor)
         return
       }
       const page = await listReceipts(api, receiptQuery(view, q, postedFrom, at, f))
+      if (id !== read.current) return
       setRows((current) => ({ items: [...(current.items ?? []), ...page.receipts.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
+      if (id !== read.current) return
       setNotice({ tone: 'danger', words: phrase(readProblem(error)) })
     }
   }, [api, cursor, expectedCursor, view, q, f, f2, postedFrom])

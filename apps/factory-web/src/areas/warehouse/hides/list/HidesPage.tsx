@@ -186,11 +186,14 @@ function HidesContainer() {
 
   const more = useCallback(async () => {
     if (!cursor) return
+    const id = readId.current // N33: a page of the old filter never comes under the new one
     try {
       const page = await listHides(api, hideQuery(view, q, siteId, f, cursor))
+      if (id !== readId.current) return
       setRows((current) => ({ items: [...(current.items ?? []), ...page.hides.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
+      if (id !== readId.current) return
       setRows((current) => ({ ...current, more: false, problem: current.items ? null : readProblem(error) }))
     }
   }, [api, cursor, view, q, siteId, f])

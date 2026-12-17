@@ -1,6 +1,6 @@
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { mayFilter, readTerm, withAsk, type ChoiceAsk, type DayAsk, type DayWord, type FieldOf, type FilterField, type KeyOf, type ListFilterSpec, type RangeAsk, type TermRead } from '@nexus/factory-domain/views/filters/spec'
-import { FILTER_LIMITS, FILTER_TERM, parseTerm } from '@nexus/factory-domain/views/filters/term'
+import { FILTER_LIMITS, FILTER_TERM, formatTerm, parseTerm } from '@nexus/factory-domain/views/filters/term'
 import type { FilterChoice } from './host'
 
 /** N33 — the filter bar above a list, without a screen: what a list gives its frame, and what a person typed as a term. */
@@ -197,6 +197,13 @@ export function addressBar<const Spec extends ListFilterSpec, Address extends Ba
 }
 
 // ---- what a person types ------------------------------------------------------------------------------------------------------
+
+/** The boxes still half typed after the term moved from `was` to `now`: a field the term asks otherwise now gives its text up. */
+export function stillTyped<Text>(typed: Readonly<Record<string, Text>>, was: string, now: string): Readonly<Record<string, Text>> {
+  const asked = (term: string, key: string) => formatTerm(parseTerm(term).clauses.filter((clause) => clause.key === key))
+  const gone = Object.keys(typed).filter((key) => asked(was, key) !== asked(now, key))
+  return gone.length === 0 ? typed : Object.fromEntries(Object.entries(typed).filter(([key]) => !gone.includes(key)))
+}
 
 /** A from–to window as typed in the date boxes: null while a box holds half a year ("0202-12-01"). */
 export function windowTyped(from: string, to: string): Pick<DayAsk, 'from' | 'to'> | null {

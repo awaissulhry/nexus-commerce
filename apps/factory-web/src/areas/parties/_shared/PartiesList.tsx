@@ -431,15 +431,16 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
   const onMore = async () => {
     if (!cursor) return
     setLoadingMore(true)
-    const first = request.current
+    const read = request.current // N33: a page of the old filter never comes under the new one
     try {
       const page = await listParties(api, { ...listQuery, cursor }) // F-CL-201: the same order and door
-      if (first !== request.current) return // N33: the list changed meanwhile: these rows are of the old filters
+      if (read !== request.current) return
       setRows((current) => loaded([...(current.items ?? []), ...page.parties]))
       setCursor(page.nextCursor)
       setTotal(page.count)
     } catch (error) {
-      if (first === request.current) setNotice({ key: problemKey(error), tone: 'danger' })
+      if (read !== request.current) return
+      setNotice({ key: problemKey(error), tone: 'danger' })
     } finally {
       setLoadingMore(false)
     }

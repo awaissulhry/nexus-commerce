@@ -10,8 +10,10 @@ import { orderProgress, type OrderProgress } from '@nexus/factory-domain/sales/o
 import { piecesToFollow } from '@nexus/factory-domain/sales/orders/sizes-to-follow' // owr-s1-ordwait: S2's ONE rule (A11 / A13)
 import { customerPromiseHistory } from '@nexus/factory-domain/sales/portal-orders/promise'
 import { customerEtaOf, customerShipmentStatusOf, isOnTheWay, SHIPMENT_STATUS_WORDS, SHOWN_SHIPMENT_STATUSES } from '@nexus/factory-domain/sales/portal-orders/shipments'
-import { chipCounts, CUSTOMER_STATUS_WORDS, customerStatusOf, DATE_MOVED_DAYS, inChip, isStillToShip, milestonesOf, type CustomerOrderStatus, type OrderChip } from '@nexus/factory-domain/sales/portal-orders/status'
+import { chipCounts, CUSTOMER_STATUS_WORDS, DATE_MOVED_DAYS, inChip, isStillToShip, milestonesOf, type CustomerOrderStatus, type OrderChip } from '@nexus/factory-domain/sales/portal-orders/status'
 import { isOpenForCustomer } from '@nexus/factory-domain/sales/portal-orders/status' // pg-s1: needsYou on open orders only
+import { customerStepOf, type HandStep } from '@nexus/factory-domain/sales/orders/step-set' // N16: the step shown to the customer
+import { handStepOf, standingStepsOf } from '../orders/step-read' // N16: the ONE read of the step by hand
 import { priceText } from '@nexus/factory-domain/sales/quotes/quotes'
 import type { TrackingStatus } from '@nexus/factory-domain/shipping/labels/tracking'
 import { isDraftKeeper, partnerOrder, portalReader } from './access'
@@ -91,7 +93,7 @@ import {
 const PROGRESS_ROWS = 10
 // B-SA-055 (Sales page plan R6; review OW-5): the customer's own request answered (accepted, refused) or countered reaches its
 // portal live channel at once (portal/notifications/live.ts PARTNER_LIVE_EVENTS): the order and the list read again on it.
-const LIVE = { events: ['partner_notification.created', /* B-SA-055 */ 'order_change_request.answered', 'order_change_request.countered'] }
+const LIVE = { events: ['partner_notification.created', /* B-SA-055 */ 'order_change_request.answered', 'order_change_request.countered', /* N16: a step by hand shown to the customer */ 'sales_order.step_set', 'sales_order.step_undone'] }
 
 const text = (value: { toString(): string } | null): string | null => (value === null ? null : priceText(value.toString()))
 
@@ -149,10 +151,13 @@ export function latestByShipment(events: readonly { shipmentId: string; parcelId
   return new Map([...latest].map(([shipmentId, entry]) => [shipmentId, entry.parcels.size > 0 ? [...entry.parcels.values()] : entry.whole ? [entry.whole] : []]))
 }
 
-/** The customer's status of an order from its shipments. */
-export function statusOfOrder(order: Pick<PortalOrderRow, 'status'>, shipments: readonly PortalShipmentRow[]): CustomerOrderStatus {
+/**
+ * The customer's status of an order from its shipments. N16 (owner round 2026-12-17, D1): or the step the office set by hand and SHOWED
+ * the customer, as a plain word (`hand`: ../orders/step-read handStepOf over the rows read with { customer: true }).
+ */
+export function statusOfOrder(order: Pick<PortalOrderRow, 'status'>, shipments: readonly PortalShipmentRow[], hand: HandStep | null = null): CustomerOrderStatus {
   const left = shipments.filter((row) => hasLeft(row.status))
-  return customerStatusOf(order.status, { left: left.length, delivered: left.filter((row) => row.status === 'DELIVERED').length })
+  return customerStepOf(order.status, hand, { left: left.length, delivered: left.filter((row) => row.status === 'DELIVERED').length })
 }
 
 export interface ListQuery {
@@ -229,7 +234,9 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
     const subjects = await orderSubjects(client, ids)
     // owr-s2-fl3: the party's drafts (the partner read, the party named), only when asked by a draft keeper.
     const drafts = withDrafts ? await draftRequests(client, { companyId, partyId: reader.session.partyId }) : []
-    return { orders, lines, shipments: shown, shipped, tracking, requests, subjects, drafts }
+    // N16 (D1): the steps set by hand the office showed this customer (the partner role reads only those).
+    const standing = await standingStepsOf(client, ids, { customer: true })
+    return { orders, lines, shipments: shown, shipped, tracking, requests, subjects, drafts, standing }
   })
   const since = new Date(now.getTime() - DATE_MOVED_DAYS * 86_400_000)
   const q = query.q?.trim() ?? ''
@@ -259,7 +266,7 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
     const lines = read.lines.filter((line) => line.orderId === order.id)
     // B-OP-044 (order page N6): a shared shipment is on every order it carries.
     const shipments = read.shipments.filter((row) => row.salesOrderIds.includes(order.id))
-    const status = statusOfOrder(order, shipments)
+    const status = statusOfOrder(order, shipments, handStepOf(order.status, read.standing.get(order.id))) // N16
     const promiseDate = dayOrNull(order.promiseDate)
     const originalPromiseDate = dayOrNull(order.originalPromiseDate)
     return {
@@ -432,7 +439,9 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     // owr-s2-2 (web C's ask): + its id — the customer's own Draft/Sent order it was confirmed from (the partner read: the party's own).
     // owr-s2-23: the ONE rule the list's ORDER rows say too (store.ts orderSubjects).
     const fromRequest = (await orderSubjects(client, [order.id])).get(order.id)
-    return { lines, shipments, shipped, deposits, profiles, sent, ownColumns, subject: fromRequest?.subject ?? null, requestId: fromRequest?.requestId ?? null }
+    // N16 (D1): the step set by hand the office showed this customer, if one stands (the partner role reads only those).
+    const standing = (await standingStepsOf(client, [order.id], { customer: true })).get(order.id) ?? null
+    return { lines, shipments, shipped, deposits, profiles, sent, ownColumns, subject: fromRequest?.subject ?? null, requestId: fromRequest?.requestId ?? null, standing }
   })
   // owb- po1.5: its chosen picture (a file shared with the party: its type; none chosen: the first line's design).
   const picture = await pictureOf((work) => request.withClient(work), order.pictureFileId, order.pictureSetAt)
@@ -464,7 +473,10 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
   const more = await recordMoreOf(reader, order, read.lines.map((line) => line.id), read.shipments)
   // owr-s1-p3 (FINISH PORTAL H5; P/rec.js waitingOf): the open returns and complaints of this order, by kind (who may read them).
   const openClaims = ((await claimsOf(reader, order)) ?? []).filter((claim) => claim.state === 'OPEN').map((claim) => claim.kind)
-  const status = statusOfOrder(order, read.shipments)
+  // N16 (D1): the step shown — a hand step the office showed, as a plain word; its day on "Where your order is" is when it was set.
+  const hand = handStepOf(order.status, read.standing)
+  const handOn = (key: HandStep): BusinessDate | null => (hand === key && read.standing ? businessDate(read.standing.setAt) : null)
+  const status = statusOfOrder(order, read.shipments, hand)
   const left = read.shipments.filter((row) => hasLeft(row.status))
   const firstShipped = left.reduce<Date | null>((first, row) => (row.shippedAt && (first === null || row.shippedAt < first) ? row.shippedAt : first), null)
   const lastShipped = left.reduce<Date | null>((last, row) => (row.shippedAt && (last === null || row.shippedAt > last) ? row.shippedAt : last), null)
@@ -481,11 +493,11 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     // B-TH-006 (L2-G06): an order that waited for our yes was confirmed on the day of the yes (none while it waits, none
     // when it was cancelled waiting), never on its order date.
     confirmedOn: tenant.history.reached.has('PENDING_APPROVAL') ? reachedOn('CONFIRMED') : dayOf(order.orderDate),
-    productionOn: reachedOn('IN_PRODUCTION') ?? (tenant.released ? businessDate(tenant.released) : null),
-    readyOn: reachedOn('READY'),
-    firstShippedOn: firstShipped ? businessDate(firstShipped) : null,
-    allShippedOn: reachedOn('SHIPPED') ?? (status === 'SHIPPED' || status === 'DELIVERED' ? (lastShipped ? businessDate(lastShipped) : null) : null),
-    deliveredOn: status === 'DELIVERED' && lastDelivered ? businessDate(lastDelivered) : null,
+    productionOn: handOn('IN_PRODUCTION') ?? reachedOn('IN_PRODUCTION') ?? (tenant.released ? businessDate(tenant.released) : null),
+    readyOn: handOn('READY') ?? reachedOn('READY'),
+    firstShippedOn: handOn('SHIPPED') ?? (firstShipped ? businessDate(firstShipped) : null),
+    allShippedOn: handOn('SHIPPED') ?? reachedOn('SHIPPED') ?? (status === 'SHIPPED' || status === 'DELIVERED' ? (lastShipped ? businessDate(lastShipped) : null) : null),
+    deliveredOn: handOn('DELIVERED') ?? (status === 'DELIVERED' && lastDelivered ? businessDate(lastDelivered) : null),
     promiseDate,
   })
   const seqOf = new Map(read.lines.map((line) => [line.id, line.seq]))

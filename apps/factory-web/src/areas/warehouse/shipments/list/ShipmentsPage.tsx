@@ -154,11 +154,14 @@ function ShipmentsContainer() {
 
   const more = useCallback(async () => {
     if (!cursor || rows === 'today') return
+    const id = readId.current // N33: a page of the old filter never comes under the new one
     try {
       const page = await listShipments(api, rowsQuery(rows, q, cursor, term))
+      if (id !== readId.current) return
       setList((current) => ({ items: [...(current.items ?? []), ...page.shipments.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
+      if (id !== readId.current) return
       setNotice({ tone: 'danger', words: { key: readProblem(error) } })
     }
   }, [api, cursor, rows, q, term])
