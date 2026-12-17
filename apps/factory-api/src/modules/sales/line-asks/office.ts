@@ -25,6 +25,7 @@ import { withAutoApply } from '../../production/work-order-changes/auto'
 import { lockOrderLines } from '../../production/work-orders/store'
 import { officeContextOf } from '../orders/access'
 import { amendInCommand } from '../orders/amend'
+import { askRevisedInCommand, deliverRevisedAsk, prepareRevisedAsk, type AskMailer, type RevisedAsked } from '../orders/ask-revised'
 import { officeOrder } from '../orders/moves'
 import { readLines, readOrder, type OrderRow } from '../orders/store'
 import { writeOwnValueInCommand } from '../own-columns/commands'
@@ -47,12 +48,13 @@ import { ASK_FILE_RECORD, askView, cellsOfAsk, choicesOfAsk, fileRecordsOf, ownV
  *                                                                    sales.measurements.view
  *   confirm   POST /sales/orders/:orderId/line-asks/confirm          orders.manage: one or many asks in ONE command — each becomes ONE line
  *                                                                    of the order through the order's own amendment (orders/amend.ts: its
- *                                                                    price, VAT, work orders, the customer's re-acceptance as there), with
- *                                                                    the customer's note, its words of the material and the size, its own
- *                                                                    values and its own delivery address; its files MOVE to the line; the
- *                                                                    history and the quiet chat line are written. What the office types over
- *                                                                    an ask (product, colour, size, pieces, price…) goes onto the line; the
- *                                                                    ask keeps what was asked
+ *                                                                    price, VAT, work orders), with the customer's note, its words of
+ *                                                                    the material and the size, its own values and its own delivery
+ *                                                                    address; its files MOVE to the line; the history and the quiet chat
+ *                                                                    line are written. What the office types over an ask (product,
+ *                                                                    colour, size, pieces, price…) goes onto the line; the ask keeps
+ *                                                                    what was asked. The total goes up: the customer is asked to accept
+ *                                                                    the new version, once, in the same command
  *   refuse    POST /sales/orders/:orderId/line-asks/:askId/refuse    orders.manage: REFUSED with the words the customer reads
  *
  * Nothing here stops a confirm but a gap the line cannot be made without (its product, colour, size, pieces: named row by row). A draft
@@ -134,7 +136,6 @@ export interface ConfirmAsksBody {
   readonly asks: readonly ConfirmAskInput[]
   readonly newProducts?: readonly NewProductInput[] | undefined
   readonly reason?: string | undefined
-  readonly askCustomer?: boolean | undefined
   readonly extraOutcome?: ExtraOutcome | null | undefined
   readonly override?: OverrideInput | undefined
 }
@@ -229,9 +230,17 @@ async function madeAsksIn(tools: CommandTools, order: OrderRow, rows: readonly A
 /** A new product's colour when the office types none: the customer's own words of it. */
 const colourAsked = (ask: AskRow): { name: string } | undefined => (ask.colourText?.trim() ? { name: ask.colourText.trim().slice(0, COLOUR_NAME_MAX) } : undefined)
 
-export async function confirmAsks(caller: CommandCaller, orderId: string, sent: ConfirmAsksBody, idempotencyKey: string | undefined, clock: Clock) {
+/**
+ * The office's Confirm of one or many asks (this file's head). The total goes up: the customer is asked to accept the new version by
+ * itself, ONE ask for the whole Confirm, in the same command (orders/ask-revised.ts; an older ask still open is taken back there). No
+ * `customerSaidYes` (change-requests, D3): who asked for a new line saw no price of it, so its ask is never the yes. "Record the yes by
+ * hand" stays the office's way on. `mailer`: how the ask's link is mailed (the route's; none: the portal asks all the same).
+ */
+export async function confirmAsks(caller: CommandCaller, orderId: string, sent: ConfirmAsksBody, idempotencyKey: string | undefined, clock: Clock, mailer: AskMailer | null = null) {
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
+  const ask = await prepareRevisedAsk(caller, context, order, mailer)
+  let asked: RevisedAsked | null = null
   const { result } = await withAutoApply((autoApply) =>
     runCommand(
       caller,
@@ -246,7 +255,8 @@ export async function confirmAsks(caller: CommandCaller, orderId: string, sent: 
         const plans = await plannedAsks(tx, rows, body)
         const fresh = (await readOrder(tx, order.id))!
         const kept = (await readLines(tx, order.id)).filter(isGoodsLine).map((line) => ({ id: line.id }))
-        // The order's own amendment writes the lines: their price, VAT, options, work orders and the customer's re-acceptance as there.
+        // The order's own amendment writes the lines: their price, VAT, options, work orders. The customer's yes to the new total is never the
+        // office's tick here: a total that goes up asks for it, one that does not asks nothing (its rule when no tick is given).
         const amend = () => amendInCommand(
           tools,
           context.tenantId,
@@ -254,7 +264,6 @@ export async function confirmAsks(caller: CommandCaller, orderId: string, sent: 
           {
             version: body.version ?? fresh.version,
             reason: body.reason,
-            askCustomer: body.askCustomer,
             extraOutcome: body.extraOutcome,
             override: body.override,
             lines: [
@@ -285,12 +294,14 @@ export async function confirmAsks(caller: CommandCaller, orderId: string, sent: 
           lines.push({ askId: plan.ask.id, lineId: line.id })
         }
         tools.emit({ type: 'order_line_ask.answered', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, partyId: order.partyId, askIds: lines.map((line) => line.askId), answer: 'CONFIRMED', lineIds: lines.map((line) => line.lineId), amendmentId: done.amendmentId } })
-        return { amendmentId: done.amendmentId, lines, warnings: warnings.map((words) => ({ it: words.it, en: words.en })), workOrders: done.workOrders, at: toUtcIso(now) }
+        asked = await askRevisedInCommand(tools, context, order.id, ask)
+        return { amendmentId: done.amendmentId, lines, warnings: warnings.map((words) => ({ it: words.it, en: words.en })), workOrders: done.workOrders, askedCustomer: asked !== null, at: toUtcIso(now) }
       },
       { ...COMMAND_SETTINGS, clock },
     ),
   )
-  return { ...(await listOf(caller, order, clock.now())), confirmed: { amendmentId: result.amendmentId, lines: result.lines, warnings: result.warnings, workOrders: result.workOrders } }
+  await deliverRevisedAsk(context, ask, asked, mailer, clock) // a repeat answers from its receipt and asked nothing: no second mail
+  return { ...(await listOf(caller, order, clock.now())), confirmed: { amendmentId: result.amendmentId, lines: result.lines, warnings: result.warnings, workOrders: result.workOrders, askedCustomer: result.askedCustomer } }
 }
 
 /** What the amendment does not write on the line: the customer's words, address, own values; then its files, its ask and its history. */

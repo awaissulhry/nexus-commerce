@@ -274,7 +274,7 @@ describe('the factory answers', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const logo = await upload(mine.id, 'LOGO', 'logo.pdf')
     const before = await lineCount()
     const key = newId()
-    const body = { askCustomer: false, asks: [{ askId: mine.id, version: mine.version }] }
+    const body = { asks: [{ askId: mine.id, version: mine.version }] }
     const done = await confirmAsks(office(), orderId, body, key, h.clock)
     expect(done.confirmed.lines).toMatchObject([{ askId: mine.id }])
     const lineId = done.confirmed.lines[0]!.lineId
@@ -297,7 +297,7 @@ describe('the factory answers', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const kept = await upload(mine.id, 'LOGO', 'kept.pdf')
     const out = await upload(mine.id, 'REFERENCE', 'out.pdf')
     await ok('buyer', 'POST', `/portal/files/${out}/remove`, {})
-    const done = await confirmAsks(office(), orderId, { askCustomer: false, asks: [{ askId: mine.id, version: mine.version }] }, newId(), h.clock)
+    const done = await confirmAsks(office(), orderId, { asks: [{ askId: mine.id, version: mine.version }] }, newId(), h.clock)
     const lineId = done.confirmed.lines[0]!.lineId
     expect(await fileRow(out)).toMatchObject({ type: 'SalesOrderLine', record: lineId, party: P1 })
     expect(await statusOf(out)).toBe('REMOVED')
@@ -312,7 +312,7 @@ describe('the factory answers', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('two confirms at once make one line', async () => {
     const mine = await ask('race')
     const before = await lineCount()
-    const answers = await Promise.allSettled([1, 2].map(() => confirmAsks(office(), orderId, { askCustomer: false, asks: [{ askId: mine.id, version: mine.version }] }, newId(), h.clock)))
+    const answers = await Promise.allSettled([1, 2].map(() => confirmAsks(office(), orderId, { asks: [{ askId: mine.id, version: mine.version }] }, newId(), h.clock)))
     expect(answers.map((answer) => answer.status).sort()).toEqual(['fulfilled', 'rejected'])
     expect(await lineCount()).toBe(before + 1)
   })
@@ -321,10 +321,10 @@ describe('the factory answers', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const answer = await ok('buyer', 'PUT', `${asksUrl()}/rows`, { rows: [{ key: 'other', kind: 'DESCRIBED', description: 'A made-up jacket for the kart team', size: 'between M and L', pieces: 1 }] })
     const mine = answer.asks.find((entry: Json) => entry.id === answer.rows[0].askId) as Json
     expect(mine.missing.map((gap: Json) => gap.code)).toEqual(['PRODUCT', 'COLOUR'])
-    const gaps = await thrown(confirmAsks(office(), orderId, { askCustomer: false, asks: [{ askId: mine.id, version: mine.version }] }, undefined, h.clock))
+    const gaps = await thrown(confirmAsks(office(), orderId, { asks: [{ askId: mine.id, version: mine.version }] }, undefined, h.clock))
     expect(gaps.code).toBe('validation_failed')
     expect(gaps.issues.map((issue: Json) => issue.path)).toEqual(['body/asks/0/styleId', 'body/asks/0/colourwayId'])
-    const done = await confirmAsks(office(), orderId, { askCustomer: false, asks: [{ askId: mine.id, version: mine.version, styleId: style, colourwayId: colour }] }, undefined, h.clock)
+    const done = await confirmAsks(office(), orderId, { asks: [{ askId: mine.id, version: mine.version, styleId: style, colourwayId: colour }] }, undefined, h.clock)
     expect(done.confirmed.warnings).toHaveLength(1)
     expect(await one(`SELECT "sizeText" AS words FROM "SalesOrderLine" WHERE id = $1`, [done.confirmed.lines[0]!.lineId])).toEqual({ words: 'between M and L' })
   })
@@ -332,7 +332,7 @@ describe('the factory answers', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('a size the product does not have, confirmed by a person who may not manage products: on the line only, the size asked kept', async () => {
     const range = await one(`SELECT sizes FROM "Style" WHERE id = $1`, [style])
     const mine = await ask('custom')
-    const body = { askCustomer: false, asks: [{ askId: mine.id, version: mine.version, size: '56' }] }
+    const body = { asks: [{ askId: mine.id, version: mine.version, size: '56' }] }
     expect((await thrown(confirmAsks(office(), orderId, body, undefined, h.clock))).issues.map((issue: Json) => issue.path)).toEqual(['override/SIZE_ON_LINE_ONLY'])
     const done = await confirmAsks(office(), orderId, { ...body, override: { codes: ['SIZE_ON_LINE_ONLY'], reason: 'Made-up: the rider is tall.' } }, undefined, h.clock)
     const lineId = done.confirmed.lines[0]!.lineId
@@ -349,7 +349,7 @@ describe('the factory answers', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const answer = await ok('buyer', 'PUT', `${asksUrl()}/rows`, { rows })
     const mine = answer.rows.map((row: Json) => answer.asks.find((entry: Json) => entry.id === row.askId)) as Json[]
     const state = () => one(`SELECT status::text AS status, sizes, (SELECT coalesce(json_agg(c.name), '[]') FROM "Colourway" c WHERE c."styleId" = s.id) AS colours FROM "Style" s WHERE s.id = $1`, [design])
-    const body = { askCustomer: false, asks: mine.map((entry) => ({ askId: entry.id, version: entry.version, styleId: design })) }
+    const body = { asks: mine.map((entry) => ({ askId: entry.id, version: entry.version, styleId: design })) }
     const asked = await thrown(confirmAsks(office(), orderId, body, undefined, h.clock))
     const paths = asked.issues.map((issue: Json) => issue.path as string) as string[]
     expect(paths[0]).toBe('override/OWN_DESIGN_COMPLETED')
@@ -361,13 +361,13 @@ describe('the factory answers', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     // The next ask names no colour, and the design has one now: the person picks it.
     const next = (await ok('buyer', 'PUT', `${asksUrl()}/rows`, { rows: [{ key: 'design-3', kind: 'DESCRIBED', description: 'Made-up dusk suit', size, pieces: 1 }] }))
     const third = next.asks.find((entry: Json) => entry.id === next.rows[0].askId) as Json
-    const gap = await thrown(confirmAsks(office(), orderId, { askCustomer: false, asks: [{ askId: third.id, version: third.version, styleId: design }] }, undefined, h.clock))
+    const gap = await thrown(confirmAsks(office(), orderId, { asks: [{ askId: third.id, version: third.version, styleId: design }] }, undefined, h.clock))
     expect(gap.issues.map((issue: Json) => issue.path)).toEqual(['body/asks/0/colourwayId'])
   })
 
   it('needs orders.manage over the customer; an office person of another customer finds no order', async () => {
     const mine = await ask('rights')
-    const body = { askCustomer: false, asks: [{ askId: mine.id, version: mine.version }] }
+    const body = { asks: [{ askId: mine.id, version: mine.version }] }
     expect((await thrown(confirmAsks(office(['orders.view']), orderId, body, undefined, h.clock))).code).toBe('forbidden')
     expect((await thrown(confirmAsks(office(undefined, [world.partyId]), orderId, body, undefined, h.clock))).code).toBe('not_found')
     expect((await thrown(officeAsks(office(undefined, [world.partyId]), orderId, h.clock.now()))).code).toBe('not_found')
@@ -426,7 +426,7 @@ describe('a Confirm and the order\'s cancel at once', { timeout: SLOW_TEST_TIMEO
   it('wait for each other (the lines\' locks first in both), never a deadlock: the ask ends confirmed or refused, once', async () => {
     const mine = await ask('cancelled')
     const answers = await Promise.allSettled([
-      confirmAsks(office(), orderId, { askCustomer: false, asks: [{ askId: mine.id, version: mine.version }] }, newId(), h.clock),
+      confirmAsks(office(), orderId, { asks: [{ askId: mine.id, version: mine.version }] }, newId(), h.clock),
       cancelOrder(office(), orderId, { reason: 'Made-up: the event was called off.' }, newId()),
     ])
     // P2034 (a deadlock) and P2028 (a wait given up) are what a person reads as "busy".

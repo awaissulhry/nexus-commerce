@@ -184,15 +184,13 @@ export const confirmAsksContract = defineContract({
     /** D3: the new products of this customer the asks name; equal words of one kind are ONE product (product.styles.manage). */
     newProducts: newProductsInput.optional(),
     reason: z.string().trim().max(MAX_REASON).optional(),
-    /** Ask the customer to accept the new total; absent: only when it goes up (the order's amendment rule). */
-    askCustomer: z.boolean().optional(),
     extraOutcome: z.enum(EXTRA_OUTCOMES).nullish(),
     override: overrideField().optional(),
   }),
   response: {
     200: output({
       ...officeList,
-      confirmed: output({ amendmentId: id(), lines: z.array(output({ askId: id(), lineId: id() })), warnings: z.array(words), workOrders: followedView }),
+      confirmed: output({ amendmentId: id(), lines: z.array(output({ askId: id(), lineId: id() })), warnings: z.array(words), workOrders: followedView, /** The customer was asked to accept the new version (the total went up); never an amount here. */ askedCustomer: z.boolean() }),
     }),
   },
 })
