@@ -474,38 +474,5 @@ body:has(.fw-office) > .fw-skip {
   }
 }
 
-/* owr-b-33 (33.3; S4 look SP-3 r5f, shared-asks 2026-12-01 02:09; the OWNER 2026-11-28: the office sub-sidebar is ONE button beside the
-   page heading, never a docked column — it beats the prototype): on a phone a RECORD band (the band slot claimed) wraps to several rows,
-   and the DS subheader's toggle cell (patterns.css:1913 `flex: 0 0 var(--nds-secondary-nav-toggle-w)` + its right rule) stood beside ALL
-   of them as a 48 px column — 342 px left for the band, so a product's two buttons could not share a row (5 rows; the design 3). Here the
-   toggle stays the ONE button at the band's start, beside "‹ back · title" in the FIRST row only: it leaves the flex row (absolute at
-   the top left, no rule) and the band's first row starts after it (record-frame.css `.fw-rcf-dband::before`); every other row takes the
-   phone's full width. PC and lists unchanged. packages/ui untouched; tokens only. */
-@media (max-width: 719px) {
-  .fw-office-subheader .nds-workspace-subheader:has(.fw-band-slot) {
-    position: relative;
-  }
-  /* gh-b-22 (glitch hunt 2026-12-07, S2 visual review VS5: "Prices by customer", "Agreed prices 2026", "‹ Incoming", "Baskets board",
-     "Chains", "Products" at 390): a page head drawn in the slot as the DS dense DetailHeader (FinancePageHead, production's PageBand, the
-     Products list head, a record's plain band) had no room kept for the button above, so its icon covered the first letters of the
-     title or the back link. As the record band's spacer (record-frame.css `.fw-rcf-dband::before`): its FIRST row starts after the
-     button — the header's 16 px side + this spacer + the title row's 10 px gap = the button's 48 px; the description, the status and the
-     acts below keep the phone's full width. A band that stands alone (no button) keeps no room: the selector needs the button's band. */
-  .fw-office-subheader .nds-workspace-subheader:has(.fw-band-slot) .fw-band-slot > .nds-detailhdr.dense .nds-detailhdr-title::before {
-    content: '';
-    flex: 0 0 calc(var(--nds-secondary-nav-toggle-w) - var(--nds-space-16) - var(--nds-space-10));
-  }
-  .fw-office-subheader .nds-workspace-subheader:has(.fw-band-slot) > .nds-workspace-subheader-toggle {
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline-start: 0;
-    z-index: 1;
-    width: var(--nds-secondary-nav-toggle-w);
-    height: var(--nds-space-48);
-    border-right: 0;
-  }
-  /* gh-b-23 (VS10): a band that stands alone (a page outside the person's areas) has no toggle: no room kept for one. */
-  .fw-office-subheader.fw-office-band > .fw-band-slot .fw-rcf-dband::before {
-    content: none;
-  }
-}
+/* owr-b-33 (33.3) + gh-b-22 + gh-b-23: on a phone the sub-sidebar's ONE button stands at the band's start, beside the FIRST row only, and
+   that row keeps room for it. N17 (2026-12-17): the rule is shared by both doors now — lib/band/band-row.css. */

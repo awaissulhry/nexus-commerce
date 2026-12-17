@@ -41,9 +41,15 @@ export interface PhoneHeadState {
   readonly open: boolean
   /** owr-s5-4 F1: the open problems of the floor's baskets (the team leader's Board tab, red); null: not read (or not a leader). */
   readonly problems: number | null
+  /**
+   * N27 (the Owner, 2026-12-17: "All departments" too): a team leader picked All departments — the Baskets tab shows every basket of
+   * the team. A view only: the session keeps its department and station (help calls, Bring it here, the chain card use them). Kept on
+   * this device until sign-out (frame/all-departments.ts); a real department pick clears it. Never set for a worker.
+   */
+  readonly allDepartments: boolean
 }
 
-const EMPTY: PhoneHeadState = Object.freeze({ person: null, look: null, known: false, picks: 0, team: null, open: false, problems: null })
+const EMPTY: PhoneHeadState = Object.freeze({ person: null, look: null, known: false, picks: 0, team: null, open: false, problems: null, allDepartments: false })
 
 let state: PhoneHeadState = EMPTY
 const listeners = new Set<() => void>()
@@ -62,7 +68,13 @@ export const phoneHead = {
   /** The server named this person's department (`picked`: a pick on this phone, so the lists are read again). */
   noteDepartment(person: string, look: DepartmentLook | null, picked = false): void {
     const now = forPerson(person)
-    set({ ...now, look, known: true, picks: now.picks + (picked ? 1 : 0) })
+    // N27: a department picked here ends All departments; a read (not a pick) leaves the choice as it is.
+    set({ ...now, look, known: true, picks: now.picks + (picked ? 1 : 0), allDepartments: picked ? false : now.allDepartments })
+  },
+  /** N27: a team leader's All departments (on) or back to the session's department (off). */
+  noteAll(person: string, on: boolean): void {
+    const now = forPerson(person)
+    if (now.allDepartments !== on) set({ ...now, allDepartments: on })
   },
   noteTeam(person: string, team: PhoneHeadState['team']): void {
     set({ ...forPerson(person), team })
@@ -141,6 +153,8 @@ export function useDepartmentPickWith(
   const floor = floorLocaleOf(locale)
   const { departments: inBase } = useDepartments(person ? api : null, { locale: floor ? baseLocaleOf(floor) : locale, key: person })
   const english = useMemo(() => deptEnglishOf(locale, departments, inBase), [locale, departments, inBase])
+  // N27: a leader's window has All departments first (on: ringed); a worker's never has it.
+  const allOn = usePhoneHead(person).allDepartments && leader
   const [pick, setPick] = useState<Pick>(CLOSED)
   // The department picked here (a read that names none — the leader's — shows it until the next read names one).
   const [picked, setPicked] = useState<Department | null>(null)
@@ -182,11 +196,28 @@ export function useDepartmentPickWith(
         return void choose(action.departmentId)
       case 'station':
         return pick.departmentId ? void choose(pick.departmentId, action.stationId) : undefined
+      case 'pickAll':
+        // N27: a view only — nothing is sent (works with no network); the session keeps its department and station.
+        if (!leader || !person) return
+        feedback('success')
+        phoneHead.noteAll(person, true)
+        setOpen(false)
+        return setPick(CLOSED)
     }
   }
 
   return {
-    model: { current: current ?? picked, open: window ? open : pick.open, departments: departments.filter((dept) => Boolean(dept.id) && !dept.closed), stations: pick.stations, problem: pick.problem, busy: pick.busy, leader, english },
+    model: {
+      current: allOn ? null : (current ?? picked),
+      open: window ? open : pick.open,
+      departments: departments.filter((dept) => Boolean(dept.id) && !dept.closed),
+      stations: pick.stations,
+      problem: pick.problem,
+      busy: pick.busy,
+      leader,
+      english,
+      ...(leader ? { all: allOn } : {}),
+    },
     act,
   }
 }

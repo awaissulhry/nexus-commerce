@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, ChevronDown, CircleAlert, MapPin } from 'lucide-react'
+import { Check, ChevronDown, CircleAlert, Layers, MapPin } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentIconOf } from '../../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../../lib/department/model'
@@ -42,9 +42,20 @@ export interface DepartmentPickModel {
    * under "2 · کٹنگ" (basket/model deptEnglishOf). Absent, or a department not in it: one line, as before.
    */
   readonly english?: Readonly<Record<string, string>>
+  /**
+   * N27 (the Owner, 2026-12-17): a team leader's window starts with "All departments" (true: it is on, ringed). Absent: a worker's
+   * window — a worker sees only their own department (need to know).
+   */
+  readonly all?: boolean
 }
 
-export type DepartmentPickAction = { readonly type: 'pickOpen' } | { readonly type: 'pickClose' } | { readonly type: 'pick'; readonly departmentId: string } | { readonly type: 'station'; readonly stationId: string }
+export type DepartmentPickAction =
+  | { readonly type: 'pickOpen' }
+  | { readonly type: 'pickClose' }
+  | { readonly type: 'pick'; readonly departmentId: string }
+  | { readonly type: 'station'; readonly stationId: string }
+  // N27: a team leader's All departments (a view only: nothing is sent).
+  | { readonly type: 'pickAll' }
 
 /** The top bar's button (a tablet's frame; a phone's head draws its own pill: frame/view/PhoneBars.tsx). */
 export function DepartmentButton({ current, onPress }: { readonly current: Department | null; readonly onPress: () => void }) {
@@ -102,8 +113,28 @@ export function DepartmentPickWindow({ model, onAction }: { readonly model: Depa
 /** The departments as tiles in their own colour, three a row, the one in force ringed with a ✓ (the window's body). */
 export function DepartmentTiles({ model, onAction }: { readonly model: DepartmentPickModel; readonly onAction: (action: DepartmentPickAction) => void }) {
   const tb = useT(BASKET_NS)
+  const fw = useFloorWords(BASKET_NS) // N27: "All departments" on two lines on an Urdu floor
   return (
     <div className="fw-dpick" role="group" aria-label={tb('dept.title')}>
+      {model.all !== undefined ? (
+        <FloorButton
+          size="md"
+          variant="secondary"
+          className={`fw-dpick-tile fw-dpick-all ${departmentToneClass('slate')}`}
+          aria-pressed={model.all}
+          aria-label={tb('dept.all')}
+          heldReason={model.busy ? tb('homePage.loading') : null}
+          onClick={() => onAction({ type: 'pickAll' })}
+        >
+          <Layers className="fw-dpick-icon" aria-hidden="true" />
+          <span className="fw-dpick-name">{fw('dept.all')}</span>
+          {model.all ? (
+            <span className="fw-dpick-on" aria-hidden="true">
+              <Check />
+            </span>
+          ) : null}
+        </FloorButton>
+      ) : null}
       {model.departments.map((dept) => {
         const Icon = departmentIconOf(dept.icon)
         const on = model.current?.no === dept.no

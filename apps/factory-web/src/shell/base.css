@@ -17,6 +17,15 @@ html.dark {
   color-scheme: dark;
 }
 
+/* N19 (the Owner, 2026-12-17: "the checkbox's shape is deformed or differs from the design system … consistent across the whole
+   platform"): ONE rule for every Factory grid, both doors, light and dark. The grid draws its row tick boxes with the DS grid token,
+   whose default (radius-sm, 6 px on a 16 px box) reads as a circle beside the head's DS Checkbox (radius-xs, 3 px); here the grid's
+   box takes the DS Checkbox's corner. `html:root` so it wins over tokens.css whatever the import order. No other Factory style sheet
+   sets this token (shell/checkbox-shape.vitest.test.ts). */
+html:root {
+  --nds-grid-checkbox-radius: var(--nds-radius-xs);
+}
+
 body {
   margin: 0;
   background-color: var(--nds-bg);

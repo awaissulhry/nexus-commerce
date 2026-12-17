@@ -5,6 +5,8 @@ import type { ForYouItem } from '../basket/api'
 import { deptOf } from '../basket/model'
 import type { RowLook } from './view/parts'
 import { floorDate } from '../format'
+// N27: the team's four numbers as the server counts them (the team read's rows are the live ones: `ready` is never true here).
+import { teamNumbers } from '@nexus/factory-domain/production/baskets/board'
 
 /**
  * owb-fl6 step 3 (design § 5zf C "My team today: four numbers of the TEAM … never a number of one person"; § 5zg C "the team's baskets
@@ -41,13 +43,25 @@ export interface OrderGroup {
 
 const groupRank = (rows: readonly BasketRow[]): number => (rows.some((row) => row.flags.first) ? 0 : rows.some((row) => row.flags.problem) ? 1 : rows.some((row) => row.flags.late) ? 2 : 3)
 
-/** The team's baskets by order (a filter keeps some; an order left empty goes): Do this first first, then a problem, then late. */
-export function groupsOf(team: Pick<BasketTeam, 'orders'>, filter: TeamFilter | null): OrderGroup[] {
+/**
+ * N27 (the Owner, 2026-12-17: the Baskets tab follows the department picked in the phone's head): a basket is in a department when its
+ * step now is; null (All departments, or none picked) keeps every basket. A basket at a step outside every department shows only
+ * under All. A view over the team's own rows: a pick never adds a row.
+ */
+export const inDepartment = (row: BasketRow, departmentId: string | null): boolean => departmentId === null || row.step.department?.id === departmentId
+
+/**
+ * The team's baskets by order (a filter keeps some; N27: so does the department; an order left empty goes): Do this first first, then a
+ * problem, then late. `group.order` stays whole, so Change all still sends every basket of the order.
+ */
+export function groupsOf(team: Pick<BasketTeam, 'orders'>, filter: TeamFilter | null, departmentId: string | null = null): OrderGroup[] {
   return team.orders
     .map((order, index) => ({
       key: order.salesOrderId ?? `order-${index}`,
       order,
-      rows: order.baskets.filter((row) => !filter || keeps(filter, row)).sort((a, b) => Number(b.flags.first) - Number(a.flags.first) || a.code.localeCompare(b.code)),
+      rows: order.baskets
+        .filter((row) => inDepartment(row, departmentId) && (!filter || keeps(filter, row)))
+        .sort((a, b) => Number(b.flags.first) - Number(a.flags.first) || a.code.localeCompare(b.code)),
     }))
     .filter((group) => group.rows.length > 0)
     .sort((a, b) => groupRank(a.rows) - groupRank(b.rows) || a.order.customerCode.localeCompare(b.order.customerCode))
@@ -55,6 +69,17 @@ export function groupsOf(team: Pick<BasketTeam, 'orders'>, filter: TeamFilter | 
 
 /** Every basket of the team (the Baskets part's count). */
 export const teamBasketsOf = (team: Pick<BasketTeam, 'orders'>): number => team.orders.reduce((sum, order) => sum + order.baskets.length, 0)
+
+/** N27: the four numbers of the department picked — the server's for All (null); else the domain's count over that department's rows. */
+export function numbersOf(team: Pick<BasketTeam, 'numbers' | 'orders'>, departmentId: string | null): Readonly<Record<TeamFilter, number>> {
+  if (departmentId === null) return teamNumbersOf(team)
+  const rows = team.orders.flatMap((order) => order.baskets).filter((row) => inDepartment(row, departmentId))
+  return teamNumbers(rows.map((row) => ({ state: row.state, late: row.flags.late, problem: row.flags.problem, ready: false })))
+}
+
+/** N27: the Baskets part's count for the department picked (null: every basket of the team). */
+export const basketsOf = (team: Pick<BasketTeam, 'orders'>, departmentId: string | null): number =>
+  departmentId === null ? teamBasketsOf(team) : team.orders.reduce((sum, order) => sum + order.baskets.filter((row) => inDepartment(row, departmentId)).length, 0)
 
 /** For you of the leader: the same ONE list (news hidden once opened here; problems and asks while they wait), newest first. */
 /** owr-s5-19 step 12: `gotIt` — this device's "Got it" marks (a changed design got here leaves For you, as the worker's). */

@@ -103,6 +103,15 @@ describe('A2 — a plain bell', () => {
   })
 })
 
+describe('N1 (the Owner, 2026-12-17) — the top bar\'s hints never leave the page at the top', () => {
+  it('both office bars (the main bar and a window page\'s) draw their hints through the DS portal mode: measured, below when there is no room above', () => {
+    // The DS inline hint sits 8 px ABOVE its button and never flips: at the top edge it was cut off (the bell, Theme, Close).
+    for (const id of ['bell', 'owner']) expect(topBar(draw(id)), id).not.toContain('role="tooltip"')
+    expect(view.match(/<TooltipPortalProvider>\s*\{\/\* N1[^]*?\*\/\}\s*<header ref=\{topBar\} className="fw-topbar/g)).toHaveLength(2)
+    expect(topBar(draw('bell'))).toContain('Notifications: 4 unread')
+  })
+})
+
 describe('A3 — the letters avatar + the name, from ONE initialsOf (both doors)', () => {
   it('the person button: the letters, then the name (no person icon in the trigger)', () => {
     const html = topBar(draw('owner'))
