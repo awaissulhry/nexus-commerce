@@ -81,7 +81,6 @@ const promiseListSchema = z.object({
   today: day,
   asOf: z.string(),
   tiles: tileCounts,
-  counts: z.object({ LATE: z.number(), AT_RISK: z.number(), NOT_PROMISED: z.number(), ON_TIME: z.number() }),
   complete: z.boolean(),
   lines: z.array(promiseLineSchema),
 })
@@ -91,8 +90,9 @@ export type PromiseTiles = z.infer<typeof tileCounts>
 export interface PromiseListAsk {
   readonly siteId: string
   readonly tile?: PromiseTile | null
-  readonly risk?: RiskState | null
   readonly q?: string | null
+  /** N33: the list's filter bar. */
+  readonly f?: string | null
 }
 
 const clean = (value: string | null | undefined) => (value === null || value === undefined || value.trim() === '' ? undefined : value.trim())
@@ -100,7 +100,7 @@ const enc = encodeURIComponent
 
 /** GET /planning/promises: the site's open order lines with their promise against the planned finish, and the tiles. */
 export function listPromises(api: ApiClient, ask: PromiseListAsk, signal?: AbortSignal): Promise<PromiseList> {
-  return api.get('/planning/promises', { query: { siteId: ask.siteId, tile: ask.tile ?? undefined, risk: ask.risk ?? undefined, q: clean(ask.q), limit: 300 }, schema: promiseListSchema, signal })
+  return api.get('/planning/promises', { query: { siteId: ask.siteId, tile: ask.tile ?? undefined, q: clean(ask.q), f: clean(ask.f), limit: 300 }, schema: promiseListSchema, signal })
 }
 
 // ---- one line's promise history ---------------------------------------------------------------------------------------------

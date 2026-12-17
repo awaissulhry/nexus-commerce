@@ -38,7 +38,7 @@ export const designScreen = defineDesignScreen<StockCase>({
   view: StockDesign,
   cases: [
     { id: 'stock', label: 'Our material at each workshop by lot, with its value (buyer)', model: stockCase('buyer'), note: 'The embroidery thread was never valued: “not valued”, never 0.' },
-    { id: 'workshop-filter', label: 'One workshop', model: stockCase('buyer', { stockWorkshop: WORKSHOPS.sewing.id }) },
+    { id: 'workshop-filter', label: 'One workshop', model: stockCase('buyer', { stockFilter: `workshop:${WORKSHOPS.sewing.id}` }) },
     { id: 'search', label: 'Search by lot', model: stockCase('buyer', { stockQ: 'LT-DEMO' }) },
     { id: 'no-match', label: 'Nothing matches the search', model: stockCase('buyer', { stockQ: 'zzz' }) },
     { id: 'selection', label: 'Selection: Export N (CSV)', model: stockCase('buyer', { selected: STOCK.rows.slice(0, 2).map(stockKey) }) },

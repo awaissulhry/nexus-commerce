@@ -275,6 +275,11 @@ export interface ProgressFacts {
    * nothing of them is to ship and the order's shipped and released states and totals count the goods only.
    */
   readonly fees?: ReadonlySet<string>
+  /**
+   * s2-lines-tabs (R6): the lines a change of the order TOOK OUT (SalesOrderLine.takenOut). They keep their own rows (the Lines tab shows
+   * them, "Put it back"), and count in no total and no state of the order, as the line deleted before R6.
+   */
+  readonly takenOut?: ReadonlySet<string>
 }
 
 /** The numbers of one size of one line (or of a made-to-measure unit). */
@@ -350,6 +355,7 @@ export function orderProgress(facts: ProgressFacts): OrderProgress {
 
   const closed = facts.closedShort ?? new Set<string>()
   const fees = facts.fees ?? new Set<string>()
+  const takenOut = facts.takenOut ?? new Set<string>()
   const rows: ProgressRow[] = []
   for (const line of [...facts.lines].sort((a, b) => a.seq - b.seq)) {
     const sizes = line.sizes.length > 0 ? line.sizes.map((entry) => ({ size: entry.size as string | null, ordered: entry.quantity })) : [{ size: null, ordered: line.quantity }]
@@ -378,7 +384,8 @@ export function orderProgress(facts: ProgressFacts): OrderProgress {
     .map((line) => ({ lineId: line.id, seq: line.seq, ...add(rows.filter((row) => row.lineId === line.id)) }))
     .sort((a, b) => a.seq - b.seq)
   // B-W2b-330: the goods (a fee line is not shipped: it never holds the order back).
-  const goods = rows.filter((row) => !fees.has(row.lineId))
+  // s2-lines-tabs: nor a line a change of the order took out.
+  const goods = rows.filter((row) => !fees.has(row.lineId) && !takenOut.has(row.lineId))
   const any = goods.some((row) => row.shipped > 0)
   const all = any && goods.every((row) => row.shipped + row.closedShort >= row.ordered)
   return {

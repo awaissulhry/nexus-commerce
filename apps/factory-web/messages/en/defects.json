@@ -199,17 +199,10 @@
       "title": "No defect codes yet"
     },
     "failed": "The library could not be read",
-    "none": "No code matches this search or view.",
-    "rows": "Rows: {view}",
-    "rowsHeading": "Show",
+    "none": "No code matches this search.",
     "search": "Search code or words",
     "table": "Defect library: categories and their defects",
-    "title": "Defect library",
-    "view": {
-      "active": "Active codes",
-      "all": "Every code",
-      "retired": "Retired codes"
-    }
+    "title": "Defect library"
   },
   "move": {
     "ADJUSTMENT": "Posts an adjustment out of stock (the goods go back to the supplier)",

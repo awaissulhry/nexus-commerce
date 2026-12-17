@@ -16,7 +16,7 @@ import { addedInDraft, cancelLineHeld, cardHeld, cardsBySupplier, changeHeld, cl
 import { leatherLine, order, protectorLine } from './demo/fixtures'
 import { reachOf, revisionsDraftTwo, SEND_CARDS, SEND_OUTCOMES } from './demo/daily/fixtures'
 import { designScreen as listScreen } from './list/fixtures'
-import { cancelHeld, ORDER_TILES, orderQuery, orderViewOf } from './model'
+import { cancelHeld, ORDER_TILES, ORDER_VIEWS, orderQuery, ORDERS_BAR, ordersAddressOf, ordersAddressText, orderViewOf, ROW_VIEWS } from './model'
 import { designScreen as recordScreen } from './record/fixtures'
 
 /**
@@ -105,6 +105,24 @@ describe('the list: due this week and late as saved views; Send n', () => {
     const due = ORDER_TILES.find((tile) => tile.id === 'dueThisWeek')!
     expect(due.count({ drafts: 0, waiting: 0, notConfirmedAfter48h: 0, changesProposed: 0, declined: 0, dueThisWeek: null, late: null, pastConfirmBy: 0 })).toBeNull()
     expect(due.count({ drafts: 0, waiting: 0, notConfirmedAfter48h: 0, changesProposed: 0, declined: 0, dueThisWeek: 3, late: 1, pastConfirmBy: 0 })).toBe(3)
+  })
+
+  it('N33: the filter bar — one status is its tile, several look in every order, and the tiles count without the status', () => {
+    const of = (query: string) => ordersAddressOf(params(query))
+    expect(ORDERS_BAR.term(of('status=SENT'))).toBe('status:SENT')
+    expect(ORDERS_BAR.term(of('view=drafts&f=ordered:this-week'))).toBe('ordered:this-week;status:DRAFT')
+    expect(ORDERS_BAR.term(of('view=late'))).toBe('')
+    expect(ORDERS_BAR.change(of(''), 'status:DRAFT')).toEqual({ view: 'drafts', f: '' })
+    expect(ORDERS_BAR.change(of('view=drafts'), 'status:DRAFT,SENT;expectedOn:late')).toEqual({ view: 'all', f: 'status:DRAFT,SENT;expectedOn:late' })
+    // "Delivery late" stands beside a confirmed order, never beside a draft.
+    expect(ORDERS_BAR.change(of('view=deliveryLate'), 'status:CONFIRMED,SENT')).toEqual({ f: 'status:CONFIRMED,SENT' })
+    expect(ORDERS_BAR.change(of('view=deliveryLate'), 'status:DRAFT')).toEqual({ view: 'drafts', f: '' })
+    expect(ORDERS_BAR.view(of('f=status:DRAFT,SENT;confirmation:NONE'), 'late')).toEqual({ view: 'late', f: 'confirmation:NONE' })
+    expect(ORDERS_BAR.counts(of('view=drafts&f=confirmation:NONE'))).toBe('confirmation:NONE')
+    expect(ordersAddressText(of('view=late&q=PO-1&f=confirmation:NONE'))).toBe('?view=late&q=PO-1&f=confirmation%3ANONE')
+    expect(orderQuery('late', '', null, 'confirmation:NONE')).toMatchObject({ status: 'SENT', waitingOver48h: true, f: 'confirmation:NONE' })
+    // Every status has its place: a saved row of its own, or the bar.
+    expect(ORDER_VIEWS.filter((view) => !ROW_VIEWS.includes(view))).toEqual(['drafts', 'waiting', 'proposed', 'confirmed', 'partly', 'received', 'declined', 'cancelled'])
   })
 
   it('Send n: one card per supplier; held cards say why; only the ready ones are sent with their chosen confirm-by', () => {

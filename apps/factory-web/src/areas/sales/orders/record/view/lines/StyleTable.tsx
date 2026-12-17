@@ -348,7 +348,7 @@ function CardHead({ card, ctx }: { card: StyleCardModel; ctx: LinesCtx }) {
       {/* owr-s2-16b (prototype rec.js:376 .lcard head): the card's material as the design's dark tag, or "Material: not decided" (yellow). */}
       {model.flow && card.material !== undefined && lines.length > 0 ? card.material ? <span className="fw-lt-szb">{card.material.name}</span> : <Tag tone="warning">{f('owr.lines.notDecidedFlag')}</Tag> : null}
       {/* owb-of-lm4 (LOOK MATCH; prototype rec.js linesTable .ltb-h): the group's pieces as a chip beside its name. */}
-      {model.flow ? <Tag tone="neutral">{t('lines.head.pieces', { count: lines.reduce((sum, line) => sum + line.quantity, 0) })}</Tag> : null}
+      {model.flow ? <Tag tone="neutral">{t('lines.head.pieces', { count: lines.reduce((sum, line) => sum + (line.takenOut ? 0 : line.quantity), 0) })}</Tag> : null}
       {/* owr-s2-39a step 6 (look round 7 S2-13; P/rec.js:376 the card head: name · material · pieces, no pattern chip): on the design face the
           pattern version is not in the card head — Production › "What we make it to" says it per style (MakeToSection, the same words). */}
       {model.flow ? null : pattern.kind === 'none' ? <Tag tone="neutral">{t('lines.pattern.none')}</Tag> : <Tag tone={pattern.kind === 'approved' ? 'success' : 'warning'}>{t(`lines.pattern.${pattern.kind}`, { revision: pattern.revision })}</Tag>}

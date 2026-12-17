@@ -12,9 +12,9 @@ import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThre
 import { acceptCatalogueOrder, readCatalogueOrder, refuseCatalogueOrder, type CatalogueRecord } from './api'
 import { acceptBodyOf, acceptDone, acceptDraftOf, type CatalogueActions, type CatalogueDialog, type CatalogueModel } from './catalogue-model'
 // ---- F-CP-157: the accept's line map — the styles a line may be made into, a picked style's colourways ----
-import { findCustomerStyles, readStyle } from './api'
+import { findCustomerStyles } from './api'
 import { intoOf, linesToMap, mapStylesOf, MAP_INTO_MAX, type MapInto } from './catalogue-model'
-import type { StyleRead } from './view/LinesEditor'
+import { useStyleDetails } from './use-style-details'
 // ---- end F-CP-157
 import { fieldLines, inquiriesCan, readProblem, writeProblem, type Loaded, type Notice } from './model'
 
@@ -131,21 +131,9 @@ export function useCatalogueOrder(options: { readonly requestId: string | null; 
   // line(s) it is made into — the styles read once when such a window opens (product.styles.view; the open range and THIS customer's own
   // label only: never another customer's), each picked (or hinted) style's colourways and sizes read once.
   const [styles, setStyles] = useState<{ readonly items: CatalogueDialogStyles | null; readonly problem: string | null } | null>(null)
-  const [details, setDetails] = useState<Readonly<Record<string, StyleRead>>>({})
-  const detailsRef = useRef(details)
-  detailsRef.current = details
-  const readDetail = useCallback(
-    (styleId: string) => {
-      if (!can.styles || detailsRef.current[styleId]?.status === 'ready' || detailsRef.current[styleId]?.status === 'loading') return
-      setDetails((now) => ({ ...now, [styleId]: { status: 'loading' } }))
-      readStyle(api, styleId)
-        .then((value) => setDetails((now) => ({ ...now, [styleId]: { status: 'ready', value } })))
-        .catch(() => setDetails((now) => ({ ...now, [styleId]: { status: 'error' } })))
-    },
-    [api, can.styles],
-  )
-  const mapping = dialog?.kind === 'accept' && !!record && linesToMap(record).length > 0
   const partyId = record?.request.party.id ?? null
+  const { details, readDetail } = useStyleDetails(api, can.styles, partyId)
+  const mapping = dialog?.kind === 'accept' && !!record && linesToMap(record).length > 0
   useEffect(() => {
     if (!mapping || !partyId) return
     if (!can.styles) return setStyles(null)

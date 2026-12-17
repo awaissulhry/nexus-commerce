@@ -87,7 +87,7 @@ export async function orderShipments(app: FastifyInstance, request: FastifyReque
   const reader = portalReader(app, request)
   const order = await partnerOrder(request, reader, orderId)
   const read = await request.withClient(async (client) => {
-    const lines = await readLines(client, [order.id])
+    const lines = await readLines(client, [order.id], { takenOut: true }) // s2-lines-tabs (R6): a parcel may still name one; nothing of it is to ship
     const shipments = (await readShipments(client, [order.id])).filter((row) => SHOWN_SHIPMENT_STATUSES.includes(row.status))
     const ids = shipments.map((row) => row.id)
     // ── B-OP-044 (order page N6): a shared shipment shows this order's own lines, and the customer's other orders it carries

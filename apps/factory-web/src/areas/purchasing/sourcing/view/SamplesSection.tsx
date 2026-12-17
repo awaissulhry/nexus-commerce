@@ -6,13 +6,16 @@ import { ExternalLink, FileText, PackageSearch } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select } from '@nexus/ui/primitives'
-import type { PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { KIND_WORDS } from '@nexus/factory-domain/sales/samples/rules'
 import { useLocale } from '../../../../lib/i18n/provider'
+// N33: the filter bar above the list.
+import { SAMPLE_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { ListFilterBar } from '../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { money } from '../../../_shared/buying/model'
 import { pdfHref, recordHref, type SampleRow } from '../api'
-import { isFiltered, itemsText, STATUS_FILTERS, styleText } from '../model'
+import { isFiltered, itemsText, ROW_FILTERS, SAMPLES_BAR, styleText } from '../model'
 import type { SourcingPageActions, SourcingPageModel } from '../view-model'
 import { PAGE_KEYS, SectionFailed, SectionHead, SectionLoading, StatusPill, useDay, useWords } from './parts'
 
@@ -20,8 +23,8 @@ import { PAGE_KEYS, SectionFailed, SectionHead, SectionLoading, StatusPill, useD
  * Sample and development orders (design sec samples; SCM-043): every purchase order of kind SAMPLE the person reaches, as the
  * list frame — Number (opens the PO record of type Sample), Supplier, Project (the style and the sample round it buys for), Items
  * (what it buys, in the supplier's words), Status, and Cost (the cost grain: not drawn without it, said in Columns ▾) — with ⋯
- * Open, Open in a new tab and the Sample order PDF (a new tab; held without the cost grain). Its filters (open or every one, a
- * status, the words typed) are the address's and the API's own. Selecting rows offers the frame's Export N (the orders are sent
+ * Open, Open in a new tab and the Sample order PDF (a new tab; held without the cost grain). Its filters (open or every one, the
+ * filter bar (N33), the words typed) are the address's and the API's own. Selecting rows offers the frame's Export N (the orders are sent
  * one by one from their record: no bulk send here). Not counted in production spend: the page says so.
  */
 export function SamplesSection({ model, actions, onHelp }: { model: SourcingPageModel; actions?: SourcingPageActions | undefined; onHelp: () => void }) {
@@ -86,28 +89,25 @@ export function SamplesSection({ model, actions, onHelp }: { model: SourcingPage
   }, [t, day, locale, can.cost])
 
   const search = <Input size="sm" type="search" value={address.q} placeholder={t('list.search')} aria-label={t('list.search')} onChange={(event) => actions?.onAddress?.({ q: event.target.value })} />
-  const statusValue = address.status ?? (address.rows === 'ALL' ? 'ALL' : 'OPEN')
   const filters = (
-    <Select
-      size="sm"
-      value={statusValue}
-      aria-label={t('list.filterStatus')}
-      onChange={(event) => {
-        const value = event.target.value
-        actions?.onAddress?.(value === 'OPEN' || value === 'ALL' ? { rows: value, status: null } : { rows: 'ALL', status: value as PurchaseOrderStatus })
-      }}
-    >
-      <option value="OPEN">{t('rows.OPEN')}</option>
-      <option value="ALL">{t('rows.ALL')}</option>
-      {STATUS_FILTERS.map((status) => (
-        <option key={status} value={status}>
-          {t(`status.${status}`)}
+    <Select size="sm" value={address.rows} aria-label={t('list.filterStatus')} onChange={(event) => actions?.onAddress?.(SAMPLES_BAR.view(address, event.target.value))}>
+      {ROW_FILTERS.map((rows) => (
+        <option key={rows} value={rows}>
+          {t(`rows.${rows}`)}
         </option>
       ))}
     </Select>
   )
+  // N33: the filter bar.
+  const bar = listFilter(SAMPLE_ORDER_FILTERS, { drawn: true, term: SAMPLES_BAR.term(address), onTerm: (term) => actions?.onAddress?.(SAMPLES_BAR.change(address, term)), words: { status: (value) => t(`status.${value}`) } })
 
-  const head = <SectionHead id="fw-src-samples" title={t('samples.title')} note={t('samples.note')} />
+  // The bar stands above the list while it reads again or fails: a pick never takes its own menu away.
+  const head = (
+    <>
+      <SectionHead id="fw-src-samples" title={t('samples.title')} note={t('samples.note')} />
+      <ListFilterBar filter={bar} />
+    </>
+  )
 
   if (model.orders.status === 'error') {
     return (
@@ -140,6 +140,7 @@ export function SamplesSection({ model, actions, onHelp }: { model: SourcingPage
         count={t('list.count', { count: rows.length })}
         search={search}
         tools={filters}
+        filter={bar}
         selection={{
           selected,
           onChange: (ids) => actions?.onSelected?.(ids),
@@ -153,14 +154,14 @@ export function SamplesSection({ model, actions, onHelp }: { model: SourcingPage
         onOpen={(row) => actions?.onOpenRecord?.(row.id)}
         more={answer.nextCursor ? { label: t('list.more'), onMore: () => actions?.onMore?.(), held: model.moreBusy ? t('held.busy') : null } : null}
         state={
-          rows.length === 0 ? (
+          rows.length === 0 && !(bar.term && !isFiltered(address)) ? (
             isFiltered(address) ? (
               <EmptyState
                 icon={<PackageSearch size={22} aria-hidden />}
                 title={t('list.noneFiltered')}
                 description={t('list.noneFilteredHint')}
                 action={
-                  <Button size="sm" onClick={() => actions?.onAddress?.({ rows: 'OPEN', status: null, q: '' })}>
+                  <Button size="sm" onClick={() => actions?.onAddress?.({ rows: 'OPEN', f: '', q: '' })}>
                     {t('list.clearFilters')}
                   </Button>
                 }

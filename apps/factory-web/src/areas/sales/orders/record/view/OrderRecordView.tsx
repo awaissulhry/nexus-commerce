@@ -108,6 +108,7 @@ import { OrderActWindows } from '../band/ActWindows'
 import { useFlowWords } from '../flow-words'
 import { orderTitleWith } from '../../../../../lib/order-cells/order-title' // owr-s2-36 step 2: the ONE "<number> · <subject>" rule
 import { PeopleCard } from './overview/PeopleCard'
+import { FloorChatDoor } from '../../../../_shared/chat-panel/FloorChatDoor' // session 5 N23
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // owr-s2-37a (S2's yes): the band's ref, the ONE rule of the customer's short name
 import { LinkOnce } from '../../../../../lib/link-once/LinkOnce' // gh-s1-ask-links
 // ---- end owb-of5
@@ -617,7 +618,15 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
               {isMadeToMeasure(order) && <Tag tone="neutral">{t('record.madeToMeasure')}</Tag>}
             </>
           ),
-          primary,
+          // Session 5 N23 (Owner round 2026-12-17): "Chat with the floor" stands before the main button of the design's band.
+          primary: model.flow ? (
+            <>
+              <FloorChatDoor order={{ id: order.id, number: order.number, subject, party: order.party ? { id: order.partyId, name: customerNameOf(order.party) } : null }} />
+              {primary}
+            </>
+          ) : (
+            primary
+          ),
           more,
           moreLabel: t('record.more'),
           // owb-of-lm20 (LOOK MATCH; prototype rec.js orderBand + ui.js bandHTML): on the real page the design band — Back · picture ·

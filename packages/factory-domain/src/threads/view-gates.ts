@@ -84,6 +84,10 @@ export const THREAD_VIEW_GATES: Readonly<Record<string, Permission>> = Object.fr
   // "Floor · everybody" of one site is read as its thread, as a chat group (threads.read over its company and site, and in mayOnThread
   // only a person who reaches every customer) — no record view of its own; never on a waiting side, never a project link.
   FloorRoom: 'threads.read',
+  // Session 5 (Owner round 2026-12-17, N24): a team's room, as "Floor · everybody" (threads.read over its company and site; in mayOnThread
+  // only a person who reaches every customer). A floor bridge's conversation is a ChatGroup's (above): it waits on the CUSTOMER side
+  // (platform/threads/waiting-list.ts), its group wall decides who lists it.
+  TeamRoom: 'threads.read',
 } satisfies Record<string, Permission>)
 
 /** A record type's own view permission, or null: none known (never listed). */

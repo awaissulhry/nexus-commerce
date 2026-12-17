@@ -1,12 +1,12 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output, unitPrice } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { MAX_REASON } from '@nexus/factory-domain/sales/orders/orders'
 import { MAX_QUOTE_LINES, MAX_SIZE_QUANTITY, MAX_TEXT } from '@nexus/factory-domain/sales/quotes/quotes'
 import { FREEZE_LIMITS, FREEZE_STATES, ORDER_FREEZE_ACTIONS, ORDER_FREEZE_FIELDS, ORDER_FREEZE_STAGES } from '@nexus/factory-domain/sales/order-changes/freeze'
 import { CHANGE_YES_STATES, CUSTOMER_DECISIONS, PRICED_LIMITS } from '@nexus/factory-domain/sales/order-changes/priced'
 import { SERVER_REASON_CODES } from '@nexus/factory-domain/sales/amendments/reasons' // B-OC-012
-import { diffView, workOrderPreviewView } from '../orders/daily-contract'
+import { diffView, lineDetailsField, workOrderPreviewView } from '../orders/daily-contract'
 import { orderView } from '../orders/contract'
 // B-OP-012: what the office change's work orders did in its command, and what waits.
 import { followedView } from '../../production/work-order-changes/contract'
@@ -134,6 +134,10 @@ const pricedFields = {
   extraOutcome: z.enum(EXTRA_OUTCOMES).nullish(),
   /** B-OL-005 (order lines plan D3): ask the customer to accept the new order again; left out: only when the total goes up (a fee). */
   askCustomer: z.boolean().optional(),
+  /** s2-lines-tabs (the override kit): "Save anyway" — a line the customer's ask waits on (LINE_HAS_OPEN_ASK), a lock for good (FROZEN) — with a reason. */
+  override: overrideField().optional(),
+  /** s2-lines-tabs: the customer's note, the material in words and the own address of lines, saved with this change (orders amendFields.lineDetails). */
+  lineDetails: lineDetailsField,
 }
 
 const partView = output({ label: z.string(), orderLineId: id().nullable(), amount: money.price(z.number().int()) })

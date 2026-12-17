@@ -196,6 +196,21 @@ describe('the queue (SCM-034)', () => {
     expect((await queue('buyer', '?q=so-0001')).map((request) => request.id)).toEqual([red.id])
   })
 
+  it('N33: the filter bar — the queue and its tiles under it, a group over the whole queue, its choices from the rows the person sees', async () => {
+    const ids = async (query: string) => (await queue('buyer', query)).map((request) => request.id)
+    expect(await ids('?f=source:REORDER')).toEqual([protector.id])
+    expect((await ids(`?f=supplier:${A.supplier}`)).sort()).toEqual([red.id, protector.id].sort())
+    expect(await ids(`?f=${encodeURIComponent(`source:PLAN;material:${protector.item.id}`)}`)).toEqual([])
+    expect((await ok('buyer', 'GET', '/purchasing/requests/counts?f=source:PLAN')).open).toBe(1)
+    expect((await ok('buyer', 'GET', '/purchasing/requests/counts?q=so-0001')).open).toBe(1)
+    expect((await ok('buyer', 'GET', '/purchasing/requests?group=supplier&limit=1')).groups).toEqual({ [A.supplier]: 2 })
+    expect((await call('buyer', 'GET', '/purchasing/requests?f=nothing:1')).statusCode).toBe(400)
+    const suppliers = async (session: string) => ((await ok(session, 'GET', '/list-filters/purchasing.requests/supplier')).choices as Json[]).map((choice) => choice.value)
+    expect(await suppliers('buyer')).toContain(A.supplier)
+    expect(await suppliers('brandOnly')).toEqual([])
+    expect(await suppliers('companyB')).toEqual([])
+  })
+
   it('the planner sees the queue without prices; another company, tenant or a role kept to other suppliers does not; the floor and partners have no route', async () => {
     const planned = await queue('planner')
     expect(planned.map((request) => request.id).sort()).toEqual([red.id, protector.id].sort())

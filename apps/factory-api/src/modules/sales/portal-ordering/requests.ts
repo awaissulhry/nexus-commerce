@@ -81,7 +81,7 @@ import { StaleVersionError } from '../../../core/command'
 import { PEOPLE_LIMITS, PEOPLE_WORDS, personRow, personShapeProblems, type PersonInput } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { customLineProblems, draftStaleWords, MTM_CLOSED_WORDS, type CustomLineInput, type CustomLineKind } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { markEdited, PERSON_COLUMNS, readPeople, type PersonRow } from './store'
-import { checkCustomLine, colleagueNameOf, customLineData, customLineFactsOf, customLineView, insertCustomLine, isCustomLine, isDraftSheet, madeToMeasureOf, ownSheetOf, piecesOfLine, problemView, sheetLinesOf, type MadeToMeasure } from './people'
+import { checkCustomLine, colleagueNameOf, customLineData, customLineFactsOf, customLineView, insertCustomLine, isCustomLine, isDraftSheet, madeToMeasureOf, ownSheetOf, piecesOfLine, problemView, sheetLinesOf, sheetsOnTheOrder, type MadeToMeasure } from './people'
 // B-CP-076 (customer page plan 11 §1.3 D3): "Your price" — the customer's own net unit price per line, the price grain.
 import { ownPriceView, type OwnPriced } from './people'
 // owb- po1.2 (order workflow, "Take it back"): the base's audit action (order-log faces) and the customer's words.
@@ -403,7 +403,9 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   // od-s s.2: the office names a measurement sheet only with sales.measurements.view (else locked, nameless: body data).
   const sheetsLocked = writer.door === 'office' && !can(writer.actor, SALES_MEASUREMENTS_VIEW, { companyId: row.companyId, partyId: row.partyId })
   const sheetLines = sheetLinesOf(stored)
-  const sheetOf: SheetOf = sheetsLocked ? (fileId) => (stored.some((file) => file.id === fileId) ? { id: fileId, originalName: null, locked: true } : null) : ownSheetOf(stored)
+  // s2-lines-tabs: + the sheets that went to the order with their row at Confirm.
+  const sheets = [...stored, ...(await writer.scoped((client) => sheetsOnTheOrder(client, row, people, stored)))]
+  const sheetOf: SheetOf = sheetsLocked ? (fileId) => (sheets.some((file) => file.id === fileId) ? { id: fileId, originalName: null, locked: true } : null) : ownSheetOf(sheets)
   // owb- po1.3 (settle 4): + each custom line's material (its "Material" choice, else the colourway it names).
   // owr-s2-9b (S4's yes to walk 106 a, shared-asks 07:13): a custom line that names a product (and its colour) reads `priceNow` through the
   // ONE price function (agreedOrListPrice: its leather, the pieces of its key over the request), as a catalogue line does; a garment type

@@ -1,3 +1,4 @@
+import { filterTerm } from '../../views/filters/term' // N33
 import { z } from 'zod'
 import { businessDate, id, input, instant, output } from '../../core/contracts'
 import type { ChangeOrderStatus, ChangeRequestStatus, OrderTile, RequestTile } from './rules'
@@ -21,6 +22,8 @@ export const releasedQuery = input({
   styleId: id().optional(),
   /** A style's code or name, or the change order's number. */
   q: z.string().trim().min(1).max(100).optional(),
+  /** N33: the filter bar's term. */
+  f: filterTerm(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
 })
 export type ReleasedQuery = z.output<typeof releasedQuery>
@@ -83,14 +86,11 @@ const LISTS: Readonly<Record<ChangeRows, ChangeLists>> = Object.freeze({
   ALL: { requests: { tile: 'ALL' }, orders: { tile: 'ALL' }, smv: 'all' },
 })
 
-/** Which reads a list of these rows (and maybe one kind) takes. */
-export function changeListsOf(rows: ChangeRows, kind: ChangeKind | null): ChangeLists {
+/** Which reads a list of these rows (and maybe some kinds only; none: every kind) takes. */
+export function changeListsOf(rows: ChangeRows, kinds: readonly string[]): ChangeLists {
   const lists = LISTS[rows]
-  return {
-    requests: kind === null || kind === 'request' ? lists.requests : null,
-    orders: kind === null || kind === 'order' ? lists.orders : null,
-    smv: kind === null || kind === 'smv' ? lists.smv : null,
-  }
+  const asked = (kind: ChangeKind): boolean => kinds.length === 0 || kinds.includes(kind)
+  return { requests: asked('request') ? lists.requests : null, orders: asked('order') ? lists.orders : null, smv: asked('smv') ? lists.smv : null }
 }
 
 /** A row's id in the one list (the web list frame's rowId and an export's selected ids): its kind and its record. */

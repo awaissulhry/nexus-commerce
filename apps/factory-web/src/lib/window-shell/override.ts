@@ -1,5 +1,9 @@
 import { OVERRIDE_ISSUE, OVERRIDE_REASON, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { SIZE_ON_LINE_ONLY, sizeOnLineOnlyIn } from '@nexus/factory-domain/sales/other-products/custom-size'
+import { OWN_DESIGN_COMPLETED, ownDesignIn } from '@nexus/factory-domain/sales/other-products/own-design'
+import { SIZE_NOT_NAMED, sizeNotNamedIn } from '@nexus/factory-domain/sales/other-products/size-not-named'
 import { ApiError, issuePath } from '../api/errors'
+import type { Locale } from '../i18n/locales'
 
 /**
  * owr-b-61 — THE OVERRIDE KIT's web side (pure; wave 0 of design/finish-audit-2026-12-03/plan-overrides.md). An act the API refused
@@ -19,6 +23,12 @@ export function overrideWarningsOf(error: unknown): OverrideWarning[] | null {
   if (!issues.every((issue) => issue.path.startsWith(OVERRIDE_ISSUE) && issue.path.length > OVERRIDE_ISSUE.length)) return null
   return issues.map((issue) => ({ code: issue.path.slice(OVERRIDE_ISSUE.length), words: issue.words }))
 }
+
+/** s2-lines-tabs: the warnings the domain reads back in both languages (a custom size of an order line, a customer's own design completed, a size in words that names none). */
+const WORDS_IN: Readonly<Record<string, (words: string, locale: Locale) => string | null>> = { [SIZE_ON_LINE_ONLY]: sizeOnLineOnlyIn, [OWN_DESIGN_COMPLETED]: ownDesignIn, [SIZE_NOT_NAMED]: sizeNotNamedIn }
+
+/** A warning's words in the reader's language where the domain knows them; else as the API says them. */
+export const warningWordsIn = (warning: OverrideWarning, locale: Locale): string => WORDS_IN[warning.code]?.(warning.words, locale) ?? warning.words
 
 /** The reason is long enough (3 characters, trimmed). */
 export const reasonReady = (reason: string): boolean => reason.trim().length >= OVERRIDE_REASON.min

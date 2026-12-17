@@ -1,0 +1,95 @@
+{
+  "factory": "La fabbrica",
+  "new": {
+    "title": "Chat con il reparto",
+    "open": "Apri la chat",
+    "opened": "La chat è aperta",
+    "busy": "La chat si sta aprendo…",
+    "pickCustomer": "Scegli prima il cliente",
+    "nameNeeded": "Dai un nome alla chat",
+    "floorNeeded": "Aggiungi prima una persona del reparto",
+    "shownNeeded": "Ogni persona del reparto ha bisogno di un nome per il cliente, al massimo 40 lettere",
+    "readingCustomers": "Leggo i clienti…",
+    "customersFailed": "Non è stato possibile leggere i clienti. Chiudi la finestra e riprova.",
+    "customer": "Cliente",
+    "about": "Riguarda",
+    "thisOrder": "Questo ordine · {number}",
+    "allOrders": "Tutti gli ordini di {customer}",
+    "name": "Nome della chat",
+    "nameOf": "{about} — reparto",
+    "customerPeople": "Persone di {customer}",
+    "office": "Ufficio (tu ci sei sempre)",
+    "floor": "Persone del reparto · il cliente vede solo il nome a destra",
+    "note": "Le persone del reparto leggono questa chat: niente prezzi. Il cliente non vede mai il loro vero nome. Puoi chiudere la chat in ogni momento.",
+    "you": "Tu",
+    "readingPeople": "Leggo le persone…",
+    "peopleFailed": "Non è stato possibile leggere le persone",
+    "addCustomer": "Aggiungi una persona del cliente",
+    "addOffice": "Aggiungi una persona dell’ufficio",
+    "add": "Aggiungi",
+    "noCustomerPeople": "Questo cliente non ha ancora nessuno con l’accesso al portale",
+    "shownOf": "Il nome che il cliente vede per {name}",
+    "out": "Togli {name}",
+    "readingFloor": "Leggo le persone del reparto…",
+    "floorFailed": "Non è stato possibile leggere le persone del reparto",
+    "noFloor": "Nessuna persona del reparto da aggiungere",
+    "allFloor": "Tutte le persone del reparto sono nella chat",
+    "addFloor": "Aggiungi una persona del reparto",
+    "findFloor": "Cerca un nome, una squadra o un reparto",
+    "leaders": "Capisquadra",
+    "others": "Altre persone del reparto"
+  },
+  "refused": {
+    "name": "Questo nome non va bene. Scrivi da 1 a 60 lettere.",
+    "notInPickList": "Una delle persone non può stare in questa chat. Toglila e riprova.",
+    "deleted": "Questa chat è stata eliminata",
+    "notYours": "Solo chi ha aperto la chat, o il titolare, può cambiarla",
+    "notFound": "Questa chat o persona non c’è più. Apri di nuovo la finestra.",
+    "roomClosed": "La chat è chiusa. Prima riaprila.",
+    "other": "Non è riuscito. Riprova.",
+    "used": "Questa finestra ha già aperto la sua chat. Chiudila: la chat è nell'elenco."
+  },
+  "inside": {
+    "label": "Le persone in questa chat",
+    "cap": "Ci sono:",
+    "you": "{name} (tu)",
+    "floorOffice": "{name} → «{shown}»",
+    "floorPortal": "{shown} · Reparto della fabbrica"
+  },
+  "sub": {
+    "allOrders": "Tutti gli ordini",
+    "opened": "Aperta dalla fabbrica",
+    "openedOrder": "Aperta dalla fabbrica · il vostro ordine {ref}",
+    "yourOrder": "Il vostro ordine {ref}"
+  },
+  "banner": {
+    "office": "Le persone del reparto leggono questa chat: niente prezzi, niente documenti con prezzi.",
+    "portal": "Le persone del reparto della fabbrica leggono questa chat. I prezzi vanno nella chat dell’ordine."
+  },
+  "room": {
+    "everybody": "Reparto · tutti",
+    "sub": "Il reparto legge questa chat",
+    "cap": "Reparto",
+    "others": "Clienti",
+    "office": "Ufficio",
+    "floor": "Reparto",
+    "deleted": "Questo messaggio è stato eliminato",
+    "file": "File",
+    "question": "Domanda: {words}"
+  },
+  "question": {
+    "basket": "Cesta {code}"
+  },
+  "info": {
+    "floor_one": "{count} persona del reparto",
+    "floor_other": "{count} persone del reparto",
+    "close": "Chiudi",
+    "add": "Aggiungi persone del reparto",
+    "addToChat": "Aggiungi alla chat",
+    "nobody": "Ora nessuno del reparto è in questa chat",
+    "shownAs": "mostrato come «{shown}»",
+    "note": "Il cliente vede solo il nome mostrato, mai il vero nome.",
+    "addedToast": "Aggiunto alla chat",
+    "takenOutToast": "Tolto dalla chat"
+  }
+}

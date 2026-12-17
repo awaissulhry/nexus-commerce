@@ -1,7 +1,9 @@
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { capacityTiles } from '@nexus/factory-domain/planning/capacity/load'
 import { HEAT_BANDS } from '@nexus/factory-domain/planning/heatmap/bands'
+import { workshopTiles } from '@nexus/factory-domain/planning/subcontract-capacity/rules'
 import { createApiClient, type ApiClient } from '../../../../lib/api/client'
 import type { DesignScreen } from '../../../../lib/design/design-screen'
 import { LOCALES } from '../../../../lib/i18n/locales'
@@ -20,11 +22,13 @@ import {
   heatOrder,
   heatStep,
   heatText,
+  laneChoices,
   kindOfTag,
   legendOf,
   parseWorkshopKey,
   proposedWords,
   rowsOf,
+  underBar,
   workshopCellAt,
   workshopCellKey,
   workshopCellOrder,
@@ -52,6 +56,33 @@ describe('capacity in depth: the workshop rows and their tile', () => {
     expect(rowsOf(CAPACITY, SUBCONTRACTORS, 'subs').map((row) => (row.kind === 'workshop' ? `${row.line.code}:${row.line.workCentreKind}` : row.key))).toEqual(['LAB-B:SEWING'])
     expect(rowsOf(CAPACITY, SUBCONTRACTORS, 'over').every((row) => row.kind === 'lane')).toBe(true)
     expect(rowsOf(CAPACITY, null, null)).toHaveLength(CAPACITY.lanes.length)
+  })
+
+  it('N33: the filter bar narrows the lanes and the workshop lines alike; the tiles count what is under it, and open just those rows', () => {
+    const shown = (f: string, tile: Parameters<typeof rowsOf>[2] = null) => {
+      const under = underBar(CAPACITY, SUBCONTRACTORS, f)
+      return rowsOf(under.own, under.workshops, tile).map((row) => (row.kind === 'lane' ? row.lane.code : `${row.line.code}:${row.line.workCentreKind}`))
+    }
+    expect(shown('')).toHaveLength(CAPACITY.lanes.length + SUBCONTRACTORS.lanes.length)
+    // Over its capacity in a bucket of the period; a workshop with no capacity set (LAB-G) is neither.
+    expect(shown('overloaded:yes')).toEqual(['L2', 'LAB-B:SEWING'])
+    expect(shown('overloaded:no')).toEqual(['L1', 'CUT', 'SEW', 'LAB-B:null'])
+    expect(shown(`lane:${CAPACITY.lanes[0]!.id},${BETA_SEW!.id}`)).toEqual(['L1', 'LAB-B:SEWING', 'LAB-B:null'])
+    // The tiles: the same count for the API and the screen, and the number is the rows it opens.
+    for (const f of ['', 'overloaded:yes', 'overloaded:no', `lane:${CAPACITY.lanes[0]!.id}`]) {
+      const { own, workshops } = underBar(CAPACITY, SUBCONTRACTORS, f)
+      const tiles = capacityTiles(own.lanes)
+      expect(shown(f, 'over'), f).toHaveLength(tiles.lanesOverThisWeek)
+      expect(shown(f, 'most'), f).toEqual(tiles.mostLoadedThisWeek ? [tiles.mostLoadedThisWeek.code] : [])
+      expect(new Set(shown(f, 'subs').map((code) => code.split(':')[0])).size, f).toBe(workshopTiles(workshops!.lanes).subcontractorsOverThisWeek)
+    }
+    expect(capacityTiles(underBar(CAPACITY, null, 'overloaded:no').own.lanes).mostLoadedThisWeek).toMatchObject({ code: 'CUT', loadPct: '77.0' })
+    // The tiles speak of this week whatever the period: a period that starts later keeps the rows its number counts.
+    const later = { lanes: CAPACITY.lanes.map((lane) => ({ ...lane, cells: lane.cells.slice(1) })) }
+    expect(rowsOf(later, null, 'over').map((row) => (row.kind === 'lane' ? row.lane.code : ''))).toEqual(['L2'])
+    // The choices: every line, work centre and workshop once, whatever the bar asks; null while they are read.
+    expect(laneChoices(CAPACITY, SUBCONTRACTORS).lane?.map((choice) => choice.label)).toEqual(['CUT · Taglio', 'L1 · Linea 1', 'L2 · Linea 2', 'LAB-B · Laboratorio Beta', 'LAB-G · Laboratorio Gamma', 'SEW · Cucitura'])
+    expect(laneChoices(null, null).lane).toBeNull()
   })
 
   it('a workshop cell key names the workshop, its line (kind, all or none) and the bucket', () => {

@@ -75,6 +75,8 @@ export interface InspectionQuery {
   /** B-W2b-127: a correction of its signed result was countersigned. */
   readonly amended?: boolean
   readonly workOrderId?: string | null
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
   readonly limit?: number
 }
 
@@ -90,6 +92,7 @@ export async function listInspections(api: ApiClient, query: InspectionQuery, si
       ...(query.overdue ? { overdue: 'true' } : {}),
       ...(query.amended ? { amended: 'true' } : {}),
       ...(query.workOrderId ? { workOrderId: query.workOrderId } : {}),
+      ...(query.f ? { f: query.f } : {}),
       limit: query.limit ?? 50,
     },
     schema: z.object({ inspections: z.array(inspectionRowSchema) }),
@@ -147,6 +150,8 @@ export interface ReleaseQuery {
   readonly reversed?: boolean
   readonly onHold?: boolean
   readonly workOrderId?: string | null
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
   readonly limit?: number
 }
 
@@ -157,6 +162,7 @@ export async function listReleases(api: ApiClient, query: ReleaseQuery, signal?:
       ...(query.reversed ? { reversed: 'true' } : {}),
       ...(query.onHold ? { onHold: 'true' } : {}),
       ...(query.workOrderId ? { workOrderId: query.workOrderId } : {}),
+      ...(query.f ? { f: query.f } : {}),
       limit: query.limit ?? 50,
     },
     schema: z.object({ releases: z.array(releaseSchema) }),

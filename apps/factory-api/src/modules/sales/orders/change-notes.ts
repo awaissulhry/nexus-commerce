@@ -154,8 +154,11 @@ export async function spokenOf(db: Reader, event: Envelope): Promise<Spoken[]> {
   const payload = (event.payload ?? {}) as Record<string, unknown>
   const orderId = typeof payload.orderId === 'string' ? payload.orderId : null
   switch (event.type) {
-    case 'order_change_request.answered':
     case 'order_change_request.withdrawn':
+      // s2-lines-tabs (review 8): withdrawn only because a newer ask took everything it asked — nothing was taken back.
+      if (typeof payload.requestId === 'string' && (await db.orderChangeRequest.count({ where: { addsToId: payload.requestId } })) > 0) return []
+      return orderId && typeof payload.requestId === 'string' ? [{ orderId, speaker: { kind: 'REQUEST', requestId: payload.requestId } }] : []
+    case 'order_change_request.answered':
       return orderId && typeof payload.requestId === 'string' ? [{ orderId, speaker: { kind: 'REQUEST', requestId: payload.requestId } }] : []
     case 'sales_order.amended':
       if (!orderId || typeof payload.amendmentId !== 'string' || (await requestDecidedAt(db, orderId, at))) return []
@@ -584,7 +587,8 @@ function askWhatOf(kind: string, request: { readonly requestedDate: Date | null;
       if (request.lines.some((line) => line.colourwayId !== null)) return { kind: 'COLOURWAY', seqs }
       if (request.requestedDate) return { kind: 'DATE', date: request.requestedDate.toISOString().slice(0, 10) }
       if (request.shipToAddressId) return { kind: 'ADDRESS' }
-      return { kind: 'SIZES', lines: [] }
+      // s2-lines-tabs: the note, material or address of lines (their rows have no size).
+      return seqs.length > 0 ? { kind: 'LINE_DETAILS', seqs } : { kind: 'SIZES', lines: [] }
     }
   }
 }

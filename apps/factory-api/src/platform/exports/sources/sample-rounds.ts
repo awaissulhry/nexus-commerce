@@ -1,14 +1,15 @@
 import { SALES_SAMPLES_VIEW } from '@nexus/factory-domain/sales/samples/permissions'
-import { ROUND_TILES, SAMPLE_KINDS, type RoundTile, type SampleKind } from '@nexus/factory-domain/sales/samples/rules'
+import { ROUND_TILES, SAMPLE_KINDS, type RoundTile } from '@nexus/factory-domain/sales/samples/rules'
 import type { RoundListQuery, RoundRow } from '@nexus/factory-domain/sales/samples/contracts'
-import { listRounds } from '../../../modules/sales/samples/rounds'
-import { defineExportSource } from '../source'
+import { SAMPLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { countRounds, roundsForFile } from '../../../modules/sales/samples/rounds'
+import { barTermWith, defineExportSource } from '../source'
 
 /**
  * Products › Development › Samples & prototypes (`/products/samples`, the list of SCR-110; B-W2b-261 on B-W2b-246's read):
- * the rounds as the list shows them, through the module's own listRounds (sales.samples.view over each round's company and
- * customer; earliest due first, at most 200). The address is the page's: `?tile=` (the API's saved filters), `?kind=`,
- * `?party=` / `?internal=1`, `?style=&revision=`, `?q=`; `?mode=` (board, list, calendar) changes nothing in the file. The
+ * the rounds as the list shows them, through the module's own read (sales.samples.view over each round's company and
+ * customer; earliest due first), every one of them (the screen shows the first 200). The address is the page's: `?tile=` (the
+ * API's saved filters), `?kind=`, `?party=` / `?internal=1`, `?style=&revision=`, `?q=` and (N33) the filter bar's `?f=`; `?mode=` (board, list, calendar) changes nothing in the file. The
  * columns are the list's (number, style, type, round, customer, revision, stage, due, decision, owner); the owner is said as
  * the list says it ("You" / "A colleague": no name in a list); the charge (a price) is not a column of the list.
  */
@@ -46,17 +47,23 @@ export const sampleRounds = defineExportSource<RoundListQuery, Row>({
     const q = (address.get('q') ?? '').trim().slice(0, 100)
     return {
       ...((ROUND_TILES as readonly string[]).includes(tile) ? { tile: tile as RoundTile } : {}),
-      ...((SAMPLE_KINDS as readonly string[]).includes(kind) ? { kind: kind as SampleKind } : {}),
-      ...(style ? { styleId: style, ...(revision ? { revisionId: revision } : {}) } : {}),
-      ...(internal ? { internal: true } : party ? { partyId: party } : {}),
+      ...(style && revision ? { revisionId: revision } : {}),
       ...(q ? { q } : {}),
+      f: barTermWith(address, SAMPLE_FILTERS, {
+        kind: (SAMPLE_KINDS as readonly string[]).includes(kind) ? kind : undefined,
+        product: style,
+        internal: internal ? 'yes' : undefined,
+        customer: internal ? undefined : party,
+      }),
     }
   },
-  async read(caller, query, _cursor, limit) {
+  async read(caller, query, cursor, limit) {
     const me = caller.factoryContext && caller.factoryContext.audience === 'office' ? caller.factoryContext.actorId : null
-    const answer = await listRounds(caller, { ...query, limit: Math.min(Math.max(limit, 1), 200) })
-    return { rows: answer.rows.map((row) => ({ ...row, mine: row.createdById !== null && row.createdById === me })), next: null }
+    const skip = Number(cursor ?? 0)
+    const rows = await roundsForFile(caller, query, skip, limit)
+    return { rows: rows.map((row) => ({ ...row, mine: row.createdById !== null && row.createdById === me })), next: rows.length < limit ? null : String(skip + limit) }
   },
+  count: (caller, query) => countRounds(caller, query),
   columns: {
     number: { value: (row) => row.number },
     style: { value: (row) => `${row.style.code} · ${row.style.name}` },

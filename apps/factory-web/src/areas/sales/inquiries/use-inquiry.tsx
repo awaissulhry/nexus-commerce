@@ -41,7 +41,6 @@ import {
   orderInquiry,
   styleDraftInquiry,
   readInquiry,
-  readStyle,
   resumeInquiry,
   updateInquiry,
   type ContactOption,
@@ -78,7 +77,7 @@ import {
   type RequestDraft,
 } from './model'
 import type { InquiryRecordActions, InquiryRecordModel, RecordDialog, RecordVerb } from './record-model'
-import type { StyleRead } from './view/LinesEditor'
+import { useStyleDetails } from './use-style-details'
 import { endOfDay } from '../../admin/users/partners/model' // B-TH-234: a task's due day ends at the site's midnight
 // B-TH-217 / B-TH-218: the request's thread (RecordThread v1) with Ask for info.
 import { RequestThread, type AskInfo, type AskSend } from './pane/RequestThread'
@@ -227,19 +226,7 @@ export function useInquiry(options: UseInquiryOptions): { model: InquiryRecordMo
     return () => controller.abort()
   }, [api, editable, can.styles, can.parties, contactParty])
 
-  const [details, setDetails] = useState<Record<string, StyleRead>>({})
-  const detailsRef = useRef(details)
-  detailsRef.current = details
-  const readDetail = useCallback(
-    (styleId: string) => {
-      if (!can.styles || detailsRef.current[styleId]?.status === 'ready' || detailsRef.current[styleId]?.status === 'loading') return
-      setDetails((now) => ({ ...now, [styleId]: { status: 'loading' } }))
-      readStyle(api, styleId)
-        .then((value) => setDetails((now) => ({ ...now, [styleId]: { status: 'ready', value } })))
-        .catch(() => setDetails((now) => ({ ...now, [styleId]: { status: 'error' } })))
-    },
-    [api, can.styles],
-  )
+  const { details, readDetail } = useStyleDetails(api, can.styles, can.parties ? contactParty : null)
   const styleIds = view && editable ? [...new Set(view.lines.map((line) => line.style?.id).filter((id): id is string => !!id))].join(',') : ''
   useEffect(() => {
     for (const styleId of styleIds.split(',').filter(Boolean)) readDetail(styleId)

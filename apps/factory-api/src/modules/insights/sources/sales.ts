@@ -30,7 +30,7 @@ export const orderPromise: Source = async ({ caller, viewer }) => {
     })
     const { rows, complete } = capped(found, SOURCE_LIMIT)
     const ids = rows.map((row) => row.id)
-    const ordered = ids.length > 0 ? await db.salesOrderLine.groupBy({ by: ['orderId'], where: { orderId: { in: ids } }, _sum: { quantity: true } }) : []
+    const ordered = ids.length > 0 ? await db.salesOrderLine.groupBy({ by: ['orderId'], where: { takenOut: false, orderId: { in: ids } }, _sum: { quantity: true } }) : []
     // B-OP-045 (order page N6, lines-derived): the shipments that left made for these orders or carrying their garments; each
     // order's shipped pieces are its own lines' (a shared shipment counts on each order).
     const shipments = ids.length > 0 ? await db.shipment.findMany({ where: { ...shipmentsOfOrdersWhere(ids), status: { in: [...LEFT] } }, select: { id: true } }) : []

@@ -120,6 +120,7 @@ import { seedHeldMail } from './testing/held-mail' // B-TH-038
 import { seedCustomerPage } from './testing/customer-page' // B-CP-005
 import { seedOrderMoney } from './testing/order-money' // B-OM-019
 import { seedReturnsGrid } from './testing/returns-grid' // s4 returns grid
+import { seedLineAsks } from './testing/line-asks' // s2-lines-tabs
 import { seedOrderFiles } from './testing/order-files' // B-OF-030
 import { seedOrderWorkflow } from './testing/order-workflow' // owb-b1
 import { seedFloorBaskets } from './testing/floor-baskets' // owb-fl0
@@ -131,6 +132,7 @@ import { seedProductRoutes } from './testing/product-routes' // owb-pd2w
 import { seedOwrChatRest } from './testing/owr-chat-rest' // owr-b-1 DB-A
 import { seedMeasurementPage } from './testing/measurement-page' // owr-s3-11 (owr-s3-6's table)
 import { seedEmployeeDepartments } from './testing/employee-departments' // owr-s3-fin3
+import { seedChatFloorBridge } from './testing/chat-floor-bridge' // session 5 (Owner round 2026-12-17) N23/N24
 import { loadOwnership, loadSchema } from './tools'
 
 /**
@@ -529,6 +531,48 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
     return { ...copy, factStatusAtSet: order!.status, endedAt: null, endedHow: null, endedById: null }
   }
   // ---- end N16
+  // ---- session 5 (Owner round 2026-12-17, N23/N24; …_chat_floor_bridge_guards; testing/chat-floor-bridge.ts): what a unique key or a
+  // partial unique keeps once moves in the copy.
+  // One bridge per group (its unique key): the copy goes to another group of the same customer, not deleted, not a bridge yet, of the
+  // copy's company or of none (seed/owr-chat-rest.ts's "Logos 2027", made by the owner).
+  if (model === 'ChatFloorBridge') {
+    const [group] = await admin(
+      `SELECT g.id::text AS id FROM "ChatGroup" g
+        WHERE g."tenantId" = $1::uuid AND g."partyId" = $2::uuid AND g."deletedAt" IS NULL AND (g."companyId" IS NULL OR g."companyId" = $3::uuid)
+          AND NOT EXISTS (SELECT 1 FROM "ChatFloorBridge" b WHERE b."tenantId" = g."tenantId" AND b."groupId" = g.id)
+        ORDER BY g.id LIMIT 1`,
+      [copy.tenantId, copy.partyId, copy.companyId],
+    )
+    expect(group, 'another group of the customer that is not a bridge (seed/owr-chat-rest.ts)').toBeDefined()
+    return { ...copy, groupId: group!.id }
+  }
+  // One open row per bridge and worker (ChatFloorMember_one_open): the copy names another active worker of the row's site who is not
+  // in the bridge (seed/floor-auth.ts: A1's operator).
+  if (model === 'ChatFloorMember') {
+    const [worker] = await admin(
+      `SELECT w.id::text AS id FROM "Worker" w
+        WHERE w."tenantId" = $1::uuid AND w."siteId" = $2::uuid AND w.status::text = 'ACTIVE'
+          AND NOT EXISTS (SELECT 1 FROM "ChatFloorMember" m WHERE m."tenantId" = w."tenantId" AND m."groupId" = $3::uuid AND m."workerId" = w.id AND m."endedAt" IS NULL)
+        ORDER BY w.id LIMIT 1`,
+      [copy.tenantId, copy.siteId, copy.groupId],
+    )
+    expect(worker, 'another active worker of the site not in the bridge (seed/floor-auth.ts)').toBeDefined()
+    return { ...copy, workerId: worker!.id }
+  }
+  // One room per team (its unique key): the copy goes to a team of the same site with no room (testing/chat-floor-bridge.ts's
+  // room-free team).
+  if (model === 'TeamRoom') {
+    const [team] = await admin(
+      `SELECT t.id::text AS id FROM "Team" t
+        WHERE t."tenantId" = $1::uuid AND t."siteId" = $2::uuid
+          AND NOT EXISTS (SELECT 1 FROM "TeamRoom" r WHERE r."tenantId" = t."tenantId" AND r."teamId" = t.id)
+        ORDER BY t.id LIMIT 1`,
+      [copy.tenantId, copy.siteId],
+    )
+    expect(team, 'a team of the site with no room (testing/chat-floor-bridge.ts)').toBeDefined()
+    return { ...copy, teamId: team!.id }
+  }
+  // ---- end session 5
   if (model !== 'OrderBrandPrice' || copy.salesOrderLineId === null || copy.salesOrderLineId === undefined) return copy
   const [free] = await admin(
     `SELECT l.id::text AS id FROM "SalesOrderLine" l
@@ -942,6 +986,11 @@ beforeAll(async () => {
   await seedReturnsGrid({ db: factory, namespace: 'iso-a' })
   await seedReturnsGrid({ db: factory, namespace: 'iso-b' })
   // ---- end s4
+  // ---- s2-lines-tabs (session 2 PR 3, schema wave "order line ask"; no CLI seed change): one new line P1 asks for after Confirm, in each
+  // tenant (testing/line-asks.ts).
+  await seedLineAsks({ db: factory, namespace: 'iso-a' })
+  await seedLineAsks({ db: factory, namespace: 'iso-b' })
+  // ---- end s2-lines-tabs
   // ---- B-OF-030 (order files tab, schema wave "order files 1/1"; no CLI seed change): an OPEN ask on SEED-SO-0002 to the seed's
   // office member (the first row a copy may repeat) and an OPEN floor ask to A1's team L1-A for photos of a step of SEED-WO-0001,
   // in each tenant (testing/order-files.ts).
@@ -1014,6 +1063,12 @@ beforeAll(async () => {
   await seedEmployeeDepartments({ db: factory, namespace: 'iso-a' })
   await seedEmployeeDepartments({ db: factory, namespace: 'iso-b' })
   // ---- end owr-s3-fin3
+  // ---- session 5 (Owner round 2026-12-17, N23/N24; …_chat_floor_bridge_*; no CLI seed change): P1's floor chat of company A with
+  // A1's team lead in it, L1-A's room and a second A1 team with no room, in each tenant (testing/chat-floor-bridge.ts; the first rows
+  // the plain ones a copy may repeat).
+  await seedChatFloorBridge({ db: factory, namespace: 'iso-a' })
+  await seedChatFloorBridge({ db: factory, namespace: 'iso-b' })
+  // ---- end session 5
   // Every seed of both tenants: under a full parallel run this takes more than a minute (B-TH-038: and over two on a machine
   // short of memory, 2026-11-17).
 }, 300_000)
@@ -1096,6 +1151,8 @@ it('covers every classified table and every runtime role', () => {
     'ChangeOrder',
     'ChangeOrderItem',
     'ChangeRequest',
+    'ChatFloorBridge', // session 5 N23
+    'ChatFloorMember', // session 5 N23
     'ChatGroup', // owr-b-1
     'ChatGroupMember', // owr-b-1
     'ChatMention', // owr-b-1
@@ -1347,6 +1404,7 @@ it('covers every classified table and every runtime role', () => {
     'OrderDeliverTo', // owr-b-1
     'OrderFreezeRule',
     'OrderGate',
+    'OrderLineAsk', // s2-lines-tabs
     'OrderLineColumnUse', // owb-b1
     'OrderLineOwnValue', // owb-b1
     'OrderLineStructureKept', // owb-ssw
@@ -1656,6 +1714,7 @@ it('covers every classified table and every runtime role', () => {
     'TeamDayMissing', // owb-fl-lm4
     'TeamInbox',
     'TeamMember',
+    'TeamRoom', // session 5 N24
     'TechnicalFile',
     'TechnicalFileItem',
     'Tenant',

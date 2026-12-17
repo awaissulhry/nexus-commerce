@@ -55,6 +55,7 @@ const asked = changeRequestEvents[0] satisfies { readonly type: 'order_change_re
 const withdrawn = changeRequestEvents[1] satisfies { readonly type: 'order_change_request.withdrawn' }
 const counterAnswered = changeRequestEvents[4] satisfies { readonly type: 'order_change_request.counter_answered' }
 const batchAsked = changeRequestEvents[5] satisfies { readonly type: 'order_change_request.batch_asked' }
+const linesAsked = changeRequestEvents[6] satisfies { readonly type: 'order_line_ask.asked' } // s2-lines-tabs
 const approvalAnswered = approvalEvents[1] satisfies { readonly type: 'approval_request.answered' }
 
 /** The most requests of one batch a notice reads (a customer's bulk action holds at most 50 orders). */
@@ -294,6 +295,22 @@ export const BRAND_PRODUCTION_RULES: readonly FanOutRule[] = Object.freeze([
       return orderDrafts(context, customer, orders, () => notice, { batchId: null, answerers: true })
     },
   },
+  // s2-lines-tabs (session 2 PR 3, O1): new lines asked on a confirmed order: told as a change it asks (the same sentence), once per write
+  // and only while one of them still waits; a later change of a waiting line tells nobody again.
+  {
+    name: 'production.customerAskedLines',
+    events: ['order_line_ask.asked'],
+    async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
+      const event = linesAsked.payload.parse(raw)
+      if (!event.added) return []
+      if ((await context.tx.orderLineAsk.count({ where: { id: { in: event.askIds }, orderId: event.orderId, partyId: event.partyId, status: 'ASKED' } })) === 0) return []
+      const customer = await customerOf(context, event.partyId)
+      if (!customer) return []
+      const orders = await ownOrders(context, customer.id, [event.orderId])
+      const notice = askOfficeNotice('CHANGE', false)
+      return orderDrafts(context, customer, orders, () => notice, { batchId: null, answerers: true })
+    },
+  },
   {
     name: 'production.customerAskedBatch',
     events: ['order_change_request.batch_asked'],
@@ -312,8 +329,10 @@ export const BRAND_PRODUCTION_RULES: readonly FanOutRule[] = Object.freeze([
     events: ['order_change_request.withdrawn'],
     async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
       const event = withdrawn.payload.parse(raw)
-      const request = await context.tx.orderChangeRequest.findUnique({ where: { id: event.requestId }, select: { partyId: true, orderId: true, status: true, batchId: true, withdrawnAt: true } })
+      const request = await context.tx.orderChangeRequest.findUnique({ where: { id: event.requestId }, select: { partyId: true, orderId: true, status: true, batchId: true, withdrawnAt: true, /* s2-lines-tabs */ addedBy: { select: { id: true }, take: 1 } } })
       if (!request || request.partyId !== event.partyId || request.orderId !== event.orderId || request.status !== 'WITHDRAWN' || request.withdrawnAt === null) return []
+      // s2-lines-tabs (review 8): a newer ask took everything it asked (its own notice says so): nothing was taken back.
+      if (request.addedBy.length > 0) return []
       const customer = await customerOf(context, event.partyId)
       if (!customer) return []
       let orderIds: readonly string[] = [request.orderId]

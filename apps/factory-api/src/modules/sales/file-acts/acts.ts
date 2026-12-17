@@ -37,11 +37,12 @@ import { partnerUploader, UPLOAD_ACTION } from '../../../platform/threads/partne
 import { writeQuietLine, writeQuietLineAfter } from '../../../platform/threads/quiet-lines'
 import { portalReader, type PortalReader } from '../portal-orders/access'
 import { familyPlaceOf, familyRecordsOf, isOpenOrder, isOrderFamily, type FamilyPlace } from './family'
+import { ASK_FILE_RECORD } from '../line-asks/store'
 import { FILE_ACT_REFUSALS, isClosedOrder, isEndedRequest, isRequestFile, isRequestSheet, portalChangeRefusal, portalPutBackRefusal, putBackOffered, type FileActRefusal } from './rules'
 
 /**
  * s3-files (owner round 2026-12-17, Session 3 PR 1, N11 / N31; contract § 1, § 3, § 5) — files like Gmail on an order's family
- * (./family.ts ORDER_FAMILY: an order, its lines, its Draft/Sent order and that one's lines):
+ * (./family.ts ORDER_FAMILY: an order, its lines, its new-line asks, its Draft/Sent order and that one's lines):
  *
  *   office   POST /files/:fileId/remove {reason?}       the file's document (every version) and its copies in the family REMOVED —
  *                                                       the bytes stay; files.delete over the order (the order's files right)
@@ -197,7 +198,7 @@ export async function ownerOf(db: Reader, file: Pick<OfficeRow, 'id' | 'seriesId
 
 /** The order the customer's change reaches after its print: printed (a FIRST print) and still being made; else null. */
 async function printedOpenOrder(db: Reader, place: FamilyPlace): Promise<string | null> {
-  if (!place.orderId || !isOpenOrder(place.orderStatus)) return null
+  if (!place.orderId || !isOpenOrder(place.orderStatus) || place.recordType === ASK_FILE_RECORD /* s2-lines-tabs: an ask is on no print */) return null
   return (await db.orderPrint.count({ where: { salesOrderId: place.orderId } })) > 0 ? place.orderId : null
 }
 
@@ -208,7 +209,7 @@ const orderLineOf = (place: FamilyPlace): string | null => (place.recordType ===
 
 /** The chat a file's act speaks in: its order's, else its Draft / Sent order's (a draft stays silent: quiet-lines.ts). */
 const quietRecordOf = (place: FamilyPlace): { readonly type: 'SalesOrder' | 'PortalOrderRequest'; readonly id: string } | null =>
-  (place.recordType === 'SalesOrder' || place.recordType === 'SalesOrderLine') && place.orderId ? { type: 'SalesOrder', id: place.orderId } : place.requestId ? { type: 'PortalOrderRequest', id: place.requestId } : null
+  (place.recordType === 'SalesOrder' || place.recordType === 'SalesOrderLine' || place.recordType === ASK_FILE_RECORD /* s2-lines-tabs */) && place.orderId ? { type: 'SalesOrder', id: place.orderId } : place.requestId ? { type: 'PortalOrderRequest', id: place.requestId } : null
 
 /** A quiet line's file name: none for a priced file (the web says "a file"). */
 const quietName = (file: Pick<OfficeRow, 'originalName' | 'priced'>): Record<string, string> => (file.priced ? {} : { fileName: quietText(file.originalName) })
@@ -456,7 +457,7 @@ async function portalOwnFile(app: FastifyInstance, request: FastifyRequest, file
   }
   const owner = await system.withClient((client) => ownerOf(client, file))
   if (owner.side !== 'CUSTOMER' || owner.partyId !== partyId) throw new ForbiddenError(FILE_ACT_WORDS.factoryFile[partnerLocaleOf(reader.session.person.locale)])
-  const refusal = portalChangeRefusal(file, place.orderStatus, place.requestStatus)
+  const refusal = portalChangeRefusal(file, place.orderStatus, place.requestStatus) ?? (place.askEnded ? 'ENDED_ASK' : null) // s2-lines-tabs
   if (refusal) throw refusedInWords(refusal, reader)
   return { reader, file, place, uploader: partnerUploader(request, reader.session.tenantId, place.companyId, partyId), system }
 }

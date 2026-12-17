@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ApiClient } from '../../../lib/api/client'
 import { completeUpload, presignedSchema } from '../../../record-panels/api'
-import type { FileAudience } from '../../../record-panels/model'
+import { FILE_AUDIENCES, type FileAudience } from '../../../record-panels/model'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import { contentTypeOf } from '../../../lib/record-thread/attachments/model'
 
@@ -27,6 +27,10 @@ export const renameFile = (api: ApiClient, fileId: string, body: { readonly vers
 /** owr-s2-37a step 6: `floorSiteId` — the site whose floor sees a file shared with the floor (the server asks it whenever FLOOR is in). */
 export const setVisibility = (api: ApiClient, file: { readonly id: string; readonly version: number }, visibility: readonly FileAudience[], partyId: string | null, floorSiteId: string | null = null) =>
   api.request('PUT', `/files/${enc(file.id)}/visibility`, { body: { visibility: [...visibility], partyId: visibility.includes('PARTNER') || visibility.includes('LINK') ? partyId : null, ...(visibility.includes('FLOOR') && floorSiteId ? { floorSiteId } : {}), version: file.version }, schema: anyAnswer, idempotencyKey: key() })
+
+/** Session 5 N23: GET /files/:fileId — a waiting paper's version, who sees it and its floor site, read just before it is shown. */
+const fileShare = z.object({ file: z.object({ id: z.string(), version: z.number().int(), visibility: z.array(z.enum(FILE_AUDIENCES)), floorSiteId: z.string().nullable().optional() }) })
+export const readFileShare = async (api: ApiClient, fileId: string): Promise<z.infer<typeof fileShare>['file']> => (await api.get(`/files/${enc(fileId)}`, { schema: fileShare })).file
 
 const announced = z.object({ file: z.object({ id: z.string() }), upload: presignedSchema })
 

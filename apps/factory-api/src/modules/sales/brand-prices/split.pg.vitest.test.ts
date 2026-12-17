@@ -18,7 +18,7 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 
 /**
- * The customer's prices follow a split and a removed line (customer page lane B-CP-024; review G5) on the local stack with the
+ * The customer's prices follow a split and a line taken out (customer page lane B-CP-024; review G5) on the local stack with the
  * app's real routes (every seed: Brand Alpha = SEED-C1; the runtime login, so the …_customer_page_guards trigger and the
  * Restrict foreign key on the line are real):
  *
@@ -26,8 +26,8 @@ import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
  *     part of a line that moved (the source line keeps its own); a line total of a line that moved or changed, and the order's
  *     own total, are removed — that line (and that order) read "No customer price yet" again; the match after it is right on
  *     every order, the new orders keep the customer, no foreign-key error reaches a person
- *   - Remove line (an amendment that leaves a line out): its customer's price goes with it in the same command (audited); the
- *     rest of the order still reads right
+ *   - R6: an amendment that leaves a line out takes it out (closed, never deleted): its customer's price stays with it, as with
+ *     Close remaining lines, and it comes back with Reopen lines
  *   - Close remaining lines keeps the line, its pieces and our net: its customer's price stays, and so does the check
  *
  * Every name, number and price is made up. Run with `node scripts/factory/run-pg-tests.mjs sales/brand-prices/split`.
@@ -160,16 +160,15 @@ describe('a split carries the customer’s unit prices and clears its totals (B-
 })
 
 describe('Remove line and Close remaining lines (B-CP-024)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
-  it('Remove line: the customer’s price goes with the line in the same command; no foreign-key error; the rest reads right', async () => {
+  it('R6: a line left out of a change is taken out, never deleted; the customer’s price stays with it, and it comes back with "Put it back"', async () => {
     const from = await order('PO-CP024-REMOVE')
     await ok('PUT', `/sales/orders/${from.id}/brand-prices`, { rows: [{ lineId: from.blk, unitPrice: '100', source: 'OFFICE' }, { lineId: from.red, unitPrice: '110', source: 'OFFICE' }] })
     await ok('POST', `/sales/orders/${from.id}/amendments`, { version: await versionOf(from.id), reason: 'Made-up: the customer no longer wants the red ones.', lines: [{ id: from.blk }] }, 201)
-    expect(await admin(`SELECT id FROM "SalesOrderLine" WHERE id = $1`, [from.red])).toEqual([])
-    expect((await rowsOf(from.id)).map((row) => row.salesOrderLineId)).toEqual([from.blk])
-    expect((await check(from.id)).total).toMatchObject({ ourPrice: 60_000, brandPrice: 60_000, priceMatch: 'EQUAL' })
-    expect(await actionsOf(from.id)).toEqual(['brandPrices.removedWithLine', 'brandPrices.set', 'brandPrices.set'])
-    const removed = await one<Json>(`SELECT before, reason FROM "AuditLog" WHERE "recordType" = 'OrderBrandPrice' AND "recordId" = $1 AND action = 'brandPrices.removedWithLine'`, [from.id])
-    expect(removed.before).toMatchObject({ lineId: from.red, unitPrice: { $money: 'price', value: '110' } })
+    expect(await one(`SELECT "closedShortQuantity", "closeShortReason" FROM "SalesOrderLine" WHERE id = $1`, [from.red])).toEqual({ closedShortQuantity: 2, closeShortReason: 'Made-up: the customer no longer wants the red ones.' })
+    expect((await rowsOf(from.id)).length).toBe(2)
+    expect(await actionsOf(from.id)).toEqual(['brandPrices.set', 'brandPrices.set'])
+    await ok('POST', `/sales/orders/${from.id}/reopen-lines`, { version: await versionOf(from.id), lineIds: [from.red] })
+    expect(await one(`SELECT "closedShortQuantity" FROM "SalesOrderLine" WHERE id = $1`, [from.red])).toEqual({ closedShortQuantity: null })
     // The order's own audit names no customer's price.
     expect(JSON.stringify(await admin(`SELECT after FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1`, [from.id]))).not.toContain('brandPrice')
   })

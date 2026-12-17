@@ -21,50 +21,9 @@ import { quoteWall } from '../../../modules/sales/quotes/list-terms'
 import { officeContextOf as quotesDoor } from '../../../modules/sales/quotes/store'
 import { officeOf as serviceOfficeOf } from '../../../modules/sales/service/access'
 import { caseWall } from '../../../modules/sales/service/list'
-import { choicesOf, filterSource, partyChoices, siteChoices, styleChoices, type ChoicesCaller, type ChoicesRead, type FilterChoice, type FilterSource } from '../source'
+import { choicesOf, filterSource, namedCodes, partyChoices, peopleOf, siteChoices, styleChoices, userChoices, type ChoicesCaller, type ChoicesRead, type FilterChoice, type FilterSource } from '../source'
 
-/** N33 — the choices of the filter bars of Sales, each through the list's own door and wall. */
-
-/** The people the list's rows name as their owner (never the whole user list, which is the admins'). */
-const userChoices =
-  (wall: (actor: Actor) => Prisma.UserWhereInput): ChoicesRead =>
-  ({ db, actor }, ask) =>
-    choicesOf(
-      ask,
-      ({ search, ids }, take) =>
-        db.user.findMany({ where: { AND: [wall(actor), ids ? { id: { in: [...ids] } } : {}, search ? { displayName: { contains: search, mode: 'insensitive' } } : {}] }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], take, select: { id: true, displayName: true } }),
-      (row) => row.displayName,
-    )
-
-/** The same for rows that hold only the person's id (no relation to read through): the ids of the rows first. */
-const peopleOf =
-  (idsOf: (caller: ChoicesCaller) => Promise<readonly (string | null)[]>): ChoicesRead =>
-  async (caller, ask) => {
-    const ids = (await idsOf(caller)).filter((id): id is string => id !== null)
-    return userChoices(() => ({ id: { in: ids } }))(caller, ask)
-  }
-
-/** A country's or a language's name in this language, as the column says it; the code when it has none. */
-function nameOfCode(type: 'region' | 'language', code: string, lang: 'it' | 'en'): string {
-  try {
-    const name = new Intl.DisplayNames([lang], { type }).of(code) ?? code
-    return name.charAt(0).toLocaleUpperCase(lang) + name.slice(1)
-  } catch {
-    return code
-  }
-}
-
-/** The countries or languages the list's rows have, by their names in the reader's language (a short list: typing searches the names). */
-const namedCodes =
-  (type: 'region' | 'language', codesOf: (caller: ChoicesCaller) => Promise<readonly string[]>): ChoicesRead =>
-  async (caller, ask) => {
-    const needle = ask.q?.toLowerCase()
-    const choices = (await codesOf(caller))
-      .map((code): FilterChoice => ({ value: code, label: nameOfCode(type, code, 'en'), names: { en: nameOfCode(type, code, 'en'), it: nameOfCode(type, code, 'it') } }))
-      .filter((choice) => !needle || ask.picked.includes(choice.value) || [choice.value, ...Object.values(choice.names ?? {})].some((text) => text.toLowerCase().includes(needle)))
-      .sort((a, b) => a.label.localeCompare(b.label))
-    return { choices, more: false }
-  }
+/** N33 — the choices of the filter bars of Sales, each through the list's own door and wall. s2-lines-tabs: an order's label, product and site never come from a line an order change took out (`takenOut`), as its cells and its filter read them. */
 
 /** The customers of the Customers list: its two roles, inside the reader's reach. */
 const customerWall = (actor: Actor): Prisma.PartyWhereInput => ({ AND: [scopeWhere(actor, PARTIES_VIEW, PARTY_SCOPE) as Prisma.PartyWhereInput, { roles: { hasSome: ['CUSTOMER', 'BRAND'] } }] })
@@ -88,8 +47,8 @@ const labelChoices: ChoicesRead = async (caller, ask) => {
   const own: FilterChoice = { value: 'own', label: 'Own collection', names: { en: 'Own collection', it: 'Collezione propria' } }
   const needle = ask.q?.toLowerCase()
   const named = ask.picked.includes('own') || !needle || Object.values(own.names!).some((name) => name.toLowerCase().includes(needle))
-  const ours = named && (await caller.db.salesOrder.findFirst({ where: { AND: [orders, { lines: { some: { style: { brandPartyId: null } } } }] }, select: { id: true } })) !== null
-  const brands = await partyChoices((actor) => ({ AND: [{ OR: [scopeWhere(actor, ORDERS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput, { salesOrders: { some: orders } }] }, { brandStyles: { some: { salesOrderLines: { some: { order: orders } } } } }] }))(caller, { ...ask, picked: ask.picked.filter((value) => value !== 'own') })
+  const ours = named && (await caller.db.salesOrder.findFirst({ where: { AND: [orders, { lines: { some: { takenOut: false, style: { brandPartyId: null } } } }] }, select: { id: true } })) !== null
+  const brands = await partyChoices((actor) => ({ AND: [{ OR: [scopeWhere(actor, ORDERS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput, { salesOrders: { some: orders } }] }, { brandStyles: { some: { salesOrderLines: { some: { takenOut: false, order: orders } } } } }] }))(caller, { ...ask, picked: ask.picked.filter((value) => value !== 'own') })
   return { ...brands, choices: [...(ours ? [own] : []), ...brands.choices] }
 }
 
@@ -140,8 +99,8 @@ export const SALES_FILTERS: readonly FilterSource[] = [
   filterSource(SALES_ORDER_FILTERS, ordersDoor, [ORDERS_VIEW, ORDERS_VIEW_OWN], {
     customer: ofOrders((orders) => partyChoices(() => ({ salesOrders: { some: orders } }))),
     brand: labelChoices,
-    product: ofOrders((orders) => styleChoices(() => ({ salesOrderLines: { some: { order: orders } } }))),
-    site: ofOrders((orders) => siteChoices(() => ({ OR: [{ salesOrderLines: { some: { order: orders } } }, { workOrders: { some: { kind: { not: 'REPAIR' }, status: { not: 'CANCELLED' }, sizes: { some: { salesOrderLine: { order: orders } } } } } }] }))),
+    product: ofOrders((orders) => styleChoices(() => ({ salesOrderLines: { some: { takenOut: false, order: orders } } }))),
+    site: ofOrders((orders) => siteChoices(() => ({ OR: [{ salesOrderLines: { some: { takenOut: false, order: orders } } }, { workOrders: { some: { kind: { not: 'REPAIR' }, status: { not: 'CANCELLED' }, sizes: { some: { salesOrderLine: { takenOut: false, order: orders } } } } } }] }))),
   }),
   filterSource(SERVICE_FILTERS, serviceOfficeOf, SALES_SERVICE_VIEW, {
     customer: partyChoices((actor) => ({ serviceCases: { some: caseWall(actor) } }), 'shown'),

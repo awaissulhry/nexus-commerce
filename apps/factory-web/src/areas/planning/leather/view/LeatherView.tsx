@@ -73,7 +73,7 @@ function LeatherScreen({ model, actions }: { model: LeatherModel; actions?: Leat
   const sites = model.sites.status === 'ready' ? model.sites.value : []
   const site = sites.find((entry) => entry.id === model.siteId) ?? null
   const need = model.need.status === 'ready' ? model.need.value : null
-  const counts = tileCounts(need, model.protectors.status === 'ready' ? model.protectors.value : null, model.yields.status === 'ready' ? model.yields.value : null)
+  const counts = tileCounts(need, model.protectors.status === 'ready' ? model.protectors.value : null, model.yields.status === 'ready' ? model.yields.value : null, model.controls)
   const runHeld = !model.can.run ? t('held.noRun') : model.running ? t('held.running') : !model.siteId ? t('held.noSite') : null
   const place = { locale, timeZone: model.timeZone }
   const openRow = need && model.controls.open ? (need.rows.find((row) => row.id === model.controls.open) ?? null) : null

@@ -1,13 +1,14 @@
 import { QUALITY_PLANS_VIEW } from '@nexus/factory-domain/quality/plans/permissions'
-import { CATEGORY_WORDS, PLAN_STAGES, VERSION_STATUSES, type PlanStage, type VersionStatus } from '@nexus/factory-domain/quality/plans/rules'
+import { CATEGORY_WORDS, PLAN_STAGES, VERSION_STATUSES } from '@nexus/factory-domain/quality/plans/rules'
+import { PLAN_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
 import { listPlans, type ListQuery } from '../../../modules/quality/plans/plans'
 import type { PlanRow } from '../../../modules/quality/plans/contract'
-import { defineExportSource } from '../source'
+import { barTermWith, defineExportSource } from '../source'
 
 /**
  * Quality › Inspection plans & AQL, tab Plans (`/quality/plans`, design quality.plans pl-plans; B-W2b-92): the export of
- * the Plans grid as the screen shows it. The address is the grid's: `?stage=INCOMING|CUTTING|IN_LINE|END_OF_LINE|FINAL|
- * RETURN`, `?status=DRAFT|APPROVED|RETIRED`, `?q=` (code or name, at most 80 characters); the screen's company. Read
+ * the Plans grid as the screen shows it. The address is the grid's: N33 `?f=` (the filter bar; an older link's `?stage=`
+ * and `?status=` are read into it), `?q=` (code or name, at most 80 characters); the screen's company. Read
  * through the module's listPlans (quality.plans.view over the company), at most 500 plans, no cursor. No money; the owner
  * is an office person, named as the grid names them.
  *
@@ -29,11 +30,8 @@ export const inspectionPlans = defineExportSource<Query, PlanRow>({
     const stage = address.get('stage') ?? ''
     const status = address.get('status') ?? ''
     const q = (address.get('q') ?? '').slice(0, 80).trim() || undefined
-    return {
-      ...((PLAN_STAGES as readonly string[]).includes(stage) ? { stage: stage as PlanStage } : {}),
-      ...((VERSION_STATUSES as readonly string[]).includes(status) ? { status: status as VersionStatus } : {}),
-      ...(q ? { q } : {}),
-    }
+    const f = barTermWith(address, PLAN_FILTERS, { stage: (PLAN_STAGES as readonly string[]).includes(stage) ? stage : undefined, status: (VERSION_STATUSES as readonly string[]).includes(status) ? status : undefined })
+    return { ...(q ? { q } : {}), ...(f ? { f } : {}) }
   },
   async read(caller, query) {
     const context = caller.factoryContext

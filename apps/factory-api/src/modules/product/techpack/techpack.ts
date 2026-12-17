@@ -68,7 +68,8 @@ export interface Composed {
 export async function composeTechPack(
   caller: CommandCaller,
   target: { readonly style: TechPackStyleRow; readonly revision: RevisionRow },
-  ask: { readonly audience: TechPackAudience; readonly language: TechPackLanguage; readonly sections: readonly TechPackSection[]; readonly companyId: string | null },
+  /** `partyId`: the customer a Customer copy is for (absent: none named); s2-lines-tabs (D7): it never shows a colour made for another one. */
+  ask: { readonly audience: TechPackAudience; readonly language: TechPackLanguage; readonly sections: readonly TechPackSection[]; readonly companyId: string | null; readonly partyId?: string | null },
 ): Promise<Composed> {
   const context = contextOf(caller)
   const actor = actorOf(context)
@@ -76,13 +77,15 @@ export async function composeTechPack(
   const notAllowed = notAllowedFor(actor, style.companyId)
   const wanted = new Set(ask.sections)
   const needsCompliance = (wanted.has('PROTECTION') || wanted.has('COMPLIANCE')) && notAllowed.PROTECTION === undefined
-  const compliance: StyleComplianceView | null = needsCompliance ? await styleCompliance(caller, style.id, { revisionId: revision.id }) : null
+  const customerCopy = ask.audience === 'BRAND' ? { partyId: ask.partyId ?? null } : undefined
+  const compliance: StyleComplianceView | null = needsCompliance ? await styleCompliance(caller, style.id, { revisionId: revision.id }, customerCopy) : null
   const facts = await caller.withClient((client) =>
     loadTechPack(client, style, revision, {
       language: ask.language,
       construction: wanted.has('CONSTRUCTION') && notAllowed.CONSTRUCTION === undefined,
       compliance,
       companyId: ask.companyId,
+      customerCopy,
       seesTestsOf: (companyId) => can(actor, 'compliance.certificates.view', { companyId }),
     }),
   )

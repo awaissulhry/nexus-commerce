@@ -9,6 +9,9 @@ import type { AmendPreview } from '../api'
 import { autoReasonOf, customerLocaleOf, customerQuestionOf, EMPTY_HISTORY, feeProblem, removeLine, savedNotice, setCell } from './lines-draft'
 import { AUTOMATIC_REASONS } from '@nexus/factory-domain/sales/amendments/reasons'
 import type { ReviewState } from './lines-tab-model'
+import { lineHasOpenAskWords } from '@nexus/factory-domain/sales/change-requests/line-fields'
+import { ApiError } from '../../../../lib/api/errors'
+import { overrideOf, overrideWarningsOf } from '../../../../lib/window-shell/override'
 import { ReviewSave } from './view/lines/ReviewSave'
 import { SaveBar } from './view/lines/SaveBar'
 
@@ -186,3 +189,26 @@ describe('F-OL-08: the REVISED_ORDER question — the words typed, else the defa
   })
 })
 // ---- end F-OL-08
+
+describe('s2-lines-tabs: an office change of a line the customer\'s change waits on (409 LINE_HAS_OPEN_ASK) is never a stop', () => {
+  const refused = new ApiError('conflict', 409, 'conflict', 'made up', null, [{ path: 'override/LINE_HAS_OPEN_ASK', message: lineHasOpenAskWords([20, 10]).en }])
+
+  it('the Review window\'s Save opens the ONE window: what waits, a reason, "Save changes" — in the reader\'s language', () => {
+    const warnings = overrideWarningsOf(refused)
+    expect(warnings).toEqual([{ code: 'LINE_HAS_OPEN_ASK', words: lineHasOpenAskWords([10, 20]).en }])
+    expect(overrideOf(warnings!, ' agreed on the phone ')).toEqual({ reason: 'agreed on the phone', codes: ['LINE_HAS_OPEN_ASK'] })
+    for (const [locale, title] of [['en', 'Do it anyway?'], ['it', 'Procedere comunque?']] as const) {
+      const text = textOf(render(createElement(ReviewSave, { order: production, draft, review: review({ anyway: { warnings: warnings!, question: '' } }), seesPrices: true, freeze: null, floors: {}, saving: false }), locale))
+      expect(text, locale).toContain(title)
+      expect(text, locale).toContain(lineHasOpenAskWords([10, 20])[locale])
+    }
+  })
+
+  it('both hosts send the SAME save again with the reason — the plain change and the priced one', () => {
+    for (const host of ['./use-lines-draft.ts', '../list/office-sheet/windows/ReviewChangeWindow.tsx']) {
+      const source = read(host)
+      expect(source, host).toContain('const warnings = overrideWarningsOf(error)')
+      for (const call of ['applyAmendment(api,', 'applyPricedChange(api,']) expect(source.slice(source.indexOf(`await ${call}`)).split('\n')[0], `${host} ${call}`).toContain('...(override ? { override } : {})')
+    }
+  })
+})

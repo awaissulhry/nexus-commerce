@@ -1,13 +1,15 @@
 import type { ListRulesQuery } from '@nexus/factory-domain/product/grading/contracts'
 import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import { listRules } from '../../../modules/product/grading/library'
-import { defineExportSource } from '../source'
+import { GRADE_RULE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { readTerm } from '@nexus/factory-domain/views/filters/spec'
+import { barTermWith, defineExportSource } from '../source'
 
 /**
  * Products › Libraries › Sizes & measurements › Grade rules (B-W2b-240, SCR-345, `/products/sizes?view=rules`): the
  * export of the grade rules as the screen shows them (B-W2b-224's read). The address is the list's own (apps/factory-web
- * areas/products/sizes/depth model.ts depthFiltersOf): `?status=open|archived|all` (nothing: open), `?scale=<id>` and
- * `?q=`. Read through the module's listRules (product.styles.view, its companies). No money. The page's third list:
+ * areas/products/sizes/depth model.ts depthFiltersOf): `?status=open|archived|all` (nothing: open), `?scale=<id>`,
+ * `?q=` and (N33) the filter bar's `?f=`. Read through the module's listRules (product.styles.view, its companies). No money. The page's third list:
  * `products.sizes.3`.
  */
 
@@ -24,7 +26,9 @@ export const gradeRules = defineExportSource<Query, Row>({
     const status = address.get('status')
     const scaleId = address.get('scale')
     const q = address.get('q')?.trim().slice(0, 100) || undefined
-    return { status: status === 'archived' ? 'ARCHIVED' : status === 'all' ? 'ALL' : 'ACTIVE', ...(scaleId && UUID.test(scaleId) ? { scaleId } : {}), q }
+    const f = barTermWith(address, GRADE_RULE_FILTERS, { sizeScale: scaleId && UUID.test(scaleId) ? scaleId : undefined })
+    const stated = readTerm(GRADE_RULE_FILTERS, f, () => true).asks.has('status')
+    return { status: stated || status === 'all' ? 'ALL' : status === 'archived' ? 'ARCHIVED' : 'ACTIVE', q, f }
   },
   async read(caller, query, cursor, limit) {
     const page = await listRules(caller, { ...query, cursor: cursor ?? undefined, limit })

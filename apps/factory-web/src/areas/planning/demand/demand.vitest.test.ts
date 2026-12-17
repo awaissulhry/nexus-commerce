@@ -1,6 +1,8 @@
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { DEMAND_FILTERS, DEMAND_VALUES } from '@nexus/factory-domain/views/filters/lists/planning'
+import { readTerm, rowTest } from '@nexus/factory-domain/views/filters/spec'
 import { createApiClient } from '../../../lib/api/client'
 import { ApiError } from '../../../lib/api/errors'
 import type { DesignScreen } from '../../../lib/design/design-screen'
@@ -39,6 +41,7 @@ import {
   toggledLayers,
   type Words,
 } from './model'
+import type { DemandModel } from './view-model'
 
 /**
  * Planning › Demand & forecast (SCR-374; B-W2b-339 on the demand API of B-W2b-319): the address, the layers and what a cell
@@ -52,9 +55,9 @@ const NERO = ROWS[0]!
 
 describe('demand: the address', () => {
   it('keeps the grid’s and the list’s terms apart; the firm layers by default', () => {
-    const controls = controlsOf(new URLSearchParams('site=s1&bucket=MONTH&weeks=13&layers=QUOTES,ORDERS,BRANDS&q=jkt&layer=REMAKES&rq=SO-1&style=st&colour=none&size=50&cell=2026-W47'))
-    expect(controls).toEqual({ site: 's1', bucket: 'MONTH', weeks: 13, layers: ['ORDERS', 'QUOTES'], q: 'jkt', layer: 'REMAKES', rq: 'SO-1', style: 'st', colour: 'none', size: '50', mtm: false, cell: '2026-W47' })
-    expect(queryOf(controls)).toBe('site=s1&bucket=MONTH&weeks=13&layers=ORDERS%2CQUOTES&q=jkt&layer=REMAKES&rq=SO-1&style=st&colour=none&size=50&cell=2026-W47')
+    const controls = controlsOf(new URLSearchParams('site=s1&bucket=MONTH&weeks=13&layers=QUOTES,ORDERS,BRANDS&q=jkt&f=source:REWORK&layer=REMAKES&rq=SO-1&style=st&colour=none&size=50&cell=2026-W47'))
+    expect(controls).toEqual({ site: 's1', bucket: 'MONTH', weeks: 13, layers: ['ORDERS', 'QUOTES'], q: 'jkt', f: 'source:REWORK', layer: 'REMAKES', rq: 'SO-1', style: 'st', colour: 'none', size: '50', mtm: false, cell: '2026-W47' })
+    expect(queryOf(controls)).toBe('site=s1&bucket=MONTH&weeks=13&layers=ORDERS%2CQUOTES&q=jkt&f=source%3AREWORK&layer=REMAKES&rq=SO-1&style=st&colour=none&size=50&cell=2026-W47')
     const plain = controlsOf(new URLSearchParams('bucket=YEAR&weeks=500&layer=X'))
     expect(plain).toMatchObject({ bucket: 'WEEK', weeks: null, layers: DEFAULT_LAYERS, layer: null })
     expect(queryOf(plain)).toBe('')
@@ -121,6 +124,26 @@ describe('demand: the tiles and the grid', () => {
   })
 })
 
+describe('N33: the one filter bar of the page', () => {
+  const facts = (over: object) => ({ kind: 'ORDER_LINE', partyId: 'p1', styleId: 's1', size: '50', status: 'CONFIRMED', date: '2026-11-10', ...over })
+  const passes = (term: string, over: object = {}) => rowTest(DEMAND_FILTERS, readTerm(DEMAND_FILTERS, term, () => true).asks, DEMAND_VALUES, '2026-11-12')(facts(over))
+
+  it('keeps a source by its kind, its size, its status and its day; a day before today is late, no day is a word of its own', () => {
+    expect(passes('source:ORDER_LINE,REWORK;size:48,50;status:CONFIRMED;date:late')).toBe(true)
+    expect(passes('source:REWORK')).toBe(false)
+    expect(passes('size:50', { size: null })).toBe(false)
+    expect(passes('date:late', { date: '2026-11-12' })).toBe(false)
+    expect(passes('date:none,today', { date: null })).toBe(true)
+  })
+
+  it('stays while a cell is opened in the rows, and stands above the three sections', () => {
+    const line = gridLines(ROWS, [])[0]!
+    expect(listOnCellOf(controlsOf(new URLSearchParams('f=source:REWORK&layer=ORDERS')), line, 'PAST')).toMatchObject({ f: 'source:REWORK', layer: null, cell: 'PAST' })
+    const bar = designScreen.cases.find((item) => item.id === 'bar')!.model as unknown as { model: DemandModel }
+    expect(bar.model.choices?.product[0]).toEqual({ value: NERO.style.id, label: `${NERO.style.code} · ${NERO.style.name}` })
+  })
+})
+
 describe('demand: what makes this number', () => {
   it('a cell’s read names its style, colourway (or none), size (or made to measure) and bucket', () => {
     const lines = gridLines(ROWS, [NERO.key])
@@ -175,8 +198,8 @@ describe('demand: the calls as the API takes them', () => {
     const { api, calls } = mockApi([DEMAND, rowsAnswer(POPOVER_ROWS)])
     expect((await getDemand(api, { siteId: 's1', bucket: 'MONTH', weeks: 13, q: 'jkt' })).rows).toHaveLength(ROWS.length)
     expect(calls[0]!.url).toBe('/api/planning/demand?siteId=s1&bucket=MONTH&weeks=13&q=jkt')
-    await getDemandRows(api, { siteId: 's1', bucket: 'WEEK', weeks: null }, { styleId: 'st', colourwayId: 'none', madeToMeasure: true, cell: 'PAST' }, { limit: 200 })
-    expect(calls[1]!.url).toBe('/api/planning/demand/rows?siteId=s1&bucket=WEEK&styleId=st&colourwayId=none&madeToMeasure=true&cell=PAST&limit=200')
+    await getDemandRows(api, { siteId: 's1', bucket: 'WEEK', weeks: null, f: 'date:late' }, { styleId: 'st', colourwayId: 'none', madeToMeasure: true, cell: 'PAST' }, { limit: 200 })
+    expect(calls[1]!.url).toBe('/api/planning/demand/rows?siteId=s1&bucket=WEEK&f=date%3Alate&styleId=st&colourwayId=none&madeToMeasure=true&cell=PAST&limit=200')
     expect(calls.every((call) => call.method === 'GET')).toBe(true)
   })
 

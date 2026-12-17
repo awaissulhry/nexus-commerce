@@ -474,6 +474,26 @@ describe('a send and a cancel never both happen (compare-and-set on the order ve
     const proposals = await one<{ n: number }>(`SELECT count(*)::int AS n FROM "PurchaseOrder" WHERE "tenantId" = $1 AND status = 'CHANGES_PROPOSED'`, [tenant])
     expect(list.summary.changesProposed).toBe(proposals.n)
   })
+
+  it('N33: the filter bar — the expected day is the open lines’ own; the tiles count under the bar but not under its status', async () => {
+    const { answer: sent } = await send(await manualOrder()) // one protector line, asked in 30 days, not confirmed
+    const draft = await manualOrder()
+    const day = addDays(today(), 30)
+    const list = async (f: string, more = '') => as('GET', `/purchasing/orders?limit=200&f=${encodeURIComponent(f)}${more}`)
+    const ids = (answer: Json) => (answer.orders as Json[]).map((row) => row.id)
+    const window = await list(`expectedOn>=${day};expectedOn<=${day}`)
+    expect(ids(window)).toContain(sent.order.id)
+    expect(ids(window)).not.toContain(draft.id) // a draft waits for no goods
+    expect(ids(await list('expectedOn:late'))).not.toContain(sent.order.id)
+    expect((await list('expectedOn:late')).summary.late).toBe(ids(await list('expectedOn:late')).length)
+    // Two states in the bar: the rows follow it, the tiles say what their own press shows.
+    const both = await list(`material:${protector};status:DRAFT,SENT;confirmation:NONE`)
+    expect(ids(both)).toEqual(expect.arrayContaining([sent.order.id, draft.id]))
+    expect((both.orders as Json[]).every((row) => ['DRAFT', 'SENT'].includes(row.status))).toBe(true)
+    expect(both.summary.drafts).toBe(ids(await list(`material:${protector};confirmation:NONE`, '&status=DRAFT')).length)
+    expect(both.summary.waiting).toBe(ids(await list(`material:${protector};confirmation:NONE`, '&status=SENT')).length)
+    await refusedAs('GET', `/purchasing/orders?f=${encodeURIComponent('price>=1')}`, undefined, 400)
+  })
 })
 
 describe('lines by hand (SCM-075) and the send warnings', () => {
@@ -539,6 +559,18 @@ describe('walls (A1 §2.2, §2.6): tenant, company, supplier, audience, money', 
     const line = (plan.lines as Json[])[0]!
     expect((await wall('otherTenant', 'POST', '/purchasing/from-plan', { lines: [{ id: line.id, version: line.version }] })).statusCode).toBe(404)
     expect((await wall('companyB', 'POST', '/purchasing/orders', { companyId: companyA, siteId: siteA1, partyId: P2 })).statusCode).toBe(404)
+  })
+
+  it('N33: the choices of the bar come from the orders the person sees; the value needs the cost grain', async () => {
+    const choices = async (session: string, field: string) => ((await wall(session, 'GET', `/list-filters/purchasing.orders/${field}`)).json().choices as Json[]).map((choice) => choice.value)
+    expect(await choices('manager', 'supplier')).toContain(P2)
+    expect(await choices('supplierOnly', 'supplier')).toEqual([P2])
+    expect(await choices('companyB', 'supplier')).toEqual([])
+    expect(await choices('brandOnly', 'supplier')).not.toContain(P2)
+    expect(await choices('manager', 'material')).toContain(protector)
+    expect((await wall('partner', 'GET', '/list-filters/purchasing.orders/supplier')).statusCode).toBe(403)
+    expect((await wall('viewer', 'GET', `/purchasing/orders?f=${encodeURIComponent('net>=100')}`)).statusCode).toBe(403)
+    expect((await wall('manager', 'GET', `/purchasing/orders?f=${encodeURIComponent('net>=100')}`)).statusCode).toBe(200)
   })
 
   // gh-c wall sweep (lead 43, 12-07; WS-PU-3): what a purchase line serves is the plan's pegging, which names every customer's work

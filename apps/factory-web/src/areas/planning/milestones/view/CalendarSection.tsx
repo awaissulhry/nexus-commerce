@@ -37,7 +37,7 @@ export function CalendarSection({ model, actions, words }: { model: MilestonesMo
   const { t, locale } = words
   const modeWords = useModeWords()
   const world = model.world.status === 'ready' ? model.world.value : null
-  const rows = useMemo(() => visibleRows(rowsOf(world), model.controls), [world, model.controls])
+  const rows = useMemo(() => (world ? visibleRows(rowsOf(world), model.controls, world.today) : []), [world, model.controls])
   const today = world?.today ?? new Date().toISOString().slice(0, 10)
   const [month, setMonth] = useState(() => (model.day ?? today).slice(0, 7))
   const [day, setDay] = useState<string | null>(model.day ?? null)

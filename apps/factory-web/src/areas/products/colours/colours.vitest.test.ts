@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeIn, archiveHeldKey, colourDraftOf, colourDraftProblems, coloursCan, createBodyOf, filtersOf, isFiltered, moved, newSetHeldKey, NO_FILTERS, otherNames, pageNotices, pictureAddress, referenceWords, searchOf, setChangeCount, setChangesOf, setDraftOf, setDraftProblems, suggestedCode, updateBodyOf, type BrandingSetView, type ColourLibraryRow } from './model'
+import { activeIn, archiveHeldKey, colourDraftOf, colourDraftProblems, coloursCan, createBodyOf, filtersOf, moved, newSetHeldKey, NO_FILTERS, otherNames, pageNotices, pictureAddress, referenceWords, searchOf, setChangeCount, setChangesOf, setDraftOf, setDraftProblems, suggestedCode, updateBodyOf, type BrandingSetView, type ColourLibraryRow } from './model'
 import { designScreen } from './fixtures'
 
 const row = (extra: Partial<ColourLibraryRow> = {}): ColourLibraryRow => ({
@@ -23,13 +23,10 @@ const row = (extra: Partial<ColourLibraryRow> = {}): ColourLibraryRow => ({
 describe('Colours & artwork, the page rules (B-W2b-247)', () => {
   it('keeps the filters, the open set and a new form in the address', () => {
     const filters = filtersOf(new URLSearchParams('view=unused&q=9005&system=RAL&family=nero&sets=active'))
-    expect(filters).toEqual({ view: 'unused', q: '9005', system: 'RAL', family: 'nero', sets: 'active' })
+    expect(filters).toEqual({ view: 'unused', q: '9005', system: 'RAL', family: 'nero', sets: 'active', f: '', f2: '' })
     expect(searchOf(filters, { open: 'S1' })).toBe('?view=unused&q=9005&system=RAL&family=nero&sets=active&open=S1')
     expect(searchOf(NO_FILTERS, { new: 'colour' })).toBe('?new=colour')
     expect(filtersOf(new URLSearchParams('view=gone&sets=gone'))).toEqual(NO_FILTERS)
-    expect(isFiltered(NO_FILTERS)).toBe(false)
-    expect(isFiltered({ ...NO_FILTERS, sets: 'archived' })).toBe(false)
-    expect(isFiltered({ ...NO_FILTERS, system: 'XYZ' })).toBe(true)
   })
 
   it('says a reference with its system once, the other names that differ, and a picture only from the API or design data', () => {

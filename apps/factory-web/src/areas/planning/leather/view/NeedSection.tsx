@@ -5,14 +5,16 @@ import Link from 'next/link'
 import { Download, Layers } from 'lucide-react'
 import { CellAction, EmptyState } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Pill, Select } from '@nexus/ui/primitives'
+import { Button, Pill } from '@nexus/ui/primitives'
+import { LEATHER_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning' // N33
+import { listFilter } from '../../../../list-frame/filters/model' // N33
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import { formatDate } from '../../../../lib/i18n/format'
 import { usePageKeys } from '../../../_shared/buying/hooks'
 import { money, quantity } from '../../../_shared/buying/model'
 import type { NeedRow } from '../api'
-import { area, draftPoHeld, FEASIBILITY_FILTERS, feasibilityTone, gradeMixWords, lotWords, pct, sizesWords, visibleNeed, type FeasibilityFilter, type Words } from '../model'
+import { area, draftPoHeld, feasibilityTone, gradeMixWords, lotWords, orderLineChoices, pct, sizesWords, visibleNeed, type Words } from '../model'
 import type { LeatherActions, LeatherModel } from '../view-model'
 
 const focusedRowId = (): string | null => (typeof document === 'undefined' ? null : ((document.activeElement as HTMLElement | null)?.closest('.ag-row')?.getAttribute('row-id') ?? null))
@@ -28,6 +30,14 @@ export function NeedSection({ model, actions, words }: { model: LeatherModel; ac
   const { t, locale } = words
   const need = model.need.status === 'ready' ? model.need.value : null
   const rows = useMemo(() => (need ? visibleNeed(need.rows, model.controls) : null), [need, model.controls])
+  // N33: the answer is the whole list, so the bar offers what its rows say.
+  const bar = listFilter(LEATHER_FILTERS, {
+    term: model.controls.f,
+    onTerm: (term) => actions?.onFilter?.('f', term),
+    words: { feasibility: (value) => t(`feasibility.${value}`) },
+    labels: { material: t('col.leather'), feasibility: t('col.feasibility') },
+    own: useMemo(() => orderLineChoices(need?.rows), [need]),
+  })
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
   const rowsKey = rows?.map((row) => row.id).join(',') ?? ''
   useEffect(() => setSelected((current) => current.filter((id) => rowsKey.includes(id))), [rowsKey])
@@ -136,25 +146,18 @@ export function NeedSection({ model, actions, words }: { model: LeatherModel; ac
   } else if (need && !need.run) {
     state = <EmptyState title={t('need.noRun.title')} description={t('need.noRun.body')} />
   } else if (rows && rows.length === 0) {
-    const filtered = model.controls.q.trim() !== '' || model.controls.feas !== 'all' || model.controls.tile === 'orders' || model.controls.tile === 'shade'
+    const filtered = model.controls.q.trim() !== '' || model.controls.tile === 'orders' || model.controls.tile === 'shade'
     state = filtered ? (
       <EmptyState
         title={t('empty.noMatch.title')}
         description={t('empty.noMatch.body')}
         action={
-          <Button
-            size="sm"
-            onClick={() => {
-              actions?.onSearch?.('')
-              actions?.onFeasibility?.('all')
-              actions?.onTile?.(null)
-            }}
-          >
+          <Button size="sm" onClick={() => actions?.onClear?.()}>
             {t('common.clearFilters')}
           </Button>
         }
       />
-    ) : (
+    ) : bar.term ? undefined : (
       <EmptyState title={t('need.empty')} description={t('need.emptyBody')} />
     )
   }
@@ -175,15 +178,7 @@ export function NeedSection({ model, actions, words }: { model: LeatherModel; ac
         rowId={(row) => row.id}
         columns={columns}
         count={rows ? t('need.count', { count: rows.length }) : '—'}
-        tools={
-          <Select size="sm" aria-label={t('feasibility.label')} value={model.controls.feas} onChange={(event) => actions?.onFeasibility?.(event.target.value as FeasibilityFilter)}>
-            {FEASIBILITY_FILTERS.map((value) => (
-              <option key={value} value={value}>
-                {value === 'all' ? t('feasibility.all') : t(`feasibility.${value}`)}
-              </option>
-            ))}
-          </Select>
-        }
+        filter={bar}
         selection={{
           selected,
           onChange: setSelected,

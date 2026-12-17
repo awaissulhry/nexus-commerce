@@ -776,32 +776,17 @@
       "missing_other": "{count} missing"
     },
     "request_one": "Request documents ({count})",
-    "request_other": "Request documents ({count})"
+    "request_other": "Request documents ({count})",
+    "documentsState": {
+      "EXPIRING": "One expires within 30 days",
+      "EXPIRED": "One has expired",
+      "MISSING": "One we ask for is missing"
+    }
   },
   "tile": {
     "expiring": "Documents expiring in 30 days",
     "expiringHint": "Suppliers with a document that runs out soon",
     "unknown": "Couldn't count"
-  },
-  "expiring": {
-    "title": "Suppliers with documents expiring in 30 days",
-    "intro": "Ask them for the new ones before a PO send is held.",
-    "close": "Back to the list",
-    "count_one": "{count} supplier",
-    "count_other": "{count} suppliers",
-    "empty": "No document expires in the next 30 days",
-    "emptyBody": "The tile counts them as their days come.",
-    "export_one": "Export {count}",
-    "export_other": "Export {count}",
-    "col": {
-      "code": "Code",
-      "supplier": "Supplier",
-      "kinds": "Kinds",
-      "expiring": "Expiring",
-      "expired": "Expired",
-      "missing": "Missing",
-      "valid": "Valid"
-    }
   },
   "portalBank": {
     "title": "Bank details",

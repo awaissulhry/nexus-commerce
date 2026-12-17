@@ -285,7 +285,7 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
         setSaving(true)
         try {
           const done = priced
-            ? await applyPricedChange(api, orderId, { ...pricedBodyOf({ ...PRICED_EMPTY, fee: can.price ? open.fee : '' }, { lines }, can.price), version: value.version, ...(reason ? { reason } : {}), ...extra, askCustomer: true }, idempotency)
+            ? await applyPricedChange(api, orderId, { ...pricedBodyOf({ ...PRICED_EMPTY, fee: can.price ? open.fee : '' }, { lines }, can.price), version: value.version, ...(reason ? { reason } : {}), ...extra, askCustomer: true, ...(override ? { override } : {}) /* s2-lines-tabs */ }, idempotency)
             : await applyAmendment(api, orderId, { version: value.version, lines, ...(reason ? { reason } : {}), ...extra, askCustomer: ask, ...(override ? { override } : {}) }, idempotency)
           // The draft empties BEFORE the answered order lands, so the order is never "rebased" on my own save.
           setHistory(EMPTY_HISTORY)

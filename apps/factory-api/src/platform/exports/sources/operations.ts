@@ -2,13 +2,15 @@ import type { ListOperationsQuery } from '@nexus/factory-domain/product/routing/
 import { WORK_CENTRE_KINDS } from '@nexus/factory-domain/product/routing/operations'
 import { PRODUCT_ROUTING_VIEW } from '@nexus/factory-domain/product/routing/permissions'
 import { listOperations } from '../../../modules/product/operations/operations'
-import { defineExportSource } from '../source'
+import { OPERATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { readTerm } from '@nexus/factory-domain/views/filters/spec'
+import { barTermWith, defineExportSource } from '../source'
 
 /**
  * Products › Libraries › Operations (SCR-049, `/products/operations`): the export of the operation library as the
  * screen shows it. The address is the list's own (apps/factory-web areas/products/operations OperationsPage filtersOf +
  * model.ts listQuery): `?view=open|unused|differs|archived|all` (nothing: open = the active operations), `?kind=` (a
- * department) and `?q=`. Read through the module's listOperations (product.routing.view, its companies), which also
+ * department, of an older link), `?q=` and (N33) the filter bar's `?f=`; a status asked there looks in every operation. Read through the module's listOperations (product.routing.view, its companies), which also
  * counts the view before the run. No money (standard minutes are time per garment, not a person's figure).
  *
  * "Full file for re-import (XLSX)": the operation importer's layout (product.operations, key: the code).
@@ -44,7 +46,8 @@ export const operations = defineExportSource<Query, Row>({
   query(address) {
     const kind = address.get('kind')
     const q = address.get('q')?.trim().slice(0, 100) || undefined
-    return { ...viewFilters(address.get('view') ?? 'open'), kind: isKind(kind) ? [kind] : undefined, q }
+    const f = barTermWith(address, OPERATION_FILTERS, { department: isKind(kind) ? kind : undefined })
+    return { ...viewFilters(address.get('view') ?? 'open'), ...(readTerm(OPERATION_FILTERS, f, () => true).asks.has('status') ? { status: 'ALL' as const } : {}), kind: undefined, q, f }
   },
   async read(caller, query, cursor, limit) {
     const page = await listOperations(caller, { ...query, cursor: cursor ?? undefined, limit })

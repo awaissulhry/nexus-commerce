@@ -107,8 +107,6 @@
     "free": "{lot} · {shade} · {area} libera"
   },
   "feasibility": {
-    "label": "Una tonalità",
-    "all": "Ogni risposta",
     "COVERED": "Coperta",
     "FITS": "Sta in una tonalità",
     "SPLIT": "Dividi per capo",

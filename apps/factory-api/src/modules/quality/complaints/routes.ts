@@ -38,7 +38,7 @@ import { acknowledgeComplaint, changeComplaint, closeComplaint, getComplaint, mo
  */
 export default defineRoutes('quality.complaints', manifest, async (app) => {
   app.get('/quality/complaints', { schema: listContract }, async (request) => listComplaints(request, request.query))
-  app.get('/quality/complaints/counts', { schema: countsContract }, async (request) => complaintCounts(request))
+  app.get('/quality/complaints/counts', { schema: countsContract }, async (request) => complaintCounts(request, request.query))
   app.get('/quality/complaints/people', { schema: peopleContract }, async (request) => complaintPeople(request, request.query.companyId))
   app.post('/quality/complaints/preview', { schema: previewContract }, async (request) => previewComplaint(request, request.body))
   app.post('/quality/complaints', { schema: logContract }, async (request, reply) => reply.code(201).send(await logComplaint(request, request.body, idempotencyKeyFrom(request))))

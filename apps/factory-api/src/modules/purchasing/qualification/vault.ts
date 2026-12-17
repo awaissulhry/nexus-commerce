@@ -189,6 +189,17 @@ function countsOf(row: Pick<SupplierRow, 'supplierKinds'>, files: readonly Vault
   return { valid: states.filter((state) => state === 'VALID').length, expiring: states.filter((state) => state === 'EXPIRING').length, expired: states.filter((state) => state === 'EXPIRED').length, missing }
 }
 
+/** What each supplier's vault holds on a day (the Documents column); N33: the Suppliers list's filter bar reads the same counts. */
+export async function documentCountsOf(client: Reader, suppliers: ReadonlyArray<Pick<SupplierRow, 'supplierKinds'> & { readonly id: string }>, today: BusinessDate): Promise<ReadonlyMap<string, ReturnType<typeof countsOf>>> {
+  const files = suppliers.length === 0 ? [] : await client.storedFile.findMany({ where: { recordType: 'Party', recordId: { in: suppliers.map((row) => row.id) }, status: 'AVAILABLE', supersededAt: null, category: { in: [...VAULT_CATEGORIES] } }, select: { id: true, recordId: true, category: true, expiresOn: true, documentTypeCode: true, version: true } })
+  const byParty = new Map<string, VaultFile[]>()
+  for (const file of files) {
+    const doc = { fileId: file.id, category: file.category as VaultFile['category'], documentTypeCode: file.documentTypeCode, expiresOn: file.expiresOn ? dayOf(file.expiresOn) : null, articleCodes: [], name: '', addedAt: new Date(0), issuer: null, number: null, issuedOn: null, source: 'OFFICE' as const, uploadId: null, seriesId: file.id, version: file.version }
+    byParty.set(file.recordId, [...(byParty.get(file.recordId) ?? []), doc])
+  }
+  return new Map(suppliers.map((row) => [row.id, countsOf(row, byParty.get(row.id) ?? [], today)]))
+}
+
 /** GET /purchasing/suppliers/documents-summary?companyId= (parties.view per supplier). */
 export async function vaultSummary(caller: CommandCaller, query: { readonly companyId?: string | undefined }) {
   const context = officeContextOf(caller)
@@ -202,13 +213,8 @@ export async function vaultSummary(caller: CommandCaller, query: { readonly comp
       take: 2000,
     })
     const seen = parties.filter((row) => hasSupplierRole(row.roles) && can(actor, PARTIES_VIEW, { companyId: row.companyId, partyId: row.id }))
-    const files = seen.length === 0 ? [] : await client.storedFile.findMany({ where: { recordType: 'Party', recordId: { in: seen.map((row) => row.id) }, status: 'AVAILABLE', supersededAt: null, category: { in: [...VAULT_CATEGORIES] } }, select: { id: true, recordId: true, category: true, expiresOn: true, documentTypeCode: true, version: true } })
-    const byParty = new Map<string, VaultFile[]>()
-    for (const file of files) {
-      const doc = { fileId: file.id, category: file.category as VaultFile['category'], documentTypeCode: file.documentTypeCode, expiresOn: file.expiresOn ? dayOf(file.expiresOn) : null, articleCodes: [], name: '', addedAt: new Date(0), issuer: null, number: null, issuedOn: null, source: 'OFFICE' as const, uploadId: null, seriesId: file.id, version: file.version }
-      byParty.set(file.recordId, [...(byParty.get(file.recordId) ?? []), doc])
-    }
-    const suppliers = seen.map((row) => ({ partyId: row.id, code: row.code, ...countsOf(row, byParty.get(row.id) ?? [], today) }))
+    const counts = await documentCountsOf(client, seen, today)
+    const suppliers = seen.map((row) => ({ partyId: row.id, code: row.code, ...counts.get(row.id)! }))
     return { suppliers, expiringIn30Days: suppliers.filter((row) => row.expiring > 0).length }
   })
 }

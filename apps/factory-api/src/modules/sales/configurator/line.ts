@@ -464,7 +464,7 @@ async function newLeatherPriceOf(db: Reader, order: Pick<OrderRow, 'id' | 'compa
 async function newLeatherOf(db: Reader, order: Pick<OrderRow, 'id' | 'companyId' | 'partyId'>, line: OrderLine, picks: readonly LinePick[], now: Date): Promise<{ readonly moved: boolean; readonly price: { unitPrice: string; source: 'AGREED' | 'OFFER' } | null }> {
   const [picked] = await leathersOfPicks(db, [picks])
   if (!picked || picked === ((await orderLineLeathers(db, [line.id])).get(line.id) ?? null)) return { moved: false, price: null }
-  const others = await db.salesOrderLine.findMany({ where: { orderId: order.id, styleId: line.styleId, id: { not: line.id } }, select: { id: true, styleId: true, colourwayId: true, quantity: true } })
+  const others = await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: order.id, styleId: line.styleId, id: { not: line.id } }, select: { id: true, styleId: true, colourwayId: true, quantity: true } })
   const leathers = others.length === 0 ? new Map<string, string | null>() : await orderLineLeathers(db, others.map((other) => other.id))
   const price = await agreedOrListPriceOf(db, {
     companyId: order.companyId,

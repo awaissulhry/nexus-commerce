@@ -1,3 +1,4 @@
+import { isFloorReadRoom } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
 import { mentionsIn, withoutMention } from '../helpers/model'
 import type { SenderTone } from '../parts/tones' // tw- W1.4: the reply bar's colour
 // B-TH-236: the amount field and the floor's price check (B-TH-049).
@@ -445,6 +446,7 @@ export const AUDIENCE_TONE: Readonly<Record<Audience, 'emerald' | 'yellow' | 'or
 
 /** The chips this composer offers: Customer sees it (a way to the customer), Office note, For the floor (ONLY an order chat; a work order's notes). */
 export function audiencesOf(context: Pick<ComposerContext, 'recordType'>, modes: readonly ComposerMode[]): Audience[] {
+  if (isFloorReadRoom(context.recordType)) return modes.includes('note') ? ['floor'] : [] // session 5 N24: everybody in the room reads it
   const out: Audience[] = []
   if (modes.some(toCustomer)) out.push('customer')
   if (modes.includes('note')) out.push('office')
@@ -454,6 +456,13 @@ export function audiencesOf(context: Pick<ComposerContext, 'recordType'>, modes:
 
 /** The floor reads an order chat's floor notes (S1-contract § 4 floor-notes) and a work order's (today's forFloor note). */
 export const floorChat = (context: Pick<ComposerContext, 'recordType'>): boolean => context.recordType === 'SalesOrder' || context.recordType === 'WorkOrder'
+
+/**
+ * Session 5 N24: the box of a conversation the floor reads ("Floor · everybody", a team's room) writes to the floor, always: its words are
+ * held when they look like a price, no amount, no voice note. The draft itself never carries the tick (the API refuses it there: every note
+ * of such a room reaches the floor), so this is the box's view of it. Any other record: the draft as it is.
+ */
+export const roomDraft = (context: Pick<ComposerContext, 'recordType'>, draft: ComposerDraft): ComposerDraft => (isFloorReadRoom(context.recordType) && !draft.forFloor ? { ...draft, forFloor: true } : draft)
 
 /** The pressed chip of a draft. */
 export const audienceOf = (draft: Pick<ComposerDraft, 'mode' | 'forFloor'>): Audience => (draft.forFloor ? 'floor' : toCustomer(draft.mode) ? 'customer' : 'office')

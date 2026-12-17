@@ -19,8 +19,8 @@ const MINE_MS = 15_000
 
 /**
  * `/w/<company>/planning/mps` (SCR-202; Planning › Long range › Master schedule & S&OP, planning.view): the company's planning
- * sites (`?site=`, else the first), then the site's production strategy per item (GET /planning/strategy with `?q=` `?kind=`
- * `?strategy=` `?set=`, pages of 100). A cell's Listbox saves by itself (PUT, the every-colour row's version; a stale row is
+ * sites (`?site=`, else the first), then the site's production strategy per item (GET /planning/strategy with `?q=` and
+ * the filter bar's `?f=`, pages of 100). A cell's Listbox saves by itself (PUT, the every-colour row's version; a stale row is
  * refused in words and the item read again); Change strategy for N reads the ticked items again, then ONE bulk command, Undo =
  * the same call with each `from`. Writes need planning.strategy.manage. Live: another person's change waits behind "N updates".
  */
@@ -63,8 +63,8 @@ function MpsContainer() {
   const site = sites.status === 'ready' ? (sites.value.find((entry) => entry.id === controls.site) ?? sites.value[0] ?? null) : null
   const siteId = site?.id ?? null
   const ask = useMemo<StrategyQuery | null>(
-    () => (siteId ? { siteId, q: controls.q, kind: controls.kind, strategy: controls.strategy, set: controls.set === null ? null : controls.set === 'set' } : null),
-    [siteId, controls.q, controls.kind, controls.strategy, controls.set],
+    () => (siteId ? { siteId, q: controls.q, f: controls.f } : null),
+    [siteId, controls.q, controls.f],
   )
 
   const setControls = useCallback(
@@ -249,7 +249,7 @@ function MpsContainer() {
       actions={{
         onSite: (next) => setControls({ site: next }),
         onFilter: (next) => setControls(next),
-        onClearFilters: () => setControls({ q: '', kind: null, strategy: null, set: null }),
+        onClearFilters: () => setControls({ q: '', f: '' }),
         onCell: (itemId, strategy) => void saveCell(itemId, strategy),
         onMore: () => void loadMore(),
         onRetry: () => void load(),

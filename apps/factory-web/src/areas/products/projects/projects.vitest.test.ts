@@ -80,7 +80,7 @@ function row(over: Partial<ProjectRow>): ProjectRow {
 describe('the address and the API query', () => {
   it('opens on My projects (the API’s MINE, nearest target first) with no filter', () => {
     expect(addressOf(params(''))).toEqual(HOME_ADDRESS)
-    expect(queryOf(HOME_ADDRESS)).toMatchObject({ view: 'MINE', sort: 'TARGET', partyId: null, officeOnly: false, leadId: null, seasonCode: null, target: null, q: null, cursor: null, limit: 50 })
+    expect(queryOf(HOME_ADDRESS)).toEqual({ view: 'MINE', sort: 'TARGET', q: null, f: null, cursor: null, limit: 50 })
     expect(addressText(HOME_ADDRESS)).toBe('')
     expect(isFiltered(HOME_ADDRESS)).toBe(false)
   })
@@ -98,12 +98,12 @@ describe('the address and the API query', () => {
     const address = addressOf(params(`view=active&party=${ID}&lead=${OTHER}&season=FW27&target=OVERDUE&q=airbag`))
     expect(address).toMatchObject({ view: 'active', party: ID, office: false, lead: OTHER, season: 'FW27', target: 'OVERDUE', q: 'airbag' })
     expect(addressOf(params(addressText(address).slice(1)))).toEqual(address)
-    expect(queryOf(address, '50')).toMatchObject({ partyId: ID, leadId: OTHER, seasonCode: 'FW27', target: 'OVERDUE', q: 'airbag', cursor: '50' })
+    expect(queryOf(address, '50')).toMatchObject({ view: 'ACTIVE', f: `customer:${ID};lead:${OTHER};season:FW27;status:ACTIVE;due:late`, q: 'airbag', cursor: '50' })
     expect(addressOf(params(`view=CLOSED&partyId=${ID}&leadId=${OTHER}&seasonCode=SS27`))).toMatchObject({ view: 'closed', party: ID, lead: OTHER, season: 'SS27' })
     // Office only wins over a party: the API asks `outside=none`.
     const office = addressOf(params(`office=1&party=${ID}`))
     expect(office).toMatchObject({ office: true, party: null })
-    expect(queryOf(office)).toMatchObject({ officeOnly: true, partyId: null })
+    expect(queryOf(office)).toMatchObject({ f: 'internal:yes' })
     expect(addressOf(params('outside=none')).office).toBe(true)
     expect(addressOf(params('target=SOMEDAY')).target).toBeNull()
     expect(addressOf(params('party=not an id')).party).toBeNull()
@@ -117,10 +117,8 @@ describe('the address and the API query', () => {
 
   it('says which view and filters hide the rows of an empty view', () => {
     const address = addressOf(params(`view=active&party=${ID}&season=FW27&q=zzz`))
-    expect(hiddenBy(address, { party: 'Brand Alpha' })).toEqual([
+    expect(hiddenBy(address)).toEqual([
       { key: 'view.active' },
-      { key: 'filter.partyChip', params: { name: 'Brand Alpha' } },
-      { key: 'filter.seasonChip', params: { code: 'FW27' } },
       { key: 'filter.searchChip', params: { q: 'zzz' } },
     ])
     expect(hiddenBy(addressOf(params('view=onHold')))).toEqual([{ key: 'view.onHold' }])

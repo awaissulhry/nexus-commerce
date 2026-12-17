@@ -1,4 +1,6 @@
+import { NCR_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { addressBar, termOfAddress, withOlder } from '../../../list-frame/filters/model'
 import { csvLine } from '../_shared/hooks'
 import type { BoardLaneId, ContainmentAction, Decision, NcrCard, NcrCounts, NcrPrefill, NcrQuery, NcrRecord, NcrSettings, NcrStage, NcrSummary, Severity, StageCheck, StageCheckKey } from './api'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
@@ -67,6 +69,8 @@ export interface NcrAddress {
   view: NcrView
   q: string
   siteId: string | null
+  /** N33: the filter bar's own term (`?f=`). */
+  f: string
   mode: NcrMode
   /** New NCR (`?new=1`), raised from a record when `from` names one (`?from=<Type>&id=<uuid>`: "from anywhere"). */
   isNew: boolean
@@ -77,6 +81,9 @@ export interface NcrAddress {
    */
   defects: readonly string[]
 }
+
+/** The part of the address the list, its board and its tiles read. */
+export type NcrListAddress = Pick<NcrAddress, 'view' | 'q' | 'siteId' | 'f'>
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -98,6 +105,7 @@ export function ncrAddressOf(params: { get(name: string): string | null } | null
     view: (NCR_VIEWS as readonly string[]).includes(view) ? (view as NcrView) : 'open',
     q: (params?.get('q') ?? '').slice(0, 80),
     siteId: UUID.test(site) ? site : null,
+    f: withOlder(NCR_FILTERS, termOfAddress(params), { customer: params?.get('party') }),
     mode: params?.get('mode') === 'board' ? 'board' : 'list',
     isNew: params?.get('new') === '1',
     from: /^[A-Z][A-Za-z]{1,40}$/.test(fromType) && UUID.test(fromId) ? { recordType: fromType, recordId: fromId } : null,
@@ -110,6 +118,7 @@ export function ncrAddressText(address: NcrAddress): string {
   if (address.view !== 'open') search.set('view', address.view)
   if (address.q.trim()) search.set('q', address.q.trim())
   if (address.siteId) search.set('site', address.siteId)
+  if (address.f) search.set('f', address.f)
   if (address.mode === 'board') search.set('mode', 'board')
   if (address.isNew) search.set('new', '1')
   if (address.isNew && address.from) {
@@ -123,11 +132,34 @@ export function ncrAddressText(address: NcrAddress): string {
 
 /** The address of New NCR raised from a record, from any screen ("Create NCR" on an inspection, a bundle, a lot …). */
 export const newNcrAddress = (prefix: string, from?: { recordType: string; recordId: string } | null, defects: readonly string[] = []): string =>
-  `${prefix}/quality/ncr${ncrAddressText({ view: 'open', q: '', siteId: null, mode: 'list', isNew: true, from: from ?? null, defects })}`
+  `${prefix}/quality/ncr${ncrAddressText({ view: 'open', q: '', siteId: null, f: '', mode: 'list', isNew: true, from: from ?? null, defects })}`
 
-/** A saved row as the API's own filters. */
-export function ncrQueryOf(address: Pick<NcrAddress, 'view' | 'q' | 'siteId'>): NcrQuery {
-  const base: NcrQuery = { siteId: address.siteId, q: address.q || null }
+const ENDED: readonly NcrStage[] = ['CLOSED', 'CANCELLED']
+/**
+ * N33 — the filter bar. Closed is the bar's Stage; the other saved rows stand beside it (they hold no ended NCR). Critical speaks about the
+ * severity: a severity picked in the bar takes its place.
+ */
+export const NCR_BAR = addressBar<typeof NCR_FILTERS, NcrListAddress>(NCR_FILTERS, {
+  single: { site: 'siteId' },
+  views: {
+    key: 'view',
+    field: 'stage',
+    states: { closed: 'CLOSED' },
+    all: 'all',
+    base: 'open',
+    excludes: { mine: ENDED, critical: ENDED, supplier: ENDED, waiting: ['DECIDED', ...ENDED], overdue: ['CONTAINED', 'DECIDED', ...ENDED] },
+    about: { critical: 'severity' },
+  },
+})
+/** Somebody asked something in the bar (the saved rows and the search are said elsewhere). */
+export const ncrBarred = (address: NcrListAddress): boolean => address.f !== '' || address.siteId !== null
+
+/** What the tiles count under: each number is its press. */
+export const ncrCountsQuery = (address: NcrListAddress): Pick<NcrQuery, 'q' | 'f'> => ({ q: address.q || null, f: NCR_BAR.counts(address) ?? null })
+
+/** A saved row and the bar as the API's own filters. */
+export function ncrQueryOf(address: NcrListAddress): NcrQuery {
+  const base: NcrQuery = { q: address.q || null, f: NCR_BAR.term(address) || null }
   switch (address.view) {
     case 'mine':
       return { ...base, ownerId: 'me' }
@@ -140,7 +172,7 @@ export function ncrQueryOf(address: Pick<NcrAddress, 'view' | 'q' | 'siteId'>): 
     case 'overdue':
       return { ...base, overdue: true }
     case 'closed':
-      return { ...base, stage: ['CLOSED'] }
+      return { ...base, open: false } // the bar's Stage says closed
     case 'all':
       return { ...base, open: false }
     default:

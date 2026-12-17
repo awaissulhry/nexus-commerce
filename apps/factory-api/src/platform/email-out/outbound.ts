@@ -63,6 +63,9 @@ import { mayOnThread } from '../threads/records'
 import { isDue, sendAfterOf, UNDO_REFUSALS, undoRefusal, undoUntilOf, waitMsOf, type UndoRefusal } from '@nexus/factory-domain/email/undo-send'
 // B-TH-092: the sender's draft of the record goes with the mail sent from its thread.
 import { clearDraftInCommand } from '../threads/draft-keys'
+// Session 5 N23 (the money wall): no email goes out of a chat with the floor.
+import { bridgeOfThread } from '../threads/chat/bridge-walls'
+import { chatRefusal, OFFICE_DOOR } from '../threads/chat/refusals'
 import { pricedMayGo } from '../files/priced-send' // s3-files (N31)
 
 /**
@@ -448,9 +451,11 @@ export async function sendFromThread(caller: CommandCaller, record: RecordRef, b
   const context = contextOf(caller)
   if (context.audience !== 'office') throw new ForbiddenError()
   const actor = actorOf(context)
-  const { scope } = await caller.withClient((client) => officeRecord(client, record))
+  const { scope, bridge } = await caller.withClient(async (client) => ({ ...(await officeRecord(client, record)), bridge: await bridgeOfThread(client, { recordType: record.type, recordId: record.id }) }))
   if (!mayOnThread(actor, THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
   if (!can(actor, EMAIL_SEND, scope)) throw new ForbiddenError()
+  // Session 5 N23: the floor reads this chat, and an email's answer comes back with no price check — refused in words, nothing written.
+  if (bridge !== null) throw chatRefusal('BRIDGE_NO_MAIL', OFFICE_DOOR)
   // ---- B-SA-061: a mail's about only on a sales order's mail, never a work order (office only): said before anything is written.
   const aboutShape = aboutShapeProblems(record.type, body.about, 'PARTNER')
   if (aboutShape.length > 0) throw new ValidationError('The mail is not valid.', aboutShape)

@@ -91,6 +91,8 @@ describe('model ownership', () => {
       'ChangeOrder',
       'ChangeOrderItem',
       'ChangeRequest',
+      'ChatFloorBridge', // S5 N23 (owner round 2026-12-17): a chat with the brand the office opened with the floor (chat.json)
+      'ChatFloorMember', // S5 N23: a floor person in it, under the name the brand reads (chat.json)
       'ChatGroup', // owr-b-1 DB-A: a chat group of a customer (chat.json)
       'ChatGroupMember', // owr-b-1 DB-A (chat.json)
       'ChatMention', // owr-b-1 DB-A (chat.json)
@@ -343,6 +345,7 @@ describe('model ownership', () => {
       'OrderDeliverTo', // owr-b-1: "Deliver directly", one order's delivery copy (brand-book.json)
       'OrderFreezeRule',
       'OrderGate',
+      'OrderLineAsk', // s2-lines-tabs: a new line the customer asks for after Confirm (portal-sales.json)
       'OrderLineColumnUse', // owb-b1: a customer's own column used on a record (order-columns.json)
       'OrderLineOwnValue', // owb-b1: a customer's own column value on a line (order-columns.json)
       'OrderLineStructureKept', // owb-ssw: what an order line kept at its first print (structures.json)
@@ -653,6 +656,7 @@ describe('model ownership', () => {
       'TeamDayMissing', // owb-fl-lm4 (S5 LM round): a team's "People missing today" (baskets.json)
       'TeamInbox',
       'TeamMember',
+      'TeamRoom', // S5 N24: the room of one team (chat.json)
       'TechnicalFile',
       'TechnicalFileItem',
       'Tenant',

@@ -42,7 +42,7 @@ export default defineIndexer({
         status: true,
         stepSets: { where: { endedAt: null }, select: { id: true, orderId: true, step: true, setAt: true }, take: 1 }, // N16
         party: { select: { code: true, legalName: true, tradeName: true } },
-        lines: { select: { style: { select: { code: true, brandPartyId: true } } }, orderBy: { seq: 'asc' } }, // B-TH-057
+        lines: { where: { takenOut: false }, select: { style: { select: { code: true, brandPartyId: true } } }, orderBy: { seq: 'asc' } }, // B-TH-057
       },
     })
     return rows.map((row) => ({

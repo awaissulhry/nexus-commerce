@@ -53,7 +53,7 @@ export type PlanningException = z.infer<typeof exceptionSchema>
 
 const listSchema = z.object({
   siteId: z.string(),
-  tiles: z.object({ open: z.number(), new: z.number(), mine: z.number(), snoozedUntilToday: z.number() }),
+  tiles: z.object({ open: z.number(), new: z.number(), mine: z.number(), snoozedUntilToday: z.number(), supplyLate: z.number() }),
   latestRun: z.object({ id: z.string(), finishedAt: z.string().nullable() }).nullable(),
   exceptions: z.array(exceptionSchema),
   nextCursor: z.string().nullable(),
@@ -63,9 +63,12 @@ export type ExceptionList = z.infer<typeof listSchema>
 /** The API's own filters (`status` comma-separated, `snoozed` now or not). */
 export interface ExceptionQuery {
   status?: readonly ExceptionStatus[]
-  kind?: ExceptionKind | null
   mine?: boolean
   snoozed?: boolean | null
+  /** N33: the snoozes that end today; the page's search; the filter bar. */
+  snoozedToday?: boolean
+  q?: string
+  f?: string
   cursor?: string | null
   limit?: number
 }
@@ -75,9 +78,11 @@ export function listExceptions(api: ApiClient, siteId: string, query: ExceptionQ
     query: {
       siteId,
       status: query.status && query.status.length > 0 ? query.status.join(',') : undefined,
-      kind: query.kind ?? undefined,
       mine: query.mine ? 'true' : undefined,
       snoozed: query.snoozed === true ? 'true' : query.snoozed === false ? 'false' : undefined,
+      snoozedToday: query.snoozedToday ? 'true' : undefined,
+      q: query.q || undefined,
+      f: query.f || undefined,
       cursor: query.cursor ?? undefined,
       limit: query.limit ?? 50,
     },

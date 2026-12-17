@@ -62,7 +62,8 @@ export async function chatThumbnails(request: CommandCaller, body: { readonly fi
   // The store's columns of those pictures (their small preview's key): one read, after the walled ones, for these files only.
   const stored = pictures.length === 0 ? [] : await asReader(reader, (client) => client.storedFile.findMany({ where: { id: { in: pictures } }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true } }))
   const presigner = reader.door === 'office' ? request : systemCallerOf(reader.request)(reader.caller.context.tenantId)
-  const addresses = await smallAddresses(presigner, stored.filter((file) => hasSmallPreview(file)))
+  // The name its link is served with: the one the reader reads (a floor person's photo in a chat with the brand: its plain name).
+  const addresses = await smallAddresses(presigner, stored.filter((file) => hasSmallPreview(file)).map((file) => ({ ...file, originalName: seen.get(file.id)?.originalName ?? file.originalName })))
   return {
     items: body.fileIds.map((fileId) => {
       const address = addresses.get(fileId)

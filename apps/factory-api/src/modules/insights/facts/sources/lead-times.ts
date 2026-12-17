@@ -43,7 +43,7 @@ type OrderRow = Prisma.SalesOrderGetPayload<{ select: typeof ORDER_SELECT }>
 async function linesOf(db: Reader, orderIds: readonly string[]) {
   const out: { orderId: string; id: string; kind: string; quantity: number; closedShortQuantity: number | null; styleId: string; style: { productType: string } }[] = []
   for (let index = 0; index < orderIds.length; index += CHUNK) {
-    out.push(...(await db.salesOrderLine.findMany({ where: { orderId: { in: orderIds.slice(index, index + CHUNK) }, kind: { not: 'FEE' } }, select: { orderId: true, id: true, kind: true, quantity: true, closedShortQuantity: true, styleId: true, style: { select: { productType: true } } } })))
+    out.push(...(await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: orderIds.slice(index, index + CHUNK) }, kind: { not: 'FEE' } }, select: { orderId: true, id: true, kind: true, quantity: true, closedShortQuantity: true, styleId: true, style: { select: { productType: true } } } })))
   }
   const byOrder = new Map<string, typeof out>()
   for (const line of out) byOrder.set(line.orderId, [...(byOrder.get(line.orderId) ?? []), line])

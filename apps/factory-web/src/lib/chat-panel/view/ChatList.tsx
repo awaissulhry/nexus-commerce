@@ -5,11 +5,14 @@ import { MessageSquare } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../i18n/provider'
 import type { ReadPictures } from '../../record-picture/cache'
+import { CHAT_BRIDGE_NS } from '../bridge/model'
+import { useFloorRooms } from '../bridge/use-floor-rooms' // session 5 N24
 import { CHAT_PANEL_NS, formOf, isFloor, type ChatDoor } from '../door'
 import type { ChatPanelApi } from '../index'
 import { CHAT_TABS, TAB_WORDS, type ChatTab, type ListRow, type ListState } from '../model'
 import { useChatNav } from '../nav'
-import { ChatSearch, GROUPS_BUILT, MentionBadge, NewGroupButton, NewGroupForm, SEARCH_BUILT, useChatSearchOpen } from '../slots'
+import { ChatSearch, GROUPS_BUILT, MentionBadge, NewBridgeButton, NewGroupButton, NewGroupForm, SEARCH_BUILT, useChatSearchOpen } from '../slots'
+import { ChatPicture } from './ChatPicture'
 import { ChatRow } from './ChatRow'
 import { ListHead } from './ListHead'
 
@@ -31,6 +34,8 @@ export interface ChatListProps {
   readonly onMore?: () => void
   /** Close the panel; null on the floor door. */
   readonly onClose: (() => void) | null
+  /** Session 5 N24: the panel's re-read count — the floor's rooms read again with the list. */
+  readonly refresh?: number
 }
 
 /**
@@ -39,12 +44,14 @@ export interface ChatListProps {
  * "Reading your chats…" (status) · "The chats could not be read." + Try again (alert) · "No chat here." (empty). The floor door: no
  * New group, no tabs, no close.
  */
-export function ChatList({ door, ns = CHAT_PANEL_NS, list, tab, rows, unreadMessages, api, read, onTab, onPick, onRetry, onMore, onClose }: ChatListProps): ReactElement {
+export function ChatList({ door, ns = CHAT_PANEL_NS, list, tab, rows, unreadMessages, api, read, onTab, onPick, onRetry, onMore, onClose, refresh = 0 }: ChatListProps): ReactElement {
   const t = useT(ns)
   const form = formOf(door)
   const nav = useChatNav()
   const floor = isFloor(door)
   const searching = useChatSearchOpen()
+  const rooms = useFloorRooms(api, tab, refresh, !floor && nav ? nav.openChat : null)
+  const bridgeT = useT(CHAT_BRIDGE_NS)
   const tabsRef = useRef<HTMLDivElement>(null)
   const sentinel = useRef<HTMLDivElement>(null)
   const nextCursor = list.state === 'ready' ? list.nextCursor : null
@@ -72,7 +79,19 @@ export function ChatList({ door, ns = CHAT_PANEL_NS, list, tab, rows, unreadMess
   const slot = { door, api } as const
   return (
     <>
-      <ListHead title={t('list.title')} newGroup={!floor && GROUPS_BUILT ? <NewGroupButton {...slot} /> : null} closeLabel={t(`${form}.close`)} onClose={floor ? null : onClose} />
+      <ListHead
+        title={t('list.title')}
+        newGroup={
+          !floor && GROUPS_BUILT ? (
+            <>
+              <NewBridgeButton {...slot} />
+              <NewGroupButton {...slot} />
+            </>
+          ) : null
+        }
+        closeLabel={t(`${form}.close`)}
+        onClose={floor ? null : onClose}
+      />
       {!floor && GROUPS_BUILT && nav?.newGroup ? (
         <NewGroupForm
           {...slot}
@@ -110,13 +129,31 @@ export function ChatList({ door, ns = CHAT_PANEL_NS, list, tab, rows, unreadMess
                   {t(`${form}.retry`)}
                 </Button>
               </div>
-            ) : rows.length === 0 ? (
+            ) : rows.length === 0 && rooms.rows.length === 0 ? (
               <div className="fw-cp-empty">
                 <MessageSquare aria-hidden />
                 <div>{t('list.none')}</div>
               </div>
             ) : (
               <>
+                {rooms.rows.length > 0 ? <p className="fw-cpb-rooms-cap">{bridgeT('room.cap')}</p> : null}
+                {rooms.rows.map((row) => (
+                  <ChatRow
+                    key={row.key}
+                    row={row}
+                    door={door}
+                    noMessage={t('row.noMessage')}
+                    newWords={row.unread > 0 ? t('row.newCount', { count: row.unread }) : null}
+                    picture={<ChatPicture floor picture={null} door={door} title={row.title} />}
+                    onPick={rooms.open}
+                  />
+                ))}
+                {rooms.failed ? (
+                  <p className="fw-cp-state" role="alert">
+                    {bridgeT('refused.roomClosed')}
+                  </p>
+                ) : null}
+                {rooms.rows.length > 0 && rows.length > 0 ? <p className="fw-cpb-rooms-cap">{bridgeT('room.others')}</p> : null}
                 {rows.map((row) => (
                   <ChatRow
                     key={row.key}

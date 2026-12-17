@@ -14,7 +14,7 @@ import { SizesDepthView } from './view/SizesDepthView'
 
 /**
  * `/w/<company>/products/sizes?view=poms|rules` (B-W2b-240, SCR-345): Points of measure or Grade rules — the address
- * keeps the view, its filters (`?status=&q=&kind=&scale=`), the open rule (`?open=<id>`) and New (`?new=1`). The size
+ * keeps the view, its filters (`?status=&q=&scale=&f=`; `?kind=` of an older link), the open rule (`?open=<id>`) and New (`?new=1`). The size
  * scales (no `view`, or `?view=open|archived|all`) stay SizesPage's own container.
  */
 // B-W2b-362: the templates view has its own container (../templates/TemplatesList.tsx).
@@ -46,7 +46,7 @@ function Container({ library }: { library: Exclude<Library, 'scales' | /* B-W2b-
   const go = (next: Library, nextFilters: DepthFilters, extra: { open?: string | null; new?: boolean } = {}, push = false) => {
     const href = `${pathname}${depthSearch(next, nextFilters, extra)}`
     if (push) router.push(href)
-    else router.replace(href)
+    else router.replace(href, { scroll: false })
   }
 
   const poms = usePoms({

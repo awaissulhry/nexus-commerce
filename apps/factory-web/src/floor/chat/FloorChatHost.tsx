@@ -84,7 +84,7 @@ export async function readAll(api: ApiClient, sessionEnded: () => Promise<void>)
 /** The texts written with no network, oldest first: sent again under their own id; the network gone again stops the round. */
 export async function sendWaiting(api: ApiClient): Promise<void> {
   for (const waiting of floorChat.getSnapshot().book.waiting) {
-    const answer = await postChatMessage(api, waiting.key, { clientEventId: waiting.clientEventId, text: waiting.text, ...(waiting.mention ? { mention: waiting.mention } : {}), occurredAt: waiting.at })
+    const answer = await postChatMessage(api, waiting.key, { clientEventId: waiting.clientEventId, text: waiting.text, ...(waiting.mention ? { mention: waiting.mention } : {}), ...(waiting.floorKind ? { floorKind: waiting.floorKind } : {}), ...(waiting.replyTo ? { replyToMessageId: waiting.replyTo.id } : {}), occurredAt: waiting.at })
     if (!answer.ok && (answer.problem.kind === 'offline' || answer.problem.kind === 'unavailable' || answer.problem.kind === 'signedOut' || answer.problem.kind === 'rateLimited')) return
     const now = floorChat.getSnapshot().book
     if (answer.ok) {

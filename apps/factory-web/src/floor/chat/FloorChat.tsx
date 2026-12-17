@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
+import { floorFileTypeOf } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
 import { newIdempotencyKey } from '../../lib/api/client'
 import { useT } from '../../lib/i18n/provider'
 import { CHAT_VOICE_SECONDS } from '../../lib/record-thread/voice/model'
@@ -15,7 +16,7 @@ import { useFloor, useFloorRouter } from '../FloorApp'
 import { useFloorKeys } from '../keys'
 import type { TaskOutcome, TaskProblem } from '../tasks/shared/task-api'
 import { postChatMessage, readChatMessages, readOlderMessages, uploadChatFile, type FloorMessage, type FloorPinned, type Mention, type Posted } from './api'
-import { chatKeyFrom, chatPath, jumpStepOf, mergeMessages, NO_FIND, refusalKey, saidAfterSend, seenAfter, type FindQuery, type SeenMark } from './model'
+import { chatKeyFrom, chatKindOf, chatPath, jumpStepOf, mergeMessages, NO_FIND, refusalKey, saidAfterSend, seenAfter, wordsOrKind, type FindQuery, type SeenMark } from './model'
 import { withMine, withSeen, withWaiting } from './seen'
 import { floorChat, useFloorChat } from './store'
 import { useFloorSearch } from './use-search'
@@ -28,7 +29,17 @@ export const CHAT_EVERY_MS = 10_000
 
 type ChatRead = { readonly key: string; readonly state: ConversationModel['state']; readonly messages: readonly FloorMessage[]; readonly older: boolean; readonly pinned: FloorPinned | null }
 
-const NO_COMPOSER: ComposerModel = { text: '', mention: null, roles: false, online: true, busy: false, said: null }
+const NO_COMPOSER: ComposerModel = { text: '', mention: null, floorKind: null, replyTo: null, roles: false, online: true, busy: false, said: null }
+
+/** Session 5 N24: after a send the next message is a plain one again (no @, no kind, no reply). */
+const PLAIN = { mention: null, floorKind: null, replyTo: null, roles: false } as const
+
+/** What a photo, a voice message or a paper is sent with: the @, Update · Question, the message it answers (the composer's, as a text). */
+const sentWith = (composer: Pick<ComposerModel, 'mention' | 'floorKind' | 'replyTo'>) => ({
+  ...(composer.mention ? { mention: composer.mention } : {}),
+  ...(composer.floorKind ? { floorKind: composer.floorKind } : {}),
+  ...(composer.replyTo ? { replyToMessageId: composer.replyTo.id } : {}),
+})
 
 /**
  * owr-s5-3 step 1 — the live `/floor/chat` (one chat open: `?key=everybody` or `?key=<basket id>`): the list from the floor chat's ONE
@@ -38,6 +49,8 @@ const NO_COMPOSER: ComposerModel = { text: '', mention: null, roles: false, onli
  * asks the server (owr-s5-7) a moment after the last key; a message found opens its chat at that message. Every move goes through the
  * floor's moves. owr-s5-8: the chat holds its older messages too (prototype chatFind / chatJump): the feed's top reads the page before
  * the oldest message, and a jump to a message not read yet reads older pages until it is there (model.jumpStepOf, at most JUMP_PAGES).
+ * Session 5 (N24): a message says what it is (Update · Question) and what it answers — a text that waits for the network too; a paper
+ * (the paperclip) goes at once, as a photo does.
  */
 export function FloorChatPage() {
   const store = useFloor()
@@ -181,7 +194,7 @@ export function FloorChatPage() {
     const mine = chat.refused.filter((one) => one.key === key)
     if (mine.length === 0) return
     const last = mine[mine.length - 1]!
-    setComposer((now) => ({ ...now, said: { tone: 'danger', words: `${t(refusalKey(last.code) ?? 'composer.failed')} “${last.text}”` } }))
+    setComposer((now) => ({ ...now, said: { tone: 'danger', words: `${t(refusalKey(last.code, key) ?? 'composer.failed')} “${last.text}”` } }))
     floorChat.set({ refused: chat.refused.filter((one) => one.key !== key) })
   }, [key, chat.refused, t])
 
@@ -214,14 +227,14 @@ export function FloorChatPage() {
 
   // owr-s5-24 step 9 (b): a refusal the chat has no words for says the floor's own words (basket/refusal.ts), never the office's English.
   const said = useCallback(
-    (found: TaskProblem): string => (found.kind === 'refused' ? (refusalKey(found.code) ? t(refusalKey(found.code)!) : refusalWordsOf(found.code, tb)) : found.kind === 'notFound' ? t('feed.gone') : t('composer.failed')),
-    [t, tb],
+    (found: TaskProblem): string => (found.kind === 'refused' ? (refusalKey(found.code, key) ? t(refusalKey(found.code, key)!) : refusalWordsOf(found.code, tb)) : found.kind === 'notFound' ? t('feed.gone') : t('composer.failed')),
+    [t, tb, key],
   )
 
   const afterSend = useCallback(
-    (posted: Posted, mention: Mention | null) => {
+    (posted: Posted, mention: Mention | null, paperWaits = false) => {
       floorChat.keepBook(withMine(floorChat.getSnapshot().book, posted.messageId))
-      setComposer((now) => ({ ...now, busy: false, said: { tone: 'success', words: t(saidAfterSend(mention, posted.ask)) } }))
+      setComposer((now) => ({ ...now, busy: false, said: { tone: 'success', words: t(saidAfterSend(mention, posted.ask, paperWaits)) } }))
       void readNew()
       void floorChat.refresh?.()
     },
@@ -231,31 +244,33 @@ export function FloorChatPage() {
   const sendText = useCallback(async () => {
     const text = composer.text.trim()
     if (!key || !text || composer.busy) return
-    const mention = composer.mention
-    const waiting = { clientEventId: newIdempotencyKey(), key, text, mention, at: new Date().toISOString() }
+    const { mention, floorKind, replyTo } = composer
+    const waiting = { clientEventId: newIdempotencyKey(), key, text, mention, floorKind, replyTo, at: new Date().toISOString() }
     const keep = () => {
       floorChat.keepBook(withWaiting(floorChat.getSnapshot().book, waiting))
       setComposer((now) => ({ ...now, busy: false, said: { tone: 'warning', words: t('composer.waiting') } }))
     }
-    setComposer((now) => ({ ...now, text: '', mention: null, roles: false, busy: true, said: null }))
+    setComposer((now) => ({ ...now, ...PLAIN, text: '', busy: true, said: null }))
     if (!online) return keep()
-    const answer = await postChatMessage(api, key, { clientEventId: waiting.clientEventId, text, ...(mention ? { mention } : {}), occurredAt: waiting.at })
+    const answer = await postChatMessage(api, key, { clientEventId: waiting.clientEventId, text, ...sentWith(composer), occurredAt: waiting.at })
     if (answer.ok) return afterSend(answer.value, mention)
     if (answer.problem.kind === 'offline' || answer.problem.kind === 'unavailable') return keep()
     if (answer.problem.kind === 'signedOut') return void sessionEnded()
-    // A refusal: the words stay in the box with the @, the line says why.
-    setComposer((now) => ({ ...now, text, mention, busy: false, said: { tone: 'danger', words: said(answer.problem) } }))
-  }, [api, key, composer.text, composer.busy, composer.mention, online, afterSend, sessionEnded, said, t])
+    // A refusal: the words stay in the box with the @ (session 5: and what it is, what it answers), the line says why.
+    setComposer((now) => ({ ...now, text, mention, floorKind, replyTo, busy: false, said: { tone: 'danger', words: said(answer.problem) } }))
+  }, [api, key, composer, online, afterSend, sessionEnded, said, t])
 
-  /** A photo or a voice message up to the chat, then its message (with the @ picked). */
+  /** A photo, a voice message or a paper (session 5 N24) up to the chat, then its message (with the @, the kind and the reply picked). */
   const postFile = useCallback(
-    async (chatKey: string, blob: Blob, kind: 'PHOTO' | 'AUDIO', seconds?: number): Promise<TaskOutcome<Posted>> => {
+    async (chatKey: string, blob: Blob, kind: 'PHOTO' | 'AUDIO' | 'FILE', seconds?: number): Promise<TaskOutcome<Posted>> => {
       const row = chat.rows?.find((one) => one.key === chatKey)
-      const up = await uploadChatFile(api, chatKey, blob, mediaName(row?.title ?? 'FLOOR', kind === 'PHOTO' ? 'photo' : 'voice', new Date(), blob.type), seconds)
+      // A paper keeps its own name: the office reads it when it checks the paper (the floor reads its type alone); photos and voices are named here.
+      const name = kind === 'FILE' && blob instanceof File ? blob.name : mediaName(chatKindOf(chatKey) === 'BASKET' ? (row?.title ?? 'FLOOR') : 'FLOOR', kind === 'PHOTO' ? 'photo' : 'voice', new Date(), blob.type)
+      const up = await uploadChatFile(api, chatKey, blob, name, seconds)
       if (!up.ok) return up
-      return postChatMessage(api, chatKey, { clientEventId: newIdempotencyKey(), fileIds: [up.value.fileId], ...(composer.mention ? { mention: composer.mention } : {}) })
+      return postChatMessage(api, chatKey, { clientEventId: newIdempotencyKey(), fileIds: [up.value.fileId], ...sentWith(composer) })
     },
-    [api, chat.rows, composer.mention],
+    [api, chat.rows, composer],
   )
 
   /** The camera's photo: the floor's ONE photo window shows the sending and a refusal. */
@@ -270,7 +285,7 @@ export function FloorChatPage() {
         return setMedia({ kind: 'PHOTO', busy: false, failed: said(answer.problem) })
       }
       setMedia(null)
-      setComposer((now) => ({ ...now, mention: null, roles: false }))
+      setComposer((now) => ({ ...now, ...PLAIN }))
       afterSend(answer.value, mention)
     },
     [key, composer.mention, postFile, afterSend, sessionEnded, said],
@@ -288,10 +303,29 @@ export function FloorChatPage() {
         if (answer.problem.kind === 'signedOut') return void sessionEnded()
         return setComposer((now) => ({ ...now, busy: false, said: { tone: 'danger', words: said(answer.problem) } }))
       }
-      setComposer((now) => ({ ...now, mention: null, roles: false }))
+      setComposer((now) => ({ ...now, ...PLAIN }))
       afterSend(answer.value, mention)
     },
     [key, online, composer.mention, postFile, afterSend, sessionEnded, said, t],
+  )
+
+  /** Session 5 N24 — the paperclip's paper, sent at once (as a photo); in a chat with the brand the line says it waits for the office. */
+  const sendPaper = useCallback(
+    async (file: File) => {
+      if (!key || composer.busy) return
+      if (!online) return setComposer((now) => ({ ...now, said: { tone: 'warning', words: t('composer.fileOffline') } }))
+      if (floorFileTypeOf(file.type) === null) return setComposer((now) => ({ ...now, said: { tone: 'danger', words: t('refusal.NOT_A_CHAT_FILE') } }))
+      const mention = composer.mention
+      setComposer((now) => ({ ...now, busy: true, said: null }))
+      const answer = await postFile(key, file, 'FILE')
+      if (!answer.ok) {
+        if (answer.problem.kind === 'signedOut') return void sessionEnded()
+        return setComposer((now) => ({ ...now, busy: false, said: { tone: 'danger', words: said(answer.problem) } }))
+      }
+      setComposer((now) => ({ ...now, ...PLAIN }))
+      afterSend(answer.value, mention, chatKindOf(key) === 'BRIDGE')
+    },
+    [key, online, composer.busy, composer.mention, postFile, afterSend, sessionEnded, said, t],
   )
 
   const onAction = useCallback(
@@ -336,6 +370,18 @@ export function FloorChatPage() {
           return setComposer((now) => ({ ...now, roles: action.open }))
         case 'mention':
           return setComposer((now) => ({ ...now, mention: action.mention, roles: false }))
+        case 'floorKind':
+          return setComposer((now) => ({ ...now, floorKind: action.floorKind }))
+        case 'reply': {
+          const answered = read?.messages.find((one) => one.id === action.id)
+          if (!answered) return
+          const mine = floorChat.getSnapshot().book.mine.includes(answered.id)
+          return setComposer((now) => ({ ...now, replyTo: { id: answered.id, face: mine ? 'YOU' : answered.face, name: answered.name, text: wordsOrKind(answered, t) } }))
+        }
+        case 'noReply':
+          return setComposer((now) => ({ ...now, replyTo: null }))
+        case 'file':
+          return void sendPaper(action.file)
         case 'media':
           return setMedia({ kind: action.kind, busy: false, failed: null })
         case 'mediaClose':
@@ -348,7 +394,7 @@ export function FloorChatPage() {
           return setComposer((now) => ({ ...now, said: { tone: 'warning', words: t('composer.voiceOffline') } }))
       }
     },
-    [router, key, readNewest, readOlder, sendText, sendPhoto, sendVoice, retryListSearch, retryChatSearch, t],
+    [router, key, read, readNewest, readOlder, sendText, sendPhoto, sendVoice, sendPaper, retryListSearch, retryChatSearch, t],
   )
 
   useFloorKeys({ escape: () => (find ? setFind(null) : key ? router.push(chatPath(null)) : undefined) })

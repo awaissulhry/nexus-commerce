@@ -33,7 +33,9 @@
     "closed": "Closed by {who}, {date}",
     "closedPlain": "This thread is closed.",
     "reopen": "Reopen",
-    "noRight": "You can read this thread; writing in it needs another role."
+    "noRight": "You can read this thread; writing in it needs another role.",
+    "closedChat": "This chat is closed.",
+    "openAgain": "Open again"
   },
   "prospect": {
     "line": "{party} is a prospect, not a customer yet.",
@@ -119,7 +121,8 @@
   "hint": {
     "customer": "The customer reads this.",
     "office": "Only the office reads this note.",
-    "floor": "The floor reads this. The customer does not."
+    "floor": "The floor reads this. The customer does not.",
+    "bridge": "The customer and the floor read this."
   },
   "refusal": {
     "NO_WORK_ORDER": "This order has no work order yet: nothing went to the floor.",
@@ -128,5 +131,8 @@
     "TOO_MANY_VOICE": "This chat holds as many voice messages as it may.",
     "GROUP_DELETED": "This group was deleted: nothing more can be written in it.",
     "other": "It could not be sent. Try again."
-  }
+  },
+  "placeholderBridge": "Write to the customer and the floor…",
+  "placeholderFloor": "Write to the floor…",
+  "placeholderBridgePortal": "Write…"
 }

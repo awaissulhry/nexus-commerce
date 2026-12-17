@@ -8,7 +8,8 @@ import { NEW_DRAFT, RETURN_DRAFT, ruleDraftOf, REVERSE_DRAFT, type AssignState, 
 import { InspectionsView } from './view/InspectionsView'
 // B-W2b-127: incoming and in-line rows in the one list, Amended results, Print N reports, New inspection's In-line and plan.
 import { AMENDED_ROWS, DEPTH_ROWS, INCOMING_ROWS, INLINE_ROWS, PLANS, PLANS_NONE } from './depth/demo/fixtures'
-import { depthCan, rowKey, type KindFilter } from './depth/model'
+import { depthCan, kindsRead, rowKey } from './depth/model'
+import { INSPECTION_BAR, kindsOf, pressed } from './bar' // N33
 import { ROLE_PERMISSIONS } from '../_shared/fixtures'
 
 /**
@@ -45,7 +46,7 @@ const list = (over: Partial<InspectionsListModel> = {}, role: RoleCase = 'owner'
     live: 'live',
     updates: 0,
     selected: [],
-    kind: 'all',
+    f: '',
     depth: depthCan(ROLE_PERMISSIONS[role]),
     incoming: ready(INCOMING_ROWS),
     inline: ready(INLINE_ROWS),
@@ -87,7 +88,7 @@ function InspectionsDesign({ model: design }: { model: DesignModel }) {
   const [assign, setAssign] = useState(design.model.assign ?? null)
   const [returnDraft, setReturnDraft] = useState(design.model.returnDraft ?? RETURN_DRAFT)
   const [due, setDue] = useState(design.model.due ?? null)
-  const [kind, setKind] = useState<KindFilter>(design.model.kind ?? 'all')
+  const [f, setF] = useState(design.model.f ?? '')
   useEffect(() => {
     setDue(design.model.due ?? null)
     setAssign(design.model.assign ?? null)
@@ -96,16 +97,19 @@ function InspectionsDesign({ model: design }: { model: DesignModel }) {
   }, [design])
   useEffect(() => {
     setView(design.model.view)
-    setKind(design.model.kind ?? 'all')
+    setF(design.model.f ?? '')
     setSelected(design.model.selected)
     setDialog(design.model.dialog ?? null)
     setOpen(design.model.open ?? null)
   }, [design])
+  // N33: the bar's kinds work for real here; its other fields are the API's (the rows stay).
+  const address = { view, open: null, f }
+  const kinds = kindsRead(view, kindsOf(INSPECTION_BAR.term(address)), { inspectionsView: true, incomingView: true, inprocessView: true })
   const model: InspectionsListModel = {
     ...design.model,
     view,
-    // A kind chip other than Final reads no final row (the container does the same).
-    rows: kind !== 'all' && kind !== 'FINAL' && design.model.rows.value ? ready([]) : design.model.rows.value && view !== design.model.view ? ready(viewRows(view)) : design.model.rows,
+    f,
+    rows: !kinds.includes('FINAL') && design.model.rows.value ? ready([]) : design.model.rows.value && view !== design.model.view ? ready(viewRows(view)) : design.model.rows,
     selected,
     dialog,
     open,
@@ -115,10 +119,8 @@ function InspectionsDesign({ model: design }: { model: DesignModel }) {
     assign,
     returnDraft,
     due,
-    kind,
-    // The other kinds join only Every inspection and Open (the container reads them for those views only).
-    incoming: view === 'all' || view === 'open' ? (kind === 'all' || kind === 'INCOMING' ? (design.model.incoming ?? null) : null) : null,
-    inline: view === 'all' || view === 'open' ? (kind === 'all' || kind === 'INLINE' ? (design.model.inline ?? null) : null) : null,
+    incoming: kinds.includes('INCOMING') ? (design.model.incoming ?? null) : null,
+    inline: kinds.includes('INLINE') ? (design.model.inline ?? null) : null,
   }
   return inShell(
     '/quality/inspections',
@@ -130,7 +132,15 @@ function InspectionsDesign({ model: design }: { model: DesignModel }) {
       stepUp: design.stepUp ?? STEP_UP_CLOSED,
       actions: {
         onView: (next: View) => {
-          setView(next)
+          const to = pressed(address, next)
+          setView(to.view)
+          setF(to.f)
+          setSelected([])
+        },
+        onFilter: (next: string) => {
+          const to = { ...address, ...INSPECTION_BAR.change(address, next) }
+          setView(to.view)
+          setF(to.f)
           setSelected([])
         },
         onSelect: (ids: readonly string[]) => setSelected([...ids]),
@@ -147,10 +157,6 @@ function InspectionsDesign({ model: design }: { model: DesignModel }) {
         onDue: (rows: readonly { id: string }[]) => setDue(dueState({ ids: rows.map((row) => row.id) })),
         onDueValue: (value: string) => setDue((current) => (current ? { ...current, value } : current)),
         onDueClose: () => setDue(null),
-        onKind: (next: KindFilter) => {
-          setKind(next)
-          setSelected([])
-        },
       },
       }),
     ),
@@ -229,8 +235,8 @@ export const designScreen = defineDesignScreen<DesignModel>({
     { id: 'filtered-empty', label: 'A view with nothing in it (every failed inspection decided)', model: list({ view: 'failed', rows: ready([]) }) },
     // ---- B-W2b-127: Inspections in depth (design qi-grid W2b parts, qi-new In-line, the report verbs) ----
     { id: 'w2b127-one-list', label: 'W2b-127 One list: incoming, in-line and final rows; Kind, Subject, Supplier, Lot size, Sample n of N, Plan + version', model: list({ rows: ready(DEPTH_ROWS) }), note: 'Newest first across the three kinds; a final row keeps its inline Inspector and Due. No person in a list: an incoming row says at the bench / in the office.' },
-    { id: 'w2b127-kind-incoming', label: 'W2b-127 Kind chip: Incoming only', model: list({ rows: ready(DEPTH_ROWS), kind: 'INCOMING' }) },
-    { id: 'w2b127-kind-inline', label: 'W2b-127 Kind chip: In-line only (a first piece holding a run, an end-of-line fail with its DHU)', model: list({ rows: ready(DEPTH_ROWS), kind: 'INLINE' }) },
+    { id: 'w2b127-kind-incoming', label: 'N33 Filter bar: incoming only', model: list({ rows: ready(DEPTH_ROWS), f: 'kind:INCOMING' }) },
+    { id: 'w2b127-kind-inline', label: 'N33 Filter bar: in-line only (a first piece holding a run, an end-of-line fail with its DHU)', model: list({ rows: ready(DEPTH_ROWS), f: 'kind:INLINE' }) },
     { id: 'w2b127-kind-final-view', label: 'W2b-127 A final-only view (Waiting for release): one line says why the other kinds are not listed', model: list({ view: 'waiting', rows: ready(viewRows('waiting')) }) },
     { id: 'w2b127-amended', label: 'W2b-127 Saved view: Amended results (a countersigned correction)', model: list({ view: 'amended', rows: ready(AMENDED_ROWS), incoming: null, inline: null }) },
     { id: 'w2b127-amended-empty', label: 'W2b-127 Amended results: none yet', model: list({ view: 'amended', rows: ready([]), incoming: null, inline: null }) },

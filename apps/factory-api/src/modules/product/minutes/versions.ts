@@ -5,7 +5,9 @@ import type { ApproveBody, OperationMinutesView, ProposeBody, RejectBody, Waitin
 import { decisionRefusal, inForceOn, pendingOf, planProposal, rejectionProblems, waitingToTakeEffect } from '@nexus/factory-domain/product/minutes/rules'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { changeAsks, smvBar } from '../changes/bar' // N33
 import {
   actorIdOf,
   contextOf,
@@ -67,7 +69,22 @@ export async function listWaiting(caller: CommandCaller, query: WaitingQuery): P
   const today = todayOf(serverClock.now())
   return caller.withClient(async (client) => {
     const operationWhere: Prisma.OperationWhereInput = { AND: [visibleOperations(context), query.companyId ? { OR: [{ companyId: query.companyId }, { companyId: null }] } : {}] }
-    const where: Prisma.OperationTimeVersionWhereInput = { status: 'PROPOSED', operation: operationWhere }
+    const q = query.q
+    // N33: Changes & versions asks its search, its "Waiting for me" and its filter bar here, before the limit; `mine` counts under them.
+    const waiting: Prisma.OperationTimeVersionWhereInput = {
+      AND: [
+        { status: 'PROPOSED', operation: operationWhere },
+        q ? { operation: { OR: [{ code: { contains: q, mode: 'insensitive' } }, { name: { contains: q, mode: 'insensitive' } }] } } : {},
+      ],
+    }
+    const decides = (await client.operation.findMany({ where: { AND: [operationWhere, { timeVersions: { some: { status: 'PROPOSED' } } }] }, distinct: ['companyId'], select: { companyId: true } })).map((row) => row.companyId).filter((companyId) => mayDecide(context, companyId))
+    const mine: Prisma.OperationTimeVersionWhereInput = {
+      proposedById: { not: actorIdOf(context) ?? undefined },
+      operation: { OR: [{ companyId: { in: decides.filter((id): id is string => id !== null) } }, ...(decides.includes(null) ? [{ companyId: null }] : [])] },
+    }
+    const actor = actorOf(context)
+    const mineCount = await client.operationTimeVersion.count({ where: { AND: [waiting, mine, smvBar(changeAsks(actor, query.f, false))] } })
+    const where: Prisma.OperationTimeVersionWhereInput = { AND: [waiting, query.mine ? mine : {}, smvBar(changeAsks(actor, query.f))] }
     const rows = await client.operationTimeVersion.findMany({ where, select: { id: true, operationId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: query.limit })
     const count = await client.operationTimeVersion.count({ where })
     const operationIds = rows.map((row) => row.operationId)
@@ -91,6 +108,7 @@ export async function listWaiting(caller: CommandCaller, query: WaitingQuery): P
         mayDecide: mayDecide(context, operation.companyId) && version.proposedById !== actorIdOf(context),
       })),
       count,
+      mine: mineCount,
     }
   })
 }

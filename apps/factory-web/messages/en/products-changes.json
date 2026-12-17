@@ -254,21 +254,12 @@
     "RELEASED_THIS_MONTH": "Released this month",
     "failed": "Couldn't count"
   },
-  "rows": {
-    "TO_TRIAGE": "To triage",
-    "MINE_TO_APPROVE": "Mine to approve",
-    "TO_RELEASE": "Approved",
-    "RELEASED_THIS_MONTH": "Released this month",
-    "RELEASED": "Released",
-    "REJECTED": "Rejected",
-    "ALL": "All changes"
-  },
   "notice": {
     "fewer": "Show one notice",
     "smvFailed": "Couldn't read the SMV changes waiting from Operations: the requests and change orders are shown.",
     "smvRole": "SMV changes waiting from Operations are not in this list: your role does not read operations.",
-    "smvStyle": "The product filter does not apply to SMV changes (they belong to an operation): they are left out.",
-    "incomplete": "Only the first 100 requests and 100 change orders are shown: narrow the filters to see the rest.",
+    "smvStyle": "The product and customer filters do not apply to SMV changes (they belong to an operation): they are left out.",
+    "incomplete": "Only the first 100 requests, 100 change orders and 200 SMV changes are shown: narrow the filters to see the rest.",
     "more_one": "{count} more notice",
     "more_other": "{count} more notices"
   },
@@ -279,12 +270,6 @@
     "more": "More actions",
     "tableLabel": "Changes",
     "search": "Search number, title or product",
-    "rowsLabel": "Rows",
-    "kindLabel": "Kind",
-    "allKinds": "Every kind",
-    "styleChip": "Product {style}",
-    "clearStyle": "Clear the product filter {style}",
-    "thisStyle": "this product",
     "countReading": "Reading…",
     "failed": "Couldn't load changes",
     "empty": "No changes yet",

@@ -94,6 +94,8 @@ const lineView = output({
   capacity: z.array(output({ id: id(), perWeek: z.number().int(), validFrom: businessDate(), validTo: businessDate().nullable(), words: z.string() })),
   cells: z.array(lineCell),
   overall: output({ available: amount().nullable(), booked: amount(), proposed: amount(), loadPct: z.string().nullable(), over: z.boolean() }),
+  /** N33: over its capacity this week (Monday to Sunday), whatever the period: what the tile counts. */
+  overThisWeek: z.boolean(),
 })
 
 export const subcontractorCapacityContract = defineContract({

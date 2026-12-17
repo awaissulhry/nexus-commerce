@@ -42,6 +42,8 @@ import { NAMES_PRICE_SEND, namesPriceWords } from '../../send-check/model'
 import { ComposerHeld, ComposerRow, composerKeys, LinkBar, ReplyLine, useBoxGrow } from './ComposerRow'
 // owr-s1-5 (5.2, 5.3, 5.5): the voice note (the app's ONE recorder), the camera, the three audience chips and the hint line.
 import { audienceOf, audiencesOf, AUDIENCE_TONE, draftForAudience, hintKey, voiceAudienceOf, type Audience } from '../model'
+import { isFloorReadRoom } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
+import { roomDraft } from '../model'
 import { showsMic } from '../../voice/model'
 import { useComposerVoice } from '../../voice/view/VoiceBar'
 import type { VoiceTake } from '../../../voice'
@@ -121,7 +123,10 @@ const MODE_ICON = { note: Lock, reply: Mail, portal: Globe } as const
  * with the text kept. Closed and read-only are one line. Key hints only in the head's key list (its ⓘ; in the panel its ⋮ row). Draws its model; the container keeps the draft.
  */
 export function Composer(props: ComposerProps) {
-  const { context, draft, notes = [], sending = false } = props
+  const { context, notes = [], sending = false } = props
+  const room = isFloorReadRoom(context.recordType) // session 5 N24: "Floor · everybody", a team's room
+  const draft = roomDraft(context, props.draft)
+  const bridge = usePanelPlace()?.bridge ?? null // session 5 N23: a chat with the floor
   const t = useT('record-thread-composer')
   const sendWords = useT('record-thread-send') // F-CP-147
   const cardWords = useT('record-thread-card') // tw- W2.3: the reply bar's "You"
@@ -178,12 +183,13 @@ export function Composer(props: ComposerProps) {
         <span>
           {closed?.by && closed.at
             ? t('box.closed', { who: closed.by, date: shortDateOf(closed.at, locale, dayOf(props.now ?? new Date().toISOString())) })
-            : t('box.closedPlain')}
+            : t(bridge ? 'box.closedChat' : 'box.closedPlain')}
         </span>
-        {context.can.manage && props.onReopen && <span aria-hidden="true">·</span>}
-        {context.can.manage && props.onReopen && (
+        {context.can.manage && props.onReopen && !bridge && <span aria-hidden="true">·</span>}
+        {/* Session 5 N23: a chat with the floor is opened again by the person who opened it too (the head's words). */}
+        {(context.can.manage || bridge?.mine) && props.onReopen && (
           <Button size="sm" onClick={props.onReopen}>
-            {t('box.reopen')}
+            {t(bridge ? 'box.openAgain' : 'box.reopen')}
           </Button>
         )}
       </ComposerHeld>
@@ -264,7 +270,7 @@ export function Composer(props: ComposerProps) {
     const next = withoutLink(draft, modes, context.people)
     props.onDraft(next.draft, next.notes ?? notes)
   }
-  const amount = amountOffered(draft.mode, context.can.price)
+  const amount = !room && amountOffered(draft.mode, context.can.price)
   const lockedFloor = floorLocked(draft)
 
   const modeWords = (mode: ComposerMode) => (mode === 'note' ? t('mode.note') : mode === 'portal' ? t('mode.portal', { party }) : t(prospect ? 'mode.replyProspect' : 'mode.reply', { party }))
@@ -402,7 +408,7 @@ export function Composer(props: ComposerProps) {
   const hint = audiences.length > 0 ? (
     <p className={`fw-rt-cx-hint is-${AUDIENCE_TONE[audience]}`}>
       <HintIcon size={12} aria-hidden />
-      {t(hintKey(audience))}
+      {t(bridge && audience === 'customer' ? 'hint.bridge' : hintKey(audience))}
     </p>
   ) : null
 
@@ -482,7 +488,7 @@ export function Composer(props: ComposerProps) {
             onListOpen={setListOpen}
             label={modeWords(draft.mode)}
             rows={1}
-            placeholder={t('placeholder')}
+            placeholder={t(bridge?.roomy && toCustomer(draft.mode) ? 'placeholderBridge' : room ? 'placeholderFloor' : 'placeholder')}
             aria-describedby={heldText && held?.key !== 'held.empty' && !link && notes.length === 0 ? heldId : undefined}
             onKeyDown={onKeyDown}
             onPaste={(event) => {
@@ -533,11 +539,11 @@ export function Composer(props: ComposerProps) {
           </>
         ),
       }}
-      send={{ label: draft.forFloor && context.recordType === 'SalesOrder' ? t('send.floor') : sendLabel, held: heldText, onSend: send }}
+      send={{ label: room || (draft.forFloor && context.recordType === 'SalesOrder') ? t('send.floor') : sendLabel, held: heldText, onSend: send }}
       length={length}
       lines={
         <>
-          {draft.forFloor && floorTooLong(draft) && <p className="fw-rt-cx-line">{t('floor.long', { limit: FLOOR_TEXT })}</p>}
+          {!room && draft.forFloor && floorTooLong(draft) && <p className="fw-rt-cx-line">{t('floor.long', { limit: FLOOR_TEXT })}</p>}
           {toCustomer(draft.mode) && prospect && (
             <p className="fw-rt-cx-warn">
               <span>{t('prospect.line', { party: prospect.name })}</span>

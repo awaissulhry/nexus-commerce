@@ -154,7 +154,7 @@ const RESOLVED: PlanningException[] = [
   row(12, { kind: 'SHORT', facts: { action: 'BUY', quantity: '52.0000', uom: 'FT2', needDate: '2026-11-30', orderNumber: 'SO-DEMO-1040' }, status: 'RESOLVED', resolution: 'CLEARED', resolvedAt: RUN.finishedAt, version: 2 }),
 ]
 
-const TILES = { open: 8, new: 4, mine: 2, snoozedUntilToday: 1 }
+const TILES = { open: 8, new: 4, mine: 2, snoozedUntilToday: 1, supplyLate: 1 }
 const LIST: ExceptionList = { siteId: SITE.id, tiles: TILES, latestRun: RUN, exceptions: ROWS, nextCursor: null }
 const queue = ROWS.filter((entry) => !entry.snoozed)
 
@@ -197,7 +197,7 @@ const WORKSHOP_ROW: PlanningException = row(20, {
 const WITH_WORKSHOP: PlanningException[] = [WORKSHOP_ROW, ...ROWS]
 
 function make(over: Partial<ExceptionsModel> = {}, permissions: readonly string[] = PLANNER): ExceptionsCase {
-  const controls = { site: SITE.id, view: 'queue' as const, kind: null, q: '', open: null, ...(over.controls ?? {}) }
+  const controls = { site: SITE.id, view: 'queue' as const, q: '', f: '', open: null, ...(over.controls ?? {}) }
   return {
     permissions,
     model: {
@@ -209,7 +209,6 @@ function make(over: Partial<ExceptionsModel> = {}, permissions: readonly string[
       rows: queue,
       more: false,
       loadingMore: false,
-      endOfToday: at(16, 23, 0),
       live: 'live',
       updates: 0,
       running: false,
@@ -234,20 +233,20 @@ export const designScreen = defineDesignScreen<ExceptionsCase>({
   view: ExceptionsDesign,
   cases: [
     { id: 'queue', label: 'The queue to clear (planner)', model: make(), note: 'What the last run could not solve, newest sighting first; a snoozed one waits out of the queue. Enter opens, A acknowledges, S snoozes, R resolves.' },
-    { id: 'tile-new', label: 'Tile New pressed', model: make({ controls: { site: SITE.id, view: 'new', kind: null, q: '', open: null }, rows: ROWS.filter((entry) => entry.status === 'NEW') }) },
-    { id: 'tile-mine', label: 'Tile Mine pressed (my own)', model: make({ controls: { site: SITE.id, view: 'mine', kind: null, q: '', open: null }, rows: ROWS.filter((entry) => entry.mine) }) },
-    { id: 'tile-snoozed', label: 'Tile Snoozed until today pressed', model: make({ controls: { site: SITE.id, view: 'snoozedToday', kind: null, q: '', open: null }, rows: ROWS.filter((entry) => entry.snoozed) }) },
-    { id: 'resolved', label: 'Rows ▾ Resolved: by a person with a note, or cleared by a run', model: make({ controls: { site: SITE.id, view: 'resolved', kind: null, q: '', open: null }, rows: RESOLVED }) },
-    { id: 'kind', label: 'Type filter: Supply too late', model: make({ controls: { site: SITE.id, view: 'queue', kind: 'SUPPLY_LATE', q: '', open: null }, rows: ROWS.filter((entry) => entry.kind === 'SUPPLY_LATE') }) },
-    { id: 'search-empty', label: 'A search that matches nothing', model: make({ controls: { site: SITE.id, view: 'queue', kind: null, q: 'zzz', open: null } }) },
+    { id: 'tile-new', label: 'Tile New pressed', model: make({ controls: { site: SITE.id, view: 'new', q: '', f: '', open: null }, rows: ROWS.filter((entry) => entry.status === 'NEW') }) },
+    { id: 'tile-mine', label: 'Tile Mine pressed (my own)', model: make({ controls: { site: SITE.id, view: 'mine', q: '', f: '', open: null }, rows: ROWS.filter((entry) => entry.mine) }) },
+    { id: 'tile-snoozed', label: 'Tile Snoozed until today pressed', model: make({ controls: { site: SITE.id, view: 'snoozedToday', q: '', f: '', open: null }, rows: ROWS.filter((entry) => entry.snoozed) }) },
+    { id: 'resolved', label: 'Rows ▾ Resolved: by a person with a note, or cleared by a run', model: make({ controls: { site: SITE.id, view: 'resolved', q: '', f: '', open: null }, rows: RESOLVED }) },
+    { id: 'kind', label: 'Type filter: Supply too late', model: make({ controls: { site: SITE.id, view: 'queue', q: '', f: 'kind:SUPPLY_LATE', open: null }, rows: ROWS.filter((entry) => entry.kind === 'SUPPLY_LATE') }) },
+    { id: 'search-empty', label: 'A search that matches nothing', model: make({ controls: { site: SITE.id, view: 'queue', q: 'zzz', f: '', open: null }, rows: [] }) },
     { id: 'selection', label: 'Selection: Acknowledge 2 (the new ones of 3 ticked), Export 3', model: make({ selected: [uid('8801', 1), uid('8801', 2), uid('8801', 3)] }) },
-    { id: 'detail', label: 'Detail: SO-DEMO-1043 will be 6 days late, with its fixes', model: make({ detail: open(1), controls: { site: SITE.id, view: 'queue', kind: null, q: '', open: uid('8801', 1) } }), note: 'Fixes are real links: the line in What to buy & make, the board at the work order, the work order. ⌘-click keeps the queue open.' },
-    { id: 'detail-supply', label: 'Detail: a purchase order arrives too late (acknowledged, mine): Chase it', model: make({ detail: open(2), controls: { site: SITE.id, view: 'queue', kind: null, q: '', open: uid('8801', 2) } }) },
-    { id: 'detail-lane', label: 'Detail: a lane over capacity, found again', model: make({ detail: open(3), controls: { site: SITE.id, view: 'queue', kind: null, q: '', open: uid('8801', 3) } }) },
+    { id: 'detail', label: 'Detail: SO-DEMO-1043 will be 6 days late, with its fixes', model: make({ detail: open(1), controls: { site: SITE.id, view: 'queue', q: '', f: '', open: uid('8801', 1) } }), note: 'Fixes are real links: the line in What to buy & make, the board at the work order, the work order. ⌘-click keeps the queue open.' },
+    { id: 'detail-supply', label: 'Detail: a purchase order arrives too late (acknowledged, mine): Chase it', model: make({ detail: open(2), controls: { site: SITE.id, view: 'queue', q: '', f: '', open: uid('8801', 2) } }) },
+    { id: 'detail-lane', label: 'Detail: a lane over capacity, found again', model: make({ detail: open(3), controls: { site: SITE.id, view: 'queue', q: '', f: '', open: uid('8801', 3) } }) },
     // B-W2b-GB29 (G219): a workshop over its weekly capacity, in the queue and in its detail.
     { id: 'w2b-gb29-workshop', label: 'A workshop over its weekly capacity, in the queue', model: make({ rows: WITH_WORKSHOP }), note: 'The run raises it when the workshop is booked above its capacity in the next four weeks; the plan’s own proposals never count.' },
-    { id: 'w2b-gb29-workshop-detail', label: 'Detail: a workshop over its weekly capacity', model: make({ rows: WITH_WORKSHOP, detail: open(20, WITH_WORKSHOP), controls: { site: SITE.id, view: 'queue', kind: null, q: '', open: uid('8801', 20) } }), note: 'Its fix opens Capacity & load, where the workshop’s weeks are.' },
-    { id: 'detail-resolved', label: 'Detail: resolved with a note (actions held)', model: make({ detail: open(11, RESOLVED), rows: RESOLVED, controls: { site: SITE.id, view: 'resolved', kind: null, q: '', open: uid('8801', 11) } }) },
+    { id: 'w2b-gb29-workshop-detail', label: 'Detail: a workshop over its weekly capacity', model: make({ rows: WITH_WORKSHOP, detail: open(20, WITH_WORKSHOP), controls: { site: SITE.id, view: 'queue', q: '', f: '', open: uid('8801', 20) } }), note: 'Its fix opens Capacity & load, where the workshop’s weeks are.' },
+    { id: 'detail-resolved', label: 'Detail: resolved with a note (actions held)', model: make({ detail: open(11, RESOLVED), rows: RESOLVED, controls: { site: SITE.id, view: 'resolved', q: '', f: '', open: uid('8801', 11) } }) },
     { id: 'detail-loading', label: 'Detail: reading', model: make({ detail: { id: uid('8801', 4), loaded: { status: 'loading' } } }) },
     { id: 'snooze', label: 'Snooze until: tomorrow, Monday, a date, or after the next run', model: make({ dialog: { kind: 'snooze', id: uid('8801', 1) } }) },
     { id: 'resolve', label: 'Resolve with a note: held until 3 characters', model: make({ dialog: { kind: 'resolve', id: uid('8801', 5), note: 'ok', busy: false, problem: null } }) },
@@ -258,13 +257,13 @@ export const designScreen = defineDesignScreen<ExceptionsCase>({
     { id: 'keys', label: 'Keyboard shortcuts', model: make({ dialog: { kind: 'keys' } }) },
     { id: 'keyboard', label: 'Keyboard: the keys sit in the footer icon', model: make({ focusRow: 1, keysOpen: true }) },
     { id: 'more', label: 'More than one page: Show 50 more', model: make({ more: true }) },
-    { id: 'cleared', label: 'Nothing left to clear', model: make({ list: { status: 'ready', value: { ...LIST, tiles: { open: 0, new: 0, mine: 0, snoozedUntilToday: 0 }, exceptions: [] } }, rows: [] }) },
-    { id: 'no-run', label: 'First day: no run at this site yet', model: make({ list: { status: 'ready', value: { ...LIST, latestRun: null, tiles: { open: 0, new: 0, mine: 0, snoozedUntilToday: 0 }, exceptions: [] } }, rows: [] }) },
+    { id: 'cleared', label: 'Nothing left to clear', model: make({ list: { status: 'ready', value: { ...LIST, tiles: { open: 0, new: 0, mine: 0, snoozedUntilToday: 0, supplyLate: 0 }, exceptions: [] } }, rows: [] }) },
+    { id: 'no-run', label: 'First day: no run at this site yet', model: make({ list: { status: 'ready', value: { ...LIST, latestRun: null, tiles: { open: 0, new: 0, mine: 0, snoozedUntilToday: 0, supplyLate: 0 }, exceptions: [] } }, rows: [] }) },
     { id: 'two-sites', label: 'Two sites: the site is picked in the band', model: make({ sites: { status: 'ready', value: SITES } }) },
     { id: 'loading', label: 'Loading', model: make({ list: { status: 'loading' }, rows: [], live: 'connecting' }) },
     { id: 'error', label: 'Couldn’t load exceptions', model: make({ list: { status: 'error', problem: 'error.offline' }, rows: [], live: 'offline' }), note: 'A failed read is never drawn as an empty queue.' },
     { id: 'read-only', label: 'Read-only: sees the queue; Acknowledge, Snooze, Resolve and Run held with the reason', model: make({ selected: [uid('8801', 1)] }, rolePermissions('read_only')) },
-    { id: 'read-only-detail', label: 'Read-only: the detail, actions held', model: make({ detail: open(1), controls: { site: SITE.id, view: 'queue', kind: null, q: '', open: uid('8801', 1) } }, rolePermissions('read_only')) },
+    { id: 'read-only-detail', label: 'Read-only: the detail, actions held', model: make({ detail: open(1), controls: { site: SITE.id, view: 'queue', q: '', f: '', open: uid('8801', 1) } }, rolePermissions('read_only')) },
     { id: 'no-permission', label: 'Sales: no planning.view — the page says so (the row is hidden in the navigation)', model: make({}, rolePermissions('sales')) },
     // B-W2b-336: Supplier dates later than needed (the tile), the supply too late's fixes, Check now.
     ...supplyLateCases(),
@@ -273,12 +272,12 @@ export const designScreen = defineDesignScreen<ExceptionsCase>({
 
 /** B-W2b-336: the supply-too-late cases (`w2b-336-*`): the tile, its saved filter, the detail's four fixes, Check now, the roles. */
 function supplyLateCases() {
-  const supply = () => ({ detail: open(2), controls: { site: SITE.id, view: 'queue' as const, kind: null, q: '', open: SUPPLY_LATE_ROW_ID } })
+  const supply = () => ({ detail: open(2), controls: { site: SITE.id, view: 'queue' as const, q: '', f: '', open: SUPPLY_LATE_ROW_ID } })
   const BUYER = rolePermissions('buyer')
   const READER = rolePermissions('read_only')
   return [
     { id: 'w2b-336-tile', label: 'Tile Supplier dates later than needed (2)', model: make(), note: 'Counted by the supply-late read: open ones from the run or a supplier’s new date, snoozed ones counted.' },
-    { id: 'w2b-336-tile-pressed', label: 'Tile pressed: the queue’s supply too late', model: make({ controls: { site: SITE.id, view: 'queue', kind: 'SUPPLY_LATE', q: '', open: null }, rows: ROWS.filter((entry) => entry.kind === 'SUPPLY_LATE') }) },
+    { id: 'w2b-336-tile-pressed', label: 'Tile pressed: the queue’s supply too late', model: make({ controls: { site: SITE.id, view: 'queue', q: '', f: 'kind:SUPPLY_LATE', open: null }, rows: ROWS.filter((entry) => entry.kind === 'SUPPLY_LATE') }) },
     { id: 'w2b-336-tile-loading', label: 'Tile: counting', model: make({ supplyLate: supplyLateSlot(PLANNER, { list: { status: 'loading' } }) }) },
     { id: 'w2b-336-tile-error', label: 'Tile: the read failed — “—”, never 0', model: make({ supplyLate: supplyLateSlot(PLANNER, { list: { status: 'error', problem: 'supplyLate.error.offline' } }) }) },
     { id: 'w2b-336-detail', label: 'Detail: chase PO-DEMO-0091 · move WO-DEMO-0221 on the board · buy elsewhere · re-promise', model: make({ ...supply(), supplyLate: openSlot(PLANNER) }), note: 'Each fix is a real link: the PO record with its chase dialog, the board at the work order, the material’s line in What to buy & make, Promise dates with the Re-promise.' },

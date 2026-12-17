@@ -162,7 +162,7 @@ export async function buildPriceOrders(db: Reader, scope: PricesScope, day: Busi
   // the customer's reference as before (a request row says its own subject, else its reference, the same way).
   const subjects = await orderSubjects(db as FactoryClient /* it reads portalOrderRequest only: a transaction client reads it the same */, orders.map((order) => order.id))
   const lines = await readLines(db, requests.map((request) => request.id))
-  const orderLines = orders.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { orderId: { in: orders.map((order) => order.id) } }, select: { id: true, orderId: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, quantity: true, unitPrice: true, priceSource: true, agreedUnitPrice: true, version: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
+  const orderLines = orders.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: orders.map((order) => order.id) } }, select: { id: true, orderId: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, quantity: true, unitPrice: true, priceSource: true, agreedUnitPrice: true, version: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
   const goods = orderLines.filter(isGoodsLine)
   const brandRows = goods.length === 0 ? [] : await db.orderBrandPrice.findMany({ where: { salesOrderLineId: { in: goods.map((line) => line.id) } }, select: { salesOrderLineId: true, unitPrice: true, netAmount: true, version: true } })
   const ownOfLine = new Map(brandRows.flatMap((row) => (row.salesOrderLineId ? [[row.salesOrderLineId, row] as const] : [])))
@@ -437,7 +437,7 @@ export function pricesViewOf(built: readonly BuiltOrder[], tab: PricesTab, q: st
 async function lineWhereIn(client: Reader, orders: readonly Pick<BuiltOrder, 'id' | 'partyId'>[], now: Date): Promise<Map<string, { department: number | null; problem: boolean }>> {
   const out = new Map<string, { department: number | null; problem: boolean }>()
   if (orders.length === 0) return out
-  const { facts } = await basketFacts(client, { workOrder: { partyId: { in: [...new Set(orders.map((order) => order.partyId))] } }, workOrderSize: { salesOrderLine: { orderId: { in: orders.map((order) => order.id) } } } }, now)
+  const { facts } = await basketFacts(client, { workOrder: { partyId: { in: [...new Set(orders.map((order) => order.partyId))] } }, workOrderSize: { salesOrderLine: { orderId: { in: orders.map((order) => order.id) }, takenOut: false /* s2-lines-tabs (R6) */ } } }, now)
   const far = (fact: (typeof facts)[number]) => fact.progress.done / (fact.progress.total || 1)
   const byLine = new Map<string, (typeof facts)[number][]>()
   for (const fact of facts) if (fact.salesOrderLineId && !fact.ready) byLine.set(fact.salesOrderLineId, [...(byLine.get(fact.salesOrderLineId) ?? []), fact])

@@ -50,7 +50,7 @@ export async function pastOrders(app: FastifyInstance, request: FastifyRequest, 
         status: { not: 'CANCELLED' },
         ...(q ? { OR: [...(own ? [{ customerSeq: Number(own[1]) }] : []), { customerRef: { contains: q, mode: 'insensitive' as const } }] } : {}),
       },
-      select: { id: true, number: true, customerRef: true, orderDate: true, status: true, customerSeq: true /* B-TH-304 */, lines: { select: { kind: true, quantity: true } } },
+      select: { id: true, number: true, customerRef: true, orderDate: true, status: true, customerSeq: true /* B-TH-304 */, lines: { where: { takenOut: false }, select: { kind: true, quantity: true } } },
       orderBy: [{ orderDate: 'desc' }, { id: 'asc' }],
       take: LIST_MAX,
     }),
@@ -86,7 +86,7 @@ async function orderLinesOf(request: FastifyRequest, reader: PortalReader, order
         orderDate: true,
         status: true,
         customerSeq: true, // B-TH-304
-        lines: { select: { id: true, seq: true, kind: true, styleId: true, colourwayId: true, styleRevisionId: true, unitPrice: true, description: true, sizes: { select: { size: true, quantity: true } } }, orderBy: { seq: 'asc' } },
+        lines: { where: { takenOut: false }, select: { id: true, seq: true, kind: true, styleId: true, colourwayId: true, styleRevisionId: true, unitPrice: true, description: true, sizes: { select: { size: true, quantity: true } } }, orderBy: { seq: 'asc' } },
       },
     }),
   )

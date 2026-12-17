@@ -1,0 +1,141 @@
+/*
+ * Session 5 of the Owner round 2026-12-17 (N23 N24; pictures office-bridge-new, office-bridge, portal-bridge) — the chat with the floor in
+ * the panel: "In it:", the banner, the new-chat window, the floor people's rows. Design-system tokens only, logical properties, one look
+ * in light and dark; at 390 px the rows stack and nothing scrolls sideways.
+ */
+
+/* ── under the head: who is in it, and that the floor reads it ─────────────────────────────────────────────────────────────── */
+.fw-cpb-in {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-block-size: 96px;
+  overflow-y: auto;
+  padding: 8px 12px;
+  border-block-end: 1px solid var(--nds-border-subtle);
+  font-size: 12.5px;
+}
+.fw-cpb-in-cap { color: var(--nds-text-2); }
+.nds-tag.fw-cpb-chip {
+  max-inline-size: 100%;
+  padding: 3px 10px;
+  border: 1px solid var(--nds-border);
+  border-radius: 999px;
+  background: var(--nds-surface);
+  color: var(--nds-text-2);
+  font-size: 12.5px;
+  font-weight: var(--nds-font-weight-semibold);
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+}
+.nds-tag.fw-cpb-chip.is-floor {
+  border-color: var(--nds-grid-tone-violet-rule);
+  background: var(--nds-grid-tone-violet-bg);
+  color: var(--nds-grid-tone-violet-fg);
+}
+.nds-banner.fw-cpb-note {
+  flex: none;
+  margin: 10px 12px 0;
+}
+
+/* "Close the chat" in the head: its words from 480 px of panel, its lock alone under that (the name in aria-label and title). */
+.fw-cp-head.is-chat { container-type: inline-size; }
+/* … and the chat's name, its customer and order are read whole: two lines before they are cut. */
+.fw-cp-head.is-bridge .fw-cp-htitle,
+.fw-cp-head.is-bridge .fw-cp-hsub {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+@container (max-width: 379px) {
+  .fw-cp-head.is-bridge .fw-cp-htitle,
+  .fw-cp-head.is-bridge .fw-cp-hsub { -webkit-line-clamp: 4; }
+}
+.nds-btn.fw-cpb-door { flex: none; }
+@container (max-width: 479px) {
+  .nds-btn.fw-cpb-door { inline-size: 32px; padding: 0; }
+  .fw-cpb-door > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+/* ── the list head's button, and the caption over the floor's rooms ────────────────────────────────────────────────────────── */
+.fw-cp-head.is-list { container-type: inline-size; }
+@container (max-width: 375px) {
+  .fw-cpb-open > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+.fw-cpb-rooms-cap {
+  margin: 0;
+  padding: 8px 12px 4px;
+  font-size: 12px;
+  font-weight: var(--nds-font-weight-bold);
+  color: var(--nds-text-2);
+}
+
+/* ── the window "Chat with the floor" (760) ────────────────────────────────────────────────────────────────────────────────── */
+.fw-cpb-win { display: grid; gap: 14px; min-inline-size: 0; }
+.fw-cpb-part { display: grid; gap: 5px; min-inline-size: 0; }
+.fw-cpb-label { font-size: 12.5px; font-weight: var(--nds-font-weight-bold); color: var(--nds-text-2); }
+.fw-cpb-about { display: flex; flex-wrap: wrap; gap: 8px; }
+.fw-cpb-about > .nds-btn { max-inline-size: 100%; white-space: normal; text-align: start; }
+.fw-cpb-about > .nds-btn[aria-pressed='true'] {
+  background: var(--nds-primary-soft);
+  border-color: var(--nds-primary);
+  color: var(--nds-primary);
+}
+.fw-cpb-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.nds-token.fw-cpb-person { min-block-size: 38px; border-radius: 12px; }
+.fw-cpb-person > .t { display: inline-flex; align-items: center; gap: 8px; font-weight: var(--nds-font-weight-semibold); }
+.fw-cpb-quiet { margin: 0; font-size: 12.5px; color: var(--nds-text-2); }
+.fw-cpb-quiet.is-bad { color: var(--nds-danger-text); }
+.fw-cpb-add { justify-self: start; }
+/* The popover's button takes a button's look off; here it is the quiet button its neighbours ("+ Add") are. */
+.nds-btn.fw-cpb-add {
+  padding: 7px 13px;
+  border: 1px solid transparent;
+  border-radius: var(--nds-radius-lg);
+  font-size: var(--nds-font-size-base);
+  font-weight: var(--nds-font-weight-semibold);
+  line-height: 1.1;
+  color: inherit;
+}
+.nds-btn.fw-cpb-add:hover { background: var(--nds-surface-hover); border-color: var(--nds-border); }
+.fw-cpb-add-words { display: inline-flex; align-items: center; gap: 7px; }
+/* Its list: the popover is only the place, the DS list inside draws the one frame. */
+.nds-detailpop.fw-cpb-pick {
+  inline-size: min(360px, calc(100vw - 32px));
+  max-inline-size: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.fw-cpb-pick .nds-combo-pop { box-sizing: border-box; max-inline-size: none; max-block-size: min(340px, var(--nds-popover-room, 340px)); }
+
+.fw-cpb-floor { list-style: none; margin: 0; padding: 0; }
+.fw-cpb-floor > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 300px) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 6px;
+  border-block-end: 1px solid var(--nds-border-subtle);
+}
+.fw-cpb-who { display: grid; min-inline-size: 0; }
+.fw-cpb-who > * { overflow-wrap: anywhere; }
+.fw-cpb-who > span { font-size: 12.5px; color: var(--nds-text-2); }
+.fw-cpb-shown { inline-size: 100%; }
+.fw-cpb-floor { container-type: inline-size; }
+@container (max-width: 560px) {
+  .fw-cpb-floor > li { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .fw-cpb-floor > li > .fw-cpb-shown { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* ── the chat's info: its floor people ─────────────────────────────────────────────────────────────────────────────────────── */
+.fw-cpb-shownas { display: flex; align-items: center; gap: 5px; }
+.fw-cpb-shownas svg { flex: none; }
+.fw-cpb-inside .fw-cpp-add { display: grid; justify-items: start; gap: 8px; }
+.fw-cpb-inside .fw-cpp-add > .fw-cpb-floor { inline-size: 100%; }

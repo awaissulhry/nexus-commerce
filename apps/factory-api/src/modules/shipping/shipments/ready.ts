@@ -1,4 +1,5 @@
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import type { LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid' // s2-lines-tabs
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { readyBySalesOrder } from '@nexus/factory-domain/shipping/shipments'
 import type { CommandCaller } from '../../../core/command'
@@ -146,7 +147,7 @@ async function readyPage(caller: CommandCaller, query: ReadyQuery, bar: ReadyBar
     if (orderIds.length === 0) return { orders: [], nextCursor }
     // owb-ss-lm1a (look match, ship.js officeShip "2 of 2 pieces ready"): every garment each order asks for (its goods lines; a fee is no garment).
     const orderedOf = new Map(
-      (await client.salesOrderLine.groupBy({ by: ['orderId'], where: { orderId: { in: orderIds }, kind: { not: 'FEE' } }, _sum: { quantity: true } })).map((row) => [row.orderId, row._sum.quantity ?? 0]),
+      (await client.salesOrderLine.groupBy({ by: ['orderId'], where: { takenOut: false, orderId: { in: orderIds }, kind: { not: 'FEE' } }, _sum: { quantity: true } })).map((row) => [row.orderId, row._sum.quantity ?? 0]),
     )
     // One query after another: a scoped client's transaction has one connection.
     const cells = await client.workOrderSize.findMany({
@@ -164,7 +165,7 @@ async function readyPage(caller: CommandCaller, query: ReadyQuery, bar: ReadyBar
         salesOrderLineId: true,
         colourway: { select: { code: true, name: true } },
         workOrder: { select: { id: true, number: true, batchNumber: true, companyId: true, styleId: true, style: { select: { code: true, name: true, garmentTracking: true } } } },
-        salesOrderLine: { select: { seq: true, order: { select: { id: true, number: true, customerRef: true, status: true, companyId: true, partyId: true, party: { select: { code: true, legalName: true, tradeName: true } } } } } },
+        salesOrderLine: { select: { seq: true, shipTo: true /* s2-lines-tabs (D8) */, order: { select: { id: true, number: true, customerRef: true, status: true, companyId: true, partyId: true, party: { select: { code: true, legalName: true, tradeName: true } } } } } },
       },
     })
     // B-W2b-275: the cells of these orders' lines, as the query asks (a SAMPLE cell may name no line and never ships here).
@@ -238,6 +239,7 @@ async function readyPage(caller: CommandCaller, query: ReadyQuery, bar: ReadyBar
             siteId: cell.siteId,
             salesOrderLineId: cell.salesOrderLineId,
             lineSeq: cell.salesOrderLine.seq,
+            lineShipTo: (cell.salesOrderLine.shipTo ?? null) as LineShipTo | null, // s2-lines-tabs (D8): session 6 masks it here with the order's
             styleCode: cell.workOrder.style.code,
             styleName: cell.workOrder.style.name,
             colourwayCode: cell.colourway.code,

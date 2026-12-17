@@ -179,6 +179,20 @@ describe('the expediting worklist (SCM-068)', () => {
     const whole = (await as('GET', `/purchasing/expediting?siteId=${siteA1}&limit=200`)).rows.map((row: Json) => row.lineId)
     expect((await as('GET', `/purchasing/expediting?siteId=${siteA1}&limit=1&cursor=o:1`)).rows[0].lineId).toBe(whole[1])
   })
+
+  it('N33: the orders’ filter bar and search narrow the lines and their counts; the expected day is the line’s', async () => {
+    const read = async (terms: string) => as('GET', `/purchasing/expediting?siteId=${siteA1}&limit=200&${terms}`)
+    const lines = (answer: Json) => answer.rows.map((row: Json) => row.lineId)
+    const late = await read(`f=${encodeURIComponent('expectedOn:late')}`)
+    expect(lines(late)).toContain(X.lines[1].id)
+    expect(lines(late)).not.toContain(X.lines[0].id) // the same order, its other line comes in 8 days
+    const asked = await read(`f=${encodeURIComponent('status:SENT')}`)
+    expect(lines(asked)).toContain(Y.lines[0].id)
+    expect(lines(asked)).not.toContain(X.lines[0].id)
+    const found = await read(`reason=CONFIRMED_LATE&q=${encodeURIComponent(X.number)}`)
+    expect(lines(found)).toEqual(expect.arrayContaining([X.lines[0].id, X.lines[1].id]))
+    expect(found.tiles.confirmedLate).toBe(found.rows.length)
+  })
 })
 
 describe('the demand each line serves (SCM-064)', () => {
