@@ -16,6 +16,7 @@ import {
   type WorkOrderLabel,
   WORKSHOP_CHANGES,
 } from '@nexus/factory-domain/sales/orders/change-notes'
+import { CUSTOMER_FILE_ACTS, type CustomerFileAct } from '@nexus/factory-domain/sales/orders/change-notes' // s3-files (N11)
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { ruleContext } from '../../../platform/notifications/fan-out'
@@ -84,6 +85,8 @@ export const ORDER_CHANGE_NOTE_EVENTS = [
   'work_order_hold.placed',
   'work_order_hold.lifted',
   'change_order.changed',
+  // s3-files (owner round 2026-12-17, N11): the customer replaced, removed or put back one of its files after the order's print.
+  'sales_order.customer_file_changed',
 ] as const
 
 /** The work orders the floor works on (a note on a DRAFT would reach nobody; a closed one is done). */
@@ -102,6 +105,8 @@ export type Speaker =
   | { readonly kind: 'WORK_ORDER_CHANGE'; readonly changeId: string }
   | { readonly kind: 'HOLD'; readonly holdId: string; readonly placed: boolean }
   | { readonly kind: 'ECO'; readonly changeOrderId: string }
+  // s3-files (N11): a customer file changed after the print (the file's id, the act, its line: null for the order's own file).
+  | { readonly kind: 'CUSTOMER_FILE'; readonly fileId: string; readonly act: CustomerFileAct; readonly lineId: string | null }
 
 interface Spoken {
   readonly orderId: string
@@ -200,6 +205,12 @@ export async function spokenOf(db: Reader, event: Envelope): Promise<Spoken[]> {
       const byWorkOrder = await ordersOfWorkOrders(db, [...new Set(items.map((item) => item.workOrderId!))])
       const orders = [...new Set([...byWorkOrder.values()].flat())].sort()
       return orders.map((id) => ({ orderId: id, speaker: { kind: 'ECO', changeOrderId } }))
+    }
+    // s3-files (N11): the customer's own file act speaks for its order (the emitter checked it was printed and open).
+    case 'sales_order.customer_file_changed': {
+      const act = CUSTOMER_FILE_ACTS.find((entry) => entry === payload.act)
+      if (!orderId || typeof payload.fileId !== 'string' || !act) return []
+      return [{ orderId, speaker: { kind: 'CUSTOMER_FILE', fileId: payload.fileId, act, lineId: typeof payload.lineId === 'string' ? payload.lineId : null } }]
     }
     default:
       return []
@@ -515,6 +526,17 @@ async function compose(tools: CommandTools, tenantId: string, order: OrderFacts,
       if (first === order.id) addFloor(floor, workOrder, { kind: speaker.placed ? 'PAUSED' : 'RESUMED' })
       const by = speaker.placed ? hold.placedById : hold.liftedById
       return { head: { kind: 'CHANGED', by: await nameOf(tx, by) }, causedById: await officePerson(tx, by), asked: null, answer: null, done, next, floor, closes, requestId: null }
+    }
+    // s3-files (N11; review 13): the customer's file changed after the print — the office's note names the customer and the line,
+    // never the file; the floor of the line's open work orders (the order's own file: every one of the order) is told to check
+    // before cutting, with no file name and no customer name. Nothing else changes on the order: no next step, nothing to close.
+    case 'CUSTOMER_FILE': {
+      const lineIds = speaker.lineId !== null && seqOf.has(speaker.lineId) ? [speaker.lineId] : []
+      const seqs = seqsOf(seqOf, lineIds)
+      done.push({ kind: 'CUSTOMER_FILE', act: speaker.act, seqs })
+      const touched = lineIds.length > 0 ? byWorkOrder(cellsOfLines(lineIds)) : byWorkOrder(cells)
+      for (const [workOrderId, list] of touched) addFloor(floor, workOrders.get(workOrderId), { kind: 'FILE', seqs: lineIds.length > 0 ? seqsOf(seqOf, list.map((cell) => cell.salesOrderLineId)) : [] })
+      return { head: { kind: 'CUSTOMER_FILE', customer: order.customer }, causedById: null, asked: null, answer: null, done, next, floor, closes: null, requestId: null }
     }
     case 'ECO': {
       const eco = await tx.changeOrder.findUnique({ where: { id: speaker.changeOrderId }, select: { number: true, status: true, releasedAt: true, releasedById: true } })

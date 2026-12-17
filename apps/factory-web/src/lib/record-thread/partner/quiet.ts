@@ -91,6 +91,9 @@ export function officeQuietLineOf(event: OfficeQuietEvent | null | undefined, t:
   return [head, ...detailsOf(named, t, locale)].join('')
 }
 
+/** s3-files (N11): a file both sides open replaced, removed or put back — its name when the line carries one (a priced file: none). */
+const FILE_NAMED: ReadonlySet<string> = new Set(['quiet.fileReplaced', 'quiet.fileRemoved', 'quiet.filePutBack'])
+
 /** owr-s1-4: the line changes that have a "You …" sentence of their own (`quiet.mine.<key>`). */
 const MINE_KEYS: ReadonlySet<string> = new Set(['lineAdded', 'lineChanged', 'lineTakenOut'])
 
@@ -137,7 +140,9 @@ function detailsOf(event: QuietEvent, t: Words, locale?: Locale): string[] {
     const to = dayWords(text('to')!, locale)
     parts.push(text('from') ? t('quiet.detail.dates', { from: dayWords(text('from')!, locale), to }) : t('quiet.detail.words', { words: to }))
   }
-  if (event.key === 'quiet.fileShared' && text('fileName')) parts.push(t('quiet.detail.words', { words: text('fileName')! }))
+  if ((event.key === 'quiet.fileShared' || FILE_NAMED.has(event.key)) && text('fileName')) parts.push(t('quiet.detail.words', { words: text('fileName')! }))
+  // s3-files (N11): a renamed file says its names (": Sizes.xlsx → Sizes v2.xlsx"; only the new one when the old is not sent)
+  if (event.key === 'quiet.fileRenamed' && text('to')) parts.push(text('from') ? t('quiet.detail.dates', { from: text('from')!, to: text('to')! }) : t('quiet.detail.words', { words: text('to')! }))
   if (event.key === 'quiet.fileAskedAgain') {
     if (text('what')) parts.push(t('quiet.detail.quoted', { words: text('what')! }))
     if (text('why')) parts.push(t('quiet.detail.words', { words: text('why')! }))

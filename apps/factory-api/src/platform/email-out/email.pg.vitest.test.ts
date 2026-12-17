@@ -597,3 +597,28 @@ describe('B-SA-061: what a mail is about', () => {
   })
 })
 // ── end B-SA-061 ──
+
+// ---- s3-files (owner round 2026-12-17, N31; contract § 6, § 8): an attachment marked priced after the mail was written goes only while its
+// writer still sees prices: here the writer holds no live office role any more when the worker sends it — the mail fails, nothing goes.
+describe('s3-files: an attachment marked priced since the mail was written', () => {
+  it('fails the mail when its writer no longer sees prices', async () => {
+    const priced = await file(quote, partyOne, QUOTE_PDF)
+    const answer = await send(sales, quote, { to: ['buyer@example.com'], subject: 'Made-up list', body: 'Made-up.', attachments: [priced] })
+    expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+    const outbound = answer.body.email.id as string
+    const [message] = await admin(`SELECT "authorId" FROM "Message" WHERE id = $1`, [answer.body.messageId])
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET priced = true WHERE id = '${priced}'; COMMIT;`)
+    const ended = await admin(`SELECT id FROM "RoleAssignment" WHERE "userId" = $1 AND "validTo" IS NULL`, [message!.authorId])
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "RoleAssignment" SET "validTo" = now() - interval '1 minute' WHERE "userId" = '${message!.authorId}' AND "validTo" IS NULL; COMMIT;`)
+    try {
+      const before = h.ses.mails.length
+      await work(outbound)
+      expect(h.ses.mails.length).toBe(before)
+      const row = await outboundOf(outbound)
+      expect(row.status).toBe('FAILED')
+      expect(row.lastError).toMatch(/shows prices/)
+    } finally {
+      for (const { id } of ended) await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "RoleAssignment" SET "validTo" = NULL WHERE id = '${id}'; COMMIT;`)
+    }
+  })
+})

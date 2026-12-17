@@ -227,7 +227,9 @@ describe('F-OF-201 … F-OF-203 drawn: the band, the windows, the upload for an 
     const html = render(createElement(OrderFilesBody, { model: { read: READ, problem: null, selected: [], canShare: true, asks: asksState() }, party: { name: 'Seed Customer One' }, place: 'window' }))
     expect(textOf(html)).toContain('Waiting for files')
     expect(textOf(html)).toContain('For an ask — check it')
-    expect(html).toContain('is-asked')
+    // s3-files, pin moved: the card's `is-asked` outline went with the card; the tile says it with its green tag on the preview (only
+    // "Changed after the print" outlines a tile).
+    expect(html).toMatch(/<span class="fw-ft-flag"><span[^>]*>(?:(?!<\/span>).)*For an ask — check it/)
     // The tab draws the band in its own section (FilesTab), never inside the body.
     expect(textOf(render(createElement(OrderFilesBody, { model: { read: READ, problem: null, selected: [], canShare: true, asks: asksState() }, party: null, place: 'tab' })))).not.toContain('Waiting for files')
   })

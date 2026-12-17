@@ -108,7 +108,8 @@ export async function collectPackage(caller: CommandCaller, requestId: string, w
         records.push(...part.fileRecords)
       }
       const stored = records.length === 0 ? [] : await db.storedFile.findMany({
-        where: { status: 'AVAILABLE', OR: records.map((record) => ({ recordType: record.recordType, recordId: record.recordId })) },
+        // s3-files (N11; GDPR art. 15): a file taken out of an order's files (REMOVED) is still held, so the package still hands it over.
+        where: { status: { in: ['AVAILABLE', 'REMOVED'] }, OR: records.map((record) => ({ recordType: record.recordType, recordId: record.recordId })) },
         select: { id: true, recordType: true, recordId: true, originalName: true, contentType: true, sizeBytes: true, sha256: true, storeAccountId: true, storageKey: true },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       })
@@ -155,7 +156,7 @@ export async function collectPackage(caller: CommandCaller, requestId: string, w
       await tools.tx.storedFile.update({ where: { id: file.id }, data: { deleteAfter }, select: { id: true } })
       await tools.tx.dataRequest.update({ where: { id: requestId }, data: { packageFileId: file.id, updatedAt: tools.now }, select: { id: true } })
       // The earlier package of the request goes (a person's data is not kept twice).
-      if (current.packageFileId) await tools.tx.storedFile.updateMany({ where: { id: current.packageFileId, status: 'AVAILABLE' }, data: { status: 'DELETED', deletedAt: tools.now } })
+      if (current.packageFileId) await tools.tx.storedFile.updateMany({ where: { id: current.packageFileId, status: { in: ['AVAILABLE', 'REMOVED'] } /* s3-files (N11) */ }, data: { status: 'DELETED', deletedAt: tools.now } })
       tools.audit({ recordType: 'DataRequest', recordId: requestId, companyId: request.companyId, before: { packageFileId: current.packageFileId }, after: { packageFileId: file.id, sections: collected.sections.length, files: added, missingFiles: missing.length, sha256: prepared.sha256, deleteAfter: toUtcIso(deleteAfter) } })
       emitChange(tools, request, 'IN_PROGRESS', 'PACKAGE_READY')
       return null
