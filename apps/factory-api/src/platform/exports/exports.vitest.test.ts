@@ -279,7 +279,7 @@ describe('N33: the transfers file reads an older link as its screen does', () =>
     expect(query('status=RECEIVED')).toMatchObject({ f: 'status:RECEIVED,CLOSED' })
     expect(query('status=SHIPPED&f=differences:true')).toMatchObject({ f: 'differences:true;status:IN_TRANSIT' })
     expect(query('status=RECEIVED&f=status:CLOSED')).toMatchObject({ f: 'status:CLOSED' })
-    expect(query('status=NOPE').f).toBeUndefined()
+    expect(query('status=NOPE')).not.toHaveProperty('f', expect.anything())
   })
 
   it('a term the file cannot follow is refused in words, beside an older status too', () => {

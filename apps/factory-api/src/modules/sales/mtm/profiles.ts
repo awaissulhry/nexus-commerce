@@ -128,7 +128,7 @@ export async function listProfiles(caller: CommandCaller, query: ProfilesQuery) 
       return fitting ? businessDate(fitting.startsAt) : null
     }
     const values = { customer: (row: ProfileRow) => row.partyId, garment: (row: ProfileRow) => row.garmentType, review: (row: ProfileRow) => row.reviewStatus, taken: (row: ProfileRow) => businessDate(row.takenAt), nextFitting: nextFittingOf }
-    const only = (...keys: string[]) => rowTest(RIDER_FILTERS, new Map([...asks].filter(([key]) => keys.includes(key))), values, today)
+    const only = (...keys: string[]) => rowTest<typeof RIDER_FILTERS, ProfileRow>(RIDER_FILTERS, new Map([...asks].filter(([key]) => keys.includes(key))), values, today)
     const latest = [...chains.values()].map((rows) => rows[0]!).filter(only('taken', 'nextFitting'))
     // B-W2b-371 (XF2:03): each tile counts the riders its filter shows; "outside" is known only where a unit was checked.
     const ranges = await rangesOf(db, latest, now)

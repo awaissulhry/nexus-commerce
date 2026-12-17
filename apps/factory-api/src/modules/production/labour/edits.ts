@@ -72,7 +72,7 @@ export async function listEdits(caller: CommandCaller, query: EditsQuery) {
     // N33: a row tested after its read (the line of a report's correction, days with a gap between them, sites of two time zones) is
     // read with every other one of the dates, never from a page cut before the test: a line's changes were missing while "more" said no.
     const tested = query.lineId !== undefined || lineIds !== undefined || (changed !== undefined && changed.words.length > 0) || new Set(sites.map((site) => site.timezone)).size > 1
-    const limited = tested ? {} : { take: Math.min(query.limit, LABOUR_LIMITS.rows) + 1 }
+    const limited: { readonly take?: number } = tested ? {} : { take: Math.min(query.limit, LABOUR_LIMITS.rows) + 1 }
     const passes = rowTest<typeof LABOUR_CHANGE_FILTERS, Row>(LABOUR_CHANGE_FILTERS, asks, { kind: (row) => row.kind, line: (row) => row.lineId, changed: (row) => businessDate(row.at, zoneOf.get(row.siteId)) }, today)
     const rows: Row[] = []
     if (window && sites.length > 0) {

@@ -279,10 +279,10 @@ describe('remnant stock (SCM-254): a part of a hide comes back with its own tag 
     expect(list.totals[0]).toMatchObject({ uom: 'FT2', pieces: 1, area: '8.0000' })
     expect(list.totals[0].words.en).toBe('1 piece · 8.00 ft² (0.7 m²)')
     // N33: the bar of the Hides screen narrows its pieces too; a piece has no state of a hide, so that field finds none.
-    const tagged = list.rows.find((entry: Json) => entry.code === row!.code) as Json
+    const listed = list.rows.find((entry: Json) => entry.code === row!.code) as Json
     const under = async (term: string) => (await ok('viewer', 'GET', `/inventory/remnants?siteId=${A.siteA1}&f=${encodeURIComponent(term)}`)).rows.map((entry: Json) => entry.code)
-    expect(await under(`lot:${tagged.lot.id}`)).toContain(row!.code)
-    expect(await under(`lot:${tagged.lot.id};received<=2000-01-01`)).toEqual([])
+    expect(await under(`lot:${listed.lot.id}`)).toContain(row!.code)
+    expect(await under(`lot:${listed.lot.id};received<=2000-01-01`)).toEqual([])
     expect(await under('state:FULL')).toEqual([])
     // B-W2b-219: the site's own (its floor rules row, on the default 10 dm²).
     expect(list.minimum).toEqual({ area: '10.0000', uom: 'DM2', setting: true })

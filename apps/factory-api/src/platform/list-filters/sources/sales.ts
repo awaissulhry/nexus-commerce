@@ -9,7 +9,7 @@ import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permiss
 import { QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
 import { SALES_SERVICE_VIEW } from '@nexus/factory-domain/sales/service/permissions'
 import { CUSTOMER_FILTERS, INCOMING_FILTERS, PRICE_LIST_FILTERS, QUOTE_FILTERS, RIDER_FILTERS, SALES_ORDER_FILTERS, SERVICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
-import { contextOf as partiesDoor, PARTY_SCOPE } from '../../../modules/parties/store'
+import { PARTY_SCOPE } from '../../../modules/parties/store'
 import { incomingWalls } from '../../../modules/sales/incoming/incoming'
 import { officeOf } from '../../../modules/sales/inquiries/store'
 import { riderWall } from '../../../modules/sales/mtm/profiles'
@@ -105,7 +105,7 @@ export const SALES_FILTERS: readonly FilterSource[] = [
     customer: partyChoices((actor) => ({ quotes: { some: quoteWall(actor) } })),
     madeBy: peopleOf(async ({ db, actor, party }) => (await db.quote.findMany({ where: { AND: [quoteWall(actor), ofParty(party)] }, distinct: ['createdById'], select: { createdById: true } })).map((quote) => quote.createdById)),
   }),
-  filterSource(CUSTOMER_FILTERS, partiesDoor, PARTIES_VIEW, {
+  filterSource(CUSTOMER_FILTERS, quotesDoor, PARTIES_VIEW, {
     country: namedCodes('region', async ({ db, actor }) => (await db.party.findMany({ where: customerWall(actor), distinct: ['country'], select: { country: true } })).map((row) => row.country)),
     language: namedCodes('language', async ({ db, actor }) => (await db.party.findMany({ where: customerWall(actor), distinct: ['language'], select: { language: true } })).map((row) => row.language)),
   }),
