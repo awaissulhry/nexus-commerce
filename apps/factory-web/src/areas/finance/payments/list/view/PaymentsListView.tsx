@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { CheckCircle2, Download, Keyboard, Landmark, MoreHorizontal, Plus, Search } from 'lucide-react'
 import { Banner, EmptyState, Field, KeyValue, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Checkbox, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { DateField, Modal, StepUpModal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -119,18 +119,6 @@ function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; acti
       const state = placedStateOf(data)
       return state ? <Pill tone={PLACED_TONE[state]}>{t(`placed.${state}`)}</Pill> : <span>{t(`paymentStatus.${data.status}`)}</span>
     }
-    const MoreCell = ({ data }: ICellRendererParams<PaymentRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('payments.rowMenu', { reference: data.externalRef }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: href(data) },
-            { id: 'tab', label: t('list.openNewTab'), href: href(data), target: '_blank' },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'date', headerName: t('col.receivedOn'), field: 'receivedOn', minWidth: 120, flex: 0.8, cellRenderer: DateCell },
       { colId: 'customer', headerName: t('col.customer'), field: 'partyName', minWidth: 160, flex: 1.3, cellRenderer: CustomerCell },
@@ -139,7 +127,13 @@ function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; acti
       { colId: 'placed', headerName: t('col.placedOn'), minWidth: 200, flex: 1.6, cellRenderer: PlacedCell },
       ...(model.can.price ? [{ colId: 'left', headerName: t('col.notPlaced'), minWidth: 110, flex: 0.8, type: 'rightAligned', cellRenderer: LeftCell }] : []),
       { colId: 'state', headerName: t('col.state'), minWidth: 130, flex: 0.8, cellRenderer: StateCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<PaymentRow>({
+        items: (data) => [
+          { id: 'open', label: t('list.open'), href: href(data) },
+          { id: 'tab', label: t('list.openNewTab'), href: href(data), target: '_blank' },
+        ],
+        menuLabel: (data) => t('payments.rowMenu', { reference: data.externalRef }),
+      }),
     ]
   }, [t, locale, model.prefix, model.can.price])
 

@@ -181,7 +181,7 @@ export function CustomiseDialog({ tools, layout, onApply, onClose, about = null 
   const t = useT('lists')
   const [density, setDensity] = useState<Density>(layout.density ?? 'cozy')
   const value = useMemo(() => preferencesOf(tools, layout.columns), [tools, layout.columns])
-  const columns = useMemo(() => preferenceColumnsOf(tools), [tools])
+  const columns = useMemo(() => preferenceColumnsOf(tools, t('tools.actionsColumn')), [tools, t])
   const slot = (
     <fieldset className="fw-lt-fieldset">
       <legend>{t('tools.customise.density')}</legend>

@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Archive, ArchiveRestore, MoreHorizontal, Plus, Search } from 'lucide-react'
-import { Banner, Card, Field, Menu, MetricStrip, SummaryTable } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Archive, ArchiveRestore, Plus, Search } from 'lucide-react'
+import { Banner, Card, Field, MetricStrip, SummaryTable } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Skeleton, Tag, TokenChip } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -113,32 +113,6 @@ function Options({ model, actions }: { model: OptionsViewModel; actions?: Option
     const StylesCell = ({ data }: ICellRendererParams<GroupRow>) => (data ? count(data.styles) : null)
     const RulesCell = ({ data }: ICellRendererParams<GroupRow>) => (data ? count(data.rules) : null)
     const StatusCell = ({ data }: ICellRendererParams<GroupRow>) => (data ? <Pill tone={STATUS_TONE[data.status]}>{tl(`status.${data.status}`)}</Pill> : null)
-    const MoreCell = ({ data }: ICellRendererParams<GroupRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': tl('list.rowMenu', { code: data.code }) }}
-          items={[
-            { id: 'open', label: tl('list.open'), href: recordHref(data) },
-            { id: 'tab', label: tl('list.openNewTab'), href: recordHref(data), target: '_blank' },
-            ...(model.can.manage
-              ? [
-                  data.status === 'ACTIVE'
-                    ? { id: 'archive', label: t('list.archive'), onSelect: () => (setSelected([data.id]), setDialog('archive')) }
-                    : { id: 'restore', label: t('list.restore'), onSelect: () => (setSelected([data.id]), setDialog('restore')) },
-                ]
-              : []),
-            {
-              id: 'copy',
-              label: tl('list.copyCode'),
-              onSelect: () => {
-                void navigator.clipboard?.writeText(data.code).catch(() => undefined)
-              },
-            },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'group', headerName: t('col.group'), field: 'code', minWidth: 220, flex: 2, cellRenderer: GroupCell },
       { colId: 'kind', headerName: t('col.kind'), field: 'kind', minWidth: 150, flex: 1, cellRenderer: KindCell },
@@ -147,7 +121,27 @@ function Options({ model, actions }: { model: OptionsViewModel; actions?: Option
       { colId: 'styles', headerName: t('col.styles'), field: 'styles', minWidth: 110, flex: 0.7, type: 'rightAligned', cellRenderer: StylesCell },
       { colId: 'rules', headerName: t('col.rules'), field: 'rules', minWidth: 110, flex: 0.7, type: 'rightAligned', cellRenderer: RulesCell },
       { colId: 'status', headerName: t('col.status'), field: 'status', minWidth: 120, flex: 0.7, cellRenderer: StatusCell },
-      { colId: 'more', headerName: tl('list.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<GroupRow>({
+        items: (data) => [
+          { id: 'open', label: tl('list.open'), href: recordHref(data) },
+          { id: 'tab', label: tl('list.openNewTab'), href: recordHref(data), target: '_blank' },
+          ...(model.can.manage
+            ? [
+                data.status === 'ACTIVE'
+                  ? { id: 'archive', label: t('list.archive'), onSelect: () => (setSelected([data.id]), setDialog('archive')) }
+                  : { id: 'restore', label: t('list.restore'), onSelect: () => (setSelected([data.id]), setDialog('restore')) },
+              ]
+            : []),
+          {
+            id: 'copy',
+            label: tl('list.copyCode'),
+            onSelect: () => {
+              void navigator.clipboard?.writeText(data.code).catch(() => undefined)
+            },
+          },
+        ],
+        menuLabel: (data) => tl('list.rowMenu', { code: data.code }),
+      }),
     ]
   }, [t, tl, locale, recordHref, model.can.manage])
 

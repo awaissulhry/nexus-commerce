@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import Link from 'next/link'
 import { Download, MoreHorizontal, Search, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { Banner, Card, DetailPopover, EmptyState, Menu, MetricStrip, SummaryTable } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Spinner } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -217,32 +217,13 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
       return <span className="fw-st-ellipsis">{main}</span>
     }
     const ValueCell = ({ data }: ICellRendererParams<LedgerRow>) => (data ? <span className="fw-st-num">{data.valuation ? money(data.valuation.valueAmount, data.valuation.currency, locale) : '—'}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<LedgerRow>) => {
-      if (!data) return null
-      const held = reverseHeldKey(data, can)
-      const href = docHref(data)
-      const keyHref = `${model.prefix}/warehouse/moves?${new URLSearchParams({ site: data.siteId, item: data.item.id, ...(data.colour ? { colour: data.colour.id } : {}), ...(data.lot ? { lot: data.lot.id } : {}), ...(data.hide ? { hide: data.hide.id } : {}) }).toString()}`
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('mv.rowMenu', { reason: s(`reason.${data.reason}`), material: data.item.code }) }}
-          items={[
-            { id: 'open', label: t('mv.openMove'), onSelect: () => actions?.onOpen?.(data.id) },
-            { id: 'reverse', label: t('mv.reverse'), disabled: !!held, ...(held ? { description: s(held) } : {}), onSelect: () => !held && actions?.onReverse?.(data) },
-            ...(href && data.document ? [{ id: 'doc', label: t('mv.openDocument', { number: data.document.number }), href }] : []),
-            { id: 'key', label: t('mv.showKey'), href: keyHref },
-          ]}
-        />
-      )
-    }
     return [
       { colId: 'when', headerName: t('mv.col.when'), minWidth: 155, flex: 0.8, cellRenderer: WhenCell },
       { colId: 'reason', headerName: t('mv.col.reason'), minWidth: 140, flex: 0.9, cellRenderer: ReasonCell },
       // owr-gh-s2-s4v-warehouse (V12-P11): "Lot · hide" holds a whole code — "SEED-LOT-LEA-01" and "…-09", "SEED-HIDE-0002" and "…-0009"
       // looked the same cut ("PROTO-LOT-KAN-01" is ~130 px): 160. The material ("SEED-LIN-W39 · S…", "P-LEA-KAN · Kang…") wraps and the
       // row grows to it (AG autoHeight; the row height stays the floor), so Material gives 25 and From → to 10: the owner's columns
-      // with Value still take the 1,270 px they took.
+      // with Value still take the 1,270 px they took (N12: 1,190 now — the old 80 px ⋯ became the design system's actionsColumn).
       { colId: 'material', headerName: t('mv.col.material'), minWidth: 135, flex: 1.3, autoHeight: true, cellRenderer: MaterialCell },
       { colId: 'lot', headerName: t('mv.col.lot'), minWidth: 160, flex: 0.8, cellRenderer: LotCell },
       { colId: 'route', headerName: t('mv.col.route'), minWidth: 130, flex: 1, cellRenderer: RouteCell },
@@ -251,7 +232,20 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
       { colId: 'document', headerName: t('mv.col.documentNote'), minWidth: 150, flex: 1.1, cellRenderer: DocumentCell },
       { colId: 'posted', headerName: t('mv.col.posted'), minWidth: 115, flex: 0.8, cellRenderer: PostedCell },
       ...(can.cost ? ([{ colId: 'value', headerName: s('money.value'), minWidth: 100, flex: 0.7, type: 'rightAligned', cellRenderer: ValueCell }] satisfies ColDef<LedgerRow>[]) : []),
-      { colId: 'more', headerName: t('st.col.actions'), minWidth: 80, maxWidth: 80, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<LedgerRow>({
+        items: (data) => {
+          const held = reverseHeldKey(data, can)
+          const href = docHref(data)
+          const keyHref = `${model.prefix}/warehouse/moves?${new URLSearchParams({ site: data.siteId, item: data.item.id, ...(data.colour ? { colour: data.colour.id } : {}), ...(data.lot ? { lot: data.lot.id } : {}), ...(data.hide ? { hide: data.hide.id } : {}) }).toString()}`
+          return [
+            { id: 'open', label: t('mv.openMove'), onSelect: () => actions?.onOpen?.(data.id) },
+            { id: 'reverse', label: t('mv.reverse'), disabled: !!held, ...(held ? { description: s(held) } : {}), onSelect: () => !held && actions?.onReverse?.(data) },
+            ...(href && data.document ? [{ id: 'doc', label: t('mv.openDocument', { number: data.document.number }), href }] : []),
+            { id: 'key', label: t('mv.showKey'), href: keyHref },
+          ]
+        },
+        menuLabel: (data) => t('mv.rowMenu', { reason: s(`reason.${data.reason}`), material: data.item.code }),
+      }),
     ]
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t, s, w, locale, model.prefix, can, balances, address.item, address.lot, address.hide, address.location, writeOffReasons])

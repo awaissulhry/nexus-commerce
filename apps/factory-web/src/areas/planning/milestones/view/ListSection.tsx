@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { CheckCheck, MoreHorizontal } from 'lucide-react'
-import { CellAction, EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { CheckCheck } from 'lucide-react'
+import { CellAction, EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
@@ -74,20 +74,6 @@ export function ListSection({ model, actions, words }: { model: MilestonesModel;
         <CellAction label={t('row.openNamed', { name: milestoneName(data, t), order: data.order.number })} description={t('row.openHint')} onActivate={() => actions?.onOpen?.(data.id)} />
       </span>
     ) : null
-  const MoreCell = ({ data }: ICellRendererParams<MilestoneRow>) =>
-    data ? (
-      <Menu
-        label={<MoreHorizontal size={16} aria-hidden />}
-        align="right"
-        triggerProps={{ 'aria-label': t('row.menu', { name: milestoneName(data, t), order: data.order.number }) }}
-        items={[
-          { id: 'open', label: t('row.open'), onSelect: () => actions?.onOpen?.(data.id) },
-          ...(data.gate ? [{ id: 'done', label: t('row.done'), disabled: heldOf(data.gate.actions.pass, t) !== null, onSelect: () => actions?.onPass?.([data.gate!.id]) }] : []),
-          ...(data.gate ? [{ id: 'start', label: t('row.startBefore'), disabled: heldOf(data.gate.actions.startBefore, t) !== null, onSelect: () => actions?.onStartBefore?.([data.gate!.id]) }] : []),
-          { id: 'order', label: t('row.orderNewTabShort'), onSelect: () => actions?.onOpenOrder?.(data.order.id, true) },
-        ]}
-      />
-    ) : null
 
   const columns: ColDef<MilestoneRow>[] = [
     { colId: 'order', headerName: t('col.order'), minWidth: 160, flex: 1, cellRenderer: OrderCell },
@@ -97,7 +83,15 @@ export function ListSection({ model, actions, words }: { model: MilestonesModel;
     { colId: 'actual', headerName: t('col.actual'), minWidth: 120, flex: 0.7, valueGetter: ({ data }) => (data ? dayText(data.actual, locale) : '') },
     { colId: 'state', headerName: t('col.state'), minWidth: 190, flex: 1, cellRenderer: StateCell },
     { colId: 'late', headerName: t('col.late'), minWidth: 130, flex: 0.7, valueGetter: ({ data }) => (data ? lateWords(data, t) : '') },
-    { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+    actionsColumn<MilestoneRow>({
+      items: (data: MilestoneRow) => [
+        { id: 'open', label: t('row.open'), onSelect: () => actions?.onOpen?.(data.id) },
+        ...(data.gate ? [{ id: 'done', label: t('row.done'), disabled: heldOf(data.gate.actions.pass, t) !== null, onSelect: () => actions?.onPass?.([data.gate!.id]) }] : []),
+        ...(data.gate ? [{ id: 'start', label: t('row.startBefore'), disabled: heldOf(data.gate.actions.startBefore, t) !== null, onSelect: () => actions?.onStartBefore?.([data.gate!.id]) }] : []),
+        { id: 'order', label: t('row.orderNewTabShort'), onSelect: () => actions?.onOpenOrder?.(data.order.id, true) },
+      ],
+      menuLabel: (data: MilestoneRow) => t('row.menu', { name: milestoneName(data, t), order: data.order.number }),
+    }),
   ]
 
   let state: ReactNode = undefined

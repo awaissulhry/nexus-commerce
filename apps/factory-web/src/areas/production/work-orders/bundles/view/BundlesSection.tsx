@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ExternalLink, MoreHorizontal, Printer } from 'lucide-react'
-import { KeyValue, Menu, SummaryTable } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { ExternalLink, Printer } from 'lucide-react'
+import { KeyValue, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Select, Spinner, Tag, TokenChip } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -96,28 +96,20 @@ function BundleList({ workOrder, data, model, actions }: { workOrder: WorkOrder;
         </span>
       )
     }
-    const MoreCell = ({ data: row }: ICellRendererParams<BundleRow>) => {
-      if (!row) return null
+    const menu = (row: BundleRow): MenuItemDef[] => {
       const hold = canReprint ? reprintHold(row, workOrder.status) : null
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('bundles.rowMenu', { code: row.code }) }}
-          items={[
-            { id: 'open', label: t('bundles.details'), onSelect: () => actions?.onOpenBundle?.(row.id) },
-            ...(model.can.bundles
-              ? [{ id: 'reprint', label: t('bundles.reprintOne'), disabled: !canReprint || !!hold, description: !canReprint ? t('bundles.hold.notOpen') : hold ? t(`bundles.hold.${hold}`) : undefined, onSelect: () => actions?.onDialog?.({ kind: 'reprint', bundleIds: [row.id] }) }]
-              : []),
-            ...(daily && daily.can.bundles
-              ? (() => {
-                  const split = say(tw, splitHeld(row, workOrder.status, daily.can))
-                  return [{ id: 'split', label: tw('split.menu'), disabled: !!split, description: split ?? undefined, onSelect: () => actions?.daily?.onDialog?.({ kind: 'split', bundleId: row.id }) }]
-                })()
-              : []),
-          ]}
-        />
-      )
+      return [
+        { id: 'open', label: t('bundles.details'), onSelect: () => actions?.onOpenBundle?.(row.id) },
+        ...(model.can.bundles
+          ? [{ id: 'reprint', label: t('bundles.reprintOne'), disabled: !canReprint || !!hold, description: !canReprint ? t('bundles.hold.notOpen') : hold ? t(`bundles.hold.${hold}`) : undefined, onSelect: () => actions?.onDialog?.({ kind: 'reprint', bundleIds: [row.id] }) }]
+          : []),
+        ...(daily && daily.can.bundles
+          ? (() => {
+              const split = say(tw, splitHeld(row, workOrder.status, daily.can))
+              return [{ id: 'split', label: tw('split.menu'), disabled: !!split, description: split ?? undefined, onSelect: () => actions?.daily?.onDialog?.({ kind: 'split', bundleId: row.id }) }]
+            })()
+          : []),
+      ]
     }
     return [
       { colId: 'code', headerName: t('bundles.col.code'), field: 'code', minWidth: 170, flex: 1.2, cellRenderer: CodeCell },
@@ -129,7 +121,7 @@ function BundleList({ workOrder, data, model, actions }: { workOrder: WorkOrder;
       { colId: 'hides', headerName: t('bundles.col.hides'), minWidth: 150, flex: 1, valueGetter: (params) => (params.data ? params.data.hides.map((hide) => hide.code).join(', ') : '') },
       { colId: 'ticket', headerName: t('bundles.col.ticket'), minWidth: 120, flex: 0.8, cellRenderer: TicketCell },
       ...(daily?.bundleHolds ? [{ colId: 'hold', headerName: tw('bundles.onHoldCol'), minWidth: 100, flex: 0.6, cellRenderer: ({ data: row }: ICellRendererParams<BundleRow>) => (row ? onHold.has(row.id) ? <Tag tone="danger">{tw('bundles.onHold')}</Tag> : <span>—</span> : null) }] : []),
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<BundleRow>({ items: menu, menuLabel: (row) => t('bundles.rowMenu', { code: row.code }) }),
     ]
   }, [t, tw, locale, scannedSeqs, opOf, canReprint, workOrder.status, model.can.bundles, actions, daily, onHold])
 

@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Archive, Download, MoreHorizontal, PencilLine, Plus, RotateCcw, Search, Upload } from 'lucide-react'
-import { Field, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Archive, Download, PencilLine, Plus, RotateCcw, Search, Upload } from 'lucide-react'
+import { Field, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, TokenChip } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -181,29 +181,6 @@ function OperationsList({ model, actions }: { model: OperationsListViewModel; ac
           )}
         </span>
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<OperationRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { code: data.code }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: recordHref(data) },
-            { id: 'tab', label: t('list.openNewTab'), href: recordHref(data), target: '_blank' },
-            { id: 'used', label: t('operations.list.openUsed'), href: `${recordHref(data)}?tab=whereused` },
-            // B-W2b-235: the operation's minutes and versions; Propose SMV change.
-            { id: 'minutes', label: td('menu.openMinutes'), href: `${recordHref(data)}?tab=minutes` },
-            ...(canPropose && data.status === 'ACTIVE' ? [{ id: 'propose', label: td('propose.open'), onSelect: () => latest.current.actions?.onProposeSmv?.(data.id) }] : []),
-            {
-              id: 'copy',
-              label: t('list.copyCode'),
-              onSelect: () => {
-                void navigator.clipboard?.writeText(data.code).catch(() => undefined)
-              },
-            },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'code', headerName: t('operations.col.operation'), field: 'code', minWidth: 200, flex: 2, cellRenderer: CodeCell },
       { colId: 'kind', headerName: t('operations.col.department'), field: 'workCentreKind', minWidth: 130, flex: 1, valueFormatter: (params) => t(`department.${params.value as string}`) },
@@ -221,7 +198,24 @@ function OperationsList({ model, actions }: { model: OperationsListViewModel; ac
       },
       { colId: 'used', headerName: t('operations.col.used'), field: 'usedIn', minWidth: 150, flex: 1, type: 'rightAligned', cellRenderer: UsedCell },
       { colId: 'status', headerName: t('operations.col.status'), field: 'status', minWidth: 100, maxWidth: 130, cellRenderer: StatusCell },
-      { colId: 'more', headerName: t('list.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<OperationRow>({
+        items: (data) => [
+          { id: 'open', label: t('list.open'), href: recordHref(data) },
+          { id: 'tab', label: t('list.openNewTab'), href: recordHref(data), target: '_blank' },
+          { id: 'used', label: t('operations.list.openUsed'), href: `${recordHref(data)}?tab=whereused` },
+          // B-W2b-235: the operation's minutes and versions; Propose SMV change.
+          { id: 'minutes', label: td('menu.openMinutes'), href: `${recordHref(data)}?tab=minutes` },
+          ...(canPropose && data.status === 'ACTIVE' ? [{ id: 'propose', label: td('propose.open'), onSelect: () => latest.current.actions?.onProposeSmv?.(data.id) }] : []),
+          {
+            id: 'copy',
+            label: t('list.copyCode'),
+            onSelect: () => {
+              void navigator.clipboard?.writeText(data.code).catch(() => undefined)
+            },
+          },
+        ],
+        menuLabel: (data) => t('list.rowMenu', { code: data.code }),
+      }),
     ]
   }, [t, td, locale, recordHref, canPropose])
 

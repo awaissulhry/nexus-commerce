@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Download, MoreHorizontal } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download } from 'lucide-react'
+import { EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../../list-frame/model'
@@ -78,18 +78,6 @@ function List({ model, actions, tools, keys, onHelp }: { model: RibaUnpaidListMo
         </span>
       ) : null
     const amount = (field: 'amount' | 'unpaidFee' | 'invoiceOpen') => ({ data }: ICellRendererParams<RibaUnpaidItem>) => (data ? <span className="fw-fin-num">{money(data[field], data.currency, locale)}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<RibaUnpaidItem>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': p('ribaUnpaid.rowMenu', { invoice: data.invoice.number ?? '—' }) }}
-          items={[
-            { id: 'invoice', label: p('ribaUnpaid.openInvoice'), href: href(data) },
-            { id: 'batch', label: p('ribaUnpaid.openBatch'), href: `${latest.current}/finance/payments?riba=${data.batchId}` },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'invoice', headerName: p('riba.col.invoice'), minWidth: 170, flex: 1.1, cellRenderer: InvoiceCell },
       { colId: 'customer', headerName: p('riba.col.customer'), minWidth: 160, flex: 1.2, cellRenderer: CustomerCell },
@@ -101,9 +89,15 @@ function List({ model, actions, tools, keys, onHelp }: { model: RibaUnpaidListMo
             { colId: 'open', headerName: p('ribaUnpaid.col.open'), minWidth: 120, flex: 0.8, type: 'rightAligned', cellRenderer: amount('invoiceOpen') },
           ]
         : []),
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<RibaUnpaidItem>({
+        items: (data) => [
+          { id: 'invoice', label: p('ribaUnpaid.openInvoice'), href: href(data) },
+          { id: 'batch', label: p('ribaUnpaid.openBatch'), href: `${latest.current}/finance/payments?riba=${data.batchId}` },
+        ],
+        menuLabel: (data) => p('ribaUnpaid.rowMenu', { invoice: data.invoice.number ?? '—' }),
+      }),
     ]
-  }, [p, t, locale, model.price])
+  }, [p, locale, model.price])
 
   const items = model.items
   const picked = (items ?? []).filter((row) => selected.includes(row.itemId))

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { MoreHorizontal, PauseCircle, Plus, Printer, Rocket, Search, Zap } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, ProgressBar } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -308,22 +308,6 @@ function WorkOrdersList({ model, actions }: { model: WorkOrdersListModel; action
       const row = readiness?.[data.id]
       return row ? <ReadinessPill word={row.word} date={row.date} /> : <span>—</span>
     }
-    const MoreCell = ({ data }: ICellRendererParams<WorkOrderRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: href(data) },
-            { id: 'tab', label: t('list.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'cutting', label: t('tab.cutting'), href: `${href(data)}?tab=cutting` },
-            { id: 'traveller', label: ts('docs.openTraveller'), href: travellersHref(model.prefix, [data.id]), target: '_blank' },
-            // F-PR-22: an office note on this work order (or its sales orders), with @ and its supervisor asked.
-            { id: 'note', label: tn('open.row'), ...(rowNoteWaitWords ? { disabled: true, description: rowNoteWaitWords } : { onSelect: () => latest.current.actions?.onNote?.([data.id], 'row') }) },
-          ]}
-        />
-      ) : null
     // F-PR-03: Pieces, Readiness, Priority and Site under Columns ▾ (shown when a layout asks); the ids are the export's (B-PR-34).
     const later = (column: ColDef<WorkOrderRow>): ColDef<WorkOrderRow> => ({ ...column, hide: true, context: { ...((column.context as object | undefined) ?? {}), optIn: true } })
     return [
@@ -349,7 +333,17 @@ function WorkOrdersList({ model, actions }: { model: WorkOrdersListModel; action
       later({ colId: 'site', headerName: t('col.site'), field: 'siteCode', minWidth: 80, flex: 0.5 }),
       // F-PR-18 (the export's column id `customerUrgency`): under Columns ▾.
       later({ colId: 'customerUrgency', headerName: tw('urgency.column'), headerTooltip: tw('urgency.hint'), minWidth: 150, flex: 0.9, sortable: false, cellRenderer: UrgencyCell }),
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<WorkOrderRow>({
+        items: (data) => [
+          { id: 'open', label: t('list.open'), href: href(data) },
+          { id: 'tab', label: t('list.openNewTab'), href: href(data), target: '_blank' },
+          { id: 'cutting', label: t('tab.cutting'), href: `${href(data)}?tab=cutting` },
+          { id: 'traveller', label: ts('docs.openTraveller'), href: travellersHref(model.prefix, [data.id]), target: '_blank' },
+          // F-PR-22: an office note on this work order (or its sales orders), with @ and its supervisor asked.
+          { id: 'note', label: tn('open.row'), ...(rowNoteWaitWords ? { disabled: true, description: rowNoteWaitWords } : { onSelect: () => latest.current.actions?.onNote?.([data.id], 'row') }) },
+        ],
+        menuLabel: (data) => t('list.rowMenu', { number: data.number }),
+      }),
     ]
   }, [t, tw, ts, tsv, locale, model.prefix, model.can.orders, model.now, names, readiness, /* F-PR-22 */ tn, rowNoteWaitWords, /* F-SA-283 */ tp])
 

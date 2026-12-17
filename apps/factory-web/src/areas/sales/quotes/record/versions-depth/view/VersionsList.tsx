@@ -3,7 +3,7 @@
 import { useMemo, useRef } from 'react'
 import { ArrowLeftRight, Download } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../../lib/i18n/provider'
@@ -45,12 +45,6 @@ export function VersionsList({ model, actions }: { model: VersionsListModel; act
 
   const columns = useMemo<ColDef<QuoteVersionRow>[]>(() => {
     const StatusCell = ({ data }: ICellRendererParams<QuoteVersionRow>) => (data ? <Pill tone={STATUS_TONE[data.status]}>{sales(`status.${data.status}`)}</Pill> : null)
-    const PdfCell = ({ data }: ICellRendererParams<QuoteVersionRow>) =>
-      data?.document ? (
-        <Button size="sm" variant="quiet" onClick={() => latest.current?.onDownload?.(data.document!.fileId)} aria-label={t('versions.downloadOf', { revision: data.revision })}>
-          <Download size={14} aria-hidden /> {sales('versions.download')}
-        </Button>
-      ) : null
     const decision = (version: QuoteVersionRow) =>
       version.acceptance
         ? sales('versions.acceptedBy', { name: version.acceptance.signerName, at: formatDateTime(version.acceptance.acceptedAt, { locale }) })
@@ -69,7 +63,24 @@ export function VersionsList({ model, actions }: { model: VersionsListModel; act
       ...(model.grains.price ? ([{ colId: 'total', headerName: sales('versions.col.total'), minWidth: 190, type: 'rightAligned', valueGetter: (params) => (params.data ? `${money(params.data.netAmount, params.data.currency, locale)} / ${money(params.data.grossAmount, params.data.currency, locale)}` : '') }] satisfies ColDef<QuoteVersionRow>[]) : []),
       { colId: 'changed', headerName: sales('versions.col.changed'), minWidth: 200, flex: 1.4, wrapText: true, autoHeight: true, valueGetter: (params) => params.data?.changeNote ?? '—' },
       { colId: 'decision', headerName: sales('versions.col.decision'), minWidth: 200, flex: 1.2, wrapText: true, autoHeight: true, valueGetter: (params) => (params.data ? decision(params.data) : '') },
-      { colId: 'pdf', headerName: sales('versions.col.pdf'), minWidth: 120, sortable: false, cellRenderer: PdfCell },
+      // N12: the PDF's Download is the row's verb, in the design system's actionsColumn (pinned right, its width measured).
+      actionsColumn<QuoteVersionRow>({
+        primary: (row) =>
+          row.document
+            ? [
+                {
+                  id: 'pdf',
+                  label: (
+                    <>
+                      <Download size={14} aria-hidden /> {sales('versions.download')}
+                    </>
+                  ),
+                  onClick: (version) => latest.current?.onDownload?.(version.document!.fileId),
+                  ariaLabel: (version) => t('versions.downloadOf', { revision: version.revision }),
+                },
+              ]
+            : [],
+      }),
     ]
     // who() reads the people and the person through the closure.
   }, [t, sales, locale, model.grains.price, model.people, model.me])

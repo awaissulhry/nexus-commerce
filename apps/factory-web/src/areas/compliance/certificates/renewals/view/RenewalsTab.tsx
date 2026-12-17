@@ -4,7 +4,7 @@ import { useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { ArrowRight, Circle, CircleCheck, Download, FileText, MoreHorizontal, RefreshCw } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue, Menu, type MenuItemDef, type TimelineStep } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Skeleton, Tag } from '@nexus/ui/primitives'
 import { Timeline } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
@@ -297,24 +297,23 @@ function ChangesList({ model, can, prefix, actions }: { model: RenewalsModel; ca
           <span className="fw-q-hint">{t('ren.changes.noFile')}</span>
         )
       ) : null
-    const ActionsCell = ({ data }: ICellRendererParams<Review>) => {
-      if (!data) return null
+    const rowMenu = (data: Review): MenuItemDef[] => {
       const verbs = reviewVerbs(data)
       const items: MenuItemDef[] = verbs.map((verb) => {
         const why = reviewHeld(can, verb)
         return { id: verb, label: t(`ren.verb.${verb}`), onSelect: () => live.current.actions?.onDialog?.({ kind: verb, reviewId: data.id }), ...(why ? { disabled: true, description: t(why) } : {}) }
       })
       if (items.length === 0) items.push({ id: 'none', label: t('ren.verb.none'), disabled: true, description: t(`ren.status.${data.status}`) })
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('ren.changes.menu', { code: data.style.code, revision: data.revision.revision }) }} items={items} />
+      return items
     }
-    const column = (colId: string, header: string, cellRenderer: ColDef<Review>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }): ColDef<Review> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
+    const column = (colId: string, header: string, cellRenderer: ColDef<Review>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<Review> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       column('revision', t('ren.changes.col.revision'), RevisionCell, { flex: 1.5, minWidth: 230 }),
       column('change', t('ren.changes.col.change'), ChangeCell, { flex: 2.4, minWidth: 280 }),
       column('needed', t('ren.changes.col.needed'), NeededCell, { flex: 1.7, minWidth: 250 }),
       column('status', t('ren.changes.col.status'), StatusCell, { flex: 1.3, minWidth: 170 }),
       column('file', t('ren.changes.col.file'), FileCell, { flex: 1.2, minWidth: 160 }),
-      { ...column('actions', t('ren.changes.col.actions'), ActionsCell, { width: 72, minWidth: 72 }), suppressHeaderMenuButton: true },
+      actionsColumn<Review>({ items: rowMenu, menuLabel: (data) => t('ren.changes.menu', { code: data.style.code, revision: data.revision.revision }) }),
     ]
   }, [t, day, prefix, can])
 

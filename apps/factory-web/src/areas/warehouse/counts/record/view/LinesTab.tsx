@@ -1,9 +1,9 @@
 'use client'
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Check, MoreHorizontal, PackagePlus, Search } from 'lucide-react'
-import { Banner, Card, EmptyState, KeyValue, Menu } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { AlertCircle, Check, PackagePlus, Search } from 'lucide-react'
+import { Banner, Card, EmptyState, KeyValue } from '@nexus/ui/components'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 // B-W2b-320: frozen lines and the places the count blocks (SCM-226; conn "Locations (blocked during a count)").
@@ -243,15 +243,6 @@ export function LinesTab({ value, model, actions }: { value: CountRecord; model:
         </span>
       )
     }
-    const MoreCell = ({ data }: ICellRendererParams<CountLine>) =>
-      data && data.origin === 'ADDED' && editable ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('line.menu', { seq: data.seq }) }}
-          items={[{ id: 'remove', label: t('line.remove'), onSelect: () => latest.current?.onRemoveLine?.(data) }]}
-        />
-      ) : null
     return [
       { colId: 'seq', headerName: t('line.col.seq'), minWidth: 70, maxWidth: 90, cellRenderer: SeqCell },
       { colId: 'place', headerName: t('line.col.place'), minWidth: 140, flex: 1, cellRenderer: PlaceCell },
@@ -273,7 +264,10 @@ export function LinesTab({ value, model, actions }: { value: CountRecord; model:
       { colId: 'unit', headerName: t('line.col.unit'), minWidth: 90, flex: 0.5, cellRenderer: UnitCell },
       { colId: 'by', headerName: t('line.col.by'), minWidth: 140, flex: 0.9, autoHeight: true, cellRenderer: ByCell },
       { colId: 'state', headerName: t('line.col.state'), minWidth: 160, flex: 1, autoHeight: true, cellRenderer: StateCell },
-      { colId: 'more', headerName: t('col.actions'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<CountLine>({
+        items: (data) => (data.origin === 'ADDED' && editable ? [{ id: 'remove', label: t('line.remove'), onSelect: () => latest.current?.onRemoveLine?.(data) }] : []),
+        menuLabel: (data) => t('line.menu', { seq: data.seq }),
+      }),
     ]
   }, [t, td, locale, model.timeZone, value.countTeam, editable])
 

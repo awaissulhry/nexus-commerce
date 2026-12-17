@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { AlertCircle, ArrowRightLeft, Check, Download, IdCard, MoreHorizontal, Plus, Search, Upload, Users } from 'lucide-react'
-import { Banner, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, SegmentedControl, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
@@ -176,25 +176,17 @@ function Employees({ model, actions, extra, teamThread, teamThreadEmpty }: { mod
           {data.leaving && <span className="fw-pp-sub">{t('status.lastDay', { day: day(data.leaving.lastWorkingDay), count: data.leaving.openSteps })}</span>}
         </span>
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<Employee>) => {
-      if (!data) return null
+    const rowItems = (data: Employee): MenuItemDef[] => {
       const left = data.status === 'LEFT'
       const loanHeld = !can.manageLoans ? t('held.noManageLoans') : left ? t('held.left') : null
       const leaverHeld = !can.manageLeavers ? t('held.noManageLeavers') : left ? t('held.left') : data.leaving ? t('held.alreadyLeaving') : null
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { name: data.name }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: href(data) },
-            { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'badge', label: t('list.printBadge'), onSelect: () => act.current?.onBadges?.([personOf(data)]) },
-            { id: 'loan', label: t('list.loan'), disabled: loanHeld !== null, description: loanHeld ?? undefined, onSelect: () => act.current?.onLoan?.(personOf(data)) },
-            { id: 'leaver', label: t('list.leaver'), disabled: leaverHeld !== null, description: leaverHeld ?? undefined, onSelect: () => act.current?.onLeaver?.(personOf(data)) },
-          ]}
-        />
-      )
+      return [
+        { id: 'open', label: t('list.open'), href: href(data) },
+        { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
+        { id: 'badge', label: t('list.printBadge'), onSelect: () => act.current?.onBadges?.([personOf(data)]) },
+        { id: 'loan', label: t('list.loan'), disabled: loanHeld !== null, description: loanHeld ?? undefined, onSelect: () => act.current?.onLoan?.(personOf(data)) },
+        { id: 'leaver', label: t('list.leaver'), disabled: leaverHeld !== null, description: leaverHeld ?? undefined, onSelect: () => act.current?.onLeaver?.(personOf(data)) },
+      ]
     }
     const list: ColDef<Employee>[] = [
       { colId: 'name', headerName: t('col.name'), minWidth: 200, flex: 1.3, cellRenderer: NameCell },
@@ -213,7 +205,7 @@ function Employees({ model, actions, extra, teamThread, teamThreadEmpty }: { mod
       { colId: 'badge', headerName: t('col.badge'), minWidth: 110, flex: 0.5, cellRenderer: BadgeCell },
       { colId: 'notice', headerName: t('col.notice'), minWidth: 150, flex: 0.6, cellRenderer: NoticeCell },
       { colId: 'status', headerName: t('col.status'), minWidth: 160, flex: 0.7, cellRenderer: StatusCell },
-      { colId: 'more', headerName: t('col.actions'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<Employee>({ items: rowItems, menuLabel: (data) => t('list.rowMenu', { name: data.name }) }),
     ]
     const site = siteColumn<Employee>(scope, (row) => row.site.id, t('col.site'))
     // owr-gh-s2-nl-people V05-P08: a person of another company's site (not in this scope's sites) shows their own site's name, not a blank.

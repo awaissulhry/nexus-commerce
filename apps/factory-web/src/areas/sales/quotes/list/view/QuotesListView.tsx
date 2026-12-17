@@ -3,9 +3,9 @@
 import { drawnLater } from '@nexus/factory-domain/numbering/format'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Copy, FileText, MoreHorizontal, Plus, Search } from 'lucide-react'
-import { Banner, EmptyState, Field, KeyValue, Menu, MetricStrip } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { Copy, FileText, Plus, Search } from 'lucide-react'
+import { Banner, EmptyState, Field, KeyValue, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Pill, RadioCard, Select, Spinner, Tag, TokenChip } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -26,7 +26,7 @@ import { WhereChips, type WhereChipWords } from '../../../_shared/where-cell/vie
 import { CANCELLABLE_QUOTES, orderMakeable, quoteBarOf, type QuoteActKind } from '../bar'
 import { heldRowItem, ManyActDialog, ManyBar } from '../../../_shared/many-acts/view/ManyActDialog'
 import { replyPortalHeld } from '../../../orders/list/reply-many' // cq fx5 W3-2
-import { MessagesHeader, MORE_CELL } from '../../../_shared/list-heads/ListHeads' // cq fx2 W-05: narrow headers whole
+import { MessagesHeader } from '../../../_shared/list-heads/ListHeads' // cq fx2 W-05: narrow headers whole
 import { TaskNewDialog } from '../../../../../record-panels/tasks/view/TaskNewDialog'
 import { QuoteDialogs } from '../../record/view/Dialogs'
 import { ReplyManyDialog } from '../../../orders/list/view/ReplyManyDialog' // F-CQ-304
@@ -220,36 +220,35 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
         ...(rights?.tasks ? [{ id: 'addTask', label: t('list.row.addTask'), onSelect: act('addTask') }] : []),
       ]
     }
-    const MoreCell = ({ data }: ICellRendererParams<QuoteListRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: recordHref(data) },
-            { id: 'tab', label: t('list.openNewTab'), href: recordHref(data), target: '_blank' },
-            // ---- F-CQ-204 (10-design §7; C1, C28): the quote's next steps in its OWN windows, here — each only with its right, by its state.
-            ...rowActs(data),
-            // F-CQ-102 (Q1-B1, Q1-B7): the priced PDF only for a reader who sees prices (the API refuses the others), in the quote's own language.
-            ...(latest.current.model.grains.price ? [{ id: 'pdf', label: t('action.previewPdf'), icon: <FileText size={14} aria-hidden />, href: previewHref(data.id, data.language ?? 'it'), target: '_blank' as const }] : []),
-            // B-W2a-49 (SAL-155): a new draft copied from this quote, for this customer or another.
-            // F-CQ-102 (Q1-B9): not drawn without the right (never a held act for a missing right).
-            ...(live.current.manage
-              ? [
-                  {
-                    id: 'duplicate',
-                    label: t('action.duplicate'),
-                    icon: <Copy size={14} aria-hidden />,
-                    onSelect: () => live.current.actions?.onDuplicateStart?.(data),
-                  },
-                ]
-              : []),
-            { id: 'copy', label: t('action.copyNumber'), onSelect: () => void navigator.clipboard?.writeText(data.number).catch(() => undefined) },
-            ...(live.current.manage && CANCELLABLE_QUOTES.includes(data.status) ? [{ id: 'cancel', label: t('action.cancel'), tone: 'danger' as const, onSelect: () => live.current.actions?.onRowAct?.(data, 'cancel') }] : []),
-          ]}
-        />
-      ) : null
+    // The ⋯ column (N12: the design system's actionsColumn, pinned right, its width measured): the same items in both shapes.
+    const moreColumn: ColDef<QuoteListRow> = {
+      ...actionsColumn<QuoteListRow>({
+        items: (data) => [
+          { id: 'open', label: t('list.open'), href: recordHref(data) },
+          { id: 'tab', label: t('list.openNewTab'), href: recordHref(data), target: '_blank' },
+          // ---- F-CQ-204 (10-design §7; C1, C28): the quote's next steps in its OWN windows, here — each only with its right, by its state.
+          ...rowActs(data),
+          // F-CQ-102 (Q1-B1, Q1-B7): the priced PDF only for a reader who sees prices (the API refuses the others), in the quote's own language.
+          ...(latest.current.model.grains.price ? [{ id: 'pdf', label: t('action.previewPdf'), icon: <FileText size={14} aria-hidden />, href: previewHref(data.id, data.language ?? 'it'), target: '_blank' as const }] : []),
+          // B-W2a-49 (SAL-155): a new draft copied from this quote, for this customer or another.
+          // F-CQ-102 (Q1-B9): not drawn without the right (never a held act for a missing right).
+          ...(live.current.manage
+            ? [
+                {
+                  id: 'duplicate',
+                  label: t('action.duplicate'),
+                  icon: <Copy size={14} aria-hidden />,
+                  onSelect: () => live.current.actions?.onDuplicateStart?.(data),
+                },
+              ]
+            : []),
+          { id: 'copy', label: t('action.copyNumber'), onSelect: () => void navigator.clipboard?.writeText(data.number).catch(() => undefined) },
+          ...(live.current.manage && CANCELLABLE_QUOTES.includes(data.status) ? [{ id: 'cancel', label: t('action.cancel'), tone: 'danger' as const, onSelect: () => live.current.actions?.onRowAct?.(data, 'cancel') }] : []),
+        ],
+        menuLabel: (data) => t('list.rowMenu', { number: data.number }),
+      }),
+      ...REDRAW_ON_NEW_ROW,
+    }
     // ---- F-CQ-102 / F-CQ-104 (10-design §4.1; C27): the host's columns by the list's OWN room — no Customer column (one customer's
     // tab); M− 720–839 the base row (the date folds under the chips) · M + Valid until · L + Updated, Pieces (+ Net, Total with the price
     // grain) · XL + Approval; Margin % a Customise choice. A column the room leaves out is hidden and an opt-in choice in Customise
@@ -273,7 +272,7 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
         ...(model.grains.margin ? [{ colId: 'margin', headerName: marginLabel, field: 'marginPct', minWidth: 150, flex: 0, cellRenderer: MarginCell, hide: true, context: { optIn: true } } satisfies ColDef<QuoteListRow>] : []),
         wider({ colId: 'approval', headerName: t('list.col.approval'), field: 'approval', minWidth: 120, maxWidth: 140, cellRenderer: ApprovalCell }, 'XL'),
         ...(model.unread ? ([{ colId: 'newMessages', headerName: l('column'), headerTooltip: l('columnHint'), headerComponent: MessagesHeader /* cq fx2 W-05 */, minWidth: 52, maxWidth: 64, sortable: false, valueGetter: ({ data }: { data?: QuoteListRow }) => unreadValue(data ? latest.current.model.unread?.[data.id] : undefined), cellRenderer: NewMessagesCell }] satisfies ColDef<QuoteListRow>[]) : []),
-        { colId: 'more', headerName: t('list.col.more'), ...REDRAW_ON_NEW_ROW, minWidth: 56, maxWidth: 56, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellClass: MORE_CELL, headerClass: MORE_CELL /* cq fx2 W-05 */, cellRenderer: MoreCell },
+        moreColumn,
       ]
     }
     // ---- end F-CQ-102 / F-CQ-104
@@ -298,8 +297,7 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
       { colId: 'approval', headerName: t('list.col.approval'), field: 'approval', minWidth: 125, flex: 1, cellRenderer: ApprovalCell },
       { colId: 'valid', headerName: t('list.col.validUntil'), field: 'validUntil', minWidth: 130, flex: 1, cellRenderer: ValidCell },
       { colId: 'updated', headerName: t('list.col.updated'), field: 'updatedAt', minWidth: 125, flex: 1, valueFormatter: (params) => (params.value ? formatDate(params.value as string, { locale }) : '—') },
-      // cq fx2 W-05 / W-12: the ⋯ whole in 56 px (no word over it), the page 32 px narrower (it scrolled 51 px at 1440).
-      { colId: 'more', headerName: t('list.col.more'), ...REDRAW_ON_NEW_ROW, minWidth: 56, maxWidth: 56, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellClass: MORE_CELL, headerClass: MORE_CELL, cellRenderer: MoreCell },
+      moreColumn,
     ]
     // The cells read the words, the language and the person's grains through the closure: a change rebuilds them.
   }, [t, l, locale, model.grains.price, model.grains.margin, model.today, recordHref, model.prefix, model.unread /* B-TH-257 */, model.readsRequests, model.readsOrders, host, tier, fold, say, model.customerName /* F-CQ-102 */])

@@ -75,7 +75,7 @@ describe('owr-gh-s2-nl-quality — the inspection report on an address that name
 describe('owr-gh-s2-nl-quality — cells that hold their value', () => {
   it('Inspections: Status takes the chip + Amended on one line, the subject id and the lot words whole; only a plan code in the code font', () => {
     const view = source('./inspections/view/InspectionsView.tsx')
-    const widths = minWidths(view, "column('inspection'", "column('actions'")
+    const widths = minWidths(view, "column('inspection'", 'actionsColumn<ListRow>(')
     expect(widths.status).toBe(290)
     expect(widths.workOrder).toBe(230)
     expect(widths.lot).toBe(170)
@@ -84,11 +84,13 @@ describe('owr-gh-s2-nl-quality — cells that hold their value', () => {
   })
 
   it('CAPA: two source ids whole; the table is no wider than before (Customer and Owner give the room)', () => {
-    const widths = minWidths(source('./capa/list/view/CapaListView.tsx'), "{ colId: 'number'", "cellRenderer: MoreCell }")
+    // N12 (2026-12-17): the ⋯ column is the design system's actionsColumn (it measures its own width), so the sum is the data
+    // columns' alone: 1718 − the old 84 px ⋯.
+    const widths = minWidths(source('./capa/list/view/CapaListView.tsx'), "{ colId: 'number'", "cellRenderer: AgeCell }")
     expect(widths.sources).toBe(230)
     expect(widths.customer).toBe(130)
     expect(widths.owner).toBe(130)
-    expect(Object.values(widths).reduce((sum, width) => sum + width, 0)).toBe(1718)
+    expect(Object.values(widths).reduce((sum, width) => sum + width, 0)).toBe(1634)
   })
 
   it('Complaints: the style · size and the batch id whole; the long heads say their name on hover', () => {

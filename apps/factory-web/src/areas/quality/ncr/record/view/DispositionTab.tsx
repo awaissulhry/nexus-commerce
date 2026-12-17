@@ -4,7 +4,7 @@ import { useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { BadgeCheck, Hammer, PackageCheck, Plus, Trash2 } from 'lucide-react'
 import { Banner, Card, EmptyState } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { Decision, NcrRecord } from '../../api'
@@ -134,30 +134,6 @@ export function DispositionTab({ model, record, words, actions }: { model: NcrRe
         </span>
       )
     }
-    const DoCell = ({ data }: ICellRendererParams<Decision>) => {
-      if (!data) return null
-      const held = decisionHeld(data, record, model.can, model.me)
-      if (data.doneAt) return <span className="fw-ncr-r-sub">{r('decisionState.DONE')}</span>
-      const kind = carryKindOf(data)
-      const gap = carryGap(data, ncr)
-      const carryHeld = say(held.carryOut) ?? (gap ? r(gap) : null)
-      return (
-        <span className="fw-ncr-r-row">
-          {kind === 'rework' ? (
-            <Button size="xs" heldReason={carryHeld} onClick={() => act.current?.onDialog?.({ kind: 'rework', decisionId: data.id, operationId: '', description: data.note ?? '', busy: false, notice: null })}>
-              <Hammer size={13} aria-hidden /> {r('disposition.rework')}
-            </Button>
-          ) : (
-            <Button size="xs" heldReason={carryHeld} onClick={() => act.current?.onDialog?.({ kind: 'carryOut', decisionId: data.id, draft: EMPTY_CARRY, busy: false, notice: null })}>
-              <PackageCheck size={13} aria-hidden /> {r(kind === 'none' ? 'disposition.markDone' : 'disposition.carryOut')}
-            </Button>
-          )}
-          <Button size="xs" variant="quiet" heldReason={say(held.edit)} aria-label={r('disposition.removeOne', { seq: data.seq })} onClick={() => act.current?.onDialog?.({ kind: 'removeDecision', decisionId: data.id, busy: false, notice: null })}>
-            <Trash2 size={13} aria-hidden /> {r('disposition.remove')}
-          </Button>
-        </span>
-      )
-    }
     return [
       { colId: 'code', headerName: r('col.decision'), minWidth: 190, flex: 1.1, cellRenderer: CodeCell },
       { colId: 'quantity', headerName: t('col.quantity'), minWidth: 140, flex: 0.6, cellRenderer: QuantityCell },
@@ -165,7 +141,35 @@ export function DispositionTab({ model, record, words, actions }: { model: NcrRe
       { colId: 'state', headerName: r('col.state'), minWidth: 140, flex: 0.7, cellRenderer: StateCell },
       { colId: 'outcome', headerName: r('col.outcome'), minWidth: 190, flex: 1.1, cellRenderer: OutcomeCell },
       { colId: 'note', headerName: r('col.note'), minWidth: 170, flex: 1, cellRenderer: NoteCell },
-      { colId: 'do', headerName: t('col.actions'), minWidth: 230, flex: 1, sortable: false, cellRenderer: DoCell },
+      // An open decision's carry-out (rework, carry out or mark done) and Remove, each held with its reason; a done one offers none (its
+      // State says done).
+      actionsColumn<Decision>({
+        primary: (data) => {
+          if (data.doneAt) return [] as const
+          const kind = carryKindOf(data)
+          return [
+            {
+              id: 'carry',
+              label: kind === 'rework' ? <><Hammer size={13} aria-hidden /> {r('disposition.rework')}</> : <><PackageCheck size={13} aria-hidden /> {r(kind === 'none' ? 'disposition.markDone' : 'disposition.carryOut')}</>,
+              onClick: (row: Decision) =>
+                carryKindOf(row) === 'rework'
+                  ? act.current?.onDialog?.({ kind: 'rework', decisionId: row.id, operationId: '', description: row.note ?? '', busy: false, notice: null })
+                  : act.current?.onDialog?.({ kind: 'carryOut', decisionId: row.id, draft: EMPTY_CARRY, busy: false, notice: null }),
+              disabled: (row: Decision) => {
+                const gap = carryGap(row, ncr)
+                return say(decisionHeld(row, record, model.can, model.me).carryOut) ?? (gap ? r(gap) : null)
+              },
+            },
+            {
+              id: 'remove',
+              label: <><Trash2 size={13} aria-hidden /> {r('disposition.remove')}</>,
+              onClick: (row: Decision) => act.current?.onDialog?.({ kind: 'removeDecision', decisionId: row.id, busy: false, notice: null }),
+              disabled: (row: Decision) => say(decisionHeld(row, record, model.can, model.me).edit),
+              ariaLabel: (row: Decision) => r('disposition.removeOne', { seq: row.seq }),
+            },
+          ] as const
+        },
+      }),
     ]
   }, [t, r, say, person, when, amount, locale, record, ncr, model.can, model.me, model.cells, model.prefix])
 

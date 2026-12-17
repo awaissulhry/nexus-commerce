@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { ChevronDown, FilePen, Inbox, MoreHorizontal, Plus, ShoppingCart, UserRound, X, XCircle } from 'lucide-react'
 import { DetailPopover, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
 import { useCardList } from '@nexus/ui/grid/card-list/index' // cq fx5 W-09: the phone (the list's cards) folds Kind and How it came
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { Banner } from '@nexus/ui/components' // owb-of4: what bulk Confirm did
 import { factsWordsOf, offersConfirm, type CatalogueConfirmed, type CatalogueFacts } from '../catalogue-facts' // owb-of4
@@ -103,7 +103,7 @@ import { WhereChips, type WhereChipWords } from '../../_shared/where-cell/view/W
 import { incomingBarOf, type IncomingActKind, type IncomingBarRights } from '../bar'
 import type { BulkPreview } from '../model'
 import { heldRowItem, ManyActDialog, ManyBar } from '../../_shared/many-acts/view/ManyActDialog'
-import { MessagesHeader, MORE_CELL } from '../../_shared/list-heads/ListHeads' // cq fx2 W-05: narrow headers whole
+import { MessagesHeader } from '../../_shared/list-heads/ListHeads' // cq fx2 W-05: narrow headers whole
 import type { ManyActActions, ManyActModel } from '../../_shared/many-acts/use-many-act'
 import type { TaskBatchModel } from '../../_shared/many-acts/use-task-batch'
 import { TaskNewDialog } from '../../../../record-panels/tasks/view/TaskNewDialog'
@@ -698,48 +698,45 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
       )
     }
     // ---- end F-CQ-103
-    const MoreCell = ({ data }: ICellRendererParams<IncomingRow>) => {
-      if (!data) return null
-      const request = data.request
-      const place = placeOf(data)
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('row.menu', { number: data.number }) }}
-          items={[
-            // F-CQ-103 (P0-B7): the change request's door (that request, `&open=`) only for a reader who answers it (orders.manage).
-            ...(place === 'approvals' ? (m.can.orders ? [{ id: 'open', label: t('door.approvals', { number: data.number }), href: openHref(data) }] : []) : [{ id: 'open', label: t('row.open'), onSelect: () => act()?.onOpen?.(data.id) }]),
-            ...(request ? [{ id: 'tab', label: t('row.openNewTab'), href: recordHref(m.prefix, request.id), target: '_blank' as const }] : []),
-            // F-CQ-204 (10-design §7): the request's next steps, each only with its right (never held for it), held by its state in words;
-            // no key letter in a label (the keys live in the ⓘ).
-            ...(request && isOpen(request.status) && m.can.manage
-              ? [
-                  ...(m.can.quotes ? [verbItem(data, request, 'quote', `${t('verb.quote')}…`)] : []),
-                  ...(m.can.orders ? [verbItem(data, request, 'order', t('row.makeOrder'))] : []),
-                  verbItem(data, request, 'assign', t('row.assign')),
-                  ...(request.status !== 'NEED_INFO' ? [verbItem(data, request, 'askInfo', `${t('verb.askInfo')}…`)] : []),
-                  { ...verbItem(data, request, 'decline', t('row.decline')), tone: 'danger' as const },
-                  verbItem(data, request, 'lost', t('verb.lost')),
-                ]
-              : []),
-            // F-CQ-204: a portal order sent: Accept as order / as quote, Refuse — its own window (orders.manage; as a quote + quotes.manage).
-            ...(data.kind === 'CATALOGUE_ORDER' && data.catalogueOrder?.status === 'SENT' && m.can.orders
-              ? [
-                  // owb-of4 (lead fix): the ONE Confirm window (owb-of5), the row's door's own words; Accept as quote and Refuse stay.
-                  { id: 'acceptOrder', label: so('incoming.confirm'), onSelect: () => act()?.onConfirmDoor?.(data) },
-                  ...(m.can.quotes ? [{ id: 'acceptQuote', label: `${t('catalogue.acceptQuote')}…`, onSelect: () => act()?.onCatalogueVerb?.(data, 'quote') }] : []),
-                  { id: 'refuse', label: `${t('catalogue.refuse')}…`, tone: 'danger' as const, onSelect: () => act()?.onCatalogueVerb?.(data, 'refuse') },
-                ]
-              : []),
-            // F-CQ-304: Reply to <customer>… on this one request or portal order (threads.post; a prospect's row has no customer to reply to).
-            ...(m.barRights?.threads && data.kind !== 'CHANGE_REQUEST' && data.party ? [heldRowItem('reply', t('row.reply', { customer: m.customerName ?? data.party.name }), replyPortalHeld(m.replyPortal, 'Inquiry', m.customerName ?? data.party.name) /* cq fx5 W3-2 */, () => act()?.onReply?.([data]))] : []),
-            ...(m.barRights?.tasks && data.kind !== 'CHANGE_REQUEST' ? [{ id: 'addTask', label: t('row.addTask'), onSelect: () => act()?.onRowVerb?.(data, 'addTask') }] : []),
-            { id: 'copy', label: t('row.copy'), onSelect: () => act()?.onCopy?.([data.number]) },
-          ]}
-        />
-      )
-    }
+    // N12 (Owner 2026-12-17): the row's ⋯ is the design system's actionsColumn (pinned right, it fits its button) — the host's
+    // columns and the page's share it.
+    const moreColumn = actionsColumn<IncomingRow>({
+      items: (data) => {
+        const request = data.request
+        const place = placeOf(data)
+        return [
+          // F-CQ-103 (P0-B7): the change request's door (that request, `&open=`) only for a reader who answers it (orders.manage).
+          ...(place === 'approvals' ? (m.can.orders ? [{ id: 'open', label: t('door.approvals', { number: data.number }), href: openHref(data) }] : []) : [{ id: 'open', label: t('row.open'), onSelect: () => act()?.onOpen?.(data.id) }]),
+          ...(request ? [{ id: 'tab', label: t('row.openNewTab'), href: recordHref(m.prefix, request.id), target: '_blank' as const }] : []),
+          // F-CQ-204 (10-design §7): the request's next steps, each only with its right (never held for it), held by its state in words;
+          // no key letter in a label (the keys live in the ⓘ).
+          ...(request && isOpen(request.status) && m.can.manage
+            ? [
+                ...(m.can.quotes ? [verbItem(data, request, 'quote', `${t('verb.quote')}…`)] : []),
+                ...(m.can.orders ? [verbItem(data, request, 'order', t('row.makeOrder'))] : []),
+                verbItem(data, request, 'assign', t('row.assign')),
+                ...(request.status !== 'NEED_INFO' ? [verbItem(data, request, 'askInfo', `${t('verb.askInfo')}…`)] : []),
+                { ...verbItem(data, request, 'decline', t('row.decline')), tone: 'danger' as const },
+                verbItem(data, request, 'lost', t('verb.lost')),
+              ]
+            : []),
+          // F-CQ-204: a portal order sent: Accept as order / as quote, Refuse — its own window (orders.manage; as a quote + quotes.manage).
+          ...(data.kind === 'CATALOGUE_ORDER' && data.catalogueOrder?.status === 'SENT' && m.can.orders
+            ? [
+                // owb-of4 (lead fix): the ONE Confirm window (owb-of5), the row's door's own words; Accept as quote and Refuse stay.
+                { id: 'acceptOrder', label: so('incoming.confirm'), onSelect: () => act()?.onConfirmDoor?.(data) },
+                ...(m.can.quotes ? [{ id: 'acceptQuote', label: `${t('catalogue.acceptQuote')}…`, onSelect: () => act()?.onCatalogueVerb?.(data, 'quote') }] : []),
+                { id: 'refuse', label: `${t('catalogue.refuse')}…`, tone: 'danger' as const, onSelect: () => act()?.onCatalogueVerb?.(data, 'refuse') },
+              ]
+            : []),
+          // F-CQ-304: Reply to <customer>… on this one request or portal order (threads.post; a prospect's row has no customer to reply to).
+          ...(m.barRights?.threads && data.kind !== 'CHANGE_REQUEST' && data.party ? [heldRowItem('reply', t('row.reply', { customer: m.customerName ?? data.party.name }), replyPortalHeld(m.replyPortal, 'Inquiry', m.customerName ?? data.party.name) /* cq fx5 W3-2 */, () => act()?.onReply?.([data]))] : []),
+          ...(m.barRights?.tasks && data.kind !== 'CHANGE_REQUEST' ? [{ id: 'addTask', label: t('row.addTask'), onSelect: () => act()?.onRowVerb?.(data, 'addTask') }] : []),
+          { id: 'copy', label: t('row.copy'), onSelect: () => act()?.onCopy?.([data.number]) },
+        ]
+      },
+      menuLabel: (data) => t('row.menu', { number: data.number }),
+    })
     const unreadOf = (row: IncomingRow | undefined) => (row ? latest.current.model.unread?.[row.id] : undefined)
     // B-TH-217: beside the reading pane the list reads like e-mail — the picture, who and what (one cell), the state.
     if (m.detail || m.catalogue) {
@@ -793,7 +790,7 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
         ...(m.unread
           ? [{ colId: 'newMessages', headerName: l('column'), headerTooltip: l('columnHint'), headerComponent: MessagesHeader /* cq fx2 W-05 */, minWidth: 52, maxWidth: 64, valueGetter: (params: { data?: IncomingRow }) => unreadValue(unreadOf(params.data)), cellRenderer: ({ data }: ICellRendererParams<IncomingRow>) => (data ? <LastMessageCell unread={unreadOf(data)} href={openHref(data)} record={data.number} /> : null) } satisfies ColDef<IncomingRow>]
           : []),
-        { colId: 'more', headerName: t('col.more'), minWidth: 56, maxWidth: 56, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellClass: MORE_CELL, headerClass: MORE_CELL /* cq fx2 W-05 */, cellRenderer: MoreCell },
+        moreColumn,
       ]
     }
     // ---- end F-CQ-103 / F-CQ-104
@@ -836,8 +833,7 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
             } satisfies ColDef<IncomingRow>,
           ]
         : []),
-      // cq fx2 W-05 / W-12: the ⋯ whole in 56 px (no word over it), the page 16 px narrower (it scrolled 15 px at 1440).
-      { colId: 'more', headerName: t('col.more'), minWidth: 56, maxWidth: 56, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellClass: MORE_CELL, headerClass: MORE_CELL, cellRenderer: MoreCell },
+      moreColumn,
     ]
     // The cells read the latest model and actions through `latest`.
     // eslint-disable-next-line react-hooks/exhaustive-deps

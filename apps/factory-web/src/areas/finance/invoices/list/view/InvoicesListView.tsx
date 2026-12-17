@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Download, FilePlus2, MoreHorizontal } from 'lucide-react'
-import { Banner, EmptyState, KeyValue, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Banner, EmptyState, KeyValue, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Checkbox, Pill, RadioCard, Select, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -123,40 +123,28 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
   const deferredState = model.deferred ?? null
   const latest = useRef({ deferred: deferredState, rows: shipped ?? [], can: model.can, actions, prefix: model.prefix })
   latest.current = { deferred: deferredState, rows: shipped ?? [], can: model.can, actions, prefix: model.prefix }
-  const ShippedMoreCell = useMemo(
-    () =>
-      function ShippedMore({ data }: ICellRendererParams<ShippedRow>) {
-        if (!data) return null
-        const now = latest.current
-        const group = groupOf(now.deferred, data.ddtId)
-        const groupWait = group ? deferredHeld(group, now.rows, now.can) : null
-        const ddtWait = ddtHeld(data)
-        return (
-          <Menu
-            label={<MoreHorizontal size={16} aria-hidden />}
-            align="right"
-            triggerProps={{ 'aria-label': d('deferred.rowMenu', { number: data.number }) }}
-            items={[
-              { id: 'one', label: d('deferred.invoiceOne'), disabled: !now.can.manageInvoices || !!ddtWait, description: !now.can.manageInvoices ? t('held.noManage') : ddtWait ? t(ddtWait.key) : undefined, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'fromDdts', ddtIds: [data.ddtId], partyId: data.partyId }) },
-              ...(group
-                ? [
-                    {
-                      id: 'month',
-                      label: d('deferred.monthVerb', { month: monthWords(group.month, locale), count: group.ddts.length }),
-                      disabled: !!groupWait,
-                      description: groupWait ? d(groupWait.key, groupWait.params) : undefined,
-                      onSelect: () => latest.current.actions?.onDialog?.({ kind: 'deferred', group }),
-                    },
-                  ]
-                : []),
-              ...data.drafts.map((id, index) => ({ id: `draft-${index}`, label: t('shipped.openDraft'), href: `${now.prefix}/finance/invoices/${id}` })),
-            ]}
-          />
-        )
-      },
-    [locale, t, d],
-  )
   const shippedColumns = useMemo<ColDef<ShippedRow>[]>(() => {
+    const shippedMenu = (data: ShippedRow): MenuItemDef[] => {
+      const now = latest.current
+      const group = groupOf(now.deferred, data.ddtId)
+      const groupWait = group ? deferredHeld(group, now.rows, now.can) : null
+      const ddtWait = ddtHeld(data)
+      return [
+        { id: 'one', label: d('deferred.invoiceOne'), disabled: !now.can.manageInvoices || !!ddtWait, description: !now.can.manageInvoices ? t('held.noManage') : ddtWait ? t(ddtWait.key) : undefined, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'fromDdts', ddtIds: [data.ddtId], partyId: data.partyId }) },
+        ...(group
+          ? [
+              {
+                id: 'month',
+                label: d('deferred.monthVerb', { month: monthWords(group.month, locale), count: group.ddts.length }),
+                disabled: !!groupWait,
+                description: groupWait ? d(groupWait.key, groupWait.params) : undefined,
+                onSelect: () => latest.current.actions?.onDialog?.({ kind: 'deferred', group }),
+              },
+            ]
+          : []),
+        ...data.drafts.map((id, index) => ({ id: `draft-${index}`, label: t('shipped.openDraft'), href: `${now.prefix}/finance/invoices/${id}` })),
+      ]
+    }
     const CustomerCell = ({ data }: ICellRendererParams<ShippedRow>) =>
       data ? (
         <span className="fw-fin-cell">
@@ -268,9 +256,9 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
       { colId: 'type', headerName: t('col.suggested'), minWidth: 178, flex: 1, cellRenderer: TypeCell },
       { colId: 'deadline', headerName: t('col.deadline'), minWidth: 136, flex: 1, cellRenderer: DeadlineCell },
       { colId: 'draft', headerName: t('col.draft'), minWidth: 124, flex: 0.7, cellRenderer: DraftCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: ShippedMoreCell },
+      actionsColumn<ShippedRow>({ items: shippedMenu, menuLabel: (data) => d('deferred.rowMenu', { number: data.number }) }),
     ]
-  }, [t, d, locale, model.prefix, model.can.price, model.can.viewOrders, ShippedMoreCell])
+  }, [t, d, locale, model.prefix, model.can.price, model.can.viewOrders])
 
   const pickedShipped = (shipped ?? []).filter((row) => shippedSelected.includes(row.ddtId))
   const shippedWait = selectionHeld(pickedShipped)
@@ -340,23 +328,6 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
         return data ? <span className="fw-fin-num">{money(data[field], data.currency, locale)}</span> : null
       }
     const DueCell = ({ data }: ICellRendererParams<InvoiceRow>) => (data ? <span>{data.dueDate && (data.docType === 'TD01' || data.docType === 'TD24') ? day(data.dueDate) : '—'}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<InvoiceRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.number ?? t('list.draft') }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: invoiceHref(data.id) },
-            { id: 'tab', label: t('list.openNewTab'), href: invoiceHref(data.id), target: '_blank' },
-            ...(data.status === 'DRAFT' ? [{ id: 'issue', label: t('step.issue'), href: `${invoiceHref(data.id)}?tab=lines` }] : [{ id: 'sdi', label: t('tab.sdi'), href: `${invoiceHref(data.id)}?tab=sdi` }]),
-            ...(model.can.recordPayments && (data.openAmount ?? 0) > 0 ? [{ id: 'pay', label: t('step.recordPayment'), href: `${model.prefix}/finance/payments?new=1&invoice=${data.id}` }] : []),
-            // B-W2a-80: the row verbs Credit note and the readable XML (a new tab).
-            ...(data.status !== 'DRAFT' && data.docType !== 'TD04' && model.can.manageInvoices ? [{ id: 'credit', label: t('action.creditNote'), href: `${invoiceHref(data.id)}?tab=lines&do=credit` }] : []),
-            ...(data.status !== 'DRAFT' && !data.filesPending ? [{ id: 'xml', label: d('xml.open'), href: xmlHref(model.prefix, data.id), target: '_blank' as const }] : []),
-          ]}
-        />
-      ) : null
     return [
       { colId: 'number', headerName: t('col.number'), field: 'number', minWidth: 140, flex: 1, cellRenderer: NumberCell },
       { colId: 'type', headerName: t('col.type'), field: 'docType', minWidth: 140, flex: 0.9, cellRenderer: TypeCell },
@@ -371,7 +342,18 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
       { colId: 'sdi', headerName: t('col.sdi'), field: 'status', minWidth: 150, flex: 1, cellRenderer: SdiCell },
       ...(model.can.price ? [{ colId: 'pay', headerName: t('col.payment'), minWidth: 150, flex: 1, cellRenderer: PayCell }] : []),
       { colId: 'due', headerName: t('col.due'), field: 'dueDate', minWidth: 100, flex: 0.7, cellRenderer: DueCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<InvoiceRow>({
+        items: (data) => [
+          { id: 'open', label: t('list.open'), href: invoiceHref(data.id) },
+          { id: 'tab', label: t('list.openNewTab'), href: invoiceHref(data.id), target: '_blank' },
+          ...(data.status === 'DRAFT' ? [{ id: 'issue', label: t('step.issue'), href: `${invoiceHref(data.id)}?tab=lines` }] : [{ id: 'sdi', label: t('tab.sdi'), href: `${invoiceHref(data.id)}?tab=sdi` }]),
+          ...(model.can.recordPayments && (data.openAmount ?? 0) > 0 ? [{ id: 'pay', label: t('step.recordPayment'), href: `${model.prefix}/finance/payments?new=1&invoice=${data.id}` }] : []),
+          // B-W2a-80: the row verbs Credit note and the readable XML (a new tab).
+          ...(data.status !== 'DRAFT' && data.docType !== 'TD04' && model.can.manageInvoices ? [{ id: 'credit', label: t('action.creditNote'), href: `${invoiceHref(data.id)}?tab=lines&do=credit` }] : []),
+          ...(data.status !== 'DRAFT' && !data.filesPending ? [{ id: 'xml', label: d('xml.open'), href: xmlHref(model.prefix, data.id), target: '_blank' as const }] : []),
+        ],
+        menuLabel: (data) => t('list.rowMenu', { number: data.number ?? t('list.draft') }),
+      }),
     ]
   }, [t, d, locale, model.prefix, model.today, model.can.price, model.can.recordPayments, model.can.manageInvoices])
 

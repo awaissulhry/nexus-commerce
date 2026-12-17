@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Copy, MoreHorizontal, Plus, Ruler, X } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
 import { Tabs } from '@nexus/ui/components' // F-SA-222: the segment tabs
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Select, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { useListSearch } from '../../../../list-frame/search/use-list-search' // F-SA-223
@@ -144,21 +144,6 @@ function List({ model, actions }: { model: MtmListModel; actions?: MtmListAction
           <span>{data.openUnits}</span>
         )
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<ProfileRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('row.menu', { rider: data.riderName }) }}
-          items={[
-            { id: 'open', label: t('row.open'), href: recordHref(model.prefix, data.id) },
-            { id: 'tab', label: t('row.openNewTab'), href: recordHref(model.prefix, data.id), target: '_blank' },
-            verbItem(data, 'revision', t('row.revision')),
-            verbItem(data, 'quote', t('row.quote')),
-            verbItem(data, 'worksheet', t('row.worksheet')),
-          ]}
-        />
-      ) : null
     return [
       { colId: 'rider', headerName: t('col.rider'), minWidth: 170, flex: 1.1, valueGetter: (params) => params.data?.riderName ?? '', cellRenderer: RiderCell },
       { colId: 'customer', headerName: t('col.customer'), minWidth: 160, flex: 1, valueGetter: (params) => params.data?.customer.name ?? '', cellRenderer: CustomerCell },
@@ -173,7 +158,16 @@ function List({ model, actions }: { model: MtmListModel; actions?: MtmListAction
       { colId: 'openUnits', headerName: t('col.openUnits'), minWidth: 100, flex: 0.4, type: 'numericColumn', valueGetter: (params) => params.data?.openUnits ?? 0, cellRenderer: OpenOrdersCell },
       { colId: 'nextFitting', headerName: t('col.nextFitting'), minWidth: 140, flex: 0.6, valueGetter: (params) => (params.data?.nextFittingAt ? when(params.data.nextFittingAt) : '—') },
       { colId: 'notice', headerName: t('col.notice'), minWidth: 120, flex: 0.5, valueGetter: (params) => (params.data ? day(params.data.privacyNoticeAt) : '') },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ProfileRow>({
+        items: (data) => [
+          { id: 'open', label: t('row.open'), href: recordHref(model.prefix, data.id) },
+          { id: 'tab', label: t('row.openNewTab'), href: recordHref(model.prefix, data.id), target: '_blank' },
+          verbItem(data, 'revision', t('row.revision')),
+          verbItem(data, 'quote', t('row.quote')),
+          verbItem(data, 'worksheet', t('row.worksheet')),
+        ],
+        menuLabel: (data) => t('row.menu', { rider: data.riderName }),
+      }),
     ]
     // The cells read the model through these values only.
   }, [t, say, day, when, model.prefix, model.can, offline])

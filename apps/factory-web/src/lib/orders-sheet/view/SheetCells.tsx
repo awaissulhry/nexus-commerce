@@ -3,7 +3,7 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { BarChart3, Camera, Check, ChevronDown, ChevronRight, FileText, Hourglass, Paperclip, Plus, Send, Shirt, Trash2, TriangleAlert, X } from 'lucide-react'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
-import type { ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, type ColDef, type ICellRendererParams, type RowVerb, type RowVerbs } from '@nexus/ui/grid'
 import type { Translate } from '../../i18n/messages'
 import type { Locale } from '../../i18n/locales'
 import { formatDate, formatNumber } from '../../i18n/format'
@@ -17,7 +17,7 @@ import { DeptDots } from './DeptDots'
 import { PairPicture } from './PairPicture' // owr-s2-40 (D3 a): the front + back pair
 import { sheetIconOf } from '../icons'
 import type { OrdersSheetLine, OrdersSheetOrder, SheetChip, SheetColumnId, SheetKind, SheetOwnValue } from '../model'
-import { addLineOf, askOf, detailsOf, mainActOf, orderOwnOf, productsOf, ownWordsOf, pieceShowsWhere, sideActOf, targetOf, workNowOf, type SheetAct, type SheetRow } from '../rows'
+import { addLineOf, askOf, detailsOf, mainActOf, orderOwnOf, productsOf, ownWordsOf, pieceShowsWhere, sideActOf, targetOf, workNowOf, type SheetRow } from '../rows'
 import { lineTargetOf } from '../rows' // owr-s5-f1011 (rows 39, 41): a line's own doors
 import { ACCEPT } from '../../order-draft/view/files' // owr-s5-f1011 (row 39): what a size file may be (the draft page's own list)
 import { ProductCell, ProductsSummaryCell } from '../../product-cell/view/ProductCell' // session 2 PR 2 (N13): the ONE product cell
@@ -371,27 +371,37 @@ export function DetailChips({ own, t }: { own: readonly SheetOwnValue[]; t: Tran
   )
 }
 
-const ACT_ICON: Partial<Record<SheetAct, typeof X>> = { withdraw: X, askCancel: X }
-
-export function ActButtons({ order, kind, t, onOpen }: { order: OrdersSheetOrder; kind: SheetKind; t: Translate; onOpen: (target: string) => void }) {
-  const main = mainActOf(order, kind)
-  const side = sideActOf(order, kind)
-  const SideIcon = side ? (ACT_ICON[side] ?? X) : null
-  return (
-    <span className="fw-osh-acts">
-      {/* owr-s2-15 (prototype sheet.js:91): "✈ Send…" · "✓ Confirm" · "Open ›" */}
-      <Button size="sm" variant={main.primary ? 'primary' : 'quiet'} onClick={() => onOpen(targetOf(main.act, order.key))}>
-        {main.act === 'send' ? <Send size={14} aria-hidden /> : main.act === 'confirm' ? <Check size={14} aria-hidden /> : null}
-        {t(`part.act.${main.act}`)}
-        {main.act === 'open' ? <ChevronRight size={14} aria-hidden /> : null}
-      </Button>
-      {side && SideIcon && (
-        <Button size="sm" variant="quiet" aria-label={t(`part.act.${side}`)} title={t(`part.act.${side}`)} onClick={() => onOpen(targetOf(side, order.key))}>
-          <SideIcon size={14} aria-hidden />
-        </Button>
-      )}
-    </span>
-  )
+/**
+ * N12 (the Owner 2026-12-17: "the buttons are cropped … pinned to the right, with proper width"): the act column is the design system's
+ * actionsColumn — last, pinned right, as wide as its widest row's buttons (was a data column of 124 px, not pinned, that cut "✈ Send… ✕").
+ * An order's P row offers the verbs its cell drew (owr-s2-15, prototype sheet.js:91-92): the main one — "✓ Confirm" (an office draft) /
+ * "✈ Send…" (the customer's draft), blue; else "Open ›" — then the customer's "x" (Withdraw / Ask to cancel), named by its words. A piece,
+ * the New order row and the totals: none. `kind` and `t` rebuild the sheet's columns anyway; `onOpen` is the sheet's steady door.
+ */
+export function actColumnOf(kind: SheetKind, t: Translate, onOpen: (target: string) => void): ColDef<SheetRow> {
+  return actionsColumn<SheetRow>({
+    primary: (row): RowVerbs<SheetRow> => {
+      const order = row.kind === 'P' ? row.order : null
+      if (!order) return []
+      const main = mainActOf(order, kind)
+      const side = sideActOf(order, kind)
+      const first: RowVerb<SheetRow> = {
+        id: main.act,
+        label: (
+          <>
+            {main.act === 'send' ? <Send size={14} aria-hidden /> : main.act === 'confirm' ? <Check size={14} aria-hidden /> : null}
+            {t(`part.act.${main.act}`)}
+            {main.act === 'open' ? <ChevronRight size={14} aria-hidden /> : null}
+          </>
+        ),
+        tone: main.primary ? 'primary' : 'default',
+        onClick: () => onOpen(targetOf(main.act, order.key)),
+      }
+      if (!side) return [first]
+      return [first, { id: side, label: <X size={14} aria-hidden />, ariaLabel: () => t(`part.act.${side}`), onClick: () => onOpen(targetOf(side, order.key)) }]
+    },
+    prefsLabel: t('office.customise.act'),
+  })
 }
 
 /** One cell of a data column (the column's id is the renderer's own param). */
@@ -486,8 +496,6 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
         return <span className="fw-osh-strong">{formatNumber(order.pieces, locale)}</span>
       case 'details':
         return <DetailChips own={orderOwnOf(order)} t={t} />
-      case 'act':
-        return <ActButtons order={order} kind={ctx.kind} t={t} onOpen={ctx.onOpen} />
     }
     return null
   }

@@ -59,6 +59,9 @@ function file(id: string, locked = false) {
 }
 const say = (words: { key: string; params?: Readonly<Record<string, string | number>> }) => t(words.key, words.params)
 
+/** N12: the room of the row's Open button (sm "Open" / "Apri" + the cell's padding) — the design system's actionsColumn measures it. */
+const OPEN_BUTTON = 88
+
 describe('a draft row in words', () => {
   it('its title (else "Untitled draft"), its counts, its files (counts only), how ready it is, its conversation', () => {
     expect(draftTitle(row(), 'Untitled draft')).toBe('STY-01 Giacca demo')
@@ -102,14 +105,17 @@ describe('the view and its address (fx-12, review G4; F-CQ-303: the drafts moved
   // Wanted by took the grid's 200 px default). Every column of the narrow table now has its least width and its share of the room.
   it('F-CW-102: the columns fit the 863 px beside the dock (no sideways scroll): each has its least width and its share', () => {
     const view = readFileSync(new URL('./view/CustomerDraftsList.tsx', import.meta.url), 'utf8')
-    const narrow = ['draft', 'lines', 'files', 'ready', 'changed', 'wanted', 'more']
+    const narrow = ['draft', 'lines', 'files', 'ready', 'changed', 'wanted']
     const widths = narrow.map((id) => {
       const column = view.slice(view.indexOf(`colId: '${id}'`))
       const min = column.match(/minWidth: (\d+)/)
       expect(min, id).not.toBeNull()
       return Number(min![1])
     })
-    expect(widths.reduce((sum, width) => sum + width, 0)).toBeLessThanOrEqual(863)
+    // N12 (2026-12-17): the Open button is the design system's actionsColumn (it measures its button); 88 px is the room its button
+    // needs (the old column's widest), so the data columns leave it that.
+    expect(view).toContain("actionsColumn<DraftRow>({\n        primary: {\n          id: 'open',")
+    expect(widths.reduce((sum, width) => sum + width, 0) + OPEN_BUTTON).toBeLessThanOrEqual(863)
     for (const id of ['draft', 'lines', 'files', 'ready', 'changed', 'wanted']) expect(view.slice(view.indexOf(`colId: '${id}'`)).split('colId:')[1], id).toMatch(/flex: /)
   })
 
@@ -117,9 +123,9 @@ describe('the view and its address (fx-12, review G4; F-CQ-303: the drafts moved
   // sheet), each with its share — before, the window decided (1800 px: 1250 px of columns in the 1183 px beside the thread at 1920).
   it('F-CW-104: the wide columns come with the tab\'s room and fit it (no sideways scroll at 1183)', () => {
     const view = readFileSync(new URL('./view/CustomerDraftsList.tsx', import.meta.url), 'utf8')
-    const all = ['draft', 'lines', 'files', 'ready', 'changed', 'wanted', 'messages', 'value', 'more']
+    const all = ['draft', 'lines', 'files', 'ready', 'changed', 'wanted', 'messages', 'value']
     const widths = all.map((id) => Number(view.slice(view.indexOf(`colId: '${id}'`)).match(/minWidth: (\d+)/)![1]))
-    expect(widths.reduce((sum, width) => sum + width, 0)).toBeLessThanOrEqual(1150)
+    expect(widths.reduce((sum, width) => sum + width, 0) + OPEN_BUTTON).toBeLessThanOrEqual(1150)
     for (const id of ['messages', 'value']) expect(view.slice(view.indexOf(`colId: '${id}'`)).split('colId:')[1], id).toMatch(/flex: /)
     // The host's word is followed live (the thread closed or opened); without one the window decides as before.
     expect(view).toContain('return forced ?? wide')

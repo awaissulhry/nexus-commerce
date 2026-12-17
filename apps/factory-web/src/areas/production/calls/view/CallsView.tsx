@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { BarChart3, Check, CheckCheck, MoreHorizontal, Search, Settings2, ShieldOff, Users } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu, MetricStrip, PerformanceGraph, SummaryTable } from '@nexus/ui/components'
 import { BarList } from '@nexus/ui/charts/bar-list/index'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Kbd, SegmentedControl, Select, Skeleton, SWATCHES } from '@nexus/ui/primitives'
 import { chart } from '@nexus/ui/tokens'
 import { Modal } from '../../../../lib/i18n/ds-parts'
@@ -448,19 +448,6 @@ function CallsList({
     const SeenCell = ({ data }: ICellRendererParams<Call>) => (data ? <span className="fw-cl-ellipsis">{data.seenBy ? say(t, personPhrase(data.seenBy, false)) : '—'}</span> : null)
     const ResponseCell = ({ data }: ICellRendererParams<Call>) => (data ? <Duration seconds={data.times.responseSeconds} empty={data.open ? t('list.notYet') : '—'} /> : null)
     const ResolveCell = ({ data }: ICellRendererParams<Call>) => (data ? <Duration seconds={data.times.resolveSeconds} empty={data.open ? t('list.notYet') : '—'} /> : null)
-    const MoreCell = ({ data }: ICellRendererParams<Call>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { station: data.station.code, type: typeLabel(data.type, locale) }) }}
-          items={[
-            { id: 'open', label: t('common.open'), onSelect: () => latest.current.actions?.onAddress?.({ open: data.id }) },
-            ...(data.status === 'SENT' && latest.current.model.can.answer ? [{ id: 'ack', label: t('detail.ack'), onSelect: () => latest.current.actions?.onAcknowledge?.([data.id]) }] : []),
-            ...(data.open && latest.current.model.can.answer ? [{ id: 'solve', label: t('detail.done'), onSelect: () => latest.current.actions?.onSolveOpen?.([data.id]) }] : []),
-          ]}
-        />
-      ) : null
     return [
       { colId: 'type', headerName: t('col.type'), minWidth: 150, flex: 1.1, cellRenderer: Type, valueGetter: (params) => (params.data ? typeLabel(params.data.type, locale) : '') },
       { colId: 'line', headerName: t('col.line'), minWidth: 80, flex: 0.5, cellRenderer: LineCell, valueGetter: (params) => params.data?.line?.code ?? '' },
@@ -473,7 +460,14 @@ function CallsList({
       { colId: 'seenBy', headerName: t('col.seenBy'), minWidth: 120, flex: 0.8, cellRenderer: SeenCell },
       { colId: 'response', headerName: t('col.response'), minWidth: 100, flex: 0.6, type: 'rightAligned', cellRenderer: ResponseCell, valueGetter: (params) => params.data?.times.responseSeconds ?? -1 },
       { colId: 'resolve', headerName: t('col.resolve'), minWidth: 100, flex: 0.6, type: 'rightAligned', cellRenderer: ResolveCell, valueGetter: (params) => params.data?.times.resolveSeconds ?? -1 },
-      { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<Call>({
+        items: (data) => [
+          { id: 'open', label: t('common.open'), onSelect: () => latest.current.actions?.onAddress?.({ open: data.id }) },
+          ...(data.status === 'SENT' && latest.current.model.can.answer ? [{ id: 'ack', label: t('detail.ack'), onSelect: () => latest.current.actions?.onAcknowledge?.([data.id]) }] : []),
+          ...(data.open && latest.current.model.can.answer ? [{ id: 'solve', label: t('detail.done'), onSelect: () => latest.current.actions?.onSolveOpen?.([data.id]) }] : []),
+        ],
+        menuLabel: (data) => t('list.rowMenu', { station: data.station.code, type: typeLabel(data.type, locale) }),
+      }),
     ]
   }, [t, locale, model.timeZone, waitingMinutes])
 

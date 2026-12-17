@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowRightLeft, Bookmark, Download, MoreHorizontal, PackageSearch, Printer, Search, Trash2, X } from 'lucide-react'
 import { EmptyState, Menu, MetricStrip, Thumbnail } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Select } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
@@ -181,24 +181,6 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
         <span className="fw-st-sub">{data.state === 'CONSUMED' || data.state === 'SCRAPPED' ? '—' : t('hd.noPlace')}</span>
       ) : null
     const DefectsCell = ({ data }: ICellRendererParams<HideRow>) => (data ? <span className="fw-st-ellipsis" title={data.defects ?? undefined}>{data.defects ?? '—'}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<HideRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('hd.rowMenu', { code: data.code }) }}
-          items={[
-            { id: 'open', label: t('rec.open'), href: href(data) },
-            { id: 'tab', label: t('rec.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'cuts', label: t('hd.tab.cuts'), href: `${href(data)}?tab=cuts` },
-            { id: 'lot', label: t('hd.openLot', { code: data.lot.code }), href: `${model.prefix}/warehouse/lots/${encodeURIComponent(data.lot.id)}` },
-            { id: 'moves', label: t('hd.openMoves'), href: movesHref(model.prefix, { siteId: data.siteId, itemId: data.item.id, lotId: data.lot.id, hideId: data.id }) },
-            ...(model.can.printLabels && !tagHeldKey(data) ? [{ id: 'print', label: t('hd.printTag'), onSelect: () => actions?.print?.onOpen?.([data.id]) }] : []),
-            ...(model.daily.reserve && !reserveSelectionHeld([data], model.daily) ? [{ id: 'reserve', label: t('hd.daily.reserveOne'), onSelect: () => actions?.onReserve?.([data.id]) }] : []),
-            ...(model.daily.scrap && !scrapSelectionHeld([data], model.daily) ? [{ id: 'scrap', label: t('hd.daily.scrapOne'), onSelect: () => actions?.onScrap?.([data.id]) }] : []),
-          ]}
-        />
-      ) : null
     return [
       { colId: 'tag', headerName: t('hd.col.tag'), minWidth: 150, flex: 1, cellRenderer: TagCell },
       ...(model.photos ? [{ colId: 'photo', headerName: h('photo.col'), minWidth: 76, maxWidth: 90, sortable: false, cellRenderer: PhotoCell } satisfies ColDef<HideRow>] : []),
@@ -214,7 +196,19 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
       { colId: 'defects', headerName: t('hd.col.defects'), minWidth: 160, flex: 1, cellRenderer: DefectsCell },
       { colId: 'reservedFor', headerName: t('hd.col.reservedFor'), minWidth: 140, flex: 0.8, cellRenderer: ReservedCell },
       { colId: 'received', headerName: t('hd.col.received'), field: 'receivedAt', minWidth: 110, flex: 0.6, valueFormatter: (params) => (params.value ? formatDate(params.value as string, place) : '—') },
-      { colId: 'more', headerName: t('rec.actions'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<HideRow>({
+        items: (data) => [
+          { id: 'open', label: t('rec.open'), href: href(data) },
+          { id: 'tab', label: t('rec.openNewTab'), href: href(data), target: '_blank' },
+          { id: 'cuts', label: t('hd.tab.cuts'), href: `${href(data)}?tab=cuts` },
+          { id: 'lot', label: t('hd.openLot', { code: data.lot.code }), href: `${model.prefix}/warehouse/lots/${encodeURIComponent(data.lot.id)}` },
+          { id: 'moves', label: t('hd.openMoves'), href: movesHref(model.prefix, { siteId: data.siteId, itemId: data.item.id, lotId: data.lot.id, hideId: data.id }) },
+          ...(model.can.printLabels && !tagHeldKey(data) ? [{ id: 'print', label: t('hd.printTag'), onSelect: () => actions?.print?.onOpen?.([data.id]) }] : []),
+          ...(model.daily.reserve && !reserveSelectionHeld([data], model.daily) ? [{ id: 'reserve', label: t('hd.daily.reserveOne'), onSelect: () => actions?.onReserve?.([data.id]) }] : []),
+          ...(model.daily.scrap && !scrapSelectionHeld([data], model.daily) ? [{ id: 'scrap', label: t('hd.daily.scrapOne'), onSelect: () => actions?.onScrap?.([data.id]) }] : []),
+        ],
+        menuLabel: (data) => t('hd.rowMenu', { code: data.code }),
+      }),
     ]
   }, [t, h, locale, model.prefix, model.can.printLabels, model.timeZone, model.holds, model.holdReasons, model.daily, model.photos, actions])
 

@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Archive, Download, MoreHorizontal, Plus, RotateCcw, Search } from 'lucide-react'
-import { Banner, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Archive, Download, Plus, RotateCcw, Search } from 'lucide-react'
+import { Banner, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Spinner, Tag, TokenChip } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../../../lib/i18n/format'
@@ -138,18 +138,6 @@ export function RulesView({ model, actions }: { model: RulesViewModel; actions?:
         </span>
       ) : null
     const StatusCell = ({ data }: ICellRendererParams<RuleRow>) => (data ? <Pill tone={data.status === 'ACTIVE' ? 'success' : 'neutral'}>{t(`status.${data.status}`)}</Pill> : null)
-    const MoreCell = ({ data }: ICellRendererParams<RuleRow>) => {
-      if (!data) return null
-      const held = latest.current.model.can.manage ? undefined : t('held.noManage')
-      const items: MenuItemDef[] = [
-        { id: 'open', label: t('rules.menu.open'), onSelect: () => latest.current.actions?.onOpen?.(data.id) },
-        { id: 'tab', label: t('rules.menu.newTab'), href: openHref(data.id), target: '_blank' },
-        data.status === 'ACTIVE'
-          ? { id: 'archive', label: t('rules.menu.archive'), tone: 'danger', disabled: !!held, description: held, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'status', to: 'ARCHIVED', ids: [data.id] }) }
-          : { id: 'restore', label: t('rules.menu.restore'), disabled: !!held, description: held, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'status', to: 'ACTIVE', ids: [data.id] }) },
-      ]
-      return <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('rules.menu.more', { code: data.code }) }} items={items} />
-    }
     return [
       { colId: 'rule', headerName: t('rules.col.rule'), field: 'code', minWidth: 200, flex: 1.4, pinned: 'left', cellRenderer: RuleCell, ...plain, sortable: true },
       { colId: 'scale', headerName: t('rules.col.scale'), minWidth: 170, flex: 1.1, valueGetter: (params) => params.data?.scale.code ?? '', cellRenderer: ScaleCell, ...plain },
@@ -158,7 +146,20 @@ export function RulesView({ model, actions }: { model: RulesViewModel; actions?:
       { colId: 'format', headerName: t('rules.col.format'), field: 'format', minWidth: 140, flex: 0.8, valueFormatter: (params) => (params.value ? t(`format.${params.value}`) : ''), ...plain },
       { colId: 'specs', headerName: t('rules.col.specs'), field: 'specs', minWidth: 130, flex: 0.7, valueFormatter: (params) => t('rules.specs', { count: Number(params.value ?? 0) }), ...plain },
       { colId: 'status', headerName: t('rules.col.status'), field: 'status', minWidth: 110, maxWidth: 130, cellRenderer: StatusCell, ...plain },
-      { colId: 'more', headerName: t('rules.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', suppressMovable: true, cellRenderer: MoreCell, ...plain },
+      actionsColumn<RuleRow>({
+        items: (data) => {
+          const held = latest.current.model.can.manage ? undefined : t('held.noManage')
+          const items: MenuItemDef[] = [
+            { id: 'open', label: t('rules.menu.open'), onSelect: () => latest.current.actions?.onOpen?.(data.id) },
+            { id: 'tab', label: t('rules.menu.newTab'), href: openHref(data.id), target: '_blank' },
+            data.status === 'ACTIVE'
+              ? { id: 'archive', label: t('rules.menu.archive'), tone: 'danger', disabled: !!held, description: held, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'status', to: 'ARCHIVED', ids: [data.id] }) }
+              : { id: 'restore', label: t('rules.menu.restore'), disabled: !!held, description: held, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'status', to: 'ACTIVE', ids: [data.id] }) },
+          ]
+          return items
+        },
+        menuLabel: (data) => t('rules.menu.more', { code: data.code }),
+      }),
     ]
   }, [t, locale, manage, model.prefix, JSON.stringify(model.filters)])
 

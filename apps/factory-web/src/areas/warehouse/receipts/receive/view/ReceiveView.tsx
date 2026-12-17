@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { AlertTriangle, CheckCircle2, PackageCheck, Plus, ShieldOff, Trash2, XCircle } from 'lucide-react'
 import { HIDE_AREA_UNITS } from '@nexus/factory-domain/inventory/receipts/rules'
 import { Banner, Card, EmptyState, Field, KeyValue } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { DetailHeader } from '@nexus/ui/patterns'
 import { Button, Checkbox, Input, Kbd, Pill, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { DateField, Textarea } from '../../../../../lib/i18n/ds-parts'
@@ -153,20 +153,19 @@ function PickOrder({ model, actions }: { model: ReceiveModel; actions?: ReceiveA
     { colId: 'lines', headerName: t('rc.col.openLines'), minWidth: 120, flex: 0.6, valueGetter: (params) => (params.data ? t('rc.receive.openLines', { count: params.data.lines.length }) : '') },
     { colId: 'materials', headerName: t('rc.col.material'), minWidth: 220, flex: 1.8, valueGetter: (params) => (params.data ? params.data.lines.map((line) => line.item.code).join(' · ') : '') },
     { colId: 'due', headerName: t('rc.col.due'), minWidth: 110, flex: 0.7, valueGetter: (params) => (params.data ? formatDate(dayAt(params.data.lines.map((line) => line.needDate).sort()[0]!), place) : '') },
-    {
-      colId: 'receive',
-      headerName: t('rc.col.receive'),
-      minWidth: 120,
-      maxWidth: 130,
-      pinned: 'right',
-      sortable: false,
-      cellRenderer: ({ data }: ICellRendererParams<Row>) =>
-        data ? (
-          <Button size="sm" variant="primary" onClick={() => actions?.onPickOrder?.(data.purchaseOrderId)} aria-label={t('rc.receive.pickOrder', { number: data.number })}>
+    actionsColumn<Row>({
+      primary: {
+        id: 'receive',
+        label: (
+          <>
             <PackageCheck size={13} aria-hidden /> {t('rc.receiveShort')}
-          </Button>
-        ) : null,
-    },
+          </>
+        ),
+        tone: 'primary',
+        onClick: (data) => actions?.onPickOrder?.(data.purchaseOrderId),
+        ariaLabel: (data) => t('rc.receive.pickOrder', { number: data.number }),
+      },
+    }),
   ]
   return (
     <div className="fw-by-stack">

@@ -288,7 +288,8 @@
     "builtIn": "Viste di base",
     "viewsTrigger": "Vista: {name}",
     "saveOwn": "Modificata · Salva come tua",
-    "saveOwnHint": "{name} è di un altro: le tue modifiche non la cambiano mai. Salvale come una vista tua."
+    "saveOwnHint": "{name} è di un altro: le tue modifiche non la cambiano mai. Salvale come una vista tua.",
+    "actionsColumn": "Azioni"
   },
   "quick": {
     "trigger": "Filtri rapidi",

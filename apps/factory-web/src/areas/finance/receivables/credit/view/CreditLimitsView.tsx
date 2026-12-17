@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Download, Pencil, Plus, Search, X } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Pill, SegmentedControl } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -155,12 +155,6 @@ function CreditSection({ model, actions }: { model: CreditLimitsModel; actions?:
         </span>
       )
     }
-    const ChangeCell = ({ data }: ICellRendererParams<LimitRow>) =>
-      data ? (
-        <Button size="sm" heldReason={!data.mayChange ? t('held.change', { right: rightRef('sales.credit.limits') }) : changeHeld} aria-label={`${t('action.change')} · ${data.party.name}`} onClick={() => actions?.onOpenChange?.(data)}>
-          <Pencil size={13} aria-hidden /> {t('action.change')}
-        </Button>
-      ) : null
     return [
       { colId: 'customer', headerName: t('col.customer'), minWidth: 200, flex: 1.6, cellRenderer: CustomerCell },
       ...(can.price
@@ -172,7 +166,19 @@ function CreditSection({ model, actions }: { model: CreditLimitsModel; actions?:
           ]
         : []),
       { colId: 'held', headerName: t('col.held'), minWidth: 190, flex: 1.2, cellRenderer: HeldCell },
-      { colId: 'change', headerName: t('col.change'), minWidth: 150, flex: 0.7, cellRenderer: ChangeCell },
+      actionsColumn<LimitRow>({
+        primary: {
+          id: 'change',
+          label: (
+            <>
+              <Pencil size={13} aria-hidden /> {t('action.change')}
+            </>
+          ),
+          onClick: (data: LimitRow) => actions?.onOpenChange?.(data),
+          disabled: (data: LimitRow) => (!data.mayChange ? t('held.change', { right: rightRef('sales.credit.limits') }) : changeHeld),
+          ariaLabel: (data: LimitRow) => `${t('action.change')} · ${data.party.name}`,
+        },
+      }),
     ]
   }, [t, locale, can.price, changeHeld, model.prefix, actions])
 

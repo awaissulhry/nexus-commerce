@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { MoreHorizontal, Printer } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Printer } from 'lucide-react'
+import { EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
@@ -60,29 +60,6 @@ export function PlansTab({ model, actions }: { model: PlansModel; actions?: Plan
     const OwnerCell = ({ data }: ICellRendererParams<PlanRow>) => (data ? data.owner ? <span>{data.owner.name}</span> : <span className="fw-q-hint">{t('plans.noOwner')}</span> : null)
     const UsedCell = ({ data }: ICellRendererParams<PlanRow>) => (data ? <span className="fw-q-num">{t('plans.usedBy', { count: data.usedBy, n: formatNumber(data.usedBy, locale) })}</span> : null)
     const ChangeCell = ({ data }: ICellRendererParams<PlanRow>) => (data ? <time className="fw-q-num" dateTime={data.lastChangeAt}>{formatDate(data.lastChangeAt, { locale })}</time> : null)
-    const MoreCell = ({ data }: ICellRendererParams<PlanRow>) => {
-      if (!data) return null
-      const copyFrom = data.approved?.id ?? data.draft?.id ?? null
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('plans.rowMenu', { code: data.code }) }}
-          items={[
-            { id: 'open', label: t('plans.open'), href: planHref(model.prefix, data.id) },
-            { id: 'versions', label: t('plans.versions'), href: planHref(model.prefix, data.id, 'versions') },
-            { id: 'print', label: t('plans.print'), href: printHref(model.prefix, { plans: [data.id] }), target: '_blank' },
-            {
-              id: 'copy',
-              label: t('plans.copy'),
-              disabled: !model.can.manage || !copyFrom,
-              description: !model.can.manage ? t('held.noManage') : !copyFrom ? t('plans.copyNone') : undefined,
-              onSelect: () => copyFrom && act.current?.onCopyPlan?.(copyFrom),
-            },
-          ]}
-        />
-      )
-    }
     return [
       { colId: 'code', headerName: t('col.plan'), minWidth: 130, flex: 0.6, cellRenderer: PlanCell },
       { colId: 'name', headerName: t('col.name'), minWidth: 180, flex: 1, cellRenderer: NameCell },
@@ -93,7 +70,24 @@ export function PlansTab({ model, actions }: { model: PlansModel; actions?: Plan
       { colId: 'owner', headerName: t('col.owner'), minWidth: 130, flex: 0.6, cellRenderer: OwnerCell },
       { colId: 'usedBy', headerName: t('col.usedBy'), minWidth: 120, flex: 0.45, type: 'rightAligned', cellRenderer: UsedCell },
       { colId: 'lastChange', headerName: t('col.lastChange'), minWidth: 120, flex: 0.45, cellRenderer: ChangeCell },
-      { colId: 'more', headerName: t('col.actions'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<PlanRow>({
+        items: (data) => {
+          const copyFrom = data.approved?.id ?? data.draft?.id ?? null
+          return [
+            { id: 'open', label: t('plans.open'), href: planHref(model.prefix, data.id) },
+            { id: 'versions', label: t('plans.versions'), href: planHref(model.prefix, data.id, 'versions') },
+            { id: 'print', label: t('plans.print'), href: printHref(model.prefix, { plans: [data.id] }), target: '_blank' },
+            {
+              id: 'copy',
+              label: t('plans.copy'),
+              disabled: !model.can.manage || !copyFrom,
+              description: !model.can.manage ? t('held.noManage') : !copyFrom ? t('plans.copyNone') : undefined,
+              onSelect: () => copyFrom && act.current?.onCopyPlan?.(copyFrom),
+            },
+          ]
+        },
+        menuLabel: (data) => t('plans.rowMenu', { code: data.code }),
+      }),
     ]
   }, [t, say, locale, model.prefix, model.can.manage])
 

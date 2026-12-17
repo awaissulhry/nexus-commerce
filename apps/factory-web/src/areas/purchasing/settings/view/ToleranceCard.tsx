@@ -2,9 +2,9 @@
 
 import { useMemo, useRef, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Archive, ArchiveRestore, MoreHorizontal, Plus, Ruler } from 'lucide-react'
-import { Card, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Archive, ArchiveRestore, Plus, Ruler } from 'lucide-react'
+import { Card, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, NumberStepper, Pill, RadioCard, SegmentedControl, Skeleton } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../lib/i18n/format'
@@ -217,18 +217,16 @@ function Exceptions({ model, actions, rows, newHeld }: { model: PurchasingSettin
       if (!data) return null
       return <Pill tone={data.status === 'ACTIVE' ? 'success' : 'neutral'}>{t(`tolerance.status.${data.status}`)}</Pill>
     }
-    const ActionsCell = ({ data }: ICellRendererParams<Tolerance>) => {
-      if (!data) return null
+    const rowItems = (data: Tolerance): MenuItemDef[] => {
       const current = latest.current.model
       const heldReason = !data.mayChange ? t(data.companyId === null ? 'held.noToleranceRightAll' : 'held.noToleranceRight') : current.live === 'offline' ? t('held.offline') : null
-      const items: MenuItemDef[] = [
+      return [
         { id: 'open', label: t(data.mayChange && data.status === 'ACTIVE' ? 'row.edit' : 'row.view'), onSelect: () => latest.current.actions?.onToleranceOpen?.(data.id) },
         { id: 'sep', separator: true },
         data.status === 'ACTIVE'
           ? { id: 'archive', label: t('row.archive'), disabled: !!heldReason, description: heldReason ?? t('row.archiveHint'), onSelect: () => latest.current.actions?.onMove?.(data, 'archive') }
           : { id: 'reactivate', label: t('row.reactivate'), disabled: !!heldReason, description: heldReason ?? undefined, onSelect: () => latest.current.actions?.onMove?.(data, 'reactivate') },
       ]
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { rule: `${latest.current.words.supplier(data)} · ${latest.current.words.material(data)}` }) }} items={items} />
     }
     return [
       { colId: 'supplier', headerName: t('tolerance.col.supplier'), minWidth: 220, flex: 1.6, valueGetter: (params) => (params.data ? latest.current.words.supplier(params.data) : ''), cellRenderer: SupplierCell, autoHeight: true, wrapText: true },
@@ -238,7 +236,7 @@ function Exceptions({ model, actions, rows, newHeld }: { model: PurchasingSettin
       { colId: 'note', headerName: t('tolerance.col.note'), minWidth: 180, flex: 1.3, valueGetter: (params) => params.data?.note ?? '', wrapText: true, autoHeight: true },
       { colId: 'state', headerName: t('tolerance.col.state'), minWidth: 110, flex: 0.6, valueGetter: (params) => params.data?.status ?? '', cellRenderer: StateCell },
       { colId: 'changed', headerName: t('tolerance.col.changed'), minWidth: 140, flex: 0.8, valueGetter: (params) => (params.data ? formatDateTime(params.data.updatedAt, { locale }) : '') },
-      { colId: 'actions', headerName: t('tolerance.col.actions'), width: 72, minWidth: 72, cellRenderer: ActionsCell, suppressHeaderMenuButton: true, sortable: false },
+      actionsColumn<Tolerance>({ items: rowItems, menuLabel: (data) => t('row.menu', { rule: `${latest.current.words.supplier(data)} · ${latest.current.words.material(data)}` }) }),
     ]
   }, [t, locale])
 

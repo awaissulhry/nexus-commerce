@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Download, GitPullRequestArrow, Kanban, List, MoreHorizontal, Plus, UserPlus } from 'lucide-react'
 import { EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
 import { BoardView, type BoardCard, type BoardLane } from '@nexus/ui/grid/views/board/index'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, SegmentedControl, Select } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { ListKeysInfo } from '../../../../../list-frame/ListKeysInfo'
@@ -170,24 +170,6 @@ function NcrList({ model, actions }: { model: NcrListModel; actions?: NcrListAct
         )
       ) : null
     const CostCell = ({ data }: ICellRendererParams<NcrSummary>) => (data ? <span className="fw-q-num fw-ncr-cost">{costText(data.cost, data.currency ?? model.currency ?? 'EUR', lang)}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<NcrSummary>) => {
-      if (!data) return null
-      const escalateHeld = say(rowEscalateHeld(data, model.can))
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: href(data) },
-            { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'escalate', label: t('list.escalate'), disabled: !!escalateHeld, description: escalateHeld ?? undefined, onSelect: () => act.current?.onEscalate?.([{ id: data.id, number: data.number }]) },
-            { id: 'printNcr', label: t('list.printNcr'), onSelect: () => act.current?.onPrintNcr?.(data.id) },
-            { id: 'copy', label: t('common.copyNumber'), onSelect: () => act.current?.onCopy?.(data.number) },
-          ]}
-        />
-      )
-    }
     const list: ColDef<NcrSummary>[] = [
       { colId: 'number', headerName: t('col.number'), minWidth: 140, flex: 0.6, cellRenderer: NumberCell },
       { colId: 'title', headerName: t('col.title'), minWidth: 200, flex: 1.4, cellRenderer: TitleCell },
@@ -204,7 +186,19 @@ function NcrList({ model, actions }: { model: NcrListModel; actions?: NcrListAct
       { colId: 'age', headerName: t('col.age'), minWidth: 84, flex: 0.3, cellRenderer: AgeCell },
       { colId: 'capa', headerName: t('col.capa'), minWidth: 124, flex: 0.5, cellRenderer: CapaCell },
       ...(model.can.cost ? [{ colId: 'cost', headerName: t('col.cost'), minWidth: 110, flex: 0.45, type: 'rightAligned', cellRenderer: CostCell } satisfies ColDef<NcrSummary>] : []),
-      { colId: 'more', headerName: t('col.actions'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<NcrSummary>({
+        items: (data) => {
+          const escalateHeld = say(rowEscalateHeld(data, model.can))
+          return [
+            { id: 'open', label: t('list.open'), href: href(data) },
+            { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
+            { id: 'escalate', label: t('list.escalate'), disabled: !!escalateHeld, description: escalateHeld ?? undefined, onSelect: () => act.current?.onEscalate?.([{ id: data.id, number: data.number }]) },
+            { id: 'printNcr', label: t('list.printNcr'), onSelect: () => act.current?.onPrintNcr?.(data.id) },
+            { id: 'copy', label: t('common.copyNumber'), onSelect: () => act.current?.onCopy?.(data.number) },
+          ]
+        },
+        menuLabel: (data) => t('list.rowMenu', { number: data.number }),
+      }),
     ]
     if (allSites) list.splice(1, 0, { colId: 'site', headerName: t('col.site'), minWidth: 90, flex: 0.3, cellRenderer: SiteCell })
     return list

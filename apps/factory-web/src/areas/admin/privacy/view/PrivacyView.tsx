@@ -4,7 +4,7 @@ import { useEffect, useMemo, type ReactNode } from 'react'
 import Link from 'next/link'
 import { CheckCircle2, CircleAlert, Clock, Download, ExternalLink, FileLock, FilePlus2, MoreHorizontal, Plus, ShieldAlert } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Menu, SummaryTable } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, SegmentedControl, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { DateField, FileDropzone, StepUpModal } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/format'
@@ -735,18 +735,6 @@ function useActivityColumns(model: PrivacyViewModel, actions?: PrivacyActions): 
         ) : null
       }
     const StateCell = ({ data }: ICellRendererParams<Activity>) => (data ? <Pill tone={STATUS_TONE[data.status]}>{t(`pv.activityStatus.${data.status}`)}</Pill> : null)
-    const MoreCell = ({ data }: ICellRendererParams<Activity>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('pv.register.rowMenu', { name: data.name }) }}
-          items={[
-            { id: 'open', label: t(model.can.manage && data.status === 'ACTIVE' ? 'pv.register.edit' : 'pv.register.view'), onSelect: () => actions?.onOpenActivity?.(data.id) },
-            ...(model.can.manage && data.status === 'ACTIVE' ? [{ id: 'archive', label: t('pv.register.archive'), tone: 'danger' as const, onSelect: () => actions?.onArchive?.(data.id) }] : []),
-          ]}
-        />
-      ) : null
     return [
       { colId: 'name', headerName: t('pv.col.activity'), minWidth: 200, flex: 1.3, cellRenderer: NameCell },
       { colId: 'purpose', headerName: t('pv.col.purpose'), minWidth: 220, flex: 1.5, cellRenderer: Two((row) => row.purpose, (row) => row.legalBasis) },
@@ -754,7 +742,13 @@ function useActivityColumns(model: PrivacyViewModel, actions?: PrivacyActions): 
       { colId: 'processors', headerName: t('pv.col.processors'), minWidth: 210, flex: 1.3, cellRenderer: Two((row) => list(row.processors), (row) => list(row.recipients)) },
       { colId: 'retention', headerName: t('pv.col.retention'), minWidth: 170, flex: 1, cellRenderer: Two((row) => row.retention, (row) => row.transfers) },
       { colId: 'state', headerName: t('pv.col.state'), minWidth: 110, flex: 0.6, cellRenderer: StateCell },
-      { colId: 'more', headerName: t('pv.col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<Activity>({
+        items: (data) => [
+          { id: 'open', label: t(model.can.manage && data.status === 'ACTIVE' ? 'pv.register.edit' : 'pv.register.view'), onSelect: () => actions?.onOpenActivity?.(data.id) },
+          ...(model.can.manage && data.status === 'ACTIVE' ? [{ id: 'archive', label: t('pv.register.archive'), tone: 'danger' as const, onSelect: () => actions?.onArchive?.(data.id) }] : []),
+        ],
+        menuLabel: (data) => t('pv.register.rowMenu', { name: data.name }),
+      }),
     ]
   }, [t, model.can.manage, actions])
 }

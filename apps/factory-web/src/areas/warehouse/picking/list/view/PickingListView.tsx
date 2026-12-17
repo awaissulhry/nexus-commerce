@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ClipboardList, MoreHorizontal, Plus, Printer, Search } from 'lucide-react'
-import { Banner, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { ClipboardList, Plus, Printer, Search } from 'lucide-react'
+import { Banner, EmptyState, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
@@ -178,19 +178,6 @@ function PickingList({ model, actions }: { model: PickingListModel; actions?: Pi
           </span>
         )
       }
-    const MoreCell = ({ data }: ICellRendererParams<PickRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.workOrder.number }) }}
-          items={[
-            { id: 'open', label: t('list.openList'), onSelect: () => actions?.onOpen?.(data.workOrder.id) },
-            { id: 'print', label: t('list.printOne'), onSelect: () => actions?.onPrint?.([data.workOrder.id]) },
-            ...(model.can.workOrders ? [{ id: 'wo', label: t('list.openWorkOrder'), href: workOrderHref(data) }] : []),
-          ]}
-        />
-      ) : null
     return [
       { colId: 'number', headerName: t('col.workOrder'), minWidth: 130, flex: 0.9, cellRenderer: NumberCell },
       { colId: 'style', headerName: t('col.style'), minWidth: 150, flex: 1.3, cellRenderer: StyleCell },
@@ -206,7 +193,14 @@ function PickingList({ model, actions }: { model: PickingListModel; actions?: Pi
       { colId: 'team', headerName: t('col.team'), minWidth: 120, flex: 0.8, cellRenderer: TeamCell },
       { colId: 'started', headerName: t('col.started'), minWidth: 108, flex: 0.6, cellRenderer: TimeCell((row) => row.startedAt) },
       { colId: 'finished', headerName: t('col.finished'), minWidth: 108, flex: 0.6, cellRenderer: TimeCell((row) => row.finishedAt) },
-      { colId: 'more', headerName: t('col.actions'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<PickRow>({
+        items: (data) => [
+          { id: 'open', label: t('list.openList'), onSelect: () => actions?.onOpen?.(data.workOrder.id) },
+          { id: 'print', label: t('list.printOne'), onSelect: () => actions?.onPrint?.([data.workOrder.id]) },
+          ...(model.can.workOrders ? [{ id: 'wo', label: t('list.openWorkOrder'), href: workOrderHref(data) }] : []),
+        ],
+        menuLabel: (data) => t('list.rowMenu', { number: data.workOrder.number }),
+      }),
     ]
   }, [t, locale, model.prefix, model.can.workOrders, model.timeZone, links, readiness])
 

@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo } from 'react'
-import { Download, ExternalLink, FileCheck2, MoreHorizontal, Upload } from 'lucide-react'
-import { Banner, EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, ExternalLink, FileCheck2, Upload } from 'lucide-react'
+import { Banner, EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { ActionList, type ActionGroup } from '@nexus/ui/patterns/ActionList/index'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -205,33 +205,6 @@ function MineSection({ model, actions, held }: { model: DocumentsViewModel; acti
           {data.reason ? <span className="fw-psdoc-muted">{t('documents.reason', { reason: data.reason })}</span> : data.state === 'ACCEPTED' && data.decidedAt ? <span className="fw-psdoc-muted">{t('documents.acceptedOn', { date: day(data.decidedAt) })}</span> : data.sentAt && !data.shared ? <span className="fw-psdoc-muted">{t('documents.sentOn', { date: day(data.sentAt) })}</span> : null}
         </span>
       ) : null
-    const ActionsCell = ({ data }: ICellRendererParams<Line>) => {
-      if (!data) return null
-      if (data.state === 'REJECTED') {
-        return (
-          <Button size="sm" heldReason={held} onClick={() => actions?.onAgain?.(data)}>
-            <Upload size={14} aria-hidden /> {t('documents.again')}
-          </Button>
-        )
-      }
-      if (!data.shared) return <span className="fw-psdoc-muted">{t('documents.withUs')}</span>
-      return (
-        <span className="fw-psdoc-actions">
-          <Button size="sm" heldReason={busy === data.id ? t('documents.opening') : null} onClick={() => actions?.onOpen?.(data)} aria-label={t('documents.openOne', { name: data.name })}>
-            <ExternalLink size={14} aria-hidden /> {t('documents.open')}
-          </Button>
-          <Menu
-            label={<MoreHorizontal size={16} aria-hidden />}
-            align="right"
-            triggerProps={{ 'aria-label': t('documents.rowMenu', { name: data.name }) }}
-            items={[
-              { id: 'download', label: t('documents.download'), onSelect: () => actions?.onDownload?.([data]) },
-              { id: 'replace', label: t('documents.replace'), disabled: held !== null || data.replace === null, ...(held ? { description: held } : data.replace === null ? { description: t('held.notCurrent') } : {}), onSelect: () => actions?.onReplace?.(data) },
-            ]}
-          />
-        </span>
-      )
-    }
     return [
       // owr-gh-c-visual-p3 (V14-P11; measured in Inter): the certificate number whole ("LWG-SEED-0042", 118 px + padding); the kind and
       // file wrap (their row grows), For and Issued need less — 1 030 px of minimums fit beside the pinned Actions at 1440.
@@ -242,7 +215,45 @@ function MineSection({ model, actions, held }: { model: DocumentsViewModel; acti
       { colId: 'issued', headerName: t('documents.col.issued'), minWidth: 110, flex: 0.7, valueGetter: (params) => (params.data?.issuedOn ? day(params.data.issuedOn) : '—') },
       { colId: 'expires', headerName: t('documents.col.expires'), minWidth: 140, flex: 0.9, valueGetter: (params) => (params.data?.expiresOn ? day(params.data.expiresOn) : t('documents.noExpiry')), cellRenderer: ExpiresCell, autoHeight: true },
       { colId: 'status', headerName: t('documents.col.status'), minWidth: 190, flex: 1.3, valueGetter: (params) => (params.data ? t(`documents.state.${params.data.state}`) : ''), cellRenderer: StatusCell, autoHeight: true },
-      { colId: 'actions', headerName: t('documents.col.actions'), minWidth: 180, maxWidth: 220, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: ActionsCell },
+      // N12: the design system's actionsColumn. A rejected file: Upload again. Any other: Open, held with why until we share it back
+      // ("With us for our check"); a shared one also has its ⋯ (Download, Replace).
+      actionsColumn<Line>({
+        primary: (row) =>
+          row.state === 'REJECTED'
+            ? ([
+                {
+                  id: 'again',
+                  label: (
+                    <>
+                      <Upload size={14} aria-hidden /> {t('documents.again')}
+                    </>
+                  ),
+                  onClick: (data: Line) => actions?.onAgain?.(data),
+                  disabled: () => held,
+                },
+              ] as const)
+            : ([
+                {
+                  id: 'open',
+                  label: (
+                    <>
+                      <ExternalLink size={14} aria-hidden /> {t('documents.open')}
+                    </>
+                  ),
+                  onClick: (data: Line) => actions?.onOpen?.(data),
+                  disabled: (data: Line) => (!data.shared ? t('documents.withUs') : busy === data.id ? t('documents.opening') : null),
+                  ariaLabel: (data: Line) => t('documents.openOne', { name: data.name }),
+                },
+              ] as const),
+        items: (data) =>
+          data.state === 'REJECTED' || !data.shared
+            ? []
+            : [
+                { id: 'download', label: t('documents.download'), onSelect: () => actions?.onDownload?.([data]) },
+                { id: 'replace', label: t('documents.replace'), disabled: held !== null || data.replace === null, ...(held ? { description: held } : data.replace === null ? { description: t('held.notCurrent') } : {}), onSelect: () => actions?.onReplace?.(data) },
+              ],
+        menuLabel: (data) => t('documents.rowMenu', { name: data.name }),
+      }),
     ]
     // `day` reads the locale only.
   }, [t, locale, prefix, kinds, now, busy, held, actions])

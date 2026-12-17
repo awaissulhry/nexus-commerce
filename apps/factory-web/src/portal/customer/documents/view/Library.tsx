@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo, useRef, type ReactNode } from 'react'
-import { ClipboardList, Download, Eye, FileText, MoreHorizontal, Receipt, ShieldCheck, Truck, type LucideIcon } from 'lucide-react'
-import { EmptyState, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { ClipboardList, Download, Eye, FileText, Receipt, ShieldCheck, Truck, type LucideIcon } from 'lucide-react'
+import { EmptyState, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, SegmentedControl, Toggle } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { LibraryChip } from '../api'
@@ -76,6 +76,8 @@ export function LibrarySection({ model, actions }: { model: LibraryModel; action
       const now = latest.current.model
       return now.held ? t(now.held) : null
     }
+    /** A row's verbs and file tabs are held while the person cannot act, or while this row's file opens. */
+    const heldOf = (data: LibraryRow) => heldWords() ?? (latest.current.model.busy === data.id ? t('row.opening') : null)
     const DocumentCell = ({ data }: ICellRendererParams<LibraryRow>) => {
       if (!data) return null
       const Icon = kindIcon(data.group)
@@ -143,38 +145,6 @@ export function LibrarySection({ model, actions }: { model: LibraryModel; action
           {data.expiresOn ? <span className="fw-pdoc-sub">{t('row.validUntil', { date: day(data.expiresOn) })}</span> : null}
         </span>
       ) : null
-    const ActionsCell = ({ data }: ICellRendererParams<LibraryRow>) => {
-      if (!data) return null
-      const now = latest.current.model
-      const held = heldWords() ?? (now.busy === data.id ? t('row.opening') : null)
-      const tabs: MenuItemDef[] = data.files.map((file) => ({
-        id: `tab:${file.fileId}`,
-        label: t(`row.tab.${file.format}`),
-        disabled: held !== null,
-        description: held ?? undefined,
-        onSelect: () => latest.current.actions?.onTab?.(data, file.fileId),
-      }))
-      // B-TH-276 (P-CUS-DOCS [P10]): an invoice's document (a credit note's too) asks about its invoice on the conversation's page.
-      const ask = rowAskHref(now.prefix, data)
-      const items: MenuItemDef[] = [
-        ...tabs,
-        ...(data.order ? [{ id: 'order', label: t('row.openOrder', { number: data.order.words }), href: `${now.prefix}/open/SalesOrder/${encodeURIComponent(data.order.id)}` }] : []),
-        ...(ask ? [{ id: 'ask', label: t('row.askInvoice'), href: ask }] : []),
-      ]
-      return (
-        <span className="fw-pdoc-actions">
-          {data.previewable ? (
-            <Button size="sm" heldReason={held} aria-haspopup="dialog" aria-label={t('row.previewOf', { title: data.title })} onClick={() => latest.current.actions?.onPreview?.(data)}>
-              <Eye size={14} aria-hidden /> <span className="fw-pdoc-btnword">{t('row.preview')}</span>
-            </Button>
-          ) : null}
-          <Button size="sm" heldReason={held} aria-label={t('row.downloadOf', { title: data.title })} onClick={() => latest.current.actions?.onDownload?.(data)}>
-            <Download size={14} aria-hidden /> <span className="fw-pdoc-btnword">{t('row.download')}</span>
-          </Button>
-          {items.length > 0 ? <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { title: data.title }) }} items={items} /> : null}
-        </span>
-      )
-    }
     const column = (colId: string, header: string, cellRenderer: ColDef<LibraryRow>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number; maxWidth?: number }): ColDef<LibraryRow> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       // The phone card's title is the column's text: the document's title.
@@ -183,7 +153,56 @@ export function LibrarySection({ model, actions }: { model: LibraryModel; action
       { ...column('date', t('col.date'), undefined, { flex: 0.5, minWidth: 104 }), valueGetter: ({ data }) => (data ? day(data.date) : '') },
       { ...column('version', t('col.version'), VersionCell, { flex: 0.8, minWidth: 150 }), valueGetter: ({ data }) => (data ? t('row.version', { version: data.version, fingerprint: data.fingerprint }) : '') },
       { ...column('language', t('col.language'), undefined, { flex: 0.4, minWidth: 112 }), valueGetter: ({ data }) => (data?.language ? languageWords(t, data.language) : '—') },
-      { ...column('actions', t('col.actions'), ActionsCell, { width: 292, minWidth: 292, maxWidth: 292 }), pinned: 'right', suppressHeaderMenuButton: true },
+      // N12: Preview and Download are the row's verbs, the file tabs and the doors its ⋯ (the design system's actionsColumn).
+      actionsColumn<LibraryRow>({
+        primary: (row) => {
+          const download = {
+            id: 'download',
+            label: (
+              <>
+                <Download size={14} aria-hidden /> <span className="fw-pdoc-btnword">{t('row.download')}</span>
+              </>
+            ),
+            onClick: (data: LibraryRow) => latest.current.actions?.onDownload?.(data),
+            disabled: (data: LibraryRow) => heldOf(data),
+            ariaLabel: (data: LibraryRow) => t('row.downloadOf', { title: data.title }),
+          }
+          if (!row.previewable) return [download] as const
+          return [
+            {
+              id: 'preview',
+              label: (
+                <>
+                  <Eye size={14} aria-hidden /> <span className="fw-pdoc-btnword">{t('row.preview')}</span>
+                </>
+              ),
+              onClick: (data: LibraryRow) => latest.current.actions?.onPreview?.(data),
+              disabled: (data: LibraryRow) => heldOf(data),
+              ariaLabel: (data: LibraryRow) => t('row.previewOf', { title: data.title }),
+            },
+            download,
+          ] as const
+        },
+        items: (data) => {
+          const now = latest.current.model
+          const held = heldOf(data)
+          const tabs: MenuItemDef[] = data.files.map((file) => ({
+            id: `tab:${file.fileId}`,
+            label: t(`row.tab.${file.format}`),
+            disabled: held !== null,
+            description: held ?? undefined,
+            onSelect: () => latest.current.actions?.onTab?.(data, file.fileId),
+          }))
+          // B-TH-276 (P-CUS-DOCS [P10]): an invoice's document (a credit note's too) asks about its invoice on the conversation's page.
+          const ask = rowAskHref(now.prefix, data)
+          return [
+            ...tabs,
+            ...(data.order ? [{ id: 'order', label: t('row.openOrder', { number: data.order.words }), href: `${now.prefix}/open/SalesOrder/${encodeURIComponent(data.order.id)}` }] : []),
+            ...(ask ? [{ id: 'ask', label: t('row.askInvoice'), href: ask }] : []),
+          ]
+        },
+        menuLabel: (data) => t('row.menu', { title: data.title }),
+      }),
     ]
   }, [t, day])
 

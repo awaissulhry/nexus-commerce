@@ -35,20 +35,22 @@ const ROOM_1440 = 1312 - 2 - 43
 describe('owr-gh-s2-visual — tables that fit their card at 1440', () => {
   it('Picking & kits: Started and Finished hold a whole date; the columns still fit', () => {
     const view = source('./warehouse/picking/list/view/PickingListView.tsx')
-    const widths = minWidths(view, "{ colId: 'number'", "cellRenderer: MoreCell }")
+    // N12 (2026-12-17): the ⋯ is the design system's actionsColumn, last, pinned right, 56 px (28 + 2 × 14 padding).
+    const widths = minWidths(view, "{ colId: 'number'", 'actionsColumn<PickRow>({')
     expect(widths.started).toBeGreaterThanOrEqual(76 + 28)
     expect(widths.finished).toBeGreaterThanOrEqual(76 + 28)
     expect(widths.readiness).toBe(116)
-    expect(Object.keys(widths)).toHaveLength(11)
-    // The columns' least widths leave Style ≥ 26 px over its 150 (its "Seed production jacket" is ~171 px with the padding).
-    expect(Object.values(widths).reduce((sum, width) => sum + width, 0)).toBeLessThanOrEqual(ROOM_1440 - 26)
+    expect(Object.keys(widths)).toHaveLength(10)
+    // The columns' least widths and the ⋯ leave Style ≥ 26 px over its 150 (its "Seed production jacket" is ~171 px with the padding).
+    expect(Object.values(widths).reduce((sum, width) => sum + width, 0) + 56).toBeLessThanOrEqual(ROOM_1440 - 26)
   })
 
   it('Invoices › Shipped, not invoiced (with money): the columns fit, so the pinned "More" covers nothing; an order number, the type and "Open the draft" fit', () => {
     const view = source('./finance/invoices/list/view/InvoicesListView.tsx')
-    const widths = minWidths(view, 'owr-gh-s2-visual (V03-P09)', "colId: 'more', headerName: t('col.more'), minWidth: 72")
-    expect(Object.keys(widths)).toEqual(['customer', 'ddt', 'orders', 'pieces', 'value', 'deposit', 'type', 'deadline', 'draft', 'more'])
-    expect(Object.values(widths).reduce((sum, width) => sum + width, 0)).toBeLessThanOrEqual(ROOM_1440)
+    // N12 (2026-12-17): the ⋯ is the design system's actionsColumn, last, pinned right, 56 px (28 + 2 × 14 padding).
+    const widths = minWidths(view, 'owr-gh-s2-visual (V03-P09)', 'actionsColumn<ShippedRow>({ items: shippedMenu')
+    expect(Object.keys(widths)).toEqual(['customer', 'ddt', 'orders', 'pieces', 'value', 'deposit', 'type', 'deadline', 'draft'])
+    expect(Object.values(widths).reduce((sum, width) => sum + width, 0) + 56).toBeLessThanOrEqual(ROOM_1440)
     expect(widths.orders).toBeGreaterThanOrEqual(128)
     expect(widths.draft).toBeGreaterThanOrEqual(122)
     expect(view).toContain('<span className="fw-fin-ellipsis" title={t(`shipType.${type}`)}>')

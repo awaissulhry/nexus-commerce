@@ -141,11 +141,13 @@ describe('owr-s2-40 the sheet as the design\'s table (prototype v2.css:436-445, 
   it('the column names are plain: no group tint, no step in, no 2 px group edge on a name; the bands keep their tone', () => {
     expect(view).not.toContain('withGroupHeaderClass')
     expect(view).not.toContain('groupToneHeaderClasses')
-    expect(view).toContain('    return bands\n')
+    expect(view).toContain('    return [...bands, ') // N12: + the act column (the design system's actionsColumn) after the bands
     expect(view).toContain('headerClass: groupToneClasses(GROUP_TONE[group]),')
   })
-  it('the act column\'s band wears slate (sheet.js:56 `act:[\'slate\', \'\', \'\']`)', () => {
-    expect(GROUP_TONE).toEqual({ order: 'slate', product: 'blue', production: 'orange', news: 'pink', act: 'slate' })
+  // N12 (the Owner 2026-12-17): was "the act column's band wears slate" — the act column is the design system's actionsColumn now, pinned
+  // right after the bands, in no band (its slate band of no words is gone with it).
+  it('the bands\' tones; the act column has no band (N12: the design system\'s actionsColumn)', () => {
+    expect(GROUP_TONE).toEqual({ order: 'slate', product: 'blue', production: 'orange', news: 'pink' })
   })
   it('the New order row: tinted, and its 2 px primary-soft line under it (v2.css:445)', () => {
     expect(sheetCss).toMatch(/\.ag-row\.fw-osh-row\.is-n \{\s*background: color-mix\(in srgb, var\(--nds-primary\) 5%, var\(--nds-surface\)\);[^}]*border-bottom: 2px solid var\(--nds-primary-soft\);/)
