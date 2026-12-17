@@ -10,7 +10,7 @@ import { START_LAYOUT, type GridLayout } from '../labels'
 import { gridRowsOf, type CellInput, type LinesGridColumn, type RowWrite } from '../model'
 import { parseTsv, pastePlan, writesOfPaste } from '../paste'
 import { lineAddressOf, missingPartOf } from './DeliverWindow'
-import { AS_ORDER, CELL_OF_CODE, cellOfVerdict, choicesWithMaterial, copyOfRow, draftGridLinesOf, inputOfWrite, layoutForDraft, layoutOfDraft, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, takeOutOf, TYPED_ADDRESS, writeDraftRows, type DraftGridLine, type RowInputContext } from './model'
+import { AS_ORDER, CELL_OF_CODE, cellFilesOf, cellOfVerdict, choicesWithMaterial, copyOfRow, draftGridLinesOf, inputOfWrite, layoutForDraft, layoutOfDraft, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, takeOutOf, TYPED_ADDRESS, writeDraftRows, type DraftGridLine, type RowInputContext } from './model'
 import { createRowProducts } from './row-product'
 
 const record = kindsRecord()
@@ -273,6 +273,22 @@ describe('the columns’ layout on the draft (D4)', () => {
   it('as the columns start: nothing is kept; nothing kept: as they start', () => {
     expect(layoutForDraft(START_LAYOUT)).toBeNull()
     expect(layoutOfDraft(null)).toEqual(START_LAYOUT)
+  })
+})
+
+describe('a row’s files with session 3’s answers (s3-files)', () => {
+  const line = { ...request.lines[0]!, sizes: [{ size: '50', quantity: 2, offered: true }] }
+  const file = (id: string, over = {}) => ({ id, lineId: line.id, originalName: `${id}.pdf`, kind: 'DOCUMENT', contentType: 'application/pdf', sizeBytes: 10, status: 'AVAILABLE', version: 1, createdAt: '2026-12-17T10:00:00Z', ...over })
+  const no = { rename: false, replace: false, remove: false }
+  it('a file this reader may not remove (the factory’s, on the portal) has no Remove; its own has; a sheet goes by the draft’s own route', () => {
+    const [row] = linesOf({ lines: [line], customLines: [], files: { logos: [], references: [file('mine', { canChange: { rename: true, replace: true, remove: true } }), file('theirs', { canChange: no }), file('older')], sheets: [file('sheet', { canChange: no })] } })
+    expect(cellFilesOf(row!, true).map((entry) => [entry.id, entry.canChange?.remove])).toEqual([['mine', true], ['theirs', false], ['older', true], ['sheet', true]])
+    expect(cellFilesOf(row!, false).every((entry) => entry.canChange?.remove === false)).toBe(true)
+  })
+  it('a removed file is never a file of the row: it is not shown and not counted', () => {
+    const removed = { id: 'gone', lineId: line.id, name: 'gone.pdf', kind: 'DOCUMENT', category: null, contentType: 'application/pdf', sizeBytes: 10, status: 'REMOVED', removedAt: '2026-12-17T10:00:00Z' }
+    const [row] = linesOf({ lines: [line], customLines: [], files: { logos: [], references: [file('here')], sheets: [] }, removedFiles: [removed] })
+    expect(cellFilesOf(row!, true).map((entry) => entry.id)).toEqual(['here'])
   })
 })
 

@@ -65,7 +65,8 @@ export type DraftGridRequest = Pick<DraftViewRequest, 'lines' | 'customLines' | 
 
 export function draftGridLinesOf(request: DraftGridRequest, rows: readonly LineRow[], styles: readonly ModelStyle[]): DraftGridLine[] {
   const files = draftFilesOf(request)
-  const all = [...files.logos, ...files.references, ...files.sheets]
+  // A measurement sheet is never changed by the files' own routes (its `canChange` says no); the draft's own route takes it out.
+  const all = [...files.logos, ...files.references, ...files.sheets.map((file): DraftFile => ({ ...file, canChange: undefined }))]
   const rowOf = new Map(rows.map((row) => [row.id, row]))
   const styleOf = new Map(styles.map((style) => [style.id, style]))
   type Base = Omit<DraftGridLine, 'id' | 'lineSize' | 'rowsOfLine' | 'person' | 'size' | 'pieces'>
@@ -151,9 +152,13 @@ export function productFaceOfLine(line: DraftGridLine | null): ProductFace {
   return { kind: 'none' }
 }
 
-/** The draft's files of a line as the files cell reads them (the draft's own route takes a file out; nothing else changes yet). */
+/**
+ * The draft's files of a line as the files cell reads them: the live ones only (a removed file is in the draft's own `removedFiles`, so it
+ * is never counted here). The draft's own route takes a file out, where the server's word allows it (`canChange.remove`: the customer, its
+ * own files only; absent: as before). Rename · Replace · Put back come with the files' own routes (PR 4).
+ */
 export function cellFilesOf(line: DraftGridLine | null, mayRemove: boolean): CellFile[] {
-  return (line?.files ?? []).map((file) => ({ id: file.id, name: file.locked ? null : file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes, status: file.status, canChange: { rename: false, replace: false, remove: mayRemove } }))
+  return (line?.files ?? []).map((file) => ({ id: file.id, name: file.locked ? null : file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes, status: file.status, canChange: { rename: false, replace: false, remove: mayRemove && file.canChange?.remove !== false } }))
 }
 
 /** The materials a row may pick: its own choice's options, the ones the customer may have, the ones this order's other rows name. */
