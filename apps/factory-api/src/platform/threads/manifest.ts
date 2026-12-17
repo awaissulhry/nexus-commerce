@@ -86,6 +86,14 @@ export const manifest = defineManifest({
   'POST /chat/messages/:messageId/delete': { audiences: ['office'], permission: 'threads.erased.read', scope: 'record' },
   'POST /portal/chat/messages/:messageId/delete': { audiences: ['partner'], permission: 'portal.chatGroups.manage', scope: 'party' },
   // ---- end owr-s1-2
+  // ---- session 5 (Owner round 2026-12-17, N23; Q1 = A): a chat the office opens with a brand AND its team leaders (chat/bridges.ts) —
+  // the group rights (threads.groups.manageOwn; the owner's .manage and "its own bridge" asked by the handler, behind the group wall).
+  'GET /chat/floor-pick-list': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'POST /chat/bridges': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'GET /chat/bridges/:groupId': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'POST /chat/bridges/:groupId/floor-people': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'DELETE /chat/bridges/:groupId/floor-people/:memberId': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  // ---- end session 5
   // ---- owr-s1-3 (owr- S1 the chat, server B; S1-contract § 4): search across the reader's own chats, the office's voice messages (the
   // handler also asks threads.post over the chat), small previews, the chat's and a person's profile, and "For the floor" from the office
   // order chat. Office routes check each chat with can() (record: the order wall, the group wall), portal routes through the record's

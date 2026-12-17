@@ -72,6 +72,10 @@ import { PORTAL_VOICE_PER_RECORD } from '@nexus/factory-domain/threads/partner/u
 import { serverClock } from '../../../core/time'
 import { chatMentionIdsOf, chatMentionProblems, mentionPlanFor, portalMentionFacesOf, writeChatMentions } from '../chat/mentions'
 import { chatReaderOf } from '../chat/chat-reader'
+// Session 5 (Owner round 2026-12-17, N23): in a chat the office opened with the floor, a customer's price words never reach the floor.
+import { floorPriceRefusal } from '@nexus/factory-domain/threads/price-check'
+import { isFloorBridge } from '../chat/bridge-walls'
+import { chatRefusal } from '../chat/refusals'
 import { voiceLengthFits, voiceTooLong } from '../chat/voice'
 // ---- end owr-s1-3
 
@@ -231,6 +235,9 @@ function namedWhos(book: FaceBook | null, actorIds: readonly string[]): Map<stri
 function namedRoles(book: FaceBook | null, keys: ReadonlyMap<string, string | null>): Map<string, { en: string; it: string }> {
   const out = new Map<string, { en: string; it: string }>()
   for (const [messageId, key] of keys) {
+    // Session 5 N23: a floor person of the customer's chat with the floor reads with their role words ("Factory floor").
+    const floor = key?.startsWith('floor:') ? (book?.floor?.(key) ?? null) : null
+    if (floor?.role) out.set(messageId, { en: floor.role.en, it: floor.role.it })
     if (!key?.startsWith('u:')) continue
     const face = book?.of(key.slice(2))
     if (face && face.side === 'FACTORY' && !face.hidden && face.role) out.set(messageId, { en: face.role.en, it: face.role.it })
@@ -596,6 +603,13 @@ export async function postPartnerMessage(request: FastifyRequest, ref: RecordRef
   let thread = opened
   if (!thread) thread = await openThreadFor(request, caller, ref)
   if (thread.status === 'CLOSED') throw closedRefusal(caller)
+  // ---- session 5 N23: floor people read a chat the office opened with the floor — words that look like a price are refused there, in
+  // words (409 refusal/BRIDGE_PRICE: nothing is written, the box keeps the text). Whether it is one: read in the person's tenant scope
+  // after the partner read above (the partner role has no grant on the bridge tables).
+  if (ref.type === 'ChatGroup' && floorPriceRefusal(draft.bodyText) !== null && (await partnerReaderOf(request, caller).inTenant((db) => isFloorBridge(db, ref.id)))) {
+    throw chatRefusal('BRIDGE_PRICE', { door: 'PORTAL', locale: caller.session.person.locale })
+  }
+  // ---- end session 5
   // owr-s1-3 s3.2: who of the named gets the row and the bell, by each office person's own walls (read in the tenant's scope: the partner
   // reads no roles); an order's chat: the order wall decides.
   const plan = await mentionPlanFor(request, ref, mentions, serverClock.now())

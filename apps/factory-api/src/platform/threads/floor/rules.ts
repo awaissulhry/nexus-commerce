@@ -1,13 +1,16 @@
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { ASK_TO_KINDS, CALL_FILE_LIMITS, NO_FLOOR_TYPES, type AskTo, type FloorAskCode } from '@nexus/factory-domain/production/baskets/signals'
 import type { CallRefusal } from '@nexus/factory-domain/production/calls/rules'
+// Session 5 (Owner round 2026-12-17, N23): a chat with the brand the office opened with the floor (`bridge:<groupId>`).
+import { bridgeKeyOf, groupIdOfBridgeKey } from '@nexus/factory-domain/threads/chat/floor-bridge'
 
 /**
  * The floor chat's rules, pure (owr-s5-1; lane owr- plan.md § 1 "Floor chat", D13; design order-workflow-2026-11-25 plan.md § 5d row 5,
  * walks 16, 29, 98; prototype chat.js floorKey / floorInfo / floorThreads, ui.js msgFace, core.js ASK_TO):
  *
  *   keys       "everybody" — the site's room ("Floor · everybody", chat.prisma FloorRoom) — or a basket's id (its chat lives on its
- *              work order's thread: Message.aboutKind 'Bundle')
+ *              work order's thread: Message.aboutKind 'Bundle'); session 5 N23: `bridge:<groupId>` — a chat with one brand that the
+ *              office opened with the floor (chat.prisma ChatFloorBridge: the group's thread, its shared messages only)
  *   faces      ONE allow-list for the floor: "You" (the reader's own), "Office" (an office person, or the system's own note), a worker's
  *              name only where the site names workers, else nameless ("The floor"); never a person id, never the station's code
  *   the list   "Floor · everybody" first, then the chats by their last message, newest first (the prototype's floorThreads)
@@ -19,16 +22,19 @@ import type { CallRefusal } from '@nexus/factory-domain/production/calls/rules'
 
 export const EVERYBODY_KEY = 'everybody'
 
-export type FloorChatKey = { readonly kind: 'EVERYBODY' } | { readonly kind: 'BASKET'; readonly bundleId: string }
+export type FloorChatKey = { readonly kind: 'EVERYBODY' } | { readonly kind: 'BASKET'; readonly bundleId: string } | { readonly kind: 'BRIDGE'; readonly groupId: string }
 
 /** The chat a path's key names, or null (an unknown key reads as an unknown chat). */
 export function floorChatKeyOf(raw: string): FloorChatKey | null {
   if (raw === EVERYBODY_KEY) return { kind: 'EVERYBODY' }
+  // Session 5 N23: a chat with the brand (`bridge:<groupId>`).
+  const groupId = groupIdOfBridgeKey(raw)
+  if (groupId) return { kind: 'BRIDGE', groupId }
   return isUuid(raw) ? { kind: 'BASKET', bundleId: raw } : null
 }
 
 /** The key as the answers carry it. */
-export const keyTextOf = (key: FloorChatKey): string => (key.kind === 'EVERYBODY' ? EVERYBODY_KEY : key.bundleId)
+export const keyTextOf = (key: FloorChatKey): string => (key.kind === 'EVERYBODY' ? EVERYBODY_KEY : key.kind === 'BRIDGE' ? bridgeKeyOf(key.groupId) : key.bundleId)
 
 export const FLOOR_CHAT_LIMITS = Object.freeze({
   /** The words of one message (the floor's own reads cut an office text here too: dispatch FLOOR_MESSAGES.text). */
@@ -62,7 +68,8 @@ export const CHAT_ASK_CODE: Readonly<Record<FloorMention, FloorAskCode>> = Objec
 
 // ---- faces ---------------------------------------------------------------------------------------------------------------------
 
-export const FLOOR_FACES = ['YOU', 'OFFICE', 'WORKER', 'FLOOR'] as const
+// Session 5 N23: + CUSTOMER — a person of the brand, in a chat with the brand (a bridge) only.
+export const FLOOR_FACES = ['YOU', 'OFFICE', 'WORKER', 'FLOOR', 'CUSTOMER'] as const
 export type FloorFace = (typeof FLOOR_FACES)[number]
 
 export interface AuthorFacts {
@@ -82,6 +89,19 @@ export function floorFaceOf(author: AuthorFacts, reader: { readonly actorId: str
   if (author.authorKind === 'SYSTEM' && author.authorName === null) return { face: 'OFFICE', name: null }
   if (author.authorKind === 'WORKER' && reader.namesWorkers && author.authorName) return { face: 'WORKER', name: author.authorName }
   return { face: 'FLOOR', name: null }
+}
+
+/**
+ * Session 5 N23 — who a message of a chat with the brand (a bridge) is from, as its floor people read it: the reader's own → YOU; an
+ * office person or the system → OFFICE (no name: the office writer's name on the floor is N24's); another floor person of the chat →
+ * WORKER with the name the brand reads too (their shown name, written on the post); a person of the brand → CUSTOMER with the name they
+ * post under. Never a person id; the brand's company name is never a message's (the list row says its CODE).
+ */
+export function bridgeFaceOf(author: AuthorFacts, reader: { readonly actorId: string }): { readonly face: FloorFace; readonly name: string | null } {
+  if (author.authorKind === 'WORKER' && author.authorId !== null && author.authorId === reader.actorId) return { face: 'YOU', name: null }
+  if (author.authorKind === 'WORKER') return author.authorName ? { face: 'WORKER', name: author.authorName } : { face: 'FLOOR', name: null }
+  if (author.authorKind === 'PARTY') return { face: 'CUSTOMER', name: author.authorName }
+  return { face: 'OFFICE', name: null }
 }
 
 // ---- what a message is -----------------------------------------------------------------------------------------------------------
@@ -165,7 +185,7 @@ export function excerptAround(text: string, q: string | null, length: number = F
  * The prototype's floorThreads order: "Floor · everybody" first, then by the last message, newest first; a chat with no message
  * after every chat with one; equal ones keep the order they came in (the department's baskets, then the baskets with talk).
  */
-export function floorChatOrder<Row extends { readonly kind: 'EVERYBODY' | 'BASKET'; readonly lastAt: string | null }>(rows: readonly Row[]): Row[] {
+export function floorChatOrder<Row extends { readonly kind: 'EVERYBODY' | 'BASKET' | 'BRIDGE'; readonly lastAt: string | null }>(rows: readonly Row[]): Row[] {
   const time = (row: Row) => (row.lastAt ? Date.parse(row.lastAt) : 0)
   return [...rows].sort((a, b) => Number(b.kind === 'EVERYBODY') - Number(a.kind === 'EVERYBODY') || time(b) - time(a))
 }
@@ -182,4 +202,10 @@ export const FLOOR_CHAT_REFUSALS = Object.freeze({
   FILE_NOT_HERE: refusal('FILE_NOT_HERE', 'A photo or a voice message of this chat goes with it.', 'Take the photo or record the voice message again in this chat.'),
   NOT_A_CHAT_FILE: refusal('NOT_A_CHAT_FILE', 'The chat takes a photo or a voice message.', 'Send a picture (image/…) or a sound (audio/…).'),
   VOICE_TOO_LONG: refusal('VOICE_TOO_LONG', `A voice message runs at most ${FLOOR_CHAT_LIMITS.voiceSeconds / 60} minutes.`, 'Record a shorter one, or two.'),
+  // ---- session 5 N23: a chat with the brand (a bridge).
+  // The brand wall: the floor hears other brands' names and codes; a message naming another customer is never sent to this one.
+  NAMES_OTHER_CUSTOMER: refusal('NAMES_OTHER_CUSTOMER', 'This message names another customer, and this chat is read by one customer only.', 'Take the other name out, or ask the office.'),
+  // The @ roles call the floor's own people: a chat with the brand has none (Message_floor_mention).
+  NO_MENTION_HERE: refusal('NO_MENTION_HERE', 'The @ calls the floor in a floor chat; this chat is with the customer.', 'Send it without the @.'),
+  // ---- end session 5
 } satisfies Record<string, CallRefusal>)

@@ -49,6 +49,10 @@ import { searchChats } from './chat/search'
 import { chatThumbnails } from './chat/thumbnails'
 import { announceVoice } from './chat/voice'
 // ---- end owr-s1-3
+// ---- session 5 (Owner round 2026-12-17, N23): a chat the office opens with a brand and its team leaders.
+import { addFloorPeopleContract, endFloorPersonContract, floorPickListContract, openBridgeContract, readBridgeContract } from './chat/bridge-contract'
+import { addFloorPeople, endFloorPerson, floorPickList, openBridge, readBridge } from './chat/bridges'
+// ---- end session 5
 
 /**
  * Record threads and the record timeline (platform part; plan A1 §2.3, §3.7; features COL-001, COL-002, COL-003): read
@@ -169,6 +173,13 @@ export default defineRoutes('threads', manifest, async (app) => {
   app.post('/chat/messages/:messageId/delete', { schema: deleteMessageContract }, async (request) => deleteOfficeMessage(request, request.params.messageId, request.body.for, idempotencyKeyFrom(request)))
   app.post('/portal/chat/messages/:messageId/delete', { schema: deleteMessageContract }, async (request) => deletePortalMessage(request, request.params.messageId, request.body.for, idempotencyKeyFrom(request)))
   // ---- end owr-s1-2
+  // ---- session 5 (N23): a chat with the floor (chat/bridges.ts).
+  app.get('/chat/floor-pick-list', { schema: floorPickListContract }, async (request) => floorPickList(request, request.query.partyId))
+  app.post('/chat/bridges', { schema: openBridgeContract }, async (request, reply) => reply.code(201).send(await openBridge(request, request.body, idempotencyKeyFrom(request))))
+  app.get('/chat/bridges/:groupId', { schema: readBridgeContract }, async (request) => readBridge(request, request.params.groupId))
+  app.post('/chat/bridges/:groupId/floor-people', { schema: addFloorPeopleContract }, async (request) => addFloorPeople(request, request.params.groupId, request.body, idempotencyKeyFrom(request)))
+  app.delete('/chat/bridges/:groupId/floor-people/:memberId', { schema: endFloorPersonContract }, async (request) => endFloorPerson(request, request.params.groupId, request.params.memberId, idempotencyKeyFrom(request)))
+  // ---- end session 5
   // ---- owr-s1-3 (S1-contract § 4): search across chats, the office's voice messages, small previews, profiles, "For the floor".
   app.get('/chat/search', { schema: searchContract }, async (request) => searchChats(request, request.query))
   app.get('/portal/chat/search', { schema: searchContract }, async (request) => searchChats(request, request.query))

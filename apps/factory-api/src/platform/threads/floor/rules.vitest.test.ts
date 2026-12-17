@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { ASK_TO } from '@nexus/factory-domain/production/baskets/signals'
 import { CHAT_ASK_CODE, chatFileKindOf, EVERYBODY_KEY, excerptAround, excerptOf, FLOOR_CHAT_LIMITS, FLOOR_MENTIONS, FLOOR_SEARCH_KINDS, floorChatKeyOf, floorChatOrder, floorFaceOf, keyTextOf, messageKindOf, searchHit, searchWordsOf, voiceSecondsKept } from './rules'
+// Session 5 (Owner round 2026-12-17, N23): a chat with the brand the office opened with the floor (`bridge:<groupId>`).
+import { bridgeFaceOf, FLOOR_CHAT_REFUSALS, FLOOR_FACES } from './rules'
 
 /**
  * owr-s5-1 — the floor chat's pure rules (written, not run: Owner rule, checks at the end). The list order is the prototype's
@@ -16,6 +18,16 @@ describe('keys', () => {
     for (const raw of ['', 'Everybody', 'B-0405', 'everybody ', '../x']) expect(floorChatKeyOf(raw), raw).toBeNull()
     expect(keyTextOf({ kind: 'EVERYBODY' })).toBe('everybody')
     expect(keyTextOf({ kind: 'BASKET', bundleId: 'b1' })).toBe('b1')
+  })
+
+  it('session 5 N23: `bridge:<groupId>` is a chat with the brand; any other `bridge:` is no chat; the key goes back as it came', () => {
+    const group = '00000000-0000-4000-8000-0000000000bb'
+    expect(floorChatKeyOf(`bridge:${group}`)).toEqual({ kind: 'BRIDGE', groupId: group })
+    expect(floorChatKeyOf(`bridge:${group.toUpperCase()}`)).toEqual({ kind: 'BRIDGE', groupId: group })
+    for (const raw of ['bridge:', 'bridge:x', `bridge:${group}x`, `Bridge:${group}`, `bridge: ${group}`, `bridge:${group}/..`]) expect(floorChatKeyOf(raw), raw).toBeNull()
+    expect(keyTextOf({ kind: 'BRIDGE', groupId: group })).toBe(`bridge:${group}`)
+    // The key fits the route's 64 characters.
+    expect(keyTextOf({ kind: 'BRIDGE', groupId: group }).length).toBeLessThanOrEqual(64)
   })
 })
 
@@ -46,6 +58,42 @@ describe('faces — the floor allow-list', () => {
       { authorKind: 'USER', authorId: 'u1', authorName: 'z' },
       { authorKind: 'SYSTEM', authorId: null, authorName: 'SEW-01' },
     ]) expect(Object.keys(floorFaceOf(author, reader)).sort()).toEqual(['face', 'name'])
+  })
+})
+
+// ---- session 5 (Owner round 2026-12-17, N23; Q1 = A): a chat with the brand (a bridge) ------------------------------------------------
+describe('session 5 N23 — the faces of a chat with the brand', () => {
+  const me = { actorId: reader.actorId }
+
+  it('the reader\'s own post is "You"; another floor person of the chat reads by the name the brand reads too (written on the post)', () => {
+    expect(bridgeFaceOf({ authorKind: 'WORKER', authorId: reader.actorId, authorName: 'Team leader · Cutting' }, me)).toEqual({ face: 'YOU', name: null })
+    expect(bridgeFaceOf({ authorKind: 'WORKER', authorId: 'w2', authorName: 'Team leader · Sewing' }, me)).toEqual({ face: 'WORKER', name: 'Team leader · Sewing' })
+    expect(bridgeFaceOf({ authorKind: 'WORKER', authorId: 'w2', authorName: null }, me)).toEqual({ face: 'FLOOR', name: null })
+  })
+
+  it('a person of the brand is CUSTOMER by the name they post under; the office and the system are "Office", never a name', () => {
+    expect(bridgeFaceOf({ authorKind: 'PARTY', authorId: null, authorName: 'Made-up Bea Buyer' }, me)).toEqual({ face: 'CUSTOMER', name: 'Made-up Bea Buyer' })
+    expect(bridgeFaceOf({ authorKind: 'USER', authorId: 'u1', authorName: 'Made-up Sam Sales' }, me)).toEqual({ face: 'OFFICE', name: null })
+    expect(bridgeFaceOf({ authorKind: 'SYSTEM', authorId: null, authorName: null }, me)).toEqual({ face: 'OFFICE', name: null })
+  })
+
+  it('no face ever carries an id; CUSTOMER is a face of the contract', () => {
+    for (const author of [
+      { authorKind: 'WORKER', authorId: reader.actorId, authorName: 'x' },
+      { authorKind: 'WORKER', authorId: 'w2', authorName: 'y' },
+      { authorKind: 'PARTY', authorId: null, authorName: 'z' },
+      { authorKind: 'USER', authorId: 'u1', authorName: 'q' },
+    ]) {
+      const face = bridgeFaceOf(author, me)
+      expect(Object.keys(face).sort()).toEqual(['face', 'name'])
+      expect(FLOOR_FACES).toContain(face.face)
+    }
+  })
+
+  it('the refusals of a chat with the brand say what to do, in words', () => {
+    expect(FLOOR_CHAT_REFUSALS.NAMES_OTHER_CUSTOMER.code).toBe('NAMES_OTHER_CUSTOMER')
+    expect(FLOOR_CHAT_REFUSALS.NO_MENTION_HERE.code).toBe('NO_MENTION_HERE')
+    for (const refusal of [FLOOR_CHAT_REFUSALS.NAMES_OTHER_CUSTOMER, FLOOR_CHAT_REFUSALS.NO_MENTION_HERE]) expect(JSON.stringify(refusal)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/)
   })
 })
 

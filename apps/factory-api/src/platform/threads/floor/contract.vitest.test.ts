@@ -44,11 +44,22 @@ describe('the floor chat answers — the wall', () => {
     }
   })
 
-  it('no person id and no customer name in the chat answers: a face is YOU · OFFICE · WORKER · FLOOR, a basket says its customer CODE', () => {
+  // Session 5 N23 (Owner round 2026-12-17, Q1 = A): + CUSTOMER, in a chat with the brand the office opened with the floor only (a person
+  // of the brand by the name they post under; the row says the customer's CODE, never its name).
+  it('no person id and no customer name in the chat answers: a face is YOU · OFFICE · WORKER · FLOOR (· CUSTOMER in a bridge), a basket says its customer CODE', () => {
     for (const name of CHAT_ANSWERS) {
       const keys = propertiesOf(z.toJSONSchema(ANSWERS[name]!, { io: 'output', unrepresentable: 'any' }))
       expect(keys.filter((key) => PERSON.test(key)), name).toEqual([])
     }
+  })
+
+  // Session 5 N23: a chat with the brand is a list row (kind BRIDGE) and its people a face of the same allow-list; nothing else is new.
+  it('session 5 N23: the list knows BRIDGE; a face is one of YOU · OFFICE · WORKER · FLOOR · CUSTOMER, never more', () => {
+    const list = JSON.stringify(z.toJSONSchema(floorChatListContract.response[200], { io: 'output', unrepresentable: 'any' }))
+    expect(list).toContain('"BRIDGE"')
+    const messages = JSON.stringify(z.toJSONSchema(floorChatMessagesContract.response[200], { io: 'output', unrepresentable: 'any' }))
+    for (const face of ['YOU', 'OFFICE', 'WORKER', 'FLOOR', 'CUSTOMER']) expect(messages).toContain(`"${face}"`)
+    expect(messages).not.toMatch(/"(PORTAL|PARTY|USER|SYSTEM)"/)
   })
 
   it('a message carries its face and at most a name, never who by id', () => {

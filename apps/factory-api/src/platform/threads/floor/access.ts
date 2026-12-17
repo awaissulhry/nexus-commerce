@@ -22,8 +22,14 @@ import type { FloorChatKey } from './rules'
  *                404 "Chat not found."); a basket of a `floorRestricted` order only for the team leader (floor.lead) and the
  *                people given it (a DispatchAssignment naming it) — "need to know", the basket read's rule
  *                (modules/production/baskets/read.ts `restricted`)
+ *   a bridge     session 5 N23 (Owner round 2026-12-17, Q1 = A): a chat with one brand that the office opened with the floor
+ *                (`bridge:<groupId>`, chat.prisma ChatFloorBridge) — only for a worker the office put in it (an OPEN ChatFloorMember row
+ *                of this worker at the device's own site), while its group is not deleted; else 404 "Chat not found." (a member of
+ *                brand A's chat never opens brand B's). Its messages are the group thread's SHARED ones only (never an office note,
+ *                never a mail still waiting, never an amount, never a quiet line)
  * The floor role reads neither threads nor messages nor the order: those reads go through the tenant's system view AFTER these
- * checks (the floor notes' pattern), and nothing of them goes back but what the floor may see.
+ * checks (the floor notes' pattern), and nothing of them goes back but what the floor may see. The floor role has no grant on the
+ * bridge tables: they are read the same way.
  */
 
 export const CHAT_NOT_FOUND = 'Chat not found.'
@@ -130,19 +136,91 @@ export async function chatBasketOf(caller: CommandCaller, context: FloorContext,
   }
 }
 
+// ---- session 5 N23: a chat with the brand (a bridge) ---------------------------------------------------------------------------------
+
+/** A chat with the brand as one of its floor people reaches it (never the worker's own name or id: the member row and its shown name). */
+export interface FloorBridge {
+  readonly groupId: string
+  /** The brand (the group's party) and the company whose floor people are in it. */
+  readonly partyId: string
+  readonly companyId: string
+  /** The reader's own member row and the name the brand reads for them (their posts are written under it). */
+  readonly memberId: string
+  readonly shownName: string
+  /** The chat's name (the office's words), the brand's CODE (never its name), the order's number when it is about one. */
+  readonly name: string
+  readonly customerCode: string | null
+  readonly orderNumber: string | null
+}
+
+const OPEN_MEMBER = { id: true, groupId: true, partyId: true, companyId: true, shownName: true } as const satisfies Prisma.ChatFloorMemberSelect
+
+/** The bridges of these open member rows, with their facts (a deleted group's left out); read through the system view. */
+async function bridgesOf(db: Reader, members: readonly Prisma.ChatFloorMemberGetPayload<{ select: typeof OPEN_MEMBER }>[]): Promise<FloorBridge[]> {
+  if (members.length === 0) return []
+  const groupIds = [...new Set(members.map((member) => member.groupId))]
+  const groups = new Map((await db.chatGroup.findMany({ where: { id: { in: groupIds }, deletedAt: null }, select: { id: true, name: true } })).map((group) => [group.id, group]))
+  const bridges = new Map((await db.chatFloorBridge.findMany({ where: { groupId: { in: groupIds } }, select: { groupId: true, salesOrderId: true } })).map((bridge) => [bridge.groupId, bridge]))
+  const partyIds = [...new Set(members.map((member) => member.partyId))]
+  const codes = new Map((await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true } })).map((party) => [party.id, party.code]))
+  const orderIds = [...new Set([...bridges.values()].flatMap((bridge) => (bridge.salesOrderId ? [bridge.salesOrderId] : [])))]
+  const numbers = new Map((orderIds.length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true } })).map((order) => [order.id, order.number]))
+  return members.flatMap((member) => {
+    const group = groups.get(member.groupId)
+    const bridge = bridges.get(member.groupId)
+    if (!group || !bridge) return []
+    return [{ groupId: member.groupId, partyId: member.partyId, companyId: member.companyId, memberId: member.id, shownName: member.shownName, name: group.name, customerCode: codes.get(member.partyId) ?? null, orderNumber: bridge.salesOrderId ? (numbers.get(bridge.salesOrderId) ?? null) : null }]
+  })
+}
+
+/**
+ * The bridge of a chat key, as this device's worker reaches it: an OPEN member row of the worker at the device's own site, its group not
+ * deleted; else 404 "Chat not found." (never a word that it exists). Read through the tenant's system view (the floor role reads no
+ * bridge table).
+ */
+export async function floorBridgeOf(caller: CommandCaller, context: FloorContext, groupId: string): Promise<FloorBridge> {
+  const found = await systemView(caller).withClient(async (db: Reader) => {
+    const member = await db.chatFloorMember.findFirst({ where: { groupId, workerId: context.actorId, siteId: context.siteId, endedAt: null }, select: OPEN_MEMBER })
+    return member ? bridgesOf(db, [member]) : []
+  })
+  const bridge = found[0]
+  if (!bridge) throw new NotFoundError(CHAT_NOT_FOUND)
+  return bridge
+}
+
+/** The bridges this device's worker is in at its site (the list's rows), newest first by when they were added; at most `limit`. */
+export async function floorBridgesOf(caller: CommandCaller, context: FloorContext, limit: number): Promise<FloorBridge[]> {
+  return systemView(caller).withClient(async (db: Reader) =>
+    bridgesOf(db, await db.chatFloorMember.findMany({ where: { workerId: context.actorId, siteId: context.siteId, endedAt: null }, orderBy: [{ addedAt: 'desc' }, { id: 'asc' }], take: limit, select: OPEN_MEMBER })),
+  )
+}
+
+/**
+ * The messages of a bridge's thread its floor people read: the SHARED ones (the brand's posts, the office's replies, the floor's own
+ * posts), never an office note, never a mail still in its undo window, never one with an amount, never a quiet line (the office's
+ * people lines name accounts the floor does not know).
+ */
+export const bridgeMessagesWhere = (threadId: string): Prisma.MessageWhereInput => ({ threadId, audience: 'PARTNER', held: false, amount: null, eventKey: null })
+
 // ---- the thread of a chat ------------------------------------------------------------------------------------------------------------
 
-export type ChatPlace = { readonly key: Extract<FloorChatKey, { kind: 'EVERYBODY' }>; readonly room: RoomRow | null } | { readonly key: Extract<FloorChatKey, { kind: 'BASKET' }>; readonly basket: ChatBasket }
+export type ChatPlace =
+  | { readonly key: Extract<FloorChatKey, { kind: 'EVERYBODY' }>; readonly room: RoomRow | null }
+  | { readonly key: Extract<FloorChatKey, { kind: 'BASKET' }>; readonly basket: ChatBasket }
+  // Session 5 N23: a chat with the brand.
+  | { readonly key: Extract<FloorChatKey, { kind: 'BRIDGE' }>; readonly bridge: FloorBridge }
 
 /** Where a key's messages live, after the floor's checks. */
 export async function chatPlaceOf(caller: CommandCaller, context: FloorContext, key: FloorChatKey): Promise<ChatPlace> {
   if (key.kind === 'EVERYBODY') return { key, room: await systemView(caller).withClient((db: Reader) => roomOf(db, context.siteId)) }
+  if (key.kind === 'BRIDGE') return { key, bridge: await floorBridgeOf(caller, context, key.groupId) }
   return { key, basket: await chatBasketOf(caller, context, key.bundleId) }
 }
 
 /** The thread of a place, read through the system view (null: nobody wrote there yet). */
 export async function threadOfPlace(db: Pick<Reader, 'thread'>, place: ChatPlace): Promise<{ readonly id: string; readonly status: string } | null> {
   if ('room' in place) return place.room ? db.thread.findFirst({ where: { recordType: 'FloorRoom', recordId: place.room.id }, select: { id: true, status: true } }) : null
+  if ('bridge' in place) return db.thread.findFirst({ where: { recordType: 'ChatGroup', recordId: place.bridge.groupId }, select: { id: true, status: true } })
   return db.thread.findFirst({ where: { recordType: 'WorkOrder', recordId: place.basket.workOrderId }, select: { id: true, status: true } })
 }
 
@@ -162,4 +240,5 @@ export const basketMessagesWhere = (threadId: string, bundleId: string): Prisma.
   OR: [{ aboutKind: null }, { aboutKind: 'Bundle', aboutId: bundleId }],
 })
 
-export const chatMessagesWhere = (place: ChatPlace, threadId: string): Prisma.MessageWhereInput => ('room' in place ? roomMessagesWhere(threadId) : basketMessagesWhere(threadId, place.basket.id))
+export const chatMessagesWhere = (place: ChatPlace, threadId: string): Prisma.MessageWhereInput =>
+  'room' in place ? roomMessagesWhere(threadId) : 'bridge' in place ? bridgeMessagesWhere(threadId) : basketMessagesWhere(threadId, place.basket.id)

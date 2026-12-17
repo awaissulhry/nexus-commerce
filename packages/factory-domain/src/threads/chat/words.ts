@@ -48,6 +48,17 @@ export const CHAT_REFUSALS = Object.freeze({
   DELETE_OWN_ONLY: both({ en: 'You can delete for everyone only your own messages.', it: 'Potete eliminare per tutti solo i vostri messaggi.' }),
   SYSTEM_LINE: both({ en: 'This line cannot be deleted.', it: 'Questa riga non si può eliminare.' }),
   GROUP_DELETED: both(CHAT_WORDS.GROUP_DELETED),
+  // ---- session 5 (Owner round 2026-12-17, N23; Q1 = A): a chat with the factory floor is the office's to shape (who is in it, its name,
+  // its picture, its deletion), and the floor never reads a price (a customer's words that look like one are refused there).
+  BRIDGE_OFFICE_PICKS: {
+    office: { en: 'Only the office changes who is in a chat with the factory floor.', it: "Solo l'ufficio cambia chi è in una chat con il reparto." },
+    portal: { en: 'The factory keeps who is in this chat with its floor, its name and its picture.', it: 'La fabbrica gestisce chi è in questa chat con il suo reparto, il nome e la foto.' },
+  },
+  BRIDGE_PRICE: {
+    office: { en: 'Factory floor people read this chat: prices go in the order chat.', it: "Le persone del reparto leggono questa chat: i prezzi vanno nella chat dell'ordine." },
+    portal: { en: 'Factory floor people read this chat: prices go in the order chat.', it: "Le persone del reparto leggono questa chat: i prezzi vanno nella chat dell'ordine." },
+  },
+  // ---- end session 5
 } satisfies Record<string, DoorWords>)
 export type ChatRefusalCode = keyof typeof CHAT_REFUSALS
 

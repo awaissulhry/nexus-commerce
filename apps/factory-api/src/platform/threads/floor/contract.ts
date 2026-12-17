@@ -9,7 +9,8 @@ import { FLOOR_CHAT_LIMITS, FLOOR_FACES, FLOOR_MENTIONS, FLOOR_MESSAGE_KINDS, FL
  * The floor chat's routes (owr-s5-1; registered by modules/production/floornotes — the route loader does not look under
  * platform/threads, which has its own routes file). Floor only, floor.work at the device's own site; every route but the state asks
  * the site's FLOOR_CHAT gate first (409 `gate/FLOOR_CHAT`). No field carries money, a customer's name or a person's id: a face is
- * YOU · OFFICE · WORKER (a name only where the site names workers) · FLOOR (nameless).
+ * YOU · OFFICE · WORKER (a name only where the site names workers) · FLOOR (nameless); session 5 N23, in a chat with the brand (key
+ * `bridge:<groupId>`) only: CUSTOMER (a person of the brand, by the name they post under) and WORKER by the shown name.
  */
 
 const keyParams = input({ key: z.string().min(1).max(64) })
@@ -28,12 +29,12 @@ export const floorChatListContract = defineContract({
     200: output({
       chats: z.array(
         output({
-          /** "everybody" or the basket's id: the key of GET/POST /floor/chat/:key/messages. */
+          /** "everybody", the basket's id, or `bridge:<groupId>` (session 5 N23): the key of GET/POST /floor/chat/:key/messages. */
           key: z.string(),
-          kind: z.enum(['EVERYBODY', 'BASKET']),
-          /** The basket's code; null for "Floor · everybody" (the web's words). */
+          kind: z.enum(['EVERYBODY', 'BASKET', 'BRIDGE']),
+          /** The basket's code; a chat with the brand's name (the office's words); null for "Floor · everybody" (the web's words). */
           title: z.string().nullable(),
-          /** The customer's CODE · what the basket is; null for "Floor · everybody". */
+          /** The customer's CODE · what the basket is; a chat with the brand: the customer's CODE (· the order's number); null for "Floor · everybody". */
           sub: z.string().nullable(),
           basketId: id().nullable(),
           picture: picture.nullable(),
