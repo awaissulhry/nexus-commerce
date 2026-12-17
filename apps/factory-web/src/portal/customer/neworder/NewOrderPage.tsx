@@ -47,6 +47,7 @@ import {
   NS,
   piecesOfCells,
   priceText,
+  draftsFull,
   refusalOf,
   reorderBody,
   reorderStart,
@@ -91,7 +92,7 @@ import type { SaveGridRows } from '../../../lib/lines-grid/draft/model'
 import { NotSavedWindow } from '../../../lib/lines-grid/draft/NotSavedWindow'
 import { useSettledLines } from '../../../lib/lines-grid/draft/use-settled-lines'
 import { piecesOpenOf, type PiecesMode } from '../../../lib/order-draft/view/RowWindows'
-import { CUSTOM_LINE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/rules'
+import { CUSTOM_LINE_LIMITS, ORDERING_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 // ---- end F-CP-154
 // ---- owb-po3 (design § 5zi B–E): the New order WINDOW over the orders page — the ONE lines table, columns of your own, the picture of
 // the order, the after-Send state. The window is the shared part's (lib/order-draft/view/DraftWindow); the commands stay here.
@@ -206,6 +207,7 @@ function refusedFields(error: unknown): Partial<Record<keyof AddressDraft, strin
 }
 
 const kindOf = (error: unknown): string | null => (isApiError(error) ? error.kind : null)
+const refusalKeyOf = (error: unknown): string => (draftsFull(error) ? 'refusal.draftsFull' : refusalOf(kindOf(error)))
 const NO_REORDER: ReorderState = { q: '', orders: { state: 'loading', rows: [] }, order: null, selected: [], colours: {}, busy: false }
 
 function NewOrderContainer() {
@@ -345,9 +347,8 @@ function NewOrderContainer() {
 
   const refused = useCallback(
     (error: unknown) => {
-      const kind = kindOf(error)
-      setProblem(refusalOf(kind))
-      if (kind !== 'conflict') return
+      setProblem(refusalKeyOf(error))
+      if (kindOf(error) !== 'conflict' || draftsFull(error)) return
       setStale(true)
       // F-CP-150: who changed it ("Changed by Marta Bianchi a moment ago") — read, never applied: what was typed stays.
       const id = recordRef.current?.request.id
@@ -502,7 +503,7 @@ function NewOrderContainer() {
             return true
           })
           .catch((error: unknown) => {
-            setSave({ kind: 'failed', reason: t(refusalOf(kindOf(error))) })
+            setSave({ kind: 'failed', reason: t(refusalKeyOf(error), { max: ORDERING_LIMITS.drafts }) })
             refused(error)
             return false
           })
@@ -1194,7 +1195,7 @@ function NewOrderContainer() {
           action: { words: dw.t('draft.reload'), run: 'reload' },
         }
       : problem
-        ? { tone: 'danger', title: t(problem) }
+        ? { tone: 'danger', title: t(problem, { max: ORDERING_LIMITS.drafts }) }
         : noSendSaid
           ? { tone: 'info', title: noSendSaid, action: { words: dw.t('notice.hide'), run: 'dismiss' } } // owr-s2-6 (P6): the press's words
           : notice

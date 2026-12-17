@@ -287,6 +287,7 @@
   },
   "refusal": {
     "conflict": "Qualcuno ha cambiato questa bozza nello stesso momento: rileggetela e riprovate.",
+    "draftsFull": "Avete già {max} bozze, il massimo che conserviamo. Prima inviatene o eliminatene una.",
     "invalid": "Così com'è non è stato accettato: controllate la riga e riprovate.",
     "forbidden": "Questo non fa parte del vostro accesso.",
     "notFound": "Questa bozza o questa riga non esiste più.",

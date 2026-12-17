@@ -287,6 +287,7 @@
   },
   "refusal": {
     "conflict": "Someone changed this draft at the same time: read it again, then try once more.",
+    "draftsFull": "You already have {max} drafts, the most we keep. Send or delete one of them first.",
     "invalid": "That was not accepted as it is: check the line and try again.",
     "forbidden": "This is not part of your access.",
     "notFound": "This draft or line no longer exists.",

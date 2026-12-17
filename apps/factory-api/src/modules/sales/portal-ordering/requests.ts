@@ -145,7 +145,6 @@ import { contentWalledFor } from '../../../platform/files/content-wall' // s3-fi
  * the office routes refuse it). The portal says "the factory" for every office save, never a worker's name (W2).
  */
 
-const MAX_DRAFTS = 20
 const LIST_MAX = 200
 /** od-s s.3 (addendum R2): a draft's subject, as a mail's (the database holds 1 to 200 trimmed). */
 export const SUBJECT_MAX = 200
@@ -749,7 +748,10 @@ export async function createDraft(writer: DraftWriter, body: HeaderBody & { read
   // core.js:530 has no cap): the portal's door only — the office starts a busy customer's 21st order (it may delete a draft too, A4).
   if (writer.door === 'portal') {
     const drafts = await writer.scoped((client) => client.portalOrderRequest.count({ where: { companyId: writer.companyId, partyId: writer.partyId, status: 'DRAFT' } }))
-    if (drafts >= MAX_DRAFTS) throw new ConflictError(`You keep ${drafts} drafts already: send or discard one first.`)
+    if (drafts >= ORDERING_LIMITS.drafts) {
+      const words = `You keep ${drafts} drafts already: send or discard one first.`
+      throw new DomainError('conflict', words, [{ path: 'refusal/DRAFTS_FULL', message: words }]) // its own code: not "changed elsewhere"
+    }
   }
   const currency = await writer.inTenant((db) => companyCurrencyOf(db, writer.companyId))
   const { result: id } = await commandOn(writer.app, writer.request, { name: 'portalOrdering.createDraft', idempotencyKey, input: { ...body } }, (tools) =>

@@ -58,7 +58,8 @@ import { MEASURE_BY as DOMAIN_MEASURES } from '@nexus/factory-domain/sales/porta
 import { addCustomLine, addPeople, changeCustomLine, changeLine, changePerson, removePerson, recordSchema } from './api'
 import { describedLine, kindsRecord, mtmLine, RIDERS, SHEET_ON_MTM } from './design-data'
 import { EMPTY_PERSON, MEASURES, mtmOf, ownPriceOf, personBody, personChanges, personDraftOf, personProblems, personWhat } from './model'
-import { cellsOf, columnsOf, droppedOf, headerChanges, headerDraftOf, headerProblem, lineChanged, lineHeld, mergeWords, newOrderHref, noticeWords, NS, piecesOfCells, problemPlace, problemWords, refusalOf, reorderBody, reorderLineHeld, reorderStart, sendHeld, shipToOptions, sizesBody, stylesOf, verdictReason, writeHeld } from './model'
+import { ApiError } from '../../../lib/api/errors'
+import { cellsOf, columnsOf, droppedOf, headerChanges, headerDraftOf, headerProblem, lineChanged, lineHeld, mergeWords, newOrderHref, noticeWords, NS, piecesOfCells, problemPlace, problemWords, draftsFull, refusalOf, reorderBody, reorderLineHeld, reorderStart, sendHeld, shipToOptions, sizesBody, stylesOf, verdictReason, writeHeld } from './model'
 
 /**
  * SCR-185 and SCR-226 (B-W2b-194): New order & reorder and the Catalogue, pure — the addresses, the header's autosave (only
@@ -94,6 +95,11 @@ describe('the codes the page words match the domain', () => {
       }
       for (const kind of ['conflict', 'invalid', 'forbidden', 'not_found', 'rate_limited', 'unavailable', null]) expect(t(locale)(refusalOf(kind))).not.toMatch(/^refusal\./)
     }
+    // The 21st draft is told as what it is, never as "someone changed this draft" (Session 2 PR 4, list point 17).
+    const full = new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'refusal/DRAFTS_FULL' }])
+    expect([draftsFull(full), draftsFull(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'version' }]))]).toEqual([true, false])
+    expect(t('en')('refusal.draftsFull', { max: 20 })).toBe('You already have 20 drafts, the most we keep. Send or delete one of them first.')
+    expect(t('it')('refusal.draftsFull', { max: 20 })).toContain('20 bozze')
     expect(problemWords({ code: 'SIZE_NOT_OFFERED', lineId: lines[0]!.id, size: '62' }, lines, dkit('en'))).toBe('Size 62 is not in the list of JKT-100: it is made to order, and the factory confirms it.')
     expect(noticeWords('PRICE_CHANGED', { priceNow: '410.00', priceThen: '400.00' }, dkit('it'))).toBe('Prezzo ora € 410.00 (era € 400.00)')
   })

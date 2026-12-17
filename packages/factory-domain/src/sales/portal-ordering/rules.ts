@@ -26,6 +26,8 @@ export interface Words {
 }
 
 export const ORDERING_LIMITS = Object.freeze({
+  /** The drafts a customer keeps at once (the portal's door; the office may start one more). */
+  drafts: 20,
   lines: MAX_QUOTE_LINES,
   sizesPerLine: 60,
   quantity: MAX_SIZE_QUANTITY,
