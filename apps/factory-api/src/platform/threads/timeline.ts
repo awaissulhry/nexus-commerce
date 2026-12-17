@@ -200,7 +200,7 @@ export async function readTimeline(
             scopeWhere(actor, FILES_READ, { company: { field: 'companyId', nullable: true } }) as Prisma.StoredFileWhereInput,
             { recordType: record.type, recordId: record.id, availableAt: { not: null } },
             afterCursor(cursor, 'availableAt') as Prisma.StoredFileWhereInput,
-            await namedFilesOn(client, actor, { type: record.type, id: record.id, companyId: scope.companyId }), // session 6 (N22)
+            await namedFilesOn(client, actor, { type: record.type, id: record.id, companyId: scope.companyId ?? null }), // session 6 (N22)
           ],
         },
         orderBy: newest('availableAt') as Prisma.StoredFileOrderByWithRelationInput[],

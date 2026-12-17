@@ -42,7 +42,6 @@ const SECRET = 'Via Riservata'
 
 type Json = Record<string, any>
 const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]> => (await h.db.admin.query(sql, values)).rows as R[]
-const one = async <R = Json>(sql: string, values: unknown[] = []): Promise<R> => (await admin<R>(sql, values))[0]!
 
 const people = { admin: 'ada.admin@brand-privacy.example.com', buyer: 'bea.buyer@brand-privacy.example.com', designer: 'dino.designer@brand-privacy.example.com', other: 'olga.admin@brand-privacy-two.example.com' }
 const browsers = {} as Record<keyof typeof people, Browser>

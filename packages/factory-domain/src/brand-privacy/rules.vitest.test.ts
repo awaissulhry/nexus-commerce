@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { partnerTemplateOf } from '../auth/roles/templates'
-import { addressFor, designerSees, HIDDEN_ADDRESS, isDesignerShareWhat, isHiddenAddress, PRIVACY_WORDS, readsAsDesigner, SEES_ALL, SEES_NOTHING, type DesignerShareFact } from './rules'
+import { addressFor, designerSees, HIDDEN_ADDRESS, isBrandPaper, isDesignerShareWhat, isHiddenAddress, PRIVACY_WORDS, readsAsDesigner, SEES_ALL, SEES_NOTHING, type DesignerShareFact } from './rules'
 
 /** N22 (owner round 2026-12-17, session 6): what a designer sees, in every case. */
 const ORDER = { recordType: 'SalesOrder', recordId: 'order-1' } as const
@@ -72,4 +72,18 @@ describe('the marker of a hidden address', () => {
 it('every word is there in both languages; the three things are known by name', () => {
   for (const [key, words] of Object.entries(PRIVACY_WORDS)) expect(words.it.length > 0 && words.en.length > 0, key).toBe(true)
   expect(['PRICE', 'ADDRESS', 'END_CUSTOMER', 'PHONE', null].map(isDesignerShareWhat)).toEqual([true, true, true, false, false])
+})
+
+describe('a shipment\u2019s papers', () => {
+  it('a shipment, a parcel and a DDT of a shipment, a repair or a return are the brand\u2019s; a workshop\u2019s or a supplier\u2019s DDT is not', () => {
+    expect(isBrandPaper('Shipment')).toBe(true)
+    expect(isBrandPaper('Parcel')).toBe(true)
+    expect(isBrandPaper('Ddt', { shipmentId: 'shipment', sourceType: null })).toBe(true)
+    expect(isBrandPaper('Ddt', { shipmentId: null, sourceType: 'RepairOrder' })).toBe(true)
+    expect(isBrandPaper('Ddt', { shipmentId: null, sourceType: 'ReturnAuthorisation' })).toBe(true)
+    expect(isBrandPaper('Ddt', { shipmentId: null, sourceType: 'SubcontractOrder' })).toBe(false)
+    expect(isBrandPaper('Ddt', { shipmentId: null, sourceType: 'SupplierClaim' })).toBe(false)
+    expect(isBrandPaper('Ddt', null)).toBe(false)
+    expect(isBrandPaper('SalesOrder')).toBe(false)
+  })
 })
