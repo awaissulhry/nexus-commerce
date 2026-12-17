@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { AudioLines, BadgeCheck, Copy, Download, Euro, FileSpreadsheet, FileText, FolderOpen, Image as ImageIcon, Landmark, Layers, Lock, LockOpen, MessageSquare, Paperclip, PencilLine, MoreHorizontal, Plus, Receipt, RotateCcw, Send, Share2, ShieldAlert, ShieldOff, SlidersHorizontal, Trash2, TriangleAlert, Undo2, Upload, Expand, Ruler } from 'lucide-react'
 import { Banner, Disclosure, EmptyState, Field, ToastProvider, useToast } from '@nexus/ui/components'
 import { BulkActionBar } from '@nexus/ui/patterns'
@@ -840,7 +840,7 @@ function OrderFilesView({ model, party, actions, place = 'window' }: { model: Or
   const removed = model.removed?.files ?? null
   const more = Math.max(0, files.length + worksheets.length + heldOwn.length - PHONE_TILES)
   return (
-    <ToastProvider duration={UNDO_MS}>
+    <FilesToasts>
       <div className={`fw-rtv-order${place === 'window' ? ' is-window' : ''} fw-of-body fw-ft`} {...dropOn(mayAdd ? (dropped) => actions?.onOrderAdd?.(dropped) : null)} onPaste={place === 'window' && mayAdd ? (event) => {
         const pasted = pastedFiles(event.nativeEvent)
         if (pasted.length === 0 || inField(event.target)) return
@@ -970,7 +970,7 @@ function OrderFilesView({ model, party, actions, place = 'window' }: { model: Or
         {model.acts?.window?.kind === 'details' && (!customer || model.acts.window.only === 'versions') && <DetailsOf window={model.acts.window} acts={model.acts} read={read} sections={sections} model={model} party={party} actions={actions} words={words} />}
         {!customer && model.useOn && actions?.orderUseOn && <UseOnDialog model={model.useOn} actions={actions.orderUseOn} />}
       </div>
-    </ToastProvider>
+    </FilesToasts>
   )
 }
 
@@ -999,6 +999,22 @@ function inField(target: EventTarget | null): boolean {
 
 /** s3-files: how long "File removed · Undo" stays (an Undo needs time on screen). */
 const UNDO_MS = 8000
+/** The Removes already said (each Remove is its own `undo`): the tab drawn again does not say the same one again. */
+const UNDO_SAID = new WeakSet<NonNullable<OrderFilesModel['undo']>>()
+
+const ToastsHere = createContext(false)
+/**
+ * s3-files: the ONE place this list's short messages show ("File removed · Undo"; the portal tab's "The file is on the order."). A tab that
+ * says its own wraps itself in it, and the list inside uses the same place: two messages stand one over the other, never one on the other.
+ */
+export function FilesToasts({ children }: { children: ReactNode }) {
+  if (useContext(ToastsHere)) return <>{children}</>
+  return (
+    <ToastsHere.Provider value>
+      <ToastProvider duration={UNDO_MS}>{children}</ToastProvider>
+    </ToastsHere.Provider>
+  )
+}
 
 /**
  * s3-files: "Add files" — the head's button (the tab's, the portal's, the chat window's) that opens the device's file chooser; the
@@ -1070,11 +1086,10 @@ function DropLine({ onFiles, busy }: { onFiles: (files: File[]) => void; busy: b
 function UndoToast({ undo, onUndo }: { undo: OrderFilesModel['undo'] | null; onUndo?: ((fileIds: readonly string[]) => void) | undefined }) {
   const t = useT(FILES_VIEW_NS)
   const { toast } = useToast()
-  const said = useRef<number | null>(null)
   const seq = undo?.seq ?? null
   useEffect(() => {
-    if (!undo || said.current === undo.seq) return
-    said.current = undo.seq
+    if (!undo || UNDO_SAID.has(undo)) return
+    UNDO_SAID.add(undo)
     const ids = undo.ids
     toast(
       <span className="fw-ft-toast">
@@ -1088,7 +1103,7 @@ function UndoToast({ undo, onUndo }: { undo: OrderFilesModel['undo'] | null; onU
       'info',
       { duration: UNDO_MS },
     )
-    // `seq` names the Remove: the toast is said once per Remove.
+    // `seq` names the Remove: the toast is said once per Remove, also when the tab is left and opened again (the page keeps `undo`).
   }, [seq])
   return null
 }
@@ -1264,7 +1279,7 @@ function RemovedFold({ files, face, busy, actions, words }: { files: readonly Re
       className="fw-ft-removed"
       summary={
         <span className="fw-ft-removed-h">
-          <span>{t('tiles.removed.title')}</span> <span className="fw-of-n">{files.length}</span>
+          <span>{t('tiles.removed.title')}</span> <span className="fw-ft-n">{files.length}</span>
           <span className="fw-ft-removed-hint">{t('tiles.removed.hint')}</span>
         </span>
       }

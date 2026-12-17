@@ -21,7 +21,7 @@ import { requestWhereOf } from '../request-look'
 import type { RequestFrame } from '../request-record'
 import { useOrderWords } from '../words'
 import { BookFact } from './BookFact'
-import { AddFileWindow, AskAgainWindow, AskFileWindow, Waiting } from './DocumentsTab'
+import { AddFileWindow, AskAgainWindow, AskFileWindow, FilesSaid, Waiting } from './DocumentsTab'
 import { AsksLook, DatesLook, DesignHelpLook, FactsLook, GraphicsLook, LinkedLook, PayLook, WrittenLook, type WaitRow } from './overview/LookCards'
 import { WhereLook, type OpenBig, type WhereLookModel } from './overview/LookWhere'
 import { AnswerLine, Flow, rich, Section } from './sections'
@@ -261,7 +261,7 @@ export function RequestFiles({ title, lines, files, waiting = [], actions }: { t
     )
   const doors = [
     files.picture && actions?.onPicture ? (
-      <Button key="picture" size="sm" variant="secondary" onClick={() => actions.onPicture?.()}>
+      <Button key="picture" size="sm" variant="secondary" className="fw-ft-wide" onClick={() => actions.onPicture?.()}>
         <ImageIcon size={14} aria-hidden /> {page('filesTab.files.picture')}
       </Button>
     ) : null,
@@ -277,18 +277,14 @@ export function RequestFiles({ title, lines, files, waiting = [], actions }: { t
     ) : null,
   ].filter((door) => door !== null)
   return (
-    <div className="fw-pord-tab is-lm">
+    <div className="fw-pord-tab is-lm fw-ft-heads">
       <AnswerLine icon={<FileText aria-hidden />} tone={answer.tone}>
         {sentence}
       </AnswerLine>
       <Waiting asks={files.asks} lines={waiting} acts={acts} actions={actions} />
       <Section id="files" title={page('filesTab.files.title')} icon={<FileText aria-hidden />} tone="blue" count={total || null} answer={total === 0 ? page('filesTab.files.empty') : undefined} buttons={doors} info={page('filesTab.files.info')}>
         {total > 0 ? <OrderFilesBody model={{ selected: [], ...files.tiles, read: files.read, problem: null, canShare: false, face: 'customer', viewer: files.viewer }} party={null} actions={actions?.files} /> : null}
-        {acts?.said ? (
-          <p className="fw-pord-hint" role="status">
-            {page(`filesTab.${acts.said}`)}
-          </p>
-        ) : null}
+        <FilesSaid said={acts?.said ?? null} onSaid={actions?.onFilesSaid} />
       </Section>
       {acts?.window ? <AddFileWindow window={acts.window} order={title} lines={[...lines]} actions={actions} /> : null}
       {acts?.askWindow ? <AskFileWindow window={acts.askWindow} order={title} actions={actions} /> : null}

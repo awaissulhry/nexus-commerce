@@ -113,6 +113,9 @@ export function addNameOf(typed: string, file: { readonly name: string }): strin
   return ext && !/\.[A-Za-z0-9]{1,8}$/.test(name) ? `${name}${ext}` : name
 }
 
+/** s3-files: what the last act's outcome (`said`) is — one that failed stays as a line until the next act; one that worked is a short message (a toast). */
+export const saidStays = (said: string): boolean => /failed$/i.test(said)
+
 export interface FilesActsModel {
   readonly window: AddWindow | null
   /** owr-s2-12 P10: the ask window, or null. */
@@ -134,6 +137,8 @@ export interface FilesActsModel {
 
 export interface FilesActs {
   readonly onAddFile: () => void
+  /** s3-files: the outcome was said as a toast — it is forgotten (the tab drawn again does not say it again). */
+  readonly onFilesSaid?: () => void
   /** s3-files (N31; picture 15): files dropped, pasted or chosen — each goes at once on your order (nothing to fill in). */
   readonly onAddFiles?: (files: File[]) => void
   readonly onDownloadAll: () => void
@@ -282,6 +287,7 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
   }, [api, orderId, win, reload, port])
 
   const actions: FilesActs = {
+    onFilesSaid: () => setSaid(null),
     onAddFiles: (files) => void addNow(files),
     onAddFile: () => {
       if (held || !may.add) return

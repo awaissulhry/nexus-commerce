@@ -76,7 +76,7 @@ export function FilesTab({ order, model, actions }: { order: Order; model: Order
   const waits = askWaitLinesOf(order, model.flow?.legs, lineLabels)
   return (
     <WithMessages namespaces={ORDER_FILES_NS}>
-      <div className="fw-pt fw-of">
+      <div className="fw-pt fw-of fw-ft-heads">
         {files.read && !files.problem && <FilesHead read={files.read} marked={model.flow} waits={waits.length} />}
         {/* s3-files (N31; picture 14): the customer changed a file after the print — above "Waiting for files", until Seen. */}
         <AfterPrintNotice
@@ -202,7 +202,7 @@ function FilesSection({ files, party, actions, zip = null, onZip, onPicture, flo
   const buttons = [
     ...(onPicture
       ? [
-          <Button key="picture" size="sm" variant={plain} onClick={() => onPicture()}>
+          <Button key="picture" size="sm" variant={plain} className="fw-ft-wide" onClick={() => onPicture()}>
             <ImageIcon size={14} aria-hidden /> {t('files.picture')}
           </Button>,
         ]
@@ -225,7 +225,7 @@ function FilesSection({ files, party, actions, zip = null, onZip, onPicture, flo
     </>
   )
   return (
-    <Section id={filesKitId('files')} {...sectionMarkOf(zip, 'files')} title={o('files.title')} answer={words.length > 0 && !(flow && answer && answer.count > 0) ? words.join(' · ') : null} buttons={buttons} more={flow ? undefined : <LineMenuButton label={t('menu.label')} items={items} />} info={info}>
+    <Section id={filesKitId('files')} {...sectionMarkOf(zip, 'files', read?.total || null /* s3-files (picture 14): "Files 7", the answer line's number */)} title={o('files.title')} answer={words.length > 0 && !(flow && answer && answer.count > 0) ? words.join(' · ') : null} buttons={buttons} more={flow ? undefined : <LineMenuButton label={t('menu.label')} items={items} />} info={info}>
       {/* owb-of6 step 4: the zip's own line — the files it left out (x-left-out: priced without the grain, locked body data), a refusal. */}
       {zip?.problem ? <Banner tone="danger" title={f(zip.problem) /* gh-s1-money-tab (C6): always a key of ours */} /> : null}
       {zip && zip.leftOut !== null && zip.leftOut > 0 ? <p className="fw-pt-quiet">{f('zip.leftOut', { count: zip.leftOut })}</p> : null}
