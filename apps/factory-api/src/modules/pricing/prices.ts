@@ -11,17 +11,20 @@ import { shares } from '@nexus/factory-domain/production-brand/levels' // owr-s4
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions' // owr-s4-23: + ORDERS_MANAGE (the office discard's right)
 import { AGREED_WORDS, priceText, stepFigures } from '@nexus/factory-domain/pricing/agreed'
 import type { OfficePricesQuery, PortalPricesQuery, PriceLineView, PriceOrderView, PricesView } from '@nexus/factory-domain/pricing/contracts'
+import { PRICED_ORDERS_READ, PRICED_REQUEST_STATUSES, orderStatusesOf, requestStatusesOf } from '@nexus/factory-domain/pricing/lives' // N33
 import { compareLine, inTab, matchesSearch, orderTotals, priceKpis, tabCounts, type CompareLine, type PricesTab } from '@nexus/factory-domain/pricing/prices'
 import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requests/permissions'
 import { PORTAL_ORDER_DRAFTS_EDIT } from '@nexus/factory-domain/sales/portal-ordering/permissions'
 import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
 import { piecesByKey, priceKeyOf, stepOf, yearFor, yearOfDay, type UnitPrice } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
-import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
+import { GOODS_LINE_KINDS, isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
+import { PRICED_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { customerNumberOf, type CustomerNumber } from '@nexus/factory-domain/sales/customer-numbers'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller, CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { serverClock } from '../../core/time'
+import { asksOf, choiceOf, dayWhere, filterWhere } from '../../platform/list-filters/where' // N33
 import { appClock } from '../../platform/portal/tasks/clock'
 import { contextOf } from '../parties/store'
 import { NOT_A_PRICE_HOLDER } from '../sales/brand-prices/store'
@@ -61,6 +64,8 @@ import { sheetPartiesOf } from './sheet'
  *                                   access."): the session's party in the portal's company only (customer B never reads A's).
  *   GET /pricing/prices?partyId=    pricelists.view (the manifest) AND the price grain (else 403 "Shown to people who see prices."):
  *                                   every customer pricelists.view reaches, or the one named ("Customer not found." out of reach).
+ *   ?f= (the office)                 N33: the filter bar, in the question itself (before the newest 500 of each are taken); its `price` is
+ *                                   the tabs' own question and is asked with them. More than one read holds: `cut`.
  *   ?tab=all|neq|open|eq&q=         the search narrows everything first; the tabs count the orders found; the list shows one tab;
  *                                   the KPIs count lines over every order found.
  *   the order's number              owr-s4-10 (B-TH-303, fix-portal-numbers-1): the office reads its own series (SO-…, a request's
@@ -129,34 +134,71 @@ export interface BuiltOrder {
 
 const text = (value: { toString(): string } | null | undefined): string | null => (value === null || value === undefined ? null : priceText(value.toString()))
 
+const COLUMNS = { company: 'companyId', party: 'partyId' } as const
+
+/** N33: the requests and the orders an office person may read here (the choices of the bar). */
+export const pricedRequestWall = (actor: Actor): Prisma.PortalOrderRequestWhereInput => ({ AND: [scopeWhere(actor, PRICE_LISTS_VIEW, COLUMNS) as Prisma.PortalOrderRequestWhereInput, { status: { in: [...PRICED_REQUEST_STATUSES] } }] })
+export const pricedOrderWall = (actor: Actor): Prisma.SalesOrderWhereInput => ({ AND: [scopeWhere(actor, PRICE_LISTS_VIEW, COLUMNS) as Prisma.SalesOrderWhereInput, { status: { not: 'CANCELLED' } }] })
+/** N33: the goods lines of an order and the lines a request still has: what a row of this list names. */
+export const PRICED_LINE = { kind: { in: [...GOODS_LINE_KINDS] } } satisfies Prisma.SalesOrderLineWhereInput
+const NO_REQUEST: Prisma.PortalOrderRequestWhereInput = { id: { in: [] } }
+
+/** N33: the filter bar beside the wall, for the requests and for the orders. */
+function barWheres(actor: Actor, term: string | undefined, today: BusinessDate): { readonly requests: Prisma.PortalOrderRequestWhereInput; readonly orders: Prisma.SalesOrderWhereInput } {
+  const asks = asksOf(actor, PRICED_ORDER_FILTERS, term)
+  return {
+    requests: filterWhere<typeof PRICED_ORDER_FILTERS, Prisma.PortalOrderRequestWhereInput>(PRICED_ORDER_FILTERS, asks, {
+      customer: ({ values }) => ({ partyId: { in: [...values] } }),
+      order: () => NO_REQUEST,
+      state: ({ values }) => ({ status: { in: requestStatusesOf(values) } }),
+      price: null, // compared in code, with the tabs (pricesViewOf)
+      ordered: () => NO_REQUEST,
+      product: ({ values }) => ({ lines: { some: { removedAt: null, styleId: { in: [...values] } } } }),
+    }),
+    orders: filterWhere<typeof PRICED_ORDER_FILTERS, Prisma.SalesOrderWhereInput>(PRICED_ORDER_FILTERS, asks, {
+      customer: ({ values }) => ({ partyId: { in: [...values] } }),
+      order: ({ values }) => ({ id: { in: [...values] } }),
+      state: ({ values }) => ({ status: { in: orderStatusesOf(values) } }),
+      price: null,
+      ordered: (ask) => dayWhere<Prisma.SalesOrderWhereInput>(ask, { today, column: (orderDate) => ({ orderDate: orderDate ?? { in: [] } }) }),
+      product: ({ values }) => ({ lines: { some: { ...PRICED_LINE, styleId: { in: [...values] } } } }),
+    }),
+  }
+}
+
 /** The requests and orders of the scope, each with its lines, prices and compare (see the module's head). */
-export async function buildPriceOrders(db: Reader, scope: PricesScope, day: BusinessDate): Promise<BuiltOrder[]> {
-  const columns = { company: 'companyId', party: 'partyId' } as const
+export const buildPriceOrders = async (db: Reader, scope: PricesScope, day: BusinessDate): Promise<BuiltOrder[]> => (await readPriceOrders(db, scope, day)).orders
+
+/** The same, under the office's filter bar, and whether more wait than one read holds. */
+export async function readPriceOrders(db: Reader, scope: PricesScope, day: BusinessDate, term?: string): Promise<{ readonly orders: BuiltOrder[]; readonly cut: boolean }> {
   let where: Prisma.PortalOrderRequestWhereInput
   let orderWhere: Prisma.SalesOrderWhereInput
   if (scope.door === 'portal') {
     where = { companyId: scope.companyId, partyId: scope.partyId }
     orderWhere = { companyId: scope.companyId, partyId: scope.partyId }
   } else {
-    const reach = scopeWhere(scope.actor, PRICE_LISTS_VIEW, columns)
-    if (reach === NO_ROWS) return []
+    const reach = scopeWhere(scope.actor, PRICE_LISTS_VIEW, COLUMNS)
+    const bar = barWheres(scope.actor, term, day)
+    if (reach === NO_ROWS) return { orders: [], cut: false }
     const named = scope.partyId ? { partyId: scope.partyId } : {}
-    where = { AND: [reach as Prisma.PortalOrderRequestWhereInput, named] }
-    orderWhere = { AND: [reach as Prisma.SalesOrderWhereInput, named] }
+    where = { AND: [reach as Prisma.PortalOrderRequestWhereInput, named, bar.requests] }
+    orderWhere = { AND: [reach as Prisma.SalesOrderWhereInput, named, bar.orders] }
   }
-  const requests = await db.portalOrderRequest.findMany({
-    where: { AND: [where, { status: { in: ['DRAFT', 'SENT'] } }] },
+  const foundRequests = await db.portalOrderRequest.findMany({
+    where: { AND: [where, { status: { in: [...PRICED_REQUEST_STATUSES] } }] },
     // owr-s4-16: + the customer's own number (`customerSeq`, partner-readable since #2391), for the portal's "Your order n".
     select: { id: true, companyId: true, partyId: true, number: true, customerSeq: true, subject: true, customerRef: true, status: true, version: true, updatedAt: true },
     orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
-    take: 500,
+    take: PRICED_ORDERS_READ + 1, // N33: one more, to know it was cut
   })
-  const orders = await db.salesOrder.findMany({
+  const foundOrders = await db.salesOrder.findMany({
     where: { AND: [orderWhere, { status: { not: 'CANCELLED' } }] },
     select: { id: true, companyId: true, partyId: true, number: true, customerSeq: true, customerRef: true, status: true, currency: true, version: true, updatedAt: true },
     orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
-    take: 500,
+    take: PRICED_ORDERS_READ + 1,
   })
+  const requests = foundRequests.slice(0, PRICED_ORDERS_READ)
+  const orders = foundOrders.slice(0, PRICED_ORDERS_READ)
   // owr-s4-f11 (walk W7; prototype sheet.js the order's subject "Race suits 2027"): an order's subject is S2's ONE rule (portal-orders
   // store orderSubjects: the subject of the Draft/Sent order it was confirmed from — the office orders sheet's and the portal's), else
   // the customer's reference as before (a request row says its own subject, else its reference, the same way).
@@ -277,7 +319,7 @@ export async function buildPriceOrders(db: Reader, scope: PricesScope, day: Busi
         }),
     })
   }
-  return built.sort((a, b) => b.at.getTime() - a.at.getTime() || a.id.localeCompare(b.id))
+  return { orders: built.sort((a, b) => b.at.getTime() - a.at.getTime() || a.id.localeCompare(b.id)), cut: foundRequests.length > PRICED_ORDERS_READ || foundOrders.length > PRICED_ORDERS_READ }
 }
 
 const minorPlacesOf = (currency: string): number => {
@@ -400,15 +442,15 @@ function orderViewOf(order: BuiltOrder): PriceOrderView {
   }
 }
 
-/** The sheet's answer from the built orders: searched, counted, one tab shown (see the module's head). */
-export function pricesViewOf(built: readonly BuiltOrder[], tab: PricesTab, q: string | undefined): PricesView {
+/** The sheet's answer from the built orders: searched, counted, one tab shown (see the module's head). `tabs`: N33, several of them asked in the bar; the counts stay each tab's own. */
+export function pricesViewOf(built: readonly BuiltOrder[], tab: PricesTab, q: string | undefined, tabs?: readonly string[]): PricesView {
   const found = built.filter((order) => matchesSearch(q, [order.number, order.officeNumber, order.yourNumber?.words.en, order.yourNumber?.words.it, order.subject, order.customer?.name, order.customer?.code, ...order.lines.flatMap((line) => line.words)]))
   const totals = found.map((order) => orderTotals(order.lines.map((line) => line.compare)))
   const kpis = priceKpis(totals)
   const last = found.reduce<Date | null>((latest, order) => (latest === null || order.at > latest ? order.at : latest), null)
   return {
     currency: 'EUR',
-    orders: found.filter((_, index) => inTab(totals[index]!, tab)).map(orderViewOf),
+    orders: found.filter((_, index) => inTab(totals[index]!, tab) && (tabs === undefined || tabs.some((one) => inTab(totals[index]!, one as PricesTab)))).map(orderViewOf),
     kpis: { notEqual: kpis.notEqual, notPriced: kpis.notPriced, equal: kpis.equal, ownTotal: asMoney('price', kpis.ownTotal), officialTotal: asMoney('price', kpis.officialTotal) },
     tabs: tabCounts(totals),
     lastChange: last === null ? null : toUtcIso(last),
@@ -561,6 +603,13 @@ async function officeScope(caller: CommandCaller, partyId: string | undefined): 
   return { door: 'office', actor, partyId }
 }
 
+/** N33: the door of both price pages' choices: the office, with the price grain (a person without it reads no row here, so no name either). */
+export function pricesDoor(caller: CommandCaller): OfficeContext {
+  const context = officeOf(caller)
+  if (!holds(actorOf(context), 'money.price')) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
+  return context
+}
+
 /** The portal's scope: the session's party and company, with the price grain (else 403 in words). */
 export function portalPricesScope(reader: PortalReader): PricesScope & { readonly door: 'portal' } {
   const locale = partnerLocaleOf(reader.session.person.locale)
@@ -575,8 +624,9 @@ const portalDay = (app: FastifyInstance): BusinessDate => businessDate(appClock(
 export async function readOfficePrices(request: FastifyRequest, query: OfficePricesQuery): Promise<PricesView> {
   const scope = await officeScope(request, query.partyId)
   const context = officeOf(request)
-  const built = await request.withClient((client) => buildPriceOrders(client, scope, officeDay()))
-  const shown = pricesViewOf(await withPictures(built, <T>(work: (client: FactoryClient) => Promise<T>) => request.withClient(work), systemCallerOf(request)(context.tenantId)), query.tab ?? 'all', query.q)
+  const { orders: built, cut } = await request.withClient((client) => readPriceOrders(client, scope, officeDay(), query.f))
+  const answer = pricesViewOf(await withPictures(built, <T>(work: (client: FactoryClient) => Promise<T>) => request.withClient(work), systemCallerOf(request)(context.tenantId)), query.tab ?? 'all', query.q, choiceOf(asksOf(scope.actor, PRICED_ORDER_FILTERS, query.f), 'price'))
+  const shown: PricesView = { ...answer, cut }
   // owr-s4-23 (S2's yes 2026-12-01): each shown DRAFT row says whether this person may delete it (S2's office discard rule).
   const view = withDiscards(shown, await officeDiscards(request, scope.actor, shown, built))
   // owr-s4-20d (K17): each shown ORDER row's department bar, behind the order's production wall; owr-s4-f6: each piece row's slowest basket.

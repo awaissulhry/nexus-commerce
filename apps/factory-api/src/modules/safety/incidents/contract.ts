@@ -1,3 +1,4 @@
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { JOB_TYPES, PRIORITIES } from '@nexus/factory-domain/plant/rules'
@@ -77,6 +78,8 @@ export const listContract = defineContract({
     from: businessDate().optional(),
     to: businessDate().optional(),
     q: z.string().trim().min(1).max(40).optional(),
+    /** N33: the filter bar. */
+    f: filterTerm(),
     cursor: z.string().max(80).optional(),
     limit: z.coerce.number().int().min(1).max(INCIDENT_LIMITS.page).optional(),
   }),
@@ -86,7 +89,8 @@ export const listContract = defineContract({
 const deadlineBanner = output({ incidentId: id(), number: z.string(), countdown: countdownOut })
 
 export const countsContract = defineContract({
-  querystring: input({ companyId: id().optional(), siteId: id().optional() }),
+  // N33: the tiles under the bar and the search; the banner and the chip of a deadline never are.
+  querystring: input({ companyId: id().optional(), siteId: id().optional(), q: z.string().trim().min(1).max(40).optional(), f: filterTerm() }),
   response: {
     200: output({
       now: z.string(),

@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Check, Lock, Plus, Users, X } from 'lucide-react'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { Banner } from '@nexus/ui/components'
@@ -22,6 +23,7 @@ import {
   type GridReadyEvent,
   type ICellRendererParams,
 } from '@nexus/ui/grid'
+import { PEOPLE_BY_CUSTOMER_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useT } from '../../../lib/i18n/provider'
@@ -30,9 +32,11 @@ import type { Translate } from '../../../lib/i18n/messages'
 import { isApiError } from '../../../lib/api/errors'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
+import { ListFilterBar, NoRowsWithFilters } from '../../../list-frame/filters/ListFilterBar'
+import { listFilter, rowChoices, termOfAddress } from '../../../list-frame/filters/model'
 import { PageRefused } from '../../../list-frame/ListRefused' // gh-b-34 (VS9)
 import { readByCustomer, setEveryCustomer, setExtra, setGiven, type ByCustomer, type ExtraRight, type PoolCustomer, type PoolPerson } from './api'
-import { NS, bulkStepOf, byCustomerReads, customerLetterOf, givenKey, givenSetOf, hasExtra, nextGiven, rightsLineOf, roleChipOf, withEvery, withExtra, withTick, workRightOf } from './model'
+import { NS, bulkStepOf, byCustomerReads, customerLetterOf, givenKey, givenSetOf, hasExtra, nextGiven, rightsLineOf, roleChipOf, shownUnder, withEvery, withExtra, withTick, workRightOf } from './model'
 import './people-by-customer.css'
 
 /**
@@ -81,7 +85,10 @@ function Page() {
   const lists = useT('lists')
   const [read, setRead] = useState<Read>({ status: 'loading' })
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set())
-  const [selected, setSelected] = useState<readonly string[]>([])
+  const [picked, setSelected] = useState<readonly string[]>([])
+  const router = useRouter()
+  const pathname = usePathname()
+  const term = termOfAddress(useSearchParams())
   const [asking, setAsking] = useState<readonly string[] | null>(null)
   const [notice, setNotice] = useState<{ tone: 'success' | 'warning' | 'danger'; words: string } | null>(null)
   const apiRef = useRef<GridApi<PoolPerson> | null>(null)
@@ -173,6 +180,17 @@ function Page() {
   }
 
   const value = read.status === 'ready' ? read.value : null
+  // N33: the grid's filter bar: which people, and which customers' columns. A person it hides is not in a bulk act.
+  const shown = useMemo(() => (value ? shownUnder(value, term) : null), [value, term])
+  const selected = useMemo(() => picked.filter((userId) => shown?.people.some((person) => person.userId === userId)), [picked, shown])
+  const bar = listFilter(PEOPLE_BY_CUSTOMER_FILTERS, {
+    term,
+    onTerm: (next) => router.replace(next ? `${pathname}?${new URLSearchParams({ f: next }).toString()}` : pathname, { scroll: false }),
+    words: { work: (kind) => t(kind === 'OTHER' ? 'filter.OTHER' : `role.${kind}`) },
+    labels: { work: t('filter.work'), nobody: t('filter.nobody') },
+    own: { customer: rowChoices(value?.customers ?? [], (customer) => ({ value: customer.partyId, label: `${customer.name} · ${customer.code}` })) },
+    drawn: true,
+  })
   const context = useMemo<PoolContext | null>(() => (value ? { read: value, given: givenSetOf(value.given), busy, t, onTick: (partyId, userId) => void onTick(partyId, userId), onExtra: (userId, right, on) => void onExtra(userId, right, on) } : null), [value, busy, t, onTick, onExtra])
   useEffect(() => {
     const grid = apiRef.current
@@ -181,7 +199,7 @@ function Page() {
     grid.refreshCells({ force: true, suppressFlash: true })
   }, [context])
 
-  const customers = value?.customers ?? []
+  const customers = shown?.customers ?? []
   const customersRef = useRef(customers)
   customersRef.current = customers
   // The columns follow the customers' ids (a tick does not draw them again); their words come with `t`.
@@ -269,7 +287,8 @@ function Page() {
       {read.status === 'loading' && <p className="fw-pbc-quiet">{t('reading')}</p>}
 
       {/* owb-of-lm1 (LOOK MATCH, prototype peoplePage): the grid on every size — on a phone it scrolls sideways, as the prototype's. */}
-      {value && context && (
+      {value && <ListFilterBar filter={bar} />}
+      {shown && context && (
         <GridDensityProvider value="compact">
           <GridCard
             toolbar={
@@ -286,7 +305,7 @@ function Page() {
             }
             footer={
               <GridFooterStrip>
-                <span>{t('count', { people: value.people.length, customers: value.customers.length })}</span>
+                <span>{t('count', { people: shown.people.length, customers: shown.customers.length })}</span>
                 <GridFooterSpacer />
                 <span className="fw-pbc-quiet">{t('foot')}</span>
                 <GridFooterSpacer />
@@ -297,14 +316,14 @@ function Page() {
             <NexusGrid<PoolPerson>
               domLayout="autoHeight"
               rows="media"
-              rowData={value.people as PoolPerson[]}
+              rowData={shown.people as PoolPerson[]}
               columnDefs={columnDefs}
               defaultColDef={{ sortable: false, resizable: true, suppressMovable: true, suppressHeaderMenuButton: true, suppressHeaderContextMenu: true }}
               getRowId={getRowId}
               rowSelection={write ? rowSelection : undefined}
               selectionColumnDef={selectionColumnDef}
               context={context}
-              emptyState={<span>{t('empty')}</span>}
+              emptyState={term ? <NoRowsWithFilters filter={bar} /> : <span>{t('empty')}</span>}
               onGridReady={onGridReady}
               onSelectionChanged={onSelectionChanged}
             />

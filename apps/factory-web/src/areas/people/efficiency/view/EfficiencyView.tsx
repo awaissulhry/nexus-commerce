@@ -64,9 +64,8 @@ export interface EfficiencyModel {
   trend: Read<Trend>
   operations: Read<Operations>
   review: Read<ReviewQueue>
-  /** The lines and styles seen so far (the scope's choices). */
+  /** The lines seen so far (the scope's choices). */
   lines: readonly { id: string; code: string; name: string }[]
-  styles: readonly { id: string; code: string; name: string }[]
   updates: number
   notice: EfficiencyNotice | null
   bulk: BulkState | null
@@ -176,12 +175,6 @@ function Efficiency({ model, actions }: { model: EfficiencyModel; actions?: Effi
           <option value="">{t('scope.allLines')}</option>
           {model.lines.map((line) => (
             <option key={line.id} value={line.id}>{`${line.code} · ${line.name}`}</option>
-          ))}
-        </Select>
-        <Select size="sm" aria-label={t('scope.style')} value={address.styleId ?? ''} onChange={(event) => actions?.onAddress?.({ styleId: event.target.value || null })}>
-          <option value="">{t('scope.allStyles')}</option>
-          {model.styles.map((style) => (
-            <option key={style.id} value={style.id}>{`${style.code} · ${style.name}`}</option>
           ))}
         </Select>
         <label className="fw-pp-row">

@@ -91,7 +91,7 @@ describe('the register: changes waiting for the notified body', () => {
   it('counts the open and told reviews per certificate, and the view shows only those certificates', () => {
     const waiting = waitingByCertificate(REVIEWS)
     expect(waiting).toEqual({ [REVIEWS[0]!.certificate.id]: 2 })
-    const rows = filterRows(CERTIFICATES, { view: 'changes', kind: 'all', q: '' }, waiting)
+    const rows = filterRows(CERTIFICATES, { view: 'changes', f: '', q: '' }, waiting)
     expect(rows.map((row) => row.id)).toEqual([REVIEWS[0]!.certificate.id])
     expect(inView(byNumber('CERT-DEMO-0001'), 'changes')).toBe(false)
     expect(RECORD_TABS).toContain('renewals')

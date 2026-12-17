@@ -7,7 +7,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { listCompanies, listUsers } from '../shared/api'
 import { failed, loaded, loading, problemKey, type Loaded } from '../shared/model'
 import { listAudit, type AuditCounts, type AuditEntry } from './api'
-import { hiddenGrains, paramsOf, periodFrom, queryOf, recordLabel, stateFromParams, TILE_PERIOD, withQuery, type AuditFilters, type AuditMode, type AuditViewModel } from './model'
+import { hiddenGrains, paramsOf, queryOf, recordLabel, stateFromParams, tilesQueryOf, withQuery, type AuditFilters, type AuditMode, type AuditViewModel } from './model'
 import { AuditView } from './view/AuditView'
 import { AUDIT_READS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { useWhoLooked } from './reads/use-who-looked'
@@ -25,6 +25,8 @@ export const AUDIT_PAGE_SIZE = 50
  * live event reports new audit rows yet: "Updated <time>" says how fresh the page is, and coming back to the tab reads
  * it again.
  */
+const filtersOf = (key: string) => stateFromParams(new URLSearchParams(key)).filters
+
 export function AuditPage() {
   const api = useOfficeApi()
   const session = useOfficeSession()
@@ -65,7 +67,7 @@ export function AuditPage() {
     setEntries(loading())
     setOlder({ loading: false, problem: null })
     try {
-      const page = await readAudit(api, { ...queryOf(stateFromParams(new URLSearchParams(filterKey)).filters, now), limit: AUDIT_PAGE_SIZE })
+      const page = await readAudit(api, { ...queryOf(filtersOf(filterKey)), limit: AUDIT_PAGE_SIZE })
       if (mine !== seq.current) return
       setEntries(loaded(page.entries))
       setNextBefore(page.nextBefore)
@@ -73,9 +75,11 @@ export function AuditPage() {
     } catch (error) {
       if (mine === seq.current) setEntries(failed(problemKey(error)))
     }
-    listAudit(api, { withCounts: true, from: periodFrom(TILE_PERIOD, now), limit: 1 }).then(
-      (page) => setCounts(page.counts),
-      () => setCounts(null),
+    const tiles = tilesQueryOf(filtersOf(filterKey), now)
+    if (!tiles) return setCounts(null)
+    listAudit(api, tiles).then(
+      (page) => mine === seq.current && setCounts(page.counts),
+      () => mine === seq.current && setCounts(null),
     )
   }, [api, canRead, filterKey])
 
@@ -110,7 +114,7 @@ export function AuditPage() {
     const mine = seq.current
     setOlder({ loading: true, problem: null })
     try {
-      const page = await readAudit(api, { ...queryOf(filters, new Date()), before: nextBefore, limit: AUDIT_PAGE_SIZE })
+      const page = await readAudit(api, { ...queryOf(filters), before: nextBefore, limit: AUDIT_PAGE_SIZE })
       if (mine !== seq.current) return
       setEntries((current) => loaded([...(current.items ?? []), ...page.entries]))
       setNextBefore(page.nextBefore)
@@ -172,6 +176,7 @@ export function AuditPage() {
       model={model}
       actions={{
         onFilters: (next) => go(next, mode, null),
+        onBar: (f) => go({ ...filters, f }, mode, null, 'replace'),
         onMode: (next) => go(filters, next, openId),
         onFind: setFind,
         onOpen: (id) => go(filters, mode, id, 'replace'),

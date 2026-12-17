@@ -7,6 +7,7 @@ import { BANK_FORMATS, BANK_LINE_PROBLEMS } from '@nexus/factory-domain/payments
 import { LINE_VERDICTS } from '@nexus/factory-domain/payments/bank/import'
 import { MATCH_CONFIDENCES, MATCH_REASONS } from '@nexus/factory-domain/payments/matching/match'
 import { WRITE_OFF_KINDS, WRITE_OFF_REFUSALS } from '@nexus/factory-domain/payments/write-offs/write-offs'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { LINE_VIEWS } from './reads'
 
 /**
@@ -86,6 +87,8 @@ export const listStatementsContract = defineContract({
 
 export const getStatementContract = defineContract({
   params: input({ statementId: z.string() }),
+  /** N33: the filter bar narrows the statement's lines too. */
+  querystring: input({ f: filterTerm() }),
   response: {
     200: output({
       statement: output({ id: id(), companyId: id(), bankAccountId: id(), fileId: id(), fileName: z.string(), format, periodStart: z.string(), periodEnd: z.string(), importedById: id(), importedBy: z.string().nullable(), importedAt: instant() }),
@@ -95,12 +98,12 @@ export const getStatementContract = defineContract({
 })
 
 export const listLinesContract = defineContract({
-  querystring: input({ companyId: id(), view: z.enum(LINE_VIEWS).optional(), bankAccountId: id().optional(), direction: z.enum(['IN', 'OUT']).optional(), ...cursorLimit }),
+  querystring: input({ companyId: id(), view: z.enum(LINE_VIEWS).optional(), bankAccountId: id().optional(), direction: z.enum(['IN', 'OUT']).optional(), f: filterTerm() /* N33: BANK_LINE_FILTERS */, ...cursorLimit }),
   response: { 200: output({ view: z.enum(LINE_VIEWS), lines: z.array(lineViewSchema), nextCursor: z.string().nullable() }) },
 })
 
 export const lineCountsContract = defineContract({
-  querystring: companyQuery,
+  querystring: input({ companyId: id(), f: filterTerm() /* N33: the tiles count under the bar */ }),
   response: {
     200: output({ companyId: id(), today: z.string(), oldAfterDays: z.number().int(), toMatch: z.number().int(), sureMatches: z.number().int(), unmatchedOverDays: z.number().int(), lastStatementOn: z.string().nullable() }),
   },

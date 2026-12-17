@@ -93,8 +93,6 @@
         "closed": "Closed",
         "all": "All"
       },
-      "kindFilter": "Kind",
-      "kindAll": "Every kind",
       "col": {
         "person": "Person",
         "kind": "Kind",
@@ -118,14 +116,16 @@
         "open": "No open request.",
         "closed": "No closed request.",
         "all": "No requests.",
-        "kind": "No request of this kind here.",
         "hint": "A person asks by mail, letter or phone: record it with New data request; the 30-day clock starts when it came in.",
         "showAll": "Show all"
       },
       "held": {
         "manage": "You may read data requests but not act on them.",
         "erase": "Only a person with the right to erase personal data may anonymise someone."
-      }
+      },
+      "whoAsks": "Who asks",
+      "extendedOnce": "Extended",
+      "cut": "The first {count}: narrow the list with the filters."
     },
     "record": {
       "title": "{kind} request · {person}",

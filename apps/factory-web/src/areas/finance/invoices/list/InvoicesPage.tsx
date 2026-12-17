@@ -9,7 +9,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { getSdi, invoiceFromDdts, invoiceFromShipment, listInvoices, shippedNotInvoiced, type InvoiceRow } from '../../_shared/api' // B-W2b-GB02 (G148): + invoiceFromShipment
 import { fromDdtsOfAddress } from './list-model' // B-TH-244
 import { downloadText, useCoalesced, useLive } from '../../_shared/hooks'
-import { abilitiesOf, invoicesAddress, invoicesCsv, invoicesTouched, queryFromAddress, readProblem, romeToday, writeProblem, type RowView } from '../../_shared/model'
+import { abilitiesOf, INVOICES_BAR, invoicesAddressOf, invoicesAddressWith, invoicesCsv, invoicesTouched, readProblem, romeToday, tilesUnder, writeProblem, type InvoicesAddress } from '../../_shared/model' // N33: the address of the two filter bars
 import { createDeferred, deferredDue, draftReturnCredit, returnCredit as readReturnCredit, type Deferred } from '../daily/api'
 import { shippedViewOf, type ShippedView } from '../daily/model'
 import type { InvoicesListModel } from './list-model'
@@ -28,10 +28,10 @@ import { Declarations } from '../intent/Declarations'
 import { IntentWord } from '../intent/view/IntentWord'
 
 /**
- * `/w/<company>/finance/invoices` (SCR-080): reads the invoices of the saved view or the filter the address names (the
- * API's own: `?status=REJECTED`, `?docType=TD04` — Home › Today's links land here), 50 a page with "Show more" (cursor),
- * the tiles (one read per tile, each up to 200), the rejected invoices with their SDI deadline, and the DDTs shipped and
- * not invoiced; keeps them live (an invoice issued, sent, delivered or rejected, a payment placed, goods shipped: rows
+ * `/w/<company>/finance/invoices` (SCR-080): reads the invoices the filter bar leaves (N33: `?f=`, with the older
+ * `?status=REJECTED`, `?docType=TD04` read into it — Home › Today's links land here), 50 a page with "Show more" (cursor),
+ * the tiles (one read per tile, each up to 200, under the same bar without its status), the rejected invoices with their SDI
+ * deadline (never narrowed by the bar), and the DDTs shipped and not invoiced (read whole; their own bar `?f2=`); keeps them live (an invoice issued, sent, delivered or rejected, a payment placed, goods shipped: rows
  * wait behind "N updates · Show", the tiles and the shipped list follow at once). "Invoice shipped goods" makes one draft
  * from DDTs and opens it. Export N = CSV of the selected rows.
  */
@@ -58,8 +58,12 @@ function InvoicesContainer() {
   const params = useSearchParams()
   const prefix = pathname.replace(/\/finance\/invoices\/?$/, '')
   const can = useMemo(() => abilitiesOf(session.permissions), [session.permissions])
-  const { rows, query } = queryFromAddress(params)
-  const queryKey = `${query.status ?? ''}|${query.docType ?? ''}`
+  // ---- N33: the two filter bars of the page, in its address
+  const address = useMemo(() => invoicesAddressOf(params), [params])
+  const term = INVOICES_BAR.term(address)
+  const under = tilesUnder(address)
+  const go = useCallback((next: Partial<InvoicesAddress>) => router.replace(`${pathname}${invoicesAddressWith(params?.toString() ?? '', next)}`, { scroll: false }), [router, pathname, params])
+  // ---- end N33
 
   // owr-gh-s2-held-reads (glitch hunt, BASE sweep P3): without invoices.view every read here is refused (403: the list, the tiles,
   // the shipped goods, the deferred invoices, a return's credit notes): the page says so at once and asks nothing.
@@ -86,16 +90,19 @@ function InvoicesContainer() {
   // B-W2b-GB02 (G152): `?intent=<declaration>` (a declaration's link) opens the declarations of intent on it.
   const [depthDialog, setDepthDialog] = useState<'run' | 'stamp' | 'intent' | NewKind | null>(params?.get('stamp') ? 'stamp' : params?.get('intent') ? 'intent' : null)
   const readId = useRef(0)
+  const countsId = useRef(0) // N33: the tiles of an older filter never take the place of the new ones
 
   const readTiles = useCallback(async () => {
     if (!mayRead) return
+    const id = ++countsId.current
     try {
       const [drafts, atSdi, rejectedPage, notDelivered] = await Promise.all(
-        (['DRAFT', 'SENT', 'REJECTED', 'NOT_DELIVERABLE'] as const).map((status) => listInvoices(api, { status, limit: TILE_LIMIT })),
+        (['DRAFT', 'SENT', 'REJECTED', 'NOT_DELIVERABLE'] as const).map((status) => listInvoices(api, { status, f: under, limit: TILE_LIMIT })),
       )
+      if (id !== countsId.current) return
       setTiles({ drafts: drafts!.invoices.length, atSdi: atSdi!.invoices.length, rejected: rejectedPage!.invoices.length, notDelivered: notDelivered!.invoices.length })
-      // The rejected notice: the newest three with SDI's deadline to send them again (one read each).
-      const shown = rejectedPage!.invoices.slice(0, 3)
+      // The rejected notice: the newest three with SDI's deadline to send them again (one read each). N33: of every invoice, whatever the bar says.
+      const shown = (under ? await listInvoices(api, { status: 'REJECTED', limit: 3 }) : rejectedPage!).invoices.slice(0, 3)
       const withDeadline = await Promise.all(
         shown.map(async (row) => {
           try {
@@ -106,11 +113,11 @@ function InvoicesContainer() {
           }
         }),
       )
-      setRejected(withDeadline)
+      if (id === countsId.current) setRejected(withDeadline)
     } catch {
-      setTiles(null)
+      if (id === countsId.current) setTiles(null)
     }
-  }, [api, mayRead])
+  }, [api, mayRead, under])
 
   const readQueue = useCallback(async () => {
     if (!mayRead) return
@@ -148,10 +155,9 @@ function InvoicesContainer() {
     if (!mayRead) return
     const id = ++readId.current
     void readTiles()
-    void readQueue()
     setList((current) => ({ ...current, problem: null }))
     try {
-      const page = await listInvoices(api, query)
+      const page = await listInvoices(api, { f: term })
       if (id !== readId.current) return
       setList({ items: page.invoices, more: page.nextCursor !== null, problem: null })
       setCursor(page.nextCursor)
@@ -161,24 +167,33 @@ function InvoicesContainer() {
       if (id !== readId.current) return
       setList({ items: null, more: false, problem: readProblem(error) })
     }
-  }, [api, queryKey, readTiles, readQueue, mayRead])
+  }, [api, term, readTiles, mayRead])
 
   useEffect(() => {
     if (!mayRead) return
     setList({ items: null, more: false, problem: null })
     void load()
   }, [load, mayRead])
+  // N33: the shipped goods are read whole: a change of either bar does not read them again.
+  useEffect(() => void readQueue(), [readQueue])
+  const loadAll = useCallback(() => {
+    void load()
+    void readQueue()
+  }, [load, readQueue])
 
   const more = useCallback(async () => {
     if (!cursor) return
+    const id = readId.current // N33: a page of an older filter never joins the new rows
     try {
-      const page = await listInvoices(api, { ...query, cursor })
+      const page = await listInvoices(api, { f: term, cursor })
+      if (id !== readId.current) return
       setList((current) => ({ items: [...(current.items ?? []), ...page.invoices.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
+      if (id !== readId.current) return
       setNotice({ tone: 'danger', words: { key: readProblem(error) } })
     }
-  }, [api, cursor, queryKey])
+  }, [api, cursor, term])
 
   // Live: an invoice or payment event, goods shipped → "N updates · Show"; the tiles and the shipped list follow at once.
   const recount = useCoalesced(() => {
@@ -191,7 +206,7 @@ function InvoicesContainer() {
       if (change.type.startsWith('invoice.') || change.type.startsWith('payment.')) setUpdates((count) => count + 1)
       recount()
     },
-    () => void load(),
+    loadAll,
   )
 
   const exportRows = useCallback(
@@ -285,7 +300,7 @@ function InvoicesContainer() {
     [api, busy, prefix, returnId, router, readReturn],
   )
 
-  const model: InvoicesListModel = { prefix, can, today: romeToday(), rows, query, list, tiles, queue, deferred, shippedView, returnCredit, rejected, asOf, live, updates, notice, dialog, dialogProblem, busy }
+  const model: InvoicesListModel = { prefix, can, today: romeToday(), filter: term, shippedFilter: address.f2, list, tiles, queue, deferred, shippedView, returnCredit, rejected, asOf, live, updates, notice, dialog, dialogProblem, busy }
 
   const closeDepth = () => setDepthDialog(null)
   return (
@@ -313,11 +328,13 @@ function InvoicesContainer() {
           ) : null,
       }}
       actions={{
-        onRows: (next: RowView) => router.replace(invoicesAddress(pathname, next)),
+        // N33
+        onFilter: (next) => go(INVOICES_BAR.change(address, next)),
+        onShippedFilter: (next) => go({ f2: next }),
         onMore: () => void more(),
         onRetry: () => void load(),
         onRetryQueue: () => void readQueue(),
-        onShowUpdates: () => void load(),
+        onShowUpdates: loadAll,
         onOpen: (id) => router.push(`${prefix}/finance/invoices/${id}`),
         onExport: exportRows,
         onDialog: (next) => {

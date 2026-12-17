@@ -7,6 +7,7 @@ import type { User } from '../../shared/api'
 import type { Loaded } from '../../shared/model'
 import { isStepUpCancelled } from '../../shared/step-up'
 import type { PortalNotice } from '../../../sales/customers/portal/model'
+import { PARTNER_BAR, type TileAddress } from '../bar' // N33
 import { changePartnerStatus, listOrganisations, type Organisations, type PersonAction } from './api'
 import { partnerCan, partnerProblem, partnersCountChange, type PartnerTile } from './model'
 import type { PartnersAudienceActions, PartnersAudienceModel } from './view/PartnersPeople'
@@ -24,6 +25,8 @@ export function usePartnersAudience({
   prefix,
   users,
   query,
+  address,
+  onAddress,
   guard,
   reload,
 }: {
@@ -32,12 +35,15 @@ export function usePartnersAudience({
   prefix: string
   users: Loaded<User>
   query: string
+  /** N33: the tile and the filter bar, as the address holds them. */
+  address: TileAddress
+  onAddress: (next: Partial<TileAddress>) => void
   guard: <T>(sentence: string, work: () => Promise<T>) => Promise<T>
   reload: () => void
 }): { model: PartnersAudienceModel | null; actions: PartnersAudienceActions } {
   const can = useMemo(() => partnerCan(permissions), [permissions])
   const [organisations, setOrganisations] = useState<{ value: Organisations | null; problem: string | null }>({ value: null, problem: null })
-  const [tile, setTile] = useState<PartnerTile | null>(null)
+  const tile = address.tile === 'all' ? null : (address.tile as PartnerTile)
   const [pages, setPages] = useState(1)
   const [bulk, setBulk] = useState<PersonAction | null>(null)
   const [busy, setBusy] = useState(false)
@@ -99,10 +105,14 @@ export function usePartnersAudience({
   }
 
   return {
-    model: can.view ? { prefix, users, organisations, tile, query, pages, now, can, bulk, busy, dialogProblem, notice } : null,
+    model: can.view ? { prefix, users, organisations, tile, f: address.f, query, pages, now, can, bulk, busy, dialogProblem, notice } : null,
     actions: {
       onTile: (next) => {
-        setTile(next)
+        onAddress(PARTNER_BAR.view(address, next ?? 'all'))
+        setPages(1)
+      },
+      onBar: (term) => {
+        onAddress(PARTNER_BAR.change(address, term))
         setPages(1)
       },
       onMore: () => setPages((current) => current + 1),

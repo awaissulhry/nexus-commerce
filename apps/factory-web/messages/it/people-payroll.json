@@ -360,7 +360,6 @@
     "USED_UP": "Esaurito"
   },
   "list": {
-    "allYears": "Tutti gli anni",
     "cancel": "Annulla bozza",
     "changed": "{people} persone, {values} valori",
     "correct": "Crea correzione",
@@ -379,10 +378,6 @@
     "firstFile": "Primo file",
     "lead": "Ogni file creato, con cosa è cambiato rispetto al precedente. Qui nessun importo e nessuna persona.",
     "more": "Mostra altre",
-    "noMatch": {
-      "body": "Mostra tutti gli anni per vedere le altre.",
-      "title": "Nessuna esportazione nel {year}"
-    },
     "noNumber": "Nessun numero",
     "notDownloaded": "Non scaricato",
     "notSent": "Non inviato",
@@ -390,11 +385,11 @@
     "replaced": "Sostituito",
     "rowMenu": "Azioni di {month} v{version}",
     "send": "Invia con link sicuro",
+    "sentLabel": "Inviato con link",
     "slow": "Caricamento delle esportazioni in corso…",
     "someone": "Qualcuno",
     "summary": "Riepilogo esportazione (PDF)",
-    "title": "Esportazioni",
-    "yearLabel": "Anno"
+    "title": "Esportazioni"
   },
   "mapping": {
     "count_one": "{count} codice",

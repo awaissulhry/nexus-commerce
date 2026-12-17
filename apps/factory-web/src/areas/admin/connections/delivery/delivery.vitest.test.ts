@@ -19,7 +19,9 @@ import {
   KNOWN_RECORD_TYPES,
   linkKey,
   problemKeyOf,
-  queryOf,
+  ownDays,
+  press,
+  pressed,
   reasonProblem,
   recordHref,
   recordTypeKey,
@@ -45,10 +47,12 @@ const cell = (node: ReactNode, locale: (typeof LOCALES)[number] = 'en') =>
 
 describe('the delivery log in words', () => {
   it('a tile filters by state, Invoices and Links by what the mail is about; none reads everything', () => {
-    expect(queryOf(null)).toEqual({})
-    expect(queryOf('PROBLEM')).toEqual({ state: 'PROBLEM' })
-    expect(queryOf('INVOICES')).toEqual({ about: 'INVOICES' })
-    expect(queryOf('LINKS')).toEqual({ about: 'LINKS' })
+    // N33: the tiles and the two buttons set the filter bar, so a bounced invoice is asked with both.
+    expect(press('', 'PROBLEM')).toBe('state:PROBLEM')
+    expect(press('state:PROBLEM', 'INVOICES')).toBe('state:PROBLEM;recordType:Invoice')
+    expect(press('state:PROBLEM;recordType:Invoice', 'PROBLEM')).toBe('recordType:Invoice')
+    expect([pressed('link:yes', 'LINKS'), pressed('state:SENT,PROBLEM', 'SENT'), pressed('', 'SENT')]).toEqual([true, false, false])
+    expect([ownDays('when:this-month'), ownDays('state:SENT')]).toEqual([true, false])
     expect(Object.keys(STATE_TONE).sort()).toEqual([...DELIVERY_STATES].sort())
     expect(STATE_TONE.PROBLEM).toBe('danger')
     expect(tileValue(null, 'SENT')).toBe('—')
@@ -118,10 +122,10 @@ describe('the calls', () => {
       { status: 200, body: page },
       { status: 200, body: { addresses: BLOCKED, nextBefore: null, canUnblock: true } },
     ])
-    expect((await listDelivery(api, { about: 'INVOICES', before: MAILS[0]!.id })).nextBefore).toBe(MAILS[1]!.id)
-    expect((await listBlocked(api, { state: 'UNBLOCKED' })).canUnblock).toBe(true)
-    expect(calls[0]!.url).toBe(`/api/email/delivery?about=INVOICES&before=${MAILS[0]!.id}&limit=50`)
-    expect(calls[1]!.url).toBe('/api/email/blocked?state=UNBLOCKED&limit=50')
+    expect((await listDelivery(api, { f: 'recordType:Invoice', before: MAILS[0]!.id })).nextBefore).toBe(MAILS[1]!.id)
+    expect((await listBlocked(api, { state: 'UNBLOCKED', f: 'reason:BOUNCE' })).canUnblock).toBe(true)
+    expect(calls[0]!.url).toBe(`/api/email/delivery?f=recordType%3AInvoice&before=${MAILS[0]!.id}&limit=50`)
+    expect(calls[1]!.url).toBe('/api/email/blocked?state=UNBLOCKED&f=reason%3ABOUNCE&limit=50')
   })
 
   it('unblocks one address with the version read and the reason, under an idempotency key', async () => {

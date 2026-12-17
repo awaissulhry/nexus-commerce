@@ -7,6 +7,8 @@ import { Banner, EmptyState, Field, type MenuItemDef } from '@nexus/ui/component
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, RadioCard, Select, Spinner } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { SELF_INVOICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -27,6 +29,8 @@ export interface SelfInvoicesModel {
   prefix: string
   can: SelfInvoiceAbilities
   rows: SelfRows
+  /** N33: the filter bar's term. */
+  filter?: string
   list: { value: SelfInvoices | null; problem: string | null }
   dialog: SelfDialog | null
   /** The create dialog's supplier invoices from abroad (null value while they load). */
@@ -42,6 +46,7 @@ export interface SelfInvoicesModel {
 
 export interface SelfInvoicesActions {
   onRows?: (rows: SelfRows) => void
+  onFilter?: (term: string) => void
   onRetry?: () => void
   onDialog?: (dialog: SelfDialog | null) => void
   onDraft?: (patch: Partial<SelfInvoicesModel['draft']>) => void
@@ -194,8 +199,8 @@ function Section({ model, actions, banner }: { model: SelfInvoicesModel; actions
 
   const state = model.list.problem ? (
     <EmptyState title={w('self.failed')} description={t(model.list.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : items && items.length === 0 ? (
-    <EmptyState title={w(model.rows === 'open' || model.rows === 'all' ? 'self.empty.title' : 'self.emptyRows.title')} description={w('self.empty.body')} />
+  ) : items && items.length === 0 && !model.filter /* N33: the frame says that no row has these filters */ ? (
+    <EmptyState title={w('self.empty.title')} description={w('self.empty.body')} />
   ) : undefined
 
   return (
@@ -222,6 +227,8 @@ function Section({ model, actions, banner }: { model: SelfInvoicesModel; actions
           }
         />
       )}
+      {/* N33: the list reads the soonest deadlines, after the filters: a cut is said. */}
+      {model.list.value?.cut && <p className="fw-fin-hint">{w('self.cut', { count: model.list.value.selfInvoices.length })}</p>}
       <ListFrame<SelfInvoice>
         label={w('self.title')}
         rows={state ? [] : items}
@@ -237,6 +244,11 @@ function Section({ model, actions, banner }: { model: SelfInvoicesModel; actions
             ))}
           </Select>
         }
+        filter={listFilter(SELF_INVOICE_FILTERS, {
+          term: model.filter ?? '',
+          onTerm: (term) => actions?.onFilter?.(term),
+          words: { kind: (value) => `${value} · ${w(`self.kind.${value}`)}`, status: (value) => w(`self.status.${value}`) },
+        })}
         listKey="finance.payables.self-invoices"
         selection={{
           selected,

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { BLOCK_CAUSES, CLAIM_KINDS, CLAIM_LIMITS, CLAIM_SCOPES, CLAIM_STATES, CLAIM_STATUSES, FINDING_CODES, USE_KINDS } from '@nexus/factory-domain/compliance/claims/rules'
 
@@ -102,6 +103,7 @@ const listQuery = {
   kind: z.enum(CLAIM_KINDS).optional(),
   scope: z.enum(CLAIM_SCOPES).optional(),
   q: z.string().trim().max(80).optional(),
+  f: filterTerm(),
   limit: z.coerce.number().int().min(1).max(CLAIM_LIMITS.list).optional(),
 }
 
@@ -122,6 +124,8 @@ export const listContract = defineContract({
 })
 
 export const countsContract = defineContract({
+  /** N33: the tiles count under the list's bar and search, without a state of its own: each tile picks one. */
+  querystring: input({ q: z.string().trim().max(80).optional(), f: filterTerm() }),
   response: { 200: output({ approved: z.number().int(), blocked: z.number().int(), drafts: z.number().int(), retired: z.number().int() }) },
 })
 

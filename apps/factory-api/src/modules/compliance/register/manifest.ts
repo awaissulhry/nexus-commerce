@@ -7,6 +7,7 @@ import { defineManifest } from '../../../core/manifest'
  */
 export const manifest = defineManifest({
   'GET /compliance/register': { audiences: ['office'], permission: 'compliance.register.view', scope: 'record' },
+  'GET /compliance/register/counts': { audiences: ['office'], permission: 'compliance.register.view', scope: 'record' }, // N33
   'POST /compliance/register/trace': { audiences: ['office'], permission: 'compliance.register.view', scope: 'record' },
   'GET /compliance/register/:entryId': { audiences: ['office'], permission: 'compliance.register.view', scope: 'record' },
   'POST /compliance/register': { audiences: ['office'], permission: 'compliance.register.manage', scope: 'record' },

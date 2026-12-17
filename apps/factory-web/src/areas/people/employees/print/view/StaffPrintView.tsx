@@ -7,7 +7,8 @@ import { Button, Spinner } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import type { Employee } from '../../../_shared/api'
-import { hoursText, TIME_ZONE, type EmployeesAddress } from '../../../_shared/model'
+import { EMPLOYEE_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
+import { EMPLOYEE_BAR, filteredBy, hoursText, TIME_ZONE, type EmployeesAddress } from '../../../_shared/model'
 import { PeopleMessages, useWords } from '../../../_shared/parts'
 
 /** SCR-084-print — the staff list on paper: one view model, nothing fetched. */
@@ -53,11 +54,14 @@ function StaffList({ model }: { model: StaffPrintModel }) {
   const place = { locale, timeZone: TIME_ZONE }
   const rows = model.rows.value
   const day = (value: string | null) => (value ? formatDate(`${value}T12:00:00Z`, place) : '—')
+  const bar = EMPLOYEE_BAR.term(model.address) // N33
+  const SAYS: Readonly<Record<string, string>> = { kind: 'kind', contract: 'contract', status: 'lifecycle', notice: 'noticeState' }
   const filters = [
     t('print.company', { name: model.company }),
     model.site ? t('print.site', { name: model.site }) : t('print.allSites'),
     model.address.tile ? t('print.tile', { tile: t(`tile.${model.address.tile}`) }) : t('print.rows', { rows: t(`rows.${model.address.rows}`) }),
     ...(model.address.q.trim() ? [t('print.search', { q: model.address.q.trim() })] : []),
+    ...(bar ? [t('print.filters', { filters: filteredBy(EMPLOYEE_FILTERS, bar, (field) => t(`col.${field === 'line' ? 'homeLine' : field}`), (field, value) => (SAYS[field] ? t(`${SAYS[field]}.${value}`) : value)) })] : []),
   ]
   const columns = ['name', 'floorName', 'code', 'kind', 'site', 'department', 'homeLine', 'team', 'lead', 'role', 'contract', 'start', 'end', 'status'] as const
   // owr-gh-c-visual-p4 (glitch hunt V05-P11): each cell names its column, for the phone's stacked rows (people.css); paper keeps the table.

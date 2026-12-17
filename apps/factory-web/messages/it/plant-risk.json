@@ -34,20 +34,26 @@
   "tile": {
     "title": "Cosa manca ancora alla valutazione",
     "failed": "I riquadri non si possono leggere",
-    "measuresOverdue": { "label": "Misure scadute", "hint": "Misure aperte oltre la scadenza" },
-    "measuresDueSoon": { "label": "Misure in scadenza entro 30 giorni", "hint": "Misure aperte che scadono entro 30 giorni" },
-    "reviewsDue": { "label": "Revisione del DVR in scadenza", "hint": "La prossima revisione è scaduta o entro 30 giorni" },
-    "rolesWithoutKitOrTraining": { "label": "Mansioni senza DPI o formazione", "hint": "Schede mansione ancora senza DPI o senza corsi" },
-    "signaturesMissing": { "label": "Firme mancanti sulla versione corrente", "hint": "Firmatari che devono ancora firmare la versione in attesa" }
-  },
-  "filter": {
-    "clear": "Togli il filtro del riquadro",
-    "reviews": "Revisione in scadenza",
-    "signatures": "Firme mancanti",
-    "roles": "Senza DPI o formazione",
-    "reviewsNone": "Nessuna valutazione ha la revisione scaduta o entro 30 giorni.",
-    "signaturesNone": "Nessuna versione attende firme.",
-    "rolesNone": "Ogni mansione ha i suoi DPI e la sua formazione."
+    "measuresOverdue": {
+      "label": "Misure scadute",
+      "hint": "Misure aperte oltre la scadenza"
+    },
+    "measuresDueSoon": {
+      "label": "Misure in scadenza entro 30 giorni",
+      "hint": "Misure aperte che scadono entro 30 giorni"
+    },
+    "reviewsDue": {
+      "label": "Revisione del DVR in scadenza",
+      "hint": "La prossima revisione è scaduta o entro 30 giorni"
+    },
+    "rolesWithoutKitOrTraining": {
+      "label": "Mansioni senza DPI o formazione",
+      "hint": "Schede mansione ancora senza DPI o senza corsi"
+    },
+    "signaturesMissing": {
+      "label": "Firme mancanti sulla versione corrente",
+      "hint": "Firmatari che devono ancora firmare la versione in attesa"
+    }
   },
   "assessments": {
     "title": "Valutazioni",
@@ -620,7 +626,9 @@
     "title": "Programma di miglioramento",
     "allSites": "Tutti i siti",
     "roles": "Mansioni",
-    "note": "Le misure del programma di miglioramento della valutazione dei rischi, {law}."
+    "note": "Le misure del programma di miglioramento della valutazione dei rischi, {law}.",
+    "filters": "Filtri",
+    "filtered": "Solo le misure che i filtri del piano mostrano"
   },
   "law": {
     "dvr": "Il datore di lavoro valuta tutti i rischi e conserva il documento di valutazione dei rischi (DVR) con data certa.",

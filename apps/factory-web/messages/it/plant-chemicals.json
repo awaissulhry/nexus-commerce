@@ -53,17 +53,12 @@
     "count_one": "1 prodotto",
     "count_other": "{count} prodotti",
     "search": "Cerca prodotto, fornitore, luogo o codice H",
-    "filterUse": "Uso",
-    "allUses": "Ogni uso",
     "filterStatus": "In uso o archiviati",
     "status": {
       "ACTIVE": "In uso",
       "ARCHIVED": "Archiviati",
       "all": "In uso e archiviati"
     },
-    "cabinetChip": "Armadio {cabinet}",
-    "clearCabinet": "Mostra ogni armadio, non solo {cabinet}",
-    "clearTile": "Mostra ogni prodotto",
     "wasteLater": "I registri dei rifiuti arrivano più avanti.",
     "noSupplier": "Fornitore non indicato",
     "col": {
@@ -120,6 +115,11 @@
       "MISSING": "Nessuna SDS",
       "OTHER_LANGUAGE": "Nessuna in {language}",
       "OK": "SDS presente"
+    },
+    "filter": {
+      "MISSING": "Nessuna",
+      "OK": "In archivio",
+      "OTHER_LANGUAGE": "Non nella lingua dell’azienda"
     }
   },
   "ghs": {

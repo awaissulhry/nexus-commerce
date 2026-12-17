@@ -134,7 +134,7 @@ describe('owr-gh-s2-nl-plant — tables: a column holds its value, the table sti
   it('improvement plan: a measure ends in "…"; the view filter sits beside the count, Columns right after it', () => {
     expect(source('./risk/view/MeasureParts.tsx')).toContain('<Link href={open.current.hrefOf(data)} className="fw-rk-strong fw-rk-ellipsis">')
     const sections = source('./risk/view/Sections.tsx')
-    expect(sections).toMatch(/count=\{t\('measures\.count', \{ count: rows\.length \}\)\}\n[^\n]*\n {8}tools=\{\n {10}<Select size="sm" value=\{address\.view\}/)
+    expect(sections).toMatch(/count=\{rows \? t\('measures\.count', \{ count: rows\.length \}\) : '—'\}\n[^\n]*\n {8}tools=\{\n {10}<Select size="sm" value=\{address\.view\}/)
   })
 })
 

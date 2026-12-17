@@ -49,12 +49,14 @@ export type ProfileList = z.infer<typeof listSchema>
 export interface ProfileQuery {
   readonly state?: 'INCOMPLETE' | 'COMPLETE' | 'BLOCKED' | 'NONE' | null
   readonly kind?: string | null
+  /** N33: the filter bar. */
+  readonly f?: string | null
   readonly q?: string | null
 }
 
 /** GET /compliance/material-profiles (compliance.certificates.view): every active material read (≤ 500) with the tiles. */
 export const listProfiles = (api: ApiClient, query: ProfileQuery, signal?: AbortSignal): Promise<ProfileList> =>
-  api.get('/compliance/material-profiles', { query: { state: query.state ?? undefined, kind: query.kind ?? undefined, q: query.q?.trim() || undefined }, schema: listSchema, signal })
+  api.get('/compliance/material-profiles', { query: { state: query.state ?? undefined, kind: query.kind ?? undefined, f: query.f || undefined, q: query.q?.trim() || undefined }, schema: listSchema, signal })
 
 export const profileRecordSchema = profileRowSchema.extend({
   compositionList: z.array(z.object({ fibre: z.string(), percent: z.string() })),

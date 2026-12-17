@@ -418,7 +418,12 @@
       "more": "Mostra altri contatti",
       "emptyTitle": "Ancora nessun contatto dei partner",
       "empty": "I contatti si aggiungono nella scheda di ogni cliente e fornitore.",
-      "clear": "Cancella la ricerca"
+      "clear": "Cancella la ricerca",
+      "filter": {
+        "reads": "Lingua che legge",
+        "from": "Da dove viene",
+        "email": "Ha un'e-mail"
+      }
     },
     "send": {
       "noun": {
@@ -493,9 +498,8 @@
       },
       "filter": {
         "language": "Lingua",
-        "anyLanguage": "Italiano e inglese",
         "record": "Per",
-        "anyRecord": "Ogni tipo di documento"
+        "whose": "Di chi"
       },
       "held": {
         "noRight": "Per tenere risposte salvate serve il diritto di inviare e-mail.",

@@ -9,15 +9,19 @@ import { inView, REMINDER_LIMITS, type ReminderView } from '@nexus/factory-domai
 import { UpdatedAsOf } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { REMINDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
+import { listFilter } from '../../../../../list-frame/filters/model'
+import { RECORD_TYPE_NAMESPACES, useRecordTypeWord } from '../../../../../list-frame/filters/record-types'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { whenWords } from '../../../../../shell/panels/remind-me/model'
 import { SnoozeDialog } from '../../../today/view/SnoozeDialog'
-import { doneable, viewCount, VIEWS, type ReminderRow, type RemindersModel } from '../model'
+import { doneable, REMINDERS_BAR, viewCount, VIEWS, type ReminderList, type ReminderRow, type RemindersModel } from '../model'
 import '../reminders.css'
 
 export interface RemindersActions {
-  onView?: (view: ReminderView) => void
+  /** N33: a button or the filter bar changed the address. */
+  onAddress?: (next: { readonly view?: ReminderList; readonly f?: string }) => void
   onSelect?: (ids: string[]) => void
   onDone?: (row: ReminderRow) => void
   onUndo?: (row: ReminderRow) => void
@@ -42,7 +46,7 @@ const STATE_TONE = { WAITING: 'neutral', CAME_BACK: 'info', DONE: 'success' } as
  */
 export function RemindersView({ model, actions }: { model: RemindersModel; actions?: RemindersActions }) {
   return (
-    <WithMessages namespaces={['home-mywork', 'lists']}>
+    <WithMessages namespaces={['home-mywork', 'lists', ...RECORD_TYPE_NAMESPACES]}>
       <Reminders model={model} actions={actions} />
     </WithMessages>
   )
@@ -51,17 +55,20 @@ export function RemindersView({ model, actions }: { model: RemindersModel; actio
 function Reminders({ model, actions }: { model: RemindersModel; actions?: RemindersActions }) {
   const t = useT('home-mywork')
   const locale = useLocale()
-  const [ownView, setOwnView] = useState<ReminderView>(model.view)
+  const [ownView, setOwnView] = useState<ReminderList>(model.view)
   const [ownSelected, setOwnSelected] = useState<readonly string[]>(model.selected)
   const [ownPutOff, setOwnPutOff] = useState<string | null>(model.putOff)
   useEffect(() => setOwnPutOff(model.putOff), [model.putOff])
-  const view = actions?.onView ? model.view : ownView
+  const view = actions?.onAddress ? model.view : ownView
   const selected = actions?.onSelect ? model.selected : ownSelected
   const putOffId = actions?.onPutOff ? model.putOff : ownPutOff
   const held = model.held ? t(model.held) : null
+  const address = { view, f: model.f ?? '' }
+  const term = REMINDERS_BAR.term(address)
+  const typeWord = useRecordTypeWord()
   const list = model.list.status === 'ready' ? model.list.data : null
   // The container reads one list; the design index filters its made-up rows here (factory-domain's own rule).
-  const rows = useMemo(() => (list ? (actions?.onView ? list.rows : list.rows.filter((row) => inView(row, view))) : []), [list, view, actions?.onView])
+  const rows = useMemo(() => (list ? (actions?.onAddress || view === 'ALL' ? list.rows : list.rows.filter((row) => inView(row, view))) : []), [list, view, actions?.onAddress])
   const actionsRef = useRef(actions)
   actionsRef.current = actions
   const heldRef = useRef(held)
@@ -159,7 +166,7 @@ function Reminders({ model, actions }: { model: RemindersModel; actions?: Remind
         size="sm"
         wrap
         value={view}
-        onChange={(value) => (actions?.onView ? actions.onView(value as ReminderView) : setOwnView(value as ReminderView))}
+        onChange={(value) => (actions?.onAddress ? actions.onAddress(REMINDERS_BAR.view(address, value as ReminderView)) : setOwnView(value as ReminderView))}
         options={VIEWS.map((entry) => ({ value: entry, label: counts ? t('reminders.view.count', { view: t(`reminders.view.${entry}`), count: viewCount(entry, counts) }) : t(`reminders.view.${entry}`) }))}
       />
       <ListFrame<ReminderRow>
@@ -169,6 +176,12 @@ function Reminders({ model, actions }: { model: RemindersModel; actions?: Remind
         rowId={(row) => row.id}
         columns={columns}
         count={list ? t('reminders.countRows', { count: rows.length }) : '—'}
+        filter={listFilter(REMINDER_FILTERS, {
+          term,
+          onTerm: (next) => actions?.onAddress?.(REMINDERS_BAR.change(address, next)),
+          words: { state: (value) => t(`reminders.state.${value}`) },
+          says: { recordType: typeWord },
+        })}
         selection={{
           selected,
           onChange: (ids) => (actions?.onSelect ? actions.onSelect(ids) : setOwnSelected(ids)),
@@ -188,7 +201,7 @@ function Reminders({ model, actions }: { model: RemindersModel; actions?: Remind
         state={
           model.list.status === 'error' ? (
             <EmptyState title={t('reminders.error')} description={t(model.list.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('retry')}</Button>} />
-          ) : list && rows.length === 0 ? (
+          ) : list && rows.length === 0 && !model.f /* N33: the frame says it */ ? (
             <EmptyState icon={<AlarmClock size={22} aria-hidden />} title={t(view === 'DONE' ? 'reminders.empty.done' : 'reminders.empty.title')} description={t('reminders.empty.body')} />
           ) : undefined
         }

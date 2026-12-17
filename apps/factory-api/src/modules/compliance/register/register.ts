@@ -1,4 +1,4 @@
-import type { FactoryClient } from '@nexus/factory-db'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { REGISTER_MANAGE, REGISTER_VIEW } from '@nexus/factory-domain/compliance/register/permissions'
 import {
   cleanList,
@@ -17,16 +17,18 @@ import {
 import { leftShipmentNumbers, type TraceView } from '@nexus/factory-domain/compliance/register/trace'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
-import { businessDate, businessDayRange, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { can, scopeWhere, type Actor, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
+import { BUSINESS_TIME_ZONE, businessDate, businessDayRange, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { cleanBody, uniqueIds } from '@nexus/factory-domain/threads/rules'
+import { REGISTER_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSpec, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { ensureThread, mentionProblems, writeMessage } from '../../../platform/threads/threads'
-import type { EntryDetail, EntryView } from './contract'
-import { insertEntry, lockEntry, nextReference, readEntries, readEntry, updateEntry, type EntryChanges, type EntryRecord } from './store'
+import type { EntryDetail, EntryView, RegisterListView } from './contract'
+import { countRows, insertEntry, lockEntry, nextReference, readEntries, readEntry, updateEntry, type EntryChanges, type EntryRecord } from './store'
 import { traceOf, type TraceConcern } from './trace'
 import { assertEveryParty } from '../../production/work-orders/scope' // B-PR-10
 
@@ -171,7 +173,35 @@ export interface ListQuery {
   readonly from?: BusinessDate | undefined
   readonly to?: BusinessDate | undefined
   readonly q?: string | undefined
+  readonly view?: RegisterListView | undefined
+  readonly f?: string | undefined
   readonly limit: number
+}
+
+type Where = Prisma.PpeRegisterEntryWhereInput
+
+/** N33: the entries the person reads (the bar's choices too). */
+export const registerWall = (actor: Actor): Where => scopeWhere(actor, REGISTER_VIEW, ENTRY_SCOPE) as Where
+
+const VIEW_WHERE: Readonly<Record<RegisterListView, Where>> = {
+  risk: { status: 'OPEN', risk: 'YES' },
+  assessing: { status: 'OPEN', risk: 'ASSESSING' },
+  uninformed: { status: 'OPEN', distributorsInformedAt: null },
+  notices: { status: 'OPEN', risk: 'YES', authorityNotifiedAt: null },
+  recalls: { recallActions: { some: { status: 'ACTIVE' } } },
+}
+
+/** N33: the bar of the register, without the fields a tile picks itself. */
+function barWhere(actor: Actor, f: string | undefined, without: readonly string[] = []): Where {
+  const asks = new Map([...asksOf(actor, REGISTER_FILTERS, f)].filter(([field]) => !without.includes(field)))
+  return filterWhere<typeof REGISTER_FILTERS, Where>(REGISTER_FILTERS, asks, {
+    kind: (ask) => ({ kind: { in: [...ask.values] as never } }),
+    product: (ask) => ({ styleId: { in: [...ask.values] } }),
+    risk: (ask) => ({ risk: { in: [...ask.values] as never } }),
+    status: (ask) => ({ status: { in: [...ask.values] as never } }),
+    source: (ask) => ({ OR: [{ sourceType: { in: ask.values.filter((source) => source !== 'NONE') } }, ...(ask.values.includes('NONE') ? [{ sourceType: null }] : [])] }),
+    reported: (ask) => dayWhere<Where>(ask, { today: businessDate(clock.now()), column: (reportedAt) => (reportedAt ? { reportedAt } : { id: { in: [] } }), zone: BUSINESS_TIME_ZONE }),
+  })
 }
 
 /** SCR-113's register: the entries the caller may view, newest report first; the period is business days (Europe/Rome). */
@@ -180,7 +210,7 @@ export async function listEntries(caller: CommandCaller, query: ListQuery): Prom
   if (query.from && query.to && query.from > query.to) throw new ValidationError('The period is not valid.', [{ path: 'querystring/to', message: 'The period ends before it starts.' }])
   return caller.withClient(async (client) => {
     const records = await readEntries(client, {
-      scope: scopeWhere(actorOf(context), REGISTER_VIEW, ENTRY_SCOPE),
+      scope: registerWall(actorOf(context)),
       companyId: query.companyId,
       kind: query.kind,
       status: query.status,
@@ -189,10 +219,30 @@ export async function listEntries(caller: CommandCaller, query: ListQuery): Prom
       from: query.from ? businessDayStart(query.from) : undefined,
       to: query.to ? businessDayRange(query.to).end : undefined,
       search: query.q,
+      and: [...(query.view ? [VIEW_WHERE[query.view]] : []), barWhere(actorOf(context), query.f)],
       limit: query.limit,
     })
     const names = await namesOf(client, records)
     return { entries: records.map((record) => viewOf(record, names)) }
+  })
+}
+
+/** N33: the tiles, counted by the database under the list's search and bar (before: from at most 500 entries read). */
+export async function countEntries(caller: CommandCaller, query: Pick<ListQuery, 'q' | 'f'>) {
+  const actor = actorOf(officeOf(caller))
+  const bar = barWhere(actor, query.f, ['status'])
+  const barNoRisk = barWhere(actor, query.f, ['status', 'risk'])
+  return caller.withClient(async (client) => {
+    const count = (...and: Where[]) => countRows(client, { scope: registerWall(actor), search: query.q, and })
+    return {
+      open: await count({ status: 'OPEN' }, bar),
+      closed: await count({ status: 'CLOSED' }, bar),
+      risk: await count(VIEW_WHERE.risk, barNoRisk),
+      assessing: await count(VIEW_WHERE.assessing, barNoRisk),
+      uninformed: await count(VIEW_WHERE.uninformed, bar),
+      notices: await count(VIEW_WHERE.notices, barNoRisk),
+      recalls: await count(VIEW_WHERE.recalls, bar),
+    }
   })
 }
 

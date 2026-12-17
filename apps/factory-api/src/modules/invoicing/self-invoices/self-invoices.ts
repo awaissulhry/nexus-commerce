@@ -2,8 +2,8 @@ import type { Prisma } from '@nexus/factory-db'
 import { InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { fromMinorUnits } from '@nexus/factory-domain/core/money'
-import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { INVOICES_MANAGE, INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import {
   deadlineStateOf,
@@ -23,10 +23,12 @@ import {
 } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import { convertMinor } from '@nexus/factory-domain/money/currency/convert'
 import { EURO } from '@nexus/factory-domain/money/currency/currencies'
+import { SELF_INVOICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { dayRate, noRateWords } from '../../../platform/currency/service'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where' // N33
 import { insertDraft, prepareLines, type LineInput } from '../drafts'
 import { partyFacts } from '../facts'
 import { assertMay, officeContextOf, type Reader } from '../store'
@@ -115,17 +117,29 @@ async function readSupplierInvoice(caller: CommandCaller, context: OfficeContext
   return row
 }
 
+/** The self-invoices a person reaches: their companies, and only their suppliers when their grant names some. */
+export const selfInvoiceWall = (actor: Actor): Prisma.SelfInvoiceWhereInput => scopeWhere(actor, INVOICES_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SelfInvoiceWhereInput
+/** N33: the filter bar, beside the wall. Late: the legal day is past and it is still to send. */
+const barWhere = (actor: Actor, term: string | undefined, today: BusinessDate): Prisma.SelfInvoiceWhereInput =>
+  filterWhere<typeof SELF_INVOICE_FILTERS, Prisma.SelfInvoiceWhereInput>(SELF_INVOICE_FILTERS, asksOf(actor, SELF_INVOICE_FILTERS, term), {
+    supplier: ({ values }) => ({ partyId: { in: [...values] } }),
+    kind: ({ values }) => ({ kind: { in: [...values] as SelfInvoiceKind[] } }),
+    status: ({ values }) => ({ status: { in: [...values] as SelfInvoiceStatus[] } }),
+    due: (ask) => dayWhere<Prisma.SelfInvoiceWhereInput>(ask, { today, column: (deadline) => (deadline ? { deadline } : { id: { in: [] } }), open: { status: 'PENDING' } }),
+  })
+
 /** invoices.view: a company's self-invoices (of the suppliers the caller sees), soonest deadline first. */
-export async function listSelfInvoices(caller: CommandCaller, query: { companyId: string; status?: SelfInvoiceStatus | undefined }) {
+export async function listSelfInvoices(caller: CommandCaller, query: { companyId: string; status?: SelfInvoiceStatus | undefined; f?: string | undefined }) {
   const context = officeContextOf(caller)
   const today = businessDate(serverClock.now())
+  const bar = barWhere(actorOf(context), query.f, today)
   return caller.withClient(async (client) => {
-    const where: Prisma.SelfInvoiceWhereInput = { AND: [{ companyId: query.companyId }, query.status ? { status: query.status } : {}, scopeWhere(actorOf(context), INVOICES_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SelfInvoiceWhereInput] }
-    const rows = await client.selfInvoice.findMany({ where, select: SELF_COLUMNS, orderBy: [{ deadline: 'asc' }, { id: 'asc' }], take: LIST_MAX })
+    const where: Prisma.SelfInvoiceWhereInput = { AND: [{ companyId: query.companyId }, query.status ? { status: query.status } : {}, selfInvoiceWall(actorOf(context)), bar] }
+    const rows = await client.selfInvoice.findMany({ where, select: SELF_COLUMNS, orderBy: [{ deadline: 'asc' }, { id: 'asc' }], take: LIST_MAX + 1 })
     const on = (await readSettings(client, query.companyId)).selfInvoicesOn
     const views = []
-    for (const row of rows) views.push(await viewOf(client, row, context, today))
-    return { companyId: query.companyId, selfInvoices: views, selfInvoicesOn: on, waits: waitsWords(on, 'SELF_INVOICES'), rule: SELF_INVOICE_RULE }
+    for (const row of rows.slice(0, LIST_MAX)) views.push(await viewOf(client, row, context, today))
+    return { companyId: query.companyId, selfInvoices: views, cut: rows.length > LIST_MAX, selfInvoicesOn: on, waits: waitsWords(on, 'SELF_INVOICES'), rule: SELF_INVOICE_RULE }
   })
 }
 

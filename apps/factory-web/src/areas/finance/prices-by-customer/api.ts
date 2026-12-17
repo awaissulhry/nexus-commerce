@@ -5,7 +5,7 @@ import { discardDraft } from '../../sales/orders/list/office-sheet/api' // owr-s
 
 /**
  * owr-s4-4 step 4.3 — Finance › Prices by customer's calls (server A, build/briefs/owr-s4-server-A.md § "Shape", office routes): the read
- * needs the office price right (pricelists.view) AND the price grain, over the customers the person reaches (`partyId` optional); typing
+ * needs the office price right (pricelists.view) AND the price grain, over the customers the person reaches (N33: `f`, the filter bar); typing
  * our price needs pricelists.manage too. Our price is typed on an ORDER line only, through the order's amendment rules (`priceSource`
  * HAND); "Back to the agreed price" writes the live agreed price (AGREED). A DRAFT / SENT line is refused with words (lead answer 4).
  * owr-s4-23: the draft row's bin deletes through today's office delete of a draft, imported, never copied — `DELETE
@@ -13,8 +13,8 @@ import { discardDraft } from '../../sales/orders/list/office-sheet/api' // owr-s
  * customer started is held with the server's words) at the draft's own version (`order.version`).
  */
 
-export const readOfficePrices = (api: ApiClient, query: { readonly tab: PriceTab; readonly q: string; readonly partyId: string | null }, signal?: AbortSignal): Promise<PricesRead> =>
-  api.get('/pricing/prices', { query: { tab: query.tab, q: query.q.trim() || undefined, partyId: query.partyId ?? undefined }, schema: pricesReadSchema, signal })
+export const readOfficePrices = (api: ApiClient, query: { readonly tab: PriceTab; readonly q: string; /** N33: the filter bar's term. */ readonly f: string }, signal?: AbortSignal): Promise<PricesRead> =>
+  api.get('/pricing/prices', { query: { tab: query.tab, q: query.q.trim() || undefined, f: query.f || undefined }, schema: pricesReadSchema, signal })
 
 /** The ONE red count (owr-s4-2 `notEqualCount`) over the customers the person reaches, or one customer's. */
 export const readOfficeNotEqual = (api: ApiClient, partyId: string | null = null, signal?: AbortSignal): Promise<number> =>

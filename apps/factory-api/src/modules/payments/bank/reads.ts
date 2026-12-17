@@ -5,9 +5,12 @@ import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PAYMENTS_BANK_VIEW } from '@nexus/factory-domain/payments/bank/permissions'
 import { PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
+import { BANK_LINE_FILTERS, type BANK_LINE_STATES } from '@nexus/factory-domain/views/filters/lists/finance'
+import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where' // N33
 import { openItemsOf } from '../matching/facts'
 import { officeContextOf, officePayment, type Reader } from '../store'
 import { toleranceOf } from '../write-offs/sums'
@@ -89,13 +92,13 @@ export async function listStatements(caller: CommandCaller, query: { readonly co
   })
 }
 
-/** GET /payments/bank/statements/:statementId. */
-export async function getStatement(caller: CommandCaller, statementId: string) {
+/** GET /payments/bank/statements/:statementId: every line of it, under the filter bar (N33). */
+export async function getStatement(caller: CommandCaller, statementId: string, query: { readonly f?: string | undefined } = {}) {
   const row = isUuid(statementId) ? await caller.withClient((db) => db.bankStatement.findUnique({ where: { id: statementId }, select: { id: true, companyId: true, bankAccountId: true, fileId: true, format: true, periodStart: true, periodEnd: true, importedById: true, importedAt: true, file: { select: { originalName: true } } } })) : null
   if (!row) throw new NotFoundError('Statement not found.')
-  bankAccess(caller, row.companyId)
+  const asks = asksOf(actorOf(bankAccess(caller, row.companyId)), BANK_LINE_FILTERS, query.f)
   return caller.withClient(async (db) => {
-    const lines = await db.bankLine.findMany({ where: { statementId: row.id }, select: LINE_COLUMNS, orderBy: [{ bookedOn: 'asc' }, { id: 'asc' }] })
+    const lines = await db.bankLine.findMany({ where: { AND: [{ statementId: row.id }, await barWhere(db, row.companyId, asks)] }, select: LINE_COLUMNS, orderBy: [{ bookedOn: 'asc' }, { id: 'asc' }] })
     const importer = await db.user.findUnique({ where: { id: row.importedById }, select: { displayName: true } })
     return {
       statement: { id: row.id, companyId: row.companyId, bankAccountId: row.bankAccountId, fileId: row.fileId, fileName: row.file.originalName, format: row.format, periodStart: day(row.periodStart), periodEnd: day(row.periodEnd), importedById: row.importedById, importedBy: importer?.displayName ?? null, importedAt: toUtcIso(row.importedAt) },
@@ -120,9 +123,23 @@ function viewWhere(view: LineListView, now: string): Prisma.BankLineWhereInput {
   }
 }
 
+/** N33: the filter bar, beside the company. A payer is picked by one of their lines: every line with the same name. An amount is the size of the line, in or out. */
+async function barWhere(db: Reader, companyId: string, asks: ReadonlyMap<string, Ask>): Promise<Prisma.BankLineWhereInput> {
+  const payers = choiceOf(asks, 'payer')
+  const names = payers ? (await db.bankLine.findMany({ where: { companyId, id: { in: [...payers] } }, select: { counterpartyName: true } })).flatMap((line) => line.counterpartyName ?? []) : []
+  return filterWhere<typeof BANK_LINE_FILTERS, Prisma.BankLineWhereInput>(BANK_LINE_FILTERS, asks, {
+    state: ({ values }) => ({ OR: values.map((state) => viewWhere(state as (typeof BANK_LINE_STATES)[number], today())) }),
+    account: ({ values }) => ({ bankAccountId: { in: [...values] } }),
+    direction: ({ values }) => ({ OR: values.map((direction) => ({ amount: direction === 'IN' ? { gt: 0 } : { lt: 0 } })) }),
+    booked: (ask) => dayWhere<Prisma.BankLineWhereInput>(ask, { today: today(), column: (bookedOn) => (bookedOn ? { bookedOn } : { id: { in: [] } }) }),
+    payer: () => ({ counterpartyName: { in: names } }),
+    amount: ({ min, max }) => ({ OR: [{ amount: { gte: min ?? 0, ...(max !== null ? { lte: max } : {}) } }, { amount: { lte: -(min ?? 0), ...(max !== null ? { gte: -max } : {}) } }] }),
+  })
+}
+
 /** GET /payments/bank/lines. */
-export async function listLines(caller: CommandCaller, query: { readonly companyId: string; readonly view?: LineListView | undefined; readonly bankAccountId?: string | undefined; readonly direction?: 'IN' | 'OUT' | undefined; readonly cursor?: string | undefined; readonly limit: number }) {
-  bankAccess(caller, query.companyId)
+export async function listLines(caller: CommandCaller, query: { readonly companyId: string; readonly view?: LineListView | undefined; readonly bankAccountId?: string | undefined; readonly direction?: 'IN' | 'OUT' | undefined; readonly f?: string | undefined; readonly cursor?: string | undefined; readonly limit: number }) {
+  const asks = asksOf(actorOf(bankAccess(caller, query.companyId)), BANK_LINE_FILTERS, query.f) // N33
   const view = query.view ?? 'TO_MATCH'
   const newestFirst = view === 'MATCHED' || view === 'ALL'
   let after: { bookedOn: string; id: string } | null = null
@@ -147,19 +164,20 @@ export async function listLines(caller: CommandCaller, query: { readonly company
   }
   return caller.withClient(async (db) => {
     const order = newestFirst ? ('desc' as const) : ('asc' as const)
-    const rows = await db.bankLine.findMany({ where, select: LINE_COLUMNS, orderBy: [{ bookedOn: order }, { id: order }], take: query.limit + 1 })
+    const rows = await db.bankLine.findMany({ where: { AND: [where, await barWhere(db, query.companyId, asks)] }, select: LINE_COLUMNS, orderBy: [{ bookedOn: order }, { id: order }], take: query.limit + 1 })
     const page = rows.slice(0, query.limit)
     const last = page[page.length - 1]
     return { view, lines: await viewsOf(db, query.companyId, page), nextCursor: rows.length > query.limit && last ? `${day(last.bookedOn)}|${last.id}` : null }
   })
 }
 
-/** GET /payments/bank/lines/counts: the tiles (a count, never money). */
-export async function lineCounts(caller: CommandCaller, query: { readonly companyId: string }) {
-  bankAccess(caller, query.companyId)
+/** GET /payments/bank/lines/counts: the tiles (a count, never money), under the filter bar (N33). */
+export async function lineCounts(caller: CommandCaller, query: { readonly companyId: string; readonly f?: string | undefined }) {
+  const asks = asksOf(actorOf(bankAccess(caller, query.companyId)), BANK_LINE_FILTERS, query.f)
   const now = today()
   return caller.withClient(async (db) => {
-    const count = async (view: LineListView) => db.bankLine.count({ where: { AND: [{ companyId: query.companyId }, viewWhere(view, now)] } })
+    const bar = await barWhere(db, query.companyId, asks)
+    const count = async (view: LineListView) => db.bankLine.count({ where: { AND: [{ companyId: query.companyId }, bar, viewWhere(view, now)] } })
     const toMatch = await count('TO_MATCH')
     const sure = await count('SURE')
     const old = await count('OLD')

@@ -13,7 +13,7 @@ import { listKeys, type ListKey } from '../../../../list-frame/model'
 import type { StepUpState } from '../../_shared/parts'
 import type { DvrVersion, Measure, VersionBrief } from '../api'
 import { byRole, ROLE_ORDER, signedCount, STATUS_TONE, VERSION_TONE, versionNo, versionStateKey, type Problem, type Said, type SignerRole } from '../model'
-import type { CellState } from '../view-model'
+import type { CellState, Read } from '../view-model'
 // owr-b-6c (plan § 3 D12): the ONE way a record band draws its chips.
 import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 
@@ -74,6 +74,9 @@ export function SectionLoading({ rows = 4, height = 30 }: { rows?: number; heigh
     </div>
   )
 }
+
+/** A list's read that failed, in the list's own frame: its filter bar stays (N33). */
+export const failedIn = (read: Read<unknown>, title: string, onRetry: (() => void) | undefined): ReactNode => (read.status === 'error' ? <SectionFailed title={title} problem={read.problem} onRetry={onRetry} /> : null)
 
 /** A failed read: said in our words with Try again (a missing right says so and offers nothing). */
 export function SectionFailed({ title, problem, onRetry }: { title: string; problem: string; onRetry?: (() => void) | undefined }) {

@@ -13,8 +13,9 @@ export async function readFilterChoices(caller: CommandCaller, list: string, fie
   const read = source && Object.hasOwn(source.choices, field) ? source.choices[field] : undefined
   const described = source?.spec.fields.find((entry) => entry.key === field)
   if (!source || !read || described?.kind !== 'choice') throw new NotFoundError('This list has no such filter.')
-  const actor = actorOf(source.door(caller))
+  const context = source.door(caller)
+  const actor = actorOf(context)
   if (!mayRead(source, actor) || !mayFilter(described, (permission) => holds(actor, permission))) throw new ForbiddenError()
   const picked = described.codes ? query.picked : query.picked.filter(isUuid)
-  return caller.withClient((db) => read({ db, actor, party: query.party }, { q: query.q || undefined, picked, take: query.limit }))
+  return caller.withClient((db) => read({ db, actor, party: query.party, companyId: context.companyId }, { q: query.q || undefined, picked, take: query.limit }))
 }

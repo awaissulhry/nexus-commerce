@@ -1,10 +1,12 @@
 import type { REQUIREMENT_ACTIONS } from '../../../planning/explode'
+import { ACTION_RECORD_TYPES, DECISIONS, MRP_ACTIONS } from '../../../planning/actions/messages'
 import { DEMAND_KINDS } from '../../../planning/demand/rules'
 import { EXCEPTION_KINDS } from '../../../planning/exceptions/detect'
 import { FEASIBILITY } from '../../../planning/leather/feasibility'
 import { PROTECTOR_STATES } from '../../../planning/leather/protectors'
 import { GATE_KINDS, MILESTONE_STATES } from '../../../planning/milestones/rules'
 import { RISK_STATES } from '../../../planning/promise-keep/risk'
+import { PLANNED_ORDER_KINDS } from '../../../planning/planned-orders/rules'
 import { PRODUCTION_STRATEGIES, STRATEGY_ITEM_KINDS } from '../../../planning/strategy/rules'
 import { DEADLINE, DEADLINE_ALWAYS, listFilters, PAST, type RowValues } from '../spec'
 
@@ -82,6 +84,85 @@ export const MRP_SHORT_VALUES: RowValues<typeof MRP_SHORT_FILTERS, ShortageFacts
   product: (row) => row.workOrder.style.id,
   state: (row) => row.word,
   neededBy: (row) => row.neededBy,
+}
+
+/** A planned order as its State column says it. PROPOSED: neither of the other two; a row may be firm and protected at once. */
+export const PLANNED_STATES = ['PROPOSED', 'FIRM', 'PROTECTED'] as const
+
+/**
+ * To make (the same page, its own list): the planned work and subcontract orders not made real yet. `order`, `customer`: of the order
+ * lines behind it (one for stock has none). `lane`: the line or the workshop. Every row still waits, so `late` is every day before
+ * today: it should have started, it should be ready. `materialLate`: a material of its order lines cannot be there in time (the
+ * calculated delays, worked out now).
+ */
+export const MRP_MAKE_FILTERS = listFilters({
+  list: 'planning.mrp.3',
+  fields: [
+    { key: 'customer', kind: 'choice' },
+    { key: 'order', kind: 'choice' },
+    { key: 'product', kind: 'choice' },
+    { key: 'kind', kind: 'choice', values: PLANNED_ORDER_KINDS },
+    { key: 'lane', kind: 'choice' },
+    { key: 'state', kind: 'choice', values: PLANNED_STATES },
+    { key: 'start', kind: 'day', words: DEADLINE_ALWAYS },
+    { key: 'due', kind: 'day', words: DEADLINE_ALWAYS },
+    { key: 'materialLate', kind: 'choice', values: ['yes', 'no'] },
+  ],
+})
+
+export interface PlannedFacts {
+  readonly kind: string
+  /** Not made real yet. */
+  readonly open: boolean
+  readonly styleId: string
+  readonly orderIds: readonly string[]
+  readonly customerIds: readonly string[]
+  readonly laneId: string | null
+  readonly firm: boolean
+  readonly protectedFields: readonly string[]
+  readonly startDate: string
+  readonly dueDate: string
+  /** Null: not worked out (nothing asks for it). */
+  readonly materialLate: boolean | null
+}
+export const MRP_MAKE_VALUES: RowValues<typeof MRP_MAKE_FILTERS, PlannedFacts> = {
+  customer: (row) => row.customerIds,
+  order: (row) => row.orderIds,
+  product: (row) => row.styleId,
+  kind: (row) => row.kind,
+  lane: (row) => row.laneId,
+  state: (row) => (row.firm || row.protectedFields.length > 0 ? [row.firm ? 'FIRM' : null, row.protectedFields.length > 0 ? 'PROTECTED' : null] : 'PROPOSED'),
+  start: (row) => ({ day: row.startDate, open: row.open }),
+  due: (row) => ({ day: row.dueDate, open: row.open }),
+  materialLate: (row) => (row.materialLate === null ? null : row.materialLate ? 'yes' : 'no'),
+}
+
+/**
+ * The action messages (the same page, its own list). The list opens with the open ones and has its own switch Open / All, so `status`
+ * holds only what the switch cannot say. `material`: the material and its colour as the message names them (a message about a work
+ * order or a planned order names none).
+ */
+export const MRP_MESSAGE_FILTERS = listFilters({
+  list: 'planning.mrp.4',
+  fields: [
+    { key: 'action', kind: 'choice', values: MRP_ACTIONS },
+    { key: 'recordType', kind: 'choice', values: ACTION_RECORD_TYPES },
+    { key: 'material', kind: 'choice', codes: true },
+    { key: 'status', kind: 'choice', values: DECISIONS },
+  ],
+})
+
+export interface MessageFacts {
+  readonly action: string
+  readonly recordType: string
+  readonly material: string | null
+  readonly status: string
+}
+export const MRP_MESSAGE_VALUES: RowValues<typeof MRP_MESSAGE_FILTERS, MessageFacts> = {
+  action: (row) => row.action,
+  recordType: (row) => row.recordType,
+  material: (row) => row.material,
+  status: (row) => row.status,
 }
 
 /** SNOOZED: open (new or acknowledged) and set aside until a later time or the next run, now. */

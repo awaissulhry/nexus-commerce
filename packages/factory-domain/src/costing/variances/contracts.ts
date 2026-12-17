@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, id, input, instant, output } from '../../core/contracts'
 import { money, notMoney } from '../../money/marked'
 import { UOMS } from '../../product/units/units'
+import { filterTerm } from '../../views/filters/term' // N33
 import { VARIANCE_CATEGORIES } from './split'
 
 /**
@@ -31,6 +32,8 @@ export const variancesQuery = input({
     .enum(['true', 'false'])
     .default('true')
     .transform((value) => value === 'true'),
+  /** N33: the filter bar (WORK_ORDER_VARIANCE_FILTERS). */
+  f: filterTerm(),
   cursor: id().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 })

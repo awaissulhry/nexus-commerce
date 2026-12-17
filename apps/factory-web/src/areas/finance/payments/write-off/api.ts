@@ -71,8 +71,8 @@ export type PaymentWriteOffs = z.infer<typeof writeOffsSchema>
 const enc = encodeURIComponent
 
 /** GET /payments/unapplied (payments.view): the payments with money not placed, oldest waiting first; the tile's totals. */
-export function unapplied(api: ApiClient, query: { companyId: string; cursor?: number | null; limit?: number }, signal?: AbortSignal): Promise<Unapplied> {
-  return api.get('/payments/unapplied', { query: { companyId: query.companyId, cursor: query.cursor ?? undefined, limit: query.limit ?? 50 }, schema: unappliedSchema, signal })
+export function unapplied(api: ApiClient, query: { companyId: string; /** N33: the filter bar's term. */ f?: string; cursor?: number | null; limit?: number }, signal?: AbortSignal): Promise<Unapplied> {
+  return api.get('/payments/unapplied', { query: { companyId: query.companyId, f: query.f || undefined, cursor: query.cursor ?? undefined, limit: query.limit ?? 50 }, schema: unappliedSchema, signal })
 }
 
 /** GET /payments/:id/write-offs (payments.view): its write-offs and what may be written off now. */

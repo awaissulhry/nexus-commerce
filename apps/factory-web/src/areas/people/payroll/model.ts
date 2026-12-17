@@ -4,7 +4,9 @@ import { COLUMN_KEYS, definitionProblems, DELIMITERS, LAYOUT_LIMITS, PAYROLL_TO_
 import { PAY_BY_LINK_REFUSAL, PAYROLL_EXPORT, payByLinkProblem } from '@nexus/factory-domain/links/pay'
 import { LINK_PASSWORD, linkPasswordProblem } from '@nexus/factory-domain/links/password'
 import { PAYROLL_LINK_TERMS, PAYROLL_REFUSALS } from '@nexus/factory-domain/people/payroll/rules'
+import { PAYROLL_FILE_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 import { formatBareMoney, formatLegalMoney } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { fieldOf, type Words } from '../_shared/model'
@@ -55,9 +57,15 @@ export interface PayrollAddress {
   month: string | null
   /** `?layout=<id>`: the format chosen. */
   layoutId: string | null
-  /** `?year=2026`: the Exports of one year. */
+  /** `?year=2026`: the Exports of one year (an older link; the filter bar shows it and keeps it as its own). */
   year: number | null
+  /** N33: the filter bar of the Exports. */
+  f: string
 }
+
+export const EXPORTS_BAR = addressBar<typeof PAYROLL_FILE_FILTERS, PayrollAddress>(PAYROLL_FILE_FILTERS, { older: { year: (address) => (address.year ? String(address.year) : null) }, cleared: { year: null } })
+/** The years the bar offers: the last five, and one an older link names. */
+export const exportYears = (today: string, picked: readonly string[] = []): string[] => [...new Set([...Array.from({ length: 5 }, (_, back) => String(Number(today.slice(0, 4)) - back)), ...picked])].sort().reverse()
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 
@@ -72,10 +80,14 @@ export function payrollAddressOf(params: URLSearchParams | null): PayrollAddress
     month: known,
     layoutId: params?.get('layout') || null,
     year: Number.isInteger(year) && year >= 2000 && year <= 2100 ? year : null,
+    f: termOfAddress(params),
   }
 }
 
-export const payrollHref = (prefix: string, year?: number | null): string => `${prefix}/people/payroll${year ? `?year=${year}` : ''}`
+export function payrollHref(prefix: string, list: Partial<Pick<PayrollAddress, 'year' | 'f'>> = {}): string {
+  const terms = new URLSearchParams({ ...(list.year ? { year: String(list.year) } : {}), ...(list.f ? { f: list.f } : {}) }).toString()
+  return `${prefix}/people/payroll${terms ? `?${terms}` : ''}`
+}
 
 export function wizardHref(prefix: string, month: string | null, step: Step = 'period', layoutId?: string | null): string {
   const terms = new URLSearchParams()

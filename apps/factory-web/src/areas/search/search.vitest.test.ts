@@ -3,8 +3,9 @@ import { FACTORY_PERMISSIONS } from '@nexus/factory-domain/auth/permissions/cata
 import { CATALOGUE } from '../../lib/i18n/messages'
 import { OFFICE_PAGES } from '../../shell/nav/office-nav'
 import { designScreen as paletteScreen } from '../../shell/palette/fixtures'
+import { searchRecords } from './api'
 import { designScreen } from './fixtures'
-import { areaKey, canSearchSomething, chipKey, numbersOf, readTerms, resultHref, SEARCH_TYPES, SEARCH_VIEW_PERMISSIONS, searchPageHref, STATUS_CODES, statusKey, statusTone, termsQuery, typeKey } from './model'
+import { areaKey, canSearchSomething, chipKey, numbersOf, readTerms, resultHref, SEARCH_BAR, SEARCH_TYPES, SEARCH_VIEW_PERMISSIONS, searchPageHref, STATUS_CODES, statusKey, statusTone, termsQuery, typeKey } from './model'
 
 const place = {
   built: OFFICE_PAGES,
@@ -74,11 +75,22 @@ describe('where a result opens (B-W2a-32)', () => {
   })
 
   it('keeps the terms in the address', () => {
-    expect(readTerms(new URLSearchParams('q=pista&type=SalesOrder'))).toEqual({ q: 'pista', type: 'SalesOrder' })
-    expect(readTerms(new URLSearchParams('type=sales order'))).toEqual({ q: '', type: null })
+    expect(readTerms(new URLSearchParams('q=pista&type=SalesOrder'))).toEqual({ q: 'pista', type: 'SalesOrder', f: '' })
+    expect(readTerms(new URLSearchParams('type=sales order'))).toEqual({ q: '', type: null, f: '' })
     expect(termsQuery({ q: ' pista ', type: null })).toBe('?q=pista')
     expect(termsQuery({ q: '', type: null })).toBe('')
     expect(searchPageHref('DEMO', 'ORD 42', 'SalesOrder')).toBe('/w/DEMO/search?q=ORD+42&type=SalesOrder')
+  })
+
+  it('N33: one record type is the chip and the bar; several are the bar; both reach the API as one term', async () => {
+    const chip = readTerms(new URLSearchParams('q=pista&type=SalesOrder&f=status:READY'))
+    expect(SEARCH_BAR.term(chip)).toBe('status:READY;type:SalesOrder')
+    const several = { ...chip, ...SEARCH_BAR.change(chip, 'type:SalesOrder,Quote;status:READY') }
+    expect(termsQuery(several)).toBe('?q=pista&f=type%3ASalesOrder%2CQuote%3Bstatus%3AREADY')
+    expect(termsQuery({ ...several, ...SEARCH_BAR.change(several, 'type:Quote') })).toBe('?q=pista&type=Quote')
+    const asked: unknown[] = []
+    await searchRecords({ get: async (_path: string, options: { query: unknown }) => asked.push(options.query) } as never, { q: 'pista', f: SEARCH_BAR.term(chip), limit: 50 })
+    expect(asked).toEqual([{ q: 'pista', type: undefined, f: 'status:READY;type:SalesOrder', limit: 50, offset: undefined }])
   })
 
   it('copies the numbers of the selected rows in the order shown, skipping rows without one', () => {

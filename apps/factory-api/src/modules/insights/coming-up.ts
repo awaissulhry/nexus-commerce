@@ -7,6 +7,7 @@ import { COMING_LIMIT, COMING_RULES, comingDays, comingKindsFor, comingWindow, l
 import { personalPhrase } from '@nexus/factory-domain/insights/personal'
 import type { CommandCaller } from '../../core/command'
 import { workingTimeFor, type CalendarOwner } from '../../platform/calendars/service'
+import { CERTIFICATE_SCOPE } from '../compliance/certificates/certificates'
 import { asDay, dayOf, partyNames } from './sources/common'
 import { scopeFilterOf, viewerOf } from './viewer'
 import { goneGroupIds, notOnGoneGroupsOrNone } from '../../platform/threads/chat/gone-groups' // owr-s1-l48b
@@ -72,11 +73,11 @@ export async function comingUp(caller: CommandCaller, query: { readonly companyI
       }
     }
     if (kinds.includes('CERTIFICATE')) {
-      const scope = scopeWhere(viewer.actor, COMING_RULES.CERTIFICATE.act, { company: 'companyId' }) as Prisma.CertificateWhereInput
-      const certificates = await db.certificate.findMany({ where: { AND: [scope, { status: 'VALID', validTo: window }] }, orderBy: [{ validTo: 'asc' }, { id: 'asc' }], take: COMING_LIMIT + 1, select: { id: true, number: true, companyId: true, validTo: true } })
+      const scope = scopeWhere(viewer.actor, COMING_RULES.CERTIFICATE.act, CERTIFICATE_SCOPE) as Prisma.CertificateWhereInput
+      const certificates = await db.certificate.findMany({ where: { AND: [scope, { status: 'VALID', validTo: window }] }, orderBy: [{ validTo: 'asc' }, { id: 'asc' }], take: COMING_LIMIT + 1, select: { id: true, number: true, companyId: true, holderPartyId: true, validTo: true } })
       complete.CERTIFICATE = certificates.length <= COMING_LIMIT
       for (const certificate of certificates.slice(0, COMING_LIMIT)) {
-        const scoped = { companyId: certificate.companyId, siteId: null, partyId: null }
+        const scoped = { companyId: certificate.companyId, siteId: null, partyId: certificate.holderPartyId } // the brand wall: a certificate another customer holds is not named
         if (!landsOn(viewer.actor, 'CERTIFICATE', scoped)) continue
         add({ kind: 'CERTIFICATE', date: dayOf(certificate.validTo), record: { type: 'Certificate', id: certificate.id, label: certificate.number }, scope: scoped, words: personalPhrase('COMING.CERTIFICATE', { number: certificate.number }) })
       }

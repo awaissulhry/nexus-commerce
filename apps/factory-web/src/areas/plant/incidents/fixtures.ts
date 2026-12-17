@@ -90,7 +90,7 @@ export const designScreen = defineDesignScreen<IncidentsCase>({
     },
     { id: 'deadline-late', label: 'A deadline already late, and one more', model: base('safety', { counts: ready(late) }), note: 'Late by 3 h, "1 more deadline under 24 hours or late".' },
     { id: 'no-deadline', label: 'No deadline under 24 h: the banner hides', model: base('safety', { counts: ready({ ...COUNTS, deadline: null, next: { incidentId: INCIDENT_IDS.cut, number: 'INC-2026-0012', countdown: countdown(40) } }) }), note: 'The band chip still counts down to the nearest one (40 h).' },
-    { id: 'rows-inail', label: 'Rows ▾ INAIL due (the tile)', model: base('safety', { list: ready({ rows: ROWS.filter((row) => row.inail.open > 0), nextCursor: null, canReport: true, now: NOW }) }, { rows: 'INAIL_DUE' }), note: 'A tile is a filter of the list; Clear filters takes it off.' },
+    { id: 'rows-inail', label: 'Rows ▾ INAIL due (the tile)', model: base('safety', { list: ready({ rows: ROWS.filter((row) => row.inail.open > 0), nextCursor: null, canReport: true, now: NOW }) }, { view: 'inail' }), note: 'A tile is a filter of the list; Clear filters takes it off.' },
     { id: 'all-sites', label: 'All sites: Site column and chip', model: base('safety', {}, {}, SCOPE_ALL), note: '"All sites" in the top bar: a Site column; the report dialog asks for the site.' },
     {
       id: 'people-confirm',
@@ -123,7 +123,7 @@ export const designScreen = defineDesignScreen<IncidentsCase>({
     { id: 'loading', label: 'Loading: each section in its shape', model: base('safety', { counts: loading, list: loading, readAt: null }), note: '"Still loading…" shows after about a second.' },
     { id: 'error', label: "Couldn't load: each section on its own", model: base('safety', { counts: failed, list: failed, readAt: null }), note: 'The deadline check and the list say so with Try again; a failed read is never drawn as empty.' },
     { id: 'empty', label: 'Nothing recorded yet', model: base('safety', { counts: ready({ ...COUNTS, tiles: { openIncidents: 0, inailOpen: 0, nearMissesThisMonth: 0, hazardsOpen: 0, actionsOverdue: 0 }, deadline: null, next: null }), list: ready({ rows: [], nextCursor: null, canReport: true, now: NOW }) }), note: '"No incidents recorded." Anyone reports from a station or a phone in three taps.' },
-    { id: 'none-match', label: 'Nothing matches the filters', model: base('safety', { list: ready({ rows: [], nextCursor: null, canReport: true, now: NOW }) }, { rows: 'HAZARD', status: 'CLOSED' }) },
+    { id: 'none-match', label: 'Nothing matches the filters', model: base('safety', { list: ready({ rows: [], nextCursor: null, canReport: true, now: NOW }) }, { f: 'kind:HAZARD;status:CLOSED' }) },
     { id: 'production-manager', label: 'Production manager: reads and reports', model: base('production'), note: 'Show people held with its reason; no Mark seen (Export N only).' },
     { id: 'read-only', label: 'Read-only: reads, every write held', model: base('readOnly'), note: 'Report an incident held "needs safety.incidents.report"; never the protected data.' },
     { id: 'no-permission', label: 'Sales: no safety.incidents.view', model: base('sales', { counts: loading, list: loading, readAt: null }), note: 'The page says so and reads nothing.' },

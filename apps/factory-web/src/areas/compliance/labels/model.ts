@@ -13,6 +13,10 @@ import {
   type ManufactureDateFormat,
 } from '@nexus/factory-domain/compliance/labels/rules'
 import { classificationOf } from '@nexus/factory-domain/product/compliance/rules'
+import { LABEL_FILTERS, labelTest } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
+import { readTerm } from '@nexus/factory-domain/views/filters/spec'
+import type { FilterChoice } from '../../../list-frame/filters/host'
+import { addressBar, codeChoice, rowChoices, termOfAddress } from '../../../list-frame/filters/model'
 import { isApiError, issuePath } from '../../../lib/api/errors' // owr-s4-37: a refused Create in words
 import type { PpeCategory, ProductType } from '@nexus/factory-domain/product/styles/rules'
 import type { LabelBlock, LabelLayout as SheetLayout, LabelPrintState } from '@nexus/ui/components/LabelPreview/index'
@@ -66,8 +70,27 @@ export const LABEL_VIEWS = ['all', 'active', 'drafts', 'artwork', 'translations'
 export type LabelView = (typeof LABEL_VIEWS)[number]
 /** The tiles: each a saved view (pressing it sets the view: one filter model). */
 export const LABEL_TILES = ['active', 'drafts', 'artwork', 'translations', 'retired'] as const satisfies readonly LabelView[]
-/** The list reads at most this many (the API's own cap): beyond it a count is "500+". */
-export const LIST_CAP = 500
+/** What the list shows: its view, the filter bar's term (N33, LABEL_FILTERS) and the search, all in the address. */
+export interface LabelFilters {
+  view: LabelView
+  f: string
+  q: string
+}
+
+/** N33: Active, Drafts and Retired are the bar's own Status; the two others stand beside it (both leave the retired labels out). */
+export const LABEL_BAR = addressBar<typeof LABEL_FILTERS, LabelFilters>(LABEL_FILTERS, {
+  views: { key: 'view', field: 'status', states: { active: 'ACTIVE', drafts: 'DRAFT', retired: 'RETIRED' }, all: 'all', base: 'all', excludes: { artwork: ['RETIRED'], translations: ['RETIRED'] } },
+})
+
+export const labelFiltersOf = (params: { get(name: string): string | null } | null | undefined): LabelFilters => ({ view: viewOf(params?.get('view')), f: termOfAddress(params), q: params?.get('q') ?? '' })
+
+export function labelsQuery(filters: LabelFilters): string {
+  const search = new URLSearchParams()
+  if (filters.view !== 'all') search.set('view', filters.view)
+  if (filters.f) search.set('f', filters.f)
+  if (filters.q.trim()) search.set('q', filters.q.trim())
+  return search.size > 0 ? `?${search}` : ''
+}
 
 export function viewOf(value: string | null | undefined): LabelView {
   return (LABEL_VIEWS as readonly string[]).includes(value ?? '') ? (value as LabelView) : 'all'
@@ -84,28 +107,34 @@ function inView(row: LabelTemplate, view: LabelView, depth: ListDepth): boolean 
   return row.status === VIEW_STATUS[view]
 }
 
-/** The rows a view shows, searched over code, name, style and maker. */
-export function viewRows(rows: readonly LabelTemplate[], view: LabelView, query: string, depth: ListDepth = NO_DEPTH): LabelTemplate[] {
-  const words = query.trim().toLowerCase()
+/** The rows a view shows under the filter bar, searched over code, name, style and maker. */
+export function viewRows(rows: readonly LabelTemplate[], filters: LabelFilters, depth: ListDepth = NO_DEPTH): LabelTemplate[] {
+  const words = filters.q.trim().toLowerCase()
+  const passes = labelTest(readTerm(LABEL_FILTERS, filters.f, () => true).asks)
   return rows.filter((row) => {
-    if (!inView(row, view, depth)) return false
+    if (!inView(row, filters.view, depth) || !passes(row)) return false
     if (!words) return true
     return [row.code, row.name, row.style?.code ?? '', row.style?.name ?? '', row.makerName].some((text) => text.toLowerCase().includes(words))
   })
 }
 
-export interface TileCount {
-  /** null: unknown ("—"); undefined: being read. */
-  count: number | null | undefined
-  atLeast: boolean
+/** The bar's choices: what the labels say (the page reads them all). */
+export function labelChoices(rows: readonly LabelTemplate[] | null): Readonly<Record<'product' | 'language' | 'maker', readonly FilterChoice[] | null>> {
+  return {
+    product: rowChoices(rows, (row) => (row.style ? { value: row.style.id, label: `${row.style.code} · ${row.style.name}` } : null)),
+    language: rowChoices(rows, (row) => row.languages.map((code) => codeChoice('language', code))),
+    maker: rowChoices(rows, (row) => (row.makerName ? { value: row.makerName, label: row.makerName } : null)),
+  }
 }
 
-export function tileCounts(rows: readonly LabelTemplate[] | null, failed: boolean, depth: ListDepth = NO_DEPTH): Record<(typeof LABEL_TILES)[number], TileCount> {
-  const count = (view: StatusView): TileCount =>
-    failed ? { count: null, atLeast: false } : rows === null ? { count: undefined, atLeast: false } : { count: rows.filter((row) => row.status === VIEW_STATUS[view]).length, atLeast: rows.length >= LIST_CAP }
+/** null: unknown ("—"); undefined: being read. */
+export type TileCount = number | null | undefined
+
+/** The tiles' numbers, under the bar and the search: what each tile shows when it is pressed. */
+export function tileCounts(rows: readonly LabelTemplate[] | null, failed: boolean, depth: ListDepth = NO_DEPTH, filters: LabelFilters = { view: 'all', f: '', q: '' }): Record<(typeof LABEL_TILES)[number], TileCount> {
+  const count = (view: LabelView): TileCount => (failed ? null : rows === null ? undefined : viewRows(rows, { ...filters, ...LABEL_BAR.view(filters, view) }, depth).length)
   // B-W2b-270: counted from their own reads; unknown ("—") when the read failed, being read while it runs.
-  const counted = (view: 'artwork' | 'translations', known: boolean, readFailed: boolean): TileCount =>
-    failed || readFailed ? { count: null, atLeast: false } : rows === null || !known ? { count: undefined, atLeast: false } : { count: rows.filter((row) => inView(row, view, depth)).length, atLeast: rows.length >= LIST_CAP }
+  const counted = (view: 'artwork' | 'translations', known: boolean, readFailed: boolean): TileCount => (failed || readFailed ? null : known ? count(view) : undefined)
   return {
     active: count('active'),
     drafts: count('drafts'),

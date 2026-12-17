@@ -9,7 +9,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { assignJobs, createJob, getMachine, jobTiles, listJobs, listMachines, moveJob, plantPlaces, plantTechnicians, updateJob, type JobChange, type JobMove, type JobTiles, type MaintenanceJob } from '../_shared/api'
 import { downloadText, useCoalesced, useLive } from '../_shared/hooks'
-import { assigneeFields, assigneeWords, csvText, instantOf, isJobEvent, jobsAddressOf, jobsAddressText, jobsQuery, labelOf, plantCan, problemOf, readProblem, TIME_ZONE, type JobsAddress } from '../_shared/model'
+import { assigneeFields, assigneeWords, csvText, instantOf, isJobEvent, jobsAddressOf, jobsAddressText, JOBS_BAR, jobsQuery, labelOf, plantCan, problemOf, readProblem, TIME_ZONE, type JobsAddress } from '../_shared/model'
 import { getDeepJob, handBackJob } from '../requests/depth/api'
 import { closeBody, closeDraftOf, depthProblemOf } from '../requests/depth/model'
 import { PlantMessages, useWords, type Notice } from '../_shared/parts'
@@ -45,7 +45,8 @@ function JobsContainer() {
   const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => plantCan(session.permissions), [session.permissions])
   const address = useMemo(() => jobsAddressOf(params), [params])
-  const { view, siteId, machineId, mode } = address
+  const { view, siteId, machineId, mode, f } = address
+  const tilesUnder = JOBS_BAR.counts(address) // N33: the tiles count under the bar, without its status
 
   const go = useCallback((next: Partial<JobsAddress>) => router.replace(`${pathname}${jobsAddressText({ ...address, ...next })}`, { scroll: false }), [router, pathname, address])
 
@@ -57,17 +58,6 @@ function JobsContainer() {
       .catch(() => setSites([]))
   }, [api, can.view])
 
-  const [machine, setMachine] = useState<{ id: string; assetNumber: string } | null>(null)
-  useEffect(() => {
-    if (!machineId || !can.view) {
-      setMachine(null)
-      return
-    }
-    getMachine(api, machineId)
-      .then((answer) => setMachine({ id: answer.card.machine.id, assetNumber: answer.card.machine.assetNumber }))
-      .catch(() => setMachine(null))
-  }, [api, machineId, can.view])
-
   // ---- rows and tiles -----------------------------------------------------------------------------------------------------
   const [rows, setRows] = useState<JobRows>({ items: null, more: false, problem: null })
   const [cursor, setCursor] = useState<string | null>(null)
@@ -77,14 +67,14 @@ function JobsContainer() {
   const [updates, setUpdates] = useState(0)
   const [notice, setNotice] = useState<Notice | null>(null)
   const readId = useRef(0)
-  const query = useMemo(() => jobsQuery({ view, siteId, machineId }), [view, siteId, machineId])
+  const query = useMemo(() => jobsQuery({ view, siteId, machineId, f }), [view, siteId, machineId, f])
 
   const load = useCallback(async () => {
     if (!can.view) return
     const id = ++readId.current
     try {
       const page = await listJobs(api, { ...query, limit: mode === 'board' ? 200 : PAGE })
-      const counted = await jobTiles(api, siteId).catch(() => null)
+      const counted = await jobTiles(api, siteId, tilesUnder).catch(() => null)
       if (id !== readId.current) return
       setRows({ items: page.jobs, more: page.nextCursor !== null, problem: null })
       setCursor(page.nextCursor)
@@ -96,7 +86,7 @@ function JobsContainer() {
       setRows({ items: null, more: false, problem: readProblem(error) })
       setTiles(null)
     }
-  }, [api, can.view, query, siteId, mode])
+  }, [api, can.view, query, siteId, mode, tilesUnder])
 
   useEffect(() => {
     setRows({ items: null, more: false, problem: null })
@@ -105,18 +95,22 @@ function JobsContainer() {
 
   const more = useCallback(async () => {
     if (!cursor) return
+    const id = readId.current
     try {
       const page = await listJobs(api, { ...query, cursor, limit: PAGE })
+      if (id !== readId.current) return // the list was asked otherwise meanwhile
       setRows((current) => ({ items: [...(current.items ?? []), ...page.jobs.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
+      if (id !== readId.current) return
       setNotice({ tone: 'danger', words: problemOf(error) })
     }
   }, [api, cursor, query])
 
   const refreshTiles = useCoalesced(() => {
-    jobTiles(api, siteId)
-      .then(setTiles)
+    const id = readId.current
+    jobTiles(api, siteId, tilesUnder)
+      .then((counted) => id === readId.current && setTiles(counted))
       .catch(() => undefined)
   }, 1000)
   const live = useLive(
@@ -310,8 +304,7 @@ function JobsContainer() {
   const model: JobsListModel = {
     prefix,
     can,
-    address: { view, siteId, machineId, mode },
-    machine,
+    address,
     sites,
     rows,
     tiles,
@@ -332,9 +325,8 @@ function JobsContainer() {
     <JobsView
       model={model}
       actions={{
-        onView: (next) => go({ view: next }),
-        onSite: (next) => go({ siteId: next }),
-        onMachine: (next) => go({ machineId: next }),
+        onAddress: go,
+        onView: (next) => go(JOBS_BAR.view(address, next)),
         onMode: (next) => go({ mode: next }),
         onRetry: () => void load(),
         onMore: () => void more(),

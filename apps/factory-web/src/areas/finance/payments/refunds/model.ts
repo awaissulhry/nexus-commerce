@@ -1,6 +1,8 @@
 import { money, parseAmount, type Phrase, type Tone } from '../../_shared/model'
 import type { Locale } from '../../../../lib/i18n/locales'
 import type { OpenRefunds, Refund, RefundStatus, ToRefund } from './api'
+import { REFUND_FILTERS, REFUND_VALUES, type RefundFacts } from '@nexus/factory-domain/views/filters/lists/finance' // N33
+import { readTerm, rowTest } from '@nexus/factory-domain/views/filters/spec' // N33
 
 /**
  * Refunds and the credit balance, pure (B-W2a-80; design finance.payments): who may (payments.refund records and moves a
@@ -35,13 +37,25 @@ export function refundsTile(open: OpenRefunds | null): { value: string; hint: Ph
   return { value: String(total), hint: phrase('refunds.tileHint', { due: refundsDue, notes: creditNotesToRefund }) }
 }
 
-/** The views of Payments › Refunds: what is to refund now (the tile's), then the API's own. */
-export const REFUND_ROWS = ['open', 'due', 'paid', 'closed', 'all'] as const
+/** The rows of Payments › Refunds: what is to refund now (the tile's), or every refund recorded. N33: a refund's state is in the filter bar. */
+export const REFUND_ROWS = ['open', 'all'] as const
 export type RefundRows = (typeof REFUND_ROWS)[number]
-export const refundRowsOf = (value: string | null | undefined): RefundRows => ((REFUND_ROWS as readonly string[]).includes(value ?? '') ? (value as RefundRows) : 'open')
+/** N33: the older rows words of a link (`?refunds=due|paid|closed`) as the states they mean. */
+export const REFUND_STATES_OF: Readonly<Record<string, readonly RefundStatus[]>> = { due: ['DUE'], paid: ['PAID'], closed: ['CANCELLED', 'VOIDED'] }
 
 /** One row of the refunds list: a credit note with money left to refund, or a refund. */
 export type RefundRow = { kind: 'toRefund'; id: string; note: ToRefund } | { kind: 'refund'; id: string; refund: Refund }
+
+const refundFacts = (refund: Refund): RefundFacts => ({ partyId: refund.partyId, state: refund.status, source: refund.source, dueDate: refund.dueDate, paidOn: refund.paidOn, amount: refund.amount })
+const noteFacts = (note: ToRefund): RefundFacts => ({ partyId: note.partyId, state: null, source: 'CREDIT_NOTE', dueDate: null, paidOn: null, amount: note.refundableAmount })
+/** N33: what the filter bar leaves of "To make now" (read whole), with its counts (the tile's). */
+export function openRefundsUnder(open: OpenRefunds | null, term: string, today: string): OpenRefunds | null {
+  if (!open || !term) return open
+  const passes = rowTest<typeof REFUND_FILTERS, RefundFacts>(REFUND_FILTERS, readTerm(REFUND_FILTERS, term, () => true).asks, REFUND_VALUES, today)
+  const refundsDue = open.refundsDue.filter((refund) => passes(refundFacts(refund)))
+  const creditNotesToRefund = open.creditNotesToRefund.filter((note) => passes(noteFacts(note)))
+  return { ...open, refundsDue, creditNotesToRefund, counts: { refundsDue: refundsDue.length, creditNotesToRefund: creditNotesToRefund.length } }
+}
 
 export function refundRowsFrom(rows: RefundRows, open: OpenRefunds | null, refunds: readonly Refund[] | null): RefundRow[] | null {
   if (rows === 'open') {

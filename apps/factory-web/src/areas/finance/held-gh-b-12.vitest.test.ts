@@ -35,7 +35,7 @@ describe('gh-b-12 — Payments asks nothing of a person who may not see payments
     expect(page.indexOf(tiles)).toBeLessThan(page.indexOf("listPayments(api, { status: 'RECEIVED', limit: TILE_LIMIT })"))
     const list = "if (reads === 'held') return setList({ items: null, more: false, problem: 'problem.read.forbidden' })"
     expect(page.indexOf(list)).toBeGreaterThan(-1)
-    expect(page.indexOf(list)).toBeLessThan(page.indexOf('const page = await listPayments(api, queryOf(rows))'))
+    expect(page.indexOf(list)).toBeLessThan(page.indexOf('const page = await listPayments(api, { f })'))
     expect(CATALOGUE.en.finance!['problem.read.forbidden']).toBe('Your role does not show this.')
     expect(CATALOGUE.it.finance!['problem.read.forbidden']).toBeTruthy()
   })

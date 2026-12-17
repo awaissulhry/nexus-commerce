@@ -25,7 +25,7 @@ import {
   type RequestTiles,
 } from '../_shared/api'
 import { downloadText, isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../_shared/hooks'
-import { csvText, instantOf, isRequestEvent, labelOf, personWords, plantCan, readProblem, requestsAddressOf, requestsAddressText, requestsQuery, TIME_ZONE, type RequestsAddress } from '../_shared/model'
+import { csvText, instantOf, isRequestEvent, labelOf, personWords, plantCan, readProblem, requestsAddressOf, requestsAddressText, REQUESTS_BAR, requestsQuery, TIME_ZONE, type RequestsAddress } from '../_shared/model'
 import { PlantMessages, useWords, type Notice } from '../_shared/parts'
 import { confirmWorks, getDeepRequest, listDeepRequests, lockAsUnsafe, mergeRequests, readDuplicates, readLocks, sayOnTheWay, type DeepRequest, type DeepRequestRecord, type MachineLock } from './depth/api'
 import { depthProblemOf, groupOfDuplicates, mediaViews, mergeBody, mergeDraftOf, routedWords, type MergeGroup } from './depth/model'
@@ -68,7 +68,8 @@ function RequestsContainer() {
   const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => plantCan(session.permissions), [session.permissions])
   const address = useMemo(() => requestsAddressOf(params), [params])
-  const { view, tile, siteId } = address
+  const { view, tile, siteId, f } = address
+  const tilesUnder = REQUESTS_BAR.counts(address) // N33: the tiles count under the bar, without its status
 
   const go = useCallback((next: Partial<RequestsAddress>) => router.replace(`${pathname}${requestsAddressText({ ...address, ...next })}`, { scroll: false }), [router, pathname, address])
 
@@ -120,7 +121,7 @@ function RequestsContainer() {
   const [updates, setUpdates] = useState(0)
   const [notice, setNotice] = useState<Notice | null>(null)
   const readId = useRef(0)
-  const query = useMemo(() => requestsQuery({ view, tile, siteId }), [view, tile, siteId])
+  const query = useMemo(() => requestsQuery({ view, tile, siteId, f }), [view, tile, siteId, f])
   const queued = query.open === true || query.tile !== undefined
 
   const load = useCallback(async () => {
@@ -128,7 +129,7 @@ function RequestsContainer() {
     const id = ++readId.current
     try {
       const page = await listDeepRequests(api, { ...query, limit: queued ? QUEUE : PAGE })
-      const counted = await requestTiles(api, siteId).catch(() => null)
+      const counted = await requestTiles(api, siteId, tilesUnder).catch(() => null)
       if (id !== readId.current) return
       setRows({ items: page.requests, truncated: page.truncated, more: page.nextCursor !== null, problem: null })
       setCursor(page.nextCursor)
@@ -140,7 +141,7 @@ function RequestsContainer() {
       setRows({ items: null, truncated: false, more: false, problem: readProblem(error) })
       setTiles(null)
     }
-  }, [api, can.view, query, queued, siteId])
+  }, [api, can.view, query, queued, siteId, tilesUnder])
 
   useEffect(() => {
     setRows({ items: null, truncated: false, more: false, problem: null })
@@ -156,11 +157,14 @@ function RequestsContainer() {
 
   const more = useCallback(async () => {
     if (!cursor) return
+    const id = readId.current
     try {
       const page = await listDeepRequests(api, { ...query, cursor, limit: PAGE })
+      if (id !== readId.current) return // the list was asked otherwise meanwhile
       setRows((current) => ({ ...current, items: [...(current.items ?? []), ...page.requests.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null }))
       setCursor(page.nextCursor)
     } catch (error) {
+      if (id !== readId.current) return
       setNotice({ tone: 'danger', words: depthProblemOf(error) })
     }
   }, [api, cursor, query])
@@ -229,8 +233,9 @@ function RequestsContainer() {
 
   // ---- live ----------------------------------------------------------------------------------------------------------------
   const refreshTiles = useCoalesced(() => {
-    requestTiles(api, siteId)
-      .then(setTiles)
+    const id = readId.current
+    requestTiles(api, siteId, tilesUnder)
+      .then((counted) => id === readId.current && setTiles(counted))
       .catch(() => undefined)
   }, 1000)
   const refreshNow = useCoalesced(() => void load(), 500)
@@ -544,7 +549,7 @@ function RequestsContainer() {
     [rows.items, sites, locale, t],
   )
 
-  const model: RequestsListModel = { prefix, can, address: { view, tile, siteId }, sites, rows, locks, duplicates, tiles, asOf, live, updates, timeZone: TIME_ZONE, detail, dialog, stepUp, notice, busy }
+  const model: RequestsListModel = { prefix, can, address, sites, rows, locks, duplicates, tiles, asOf, live, updates, timeZone: TIME_ZONE, detail, dialog, stepUp, notice, busy }
 
   return (
     <RequestsView
@@ -552,9 +557,9 @@ function RequestsContainer() {
       thread={thread /* B-TH-271 */}
       threadEmpty={threadEmpty}
       actions={{
-        onView: (next) => go({ view: next, tile: null }),
-        onTile: (next) => go({ tile: next }),
-        onSite: (next) => go({ siteId: next }),
+        onAddress: go,
+        onView: (next) => go(REQUESTS_BAR.view(address, next)),
+        onTile: (next) => go(REQUESTS_BAR.view(address, next ?? view)),
         onRetry: () => void load(),
         onMore: () => void more(),
         onShowUpdates: () => void load(),

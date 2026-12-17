@@ -1,6 +1,7 @@
 'use client'
 
 import { Printer } from 'lucide-react'
+import { parseTerm } from '@nexus/factory-domain/views/filters/term'
 import { Banner, EmptyState, SummaryTable } from '@nexus/ui/components'
 import { Button, Spinner } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
@@ -45,7 +46,7 @@ const REPORT_WIDTHS: readonly string[] = ['34%', '10%', '28%', '16%', '12%']
  */
 export function CostingPrintView({ model }: { model: CostingPrintModel }) {
   return (
-    <WithMessages namespaces={[COSTING_NAMESPACE, CLOSE_NS]}>
+    <WithMessages namespaces={[COSTING_NAMESPACE, CLOSE_NS, 'list-filters']}>
       <CostingPrint model={model} />
     </WithMessages>
   )
@@ -54,8 +55,8 @@ export function CostingPrintView({ model }: { model: CostingPrintModel }) {
 function CostingPrint({ model }: { model: CostingPrintModel }) {
   const t = useT(COSTING_NAMESPACE)
   const stateWords = useCostStateWords()
+  const filterWords = useT('list-filters') // N33
   const locale = useLocale()
-  const monthText = new Intl.DateTimeFormat(locale === 'it' ? 'it-IT' : 'en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${model.period.month}-15T12:00:00Z`))
   if (!model.can.view) {
     return (
       <article className="fw-fco-print">
@@ -69,7 +70,9 @@ function CostingPrint({ model }: { model: CostingPrintModel }) {
   const methodName = model.method && model.method.method !== 'UNDECIDED' ? t(`method.name.${model.method.method}`) : ''
   const currencies = [...new Set((rows ?? []).map((row) => row.currency))]
   const totalVariance = rows && currencies.length === 1 ? rows.reduce((sum, row) => sum + (typeof row.variance === 'number' ? row.variance : 0), 0) : null
-  const scope = [t(`rows.${model.address.rows}`, { month: monthText }), model.address.q ? t('print.search', { q: model.address.q }) : null, t('print.period', { from: formatDate(`${model.period.from}T12:00:00Z`, { locale }), to: formatDate(`${model.period.to}T12:00:00Z`, { locale }) })].filter(Boolean).join(' · ')
+  // N33: the paper names the fields that filter it.
+  const filters = parseTerm(model.address.f).clauses.map((clause) => (clause.key === 'over' ? t('row.over') : filterWords(`field.${clause.key}`)))
+  const scope = [filters.length > 0 ? t('print.filtered', { fields: [...new Set(filters)].join(', ') }) : t('rows.all'), model.address.q ? t('print.search', { q: model.address.q }) : null, t('print.period', { from: formatDate(`${model.period.from}T12:00:00Z`, { locale }), to: formatDate(`${model.period.to}T12:00:00Z`, { locale }) })].filter(Boolean).join(' · ')
   return (
     <article className="fw-fco-print">
       <header className="fw-fco-print-head">

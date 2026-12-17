@@ -27,7 +27,10 @@
       "rowsApplied": "{applied} scritte · {skipped} saltate · {refused} rifiutate",
       "rowsPlanned": "{create} nuove · {update} modificate · {unchanged} invariate · {refused} rifiutate",
       "count_one": "{count} importazione",
-      "count_other": "{count} importazioni"
+      "count_other": "{count} importazioni",
+      "refused": "Con righe rifiutate",
+      "older": "Mostra i precedenti",
+      "loadingOlder": "Lettura delle importazioni precedenti…"
     },
     "col": {
       "importer": "Cosa",

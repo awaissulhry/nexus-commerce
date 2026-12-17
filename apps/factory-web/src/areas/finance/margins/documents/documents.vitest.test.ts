@@ -10,7 +10,7 @@ import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { MARGINS, ROLES, ROWS } from '../demo/fixtures'
 import { designScreen } from '../fixtures'
-import { DEPTH_NAMESPACE, FLOOR_BASES, FLOOR_SOURCES, flagOf, floorFilterOf, floorPhrase, floorTileOf, pointsToFloor } from '../floor/model'
+import { DEPTH_NAMESPACE, FLOOR_BASES, FLOOR_SOURCES, flagOf, floorPhrase, floorTileOf, pointsToFloor } from '../floor/model'
 import { COST_KINDS, DOCUMENT_NOTES, getOrderDocuments, INVOICE_KINDS } from './api'
 import { DOCUMENTS_1043, documentsAsSeenBy } from './demo'
 import { documentHref, isEmpty, methodKey, PAYMENT_METHODS, stateKey, STATES } from './model'
@@ -51,8 +51,6 @@ describe('the floor', () => {
     expect(floorTileOf(MARGINS.tiles, true)).toEqual({ value: '2', hintKey: 'tile.active', active: true })
     expect(floorTileOf({ belowFloor: 0 }, false).hintKey).toBe('tile.none')
     expect(floorTileOf({}, false)).toEqual({ value: '—', hintKey: 'tile.unknown', active: false })
-    expect(floorFilterOf('below')).toBe('below')
-    expect(floorFilterOf('above')).toBeNull()
   })
 })
 
@@ -168,7 +166,7 @@ describe('the design cases of margins in depth', () => {
     expect(parts('w2b-documents-none')).toContain('No document yet')
     expect(parts('w2b-floor-final-quoted')).toContain('Its quote was approved below the floor')
     const filtered = renderPage(cases.find((entry) => entry.id === 'w2b-floor-below')!.model, 'en')
-    expect(filtered).toContain('Show every order (clear Below the floor)')
+    expect(filtered).toContain('Showing only these: press again for every order')
     expect(filtered).toContain('aria-pressed="true"')
   })
 })

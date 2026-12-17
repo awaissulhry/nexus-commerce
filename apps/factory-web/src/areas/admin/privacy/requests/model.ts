@@ -1,4 +1,6 @@
-import { DATA_REQUEST_KINDS, type DataRequestKind, type DataSubjectKind, type RequestHeld } from '@nexus/factory-domain/privacy/retention/requests'
+import { DATA_REQUEST_KINDS, OPEN_REQUEST_STATUSES, type DataRequestKind, type DataSubjectKind, type RequestHeld } from '@nexus/factory-domain/privacy/retention/requests'
+import { DATA_REQUEST_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { addressBar, termOfAddress } from '../../../../list-frame/filters/model'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import type { StepUpModel } from '../../shared/model'
 import type { EraseModel } from '../erase/model'
@@ -44,9 +46,12 @@ export const KIND_ORDER: readonly DataRequestKind[] = DATA_REQUEST_KINDS
 
 // ---- the address ------------------------------------------------------------------------------------------------------------
 
-/** The list's own terms in the page's address: `?view=requests&requests=open|closed|all&kind=&request=<id>&new=1`. */
+/** The list's own terms in the page's address: `?view=requests&requests=open|closed|all&f=&request=<id>&new=1`. */
 export interface RequestsAddress {
   view: RequestView
+  /** N33: the filter bar's term. */
+  f: string
+  /** An older link's one kind (`&kind=`): it shows in the bar, and goes when the bar changes. */
   kind: DataRequestKind | null
   /** The request open in its dialog. */
   request: string | null
@@ -59,6 +64,7 @@ export function requestsAddressOf(params: { get(name: string): string | null } |
   const kind = params?.get('kind')
   return {
     view: REQUEST_VIEWS.includes(view as RequestView) ? (view as RequestView) : 'open',
+    f: termOfAddress(params),
     kind: KIND_ORDER.includes(kind as DataRequestKind) ? (kind as DataRequestKind) : null,
     request: params?.get('request') || null,
     creating: params?.get('new') === '1',
@@ -71,11 +77,19 @@ export function withRequestsAddress(query: string, change: Partial<RequestsAddre
   next.set('view', 'requests')
   const put = (name: string, value: string | null) => (value ? next.set(name, value) : next.delete(name))
   if (change.view !== undefined) put('requests', change.view === 'open' ? null : change.view)
+  if (change.f !== undefined) put('f', change.f || null)
   if (change.kind !== undefined) put('kind', change.kind)
   if (change.request !== undefined) put('request', change.request)
   if (change.creating !== undefined) put('new', change.creating ? '1' : null)
   return next.toString()
 }
+
+/** N33: the bar beside Open · Closed · All; a state picked in it looks in every request. */
+export const REQUESTS_BAR = addressBar<typeof DATA_REQUEST_FILTERS, RequestsAddress>(DATA_REQUEST_FILTERS, {
+  views: { key: 'view', field: 'state', states: {}, all: 'all', base: 'open', excludes: { closed: OPEN_REQUEST_STATUSES } },
+  older: { kind: (address) => address.kind },
+  cleared: { kind: null },
+})
 
 /** A request's own address (an audit row or a notification of a DataRequest opens it). */
 export const requestHref = (prefix: string, requestId: string) => `${prefix}/admin/privacy?view=requests&request=${encodeURIComponent(requestId)}`
@@ -110,12 +124,6 @@ export function actionHeld(request: DataRequest, action: RequestActionName, can:
 
 /** The person's name as the screen shows it: an erased person is said in the page's words. */
 export const personErased = (request: Pick<DataRequest, 'person'>) => request.person.erased
-
-/** The rows of the list, in the API's order (open by due time, then closed newest first), of one kind when asked. */
-export function requestRows(list: RequestList | null, kind: DataRequestKind | null): DataRequest[] | null {
-  if (!list) return null
-  return kind ? list.requests.filter((row) => row.kind === kind) : [...list.requests]
-}
 
 /**
  * The selected requests as CSV for an auditor ("data requests answered within 30 days"): the clock and the outcome, the kind of

@@ -12,6 +12,10 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { dayInstant, money } from '../../../_shared/model'
 import type { Refund, ToRefund } from '../api'
+// N33: the filter bar.
+import { REFUND_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import type { FilterChoice } from '../../../../../list-frame/filters/host'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { moveHeld, REFUND_ROWS, REFUND_TONE, refundHeld, settlesWords, type RefundAbilities, type RefundMove, type RefundRow, type RefundRows } from '../model'
 
 export interface RefundsListModel {
@@ -21,11 +25,15 @@ export interface RefundsListModel {
   items: RefundRow[] | null
   problem: string | null
   more: boolean
+  /** N33: the filter bar's term; the customers of "To make now" (read whole; absent: the list reads its choices). */
+  filter?: string
+  customers?: readonly FilterChoice[] | null
   /** Design cases: the starting selection. */
   selected?: string[]
 }
 
 export interface RefundsListActions {
+  onFilter?: (term: string) => void
   onRows?: (rows: RefundRows) => void
   onMore?: () => void
   onRetry?: () => void
@@ -36,8 +44,8 @@ export interface RefundsListActions {
 
 /**
  * Payments › Rows ▾ Refunds (design finance.payments grid "Rows ▾: … Refunds"; tile "Refunds to make"): what is to refund
- * now — the credit notes with money left to refund (Refund…) and the refunds due (Made… / Cancel…) — then every refund
- * by state (due, paid, closed, all), on the shared list frame (select-all, shift range, x; Export N; keys only in the
+ * now — the credit notes with money left to refund (Refund…) and the refunds due (Made… / Cancel…) — or every refund
+ * recorded (N33: its state and the rest in the filter bar), on the shared list frame (select-all, shift range, x; Export N; keys only in the
  * footer's info icon). A refund is never edited: it is made, cancelled while due, or voided once paid by mistake.
  */
 export function RefundsList({ model, actions, tools, keys, onHelp }: { model: RefundsListModel; actions?: RefundsListActions; tools: ReactNode; keys: readonly ListKey[]; onHelp: () => void }) {
@@ -146,7 +154,7 @@ export function RefundsList({ model, actions, tools, keys, onHelp }: { model: Re
   const picked = (items ?? []).filter((row) => selected.includes(row.id))
   const state = model.problem ? (
     <EmptyState title={d('refunds.failed')} description={t(model.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : items && items.length === 0 ? (
+  ) : items && items.length === 0 && !model.filter /* N33: the frame says that no row has these filters */ ? (
     <EmptyState title={d(`refunds.empty.${model.rows}.title`)} description={d(`refunds.empty.${model.rows}.body`)} />
   ) : undefined
   const refundTools = (
@@ -169,6 +177,13 @@ export function RefundsList({ model, actions, tools, keys, onHelp }: { model: Re
       columns={columns}
       count={items ? d(model.more ? 'refunds.countMore' : 'refunds.count', { count: items.length }) : '—'}
       tools={refundTools}
+      filter={listFilter(REFUND_FILTERS, {
+        term: model.filter ?? '',
+        onTerm: (term) => actions?.onFilter?.(term),
+        words: { state: (value) => d(`refunds.state.${value}`), settles: (value) => d(`refunds.source.${value}`) },
+        labels: { due: d('refunds.csv.due'), paidOn: d('refunds.csv.paidOn') },
+        ...(model.customers !== undefined ? { own: { customer: model.customers } } : {}),
+      })}
       listKey="finance.payments.refunds"
       selection={{
         selected,

@@ -10,7 +10,7 @@ import { CATALOGUE, createTranslator, messagesFor, placeholdersOf } from '../../
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { TASK_STATUSES, TASK_TILES } from '../../../record-panels/tasks/model'
 import { designScreen } from './fixtures'
-import { actionHeld, bulkRows, pageKey, reassignChanges, scopeOf, selectHeld, TASK_SCOPES, tasksAddress, tasksKeys, tileOf, tileValue, updatesBetween } from './model'
+import { actionHeld, barPicked, bulkRows, pageKey, reassignChanges, remindersAddressOf, scopeOf, scopePicked, selectHeld, TASK_SCOPES, tasksAddress, tasksKeys, tileOf, tilePicked, tileValue, updatesBetween } from './model'
 
 /** Home › My tasks (SCR-233): the page's rules, its words in it and en, and every design case drawn with no key on screen. */
 
@@ -24,6 +24,13 @@ describe('My tasks’ rules', () => {
     expect(tileOf('DONE_7D')).toBe('DONE_7D')
     expect(tileOf('LATER')).toBeNull()
     expect(tasksAddress({ scope: 'MINE', tile: null, q: '', open: null })).toBe('')
+    // N33: the bar and the reminders' terms stay in the address; a tile and the bar never ask two due days or two states.
+    expect(tasksAddress({ scope: 'MINE', tile: null, q: '', f: 'due:today', reminders: { view: 'DONE', f2: 'recordType:Quote' }, open: null })).toBe('?f=due%3Atoday&reminders=DONE&f2=recordType%3AQuote')
+    expect(remindersAddressOf(new URLSearchParams('reminders=DONE&f2=recordType:Quote'))).toEqual({ view: 'DONE', f2: 'recordType:Quote' })
+    expect(barPicked('OVERDUE', 'customer:c1')).toEqual({ f: 'customer:c1', tile: 'OVERDUE' })
+    expect(barPicked('OVERDUE', 'customer:c1;due:today')).toEqual({ f: 'customer:c1;due:today', tile: null })
+    expect(tilePicked('TODAY', 'due:late;status:DONE;recordType:Quote')).toEqual({ tile: 'TODAY', f: 'recordType:Quote' })
+    expect(scopePicked('MINE', 'assignee:p1;createdBy:p2')).toEqual({ scope: 'MINE', f: 'createdBy:p2' })
     expect(tasksAddress({ scope: 'CREATED', tile: 'OVERDUE', q: ' lot ', open: 't1', newTask: true })).toBe('?scope=CREATED&tile=OVERDUE&q=lot&open=t1&new=1')
   })
 

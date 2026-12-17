@@ -15,6 +15,7 @@ import {
   percentProblem,
   priceText,
   samePrice,
+  sheetOfProducts,
   stateOfTyped,
   stepOutProblem,
   stepsWithout,
@@ -26,9 +27,11 @@ import type { AcceptAsksBody, AddRowBody, AddStepBody, AgreedRef, AgreedSheetVie
 import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
 import { raiseByPct } from '@nexus/factory-domain/sales/pricelists/pricelists'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
+import { AGREED_PRICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { serverClock } from '../../core/time'
+import { asksOf, choiceOf, filterWhere } from '../../platform/list-filters/where' // N33
 import { contextOf } from '../parties/store'
 import { NOT_A_PRICE_HOLDER } from '../sales/brand-prices/store'
 import { defaultStepId, ensureSteps, isChoiceOf, readSheet, readSheets, refKey, sellingCompaniesOf, sellingCompanyOf, sheetPartiesOf, sheetYearsOf, stepsOf, type SheetParty, type StepRow } from './sheet'
@@ -42,6 +45,9 @@ import { defaultStepId, ensureSteps, isChoiceOf, readSheet, readSheets, refKey, 
  *                                              to people who see prices."): every ACTIVE customer the person reaches (a person
  *                                              limited to some customers reads only theirs: the brand wall), or the one named
  *                                              (out of reach or unknown: "Customer not found."), each with its sheet (./sheet.ts).
+ *                                              ?f= N33, the filter bar: the customers in the question itself (before the first 500 are
+ *                                              taken); a year picked answers the sheet of that year of each customer that has one;
+ *                                              a product picked keeps its rows, and no sheet without one.
  *   PUT    /pricing/agreed/cells               the factory's price of one cell: a new price is an OFFER (it waits for the customer's
  *                                              yes), AGREED at once when it is the customer's open wish on that cell; the cell's
  *                                              open asks are answered (DONE). A stored price stays (no price is ever deleted).
@@ -70,18 +76,32 @@ function officeOf(caller: CommandCaller): OfficeContext {
   return context
 }
 
-const todayYear = (): number => yearOf(businessDate(serverClock.now()))
+export const todayYear = (): number => yearOf(businessDate(serverClock.now()))
 
 /** gh-s4 (glitch hunt AP-8): the customers one office read holds (the first by legal name); `truncated` says there are more. */
 export const AGREED_CUSTOMERS_PAGE = 500
 
+const CUSTOMER_COLUMNS = { company: { field: 'companyId', nullable: true }, party: 'id' } as const
+/** N33: the customers whose agreed prices a person may read (the choices of the bar). */
+export const agreedCustomerWall = (actor: Actor): Prisma.PartyWhereInput => ({ AND: [scopeWhere(actor, PRICE_LISTS_VIEW, CUSTOMER_COLUMNS) as Prisma.PartyWhereInput, { status: 'ACTIVE', roles: { has: 'CUSTOMER' } }] })
+
+/** N33: the filter bar over the customers. `years`: the years picked; a customer with no sheet up to today shows today's year, empty. */
+const customerBar = (asks: ReturnType<typeof asksOf>, years: readonly number[] | undefined, today: number): Prisma.PartyWhereInput =>
+  filterWhere<typeof AGREED_PRICE_FILTERS, Prisma.PartyWhereInput>(AGREED_PRICE_FILTERS, asks, {
+    customer: ({ values }) => ({ id: { in: [...values] } }),
+    year: () => ({ OR: [{ agreedPriceSteps: { some: { year: { in: [...(years ?? [])] } } } }, ...(years?.includes(today) ? [{ agreedPriceSteps: { none: { year: { lte: today } } } }] : [])] }),
+    product: ({ values }) => {
+      const row = { styleId: { in: [...values] }, ...(years ? { year: { in: [...years] } } : {}) }
+      return { OR: [{ agreedPrices: { some: row } }, { agreedPriceAsks: { some: { ...row, state: 'OPEN' } } }] }
+    },
+  })
+
 /** The customers this person reaches under pricelists.view: ACTIVE parties that are customers. */
-async function reachedCustomers(caller: CommandCaller, actor: Actor): Promise<{ customers: SheetParty[]; truncated: boolean }> {
-  const scope = scopeWhere(actor, PRICE_LISTS_VIEW, { company: { field: 'companyId', nullable: true }, party: 'id' })
-  if (scope === NO_ROWS) return { customers: [], truncated: false }
+async function reachedCustomers(caller: CommandCaller, actor: Actor, bar: Prisma.PartyWhereInput): Promise<{ customers: SheetParty[]; truncated: boolean }> {
+  if (scopeWhere(actor, PRICE_LISTS_VIEW, CUSTOMER_COLUMNS) === NO_ROWS) return { customers: [], truncated: false }
   // gh-s4 (AP-8): a fixed order (it was any 500), one more than the page to know it was cut.
   const read = await caller.withClient((client) =>
-    client.party.findMany({ where: { AND: [scope as Prisma.PartyWhereInput, { status: 'ACTIVE', roles: { has: 'CUSTOMER' } }] }, select: { id: true, code: true, legalName: true, tradeName: true, companyId: true }, orderBy: [{ legalName: 'asc' }, { id: 'asc' }], take: AGREED_CUSTOMERS_PAGE + 1 }),
+    client.party.findMany({ where: { AND: [agreedCustomerWall(actor), bar] }, select: { id: true, code: true, legalName: true, tradeName: true, companyId: true }, orderBy: [{ legalName: 'asc' }, { id: 'asc' }], take: AGREED_CUSTOMERS_PAGE + 1 }),
   )
   const rows = read.slice(0, AGREED_CUSTOMERS_PAGE)
   return { customers: rows.map((row) => ({ id: row.id, code: row.code, name: row.tradeName?.trim() || row.legalName, companyId: row.companyId })).sort((a, b) => a.name.localeCompare(b.name) || a.code.localeCompare(b.code)), truncated: read.length > AGREED_CUSTOMERS_PAGE }
@@ -101,22 +121,34 @@ export async function readOfficeAgreed(caller: CommandCaller, query: OfficeAgree
   const context = officeOf(caller)
   const actor = actorOf(context)
   if (query.year !== undefined && !isAgreedYear(query.year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'querystring/year', message: 'A year from 2000 to 2999.' }])
+  const today = todayYear()
+  const asks = asksOf(actor, AGREED_PRICE_FILTERS, query.f) // N33
+  const picked = choiceOf(asks, 'year')?.map(Number).filter(isAgreedYear)
+  const products = choiceOf(asks, 'product')
+  const bar = customerBar(asks, picked, today)
   let customers: SheetParty[]
   let truncated = false
-  if (query.partyId !== undefined) customers = [(await customerFor(caller, actor, query.partyId, PRICE_LISTS_VIEW, context)).party]
-  else {
+  if (query.partyId !== undefined) {
+    customers = [(await customerFor(caller, actor, query.partyId, PRICE_LISTS_VIEW, context)).party]
+    if (asks.size > 0) ({ customers } = await reachedCustomers(caller, actor, { AND: [bar, { id: query.partyId }] }))
+  } else {
     if (!holds(actor, 'money.price')) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
-    ;({ customers, truncated } = await reachedCustomers(caller, actor))
+    ;({ customers, truncated } = await reachedCustomers(caller, actor, bar))
   }
-  const today = todayYear()
   return caller.withClient(async (client) => {
-    const { yearOf: years, years: all } = await sheetYearsOf(client, customers.map((party) => party.id), query.year, today)
+    const { yearOf: years, years: all, held } = await sheetYearsOf(client, customers.map((party) => party.id), query.year, today)
     // gh-s4 (glitch hunt AP-8): one read for every customer's selling company (it was one query per customer).
     const companies = await sellingCompaniesOf(client, customers, context.companyId)
-    const sheets = await readSheets(
+    // N33: the picked years a customer has a sheet in (today's, when it has none yet); else the one year that holds.
+    const yearsOf = (party: SheetParty): number[] => {
+      const holds = years.get(party.id) ?? today
+      return picked ? picked.filter((year) => year === holds || held.get(party.id)?.includes(year)).sort((a, b) => b - a) : [holds]
+    }
+    const read = await readSheets(
       client,
-      customers.map((party) => ({ party, year: years.get(party.id) ?? today, companyId: companies.get(party.id) ?? null })),
+      customers.flatMap((party) => yearsOf(party).map((year) => ({ party, year, companyId: companies.get(party.id) ?? null }))),
     )
+    const sheets = products ? read.map((sheet) => sheetOfProducts(sheet, products)).filter((sheet) => sheet.rows.length > 0) : read
     return { year: query.year ?? today, years: all, customers: customers.map((party) => ({ id: party.id, code: party.code, name: party.name })), sheets, truncated }
   })
 }
@@ -307,7 +339,7 @@ async function stepOwner(caller: CommandCaller, stepId: string, sheet: { readonl
   // only the step, so it is looked for among the customers this person reaches, in the year each one's sheet shows.
   const context = officeOf(caller)
   const actor = actorOf(context)
-  const { customers } = await reachedCustomers(caller, actor) // gh-s4 (AP-8): the first 500 by legal name, as the read shows them
+  const { customers } = await reachedCustomers(caller, actor, {}) // gh-s4 (AP-8): the first 500 by legal name, as the read shows them
   const today = todayYear()
   const years = await caller.withClient((client) => sheetYearsOf(client, customers.map((party) => party.id), undefined, today))
   for (const party of customers) {

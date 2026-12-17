@@ -253,6 +253,30 @@ describe('the two Prices reads (owr-s4-2 step 2.3)', { timeout: SLOW_TEST_TIMEOU
     expect((await ok(portal.buyer, 'GET', `/portal/pricing/prices?q=${encodeURIComponent(row!.number)}`)).orders.map((order: Json) => order.id)).toEqual([listOrder.id])
   })
 
+  it('N33: the filter bar of the office: customer, order, state, day and product before the newest are taken; the prices with the tabs; the choices', async () => {
+    const found = async (f: string, rest = '') => (await ok(owner, 'GET', `/pricing/prices?f=${encodeURIComponent(f)}${rest}`)).orders.map((order: Json) => order.id).sort()
+    const all = [draft.id, sent.id, listOrder.id, cowOrder.id].sort()
+    expect(await found(`customer:${P1}`)).toEqual(expect.arrayContaining(all))
+    expect(await found(`customer:${world.partyId}`)).toEqual([])
+    expect(await found(`customer:${P1};state:DRAFT,SENT`)).toEqual([draft.id, sent.id].sort())
+    // a draft and a sent order are no order yet: neither a number nor a day of the order
+    expect(await found(`order:${listOrder.id}`)).toEqual([listOrder.id])
+    const orders = await found(`customer:${P1};ordered>=2000-01-01`)
+    expect(orders).toEqual(expect.arrayContaining([listOrder.id, cowOrder.id]))
+    expect(orders).not.toContain(draft.id)
+    expect(await found(`customer:${P1};product:${JKT01}`)).toEqual(expect.arrayContaining(all))
+    expect(await found(`customer:${P1};product:${newId()}`)).toEqual([])
+    // the draft's own price is not equal; nobody typed one on the sent one: the tabs count under the bar, without the bar's own prices
+    const read = await ok(owner, 'GET', `/pricing/prices?f=${encodeURIComponent(`customer:${P1};state:DRAFT,SENT;price:neq,eq`)}`)
+    expect(read.orders.map((order: Json) => order.id)).toEqual([draft.id])
+    expect(read.tabs).toEqual({ all: 2, neq: 1, open: 1, eq: 0 })
+    expect(read.cut).toBe(false)
+    const choices = async (field: string) => (await ok(owner, 'GET', `/list-filters/finance.prices/${field}`)).choices.map((choice: Json) => choice.value)
+    expect(await choices('customer')).toContain(P1)
+    expect(await choices('order')).toEqual(expect.arrayContaining([listOrder.id, cowOrder.id]))
+    expect(await choices('product')).toContain(JKT01)
+  })
+
   it('customer B never sees customer A\'s orders: its read and its count hold none', async () => {
     const read = await ok(portal.beta, 'GET', '/portal/pricing/prices')
     for (const id of [draft.id, sent.id, listOrder.id, cowOrder.id]) expect(JSON.stringify(read)).not.toContain(id)

@@ -4,6 +4,7 @@ import { amountMinor, businessDate, currency, defineContract, id, input, instant
 import { money } from '@nexus/factory-domain/money/marked'
 import { ALLOCATION_TARGETS, MAX_ALLOCATIONS_PER_REQUEST, PAYMENT_METHODS, PAYMENT_STATUSES } from '@nexus/factory-domain/payments/payments'
 import { REFUND_REASONS, REFUND_SOURCES, REFUND_STATUSES, REFUND_VIEWS } from '@nexus/factory-domain/payments/refunds'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { invoiceView } from '../invoicing/contract'
 
 /**
@@ -90,6 +91,7 @@ export const listPaymentsContract = defineContract({
     method: z.enum(PAYMENT_METHODS).optional(),
     from: businessDate().optional(),
     to: businessDate().optional(),
+    f: filterTerm(), // N33: the filter bar (PAYMENT_FILTERS)
     cursor: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),
@@ -339,7 +341,7 @@ const refundParams = input({ refundId: id() })
 const requiredVersion = z.number().int().min(1)
 
 export const listRefundsContract = defineContract({
-  querystring: input({ companyId: id().optional(), partyId: id().optional(), view: z.enum(REFUND_VIEWS).optional(), creditNoteId: id().optional(), paymentId: id().optional(), cursor: id().optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }),
+  querystring: input({ companyId: id().optional(), partyId: id().optional(), view: z.enum(REFUND_VIEWS).optional(), creditNoteId: id().optional(), paymentId: id().optional(), f: filterTerm() /* N33: REFUND_FILTERS */, cursor: id().optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }),
   response: { 200: output({ refunds: z.array(refundRow), nextCursor: id().nullable() }) },
 })
 

@@ -104,14 +104,6 @@
     "APPROVED": "approvata",
     "WITHDRAWN": "ritirata"
   },
-  "rows": {
-    "current": "Dichiarazioni attuali",
-    "all": "Tutte le dichiarazioni",
-    "DRAFT": "Bozze",
-    "APPROVED": "Approvate",
-    "BLOCKED": "Bloccate – prove scadute",
-    "RETIRED": "Ritirate"
-  },
   "scope": {
     "COMPANY": "Tutta l'azienda"
   },
@@ -176,18 +168,13 @@
     "noEvidence": "Ancora nessuna prova",
     "notUsed": "Non usata",
     "search": "Cerca codice, testo, modello o materiale",
-    "filterState": "Righe",
-    "filterKind": "Tipo",
-    "allKinds": "Ogni tipo",
-    "filterScope": "Ambito",
-    "allScopes": "Ogni ambito",
     "more": "Altre dichiarazioni",
     "moreHeld": "Sono mostrate le prime 500: restringete i filtri.",
-    "noneFiltered": "Nessuna dichiarazione corrisponde a questi filtri.",
-    "noneFilteredHint": "Togliete i filtri per vedere tutte le dichiarazioni attuali.",
-    "clearFilters": "Togli i filtri",
+    "noneFiltered": "Nessuna dichiarazione con queste parole.",
+    "clearFilters": "Togli la ricerca",
     "emptyTitle": "Ancora nessuna dichiarazione",
-    "empty": "Le dichiarazioni generiche (\"ecologico\") non sono ammesse senza prove (Dir. 2024/825). Preparate una dichiarazione con testo, ambito, prove e scadenza."
+    "empty": "Le dichiarazioni generiche (\"ecologico\") non sono ammesse senza prove (Dir. 2024/825). Preparate una dichiarazione con testo, ambito, prove e scadenza.",
+    "retiredToo": "Anche le ritirate"
   },
   "bulk": {
     "withdraw_one": "Ritira {count}",

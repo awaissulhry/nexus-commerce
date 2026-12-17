@@ -1,13 +1,15 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { can, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
 import { SAFETY_PPE_MANAGE } from '@nexus/factory-domain/safety/ppe/permissions'
 import { cleanSizes, COMMON_PPE, itemProblems, normalPpeCode, PPE_LAW, PPE_LIMITS, PPE_REFUSALS, type PpeCategory } from '@nexus/factory-domain/safety/ppe/rules'
+import { PPE_ITEM_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 import { actorIdOf, assertMayAt, assertMayWriteAt, assertVersion, officeOf, problemsError, refuse } from '../organisation/access'
 import { ITEM_SELECT, itemView, readItem, type ItemRow } from './store'
 
@@ -33,10 +35,20 @@ const MANAGE_WORDS = 'The PPE catalogue of this company is kept by a role that k
 const holdsHere = (context: OfficeContext, permission: Parameters<typeof can>[1]): boolean => (context.companyId ? can(actorOf(context), permission, { companyId: context.companyId }) : holds(actorOf(context), permission))
 
 /** The items the caller's grants reach (an item is a company's: a grant over a site of the company reads its catalogue). */
-function itemScope(context: OfficeContext): Prisma.PpeItemWhereInput {
-  const reach = scopeWhere(actorOf(context), SAFETY_VIEW, { company: 'companyId' }) as Prisma.PpeItemWhereInput
-  return context.companyId ? { AND: [reach, { companyId: context.companyId }] } : reach
+const itemScope = (context: OfficeContext): Prisma.PpeItemWhereInput => itemWall(actorOf(context), context.companyId)
+export function itemWall(actor: Actor, companyId: string | undefined): Prisma.PpeItemWhereInput {
+  const reach = scopeWhere(actor, SAFETY_VIEW, { company: 'companyId' }) as Prisma.PpeItemWhereInput
+  return companyId ? { AND: [reach, { companyId }] } : reach
 }
+
+/** N33 — the filter bar of the catalogue. */
+export const itemBar = (context: OfficeContext, term: string | undefined): Prisma.PpeItemWhereInput =>
+  filterWhere<typeof PPE_ITEM_FILTERS, Prisma.PpeItemWhereInput>(PPE_ITEM_FILTERS, asksOf(actorOf(context), PPE_ITEM_FILTERS, term), {
+    status: (ask) => ({ status: { in: ask.values as ('ACTIVE' | 'ARCHIVED')[] } }),
+    category: (ask) => ({ category: { in: ask.values as PpeCategory[] } }),
+    supplier: (ask) => ({ supplierPartyId: { in: [...ask.values] } }),
+    inKit: (ask) => ({ OR: ask.values.map((value): Prisma.PpeItemWhereInput => ({ kitLines: { [value === 'yes' ? 'some' : 'none']: { roleSheet: { is: { status: 'ACTIVE' } } } } })) }),
+  })
 
 async function readableItem(caller: CommandCaller, context: OfficeContext, itemId: string): Promise<ItemRow> {
   const row = isUuid(itemId) ? await caller.withClient((client) => readItem(client, itemId)) : null
@@ -46,10 +58,11 @@ async function readableItem(caller: CommandCaller, context: OfficeContext, itemI
 }
 
 /** GET /safety/ppe/items. */
-export async function listItems(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly status?: 'ACTIVE' | 'ARCHIVED' | 'all' | undefined; readonly q?: string | undefined }) {
+export async function listItems(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly status?: 'ACTIVE' | 'ARCHIVED' | 'all' | undefined; readonly f?: string | undefined; readonly q?: string | undefined }) {
   const context = officeOf(caller)
   const status = query.status ?? 'ACTIVE'
   const q = query.q?.trim()
+  const bar = itemBar(context, query.f)
   const rows = (await caller.withClient((client) =>
     client.ppeItem.findMany({
       where: {
@@ -57,6 +70,7 @@ export async function listItems(caller: CommandCaller, query: { readonly company
           itemScope(context),
           ...(query.companyId ? [{ companyId: query.companyId }] : []),
           ...(status === 'all' ? [] : [{ status }]),
+          bar,
           ...(q ? [{ OR: [{ code: { contains: q, mode: 'insensitive' as const } }, { name: { contains: q, mode: 'insensitive' as const } }, { standard: { contains: q, mode: 'insensitive' as const } }] }] : []),
         ],
       },

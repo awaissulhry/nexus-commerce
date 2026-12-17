@@ -9,14 +9,20 @@ import { Button, SegmentedControl, Tag } from '@nexus/ui/primitives'
 import { Modal, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { NOTIFICATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
+import { listFilter } from '../../../../list-frame/filters/model'
+import { RECORD_TYPE_NAMESPACES, useRecordTypeWord } from '../../../../list-frame/filters/record-types'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { isListKey, listKeys, type ListKey } from '../../../../list-frame/model'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { SnoozeDialog } from '../../today/view/SnoozeDialog'
 import { SNOOZE_MAX_DAYS } from '../../today/snooze'
 import {
+  barPicked,
   NOTIFICATION_TABS,
+  NOTIFICATIONS_BAR,
   pageKey,
+  tabPicked,
   togetherWords, // B-TH-239
   unreadOf,
   whenGroup,
@@ -24,10 +30,10 @@ import {
   type DigestDraft,
   type NotificationCategory,
   type NotificationRow,
+  type NotificationsAddress,
   type NotificationsDialog,
   type NotificationState,
   type NotificationsViewModel,
-  type NotificationTab,
 } from '../model'
 import { rowWords } from '../words'
 import { DigestDialog } from './DigestDialog'
@@ -40,8 +46,8 @@ export type { NotificationsViewModel } from '../model'
 
 /** What the page asks of its container (Notifications.tsx). Absent in the design index: the view keeps its own state. */
 export interface NotificationsActions {
-  onTab?: (tab: NotificationTab) => void
-  onState?: (state: NotificationState) => void
+  /** N33: a tab, a state or the filter bar changed the address. */
+  onAddress?: (next: Partial<NotificationsAddress>) => void
   onSelect?: (ids: string[]) => void
   /** Enter, the sentence: mark it read and open the record at its place. */
   onOpen?: (row: NotificationRow) => void
@@ -94,7 +100,7 @@ export function notificationKeys(t: (key: string) => string): ListKey[] {
  */
 export function NotificationsView({ model, actions }: { model: NotificationsViewModel; actions?: NotificationsActions }) {
   return (
-    <WithMessages namespaces={['home-notifications', 'home', 'lists', /* B-W2b-388 */ 'home-mywork']}>
+    <WithMessages namespaces={['home-notifications', 'home', 'lists', /* B-W2b-388 */ 'home-mywork', /* N33 */ ...RECORD_TYPE_NAMESPACES]}>
       <Page model={model} actions={actions} />
     </WithMessages>
   )
@@ -115,8 +121,11 @@ function Page({ model, actions }: { model: NotificationsViewModel; actions?: Not
   const [help, setHelp] = useState(false)
   useEffect(() => setOwnSelected(model.selected), [model.selected])
   useEffect(() => setOwnDialog(model.dialog), [model.dialog])
-  const tab = actions?.onTab ? model.tab : ownTab
-  const state = actions?.onState ? model.state : ownState
+  const tab = actions?.onAddress ? model.tab : ownTab
+  const state = actions?.onAddress ? model.state : ownState
+  const address: NotificationsAddress = { tab, state, f: model.f ?? '' }
+  const term = NOTIFICATIONS_BAR.term(address)
+  const typeWord = useRecordTypeWord()
   const selected = actions?.onSelect ? model.selected : ownSelected
   const setSelected = (ids: string[]) => (actions?.onSelect ? actions.onSelect(ids) : setOwnSelected(ids))
   const dialog = actions?.onCloseDialog ? model.dialog : ownDialog
@@ -146,7 +155,7 @@ function Page({ model, actions }: { model: NotificationsViewModel; actions?: Not
     const wanted = pageKey(event)
     if (wanted === null) return
     if (wanted === 'allRead') {
-      if (heldText || (unreadOf(model.counts, tab) ?? 0) === 0) return
+      if (heldText || model.f || (unreadOf(model.counts, tab) ?? 0) === 0) return
       event.preventDefault()
       void actions?.onAllRead?.()
       return
@@ -155,8 +164,8 @@ function Page({ model, actions }: { model: NotificationsViewModel; actions?: Not
     const row = id ? rowsRef.current.find((entry) => entry.id === id) : undefined
     if (!row || heldText) return
     event.preventDefault()
-    if (wanted === 'done' && state !== 'DONE') void actions?.onDone?.([row.id])
-    else if (wanted === 'snooze' && state !== 'DONE') askSnooze([row.id])
+    if (wanted === 'done' && row.state !== 'DONE') void actions?.onDone?.([row.id])
+    else if (wanted === 'snooze' && row.state !== 'DONE') askSnooze([row.id])
     else if (wanted === 'mute') actions?.onMute?.(row)
   }
   useEffect(() => {
@@ -266,7 +275,7 @@ function Page({ model, actions }: { model: NotificationsViewModel; actions?: Not
             ]}
           />
         )}
-        <Button variant="primary" heldReason={heldText ?? (unread === null ? t('held.unknown') : unread === 0 ? t('held.nothingUnread') : null)} onClick={() => void actions?.onAllRead?.()}>
+        <Button variant="primary" heldReason={heldText ?? (model.f ? t('held.filtered', { tab: t(`tab.${tab}.label`) }) : unread === null ? t('held.unknown') : unread === 0 ? t('held.nothingUnread') : null)} onClick={() => void actions?.onAllRead?.()}>
           <MailOpen size={14} aria-hidden /> {t('band.allRead', { tab: t(`tab.${tab}.label`) })}
         </Button>
       </div>
@@ -280,7 +289,7 @@ function Page({ model, actions }: { model: NotificationsViewModel; actions?: Not
       label: t(`tab.${entry}.label`),
       value: value === null ? '—' : t('tiles.unread', { count: value }),
       hint: t(`tab.${entry}.hint`),
-      onClick: () => (actions?.onTab ? actions.onTab(entry) : setOwnTab(entry)),
+      onClick: () => (actions?.onAddress ? actions.onAddress(tabPicked(address, entry)) : setOwnTab(entry)),
       active: tab === entry,
     }
   })
@@ -293,7 +302,7 @@ function Page({ model, actions }: { model: NotificationsViewModel; actions?: Not
       </Button>
     ) : (
       <>
-        {state === 'OPEN' && (
+        {(state === 'OPEN' || state === 'ALL') && (
           <Button size="sm" variant="primary" heldReason={heldText} aria-label={t('bulk.read', { count })} onClick={() => void actions?.onRead?.(selected, true)}>
             <MailOpen size={13} aria-hidden /> <SelectionLabel>{t('bulk.read', { count })}</SelectionLabel>
           </Button>
@@ -306,7 +315,7 @@ function Page({ model, actions }: { model: NotificationsViewModel; actions?: Not
         <Button size="sm" heldReason={heldText} aria-label={t('bulk.done', { count })} onClick={() => void actions?.onDone?.(selected)}>
           <CheckCircle2 size={13} aria-hidden /> <SelectionLabel>{t('bulk.done', { count })}</SelectionLabel>
         </Button>
-        {state === 'OPEN' && (
+        {(state === 'OPEN' || state === 'ALL') && (
           <Button size="sm" heldReason={heldText} aria-label={t('bulk.snooze', { count })} onClick={() => askSnooze(selected)}>
             <AlarmClock size={13} aria-hidden /> <SelectionLabel>{t('bulk.snooze', { count })}</SelectionLabel>
           </Button>
@@ -320,7 +329,7 @@ function Page({ model, actions }: { model: NotificationsViewModel; actions?: Not
       size="sm"
       wrap
       value={state}
-      onChange={(value) => (actions?.onState ? actions.onState(value as NotificationState) : setOwnState(value as NotificationState))}
+      onChange={(value) => (actions?.onAddress ? actions.onAddress(NOTIFICATIONS_BAR.view(address, value)) : setOwnState(value as NotificationState))}
       options={STATE_ORDER.map((entry) => ({ value: entry, label: t(`state.${entry}`) }))}
     />
   )
@@ -328,7 +337,7 @@ function Page({ model, actions }: { model: NotificationsViewModel; actions?: Not
   const empty =
     model.list.status === 'error' ? (
       <EmptyState title={t('list.error')} description={t(model.list.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('retry')}</Button>} />
-    ) : data && rows.length === 0 ? (
+    ) : data && rows.length === 0 && !model.f && state !== 'ALL' /* N33: the frame says it */ ? (
       <EmptyState
         icon={<BellOff size={24} aria-hidden />}
         title={t(state === 'OPEN' ? (tab === 'ALL' ? 'empty.title' : 'empty.tabTitle') : `empty.${state}.title`, { tab: t(`tab.${tab}.label`) })}
@@ -381,6 +390,13 @@ function Page({ model, actions }: { model: NotificationsViewModel; actions?: Not
           columns={columns}
           count={data ? t('count', { count: rows.length }) : '—'}
           right={stateSwitch}
+          filter={listFilter(NOTIFICATION_FILTERS, {
+            term,
+            onTerm: (next) => actions?.onAddress?.(barPicked(address, next)),
+            words: { kind: (value) => t(`category.${value}`), state: (value) => t(`state.${value}`) },
+            labels: { unread: t('stateWord.unread') },
+            says: { recordType: typeWord },
+          })}
           selection={{ selected, onChange: setSelected, actions: bulk }}
           updates={data && data.fresh > 0 ? { count: data.fresh, onShow: () => actions?.onShowFresh?.() } : null}
           more={data?.more ? { label: t(data.loadingMore ? 'list.loadingMore' : 'list.more'), onMore: () => actions?.onMore?.(), held: data.loadingMore ? t('list.loadingMore') : null } : null}

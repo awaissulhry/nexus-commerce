@@ -1,3 +1,4 @@
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { z } from 'zod'
 import { ALERT_CHANNELS, ALERT_SEVERITIES, RULE_KINDS, RULE_TRIGGERS } from '@nexus/factory-domain/alerts/kinds'
 import { ALERT_RESOLUTIONS, ALERT_STATES, ALERT_TILES, ALERT_VERBS, BULK_MAX, NOTE_MAX } from '@nexus/factory-domain/alerts/rules'
@@ -73,6 +74,8 @@ export const listAlertsContract = defineContract({
     /** Also the alerts snoozed now (default: off the list until their time). */
     snoozed: z.enum(['true', 'false']).optional(),
     q: z.string().max(100).optional(),
+    /** N33: the filter bar (rows and tiles). */
+    f: filterTerm(),
     ...scopeQuery,
     cursor: z.string().max(200).optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -80,7 +83,7 @@ export const listAlertsContract = defineContract({
   response: {
     200: output({
       asOf: instant(),
-      /** The tiles under the company and site filters (never the tile or other filters): each count is its rows. */
+      /** The tiles under the company and site filters, the search and the bar (without the fields a tile says itself): each count is its rows. */
       tiles: z.array(output({ tile: z.enum(ALERT_TILES), count: z.number().int(), complete: z.boolean() })),
       total: notMoney(z.number().int()),
       /** False: more than 1000 alerts match; the first 1000 in rank order were read. */

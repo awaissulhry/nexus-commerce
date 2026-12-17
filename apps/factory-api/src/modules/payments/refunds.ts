@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
+import { scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { bankReferenceProblem, normaliseBankReference } from '@nexus/factory-domain/payments/payments'
@@ -17,6 +17,9 @@ import { ordersOfInvoices, settleOrders } from '../invoicing/from-shipment/settl
 import { lockAll, lockMoney } from './locks'
 import { allocatedOf, assertMay, officeContextOf, type Reader } from './store'
 import { overpaymentWrittenOff } from './write-offs/sums'
+// N33: the filter bar above the refunds.
+import { REFUND_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { asksOf, dayWhere, filterWhere, numberRange } from '../../platform/list-filters/where'
 
 /**
  * Refunds to customers (B-W2a-61; FIN-127; receivables.prisma Refund; design finance.payments "Refund" pop-up — "Credit
@@ -198,16 +201,35 @@ export interface ListRefundsQuery {
   /** The refunds of one credit note, or of one payment (its record). */
   readonly creditNoteId?: string | undefined
   readonly paymentId?: string | undefined
+  /** N33: the filter bar's term (factory-domain views/filters, REFUND_FILTERS). */
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit: number
 }
+
+// ---- N33: the filter bar
+/** The refunds this person's list holds (the choices of the bar are read through it too). */
+export const refundWall = (actor: Actor): Prisma.RefundWhereInput => scopeWhere(actor, PAYMENTS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.RefundWhereInput
+const barWhere = (actor: Actor, term: string | undefined): Prisma.RefundWhereInput => {
+  const today = businessDate(serverClock.now())
+  return filterWhere<typeof REFUND_FILTERS, Prisma.RefundWhereInput>(REFUND_FILTERS, asksOf(actor, REFUND_FILTERS, term), {
+    customer: ({ values }) => ({ partyId: { in: [...values] } }),
+    state: ({ values }) => ({ status: { in: [...values] as RefundStatus[] } }),
+    settles: ({ values }) => ({ OR: values.map((source): Prisma.RefundWhereInput => (source === 'CREDIT_NOTE' ? { creditNoteId: { not: null } } : { creditNoteId: null })) }),
+    due: (ask) => dayWhere<Prisma.RefundWhereInput>(ask, { today, open: { status: 'DUE' }, column: (dueDate) => ({ dueDate }) }),
+    paidOn: (ask) => dayWhere<Prisma.RefundWhereInput>(ask, { today, column: (paidOn) => ({ paidOn }) }),
+    amount: (ask) => ({ amount: numberRange(ask) }),
+  })
+}
+// ---- end N33
 
 /** The refunds the caller may see, newest first. */
 export async function listRefunds(caller: CommandCaller, query: ListRefundsQuery) {
   const context = officeContextOf(caller)
   const where: Prisma.RefundWhereInput = {
     AND: [
-      scopeWhere(actorOf(context), PAYMENTS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.RefundWhereInput,
+      refundWall(actorOf(context)),
+      barWhere(actorOf(context), query.f), // N33
       query.companyId ? { companyId: query.companyId } : {},
       query.partyId ? { partyId: query.partyId } : {},
       query.creditNoteId ? { creditNoteId: query.creditNoteId } : {},
@@ -224,7 +246,7 @@ export async function listRefunds(caller: CommandCaller, query: ListRefundsQuery
   })
 }
 
-const OPEN_LIMIT = 500
+const NOTES_BATCH = 500 // N33
 
 /**
  * "Refunds to make" (the tile and its rows): the DUE refunds, oldest due first, and the issued credit notes whose invoice
@@ -237,15 +259,22 @@ export async function openRefunds(caller: CommandCaller, query: { companyId?: st
     const due = await client.refund.findMany({
       where: { AND: [scopeWhere(actor, PAYMENTS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.RefundWhereInput, query.companyId ? { companyId: query.companyId } : {}, query.partyId ? { partyId: query.partyId } : {}, { status: 'DUE' }] },
       orderBy: [{ dueDate: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }, { id: 'asc' }],
-      take: OPEN_LIMIT,
       select: REFUND_COLUMNS,
     })
-    const notes = await client.invoice.findMany({
+    // N33: every credit note, 500 at a time (it stopped at the newest 500 and dropped the refunded ones after: money left on an older one was never listed).
+    const readNotes = (skip: number) => client.invoice.findMany({
       where: { AND: [scopeWhere(actor, PAYMENTS_VIEW, { company: 'companyId', party: 'buyerPartyId' }) as Prisma.InvoiceWhereInput, query.companyId ? { companyId: query.companyId } : {}, query.partyId ? { buyerPartyId: query.partyId } : {}, { docType: 'TD04', status: { notIn: ['DRAFT', 'REJECTED'] }, creditOfId: { not: null } }] },
       orderBy: [{ issueDate: 'desc' }, { id: 'desc' }],
-      take: OPEN_LIMIT,
+      skip,
+      take: NOTES_BATCH,
       select: { ...NOTE_COLUMNS, buyer: { select: { code: true, legalName: true } } },
     })
+    const notes: Awaited<ReturnType<typeof readNotes>> = []
+    for (let skip = 0; ; skip += NOTES_BATCH) {
+      const batch = await readNotes(skip)
+      notes.push(...batch)
+      if (batch.length < NOTES_BATCH) break
+    }
     const invoiceIds = [...new Set(notes.map((note) => note.creditOfId!))]
     const invoices = invoiceIds.length ? await client.invoice.findMany({ where: { id: { in: invoiceIds } }, select: { id: true, docType: true, number: true, grossTotal: true, salesOrder: { select: { number: true } } } }) : []
     const credited = invoiceIds.length ? await client.invoice.groupBy({ by: ['creditOfId'], where: { creditOfId: { in: invoiceIds }, docType: 'TD04', status: { not: 'DRAFT' } }, _sum: { grossTotal: true } }) : []

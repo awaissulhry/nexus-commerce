@@ -10,10 +10,10 @@ import { I18nProvider } from '../../../../lib/i18n/provider'
 import { writeProblem } from '../../_shared/model'
 import { permissionsOf } from '../../invoices/daily/demo/fixtures'
 import { designScreen as paymentsScreen } from '../list/fixtures'
-import { PAYMENT_ROWS_VIEWS } from '../list/list-model'
+import { PAYMENT_ROWS_VIEWS, paymentsAddressOf, paymentsAddressWith } from '../list/list-model'
 import { REFUND_SOURCES, REFUND_STATUSES, REFUND_VIEWS } from './api'
 import { OPEN_REFUNDS, REFUND_DUE, REFUND_OF_BALANCE, REFUND_PAID, REFUNDS_ALL } from './demo/fixtures'
-import { emptyRefund, moveHeld, moveProblems, REFUND_ROWS, refundAbilitiesOf, refundAmountOf, refundAskOf, refundGoWords, refundHeld, refundProblems, refundRowsFrom, refundRowsOf, refundsCsv, refundsTile, refundsTouched, settlesWords, targetOfNote } from './model'
+import { emptyRefund, moveHeld, moveProblems, openRefundsUnder, REFUND_ROWS, refundAbilitiesOf, refundAmountOf, refundAskOf, refundGoWords, refundHeld, refundProblems, refundRowsFrom, refundsCsv, refundsTile, refundsTouched, settlesWords, targetOfNote } from './model'
 
 const TODAY = '2026-10-29'
 const finance = refundAbilitiesOf(permissionsOf('finance'))
@@ -43,8 +43,6 @@ describe('Refunds to make and the rows of Payments › Refunds', () => {
   })
   it('the rows: what is to refund now (credit notes, then refunds due) or the API’s views', () => {
     expect(PAYMENT_ROWS_VIEWS).toContain('refunds')
-    expect(refundRowsOf('paid')).toBe('paid')
-    expect(refundRowsOf('nonsense')).toBe('open')
     expect(REFUND_ROWS[0]).toBe('open')
     const open = refundRowsFrom('open', OPEN_REFUNDS, null)!
     expect(open.map((row) => row.kind)).toEqual(['toRefund', 'refund'])
@@ -136,6 +134,7 @@ describe('every W2a payments design case draws in both languages with no key on 
       const t = createTranslator(locale, messagesFor(locale, ['finance-daily'])['finance-daily']!)
       const has = (key: string, count?: number) => expect(t(key, count === undefined ? undefined : { count }), `${locale}: ${key}`).not.toBe(key)
       for (const status of REFUND_STATUSES) has(`refunds.state.${status}`)
+      for (const source of REFUND_SOURCES) has(`refunds.source.${source}`) // N33
       for (const rows of REFUND_ROWS) {
         has(`refunds.rows.${rows}`)
         has(`refunds.empty.${rows}.title`)
@@ -149,5 +148,32 @@ describe('every W2a payments design case draws in both languages with no key on 
       for (const column of ['customer', 'settles', 'state', 'due', 'paidOn', 'reference', 'amount']) has(`refunds.csv.${column}`)
       has('refunds.count', 2)
     }
+  })
+})
+
+// ---- N33: one filter bar for each of the page's four lists (payments f, refunds f2, not placed f3, Ri.Ba. unpaid f4)
+describe('N33 the filter bars of Payments', () => {
+  const at = (query: string) => paymentsAddressOf(new URLSearchParams(query))
+  it('the older rows words of a link are the bar’s status and state; a change of the bar takes them away', () => {
+    expect(at('rows=voided&f=customer:c1')).toMatchObject({ rows: 'all', f: 'customer:c1;status:VOIDED' })
+    expect(paymentsAddressWith('rows=voided&f=customer%3Ac1&riba=b1', { f: 'customer:c1;method:CARD' })).toBe('?f=customer%3Ac1%3Bmethod%3ACARD&riba=b1')
+    expect(at('rows=refunds')).toMatchObject({ rows: 'refunds', refunds: 'open', f2: '' })
+    expect(at('rows=refunds&refunds=closed')).toMatchObject({ refunds: 'all', f2: 'state:CANCELLED,VOIDED' })
+    expect(paymentsAddressWith('rows=refunds&refunds=paid', { f2: 'state:PAID;settles:PAYMENT' })).toBe('?rows=refunds&f2=state%3APAID%3Bsettles%3APAYMENT')
+    // The state taken out of the bar: back to what is to make now, unless the person asked for every refund.
+    expect(at(paymentsAddressWith('rows=refunds&f2=state%3APAID', { f2: '' })).refunds).toBe('open')
+    expect(at(paymentsAddressWith('rows=refunds&refunds=all&f2=state%3APAID', { f2: '' })).refunds).toBe('all')
+  })
+  it('a list that is not drawn has no filter; another list opens clean', () => {
+    expect(at('rows=notPlaced&f=customer:c1&f3=writeOff:yes')).toMatchObject({ f: '', f2: '', f3: 'writeOff:yes', f4: '' })
+    expect(paymentsAddressWith('rows=notPlaced&f3=writeOff%3Ayes', { rows: 'ribaUnpaid' })).toBe('?rows=ribaUnpaid')
+    expect(paymentsAddressWith('rows=notPlaced&f3=writeOff%3Ayes', { rows: 'all' })).toBe('')
+  })
+  it('"To make now" and its tile hold the same rows under the bar', () => {
+    const [refund] = OPEN_REFUNDS.refundsDue
+    expect(openRefundsUnder(OPEN_REFUNDS, 'settles:PAYMENT', TODAY)!.counts.creditNotesToRefund).toBe(0)
+    expect(openRefundsUnder(OPEN_REFUNDS, 'due:none', TODAY)!.creditNotesToRefund).toHaveLength(OPEN_REFUNDS.creditNotesToRefund.length)
+    expect(openRefundsUnder(OPEN_REFUNDS, `due<=${refund!.dueDate}`, TODAY)!.counts).toEqual({ refundsDue: 1, creditNotesToRefund: 0 })
+    expect(openRefundsUnder(OPEN_REFUNDS, '', TODAY)).toBe(OPEN_REFUNDS)
   })
 })

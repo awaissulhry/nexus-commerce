@@ -19,6 +19,7 @@ import {
 } from '@nexus/factory-domain/plant/rules'
 import { HAND_BACK_ACTION_CODES } from '@nexus/factory-domain/plant/jobs/close'
 import { PROGRESS_STEPS, TRAIL_KINDS } from '@nexus/factory-domain/plant/requests/progress'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 /**
  * The plant's routes (B-W2a-35; QHS-162, QHS-178, QHS-184; design plant.machines SCR-150, plant.requests SCR-148,
@@ -281,6 +282,8 @@ export const listMachinesContract = defineContract({
     q: z.string().trim().min(1).max(80).optional(),
     /** A scanned tag: the machine with exactly this asset number, in any state. */
     code: z.string().trim().min(1).max(40).optional(),
+    /** N33: the filter bar's term. */
+    f: filterTerm(),
     cursor: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),
@@ -288,7 +291,7 @@ export const listMachinesContract = defineContract({
 })
 
 export const machineCountsContract = defineContract({
-  querystring: input({ siteId: id().optional() }),
+  querystring: input({ siteId: id().optional(), q: z.string().trim().min(1).max(80).optional(), f: filterTerm() }),
   response: { 200: output({ tiles: output({ DOWN: z.number().int(), DO_NOT_USE: z.number().int(), UNDER_MAINTENANCE: z.number().int() }), locked: z.number().int(), inUse: z.number().int() }) },
 })
 
@@ -372,6 +375,8 @@ export const listRequestsContract = defineContract({
     unsafe: flag().optional(),
     tile: z.enum(REQUEST_TILES).optional(),
     machineId: id().optional(),
+    /** N33: the filter bar's term. */
+    f: filterTerm(),
     cursor: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),
@@ -379,7 +384,7 @@ export const listRequestsContract = defineContract({
 })
 
 export const requestCountsContract = defineContract({
-  querystring: input({ siteId: id().optional() }),
+  querystring: input({ siteId: id().optional(), f: filterTerm() }),
   response: {
     200: output({
       tiles: output({
@@ -497,6 +502,8 @@ export const listJobsContract = defineContract({
     machineId: id().optional(),
     /** true: the jobs given to me. */
     mine: flag().optional(),
+    /** N33: the filter bar's term. */
+    f: filterTerm(),
     cursor: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),
@@ -504,7 +511,7 @@ export const listJobsContract = defineContract({
 })
 
 export const jobCountsContract = defineContract({
-  querystring: input({ siteId: id().optional() }),
+  querystring: input({ siteId: id().optional(), f: filterTerm() }),
   response: { 200: output({ tiles: output({ OPEN: z.number().int(), OVERDUE: z.number().int(), UNSAFE: z.number().int(), WAITING_PARTS: z.number().int(), CLOSED_THIS_WEEK: z.number().int() }) }) },
 })
 

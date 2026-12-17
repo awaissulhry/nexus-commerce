@@ -1,15 +1,17 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDayRange, toUtcIso } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDayRange, toUtcIso } from '@nexus/factory-domain/core/time'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
 import { SAFETY_PPE_ISSUE } from '@nexus/factory-domain/safety/ppe/permissions'
-import { lineProblems, paperDateRefusal, PPE_LAW, PPE_LIMITS, PPE_REFUSALS, RECEIPT_STATEMENT, type IssueLineDraft, type StatementLanguage } from '@nexus/factory-domain/safety/ppe/rules'
+import { lineProblems, paperDateRefusal, PPE_LAW, PPE_LIMITS, PPE_REFUSALS, RECEIPT_STATEMENT, type IssueLineDraft, type PpeIssueReason, type StatementLanguage } from '@nexus/factory-domain/safety/ppe/rules'
 import { signedLanguageOf } from '@nexus/factory-domain/safety/ppe/receipt-hash'
+import { PPE_ISSUE_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
-import { actorIdOf, asked, assertMayAt, assertMayWriteAt, officeOf, problemsError, refuse, siteScope } from '../organisation/access'
-import { ISSUE_SELECT, lockPerson, receiptRowsOf, receiptViews, RECORD_ISSUE, type IssueRow, type ReceiptView } from './store'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
+import { actorIdOf, asked, assertMayAt, assertMayWriteAt, officeOf, problemsError, refuse, siteScope, todayOf } from '../organisation/access'
+import { ISSUE_SELECT, lockPerson, personSays, receiptRowsOf, receiptViews, RECORD_ISSUE, wholeReceipts, wordsOf, type IssueLineView, type IssueRow, type ReceiptView } from './store'
 
 /**
  * Issues and receipts (B-W2b-134; QHS-261; design plant.ppe "Issues and receipts" (art. 18 c.1 d, art. 77 c.4), the pop-ups
@@ -44,16 +46,29 @@ export interface IssueQuery {
   readonly from?: string | undefined
   readonly to?: string | undefined
   readonly view?: 'all' | 'notSigned' | 'voided' | undefined
+  /** N33: the filter bar, and the words typed (each in the person, the item or the size). */
+  readonly f?: string | undefined
+  readonly q?: string | undefined
   readonly limit?: number | undefined
 }
 
-/** GET /safety/ppe/issues: one row per line handed over, newest first. */
-export async function listIssues(caller: CommandCaller, query: IssueQuery) {
-  const context = officeOf(caller)
-  const limit = query.limit ?? PPE_LIMITS.list
-  const view = query.view ?? 'all'
-  return caller.withClient(async (client) => {
-    const where: Prisma.PpeIssueWhereInput = {
+/** What a row says under "Signed": the line voided, else how its receipt was signed. */
+const saysSigned = (line: IssueLineView): string => (line.voided ? 'VOIDED' : line.receipt.state)
+/** The rows of the table that CAN say it: whether a paper receipt has its scan is read with the receipt, not in a column. */
+const CAN_SAY: Readonly<Record<string, Prisma.PpeIssueWhereInput>> = {
+  VOIDED: { voidedBy: { some: {} } },
+  NOT_SIGNED: { method: 'PAPER', voidedBy: { none: {} } },
+  SIGNED_PAPER: { method: 'PAPER', voidedBy: { none: {} } },
+  SIGNED_PIN: { method: { not: 'PAPER' }, voidedBy: { none: {} } },
+}
+
+/** N33 — the filter bar of the issues, the words typed, and the older terms of the address. Without "Signed", which is finished in the rows (`saidIn`). */
+export function issueWhere(context: OfficeContext, query: Omit<IssueQuery, 'view' | 'limit'>, today = todayOf(new Date())): { readonly where: Prisma.PpeIssueWhereInput; readonly signed: readonly string[] | null } {
+  const asks = asksOf(actorOf(context), PPE_ISSUE_FILTERS, query.f)
+  const signed = asks.get('signed')
+  return {
+    signed: signed?.kind === 'choice' ? signed.values : null,
+    where: {
       AND: [
         siteScope(context, SAFETY_VIEW) as Prisma.PpeIssueWhereInput,
         asked(query, 'strict') as Prisma.PpeIssueWhereInput,
@@ -62,21 +77,46 @@ export async function listIssues(caller: CommandCaller, query: IssueQuery) {
         ...(query.ppeItemId ? [{ ppeItemId: query.ppeItemId }] : []),
         ...(query.from ? [{ issuedAt: { gte: businessDayRange(query.from).start } }] : []),
         ...(query.to ? [{ issuedAt: { lt: businessDayRange(query.to).end } }] : []),
-        ...(view === 'voided' ? [{ voidedBy: { some: {} } }] : []),
-        ...(view === 'notSigned' ? [{ method: 'PAPER' as const, voidedBy: { none: {} } }] : []),
+        ...wordsOf(query.q).map((word): Prisma.PpeIssueWhereInput => ({
+          OR: [
+            { employee: { is: personSays(word) } },
+            { size: { contains: word, mode: 'insensitive' } },
+            { ppeItem: { is: { OR: [{ code: { contains: word, mode: 'insensitive' } }, { name: { contains: word, mode: 'insensitive' } }, ...['it', 'en'].map((language) => ({ nameI18n: { path: [language], string_contains: word, mode: 'insensitive' as const } }))] } } },
+          ],
+        })),
+        filterWhere<typeof PPE_ISSUE_FILTERS, Prisma.PpeIssueWhereInput>(PPE_ISSUE_FILTERS, asks, {
+          signed: null,
+          ppe: (ask) => ({ ppeItemId: { in: [...ask.values] } }),
+          reason: (ask) => ({ reason: { in: ask.values as PpeIssueReason[] } }),
+          date: (ask) => dayWhere<Prisma.PpeIssueWhereInput>(ask, { today, zone: BUSINESS_TIME_ZONE, column: (value) => (value ? { issuedAt: value } : { id: { in: [] } }) }),
+          site: (ask) => ({ siteId: { in: [...ask.values] } }),
+        }),
       ],
+    },
+  }
+}
+
+/** GET /safety/ppe/issues: one row per line handed over, newest first. */
+export async function listIssues(caller: CommandCaller, query: IssueQuery, now: Date = new Date()) {
+  const context = officeOf(caller)
+  const limit = query.limit ?? PPE_LIMITS.list
+  const { where: under, signed: picked } = issueWhere(context, query, todayOf(now))
+  const viewSays = query.view === 'voided' ? 'VOIDED' : query.view === 'notSigned' ? 'NOT_SIGNED' : null
+  // What "Signed" may say: the view and the bar together (the page never asks two that contradict).
+  const says = viewSays ? (picked && !picked.includes(viewSays) ? [] : [viewSays]) : picked
+  const where: Prisma.PpeIssueWhereInput = says ? { AND: [under, { OR: says.map((value) => CAN_SAY[value]!) }] } : under
+  const batch = limit + PPE_LIMITS.lines
+  return caller.withClient(async (client) => {
+    const lines: IssueLineView[] = []
+    // A paper receipt with its scan is told from one without only with its files: the rows are read on until the list is full, never cut first.
+    for (let skip = 0; lines.length <= limit; skip += batch) {
+      const rows = (await client.ppeIssue.findMany({ where, orderBy: [{ issuedAt: 'desc' }, { id: 'asc' }], skip, take: batch, select: ISSUE_SELECT })) as IssueRow[]
+      const matching = new Set(rows.map((row) => row.id))
+      const receipts = await receiptViews(client, context, await wholeReceipts(client, rows))
+      lines.push(...receipts.flatMap((receipt) => receipt.lines).filter((line) => matching.has(line.id) && (!says || says.includes(saysSigned(line)))))
+      if (rows.length < batch) break
     }
-    const rows = (await client.ppeIssue.findMany({ where, orderBy: [{ issuedAt: 'desc' }, { id: 'asc' }], take: limit + PPE_LIMITS.lines, select: ISSUE_SELECT })) as IssueRow[]
-    // The receipts the matching lines belong to, WHOLE (a filter or a page may hold some of a receipt's lines: its id, state,
-    // scan and PDF are the whole receipt's); only the matching lines are listed.
-    const keys = [...new Map(rows.map((row) => [`${row.siteId}|${row.employeeId}|${row.issuedAt.toISOString()}|${row.method}`, { siteId: row.siteId, employeeId: row.employeeId, issuedAt: row.issuedAt, method: row.method }])).values()]
-    const whole = keys.length > 0 ? ((await client.ppeIssue.findMany({ where: { kind: 'ISSUE', OR: keys }, select: ISSUE_SELECT })) as IssueRow[]) : []
-    const matching = new Set(rows.map((row) => row.id))
-    const receipts = await receiptViews(client, context, whole)
-    let lines = receipts.flatMap((receipt) => (view === 'notSigned' && receipt.state !== 'NOT_SIGNED' ? [] : receipt.lines)).filter((line) => matching.has(line.id))
-    if (view === 'voided') lines = lines.filter((line) => line.voided !== null)
-    if (view === 'notSigned') lines = lines.filter((line) => line.voided === null)
-    return { issues: lines.slice(0, limit), complete: rows.length < limit && lines.length <= limit, law: PPE_LAW }
+    return { issues: lines.slice(0, limit), complete: lines.length <= limit, law: PPE_LAW }
   })
 }
 

@@ -5,7 +5,9 @@ import { UserPlus } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef } from '@nexus/ui/grid'
 import { Button, Tag } from '@nexus/ui/primitives'
+import { UNLINKED_WORKER_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
@@ -38,7 +40,7 @@ export function UnlinkedPanel({ model, actions }: { model: EmployeesListModel; a
   )
   const state = model.unlinked.problem ? (
     <EmptyState title={t('unlinked.failed')} description={t(model.unlinked.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : items && items.length === 0 ? (
+  ) : items && items.length === 0 && !model.address.f3 ? (
     <EmptyState title={t('unlinked.none')} description={t('unlinked.noneBody')} />
   ) : undefined
   return (
@@ -50,6 +52,12 @@ export function UnlinkedPanel({ model, actions }: { model: EmployeesListModel; a
         rows={state ? [] : items}
         rowId={(row) => row.id}
         columns={columns}
+        filter={listFilter(UNLINKED_WORKER_FILTERS, {
+          term: model.address.f3,
+          onTerm: (f3) => actions?.onAddress?.({ f3 }),
+          words: {},
+          hide: model.sites.length === 1 ? ['site'] : [],
+        })}
         count={items ? t(model.unlinked.complete ? 'list.count' : 'unlinked.countMore', { count: items.length }) : '—'}
         tools={
           <>

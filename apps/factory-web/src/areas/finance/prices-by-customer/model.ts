@@ -1,19 +1,35 @@
-import { ADD_DRAFT_TERMS, addPieceHrefOf, type ActMay, type HrefAct } from '../../../lib/prices-sheet/model'
-import type { PriceOrder, PricesRead } from '../../../lib/prices-sheet/schema'
-import type { CustomerChoice } from '../../../lib/agreed-grid/view/CustomerChips'
+import { PRICED_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { addressBar, termOfAddress } from '../../../list-frame/filters/model' // N33
+import { ADD_DRAFT_TERMS, addPieceHrefOf, isPriceTab, type ActMay, type HrefAct, type PriceTab } from '../../../lib/prices-sheet/model'
+import type { PriceOrder } from '../../../lib/prices-sheet/schema'
 
 /**
  * owr-s4-4 step 4.3 — Finance › Prices by customer's rules, pure. Who opens it is Agreed prices' rule (the price right = pricelists.view
  * AND the price grain; Sam of Sales and Dina get the shut page and no read; typing needs pricelists.manage): `officeDoorOf` in
- * ../agreed-prices/model. Here: the customer chips (the customers of the unfiltered read), where each order opens, the note's door.
+ * ../agreed-prices/model. Here: the page's address (`?tab=&f=`), where each order opens, the note's door.
  */
 
-/** The chips: each customer with a line on the sheet, once, by name. */
-export function customersOf(read: Pick<PricesRead, 'orders'>): CustomerChoice[] {
-  const seen = new Map<string, CustomerChoice>()
-  for (const order of read.orders) if (order.customer && !seen.has(order.customer.id)) seen.set(order.customer.id, { id: order.customer.id, name: order.customer.name })
-  return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name))
+export interface PricesAddress {
+  readonly tab: PriceTab
+  /** N33: the filter bar's term (PRICED_ORDER_FILTERS). */
+  readonly f: string
 }
+
+export function pricesAddressOf(params: { get(name: string): string | null } | null): PricesAddress {
+  const tab = params?.get('tab')
+  return { tab: isPriceTab(tab) ? tab : 'all', f: termOfAddress(params) }
+}
+
+export function pricesQueryOf(address: PricesAddress): string {
+  const query = new URLSearchParams()
+  if (address.tab !== 'all') query.set('tab', address.tab)
+  if (address.f) query.set('f', address.f)
+  const qs = query.toString()
+  return qs ? `?${qs}` : ''
+}
+
+/** N33: one price state picked in the bar IS its tab, and the other way round. */
+export const PRICES_BAR = addressBar<typeof PRICED_ORDER_FILTERS, PricesAddress>(PRICED_ORDER_FILTERS, { views: { key: 'tab', field: 'price', states: { neq: 'neq', open: 'open', eq: 'eq' }, all: 'all', base: 'all' } })
 
 /**
  * Where an order opens in the office (S2's office sheet `pageOf`): an order on its page; a draft or a sent order on today's office page of

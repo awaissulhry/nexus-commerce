@@ -152,6 +152,7 @@ export const designScreen = defineDesignScreen<RecordCase>({
   view: RecordDesign,
   cases: [
     { id: 'valid', label: 'Valid: coverage per style, the parts, the lapse check ready', model: recordCase(valid), note: 'Registered: only its status changes. The jacket covers every colourway and size; the trousers only BLK 46–52.' },
+    { id: 'some-customers', label: 'A person of some customers: the part is named, the two styles of another customer are only counted', model: recordCase({ ...valid, coverage: valid.coverage.filter((entry) => entry.itemId) }), note: 'The brand wall: the count in the words of the list, no name.' },
     { id: 'lapse-refused', label: 'Lapse check: the day after its last valid day', model: recordCase(valid, { lapse: lapseDone }), note: 'What the gate would refuse and why; what that stops (release, label, shipping); RED still covered by another certificate.' },
     { id: 'lapse-running', label: 'Lapse check running', model: recordCase(valid, { lapse: lapseRunning }) },
     { id: 'lapse-today', label: 'Lapse check today: all covered', model: recordCase(valid, { lapse: lapseToday }) },

@@ -3,9 +3,10 @@ import { LINE_STATES as DOMAIN_LINE_STATES } from '@nexus/factory-domain/complia
 import { OVERRIDE_REASON_MAX as DOMAIN_REASON_MAX, OVERRIDE_REASON_MIN as DOMAIN_REASON_MIN, latestUntil as domainLatestUntil } from '@nexus/factory-domain/compliance/gates/override'
 import { GAP_TYPES as DOMAIN_GAP_TYPES } from '@nexus/factory-domain/compliance/reports/rules'
 import { COMPLIANCE_GATES, FIX_PLACES as DOMAIN_FIX_PLACES, OVERRIDE_DAYS_MAX as DOMAIN_DAYS_MAX, WHO as DOMAIN_WHO } from '@nexus/factory-domain/compliance/requirements/rules'
-import { CELL_STATES as DOMAIN_CELL_STATES } from '@nexus/factory-domain/compliance/status/board'
+import { BOARD_STATUSES, boardRowMeets, CELL_STATES as DOMAIN_CELL_STATES } from '@nexus/factory-domain/compliance/status/board'
+import type { ApiClient } from '../../../lib/api/client'
 import { daysBetween, leftWords, spanParts, validityOf } from '../_shared/validity/validity'
-import { CELL_STATES, FIX_PLACES, GAP_TYPES, GATES, LINE_STATES, WHO, type GateEvent } from './api'
+import { CELL_STATES, FIX_PLACES, GAP_TYPES, GATES, getActions, getBoard, getFeed, LINE_STATES, WHO, type GateEvent } from './api'
 import { BOARD, FEED } from './fixtures'
 import {
   boardCsvRows,
@@ -15,7 +16,7 @@ import {
   EMPTY_ADDRESS,
   endOfRomeDay,
   feedCsvRows,
-  feedShown,
+  feedQueryOf,
   firstCellOf,
   fixHeld,
   fixHref,
@@ -30,7 +31,6 @@ import {
   overrideSendHeld,
   printAddress,
   romeDay,
-  rowsShown,
   statusAddressOf,
   statusAddressText,
   statusCan,
@@ -38,6 +38,7 @@ import {
   subjectHref,
   tileAct,
   tileActive,
+  tileNumber,
   tileToggle,
   untilOf,
 } from './model'
@@ -72,27 +73,37 @@ describe('rights and the address', () => {
   })
   it('reads and writes every term, dropping what it does not know', () => {
     const address = statusAddressOf(params(`markets=it,DE,xx1,DE&brand=${BRAND}&gap=docLanguage&status=blocked&q=JKT&gate=SHIPMENT&feed=blocked&days=30`))
-    expect(address).toEqual({ markets: ['IT', 'DE'], brandId: BRAND, gap: 'docLanguage', status: 'blocked', q: 'JKT', gate: 'SHIPMENT', feed: 'blocked', days: 30 })
+    expect(address).toEqual({ f: `market:IT,DE;brand:${BRAND};gap:docLanguage;status:blocked`, q: 'JKT', crVi: false, f2: 'gate:SHIPMENT;state:BLOCKED', days: 30 })
     expect(statusAddressOf(params(statusAddressText(address).slice(1)))).toEqual(address)
     expect(statusAddressOf(params('brand=nope&gap=wrong&status=x&gate=Y&feed=z&days=12'))).toEqual(EMPTY_ADDRESS)
     expect(statusAddressText(EMPTY_ADDRESS)).toBe('')
   })
-  it('asks the board for a gap except Cr VI (lots, not cells)', () => {
-    expect(boardQueryOf({ ...EMPTY_ADDRESS, gap: 'label', q: '  ' })).toEqual({ markets: [], brandId: null, gap: 'label', q: null })
-    expect(boardQueryOf({ ...EMPTY_ADDRESS, gap: 'crVi' }).gap).toBeNull()
+  it('N33: the board and its actions are asked with the bar, the refusals with theirs, both with the search; Cr VI (lots, not cells) is never a filter of the board', async () => {
+    const asked: unknown[] = []
+    const api = { get: async (path: string, options: { query: object }) => (asked.push([path, options.query]), {}) } as unknown as ApiClient
+    const address = statusAddressOf(params('f=status:missing&f2=state:CLEARED&q=JKT&gap=crVi'))
+    expect(address).toMatchObject({ f: 'status:missing', crVi: true })
+    await getBoard(api, boardQueryOf(address))
+    await getActions(api, boardQueryOf(address))
+    await getFeed(api, feedQueryOf(address))
+    expect(asked).toEqual([
+      ['/compliance/status/board', { f: 'status:missing', q: 'JKT', limit: 200 }],
+      ['/compliance/status/actions', { f: 'status:missing', q: 'JKT', limit: 200 }],
+      ['/compliance/gates/events', { days: 7, f: 'state:CLEARED', q: 'JKT', limit: 200 }],
+    ])
   })
   it('the print window keeps the board\'s filters, not the refusals\'', () => {
-    expect(printAddress('/w/DEMO', { ...EMPTY_ADDRESS, markets: ['DE'], status: 'ready', gate: 'SHIPMENT', feed: 'blocked', days: 30 })).toBe('/w/DEMO/compliance/status/print?markets=DE&status=ready')
+    expect(printAddress('/w/DEMO', { ...EMPTY_ADDRESS, f: 'market:DE;status:ready', f2: 'gate:SHIPMENT', days: 30 })).toBe('/w/DEMO/compliance/status/print?f=market%3ADE%3Bstatus%3Aready')
   })
 })
 
 describe('the matrix', () => {
   it('a status filter keeps the rows that say so', () => {
-    expect(rowsShown(BOARD.rows, null)).toHaveLength(5)
-    expect(rowsShown(BOARD.rows, 'ready').map((row) => row.style.code)).toEqual(['DEMO-TRS-02'])
-    expect(rowsShown(BOARD.rows, 'blocked').map((row) => row.style.code)).toEqual(['DEMO-JKT-01', 'DEMO-SUT-04', 'DEMO-VST-05'])
-    expect(rowsShown(BOARD.rows, 'expiring').map((row) => row.style.code)).toEqual(['DEMO-GLV-03'])
-    expect(rowsShown(BOARD.rows, 'missing').map((row) => row.style.code)).toEqual(['DEMO-JKT-01', 'DEMO-SUT-04'])
+    const shown = (status: (typeof BOARD_STATUSES)[number]) => BOARD.rows.filter((row) => boardRowMeets(row, status)).map((row) => row.style.code)
+    expect(shown('ready')).toEqual(['DEMO-TRS-02'])
+    expect(shown('blocked')).toEqual(['DEMO-JKT-01', 'DEMO-SUT-04', 'DEMO-VST-05'])
+    expect(shown('expiring')).toEqual(['DEMO-GLV-03'])
+    expect(shown('missing')).toEqual(['DEMO-JKT-01', 'DEMO-SUT-04'])
   })
   it('J / K walk the row, ⇧J / ⇧K the rows; Enter opens the worst cell', () => {
     const codes = BOARD.markets.map((market) => market.code)
@@ -110,15 +121,24 @@ describe('the matrix', () => {
 
 describe('where things lead', () => {
   it('a tile filters or opens its list; pressing it again clears it', () => {
-    expect(tileAct('stylesBlocked', '/w/DEMO', ALL, BUILT)).toEqual({ kind: 'filter', change: { status: 'blocked', gap: null } })
-    expect(tileAct('missingLanguages', '/w/DEMO', ALL, BUILT)).toEqual({ kind: 'filter', change: { gap: 'docLanguage', status: null } })
+    expect(tileAct('stylesBlocked', '/w/DEMO', ALL, BUILT)).toEqual({ kind: 'filter' })
+    const market = { ...EMPTY_ADDRESS, f: 'market:DE;status:ready' }
+    expect(tileToggle('missingLanguages', market)).toEqual({ f: 'market:DE;gap:docLanguage', crVi: false })
+    expect(tileToggle('stylesBlocked', market)).toEqual({ f: 'market:DE;status:blocked', crVi: false })
+    expect(tileToggle('stylesReady', market)).toEqual({ f: 'market:DE', crVi: false })
     expect(tileAct('certificatesExpiring90', '/w/DEMO', ALL, BUILT)).toEqual({ kind: 'link', href: '/w/DEMO/compliance/certificates?view=expiring90' })
     expect(tileAct('lotsWithoutCrVi', '/w/DEMO', VIEWER, BUILT)).toEqual({ kind: 'none', held: 'tile.held.role' })
-    const held = tileAct('shipmentsHeld', '/w/DEMO', ALL, BUILT)
-    const on = { ...EMPTY_ADDRESS, gate: 'SHIPMENT' as const, feed: 'blocked' as const, days: 30 as const }
+    const on = { ...EMPTY_ADDRESS, ...tileToggle('shipmentsHeld', { ...EMPTY_ADDRESS, f2: 'market:DE' }) }
+    // Its number is of every market: the press shows them all, and with a market of its own it is not the tile any more.
+    expect(on).toMatchObject({ f2: 'gate:SHIPMENT;state:BLOCKED', days: 30 })
     expect(tileActive('shipmentsHeld', on)).toBe(true)
-    expect(tileToggle('shipmentsHeld', on, held)).toEqual({ gate: null, feed: 'all', days: 7 })
-    expect(tileToggle('stylesReady', EMPTY_ADDRESS, tileAct('stylesReady', '', ALL, BUILT))).toEqual({ status: 'ready', gap: null })
+    expect(tileActive('shipmentsHeld', { ...on, f2: `${on.f2};market:DE` })).toBe(false)
+    expect(tileToggle('shipmentsHeld', on)).toEqual({ f2: '', days: 7 })
+  })
+  it('a tile of the styles says "at least" while there are styles the board has not read', () => {
+    expect(tileNumber('stylesReady', '120', { tilesAtLeast: true })).toBe('120+')
+    expect(tileNumber('stylesReady', '120', { tilesAtLeast: false })).toBe('120')
+    expect(tileNumber('shipmentsHeld', '3', { tilesAtLeast: true })).toBe('3')
   })
   it('Fix opens its page once built and in the role, else says why', () => {
     expect(fixHref('certificates', '/w/DEMO', ALL, BUILT)).toBe('/w/DEMO/compliance/certificates')
@@ -139,11 +159,6 @@ describe('where things lead', () => {
 
 describe('gate refusals and the override', () => {
   const [blocked, notMine, locked, overridden, cleared] = FEED.events as [GateEvent, GateEvent, GateEvent, GateEvent, GateEvent]
-  it('the feed filter keeps one state', () => {
-    expect(feedShown(FEED.events, 'all')).toHaveLength(5)
-    expect(feedShown(FEED.events, 'blocked').map((event) => event.subject.number)).toEqual(['DEMO-WO-0142', 'DEMO-SHP-0091', 'DEMO-WO-0138'])
-    expect(feedShown(FEED.events, 'overridden').map((event) => event.subject.number)).toEqual(['DEMO-WO-0131'])
-  })
   it('Override… says why it is held', () => {
     expect(overrideHeld(blocked, ALL, false)).toBeNull()
     expect(overrideHeld(blocked, ALL, true)).toBe('override.held.offline')

@@ -171,6 +171,21 @@ describe('Finance › Agreed prices: the read (owr-s4-2 step 2.1)', () => {
     // The seeded grid is next year's: today it holds nothing yet, so P1's sheet is today's year (three steps, not stored).
     expect(read.sheets.find((sheet: Json) => sheet.party.id === P1).year).toBe(read.year)
   })
+
+  it('N33: the filter bar: a year shows only who has a sheet in it, a product only its rows; a person limited to P3 is offered P3 only; no price right, no choice', async () => {
+    const read = (f: string, session = 'owner') => ok(session, 'GET', `/pricing/agreed?f=${encodeURIComponent(f)}`)
+    expect((await read(`year:${Y}`)).sheets.map((sheet: Json) => [sheet.party.id, sheet.year])).toEqual([[P1, Y]])
+    expect((await read(`customer:${P3}`)).sheets.map((sheet: Json) => sheet.party.id)).toEqual([P3])
+    const [sheet] = (await read(`year:${Y};product:${seeded.styles.jkt01}`)).sheets as Json[]
+    expect([...new Set(sheet!.rows.map((row: Json) => row.styleId))]).toEqual([seeded.styles.jkt01])
+    expect(sheet!.counts).toEqual({ agreed: 2, offers: 1, asks: 0 })
+    expect((await read(`customer:${P1};year:${Y}`, 'onlyP3')).sheets).toEqual([])
+    const choices = async (session: string, field: string) => (await ok(session, 'GET', `/list-filters/finance.agreed/${field}`)).choices.map((choice: Json) => choice.value)
+    expect(await choices('owner', 'year')).toContain(String(Y))
+    expect(await choices('onlyP3', 'customer')).toEqual([P3])
+    expect(await choices('onlyP3', 'product')).toEqual([])
+    expect((await call('sales', 'GET', '/list-filters/finance.agreed/customer')).statusCode).toBe(403)
+  })
 })
 
 describe('Finance › Agreed prices: the commands (owr-s4-2 step 2.1)', () => {

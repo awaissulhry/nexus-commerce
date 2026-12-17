@@ -8,9 +8,11 @@ import { EMPTY_SHEET, OFFICE_READ, SEED_SHEET } from '../../../lib/agreed-grid/f
 import { ALSO_NEEDS, DECLARED_PAGES, OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { runOfficeAct, type OfficeAgreedRead } from './api'
 import { FinancePageHead } from './FinancePageHead'
+import { CustomerChips } from '../../../lib/agreed-grid/view/CustomerChips'
 import { PricesShut } from '../../../lib/agreed-grid/view/PricesShut'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
-import { AGREED_EVENT, PRICES_BY_CUSTOMER_PATH, chosenIn, headYear, keepAdded, officeDoorOf, shownSheets, withKept, withSheet } from './model'
+import { AGREED_EVENT, PRICES_BY_CUSTOMER_PATH, headYear, keepAdded, officeDoorOf, pressedCustomer, shownSheets, wholeSheet, withCustomer, withKept, withSheet } from './model'
+import { AGREED_PRICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 
 /**
  * owr-s4-3 step 3.2 — Finance › Agreed prices: who opens it (the price right = pricelists.view AND the price grain; Sam of Sales holds the
@@ -74,18 +76,25 @@ describe('owr-s4-3 3.2 — who opens Finance › Agreed prices', () => {
 describe('owr-s4-3 3.2 — the cards on screen', () => {
   const read = OFFICE_READ as OfficeAgreedRead
 
-  it('"All customers" shows every customer’s card; a chip shows its customer’s only (A1, A2)', () => {
-    expect(shownSheets(read, null).map((sheet) => sheet.party.name)).toEqual(['Seed Racing', 'Apex Moto Club', 'Volta Riders', 'Northline'])
-    expect(shownSheets(read, 'party-c1')).toEqual([SEED_SHEET])
+  it('the cards are the read’s (A1); N33: products picked keep their own rows of a card, its counts and its choices', () => {
+    expect(shownSheets(read, '', {}).map((sheet) => sheet.party.name)).toEqual(['Seed Racing', 'Apex Moto Club', 'Volta Riders', 'Northline'])
+    const id = '0190f0e2-6666-7000-8000-0000000000aa'
+    const own = { ...SEED_SHEET, rows: [{ ...SEED_SHEET.rows[0]!, styleId: id }, ...SEED_SHEET.rows.slice(1)] }
+    const [card] = shownSheets({ ...read, sheets: [own] }, `product:${id}`, {})
+    expect(card!.rows).toEqual([own.rows[0]])
+    expect(card!.counts.agreed).toBe(own.rows[0]!.cells.filter((cell) => cell.state === 'AGREED').length)
+    expect(wholeSheet({ ...read, sheets: [own] }, card!)).toBe(own)
+    // a row just added stays in sight under the filter
+    const answered = { ...own, rows: [...own.rows, { ...own.rows[1]!, styleId: 'st-new' }] }
+    expect(shownSheets({ ...read, sheets: [own] }, `product:${id}`, keepAdded({}, own, answered))[0]!.rows.map((row) => row.styleId)).toEqual([id, 'st-new'])
   })
 
-  it('a write’s answer replaces only its customer’s sheet; a chosen customer that left goes back to all', () => {
+  it('a write’s answer replaces only its customer’s sheet, and only that year’s', () => {
     const changed = { ...EMPTY_SHEET, counts: { agreed: 1, offers: 0, asks: 0 } }
     const after = withSheet(read, changed)
     expect(after.sheets[1]).toBe(changed)
     expect(after.sheets[0]).toBe(read.sheets[0])
-    expect(chosenIn(read, 'party-c1')).toBe('party-c1')
-    expect(chosenIn(read, 'party-gone')).toBeNull()
+    expect(withSheet(read, { ...changed, year: changed.year - 1 }).sheets).toEqual(read.sheets)
   })
 })
 
@@ -146,13 +155,43 @@ describe('owr-s4-3 3.2 — the page’s words and its live hint', () => {
     expect(en('foot.lock.office')).toBe('You type the prices and the steps. A new price waits for the customer’s yes. Confirmed orders keep their price.')
   })
 
-  it('the page order: chips, then the note, then one card per customer; reads again on agreed_price.changed', () => {
+  it('the page order: the filter bar, the customer buttons, then the note, then one card per customer; reads again on agreed_price.changed', () => {
     const source = readFileSync(new URL('./AgreedPricesPage.tsx', import.meta.url), 'utf8')
     const open = source.slice(source.indexOf('function Open('))
-    expect(open.indexOf('<CustomerChips')).toBeLessThan(open.indexOf('<AgreedNote'))
+    expect(open.indexOf('<ListFilterBar')).toBeLessThan(open.indexOf('<BarCustomers filter={bar} />'))
+    expect(open.indexOf('<BarCustomers')).toBeLessThan(open.indexOf('<AgreedNote'))
     expect(open.indexOf('<AgreedNote')).toBeLessThan(open.indexOf('<AgreedGrid'))
     expect(AGREED_EVENT).toBe('agreed_price.changed')
     expect(open).toContain('change.type === AGREED_EVENT && later()')
+  })
+})
+
+describe('N33 — the customer buttons are a fast way into the bar’s Customer field', () => {
+  const [one, two] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']
+  const pressed = (term: string) => pressedCustomer({ spec: AGREED_PRICE_FILTERS, term })
+
+  it('one press puts that one customer in the field, in place of those it held; "All customers" empties it; the other fields stay', () => {
+    expect(withCustomer('', one)).toBe(`customer:${one}`)
+    expect(withCustomer(`customer:${one},${two};year:2027`, two)).toBe(`customer:${two};year:2027`)
+    expect(withCustomer(`customer:${one};year:2027`, null)).toBe('year:2027')
+    expect(withCustomer(`customer:${one}`, null)).toBe('')
+  })
+
+  it('a button is pressed only while the field holds exactly that customer; with several none is, not even "All customers"', () => {
+    expect(pressed('year:2027')).toBeNull()
+    expect(pressed(`customer:${one};year:2027`)).toBe(one)
+    expect(pressed(`customer:${one},${two}`)).toBe('')
+    const chips = (term: string) => render(createElement(CustomerChips, { customers: [{ id: one, name: 'Seed Racing' }, { id: two, name: 'Volta Riders' }], chosen: pressed(term), onChoose: () => undefined }))
+    const count = (html: string) => html.split('aria-pressed="true"').length - 1
+    expect(count(chips(''))).toBe(1)
+    expect(count(chips(`customer:${one}`))).toBe(1)
+    expect(count(chips(`customer:${one},${two}`))).toBe(0)
+  })
+
+  it('the buttons keep no choice of their own: what is pressed and what a press writes is the bar’s term', () => {
+    const source = readFileSync(new URL('./BarCustomers.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('chosen={pressedCustomer(filter)} onChoose={(id) => filter.onTerm(withCustomer(filter.term, id))}')
+    expect(source.split('useState').length - 1).toBe(2) // the import and the customers read
   })
 })
 

@@ -10,7 +10,7 @@ import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { getAbout, getResults, getSchedule, type ReportAbout, type ReportResults, type ReportSchedule, type ResultRow } from './api'
 // B-W2b-435 (DG1:01): "E-mail me this" for any report.
 import { EmailMe } from './digest/subscribe/EmailMe'
-import { csvName, csvOf, knownFilters, readProblem, reportAddressOf, reportHref, reportsCanOf, type ReportAddress } from './model'
+import { csvName, csvOf, filtersOfTerm, knownFilters, readProblem, reportAddressOf, reportHref, reportsCanOf, type ReportAddress } from './model'
 import { ReportView } from './view/ReportView'
 
 /**
@@ -104,12 +104,7 @@ export function ReportPage() {
     <ReportView
       model={{ can, prefix, key, address, about, results, schedule, rowHrefs, selected, emailMe: about.value ? <EmailMe reportKey={key} filters={about.value.filters} shown={address.filters} /> : null }}
       actions={{
-        onFilter: (filter, value) => {
-          const filters = { ...address.filters }
-          if (value === null) delete filters[filter]
-          else filters[filter] = value
-          go({ ...address, filters })
-        },
+        onFilter: (term) => about.value && go({ ...address, filters: filtersOfTerm(about.value, term) }),
         onGroup: (group) => go({ ...address, group: group ?? null }),
         onRetry: (part) => void (part === 'about' ? loadAbout() : part === 'results' ? loadResults() : loadSchedule()),
         onOpenRow: (row: ResultRow) => {

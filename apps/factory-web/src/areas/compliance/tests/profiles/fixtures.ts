@@ -47,8 +47,8 @@ export const designScreen = defineDesignScreen<ProfilesCase>({
   view: ProfilesDesign,
   cases: [
     { id: 'list', label: 'Owner: every material with its profile', model: profilesModel(), note: 'The state is the evaluator’s: it changes with the evidence, never by hand. A row opens the material’s Compliance tab.' },
-    { id: 'tile-incomplete', label: 'Tile pressed: materials with an incomplete profile', model: profilesModel({ address: address({ state: 'INCOMPLETE' }), list: ready(demoProfiles(incomplete)) }, 'owner', 'profilesIncomplete') },
-    { id: 'filter-kind', label: 'Kind ▾ Leather', model: profilesModel({ address: address({ kind: 'LEATHER' }), list: ready(demoProfiles(PROFILES.filter((row) => row.material.kind === 'LEATHER'))) }) },
+    { id: 'tile-incomplete', label: 'Tile pressed: materials with an incomplete profile', model: profilesModel({ address: address({ f: 'state:INCOMPLETE' }), list: ready(demoProfiles(incomplete)) }, 'owner', 'profilesIncomplete') },
+    { id: 'filter-kind', label: 'Filters: kind of material Leather', model: profilesModel({ address: address({ f: 'materialKind:LEATHER' }), list: ready(demoProfiles(PROFILES.filter((row) => row.material.kind === 'LEATHER'))) }) },
     { id: 'filtered-empty', label: 'No material matches these filters', model: profilesModel({ address: address({ q: 'zzz' }), list: ready(demoProfiles([])) }) },
     { id: 'empty', label: 'No materials yet', model: profilesModel({ list: ready({ ...demoProfiles([]), counts: { materials: 0, none: 0, incomplete: 0, complete: 0, blocked: 0 } }) }) },
     { id: 'selected', label: 'Selection: Request declarations for 2, Evaluate 2 again, CSV of 2', model: profilesModel({ selected: [PROFILES[0]!.material.id, PROFILES[3]!.material.id] }) },

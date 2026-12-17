@@ -8,9 +8,11 @@ import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui
 import { Button, Pill, Select, Spinner } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { EFFICIENCY_OPERATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import { listFilter, rowChoices } from '../../../../list-frame/filters/model'
 import type { OperationRow } from '../api'
-import { differenceText, type EfficiencyCan, operationHeld, operationHref, operationLabel, sparkValues, standardText, stateKey, stateTone, styleLabel } from '../model'
+import { differenceText, type EfficiencyCan, operationHeld, operationHref, operationLabel, OPERATIONS_BAR, operationsUnder, sparkValues, standardText, stateKey, stateTone, styleLabel } from '../model'
 import type { EfficiencyActions, EfficiencyModel, OperationPop } from './EfficiencyView'
 import { idleWordsKey, SectionFailed } from './FiguresPanels'
 
@@ -122,7 +124,19 @@ export function OperationsPanel({ model, actions, days, onHelp }: Props) {
   const locale = useLocale()
   const read = model.operations
   const value = read.status === 'ready' ? read.value : null
-  const rows = value ? value.operations : read.status === 'error' ? [] : null
+  // N33: the list's filter bar, over the rows the page read whole. Line, period and day are the page's own: they change the figures.
+  const term = OPERATIONS_BAR.term(model.address)
+  const bar = listFilter(EFFICIENCY_OPERATION_FILTERS, {
+    term,
+    onTerm: (next) => actions?.onAddress?.(OPERATIONS_BAR.change(model.address, next)),
+    words: { state: (value) => t(`state.${value}`) },
+    labels: { product: t('operations.style'), operation: t('operations.operation'), state: t('operations.state') },
+    own: {
+      product: rowChoices(value?.operations ?? [], (row) => ({ value: row.style.id, label: styleLabel(row) })),
+      operation: rowChoices(value?.operations ?? [], (row) => ({ value: row.operation.id, label: operationLabel(row) })),
+    },
+  })
+  const rows = useMemo(() => (value ? operationsUnder(value.operations, term) : read.status === 'error' ? [] : null), [value, term, read.status])
   const [selected, setSelected] = useState<string[]>([])
   const [openId, setOpenId] = useState<string | null>(null)
   const picked = (rows ?? []).filter((row) => selected.includes(row.routingOperationId))
@@ -191,6 +205,7 @@ export function OperationsPanel({ model, actions, days, onHelp }: Props) {
           columns={columns}
           count={rows ? t('operations.count', { count: rows.length }) : read.status === 'loading' ? t('common.loading') : null /* owr-gh-s2-nl-people V05-P06: no "Loading…" while the list only waits */}
           listKey="people.efficiency.operations"
+          filter={bar}
           tools={
             <>
               <b className="fw-ef-list-title">{t('section.operations')}</b>
@@ -231,7 +246,7 @@ export function OperationsPanel({ model, actions, days, onHelp }: Props) {
               <SectionFailed title={t('operations.failed')} problem={read.problem} onRetry={actions?.onRetry} />
             ) : read.status === 'idle' ? (
               <EmptyState title={t(idleWordsKey(model.sight))} />
-            ) : rows && rows.length === 0 ? (
+            ) : value && value.operations.length === 0 ? (
               <EmptyState title={t('operations.empty')} />
             ) : null
           }

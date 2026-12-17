@@ -179,11 +179,14 @@ function Bar({ filter, host }: { filter: ListFilter; host: ListFilterHost }) {
     const label = filter.labels?.[field.key] ?? t(`field.${field.key}`)
     if (field.kind === 'choice') {
       const value = [...pickedOf(field.key)]
-      const onChange = (next: string[]) => ask(field.key, next.length > 0 ? { kind: 'choice', values: next } : null)
+      const onChange = (next: string[]) => {
+        const values = field.one && next.length > 1 ? next.filter((entry) => !value.includes(entry)).slice(0, 1) : next
+        ask(field.key, values.length > 0 ? { kind: 'choice', values } : null)
+      }
       if (field.values) return [{ key: field.key, label, kind: 'multiselect', options: field.values.map((entry) => ({ value: entry, label: filter.words[field.key]?.(entry) ?? (entry === 'yes' || entry === 'no' ? t(entry) : entry) })), value, onChange }]
       const rows = filter.own?.[field.key]
       const { choices: found, more, state }: Read = rows === undefined ? choices.of(field.key) : { choices: rows ?? [], more: false, state: rows ? 'ready' : 'waiting' }
-      const option = (choice: FilterChoice) => ({ value: choice.value, label: choice.names?.[locale] ?? choice.label })
+      const option = (choice: FilterChoice) => ({ value: choice.value, label: choice.names?.[locale] ?? filter.says?.[field.key]?.(choice.value) ?? choice.label })
       const named = value.filter((entry) => !found.some((choice) => choice.value === entry)).flatMap((entry) => choices.nameOf(field.key, entry) ?? [])
       // A pick of a whole list that no row has any more (another site, a newer plan) stays there to take out, as "Not in this list now".
       const gone = rows ? value.filter((entry) => !rows.some((choice) => choice.value === entry)).map((entry) => ({ value: entry, label: t('gone') })) : []

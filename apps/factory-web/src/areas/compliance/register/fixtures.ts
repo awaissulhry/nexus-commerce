@@ -3,8 +3,8 @@ import { defineDesignScreen } from '../../../lib/design/design-screen'
 import { DEMO_COMPANIES } from '../../../shell/design-data'
 import { at, canFor, COMPANY_ID, inShell, NOW, PREFIX, uid, type RoleCase } from '../../quality/_shared/fixtures'
 import { failedRead, ready, reading, type Read } from '../../quality/_shared/model'
-import type { Entry, EntryDetail, PartyOption, ReversedRelease, StyleOption, Trace } from './api'
-import { blankDraft, LIST_MAX, PAGE, tileCounts, viewRows, type ListDialog, type NewEntryDraft, type NewEntryModel, type RegisterListModel, type RegisterView } from './model'
+import type { Entry, EntryDetail, PartyOption, RegisterCounts, ReversedRelease, StyleOption, Trace } from './api'
+import { addressState, blankDraft, PAGE, type ListDialog, type NewEntryDraft, type NewEntryModel, type RegisterAddress, type RegisterListModel, type RegisterView } from './model'
 import { RegisterListView } from './view/RegisterListView'
 
 /**
@@ -153,10 +153,23 @@ export const ENTRIES: Entry[] = [
   }),
 ]
 
-const OPEN = ENTRIES.filter((row) => row.status === 'OPEN')
-const CLOSED = ENTRIES.filter((row) => row.status === 'CLOSED')
-// B-W2b-271: one recall in progress (on REG-DEMO-2026-0007), as GET /compliance/recalls?status=ACTIVE counts it.
-export const TILES = tileCounts(OPEN, CLOSED, LIST_MAX, 1)
+/** What the API answers for a view (register.ts VIEW_WHERE), over the made-up rows. B-W2b-271: one recall in progress (on REG-DEMO-2026-0007). */
+const VIEW_ROWS: Readonly<Record<RegisterView, (row: Entry) => boolean>> = {
+  all: () => true,
+  open: (row) => row.status === 'OPEN',
+  closed: (row) => row.status === 'CLOSED',
+  risk: (row) => row.status === 'OPEN' && row.risk === 'YES',
+  assessing: (row) => row.status === 'OPEN' && row.risk === 'ASSESSING',
+  uninformed: (row) => row.status === 'OPEN' && row.distributorsInformedAt === null,
+  notices: (row) => row.status === 'OPEN' && row.risk === 'YES' && row.authorityNotifiedAt === null,
+  recalls: (row) => row.reference.endsWith('0007'),
+}
+const countsOf = (rows: readonly Entry[]): RegisterCounts => {
+  const { all, ...views } = VIEW_ROWS
+  return Object.fromEntries(Object.entries(views).map(([view, keep]) => [view, rows.filter(keep).length])) as unknown as RegisterCounts
+}
+export const TILES = countsOf(ENTRIES)
+const address = (over: Partial<RegisterAddress> = {}): RegisterAddress => ({ ...addressState(null), ...over })
 const DEPTH_TILES = { notices: { drafts: 1, sentThisYear: 3 }, recalls: { unitsStillOut: 9 } }
 
 /** B-W2b-271: the register with the two kinds B-W2b-260 added (a withdrawal, an entry opened by an authority request). */
@@ -320,20 +333,12 @@ export const newModel = (over: Partial<NewEntryModel> = {}, draft: Partial<NewEn
 })
 
 function listModel(role: RoleCase, over: Partial<RegisterListModel> = {}): RegisterListModel {
-  const view: RegisterView = over.view ?? 'all'
-  const filtered =
-    view === 'all'
-      ? ENTRIES
-      : view === 'closed'
-        ? CLOSED
-        : viewRows(view, OPEN, new Set([ENTRIES.find((row) => row.reference.endsWith('0007'))!.id])).filter((row) => (view === 'risk' ? row.risk === 'YES' : view === 'assessing' ? row.risk === 'ASSESSING' : true))
+  const filtered = ENTRIES.filter(VIEW_ROWS[over.address?.view ?? 'all'])
   return {
     prefix: PREFIX,
     can: canFor(role),
     rows: ready(filtered),
-    view,
-    filters: {},
-    query: '',
+    address: address(),
     limit: PAGE,
     tiles: TILES,
     depthTiles: DEPTH_TILES,
@@ -386,57 +391,57 @@ export const designScreen = defineDesignScreen<RegisterDesignModel>({
       note: 'The production manager template holds compliance.register.view, not manage.',
     },
     { id: 'sales', label: 'Sales: no permission (which one, who grants it)', model: { role: 'sales', list: listModel('sales') } },
-    { id: 'tile-open', label: 'Tile pressed: open entries', model: { role: 'owner', list: listModel('owner', { view: 'open' }) } },
-    { id: 'tile-risk', label: 'Tile pressed: may present a risk – open', model: { role: 'owner', list: listModel('owner', { view: 'risk' }) } },
-    { id: 'tile-assessing', label: 'Tile pressed: risk being assessed', model: { role: 'owner', list: listModel('owner', { view: 'assessing' }) } },
+    { id: 'tile-open', label: 'Tile pressed: open entries', model: { role: 'owner', list: listModel('owner', { address: address({ view: 'open' }) }) } },
+    { id: 'tile-risk', label: 'Tile pressed: may present a risk – open', model: { role: 'owner', list: listModel('owner', { address: address({ view: 'risk' }) }) } },
+    { id: 'tile-assessing', label: 'Tile pressed: risk being assessed', model: { role: 'owner', list: listModel('owner', { address: address({ view: 'assessing' }) }) } },
     {
       id: 'tile-uninformed',
       label: 'Tile pressed: distributors not yet informed',
-      model: { role: 'owner', list: listModel('owner', { view: 'uninformed' }) },
+      model: { role: 'owner', list: listModel('owner', { address: address({ view: 'uninformed' }) }) },
       note: 'Open entries not yet marked as informed (the list rows carry no duties: an entry whose goods never left is listed too).',
     },
-    { id: 'tile-closed', label: 'Tile pressed: closed', model: { role: 'owner', list: listModel('owner', { view: 'closed' }) } },
+    { id: 'tile-closed', label: 'Tile pressed: closed', model: { role: 'owner', list: listModel('owner', { address: address({ view: 'closed' }) }) } },
     // B-W2b-271 (design rg-metrics W2b, rg-grid W2b): the two W2b tiles and the new kinds in the grid.
     {
       id: 'w2b-tile-notices',
       label: 'W2b · Tile pressed: authority notices due (risk yes, no notice sent)',
-      model: { role: 'owner', list: listModel('owner', { view: 'notices' }) },
+      model: { role: 'owner', list: listModel('owner', { address: address({ view: 'notices' }) }) },
       note: 'The hint says the drafts and the notices sent this year (GET /compliance/authority-notices tiles).',
     },
-    { id: 'w2b-tile-recalls', label: 'W2b · Tile pressed: recalls in progress (the entries an active recall names)', model: { role: 'owner', list: listModel('owner', { view: 'recalls' }) } },
+    { id: 'w2b-tile-recalls', label: 'W2b · Tile pressed: recalls in progress (the entries an active recall names)', model: { role: 'owner', list: listModel('owner', { address: address({ view: 'recalls' }) }) } },
     {
       id: 'w2b-kinds',
       label: 'W2b · The grid with a withdrawal and an entry opened by an authority request',
-      model: { role: 'owner', list: listModel('owner', { rows: ready(W2B_ENTRIES), tiles: tileCounts(W2B_ENTRIES.filter((row) => row.status === 'OPEN'), CLOSED, LIST_MAX, 1) }) },
+      model: { role: 'owner', list: listModel('owner', { rows: ready(W2B_ENTRIES), tiles: countsOf(W2B_ENTRIES) }) },
     },
     {
       id: 'w2b-filter-withdrawal',
       label: 'W2b · Filter: kind Withdrawal',
-      model: { role: 'owner', list: listModel('owner', { filters: { kind: 'WITHDRAWAL' }, rows: ready(W2B_ENTRIES.filter((row) => row.kind === 'WITHDRAWAL')) }) },
+      model: { role: 'owner', list: listModel('owner', { address: address({ f: 'kind:WITHDRAWAL' }), rows: ready(W2B_ENTRIES.filter((row) => row.kind === 'WITHDRAWAL')) }) },
     },
     {
       id: 'w2b-tiles-unread',
-      label: 'W2b · The notices and recalls could not be counted (the other tiles still count)',
-      model: { role: 'owner', list: listModel('owner', { tiles: { ...TILES, recalls: null }, depthTiles: { notices: null, recalls: null } }) },
+      label: 'W2b · The words under the notices and the recalls could not be read (the tiles still count)',
+      model: { role: 'owner', list: listModel('owner', { depthTiles: { notices: null, recalls: null } }) },
     },
     {
       id: 'filtered',
       label: 'Filters and search: kind Complaint, “sleeve”',
-      model: { role: 'owner', list: listModel('owner', { filters: { kind: 'COMPLAINT' }, query: 'sleeve', rows: ready(ENTRIES.filter((row) => row.reference.endsWith('0004'))) }) },
+      model: { role: 'owner', list: listModel('owner', { address: address({ f: 'kind:COMPLAINT', q: 'sleeve' }), rows: ready(ENTRIES.filter((row) => row.reference.endsWith('0004'))) }) },
     },
-    { id: 'filtered-empty', label: 'No entry matches these filters', model: { role: 'owner', list: listModel('owner', { query: 'zzz', rows: ready([]) }) } },
+    { id: 'filtered-empty', label: 'No entry matches these filters', model: { role: 'owner', list: listModel('owner', { address: address({ q: 'zzz' }), rows: ready([]) }) } },
     {
       id: 'empty',
       label: 'First day: the register is empty',
-      model: { role: 'owner', list: listModel('owner', { rows: ready([]), tiles: tileCounts([], []) }) },
+      model: { role: 'owner', list: listModel('owner', { rows: ready([]), tiles: countsOf([]) }) },
     },
-    { id: 'loading', label: 'Loading', model: { role: 'owner', list: listModel('owner', { rows: loadingRead, tiles: {}, asOf: null, live: 'connecting' }) } },
+    { id: 'loading', label: 'Loading', model: { role: 'owner', list: listModel('owner', { rows: loadingRead, tiles: undefined, asOf: null, live: 'connecting' }) } },
     {
       id: 'error',
       label: "The API didn't answer",
       model: {
         role: 'owner',
-        list: listModel('owner', { rows: failedRead('problem.unavailable'), tiles: { open: null, risk: null, notices: null, recalls: null, assessing: null, uninformed: null, closed: null }, depthTiles: null, asOf: null, live: 'offline' }),
+        list: listModel('owner', { rows: failedRead('problem.unavailable'), tiles: null, depthTiles: null, asOf: null, live: 'offline' }),
       },
       note: 'Never drawn as an empty list; the tiles say they could not count.',
     },

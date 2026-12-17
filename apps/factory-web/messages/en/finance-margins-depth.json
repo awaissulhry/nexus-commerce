@@ -43,10 +43,6 @@
     "unknown": "Not known yet",
     "active": "Showing only these: press again for every order"
   },
-  "filter": {
-    "below": "Below the floor",
-    "clear": "Show every order (clear Below the floor)"
-  },
   "detail": {
     "floorTitle": "Margin floor",
     "quotedBelow": "Its quote was approved below the floor: a yes let it through."

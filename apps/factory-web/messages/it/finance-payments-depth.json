@@ -835,14 +835,6 @@
       "holding": {
         "body": "Ogni sollecito può procedere. Bloccane uno dall'interno di un sollecito.",
         "title": "Nessun blocco attivo"
-      },
-      "lifted": {
-        "body": "Qui compaiono i blocchi tolti da una persona.",
-        "title": "Nessun blocco tolto"
-      },
-      "over": {
-        "body": "Qui compaiono i blocchi con l'ultimo giorno passato.",
-        "title": "Nessun blocco scaduto"
       }
     },
     "failed": "Impossibile caricare i blocchi: {reason}",
@@ -885,9 +877,7 @@
     "rowMenu": "Azioni per il blocco su {invoice}",
     "rows": {
       "all": "Tutti",
-      "holding": "Attivi",
-      "lifted": "Tolti",
-      "over": "Scaduti"
+      "holding": "Attivi"
     },
     "rowsLabel": "Righe",
     "state": {
@@ -896,7 +886,8 @@
       "over": "Scaduto"
     },
     "title": "Blocchi dei solleciti",
-    "untilLifted": "Finché non viene tolto"
+    "untilLifted": "Finché non viene tolto",
+    "cut": "Si vedono solo i {count} blocchi più recenti. Usa i filtri per trovare i più vecchi."
   },
   "tile": {
     "notPlaced": "Non collocati su una fattura",

@@ -4,10 +4,10 @@ import { auditEntrySchema, listAudit, type AuditPage, type AuditQuery } from '..
 
 /**
  * The audit search in depth (B-W2b-413 on B-W2b-399's API; PLT-077; design admin.audit "Table view" filters + "IP (W2b)"):
- * with an address typed the log is read from `GET /audit/search` (the same filters, matched through the sessions signed in
+ * with an address typed the log is read from `GET /audit/search` (the same filters and bar, matched through the sessions signed in
  * from it: `ipMatch` SESSIONS), else from `GET /audit` as before; one entry's context (`GET /audit/entries/:id`) gives the
- * country of the session it was written in, when one is known ("IP in the table"). The export follows the address (its
- * `ip`, `from`, `to` terms are the export source's).
+ * country of the session it was written in, when one is known ("IP in the table"). The export follows the address (`ip`
+ * and `f` are the export source's own terms).
  */
 
 const searchAnswer = z.object({ entries: z.array(auditEntrySchema), nextBefore: z.string().nullable(), ipMatch: z.enum(['SESSIONS']).nullable() })
@@ -27,6 +27,7 @@ export async function readAudit(api: ApiClient, query: AuditQuery): Promise<Audi
       companyId: query.companyId ?? undefined,
       siteId: query.siteId ?? undefined,
       requestId: query.requestId ?? undefined,
+      f: query.f || undefined,
       view: query.view ?? undefined,
       from: query.from ?? undefined,
       to: query.to ?? undefined,

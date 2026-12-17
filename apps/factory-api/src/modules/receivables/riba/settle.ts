@@ -89,7 +89,7 @@ export async function listUnpaid(caller: CommandCaller, query: { readonly compan
   const context = officeContextOf(caller)
   const scope = scopeWhere(actorOf(context), RECEIVABLES_VIEW, { company: 'companyId', party: 'partyId' })
   return caller.withClient(async (db) => {
-    const rows = await db.ribaItem.findMany({ where: { AND: [scope as object, { status: 'UNPAID' }, query.companyId ? { companyId: query.companyId } : {}] }, orderBy: [{ settledOn: 'desc' }, { id: 'asc' }], take: 1000, select: { id: true, batchId: true, companyId: true, partyId: true, invoiceId: true, instalment: true, dueDate: true, settledOn: true, amount: true, unpaidFee: true } })
+    const rows = await db.ribaItem.findMany({ where: { AND: [scope as object, { status: 'UNPAID' }, query.companyId ? { companyId: query.companyId } : {}] }, orderBy: [{ settledOn: 'desc' }, { id: 'asc' }], /* N33: every one (it took the newest 1000 and dropped the settled ones after) */ select: { id: true, batchId: true, companyId: true, partyId: true, invoiceId: true, instalment: true, dueDate: true, settledOn: true, amount: true, unpaidFee: true } })
     // Presented again since (a live item of the same instalment in a later batch): no longer waiting.
     const again = rows.length === 0 ? [] : await db.ribaItem.findMany({ where: { invoiceId: { in: [...new Set(rows.map((row) => row.invoiceId))] }, OR: [{ batch: { status: 'DRAFT' } }, { batch: { status: 'ISSUED' }, status: { in: ['ISSUED', 'PAID'] } }] }, select: { invoiceId: true, instalment: true } })
     const presented = new Set(again.map((item) => `${item.invoiceId}|${item.instalment}`))

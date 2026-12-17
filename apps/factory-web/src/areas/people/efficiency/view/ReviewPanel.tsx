@@ -10,9 +10,12 @@ import { Button, Pill } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { STANDARD_REVIEW_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
+import { todayIn } from '../../_shared/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import { listFilter, rowChoices } from '../../../../list-frame/filters/model'
 import type { ReviewEntry } from '../api'
-import { decisionHeld, differenceText, leftOutWeight, operationLabel, reviewHeld, standardText, styleLabel } from '../model'
+import { decisionHeld, differenceText, leftOutWeight, operationLabel, REVIEW_BAR, reviewHeld, reviewUnder, standardText, styleLabel } from '../model'
 import type { BulkState, EfficiencyActions, EfficiencyModel } from './EfficiencyView'
 import { idleWordsKey, SectionFailed } from './FiguresPanels'
 
@@ -29,7 +32,19 @@ export function ReviewPanel({ model, actions, onHelp }: Props) {
   const locale = useLocale()
   const read = model.review
   const value = read.status === 'ready' ? read.value : null
-  const rows = value ? value.queue : read.status === 'error' ? [] : null
+  // N33: the queue's filter bar, over the rows the page read whole.
+  const term = REVIEW_BAR.term(model.address)
+  const bar = listFilter(STANDARD_REVIEW_FILTERS, {
+    term,
+    onTerm: (next) => actions?.onAddress?.(REVIEW_BAR.change(model.address, next)),
+    words: { reason: (value) => t(`review.reason.${value}`) },
+    labels: { product: t('operations.style'), operation: t('operations.operation'), reason: t('review.why'), since: t('review.since') },
+    own: {
+      product: rowChoices(value?.queue ?? [], (row) => ({ value: row.style.id, label: styleLabel(row) })),
+      operation: rowChoices(value?.queue ?? [], (row) => ({ value: row.operation.id, label: operationLabel(row) })),
+    },
+  })
+  const rows = useMemo(() => (value ? reviewUnder(value.queue, term, todayIn(model.timeZone)) : read.status === 'error' ? [] : null), [value, term, read.status, model.timeZone])
   const [selected, setSelected] = useState<string[]>([])
   const picked = (rows ?? []).filter((row) => selected.includes(row.routingOperationId))
   const weight = value ? leftOutWeight(value) : 'none'
@@ -81,6 +96,7 @@ export function ReviewPanel({ model, actions, onHelp }: Props) {
         count={rows ? t('review.count', { count: rows.length }) : read.status === 'loading' ? t('common.loading') : null /* owr-gh-s2-nl-people V05-P06: no "Loading…" while the list only waits */}
         tools={<b className="fw-ef-list-title">{t('section.review')}</b>}
         listKey="people.efficiency.review"
+        filter={bar}
         isRowSelectable={(row) => {
           const why = reviewHeld(row)
           return why ? t(why) : null
@@ -106,7 +122,7 @@ export function ReviewPanel({ model, actions, onHelp }: Props) {
             <SectionFailed title={t('review.failed')} problem={read.problem} onRetry={actions?.onRetryReview} />
           ) : read.status === 'idle' ? (
             <EmptyState title={t(idleWordsKey(model.sight))} />
-          ) : rows && rows.length === 0 ? (
+          ) : value && value.queue.length === 0 ? (
             <EmptyState title={weight === 'none' ? t('review.empty') : t('review.emptyLeftOut')} />
           ) : null
         }

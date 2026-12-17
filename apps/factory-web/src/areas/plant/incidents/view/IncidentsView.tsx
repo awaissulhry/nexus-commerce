@@ -2,19 +2,21 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, CheckCheck, Eye, EyeOff, MoreHorizontal, Plus, X } from 'lucide-react'
+import { AlertTriangle, CheckCheck, Eye, EyeOff, MoreHorizontal, Plus } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type Metric } from '@nexus/ui/components'
 import { PrivacyNote } from '@nexus/ui/components/PrivacyNote/index'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Skeleton, Tag } from '@nexus/ui/primitives'
+import { INCIDENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { Modal, useDsWords, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { isListKey } from '../../../../list-frame/model'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
 import type { IncidentPerson, IncidentRow } from '../api'
-import { addressTerms, filtered, INCIDENTS_PATH, ROWS, STATUS_FILTERS, tileActive, tileFilter, tilesOf, whereText, type TileId } from '../model'
+import { addressTerms, filtered, INCIDENTS_BAR, INCIDENTS_PATH, tileActive, tileFilters, tilesOf, VIEWS, whereText, type IncidentsAddress, type TileId } from '../model'
 import type { IncidentsPageActions, IncidentsPageModel } from '../view-model'
 import '../incidents.css'
 import { DeadlineText, FilingStateTag, INCIDENT_NAMESPACES, KeysModal, KindTag, LIST_KEYS, NoIncidentsAccess, PeopleLaw, SectionFailed, SectionHead, SeverityTag, StatusTag, useWhen, useWords } from './parts'
@@ -26,7 +28,7 @@ export type { IncidentsPageActions, IncidentsPageModel } from '../view-model'
  * SCR-210 — Plant › Health & safety › Incidents (design plant.incidents; QHS-265, QHS-268, QHS-270): the band (the nearest
  * INAIL deadline as a live chip and when it was read; Report an incident, `c`; ⋯ export and print, both anonymised; the keys),
  * the critical banner (an INAIL deadline under 24 h or late, never missed: Open → the record's Authority notice), the five
- * tiles (each a filter of the list but Actions overdue), and the list — anonymised by default, Rows ▾, status, the number,
+ * tiles (each a filter of the list but Actions overdue), and the list — anonymised by default, the filter bar (N33), Rows ▾, the number,
  * Site from the top bar (a Site column with "All sites"), "Show people" for the safety and HR roles (a recorded read, said
  * first; the names live in the page's state only), Mark seen N, Export N. One view model, nothing fetched; the page fills the
  * main area (no max-width); every word from the catalogues; every held button says why.
@@ -196,7 +198,6 @@ function TilesSection({ model, actions }: { model: IncidentsPageModel; actions?:
   const t = useWords()
   const counts = model.counts.status === 'ready' ? model.counts.value : null
   const metrics: Metric[] = tilesOf(counts).map((tile): Metric => {
-    const filter = tileFilter(tile.id, model.today)
     const value = tile.value === null ? (model.counts.status === 'loading' ? <Skeleton width={40} height={24} /> : '—') : String(tile.value)
     const accent = (tile.id === 'inailOpen' || tile.id === 'actionsOverdue') && (tile.value ?? 0) > 0 ? { accent: 'var(--nds-danger)' } : tile.id === 'hazardsOpen' && (tile.value ?? 0) > 0 ? { accent: 'var(--nds-warning)' } : {}
     return {
@@ -204,7 +205,7 @@ function TilesSection({ model, actions }: { model: IncidentsPageModel; actions?:
       value,
       hint: t(`tile.${tile.id}.hint`),
       ...accent,
-      ...(filter ? { onClick: () => actions?.onTile?.(tile.id as TileId), active: tileActive(tile.id, model.address, model.today) } : {}),
+      ...(tileFilters(tile.id) ? { onClick: () => actions?.onTile?.(tile.id as TileId), active: tileActive(tile.id, model.address) } : {}),
     }
   })
   return (
@@ -314,30 +315,21 @@ function ListSection({ model, actions, onHelp }: { model: IncidentsPageModel; ac
   )
 
   const tools = (
-    <span className="fw-inc-tools">
-      <Select size="sm" aria-label={t('list.rows')} value={address.rows ?? ''} onChange={(event) => actions?.onAddress?.({ rows: (event.target.value || null) as typeof address.rows })}>
-        <option value="">{t('rows.all')}</option>
-        {ROWS.map((row) => (
-          <option key={row} value={row}>
-            {t(`rows.${row}`)}
-          </option>
-        ))}
-      </Select>
-      <Select size="sm" aria-label={t('list.status')} value={address.status ?? ''} onChange={(event) => actions?.onAddress?.({ status: (event.target.value || null) as typeof address.status })}>
-        <option value="">{t('statusFilter.default')}</option>
-        {STATUS_FILTERS.map((status) => (
-          <option key={status} value={status}>
-            {t(`statusFilter.${status}`)}
-          </option>
-        ))}
-      </Select>
-      {filtered(address) && (
-        <Button size="sm" variant="quiet" onClick={() => actions?.onAddress?.({ rows: null, status: null, from: null, to: null, q: null })}>
-          <X size={13} aria-hidden /> {t('list.clear')}
-        </Button>
-      )}
-    </span>
+    <Select size="sm" aria-label={t('list.rows')} value={address.view} onChange={(event) => actions?.onAddress?.(INCIDENTS_BAR.view(address, event.target.value as IncidentsAddress['view']))}>
+      {VIEWS.map((view) => (
+        <option key={view} value={view}>
+          {t(`rows.${view}`)}
+        </option>
+      ))}
+    </Select>
   )
+  const bar = listFilter(INCIDENT_FILTERS, {
+    term: INCIDENTS_BAR.term(address),
+    onTerm: (term) => actions?.onAddress?.(INCIDENTS_BAR.change(address, term)),
+    labels: { date: t('col.occurredAt') },
+    words: { kind: (value) => t(`kind.${value}`), severity: (value) => t(`severity.${value}`), status: (value) => t(`status.${value}`) },
+    hide: scope.allSites ? [] : ['site'],
+  })
 
   const peopleHeld = can.people ? (rows && rows.length === 0 ? t('held.noRows') : null) : t('held.noPeople')
   const peopleToggle =
@@ -362,7 +354,7 @@ function ListSection({ model, actions, onHelp }: { model: IncidentsPageModel; ac
   const state =
     model.list.status === 'error' ? (
       <SectionFailed title={t('list.failed')} problem={model.list.problem} onRetry={actions?.onRetryList} />
-    ) : rows && rows.length === 0 ? (
+    ) : rows && rows.length === 0 && (filtered(address) || !bar.term) ? (
       filtered(address) ? (
         <EmptyState title={t('list.noneMatchTitle')} description={t('list.noneMatch')} />
       ) : (
@@ -397,6 +389,7 @@ function ListSection({ model, actions, onHelp }: { model: IncidentsPageModel; ac
         count={rows ? t('list.count', { count: rows.length }) : '—'}
         search={search}
         tools={tools}
+        filter={bar}
         selection={{
           selected,
           onChange: (ids) => actions?.onSelected?.(ids),

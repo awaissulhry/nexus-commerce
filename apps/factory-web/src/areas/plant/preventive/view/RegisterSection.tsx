@@ -2,17 +2,20 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { BookCheck, Printer, X } from 'lucide-react'
+import { BookCheck, Printer } from 'lucide-react'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { EmptyState } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Select, Tag } from '@nexus/ui/primitives'
+import { Button, Tag } from '@nexus/ui/primitives'
+import { CHECK_RESULT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { ListFilterBar } from '../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
 import type { CheckResult } from '../api'
-import { CHECK_OUTCOMES, preventiveAddressText, printOfChosen, reportState, typeLabel, withAddress } from '../model'
+import { preventiveAddressText, printOfChosen, REGISTER_BAR, reportState, typeLabel, withAddress } from '../model'
 import type { PreventivePageActions, PreventivePageModel } from '../view-model'
 import { OutcomePill, PAGE_KEYS, SectionFailed, SectionHead, useDay, useWords } from './parts'
 
@@ -22,7 +25,7 @@ export const REGISTER_LAW = 'D.Lgs. 81/2008 art. 71'
 /**
  * Check register (design sec register; QHS-205): every result, newest first — day, machine, check, body or inspector,
  * outcome, the report (its file, else "missing" while the result is in force), the job a failed check made, next due,
- * kept until; a correction and the result it corrects say so. The tile "Reports missing" and an outcome filter; Export N
+ * kept until; a correction and the result it corrects say so. The filter bar (N33; the tile "Reports missing" is one of its fields); Export N
  * of the chosen rows (the register's export source), the frame's Export ▾ for the whole view. Enter opens the result.
  */
 export function RegisterSection({ model, actions, onHelp }: { model: PreventivePageModel; actions?: PreventivePageActions | undefined; onHelp: () => void }) {
@@ -135,21 +138,21 @@ export function RegisterSection({ model, actions, onHelp }: { model: PreventiveP
     return built
   }, [t, locale, day, scope.allSites, model.prefix, model.path, address, actions])
 
+  // Drawn by the section, above the rows, the reading and a read that failed: the bar never goes away with them.
+  const bar = listFilter(CHECK_RESULT_FILTERS, {
+    term: REGISTER_BAR.term(address),
+    onTerm: (term) => actions?.onAddress?.(REGISTER_BAR.change(address, term)),
+    words: { outcome: (value) => t(`outcome.${value}`) },
+    hide: scope.allSites ? [] : ['site'],
+    drawn: true,
+  })
   const head = (
-    <SectionHead id="fw-pv-register" title={t('register.title')} note={<LawRef law={REGISTER_LAW} plain={t('register.law')} labels={ds.lawRef} />}>
-      <label className="fw-pv-filter">
-        <span className="fw-pv-muted">{t('register.outcome')}</span>
-        <Select value={address.outcome ?? ''} aria-label={t('register.outcome')} onChange={(event) => actions?.onAddress?.({ outcome: (event.target.value || null) as PreventivePageModel['address']['outcome'] })}>
-          <option value="">{t('register.anyOutcome')}</option>
-          {CHECK_OUTCOMES.map((outcome) => (
-            <option key={outcome} value={outcome}>
-              {t(`outcome.${outcome}`)}
-            </option>
-          ))}
-        </Select>
-      </label>
-      <ScopeSiteChip model={scope} />
-    </SectionHead>
+    <>
+      <SectionHead id="fw-pv-register" title={t('register.title')} note={<LawRef law={REGISTER_LAW} plain={t('register.law')} labels={ds.lawRef} />}>
+        <ScopeSiteChip model={scope} />
+      </SectionHead>
+      <ListFilterBar filter={bar} />
+    </>
   )
 
   if (model.register.status === 'error') {
@@ -160,15 +163,6 @@ export function RegisterSection({ model, actions, onHelp }: { model: PreventiveP
       </>
     )
   }
-
-  const tools = address.missing ? (
-    <span className="fw-pv-tools">
-      <Tag tone="warning">{t('tile.REPORTS_MISSING.label')}</Tag>
-      <Button size="sm" variant="quiet" onClick={() => actions?.onAddress?.({ missing: false })}>
-        <X size={13} aria-hidden /> {t('list.clearTile')}
-      </Button>
-    </span>
-  ) : null
 
   return (
     <>
@@ -181,7 +175,7 @@ export function RegisterSection({ model, actions, onHelp }: { model: PreventiveP
         rowId={(row) => row.id}
         columns={columns}
         count={rows ? t(paged?.next ? 'register.countMore' : 'register.count', { count: rows.length }) : '—'}
-        tools={tools}
+        filter={bar}
         selection={{
           selected,
           onChange: setSelected,
@@ -197,8 +191,8 @@ export function RegisterSection({ model, actions, onHelp }: { model: PreventiveP
         onHelp={onHelp}
         onOpen={(row) => actions?.onAddress?.({ result: row.id, plan: null })}
         state={
-          rows && rows.length === 0 ? (
-            <EmptyState icon={<BookCheck size={22} aria-hidden />} title={t(address.missing || address.outcome ? 'register.noneFilteredTitle' : 'register.noneTitle')} description={t(address.missing || address.outcome ? 'register.noneFiltered' : 'register.none')} />
+          rows && rows.length === 0 && !bar.term ? (
+            <EmptyState icon={<BookCheck size={22} aria-hidden />} title={t('register.noneTitle')} description={t('register.none')} />
           ) : undefined
         }
         cards={{ fields: { check: { role: 'title' } } }}

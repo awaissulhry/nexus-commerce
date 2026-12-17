@@ -6,7 +6,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useOfficeScope } from '../../../../shell/scope/scope-context'
 import { readProblem } from '../../_shared/model'
 import { getMatrix } from '../api'
-import { printIdsOf, rowsShown, skillsAddressOf, skillsCan } from '../model'
+import { printIdsOf, SKILLS_BAR, skillsAddressOf, skillsCan } from '../model'
 import { MatrixPrintView, type MatrixPrintModel } from './view/MatrixPrintView'
 
 /**
@@ -27,9 +27,9 @@ export function MatrixPrint() {
   useEffect(() => {
     if (!can.view) return setMatrix({ value: null, problem: 'problem.forbidden' })
     let live = true
-    getMatrix(api, { siteId: scope.siteId, tile: address.tile, sort: address.sort, q: address.q })
+    getMatrix(api, { siteId: scope.siteId, tile: address.tile, sort: address.sort, q: address.q, f: SKILLS_BAR.term(address) })
       .then((value) => {
-        const rows = rowsShown(value.rows, address).filter((row) => ids.length === 0 || ids.includes(row.employeeId))
+        const rows = value.rows.filter((row) => ids.length === 0 || ids.includes(row.employeeId))
         if (live) setMatrix({ value: { ...value, rows }, problem: null })
       })
       .catch((error: unknown) => live && setMatrix({ value: null, problem: readProblem(error) }))

@@ -49,16 +49,17 @@ export interface OperationFilters {
   q: string
   /** A department (work centre kind) of an older link, or ''. */
   kind: '' | WorkCentreKind
-  /** N33: the filter bar's own term (`?f=`). */
+  /** N33: the filter bar's own term (`?f=`), and the one of the SMV changes waiting (`?f2=`), a list of its own. */
   f: string
+  f2: string
 }
 
-export const NO_FILTERS: OperationFilters = { view: 'open', q: '', kind: '', f: '' }
+export const NO_FILTERS: OperationFilters = { view: 'open', q: '', kind: '', f: '', f2: '' }
 
 /** The filters in the address (`?view=unused&q=…&f=…`), so a filtered list can be shared. */
 export function filtersOf(params: Pick<URLSearchParams, 'get'> | null): OperationFilters {
   const kind = params?.get('kind') ?? ''
-  return { view: viewOf(params?.get('view')), q: params?.get('q') ?? '', kind: (WORK_CENTRE_KINDS as readonly string[]).includes(kind) ? (kind as WorkCentreKind) : '', f: termOfAddress(params) }
+  return { view: viewOf(params?.get('view')), q: params?.get('q') ?? '', kind: (WORK_CENTRE_KINDS as readonly string[]).includes(kind) ? (kind as WorkCentreKind) : '', f: termOfAddress(params), f2: termOfAddress(params, 'f2') }
 }
 
 export function searchOf(filters: OperationFilters): string {
@@ -67,6 +68,7 @@ export function searchOf(filters: OperationFilters): string {
   if (filters.kind) search.set('kind', filters.kind)
   if (filters.q.trim()) search.set('q', filters.q.trim())
   if (filters.f) search.set('f', filters.f)
+  if (filters.f2) search.set('f2', filters.f2)
   const text = search.toString()
   return text ? `?${text}` : ''
 }

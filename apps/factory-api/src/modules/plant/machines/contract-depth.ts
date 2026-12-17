@@ -6,6 +6,7 @@ import { HISTORY_MAX_DAYS } from '@nexus/factory-domain/plant/machines/history'
 import { SETTABLE_STATUSES } from '@nexus/factory-domain/plant/machines/status'
 import { MAX_TAG_COPIES, MAX_TAGS_AT_ONCE } from '@nexus/factory-domain/plant/machines/tag'
 import { DUE_STATES } from '@nexus/factory-domain/plant/statutory/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { FILE_SCAN_STATUSES, FILE_STATUSES } from '../../../platform/files/rules'
 import { presignedView } from '../../../platform/files/contract'
 import { PRINT_JOB_STATUSES } from '../../../platform/print/rules'
@@ -52,7 +53,8 @@ export const depthOut = output({
 })
 
 export const depthContract = defineContract({
-  querystring: input({ siteId: id().optional(), ids: csvIds.optional() }),
+  /** `q`, `f`: the search and the filter bar the two tiles count under (N33); the machines named are answered whatever they say. */
+  querystring: input({ siteId: id().optional(), ids: csvIds.optional(), q: z.string().trim().min(1).max(80).optional(), f: filterTerm() }),
   response: {
     200: output({
       /** Over the caller's machines in use (one site when asked). */

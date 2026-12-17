@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { problemKey } from '../../shared/model'
+import { useBarTerm } from '../../kit/use-bar-term' // N33
 import { refusalOf } from '../../documents/template-editor/model'
 import { listContactLanguages, setContactLanguage, type ContactLanguage } from './api'
 import { withOwn, type OwnChoice, type PartnerModel, type PartnerNotice, type PartnerRead } from './model'
@@ -13,7 +14,7 @@ import { PartnerLanguagesView } from './view/PartnerLanguagesView'
 const SEARCH_WAIT_MS = 300
 
 /**
- * Admin › Languages & formats › per partner contact (SCR-634, B-W2b-432): reads `GET /templates/languages/contacts?q&cursor`
+ * Admin › Languages & formats › per partner contact (SCR-634, B-W2b-432): reads `GET /templates/languages/contacts?f&q&cursor`
  * (parties.view; never asked without it), 50 a page with "Show more"; a contact's own language is written with the parties'
  * `PATCH …/contacts/:id` at the version read (parties.manage), one contact at a time — for the selected rows too, said in
  * ONE notice with each refused contact in words. A stale contact (409) is read again with its page.
@@ -24,6 +25,8 @@ export function PartnerLanguagesSection() {
   const held = useMemo(() => new Set(session.permissions), [session.permissions])
   const canView = held.has('parties.view')
   const canManage = held.has('parties.manage')
+  const { f, onBar } = useBarTerm() // N33
+  const reading = useRef(0)
   const [query, setQuery] = useState('')
   const [asked, setAsked] = useState('')
   const [read, setRead] = useState<PartnerRead>({ status: 'loading' })
@@ -42,13 +45,16 @@ export function PartnerLanguagesSection() {
 
   const load = useCallback(async () => {
     if (!canView) return
+    const turn = ++reading.current
     try {
-      const answer = await listContactLanguages(api, { q: asked })
+      const answer = await listContactLanguages(api, { f, q: asked })
+      if (turn !== reading.current) return // an answer to an older filter
       setRead({ status: 'ready', contacts: answer.contacts, nextCursor: answer.nextCursor, more: answer.nextCursor !== null })
     } catch (error) {
+      if (turn !== reading.current) return
       setRead({ status: 'failed', problem: problemKey(error) })
     }
-  }, [api, asked, canView])
+  }, [api, asked, canView, f])
 
   useEffect(() => {
     setRead({ status: 'loading' })
@@ -88,13 +94,14 @@ export function PartnerLanguagesSection() {
     if (stale) void load()
   }
 
-  const model: PartnerModel = { prefix: companyPrefix(session.company?.code ?? ''), canView, canManage, read, query, selected, saving, notice, loadingMore }
+  const model: PartnerModel = { prefix: companyPrefix(session.company?.code ?? ''), canView, canManage, read, query, f, selected, saving, notice, loadingMore }
 
   return (
     <PartnerLanguagesView
       model={model}
       actions={{
         onQuery: setQuery,
+        onBar,
         onSelect: setSelected,
         onRetry: () => {
           setRead({ status: 'loading' })
@@ -103,8 +110,9 @@ export function PartnerLanguagesSection() {
         onMore: () => {
           if (read.status !== 'ready' || !read.nextCursor || loadingMore) return
           setLoadingMore(true)
-          listContactLanguages(api, { q: asked, cursor: read.nextCursor })
-            .then((answer) => setRead((now) => (now.status === 'ready' ? { status: 'ready', contacts: [...now.contacts, ...answer.contacts], nextCursor: answer.nextCursor, more: answer.nextCursor !== null } : now)))
+          const turn = reading.current
+          listContactLanguages(api, { f, q: asked, cursor: read.nextCursor })
+            .then((answer) => setRead((now) => (now.status === 'ready' && turn === reading.current ? { status: 'ready', contacts: [...now.contacts, ...answer.contacts], nextCursor: answer.nextCursor, more: answer.nextCursor !== null } : now)))
             .catch((error: unknown) => setNotice({ key: problemKey(error), tone: 'danger' }))
             .finally(() => setLoadingMore(false))
         },

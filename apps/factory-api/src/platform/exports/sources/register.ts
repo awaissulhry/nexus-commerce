@@ -1,26 +1,28 @@
 import { REGISTER_VIEW } from '@nexus/factory-domain/compliance/register/permissions'
-import { REGISTER_KINDS, type RegisterKind, type RegisterRisk } from '@nexus/factory-domain/compliance/register/rules'
+import { REGISTER_KINDS, REGISTER_RISKS } from '@nexus/factory-domain/compliance/register/rules'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { EXPORT_LIMITS } from '@nexus/factory-domain/views/exports'
+import { REGISTER_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
+import { REGISTER_LIST_VIEWS } from '../../../modules/compliance/register/contract'
 import { listEntries, type ListQuery } from '../../../modules/compliance/register/register'
-import { defineExportSource } from '../source'
+import { barTermWith, defineExportSource } from '../source'
 
 /**
  * Compliance › PPE register (SCR-113, `/compliance/register`): the export of the register as the screen shows it. The
- * address is the list's own (apps/factory-web areas/compliance/register model.ts addressState and viewQuery):
- * `?view=all|open|risk|assessing|uninformed|closed` with `?kind=COMPLAINT|NON_CONFORMITY|RECALL` and `?risk=NO|ASSESSING|
- * YES` (a view's own risk wins), or a link's `?status=OPEN|CLOSED` (+ `risk`); nothing: every entry. `uninformed` is the
- * open entries whose distributors are not informed yet (the screen filters them the same way). The screen's search box
- * is not kept in its address, so it is not part of a view (named in the notes). Read through the module's listEntries
+ * address is the list's own (apps/factory-web areas/compliance/register model.ts addressState): `?view=` (VIEWS), the filter
+ * bar's `f` (N33, REGISTER_FILTERS), the search `q`, and an older link's `?kind=`, `?risk=` (a view's own risk wins) and
+ * `?status=OPEN|CLOSED`; nothing: every entry. Read through the module's listEntries
  * (compliance.register.view, its companies), newest report first; the list has no cursor: one read of every row. No
  * money. The reporter is the customer or supplier who reported it.
  */
 
 type Row = Awaited<ReturnType<typeof listEntries>>['entries'][number]
-type Query = Omit<ListQuery, 'limit'> & { readonly uninformed: boolean }
+type Query = Omit<ListQuery, 'limit'>
 
-const VIEWS = ['all', 'open', 'risk', 'assessing', 'uninformed', 'closed'] as const
+const VIEWS = ['all', 'open', 'closed', ...REGISTER_LIST_VIEWS] as const
 type View = (typeof VIEWS)[number]
+/** The views that choose the risk themselves. */
+const RISK_VIEWS: readonly View[] = ['risk', 'assessing', 'notices']
 
 /** Every row of the view in one read (no cursor): more than the file holds is refused by the engine. */
 const ALL_ROWS = EXPORT_LIMITS.maxRows + 1
@@ -33,39 +35,23 @@ export const register = defineExportSource<Query, Row>({
   query(address) {
     const asked = address.get('view') ?? ''
     const status = address.get('status')
-    const riskTerm = address.get('risk')
-    const kindTerm = address.get('kind')
-    // B-W2b-260: every kind of the register (REGISTER_KINDS), the withdrawal and the authority request among them.
-    const kind: RegisterKind | undefined = kindTerm !== null && (REGISTER_KINDS as readonly string[]).includes(kindTerm) ? (kindTerm as RegisterKind) : undefined
-    const risk: RegisterRisk | undefined = riskTerm === 'NO' || riskTerm === 'ASSESSING' || riskTerm === 'YES' ? riskTerm : undefined
+    const risk = address.get('risk')
     let view: View = 'all'
-    let filterRisk = risk
     if ((VIEWS as readonly string[]).includes(asked)) view = asked as View
-    else if (status === 'OPEN' && (risk === 'YES' || risk === 'ASSESSING')) {
-      view = risk === 'YES' ? 'risk' : 'assessing'
-      filterRisk = undefined
-    } else if (status === 'OPEN') view = 'open'
+    else if (status === 'OPEN') view = risk === 'YES' ? 'risk' : risk === 'ASSESSING' ? 'assessing' : 'open'
     else if (status === 'CLOSED') view = 'closed'
-    const base = { ...(kind ? { kind } : {}), ...(filterRisk ? { risk: filterRisk } : {}), uninformed: false }
-    switch (view) {
-      case 'open':
-        return { ...base, status: 'OPEN' }
-      case 'uninformed':
-        return { ...base, status: 'OPEN', uninformed: true }
-      case 'risk':
-        return { ...base, status: 'OPEN', risk: 'YES' }
-      case 'assessing':
-        return { ...base, status: 'OPEN', risk: 'ASSESSING' }
-      case 'closed':
-        return { ...base, status: 'CLOSED' }
-      default:
-        return base
-    }
+    const known = (values: readonly string[], value: string | null) => (value !== null && values.includes(value) ? value : null)
+    const f = barTermWith(address, REGISTER_FILTERS, {
+      status: view === 'open' ? 'OPEN' : view === 'closed' ? 'CLOSED' : null,
+      kind: known(REGISTER_KINDS, address.get('kind')),
+      risk: RISK_VIEWS.includes(view) ? null : known(REGISTER_RISKS, risk),
+    })
+    const q = address.get('q')?.trim()
+    return { ...(view === 'all' || view === 'open' || view === 'closed' ? {} : { view }), ...(f ? { f } : {}), ...(q ? { q } : {}) }
   },
   async read(caller, query) {
-    const { uninformed, ...rest } = query
-    const { entries } = await listEntries(caller, { ...rest, limit: ALL_ROWS })
-    return { rows: uninformed ? entries.filter((row) => row.status === 'OPEN' && row.distributorsInformedAt === null) : entries, next: null }
+    const { entries } = await listEntries(caller, { ...query, limit: ALL_ROWS })
+    return { rows: entries, next: null }
   },
   columns: {
     entry: { value: (row) => row.reference },

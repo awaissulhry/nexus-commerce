@@ -10,6 +10,7 @@ import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { QUALITY_LOTS_VIEW } from '@nexus/factory-domain/quality/lab/permissions'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
+import { CERTIFICATE_SCOPE } from '../certificates/certificates'
 import { countryOf, marketOfCountry, readMarkets } from '../gates/facts'
 import { noticeReach } from '../recall/notices'
 import { recallReach } from '../recall/recalls'
@@ -224,6 +225,7 @@ export interface Expiry extends ExpiryItem {
  * stops with its base when the base ends first — B-W2b-255) and accepted supplier declarations (B-W2b-256). With a brand, the
  * certificates that cover its styles or that it holds; declarations are per material (no brand).
  */
+// The brand wall: the status board has readers limited to some customers, so a certificate another customer holds is not named here.
 // B-W2b-266: the status board's "What expires next" reads the same calendar (the place's reader, company, brand, today, sight only).
 export async function expiriesOf(db: Reader, place: Pick<Place, 'actor' | 'company' | 'brand' | 'today' | 'sight'>, months: number, brandStyles: ReadonlySet<string> | null) {
   const end = windowEnd(place.today, months)
@@ -232,7 +234,7 @@ export async function expiriesOf(db: Reader, place: Pick<Place, 'actor' | 'compa
   if (place.sight.certificates) {
     const brandWhere = place.brand ? { OR: [{ holderPartyId: place.brand.id }, { coverage: { some: { status: 'ACTIVE', styleId: { in: [...(brandStyles ?? [])] } } } }] } : {}
     const certificates = await db.certificate.findMany({
-      where: AND(scopeWhere(place.actor, CERTIFICATES_VIEW, { company: { field: 'companyId', nullable: true } }), companyWhere(place, true), brandWhere, { status: { in: ['VALID', 'SUSPENDED'] } }, { OR: [{ validTo: window }, { baseCertificate: { validTo: window } }] }) as Prisma.CertificateWhereInput,
+      where: AND(scopeWhere(place.actor, CERTIFICATES_VIEW, CERTIFICATE_SCOPE), companyWhere(place, true), brandWhere, { status: { in: ['VALID', 'SUSPENDED'] } }, { OR: [{ validTo: window }, { baseCertificate: { validTo: window } }] }) as Prisma.CertificateWhereInput,
       select: { id: true, number: true, standard: true, status: true, validFrom: true, validTo: true, baseCertificate: { select: { validTo: true } } },
       orderBy: [{ validTo: 'asc' }, { number: 'asc' }],
       take: 500,
@@ -245,7 +247,7 @@ export async function expiriesOf(db: Reader, place: Pick<Place, 'actor' | 'compa
       items.push({ recordType: 'Certificate', recordId: row.id, label: row.number, validFrom: dayText(row.validFrom), validTo: stops, status: row.status, detail: row.standard, party: null, endsWithBase: stops !== own })
     }
     const declarations = await db.supplierDeclarationRequest.findMany({
-      where: AND(scopeWhere(place.actor, CERTIFICATES_VIEW, { company: 'companyId' }), companyWhere(place), { status: 'ACCEPTED', validTo: window }) as Prisma.SupplierDeclarationRequestWhereInput,
+      where: AND(scopeWhere(place.actor, CERTIFICATES_VIEW, { company: 'companyId', party: 'partyId' }), companyWhere(place), { status: 'ACCEPTED', validTo: window }) as Prisma.SupplierDeclarationRequestWhereInput,
       select: { id: true, number: true, kind: true, status: true, validTo: true, decidedAt: true, answeredAt: true, party: { select: { legalName: true, tradeName: true } } },
       orderBy: [{ validTo: 'asc' }, { number: 'asc' }],
       take: 500,

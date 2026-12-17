@@ -5,10 +5,12 @@ import { DECLARATIONS_CHECK, DECLARATIONS_GENERATE, DECLARATIONS_VIEW } from '@n
 import { composeDeclaration, contentOf, differences, sourceWords, wordsFor, type AnnexPoint, type Problem, type Source, type TranslationState } from '@nexus/factory-domain/compliance/declarations/rules'
 import { DRAFT_BANNER, fillWords } from '@nexus/factory-domain/compliance/declarations/template'
 import { publicDocAddress, publicDocCodeOf } from '@nexus/factory-domain/compliance/public-doc/code'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { DECLARATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 import { processEmail } from '../../../platform/email-out/service'
 import { dateDay, declarationsClock, DOCUMENT_SELECT, mayRead, mayWriteDocument, namesFor, officeOf, readVisibleDocument, refused, STYLE_SELECT, todayOf, type DocumentRow, type Reader } from './common'
 import { readComposition, readPhraseBook, readRevision } from './facts'
@@ -154,10 +156,26 @@ export interface ListQuery {
   readonly status?: 'DRAFT' | 'ISSUED' | 'SUPERSEDED' | 'WITHDRAWN' | undefined
   readonly language?: string | undefined
   readonly q?: string | undefined
+  /** N33: the filter bar (DECLARATION_FILTERS), and the tile "Superseded in 30 days". */
+  readonly f?: string | undefined
+  readonly recent?: 'SUPERSEDED' | undefined
   readonly limit?: number | undefined
+  /** The file reads on past the page's 500. */
+  readonly skip?: number | undefined
 }
 
 export const LIST_MAX = 500
+
+/** The documents a person sees: their companies', of styles they reach (by brand too, B-PR-10). The list, its tiles and its filter's choices. */
+export const declarationWall = (actor: Actor): Prisma.ComplianceDocumentWhereInput => ({
+  AND: [
+    scopeWhere(actor, DECLARATIONS_VIEW, { company: { field: 'companyId', nullable: true } }) as Prisma.ComplianceDocumentWhereInput,
+    { style: scopeWhere(actor, DECLARATIONS_VIEW, { company: { field: 'companyId', nullable: true }, party: { field: 'brandPartyId', nullable: true } }) as Prisma.StyleWhereInput },
+  ],
+})
+
+const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000
+const supersededLately = (): Prisma.ComplianceDocumentWhereInput => ({ status: 'SUPERSEDED', updatedAt: { gte: new Date(Date.now() - THIRTY_DAYS) } })
 
 /** GET /compliance/declarations: every DoC and leaflet the caller may see (styles of the companies reached). */
 export async function listDeclarations(caller: CommandCaller, query: ListQuery) {
@@ -165,22 +183,32 @@ export async function listDeclarations(caller: CommandCaller, query: ListQuery) 
   const actor = actorOf(context)
   const limit = Math.min(query.limit ?? LIST_MAX, LIST_MAX)
   return caller.withClient(async (db) => {
-    const reach = scopeWhere(actor, DECLARATIONS_VIEW, { company: { field: 'companyId', nullable: true } }) as Prisma.ComplianceDocumentWhereInput
-    const styleReach = scopeWhere(actor, DECLARATIONS_VIEW, { company: { field: 'companyId', nullable: true }, party: { field: 'brandPartyId', nullable: true } }) as Prisma.StyleWhereInput // B-PR-10: by brand too
-    const filters: Prisma.ComplianceDocumentWhereInput[] = [reach, { style: styleReach }]
+    const filters: Prisma.ComplianceDocumentWhereInput[] = [declarationWall(actor)]
     if (query.styleId) filters.push({ styleId: query.styleId })
     if (query.kind) filters.push({ kind: query.kind })
     if (query.origin) filters.push({ origin: query.origin })
-    if (query.status) filters.push({ status: query.status })
     if (query.language) filters.push({ language: query.language })
     if (query.q) filters.push({ OR: [{ number: { contains: query.q, mode: 'insensitive' } }, { style: { code: { contains: query.q, mode: 'insensitive' } } }, { style: { name: { contains: query.q, mode: 'insensitive' } } }] })
+    const asks = asksOf(actor, DECLARATION_FILTERS, query.f)
+    const whereOf = (of: typeof asks) => filterWhere<typeof DECLARATION_FILTERS, Prisma.ComplianceDocumentWhereInput>(DECLARATION_FILTERS, of, {
+      product: (ask) => ({ styleId: { in: [...ask.values] } }),
+      kind: (ask) => ({ kind: { in: [...ask.values] as CoverageKind[] } }),
+      status: (ask) => ({ status: { in: [...ask.values] as DocumentRow['status'][] } }),
+      origin: (ask) => ({ origin: { in: [...ask.values] as DocumentRow['origin'][] } }),
+      language: (ask) => ({ language: { in: [...ask.values] } }),
+      certificate: (ask) => ({ certificateId: { in: [...ask.values] } }),
+    })
+    const noStatus = new Map([...asks].filter(([key]) => key !== 'status'))
+    const count = (state: Prisma.ComplianceDocumentWhereInput) => db.complianceDocument.count({ where: { AND: [...filters, whereOf(noStatus), state] } })
+    const [issued, drafts, supersededIn30Days] = [await count({ status: 'ISSUED' }), await count({ status: 'DRAFT' }), await count(supersededLately())]
     const rows = await db.complianceDocument.findMany({
-      where: { AND: filters },
+      where: { AND: [...filters, whereOf(asks), ...(query.status ? [{ status: query.status }] : []), ...(query.recent ? [supersededLately()] : [])] },
       select: DOCUMENT_SELECT,
-      orderBy: [{ styleId: 'asc' }, { kind: 'asc' }, { revision: 'desc' }, { language: 'asc' }, { origin: 'asc' }],
+      orderBy: [{ styleId: 'asc' }, { kind: 'asc' }, { revision: 'desc' }, { language: 'asc' }, { origin: 'asc' }, { id: 'asc' }],
+      skip: query.skip ?? 0,
       take: limit + 1,
     })
-    return { declarations: await rowViews(db, rows.slice(0, limit)), more: rows.length > limit, asOf: toUtcIso(new Date()), gate: GATE }
+    return { declarations: await rowViews(db, rows.slice(0, limit)), more: rows.length > limit, tiles: { issued, drafts, supersededIn30Days }, asOf: toUtcIso(new Date()), gate: GATE }
   })
 }
 
@@ -271,7 +299,6 @@ export async function declarationsCoverage(caller: CommandCaller, query: { reado
       where: { AND: [styleReach, { status: 'ACTIVE', ppeCategory: { not: 'NOT_PPE' } }, ...(query.styleId ? [{ id: query.styleId }] : [])] },
       select: { id: true, code: true, name: true, companyId: true },
       orderBy: [{ code: 'asc' }],
-      take: LIST_MAX,
     })
     const revisions = await db.styleRevision.findMany({ where: { styleId: { in: styles.map((style) => style.id) } }, select: { styleId: true, revision: true, status: true } })
     const currentOf = (styleId: string): number | null => {

@@ -37,7 +37,7 @@ function list(role: PlantRole, over: Partial<RequestsListModel> = {}): RequestsC
     list: {
       prefix: PREFIX,
       can: canAs(role),
-      address: { view: 'open', tile: null, siteId: null },
+      address: { view: 'open', tile: null, siteId: null, open: null, report: false, machineId: null, f: '' },
       sites,
       rows: { items: DEEP_QUEUE, truncated: false, more: false, problem: null },
       locks: { items: [LOCK_SEW, LOCK_PRESS], problem: null },
@@ -147,9 +147,9 @@ export const designScreen = defineDesignScreen<RequestsCase>({
   view: RequestsDesign,
   cases: [
     { id: 'maintenance', label: 'Maintenance lead: the queue, unsafe first, the locked-machine banner', model: list('maintenance'), note: 'Enter opens a request; t starts triage; r reports a problem.' },
-    { id: 'tile-unsafe', label: 'Tile pressed: machines locked as unsafe', model: list('maintenance', { address: { view: 'open', tile: 'UNSAFE', siteId: null }, rows: { items: [DEEP.unsafe], truncated: false, more: false, problem: null } }) },
-    { id: 'tile-duplicates', label: 'Tile pressed: possible duplicates', model: list('maintenance', { address: { view: 'open', tile: 'DUPLICATES', siteId: null }, rows: { items: [DEEP.thread, DEEP.threadAgain], truncated: false, more: false, problem: null } }) },
-    { id: 'one-site', label: 'One site chosen (no Site column), and a closed request in "All"', model: list('maintenance', { address: { view: 'all', tile: null, siteId: SITES[0]!.id }, rows: { items: [...DEEP_QUEUE, DEEP.closed], truncated: false, more: true, problem: null } }) },
+    { id: 'tile-unsafe', label: 'Tile pressed: machines locked as unsafe', model: list('maintenance', { address: { view: 'open', tile: 'UNSAFE', siteId: null, open: null, report: false, machineId: null, f: '' }, rows: { items: [DEEP.unsafe], truncated: false, more: false, problem: null } }) },
+    { id: 'tile-duplicates', label: 'Tile pressed: possible duplicates', model: list('maintenance', { address: { view: 'open', tile: 'DUPLICATES', siteId: null, open: null, report: false, machineId: null, f: '' }, rows: { items: [DEEP.thread, DEEP.threadAgain], truncated: false, more: false, problem: null } }) },
+    { id: 'one-site', label: 'One site chosen (no Site column), and a closed request in "All"', model: list('maintenance', { address: { view: 'all', tile: null, siteId: SITES[0]!.id, open: null, report: false, machineId: null, f: '' }, rows: { items: [...DEEP_QUEUE, DEEP.closed], truncated: false, more: true, problem: null } }) },
     { id: 'detail-unsafe', label: 'Detail: an unsafe request waiting for its sign-safe (photo, voice note, a technician on the way)', model: list('maintenance', { detail: detail(UNSAFE_RECORD) }), note: 'S signs it safe (a fresh code); close and merge are held while it is locked; L is held: the machine is locked already.' },
     // ---- B-TH-271 (PL6, picture 40): the request's own thread docked in the window's right column (office notes only).
     { id: 'detail-thread', label: 'B-TH-271 · The request’s notes docked in the window (PL6): office notes only, Activity’s tools in its ⋯', model: list('maintenance', { detail: detail(THREAD_RECORD) }), note: 'The thread sits in the window’s right column (~40 % of the 1160 px window) beside the content, sticky while it scrolls. A maintenance request has no party: notes only, no "Reply to". J / K, A, M, C, D, L, S stay the window’s keys outside the thread.' },
@@ -201,7 +201,7 @@ export const designScreen = defineDesignScreen<RequestsCase>({
     { id: 'loading', label: 'Loading', model: list('maintenance', { rows: { items: null, truncated: false, more: false, problem: null }, tiles: null, asOf: null }) },
     { id: 'error', label: "The requests couldn't be read", model: list('maintenance', { rows: { items: null, truncated: false, more: false, problem: 'problem.unavailable' }, tiles: null }) },
     { id: 'empty', label: 'No open requests', model: list('maintenance', { rows: { items: [], truncated: false, more: false, problem: null }, tiles: { NEW: { count: 0, oldestMinutes: null }, UNSAFE: 0, DOWN: 0, WAITING: 0, DUPLICATES: 0 }, locks: { items: [], problem: null }, duplicates: { items: [], problem: null } }) },
-    { id: 'no-match', label: 'Nothing matches the tile', model: list('maintenance', { address: { view: 'open', tile: 'WAITING', siteId: null }, rows: { items: [], truncated: false, more: false, problem: null } }) },
+    { id: 'no-match', label: 'Nothing matches the tile', model: list('maintenance', { address: { view: 'open', tile: 'WAITING', siteId: null, open: null, report: false, machineId: null, f: '' }, rows: { items: [], truncated: false, more: false, problem: null } }) },
     { id: 'keys', label: 'The keys (footer icon, ?)', model: list('maintenance', { helpOpen: true }) },
     { id: 'sales', label: 'Sales: no plant.view (the page says so)', model: list('sales') },
   ],

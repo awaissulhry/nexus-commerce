@@ -2,7 +2,7 @@ import type { SiteLine, Ref } from '../_shared/api'
 import type { Loaded, Notice } from '../_shared/parts'
 import type { OfficeScope } from '../../../shell/scope/scope-model'
 import type { AbsenceCode, DayCounts, DayRow, EntryCounts, EntryRecord, EntryRow, MonthPanel, TimesheetRow, WhoIsIn } from './api'
-import type { AttendanceAddress, AttendanceCan, DayTile, GateState, ManualDraft, Words } from './model'
+import type { AttendanceAddress, AttendanceCan, DayTile, GateState, OvertimeRows, ManualDraft, Words } from './model'
 import { heldByReason } from './model'
 import type { DayActions, DayState } from './use-day'
 
@@ -66,7 +66,7 @@ export interface AttendanceModel {
   updates: number
   cells: Readonly<Record<string, CellState>>
   approving: boolean
-  overtime: Rows<EntryRow> & { all: boolean; selected: string[]; busy: boolean }
+  overtime: Rows<EntryRow> & { selected: string[]; busy: boolean }
   timesheets: Rows<TimesheetRow> & { canPrepare: boolean; selected: string[]; busy: boolean }
   panel: PanelState
   panelBusy: boolean
@@ -85,10 +85,8 @@ export interface AttendanceActions {
   onLine: (lineId: string | null) => void
   onTeam: (teamId: string | null) => void
   onTile: (tile: DayTile | null) => void
-  onStatus: (status: AttendanceAddress['status']) => void
-  onAnomaly: (anomaly: AttendanceAddress['anomaly']) => void
-  onManualFilter: (manual: boolean) => void
-  onClearFilters: () => void
+  /** A filter bar changed (N33): the address terms that say it. */
+  onAddress: (next: Partial<AttendanceAddress>) => void
   onRetryDays: () => void
   onMoreDays: () => void
   onShowUpdates: () => void
@@ -108,7 +106,7 @@ export interface AttendanceActions {
   onEntrySave: () => void
   onEntryClose: () => void
   onRetryEntry: () => void
-  onOvertimeAll: (all: boolean) => void
+  onOvertimeRows: (rows: OvertimeRows) => void
   onMoreOvertime: () => void
   onRetryOvertime: () => void
   onSelectEntries: (ids: string[]) => void

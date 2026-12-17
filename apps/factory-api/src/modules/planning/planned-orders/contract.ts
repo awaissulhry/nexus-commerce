@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { MAX_CONVERT, PLANNED_ORDER_KINDS, PLANNED_ORDER_STATUSES, PROTECTABLE_FIELDS } from '@nexus/factory-domain/planning/planned-orders/rules'
 import { MAX_NOTE } from '@nexus/factory-domain/planning/decisions'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 /**
  * Planned work orders and planned subcontract orders (B-W2b-293; PLN-067, PLN-068, PLN-069, PLN-089; design planning.mrp
@@ -75,18 +76,30 @@ export const plannedOrderView = output({
 })
 export type PlannedOrderView = z.infer<typeof plannedOrderView>
 
+/** N33: a choice of the filter bar. */
+const choice = output({ value: z.string(), label: z.string() })
+
 export const listPlannedOrdersContract = defineContract({
-  querystring: input({ siteId: id(), status: z.enum(PLANNED_ORDER_STATUSES).optional(), kind: z.enum(PLANNED_ORDER_KINDS).optional() }),
+  querystring: input({
+    siteId: id(),
+    status: z.enum(PLANNED_ORDER_STATUSES).optional(),
+    kind: z.enum(PLANNED_ORDER_KINDS).optional(),
+    /** N33: a part of the style, the colour, an order's number, the line or the workshop; and the filter bar (MRP_MAKE_FILTERS). Both before the list is cut. */
+    q: z.string().trim().min(1).max(100).optional(),
+    f: filterTerm(),
+  }),
   response: {
     200: output({
       siteId: id(),
       /** The site's latest DONE run (the plan the rows come from). */
       run: output({ id: id(), startedAt: instant(), finishedAt: instant().nullable() }).nullable(),
-      /** Still PLANNED at the site: to make in-house, at a workshop, and of them firm. */
+      /** Still PLANNED at the site: to make in-house, at a workshop, and of them firm; N33: under the search and the bar. */
       counts: output({ make: z.number().int(), subcontract: z.number().int(), firm: z.number().int() }),
       plannedOrders: z.array(plannedOrderView),
       /** gh-s4 (glitch hunt PL-12): more planned orders than the list holds (the first 500 by start day are listed). */
       truncated: z.boolean(),
+      /** N33: what the site's planned orders name (those this person may see), whatever the bar asks: the choices of the bar. */
+      choices: output({ customer: z.array(choice), order: z.array(choice), product: z.array(choice), lane: z.array(choice) }),
     }),
   },
 })

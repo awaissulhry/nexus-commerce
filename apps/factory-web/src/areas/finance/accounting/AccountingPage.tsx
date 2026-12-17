@@ -89,7 +89,7 @@ const lockPanel = (month: string | null, current: PeriodLock | null | undefined)
 const EXPORT_IDLE: ExportingState = { busy: false, startedAt: null, problem: null, done: null }
 
 /**
- * `/w/<company>/finance/accounting` (SCR-156): the Exports of the company (`?status=&year=`, 50 a page) and its months'
+ * `/w/<company>/finance/accounting` (SCR-156): the Exports of the company (`?f=`, 50 a page) and its months'
  * locks (this year and the last); the wizard (`?new=1`, `?month=&step=`) reads the month with every package the person
  * may put in, ticks the default ones, keeps the explanations of the failing checks and the choices until Export, reads
  * the Intrastat rows when Intrastat goes in, makes the batch (one request: files first, then the number), and locks the
@@ -122,23 +122,27 @@ export function AccountingPage() {
 
   const cursorRef = useRef<string | null>(null)
   cursorRef.current = history.nextCursor
+  const readId = useRef(0)
   const loadHistory = useCallback(
     async (more = false) => {
       if (!can.view || !companyId) return
+      const id = more ? readId.current : ++readId.current // N33: an answer of filters that no longer stand is dropped
       const slow = setTimeout(() => setHistory((current) => (current.rows || current.problem ? current : { ...current, slow: true })), SLOW_MS)
       try {
         const cursor = more ? cursorRef.current : null
-        const page = await listExports(api, { companyId, status: address.status, year: address.year, cursor })
+        const page = await listExports(api, { companyId, f: address.f, cursor })
+        if (id !== readId.current) return
         setHistory((current) => ({ rows: more && current.rows ? [...current.rows, ...page.rows] : page.rows, nextCursor: page.nextCursor, problem: null, slow: false, readAt: Date.now() }))
         setNow(Date.now())
         if (!more) setUpdates(0)
       } catch (error) {
+        if (id !== readId.current) return
         setHistory((current) => ({ ...current, rows: more ? current.rows : null, problem: readProblem(error), slow: false }))
       } finally {
         clearTimeout(slow)
       }
     },
-    [api, can.view, companyId, address.status, address.year],
+    [api, can.view, companyId, address.f],
   )
 
   const loadYear = useCallback(
@@ -380,8 +384,7 @@ export function AccountingPage() {
 
   const actions: AccountingActions = {
     onNew: () => router.push(wizardHref(prefix, null)),
-    onStatus: (status) => router.replace(accountingHref(prefix, { status, year: address.year ? String(address.year) : null }), { scroll: false }),
-    onYear: (year) => router.replace(accountingHref(prefix, { status: address.status, year: year ? String(year) : null }), { scroll: false }),
+    onFilter: (f) => router.replace(accountingHref(prefix, { f }), { scroll: false }),
     onMore: () => void loadHistory(true),
     onRetry: () => void loadHistory(),
     onShowUpdates: () => void loadHistory(),
@@ -465,7 +468,7 @@ export function AccountingPage() {
     onOpenLock: (target) => openLock(target),
     onCloseLock: () => {
       setLockDialog(null)
-      if (address.lock) router.replace(accountingHref(prefix, { status: address.status, year: address.year ? String(address.year) : null }), { scroll: false })
+      if (address.lock) router.replace(accountingHref(prefix, { f: address.f }), { scroll: false })
     },
     dialogLock: {
       ...lockActions(lockDialog, setDialogPanel),

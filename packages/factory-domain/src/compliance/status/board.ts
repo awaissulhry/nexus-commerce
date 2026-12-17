@@ -15,6 +15,15 @@ import { GATE_WORDS, type ComplianceGate, type FixPlace, type Who } from '../req
 export const CELL_STATES = ['READY', 'MISSING', 'BLOCKED', 'EXPIRING', 'NOT_SOLD'] as const
 export type CellState = (typeof CELL_STATES)[number]
 
+/** N33: the states a row of the board is picked by, over the markets shown: ready in every one, or something missing, blocked or expiring in at least one. */
+export const BOARD_STATUSES = ['ready', 'missing', 'blocked', 'expiring'] as const
+export type BoardStatus = (typeof BOARD_STATUSES)[number]
+export function boardRowMeets(row: { readonly ready: boolean; readonly blocked: boolean; readonly cells: readonly { readonly state: CellState }[] }, status: BoardStatus): boolean {
+  if (status === 'ready') return row.ready
+  if (status === 'blocked') return row.blocked
+  return row.cells.some((cell) => cell.state === (status === 'missing' ? 'MISSING' : 'EXPIRING'))
+}
+
 export interface CellSummary {
   readonly state: CellState
   /** Missing requirements (any). */

@@ -63,12 +63,11 @@
     "fileTitle": "Receivables by customer",
     "hint": "Each customer's balance split by age; a row opens the statement.",
     "search": "Search a customer by code or name",
-    "clearFilters": "Clear filters",
     "failed": "Couldn't load by customer",
     "slow": "Still loading…",
     "noMatch": {
       "title": "No customer matches",
-      "body": "Change the search or the tile, or clear the filters."
+      "body": "Change the search, or clear it."
     },
     "empty": {
       "title": "Nobody owes anything",
@@ -77,11 +76,8 @@
     "count_one": "{count} customer",
     "count_other": "{count} customers",
     "more": "Show more",
-    "creditLater": "Credit limit used: the share of the customer's credit limit with the company that its open orders and unpaid invoices take. The limits are under Credit limits below."
-  },
-  "filter": {
-    "clear": "Remove the filter {name}",
-    "customer": "This customer"
+    "creditLater": "Credit limit used: the share of the customer's credit limit with the company that its open orders and unpaid invoices take. The limits are under Credit limits below.",
+    "clearSearch": "Clear the search"
   },
   "col": {
     "customer": "Customer",

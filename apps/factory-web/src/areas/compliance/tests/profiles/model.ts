@@ -1,11 +1,13 @@
-import { DECLARATION_KINDS } from '@nexus/factory-domain/compliance/substances/rules'
+import { DECLARATION_KINDS, RULE_MATERIAL_KINDS } from '@nexus/factory-domain/compliance/substances/rules'
 import { ORIGIN_COUNTRY, PROFILE_LIMITS } from '@nexus/factory-domain/compliance/material-profiles/rules'
 import { TANNAGES } from '@nexus/factory-domain/product/materials/rules'
+import { MATERIAL_PROFILE_FILTERS, PROFILE_STATES } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
+import { termOfAddress, withOlder } from '../../../../list-frame/filters/model'
 import type { MaterialEvaluation, ParameterStatus, ProfileRecord, ProfileRow, ProfileState, RuleVerdict } from './api'
 
 /**
  * Material profiles (B-W2b-267; design compliance.tests sec:ts-profiles, the material record's Compliance tab) without React:
- * the view's address (the API's own filters `state`, `kind`, `q`), the tiles, the state's words and tone, what keeps a
+ * the view's address (the filter bar `f`, the search `q`; an older link's `state` and `kind` are read into the bar), the tiles, the state's words and tone, what keeps a
  * profile from complete in OUR words from the flags (never the evaluator's English), the innocuousness marks, the rule
  * verdicts grouped, the edit's problems and the CSV. The state is the evaluator's: nothing here sets it. Pure.
  */
@@ -13,28 +15,22 @@ import type { MaterialEvaluation, ParameterStatus, ProfileRecord, ProfileRow, Pr
 export type Tone = 'success' | 'info' | 'warning' | 'danger' | 'neutral'
 type Words = (key: string, params?: Record<string, string | number>) => string
 
-export const PROFILE_STATES = ['INCOMPLETE', 'COMPLETE', 'BLOCKED', 'NONE'] as const
-export type ProfileFilter = (typeof PROFILE_STATES)[number]
-
 export interface ProfilesAddress {
-  readonly state: ProfileFilter | null
-  readonly kind: string | null
+  /** N33: the filter bar (MATERIAL_PROFILE_FILTERS). */
+  readonly f: string
   readonly q: string
 }
-
-const KIND = /^[A-Z]{2,20}$/
 
 export function profilesAddressOf(params: { get(name: string): string | null } | null | undefined): ProfilesAddress {
   const state = params?.get('state') ?? ''
   const kind = params?.get('kind') ?? ''
-  return { state: (PROFILE_STATES as readonly string[]).includes(state) ? (state as ProfileFilter) : null, kind: KIND.test(kind) ? kind : null, q: params?.get('q') ?? '' }
+  return { f: withOlder(MATERIAL_PROFILE_FILTERS, termOfAddress(params), { state: (PROFILE_STATES as readonly string[]).includes(state) ? state : null, materialKind: (RULE_MATERIAL_KINDS as readonly string[]).includes(kind) ? kind : null }), q: params?.get('q') ?? '' }
 }
 
 export function profilesAddressText(address: ProfilesAddress): string {
   const search = new URLSearchParams()
   search.set('view', 'profiles')
-  if (address.state) search.set('state', address.state)
-  if (address.kind) search.set('kind', address.kind)
+  if (address.f) search.set('f', address.f)
   if (address.q.trim()) search.set('q', address.q.trim())
   return `?${search.toString()}`
 }

@@ -32,7 +32,7 @@ import {
   WIP_AGE_BUCKETS,
 } from './api'
 import { BUILT, LEAD_DRILL, OTIF_DRILL, OTIF_VERSIONS, fileOf, libraryFor, marginDrill, recordFor, supplyDrill, wipDrill } from './demo/fixtures'
-import { drillColumnWidths, drillProblem, drillQuery, drillView, isDrillName, recordsHref, spanOf, spanProblem } from './drills'
+import { drillColumnWidths, drillFilter, drillProblem, drillQuery, drillView, isDrillName, recordsHref, spanOf, spanProblem } from './drills'
 import { designScreen as libraryScreen } from './fixtures'
 import {
   areaOf,
@@ -301,6 +301,10 @@ describe('the records behind a KPI (B-W2b-429 drills)', () => {
     expect(drillQuery('otif', { promise: 'FIRST' }, span, 'c1')).toEqual({ promise: 'FIRST', from: '2026-11-01', to: '2026-11-30', companyId: 'c1' })
     expect(drillQuery('wip', {}, span, 'c1')).toEqual({})
     expect(drillQuery('supply', {}, span, 'c1')).toEqual({ from: '2026-11-01', to: '2026-11-30' })
+    // N33: the filter bar goes to the drill and stays in the address.
+    expect(drillQuery('wip', {}, span, 'c1', 'line:NONE')).toEqual({ f: 'line:NONE' })
+    expect(recordsHref('/w/A', 'delivery.otif', span, 'outcome:LATE')).toBe('/w/A/home/kpis/delivery.otif/records?from=2026-11-01&to=2026-11-30&f=outcome%3ALATE')
+    for (const name of ['otif', 'lead-times', 'wip', 'leather-yield', 'margin', 'supply']) expect(drillFilter(name, { term: '', onTerm: () => undefined }, en)?.spec.list).toBe(`home.kpis.${name}`)
     expect(recordsHref('/w/A', 'delivery.otif', span)).toBe('/w/A/home/kpis/delivery.otif/records?from=2026-11-01&to=2026-11-30')
     expect(isDrillName('otif')).toBe(true)
     expect(isDrillName('nope')).toBe(false)

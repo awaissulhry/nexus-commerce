@@ -19,7 +19,6 @@
     "uninformedHint": "Voci aperte non ancora segnate come informate",
     "closed": "Chiuse",
     "closedHint": "Chiuse con un motivo",
-    "atLeast": "almeno {count}",
     "unknown": "Non è stato possibile contare"
   },
   "view": {
@@ -100,8 +99,6 @@
     },
     "rowsHeading": "Viste salvate",
     "rows": "Righe: {view}",
-    "filters": "Filtri",
-    "filtersCount": "Filtri ({count})",
     "activeFilters": "Filtri attivi",
     "removeFilter": "Togli il filtro {name}",
     "clearAll": "Togli i filtri",
@@ -126,7 +123,6 @@
     "actionDone": "L'azione correttiva risulta già fatta: aggiungi una nota invece di riscriverla.",
     "informed": "I distributori risultano già informati.",
     "notified": "L'autorità risulta già informata.",
-    "viewSetsRisk": "Questa vista sceglie già il rischio",
     "atMax": "La lista mostra al massimo {max} voci: restringi i filtri o cerca.",
     "noSubject": "Questa voce non indica lotti o matricole da tracciare."
   },

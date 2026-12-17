@@ -10,17 +10,24 @@ import { ActionConfirm, DetailModal, Modal, Textarea } from '../../../../../lib/
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { Translate } from '../../../../../lib/i18n/messages'
+import { isKnownReason } from '@nexus/factory-domain/integration-health/errors' // N33
+import { ERROR_QUEUE_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin'
+import { listFilter } from '../../../../../list-frame/filters/model'
+import type { IntegrationProvider } from '../../api'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { cellOf } from '../../../shared/view/cells'
 import { BulkButton, FrameState, ListKeysHelp } from '../../../shared/view/parts'
 import type { ErrorDetail, ErrorItem, ErrorList, ErrorView } from '../api'
-import { bulkHeldKey, bulkReach, dismissHeldKey, dismissProblem, fixHref, operationWords, reasonWords, retryHeldKey, serviceKey, STATE_TONE, stateKey, VIEW_ORDER, viewCount, DISMISS_MAX } from '../model'
+import { bulkHeldKey, bulkReach, dismissHeldKey, dismissProblem, fixHref, KNOWN_OPERATIONS, operationWords, reasonWords, retryHeldKey, serviceKey, STATE_TONE, stateKey, VIEW_ORDER, viewCount, DISMISS_MAX } from '../model'
 import '../errors.css'
 
 export interface ErrorQueueModel {
   prefix: string
   view: ErrorView
+  /** N33: the filter bar's term; every open item, whatever the bar shows (the page head's number). */
+  f?: string
+  openAll?: number | null
   list: { items: readonly ErrorItem[] | null; counts: ErrorList['counts'] | null; problem: string | null; nextBefore: string | null; loadingMore: boolean }
   /** The person may retry or dismiss (integrations.errors.manage over the items' companies). */
   canManage: boolean
@@ -40,6 +47,8 @@ export interface ErrorQueueModel {
 
 export interface ErrorQueueActions {
   onView?: (view: ErrorView) => void
+  /** N33: the filter bar's new term. */
+  onBar?: (f: string) => void
   onSelect?: (ids: string[]) => void
   onOpen?: (itemId: string | null) => void
   onRetry?: (item: ErrorItem) => void
@@ -170,7 +179,7 @@ function Section({ model, actions }: { model: ErrorQueueModel; actions?: ErrorQu
   const dismissReach = bulkReach(ticked, 'dismiss')
   const state = model.list.problem ? (
     <FrameState problem={model.list.problem} onRetry={actions?.onRetryRead} />
-  ) : items && items.length === 0 ? (
+  ) : items && items.length === 0 && !model.f /* N33: else the frame says it */ ? (
     <FrameState empty={{ icon: <Inbox size={24} aria-hidden />, title: t(`aih.empty.${model.view}.title`), body: t(`aih.empty.${model.view}.body`) }} />
   ) : undefined
   const viewLabel = (view: ErrorView) => {
@@ -199,6 +208,14 @@ function Section({ model, actions }: { model: ErrorQueueModel; actions?: ErrorQu
                 options={VIEW_ORDER.map((view) => ({ value: view, label: viewLabel(view) }))}
               />
             }
+            filter={listFilter(ERROR_QUEUE_FILTERS, {
+              term: model.f ?? '',
+              onTerm: (f) => actions?.onBar?.(f),
+              words: { provider: (value) => words.service({ provider: value === 'NONE' ? null : (value as IntegrationProvider) }), source: (value) => t(`aih.source.${value}`) },
+              labels: { provider: t('aih.col.service'), operation: t('aih.col.what'), reason: t('aih.col.reason'), lastFailed: t('aih.lastFailed') },
+              // An operation the page has no words for, and a service's own answer code, are said as the code.
+              says: { operation: (code) => (KNOWN_OPERATIONS.includes(code) ? t(`aih.op.${code}`) : undefined), reason: (code) => (isKnownReason(code) ? t(`aih.reason.${code}`) : undefined) },
+            })}
             selection={{
               selected: model.selected,
               onChange: (ids) => actions?.onSelect?.(ids),

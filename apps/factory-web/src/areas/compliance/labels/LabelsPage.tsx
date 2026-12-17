@@ -8,7 +8,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { csvLine, downloadText, liveMatches, useLive } from '../../quality/_shared/hooks'
 import { failedAgain, failedRead, problemKey, reading, ready, type Notice, type Read } from '../../quality/_shared/model'
 import { createTemplate, findStyles, getStyle, listTemplates, type LabelTemplate, type StyleRow } from './api'
-import { LABEL_EVENTS, labelHref, labelsCan, labelsCsvRows, NEW_LABEL, newLabelInputOf, newLabelProblemOf, viewOf, type LabelView, type NewLabelDraft } from './model'
+import { LABEL_EVENTS, labelFiltersOf, labelHref, labelsCan, labelsCsvRows, labelsQuery, NEW_LABEL, newLabelInputOf, newLabelProblemOf, type LabelFilters, type NewLabelDraft } from './model'
 import { LabelsMessages } from './view/parts'
 import { LabelsListView } from './view/LabelsListView'
 import type { NewLabelModel } from './view-model'
@@ -17,9 +17,9 @@ import { DEPTH_EVENTS, gapsOf, listPhraseKeys, marketLabelLanguages, NO_DEPTH, t
 
 /**
  * The Labels & marking container (`/w/<company>/compliance/labels`, SCR-053): reads every label the person may see
- * (`GET /compliance/labels`: by code and revision, at most 500; the tiles and the views are counted on the page from it),
+ * (`GET /compliance/labels`: by code and revision; the tiles, the views and the filter bar work on the page from it),
  * keeps live changes behind "N updates · Show", and runs New label (`c`, `?new=1`, `?new=1&style=<id>` from a style's
- * Compliance tab): the style search, Create (revision 1, a draft) and on to its record. `?view=` and `?q=` stay in the
+ * Compliance tab): the style search, Create (revision 1, a draft) and on to its record. `?view=`, `?f=` (N33: the filter bar) and `?q=` stay in the
  * address so a filtered list can be shared.
  */
 export function LabelsPage() {
@@ -39,8 +39,7 @@ function LabelsContainer() {
   const t = useT('labels')
   const can = useMemo(() => labelsCan(session.permissions), [session.permissions])
   const prefix = companyPrefix(session.company?.code ?? '')
-  const [view, setView] = useState<LabelView>(() => viewOf(params?.get('view')))
-  const [query, setQuery] = useState(() => params?.get('q') ?? '')
+  const filters = useMemo(() => labelFiltersOf(params), [params])
   const [rows, setRows] = useState<Read<LabelTemplate[]>>(reading())
   const [asOf, setAsOf] = useState<string | null>(null)
   const [updates, setUpdates] = useState(0)
@@ -105,12 +104,7 @@ function LabelsContainer() {
     () => void load(),
   )
 
-  const address = (next: { view: LabelView; query: string }) => {
-    const search = new URLSearchParams()
-    if (next.view !== 'all') search.set('view', next.view)
-    if (next.query.trim()) search.set('q', next.query.trim())
-    router.replace(`${pathname}${search.toString() ? `?${search}` : ''}`, { scroll: false })
-  }
+  const address = (next: LabelFilters) => router.replace(`${pathname}${labelsQuery(next)}`, { scroll: false })
 
   // ---- New label ----
   const asked = params?.get('new') === '1'
@@ -119,7 +113,7 @@ function LabelsContainer() {
     (open: boolean, styleId: string | null = null) => {
       if (!open) {
         setNewLabel(null)
-        if (asked) address({ view, query })
+        if (asked) address(filters)
         return
       }
       setNewLabel({ draft: { ...NEW_LABEL, languages: [...NEW_LABEL.languages] }, styles: null, styleQuery: '', sources: [], busy: false, problem: null })
@@ -129,7 +123,7 @@ function LabelsContainer() {
           .catch(() => undefined)
     },
     // The address and the list's filters are read when the dialog closes.
-    [api, can.styles, asked, view, query],
+    [api, can.styles, asked, filters],
   )
   useEffect(() => {
     if (asked && can.manage) openNew(true, askedStyle)
@@ -185,21 +179,11 @@ function LabelsContainer() {
 
   return (
     <LabelsListView
-      model={{ prefix, can, view, query, rows, asOf, live, updates, selected, notice, newLabel: newLabel ? { ...newLabel, sources } : null, shortcuts, depth }}
+      model={{ prefix, can, filters, rows, asOf, live, updates, selected, notice, newLabel: newLabel ? { ...newLabel, sources } : null, shortcuts, depth }}
       actions={{
-        onQuery: (text) => {
-          setQuery(text)
-          address({ view, query: text })
-        },
-        onView: (next) => {
-          setView(next)
+        onFilters: (next) => {
           setSelected([])
-          address({ view: next, query })
-        },
-        onClearAll: () => {
-          setView('all')
-          setQuery('')
-          address({ view: 'all', query: '' })
+          address(next)
         },
         onRetry: () => void load(),
         onShowUpdates: () => void load(),

@@ -1,14 +1,19 @@
+import { CERTIFICATE_KINDS, certificateKindOf } from '@nexus/factory-domain/compliance/certificates-depth/bodies'
 import { CERTIFICATES_VIEW } from '@nexus/factory-domain/compliance/certificates/permissions'
-import { listCertificates } from '../../../modules/compliance/certificates/certificates'
+import { CERTIFICATE_FILTERS, certificateTest } from '@nexus/factory-domain/views/filters/lists/compliance'
+import { actorOf } from '../../../core/context'
+import { listCertificates, officeOf, todayOf } from '../../../modules/compliance/certificates/certificates'
 import { listReviews } from '../../../modules/compliance/type-changes/reviews'
-import { defineExportSource } from '../source'
+import { asksOf } from '../../list-filters/where'
+import { barTermWith, defineExportSource } from '../source'
 
 /**
  * Compliance › Certificates (SCR-050, `/compliance/certificates`): the export of the register as the screen shows it.
  * The screen reads the whole register (the module's listCertificates: compliance.certificates.view, its companies and
- * holders, by last valid day, at most 500) and filters it in the browser; this source does the same with the screen's
+ * holders, by last valid day) and filters it in the browser; this source does the same with the screen's
  * address terms (apps/factory-web areas/compliance/certificates model.ts filtersFromAddress, inView, matchesQuery):
- * `?view=all|valid|expiring|suspended|drafts|expired|changes` (nothing: all), `?kind=GARMENT|PROTECTOR|GLOVE|OTHER`,
+ * `?view=all|valid|expiring|suspended|drafts|expired|changes|garment|protectors|gloves|expiring90|privateLabel` (nothing: all),
+ * N33: `?f=` (the filter bar, the domain's certificateTest; an older `?kind=` is read into it),
  * `?q=` (every word in the number, standard, class, notified body or model reference). The changes waiting for the
  * notified body (the `changes` view and column) come from the type-change reviews still WAITING (listReviews), counted
  * as the screen counts them (OPEN or NOTIFIED). No money. The holder is our company's or a brand's name.
@@ -17,27 +22,17 @@ import { defineExportSource } from '../source'
 type Certificate = Awaited<ReturnType<typeof listCertificates>>['certificates'][number]
 type Row = Certificate & { readonly holderName: string | null; readonly waiting: number | null }
 
-const VIEWS = ['all', 'valid', 'expiring', 'suspended', 'drafts', 'expired', 'changes'] as const
+const VIEWS = ['all', 'valid', 'expiring', 'suspended', 'drafts', 'expired', 'changes', 'garment', 'protectors', 'gloves', 'expiring90', 'privateLabel'] as const
 type View = (typeof VIEWS)[number]
-const KINDS = ['GARMENT', 'PROTECTOR', 'GLOVE', 'OTHER'] as const
-type Kind = (typeof KINDS)[number]
 
 interface Query {
   readonly view: View
-  readonly kind: Kind | 'all'
+  /** N33: the filter bar (an older link's `?kind=` is read into it). */
+  readonly f: string | undefined
   readonly q: string
 }
 
 const fill = (template: string, params: Readonly<Record<string, string | number>>): string => template.replace(/\{(\w+)\}/g, (all, name: string) => (name in params ? String(params[name]) : all))
-
-/** What the standard certifies (the screen's kindOf). */
-function kindOf(standard: string): Kind {
-  const text = standard.trim().toUpperCase().replace(/\s+/g, ' ')
-  if (/^EN ?17092\b/.test(text)) return 'GARMENT'
-  if (/^EN ?1621\b/.test(text)) return 'PROTECTOR'
-  if (/^EN ?13594\b/.test(text)) return 'GLOVE'
-  return 'OTHER'
-}
 
 /** The screen's views (inView). */
 function inView(row: Row, view: View): boolean {
@@ -57,6 +52,16 @@ function inView(row: Row, view: View): boolean {
       return row.status === 'DRAFT'
     case 'expired':
       return row.status === 'EXPIRED' || ((row.status === 'VALID' || row.status === 'SUSPENDED') && past)
+    case 'garment':
+      return certificateKindOf(row.standard) === 'GARMENT'
+    case 'protectors':
+      return certificateKindOf(row.standard) === 'PROTECTOR'
+    case 'gloves':
+      return certificateKindOf(row.standard) === 'GLOVE'
+    case 'expiring90':
+      return row.status === 'VALID' && row.daysToExpiry >= 0 && row.daysToExpiry <= 90
+    case 'privateLabel':
+      return row.holderPartyId !== null
   }
 }
 
@@ -76,11 +81,12 @@ export const certificates = defineExportSource<Query, Row>({
     const kind = address.get('kind') ?? ''
     return {
       view: (VIEWS as readonly string[]).includes(view) ? (view as View) : 'all',
-      kind: (KINDS as readonly string[]).includes(kind) ? (kind as Kind) : 'all',
+      f: barTermWith(address, CERTIFICATE_FILTERS, { kind: (CERTIFICATE_KINDS as readonly string[]).includes(kind) ? kind : null }),
       q: address.get('q') ?? '',
     }
   },
   async read(caller, query) {
+    const passes = certificateTest(asksOf(actorOf(officeOf(caller)), CERTIFICATE_FILTERS, query.f), todayOf())
     const register = await listCertificates(caller, {})
     // The changes waiting for the notified body: an unreadable answer leaves the column empty, as the screen's "—".
     let waiting: Map<string, number> | null = null
@@ -103,13 +109,13 @@ export const certificates = defineExportSource<Query, Row>({
       holderName: (row.holderPartyId ? names.get(row.holderPartyId) : row.companyId ? names.get(row.companyId) : undefined) ?? null,
       waiting: waiting ? (waiting.get(row.id) ?? 0) : null,
     }))
-    return { rows: rows.filter((row) => inView(row, query.view) && (query.kind === 'all' || kindOf(row.standard) === query.kind) && matches(row, query.q)), next: null }
+    return { rows: rows.filter((row) => inView(row, query.view) && passes(row) && matches(row, query.q)), next: null }
   },
   columns: {
     number: { value: (row) => (row.modelReference ? `${row.number} · ${row.modelReference}` : row.number) },
     standard: {
       value: (row, words) => {
-        const kind = kindOf(row.standard)
+        const kind = certificateKindOf(row.standard)
         return [row.standard, words(`kind.${kind}`), row.ppeClass ? fill(words(kind === 'PROTECTOR' ? 'list.level' : 'list.class'), { class: row.ppeClass }) : null].filter(Boolean).join(' · ')
       },
     },

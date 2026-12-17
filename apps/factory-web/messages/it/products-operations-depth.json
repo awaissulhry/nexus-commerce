@@ -248,6 +248,17 @@
     "confirmTitle_one": "Approvare {count} modifica SMV?",
     "confirmTitle_other": "Approvare {count} modifiche SMV?",
     "confirmIntro": "Ognuna entra in vigore il suo giorno (subito se il giorno è arrivato), per i cicli che seguono la libreria e le nuove tariffe a cottimo.",
+    "truncated": "Qui sono elencate solo le {count} più vecchie: il riquadro in alto le conta tutte.",
+    "filter": {
+      "raised": "Proposta il",
+      "direction": "SMV nuovo",
+      "change": "Differenza in minuti"
+    },
+    "direction": {
+      "MORE": "Più minuti",
+      "FEWER": "Meno minuti",
+      "SAME": "Stessi minuti"
+    },
     "col": {
       "operation": "Operazione",
       "change": "SMV vecchio → nuovo",

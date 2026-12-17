@@ -75,11 +75,26 @@
   "tile": {
     "title": "Riquadri delle dichiarazioni",
     "failed": "I riquadri non si sono potuti leggere",
-    "issued": { "label": "Emesse", "hint": "Dichiarazioni e istruzioni firmate in vigore" },
-    "drafts": { "label": "Bozze", "hint": "Le bozze generate restano bozze fino a GATE-PPE-TEXTS" },
-    "languagesMissing": { "label": "Lingue mancanti per i mercati di vendita", "hint": "Un mercato in cui vendi chiede una lingua che nessun documento ha" },
-    "supersededIn30Days": { "label": "Sostituite negli ultimi 30 giorni", "hint": "Sostituite da una revisione più nuova questo mese" },
-    "batchesShippedWithoutVersion": { "label": "Lotti spediti senza versione registrata", "hint": "Dovrebbe essere 0: registra cosa ha viaggiato" }
+    "issued": {
+      "label": "Emesse",
+      "hint": "Dichiarazioni e istruzioni firmate in vigore"
+    },
+    "drafts": {
+      "label": "Bozze",
+      "hint": "Le bozze generate restano bozze fino a GATE-PPE-TEXTS"
+    },
+    "languagesMissing": {
+      "label": "Lingue mancanti per i mercati di vendita",
+      "hint": "Un mercato in cui vendi chiede una lingua che nessun documento ha"
+    },
+    "supersededIn30Days": {
+      "label": "Sostituite negli ultimi 30 giorni",
+      "hint": "Sostituite da una revisione più nuova questo mese"
+    },
+    "batchesShippedWithoutVersion": {
+      "label": "Lotti spediti senza versione registrata",
+      "hint": "Dovrebbe essere 0: registra cosa ha viaggiato"
+    }
   },
   "coverage": {
     "title": "Copertura lingue",
@@ -90,7 +105,12 @@
     "styleRev": "{name} · rev. {revision}",
     "cellLabel": "{style}, {kind}, {language}: {state}",
     "addLabel": "Aggiungi {language} a {style}",
-    "col": { "style": "Modello", "kind": "Tipo", "gaps": "Mancanti" },
+    "col": {
+      "style": "Modello",
+      "kind": "Tipo",
+      "gaps": "Mancanti",
+      "missingLanguage": "Lingua mancante"
+    },
     "none": "Nessuna",
     "count_one": "{count} riga",
     "count_other": "{count} righe",
@@ -109,23 +129,36 @@
     "MISSING": "Mancante",
     "NOT_NEEDED": "Non richiesta"
   },
-  "kind": { "DECLARATION_OF_CONFORMITY": "Dichiarazione UE di conformità", "USER_INFORMATION": "Istruzioni per l'uso" },
-  "kindShort": { "DECLARATION_OF_CONFORMITY": "DoC", "USER_INFORMATION": "Istruzioni" },
-  "status": { "DRAFT": "Bozza", "ISSUED": "Emessa", "SUPERSEDED": "Sostituita", "WITHDRAWN": "Ritirata" },
-  "origin": { "SIGNED": "Firmata (caricata)", "GENERATED": "Generata" },
-  "translation": { "DRAFT": "Da verificare", "IN_TRANSLATION": "In traduzione", "CHECKED": "Verificata" },
-  "maker": { "COMPANY": "la nostra azienda", "BRAND": "il marchio" },
+  "kind": {
+    "DECLARATION_OF_CONFORMITY": "Dichiarazione UE di conformità",
+    "USER_INFORMATION": "Istruzioni per l'uso"
+  },
+  "kindShort": {
+    "DECLARATION_OF_CONFORMITY": "DoC",
+    "USER_INFORMATION": "Istruzioni"
+  },
+  "status": {
+    "DRAFT": "Bozza",
+    "ISSUED": "Emessa",
+    "SUPERSEDED": "Sostituita",
+    "WITHDRAWN": "Ritirata"
+  },
+  "origin": {
+    "SIGNED": "Firmata (caricata)",
+    "GENERATED": "Generata"
+  },
+  "translation": {
+    "DRAFT": "Da verificare",
+    "IN_TRANSLATION": "In traduzione",
+    "CHECKED": "Verificata"
+  },
+  "maker": {
+    "COMPANY": "la nostra azienda",
+    "BRAND": "il marchio"
+  },
   "grid": {
     "title": "Dichiarazioni",
     "search": "Numero, codice o nome del modello",
-    "filterKind": "Tipo",
-    "allKinds": "Ogni tipo",
-    "filterStatus": "Stato",
-    "allStatuses": "Ogni stato",
-    "filterOrigin": "Origine",
-    "allOrigins": "Firmate e generate",
-    "filterLanguage": "Lingua",
-    "allLanguages": "Ogni lingua",
     "failed": "Le dichiarazioni non si sono potute leggere",
     "noNumber": "Ancora senza numero",
     "translation": "Traduzione",
@@ -263,7 +296,9 @@
     "exported_other": "{count} righe esportate in CSV.",
     "created": "Bozza preparata. Resta bozza finché un consulente DPI non verifica il suo modello."
   },
-  "csv": { "file": "dichiarazioni {day}.csv" },
+  "csv": {
+    "file": "dichiarazioni {day}.csv"
+  },
   "new": {
     "title": "Nuova dichiarazione",
     "create_one": "Crea bozza ({count} lingua)",
@@ -334,7 +369,14 @@
     "translate_one": "Traduci le lacune ({count} riga)",
     "translate_other": "Traduci le lacune ({count} righe)",
     "body": "Per modello e tipo: le lingue richieste dai mercati in cui vendi (Regole e mercati) rispetto a quelle emesse, prima le lacune.",
-    "col": { "style": "Modello", "kind": "Tipo", "needed": "Richieste", "issued": "Emesse", "gaps": "Mancanti", "next": "Prossimo passo" },
+    "col": {
+      "style": "Modello",
+      "kind": "Tipo",
+      "needed": "Richieste",
+      "issued": "Emesse",
+      "gaps": "Mancanti",
+      "next": "Prossimo passo"
+    },
     "noneIssued": "Nessuna emessa",
     "noGaps": "Coperto",
     "forMarkets": "per {markets}",
@@ -348,7 +390,13 @@
     "failed": "L'elenco non si è potuto leggere",
     "noneTitle": "Ogni lotto è registrato",
     "none": "Ogni lotto DPI partito ha registrata la sua versione di DoC e istruzioni.",
-    "col": { "shipment": "Spedizione", "shipped": "Spedita", "batch": "Lotto · ordine di lavoro", "style": "Modello", "next": "Prossimo passo" },
+    "col": {
+      "shipment": "Spedizione",
+      "shipped": "Spedita",
+      "batch": "Lotto · ordine di lavoro",
+      "style": "Modello",
+      "next": "Prossimo passo"
+    },
     "record": "Registra cosa ha viaggiato",
     "pack": "Pacchetto di conformità"
   },
@@ -434,7 +482,15 @@
     "styleFacts_one": "Revisione {revision} · {category} · {count} capo",
     "styleFacts_other": "Revisione {revision} · {category} · {count} capi",
     "documents": "Documenti nel pacchetto",
-    "col": { "document": "Documento", "language": "Lingua", "revision": "Revisione", "issued": "Emesso", "file": "File", "path": "Nello ZIP", "sha": "SHA-256" },
+    "col": {
+      "document": "Documento",
+      "language": "Lingua",
+      "revision": "Revisione",
+      "issued": "Emesso",
+      "file": "File",
+      "path": "Nello ZIP",
+      "sha": "SHA-256"
+    },
     "fallback": "{language} (non quella del cliente)",
     "certificate": "Certificato {number} ({standard}), {body} ({bodyNumber}), valido fino al {to}.",
     "certificateNotValid": "Il certificato {number} ({standard}), {body} ({bodyNumber}) non era valido il giorno della spedizione (fino al {to}).",
@@ -459,7 +515,12 @@
     "sameShared": "Nulla è cambiato: la versione {version} è condivisa con il cliente.",
     "noDocuments": "Nessun documento firmato di questo modello è nel pacchetto."
   },
-  "category": { "NOT_PPE": "non DPI", "CATEGORY_I": "categoria I", "CATEGORY_II": "categoria II", "CATEGORY_III": "categoria III" },
+  "category": {
+    "NOT_PPE": "non DPI",
+    "CATEGORY_I": "categoria I",
+    "CATEGORY_II": "categoria II",
+    "CATEGORY_III": "categoria III"
+  },
   "record": {
     "back": "Dichiarazioni e istruzioni",
     "pdf": "PDF in una nuova scheda",
@@ -477,7 +538,12 @@
     "withdrawn": "Ritirata",
     "withdrawnBody": "Una bozza ritirata resta registrata. I lotti già spediti conservano la versione firmata registrata con loro."
   },
-  "tab": { "content": "Contenuto", "languages": "Lingue", "batches": "Versioni per lotto", "publication": "Pubblicazione" },
+  "tab": {
+    "content": "Contenuto",
+    "languages": "Lingue",
+    "batches": "Versioni per lotto",
+    "publication": "Pubblicazione"
+  },
   "content": {
     "stale_one": "I dati sono cambiati da quando è stata preparata questa bozza: {count} punto è diverso.",
     "stale_other": "I dati sono cambiati da quando è stata preparata questa bozza: {count} punti sono diversi.",
@@ -512,14 +578,33 @@
     "title": "Posizione e adattamento delle protezioni",
     "sub": "Dai posizionamenti delle protezioni del modello (allegato II 1.3.1 e 1.4(b)).",
     "none": "Nessun posizionamento delle protezioni.",
-    "col": { "zone": "Zona", "protector": "Protezione", "level": "Norma · livello", "sizes": "Taglie", "note": "Come regolare" },
+    "col": {
+      "zone": "Zona",
+      "protector": "Protezione",
+      "level": "Norma · livello",
+      "sizes": "Taglie",
+      "note": "Come regolare"
+    },
     "everySize": "Ogni taglia"
   },
-  "zone": { "SHOULDER": "Spalla", "ELBOW": "Gomito", "BACK": "Schiena", "CHEST": "Torace", "HIP": "Anca", "KNEE": "Ginocchio" },
+  "zone": {
+    "SHOULDER": "Spalla",
+    "ELBOW": "Gomito",
+    "BACK": "Schiena",
+    "CHEST": "Torace",
+    "HIP": "Anca",
+    "KNEE": "Ginocchio"
+  },
   "spares": {
     "title": "Protezioni di ricambio compatibili",
     "none": "Nessuna protezione di ricambio certificata.",
-    "col": { "protector": "Protezione", "zones": "Zone", "level": "Norma · livello", "certificate": "Certificato", "placed": "Montata" },
+    "col": {
+      "protector": "Protezione",
+      "zones": "Zone",
+      "level": "Norma · livello",
+      "certificate": "Certificato",
+      "placed": "Montata"
+    },
     "validTo": "{number}, valido fino al {date}",
     "placed": "Montata nel capo",
     "alternate": "Alternativa approvata"
@@ -539,7 +624,15 @@
     "title": "Lingue",
     "sub": "Ogni lingua di questo documento, il suo stato, chi l'ha verificata e cosa resta da scrivere.",
     "add": "Aggiungi una lingua",
-    "col": { "language": "Lingua", "status": "Stato", "translation": "Traduzione", "checkedBy": "Verificata da", "toType": "Ancora da scrivere", "market": "Preparata per", "next": "Apri" },
+    "col": {
+      "language": "Lingua",
+      "status": "Stato",
+      "translation": "Traduzione",
+      "checkedBy": "Verificata da",
+      "toType": "Ancora da scrivere",
+      "market": "Preparata per",
+      "next": "Apri"
+    },
     "nothingToType": "Nulla",
     "toType_one": "{count} parte ({list})",
     "toType_other": "{count} parti ({list})",
@@ -552,7 +645,12 @@
   "packs": {
     "title": "Pacchetti lingua per mercato",
     "sub": "Per mercato: le lingue delle istruzioni che richiede e il loro stato per questa revisione (PRD-351).",
-    "col": { "market": "Mercato", "languages": "Lingue", "live": "Pronto per la vendita", "missing": "Mancanti" },
+    "col": {
+      "market": "Mercato",
+      "languages": "Lingue",
+      "live": "Pronto per la vendita",
+      "missing": "Mancanti"
+    },
     "off": "non si vende lì",
     "liveYes": "Sì: ogni lingua firmata ed emessa",
     "liveNo": "Non ancora"
@@ -653,7 +751,9 @@
     "notPpe": "Non DPI: non serve una dichiarazione.",
     "intro": "Revisione {revision}, per ogni lingua richiesta dai mercati. Le bozze generate restano bozze fino a GATE-PPE-TEXTS.",
     "none": "Nessun mercato chiede ancora una lingua per questo modello.",
-    "col": { "language": "Lingua" },
+    "col": {
+      "language": "Lingua"
+    },
     "open": "{kind} {language}: {state}",
     "drafts": "Bozze preparate dai dati",
     "draftNote": "bozza fino alla verifica",

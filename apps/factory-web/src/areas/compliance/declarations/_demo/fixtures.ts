@@ -94,7 +94,7 @@ export const SIGNED_PNT = row(6, { styleId: PNT.id, style: { code: PNT.code, nam
 export const SUPERSEDED_PNT = row(7, { styleId: PNT.id, style: { code: PNT.code, name: PNT.name }, revision: 0, number: `DoC-${PNT.code}-IT-r0`, status: 'SUPERSEDED', origin: 'SIGNED', draftUntilChecked: false, issuedAt: '2025-09-01T09:00:00.000Z', batches: 4, shipments: 3, version: 2 })
 export const ROWS: DeclarationRow[] = [SIGNED_IT, DRAFT_IT, DRAFT_EN, DRAFT_DE, LEAFLET_IT, SIGNED_PNT, SUPERSEDED_PNT]
 
-export const listAnswer = (declarations: DeclarationRow[] = ROWS): ListAnswer => ({ declarations, more: false, asOf: NOW })
+export const listAnswer = (declarations: DeclarationRow[] = ROWS): ListAnswer => ({ declarations, more: false, tiles: { issued: declarations.filter((row) => row.status === 'ISSUED').length, drafts: declarations.filter((row) => row.status === 'DRAFT').length, supersededIn30Days: declarations.filter((row) => row.status === 'SUPERSEDED').length }, asOf: NOW })
 
 const cell = (language: string, state: Coverage['rows'][number]['cells'][number]['state'], documentId: string | null, revision: number | null, markets: string[]) => ({ language, state, documentId, revision, markets })
 

@@ -154,7 +154,7 @@ export function base(extra: Partial<RequestsViewModel> = {}, permissions: readon
     model: {
       prefix: '/w/DEMO',
       can: requestsCan(permissions),
-      address: { view: 'open', kind: null, request: null, creating: false },
+      address: { view: 'open', f: '', kind: null, request: null, creating: false },
       companyId: demo.id,
       companies: COMPANIES,
       list: { value: { requests: OPEN, counts: { open: OPEN.length, overdue: 1 } }, problem: null },
@@ -173,12 +173,12 @@ export function base(extra: Partial<RequestsViewModel> = {}, permissions: readon
 }
 
 export const open = (found: DataRequest, extra: Partial<RequestDialogModel> = {}): Partial<RequestsViewModel> => ({
-  address: { view: 'open', kind: null, request: found.id, creating: false },
+  address: { view: 'open', f: '', kind: null, request: found.id, creating: false },
   dialog: { requestId: found.id, read: { value: found, problem: null }, form: null, busy: false, problem: null, done: null, ...extra },
 })
 
 const creating = (extra: Partial<NewRequestModel> = {}): Partial<RequestsViewModel> => ({
-  address: { view: 'open', kind: null, request: null, creating: true },
+  address: { view: 'open', f: '', kind: null, request: null, creating: true },
   creating: { draft: emptyDraft(demo.id, new Date(NOW).toISOString()), found: null, contacts: null, busy: false, problem: null, ...extra },
 })
 
@@ -209,8 +209,8 @@ export const designScreen = defineDesignScreen<Case>({
   view: RequestsDesign,
   cases: [
     { id: 'normal', label: 'Administrator: open requests with their clock', model: base(), note: 'Open first by due time; one is late (danger, a banner says so), one due in under 3 days. The duty lines read the same counts. New data request is the head\'s primary.' },
-    { id: 'all', label: 'All requests, closed too', model: base({ address: { view: 'all', kind: null, request: null, creating: false }, list: { value: { requests: ALL, counts: { open: OPEN.length, overdue: 1 } }, problem: null } }), note: 'A closed request says when it closed; an erased person is "Erased person".' },
-    { id: 'kind', label: 'Erasure requests only', model: base({ address: { view: 'open', kind: 'ERASURE', request: null, creating: false }, list: { value: { requests: [LATE_ERASURE], counts: { open: OPEN.length, overdue: 1 } }, problem: null } }) },
+    { id: 'all', label: 'All requests, closed too', model: base({ address: { view: 'all', f: '', kind: null, request: null, creating: false }, list: { value: { requests: ALL, counts: { open: OPEN.length, overdue: 1 } }, problem: null } }), note: 'A closed request says when it closed; an erased person is "Erased person".' },
+    { id: 'kind', label: 'Erasure requests only', model: base({ address: { view: 'open', f: 'kind:ERASURE', kind: null, request: null, creating: false }, list: { value: { requests: [LATE_ERASURE], counts: { open: OPEN.length, overdue: 1 } }, problem: null } }) },
     { id: 'selected', label: 'Two selected: Export 2', model: base({ selected: [SOON_ACCESS.id, READY.id] }), note: 'The CSV has the clock and the outcome, never a name.' },
     { id: 'updates', label: 'Changed meanwhile: "2 updates · Show"', model: base({ updates: 2 }) },
     { id: 'empty', label: 'No open request', model: base({ list: { value: { requests: [], counts: { open: 0, overdue: 0 } }, problem: null } }), note: 'Show all opens the closed ones too.' },
@@ -223,15 +223,15 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'request-ready', label: 'Access: the package is ready', model: base(open(READY, { done: 'dp.done.collecting' })), note: 'Download the package (a 60-second link the read log records); Mark done is allowed.' },
     { id: 'request-failed', label: 'Access: the package could not be made', model: base(open({ ...COLLECTING, collect: { state: 'FAILED', at: hours(-1) } })) },
     { id: 'request-erasure', label: 'Erasure, late: Anonymise…', model: base(open(LATE_ERASURE)), note: 'Extend is held: the first month passed.' },
-    { id: 'request-erased', label: 'Erasure done', model: base({ ...open(ERASED_DONE), address: { view: 'all', kind: null, request: ERASED_DONE.id, creating: false } }), note: 'What it did, in counts; the history never holds the name.' },
+    { id: 'request-erased', label: 'Erasure done', model: base({ ...open(ERASED_DONE), address: { view: 'all', f: '', kind: null, request: ERASED_DONE.id, creating: false } }), note: 'What it did, in counts; the history never holds the name.' },
     { id: 'request-correction', label: 'Correction: made in the person\'s record', model: base(open(CORRECTION)) },
     { id: 'request-extended', label: 'Extended once', model: base(open(EXTENDED)), note: 'The first due day and why it was extended; Extend held: once only.' },
     { id: 'extend-form', label: 'Extend: by how much and why', model: base(open(SOON_ACCESS, { form: { name: 'extend', months: 2, reason: '' } })) },
     { id: 'refuse-form', label: 'Refuse: why', model: base(open(SOON_ACCESS, { form: { name: 'refuse', reason: 'Asked four times this month' } })) },
-    { id: 'request-refused', label: 'A refused request', model: base({ ...open(REFUSED), address: { view: 'all', kind: null, request: REFUSED.id, creating: false } }) },
+    { id: 'request-refused', label: 'A refused request', model: base({ ...open(REFUSED), address: { view: 'all', f: '', kind: null, request: REFUSED.id, creating: false } }) },
     { id: 'request-conflict', label: 'Someone changed it meanwhile', model: base(open(READY, { problem: 'dp.problem.conflict' })) },
     { id: 'request-reader', label: 'A reader (privacy.requests.view only): every step held', model: base(open(READY), READER), note: 'Each held button says the right it needs.' },
-    { id: 'request-error', label: 'The request did not load', model: base({ address: { view: 'open', kind: null, request: SOON_ACCESS.id, creating: false }, dialog: { requestId: SOON_ACCESS.id, read: { value: null, problem: 'dp.problem.notFound' }, form: null, busy: false, problem: null, done: null } }) },
+    { id: 'request-error', label: 'The request did not load', model: base({ address: { view: 'open', f: '', kind: null, request: SOON_ACCESS.id, creating: false }, dialog: { requestId: SOON_ACCESS.id, read: { value: null, problem: 'dp.problem.notFound' }, form: null, busy: false, problem: null, done: null } }) },
     { id: 'new', label: 'New data request', model: base(creating()), note: 'Who asks, what they ask, the person found through the list of their kind, when it came in, a note.' },
     { id: 'new-contact', label: 'New data request: a customer\'s contact picked', model: base(creating({ draft: { ...emptyDraft(demo.id, new Date(NOW).toISOString()), kind: 'ERASURE', search: 'esempio', partyId: CUSTOMERS[0]!.recordId, person: CONTACTS[0]! }, found: { value: CUSTOMERS, problem: null }, contacts: { value: CONTACTS, problem: null } })) },
     { id: 'new-none', label: 'New data request: nobody found', model: base(creating({ draft: { ...emptyDraft(demo.id, new Date(NOW).toISOString()), personKind: 'USER', search: 'zzz' }, found: { value: [], problem: null } })) },

@@ -27,6 +27,7 @@ import {
   mappingCanOf,
   mappingCsv,
   mappingHref,
+  MAPPING_BAR,
   mappingTouches,
   removeHeld,
   switchBody,
@@ -64,11 +65,11 @@ describe('who may do what', () => {
 })
 
 describe('the address and the views', () => {
-  it('kind, view, search and the key open; bad values fall back', () => {
-    expect(mappingAddressOf(null)).toEqual({ kind: null, view: 'all', q: '', open: null })
-    expect(mappingAddressOf(new URLSearchParams('kind=TAX_CODE&view=unmapped&q=iva&open=TAX_CODE%2F22'))).toEqual({ kind: 'TAX_CODE', view: 'unmapped', q: 'iva', open: 'TAX_CODE/22' })
-    expect(mappingAddressOf(new URLSearchParams('kind=NOPE&view=everything'))).toMatchObject({ kind: null, view: 'all' })
-    expect(mappingHref('/w/DEMO', { kind: 'ITEM_GROUP', view: 'all', open: 'ITEM_GROUP/LEATHER' })).toBe('/w/DEMO/finance/accounting/mapping?kind=ITEM_GROUP&open=ITEM_GROUP%2FLEATHER')
+  it('the bar (an older kind is read into it), view, search and the key open; bad values fall back', () => {
+    expect(mappingAddressOf(null)).toEqual({ f: '', view: 'all', q: '', open: null })
+    expect(mappingAddressOf(new URLSearchParams('kind=TAX_CODE&view=unmapped&q=iva&open=TAX_CODE%2F22'))).toEqual({ f: 'kind:TAX_CODE', view: 'unmapped', q: 'iva', open: 'TAX_CODE/22' })
+    expect(mappingAddressOf(new URLSearchParams('kind=NOPE&view=everything'))).toMatchObject({ f: '', view: 'all' })
+    expect(mappingHref('/w/DEMO', { f: 'kind:ITEM_GROUP', view: 'all', open: 'ITEM_GROUP/LEATHER' })).toBe('/w/DEMO/finance/accounting/mapping?f=kind%3AITEM_GROUP&open=ITEM_GROUP%2FLEATHER')
     expect(mappingHref('/w/DEMO')).toBe('/w/DEMO/finance/accounting/mapping')
   })
 
@@ -78,12 +79,24 @@ describe('the address and the views', () => {
     expect(keyOfOpen(MAPPING_ANSWER.keys, 'ITEM_GROUP/NOPE')).toBeNull()
   })
 
-  it('views: keys Nexus posts, without an account, changing soon, and the rows kept apart; counts within a kind', () => {
-    expect(viewCounts(MAPPING_ANSWER.keys, null)).toEqual({ all: 23, unmapped: 4, upcoming: 2, other: 1 })
-    expect(viewCounts(MAPPING_ANSWER.keys, 'TAX_CODE')).toEqual({ all: 4, unmapped: 1, upcoming: 0, other: 1 })
-    expect(keysOf(MAPPING_ANSWER.keys, { kind: null, view: 'other', q: '' })).toEqual([OLD_RATE])
-    expect(keysOf(MAPPING_ANSWER.keys, { kind: null, view: 'all', q: 'pelli' }).map(keyId)).toEqual(['ITEM_GROUP/LEATHER'])
-    expect(keysOf(MAPPING_ANSWER.keys, { kind: null, view: 'all', q: '6105' }).map(keyId)).toEqual(['ITEM_GROUP/LEATHER'])
+  const ALL = mappingAddressOf(null)
+  const TODAY = MAPPING_ANSWER.today
+
+  it('views: keys Nexus posts, without an account, changing soon, and the rows kept apart; counts under the bar', () => {
+    expect(viewCounts(MAPPING_ANSWER.keys, ALL, TODAY)).toEqual({ all: 23, unmapped: 4, upcoming: 2, other: 1 })
+    expect(viewCounts(MAPPING_ANSWER.keys, { ...ALL, f: 'kind:TAX_CODE' }, TODAY)).toEqual({ all: 4, unmapped: 1, upcoming: 0, other: 1 })
+    expect(keysOf(MAPPING_ANSWER.keys, { ...ALL, view: 'other' }, TODAY)).toEqual([OLD_RATE])
+    expect(keysOf(MAPPING_ANSWER.keys, { ...ALL, q: 'pelli' }, TODAY).map(keyId)).toEqual(['ITEM_GROUP/LEATHER'])
+    expect(keysOf(MAPPING_ANSWER.keys, { ...ALL, q: '6105' }, TODAY).map(keyId)).toEqual(['ITEM_GROUP/LEATHER'])
+  })
+
+  it('N33: "Without an account" is the bar\'s own field; a change coming is asked by its day', () => {
+    expect(MAPPING_BAR.term({ ...ALL, view: 'unmapped' })).toBe('mapped:no')
+    expect(MAPPING_BAR.change(ALL, 'kind:TAX_CODE;mapped:no')).toEqual({ view: 'unmapped', f: 'kind:TAX_CODE' })
+    expect(MAPPING_BAR.change({ ...ALL, view: 'unmapped' }, '')).toEqual({ view: 'all', f: '' })
+    expect(keysOf(MAPPING_ANSWER.keys, { ...ALL, f: 'mapped:no' }, TODAY)).toHaveLength(4)
+    expect(keysOf(MAPPING_ANSWER.keys, { ...ALL, f: 'nextFrom>=2026-12-01;nextFrom<=2026-12-31' }, TODAY).map(keyId)).toContain('ITEM_GROUP/LEATHER')
+    expect(keysOf(MAPPING_ANSWER.keys, { ...ALL, f: 'nextFrom:none' }, TODAY)).toHaveLength(21)
   })
 })
 

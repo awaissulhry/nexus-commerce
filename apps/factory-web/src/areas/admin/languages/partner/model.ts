@@ -30,6 +30,8 @@ export interface PartnerModel {
   canManage: boolean
   read: PartnerRead
   query: string
+  /** N33: the filter bar's term (in the address). */
+  f?: string
   selected?: readonly string[]
   /** Rows being written (ids). */
   saving?: readonly string[]

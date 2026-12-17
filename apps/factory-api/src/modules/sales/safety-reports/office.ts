@@ -2,8 +2,8 @@ import type { Prisma } from '@nexus/factory-db'
 import { REGISTER_MANAGE } from '@nexus/factory-domain/compliance/register/permissions'
 import { ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SALES_SAFETY_MANAGE, SALES_SAFETY_VIEW } from '@nexus/factory-domain/sales/safety-reports/permissions'
 import {
   closeProblems,
@@ -19,9 +19,11 @@ import {
   type SavedView,
   type SafetySource,
 } from '@nexus/factory-domain/sales/safety-reports/rules'
+import { SAFETY_REPORT_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { openRegisterEntryFor } from '../../compliance/register/hook'
 import { blank, planGarment, refuse } from '../service/open'
 import { held, mayOn, officeOf, officeReport } from './access'
@@ -75,13 +77,29 @@ export interface ListQuery {
   readonly batch?: string | undefined
   readonly owner?: string | undefined
   readonly q?: string | undefined
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit?: number | undefined
 }
 
 const SCOPE = { company: 'companyId', party: { field: 'partyId', nullable: true } } as const
 // fix-pr-8 (the brand wall): a report about a garment of another customer's private-label style is that customer's.
-const scopeOfCaller = (caller: CommandCaller) => ({ AND: [scopeWhere(actorOf(officeOf(caller)), SALES_SAFETY_VIEW, SCOPE), optionalStyleWall(actorOf(officeOf(caller)), SALES_SAFETY_VIEW)] }) as Prisma.ProductSafetyReportWhereInput
+export const reportWall = (actor: Actor) => ({ AND: [scopeWhere(actor, SALES_SAFETY_VIEW, SCOPE), optionalStyleWall(actor, SALES_SAFETY_VIEW)] }) as Prisma.ProductSafetyReportWhereInput
+const scopeOfCaller = (caller: CommandCaller) => reportWall(actorOf(officeOf(caller)))
+
+/** N33: the bar of the list; `without` the status for the tiles and the saved rows, which pick it themselves. */
+function barWhere(caller: CommandCaller, f: string | undefined, without: readonly string[] = []): Prisma.ProductSafetyReportWhereInput {
+  const asks = new Map([...asksOf(actorOf(officeOf(caller)), SAFETY_REPORT_FILTERS, f)].filter(([field]) => !without.includes(field)))
+  return filterWhere<typeof SAFETY_REPORT_FILTERS, Prisma.ProductSafetyReportWhereInput>(SAFETY_REPORT_FILTERS, asks, {
+    source: (ask) => ({ source: { in: [...ask.values] as never } }),
+    customer: (ask) => ({ partyId: { in: [...ask.values] } }),
+    product: (ask) => ({ styleId: { in: [...ask.values] } }),
+    status: (ask) => ({ status: { in: [...ask.values] as never } }),
+    owner: (ask) => ({ ownerId: { in: [...ask.values] } }),
+    filed: (ask) => ({ OR: ask.values.map((value) => ({ registerEntryId: value === 'yes' ? { not: null } : null })) }),
+    received: (ask) => dayWhere<Prisma.ProductSafetyReportWhereInput>(ask, { today: businessDate(serverClock.now()), column: (receivedAt) => (receivedAt ? { receivedAt } : { id: { in: [] } }), zone: BUSINESS_TIME_ZONE }),
+  })
+}
 
 function viewWhere(view: SavedView): Prisma.ProductSafetyReportWhereInput {
   switch (view) {
@@ -89,6 +107,8 @@ function viewWhere(view: SavedView): Prisma.ProductSafetyReportWhereInput {
       return { status: { in: ['NEW', 'ASSESSING'] } }
     case 'new':
       return { status: 'NEW' }
+    case 'notSeen':
+      return { status: 'NEW', seenAt: null }
     case 'assessing':
       return { status: 'ASSESSING' }
     case 'closed':
@@ -101,7 +121,6 @@ function viewWhere(view: SavedView): Prisma.ProductSafetyReportWhereInput {
 function whereOf(caller: CommandCaller, query: ListQuery): Prisma.ProductSafetyReportWhereInput {
   const context = officeOf(caller)
   if (query.owner && query.owner !== 'me' && !isUuid(query.owner)) throw new ValidationError('Not an owner.', [{ path: 'querystring/owner', message: "A person's id, or me." }])
-  const q = (query.q ?? '').trim()
   const serial = (query.serial ?? '').trim()
   const batch = (query.batch ?? '').trim()
   return {
@@ -114,9 +133,15 @@ function whereOf(caller: CommandCaller, query: ListQuery): Prisma.ProductSafetyR
       serial ? { OR: [{ serial }, { garmentSerial: serial }] } : {},
       batch ? { OR: [{ batchNumber: batch }, { garmentBatch: batch }] } : {},
       query.owner ? { ownerId: query.owner === 'me' ? context.actorId : query.owner } : {},
-      q ? { OR: [{ number: { contains: q, mode: 'insensitive' } }, { serial: { contains: q, mode: 'insensitive' } }, { batchNumber: { contains: q, mode: 'insensitive' } }, { style: { code: { contains: q, mode: 'insensitive' } } }] } : {},
+      searchWhere(query.q),
+      barWhere(caller, query.f),
     ],
   }
+}
+
+function searchWhere(words: string | undefined): Prisma.ProductSafetyReportWhereInput {
+  const q = (words ?? '').trim()
+  return q ? { OR: [{ number: { contains: q, mode: 'insensitive' } }, { serial: { contains: q, mode: 'insensitive' } }, { batchNumber: { contains: q, mode: 'insensitive' } }, { style: { code: { contains: q, mode: 'insensitive' } } }] } : {}
 }
 
 const cursorOf = (row: { receivedAt: Date; id: string }): string => `${row.receivedAt.toISOString()}|${row.id}`
@@ -145,20 +170,26 @@ export async function listReports(caller: CommandCaller, query: ListQuery) {
   })
 }
 
-/** GET /sales/safety-reports/counts — the tiles: not seen yet, being assessed, accidents to tell the authority of. */
-export async function reportCounts(caller: CommandCaller) {
+/**
+ * GET /sales/safety-reports/counts — the tiles: not seen yet, being assessed (under the list's search and bar, N33), and the accidents
+ * to tell the authority of (the whole accident log's number: that tile opens the log).
+ */
+export async function reportCounts(caller: CommandCaller, query: Pick<ListQuery, 'q' | 'f'> = {}) {
   const now = serverClock.now()
   return caller.withClient(async (client) => {
     const scope = scopeOfCaller(caller)
-    const count = (where: Prisma.ProductSafetyReportWhereInput) => client.productSafetyReport.count({ where: { AND: [scope, where] } })
+    const under = [scope, searchWhere(query.q), barWhere(caller, query.f, ['status'])]
+    const count = (where: Prisma.ProductSafetyReportWhereInput) => client.productSafetyReport.count({ where: { AND: [...under, where] } })
     // The newest revision per report in scope: a death or serious harm not told yet.
-    const logged = await client.accidentLogEntry.findMany({ where: { report: scope }, select: { reportId: true, revision: true, outcome: true, authorityToldAt: true }, orderBy: [{ reportId: 'asc' }, { revision: 'desc' }], take: SAFETY_LIMITS.logRead })
+    const logged = await client.accidentLogEntry.findMany({ where: { report: scope }, select: { reportId: true, revision: true, outcome: true, authorityToldAt: true }, orderBy: [{ reportId: 'asc' }, { revision: 'desc' }] })
     const newest = new Map<string, { outcome: string; told: boolean }>()
     for (const entry of logged) if (!newest.has(entry.reportId)) newest.set(entry.reportId, { outcome: entry.outcome, told: entry.authorityToldAt !== null })
     const toTell = [...newest.values()].filter((entry) => !entry.told && (NOTIFIABLE_OUTCOMES as readonly string[]).includes(entry.outcome)).length
+    const notSeen = await count(viewWhere('notSeen'))
+    const assessing = await count(viewWhere('assessing'))
     return {
-      tiles: { notSeen: await count({ status: 'NEW', seenAt: null }), assessing: await count({ status: 'ASSESSING' }), accidentsToTell: toTell },
-      rows: { open: await count(viewWhere('open')), new: await count(viewWhere('new')), assessing: await count(viewWhere('assessing')), closed: await count(viewWhere('closed')), all: await count({}) },
+      tiles: { notSeen, assessing, accidentsToTell: toTell },
+      rows: { open: await count(viewWhere('open')), new: await count(viewWhere('new')), notSeen, assessing, closed: await count(viewWhere('closed')), all: await count({}) },
       asOf: toUtcIso(now),
     }
   })

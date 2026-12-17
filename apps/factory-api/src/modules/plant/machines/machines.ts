@@ -8,6 +8,7 @@ import { command, type CommandCaller, type CommandTx } from '../../../core/comma
 import { actorOf } from '../../../core/context'
 import { assertMay, assertMayWrite, assertVersion, bodyIssue, byOf, may, officeOf, problemsError, refused, scopeOf } from '../access'
 import { endPlansOfMachineInCommand } from '../statutory/plans'
+import { machineBar, machineSearch } from './bar'
 import { auditedMachine, jobViews, JOB_COLUMNS, lockMachine, machineCard, machineViews, moveMachine, readMachine, REQUEST_COLUMNS, requestViews, MACHINE_COLUMNS, type MachineRow } from '../store'
 
 /**
@@ -37,6 +38,8 @@ export interface ListQuery {
   readonly stationId?: string | undefined
   readonly workCentreId?: string | undefined
   readonly q?: string | undefined
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
   readonly code?: string | undefined
   readonly cursor?: string | undefined
   readonly limit: number
@@ -54,9 +57,7 @@ export async function listMachines(caller: CommandCaller, query: ListQuery) {
       query.classId ? { classId: query.classId } : {},
       query.stationId ? { stationId: query.stationId } : {},
       query.workCentreId ? { workCentreId: query.workCentreId } : {},
-      query.q
-        ? { OR: [{ assetNumber: { contains: query.q, mode: 'insensitive' } }, { make: { contains: query.q, mode: 'insensitive' } }, { modelName: { contains: query.q, mode: 'insensitive' } }, { serialNumber: { contains: query.q, mode: 'insensitive' } }] }
-        : {},
+      machineSearch(query.q),
     ],
   }
   return caller.withClient(async (client) => {
@@ -65,17 +66,19 @@ export async function listMachines(caller: CommandCaller, query: ListQuery) {
       const last = await client.machine.findUnique({ where: { id: query.cursor }, select: { assetNumber: true, id: true } })
       if (last) after = { OR: [{ assetNumber: { gt: last.assetNumber } }, { assetNumber: last.assetNumber, id: { gt: last.id } }] }
     }
-    const rows = (await client.machine.findMany({ where: { AND: [where, after] }, orderBy: SORT, take: query.limit + 1, select: MACHINE_COLUMNS })) as MachineRow[]
+    const bar = await machineBar(client, context, query.f)
+    const rows = (await client.machine.findMany({ where: { AND: [where, bar, after] }, orderBy: SORT, take: query.limit + 1, select: MACHINE_COLUMNS })) as MachineRow[]
     const page = rows.slice(0, query.limit)
     return { machines: await machineViews(client, page, context), nextCursor: rows.length > query.limit ? page.at(-1)!.id : null }
   })
 }
 
-/** GET /plant/machines/counts. */
-export async function machineCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined }) {
+/** GET /plant/machines/counts: the status tiles, under the filter bar and the search (N33). */
+export async function machineCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly q?: string | undefined; readonly f?: string | undefined }) {
   const context = officeOf(caller)
-  const where: Prisma.MachineWhereInput = { AND: [scopeOf(context, PLANT_VIEW) as Prisma.MachineWhereInput, query.siteId ? { siteId: query.siteId } : {}, { status: { not: 'RETIRED' } }] }
+  const reached: Prisma.MachineWhereInput = { AND: [scopeOf(context, PLANT_VIEW) as Prisma.MachineWhereInput, query.siteId ? { siteId: query.siteId } : {}, { status: { not: 'RETIRED' } }, machineSearch(query.q)] }
   return caller.withClient(async (client) => {
+    const where: Prisma.MachineWhereInput = { AND: [reached, await machineBar(client, context, query.f)] }
     const byStatus = new Map((await client.machine.groupBy({ by: ['status'], where, _count: { _all: true } })).map((row) => [row.status, row._count._all]))
     const lockedMachines = await client.maintenanceRequest.findMany({ where: { unsafe: true, signedSafeAt: null, machine: where }, distinct: ['machineId'], select: { machineId: true } })
     return {

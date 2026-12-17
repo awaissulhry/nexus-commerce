@@ -10,6 +10,7 @@ import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
 import { canTransition } from '@nexus/factory-domain/state/machine'
 import { events as taskEvents } from '@nexus/factory-domain/tasks/events'
 import { TASKS_MANAGE } from '@nexus/factory-domain/tasks/permissions'
+import { TASK_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
 import {
   BULK_MAX,
   // B-SA-071: one task on each of many records (POST /tasks/batch).
@@ -20,6 +21,7 @@ import {
   checklistProgress,
   cleanText,
   cleanTitle,
+  DONE_DAYS,
   dueOf,
   isSnoozed,
   nextChecklist,
@@ -30,6 +32,7 @@ import {
   taskFieldProblems,
   taskMachine,
   tileOf,
+  WEEK_DAYS,
   type BulkAction,
   type ChecklistInput,
   type TaskRefusal,
@@ -41,6 +44,7 @@ import { command, StaleVersionError, type CommandCaller, type CommandTools, type
 import { actorOf, type OfficeContext } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { heldRoles } from '../auth/roles/access'
+import { asksOf, dayWhere, filterWhere } from '../list-filters/where' // N33
 import { followInCommand } from '../threads/followers'
 import { recordLabelOf } from '../threads/labels'
 import { mayOnThread, resolveRecord } from '../threads/records'
@@ -260,6 +264,7 @@ export interface ListQuery {
   readonly tile?: TaskTile | undefined
   readonly status?: TaskStatus | 'ALL' | undefined
   readonly q?: string | undefined
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit: number
 }
@@ -291,6 +296,30 @@ function afterCursor(cursor: string | undefined): readonly string[] | null {
 export const PARTY_LIST_LIMIT = 200
 // ── end B-SA-072 ──
 
+type Where = Prisma.TaskWhereInput
+const ORDER: Prisma.TaskOrderByWithRelationInput[] = [{ dueDate: { sort: 'asc', nulls: 'last' } }, { dueTime: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }, { id: 'asc' }]
+
+/** The rows of a tile (factory-domain `tileOf`), asked of the database (N33: they were picked from the newest 500 of the scope). */
+function tileWhere(tile: TaskTile, today: BusinessDate, now: Date): Where {
+  const day = dateOf(today)
+  if (tile === 'DONE_7D') return { status: 'DONE', closedAt: { gte: new Date(now.getTime() - DONE_DAYS * 86_400_000) } }
+  if (tile === 'NO_DATE') return { status: 'OPEN', dueDate: null }
+  return { status: 'OPEN', dueDate: tile === 'OVERDUE' ? { lt: day } : tile === 'TODAY' ? day : { gt: day, lte: new Date(day.getTime() + WEEK_DAYS * 86_400_000) } }
+}
+
+/** What the filter bar asks (N33), beside the scope: it narrows a person's tasks, never widens them. */
+const barWhere = (asks: ReturnType<typeof asksOf>, today: BusinessDate): Where =>
+  filterWhere<typeof TASK_FILTERS, Where>(TASK_FILTERS, asks, {
+    assignee: (ask) => ({ assigneeId: { in: [...ask.values] } }),
+    createdBy: (ask) => ({ createdById: { in: [...ask.values] } }),
+    due: (ask) => dayWhere<Where>(ask, { today, column: (dueDate) => ({ dueDate: dueDate as never }), open: { status: 'OPEN' } }),
+    status: (ask) => ({ status: { in: [...ask.values] as TaskStatus[] } }),
+    recordType: (ask) => ({ OR: [{ recordType: { in: [...ask.values] } }, ...(ask.values.includes('NONE') ? [{ recordType: null }] : [])] }),
+    customer: (ask) => ({ partyId: { in: [...ask.values] } }),
+  })
+/** The fields a tile speaks of itself: not asked of the tiles' numbers. */
+const TILE_FIELDS: ReadonlySet<string> = new Set(['due', 'status'])
+
 /** GET /tasks: one page, ordered by due day (none last), then time and age; tiles over the whole scope. */
 // B-SA-072: scope=PARTY — the tasks on the customer's records, each only when the reader may read its record (never by being its
 // maker or assignee alone: a customer-limited person naming another customer gets nothing, the same answer as an unknown customer).
@@ -316,21 +345,29 @@ export async function listTasks(caller: CommandCaller, query: ListQuery) {
       where = query.scope === 'MINE' ? { assigneeId: context.actorId } : { createdById: context.actorId }
     }
     const text = query.q?.trim()
-    const rows = (
-      await client.task.findMany({
-        // owr-s1-l48b: a task of a deleted chat group leaves every list (its door opens nothing; the row stays).
-        where: { AND: [where, text ? { title: { contains: text, mode: 'insensitive' } } : {}, notOnGoneGroupsOrNone(await goneGroupIds(client))] },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: query.scope === 'PARTY' ? PARTY_LIST_LIMIT : LIST_LIMIT, // B-SA-072
-        select: TASK_COLUMNS,
-      })
-    ).filter((row) => (query.scope === 'PARTY' ? mayOnThread(actor, THREADS_READ, row.recordType, scopeOf(row)) /* B-SA-072 */ : accessOf(actor, context.actorId, row).relation !== null))
-    const tileOfRow = (row: TaskRow) => tileOf({ status: row.status as TaskStatus, dueDate: dayOf(row.dueDate), closedAt: row.closedAt }, today, now)
-    const tiles = TASK_TILES.map((tile) => ({ tile, count: rows.filter((row) => tileOfRow(row) === tile).length }))
+    const limit = query.scope === 'PARTY' ? PARTY_LIST_LIMIT : LIST_LIMIT // B-SA-072
+    const asks = asksOf(actor, TASK_FILTERS, query.f)
+    const ofTiles: typeof asks = new Map([...asks].filter(([key]) => !TILE_FIELDS.has(key)))
+    // owr-s1-l48b: a task of a deleted chat group leaves every list (its door opens nothing; the row stays).
+    const base: Where = { AND: [where, text ? { title: { contains: text, mode: 'insensitive' } } : {}, notOnGoneGroupsOrNone(await goneGroupIds(client))] }
     const status = query.status ?? (query.tile === 'DONE_7D' ? 'DONE' : 'OPEN')
-    const shown = rows
-      .filter((row) => (status === 'ALL' || row.status === status) && (query.tile === undefined || tileOfRow(row) === query.tile))
-      .sort(compareRows)
+    const seen = (row: Parameters<typeof accessOf>[2]) => (query.scope === 'PARTY' ? mayOnThread(actor, THREADS_READ, row.recordType, scopeOf(row)) /* B-SA-072 */ : accessOf(actor, context.actorId, row).relation !== null)
+    // N33: the state, the tile and the bar are asked before the limit, the most urgent first: what is cut are the last ones.
+    const read = await client.task.findMany({
+      where: { AND: [base, barWhere(asks, today), asks.has('status') || status === 'ALL' ? {} : { status }, query.tile ? tileWhere(query.tile, today, now) : {}] },
+      orderBy: ORDER,
+      take: limit,
+      select: TASK_COLUMNS,
+    })
+    const counted = await client.task.findMany({
+      where: { AND: [base, barWhere(ofTiles, today), { OR: TASK_TILES.map((tile) => tileWhere(tile, today, now)) }] },
+      orderBy: ORDER,
+      take: limit,
+      select: { id: true, status: true, dueDate: true, closedAt: true, createdById: true, assigneeId: true, recordType: true, companyId: true, siteId: true, partyId: true },
+    })
+    const tileRows = counted.filter(seen).map((row) => tileOf({ status: row.status as TaskStatus, dueDate: dayOf(row.dueDate), closedAt: row.closedAt }, today, now))
+    const tiles = TASK_TILES.map((tile) => ({ tile, count: tileRows.filter((entry) => entry === tile).length }))
+    const shown = read.filter(seen).sort(compareRows)
     const fromCursor = after === null ? shown : shown.filter((row) => compareRows(row, { ...row, dueDate: after[0] === NO_DUE ? null : dateOf(after[0]!), dueTime: after[1] === '99:99' ? null : after[1]!, createdAt: new Date(after[2]!), id: after[3]! }) > 0)
     const page = fromCursor.slice(0, query.limit)
     const names = await namesOf(client, page)
@@ -339,7 +376,7 @@ export async function listTasks(caller: CommandCaller, query: ListQuery) {
       today,
       tiles,
       total: shown.length,
-      complete: rows.length < (query.scope === 'PARTY' ? PARTY_LIST_LIMIT : LIST_LIMIT), // B-SA-072
+      complete: read.length < limit && counted.length < limit, // B-SA-072
       items: page.map((row) => taskView(row, names, context, now)),
       nextCursor: fromCursor.length > query.limit ? cursorOf(page[page.length - 1]!) : null,
       live: { events: taskEvents.map((event) => event.type) },

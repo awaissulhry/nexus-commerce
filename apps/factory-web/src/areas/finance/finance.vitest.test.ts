@@ -25,7 +25,9 @@ import {
   creditProblems,
   ddtHeld,
   deadlineWords,
-  invoicesAddress,
+  INVOICES_BAR,
+  invoicesAddressOf,
+  invoicesAddressWith,
   journeyOf,
   leftToPlace,
   lineInputsOf,
@@ -38,8 +40,6 @@ import {
   payStateOf,
   placedStateOf,
   placementProblems,
-  queryFromAddress,
-  ROW_VIEWS,
   SDI_ERRORS_WORDED,
   selectionHeld,
   suggestPlacement,
@@ -76,12 +76,12 @@ describe('the enums mirror factory-domain (the screens say words for every value
 
 describe('the saved views and the address (the API’s own filter names: Home › Today lands here)', () => {
   it('reads ?status= and ?docType= and writes them back', () => {
-    expect(queryFromAddress(params('status=REJECTED'))).toEqual({ rows: 'rejected', query: { status: 'REJECTED' } })
-    expect(queryFromAddress(params('status=DRAFT'))).toEqual({ rows: 'drafts', query: { status: 'DRAFT' } })
-    expect(queryFromAddress(params('docType=TD04'))).toEqual({ rows: 'creditNotes', query: { docType: 'TD04' } })
-    expect(queryFromAddress(params('status=ISSUED'))).toEqual({ rows: 'custom', query: { status: 'ISSUED' } })
-    expect(queryFromAddress(params('status=nonsense'))).toEqual({ rows: 'all', query: {} })
-    for (const view of ROW_VIEWS) expect(queryFromAddress(params(invoicesAddress('/x', view).split('?')[1] ?? '')).rows).toBe(view)
+    // N33: both are read into the filter bar.
+    const term = (query: string) => INVOICES_BAR.term(invoicesAddressOf(params(query)))
+    expect(term('status=REJECTED')).toBe('status:REJECTED')
+    expect(term('docType=TD04')).toBe('type:TD04')
+    expect(term('status=nonsense')).toBe('')
+    for (const query of ['?status=REJECTED', '?docType=TD04', '?f=status%3ASENT%2CDRAFT']) expect(invoicesAddressWith(query, INVOICES_BAR.change(invoicesAddressOf(params(query)), term(query)))).toBe(query)
   })
 
   it('an invoice and a payment open their own pages; the list routes go to the finance lists', () => {
@@ -300,7 +300,6 @@ describe('every design case draws in both languages with no key left on screen',
       for (const code of [...CHECK_CODES, 'OTHER']) has(`check.${code}`)
       for (const code of NATURA_WORDED) has(`natura.${code.replace('.', '_')}`)
       for (const reason of CREDIT_REASONS) has(`creditReason.${reason}`)
-      for (const view of ROW_VIEWS) has(`rows.${view}`)
       for (const state of ['NONE', 'BY_DEPOSIT', 'CREDIT', 'UNPAID', 'PART_PAID', 'PAID']) has(`pay.${state}`)
       has('pay.OVERDUE', 3)
       for (const state of ['PLACED', 'PARTLY', 'NOT_PLACED', 'VOIDED']) has(`placed.${state}`)

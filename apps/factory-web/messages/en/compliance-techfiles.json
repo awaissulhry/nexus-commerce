@@ -115,8 +115,6 @@
     "count_one": "{count} technical file",
     "count_other": "{count} technical files",
     "search": "Search number, style code or name",
-    "filterStatus": "Status",
-    "allStatuses": "Every status",
     "failed": "The technical files could not be read",
     "noneFiltered": "No technical files match these filters",
     "noneFilteredHint": "Clear the filters to see every file.",

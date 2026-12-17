@@ -1,6 +1,7 @@
 'use client'
 
 import { Printer } from 'lucide-react'
+import { parseTerm } from '@nexus/factory-domain/views/filters/term'
 import { Banner, EmptyState, SummaryTable } from '@nexus/ui/components'
 import { Button, Spinner } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
@@ -32,7 +33,7 @@ export interface ValuationPrintModel {
  */
 export function ValuationPrintView({ model }: { model: ValuationPrintModel }) {
   return (
-    <WithMessages namespaces={['finance-reports']}>
+    <WithMessages namespaces={['finance-reports', 'list-filters']}>
       <ValuationPrint model={model} />
     </WithMessages>
   )
@@ -40,6 +41,7 @@ export function ValuationPrintView({ model }: { model: ValuationPrintModel }) {
 
 function ValuationPrint({ model }: { model: ValuationPrintModel }) {
   const t = useT('finance-reports')
+  const filterWords = useT('list-filters') // N33
   const locale = useLocale()
   const valuation = model.valuation.value
   const day = valuation?.asOfDay ?? model.address.asOf ?? model.today
@@ -54,11 +56,15 @@ function ValuationPrint({ model }: { model: ValuationPrintModel }) {
   const method = valuation ? methodPhrase(valuation.methods) : null
   const rows = valuation ? orderedRows(valuation.rows, true) : []
   const cost = model.can.cost
+  // N33: the paper names the fields that filter it, and the search.
+  const filters = [...new Set(parseTerm(model.address.f).clauses.map((clause) => filterWords(`field.${clause.key}`)))]
   return (
     <article className="fw-frv-print">
       <header className="fw-frv-print-head">
         <h2 className="fw-frv-print-title">{t('print.title', { company: model.company, day: dayText })}</h2>
         <p className="fw-frv-muted">{model.readAt ? t('print.meta', { at: formatDateTime(model.readAt, { locale }), person: model.person }) : model.person}</p>
+        {filters.length > 0 && <p className="fw-frv-muted">{t('print.filtered', { fields: filters.join(', ') })}</p>}
+        {model.address.q && <p className="fw-frv-muted">{t('print.searched', { text: model.address.q })}</p>}
         {method && <p className="fw-frv-muted">{t(method.key)}</p>}
         <p className="fw-frv-muted">{t('method.accountant')}</p>
         {!cost && <p className="fw-frv-muted">{t('method.noCost')}</p>}

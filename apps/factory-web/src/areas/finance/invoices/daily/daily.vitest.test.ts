@@ -12,15 +12,17 @@ import { depositStateOf } from '../../../sales/orders/model'
 import { deposit, order as orderOf, SCHEDULE } from '../../../sales/orders/_demo/fixtures'
 import { dayProblem, stepAbilitiesOf, stepVerbs } from '../../../sales/orders/record/schedule/model'
 import { CHARGE_KINDS } from '../../_shared/api'
-import { itemLabel, lineInputsOf } from '../../_shared/model'
-import { canOf, OPEN_ITEMS, TD01_LINES } from '../../_demo/fixtures'
+import { INVOICE_PAYMENTS, invoicePaymentOf } from '@nexus/factory-domain/views/filters/lists/finance'
+import { INVOICES_BAR, invoicesAddressOf, invoicesAddressWith, itemLabel, lineInputsOf, payStateOf, tileOf, TILES, tilesUnder, tileTerm } from '../../_shared/model'
+import { canOf, OPEN_ITEMS, TD01_LINES, TODAY } from '../../_demo/fixtures'
+import { ddtRowsOf, shippedUnder } from '../list/list-model'
 import { designScreen as invoicesScreen } from '../list/fixtures'
 import { designScreen as recordScreen } from '../record/fixtures'
 import { designScreen as xmlScreen } from '../xml/fixtures'
 import { KNOWN_TAGS, parseXml, prettyXml, valueWordsKey, versionOf, xmlSections } from '../xml/model'
 import { createDeferred, draftReturnCredit, RETURN_CREDIT_SKIPS } from './api'
 import { DEFERRED, DEFERRED_LATE, DRAFT_WITH_CHARGES, OVERPAID, QUEUE_W2A, RETURN_CREDIT, RETURN_CREDITED, SAMPLE_XML } from './demo/fixtures'
-import { bulkWords, carryHeld, chargeHeld, chargeProblems, ddtDeadline, deferredDdtIds, deferredHeld, deferredTile, freightWords, groupOf, monthWords, returnCreditHeld, shippedViewOf, termsSourceOf, withCharge, withoutLine } from './model'
+import { bulkWords, carryHeld, chargeHeld, chargeProblems, ddtDeadline, deferredDdtIds, deferredHeld, deferredTile, deferredUnder, freightWords, groupOf, monthWords, returnCreditHeld, shippedViewOf, termsSourceOf, withCharge, withoutLine } from './model'
 
 const params = (query: string) => new URLSearchParams(query)
 
@@ -286,5 +288,51 @@ describe('every W2a design case draws in both languages with no key and no permi
       expect(html).toContain('Which DDTs')
     }
     expect(canOf('sales').manageInvoices).toBe(false)
+  })
+})
+
+// ---- N33: the filter bars of Invoices (every invoice: `f`; shipped, not invoiced: `f2`)
+describe('N33 the filter bars of Invoices', () => {
+  const at = (query: string) => invoicesAddressOf(new URLSearchParams(query))
+  it('a tile is one status of the bar and counts under the rest of it; the two bars and an open view keep their place in the address', () => {
+    const address = at('status=DRAFT&f=customer:c1&f2=type:TD24')
+    expect(INVOICES_BAR.term(address)).toBe('customer:c1;status:DRAFT')
+    expect(tileOf(INVOICES_BAR.term(address))).toBe('drafts')
+    expect(tileOf('status:DRAFT,SENT')).toBeNull()
+    expect(tilesUnder(address)).toBe('customer:c1')
+    const sent = TILES.find((tile) => tile.key === 'atSdi')!
+    expect(tileTerm('customer:c1;status:DRAFT', sent)).toBe('customer:c1;status:SENT')
+    expect(tileTerm('customer:c1;status:SENT', sent)).toBe('customer:c1')
+    expect(invoicesAddressWith('?shipped=deferred&status=DRAFT&f2=type%3ATD24', INVOICES_BAR.change(address, 'customer:c1;status:DRAFT,SENT'))).toBe('?shipped=deferred&f2=type%3ATD24&f=customer%3Ac1%3Bstatus%3ADRAFT%2CSENT')
+  })
+
+  it('shipped, not invoiced: customer, order, type and the legal day narrow the DDTs and the shipments without one', () => {
+    const all = shippedUnder(QUEUE_W2A, '', TODAY).ddts!
+    expect(all).toHaveLength(ddtRowsOf(QUEUE_W2A)!.length)
+    const one = all[0]!
+    expect(shippedUnder(QUEUE_W2A, `customer:${one.partyId}`, TODAY).ddts!.every((row) => row.partyId === one.partyId)).toBe(true)
+    expect(shippedUnder(QUEUE_W2A, `order:${one.orders[0]!.id}`, TODAY).ddts!.map((row) => row.ddtId)).toContain(one.ddtId)
+    const monthly = shippedUnder(QUEUE_W2A, 'type:TD24', TODAY).ddts!
+    expect(monthly.length).toBeGreaterThan(0)
+    expect(monthly.length).toBeLessThan(all.length)
+    expect(shippedUnder(QUEUE_W2A, 'due<=2026-11-10', TODAY).ddts!.every((row) => ddtDeadline(row, row.monthDeadline).dueBy <= '2026-11-10')).toBe(true)
+    // The deferred tile counts what its press shows.
+    const none = deferredUnder(DEFERRED, new Set())!
+    expect(none.counts).toEqual({ groups: 0, open: 0, dueSoon: 0, late: 0 })
+    expect(deferredUnder(DEFERRED, null)).toBe(DEFERRED)
+  })
+
+  it('the Payment choices say the same as the pill on the row', () => {
+    const rows = [
+      { docType: 'TD01', status: 'DELIVERED', paidAmount: 0, openAmount: 100, dueDate: '2026-01-01' },
+      { docType: 'TD01', status: 'DELIVERED', paidAmount: 40, openAmount: 60, dueDate: '2099-01-01' },
+      { docType: 'TD24', status: 'SENT', paidAmount: 0, openAmount: 100, dueDate: null },
+      { docType: 'TD01', status: 'DELIVERED', paidAmount: 100, openAmount: 0, dueDate: '2026-01-01' },
+      { docType: 'TD01', status: 'DRAFT', paidAmount: 0, openAmount: 100, dueDate: null },
+      { docType: 'TD04', status: 'SENT', paidAmount: 0, openAmount: 0, dueDate: null },
+      { docType: 'TD02', status: 'SENT', paidAmount: 0, openAmount: 10, dueDate: null },
+    ] as const
+    const asked = (state: string) => ((INVOICE_PAYMENTS as readonly string[]).includes(state) ? state : null)
+    for (const row of rows) expect(invoicePaymentOf({ docType: row.docType, status: row.status, paid: row.paidAmount, open: row.openAmount, due: row.dueDate }, TODAY), row.docType + row.status).toBe(asked(payStateOf(row, TODAY)!.state))
   })
 })

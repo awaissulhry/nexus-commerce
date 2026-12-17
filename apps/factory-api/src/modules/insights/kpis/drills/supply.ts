@@ -8,8 +8,10 @@ import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
 import type { ItemKind } from '@nexus/factory-domain/product/materials/rules'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
+import { SUPPLY_RECORD_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
 import type { CommandCaller } from '../../../../core/command'
 import { serverClock } from '../../../../core/time'
+import { asksOf, choiceOf, filterWhere } from '../../../../platform/list-filters/where' // N33
 import { leatherBalancesOf } from '../../../inventory/reports/facts'
 import { shortages } from '../../../planning/readiness/readiness'
 import { liveEntries } from '../../../production/yield/views'
@@ -28,6 +30,8 @@ import { asOf, drillActor, groupBy, limited, namesOf, refOf, sitesFor, spanOf, D
  */
 
 export interface SupplyDrillQuery {
+  /** N33: the filter bar; its sites are the shortages' and the cover's too. */
+  readonly f?: string | undefined
   readonly from?: BusinessDate | undefined
   readonly to?: BusinessDate | undefined
   readonly siteId?: string | undefined
@@ -84,9 +88,9 @@ async function coverOf(db: Reader, site: { id: string; timezone: string }, query
     .filter((row) => query.minAgeDays === undefined || (row.oldestLotDays !== null && row.oldestLotDays >= query.minAgeDays))
 }
 
-async function shortagesFor(caller: CommandCaller, actor: Actor, siteId: string | undefined) {
+async function shortagesFor(caller: CommandCaller, actor: Actor, siteId: string | undefined, asked: (siteId: string) => boolean) {
   if (!holds(actor, PLANNING_VIEW)) return null
-  const sites = await caller.withClient((db) => sitesFor(db, actor, PLANNING_VIEW, { siteId }))
+  const sites = (await caller.withClient((db) => sitesFor(db, actor, PLANNING_VIEW, { siteId }))).filter((site) => asked(site.id))
   const workOrders: { record: { type: string; id: string; label: string }; workOrder: { id: string; number: string; status: string }; siteId: string; style: { id: string; code: string; name: string } | null; materials: string[]; neededBy: BusinessDate }[] = []
   for (const site of sites) {
     const answer = await shortages(caller, { siteId: site.id })
@@ -110,13 +114,21 @@ export async function supplyDrill(caller: CommandCaller, query: SupplyDrillQuery
   const kpiKey = 'purchasing.supplier_on_time'
   const actor = drillActor(caller, [kpiKey])
   const span = spanOf(kpiKey, query)
-  const short = await shortagesFor(caller, actor, query.siteId)
+  const asks = asksOf(actor, SUPPLY_RECORD_FILTERS, query.f)
+  const picked = choiceOf(asks, 'site')
+  const asked = (siteId: string) => !picked || picked.includes(siteId)
+  const bar = filterWhere<typeof SUPPLY_RECORD_FILTERS, Prisma.PurchaseOrderLineWhereInput>(SUPPLY_RECORD_FILTERS, asks, {
+    supplier: (ask) => ({ partyId: { in: [...ask.values] } }),
+    category: (ask) => ({ item: { kind: { in: [...ask.values] as ItemKind[] } } }),
+    site: () => ({}), // the sites read below
+  })
+  const short = await shortagesFor(caller, actor, query.siteId, asked)
   return caller.withClient(async (db) => {
-    const sites = await sitesFor(db, actor, PURCHASING_VIEW, { siteId: query.siteId })
-    const extra: Prisma.PurchaseOrderLineWhereInput = { ...(query.supplierId ? { partyId: query.supplierId } : {}), ...(query.category ? { item: { kind: query.category } } : {}) }
+    const sites = (await sitesFor(db, actor, PURCHASING_VIEW, { siteId: query.siteId })).filter((site) => asked(site.id))
+    const extra: Prisma.PurchaseOrderLineWhereInput = { AND: [bar], ...(query.supplierId ? { partyId: query.supplierId } : {}), ...(query.category ? { item: { kind: query.category } } : {}) }
     const lines = await readSupplyLines(db, { sites, from: span.from, to: span.to, where: scopeWhere(actor, PURCHASING_VIEW, { company: 'companyId', party: 'partyId' }), extra })
     lines.sort((a, b) => (a.onTime !== b.onTime ? (a.onTime ? 1 : -1) : b.lateDays - a.lateDays || (a.postedDay < b.postedDay ? 1 : a.postedDay > b.postedDay ? -1 : a.purchaseOrder.number.localeCompare(b.purchaseOrder.number) || a.seq - b.seq)))
-    const stockSites = holds(actor, INVENTORY_STOCK_VIEW) ? await sitesFor(db, actor, INVENTORY_STOCK_VIEW, { siteId: query.siteId }) : null
+    const stockSites = holds(actor, INVENTORY_STOCK_VIEW) ? (await sitesFor(db, actor, INVENTORY_STOCK_VIEW, { siteId: query.siteId })).filter((site) => asked(site.id)) : null
     const cover = stockSites ? (await Promise.all(stockSites.map((site) => coverOf(db, site, query)))).flat() : null
     const names = await namesOf(db, {
       parties: lines.map((line) => line.supplierId),

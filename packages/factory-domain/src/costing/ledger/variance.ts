@@ -21,6 +21,9 @@ import type { CostEntryKind } from './entries'
  * order runs, its actual grows as work is reported (the labour reason is below 0 until every garment is earned).
  */
 
+/** The work orders whose cost is listed: from the release, cancelled ones only when asked. */
+export const COSTED_WORK_ORDER_STATUSES = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CLOSED'] as const
+
 export const BRIDGE_REASONS = ['MATERIAL_PRICE', 'MATERIAL_USAGE', 'SCRAP', 'LABOUR', 'SUBCONTRACT', 'OVERHEAD', 'ADJUSTMENT'] as const
 export type BridgeReason = (typeof BRIDGE_REASONS)[number]
 

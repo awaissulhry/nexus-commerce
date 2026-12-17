@@ -6,6 +6,7 @@ import { LANGUAGE_SOURCES, TEMPLATE_LANGUAGES } from '@nexus/factory-domain/temp
 import { MAIL_EVENTS } from '@nexus/factory-domain/templates/mail'
 import { REPLY_AUDIENCES, REPLY_RECORD_TYPES } from '@nexus/factory-domain/templates/replies' // th-backend-g step 1: REPLY_AUDIENCES
 // ---- B-TH-098: saved replies and the fixed mail texts in the five message languages (DE, FR, ES drafted by Claude, read once).
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { MESSAGE_LANGUAGES } from '@nexus/factory-domain/templates/message-languages'
 const messageLanguage = z.enum(MESSAGE_LANGUAGES)
 const drafted = output({ readBy: z.string().nullable(), readOn: z.string().nullable() })
@@ -329,7 +330,7 @@ export const recipientLanguageContract = defineContract({
 })
 
 export const contactLanguagesContract = defineContract({
-  querystring: input({ q: z.string().trim().max(120).optional(), cursor: z.string().max(200).optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }),
+  querystring: input({ f: filterTerm() /* N33 */, q: z.string().trim().max(120).optional(), cursor: z.string().max(200).optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }),
   response: {
     200: output({
       /** Active contacts of active parties, by party then name: their own language, the party's, and what goes out. */

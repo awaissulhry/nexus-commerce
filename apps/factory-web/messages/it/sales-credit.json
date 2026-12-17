@@ -141,5 +141,10 @@
     "retry": "Riprova",
     "cancel": "Annulla",
     "dismiss": "Chiudi"
+  },
+  "waits": {
+    "ORDERS": "Ordini",
+    "RELEASES": "Rilasci",
+    "SHIPMENTS": "Spedizioni"
   }
 }

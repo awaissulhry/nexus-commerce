@@ -16,6 +16,7 @@ import {
   reasonBody,
   reminderAnswer,
   reminderCountsAnswer,
+  reminderCountsQuery,
   reminderParams,
   remindersAnswer,
   remindersQuery,
@@ -41,7 +42,7 @@ export const settingsContract = defineContract({ querystring: settingsQuery, res
 export const putSettingsContract = defineContract({ body: settingsBody, response: { 200: settingsAnswer } })
 export const switchContract = defineContract({ body: switchBody, response: { 200: settingsAnswer } })
 export const listRemindersContract = defineContract({ querystring: remindersQuery, response: { 200: remindersAnswer } })
-export const reminderCountsContract = defineContract({ querystring: settingsQuery, response: { 200: reminderCountsAnswer } })
+export const reminderCountsContract = defineContract({ querystring: reminderCountsQuery, response: { 200: reminderCountsAnswer } })
 export const getReminderContract = defineContract({ params: reminderParams, response: { 200: reminderAnswer } })
 export const letterPdfContract = defineContract({ params: reminderParams, response: {} })
 export const prepareContract = defineContract({ body: prepareBody, response: { 201: reminderAnswer } })

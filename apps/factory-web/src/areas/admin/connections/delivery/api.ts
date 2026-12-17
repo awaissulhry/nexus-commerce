@@ -66,19 +66,19 @@ const blockedPage = z.object({ addresses: z.array(blockedAddressSchema), nextBef
 export type BlockedPage = z.infer<typeof blockedPage>
 
 export interface DeliveryQuery {
-  state?: DeliveryState | null
-  about?: 'INVOICES' | 'LINKS' | null
+  /** N33: the filter bar's term. */
+  f?: string
   before?: string | null
   limit?: number
 }
 
 /** GET /email/delivery (email.delivery.view): newest first, 50 a page, with the counts per state over 30 days. */
 export const listDelivery = (api: ApiClient, query: DeliveryQuery = {}): Promise<DeliveryPage> =>
-  api.get('/email/delivery', { query: { state: query.state ?? undefined, about: query.about ?? undefined, before: query.before ?? undefined, limit: query.limit ?? 50 }, schema: deliveryPage })
+  api.get('/email/delivery', { query: { f: query.f || undefined, before: query.before ?? undefined, limit: query.limit ?? 50 }, schema: deliveryPage })
 
 /** GET /email/blocked (email.delivery.view): the addresses blocked now, or the unblocked ones. */
-export const listBlocked = (api: ApiClient, query: { state?: 'BLOCKED' | 'UNBLOCKED'; before?: string | null; limit?: number } = {}): Promise<BlockedPage> =>
-  api.get('/email/blocked', { query: { state: query.state ?? undefined, before: query.before ?? undefined, limit: query.limit ?? 50 }, schema: blockedPage })
+export const listBlocked = (api: ApiClient, query: { state?: 'BLOCKED' | 'UNBLOCKED'; f?: string; before?: string | null; limit?: number } = {}): Promise<BlockedPage> =>
+  api.get('/email/blocked', { query: { state: query.state ?? undefined, f: query.f || undefined, before: query.before ?? undefined, limit: query.limit ?? 50 }, schema: blockedPage })
 
 /** POST /email/blocked/:id/unblock (email.delivery.unblock over every company): with the version read and the reason. */
 export const unblockAddress = (api: ApiClient, suppressionId: string, body: { version: number; reason: string }): Promise<BlockedAddress> =>

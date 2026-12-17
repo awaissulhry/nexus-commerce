@@ -5,7 +5,7 @@ import type { Lot } from '../../quality/_shared/lots'
 import { failedRead, reading, ready } from '../../quality/_shared/model'
 import { at, canFor, COMPANY_ID, day, inShell, NOW, PREFIX, SITE_ID, uid, type RoleCase } from '../../quality/_shared/fixtures'
 import type { LabResult, LabSettings, LotCheck, LotChecklist, LotDetail, LotDocument } from './api'
-import { isFailedOnHold, isWaitingEvidence, tileCounts, viewQuery, viewRows, type LotsListModel, type LotView } from './model'
+import { isFailedOnHold, isWaitingEvidence, NO_LOT_FILTERS, type LotsListModel, type LotTileCounts, type LotView } from './model'
 import { LotsView } from './view/LotsView'
 // B-W2b-288 (FU2:03): the lab's price.
 import { labCostListCases } from './lab-cost/fixtures'
@@ -181,9 +181,10 @@ function rowsOf(view: LotView): Lot[] {
   if (view === 'onHold') return onHold
   if (view === 'waiting') return onHold.filter(isWaitingEvidence)
   if (view === 'failed') return onHold.filter(isFailedOnHold)
-  const status = viewQuery(view, '', 50).status
-  return status ? LOTS.filter((lot) => lot.qualityStatus === status) : viewRows(view, LOTS)
+  return view === 'all' ? LOTS : LOTS.filter((lot) => lot.qualityStatus === view.toUpperCase())
 }
+
+const TILES: LotTileCounts = { onHold: onHold.length, waiting: rowsOf('waiting').length, failed: rowsOf('failed').length, released: released.length }
 
 interface LotsCase {
   readonly model: LotsListModel
@@ -191,19 +192,16 @@ interface LotsCase {
 }
 
 export function listModel(over: Partial<LotsListModel> = {}, role: RoleCase = 'owner'): LotsCase {
-  const view = over.view ?? 'all'
+  const filters = over.filters ?? NO_LOT_FILTERS
   return {
     role,
     model: {
       prefix: PREFIX,
       can: canFor(role),
-      view,
-      query: '',
-      rows: ready(rowsOf(view)),
-      limit: 50,
-      more: false,
-      capped: false,
-      tiles: tileCounts(onHold, released),
+      filters,
+      rows: ready(rowsOf(filters.view)),
+      nextCursor: null,
+      tiles: TILES,
       rule: ready(SETTINGS),
       asOf: NOW,
       live: 'live',
@@ -238,23 +236,23 @@ export const designScreen = defineDesignScreen<LotsCase>({
   view: LotsDesign,
   cases: [
     { id: 'list', label: 'Owner: the rule at rest, the tiles and every lot', model: listModel(), note: 'A tile is a saved filter: pressing it shows its view; the count and the list agree.' },
-    { id: 'tile-on-hold', label: 'Tile pressed: lots on hold (quarantine or blocked)', model: listModel({ view: 'onHold' }) },
-    { id: 'tile-waiting', label: 'Tile pressed: waiting Cr VI evidence', model: listModel({ view: 'waiting' }) },
-    { id: 'tile-failed', label: 'Tile pressed: failed Cr VI, not rejected yet', model: listModel({ view: 'failed' }) },
-    { id: 'tile-released', label: 'Tile pressed: released lots', model: listModel({ view: 'released' }) },
-    { id: 'view-rejected', label: 'Rows ▾ Rejected', model: listModel({ view: 'rejected' }) },
-    { id: 'search', label: 'Search by lot code', model: listModel({ query: '023', rows: ready(LOTS.filter((lot) => lot.code.includes('023'))) }) },
-    { id: 'filtered-empty', label: 'No lot matches these filters', model: listModel({ query: 'zzz', rows: ready([]) }) },
+    { id: 'tile-on-hold', label: 'Tile pressed: lots on hold (quarantine or blocked)', model: listModel({ filters: { ...NO_LOT_FILTERS, view: 'onHold' } }) },
+    { id: 'tile-waiting', label: 'Tile pressed: waiting Cr VI evidence', model: listModel({ filters: { ...NO_LOT_FILTERS, view: 'waiting' } }) },
+    { id: 'tile-failed', label: 'Tile pressed: failed Cr VI, not rejected yet', model: listModel({ filters: { ...NO_LOT_FILTERS, view: 'failed' } }) },
+    { id: 'tile-released', label: 'Tile pressed: released lots', model: listModel({ filters: { ...NO_LOT_FILTERS, view: 'released' } }) },
+    { id: 'view-rejected', label: 'Rows ▾ Rejected', model: listModel({ filters: { ...NO_LOT_FILTERS, view: 'rejected' } }) },
+    { id: 'search', label: 'Search by lot code', model: listModel({ filters: { ...NO_LOT_FILTERS, q: '023' }, rows: ready(LOTS.filter((lot) => lot.code.includes('023'))) }) },
+    { id: 'filtered-empty', label: 'No lot matches these filters', model: listModel({ filters: { ...NO_LOT_FILTERS, q: 'zzz' }, rows: ready([]) }) },
     {
       id: 'empty',
       label: 'First day: no lot yet',
-      model: listModel({ rows: ready([]), tiles: tileCounts([], []), pick: ready([]) }),
+      model: listModel({ rows: ready([]), tiles: { onHold: 0, waiting: 0, failed: 0, released: 0 }, pick: ready([]) }),
     },
-    { id: 'loading', label: 'Loading', model: listModel({ rows: reading(), tiles: tileCounts(null, null), rule: reading(), asOf: null, live: 'connecting' }), note: 'The tiles that could not count yet show a skeleton; a failed count shows —.' },
+    { id: 'loading', label: 'Loading', model: listModel({ rows: reading(), tiles: undefined, rule: reading(), asOf: null, live: 'connecting' }), note: 'The tiles that could not count yet show a skeleton; a failed count shows —.' },
     {
       id: 'error',
       label: "The API didn't answer",
-      model: listModel({ rows: failedRead('problem.unavailable'), tiles: tileCounts(null, null), rule: failedRead('problem.unavailable'), asOf: null, live: 'offline' }),
+      model: listModel({ rows: failedRead('problem.unavailable'), tiles: null, rule: failedRead('problem.unavailable'), asOf: null, live: 'offline' }),
       note: 'Never drawn as an empty list: the problem in words with Try again; the tiles say they could not count.',
     },
     { id: 'inspector', label: 'Quality inspector: records, releases, rejects; the rule is the owner’s (held)', model: listModel({}, 'inspector') },
@@ -264,8 +262,7 @@ export const designScreen = defineDesignScreen<LotsCase>({
     { id: 'selection', label: 'Selection: Export 3 (CSV)', model: listModel({ selected: ids('DEMO-L-0231', 'DEMO-L-0232', 'DEMO-P-0099') }), note: 'A lot is released one at a time with its code typed, so release is not a bulk action.' },
     { id: 'live-updates', label: 'Live: 2 updates waiting behind Show', model: listModel({ updates: 2 }), note: 'Rows never move under the cursor.' },
     { id: 'offline', label: 'Offline: rows stay readable with their time', model: listModel({ live: 'offline' }) },
-    { id: 'more', label: 'More than one page (Show more)', model: listModel({ rows: ready(MANY), more: true, limit: 50 }) },
-    { id: 'capped', label: 'The read cap: 200 lots read, Show more held with its reason', model: listModel({ rows: ready(MANY), more: false, capped: true, limit: 200 }) },
+    { id: 'more', label: 'More than one page (Show more)', model: listModel({ rows: ready(MANY), nextCursor: 'next' }) },
     { id: 'keyboard', label: 'Keyboard: j / k on the rows, x selects, the keys in the footer icon', model: listModel({ focusRow: 1, selected: ids('DEMO-L-0232') }) },
     { id: 'notice', label: 'A receipt after an export', model: listModel({ notice: { key: 'done.exported', params: { count: 3 }, tone: 'success' } }) },
     { id: 'pick', label: 'Record test result: choose the lot (the lots waiting for evidence)', model: listModel({ dialog: { kind: 'pick' } }) },

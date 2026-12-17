@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { SDI_INBOX_PROBLEMS, SDI_INBOX_STATUSES } from '@nexus/factory-domain/payables/rules'
 import type { ApiClient } from '../../../../lib/api/client'
 import { downloadLink } from '../../../../record-panels/api'
 
@@ -8,9 +9,9 @@ import { downloadLink } from '../../../../record-panels/api'
  * file SDI handed over when it was kept (G088). No money here.
  */
 
-export const INBOX_STATUSES = ['OPEN', 'RECORDED', 'DISMISSED'] as const
+export const INBOX_STATUSES = SDI_INBOX_STATUSES
 export type InboxStatus = (typeof INBOX_STATUSES)[number]
-export const INBOX_PROBLEMS = ['UNREADABLE', 'SUPPLIER_UNKNOWN', 'OTHER_ADDRESSEE', 'DUPLICATE_NUMBER', 'PERIOD_LOCKED', 'FILE_UNAVAILABLE', 'OTHER'] as const
+export const INBOX_PROBLEMS = SDI_INBOX_PROBLEMS
 export type InboxProblem = (typeof INBOX_PROBLEMS)[number]
 
 export const inboxItemSchema = z.object({
@@ -35,9 +36,9 @@ export type InboxList = z.infer<typeof listSchema>
 
 const enc = encodeURIComponent
 
-/** The company's deliveries in the inbox, newest first (payables.view); status left out: every one. */
-export async function listInbox(api: ApiClient, companyId: string, status: InboxStatus | null, signal?: AbortSignal): Promise<InboxList> {
-  return api.get('/payables/sdi/inbox', { query: { companyId, ...(status ? { status } : {}), limit: '200' }, schema: listSchema, signal })
+/** The company's deliveries in the inbox, newest first, 50 a page (payables.view); status left out: every one; `f`: the filter bar's term (N33). */
+export async function listInbox(api: ApiClient, query: { companyId: string; status: InboxStatus | null; f: string; cursor?: string | null }, signal?: AbortSignal): Promise<InboxList> {
+  return api.get('/payables/sdi/inbox', { query: { companyId: query.companyId, status: query.status ?? undefined, f: query.f || undefined, cursor: query.cursor ?? undefined, limit: '50' }, schema: listSchema, signal })
 }
 
 /** Dismisses a waiting delivery with the reason (payables.manage); it is not tried again. */

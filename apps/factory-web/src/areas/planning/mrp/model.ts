@@ -5,9 +5,9 @@ import type { Drafted, Explain, OpenDraft, Plan, PlanLine, PlanRun, SendCard, Se
 // B-W2b-335: the W2b parts (To make, action messages, the run log, the projected stock of a material).
 import type { DepthActions, DepthModel } from './depth/model'
 // N33: the filter bars of the plan's lines and of Short on open work orders.
-import { MRP_FILTERS, MRP_SHORT_FILTERS, MRP_SHORT_VALUES, MRP_VALUES } from '@nexus/factory-domain/views/filters/lists/planning'
+import { MRP_FILTERS, MRP_MESSAGE_FILTERS, MRP_SHORT_FILTERS, MRP_SHORT_VALUES, MRP_VALUES } from '@nexus/factory-domain/views/filters/lists/planning'
 import { readTerm, rowTest } from '@nexus/factory-domain/views/filters/spec'
-import { addressBar } from '../../../list-frame/filters/model'
+import { addressBar, barAt, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
 
 /**
  * What to buy & make (SCR-055) — the screen's rules, pure: the saved views (the tiles are some of them), which lines a
@@ -94,6 +94,56 @@ export const PLAN_BAR = addressBar<typeof MRP_FILTERS, PlanAddress>(MRP_FILTERS,
     about: { toBuy: 'action', make: 'action', late: 'orderBy' },
   },
 })
+/** The page's whole address: with the two lists of To make (`?f3=` and its search `?mq=`; `?f4=` and its switch `?messages=all`), the site and what is open. */
+export interface PlanPlace extends PlanAddress {
+  f3: string
+  mq: string
+  f4: string
+  messages: 'open' | 'all'
+  site: string | null
+  line: string | null
+  profile: string | null
+}
+/** The action messages' bar: a decision picked there (done, ignored) turns their switch to All; the switch takes the decision out of the bar. */
+export const MESSAGE_BAR = barAt<PlanPlace>('f4', addressBar<typeof MRP_MESSAGE_FILTERS, PlanPlace>(MRP_MESSAGE_FILTERS, { views: { key: 'messages', field: 'status', states: {}, all: 'all', base: 'open' } }))
+
+export function placeOf(params: { get(name: string): string | null } | null | undefined): PlanPlace {
+  const text = (key: string): string => params?.get(key) ?? ''
+  const f4 = termOfAddress(params, 'f4')
+  return {
+    view: viewOf(text('view')),
+    q: text('q'),
+    f: termOfAddress(params),
+    f2: termOfAddress(params, 'f2'),
+    f3: termOfAddress(params, 'f3'),
+    mq: text('mq').trim().slice(0, 100),
+    f4,
+    // A link that asks for decided messages and not for All would show no row: it means All.
+    messages: text('messages') === 'all' || valuesIn(MRP_MESSAGE_FILTERS, f4, 'status').length > 0 ? 'all' : 'open',
+    site: text('site') || null,
+    line: text('line') || null,
+    profile: text('profile') || null,
+  }
+}
+
+/** The address of a place ("?site=…"; nothing for the page as it opens): every term of it, so a change of one never drops another. */
+export function placeQuery(place: PlanPlace): string {
+  const query = new URLSearchParams()
+  const set = (key: string, value: string | null) => value && query.set(key, value)
+  set('site', place.site)
+  set('view', place.view === 'open' ? '' : place.view)
+  set('q', place.q.trim())
+  set('f', place.f)
+  set('f2', place.f2)
+  set('f3', place.f3)
+  set('mq', place.mq.trim())
+  set('f4', place.f4)
+  set('messages', place.messages === 'all' ? 'all' : '')
+  set('line', place.line)
+  set('profile', place.profile)
+  const text = query.toString()
+  return text ? `?${text}` : ''
+}
 const every = () => true
 /** Whether a line is inside the bar's term. */
 export const lineFilter = (term: string | undefined, today: string): ((line: PlanLine) => boolean) => rowTest<typeof MRP_FILTERS, PlanLine>(MRP_FILTERS, readTerm(MRP_FILTERS, term, every).asks, MRP_VALUES, today)

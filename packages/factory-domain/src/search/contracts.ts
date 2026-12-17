@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { id, input, instant, output } from '../core/contracts'
 import { notMoney } from '../money/marked'
+import { filterTerm } from '../views/filters/term' // N33
 import { SEARCH_LIMITS } from './text'
 
 /**
@@ -29,6 +30,8 @@ export const searchQuery = input({
   q: z.string().max(200),
   /** One record type only (the results page's chip); absent: every type. */
   type: z.string().regex(RECORD_TYPE).max(60).optional(),
+  /** N33: the results page's filter bar; its record types and `type` are one list. */
+  f: filterTerm(),
   limit: z.coerce.number().int().min(1).max(SEARCH_LIMITS.maxPage).default(SEARCH_LIMITS.page),
   /** Results to skip (the results page's next page); at most 1000. */
   offset: z.coerce.number().int().min(0).max(1000).default(0),

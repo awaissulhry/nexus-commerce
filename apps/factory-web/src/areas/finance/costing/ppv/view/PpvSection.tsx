@@ -12,6 +12,8 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../../lib/records/record-links'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
+import { PPV_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { listFilter } from '../../../../../list-frame/filters/model' // N33
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import { CLOSE_NS } from '../../../../production/work-orders/close/model'
@@ -154,7 +156,7 @@ function Ppv({ model, prefix, actions }: { model: PpvSectionModel; prefix: strin
         </Button>
       }
     />
-  ) : rows && rows.length === 0 ? (
+  ) : rows && rows.length === 0 && !model.filter /* N33: the frame says that no row has these filters */ ? (
     <EmptyState title={t('ppv.empty.title')} description={t('ppv.empty.body', { month: monthText(model.period.month) })} />
   ) : undefined
 
@@ -194,6 +196,7 @@ function Ppv({ model, prefix, actions }: { model: PpvSectionModel; prefix: strin
         rowId={(row) => row.id}
         columns={columns}
         count={rows ? t('ppv.count', { count: rows.length }) : '—'}
+        filter={listFilter(PPV_FILTERS, { term: model.filter ?? '', onTerm: (term) => actions?.onFilter?.(term), words: { document: (at) => t(`ppv.at.${at}`) } })}
         selection={{
           selected,
           onChange: setSelected,

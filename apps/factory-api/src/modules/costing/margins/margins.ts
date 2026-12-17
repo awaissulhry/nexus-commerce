@@ -27,9 +27,13 @@ import {
 import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
+import { ORDER_MARGIN_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import type { Ask, RangeAsk } from '@nexus/factory-domain/views/filters/spec'
+import type { Actor } from '@nexus/factory-domain/core/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where' // N33
 import { contextOf } from '../../product/materials/store'
 import { costFactsOf } from '../actual/reads'
 import { readWorkOrders, unique, type CostedWorkOrder, type Reader } from '../actual/store'
@@ -430,6 +434,27 @@ function forCaller<Answer extends Record<string, unknown>>(answer: Answer, grain
 
 const grainsOf = (caller: CommandCaller): ReadonlySet<Grain> => heldGrains(actorOf(contextOf(caller)))
 
+/** N33: the orders whose margin a person may list (the choices of the bar). */
+export const marginWall = (actor: Actor): Prisma.SalesOrderWhereInput => ({ AND: [scopeWhere(actor, COSTING_VIEW, SCOPE) as Prisma.SalesOrderWhereInput, { status: { not: 'CANCELLED' } }] })
+
+/** N33: the filter bar's columns, beside the wall. The floor and the margin % are computed: the list keeps those rows itself. */
+const barWhere = (asks: ReadonlyMap<string, Ask>, now: Date): Prisma.SalesOrderWhereInput =>
+  filterWhere<typeof ORDER_MARGIN_FILTERS, Prisma.SalesOrderWhereInput>(ORDER_MARGIN_FILTERS, asks, {
+    customer: ({ values }) => ({ partyId: { in: [...values] } }),
+    product: ({ values }) => ({ lines: { some: { styleId: { in: [...values] } } } }),
+    status: ({ values }) => ({ status: { in: values as SalesOrderStatus[] } }),
+    ordered: (ask) => dayWhere<Prisma.SalesOrderWhereInput>(ask, { today: businessDate(now), column: (orderDate) => (orderDate ? { orderDate } : { id: { in: [] } }) }),
+    floor: null,
+    margin: null,
+  })
+
+/** N33: the margin % as estimated now is inside what the bar asks (a cost that cannot be told is in no range). */
+function marginPasses(row: OrderComputed, ask: RangeAsk | undefined): boolean {
+  if (!ask) return true
+  const pct = marginPctOf(row.value, estimateCostOf(row)) // as the row shows it
+  return pct !== null && (ask.min === null || Number(pct) >= ask.min) && (ask.max === null || Number(pct) <= ask.max)
+}
+
 function whereOf(caller: CommandCaller, query: MarginsQuery): Prisma.SalesOrderWhereInput {
   const actor = actorOf(contextOf(caller))
   return {
@@ -464,18 +489,28 @@ function groupView(group: Group, oneCurrency: boolean) {
   }
 }
 
-/** GET /costing/margins: a page of orders with their margin quoted, now and so far, and the tiles and groups over every order in scope. */
+/**
+ * GET /costing/margins: a page of orders with their margin quoted, now and so far, and the tiles and groups over every order in scope
+ * (N33: under the filter bar too; only "Below the floor" narrows the rows alone, since its tile counts them).
+ */
 export async function orderMargins(caller: CommandCaller, query: MarginsQuery) {
   const now = serverClock.now()
-  const where = whereOf(caller, query)
+  const asks = asksOf(actorOf(contextOf(caller)), ORDER_MARGIN_FILTERS, query.f)
+  const below = query.floor === 'below' ? ['yes'] : choiceOf(asks, 'floor')
+  const where: Prisma.SalesOrderWhereInput = { AND: [whereOf(caller, query), barWhere(asks, now)] }
   const answer = await caller.withClient(async (db) => {
     const all = await db.salesOrder.findMany({ where, select: ORDER_COLUMNS, orderBy: { id: 'desc' } })
     const computed: OrderComputed[] = []
-    for (let index = 0; index < all.length; index += CHUNK) computed.push(...(await computeOrders(db, all.slice(index, index + CHUNK), now)))
+    for (let index = 0; index < all.length; index += CHUNK) computed.push(...(await computeOrders(db, all.slice(index, index + CHUNK), now)).filter((row) => marginPasses(row, asks.get('margin') as RangeAsk | undefined)))
     // B-W2b-416: each order's floor and flag; the tile counts them over every order in scope, `floor=below` keeps those below.
-    const floors = await orderFloors(db, all.map((row) => row.id), now)
+    const floors = await orderFloors(db, computed.map((row) => row.order.id), now)
     const flags = new Map(computed.map((row) => [row.order.id, flagOf(floorFiguresOfComputed(row), floors.get(row.order.id))]))
-    const listed = query.floor === 'below' ? computed.filter((row) => flags.get(row.order.id)?.below === true) : computed
+    const listed = below
+      ? computed.filter((row) => {
+          const flag = flags.get(row.order.id)?.below
+          return typeof flag === 'boolean' && below.includes(flag ? 'yes' : 'no')
+        })
+      : computed
     const after = query.cursor ? listed.filter((row) => row.order.id < query.cursor!) : listed
     const page = after.slice(0, query.limit)
 

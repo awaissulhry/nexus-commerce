@@ -7,15 +7,17 @@ import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams, type RowVerb, type RowVerbs } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
 import { RECEIPT_LAW } from '@nexus/factory-domain/safety/ppe/rules'
+import { PPE_ISSUE_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { siteColumn } from '../../../../shell/scope/scope-context'
 import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
 import type { IssueLine } from '../api'
-import { ISSUE_VIEWS, issuedByText, issueMatches, itemName, RECEIPT_TONE, receiptsOfLines, type IssueView } from '../model'
+import { ISSUE_VIEWS, issuedByText, ISSUES_BAR, itemName, RECEIPT_TONE, receiptsOfLines, type IssueView } from '../model'
 import type { PpePageActions, PpePageModel } from '../view-model'
-import { PAGE_KEYS, receiptHref, SectionFailed, SectionHead, SectionLoading, useDay, useWhen, useWords } from './parts'
+import { failedIn, PAGE_KEYS, receiptHref, SectionHead, useDay, useWhen, useWords } from './parts'
 
 /**
  * Issues and receipts (design sec issues; QHS-261; D.Lgs. 81/2008 art. 18 c.1 d, art. 77 c.4): every item handed over at the
@@ -32,7 +34,7 @@ export function IssuesLens({ model, actions, onHelp }: { model: PpePageModel; ac
   const locale = useLocale()
   const { address, scope, can } = model
   const answer = model.issues.status === 'ready' ? model.issues.value : null
-  const rows = useMemo(() => (answer ? answer.issues.filter((row) => issueMatches(row, address.q, locale)) : null), [answer, address.q, locale])
+  const rows = answer?.issues ?? null
   const selected = model.selected ?? []
   useEffect(() => {
     if (rows && selected.some((id) => !rows.some((row) => row.id === id))) actions?.onSelected?.(selected.filter((id) => rows.some((row) => row.id === id)))
@@ -129,7 +131,7 @@ export function IssuesLens({ model, actions, onHelp }: { model: PpePageModel; ac
   const filters = (
     <span className="fw-ppe-row">
       <Input size="sm" type="search" value={address.q} placeholder={t('issues.search')} aria-label={t('issues.search')} onChange={(event) => actions?.onAddress?.({ q: event.target.value })} />
-      <Select size="sm" value={address.signed} aria-label={t('issues.signedFilter')} onChange={(event) => actions?.onAddress?.({ signed: event.target.value as IssueView })}>
+      <Select size="sm" value={address.signed} aria-label={t('issues.signedFilter')} onChange={(event) => actions?.onAddress?.(ISSUES_BAR.view(address, event.target.value as IssueView))}>
         {ISSUE_VIEWS.map((view) => (
           <option key={view} value={view}>
             {t(`issues.view.${view}`)}
@@ -141,18 +143,15 @@ export function IssuesLens({ model, actions, onHelp }: { model: PpePageModel; ac
           {t('issues.personChip', { name: answer?.issues.find((row) => row.employee.id === address.person)?.employee.name ?? t('issues.onePerson') })} ×
         </Button>
       )}
-      {address.ppe && (
-        <Button size="sm" variant="quiet" aria-label={t('issues.clearItem')} onClick={() => actions?.onAddress?.({ ppe: null })}>
-          {t('issues.itemChip', { item: answer?.issues.find((row) => row.item.id === address.ppe)?.item.code ?? t('issues.oneItem') })} ×
-        </Button>
-      )}
-      {(address.from || address.to) && (
-        <Button size="sm" variant="quiet" aria-label={t('issues.clearDates')} onClick={() => actions?.onAddress?.({ from: null, to: null })}>
-          {t('issues.datesChip', { from: address.from ? day(address.from) : '…', to: address.to ? day(address.to) : '…' })} ×
-        </Button>
-      )}
     </span>
   )
+  const bar = listFilter(PPE_ISSUE_FILTERS, {
+    term: ISSUES_BAR.term(address),
+    onTerm: (term) => actions?.onAddress?.(ISSUES_BAR.change(address, term)),
+    labels: { ppe: t('issues.col.item'), signed: t('issues.col.signed') },
+    words: { signed: (value) => t(`receiptState.${value}`), reason: (value) => t(`reason.${value}`) },
+    hide: scope.allSites ? [] : ['site'],
+  })
 
   const head = (
     <SectionHead id="fw-ppe-issues" title={t('issues.title')} note={<LawRef law={answer?.law.receipt ?? RECEIPT_LAW} plain={t('law.receipt')} labels={ds.lawRef} />}>
@@ -160,25 +159,9 @@ export function IssuesLens({ model, actions, onHelp }: { model: PpePageModel; ac
     </SectionHead>
   )
 
-  if (model.issues.status === 'error') {
-    return (
-      <>
-        {head}
-        <SectionFailed title={t('issues.failed')} problem={model.issues.problem} onRetry={() => actions?.onRetry?.('issues')} />
-      </>
-    )
-  }
-  if (!answer || !rows) {
-    return (
-      <>
-        {head}
-        <SectionLoading rows={6} />
-      </>
-    )
-  }
-
-  const filtered = address.q !== '' || address.signed !== 'all' || !!address.person || !!address.ppe || !!address.from || !!address.to
-  const receipts = receiptsOfLines(rows, selected)
+  const failed = failedIn(model.issues, t('issues.failed'), () => actions?.onRetry?.('issues'))
+  const filtered = address.q !== '' || address.signed !== 'all' || !!address.person
+  const receipts = receiptsOfLines(rows ?? [], selected)
   return (
     <>
       {head}
@@ -189,8 +172,9 @@ export function IssuesLens({ model, actions, onHelp }: { model: PpePageModel; ac
         rows={rows}
         rowId={(row) => row.id}
         columns={columns}
-        count={t('issues.count', { count: rows.length })}
+        count={rows ? t('issues.count', { count: rows.length }) : '—'}
         search={filters}
+        filter={bar}
         selection={{
           selected,
           onChange: (ids) => actions?.onSelected?.(ids),
@@ -203,15 +187,16 @@ export function IssuesLens({ model, actions, onHelp }: { model: PpePageModel; ac
         keys={PAGE_KEYS(t)}
         onHelp={onHelp}
         onOpen={(row) => actions?.onPrintReceipts?.([row.receiptId])}
-        more={answer.complete ? null : { label: t('issues.more'), onMore: () => undefined, held: t('issues.moreHeld') }}
+        more={!answer || answer.complete ? null : { label: t('issues.more'), onMore: () => undefined, held: t('issues.moreHeld') }}
         state={
-          rows.length === 0 ? (
+          failed ??
+          (rows?.length === 0 && !bar.term ? (
             filtered ? (
               <EmptyState icon={<FileSignature size={22} aria-hidden />} title={t('issues.noneFiltered')} description={t('common.noneFilteredHint')} />
             ) : (
               <EmptyState icon={<FileSignature size={22} aria-hidden />} title={t('issues.emptyTitle')} description={t('issues.empty')} />
             )
-          ) : undefined
+          ) : undefined)
         }
         cards={{ fields: { item: { role: 'title' }, person: { role: 'subtitle' } } }}
       />

@@ -8,6 +8,8 @@ import { Button, Checkbox, Input, Pill, Select } from '@nexus/ui/primitives'
 import { ActionConfirm, Modal } from '../../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../../lib/i18n/provider'
+import { SAVED_REPLY_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { listFilter } from '../../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../../list-frame/ListFrame'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import { useKeysHelp, useLatest, useSelection } from '../../../../kit/list'
@@ -155,7 +157,7 @@ function SavedReplies({ model, actions }: { model: SavedRepliesModel; actions?: 
   const chosen = rows.filter((row) => selected.includes(row.id))
   const reach = deleteReach(chosen)
   const deleteHeld = !model.mayWrite ? t('tpl.replies.held.noRight') : reach.applies.length === 0 ? t('tpl.replies.held.noneYours') : model.busy ? t('tpl.held.busy') : null
-  const filtered = filter.language !== null || filter.record !== null || filter.q.trim() !== ''
+  const filtered = filter.q.trim() !== ''
 
   // gh-b-11: without email.send (the right the list's read asks) nothing is read, and the section says why.
   const state: ReactNode =
@@ -164,7 +166,7 @@ function SavedReplies({ model, actions }: { model: SavedRepliesModel; actions?: 
     ) : model.read.status === 'failed' ? (
       <FrameState problem={model.read.problem} onRetry={actions?.onRetry} />
     ) : model.read.status === 'ready' && rows.length === 0 ? (
-      filtered ? (
+      filter.f ? undefined /* N33: the frame says it, with the bar's own Clear */ : filtered ? (
         <FrameState noMatch={{ onClear: () => setFilter(NO_FILTER) }} />
       ) : (
         <FrameState
@@ -213,24 +215,15 @@ function SavedReplies({ model, actions }: { model: SavedRepliesModel; actions?: 
           <>
             <ViewSwitch view="mail" companies={model.companies} companyId={model.companyId} onView={actions?.onView} onCompany={actions?.onCompany} />
             <PartSwitch part="replies" onPart={actions?.onPart} />
-            <Select size="sm" aria-label={t('tpl.replies.filter.language')} value={filter.language ?? ''} onChange={(event) => setFilter({ ...filter, language: (event.target.value || null) as ReplyLanguage | null })}>
-              <option value="">{t('tpl.replies.filter.anyLanguage')}</option>
-              {REPLY_LANGUAGES.map((language) => (
-                <option key={language} value={language}>
-                  {words.language(language)}
-                </option>
-              ))}
-            </Select>
-            <Select size="sm" aria-label={t('tpl.replies.filter.record')} value={filter.record ?? ''} onChange={(event) => setFilter({ ...filter, record: (event.target.value || null) as RecordChoice | null })}>
-              <option value="">{t('tpl.replies.filter.anyRecord')}</option>
-              {RECORD_CHOICES.map((record) => (
-                <option key={record} value={record}>
-                  {t(`tpl.replies.record.${record}`)}
-                </option>
-              ))}
-            </Select>
           </>
         }
+        filter={listFilter(SAVED_REPLY_FILTERS, {
+          term: filter.f,
+          onTerm: (f) => setFilter({ ...filter, f }),
+          words: { recordType: (value) => t(`tpl.replies.record.${value}`), whose: (value) => t(value === 'SHARED' ? 'tpl.replies.whose.shared' : 'tpl.replies.whose.own') },
+          labels: { language: t('tpl.replies.filter.language'), recordType: t('tpl.replies.filter.record'), whose: t('tpl.replies.filter.whose'), changed: t('tpl.list.col.changed') },
+          own: { language: REPLY_LANGUAGES.map((language) => ({ value: language, label: words.language(language) })) },
+        })}
         selection={{
           selected,
           onChange,

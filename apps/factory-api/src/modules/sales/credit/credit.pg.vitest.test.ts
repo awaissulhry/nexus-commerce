@@ -171,6 +171,12 @@ describe('Finance › Receivables › Credit limits (SAL-237)', () => {
     expect(own.count).toBe(1)
     expect(own.tiles.customers).toBe(1)
     expect((await ok('finance', 'GET', `/sales/credit/limits?companyId=${A.companyA}&partyId=${p3}`)).rows).toEqual([])
+    // N33: the filter bar over every row, the views' counts under it.
+    const bar = async (term: string) => ok('finance', 'GET', `/sales/credit/limits?companyId=${A.companyA}&f=${encodeURIComponent(term)}`)
+    expect((await bar(`customer:${p1};held:ORDERS`)).rows.map((entry: Json) => entry.party.id)).toEqual([p1])
+    expect(await bar(`customer:${p1};available<=-100000000`)).toMatchObject({ rows: [], count: 0, tiles: { customers: 0 } })
+    await no('reader', 'GET', `/sales/credit/limits?f=${encodeURIComponent('creditUsed>=1')}`, undefined, 403)
+    expect((await ok('finance', 'GET', '/list-filters/finance.receivables.credit/customer')).choices.map((choice: Json) => choice.value)).not.toContain(p3)
     // Finance over another customer only (p3): p1's row is never sent, asked by its id or not.
     SESSIONS.financeOfP3 = { ...SESSIONS.finance!, grants: SESSIONS.finance!.grants.map((grant) => ({ ...grant, parties: [p3] })) }
     expect((await ok('financeOfP3', 'GET', `/sales/credit/limits?companyId=${A.companyA}&partyId=${p1}`)).rows).toEqual([])

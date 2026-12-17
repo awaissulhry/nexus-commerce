@@ -120,16 +120,16 @@ export function DeclarationsPanel({ frame }: { frame: PageFrame }) {
   )
 
   // ---- the list -------------------------------------------------------------------------------------------------------------
-  const { shown, kind, q: words } = address
+  const { f, q: words } = address
   // owr-b-40: the ask the rows on screen answer — a failed read of the SAME ask keeps them (the frame says it could not refresh);
   // a new filter never shows old rows.
   const shownAsk = useRef<string | null>(null)
   const readList = useCallback(async () => {
     if (!can.view) return
     const turn = ++turns.current.list
-    const asked = JSON.stringify({ shown, kind, q: words })
+    const asked = JSON.stringify({ f, q: words })
     try {
-      const value = await listRequests(api, { shown, kind, q: words })
+      const value = await listRequests(api, { f, q: words })
       if (turn !== turns.current.list) return
       setList(ready(value))
       shownAsk.current = asked
@@ -139,7 +139,7 @@ export function DeclarationsPanel({ frame }: { frame: PageFrame }) {
     } catch (error) {
       if (turn === turns.current.list) setList(shownAsk.current === asked ? failedAgain(problemKey(error)) : failedRead(problemKey(error)))
     }
-  }, [api, can.view, shown, kind, words])
+  }, [api, can.view, f, words])
   useEffect(() => {
     const timer = setTimeout(() => void readList(), words ? 250 : 0)
     return () => clearTimeout(timer)

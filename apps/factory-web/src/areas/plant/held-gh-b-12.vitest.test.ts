@@ -38,7 +38,7 @@ describe('gh-b-12 — the Plant print sheets ask nothing of a person who may not
     const requests = src('./requests/print/RequestsPrint.tsx')
     expect(requests).toContain('const reads = plantReads(plantCan(session.permissions))')
     expect(requests.indexOf(gate('setRequests'))).toBeGreaterThan(-1)
-    expect(requests.indexOf(gate('setRequests'))).toBeLessThan(requests.indexOf('listRequests(api, { open: true, siteId, limit: 200 })'))
+    expect(requests.indexOf(gate('setRequests'))).toBeLessThan(requests.indexOf('listRequests(api, { open: true, siteId, f, limit: 200 })'))
     expect(requests.indexOf(gate('setRequests'))).toBeLessThan(requests.indexOf('plantPlaces(api)'))
     expect(src('./_shared/model.ts')).toContain("case 'forbidden':\n      return { key: 'problem.forbidden' }")
     expect(CATALOGUE.en.plant!['problem.forbidden']).toBeTruthy()

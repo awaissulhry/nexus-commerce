@@ -2,11 +2,13 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Download, ExternalLink, MoreHorizontal, Search, X } from 'lucide-react'
+import { Download, ExternalLink, MoreHorizontal, Search } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu, MetricStrip, type Metric } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, FilterChip, Input, Pill, Tag } from '@nexus/ui/primitives'
-import { DateField, DetailModal, Modal } from '../../../../lib/i18n/ds-parts'
+import { Button, Input, Pill, Tag } from '@nexus/ui/primitives'
+import { DetailModal, Modal } from '../../../../lib/i18n/ds-parts'
+import { ORDER_MARGIN_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
+import { listFilter } from '../../../../list-frame/filters/model' // N33
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { formatDate, formatTime } from '../../../../lib/i18n/format'
@@ -14,7 +16,7 @@ import type { Locale } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { Margins, OrderMargin, OrderMarginRow } from '../api'
-import { barsOf, changeTone, MARGINS_NAMESPACE, moneyText, orderHref, orderMarginTabHref, pctText, pctTone, stagePhrase, type CsvWords, type MarginsAddress, type MarginsCan } from '../model'
+import { barsOf, changeTone, MARGINS_NAMESPACE, moneyText, orderHref, orderMarginTabHref, pctText, pctTone, pickedOf, stagePhrase, withPick, type CsvWords, type MarginsAddress, type MarginsCan, type PickedField } from '../model'
 import { BarList, MarginMeter, MarginStrip, ProfitBridge, Waterfall, WorkOrderShares, MarginLinesByStage } from './parts' // owr-s4-27: Finance's own By line (MarginLines is the order page's now)
 // B-W2b-416: the margin floor (tile, flag, the DetailModal's floor) and the order's documents.
 import { DEPTH_NAMESPACE, flagOf, floorTileOf } from '../floor/model'
@@ -64,15 +66,17 @@ export interface MarginsActions {
   onMore?: () => void
   onShowUpdates?: () => void
   onExport?: (rows: readonly OrderMarginRow[], words: CsvWords, fileName: string) => void
+  /** N33: the CSV of every row of this view, the pages not read yet too. */
+  onExportAll?: (words: CsvWords, fileName: string) => void
   onDismissNotice?: () => void
 }
 
 /**
- * SCR-155 — Finance › Costing › Margins (design finance.margins; FIN-047): the band (scope: the order dates, read at,
+ * SCR-155 — Finance › Costing › Margins (design finance.margins; FIN-047): the band (read at,
  * live; ⋯ Export this view), the tiles (average margin %, orders below the floor — W2b —, margin lost since the quote),
  * Order margin, quote to actual (each order's value, cost at quote, as estimated now and so far, the margin quoted →
  * now; a row opens its profitability: the DetailModal with J / K), and By customer and style (BarList with margin %; a
- * bar filters the orders). Each figure only with its grain: the price grain the value, the cost grain the costs, the
+ * bar filters the orders: it is the filter bar's own field, N33). Each figure only with its grain: the price grain the value, the cost grain the costs, the
  * margin grain the margin % — and a margin amount only with the margin AND the cost grain (sales see %, never cost
  * amounts). No wages and no person anywhere.
  */
@@ -193,19 +197,17 @@ function MarginsPageView({ model, actions }: { model: MarginsModel; actions?: Ma
 
   const tiles = margins?.tiles ?? null
   const picked = (rows ?? []).filter((row) => selected.includes(row.order.id))
-  const filtered = Object.entries(model.address).some(([key, value]) => key !== 'open' && value !== null)
+  const pick = (field: PickedField, value: string) => actions?.onAddress?.({ f: withPick(model.address, field, value) })
   const csvWords: CsvWords = { header: (column) => t(`csv.${column}`), status: (row) => t(`status.${row.order.status}`), stage: (row) => t(stagePhrase(row).key), floor: (row) => depth(flagOf(row).key) }
   const fileName = `${t('csv.file', { day: model.today })}.csv`
   const ownKeys: ListKey[] = [{ keys: ['/'], does: t('keys.search') }, { keys: ['Enter'], does: t('keys.open') }]
-  const partyName = model.address.party ? (margins?.byCustomer.find((group) => group.party.id === model.address.party)?.party.name ?? t('filter.customer')) : null
-  const styleCode = model.address.style ? (margins?.byStyle.find((group) => group.style.id === model.address.style)?.style.code ?? t('filter.style')) : null
 
   const metrics: Metric[] = [
     { label: t('tiles.average'), value: tiles ? <span className="fw-money">{pctText(tiles.averageMarginPct ?? null, locale)}</span> : '—', hint: tiles && tiles.unknown > 0 ? t('tiles.unknown', { count: tiles.unknown }) : t('tiles.averageHint') },
     // B-W2b-416 (KA3:01): the orders below their floor, from the Sales settings' floors; a filter of the list.
     (() => {
-      const tile = floorTileOf(tiles, model.address.floor === 'below')
-      return { label: t('tiles.floor'), value: tile.value, hint: depth(tile.hintKey), active: tile.active, onClick: () => actions?.onAddress?.({ floor: tile.active ? null : 'below' }) } satisfies Metric
+      const tile = floorTileOf(tiles, pickedOf(model.address, 'floor') === 'yes')
+      return { label: t('tiles.floor'), value: tile.value, hint: depth(tile.hintKey), active: tile.active, onClick: () => pick('floor', 'yes') } satisfies Metric
     })(),
     ...(amounts
       ? [
@@ -233,32 +235,12 @@ function MarginsPageView({ model, actions }: { model: MarginsModel; actions?: Ma
       }}
     />
   )
-  const chips =
-    partyName || styleCode || model.address.floor ? (
-      <span className="fw-fmg-inline">
-        {model.address.floor && (
-          <FilterChip pressed onClick={() => actions?.onAddress?.({ floor: null })} aria-label={depth('filter.clear')}>
-            {depth('filter.below')} <X size={12} aria-hidden />
-          </FilterChip>
-        )}
-        {partyName && (
-          <FilterChip pressed onClick={() => actions?.onAddress?.({ party: null })} aria-label={t('filter.clear', { name: partyName })}>
-            {partyName} <X size={12} aria-hidden />
-          </FilterChip>
-        )}
-        {styleCode && (
-          <FilterChip pressed onClick={() => actions?.onAddress?.({ style: null })} aria-label={t('filter.clear', { name: styleCode })}>
-            {styleCode} <X size={12} aria-hidden />
-          </FilterChip>
-        )}
-      </span>
-    ) : undefined
   const clear = (
     <Button
       size="sm"
       onClick={() => {
         setTyped(null)
-        actions?.onAddress?.({ from: null, to: null, party: null, style: null, q: null, floor: null })
+        actions?.onAddress?.({ q: null })
       }}
     >
       {t('list.clearFilters')}
@@ -266,8 +248,8 @@ function MarginsPageView({ model, actions }: { model: MarginsModel; actions?: Ma
   )
   const state = model.margins.problem ? (
     <EmptyState title={t('list.failed')} description={t(model.margins.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.('margins')}>{t('common.retry')}</Button>} />
-  ) : rows && rows.length === 0 ? (
-    filtered ? <EmptyState title={t('list.noMatch.title')} description={t('list.noMatch.body')} action={clear} /> : <EmptyState title={t('list.empty.title')} description={t('list.empty.body')} />
+  ) : rows && rows.length === 0 && !model.address.f /* N33: the frame says that no row has these filters */ ? (
+    model.address.q ? <EmptyState title={t('list.noMatch.title')} description={t('list.noMatch.body')} action={clear} /> : <EmptyState title={t('list.empty.title')} description={t('list.empty.body')} />
   ) : undefined
   const ids = (rows ?? []).map((row) => row.order.id)
 
@@ -275,19 +257,6 @@ function MarginsPageView({ model, actions }: { model: MarginsModel; actions?: Ma
     <div className="fw-fmg">
       <div className="fw-fmg-band" role="group" aria-label={t('band.label')}>
         <span className="fw-fmg-inline">
-          <span className="fw-fmg-muted">{t('scope.from')}</span>
-          <span className="fw-fmg-date">
-            <DateField value={model.address.from ?? ''} max={model.address.to ?? model.today} locale={locale === 'it' ? 'it-IT' : 'en-GB'} ariaLabel={t('scope.fromLabel')} placeholder={t('scope.any')} clearLabel={t('scope.clear')} onChange={(value) => actions?.onAddress?.({ from: value || null })} />
-          </span>
-          <span className="fw-fmg-muted">{t('scope.to')}</span>
-          <span className="fw-fmg-date">
-            <DateField value={model.address.to ?? ''} max={model.today} locale={locale === 'it' ? 'it-IT' : 'en-GB'} ariaLabel={t('scope.toLabel')} placeholder={t('scope.any')} clearLabel={t('scope.clear')} onChange={(value) => actions?.onAddress?.({ to: value || null })} />
-          </span>
-          {(model.address.from || model.address.to) && (
-            <Button size="sm" onClick={() => actions?.onAddress?.({ from: null, to: null })}>
-              {t('scope.every')}
-            </Button>
-          )}
           {model.readAt !== null ? <span className="fw-fmg-muted">{t('band.readAt', { time: formatTime(model.readAt, { locale }) })}</span> : <span className="fw-fmg-muted">{t('band.reading')}</span>}
           <Tag tone={model.live === 'live' ? 'success' : model.live === 'offline' ? 'warning' : 'neutral'}>{t(`live.${model.live}`)}</Tag>
         </span>
@@ -295,7 +264,7 @@ function MarginsPageView({ model, actions }: { model: MarginsModel; actions?: Ma
           label={<MoreHorizontal size={16} aria-hidden />}
           align="right"
           triggerProps={{ 'aria-label': t('band.more') }}
-          items={[{ id: 'export', label: t('band.export'), onSelect: () => rows && actions?.onExport?.(rows, csvWords, fileName), ...(rows && rows.length > 0 ? {} : { disabled: true, description: t('band.exportHeld') }) }]}
+          items={[{ id: 'export', label: t('band.export'), onSelect: () => actions?.onExportAll?.(csvWords, fileName), ...(rows && rows.length > 0 ? {} : { disabled: true, description: t('band.exportHeld') }) }]}
         />
       </div>
 
@@ -346,7 +315,7 @@ function MarginsPageView({ model, actions }: { model: MarginsModel; actions?: Ma
           columns={columns}
           count={rows ? t('list.count', { count: rows.length }) : '—'}
           search={search}
-          tools={chips}
+          filter={listFilter(ORDER_MARGIN_FILTERS, { term: model.address.f, onTerm: (f) => actions?.onAddress?.({ f }), words: { status: (value) => t(`status.${value}`) } })}
           selection={{
             selected,
             onChange: setSelected,
@@ -388,11 +357,11 @@ function MarginsPageView({ model, actions }: { model: MarginsModel; actions?: Ma
           <div className="fw-fmg-pair">
             <Card padded className="fw-fmg-card">
               <h3 className="fw-fmg-h3">{t('by.customer')}</h3>
-              <BarList bars={barsOf(margins.byCustomer)} label={t('by.customer')} active={model.address.party} onPick={(id) => actions?.onAddress?.({ party: model.address.party === id ? null : id })} />
+              <BarList bars={barsOf(margins.byCustomer)} label={t('by.customer')} active={pickedOf(model.address, 'customer')} onPick={(id) => pick('customer', id)} />
             </Card>
             <Card padded className="fw-fmg-card">
               <h3 className="fw-fmg-h3">{t('by.style')}</h3>
-              <BarList bars={barsOf(margins.byStyle)} label={t('by.style')} active={model.address.style} onPick={(id) => actions?.onAddress?.({ style: model.address.style === id ? null : id })} />
+              <BarList bars={barsOf(margins.byStyle)} label={t('by.style')} active={pickedOf(model.address, 'product')} onPick={(id) => pick('product', id)} />
             </Card>
           </div>
         )}

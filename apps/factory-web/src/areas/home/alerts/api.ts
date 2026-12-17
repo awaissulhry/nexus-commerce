@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ALERT_SEVERITIES, type AlertSeverity, type RuleKind } from '@nexus/factory-domain/alerts/kinds'
+import { ALERT_SEVERITIES, type AlertSeverity } from '@nexus/factory-domain/alerts/kinds'
 import { ALERT_RESOLUTIONS, ALERT_STATES, ALERT_TILES, ALERT_VERBS, type AlertTile } from '@nexus/factory-domain/alerts/rules'
 import type { ApiClient } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
@@ -71,15 +71,15 @@ export type AlertDetail = z.infer<typeof detailSchema>
 /** The API's own filters, as the page's address holds them. */
 export interface AlertQuery {
   tile?: AlertTile | null
-  severity?: AlertSeverity | null
-  ruleKind?: RuleKind | null
+  /** N33: the filter bar. */
+  f?: string
   q?: string
   cursor?: string | null
 }
 
 export function listAlerts(api: ApiClient, query: AlertQuery, signal?: AbortSignal): Promise<AlertList> {
   return api.get('/alerts', {
-    query: { tile: query.tile ?? undefined, severity: query.severity ?? undefined, ruleKind: query.ruleKind ?? undefined, q: query.q?.trim() || undefined, cursor: query.cursor ?? undefined, limit: 50 },
+    query: { tile: query.tile ?? undefined, f: query.f || undefined, q: query.q?.trim() || undefined, cursor: query.cursor ?? undefined, limit: 50 },
     schema: listSchema,
     signal,
   })

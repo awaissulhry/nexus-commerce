@@ -1,4 +1,6 @@
 import type { SearchMatch, SearchResult } from '@nexus/factory-domain/search/contracts'
+import { SEARCH_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { addressBar, termOfAddress } from '../../list-frame/filters/model'
 import { recordAddress } from '../../lib/records/record-links'
 import { companyPrefix } from '../../lib/session/session'
 
@@ -119,24 +121,29 @@ export function companyCodeOf(companyId: string | null, companies: readonly { id
   return companies.find((company) => company.id === companyId)?.code ?? null
 }
 
-/** The results page's address terms: `?q=` and `?type=` (one record type, the chip). */
+/** The results page's address terms: `?q=`, `?type=` (one record type, the chip) and N33 `?f=`, the filter bar's. */
 export interface SearchTerms {
   q: string
   type: string | null
+  f: string
 }
+
+/** N33: the bar shows one record type of an address as the chip does; several are the bar's own. */
+export const SEARCH_BAR = addressBar<typeof SEARCH_FILTERS, SearchTerms>(SEARCH_FILTERS, { single: { type: 'type' } })
 
 const TYPE = /^[A-Z][A-Za-z0-9]*$/
 
 export function readTerms(params: { get(name: string): string | null } | null | undefined): SearchTerms {
   const q = (params?.get('q') ?? '').slice(0, 200)
   const type = params?.get('type') ?? null
-  return { q, type: type && TYPE.test(type) ? type : null }
+  return { q, type: type && TYPE.test(type) ? type : null, f: termOfAddress(params) }
 }
 
-export function termsQuery(terms: SearchTerms): string {
+export function termsQuery(terms: Omit<SearchTerms, 'f'> & { readonly f?: string }): string {
   const query = new URLSearchParams()
   if (terms.q.trim() !== '') query.set('q', terms.q.trim())
   if (terms.type) query.set('type', terms.type)
+  if (terms.f) query.set('f', terms.f)
   const text = query.toString()
   return text ? `?${text}` : ''
 }

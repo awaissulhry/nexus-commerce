@@ -115,8 +115,6 @@
     "count_one": "{count} fascicolo tecnico",
     "count_other": "{count} fascicoli tecnici",
     "search": "Cerca numero, codice o nome del modello",
-    "filterStatus": "Stato",
-    "allStatuses": "Ogni stato",
     "failed": "Non è stato possibile leggere i fascicoli tecnici",
     "noneFiltered": "Nessun fascicolo tecnico corrisponde a questi filtri",
     "noneFilteredHint": "Togli i filtri per vedere ogni fascicolo.",

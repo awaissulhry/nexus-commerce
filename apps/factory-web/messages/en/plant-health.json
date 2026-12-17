@@ -89,8 +89,6 @@
     "unknown": "This copy is neither a PDF nor a picture: it cannot be shown here."
   },
   "due": {
-    "allTypes": "Every visit type",
-    "clear": "Clear filters",
     "count_one": "{count} visit",
     "count_other": "{count} visits",
     "dueOn": "Due {date}",
@@ -105,7 +103,6 @@
     "recorded": "Names shown: this reading was recorded at {time}",
     "statusLabel": "Status",
     "title": "Due list",
-    "typeLabel": "Visit type",
     "waiting": "Read after the note above is on screen"
   },
   "dueStatus": {
@@ -577,5 +574,8 @@
     "ROLE_CHANGED": "The role changed",
     "STARTER": "A starter: before the task",
     "UNFIT_ENDS": "A temporary unfitness ends"
+  },
+  "visitStatus": {
+    "DUE": "To book"
   }
 }

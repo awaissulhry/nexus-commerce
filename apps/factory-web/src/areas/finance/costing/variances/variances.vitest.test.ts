@@ -68,8 +68,8 @@ describe('variances by work order', () => {
       }) as typeof fetch,
       csrfToken: () => 'csrf',
     })
-    const answer = await getVariances(api, { companyId: 'c1', from: '2026-10-01', to: '2026-10-30', cursor: 'k' })
-    expect(calls[0]).toBe('http://api.test/costing/variances?from=2026-10-01&to=2026-10-30&live=true&limit=50&companyId=c1&cursor=k')
+    const answer = await getVariances(api, { companyId: 'c1', from: '2026-10-01', to: '2026-10-30', f: 'category:SCRAP', cursor: 'k' })
+    expect(calls[0]).toBe('http://api.test/costing/variances?from=2026-10-01&to=2026-10-30&live=true&limit=50&companyId=c1&f=category%3ASCRAP&cursor=k')
     expect(answer.rows).toHaveLength(4)
   })
 })

@@ -1,6 +1,9 @@
 import { EMPLOYEE_REFUSALS } from '@nexus/factory-domain/people/employees/rules'
 import { LEAVER_REFUSALS } from '@nexus/factory-domain/people/leavers/rules'
+import { EMPLOYEE_FILTERS, TEAM_FILTERS, TEAM_VALUES } from '@nexus/factory-domain/views/filters/lists/people'
+import { readTerm, rowTest, type ListFilterSpec } from '@nexus/factory-domain/views/filters/spec'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { addressBar, barAt, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
 import type { DataProblem, Employee, EmployeeKind, EmployeeRows, EmployeeTile, Lifecycle, LeaverStep, StepPlace } from './api'
 
 /**
@@ -83,8 +86,12 @@ export interface EmployeesAddress {
   isNew: boolean
   /** ?import=1 (the band's Import). */
   isImport: boolean
-  /** ?line=<id>: the Teams view on one line (a loan row's link). */
+  /** ?line=<id>: the Teams view on one line (a loan row's link). N33: one line of that view's bar. */
   lineId: string | null
+  /** N33: the filter bars: the register's, the Teams view's, the floor workers' with no record. */
+  f: string
+  f2: string
+  f3: string
 }
 
 const oneOf = <T extends string>(values: readonly T[], value: string | null | undefined, fallback: T): T => ((values as readonly string[]).includes(value ?? '') ? (value as T) : fallback)
@@ -93,40 +100,94 @@ export function employeesAddressOf(params: URLSearchParams | null): EmployeesAdd
   const tile = params?.get('tile') ?? null
   return {
     tile: (LIST_TILES as readonly string[]).includes(tile ?? '') ? (tile as EmployeeTile) : null,
-    rows: oneOf(ROW_CHOICES, params?.get('rows'), 'ACTIVE'),
+    rows: (LIST_TILES as readonly string[]).includes(tile ?? '') ? 'ACTIVE' : oneOf(ROW_CHOICES, params?.get('rows'), 'ACTIVE'), // a tile wins
     q: params?.get('q')?.slice(0, 80) ?? '',
     view: oneOf(VIEWS, params?.get('view'), 'people'),
     isNew: params?.get('new') === '1',
     isImport: params?.get('import') === '1',
     lineId: params?.get('line') || null,
+    f: termOfAddress(params),
+    f2: termOfAddress(params, 'f2'),
+    f3: termOfAddress(params, 'f3'),
   }
 }
 
 /** The address terms of a list state (defaults left out, so a saved view stays short). Other terms (`mode`, `print`) are kept. */
 export function employeesAddressText(address: EmployeesAddress, keep?: URLSearchParams | null): string {
   const terms = new URLSearchParams()
-  for (const [name, value] of keep?.entries() ?? []) if (!['tile', 'rows', 'q', 'view', 'new', 'import', 'line'].includes(name)) terms.set(name, value)
+  for (const [name, value] of keep?.entries() ?? []) if (!['tile', 'rows', 'q', 'view', 'new', 'import', 'line', 'f', 'f2', 'f3'].includes(name)) terms.set(name, value)
   if (address.view !== 'people') terms.set('view', address.view)
   if (address.tile) terms.set('tile', address.tile)
   if (address.rows !== 'ACTIVE') terms.set('rows', address.rows)
   if (address.q.trim()) terms.set('q', address.q.trim())
   if (address.lineId) terms.set('line', address.lineId)
+  for (const name of ['f', 'f2', 'f3'] as const) if (address[name]) terms.set(name, address[name])
   if (address.isNew) terms.set('new', '1')
   if (address.isImport) terms.set('import', '1')
   const text = terms.toString()
   return text ? `?${text}` : ''
 }
 
+/**
+ * N33 — the register's filter bar. Leaving and Left are the bar's Status; Agency workers speaks about the Type and My team about the
+ * team; those two and Missing data hold nobody who left, so "Left" in the bar looks in everybody.
+ */
+const REGISTER = addressBar<typeof EMPLOYEE_FILTERS, EmployeesAddress>(EMPLOYEE_FILTERS, {
+  views: {
+    key: 'rows',
+    field: 'status',
+    states: { LEAVING: 'LEAVING', LEFT: 'LEFT' },
+    all: 'ALL',
+    base: 'ACTIVE',
+    excludes: { AGENCY: ['LEFT'], MY_TEAM: ['LEFT'], MISSING_DATA: ['LEFT'] },
+    about: { AGENCY: 'kind', MY_TEAM: 'team' },
+  },
+})
+export const EMPLOYEE_BAR = {
+  ...REGISTER,
+  /** A tile says a step of the record's life itself (Active, Starting, Leaving): a status picked in the bar takes its place. */
+  change: (address: EmployeesAddress, term: string): Partial<EmployeesAddress> => ({ ...REGISTER.change(address, term), ...(valuesIn(EMPLOYEE_FILTERS, term, 'status').length > 0 ? { tile: null } : {}) }),
+  tile: (address: EmployeesAddress, tile: EmployeeTile | null): Partial<EmployeesAddress> => ({ ...REGISTER.view(address, 'ACTIVE'), tile }),
+  rows: (address: EmployeesAddress, rows: RowChoice): Partial<EmployeesAddress> => ({ ...REGISTER.view(address, rows), tile: null }),
+}
+/** "No employee code" of the data notice: the people it counts, whatever the list was filtered by (an agency worker's code is the agency's). */
+export const MISSING_CODES: Partial<EmployeesAddress> = { rows: 'MISSING_DATA', tile: null, q: '', f: 'kind:EMPLOYEE,EXTERNAL' }
+
+/** The Teams view's bar (`f2`); one line or one team of an older link (`?line=`, `?team=`) shows in it. */
+interface TeamsAddress extends EmployeesAddress {
+  teamId: string | null
+}
+export const TEAM_BAR = barAt<TeamsAddress>('f2', addressBar<typeof TEAM_FILTERS, TeamsAddress>(TEAM_FILTERS, { older: { line: (address) => address.lineId, team: (address) => address.teamId }, cleared: { lineId: null, teamId: null } }))
+/** The teams under the bar: the page reads them all. */
+export const teamsUnder = <T extends Parameters<(typeof TEAM_VALUES)['team']>[0]>(teams: readonly T[], term: string): T[] => teams.filter(rowTest<typeof TEAM_FILTERS, T>(TEAM_FILTERS, readTerm(TEAM_FILTERS, term, () => true).asks, TEAM_VALUES, ''))
+
 /** The API's own filters for the list (a tile wins over Rows ▾; My team asks for the person's own team). */
-export function employeesQuery(address: Pick<EmployeesAddress, 'tile' | 'rows' | 'q'>, myTeamId: string | null): { tile?: Exclude<EmployeeTile, 'UNLINKED_WORKERS'>; rows?: EmployeeRows; teamId?: string; q?: string } {
-  const q = address.q.trim() ? { q: address.q.trim() } : {}
+export function employeesQuery(address: EmployeesAddress, myTeamId: string | null): { tile?: Exclude<EmployeeTile, 'UNLINKED_WORKERS'>; rows?: EmployeeRows; teamId?: string; q?: string; f?: string } {
+  const f = EMPLOYEE_BAR.term(address)
+  const q = { ...(address.q.trim() ? { q: address.q.trim() } : {}), ...(f ? { f } : {}) }
   if (address.tile && address.tile !== 'UNLINKED_WORKERS') return { tile: address.tile, ...q }
   if (address.rows === 'MY_TEAM') return myTeamId ? { teamId: myTeamId, ...q } : { ...q }
   if (address.rows === 'ACTIVE') return { ...q }
   return { rows: address.rows, ...q }
 }
 
-/** The list is narrowed (a tile, a row choice or a search): an empty answer says "nothing matches", not "add your people". */
+/** What the tiles count under: the search and the bar without the status, and the floor workers' own bar for theirs. */
+export function employeeCountsQuery(address: EmployeesAddress): { q?: string; f?: string; f3?: string } {
+  const f = EMPLOYEE_BAR.counts(address)
+  return { ...(address.q.trim() ? { q: address.q.trim() } : {}), ...(f ? { f } : {}), ...(address.f3 ? { f3: address.f3 } : {}) }
+}
+
+/** What a list's bar asks, for paper: each field by the list's own name, with its values where they are words ("Status: Starting, Active"; a team only by "Team"). */
+export function filteredBy(spec: ListFilterSpec, term: string, name: (field: string) => string, word: (field: string, value: string) => string = (_, value) => value): string {
+  return [...readTerm(spec, term, () => true).asks]
+    .map(([key, ask]) => {
+      const field = spec.fields.find((entry) => entry.key === key)
+      return ask.kind === 'choice' && field?.kind === 'choice' && (field.values || field.codes) ? `${name(key)}: ${ask.values.map((value) => word(key, value)).join(', ')}` : name(key)
+    })
+    .join('; ')
+}
+
+/** The list is narrowed beside its bar (a tile, a row choice or a search): an empty answer says "nothing matches", not "add your people". */
 export const isFiltered = (address: Pick<EmployeesAddress, 'tile' | 'rows' | 'q'>): boolean => address.tile !== null || address.rows !== 'ACTIVE' || address.q.trim() !== ''
 
 // ---- the data notice ---------------------------------------------------------------------------------------------------------

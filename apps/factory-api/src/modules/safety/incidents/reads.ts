@@ -2,12 +2,14 @@ import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate, businessDayRange } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate, businessDayRange } from '@nexus/factory-domain/core/time'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_REPORT, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
-import { ANONYMOUS_KINDS, EMERGENCY_NUMBER, INAIL_REMINDER_HOURS, INAIL_RULE, INAIL_RULE_WORDS, INCIDENT_LAW, INCIDENT_LIMITS, PROTECTED_LAW, countdownOf, type IncidentKind, type IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
+import { ANONYMOUS_KINDS, EMERGENCY_NUMBER, INAIL_REMINDER_HOURS, INAIL_RULE, INAIL_RULE_WORDS, INCIDENT_LAW, INCIDENT_LIMITS, PROTECTED_LAW, countdownOf, type IncidentKind, type IncidentSeverity, type IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
+import { INCIDENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import type { CommandCaller } from '../../../core/command'
-import { actorOf } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { asTenantSystem } from '../../production/serials/facts'
 import { workerGateFor } from '../../people/privacy/worker-gate'
 import { assertMay, floorOf, may, officeOf, scopeOf, todayOf } from './access'
@@ -36,6 +38,8 @@ export interface ListQuery {
   readonly from?: string | undefined
   readonly to?: string | undefined
   readonly q?: string | undefined
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit?: number | undefined
 }
@@ -44,6 +48,20 @@ const placeAsked = (query: { readonly companyId?: string | undefined; readonly s
   ...(query.companyId ? { companyId: query.companyId } : {}),
   ...(query.siteId ? { siteId: query.siteId } : {}),
 })
+
+const numberHas = (q: string | undefined): Prisma.IncidentWhereInput => (q?.trim() ? { number: { contains: q.trim(), mode: 'insensitive' } } : {})
+
+type BarField = 'kind' | 'status' | 'date'
+/** N33 — the filter bar of the incidents. `without`: a tile speaks about these fields itself, so its count does not ask them. No person, no injury, no filing. */
+export const incidentBar = (context: OfficeContext, term: string | undefined, ...without: readonly BarField[]): Prisma.IncidentWhereInput =>
+  filterWhere<typeof INCIDENT_FILTERS, Prisma.IncidentWhereInput>(INCIDENT_FILTERS, new Map([...asksOf(actorOf(context), INCIDENT_FILTERS, term)].filter(([key]) => !(without as readonly string[]).includes(key))), {
+    kind: (ask) => ({ kind: { in: ask.values as IncidentKind[] } }),
+    severity: ({ values }) => ({ OR: values.map((value) => ({ severity: value === 'UNKNOWN' ? null : (value as IncidentSeverity) })) }),
+    status: (ask) => ({ status: { in: ask.values as IncidentStatus[] } }),
+    machine: (ask) => ({ machineId: { in: [...ask.values] } }),
+    date: (ask) => dayWhere<Prisma.IncidentWhereInput>(ask, { today: businessDate(new Date()), zone: BUSINESS_TIME_ZONE, column: (value) => (value ? { occurredAt: value } : { id: { in: [] } }) }),
+    site: (ask) => ({ siteId: { in: [...ask.values] } }),
+  })
 
 function cursorWhere(cursor: string | undefined): Prisma.IncidentWhereInput {
   if (!cursor) return {}
@@ -84,16 +102,19 @@ export async function listIncidents(caller: CommandCaller, query: ListQuery) {
   const context = officeOf(caller)
   const limit = Math.min(query.limit ?? 50, INCIDENT_LIMITS.page)
   const now = new Date()
+  // A status picked in the bar says itself which incidents; without one, the cancelled ones stay out.
+  const usual: Prisma.IncidentWhereInput = asksOf(actorOf(context), INCIDENT_FILTERS, query.f).has('status') ? {} : { status: { in: ['OPEN', 'CLOSED'] } }
   const where: Prisma.IncidentWhereInput = {
     AND: [
       scopeOf(context, SAFETY_INCIDENTS_VIEW) as Prisma.IncidentWhereInput,
       placeAsked(query),
-      query.status === 'ALL' ? {} : query.status ? { status: query.status } : { status: { in: ['OPEN', 'CLOSED'] } },
+      query.status === 'ALL' ? {} : query.status ? { status: query.status } : usual,
       query.rows === 'INJURY' || query.rows === 'NEAR_MISS' || query.rows === 'HAZARD' ? { kind: query.rows } : {},
       query.rows === 'INAIL_DUE' ? { inailFilings: { some: { status: { in: ['WAITING_CERTIFICATE', 'DUE'] } } } } : {},
       query.from ? { occurredAt: { gte: businessDayRange(query.from).start } } : {},
       query.to ? { occurredAt: { lt: businessDayRange(query.to).end } } : {},
-      query.q ? { number: { contains: query.q.trim(), mode: 'insensitive' } } : {},
+      numberHas(query.q),
+      incidentBar(context, query.f),
       cursorWhere(query.cursor),
     ],
   }
@@ -112,20 +133,21 @@ export async function listIncidents(caller: CommandCaller, query: ListQuery) {
   })
 }
 
-/** GET /safety/incidents/counts: the tiles, the critical banner and the band's chip. */
-export async function incidentCounts(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined }) {
+/** GET /safety/incidents/counts: the tiles (under the bar and the search, N33), the critical banner and the band's chip (never under them: a deadline is not missed for a filter). */
+export async function incidentCounts(caller: CommandCaller, query: Pick<ListQuery, 'companyId' | 'siteId' | 'q' | 'f'>) {
   const context = officeOf(caller)
   const now = new Date()
   const today = todayOf(now)
   const monthStart = businessDayRange(`${today.slice(0, 8)}01`).start
   const scope: Prisma.IncidentWhereInput = { AND: [scopeOf(context, SAFETY_INCIDENTS_VIEW) as Prisma.IncidentWhereInput, placeAsked(query)] }
+  const under = (...without: BarField[]): Prisma.IncidentWhereInput => ({ AND: [scope, numberHas(query.q), incidentBar(context, query.f, ...without)] })
   return caller.withClient(async (db) => {
     const [openIncidents, nearMissesThisMonth, hazardsOpen, inailOpen, actionsOverdue, due] = await Promise.all([
-      db.incident.count({ where: { AND: [scope, { status: 'OPEN' }] } }),
-      db.incident.count({ where: { AND: [scope, { kind: 'NEAR_MISS', status: { not: 'CANCELLED' }, occurredAt: { gte: monthStart } }] } }),
-      db.incident.count({ where: { AND: [scope, { kind: 'HAZARD', status: 'OPEN' }] } }),
-      db.inailFiling.count({ where: { status: { in: ['WAITING_CERTIFICATE', 'DUE'] }, incident: scope } }),
-      db.incidentAction.count({ where: { status: 'OPEN', dueOn: { lt: new Date(`${today}T00:00:00.000Z`) }, incident: scope } }),
+      db.incident.count({ where: { AND: [under('status'), { status: 'OPEN' }] } }),
+      db.incident.count({ where: { AND: [under('kind', 'status', 'date'), { kind: 'NEAR_MISS', status: { not: 'CANCELLED' }, occurredAt: { gte: monthStart } }] } }),
+      db.incident.count({ where: { AND: [under('kind', 'status'), { kind: 'HAZARD', status: 'OPEN' }] } }),
+      db.inailFiling.count({ where: { status: { in: ['WAITING_CERTIFICATE', 'DUE'] }, incident: under('status') } }),
+      db.incidentAction.count({ where: { status: 'OPEN', dueOn: { lt: new Date(`${today}T00:00:00.000Z`) }, incident: under() } }),
       // The DUE filings, nearest first: the banner (under 24 hours or late) and the chip (the nearest of all).
       db.inailFiling.findMany({ where: { status: 'DUE', incident: scope }, orderBy: [{ dueAt: 'asc' }, { id: 'asc' }], take: 50, select: { dueAt: true, incident: { select: { id: true, number: true } } } }),
     ])

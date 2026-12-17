@@ -1,6 +1,10 @@
 import { GRAINS, type Grain } from '@nexus/factory-domain/auth/grains/grains'
 import { FIELD_CODE, FIELD_LIMITS, FIELD_TYPES, OPTION_CODE, PICKING_TYPES, type FieldAudience, type FieldType } from '@nexus/factory-domain/fields/rules'
 import { CUSTOMER_FIELD_RECORD_KEYS } from '@nexus/factory-domain/fields/access' // B-TH-242
+import { OWN_FIELD_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import type { RowValues } from '@nexus/factory-domain/views/filters/spec'
+import { termOfAddress, valuesIn, withoutField } from '../../../list-frame/filters/model'
+import { barTest } from '../kit/bar'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Locale } from '../../../lib/i18n/locales'
 import { RECORD_KEYS, type EditorField, type Field, type FieldChange, type ListValue, type NewFieldBody, type NewValueBody, type Picklist, type RecordKey } from './api'
@@ -34,6 +38,8 @@ export interface FieldsAddress {
   field: string | null
   /** Archived fields shown too (`?archived=1`). */
   archived: boolean
+  /** N33: the filter bar's term. */
+  f?: string
 }
 
 const isRecordKey = (value: string | null): value is RecordKey => value !== null && (RECORD_KEYS as readonly string[]).includes(value)
@@ -47,6 +53,7 @@ export function addressOf(search: { get(name: string): string | null }): FieldsA
     list: search.get('list') || null,
     field: search.get('field') || null,
     archived: search.get('archived') === '1',
+    ...(search.get('f') ? { f: termOfAddress({ get: (name) => search.get(name) }) } : {}),
   }
 }
 
@@ -58,6 +65,7 @@ export function fieldsQuery(address: FieldsAddress): string {
   if (address.tab === 'picklists' && address.list) query.set('list', address.list)
   if (address.field) query.set('field', address.field)
   if (address.archived) query.set('archived', '1')
+  if (address.f) query.set('f', address.f)
   const text = query.toString()
   return text ? `?${text}` : ''
 }
@@ -362,11 +370,28 @@ export function sortedFields<T extends Pick<Field, 'section' | 'sortOrder' | 'co
   })
 }
 
-/** The rows shown: archived ones only when asked, then the search over key, labels and section. */
-export function shownFields(fields: readonly EditorField[], options: { archived: boolean; query: string }): EditorField[] {
+/** N33: what a field gives the filter bar (`customer` EVERY: the field is every customer's). */
+const FIELD_VALUES: RowValues<typeof OWN_FIELD_FILTERS, EditorField> = {
+  type: (field) => field.type,
+  state: (field) => field.status,
+  audience: (field) => field.audience,
+  section: (field) => field.section,
+  required: (field) => (field.required ? 'yes' : 'no'),
+  portal: (field) => (field.shownInPortal ? 'yes' : 'no'),
+  customer: (field) => field.partyId ?? 'EVERY',
+}
+
+/** N33: another record type keeps the bar, but not its sections and customers: those are the other type's. */
+export const barForType = (f: string | undefined): string => withoutField(withoutField(f ?? '', 'section'), 'customer')
+
+/** The rows shown: archived ones only when asked (by the switch, or by the bar's state), the filter bar, then the search over key, labels and section. */
+export function shownFields(fields: readonly EditorField[], options: { archived: boolean; query: string; f?: string }): EditorField[] {
   const words = options.query.trim().toLowerCase()
+  const passes = barTest<typeof OWN_FIELD_FILTERS, EditorField>(OWN_FIELD_FILTERS, options.f, FIELD_VALUES)
+  const archived = options.archived || valuesIn(OWN_FIELD_FILTERS, options.f ?? '', 'state').includes('ARCHIVED')
   return sortedFields(fields).filter((field) => {
-    if (!options.archived && field.status === 'ARCHIVED') return false
+    if (!archived && field.status === 'ARCHIVED') return false
+    if (!passes(field)) return false
     if (!words) return true
     return [field.code, field.labelIt, field.labelEn, field.section].some((text) => text.toLowerCase().includes(words))
   })

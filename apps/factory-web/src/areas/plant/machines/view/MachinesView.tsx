@@ -7,12 +7,14 @@ import { Banner, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
+import { MACHINE_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import type { Machine } from '../../_shared/api'
-import { labelOf, MACHINE_VIEWS, type MachinesAddress } from '../../_shared/model'
+import { labelOf, MACHINE_VIEWS, MACHINES_BAR, needOn, type MachineRowsAddress, type MachinesAddress } from '../../_shared/model'
 import { Cost, KeysModal, LiveLine, MachinePill, NoPlantAccess, NoticeBanner, PlantMessages, say, useWords } from '../../_shared/parts'
 import { DUE_TONE, nextCheckWords, SECTIONS, tagWords, type Section } from '../depth/model'
 import { DepthMessages, useDepthWords } from '../depth/parts'
@@ -278,11 +280,20 @@ function Machines({ model, actions }: { model: MachinesListModel; actions?: Mach
   const items = model.rows.items ?? []
   const picked = items.filter((row) => selected.includes(row.id))
   const retirable = picked.filter((row) => row.status !== 'RETIRED')
-  const filtered = model.address.view !== 'inUse' || model.address.q.trim() !== '' || model.address.siteId !== null || model.address.classId !== null
+  const filtered = model.address.view !== 'inUse' || model.address.q.trim() !== ''
+  const rowsAddress: MachineRowsAddress = { ...model.address, need: depth?.address.need ?? null }
+  // N33: the register's bar. "No rows with these filters" is the frame's; the page's own words are for its rows and its search.
+  const bar = listFilter(MACHINE_FILTERS, {
+    term: MACHINES_BAR.term(rowsAddress),
+    onTerm: (term) => actions?.onAddress?.(MACHINES_BAR.change(rowsAddress, term)),
+    labels: { line: t('col.line') },
+    words: { status: (value) => t(`machineStatus.${value}`) },
+    hide: model.sites.length > 1 ? [] : ['site'],
+  })
   const ownKeys: ListKey[] = [{ keys: ['c'], does: t('keys.newMachine') }, ...(depth ? [{ keys: ['t'], does: d('keys.printTags') }] : [])]
   const openTags = (rows: Machine[]) => actions?.onOpenTags?.(rows)
   const wallHref = `${model.prefix}/plant/machines/wall${model.address.siteId ? `?site=${encodeURIComponent(model.address.siteId)}` : ''}`
-  const need = depth?.address.need ?? null
+  const needs = depth ? (['checks', 'ce'] as const).filter((need) => needOn(rowsAddress, need)) : []
   const tagIds = (picked.length > 0 ? picked : items).filter((row) => row.status !== 'RETIRED').map((row) => row.id)
   const tagsHref = `${model.prefix}/plant/machines/tags${tagIds.length > 0 && tagIds.length <= 200 ? `?ids=${tagIds.map(encodeURIComponent).join(',')}` : ''}`
   const newButton = (
@@ -293,7 +304,7 @@ function Machines({ model, actions }: { model: MachinesListModel; actions?: Mach
 
   const state = model.rows.problem ? (
     <EmptyState title={t('machines.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : model.rows.items && model.rows.items.length === 0 ? (
+  ) : model.rows.items && model.rows.items.length === 0 && (filtered || !bar.term) ? (
     filtered ? (
       <EmptyState
         title={t('machines.noMatch')}
@@ -303,10 +314,7 @@ function Machines({ model, actions }: { model: MachinesListModel; actions?: Mach
             size="sm"
             onClick={() => {
               setQuery('')
-              actions?.onSearch?.('')
-              actions?.onView?.('inUse')
-              actions?.onSite?.(null)
-              actions?.onClass?.(null)
+              actions?.onAddress?.({ view: 'inUse', q: '', siteId: null, classId: null, f: '', need: null })
             }}
           >
             {t('common.clearFilters')}
@@ -333,33 +341,13 @@ function Machines({ model, actions }: { model: MachinesListModel; actions?: Mach
     />
   )
   const tools = (
-    <>
-      <Select size="sm" aria-label={t('list.rowsLabel')} value={model.address.view} onChange={(event) => actions?.onView?.(event.target.value as MachinesAddress['view'])}>
-        {MACHINE_VIEWS.map((view) => (
-          <option key={view} value={view}>
-            {t(`machineView.${view}`)}
-          </option>
-        ))}
-      </Select>
-      <Select size="sm" aria-label={t('machine.type')} value={model.address.classId ?? ''} onChange={(event) => actions?.onClass?.(event.target.value || null)}>
-        <option value="">{t('machines.allTypes')}</option>
-        {model.classes.map((entry) => (
-          <option key={entry.id} value={entry.id}>
-            {labelOf(entry, locale)}
-          </option>
-        ))}
-      </Select>
-      {model.sites.length > 1 && (
-        <Select size="sm" aria-label={t('common.site')} value={model.address.siteId ?? ''} onChange={(event) => actions?.onSite?.(event.target.value || null)}>
-          <option value="">{t('common.allSites')}</option>
-          {model.sites.map((site) => (
-            <option key={site.id} value={site.id}>
-              {`${site.code} · ${site.name}`}
-            </option>
-          ))}
-        </Select>
-      )}
-    </>
+    <Select size="sm" aria-label={t('list.rowsLabel')} value={model.address.view} onChange={(event) => actions?.onView?.(event.target.value as MachinesAddress['view'])}>
+      {MACHINE_VIEWS.map((view) => (
+        <option key={view} value={view}>
+          {t(`machineView.${view}`)}
+        </option>
+      ))}
+    </Select>
   )
 
   return (
@@ -432,20 +420,20 @@ function Machines({ model, actions }: { model: MachinesListModel; actions?: Mach
             label: t(`machineTile.${entry.tile}`),
             value: model.tiles ? String(model.tiles.tiles[entry.tile]) : '—',
             hint: entry.tile === 'DO_NOT_USE' && model.tiles && model.tiles.locked > 0 ? t('machineTileHint.LOCKED', { count: model.tiles.locked }) : t(`machineTileHint.${entry.tile}`),
-            onClick: () => actions?.onView?.(model.address.view === entry.view && !need ? 'inUse' : entry.view),
-            active: model.address.view === entry.view && !need,
+            onClick: () => actions?.onView?.(model.address.view === entry.view ? 'inUse' : entry.view),
+            active: model.address.view === entry.view,
           })),
           ...(depth
             ? [
-                { label: d('tile.checks'), value: depth.tiles ? String(depth.tiles.checksOverdue) : '—', hint: d('tileHint.checks'), onClick: () => actions?.onNeed?.(need === 'checks' ? null : 'checks'), active: need === 'checks' },
-                { label: d('tile.ce'), value: depth.tiles ? String(depth.tiles.noCe) : '—', hint: d('tileHint.ce'), onClick: () => actions?.onNeed?.(need === 'ce' ? null : 'ce'), active: need === 'ce' },
+                { label: d('tile.checks'), value: depth.tiles ? String(depth.tiles.checksOverdue) : '—', hint: d('tileHint.checks'), onClick: () => actions?.onNeed?.('checks'), active: needs.includes('checks') },
+                { label: d('tile.ce'), value: depth.tiles ? String(depth.tiles.noCe) : '—', hint: d('tileHint.ce'), onClick: () => actions?.onNeed?.('ce'), active: needs.includes('ce') },
               ]
             : []),
         ]}
       />
-      {need && (
-        <Banner tone="info" title={d(`need.${need}`)} action={<Button size="sm" variant="quiet" onClick={() => actions?.onNeed?.(null)}>{d('need.clear')}</Button>} />
-      )}
+      {needs.map((need) => (
+        <Banner key={need} tone="info" title={d(`need.${need}`)} action={<Button size="sm" variant="quiet" onClick={() => actions?.onNeed?.(need)}>{d('need.clear')}</Button>} />
+      ))}
 
       <ListFrame<Machine>
         label={t('machines.tableLabel')}
@@ -455,6 +443,7 @@ function Machines({ model, actions }: { model: MachinesListModel; actions?: Mach
         count={model.rows.items ? t(model.rows.more ? 'list.countMore' : 'list.count', { count: model.rows.items.length }) : '—'}
         search={search}
         tools={tools}
+        filter={bar}
         selection={{
           selected,
           onChange: setSelected,

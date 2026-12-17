@@ -4,9 +4,11 @@ import type { Actor, Grant } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { SearchAnswer, SearchMatch } from '@nexus/factory-domain/search/contracts'
 import { queryWords, SEARCH_LIMITS, type SearchQuery } from '@nexus/factory-domain/search/text'
+import { SEARCH_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
 import type { CommandCaller } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { ApiError } from '../../core/errors'
+import { asksOf, choiceOf } from '../list-filters/where' // N33
 // B-TH-097: each message hit is read again against its thread (the record type's gate, the thread's scope now).
 import { mayOnThread } from '../threads/records'
 import { wallScopesOf } from '../threads/records' // B-PR-08a part 2: a work order's, hold's or NCR's message hit through its customer
@@ -118,7 +120,7 @@ function matchSql(query: SearchQuery, values: Values) {
   }
 }
 
-function officeOf(caller: CommandCaller): OfficeContext {
+export function officeOf(caller: CommandCaller): OfficeContext {
   const context = caller.factoryContext
   if (!context) throw new ApiError('unauthenticated')
   if (context.audience !== 'office') throw new ApiError('forbidden')
@@ -128,6 +130,8 @@ function officeOf(caller: CommandCaller): OfficeContext {
 export interface SearchParams {
   readonly q: string
   readonly type?: string | undefined
+  /** N33: the results page's filter bar. */
+  readonly f?: string | undefined
   readonly limit: number
   readonly offset: number
   /** B-TH-097: with type=Message, the messages of this record's thread only. */
@@ -170,11 +174,28 @@ async function messageRecords(client: FactoryClient, actor: Actor, ids: readonly
 }
 // ---- end B-TH-097
 
+// ---- N33: the filter bar of All results ---------------------------------------------------------------------------------------
+/** What the entries a person may see hold in one column (the choices of the bar): the search's own wall; never the messages'. */
+export async function entryCodes(client: FactoryClient, actor: Actor, column: 'recordType' | 'status' | 'companyId'): Promise<string[]> {
+  const values = new Values()
+  const visible = visibleSql(actor, values)
+  if (!visible) return []
+  const rows = await client.$queryRawUnsafe<{ code: string }[]>(
+    `SELECT DISTINCT e."${column}"::text AS "code" FROM "SearchEntry" e WHERE ${visible} AND e."recordType" <> '${MESSAGE_TYPE}' AND e."${column}" IS NOT NULL`,
+    ...values.list,
+  )
+  return rows.map((row) => row.code)
+}
+
+const anyOf = (column: string, picked: readonly string[] | undefined, values: Values): string => (picked && picked.length > 0 ? ` AND ${column} IN (${picked.map((value) => values.add(value)).join(', ')})` : '')
+// ---- end N33
+
 const matchOf = (row: Pick<Row, 'exact' | 'inside'>): SearchMatch => (row.exact ? 'number' : row.inside ? 'words' : 'similar')
 
 export async function searchRecords(caller: CommandCaller, params: SearchParams): Promise<SearchAnswer> {
   const context = officeOf(caller)
   const query = queryWords(params.q)
+  const bar = asksOf(actorOf(context), SEARCH_FILTERS, params.f) // N33
   const empty: SearchAnswer = { query: query.text, words: [...query.words], tooShort: query.tooShort, results: [], counts: [], total: 0, nextOffset: null, asOf: null }
   return caller.withClient(async (client) => {
     const newest = await client.searchEntry.aggregate({ _max: { indexedAt: true } })
@@ -185,16 +206,17 @@ export async function searchRecords(caller: CommandCaller, params: SearchParams)
     if (!visible) return { ...empty, asOf }
     const sql = matchSql(query, values)
     // B-TH-097: messages only when asked (and then, with a record, that record's thread alone).
-    const asked = params.type === MESSAGE_TYPE
+    const types = [...new Set([...(params.type ? [params.type] : []), ...(choiceOf(bar, 'type') ?? [])])]
+    const asked = types.includes(MESSAGE_TYPE)
     const thread =
-      asked && params.recordType && params.recordId
+      params.type === MESSAGE_TYPE && params.recordType && params.recordId
         ? ` AND EXISTS (SELECT 1 FROM "Message" m JOIN "Thread" t ON t."tenantId" = m."tenantId" AND t.id = m."threadId" WHERE m.id = e."recordId" AND t."recordType" = ${values.add(params.recordType)} AND t."recordId" = ${values.add(params.recordId)}::uuid)`
         : ''
     // B-TH-231: a caller may keep to some record types (the picker of a file's other record).
     const among = params.types && params.types.length > 0 ? ` AND e."recordType" = ANY(${values.textArray(params.types)})` : ''
-    const where = `${visible} AND ${sql.match}${asked ? thread : ` AND e."recordType" <> '${MESSAGE_TYPE}'`}${among}`
+    const where = `${visible} AND ${sql.match}${asked ? thread : ` AND e."recordType" <> '${MESSAGE_TYPE}'`}${among}${anyOf('e."status"', choiceOf(bar, 'status'), values)}${anyOf('e."companyId"::text', choiceOf(bar, 'company'), values)}`
     const countValues = values.list.length
-    const typed = params.type ? ` AND e."recordType" = ${values.add(params.type)}` : ''
+    const typed = anyOf('e."recordType"', types, values)
     // B-W2b-36: with no company chosen this term is left out (a bare `true DESC` is a constant ORDER BY: PostgreSQL refuses it).
     const here = context.companyId ? `coalesce(e."companyId" = ${values.add(context.companyId)}::uuid, true) DESC, ` : ''
     const limit = values.add(params.limit)
@@ -213,7 +235,7 @@ export async function searchRecords(caller: CommandCaller, params: SearchParams)
       `SELECT e."recordType", (count(*))::int AS "count" FROM "SearchEntry" e WHERE ${where} GROUP BY e."recordType" ORDER BY 2 DESC, 1`,
       ...values.list.slice(0, countValues),
     )
-    const total = rows[0]?.total ?? (params.offset > 0 ? (params.type ? (counts.find((entry) => entry.recordType === params.type)?.count ?? 0) : counts.reduce((sum, entry) => sum + entry.count, 0)) : 0)
+    const total = rows[0]?.total ?? (params.offset > 0 ? counts.reduce((sum, entry) => sum + (types.length === 0 || types.includes(entry.recordType) ? entry.count : 0), 0) : 0)
     // B-TH-097: each message hit read again against its thread now, with the record it opens.
     const records = await messageRecords(client, actorOf(context), rows.filter((row) => row.recordType === MESSAGE_TYPE).map((row) => row.recordId))
     const shown = rows.filter((row) => row.recordType !== MESSAGE_TYPE || records.has(row.recordId))

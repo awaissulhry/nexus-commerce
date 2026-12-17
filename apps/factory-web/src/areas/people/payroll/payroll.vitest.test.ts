@@ -120,10 +120,10 @@ describe('payroll: who may do what', () => {
 
 describe('payroll: the address', () => {
   it('reads the wizard and the list, refuses what is not a month or a step', () => {
-    expect(payrollAddressOf(new URLSearchParams())).toEqual({ wizard: false, step: 'period', month: null, layoutId: null, year: null })
+    expect(payrollAddressOf(new URLSearchParams())).toEqual({ wizard: false, step: 'period', month: null, layoutId: null, year: null, f: '' })
     expect(payrollAddressOf(new URLSearchParams('new=1')).wizard).toBe(true)
-    expect(payrollAddressOf(new URLSearchParams('month=2026-10&step=checks&layout=l1'))).toEqual({ wizard: true, step: 'checks', month: '2026-10', layoutId: 'l1', year: null })
-    expect(payrollAddressOf(new URLSearchParams('month=2026-13&step=nope&year=3000'))).toEqual({ wizard: false, step: 'period', month: null, layoutId: null, year: null })
+    expect(payrollAddressOf(new URLSearchParams('month=2026-10&step=checks&layout=l1'))).toEqual({ wizard: true, step: 'checks', month: '2026-10', layoutId: 'l1', year: null, f: '' })
+    expect(payrollAddressOf(new URLSearchParams('month=2026-13&step=nope&year=3000'))).toEqual({ wizard: false, step: 'period', month: null, layoutId: null, year: null, f: '' })
     expect(payrollAddressOf(new URLSearchParams('year=2025')).year).toBe(2025)
   })
 
@@ -131,7 +131,7 @@ describe('payroll: the address', () => {
     expect(wizardHref('/w/D', '2026-10')).toBe('/w/D/people/payroll?month=2026-10')
     expect(wizardHref('/w/D', null)).toBe('/w/D/people/payroll?new=1')
     expect(wizardHref('/w/D', '2026-10', 'send', 'l1')).toBe('/w/D/people/payroll?month=2026-10&step=send&layout=l1')
-    expect(payrollHref('/w/D', 2025)).toBe('/w/D/people/payroll?year=2025')
+    expect(payrollHref('/w/D', { year: 2025 })).toBe('/w/D/people/payroll?year=2025')
     expect(recordHref('/w/D', 'e 1')).toBe('/w/D/people/payroll/e%201')
     expect(fileHref('/w/D', 'e1', 'data')).toBe('/w/D/people/payroll/e1/file?kind=data')
     expect(fileKindOf(new URLSearchParams('kind=data'))).toBe('data')
@@ -470,13 +470,13 @@ describe('payroll: the calls, as the API takes them', () => {
     expect(await getMonth(api, { companyId: 'c1', month: '2026-10' })).toMatchObject({ month: MONTH.month, state: MONTH.state })
   })
 
-  it('a list asks by year and cursor; an amount the API left out is not an error', async () => {
+  it('a list asks by its filters and cursor; an amount the API left out is not an error', async () => {
     const { api, calls } = mockApi([
       { status: 200, body: { rows: EXPORTS, nextCursor: null } },
       { status: 200, body: VALUES_NO_PAY },
     ])
-    await listExports(api, { companyId: 'c1', year: 2026, cursor: 'x' })
-    expect(calls[0]!.url).toBe('/api/people/payroll/exports?companyId=c1&year=2026&cursor=x')
+    await listExports(api, { companyId: 'c1', f: 'year:2026', cursor: 'x' })
+    expect(calls[0]!.url).toBe('/api/people/payroll/exports?companyId=c1&f=year%3A2026&cursor=x')
     const values = await previewMonth(api, { companyId: 'c1', month: '2026-10' })
     expect(values.payShown).toBe(false)
     expect(values.people[0]!.cells[0]).not.toHaveProperty('amount')

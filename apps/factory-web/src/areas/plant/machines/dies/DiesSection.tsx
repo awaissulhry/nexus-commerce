@@ -10,7 +10,7 @@ import { findSuppliers, type PlantSite } from '../../_shared/api'
 import { downloadText, useCoalesced, useLive } from '../../_shared/hooks'
 import { csvText } from '../../_shared/model'
 import { createDie, dieChoices, findDieStyles, listDies, retireDie, updateDie, type Die, type DieSettableCondition, type StyleChoice } from './api'
-import { blankDieDraft, createBodyOf, CSV_COLUMNS, csvRows, dieCan, dieFieldOf, dieProblemOf, diesAddressOf, diesQuery, rackChange, withDiesAddress, type DiesAddress } from './model'
+import { blankDieDraft, createBodyOf, CSV_COLUMNS, csvRows, dieCan, dieFieldOf, dieProblemOf, diesAddressOf, DIES_BAR, diesQuery, rackChange, withDiesAddress, type DiesAddress } from './model'
 import type { DieCellState, DieNotice, DieRowsState, DiesDialog, DiesModel } from './view-model'
 import { DiesView } from './view/DiesView'
 
@@ -22,7 +22,7 @@ const PAGE = 50
  * "Show more", live `clicking_die.changed` behind "N updates · Show". Rack and condition save inline with the die's
  * version; New die creates through `POST /plant/dies`; Retire N retires one by one with the reason.
  */
-export function DiesSection({ prefix, siteId, sites }: { prefix: string; siteId: string | null; sites: PlantSite[] }) {
+export function DiesSection({ prefix, sites }: { prefix: string; sites: PlantSite[] }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const router = useRouter()
@@ -31,6 +31,7 @@ export function DiesSection({ prefix, siteId, sites }: { prefix: string; siteId:
   const locale = useLocale()
   const can = useMemo(() => dieCan(session.permissions), [session.permissions])
   const address = useMemo(() => diesAddressOf(params), [params])
+  const { q, rows: shown, siteId, f } = address
   const t = useMemo(() => createTranslator(locale, messagesFor(locale, ['plant-dies'])['plant-dies']!), [locale])
 
   const go = useCallback((next: Partial<DiesAddress>) => router.replace(`${pathname}${withDiesAddress(params?.toString() ?? '', { ...address, ...next })}`, { scroll: false }), [router, pathname, params, address])
@@ -42,7 +43,7 @@ export function DiesSection({ prefix, siteId, sites }: { prefix: string; siteId:
   const [updates, setUpdates] = useState(0)
   const [notice, setNotice] = useState<DieNotice | null>(null)
   const readId = useRef(0)
-  const query = useMemo(() => diesQuery(address, siteId), [address, siteId])
+  const query = useMemo(() => diesQuery({ q, rows: shown, siteId, f }), [q, shown, siteId, f])
 
   const load = useCallback(async () => {
     if (!can.view) return
@@ -71,11 +72,14 @@ export function DiesSection({ prefix, siteId, sites }: { prefix: string; siteId:
 
   const more = useCallback(async () => {
     if (!cursor) return
+    const id = readId.current
     try {
       const page = await listDies(api, { ...query, cursor, limit: PAGE })
+      if (id !== readId.current) return // the list was asked otherwise meanwhile
       setRows((current) => ({ items: [...(current.items ?? []), ...page.dies.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
+      if (id !== readId.current) return
       setNotice({ tone: 'danger', words: dieProblemOf(error) })
     }
   }, [api, cursor, query])
@@ -196,15 +200,16 @@ export function DiesSection({ prefix, siteId, sites }: { prefix: string; siteId:
     [rows.items, can.cost, t],
   )
 
-  const model: DiesModel = { prefix, can, address, sites, siteId, rows, slow, asOf, live, updates, cells, dialog, notice }
+  const model: DiesModel = { prefix, can, address, sites, rows, slow, asOf, live, updates, cells, dialog, notice }
 
   return (
     <DiesView
       model={model}
       actions={{
         onSearch: (q) => go({ q }),
-        onRows: (next) => go({ rows: next }),
-        onClearFilters: () => go({ q: '', rows: 'inUse' }),
+        onAddress: go,
+        onRows: (next) => go(DIES_BAR.view(address, next)),
+        onClearFilters: () => go({ q: '', rows: 'inUse', siteId: null, f: '' }),
         onRetry: () => void load(),
         onMore: () => void more(),
         onShowUpdates: () => void load(),

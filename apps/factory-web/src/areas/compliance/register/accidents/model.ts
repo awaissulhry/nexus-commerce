@@ -1,7 +1,9 @@
-import { ACCIDENT_OUTCOMES, NOTIFIABLE_OUTCOMES, REPORT_VIEWS, SAFETY_SOURCES, type AccidentOutcome } from '@nexus/factory-domain/sales/safety-reports/rules'
+import { ACCIDENT_OUTCOMES, NOTIFIABLE_OUTCOMES, REPORT_VIEWS, SAFETY_LIMITS, SAFETY_SOURCES, type AccidentOutcome } from '@nexus/factory-domain/sales/safety-reports/rules'
+import { ACCIDENT_LOG_FILTERS, SAFETY_REPORT_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
+import { addressBar, olderWindow, termOfAddress, valuesIn, withOlder } from '../../../../list-frame/filters/model'
 import { issuePath, isApiError } from '../../../../lib/api/errors'
 import { EMPTY_INTAKE, intakeFieldProblems, type FieldProblems, type IntakeDraft } from '../../../../lib/safety-reports/intake'
-import type { LogEntry, LogQuery, Person, Report, ReportAction, ReportRow } from './api'
+import type { ListQuery, LogQuery, Person, Report, ReportAction, ReportRow } from './api'
 
 /**
  * Product-safety reports and the accident log in the office (B-W2b-357; design compliance.register page.h "Accident log (W2b)",
@@ -46,76 +48,81 @@ export const reportHref = (prefix: string, id: string, tab?: RecordTab, act?: Re
 }
 
 export type ReportView = (typeof REPORT_VIEWS)[number]
-export type ReportSource = (typeof SAFETY_SOURCES)[number]
 
 export interface ReportsAddress {
   readonly view: ReportView
-  readonly source: ReportSource | null
+  readonly f: string
   readonly q: string
   readonly isNew: boolean
 }
 
-const isView = (value: string | null): value is ReportView => (REPORT_VIEWS as readonly string[]).includes(value ?? '')
-const isSource = (value: string | null): value is ReportSource => (SAFETY_SOURCES as readonly string[]).includes(value ?? '')
+/** N33: New, Being assessed and Closed are the bar's own Status; "Not seen" (new, not opened by quality) stands beside it. */
+export const REPORTS_BAR = addressBar<typeof SAFETY_REPORT_FILTERS, ReportsAddress>(SAFETY_REPORT_FILTERS, {
+  views: { key: 'view', field: 'status', states: { new: 'NEW', assessing: 'ASSESSING', closed: 'CLOSED' }, all: 'all', base: 'open', excludes: { notSeen: ['ASSESSING', 'CLOSED'] } },
+})
 
+const isView = (value: string | null): value is ReportView => (REPORT_VIEWS as readonly string[]).includes(value ?? '')
+const oneOf = (list: readonly string[], value: string | null | undefined): string | null => (value && list.includes(value) ? value : null)
+
+/** An older link's `?source=` is read into the bar. */
 export function reportsAddressOf(params: { get(name: string): string | null } | null): ReportsAddress {
   const view = params?.get('view') ?? null
-  const source = params?.get('source') ?? null
-  return { view: isView(view) ? view : 'open', source: isSource(source) ? source : null, q: params?.get('q') ?? '', isNew: params?.get('new') === '1' }
+  return { view: isView(view) ? view : 'open', f: withOlder(SAFETY_REPORT_FILTERS, termOfAddress(params), { source: oneOf(SAFETY_SOURCES, params?.get('source')) }), q: params?.get('q') ?? '', isNew: params?.get('new') === '1' }
 }
 
 export function reportsQuery(address: Omit<ReportsAddress, 'isNew'>): string {
   const terms = new URLSearchParams()
   if (address.view !== 'open') terms.set('view', address.view)
-  if (address.source) terms.set('source', address.source)
+  if (address.f) terms.set('f', address.f)
   if (address.q.trim()) terms.set('q', address.q.trim())
   const query = terms.toString()
   return query ? `?${query}` : ''
 }
 
-/** The accident log's address: the API's filters, and `view=toTell` (the rows to tell the authority, kept on the page). */
-export interface LogAddress extends LogQuery {
-  readonly toTell: boolean
+/** The API's terms of a list address: a status of the bar looks in every row. */
+export function reportsApiQuery(address: ReportsAddress): Pick<ListQuery, 'view' | 'f' | 'q'> {
+  const f = REPORTS_BAR.term(address)
+  return { view: address.view !== 'notSeen' && valuesIn(SAFETY_REPORT_FILTERS, f, 'status').length > 0 ? 'all' : address.view, f: f || null, q: address.q }
 }
 
-const isOutcome = (value: string | null): value is AccidentOutcome => (ACCIDENT_OUTCOMES as readonly string[]).includes(value ?? '')
+/** The accident log's address: its saved row and its filter bar (N33). */
+export const LOG_VIEWS = ['all', 'toTell', 'told', 'notTold'] as const
+export type LogView = (typeof LOG_VIEWS)[number]
+export interface LogAddress {
+  readonly view: LogView
+  readonly f: string
+}
+
+/** Told and Not told are the bar's own "Authority told"; "To tell the authority" (a death or serious harm, not told) stands beside it. */
+export const LOG_BAR = addressBar<typeof ACCIDENT_LOG_FILTERS, LogAddress>(ACCIDENT_LOG_FILTERS, {
+  views: { key: 'view', field: 'told', states: { told: 'yes', notTold: 'no' }, all: 'all', base: 'all', excludes: { toTell: ['yes'] } },
+})
+
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
+/** An older link's `?told=`, `?outcome=`, `?from=&to=` are read into the bar. */
 export function logAddressOf(params: { get(name: string): string | null } | null): LogAddress {
-  const told = params?.get('told') ?? null
-  const outcome = params?.get('outcome') ?? null
-  const from = params?.get('from') ?? null
-  const to = params?.get('to') ?? null
+  const day = (name: string) => (DAY.test(params?.get(name) ?? '') ? params!.get(name) : null)
+  const told = params?.get('told')
+  const view = params?.get('view') ?? ''
   return {
-    from: from && DAY.test(from) ? from : null,
-    to: to && DAY.test(to) ? to : null,
-    outcome: isOutcome(outcome) ? outcome : null,
-    told: told === 'yes' || told === 'no' ? told : null,
-    toTell: params?.get('view') === 'toTell',
+    view: (LOG_VIEWS as readonly string[]).includes(view) ? (view as LogView) : told === 'yes' ? 'told' : told === 'no' ? 'notTold' : 'all',
+    f: withOlder(ACCIDENT_LOG_FILTERS, termOfAddress(params), { outcome: oneOf(ACCIDENT_OUTCOMES, params?.get('outcome')), date: olderWindow(day('from'), day('to')) }),
   }
 }
 
 export function logQuery(address: LogAddress): string {
   const terms = new URLSearchParams()
-  if (address.toTell) terms.set('view', 'toTell')
-  if (address.told) terms.set('told', address.told)
-  if (address.outcome) terms.set('outcome', address.outcome)
-  if (address.from) terms.set('from', address.from)
-  if (address.to) terms.set('to', address.to)
+  if (address.view !== 'all') terms.set('view', address.view)
+  if (address.f) terms.set('f', address.f)
   const query = terms.toString()
   return query ? `?${query}` : ''
 }
 
-/** The API's filters of a log address (`toTell` asks the not-told rows; the page keeps those it must tell). */
-export const logApiQuery = (address: LogAddress): LogQuery => ({ from: address.from, to: address.to, outcome: address.outcome, told: address.toTell ? 'no' : address.told })
-
-/** The log's rows as the page shows them: the ones to tell the authority first (the screen's choice), then the API's order. */
-export function logRows(entries: readonly LogEntry[], address: Pick<LogAddress, 'toTell'>): LogEntry[] {
-  const kept = address.toTell ? entries.filter((entry) => entry.mustTell) : [...entries]
-  return kept.sort((a, b) => Number(b.mustTell) - Number(a.mustTell))
-}
-
-export const logFiltered = (address: LogAddress): boolean => address.toTell || address.told !== null || address.outcome !== null || address.from !== null || address.to !== null
+/** The log reads 200 accidents a page; "Show more" reads a larger page (the API decides "to tell" and the order over all of them). */
+export const LOG_PAGE = 200
+export const LOG_MAX = SAFETY_LIMITS.logRead
+export const logApiQuery = (address: LogAddress, limit: number): LogQuery => ({ view: address.view === 'toTell' ? 'toTell' : null, f: LOG_BAR.term(address) || null, limit })
 
 // ── what a row and a record say ──────────────────────────────────────────────────────────────────────────────────────────
 

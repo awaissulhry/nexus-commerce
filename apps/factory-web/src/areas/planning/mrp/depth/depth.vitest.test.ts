@@ -1,8 +1,8 @@
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { MRP_ACTIONS } from '@nexus/factory-domain/planning/actions/messages'
-import { PROTECTABLE_FIELDS } from '@nexus/factory-domain/planning/planned-orders/rules'
+import { ACTION_RECORD_TYPES, DECISIONS, MRP_ACTIONS } from '@nexus/factory-domain/planning/actions/messages'
+import { PLANNED_ORDER_KINDS, PROTECTABLE_FIELDS } from '@nexus/factory-domain/planning/planned-orders/rules'
 import { createApiClient, type ApiClient } from '../../../../lib/api/client'
 import type { DesignScreen } from '../../../../lib/design/design-screen'
 import { LOCALES } from '../../../../lib/i18n/locales'
@@ -10,10 +10,11 @@ import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
 import { designScreen } from '../fixtures'
-import { viewOf } from '../model'
-import { convertPlanned, decideActionMessages, editPlanned, getItemProfile, INPUT_COUNTS, listActionMessages, resetPlanned, shiftPlanned } from './api'
-import { DELAYS, MESSAGES, PLANNED, PROFILE } from './fixtures'
-import { convertHeld, convertReach, decideHeld, DEPTH_NAMESPACE, depthCan, editHeld, heldOf, materialLateOf, messageHref, messageRecord, messageWhat, profileChart, protection, selectHeld, shiftHeld, sizesText, toMakeCount, walkOf, weekName } from './model'
+import { MESSAGE_BAR, PLAN_BAR, placeOf, placeQuery, viewOf } from '../model'
+import { asked } from '../../../../list-frame/filters/testing/asked'
+import { convertPlanned, decideActionMessages, editPlanned, getItemProfile, INPUT_COUNTS, listActionMessages, listPlannedOrders, resetPlanned, shiftPlanned } from './api'
+import { DELAYS, MESSAGE_LIST, MESSAGES, PLANNED, PLANNED_LIST, PROFILE } from './fixtures'
+import { convertHeld, convertReach, decideHeld, DEPTH_NAMESPACE, depthCan, editHeld, heldOf, materialLateOf, messageHref, messageRecord, messageWhat, openMessageCount, profileChart, protection, selectHeld, shiftHeld, sizesText, toMakeCount, walkOf, weekName } from './model'
 
 /**
  * B-W2b-335 — the W2b parts of What to buy & make (SCR-055): who may do what, why a planned order cannot be made real (said
@@ -29,7 +30,7 @@ const reader = depthCan(['planning.view'])
 describe('To make: a planned order, said from the row', () => {
   it('is its own view and its tile counts the planned orders not made real', () => {
     expect(viewOf('toMake')).toBe('toMake')
-    expect(toMakeCount({ status: 'ready', value: { siteId: 's', run: null, counts: { make: 3, subcontract: 1, firm: 1 }, plannedOrders: [] } })).toBe(4)
+    expect(toMakeCount({ status: 'ready', value: { siteId: 's', run: null, counts: { make: 3, subcontract: 1, firm: 1 }, plannedOrders: [], choices: PLANNED_LIST.choices } })).toBe(4)
     expect(toMakeCount({ status: 'loading' })).toBeNull()
   })
 
@@ -107,7 +108,7 @@ describe('the calls as the API takes them', () => {
       { plannedOrder: { ...PLANNED[0]!, held: null }, reset: ['dueDate'], restored: true },
       { preview: true, changed: 0, rows: [] },
       { decided: 1 },
-      { siteId: 's', run: null, counts: { open: 0, done: 0, ignored: 0 }, byAction: [], messages: [] },
+      { siteId: 's', run: null, counts: { open: 0, done: 0, ignored: 0 }, byAction: [], messages: [], openInRun: 0, truncated: false, materials: [] },
       { ...PROFILE },
     ]
     const fetch = (async (url: string, init: RequestInit) => {
@@ -130,6 +131,50 @@ describe('the calls as the API takes them', () => {
     expect(calls[5]!.url).toContain('status=OPEN%2CDONE%2CIGNORED')
     await getItemProfile(api, { siteId: 's', itemId: 'i', itemColourId: null })
     expect(calls[6]!.url).toContain('itemColourId=none')
+  })
+})
+
+describe('N33: the filter bars of To make and of the action messages', () => {
+  const read = (text: string) => placeOf(new URLSearchParams(text))
+  const FULL = 'site=s1&view=toMake&q=pel&f=action:BUY&f2=state:SHORT&f3=state:FIRM;due:late&mq=SO-1&f4=action:CANCEL&messages=all&line=l1&profile=l2'
+
+  it('the address reads back, and a change of one bar keeps every other term, the site, the view and what is open', () => {
+    const place = read(FULL)
+    expect(read(placeQuery(place).slice(1))).toEqual(place)
+    expect(placeQuery(read(''))).toBe('')
+    const others = ({ f4: _f4, messages: _messages, ...rest }: typeof place) => rest
+    for (const next of [MESSAGE_BAR.change(place, 'status:DONE'), MESSAGE_BAR.change(place, ''), MESSAGE_BAR.view(place, 'open')]) expect(others({ ...place, ...next })).toEqual(others(place))
+    expect({ ...place, ...PLAN_BAR.change(place, 'action:MAKE') }).toMatchObject({ f2: place.f2, f3: place.f3, f4: place.f4, mq: place.mq, messages: 'all', site: 's1', line: 'l1', profile: 'l2' })
+    expect({ ...place, ...PLAN_BAR.view(place, 'shortWo') }).toMatchObject({ view: 'shortWo', f3: place.f3, f4: place.f4, mq: place.mq })
+  })
+
+  it('a decision and the switch Open / All never fight: the decision looks in all, the switch takes the decision out', () => {
+    const open = read('view=toMake&f4=material:PELLE NERO')
+    expect(MESSAGE_BAR.change(open, 'material:PELLE NERO;status:IGNORED')).toEqual({ messages: 'all', f4: 'material:PELLE NERO;status:IGNORED' })
+    const all = read('view=toMake&messages=all&f4=material:PELLE NERO;status:IGNORED')
+    expect(MESSAGE_BAR.view(all, 'open')).toEqual({ messages: 'open', f4: 'material:PELLE NERO' })
+    expect(MESSAGE_BAR.change(all, 'material:PELLE NERO')).toEqual({ messages: 'open', f4: 'material:PELLE NERO' })
+    expect(MESSAGE_BAR.change(read('messages=all'), 'action:CANCEL')).toEqual({ messages: 'all', f4: 'action:CANCEL' })
+    expect(read('f4=status:DONE').messages).toBe('all')
+  })
+
+  it('both reads ask the server: the bar and the search of the planned orders, the bar of the messages', async () => {
+    expect(await asked((api) => listPlannedOrders(api, 's1', { q: ' SO-1 ', f: 'state:FIRM' }))).toMatchObject({ path: '/planning/planned-orders', query: { siteId: 's1', q: 'SO-1', f: 'state:FIRM' } })
+    expect((await asked((api) => listPlannedOrders(api, 's1', { q: '', f: '' }))).query).toEqual({ siteId: 's1' })
+    expect(await asked((api) => listActionMessages(api, 's1', false, 'action:CANCEL'))).toMatchObject({ path: '/planning/action-messages', query: { siteId: 's1', f: 'action:CANCEL' } })
+    expect((await asked((api) => listActionMessages(api, 's1', false, ''))).query).toEqual({ siteId: 's1' })
+  })
+
+  it('every value the bars offer is said in both languages', () => {
+    for (const locale of LOCALES) {
+      const t = createTranslator(locale, messagesFor(locale, [DEPTH_NAMESPACE])[DEPTH_NAMESPACE]!)
+      const keys = [...PLANNED_ORDER_KINDS.map((kind) => `kind.${kind}`), 'state.proposed', 'state.firm', 'state.kept', ...MRP_ACTIONS.map((action) => `action.${action}`), ...ACTION_RECORD_TYPES.map((type) => `msg.type.${type}`), ...DECISIONS.map((status) => `msg.status.${status}`), 'msg.truncated', 'col.where', 'field.startDate', 'field.dueDate']
+      for (const key of keys) expect(t(key, { count: 2 }), `${locale} ${key}`).not.toBe(key)
+    }
+  })
+
+  it('the notice counts every open message of the plan, whatever the bar asks', () => {
+    expect(openMessageCount({ status: 'ready', value: { ...MESSAGE_LIST, counts: { open: 1, done: 0, ignored: 0 } } })).toBe(4)
   })
 })
 

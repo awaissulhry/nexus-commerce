@@ -22,6 +22,7 @@ import {
   TEST_KINDS,
   TEST_RESULTS,
 } from '@nexus/factory-domain/compliance/techfiles/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { fileView, presignedView } from '../../../platform/files/contract'
 import { LIST_TILES } from './files'
@@ -72,7 +73,7 @@ export const listFilesContract = defineContract({
     status: z.enum(TECHNICAL_FILE_STATUSES).optional(),
     q: z.string().trim().min(1).max(100).optional(),
     styleId: id().optional(),
-    tile: z.enum(LIST_TILES).optional(),
+    f: filterTerm(), tile: z.enum(LIST_TILES).optional(),
   }),
   response: {
     200: output({

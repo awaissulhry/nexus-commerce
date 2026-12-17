@@ -726,7 +726,9 @@
       "category": "Category",
       "dueDay": "Due",
       "posted": "Posted"
-    }
+    },
+    "waitedDays": "Waited, days",
+    "filtered": "The figures are of the records the filter shows; the KPI itself counts them all."
   },
   "priority": {
     "LOW": "Low",

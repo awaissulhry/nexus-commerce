@@ -33,26 +33,9 @@
       "none": "No entry shown matches these words. The search looks only at the entries already on the page; show older ones to search further."
     },
     "filter": {
-      "label": "Filters",
       "who": "Who",
-      "anyone": "Anyone",
       "surface": "From",
-      "anySurface": "Anywhere",
-      "type": "Record",
-      "anyType": "Any record",
-      "area": "Area",
-      "anyArea": "Any area",
-      "company": "Company",
-      "anyCompany": "Every company",
-      "period": "When"
-    },
-    "period": {
-      "any": "Any time",
-      "24h": "Last 24 hours",
-      "7d": "Last 7 days",
-      "30d": "Last 30 days",
-      "90d": "Last 90 days",
-      "range": "Between two days"
+      "area": "Area"
     },
     "surface": {
       "OFFICE": "Office",

@@ -6,8 +6,10 @@ import { addFigures, marginOf, type MarginFigures } from '@nexus/factory-domain/
 import { convertMinor } from '@nexus/factory-domain/money/currency/convert'
 import { EURO } from '@nexus/factory-domain/money/currency/currencies'
 import { asMoney } from '@nexus/factory-domain/money/marked'
+import { MARGIN_RECORD_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
 import type { CommandCaller } from '../../../../core/command'
 import { loadRateBook } from '../../../../platform/currency/service'
+import { asksOf, filterWhere } from '../../../../platform/list-filters/where' // N33
 import { readMarginRows, type MarginRow } from '../../facts/sources/margin'
 import { asOf, companiesFor, drillActor, groupBy, holdsGrain, limited, namesOf, refOf, spanOf } from './access'
 
@@ -21,6 +23,8 @@ import { asOf, companiesFor, drillActor, groupBy, holdsGrain, limited, namesOf, 
  */
 
 export interface MarginDrillQuery {
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
   readonly from?: BusinessDate | undefined
   readonly to?: BusinessDate | undefined
   readonly companyId?: string | undefined
@@ -39,7 +43,13 @@ export async function marginDrill(caller: CommandCaller, query: MarginDrillQuery
   return caller.withClient(async (db) => {
     const companies = await companiesFor(db, actor, COSTING_VIEW, query.companyId)
     const rates = await loadRateBook(db, span.from, span.to)
+    const bar = filterWhere<typeof MARGIN_RECORD_FILTERS, Prisma.SalesOrderLineWhereInput>(MARGIN_RECORD_FILTERS, asksOf(actor, MARGIN_RECORD_FILTERS, query.f), {
+      customer: (ask) => ({ partyId: { in: [...ask.values] } }),
+      product: (ask) => ({ styleId: { in: [...ask.values] } }),
+      season: (ask) => ({ order: { seasonId: { in: [...ask.values] } } }),
+    })
     const extra: Prisma.SalesOrderLineWhereInput = {
+      AND: [bar],
       ...(query.partyId ? { partyId: query.partyId } : {}),
       ...(query.styleId ? { styleId: query.styleId } : {}),
       ...(query.seasonId ? { order: { seasonId: query.seasonId } } : {}),

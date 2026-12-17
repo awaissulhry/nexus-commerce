@@ -6,7 +6,7 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { designScreen as remindersScreen } from '../reminders/fixtures'
-import { doneable, viewCount } from '../reminders/model'
+import { doneable, REMINDERS_BAR, viewCount } from '../reminders/model'
 import { tasksAddress } from '../model'
 import { designScreen as boardScreen } from './fixtures'
 import { TASK_MODES, taskLanes, taskModes, taskMoveHeld } from './modes'
@@ -49,6 +49,13 @@ describe('Reminders', () => {
     expect([viewCount('OPEN', counts), viewCount('WAITING', counts), viewCount('CAME_BACK', counts), viewCount('DONE', counts)]).toEqual([5, 3, 2, 4])
     const rows = [{ id: 'a', state: 'WAITING' }, { id: 'b', state: 'DONE' }] as never[]
     expect(doneable(rows, ['a', 'b']).map((row: { id: string }) => row.id)).toEqual(['a'])
+  })
+  it('N33: a button is the state of the bar; two states look in every reminder; Clear opens the open ones', () => {
+    const back = { view: 'CAME_BACK', f: 'recordType:Quote' } as const
+    expect(REMINDERS_BAR.term(back)).toBe('recordType:Quote;state:CAME_BACK')
+    expect(REMINDERS_BAR.change(back, 'state:WAITING,DONE')).toEqual({ view: 'ALL', f: 'state:WAITING,DONE' })
+    expect(REMINDERS_BAR.change(back, '')).toEqual({ view: 'OPEN', f: '' })
+    expect(REMINDERS_BAR.view({ view: 'ALL', f: 'state:WAITING,DONE' }, 'DONE')).toEqual({ view: 'DONE', f: '' })
   })
 })
 

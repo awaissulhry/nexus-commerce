@@ -211,6 +211,29 @@ describe('orders below the margin floor (FIN-050; KA3:01 the Sales settings floo
     expect(keysOf(sales)).not.toContain('belowFloor')
   })
 
+  it('N33: the filter bar of the margins: the floor narrows the rows and not its tile; the margin % is kept before the page is cut', async () => {
+    await setFloors({ owner: '29', sales: '25' })
+    const read = (f: string, rest = '') => ok('finance', `/costing/margins?f=${encodeURIComponent(f)}${rest}`)
+    const numbers = (answer: Json) => answer.rows.map((row: Json) => row.order.number)
+    const every = await read('')
+    const below = await read('floor:yes')
+    expect(numbers(below)).toEqual(['SEED-SO-0001', 'SEED-SO-0002'])
+    expect(below.tiles).toMatchObject({ belowFloor: 2, orders: every.tiles.orders })
+    // Neither below nor above: an order whose margin cannot be told.
+    expect(numbers(await read('floor:no'))).toEqual(every.rows.filter((row: Json) => row.belowFloor === false).map((row: Json) => row.order.number))
+    // SO-0001 28.45 %, SO-0002 25.85 %: the tiles and the groups are over the one left, and one row a page finds it.
+    const narrow = await read('margin>=26;margin<=29', '&limit=1')
+    expect(numbers(narrow)).toEqual(['SEED-SO-0001'])
+    expect(narrow.tiles.orders).toBe(1)
+    expect(narrow.byCustomer).toHaveLength(1)
+    const party = every.rows.find((row: Json) => row.order.number === 'SEED-SO-0002').order.party
+    expect((await read(`customer:${party.id}`)).rows.every((row: Json) => row.order.party.id === party.id)).toBe(true)
+    // One customer's reader finds no other customer in the choices; without the margin grain its two fields are refused.
+    expect((await ok('otherParty', '/list-filters/finance.margins/customer')).choices).toEqual([])
+    expect((await call('production', `/costing/margins?f=${encodeURIComponent('margin<=20')}`)).statusCode).toBe(403)
+    expect((await call('production', `/costing/margins?f=${encodeURIComponent('floor:yes')}`)).statusCode).toBe(403)
+  })
+
   it('never sends the floor or the flag without the margin grain (the production manager reads margins with costing.view only)', async () => {
     const answer = await ok('production', '/costing/margins')
     expect(keysOf(answer)).not.toContain('floor')

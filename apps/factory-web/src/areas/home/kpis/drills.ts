@@ -1,3 +1,5 @@
+import { LEAD_RECORD_FILTERS, LEATHER_RECORD_FILTERS, MARGIN_RECORD_FILTERS, OTIF_RECORD_FILTERS, SUPPLY_RECORD_FILTERS, WIP_RECORD_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
+import { listFilter, type ListFilter } from '../../../list-frame/filters/model'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { formatBareMoney, formatDate, formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
@@ -48,22 +50,24 @@ export function spanProblem(from: string, to: string): string | null {
 }
 
 /** The drill's query: the KPI's terms, the period read and the company of the address (for the drills that read one). */
-export function drillQuery(name: DrillName, terms: Readonly<Record<string, string>>, span: DrillSpan, companyId: string | null): Record<string, string> {
+export function drillQuery(name: DrillName, terms: Readonly<Record<string, string>>, span: DrillSpan, companyId: string | null, f = ''): Record<string, string> {
   const query: Record<string, string> = { ...terms }
   if (PERIOD_DRILLS.includes(name) && span.from && span.to) {
     query.from = span.from
     query.to = span.to
   }
   if (companyId && COMPANY_DRILLS.includes(name)) query.companyId = companyId
+  if (f) query.f = f // N33: the filter bar
   return query
 }
 
-export function recordsHref(prefix: string, key: string, span: DrillSpan): string {
+export function recordsHref(prefix: string, key: string, span: DrillSpan, f = ''): string {
   const query = new URLSearchParams()
   if (span.from && span.to) {
     query.set('from', span.from)
     query.set('to', span.to)
   }
+  if (f) query.set('f', f) // N33
   const qs = query.toString()
   return `${prefix}/home/kpis/${encodeURIComponent(key)}/records${qs ? `?${qs}` : ''}`
 }
@@ -82,6 +86,28 @@ export function drillProblem(error: unknown): { key: string; params?: Record<str
   if (error.kind === 'unavailable') return { key: 'error.offline' }
   if (error.kind === 'not_found') return { key: 'error.notFound' }
   return { key: 'error.read' }
+}
+
+/** N33: the bar of a drill, of the terms its contract names. Null: a KPI without records here. */
+export function drillFilter(name: string | null, bar: Pick<ListFilter, 'term' | 'onTerm'>, t: Translate): ListFilter | null {
+  const priority = (value: string) => t(`priority.${value}`)
+  const product = t('records.col.style')
+  switch (isDrillName(name) ? name : null) {
+    case 'otif':
+      return listFilter(OTIF_RECORD_FILTERS, { ...bar, words: { priority, outcome: (value) => t(`outcome.${value}`) }, labels: { product } })
+    case 'lead-times':
+      return listFilter(LEAD_RECORD_FILTERS, { ...bar, words: { priority, family: (value) => t(`family.${value}`) }, labels: { product, family: t('records.col.family') } })
+    case 'wip':
+      return listFilter(WIP_RECORD_FILTERS, { ...bar, words: {}, labels: { line: t('records.col.line'), waited: t('records.waitedDays') } })
+    case 'leather-yield':
+      return listFilter(LEATHER_RECORD_FILTERS, { ...bar, words: {}, labels: { product } })
+    case 'margin':
+      return listFilter(MARGIN_RECORD_FILTERS, { ...bar, words: {}, labels: { product } })
+    case 'supply':
+      return listFilter(SUPPLY_RECORD_FILTERS, { ...bar, words: { category: (value) => t(`category.${value}`) } })
+    default:
+      return null
+  }
 }
 
 // ---- one view of any drill --------------------------------------------------------------------------------------------------

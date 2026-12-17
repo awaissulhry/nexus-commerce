@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { CALENDAR_KIND, DEADLINE_KINDS, DEADLINE_LIMITS, DEADLINE_STATUSES, ITEM_STATES, REPEAT_UNITS } from '@nexus/factory-domain/safety/calendar/rules'
 
 /**
@@ -68,7 +69,7 @@ export const calendarContract = defineContract({
 })
 
 export const countsContract = defineContract({
-  querystring: input({ companyId: id().optional(), siteId: id().optional() }),
+  querystring: input({ companyId: id().optional(), siteId: id().optional(), f: filterTerm() }),
   response: {
     200: output({ overdue: z.number().int(), dueSoon: z.number().int(), rolesWithoutPerson: z.number().int(), rlsPending: z.number().int(), failed: z.array(z.string()), today: z.string() }),
   },

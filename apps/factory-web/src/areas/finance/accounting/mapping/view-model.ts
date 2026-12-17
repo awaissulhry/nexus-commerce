@@ -1,5 +1,5 @@
 import type { StepUpState } from '../../_shared/hooks'
-import type { MappingAnswer, MappingKey, MappingKind, MappingRow } from './api'
+import type { MappingAnswer, MappingKey, MappingRow } from './api'
 import type { AddDraft, MappingAddress, MappingCan, MappingView, Phrase, WriteProblem } from './model'
 
 /**
@@ -66,7 +66,8 @@ export interface MappingPageModel {
 }
 
 export interface MappingActions {
-  onKind?: (kind: MappingKind | null) => void
+  /** N33: the filter bar changed. */
+  onFilter?: (term: string) => void
   onView?: (view: MappingView) => void
   onSearch?: (q: string) => void
   /** Every key again: no kind, the All view, no search. */

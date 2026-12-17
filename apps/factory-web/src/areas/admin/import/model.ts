@@ -249,12 +249,22 @@ export interface WizardModel {
   confirmCancel: boolean
 }
 
+/** The rows of Recent imports (null: being read), and where older ones start. */
+export interface ListedImports extends Loaded<ImportJob> {
+  more: string | null
+  loadingMore?: boolean
+}
+
 export interface ImportViewModel {
   /** `/w/<company>`. */
   prefix: string
   can: ImportRights
   importers: Loaded<Importer>
+  /** The newest imports, whatever the bar shows: the cards' "last import". */
   jobs: Loaded<ImportJob>
+  /** N33: Recent imports under the filter bar, page by page; absent (a design case): the newest ones. */
+  listed?: ListedImports
+  f?: string
   companies: ReadonlyArray<{ id: string; name: string }>
   /** Office people by id (users.view), for "who". */
   people: Readonly<Record<string, string>>
@@ -274,6 +284,12 @@ export interface ImportViewModel {
 }
 
 export const RECENT_LIMIT = 50
+
+/** N33: the page's address with the bar's term kept (`?job=…&f=…`): opening and closing the wizard never drops the filter. */
+export function importQuery(f: string | undefined, terms: Readonly<Record<string, string>> = {}): string {
+  const query = new URLSearchParams({ ...terms, ...(f ? { f } : {}) }).toString()
+  return query ? `?${query}` : ''
+}
 
 export const emptyWizard = (draft: UploadDraft, job: ImportJob | null = null): WizardModel => ({
   draft,

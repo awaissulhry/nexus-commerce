@@ -12,6 +12,11 @@ export const STOP_REASONS = ['PAYMENT_PROCESSING', 'DISPUTE', 'PROMISE_TO_PAY', 
 export type StopReason = (typeof STOP_REASONS)[number]
 export const STOP_STATES = ['holding', 'lifted', 'over', 'all'] as const
 export type StopState = (typeof STOP_STATES)[number]
+/** N33: the rows the list opens with, and every stop; the other states are in the filter bar. */
+export const STOP_ROWS = ['holding', 'all'] as const
+export type StopRows = (typeof STOP_ROWS)[number]
+/** The API's highest page: more stops than that are said on the page. */
+export const STOPS_LIMIT = 500
 export const STOP_REFUSALS = ['NOT_AN_INVOICE', 'LIFTED', 'OVER', 'SAME_STOP'] as const
 export const MAX_STOP_TEXT = { note: 2000, liftReason: 500 } as const
 export const MAX_TRUSTED_LEVEL = 10
@@ -50,8 +55,8 @@ export type CustomerTrust = z.infer<typeof trustSchema>
 const enc = encodeURIComponent
 
 /** GET /receivables/stops (receivables.view): in force by default; a customer's, an invoice's, or the company's. */
-export async function listStops(api: ApiClient, query: { companyId?: string; partyId?: string; invoiceId?: string; state?: StopState; limit?: number }, signal?: AbortSignal): Promise<ReminderStop[]> {
-  return (await api.get('/receivables/stops', { query: { ...query, state: query.state ?? 'holding', limit: query.limit ?? 100 }, schema: z.object({ stops: z.array(stopSchema) }), signal })).stops
+export async function listStops(api: ApiClient, query: { companyId?: string; partyId?: string; invoiceId?: string; state?: StopState; /** N33: the filter bar's term. */ f?: string; limit?: number }, signal?: AbortSignal): Promise<ReminderStop[]> {
+  return (await api.get('/receivables/stops', { query: { ...query, f: query.f || undefined, state: query.state ?? 'holding', limit: query.limit ?? 100 }, schema: z.object({ stops: z.array(stopSchema) }), signal })).stops
 }
 
 /** POST /receivables/stops (receivables.reminders.manage): reminders of an invoice stop, for a reason (a promise names its day). */

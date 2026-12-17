@@ -117,7 +117,7 @@ export function ConnectionsPage() {
 
   return (
     <ConnectionsView
-      errorQueue={errors.model ? { band: <ErrorQueueBand open={errors.model.list.counts?.open ?? null} />, section: <ErrorQueueSection model={errors.model} actions={errors.actions} /> } : undefined}
+      errorQueue={errors.model ? { band: <ErrorQueueBand open={errors.model.openAll ?? null} />, section: <ErrorQueueSection model={errors.model} actions={errors.actions} /> } : undefined}
       model={{
         prefix,
         accounts,

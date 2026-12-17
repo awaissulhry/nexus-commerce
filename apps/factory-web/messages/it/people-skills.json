@@ -49,8 +49,6 @@
     "sort": "Ordine delle righe",
     "line": "Linea",
     "team": "Squadra",
-    "allLines": "Tutte le linee",
-    "allTeams": "Tutte le squadre",
     "failed": "Impossibile caricare la matrice",
     "noMatch": "Nessuno corrisponde a questa vista",
     "clear": "Togli i filtri",
@@ -65,7 +63,8 @@
     "printCount_one": "Stampa {count}",
     "printCount_other": "Stampa {count}",
     "foot": "I livelli sono il giudizio di una persona, mai calcolati. Le righe vanno per squadra o per nome: niente somma o classifica le persone.",
-    "holds": "Ha"
+    "holds": "Ha",
+    "skill": "Competenza"
   },
   "show": {
     "ALL": "Tutto",
@@ -337,6 +336,7 @@
     "by": "Stampato da {name}, {at}",
     "print": "Stampa",
     "empty": "Nessuno in questa vista.",
-    "foot": "Solo competenze e autorizzazioni macchina: nessun dato sanitario, nessun dato sul lavoro di qualcuno."
+    "foot": "Solo competenze e autorizzazioni macchina: nessun dato sanitario, nessun dato sul lavoro di qualcuno.",
+    "filters": "Filtri: {filters}"
   }
 }

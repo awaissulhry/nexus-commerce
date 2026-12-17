@@ -4,6 +4,7 @@ import { money } from '@nexus/factory-domain/money/marked'
 import { EARNINGS_KINDS, EARNINGS_REFUSALS, HOLD_REASONS, HOLD_STATUSES, LIST_LIMIT, NOTE_MAX, PERIOD_CHECKS, REASON_MAX, REASON_MIN, STATEMENT_STATUSES } from '@nexus/factory-domain/people/earnings/rules'
 import { OPEN_NOTE_MAX, OPEN_REASONS } from '@nexus/factory-domain/people/privacy/figures'
 import { PERIOD_STATUSES } from '@nexus/factory-domain/people/schemes/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 /**
  * Earnings and pay periods (B-W2b-43; MES-256, MES-260, MES-261, MES-264, MES-266; design people.piecerates "Pay periods",
@@ -187,8 +188,8 @@ const heldRecord = heldRow.extend({
 })
 
 export const heldListContract = defineContract({
-  querystring: input({ periodId: id().optional(), siteId: id().optional(), status: z.enum(HOLD_STATUSES).optional(), limit: z.coerce.number().int().min(1).max(LIST_LIMIT).optional(), employeeId: personKey }),
-  response: { 200: output({ held: z.array(heldRow), words: z.array(z.string()) }) },
+  querystring: input({ periodId: id().optional(), siteId: id().optional(), status: z.enum(HOLD_STATUSES).optional(), /** N33: the filter bar (HELD_SCAN_FILTERS). */ f: filterTerm(), limit: z.coerce.number().int().min(1).max(LIST_LIMIT).optional(), employeeId: personKey }),
+  response: { 200: output({ held: z.array(heldRow), /** N33: false when more are held than were read. */ complete: z.boolean(), words: z.array(z.string()) }) },
 })
 export const heldRecordContract = defineContract({ params: heldParams, response: { 200: heldRecord } })
 export const countHeldContract = defineContract({ params: heldParams, body: input({ version, note: note.optional() }), response: { 200: heldRecord } })
@@ -223,6 +224,8 @@ export const ledgerContract = defineContract({
     kind: z.enum(EARNINGS_KINDS).optional(),
     from: businessDate().optional(),
     to: businessDate().optional(),
+    /** N33: the filter bar (LEDGER_FILTERS). */
+    f: filterTerm(),
     /** Refused: a list never filters or groups by person (Owner answer W1). */
     employeeId: personKey,
     groupBy: z.enum(['date', 'line', 'employeeId', 'workerId', 'personId']).optional(),

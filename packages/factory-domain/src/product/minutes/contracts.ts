@@ -149,6 +149,8 @@ export const waitingQuery = input({
   /** Only those the caller may decide. */
   mine: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
   f: filterTerm(),
+  /** N33: the bar of the view "SMV changes waiting" of Products › Operations, a list of its own (SMV_WAITING_FILTERS); its `count` is under it. */
+  f2: filterTerm(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 })
 export type WaitingQuery = z.output<typeof waitingQuery>

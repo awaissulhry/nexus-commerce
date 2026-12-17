@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { INNOCUOUSNESS_PARAMETERS } from '@nexus/factory-domain/compliance/material-profiles/rules'
 import { DECLARATION_KINDS, SUBSTANCE_TESTS } from '@nexus/factory-domain/compliance/substances/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 
 /**
@@ -105,6 +106,8 @@ export const listProfilesContract = defineContract({
     state: z.enum(['INCOMPLETE', 'COMPLETE', 'BLOCKED', 'NONE']).optional(),
     kind: z.string().trim().regex(/^[A-Z]{2,20}$/).optional(),
     q: z.string().trim().min(1).max(100).optional(),
+    /** N33: the filter bar (MATERIAL_PROFILE_FILTERS). */
+    f: filterTerm(),
   }),
   response: {
     200: output({

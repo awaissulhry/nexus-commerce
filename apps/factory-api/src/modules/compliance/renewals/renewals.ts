@@ -30,7 +30,7 @@ import { clearInCommand } from '../../../platform/alerts/raise'
 import { lockKind, placeNames, RULE_COLUMNS, tenantIdOf } from '../../../platform/alerts/store'
 import { accessOf, createTask, TASK_COLUMNS } from '../../../platform/tasks/tasks'
 import { cancelTimersOfRecord } from '../../../platform/timers/service'
-import { CERTIFICATE_SCOPE, certificateCommand, certificatesClock, dayOf, mayManage, officeOf, readCertificate, todayOf } from '../certificates/certificates'
+import { CERTIFICATE_SCOPE, certificateCommand, certificatesClock, coverageWall, dayOf, mayManage, officeOf, readCertificate, todayOf } from '../certificates/certificates'
 import type { RenewalsView } from './contract'
 
 /**
@@ -227,7 +227,7 @@ export async function renewalsView(db: Reader, actor: Actor, personId: string, c
 
   let carriedOver: RenewalsView['carriedOver'] = null
   if (row.successor) {
-    const coverage = await db.certificateCoverage.findMany({ where: { certificateId: { in: [row.id, row.successor.id] }, status: 'ACTIVE', styleId: { not: null } }, select: { certificateId: true, styleId: true, style: { select: { code: true, name: true } } } })
+    const coverage = await db.certificateCoverage.findMany({ where: { AND: [{ certificateId: { in: [row.id, row.successor.id] }, status: 'ACTIVE', styleId: { not: null } }, coverageWall(actor)] }, select: { certificateId: true, styleId: true, style: { select: { code: true, name: true } } } })
     const theirs = new Set(coverage.filter((entry) => entry.certificateId === row.successor!.id).map((entry) => entry.styleId))
     carriedOver = coverage
       .filter((entry) => entry.certificateId === row.id && entry.style)

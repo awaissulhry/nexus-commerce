@@ -13,7 +13,8 @@ export interface OvertimeArgs {
   readonly enabled: boolean
   readonly can: Pick<ShiftsCan, 'overtime' | 'approve'>
   readonly siteId: string | null
-  readonly lineId: string | null
+  /** N33: the list's filter bar. */
+  readonly term: string
   readonly range: DayRange
   readonly openId: string | null
   readonly onNotice: (notice: Notice | null) => void
@@ -22,11 +23,11 @@ export interface OvertimeArgs {
 }
 
 /**
- * The overtime requests: the list (a week before the range to six weeks after it, the line of the filter), the request in
+ * The overtime requests: the list (a week before the range to six weeks after it, under its filter bar), the request in
  * the address (`?open=`), each verb a command with the version read; a verb's answer is the record, drawn at once. Bulk
  * Ask and Approve run one command per request, a refusal says how many stayed.
  */
-export function useOvertime({ api, enabled, can, siteId, lineId, range, openId, onNotice, onChanged }: OvertimeArgs) {
+export function useOvertime({ api, enabled, can, siteId, term, range, openId, onNotice, onChanged }: OvertimeArgs) {
   const [items, setItems] = useState<OvertimeListed[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [selected, setSelected] = useState<string[]>([])
@@ -37,7 +38,7 @@ export function useOvertime({ api, enabled, can, siteId, lineId, range, openId, 
     if (!enabled) return
     const ticket = ++stamp.current
     try {
-      const answer = await listRequests(api, { siteId, lineId, from: plusDays(range.from, -7), to: plusDays(range.to, 42) })
+      const answer = await listRequests(api, { siteId, f: term, from: plusDays(range.from, -7), to: plusDays(range.to, 42) })
       if (ticket !== stamp.current) return
       setItems(answer.requests)
       setProblem(null)
@@ -45,7 +46,7 @@ export function useOvertime({ api, enabled, can, siteId, lineId, range, openId, 
       if (ticket !== stamp.current) return
       setProblem(readProblem(error))
     }
-  }, [api, enabled, siteId, lineId, range.from, range.to])
+  }, [api, enabled, siteId, term, range.from, range.to])
 
   useEffect(() => {
     setItems(null)

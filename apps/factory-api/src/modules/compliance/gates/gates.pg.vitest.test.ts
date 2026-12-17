@@ -271,6 +271,11 @@ describe('overrides (cs-override)', () => {
     expect(docIt).toMatchObject({ state: 'OVERRIDDEN', place: 'work-order release', subject: { type: 'WorkOrder', number: 'SEED-WO-0002' }, marketCode: 'IT', by: null, mayOverride: false })
     expect(docIt.overrides[0]).toMatchObject({ inForce: true, reason: 'The Italian DoC is with the signatory; cutting may start (made up).' })
     expect(docIt.overrides[0].by.id).toBe(owner.id)
+    // N33: the state is decided before the cut, the gate and the market beside it.
+    const bar = async (f: string) => (await ok(call('quality', 'GET', `/compliance/gates/events?days=90&f=${encodeURIComponent(f)}`))).events as Json[]
+    for (const state of ['BLOCKED', 'CLEARED', 'OVERRIDDEN', 'OVERRIDE']) expect((await bar(`state:${state}`)).map((row) => row.id), state).toEqual((feed.events as Json[]).filter((row) => row.state === state).map((row) => row.id))
+    expect((await bar('state:OVERRIDDEN;gate:WORK_ORDER_RELEASE')).map((row) => row.id)).toContain(docIt.id)
+    expect((await bar('state:OVERRIDDEN;gate:SHIPMENT')).map((row) => row.id)).not.toContain(docIt.id)
     // The seed's label refusal at A1 (LABEL-LANGUAGE): only the quality inspector may override it.
     const label = feed.events.find((row: Json) => row.outcome === 'REFUSED' && row.requirement.code === 'LABEL-LANGUAGE')
     expect(label.by).toBeNull()

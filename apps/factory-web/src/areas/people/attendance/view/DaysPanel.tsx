@@ -2,21 +2,23 @@
 
 import { useMemo } from 'react'
 import Link from 'next/link'
-import { CalendarClock, FileQuestion, ThumbsUp, X } from 'lucide-react'
+import { CalendarClock, FileQuestion, ThumbsUp } from 'lucide-react'
+import { ATTENDANCE_DAY_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { SelectionLabel } from '@nexus/ui/grid'
 import { EmptyState } from '@nexus/ui/components'
-import { Button, Checkbox, Select, Tag } from '@nexus/ui/primitives'
+import { Button, Select, Tag } from '@nexus/ui/primitives'
 import { CellSaveMark } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
+import { listFilter } from '../../../../list-frame/filters/model'
 import type { ListKey } from '../../../../list-frame/model'
 import { TIME_ZONE } from '../../_shared/model'
 import type { DayRow } from '../api'
-import { ANOMALY_KINDS, dayNotSelectable, dayShort, DAY_STATUSES, inlineCodeOffered, isFiltered, plannedText, selectionOf, type AnomalyKind, type DayStatus } from '../model'
+import { dayNotSelectable, dayShort, DAYS_BAR, inlineCodeOffered, placesHidden, plannedText, selectionOf, tileOf } from '../model'
 import type { AttendanceActions, AttendanceModel } from '../view-model'
-import { DayPill, said, useAttendanceWords, type AttendanceWords } from './parts'
+import { DayPill, placeChoices, said, useAttendanceWords, type AttendanceWords } from './parts'
 
 export const dayKeys = (t: AttendanceWords): ListKey[] => [
   { keys: ['a'], does: t('keys.approve') },
@@ -94,54 +96,34 @@ export function DaysPanel({ model, actions, onHelp }: { model: AttendanceModel; 
 
   const picked = useMemo(() => (items ?? []).filter((row) => model.selected.includes(row.id)), [items, model.selected])
   const counted = selectionOf(picked, model.today)
-  const chip = model.address.tile ? t(`tile.${model.address.tile}.chip`) : model.address.manual ? t('days.manualChip') : null
 
-  const tools = (
-    <span className="fw-pp-row">
-      <Select size="sm" aria-label={t('days.statusFilter')} value={model.address.status ?? ''} onChange={(event) => actions?.onStatus((event.target.value || null) as DayStatus | null)}>
-        <option value="">{t('days.allStatuses')}</option>
-        {DAY_STATUSES.map((status) => (
-          <option key={status} value={status}>
-            {t(`status.${status}`)}
-          </option>
-        ))}
-      </Select>
-      <Select size="sm" aria-label={t('days.anomalyFilter')} value={model.address.anomaly ?? ''} onChange={(event) => actions?.onAnomaly((event.target.value || null) as AnomalyKind | null)}>
-        <option value="">{t('days.allAnomalies')}</option>
-        {ANOMALY_KINDS.map((kind) => (
-          <option key={kind} value={kind}>
-            {t(`anomalyKind.${kind}`)}
-          </option>
-        ))}
-      </Select>
-      <Checkbox label={t('days.manualOnly')} checked={model.address.manual} onChange={(event) => actions?.onManualFilter(event.target.checked)} />
-      {chip && (
-        <Button size="sm" variant="tonal" onClick={() => actions?.onClearFilters()}>
-          {chip} <X size={13} aria-hidden />
-        </Button>
-      )}
-    </span>
-  )
-
-  const filtered = isFiltered(model.address)
+  // N33: the list's filter bar. The month and the site stay the page's own (a site has its own legal text).
+  const bar = listFilter(ATTENDANCE_DAY_FILTERS, {
+    term: DAYS_BAR.term(model.address),
+    onTerm: (term) => actions?.onAddress(DAYS_BAR.change(model.address, term)),
+    labels: { line: t('col.line') },
+    words: { status: (value) => t(`status.${value}`), anomaly: (value) => t(`anomalyKind.${value}`), absence: (value) => t(value === 'NONE' ? 'days.notAbsent' : `absence.${value}`) },
+    hide: placesHidden(model),
+    own: placeChoices(model),
+  })
   return (
     <section id="fw-at-days" className="fw-at-section" aria-label={t('days.title')}>
       <h2 className="fw-at-title">{t('days.title')}</h2>
-      {model.address.tile === 'TO_APPROVE' && <p className="fw-pp-hint">{t('days.toApproveNote')}</p>}
+      {tileOf(model.address) === 'TO_APPROVE' && <p className="fw-pp-hint">{t('days.toApproveNote')}</p>}
       <ListFrame<DayRow>
         label={t('days.title')}
         rows={items}
         rowId={(row) => row.id}
         columns={columns}
         count={items ? t('days.count', { count: items.length }) : ''}
-        tools={tools}
+        filter={bar}
         rowKind="text"
         keys={dayKeys(t)}
         onHelp={onHelp}
         onOpen={(row) => actions?.onOpenDay(row.id)}
         cards={{ hrefOf: (row) => `?open=${encodeURIComponent(row.id)}` }}
         {...(model.updates > 0 ? { updates: { count: model.updates, onShow: () => actions?.onShowUpdates() } } : {})}
-        {...(model.days.more && !filteredByClient(model) ? { more: { label: t('days.more'), onMore: () => actions?.onMoreDays() } } : {})}
+        {...(model.days.more ? { more: { label: t('days.more'), onMore: () => actions?.onMoreDays() } } : {})}
         {...(model.can.approve
           ? {
               selection: {
@@ -172,27 +154,11 @@ export function DaysPanel({ model, actions, onHelp }: { model: AttendanceModel; 
                 </Button>
               }
             />
-          ) : items && items.length === 0 ? (
-            filtered ? (
-              <EmptyState
-                icon={<CalendarClock size={22} aria-hidden />}
-                title={t('days.noMatch')}
-                description={t('days.noMatchBody')}
-                action={
-                  <Button size="sm" onClick={() => actions?.onClearFilters()}>
-                    {t('common.clearFilters')}
-                  </Button>
-                }
-              />
-            ) : (
-              <EmptyState icon={<CalendarClock size={22} aria-hidden />} title={t('days.none')} description={t('days.noneBody')} />
-            )
+          ) : items && items.length === 0 && !bar.term ? (
+            <EmptyState icon={<CalendarClock size={22} aria-hidden />} title={t('days.none')} description={t('days.noneBody')} />
           ) : undefined
         }
       />
     </section>
   )
 }
-
-/** The tile with no API filter read every page already. */
-const filteredByClient = (model: AttendanceModel): boolean => model.address.tile === 'NO_CODE'

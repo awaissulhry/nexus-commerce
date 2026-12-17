@@ -5,10 +5,13 @@ import Link from 'next/link'
 import { Check, ExternalLink, Inbox, MoreHorizontal, Settings2 } from 'lucide-react'
 import { Banner, DetailPopover, EmptyState, Menu, MetricStrip, type Metric } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
+import { Button, Input, Pill, Tag } from '@nexus/ui/primitives'
 import { Modal, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { APPROVAL_KIND_WORDS, type ApprovalTaskKind } from '@nexus/factory-domain/approvals/rules'
+import { APPROVAL_FILTERS } from '@nexus/factory-domain/views/filters/lists/home' // N33
+import { listFilter, rowChoices, valuesIn } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys } from '../../../../list-frame/model'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -16,7 +19,7 @@ import { money, percent } from '../../../sales/quotes/model'
 import { phraseText } from '../../today/words'
 import type { ApprovalsViewModel } from '../model'
 import { DEPTH_NS, type InboxActions, type InboxViewModel } from '../model'
-import { amountOf, decimalMoney, filterRows, heldOf, INBOX_VIEWS, kindsOf, openIdOf, selectHeld, bulkHeld, type InboxRow } from '../inbox'
+import { amountOf, askerOf, decimalMoney, filterRows, heldOf, INBOX_VIEWS, openIdOf, selectHeld, bulkHeld, termUnder, VIEW_SAYS, type InboxRow } from '../inbox'
 import { QuoteReview } from './ApprovalsView'
 import { BulkApproveDialog } from './BulkApprove'
 import { TaskReview } from './TaskReview'
@@ -35,8 +38,8 @@ export type { InboxViewModel, InboxActions } from '../model'
  * SCR-030 — Home › Approvals in depth (B-W2b-307; PLT-085; design home.approvals): ONE inbox for every request that needs
  * a yes. The band (when read, "5 waiting for you", ⋯ Approval rules · Keyboard shortcuts, Out of office W3), the tiles
  * (Waiting for me · Overdue · Asked by me · Decided in 7 days), the notice (requests that changed since they were asked,
- * its link filters them), the requests in the shared list frame (Kind · Request · Record · Asked by · Rule (why is this
- * mine?) · Change size · Amount with the price grain · Waiting / due · Company), the kind filter and search; a request of
+ * its link filters them), the filter bar and the requests in the shared list frame (Kind · Request · Record · Asked by · Rule (why is this
+ * mine?) · Change size · Amount with the price grain · Waiting / due · Company), the search; a request of
  * the approval engine or a quote opens its review (`?open=`), every other kind its own page. Approve N over ticked
  * requests of one kind with no signature (each re-read first); a request of one's own is never ticked (four eyes). It
  * fetches nothing (Approvals.tsx loads it).
@@ -108,8 +111,21 @@ function Inbox_({ model, actions, mailSwitch, thread }: { model: InboxViewModel;
   const all = model.rows.items
   // F-SA-240: the ids a review window walks (‹ ›) — every listed row that opens one here, in the list's order.
   const reviewIds = useMemo(() => (all ?? []).map(openIdOf).filter((id): id is string => id !== null), [all])
-  const shown = useMemo(() => (all ? filterRows(all, controls, searchText) : null), [all, controls.kind, controls.q, controls.changed, locale])
-  const kinds = useMemo(() => kindsOf(all ?? []), [all])
+  const shown = useMemo(() => (all ? filterRows(all, controls, searchText) : null), [all, controls.f, controls.q, controls.changed, locale])
+  // N33: the bar's choices are what the rows of this view say; a kind a link asks for keeps its words when no row has it.
+  const own = useMemo(() => {
+    const kinds = rowChoices(all, (row) => ({ value: row.kind, label: kindWords(row) }))
+    const asked = valuesIn(APPROVAL_FILTERS, controls.f, 'kind').filter((kind) => !kinds?.some((choice) => choice.value === kind))
+    const named = asked.map((kind) => ({ value: kind, label: kind in APPROVAL_KIND_WORDS ? saidIn(APPROVAL_KIND_WORDS[kind as ApprovalTaskKind], locale) : kind === 'QUOTE_APPROVAL' || kind === 'ORDER_CHANGE_REQUEST' ? t(`kind.${kind}`) : home(`today.kind.${kind}`) }))
+    return {
+      kind: kinds && [...kinds, ...named],
+      askedBy: rowChoices(all, (row) => {
+        const asker = askerOf(row)
+        return asker && { value: asker.id, label: asker.worker ? t('aWorker') : asker.me ? t('you') : (asker.name ?? t('colleague')) }
+      }),
+      company: rowChoices(all, (row) => (row.companyId && model.companies[row.companyId] ? { value: row.companyId, label: model.companies[row.companyId]! } : null)),
+    }
+  }, [all, controls.f, locale, t, home, model.companies])
 
   // ---- selection (Approve N) -------------------------------------------------------------------------------------------
   const selecting = (controls.view === 'waiting' || controls.view === 'overdue') && model.can.decide
@@ -250,28 +266,31 @@ function Inbox_({ model, actions, mailSwitch, thread }: { model: InboxViewModel;
   }, [t, w1, sales, home, locale, production, model.prefix, controls.view, model.grains.price, model.can.rules, multiCompany, model.companies])
 
   // ---- the tiles -----------------------------------------------------------------------------------------------------------
+  // N33: under the bar or the search, a tile's number is the rows its view would show under them.
+  const asks = Boolean(controls.f || controls.q.trim())
   const metrics: Metric[] = INBOX_VIEWS.map((view) => {
-    const count = model.counts[view]
+    const rows = view === controls.view ? all : model.elsewhere?.[view]
+    const count = !asks ? model.counts[view] : rows ? filterRows(rows, { f: termUnder(view, controls.f), q: controls.q, changed: false }, searchText).length : null
     return {
       label: t(`tile.${view}`),
-      value: count === null ? '—' : model.capped && count >= 200 ? t('tileMore', { count }) : String(count),
-      onClick: () => actions?.onControls?.({ view, open: null, changed: false }),
+      value: count === null ? '—' : model.capped && count >= 1000 ? t('tileMore', { count }) : String(count),
+      onClick: () => actions?.onControls?.({ view, f: termUnder(view, controls.f), open: null, changed: false }),
       active: controls.view === view,
     }
   })
   const waiting = model.counts.waiting
 
-  const filtered = controls.kind !== null || controls.q.trim() !== '' || controls.changed
+  const filtered = controls.q.trim() !== '' || controls.changed
   const emptyState: ReactNode = model.rows.problem ? (
     <EmptyState title={t('failed')} description={words(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('retry')}</Button>} />
-  ) : shown && shown.length === 0 ? (
+  ) : shown && shown.length === 0 && !controls.f /* N33: the frame says it */ ? (
     <EmptyState
       icon={<Inbox size={24} aria-hidden />}
       title={t(filtered ? 'empty.filtered.title' : `empty.${controls.view}.title`)}
       description={t(filtered ? 'empty.filtered.body' : `empty.${controls.view}.body`)}
       action={
         filtered ? (
-          <Button size="sm" onClick={() => actions?.onControls?.({ kind: null, q: '', changed: false })}>
+          <Button size="sm" onClick={() => actions?.onControls?.({ q: '', changed: false })}>
             {t('empty.clear')}
           </Button>
         ) : controls.view === 'waiting' && (model.counts.mine ?? 0) > 0 ? (
@@ -283,26 +302,11 @@ function Inbox_({ model, actions, mailSwitch, thread }: { model: InboxViewModel;
     />
   ) : undefined
 
-  const tools = (
-    <span className="fw-apv-tools">
-      <Select size="sm" value={controls.kind ?? ''} aria-label={t('filter.kind')} onChange={(event) => actions?.onControls?.({ kind: event.target.value || null })}>
-        <option value="">{t('filter.anyKind')}</option>
-        {kinds.map((entry) => {
-          const row = (all ?? []).find((item) => item.kind === entry.kind)!
-          return (
-            <option key={entry.kind} value={entry.kind}>
-              {t('filter.kindCount', { kind: kindWords(row), count: entry.count })}
-            </option>
-          )
-        })}
-      </Select>
-      {controls.changed && (
-        <Button size="sm" variant="quiet" onClick={() => actions?.onControls?.({ changed: false })} aria-label={t('filter.changedOff')}>
-          {t('filter.changedChip')} ×
-        </Button>
-      )}
-    </span>
-  )
+  const tools = controls.changed ? (
+    <Button size="sm" variant="quiet" onClick={() => actions?.onControls?.({ changed: false })} aria-label={t('filter.changedOff')}>
+      {t('filter.changedChip')} ×
+    </Button>
+  ) : undefined
 
   const quoteModel: ApprovalsViewModel = {
     prefix: model.prefix,
@@ -386,6 +390,13 @@ function Inbox_({ model, actions, mailSwitch, thread }: { model: InboxViewModel;
         count={shown ? (model.capped ? t('countAtLeast', { count: shown.length }) : t('count', { count: shown.length })) : '—'}
         search={<Input type="search" size="sm" value={controls.q} onChange={(event) => actions?.onControls?.({ q: event.target.value })} placeholder={t('search')} aria-label={t('search')} />}
         tools={tools}
+        filter={listFilter(APPROVAL_FILTERS, {
+          term: controls.f,
+          onTerm: (f) => actions?.onControls?.({ f }),
+          words: { state: (value) => t(`status.${value}`) },
+          own,
+          hide: [...VIEW_SAYS[controls.view], ...(multiCompany ? [] : ['company'])],
+        })}
         selection={
           selecting
             ? {
@@ -442,7 +453,7 @@ function Inbox_({ model, actions, mailSwitch, thread }: { model: InboxViewModel;
       {/* F-SA-245: a work-order change in its decide window; the inbox's rows are its list too. */}
       {model.changeReview && <WorkOrderChangeReview review={model.changeReview} prefix={model.prefix} offline={model.offline} busy={model.busy} nav={{ ids: reviewIds, onOpen: actions?.onOpen }} actions={actions?.change} />}
       {/* The rules link for a phone: the band's ⋯ holds it too. */}
-      {model.can.rules && controls.view === 'waiting' && shown && shown.length === 0 && !filtered && (
+      {model.can.rules && controls.view === 'waiting' && shown && shown.length === 0 && !filtered && !controls.f && (
         <Button size="sm" variant="quiet" asChild>
           <Link href={`${model.prefix}/admin/automation?view=approvals`}>
             <Settings2 size={14} aria-hidden /> {t('band.rules')} <ExternalLink size={12} aria-hidden />

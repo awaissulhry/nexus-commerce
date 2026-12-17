@@ -1,16 +1,18 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { can, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
+import { BUSINESS_TIME_ZONE, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PEOPLE_EARNINGS_MANAGE, PEOPLE_EARNINGS_VIEW } from '@nexus/factory-domain/people/earnings/permissions'
 import { DECIDED, HOLD_WORDS, notClockedInYet, OWN_RECORD, SCAN_VOIDED, voidedScans, type HoldReason, type HoldStatus, LIST_LIMIT } from '@nexus/factory-domain/people/earnings/rules'
+import { HELD_SCAN_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { lockPerson } from '../attendance/compute'
 import { fullName, type Client } from '../attendance/store'
-import { dateOf } from '../employees/access'
+import { dateOf, todayOf } from '../employees/access'
 import { assertPersonDecides } from '../privacy/decide'
 import { refusePersonKeys } from '../privacy/groups'
 import { hasRight, officeOf, payGuarded, refuseEarnings, tenantOf } from './access'
@@ -62,14 +64,26 @@ async function rowsOf(db: Client, holds: readonly HoldRow[]) {
   })
 }
 
+/** The holds this person sees (N33: the choices of the list's filter bar stand behind it too). */
+export const heldWall = (actor: Actor): Prisma.HeldScanWhereInput => scopeWhere(actor, PEOPLE_EARNINGS_VIEW, SCOPE) as Prisma.HeldScanWhereInput
+
+const heldBar = (actor: Actor, term: string | undefined): Prisma.HeldScanWhereInput =>
+  filterWhere<typeof HELD_SCAN_FILTERS, Prisma.HeldScanWhereInput>(HELD_SCAN_FILTERS, asksOf(actor, HELD_SCAN_FILTERS, term), {
+    date: (ask) => dayWhere<Prisma.HeldScanWhereInput>(ask, { today: todayOf(serverClock.now()), zone: BUSINESS_TIME_ZONE, column: (heldAt) => (heldAt ? { heldAt } : { id: { in: [] } }) }),
+    operation: ({ values }) => ({ operationScan: { is: { operation: { is: { code: { in: [...values] } } } } } }),
+    product: ({ values }) => ({ operationScan: { is: { workOrder: { is: { styleId: { in: [...values] } } } } } }),
+    reason: ({ values }) => ({ reason: { in: values as HoldReason[] } }),
+    site: ({ values }) => ({ siteId: { in: [...values] } }),
+  })
+
 export async function listHeld(caller: CommandCaller, query: HeldQuery) {
   const context = officeOf(caller)
   refusePersonKeys({ filters: query.employeeId !== undefined ? ['employeeId'] : [] })
   return caller.withClient(async (db) => {
-    const where: Prisma.HeldScanWhereInput = { AND: [scopeWhere(actorOf(context), PEOPLE_EARNINGS_VIEW, SCOPE) as Prisma.HeldScanWhereInput, query.periodId ? { payPeriodId: query.periodId } : {}, query.siteId ? { siteId: query.siteId } : {}, { status: query.status ?? 'OPEN' }] }
-    const limit = query.limit ?? 100
-    const rows = await db.heldScan.findMany({ where, select: HOLD_SELECT, orderBy: [{ heldAt: 'asc' }, { id: 'asc' }], take: Math.min(limit, LIST_LIMIT) })
-    return { held: await rowsOf(db, rows), words: ['Held scans name nobody here: one held scan opens one at a time.'] }
+    const where: Prisma.HeldScanWhereInput = { AND: [heldWall(actorOf(context)), heldBar(actorOf(context), query.f), query.periodId ? { payPeriodId: query.periodId } : {}, query.siteId ? { siteId: query.siteId } : {}, { status: query.status ?? 'OPEN' }] }
+    const limit = Math.min(query.limit ?? 100, LIST_LIMIT)
+    const rows = await db.heldScan.findMany({ where, select: HOLD_SELECT, orderBy: [{ heldAt: 'asc' }, { id: 'asc' }], take: limit + 1 })
+    return { held: await rowsOf(db, rows.slice(0, limit)), complete: rows.length <= limit, words: ['Held scans name nobody here: one held scan opens one at a time.'] }
   })
 }
 

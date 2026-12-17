@@ -110,6 +110,13 @@ describe('the search', () => {
     expect(await ids_('view=roles')).toEqual([ids.late])
     expect(await ids_('from=2026-11-02T10:30:00Z&to=2026-11-02T11:00:00Z')).toEqual([ids.price, ids.sibling].sort())
     expect(await ids_(`companyId=${companyTwo}`)).toEqual([ids.other])
+    // N33: the bar asks the same on the server, beside the older terms.
+    const bar = (f: string) => ids_(`f=${encodeURIComponent(f)}`)
+    expect(await bar(`who:${lucia}`)).toEqual([ids.lucia])
+    expect(await bar('area:quotes')).toEqual([ids.price, ids.sibling, ids.lucia].sort())
+    expect(await bar(`company:${companyTwo}`)).toEqual([ids.other])
+    expect(await bar('recordType:RoleAssignment;when>=2026-11-02;when<=2026-11-02')).toEqual([ids.late])
+    expect((await get('auditor', '/audit/search?f=nope:X')).statusCode).toBe(400)
   })
 
   it('an address: the rows of the people signed in from it while their session lived', async () => {

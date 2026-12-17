@@ -250,7 +250,6 @@
     "rowsHeading": "Righe",
     "search": "Cerca un numero, una serie, un lotto o un modello",
     "showMore": "Mostra altre",
-    "sourceIs": "Origine: {source}",
     "table": "Segnalazioni di sicurezza prodotto",
     "tile": {
       "accidentsToTell": "Incidenti da comunicare",
@@ -290,16 +289,6 @@
     "intro": "Una riga per ogni incidente registrato da una segnalazione di sicurezza, come dice la sua revisione più recente: il giorno, il luogo, il prodotto e com'è andata. La lesione non è mai qui.",
     "law": "Gli incidenti con un prodotto che hanno causato un decesso o un danno grave si comunicano senza ritardo all'autorità di vigilanza del mercato, tramite il Safety Business Gateway.",
     "lawLine": "L'autorità va informata di un incidente che ha causato un decesso o un danno grave alla salute.",
-    "outcomeIs": "Com'è andata: {outcome}",
-    "period": "Periodo",
-    "periodIs": "Periodo: {period}",
-    "periodRange": "dal {from} al {to}",
-    "periodValue": {
-      "all": "Sempre",
-      "thirty": "Ultimi 30 giorni",
-      "twelve": "Ultimi 12 mesi",
-      "year": "Quest'anno"
-    },
     "q37Body": "Se questi obblighi valgano per i DPI è la domanda aperta del titolare all'organismo notificato: il registro degli incidenti si tiene in ogni caso.",
     "q37Title": "Tenuto in ogni caso",
     "revisions_one": "{count} revisione",
@@ -581,6 +570,7 @@
     "assessing": "In valutazione",
     "closed": "Chiuse",
     "new": "Nuove",
-    "open": "Aperte"
+    "open": "Aperte",
+    "notSeen": "Non viste"
   }
 }

@@ -138,6 +138,12 @@ describe('reading the events: administrators and the Owner only', () => {
     expect((await adminBrowser.get('/audit/security-events?ip=not-an-address')).status).toBe(400)
     expect((await adminBrowser.get('/audit/security-events?kind=SIGN_IN,NOT_A_KIND')).status).toBe(400)
 
+    // N33: the bar, several kinds at once, and the people its choices name.
+    const bar = async (f: string) => (await adminBrowser.get(`/audit/security-events?limit=200&f=${encodeURIComponent(f)}`)).body.events as Event[]
+    expect((await bar(`event:SIGN_IN,MFA_CHANGED;who:${admin.id}`)).map((event) => event.kind).sort()).toEqual(['MFA_CHANGED', 'SIGN_IN'])
+    expect((await bar('result:LOCKED')).map((event) => event.id)).toEqual(events.filter((event) => event.result === 'LOCKED').map((event) => event.id))
+    expect((await bar('when:last-week')).length).toBe(0)
+
     const page = await adminBrowser.get('/audit/security-events?limit=2')
     const next = await adminBrowser.get(`/audit/security-events?limit=2&before=${page.body.nextBefore}`)
     expect([...page.body.events, ...next.body.events].map((event: Event) => event.id)).toEqual(events.slice(0, 4).map((event) => event.id))

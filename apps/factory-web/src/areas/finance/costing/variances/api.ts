@@ -49,6 +49,8 @@ export interface VariancesQuery {
   /** Europe/Rome days of the closes, both included (the page's period). */
   readonly from: string
   readonly to: string
+  /** N33: the filter bar's term. */
+  readonly f?: string
   readonly cursor?: string | null
   readonly limit?: number
 }
@@ -57,6 +59,7 @@ export interface VariancesQuery {
 export function getVariances(api: ApiClient, query: VariancesQuery, signal?: AbortSignal): Promise<Variances> {
   const params: Record<string, string | number> = { from: query.from, to: query.to, live: 'true', limit: query.limit ?? 50 }
   if (query.companyId) params.companyId = query.companyId
+  if (query.f) params.f = query.f
   if (query.cursor) params.cursor = query.cursor
   return api.get('/costing/variances', { query: params, schema: variancesSchema, signal })
 }

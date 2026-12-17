@@ -1,6 +1,7 @@
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { readTerm } from '@nexus/factory-domain/views/filters/spec'
 import { GRAINS as DOMAIN_GRAINS } from '@nexus/factory-domain/auth/grains/grains'
 import { COLUMN_KINDS as DOMAIN_COLUMN_KINDS, FILTER_KINDS as DOMAIN_FILTER_KINDS, PERIODS, REPORT_AREAS as DOMAIN_AREAS, REPORT_FORMATS as DOMAIN_FORMATS } from '@nexus/factory-domain/insights/reports/definition'
 import { NUMBER_RULES, NUMBER_UNITS as DOMAIN_UNITS, TARGET_WORDS as DOMAIN_TARGET_WORDS } from '@nexus/factory-domain/insights/reports/numbers'
@@ -22,6 +23,7 @@ import {
   csvName,
   csvOf,
   heldOf,
+  filtersOfTerm,
   knownFilters,
   libraryAddressOf,
   libraryHref,
@@ -30,6 +32,8 @@ import {
   printHref,
   readProblem,
   reportAddressOf,
+  reportSpec,
+  reportTerm,
   reportHref,
   reportsCanOf,
   rightsLines,
@@ -126,6 +130,13 @@ describe('a report (design home.reports rec:Report)', () => {
     expect(reportHref('/w/DEMO', 'sales.late-orders', address)).toBe('/w/DEMO/home/reports/sales.late-orders?tab=about&period=THIS_MONTH&site=abc&group=status')
     expect(printHref('/w/DEMO', 'sales.late-orders', address)).toBe('/w/DEMO/home/reports/sales.late-orders/print?period=THIS_MONTH&site=abc&group=status')
     expect(knownFilters({ filters: [{ key: 'period', label: '', kind: 'period', default: 'THIS_WEEK', choices: [] }] }, { period: 'LAST_WEEK', other: 'x' })).toEqual({ period: 'LAST_WEEK' })
+    // N33: the report's own filters as the bar, one value each; what the address does not name runs with the report's default.
+    const about = { key: 'x', filters: [{ key: 'period', label: '', kind: 'period' as const, default: 'THIS_WEEK', choices: [{ value: 'THIS_WEEK', label: '' }, { value: 'LAST_WEEK', label: '' }] }, { key: 'site', label: '', kind: 'site' as const, default: null, choices: [{ value: 's1', label: 'S1' }] }] }
+    expect(reportTerm(about, {})).toBe('')
+    expect(reportTerm(about, { site: 's1', period: 'LAST_WEEK', other: 'x' })).toBe('period:LAST_WEEK;site:s1')
+    expect(filtersOfTerm(about, 'period:LAST_WEEK;site:s1')).toEqual({ period: 'LAST_WEEK', site: 's1' })
+    expect(filtersOfTerm(about, '')).toEqual({})
+    expect(readTerm(reportSpec(about), 'period:LAST_WEEK,THIS_WEEK', () => true).problems).toHaveLength(1)
     expect(knownFilters({ filters: [{ key: 'site', label: '', kind: 'site', default: null, choices: [] }] }, {})).toEqual({ site: null })
   })
 

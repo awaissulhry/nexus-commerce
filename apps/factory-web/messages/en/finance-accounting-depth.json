@@ -35,8 +35,6 @@
     "count_one": "{count} key",
     "count_other": "{count} keys",
     "search": "Search keys or accounts",
-    "kindLabel": "Kind of key",
-    "allKinds": "Every kind",
     "viewsLabel": "Which keys",
     "view": {
       "all": "All",
@@ -72,7 +70,7 @@
     "whoAt": "{who} on {at}",
     "noMatch": {
       "title": "No key matches",
-      "body": "No key of this kind and view matches the search.",
+      "body": "No key of this view matches the search.",
       "other": "Every row names a key Nexus posts: nothing is kept apart."
     },
     "clear": "Show every key",

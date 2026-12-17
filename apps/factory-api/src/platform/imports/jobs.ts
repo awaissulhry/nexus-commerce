@@ -4,16 +4,18 @@ import { IMPORTS_APPLY, IMPORTS_RUN, IMPORTS_VIEW } from '@nexus/factory-domain/
 import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { can, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { IMPORT_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
 import { cellMetaOf, type NumberFormat } from '@nexus/factory-domain/imports/cells'
 import type { RowAction } from '@nexus/factory-domain/imports/importer'
 import { importMachine, sheetTypeProblem, type CsvEncoding, type ImportMode, type RowOutcome } from '@nexus/factory-domain/imports/job'
 import { command, type CommandCaller, type CommandTx } from '../../core/command'
-import { actorOf, type RequestContext } from '../../core/context'
+import { actorOf, type OfficeContext, type RequestContext } from '../../core/context'
 import { ApiError } from '../../core/errors'
 import { requestUpload } from '../files/files'
 import type { FilesRuntime } from '../files/service'
+import { asksOf, dayWhere, filterWhere } from '../list-filters/where' // N33
 import { passChecks } from '../overrides/overrides'
 import type { JobView, RowView } from './contract'
 import { processImporters, type ImportAdapter } from './registry'
@@ -211,25 +213,65 @@ export async function getImport(caller: CommandCaller, jobId: string): Promise<J
   return viewOf((await readVisible(caller, jobId)).row)
 }
 
+// ── N33: the filter bar of Recent imports ──
+export function importsDoor(caller: CommandCaller): OfficeContext {
+  const context = contextOf(caller)
+  if (context.audience !== 'office') throw new ForbiddenError()
+  return context
+}
+
+const COMPANY = { company: { field: 'companyId', nullable: true } } as const
+/** The jobs a person may see, as `maySee` says one by one: imports.view and the importer's own right, each for the job's company. */
+export const importsWall = (actor: Actor): Prisma.ImportJobWhereInput => {
+  const adapters = processImporters().list().filter((adapter) => holds(actor, adapter.viewPermission))
+  return {
+    AND: [
+      scopeWhere(actor, IMPORTS_VIEW, COMPANY) as Prisma.ImportJobWhereInput,
+      adapters.length === 0 ? { id: { in: [] } } : { OR: adapters.map((adapter) => ({ AND: [{ importerKey: adapter.importer.key }, scopeWhere(actor, adapter.viewPermission, COMPANY) as Prisma.ImportJobWhereInput] })) },
+    ],
+  }
+}
+
+const PHASE_WHERE: Readonly<Record<string, Prisma.ImportJobWhereInput>> = {
+  reading: { status: 'UPLOADED' },
+  planned: { status: 'PLANNED' },
+  planFailed: { status: 'FAILED', plannedAt: null },
+  applying: { status: 'APPLYING' },
+  applyFailed: { status: 'FAILED', plannedAt: { not: null } },
+  applied: { status: 'APPLIED' },
+  cancelled: { status: 'CANCELLED' },
+}
+
+const barWhere = (actor: Actor, f: string | undefined): Prisma.ImportJobWhereInput =>
+  filterWhere<typeof IMPORT_FILTERS, Prisma.ImportJobWhereInput>(IMPORT_FILTERS, asksOf(actor, IMPORT_FILTERS, f), {
+    importer: (ask) => ({ importerKey: { in: [...ask.values] } }),
+    state: (ask) => ({ OR: ask.values.map((phase) => PHASE_WHERE[phase]!) }),
+    who: (ask) => ({ createdById: { in: [...ask.values] } }),
+    company: (ask) => ({ companyId: { in: [...ask.values] } }),
+    started: (ask) => dayWhere<Prisma.ImportJobWhereInput>(ask, { today: businessDate(new Date()), column: (at) => ({ createdAt: at as never }), zone: BUSINESS_TIME_ZONE }),
+    refused: (ask) => ({ OR: ask.values.map((value) => ({ errorCount: value === 'yes' ? { gt: 0 } : 0 })) }),
+  })
+// ── end N33 ──
+
+/** GET /imports, newest first. N33: the wall is asked before the cut, so a page is whole and `nextBefore` says whether there is more. */
 export async function listImports(
   caller: CommandCaller,
-  query: { readonly status?: JobView['status'] | undefined; readonly importerKey?: string | undefined; readonly before?: string | undefined; readonly limit?: number | undefined },
-): Promise<JobView[]> {
+  query: { readonly f?: string | undefined; readonly status?: JobView['status'] | undefined; readonly importerKey?: string | undefined; readonly before?: string | undefined; readonly limit?: number | undefined },
+): Promise<{ jobs: JobView[]; nextBefore: string | null }> {
   const actor = officeActor(caller)
-  const keys = processImporters()
-    .list()
-    .filter((adapter) => can(actor, adapter.viewPermission))
-    .map((adapter) => adapter.importer.key)
+  const limit = query.limit ?? 50
   const where: Prisma.ImportJobWhereInput = {
     AND: [
-      scopeWhere(actor, IMPORTS_VIEW, { company: { field: 'companyId', nullable: true } }) as Prisma.ImportJobWhereInput,
-      { importerKey: { in: query.importerKey ? keys.filter((key) => key === query.importerKey) : keys } },
+      importsWall(actor),
+      barWhere(actor, query.f),
+      ...(query.importerKey ? [{ importerKey: query.importerKey }] : []),
       ...(query.status ? [{ status: query.status }] : []),
       ...(query.before ? [{ id: { lt: query.before } }] : []),
     ],
   }
-  const rows = await caller.withClient((client) => client.importJob.findMany({ where, select: JOB_SELECT, orderBy: { id: 'desc' }, take: query.limit ?? 50 }))
-  return rows.filter((row) => maySee(actor, adapterOf(row.importerKey), row.companyId)).map(viewOf)
+  const rows = await caller.withClient((client) => client.importJob.findMany({ where, select: JOB_SELECT, orderBy: { id: 'desc' }, take: limit + 1 }))
+  const page = rows.slice(0, limit)
+  return { jobs: page.filter((row) => maySee(actor, adapterOf(row.importerKey), row.companyId)).map(viewOf), nextBefore: rows.length > limit ? page[page.length - 1]!.id : null }
 }
 
 const ROW_SELECT = {

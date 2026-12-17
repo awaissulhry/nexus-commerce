@@ -19,6 +19,7 @@ import { DEMO_BOX, DEMO_ORDER_FIELDS, DEMO_PICKLISTS } from './demo'
 import { designScreen } from './fixtures'
 import {
   addressOf,
+  barForType,
   codeFrom,
   draftHeld,
   draftOfField,
@@ -167,6 +168,17 @@ describe('the fields grid and the preview', () => {
     expect(shownFields(DEMO_ORDER_FIELDS, { archived: false, query: '' }).map((field) => field.section)).toEqual(['packing', 'packing', 'packing', 'packing', 'terms', 'terms', 'terms', 'custom', 'custom', 'custom'])
     expect(shownFields(DEMO_ORDER_FIELDS, { archived: true, query: 'route' }).map((field) => field.code)).toEqual(['old_route'])
     expect(shownFields(DEMO_ORDER_FIELDS, { archived: false, query: 'route' })).toEqual([])
+  })
+
+  it('N33: the filter bar: type, state (archived ones show without the switch), audience, required; another type keeps it but for sections and customers', () => {
+    const rows = (f: string) => shownFields(DEMO_ORDER_FIELDS, { archived: false, query: '', f })
+    expect(rows('state:ARCHIVED').map((field) => field.status)).toContain('ARCHIVED')
+    expect(rows('state:ARCHIVED').every((field) => field.status === 'ARCHIVED')).toBe(true)
+    expect(rows('section:packing')).toHaveLength(4)
+    expect(rows('section:packing;required:yes').every((field) => field.required)).toBe(true)
+    expect(rows('audience:MONEY').every((field) => field.audience === 'MONEY')).toBe(true)
+    expect(fieldsQuery(addressOf(search('type=ORDER&f=state:ARCHIVED')))).toBe('?type=ORDER&f=state%3AARCHIVED')
+    expect(barForType('section:packing;required:yes;customer:EVERY')).toBe('required:yes')
     expect(sectionsOf(DEMO_ORDER_FIELDS)).toEqual(['custom', 'packing', 'terms'])
     expect(sectionText('fit_notes')).toBe('Fit notes')
     expect(sectionText('custom')).toBeNull()

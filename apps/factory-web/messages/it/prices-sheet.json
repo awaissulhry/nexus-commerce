@@ -9,7 +9,8 @@
     "retry": {
       "office": "Riprova",
       "portal": "Riprovate"
-    }
+    },
+    "cut": "Qui si vedono solo le {count} bozze e ordini inviati più recenti e i {count} ordini confermati più recenti. Usa i filtri per trovarne uno più vecchio."
   },
   "note": {
     "title": "Aprono questa pagina solo le persone che possono vedere i prezzi.",

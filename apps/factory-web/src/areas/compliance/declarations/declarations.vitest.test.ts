@@ -6,12 +6,15 @@ import { PROTECTOR_POCKETS } from '@nexus/factory-domain/product/protectors/rule
 import { ApiError } from '../../../lib/api/errors'
 import en from '../../../../messages/en/compliance-declarations.json'
 import it_ from '../../../../messages/it/compliance-declarations.json'
-import { COVERAGE, DRAFT_DE, DRAFT_EN, DRAFT_IT, GLV, JKT, LUCA, MARTA, RECORD_DE, RECORD_DRAFT, RECORD_LEAFLET, RECORD_SIGNED, ROLES_DEMO, ROWS, SIGNED_IT, TIMELINE, docDetail } from './_demo/fixtures'
+import { COVERAGE, DRAFT_DE, DRAFT_EN, DRAFT_IT, GLV, JKT, LUCA, MARTA, RECORD_DE, RECORD_DRAFT, RECORD_LEAFLET, RECORD_SIGNED, ROLES_DEMO, ROWS, SIGNED_IT, TIMELINE, docDetail, listAnswer } from './_demo/fixtures'
 import {
   addressOf,
   addressText,
   BLOCKING,
   cellAction,
+  coverageChoices,
+  coverageRows,
+  DECLARATIONS_BAR,
   checkHeld,
   countsOf,
   declarationsCan,
@@ -33,13 +36,15 @@ import {
   saveHeld,
   sourceKey,
   tileChange,
-  tileOf,
+  tileOn,
+  tileValue,
   translateHeld,
   treeRows,
   typistsOf,
   withAddress,
   withdrawHeld,
   withdrawPhrase,
+  type DeclarationsAddress,
 } from './model'
 
 /**
@@ -69,12 +74,12 @@ describe('who may do what (the role templates)', () => {
 })
 
 describe('the page address', () => {
-  it('reads the API filters and the dialogs, drops what is not one, and writes them back the same', () => {
+  it('reads the bars, the tile and the dialogs, drops what is not one, and writes them back the same; an older link reads into the bars (N33)', () => {
     const params = new URLSearchParams('kind=USER_INFORMATION&status=DRAFT&origin=GENERATED&language=de&q=GIA&gaps=1&new=1&style=s1&newKind=USER_INFORMATION&lang=fr&check=1&unrecorded=1')
     const address = addressOf(params)
-    expect(address).toEqual({ kind: 'USER_INFORMATION', status: 'DRAFT', origin: 'GENERATED', language: 'de', q: 'GIA', gaps: true, add: true, newStyle: 's1', newKind: 'USER_INFORMATION', newLanguage: 'fr', check: true, unrecorded: true })
-    expect(addressOf(new URLSearchParams(addressText(address).slice(1)))).toEqual(address)
-    expect(addressOf(new URLSearchParams('kind=OTHER&status=GONE&language=Deutsch'))).toEqual(EMPTY_ADDRESS)
+    expect(address).toEqual({ f: 'kind:USER_INFORMATION;status:DRAFT;origin:GENERATED;language:de', f2: 'kind:USER_INFORMATION', tile: 'all', q: 'GIA', gaps: true, add: true, newStyle: 's1', newKind: 'USER_INFORMATION', newLanguage: 'fr', check: true, unrecorded: true })
+    expect(addressOf(new URLSearchParams(addressText({ ...address, tile: 'supersededIn30Days' }).slice(1)))).toEqual({ ...address, tile: 'supersededIn30Days' })
+    expect(addressOf(new URLSearchParams('kind=OTHER&status=GONE&language=Deutsch&tile=x'))).toEqual(EMPTY_ADDRESS)
   })
   it('closing New declaration forgets its prefill', () => {
     expect(withAddress({ ...EMPTY_ADDRESS, add: true, newStyle: 's1', newLanguage: 'de' }, { add: false })).toEqual(EMPTY_ADDRESS)
@@ -90,12 +95,27 @@ describe('the page address', () => {
 
 describe('the tiles are saved filters', () => {
   it('a tile sets its filter, a second click clears it; the fifth opens the batches without a version', () => {
-    expect(tileChange('issued', EMPTY_ADDRESS)).toEqual({ status: 'ISSUED' })
-    expect(tileChange('issued', { ...EMPTY_ADDRESS, status: 'ISSUED' })).toEqual({ status: null })
+    expect(tileChange('issued', EMPTY_ADDRESS)).toEqual({ tile: 'issued', f: '' })
+    expect(tileChange('issued', { ...EMPTY_ADDRESS, tile: 'issued' })).toEqual({ tile: 'all', f: '' })
     expect(tileChange('languagesMissing', EMPTY_ADDRESS)).toEqual({ gaps: true })
     expect(tileChange('batchesShippedWithoutVersion', EMPTY_ADDRESS)).toEqual({ unrecorded: true })
-    expect(tileOf({ ...EMPTY_ADDRESS, status: 'SUPERSEDED' })).toBe('supersededIn30Days')
-    expect(tileOf({ ...EMPTY_ADDRESS, gaps: true, status: 'DRAFT' })).toBe('languagesMissing')
+    expect(tileOn('supersededIn30Days', { ...EMPTY_ADDRESS, tile: 'supersededIn30Days' })).toBe(true)
+    // Two filters of two lists: both tiles are pressed.
+    const both = { ...EMPTY_ADDRESS, gaps: true, tile: 'drafts' as const }
+    expect([tileOn('languagesMissing', both), tileOn('drafts', both), tileOn('issued', both)]).toEqual([true, true, false])
+  })
+
+  it('N33: a status of the bar and its tile are one; the numbers stand under their own bar', () => {
+    expect(DECLARATIONS_BAR.change(EMPTY_ADDRESS, 'kind:USER_INFORMATION;status:DRAFT')).toEqual({ tile: 'drafts', f: 'kind:USER_INFORMATION' })
+    expect(DECLARATIONS_BAR.change({ ...EMPTY_ADDRESS, tile: 'supersededIn30Days' }, 'status:ISSUED,DRAFT')).toEqual({ tile: 'all', f: 'status:ISSUED,DRAFT' })
+    const missing = (address: Partial<DeclarationsAddress>) => tileValue('languagesMissing', { ...EMPTY_ADDRESS, ...address }, COVERAGE, null)
+    expect(missing({ f2: 'kind:USER_INFORMATION' })! + missing({ f2: 'kind:DECLARATION_OF_CONFORMITY' })!).toBe(COVERAGE.tiles.languagesMissing)
+    const french = coverageRows(COVERAGE, { ...EMPTY_ADDRESS, f2: 'language:fr' })
+    expect(french.length).toBeGreaterThan(0)
+    expect(french.every((row) => gapsOf(row).includes('fr'))).toBe(true)
+    expect(tileValue('drafts', EMPTY_ADDRESS, COVERAGE, listAnswer())).toBe(ROWS.filter((row) => row.status === 'DRAFT').length)
+    expect(tileValue('issued', EMPTY_ADDRESS, COVERAGE, null)).toBeNull()
+    expect(coverageChoices(COVERAGE).language!.map((choice) => choice.value)).toContain('fr')
   })
 })
 

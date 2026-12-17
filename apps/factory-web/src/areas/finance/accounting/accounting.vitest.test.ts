@@ -117,11 +117,11 @@ describe('who may do what', () => {
 
 describe('the address', () => {
   it('the history, or the wizard on a month and step; the lock dialog; filters', () => {
-    expect(addressOf(null)).toEqual({ wizard: false, month: null, step: 'period', status: null, year: null, lock: null })
+    expect(addressOf(null)).toEqual({ wizard: false, month: null, step: 'period', f: '', lock: null })
     expect(addressOf(new URLSearchParams('new=1'))).toMatchObject({ wizard: true, month: null, step: 'period' })
     expect(addressOf(new URLSearchParams('month=2026-10'))).toMatchObject({ wizard: true, month: '2026-10', step: 'checks' })
-    expect(addressOf(new URLSearchParams('month=2026-13&step=bogus&status=DONE&year=1999&lock=maybe'))).toEqual({ wizard: false, month: null, step: 'period', status: null, year: null, lock: null })
-    expect(addressOf(new URLSearchParams('status=EXPORTED&year=2026&lock=2026-09'))).toMatchObject({ status: 'EXPORTED', year: 2026, lock: '2026-09' })
+    expect(addressOf(new URLSearchParams('month=2026-13&step=bogus&status=DONE&year=1999&lock=maybe'))).toEqual({ wizard: false, month: null, step: 'period', f: '', lock: null })
+    expect(addressOf(new URLSearchParams('status=EXPORTED&year=2026&lock=2026-09'))).toMatchObject({ f: 'status:EXPORTED;year:2026', lock: '2026-09' })
     expect(wizardHref('/w/DEMO', '2026-10', 'review')).toBe('/w/DEMO/finance/accounting?month=2026-10&step=review')
     expect(wizardHref('/w/DEMO', null)).toBe('/w/DEMO/finance/accounting?new=1')
   })

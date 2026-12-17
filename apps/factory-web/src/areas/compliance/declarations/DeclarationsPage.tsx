@@ -7,7 +7,7 @@ import { useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { downloadText, useLive } from '../../quality/_shared/hooks'
 import { createDraft, listDeclarations, readCoverage, readPreview, readUnrecorded, recordShipment, startTranslations, type Coverage, type CoverageRow, type ListAnswer } from './api'
-import { addressOf, addressText, cellAction, declarationsCan, isDeclarationsChange, languageCheck, problemOf, readProblemOf, recordHref, rowsCsv, withAddress, type DeclarationsAddress } from './model'
+import { addressOf, addressText, cellAction, DECLARATIONS_BAR, declarationsCan, isDeclarationsChange, languageCheck, problemOf, readProblemOf, recordHref, rowsCsv, withAddress, type DeclarationsAddress } from './model'
 import { failedAgain, failedRead, loadingRead, readyRead, type LanguageCheckState, type NewState, type PageNotice, type Read, type TranslateState, type UnrecordedState } from './view-model'
 import { languageOptions } from './view/dialogs'
 import { DeclarationsView } from './view/DeclarationsView'
@@ -85,16 +85,18 @@ export function DeclarationsPage() {
     }
   }, [api, can.view])
 
-  const { kind, status, origin, language, q } = address
+  const { q } = address
+  const f = DECLARATIONS_BAR.term(address)
+  const recent = address.tile === 'supersededIn30Days' ? ('SUPERSEDED' as const) : null
   // owr-b-40: the ask the rows on screen answer — a failed read of the SAME ask keeps them (the frame says it could not refresh);
   // a new filter never shows old rows.
   const shownAsk = useRef<string | null>(null)
   const readListNow = useCallback(async () => {
     if (!can.view) return
     const turn = ++turns.current.list
-    const asked = JSON.stringify({ kind, status, origin, language, q })
+    const asked = JSON.stringify({ f, recent, q })
     try {
-      const value = await listDeclarations(api, { kind, status, origin, language, q })
+      const value = await listDeclarations(api, { f, recent, q })
       if (turn !== turns.current.list) return
       setList(readyRead(value))
       shownAsk.current = asked
@@ -104,7 +106,7 @@ export function DeclarationsPage() {
     } catch (error) {
       if (turn === turns.current.list) setList(shownAsk.current === asked ? failedAgain(readProblemOf(error)) : failedRead(readProblemOf(error)))
     }
-  }, [api, can.view, kind, status, origin, language, q])
+  }, [api, can.view, f, recent, q])
 
   useEffect(() => {
     void readCoverageNow()

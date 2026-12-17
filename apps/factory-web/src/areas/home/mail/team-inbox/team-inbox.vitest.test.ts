@@ -15,7 +15,7 @@ import { captureSetupHref, copyHeld } from '../capture/model'
 import { inquiryHeld, inquiryHref } from '../create-inquiry/model'
 import { listQueue, workOn } from './api'
 import { designScreen } from './fixtures'
-import { bulkReach, moveTargets, queueAddressOf, QUEUE_VIEWS, stateWords, untilHeld, verbHeld, viewCount, workProblem, type QueueMail, type TeamInbox } from './model'
+import { bulkReach, moveTargets, queueAddressOf, QUEUE_VIEWS, stateWords, TEAM_INBOX_BAR, untilHeld, verbHeld, viewCount, workProblem, type QueueMail, type TeamInbox } from './model'
 
 /**
  * Home › Mail's team inboxes, "Create an inquiry", "Copy capture address" (SCR-438) and Admin › Connections' capture address
@@ -54,8 +54,8 @@ describe('the calls', () => {
       get: async (path: string, options: Record<string, unknown>) => (calls.push({ method: 'GET', path, options }), { mails: [], nextCursor: null }),
       post: async (path: string, options: Record<string, unknown>) => (calls.push({ method: 'POST', path, options }), answer),
     } as unknown as ApiClient
-    await listQueue(api, 'inbox 1', 'FOLLOW_UP')
-    expect(calls[0]).toMatchObject({ path: '/email/team-inboxes/inbox%201/mail', options: { query: { view: 'FOLLOW_UP', limit: 50 } } })
+    await listQueue(api, 'inbox 1', 'FOLLOW_UP', 'assignee:NONE')
+    expect(calls[0]).toMatchObject({ path: '/email/team-inboxes/inbox%201/mail', options: { query: { view: 'FOLLOW_UP', f: 'assignee:NONE', limit: 50 } } })
     await workOn(api, { id: 'm1', version: 3 }, { kind: 'followUp', until: '2026-11-15T08:00:00.000Z' })
     await workOn(api, { id: 'm1', version: 3 }, { kind: 'move', teamInboxId: 'quotes' })
     await workOn(api, { id: 'm1', version: 3 }, { kind: 'assignee', assigneeId: null })
@@ -108,11 +108,22 @@ describe('the queue’s rules', () => {
     expect(untilHeld(new Date(NOW + 91 * 86_400_000).toISOString(), NOW)).toBe('inbox.followUp.tooFar')
     expect(untilHeld(new Date(NOW + 86_400_000).toISOString(), NOW)).toBeNull()
     const params = (entries: Record<string, string>) => ({ get: (name: string) => entries[name] ?? null })
-    expect(queueAddressOf(params({ inbox: '0190f0e2-4380-7000-8000-000000000001', view: 'MINE' }))).toEqual({ inboxId: '0190f0e2-4380-7000-8000-000000000001', view: 'MINE' })
-    expect(queueAddressOf(params({ inbox: 'x', view: 'NOPE' }))).toEqual({ inboxId: null, view: 'OPEN' })
+    expect(queueAddressOf(params({ inbox: '0190f0e2-4380-7000-8000-000000000001', view: 'MINE', f: 'received:today' }))).toEqual({ inboxId: '0190f0e2-4380-7000-8000-000000000001', view: 'MINE', f: 'received:today' })
+    expect(queueAddressOf(params({ inbox: 'x', view: 'NOPE' }))).toEqual({ inboxId: null, view: 'OPEN', f: '' })
     expect(workProblem(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'version' }]))).toEqual({ key: 'inbox.notice.moved', tone: 'warning', reload: true })
     expect(workProblem(new ApiError('conflict', 409, 'conflict', 'This mail is closed already.')).key).toBe('inbox.notice.cannot')
     expect(workProblem(new Error('x')).key).toBe('inbox.notice.failed')
+  })
+})
+
+describe('N33 — the filter bar of a team inbox', () => {
+  it('a view says its state or its assignee: the bar and the view never ask the same thing twice', () => {
+    const closed = { view: 'CLOSED', f: 'received:today' } as const
+    expect(TEAM_INBOX_BAR.term(closed)).toBe('received:today;state:CLOSED')
+    expect(TEAM_INBOX_BAR.change(closed, 'assignee:u1;state:OPEN,CLOSED')).toEqual({ view: 'ALL', f: 'assignee:u1;state:OPEN,CLOSED' })
+    expect(TEAM_INBOX_BAR.change({ view: 'MINE', f: '' }, 'assignee:NONE')).toEqual({ view: 'OPEN', f: 'assignee:NONE' })
+    expect(TEAM_INBOX_BAR.change({ view: 'MINE', f: '' }, 'followUp:yes')).toEqual({ f: 'followUp:yes' })
+    expect(TEAM_INBOX_BAR.view({ view: 'OPEN', f: 'assignee:u1;followUp:yes' }, 'UNASSIGNED')).toEqual({ view: 'UNASSIGNED', f: 'followUp:yes' })
   })
 })
 

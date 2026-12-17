@@ -13,7 +13,8 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { designScreen as automationScreen } from '../../admin/automation/fixtures'
 import { MODULE_TIMERS, viewOf, viewOfKey, automationAddress } from '../../admin/automation/model'
 import { designScreen } from './fixtures'
-import { actionHeld, alertSentence, alertsAddress, alertsKeys, bulkRows, controlsOf, historyWords, noteHeld, refusalOf, selectHeld, stateWords, updatesBetween, verbHeld } from './model'
+import { listAlerts } from './api'
+import { actionHeld, alertSentence, alertsAddress, alertsKeys, barPicked, bulkRows, controlsOf, historyWords, noteHeld, refusalOf, selectHeld, stateWords, tilePicked, updatesBetween, verbHeld } from './model'
 
 /** Home › Alerts (SCR-234) and Admin › Approvals, automation & AI (SCR-167): the rules, the words, every design case. */
 
@@ -23,12 +24,23 @@ const it_ = createTranslator('it', CATALOGUE.it['home-alerts'] ?? {})
 const params = (pairs: Record<string, string>) => ({ get: (name: string) => pairs[name] ?? null })
 
 describe('Alerts’ rules', () => {
-  it('the address: tile, severity, kind (or the API’s ruleKind), search, the open alert, the rule dialog', () => {
-    expect(controlsOf(params({}))).toEqual({ tile: null, severity: null, kind: null, q: '', open: null, rule: null })
-    expect(controlsOf(params({ tile: 'CRITICAL', severity: 'INFO', ruleKind: 'HOLD_TOO_LONG', q: 'SO', open: 'a1', rule: 'new' }))).toEqual({ tile: 'CRITICAL', severity: 'INFO', kind: 'HOLD_TOO_LONG', q: 'SO', open: 'a1', rule: 'new' })
-    expect(controlsOf(params({ tile: 'LATER', severity: 'LOUD', kind: 'NOPE' }))).toMatchObject({ tile: null, severity: null, kind: null })
-    expect(alertsAddress({ tile: 'OPEN_FOR_ME', severity: null, kind: 'MATERIAL_SHORT', q: ' wo ', open: 'a1', rule: null })).toBe('?tile=OPEN_FOR_ME&kind=MATERIAL_SHORT&q=wo&open=a1')
-    expect(alertsAddress({ tile: null, severity: null, kind: null, q: '', open: null, rule: null })).toBe('')
+  it('N33 — the address: tile, the bar (older severity, kind and the API’s ruleKind read into it), search, the open alert, the rule dialog', () => {
+    expect(controlsOf(params({}))).toEqual({ tile: null, f: '', q: '', open: null, rule: null })
+    expect(controlsOf(params({ tile: 'CRITICAL', severity: 'INFO', ruleKind: 'HOLD_TOO_LONG', q: 'SO', open: 'a1', rule: 'new' }))).toEqual({ tile: 'CRITICAL', f: 'severity:INFO;kind:HOLD_TOO_LONG', q: 'SO', open: 'a1', rule: 'new' })
+    expect(controlsOf(params({ tile: 'LATER', severity: 'LOUD', kind: 'NOPE' }))).toMatchObject({ tile: null, f: '' })
+    expect(alertsAddress({ tile: 'OPEN_FOR_ME', f: 'kind:MATERIAL_SHORT', q: ' wo ', open: 'a1', rule: null })).toBe('?tile=OPEN_FOR_ME&f=kind%3AMATERIAL_SHORT&q=wo&open=a1')
+    expect(alertsAddress({ tile: null, f: '', q: '', open: null, rule: null })).toBe('')
+    // A tile and the bar never ask the same thing twice.
+    expect(barPicked('CRITICAL', 'severity:INFO')).toEqual({ tile: null, f: 'severity:INFO' })
+    expect(barPicked('CRITICAL', 'assignee:NONE')).toEqual({ tile: 'CRITICAL', f: 'assignee:NONE' })
+    expect(tilePicked('UNASSIGNED', 'assignee:u1;kind:LOW_STOCK;state:SNOOZED')).toEqual({ tile: 'UNASSIGNED', f: 'kind:LOW_STOCK' })
+  })
+
+  it('N33: the list is asked with the bar’s term', async () => {
+    const urls: string[] = []
+    const api = { get: async (path: string, options: { query: Record<string, unknown> }) => void urls.push(`${path} ${JSON.stringify(options.query)}`) } as unknown as Parameters<typeof listAlerts>[0]
+    await listAlerts(api, { tile: 'CRITICAL', f: 'site:s1', q: ' so ' })
+    expect(urls).toEqual(['/alerts {"tile":"CRITICAL","f":"site:s1","q":"so","limit":50}'])
   })
 
   it('Acknowledge N reaches only open alerts the person may handle; each held row and verb says why', () => {

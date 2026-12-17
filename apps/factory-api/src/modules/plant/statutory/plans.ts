@@ -3,6 +3,7 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
+import { CHECK_PLAN_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { PLANT_CHECKS_MANAGE } from '@nexus/factory-domain/plant/statutory/permissions'
 import {
   addDays,
@@ -24,7 +25,8 @@ import {
   type DueState,
 } from '@nexus/factory-domain/plant/statutory/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { assertMay, assertMayWrite, assertVersion, bodyIssue, may, officeOf, problemsError, scopeOf } from '../access'
 import { lockMachine, readMachine } from '../store'
 import { checkOutsideBody, checkOwner, lockPlan, PLAN_COLUMNS, planViews, readPlan, refuse, RESULT_COLUMNS, resultViews, todayOf, type PlanRow } from './store'
@@ -54,6 +56,8 @@ export interface PlanListQuery {
   readonly checkTypeId?: string | undefined
   readonly status?: CheckPlanStatus | undefined
   readonly due?: Extract<DueState, 'OVERDUE' | 'DUE_SOON'> | undefined
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit: number
 }
@@ -62,12 +66,22 @@ export interface PlanListQuery {
 export const dueWhere = (due: 'OVERDUE' | 'DUE_SOON', today: BusinessDate): Prisma.MachineCheckPlanWhereInput =>
   due === 'OVERDUE' ? { status: 'ACTIVE', nextDueOn: { lt: dateOf(today) } } : { status: 'ACTIVE', nextDueOn: { gte: dateOf(today), lte: dateOf(addDays(today, DUE_SOON_DAYS)) } }
 
+/** N33 — the filter bar of the plans. `without`: a tile speaks about the due day itself, so its count does not ask it. */
+export const planBar = (context: OfficeContext, term: string | undefined, without?: 'due'): Prisma.MachineCheckPlanWhereInput =>
+  filterWhere<typeof CHECK_PLAN_FILTERS, Prisma.MachineCheckPlanWhereInput>(CHECK_PLAN_FILTERS, new Map([...asksOf(actorOf(context), CHECK_PLAN_FILTERS, term)].filter(([key]) => key !== without)), {
+    machine: (ask) => ({ machineId: { in: [...ask.values] } }),
+    check: (ask) => ({ checkTypeId: { in: [...ask.values] } }),
+    due: (ask) => dayWhere<Prisma.MachineCheckPlanWhereInput>(ask, { today: todayOf(new Date()), open: { status: 'ACTIVE' }, column: (value) => (value ? { nextDueOn: value } : { id: { in: [] } }) }),
+    body: (ask) => ({ outsideBodyPartyId: { in: [...ask.values] } }),
+    site: (ask) => ({ siteId: { in: [...ask.values] } }),
+  })
+
 /** GET /plant/checks/plans: ACTIVE ones by default, the soonest due first; a cursor of `<nextDueOn>|<id>`. */
 export async function listPlans(caller: CommandCaller, query: PlanListQuery) {
   const context = officeOf(caller)
   const now = new Date()
   const today = todayOf(now)
-  const filters: Prisma.MachineCheckPlanWhereInput[] = [scopeOf(context, PLANT_VIEW) as Prisma.MachineCheckPlanWhereInput]
+  const filters: Prisma.MachineCheckPlanWhereInput[] = [scopeOf(context, PLANT_VIEW) as Prisma.MachineCheckPlanWhereInput, planBar(context, query.f)]
   if (query.siteId) filters.push({ siteId: query.siteId })
   if (query.machineId) filters.push({ machineId: query.machineId })
   if (query.checkTypeId) filters.push({ checkTypeId: query.checkTypeId })

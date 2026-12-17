@@ -23,7 +23,7 @@ const BUILT = new Set(OFFICE_PAGES)
  * posted or taken back and on the company's switch (live, costing.view), the CSV of the chosen rows, and Enter on a row
  * opens the document it comes from (`go`: the page's router). Nothing without costing.view (the page says why).
  */
-export function usePpv(api: ApiClient, view: boolean, cost: boolean, companyId: string | null, period: PpvSectionModel['period'], locale: Locale, prefix: string, go: (href: string) => void, manage = false): { model: PpvSectionModel; actions: PpvSectionActions } {
+export function usePpv(api: ApiClient, view: boolean, cost: boolean, companyId: string | null, period: PpvSectionModel['period'], locale: Locale, prefix: string, go: (href: string) => void, manage = false, /** N33: the filter bar's term. */ f = ''): { model: PpvSectionModel; actions: PpvSectionActions } {
   const [state, setState] = useState<{ rows: readonly PpvRow[] | null; more: boolean; problem: string | null; slow: boolean; cursor: string | null; totals: PpvAnswer['totals'] | null; waits: boolean }>({ rows: null, more: false, problem: null, slow: false, cursor: null, totals: null, waits: false })
   const turn = useRef(0)
   const read = useCallback(async () => {
@@ -31,14 +31,14 @@ export function usePpv(api: ApiClient, view: boolean, cost: boolean, companyId: 
     const mine = ++turn.current
     const slow = setTimeout(() => mine === turn.current && setState((now) => (now.rows || now.problem ? now : { ...now, slow: true })), SLOW_MS)
     try {
-      const page = await getPpv(api, { companyId, from: period.from, to: period.to })
+      const page = await getPpv(api, { companyId, from: period.from, to: period.to, f })
       if (mine === turn.current) setState({ rows: page.rows, more: page.nextCursor !== null, problem: null, slow: false, cursor: page.nextCursor, totals: page.totals, waits: page.waits !== null })
     } catch (error) {
       if (mine === turn.current) setState((now) => ({ ...now, rows: null, problem: readProblem(error), slow: false }))
     } finally {
       clearTimeout(slow)
     }
-  }, [api, view, companyId, period.from, period.to])
+  }, [api, view, companyId, period.from, period.to, f])
   useEffect(() => {
     setState({ rows: null, more: false, problem: null, slow: false, cursor: null, totals: null, waits: false })
     void read()
@@ -119,12 +119,13 @@ export function usePpv(api: ApiClient, view: boolean, cost: boolean, companyId: 
     onRetry: () => void read(),
     onMore: () => {
       if (!state.cursor) return
-      getPpv(api, { companyId, from: period.from, to: period.to, cursor: state.cursor })
-        .then((page) => setState((now) => ({ ...now, rows: [...(now.rows ?? []), ...page.rows.filter((row) => !now.rows?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, cursor: page.nextCursor })))
-        .catch((error: unknown) => setState((now) => ({ ...now, problem: readProblem(error) })))
+      const mine = turn.current // N33: a page of filters that no longer stand is dropped
+      getPpv(api, { companyId, from: period.from, to: period.to, f, cursor: state.cursor })
+        .then((page) => mine === turn.current && setState((now) => ({ ...now, rows: [...(now.rows ?? []), ...page.rows.filter((row) => !now.rows?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, cursor: page.nextCursor })))
+        .catch((error: unknown) => mine === turn.current && setState((now) => ({ ...now, problem: readProblem(error) })))
     },
     onExport: (rows, words, fileName) => downloadText(fileName, ppvCsv(rows, cost, words, locale)),
     onOpen: (row) => go(`${prefix}${recordAddress(documentRef(row), BUILT)}`),
   }
-  return { model: { cost, period, rows: state.rows, more: state.more, problem: state.problem, slow: state.slow, totals: state.totals, waits: state.waits, can: { manage }, dialog, notice }, actions }
+  return { model: { cost, period, filter: f, rows: state.rows, more: state.more, problem: state.problem, slow: state.slow, totals: state.totals, waits: state.waits, can: { manage }, dialog, notice }, actions }
 }

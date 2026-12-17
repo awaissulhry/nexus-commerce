@@ -40,7 +40,6 @@ import {
   healthCan,
   healthOfChange,
   judgementBody,
-  judgementFilterOf,
   judgementHeld,
   moveHeld,
   newBookDraft,
@@ -119,9 +118,9 @@ export function HealthPage() {
 
   const frameReady = frame.status === 'ready'
   const today = frame.status === 'ready' ? frame.value.today : todayIn(DEFAULT_TIME_ZONE)
-  const { status: dueStatus, type: dueType } = address
-  const visitQuery = useMemo(() => visitQueryOf({ ...address, status: dueStatus, type: dueType }, siteId), [dueStatus, dueType, siteId]) // eslint-disable-line react-hooks/exhaustive-deps
-  const judgementFilter = judgementFilterOf(address)
+  // N33: a filter reads the due list again (each reading is recorded), never the rows on screen only.
+  const { status: dueStatus, f, f2, jstate: judgementFilter } = address
+  const visitQuery = useMemo(() => visitQueryOf({ status: dueStatus, f }, siteId), [dueStatus, f, siteId])
 
   // ---- reads ------------------------------------------------------------------------------------------------------------------
   const readFrameNow = useCallback(() => {
@@ -152,7 +151,7 @@ export function HealthPage() {
 
   const readJudgementsNow = useCallback(() => {
     const turn = ++turns.current.judgements
-    return listJudgements(api, siteId, judgementFilter).then(
+    return listJudgements(api, siteId, judgementFilter, f2).then(
       (answer) => {
         if (turn !== turns.current.judgements) return
         setJudgements({ status: 'ready', value: { rows: answer.judgements, more: answer.more } })
@@ -163,7 +162,7 @@ export function HealthPage() {
       },
       (error: unknown) => turn === turns.current.judgements && setJudgements({ status: 'error', problem: readProblemOf(error) }),
     )
-  }, [api, siteId, judgementFilter])
+  }, [api, siteId, judgementFilter, f2])
 
   const readPlansNow = useCallback(() => {
     if (!can.plansRead) return Promise.resolve()
@@ -518,11 +517,14 @@ export function HealthPage() {
   const more = async (kind: 'due' | 'judgements') => {
     if (kind === 'due') {
       if (due?.status !== 'ready' || !due.value.more || dueMore) return
+      const turn = turns.current.due
       setDueMore(true)
       try {
         const answer = await listVisits(api, visitQuery, due.value.rows.length)
+        if (turn !== turns.current.due) return // the list was asked otherwise meanwhile
         setDue((current) => (current?.status === 'ready' ? { status: 'ready', value: { ...current.value, rows: [...current.value.rows, ...answer.visits.filter((row) => !current.value.rows.some((seen) => seen.id === row.id))], more: answer.more } } : current))
       } catch (error) {
+        if (turn !== turns.current.due) return
         setNotice({ tone: 'warning', key: readProblemOf(error) === 'problem.read' ? 'notice.moreFailed' : readProblemOf(error) })
       } finally {
         setDueMore(false)
@@ -530,11 +532,14 @@ export function HealthPage() {
       return
     }
     if (judgements?.status !== 'ready' || !judgements.value.more || judgementsMore) return
+    const turn = turns.current.judgements
     setJudgementsMore(true)
     try {
-      const answer = await listJudgements(api, siteId, judgementFilter, judgements.value.rows.length)
+      const answer = await listJudgements(api, siteId, judgementFilter, f2, judgements.value.rows.length)
+      if (turn !== turns.current.judgements) return
       setJudgements((current) => (current?.status === 'ready' ? { status: 'ready', value: { rows: [...current.value.rows, ...answer.judgements.filter((row) => !current.value.rows.some((seen) => seen.id === row.id))], more: answer.more } } : current))
     } catch (error) {
+      if (turn !== turns.current.judgements) return
       setNotice({ tone: 'warning', key: readProblemOf(error) === 'problem.read' ? 'notice.moreFailed' : readProblemOf(error) })
     } finally {
       setJudgementsMore(false)

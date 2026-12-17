@@ -3,7 +3,7 @@
    places the card's bar, the cells (prototype v2.css .pcell / .pmeta / .pin2 / .pst / .szb / .cin.brk, :658-679), the customer chips
    (.brandchips / .bchip, :582-584) and the page's column. */
 
-/* ---- the page: chips → note → one card per customer; nothing wider than the screen (the grid scrolls inside its card) ---- */
+/* ---- the page: filter bar → chips → note → one card per customer; nothing wider than the screen (the grid scrolls inside its card) ---- */
 .fw-agr-page {
   display: flex;
   flex-direction: column;

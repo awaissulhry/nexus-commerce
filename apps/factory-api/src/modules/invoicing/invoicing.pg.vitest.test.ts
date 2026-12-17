@@ -458,6 +458,32 @@ describe('the walls', () => {
     expect((await wall('companyTwo', 'GET', `/invoicing/invoices?partyId=${ids.itCustomer}`)).body.invoices).toEqual([])
   })
 
+  // N33: the filter bar. What is paid and the due day are worked out, so each page is filled before it is cut.
+  it('N33: the filter bar holds over every page, whatever is worked out; a money filter needs the price grain; another company has no choices', async () => {
+    const bar = (term: string) => `/invoicing/invoices?limit=1&f=${encodeURIComponent(term)}`
+    const pages = async (term: string) => {
+      const ids: string[] = []
+      for (let cursor: string | null = ''; cursor !== null; ) {
+        const { status, body } = await wall('withPrice', 'GET', `${bar(term)}${cursor ? `&cursor=${cursor}` : ''}`)
+        expect(status, term).toBe(200)
+        expect(body.invoices.length).toBeLessThanOrEqual(1)
+        ids.push(...body.invoices.map((row: Json) => row.id))
+        cursor = body.nextCursor
+      }
+      return ids
+    }
+    const all = (await wall('withPrice', 'GET', '/invoicing/invoices?limit=200')).body.invoices as Json[]
+    const collects = all.filter((row) => row.status !== 'DRAFT' && row.docType !== 'TD02' && row.docType !== 'TD04')
+    expect(await pages('payment:PAID')).toEqual(collects.filter((row) => row.openAmount <= 0).map((row) => row.id))
+    expect(await pages('payment:UNPAID,PART_PAID,OVERDUE')).toEqual(collects.filter((row) => row.openAmount > 0).map((row) => row.id))
+    expect(await pages('due:none')).toEqual(all.filter((row) => !row.dueDate || !['TD01', 'TD24'].includes(row.docType)).map((row) => row.id))
+    expect(await pages(`customer:${ids.itCustomer};gross>=183000`)).toEqual(all.filter((row) => row.buyerPartyId === ids.itCustomer && row.grossTotal >= 183000).map((row) => row.id))
+    expect(await pages(`order:${ids.order}`)).toContain(invoiceId)
+    for (const term of ['payment:PAID', 'due:late', 'gross>=1']) expect((await wall('noPrice', 'GET', bar(term))).status, term).toBe(403)
+    expect((await wall('withPrice', 'GET', bar('payment:LATER'))).status).toBe(400)
+    expect((await wall('companyTwo', 'GET', bar(`customer:${ids.itCustomer}`))).body.invoices).toEqual([])
+  })
+
   it('a floor device and a portal session are refused', async () => {
     for (const session of ['floor', 'partner']) {
       expect((await wall(session, 'GET', '/invoicing/invoices')).status).toBe(403)

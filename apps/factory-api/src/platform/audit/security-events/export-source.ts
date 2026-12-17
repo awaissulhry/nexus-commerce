@@ -1,13 +1,14 @@
 import { SECURITY_EVENTS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { SECURITY_EVENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { defineExportSource } from '../../exports/source'
+import { barTermWith, defineExportSource } from '../../exports/source'
 import { holdsEverywhere } from '../reads/everywhere'
 import { SECURITY_EVENT_KINDS, SECURITY_EVENT_VIEWS, SECURITY_SURFACES, type SecurityEventKindCode, type SecurityEventView } from './contract'
 import { eventViewsOf, securityEventsPage, securityEventsWhere, type SecurityEventsQuery } from './read'
 
 /**
  * Admin › Access › Security & health, "Download security events (CSV)" (design admin.security; B-W2b-399, PLT-075): the events
- * as the screen lists them, through the same read (security.events.view over every company). The address: `kind` (one or a
+ * as the screen lists them, through the same read (security.events.view over every company). The address: `f` (N33: the filter bar), `kind` (one or a
  * comma list), `view` (failed-sign-ins, exports), `surface`, `who`, `ip`, `type` + `record`, `from`, `to`. Newest first. Who is
  * an office or portal person's name, else in words (a floor worker never by name); details as `key: code` pairs.
  */
@@ -30,10 +31,9 @@ export const securityEventsExport = defineExportSource<SecurityEventsQuery, Secu
       .filter((kind): kind is SecurityEventKindCode => (SECURITY_EVENT_KINDS as readonly string[]).includes(kind))
     const type = address.get('type')
     return {
+      f: barTermWith(address, SECURITY_EVENT_FILTERS, { who: idOf(address.get('who')), surface: oneOf(SECURITY_SURFACES, address.get('surface')) }),
       ...(kinds.length > 0 ? { kind: kinds } : {}),
       ...(oneOf(SECURITY_EVENT_VIEWS, address.get('view')) ? { view: oneOf(SECURITY_EVENT_VIEWS, address.get('view')) } : {}),
-      ...(oneOf(SECURITY_SURFACES, address.get('surface')) ? { surface: oneOf(SECURITY_SURFACES, address.get('surface')) } : {}),
-      ...(idOf(address.get('who')) ? { actorId: idOf(address.get('who')) } : {}),
       ...(address.get('ip') ? { ip: address.get('ip')!.trim().slice(0, 45) } : {}),
       ...(type && /^[A-Z][A-Za-z0-9]{0,63}$/.test(type) ? { recordType: type } : {}),
       ...(idOf(address.get('record')) ? { recordId: idOf(address.get('record')) } : {}),
@@ -45,7 +45,7 @@ export const securityEventsExport = defineExportSource<SecurityEventsQuery, Secu
     return actor.audience === 'office' && holdsEverywhere(actor.grants, SECURITY_EVENTS_VIEW) ? null : 'The security events are exported only by the administrators and the Owner: it needs the right to see them over every company.'
   },
   async read(caller, query, cursor, limit) {
-    const where = securityEventsWhere(query)
+    const where = securityEventsWhere(caller, query)
     return caller.withClient(async (client) => {
       const { rows, nextBefore } = await securityEventsPage(client, where, cursor, limit)
       return { rows: await eventViewsOf(client, rows), next: nextBefore }

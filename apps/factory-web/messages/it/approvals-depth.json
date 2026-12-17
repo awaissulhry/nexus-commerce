@@ -139,9 +139,6 @@
   "countAtLeast": "Almeno {count} richieste",
   "search": "Cerca richieste",
   "filter": {
-    "kind": "Tipo di richiesta",
-    "anyKind": "Ogni tipo",
-    "kindCount": "{kind} ({count})",
     "changedChip": "Cambiate dopo la richiesta",
     "changedOff": "Mostra di nuovo tutte le richieste"
   },

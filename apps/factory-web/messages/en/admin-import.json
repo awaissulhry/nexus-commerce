@@ -27,7 +27,10 @@
       "rowsApplied": "{applied} written · {skipped} skipped · {refused} refused",
       "rowsPlanned": "{create} new · {update} changed · {unchanged} unchanged · {refused} refused",
       "count_one": "{count} import",
-      "count_other": "{count} imports"
+      "count_other": "{count} imports",
+      "refused": "Has refused rows",
+      "older": "Show older",
+      "loadingOlder": "Reading older imports…"
     },
     "col": {
       "importer": "What",

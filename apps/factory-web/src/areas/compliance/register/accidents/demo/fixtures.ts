@@ -40,7 +40,7 @@ export const ROWS: ReportRow[] = [
   { id: id(4), number: 'PSR-DEMO-0004', companyId: COMPANY, source: 'OFFICE', receivedAt: '2026-10-28T09:00:00Z', status: 'CLOSED', seen: true, party: null, style, serial: 'SN-DEMO-000123', garmentSerial: 'SN-DEMO-000123', batchNumber: null, garmentBatch: 'L-2231', size: '52', occurredOn: '2026-10-25', case: { id: id(104), number: 'SVC-DEMO-0004', status: 'CLOSED' }, filed: true, accident: { outcome: 'MINOR_HARM', told: false, mustTell: false }, ownerId: id(801), version: 6 },
 ]
 
-export const COUNTS: ReportCounts = { tiles: { notSeen: 1, assessing: 2, accidentsToTell: 1 }, rows: { open: 3, new: 1, assessing: 2, closed: 1, all: 4 }, asOf: AS_OF }
+export const COUNTS: ReportCounts = { tiles: { notSeen: 1, assessing: 2, accidentsToTell: 1 }, rows: { open: 3, new: 1, notSeen: 1, assessing: 2, closed: 1, all: 4 }, asOf: AS_OF }
 
 const revision = (n: number, over: Partial<Revision> = {}): Revision => ({
   id: id(200 + n),

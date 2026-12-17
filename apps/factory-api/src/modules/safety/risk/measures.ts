@@ -8,8 +8,10 @@ import { addDays } from '@nexus/factory-domain/safety/calendar/rules'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
 import { SAFETY_RISK_MANAGE } from '@nexus/factory-domain/safety/risk/permissions'
 import { farRefusal, isFinal, measureProblems, moveRefusal, OPEN_MEASURE_STATUSES, OWNER_MOVES, PLAN_LAW, RISK_LIMITS, type MeasureSource, type MeasureStatus, type RiskRefusal } from '@nexus/factory-domain/safety/risk/rules'
+import { RISK_MEASURE_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { assertMayAt, assertMayWriteAt, assertVersion, bodyIssue, dateOf, dayOrNull, mayAt, officeOf, problemsError, refuse, siteScope, todayOf } from '../organisation/access'
 import { MEASURE_SELECT, measureViews, ownersAt, readAssessment, readMeasure, type AssessmentRow, type MeasureRow } from './store'
 
@@ -61,11 +63,24 @@ function viewWhere(view: MeasuresView, context: OfficeContext, today: BusinessDa
   }
 }
 
+/** N33 — the improvement plan's filter bar; `without` = the fields a tile sets itself. Never its owner (a person). */
+export function measureBar(context: OfficeContext, term: string | undefined, today: BusinessDate, ...without: readonly string[]): Prisma.RiskMeasureWhereInput {
+  const asks = new Map([...asksOf(actorOf(context), RISK_MEASURE_FILTERS, term)].filter(([key]) => !without.includes(key)))
+  return filterWhere<typeof RISK_MEASURE_FILTERS, Prisma.RiskMeasureWhereInput>(RISK_MEASURE_FILTERS, asks, {
+    status: (ask) => ({ status: { in: ask.values as MeasureStatus[] } }),
+    source: (ask) => ({ source: { in: ask.values as MeasureSource[] } }),
+    role: (ask) => ({ roleSheetIds: { hasSome: [...ask.values] } }),
+    due: (ask) => dayWhere<Prisma.RiskMeasureWhereInput>(ask, { today, open: { status: { in: [...OPEN_MEASURE_STATUSES] } }, column: (value) => ({ dueOn: value }) }),
+    site: (ask) => ({ siteId: { in: [...ask.values] } }),
+  })
+}
+
 /** GET /safety/risk/measures. */
-export async function listMeasures(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined; readonly assessmentId?: string | undefined; readonly view?: MeasuresView | undefined; readonly limit?: number | undefined }, now: Date = new Date()) {
+export async function listMeasures(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined; readonly assessmentId?: string | undefined; readonly view?: MeasuresView | undefined; readonly f?: string | undefined; readonly limit?: number | undefined }, now: Date = new Date()) {
   const context = officeOf(caller)
   const today = todayOf(now)
   const limit = query.limit ?? RISK_LIMITS.list
+  const bar = measureBar(context, query.f, today)
   return caller.withClient(async (client) => {
     const rows = (await client.riskMeasure.findMany({
       where: {
@@ -73,6 +88,7 @@ export async function listMeasures(caller: CommandCaller, query: { readonly comp
           siteScope(context, SAFETY_VIEW) as Prisma.RiskMeasureWhereInput,
           { ...(query.companyId ? { companyId: query.companyId } : {}), ...(query.siteId ? { siteId: query.siteId } : {}), ...(query.assessmentId ? { assessmentId: query.assessmentId } : {}) },
           viewWhere(query.view ?? 'open', context, today),
+          bar,
         ],
       },
       orderBy: [{ dueOn: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }, { id: 'asc' }],

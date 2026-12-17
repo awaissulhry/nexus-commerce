@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Metric, MenuItemDef } from '@nexus/ui/components'
+import { ASKED_DECLARATION_FILTERS, MATERIAL_PROFILE_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
+import { termOfAddress, withOlder } from '../../../../../list-frame/filters/model'
 import type { ListKey } from '../../../../../list-frame/model'
 
 /**
@@ -31,26 +33,26 @@ export const viewOfKey = (key: string): TestsView | null => (/^[1-4]$/.test(key)
 export const DEPTH_TILES = ['declarationsOverdue', 'profilesIncomplete', 'rerequest'] as const
 export type DepthTile = (typeof DEPTH_TILES)[number]
 
-/** Each tile's view and filter (pressing it again clears the filter, the view stays). */
-export const DEPTH_TILE_FILTER: Readonly<Record<DepthTile, { view: DepthView; term: string; value: string }>> = {
-  declarationsOverdue: { view: 'declarations', term: 'shown', value: 'OVERDUE' },
-  profilesIncomplete: { view: 'profiles', term: 'state', value: 'INCOMPLETE' },
-  rerequest: { view: 'declarations', term: 'shown', value: 'REREQUEST_NEEDED' },
+/** Each tile's view and filter: what the view's bar says (N33). Pressing it again clears the filter, the view stays. */
+export const DEPTH_TILE_FILTER: Readonly<Record<DepthTile, { view: DepthView; f: string }>> = {
+  // Past their day and not answered: what the tile counts (a sent one becomes OVERDUE only when the night's job has run).
+  declarationsOverdue: { view: 'declarations', f: 'due:late' },
+  profilesIncomplete: { view: 'profiles', f: 'state:INCOMPLETE' },
+  rerequest: { view: 'declarations', f: 'status:REREQUEST_NEEDED' },
 }
 
 export const tileHref = (prefix: string, tile: DepthTile): string => {
   const filter = DEPTH_TILE_FILTER[tile]
-  return `${prefix}/compliance/tests?view=${filter.view}&${filter.term}=${filter.value}`
+  return `${prefix}/compliance/tests?view=${filter.view}&f=${encodeURIComponent(filter.f)}`
 }
 
-/** The tile the address shows pressed (its view and filter), or null. */
+/** The tile the address shows pressed, or null: its view with its filter and no other (its number is of every row). */
 export function activeDepthTile(params: { get(name: string): string | null } | null | undefined): DepthTile | null {
   const view = params?.get('view') ?? ''
-  for (const tile of DEPTH_TILES) {
-    const filter = DEPTH_TILE_FILTER[tile]
-    if (filter.view === view && params?.get(filter.term) === filter.value) return tile
-  }
-  return null
+  if (params?.get('q')?.trim()) return null
+  // An older link's own terms say the same as the bar's.
+  const f = view === 'profiles' ? withOlder(MATERIAL_PROFILE_FILTERS, termOfAddress(params), { state: params?.get('state') }) : withOlder(ASKED_DECLARATION_FILTERS, termOfAddress(params), { status: params?.get('shown') })
+  return DEPTH_TILES.find((tile) => DEPTH_TILE_FILTER[tile].view === view && DEPTH_TILE_FILTER[tile].f === f) ?? null
 }
 
 /** One tile's count: not read yet (undefined), unknown (null: the read failed or the person may not read it), a number. */

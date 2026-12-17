@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { NO_DEPTH } from './depth/model'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -22,7 +23,12 @@ import {
   jobSettled,
   labelsCsvRows,
   languagesTyped,
-  LIST_CAP,
+  LABEL_BAR,
+  LABEL_TILES,
+  labelChoices,
+  labelFiltersOf,
+  labelsQuery,
+  type LabelFilters,
   localActivation,
   localRender,
   mmWords,
@@ -61,28 +67,42 @@ describe('who may do what (the role templates)', () => {
   })
 })
 
+const show = (filters: Partial<LabelFilters> = {}): LabelFilters => ({ view: 'all', f: '', q: '', ...filters })
+
 describe('the list: views, search, tiles, CSV', () => {
   it('reads ?view= (else every label) and searches code, name, style and maker', () => {
     expect([viewOf('drafts'), viewOf('nonsense'), viewOf(null)]).toEqual(['drafts', 'all', 'all'])
-    expect(viewRows(ROWS, 'drafts', '').map((row) => row.code)).toEqual(['LBL-DEMO-GLV-01', 'LBL-DEMO-JKT-01', 'LBL-DEMO-TSH-01', 'LBL-DEMO-VST-01'])
-    expect(viewRows(ROWS, 'all', 'jkt').map((row) => `${row.code} r${row.revision}`)).toEqual(['LBL-DEMO-JKT-01 r1', 'LBL-DEMO-JKT-01 r2'])
-    expect(viewRows(ROWS, 'active', 'officina').length).toBe(2)
+    expect(viewRows(ROWS, show({ view: 'drafts' })).map((row) => row.code)).toEqual(['LBL-DEMO-GLV-01', 'LBL-DEMO-JKT-01', 'LBL-DEMO-TSH-01', 'LBL-DEMO-VST-01'])
+    expect(viewRows(ROWS, show({ q: 'jkt' })).map((row) => `${row.code} r${row.revision}`)).toEqual(['LBL-DEMO-JKT-01 r1', 'LBL-DEMO-JKT-01 r2'])
+    expect(viewRows(ROWS, show({ view: 'active', q: 'officina' })).length).toBe(2)
   })
 
-  it('a tile counts its view; unknown is null (drawn "—"), being read undefined; 500 read means "500+"', () => {
+  it('a tile counts its view; unknown is null (drawn "—"), being read undefined', () => {
     // B-W2b-270: the W2b tiles are being read until their own reads land.
-    expect(tileCounts(ROWS, false)).toEqual({
-      active: { count: 2, atLeast: false },
-      drafts: { count: 4, atLeast: false },
-      artwork: { count: undefined, atLeast: false },
-      translations: { count: undefined, atLeast: false },
-      retired: { count: 1, atLeast: false },
-    })
-    expect(tileCounts(null, true).active).toEqual({ count: null, atLeast: false })
-    expect(tileCounts(null, false).active.count).toBeUndefined()
-    const full = Array.from({ length: LIST_CAP }, () => SHARED_R1)
-    expect(tileCounts(full, false).active.atLeast).toBe(true)
+    expect(tileCounts(ROWS, false)).toEqual({ active: 2, drafts: 4, artwork: undefined, translations: undefined, retired: 1 })
+    expect(tileCounts(null, true).active).toBeNull()
+    expect(tileCounts(null, false).active).toBeUndefined()
     expect(MANY.length).toBeGreaterThan(30)
+  })
+
+  it('N33: the bar beside the view and the search, in the address; a tile counts what it shows when it is pressed', () => {
+    expect(labelFiltersOf(new URLSearchParams(labelsQuery(show({ view: 'artwork', f: 'language:de', q: 'jkt' }))))).toEqual(show({ view: 'artwork', f: 'language:de', q: 'jkt' }))
+    expect(labelsQuery(show())).toBe('')
+    const german = ROWS.filter((row) => row.languages.includes('de'))
+    expect(german.length).toBeGreaterThan(0)
+    expect(viewRows(ROWS, show({ f: 'language:de' }))).toEqual(german)
+    expect(viewRows(ROWS, show({ f: `product:${JACKET_R1.style!.id};status:ACTIVE,DRAFT` })).map((row) => row.revision)).toEqual([1, 2])
+    expect(viewRows(ROWS, show({ f: 'kind:GLOVE_MARKING' })).every((row) => row.kind === 'GLOVE_MARKING')).toBe(true)
+    // One status is its own tile; a status a view never shows opens every label.
+    expect(LABEL_BAR.change(show(), 'status:DRAFT')).toEqual({ view: 'drafts', f: '' })
+    expect(LABEL_BAR.change(show({ view: 'artwork' }), 'status:RETIRED,ACTIVE')).toEqual({ view: 'all', f: 'status:RETIRED,ACTIVE' })
+    const depth = { ...NO_DEPTH, waiting: new Set([JACKET_R2.id]), gaps: new Map() }
+    for (const filters of [show(), show({ f: 'language:de;status:DRAFT' }), show({ view: 'drafts', q: 'demo' })]) {
+      for (const tile of LABEL_TILES) expect(tileCounts(ROWS, false, depth, filters)[tile], `${filters.f} ${tile}`).toBe(viewRows(ROWS, { ...filters, ...LABEL_BAR.view(filters, tile) }, depth).length)
+    }
+    const choices = labelChoices(ROWS)
+    expect(choices.language!.find((choice) => choice.value === 'de')!.names).toEqual({ en: 'German', it: 'Tedesco' })
+    expect(choices.product!.some((choice) => choice.value === JACKET_R1.style!.id && choice.label.startsWith('DEMO-JKT-01'))).toBe(true)
   })
 
   it('a CSV row per label, the API’s codes and sizes as written by a person', () => {

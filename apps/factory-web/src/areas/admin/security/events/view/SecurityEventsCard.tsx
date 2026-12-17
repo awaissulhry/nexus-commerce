@@ -4,18 +4,20 @@ import { useMemo, useState } from 'react'
 import { Search, ShieldAlert } from 'lucide-react'
 import { Banner, Card, KeyValue } from '@nexus/ui/components'
 import { type ColDef } from '@nexus/ui/grid'
-import { Button, Input, Pill, SegmentedControl, Select, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Input, Pill, SegmentedControl, Spinner, Tag } from '@nexus/ui/primitives'
 import { DetailModal } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { Translate } from '../../../../../lib/i18n/messages'
+import { SECURITY_EVENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { countryName } from '../../../../me/sessions/model'
 import { cellOf } from '../../../shared/view/cells'
 import { FrameState, ListKeysHelp } from '../../../shared/view/parts'
 import { permissionKey } from '../../../shared/view/PermissionMatrix'
-import { SECURITY_SURFACES, type SecurityEvent } from '../api'
-import { detailLines, filterCount, looksLikeAddress, NO_EVENT_FILTERS, RESULT_TONE, summaryOf, whoWords, type EventFilters } from '../model'
+import type { SecurityEvent } from '../api'
+import { detailLines, filterCount, looksLikeAddress, NO_EVENT_FILTERS, RESULT_TONE, summaryOf, viewPicked, whoWords, type EventFilters } from '../model'
 import '../../sessions/security-depth.css'
 
 export interface SecurityEventsModel {
@@ -31,6 +33,8 @@ export interface SecurityEventsModel {
 
 export interface SecurityEventsActions {
   onFilters?: (filters: EventFilters) => void
+  /** N33: the filter bar's new term. */
+  onBar?: (term: string) => void
   onOpen?: (eventId: string | null) => void
   onOlder?: () => void
   onRetry?: () => void
@@ -90,7 +94,7 @@ export function eventColumns(words: { t: Translate; permission: (name: string) =
  * Admin › Security › Security events (SCR-166 section `events`, B-W2b-413; PLT-075): failed sign-ins, lockouts, two-factor
  * changes, refusals, role changes, exports — time, the event in words, who (or "unknown"), the address's country, the result
  * — in the Office list frame (listKey `admin.security`: its Export ▾ is "Download security events (CSV)", the address's terms
- * are the export's), saved filters All · Failed sign-ins · Exports, the surface, an address typed; a row opens the event
+ * are the export's), saved filters All · Failed sign-ins · Exports, the filter bar (N33), an address typed; a row opens the event
  * (pop:event, J / K) with the other events from the same address. Rows only. Fetches nothing.
  */
 export function SecurityEventsCard({ model, actions }: { model: SecurityEventsModel; actions?: SecurityEventsActions }) {
@@ -110,7 +114,7 @@ export function SecurityEventsCard({ model, actions }: { model: SecurityEventsMo
   const state = model.problem ? (
     <FrameState problem={model.problem} onRetry={actions?.onRetry} />
   ) : events && events.length === 0 ? (
-    filterCount(filters) > 0 ? (
+    filters.f ? undefined /* N33: the frame says it */ : filterCount(filters) > 0 ? (
       <FrameState noMatch={{ onClear: () => actions?.onFilters?.(NO_EVENT_FILTERS), clearLabel: t('events.clear') }} />
     ) : (
       <FrameState empty={{ icon: <ShieldAlert size={24} aria-hidden />, title: t('events.empty.title'), body: t('events.empty.body') }} />
@@ -152,24 +156,16 @@ export function SecurityEventsCard({ model, actions }: { model: SecurityEventsMo
                   ariaLabel={t('events.view.label')}
                   size="sm"
                   value={filters.view ?? 'all'}
-                  onChange={(value) => set({ view: value === 'all' ? null : (value as EventFilters['view']) })}
+                  onChange={(value) => actions?.onFilters?.(viewPicked(filters, value === 'all' ? null : (value as EventFilters['view'])))}
                   options={(['all', 'failed-sign-ins', 'exports'] as const).map((value) => ({ value, label: t(`events.view.${value}`) }))}
                 />
-                <Select size="sm" aria-label={t('events.surface.label')} title={t('events.surface.label')} value={filters.surface ?? ''} onChange={(event) => set({ surface: (event.target.value || null) as EventFilters['surface'] })}>
-                  <option value="">{t('events.surface.any')}</option>
-                  {SECURITY_SURFACES.map((surface) => (
-                    <option key={surface} value={surface}>
-                      {t(`events.surface.${surface}`)}
-                    </option>
-                  ))}
-                </Select>
                 {filterCount(filters) > 0 && (
                   <Button
                     size="sm"
                     variant="quiet"
                     onClick={() => {
                       setTyped('')
-                      actions?.onFilters?.(NO_EVENT_FILTERS)
+                      actions?.onFilters?.({ ...NO_EVENT_FILTERS, f: filters.f })
                     }}
                   >
                     {t('events.clear')}
@@ -177,6 +173,12 @@ export function SecurityEventsCard({ model, actions }: { model: SecurityEventsMo
                 )}
               </span>
             }
+            filter={listFilter(SECURITY_EVENT_FILTERS, {
+              term: filters.f,
+              onTerm: (next) => actions?.onBar?.(next),
+              words: { event: (value) => t(`events.kind.${value}`), surface: (value) => t(`events.surface.${value}`), result: (value) => t(`events.result.${value}`) },
+              labels: { event: t('events.col.event'), who: t('events.col.who'), surface: t('events.surface.label'), result: t('events.col.result') },
+            })}
             more={events && events.length > 0 && model.nextBefore ? { label: t('events.older'), onMore: () => actions?.onOlder?.(), held: model.older.loading ? t('events.held.older') : null } : null}
             onHelp={() => setHelp(true)}
             onOpen={(event) => actions?.onOpen?.(event.id)}

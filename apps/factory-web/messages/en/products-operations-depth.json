@@ -248,6 +248,17 @@
     "confirmTitle_one": "Approve {count} SMV change?",
     "confirmTitle_other": "Approve {count} SMV changes?",
     "confirmIntro": "Each takes effect on its day (at once when its day has come), for routings that follow the library and new piece rates.",
+    "truncated": "Only the oldest {count} are listed here: the tile above counts all of them.",
+    "filter": {
+      "raised": "Proposed on",
+      "direction": "New SMV",
+      "change": "Change in minutes"
+    },
+    "direction": {
+      "MORE": "More minutes",
+      "FEWER": "Fewer minutes",
+      "SAME": "Same minutes"
+    },
     "col": {
       "operation": "Operation",
       "change": "Old → new SMV",

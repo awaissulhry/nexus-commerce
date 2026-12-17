@@ -9,6 +9,8 @@ import { Button, InfoTip, Input, Pill, SegmentedControl, Skeleton, Tag, Toggle }
 import { CellSaveMark, Listbox, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
+import { OWN_FIELD_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
+import { listFilter, rowChoices } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
 import type { LiveState } from '../../../../shell/live/use-live'
@@ -63,6 +65,8 @@ export interface FieldsViewModel {
   recordType: RecordKey | null
   tab: 'fields' | 'picklists'
   archived: boolean
+  /** N33: the filter bar's term. */
+  f?: string
   /** The picklist the address names. */
   listId: string | null
   /** When the editor was read (the band's AsOf) and "now" for it. */
@@ -91,6 +95,8 @@ export interface FieldsActions {
   onType?: (type: RecordKey) => void
   onTab?: (tab: 'fields' | 'picklists') => void
   onArchived?: (on: boolean) => void
+  /** N33: the filter bar's new term. */
+  onBar?: (f: string) => void
   onRetry?: () => void
   onDialog?: (dialog: FieldsDialogState | null) => void
   onCell?: (field: EditorField, cell: FieldCell, value: string | boolean) => void
@@ -166,9 +172,11 @@ function Fields({ model, actions }: { model: FieldsViewModel; actions?: FieldsAc
   useEffect(() => setSelected(model.selected ?? []), [model.selected, model.recordType])
   useEffect(() => setQuery(model.query ?? ''), [model.query, model.recordType])
   const all = editor?.fields ?? []
-  const rows = useMemo(() => shownFields(all, { archived: model.archived, query }), [all, model.archived, query])
+  const rows = useMemo(() => shownFields(all, { archived: model.archived, query, f: model.f }), [all, model.archived, query, model.f])
   const rowsKey = all.map((field) => field.id).join(',')
   useEffect(() => setSelected((current) => current.filter((id) => all.some((field) => field.id === id))), [rowsKey])
+  // N33: a row the bar hides is no longer ticked (a bulk action never reaches what is not shown).
+  useEffect(() => setSelected((current) => current.filter((id) => rows.some((field) => field.id === id))), [model.f])
   const picked = all.filter((field) => selected.includes(field.id))
   const latest = useRef({ model, actions })
   latest.current = { model, actions }
@@ -350,10 +358,11 @@ function Fields({ model, actions }: { model: FieldsViewModel; actions?: FieldsAc
   }
 
   const searching = query.trim() !== ''
+  const narrowed = searching || Boolean(model.f) // N33: rows move only among the rows all shown
   const archiveHeld = stateHeld(picked, 'ARCHIVED', model.busy)
   const restoreHeld = stateHeld(picked, 'ACTIVE', model.busy)
-  const upHeld = moveHeld(all, selected, -1, model.busy, searching)
-  const downHeld = moveHeld(all, selected, 1, model.busy, searching)
+  const upHeld = moveHeld(all, selected, -1, model.busy, narrowed)
+  const downHeld = moveHeld(all, selected, 1, model.busy, narrowed)
   const addHeld = !ready ? 'wait.loading' : !canManage ? 'wait.noManage' : null
   const ownKeys: ListKey[] = canManage
     ? [
@@ -379,7 +388,7 @@ function Fields({ model, actions }: { model: FieldsViewModel; actions?: FieldsAc
         }
       />
     )
-  } else if (ready && rows.length === 0) {
+  } else if (ready && rows.length === 0 && !model.f /* N33: else the frame says it */) {
     fieldsState = (
       <EmptyState
         title={searching ? t('fields.noMatch') : t('fields.allArchived')}
@@ -490,6 +499,16 @@ function Fields({ model, actions }: { model: FieldsViewModel; actions?: FieldsAc
                   <span>{t('fields.showArchived')}</span>
                 </label>
               }
+              filter={listFilter(OWN_FIELD_FILTERS, {
+                term: model.f ?? '',
+                onTerm: (f) => actions?.onBar?.(f),
+                words: { type: (value) => t(`type.${value}`), state: (value) => t(`state.${value}`), audience: (value) => t(`audience.${value}`) },
+                labels: { type: t('col.type'), state: t('col.state'), audience: t('col.audience'), section: t('col.section'), required: t('col.required'), portal: t('col.portal'), customer: t('col.customer') },
+                own: {
+                  section: rowChoices(ready ? all : null, (field) => ({ value: field.section, label: sectionText(field.section) ?? t('section.custom') })),
+                  customer: rowChoices(ready ? all : null, (field) => ({ value: field.partyId ?? 'EVERY', label: t(customerLineOf(field).key, customerLineOf(field).params) })),
+                },
+              })}
               selection={
                 canManage && ready
                   ? {

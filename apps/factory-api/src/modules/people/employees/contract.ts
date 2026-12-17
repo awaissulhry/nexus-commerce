@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { EMPLOYEE_CONTRACTS, EMPLOYEE_KINDS, EMPLOYEE_LIMITS, EMPLOYEE_ROWS, EMPLOYEE_STATUSES, EMPLOYEE_TILES, LIFECYCLES, NEXT_STEPS } from '@nexus/factory-domain/people/employees/rules'
 import { LEAVER_CASE_STATUSES, LEAVER_STEP_KINDS, LEAVER_STEP_STATUSES, STEP_PLACES } from '@nexus/factory-domain/people/leavers/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 
 /**
  * The employee routes (B-W2b-26; MES-208, MES-209, MES-211; design people.employees SCR-084 list, SCR-085 record).
@@ -70,6 +71,8 @@ export const listEmployeesContract = defineContract({
     lineId: id().optional(),
     /** The name, the floor name or the employee code contains it. */
     q: z.string().trim().min(1).max(80).optional(),
+    /** N33: the filter bar (EMPLOYEE_FILTERS). */
+    f: filterTerm(),
     cursor: id().optional(),
     limit: z.coerce.number().int().min(1).max(500).default(100),
   }),
@@ -77,7 +80,14 @@ export const listEmployeesContract = defineContract({
 })
 
 export const employeeCountsContract = defineContract({
-  querystring: input({ siteId: id().optional(), companyId: id().optional() }),
+  querystring: input({
+    siteId: id().optional(),
+    companyId: id().optional(),
+    /** N33: the tiles count under the search and the bar; `f3`: the bar of the floor workers with no record (their tile). The data problems are always every one. */
+    q: z.string().trim().min(1).max(80).optional(),
+    f: filterTerm(),
+    f3: filterTerm(),
+  }),
   response: {
     200: output({
       tiles: tileCounts,
@@ -98,7 +108,8 @@ const workerOut = output({
 })
 
 export const unlinkedWorkersContract = defineContract({
-  querystring: input({ siteId: id().optional(), companyId: id().optional() }),
+  /** N33: `f` is this list's own bar (UNLINKED_WORKER_FILTERS). */
+  querystring: input({ siteId: id().optional(), companyId: id().optional(), f: filterTerm() }),
   response: { 200: output({ workers: z.array(workerOut), complete: z.boolean() }) },
 })
 

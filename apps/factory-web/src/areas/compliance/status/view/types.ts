@@ -41,10 +41,6 @@ export interface StatusModel {
   readonly board: Read<Board>
   readonly feed: Read<Feed>
   readonly expiries: Read<Expiries>
-  /** The markets seen on the board (the markets picker keeps them while some are picked). */
-  readonly knownMarkets: readonly { readonly code: string; readonly name: string }[]
-  /** The brands seen on the board (the brand picker). */
-  readonly brands: readonly { readonly id: string; readonly code: string; readonly name: string }[]
   readonly live: LiveState
   readonly asOf: string | null
   readonly layout: SectionLayoutValue

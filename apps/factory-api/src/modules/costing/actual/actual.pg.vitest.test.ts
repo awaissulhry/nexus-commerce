@@ -492,6 +492,39 @@ describe('B-W2b-22: the method apart from the overhead, the catch-up, the filter
     expect((await call('finance', 'GET', '/costing/margins?ids=not-an-id')).statusCode).toBe(400)
   })
 
+  it('N33: the filter bar of the work orders, the ledger and the standards; what is computed is kept before the page is cut', async () => {
+    const read = (f: string, rest = '&limit=100') => ok('finance', 'GET', `/costing/work-orders?companyId=${companyA}${rest}&f=${encodeURIComponent(f)}`)
+    const every = await read('')
+    /** Page by page, one row each: a page is never short because its row was filtered out. */
+    const paged = async (f: string) => {
+      const ids: string[] = []
+      for (let cursor: string | null | undefined; cursor !== null; ) {
+        const page = await read(f, `&limit=1${cursor ? `&cursor=${cursor}` : ''}`)
+        if (page.nextCursor) expect(page.rows, f).toHaveLength(1)
+        ids.push(...page.rows.map((row: Json) => row.workOrder.id))
+        cursor = page.nextCursor
+      }
+      return ids
+    }
+    for (const over of [true, false]) expect(await paged(`over:${over ? 'yes' : 'no'}`)).toEqual(every.rows.filter((row: Json) => row.over === over).map((row: Json) => row.workOrder.id))
+    const mine = every.rows.find((row: Json) => row.workOrder.number === 'SEED-WO-0001')
+    expect(await paged(`reason:${mine.biggestReason}`)).toEqual(every.rows.filter((row: Json) => row.biggestReason === mine.biggestReason).map((row: Json) => row.workOrder.id))
+    // The tile "Over standard" counts under the other fields, whatever is picked for itself.
+    expect((await read('over:no')).tiles.overStandard).toBe(every.tiles.overStandard)
+    expect((await read(`product:${mine.workOrder.style.id};status:IN_PROGRESS`)).rows.map((row: Json) => row.workOrder.id)).toContain(wo())
+    const labour = (await ok('finance', 'GET', `/costing/ledger?companyId=${companyA}&limit=200&f=${encodeURIComponent(`kind:LABOUR;workOrder:${wo()}`)}`)).entries as Json[]
+    expect(labour.length).toBeGreaterThan(0)
+    expect(labour.every((entry) => entry.kind === 'LABOUR' && entry.workOrder.id === wo())).toBe(true)
+    const standards = (await ok('finance', 'GET', `/costing/standards?companyId=${companyA}&limit=200&f=${encodeURIComponent('kind:FINISHED;source:ROLLUP')}`)).standards as Json[]
+    expect(standards.length).toBeGreaterThan(0)
+    expect(standards.every((row) => row.source === 'ROLLUP')).toBe(true)
+    // The work orders of the choices are the list's own; a person of the other company sees none of them.
+    const numbers = async (session: string) => (await ok(session, 'GET', '/list-filters/finance.costing.ledger/workOrder?q=SEED-WO-0001')).choices.map((choice: Json) => choice.label)
+    expect(await numbers('finance')).toEqual(['SEED-WO-0001'])
+    expect(await numbers('companyB')).toEqual([])
+    expect((await call('finance', 'GET', `/costing/work-orders?f=${encodeURIComponent('worker:X')}`)).statusCode).toBe(400)
+  })
+
   it('a finished garment corrected by hand is valued at its frozen standard, not left unvalued (F7 open end)', async () => {
     const [received] = await admin<{ itemId: string; toLocationId: string }>(`SELECT "itemId", "toLocationId" FROM "StockMove" WHERE reason = 'PRODUCTION_RECEIPT' AND "workOrderId" = $1 ORDER BY "occurredAt" LIMIT 1`, [wo()])
     expect((await admin('SELECT "standardCost" FROM "Item" WHERE id = $1', [received!.itemId]))[0]).toEqual({ standardCost: null })

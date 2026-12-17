@@ -142,19 +142,21 @@ describe('people: the area and who may do what', () => {
   })
 })
 
+const EVERYBODY = employeesAddressOf(null)
+
 describe('people: the address and the API\'s own filters', () => {
   it('reads the address and writes it back without defaults (other terms kept)', () => {
     const address = employeesAddressOf(new URLSearchParams('tile=LEAVING&q=ross&view=teams&new=1&mode=cards'))
-    expect(address).toEqual({ tile: 'LEAVING', rows: 'ACTIVE', q: 'ross', view: 'teams', isNew: true, isImport: false, lineId: null })
+    expect(address).toEqual({ tile: 'LEAVING', rows: 'ACTIVE', q: 'ross', view: 'teams', isNew: true, isImport: false, lineId: null, f: '', f2: '', f3: '' })
     expect(employeesAddressText({ ...address, isNew: false }, new URLSearchParams('mode=cards&tile=X'))).toBe('?mode=cards&view=teams&tile=LEAVING&q=ross')
     expect(employeesAddressOf(new URLSearchParams('tile=NOPE&rows=NOPE&view=NOPE'))).toMatchObject({ tile: null, rows: 'ACTIVE', view: 'people' })
   })
 
   it('a tile wins over Rows ▾; My team asks for the team; the default reads everyone active', () => {
-    expect(employeesQuery({ tile: 'AGENCY_ENDING', rows: 'LEFT', q: ' x ' }, null)).toEqual({ tile: 'AGENCY_ENDING', q: 'x' })
-    expect(employeesQuery({ tile: null, rows: 'MY_TEAM', q: '' }, 't1')).toEqual({ teamId: 't1' })
-    expect(employeesQuery({ tile: null, rows: 'ACTIVE', q: '' }, null)).toEqual({})
-    expect(employeesQuery({ tile: null, rows: 'MISSING_DATA', q: '' }, null)).toEqual({ rows: 'MISSING_DATA' })
+    expect(employeesQuery({ ...EVERYBODY, tile: 'AGENCY_ENDING', rows: 'ACTIVE', q: ' x ' }, null)).toEqual({ tile: 'AGENCY_ENDING', q: 'x' })
+    expect(employeesQuery({ ...EVERYBODY, rows: 'MY_TEAM' }, 't1')).toEqual({ teamId: 't1' })
+    expect(employeesQuery(EVERYBODY, null)).toEqual({})
+    expect(employeesQuery({ ...EVERYBODY, rows: 'MISSING_DATA' }, null)).toEqual({ rows: 'MISSING_DATA' })
     expect(isFiltered({ tile: null, rows: 'ACTIVE', q: '' })).toBe(false)
     expect(isFiltered({ tile: null, rows: 'ACTIVE', q: 'a' })).toBe(true)
     expect(ROW_CHOICES).toContain('MY_TEAM')
@@ -265,7 +267,7 @@ describe('people: the calls as the API takes them', () => {
       { status: 200, body: { employees: EMPLOYEE_LIST, nextCursor: 'c1', today: '2026-11-02' } },
       { status: 200, body: { siteId: 's1', purpose: 'PERFORMANCE', open: false, level: 'GROUPS_ONLY', minimumGroupSize: 3, leadsSeeFigures: false, words: ['English words are never drawn'] } },
     ])
-    const page = await listEmployees(api, { ...employeesQuery({ tile: 'STARTING', rows: 'ACTIVE', q: '' }, null), siteId: 's1', limit: 100 })
+    const page = await listEmployees(api, { ...employeesQuery({ ...EVERYBODY, tile: 'STARTING' }, null), siteId: 's1', limit: 100 })
     expect(calls[0]!.url).toBe('/api/people/employees?siteId=s1&tile=STARTING&limit=100')
     expect(page.nextCursor).toBe('c1')
     const sight = await whatYouSee(api, 's1')

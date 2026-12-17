@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { businessDate, id, input, instant, output } from '../../core/contracts'
+import { filterTerm } from '../../views/filters/term' // N33
 import { MAX_STOP_TEXT, STOP_REASONS, STOP_STATES } from './stops'
 
 /**
@@ -19,6 +20,7 @@ export const stopsQuery = input({
   partyId: id().optional(),
   invoiceId: id().optional(),
   state: z.enum(STOP_STATES).default('holding'),
+  f: filterTerm(), // N33: the filter bar
   limit: z.coerce.number().int().min(1).max(500).default(100),
 })
 

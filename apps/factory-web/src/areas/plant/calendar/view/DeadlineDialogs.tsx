@@ -8,7 +8,7 @@ import { DateField, DetailModal, FileDropzone, FileRow, Modal, Textarea } from '
 import { useT } from '../../../../lib/i18n/provider'
 import { DueState } from '../../_shared/calendar/CalendarView'
 import { ACCEPT, type Owner } from '../api'
-import { atField, deadlineEdit, deadlineHeld, doneHeld, listRows, repeatWords, type DeadlineDraft, type Problem, type RepeatChoice } from '../model'
+import { atField, CALENDAR_BAR, deadlineEdit, deadlineHeld, doneHeld, itemsUnder, listRows, repeatWords, type DeadlineDraft, type Problem, type RepeatChoice } from '../model'
 import type { CalendarPageActions, CalendarPageModel, DeadlineNewState, DeadlineOpenState, Read } from '../view-model'
 import { problemText, say, useDay, useWords } from './parts'
 
@@ -111,8 +111,8 @@ export function DeadlineDetail({ model, state, actions }: { model: CalendarPageM
   const record = state.read.status === 'ready' ? state.read.value : null
   const deadline = record?.deadline ?? null
   const items = model.calendar.status === 'ready' ? model.calendar.value.items : null
-  // J / K: the deadlines typed here, in the List's order.
-  const ids = useMemo(() => (items ? listRows(items, model.address.tile).filter((item) => item.kind === 'DEADLINE').map((item) => item.key) : []), [items, model.address.tile])
+  // J / K: the deadlines typed here, in the List's order, under its filter bar.
+  const ids = useMemo(() => (items ? listRows(itemsUnder(items, CALENDAR_BAR.term(model.address), model.today)).filter((item) => item.kind === 'DEADLINE').map((item) => item.key) : []), [items, model.address, model.today])
   const item = items?.find((entry) => entry.key === state.key) ?? null
   const canEdit = !!deadline && deadline.canManage && model.can.manageCalendar && deadline.status === 'OPEN'
   const editHeld = !deadline ? t('common.reading') : !deadline.canManage || !model.can.manageCalendar ? t('held.calendar') : deadline.status !== 'OPEN' ? t(deadline.status === 'DONE' ? 'held.doneAlready' : 'held.cancelledAlready') : null

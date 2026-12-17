@@ -52,7 +52,8 @@ const countsAnswer = z.object({ tiles: z.object({ OVERDUE: z.number().int(), DUE
 export type CountsAnswer = z.infer<typeof countsAnswer>
 
 /** GET /plant/checks/counts (plant.view): checks overdue, due in 30 days, reports missing. */
-export const readCounts = (api: ApiClient, siteId: string | null, signal?: AbortSignal) => api.get('/plant/checks/counts', { query: clean({ siteId }), schema: countsAnswer, signal })
+/** The tiles: the plans' under the plans' bar, Reports missing under the register's (N33). */
+export const readCounts = (api: ApiClient, siteId: string | null, bars: { plans?: string; register?: string } = {}, signal?: AbortSignal) => api.get('/plant/checks/counts', { query: clean({ siteId, f: bars.plans || undefined, f2: bars.register || undefined }), schema: countsAnswer, signal })
 
 export const chipSchema = z.object({
   kind: z.enum(['DUE', 'PROJECTED', 'DONE']),
@@ -111,13 +112,15 @@ export interface PlansQuery {
   due?: 'OVERDUE' | 'DUE_SOON' | null
   machineId?: string | null
   checkTypeId?: string | null
+  /** N33: the filter bar's term. */
+  f?: string
   cursor?: string | null
   limit?: number
 }
 
 /** GET /plant/checks/plans (plant.view): the grid, soonest due first (a cursor `<day>|<id>`). */
 export const readPlans = (api: ApiClient, query: PlansQuery, signal?: AbortSignal) =>
-  api.get('/plant/checks/plans', { query: clean({ siteId: query.siteId, status: query.status, due: query.due, machineId: query.machineId, checkTypeId: query.checkTypeId, cursor: query.cursor, limit: query.limit ?? 100 }), schema: plansAnswer, signal })
+  api.get('/plant/checks/plans', { query: clean({ siteId: query.siteId, status: query.status, due: query.due, machineId: query.machineId, checkTypeId: query.checkTypeId, f: query.f || undefined, cursor: query.cursor, limit: query.limit ?? 100 }), schema: plansAnswer, signal })
 
 // ---- results (the check register) ------------------------------------------------------------------------------------------------
 
@@ -161,6 +164,8 @@ export interface ResultsQuery {
   from?: string | null
   to?: string | null
   reportMissing?: boolean
+  /** N33: the filter bar's term. */
+  f?: string
   cursor?: string | null
   limit?: number
 }
@@ -168,7 +173,7 @@ export interface ResultsQuery {
 /** GET /plant/checks/results (plant.view): the register, newest check first (a cursor `<day>|<id>`). */
 export const readResults = (api: ApiClient, query: ResultsQuery, signal?: AbortSignal) =>
   api.get('/plant/checks/results', {
-    query: clean({ siteId: query.siteId, planId: query.planId, outcome: query.outcome, from: query.from, to: query.to, reportMissing: query.reportMissing ? 'true' : undefined, cursor: query.cursor, limit: query.limit ?? 100 }),
+    query: clean({ siteId: query.siteId, planId: query.planId, outcome: query.outcome, from: query.from, to: query.to, reportMissing: query.reportMissing ? 'true' : undefined, f: query.f || undefined, cursor: query.cursor, limit: query.limit ?? 100 }),
     schema: resultsAnswer,
     signal,
   })

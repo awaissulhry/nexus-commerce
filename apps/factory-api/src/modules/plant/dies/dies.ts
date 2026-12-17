@@ -1,7 +1,7 @@
 import type { DieCondition as DbDieCondition, Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { PLANT_MACHINES_MANAGE, PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
@@ -18,9 +18,11 @@ import {
   type DieCondition,
   type DieRefusal,
 } from '@nexus/factory-domain/plant/machines/dies'
+import { DIE_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { assertMay, assertMayWrite, assertVersion, bodyIssue, officeOf, problemsError, scopeOf } from '../access'
+import { asksOf, filterWhere } from '../../../platform/list-filters/where'
+import { assertMay, assertMayWrite, assertVersion, bodyIssue, officeOf, plantWall, problemsError } from '../access'
 
 /**
  * The clicking-die register (B-W2b-136; QHS-173; design plant.machines "Clicking dies": cutting dies per style, size and
@@ -139,9 +141,24 @@ export interface ListQuery {
   readonly styleId?: string | undefined
   readonly condition?: readonly DieCondition[] | undefined
   readonly q?: string | undefined
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit: number
 }
+
+/** The dies a person reads: their sites, and no other customer's private-label style (fix-pr-8). The bar's choices stay behind it (N33). */
+export const dieWall = (actor: Actor): Prisma.ClickingDieWhereInput => ({ AND: [plantWall<Prisma.ClickingDieWhereInput>(actor), { style: { is: dieStyleWall(actor) } }] })
+
+/** N33: the filter bar's question of the dies. A die for every size cuts each of them, so a size finds it too. */
+export const dieBar = (context: OfficeContext, term: string | undefined): Prisma.ClickingDieWhereInput =>
+  filterWhere<typeof DIE_FILTERS, Prisma.ClickingDieWhereInput>(DIE_FILTERS, asksOf(actorOf(context), DIE_FILTERS, term), {
+    product: ({ values }) => ({ styleId: { in: [...values] } }),
+    size: ({ values }) => ({ OR: [{ size: { in: [...values] } }, { size: null }] }),
+    condition: ({ values }) => ({ condition: { in: values as DbDieCondition[] } }),
+    rack: ({ values }) => ({ rackLocation: { in: [...values] } }),
+    site: ({ values }) => ({ siteId: { in: [...values] } }),
+  })
 
 /** GET /plant/dies: number order; a cursor is the last row's id. */
 export async function listDies(caller: CommandCaller, query: ListQuery) {
@@ -149,8 +166,8 @@ export async function listDies(caller: CommandCaller, query: ListQuery) {
   const conditions = query.condition && query.condition.length > 0 ? [...query.condition] : null
   const where: Prisma.ClickingDieWhereInput = {
     AND: [
-      scopeOf(context, PLANT_VIEW) as Prisma.ClickingDieWhereInput,
-      { style: { is: styleScope(context) } }, // fix-pr-8: a die of another customer's private-label style is that customer's
+      dieWall(actorOf(context)), // fix-pr-8: a die of another customer's private-label style is that customer's
+      dieBar(context, query.f),
       query.siteId ? { siteId: query.siteId } : {},
       query.styleId ? { styleId: query.styleId } : {},
       conditions ? { condition: { in: conditions as DbDieCondition[] } } : { condition: { not: 'RETIRED' } },
@@ -181,7 +198,9 @@ export async function listDies(caller: CommandCaller, query: ListQuery) {
 
 /** The styles the caller's plant.view reaches (the group's, or of a company it reaches). */
 // fix-pr-8 (the brand wall): and by brand — another customer's private-label style is neither listed nor found.
-const styleScope = (context: OfficeContext): Prisma.StyleWhereInput => scopeWhere(actorOf(context), PLANT_VIEW, { company: { field: 'companyId', nullable: true }, party: { field: 'brandPartyId', nullable: true } }) as Prisma.StyleWhereInput
+export const dieStyleWall = (actor: Actor): Prisma.StyleWhereInput => scopeWhere(actor, PLANT_VIEW, { company: { field: 'companyId', nullable: true }, party: { field: 'brandPartyId', nullable: true } }) as Prisma.StyleWhereInput
+
+const styleScope = (context: OfficeContext): Prisma.StyleWhereInput => dieStyleWall(actorOf(context))
 
 /** GET /plant/dies/styles: at most 20 styles by code or name, the newest code first when nothing is typed. */
 export async function dieStyles(caller: CommandCaller, query: { readonly q?: string | undefined }) {

@@ -7,27 +7,19 @@ import { Pill, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import type { QueueCustomer, QueueShipment } from '../../../_shared/api'
 import { dayInstant, DEADLINE_TONE, deadlineWords, ddtLeft, money } from '../../../_shared/model'
-import type { InvoicesListActions, InvoicesListModel } from '../list-model'
+import type { InvoicesListActions, InvoicesListModel, ShipmentRow } from '../list-model'
 
 /**
  * B-W2b-GB02 (G148; B-W1-51's gap): the shipments that left WITHOUT a DDT and are not invoiced (their immediate invoice
  * TD01 goes with the goods, due within 12 days of the day they left). Shown under "Shipped, not invoiced" only when
- * there is one (no empty block). A row opens its draft when one holds its goods, else "Invoice" makes the draft
+ * there is one (no empty block), under the same filter bar (N33). A row opens its draft when one holds its goods, else "Invoice" makes the draft
  * (POST /invoicing/invoices/from-shipment) and opens it.
  */
 
-export interface ShipmentRow extends QueueShipment {
-  readonly customer: QueueCustomer
-}
-
-export const shipmentRowsOf = (model: Pick<InvoicesListModel, 'queue'>): ShipmentRow[] => (model.queue.value?.customers ?? []).flatMap((customer) => (customer.shipments ?? []).map((shipment) => ({ ...shipment, customer })))
-
-export function ShippedWithoutDdt({ model, actions }: { model: InvoicesListModel; actions?: InvoicesListActions }) {
+export function ShippedWithoutDdt({ model, rows, actions }: { model: InvoicesListModel; /** N33: the ones the filter bar above leaves. */ rows: readonly ShipmentRow[]; actions?: InvoicesListActions }) {
   const t = useT('finance')
   const locale = useLocale()
-  const rows = useMemo(() => shipmentRowsOf(model), [model])
   const day = (value: string) => formatDate(dayInstant(value), { locale })
   const columns = useMemo<ColDef<ShipmentRow>[]>(() => {
     const ShipmentCell = ({ data }: ICellRendererParams<ShipmentRow>) =>

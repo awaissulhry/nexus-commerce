@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Check } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
@@ -11,6 +11,9 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
+// N33: the filter bar.
+import { SMV_WAITING_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { minutesText } from '../../../styles/model'
 import type { WaitingEntry } from '../api'
 import { waitingSelectHeld } from '../model'
@@ -24,21 +27,25 @@ import '../depth.css'
  * may not decide, is not selectable and says why on its box; a rejection needs its reason, on the operation's Minutes. It
  * fetches nothing.
  */
-export function WaitingList({ model, actions, prefix, userId, selected: preset, confirmOpen }: { model: WaitingModel; actions?: WaitingActions; prefix: string; userId: string | null; selected?: string[]; confirmOpen?: boolean }) {
+export function WaitingList({ model, term = '', onTerm, actions, prefix, userId, selected: preset, confirmOpen }: { model: WaitingModel; /** N33: the list's filter bar (the page's `?f2=`). */ term?: string; onTerm?: (term: string) => void; actions?: WaitingActions; prefix: string; userId: string | null; selected?: string[]; confirmOpen?: boolean }) {
   return (
     <WithMessages namespaces={['products-operations-depth']}>
-      <List model={model} actions={actions} prefix={prefix} userId={userId} preset={preset} confirmOpen={confirmOpen} />
+      <List model={model} term={term} onTerm={onTerm} actions={actions} prefix={prefix} userId={userId} preset={preset} confirmOpen={confirmOpen} />
     </WithMessages>
   )
 }
 
-function List({ model, actions, prefix, userId, preset, confirmOpen }: { model: WaitingModel; actions?: WaitingActions; prefix: string; userId: string | null; preset?: string[]; confirmOpen?: boolean }) {
+function List({ model, term, onTerm, actions, prefix, userId, preset, confirmOpen }: { model: WaitingModel; term: string; onTerm?: (term: string) => void; actions?: WaitingActions; prefix: string; userId: string | null; preset?: string[]; confirmOpen?: boolean }) {
   const t = useT('products-operations-depth')
   const tl = useT('library')
   const locale = useLocale()
   const [selected, setSelected] = useState<readonly string[]>(preset ?? [])
   const [confirm, setConfirm] = useState(confirmOpen ?? false)
   const rows = model.entries
+  // N33: a row the bar takes out of the list is not ticked any more.
+  useEffect(() => {
+    if (rows) setSelected((current) => current.filter((id) => rows.some((entry) => entry.proposal.id === id)))
+  }, [rows])
   const picked = (rows ?? []).filter((entry) => selected.includes(entry.proposal.id))
   const href = (entry: WaitingEntry) => `${prefix}/products/operations/${entry.operation.id}?tab=minutes`
 
@@ -75,10 +82,16 @@ function List({ model, actions, prefix, userId, preset, confirmOpen }: { model: 
     ]
   }, [t, locale, prefix])
 
+  const bar = listFilter(SMV_WAITING_FILTERS, {
+    term,
+    onTerm: (next) => onTerm?.(next),
+    words: { direction: (value) => t(`waiting.direction.${value}`) },
+    labels: { operation: t('waiting.col.operation'), askedBy: t('waiting.col.by'), raised: t('waiting.filter.raised'), effective: t('waiting.col.from'), direction: t('waiting.filter.direction'), change: t('waiting.filter.change') },
+  })
   const state =
     model.problem !== null ? (
       <EmptyState title={t('waiting.failed')} description={tl(model.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{tl('common.retry')}</Button>} />
-    ) : rows !== null && rows.length === 0 ? (
+    ) : rows !== null && rows.length === 0 && !bar.term ? (
       <EmptyState title={t('waiting.empty.title')} description={t('waiting.empty.body')} />
     ) : undefined
   const approveHeld = model.busy ? t('held.busy') : null
@@ -98,6 +111,7 @@ function List({ model, actions, prefix, userId, preset, confirmOpen }: { model: 
         />
       )}
       <p className="fw-opd-hint">{t('waiting.intro')}</p>
+      {rows && model.count !== null && model.count > rows.length && <p className="fw-opd-hint" role="status">{t('waiting.truncated', { count: rows.length })}</p> /* N33: the cut is said */}
       <ListFrame<WaitingEntry>
         label={t('waiting.label')}
         listKey={null}
@@ -105,6 +119,7 @@ function List({ model, actions, prefix, userId, preset, confirmOpen }: { model: 
         rowId={(row) => row.proposal.id}
         columns={columns}
         count={rows ? t('waiting.count', { count: model.count ?? rows.length }) : '—'}
+        filter={bar}
         isRowSelectable={(row) => {
           const why = waitingSelectHeld(row, userId)
           return why ? t(why) : null
