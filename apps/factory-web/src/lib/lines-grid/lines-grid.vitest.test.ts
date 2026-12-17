@@ -11,7 +11,6 @@ import { hiddenCount, isHidden, labelOf, layoutOfPreferences, preferencesOfLayou
 import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf, priceCheckWords, stateFaceOf, LINE_STATES } from './prices'
 import { MONEY_DOTS, maskText } from '../money-privacy/mask'
 import { GridCell, refusalOf } from './view/cells'
-import type { LinesGridColumn } from './model'
 
 const words = (locale: Locale, reader: 'office' | 'outside' = 'office') => createTranslator(locale, catalogueFor(locale, 'lines-grid', reader))
 
