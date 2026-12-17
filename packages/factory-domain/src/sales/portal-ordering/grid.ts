@@ -1,0 +1,235 @@
+import { shipToSnapshot, type AddressFacts, type ShipToSnapshot } from '../quotes/send'
+import type { CustomLineKind, LineKind, SizeAsk, Words } from './rules'
+
+/**
+ * s2-grid (session 2 PR 1, the Owner's plan of 2026-12-17: N3, N4, N8, D1, D4, D8): the pure rules of the lines GRID — the one table
+ * the customer's portal and the office fill on a draft (and the office on a sent request).
+ *
+ *   one row = one product in ONE size (the Owner, O3): a size of the product's scale, made to measure, or the customer's own words;
+ *            its pieces; two sizes are two rows. A row is a request line (PortalOrderRequestLine): its kind follows what the row holds
+ *            (gridRowKind); its ONE size is the line's one size row with the pieces as its quantity (gridRowSizes).
+ *   row key  the grid's own key of a row (clientKey): the batch write's idempotency per row — the same key twice is ONE line.
+ *   value    a row with no value is never saved or sent: dropped at Send and at Confirm (rowHasValue).
+ *   layout   the grid's columns of one record: hidden, their order, labels of built-in AND own columns (one label map); the shape the
+ *            database checks (factory_line_layout_ok), said here first.
+ *   address  a line's own delivery address: a copy in the order's shipTo shape (quotes/send shipToSnapshot), its address-book entry
+ *            when picked from there; the shape the database checks (factory_line_ship_to_ok).
+ *
+ * Never a price here: a row's prices are the price grain's (the routes' marks); "Same?" (factory − brand) is the web's, from data only a
+ * person with the price right reads.
+ */
+
+// ---- the row key -------------------------------------------------------------------------------------------------------
+
+/** The grid's own key of a row (letters, digits, - and _; 1 to 64): the database's pattern too. */
+export const ROW_KEY_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
+
+export const GRID_LIMITS = Object.freeze({
+  /** Rows in one batch write (a paste of a big block goes in several writes). */
+  rowsPerWrite: 200,
+  /** Own values of one row in one write. */
+  ownValuesPerRow: 20,
+})
+
+/** The keys of a batch that appear more than once (each row once per write). */
+export function repeatedKeys(keys: readonly string[]): string[] {
+  const seen = new Set<string>()
+  const twice = new Set<string>()
+  for (const key of keys) (seen.has(key) ? twice : seen).add(key)
+  return [...twice]
+}
+
+// ---- one row = one product in one size ---------------------------------------------------------------------------------
+
+/** What a row holds once its asked cells are laid over the line it changes (or over nothing, a new row). */
+export interface GridRowFacts {
+  /** The kind the row names (absent: it follows what the row holds, gridRowKind). */
+  readonly asked?: LineKind | undefined
+  readonly styleId: string | null
+  readonly colourwayId: string | null
+  /** The row's ONE size (a size of the product's scale or the customer's own words); null: none yet. */
+  readonly size: string | null
+  readonly pieces: number | null
+  /** The Size cell says "Made to measure". */
+  readonly madeToMeasure: boolean
+  /** The sizes the product's colour offers the customer today (its scale); empty: none (no product or colour, or not sold to it). */
+  readonly offered: readonly string[]
+  /** The row names its product in words (a description or a garment type): a catalogue line has none. */
+  readonly words: boolean
+  /** The line counts its people (a described line by person). */
+  readonly byPerson: boolean
+}
+
+export type GridRowRefusal = 'SIZE_NEEDS_PIECES' | 'PIECES_NEED_SIZE' | 'NOT_FROM_CATALOGUE' | 'MTM_PIECES' | 'NOT_MTM'
+
+/** The kind a row's line has (or why the row cannot be a line as asked). */
+export type GridRowKind = { readonly ok: true; readonly kind: LineKind } | { readonly ok: false; readonly refusal: GridRowRefusal }
+
+/**
+ * The kind of a row's line, from what it holds (a kind asked must fit it):
+ *   MADE_TO_MEASURE  the Size cell says "Made to measure" (always by person: its pieces are its people, never a number);
+ *   CATALOGUE        a product AND its colour of the customer's catalogue, in a size of that colour's scale, with its pieces, and no
+ *                    words of its own;
+ *   DESCRIBED        anything else: words ("Other"), a product in the customer's own size words, pieces with no size yet, a product
+ *                    with no colour or size yet — never refused (the office prices and confirms it).
+ * A size needs its pieces (a line keeps a size only with 1 piece or more). The kind follows the row both ways as its cells fill.
+ */
+export function gridRowKind(facts: GridRowFacts): GridRowKind {
+  if (facts.asked === 'MADE_TO_MEASURE' || (facts.asked === undefined && facts.madeToMeasure)) {
+    if (facts.pieces !== null || facts.size !== null) return { ok: false, refusal: 'MTM_PIECES' }
+    return { ok: true, kind: 'MADE_TO_MEASURE' }
+  }
+  if (facts.madeToMeasure) return { ok: false, refusal: 'NOT_MTM' }
+  if (facts.size !== null && facts.pieces === null) return { ok: false, refusal: 'SIZE_NEEDS_PIECES' }
+  const fits = facts.styleId !== null && facts.colourwayId !== null && facts.size !== null && facts.pieces !== null && facts.offered.includes(facts.size)
+  if (facts.asked === 'CATALOGUE') {
+    if (facts.pieces !== null && facts.size === null) return { ok: false, refusal: 'PIECES_NEED_SIZE' }
+    return fits && !facts.byPerson ? { ok: true, kind: 'CATALOGUE' } : { ok: false, refusal: 'NOT_FROM_CATALOGUE' }
+  }
+  if (facts.asked === 'DESCRIBED') return { ok: true, kind: 'DESCRIBED' }
+  return fits && !facts.words && !facts.byPerson ? { ok: true, kind: 'CATALOGUE' } : { ok: true, kind: 'DESCRIBED' }
+}
+
+/** The line's size rows and total for a row of that kind: its ONE size with its pieces; a described row's total is its pieces. */
+export function gridRowSizes(kind: LineKind, size: string | null, pieces: number | null): { readonly sizes: SizeAsk[]; readonly quantity: number | null } {
+  if (kind === 'MADE_TO_MEASURE') return { sizes: [], quantity: null }
+  const sizes = size !== null && pieces !== null ? [{ size, quantity: pieces }] : []
+  return { sizes, quantity: kind === 'DESCRIBED' ? pieces : null }
+}
+
+/**
+ * An old line with several sizes stands as one grid row per size (D1; its price stays shared). A row that changes its size or pieces
+ * names which of them it stands for (`lineSize`); the line's other sizes stay as they are. The line's sizes after the change.
+ */
+export function sizesAfter(current: readonly SizeAsk[], lineSize: string | null, size: string | null, pieces: number | null): SizeAsk[] | 'NAME_THE_SIZE' {
+  if (current.length <= 1 && lineSize === null) return size !== null && pieces !== null ? [{ size, quantity: pieces }] : []
+  if (lineSize === null || !current.some((ask) => ask.size === lineSize)) return 'NAME_THE_SIZE'
+  const others = current.filter((ask) => ask.size !== lineSize && ask.size !== size)
+  return size !== null && pieces !== null ? [...others, { size, quantity: pieces }] : others
+}
+
+// ---- a row with no value -----------------------------------------------------------------------------------------------
+
+/** What a line holds, read for "has it a value?" (N3: a value is any cell, a file, an own value or a person). */
+export interface RowValueFacts {
+  readonly styleId: string | null
+  readonly colourwayId: string | null
+  readonly description: string | null
+  readonly colourText: string | null
+  readonly garmentType: string | null
+  readonly quantity: number | null
+  readonly sizes: number
+  readonly note: string | null
+  readonly choices: unknown
+  readonly materialValueId: string | null
+  readonly brandUnitPrice: unknown
+  readonly handUnitPrice: unknown
+  readonly shipTo: unknown
+  readonly shipToAddressId: string | null
+  readonly sourceOrderLineId: string | null
+  readonly files: number
+  readonly ownValues: number
+  readonly people: number
+}
+
+const some = (value: unknown): boolean => value !== null && value !== undefined && !(typeof value === 'string' && value.trim() === '')
+
+/** Whether a line holds any value at all; a line with none is dropped at Send and at Confirm (never sent, never an order line). */
+export function rowHasValue(line: RowValueFacts): boolean {
+  const cells = [line.styleId, line.colourwayId, line.description, line.colourText, line.garmentType, line.quantity, line.note, line.choices, line.materialValueId, line.brandUnitPrice, line.handUnitPrice, line.shipTo, line.shipToAddressId, line.sourceOrderLineId]
+  return cells.some(some) || line.sizes > 0 || line.files > 0 || line.ownValues > 0 || line.people > 0
+}
+
+// ---- the grid's layout -------------------------------------------------------------------------------------------------
+
+/** A column of the grid: a built-in one by its key ("product", "size", …), an own column as `own:<column id>`. */
+export const LAYOUT_KEY_PATTERN = /^([a-z][A-Za-z0-9]{0,39}|own:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/
+export const LAYOUT_LIMITS = Object.freeze({ keys: 200, label: 40 })
+
+export interface LineLayout {
+  readonly hidden?: readonly string[]
+  readonly order?: readonly string[]
+  readonly labels?: Readonly<Record<string, string>>
+}
+
+/** The layout's problems in words (the database's rule, factory_line_layout_ok); none: it may be kept. */
+export function lineLayoutProblems(layout: LineLayout): string[] {
+  const out: string[] = []
+  for (const part of ['hidden', 'order'] as const) {
+    const list = layout[part]
+    if (list === undefined) continue
+    if (list.length > LAYOUT_LIMITS.keys) out.push(`At most ${LAYOUT_LIMITS.keys} columns in ${part}.`)
+    if (list.some((key) => !LAYOUT_KEY_PATTERN.test(key))) out.push(`A column in ${part} is a column's key.`)
+    if (new Set(list).size !== list.length) out.push(`Name each column once in ${part}.`)
+  }
+  if (layout.labels !== undefined) {
+    const entries = Object.entries(layout.labels)
+    if (entries.length > LAYOUT_LIMITS.keys) out.push(`At most ${LAYOUT_LIMITS.keys} labels.`)
+    if (entries.some(([key]) => !LAYOUT_KEY_PATTERN.test(key))) out.push('A label is for a column key.')
+    if (entries.some(([, label]) => label.trim() !== label || label.length < 1 || label.length > LAYOUT_LIMITS.label)) out.push(`A label is 1 to ${LAYOUT_LIMITS.label} characters, no spaces at its ends.`)
+  }
+  return out
+}
+
+/** The layout as kept: its parts in a fixed order, empty parts left out; null when nothing is left. */
+export function lineLayoutOf(layout: LineLayout | null): LineLayout | null {
+  if (layout === null) return null
+  const kept: { hidden?: string[]; order?: string[]; labels?: Record<string, string> } = {}
+  if (layout.hidden && layout.hidden.length > 0) kept.hidden = [...layout.hidden]
+  if (layout.order && layout.order.length > 0) kept.order = [...layout.order]
+  if (layout.labels && Object.keys(layout.labels).length > 0) kept.labels = Object.fromEntries(Object.entries(layout.labels).sort(([a], [b]) => a.localeCompare(b)))
+  return Object.keys(kept).length === 0 ? null : kept
+}
+
+// ---- a line's own delivery address -------------------------------------------------------------------------------------
+
+/** A line's own delivery address: the order's shipTo copy shape (quotes/send ShipToSnapshot). */
+export type LineShipTo = ShipToSnapshot
+
+const LINE_SHIP_TO_KEYS = ['name', 'line1', 'line2', 'postalCode', 'city', 'province', 'country', 'contactName', 'phone'] as const
+export const LINE_SHIP_TO_MAX = 200
+
+/** A typed address's problems in words (the database's rule, factory_line_ship_to_ok, after trimming); none: it may be kept. */
+export function lineShipToProblems(address: Partial<Record<(typeof LINE_SHIP_TO_KEYS)[number], string | null | undefined>>): string[] {
+  const out: string[] = []
+  for (const key of ['line1', 'postalCode', 'city'] as const) if (!some(address[key])) out.push(`The address needs its ${key === 'line1' ? 'street' : key === 'postalCode' ? 'postal code' : 'city'}.`)
+  if (typeof address.country !== 'string' || !/^[A-Z]{2}$/.test(address.country)) out.push('The country is its two-letter code (IT, DE…).')
+  for (const key of LINE_SHIP_TO_KEYS) {
+    const value = address[key]
+    if (key !== 'country' && typeof value === 'string' && value.trim().length > LINE_SHIP_TO_MAX) out.push(`At most ${LINE_SHIP_TO_MAX} characters in an address part.`)
+  }
+  return [...new Set(out)]
+}
+
+/** The line's copy of an address (typed, or of the address book): trimmed, empty parts left out — the order's shipTo shape. */
+export function lineShipToOf(address: { readonly [K in 'name' | 'line2' | 'province' | 'contactName' | 'phone']?: string | null | undefined } & Pick<AddressFacts, 'line1' | 'postalCode' | 'city' | 'country'>): LineShipTo {
+  return shipToSnapshot({ name: address.name ?? null, line1: address.line1, line2: address.line2 ?? null, postalCode: address.postalCode, city: address.city, province: address.province ?? null, country: address.country, contactName: address.contactName ?? null, phone: address.phone ?? null })
+}
+
+// ---- the verdict of a row ----------------------------------------------------------------------------------------------
+
+/** Why a row was not saved (its words: GRID_ROW_WORDS). */
+export const GRID_ROW_CODES = ['SIZE_NEEDS_PIECES', 'PIECES_NEED_SIZE', 'NOT_FROM_CATALOGUE', 'MTM_PIECES', 'NOT_MTM', 'NAME_THE_SIZE', 'LINE_NOT_FOUND', 'LINE_TAKEN_OUT', 'KEY_REPEATED', 'INVALID', 'MTM_CLOSED', 'LINES_FULL', 'ADDRESS_NOT_FOUND', 'COLUMN_NOT_FOUND', 'KIND_CHANGE'] as const
+export type GridRowCode = (typeof GRID_ROW_CODES)[number]
+
+/** The words of a row the write did not save (the others were saved). */
+export const GRID_ROW_WORDS: Readonly<Record<GridRowCode, Words>> = Object.freeze({
+  SIZE_NEEDS_PIECES: { it: 'Scrivete quanti pezzi di questa taglia.', en: 'Type how many pieces of this size.' },
+  PIECES_NEED_SIZE: { it: 'Una riga del catalogo ha la sua taglia: sceglietela, o scrivete la vostra.', en: 'A catalogue row has its size: pick it, or type your own.' },
+  NOT_FROM_CATALOGUE: { it: 'Non è un prodotto, un colore o una taglia del vostro catalogo: scrivetelo con parole vostre.', en: 'Not a product, colour or size of your catalogue: write it in your own words.' },
+  MTM_PIECES: { it: 'Una riga su misura conta le sue persone: aggiungetele, senza taglia né pezzi.', en: 'A made-to-measure row counts its people: add them, with no size or pieces.' },
+  NOT_MTM: { it: 'Una riga è su misura esattamente quando la sua taglia dice "Su misura".', en: 'A row is made to measure exactly when its size says "Made to measure".' },
+  NAME_THE_SIZE: { it: 'Questa riga ha più taglie: dite quale taglia cambia.', en: 'This line has several sizes: say which size changes.' },
+  LINE_NOT_FOUND: { it: 'Riga non trovata.', en: 'Line not found.' },
+  LINE_TAKEN_OUT: { it: 'Questa riga è stata tolta: rimettetela prima di cambiarla.', en: 'This line was taken out: put it back before changing it.' },
+  KEY_REPEATED: { it: 'La stessa riga compare due volte in questo salvataggio.', en: 'The same row is twice in this save.' },
+  INVALID: { it: 'Questa riga non è valida.', en: 'This row is not valid.' },
+  MTM_CLOSED: { it: 'Il su misura non è aperto per voi: chiedete alla fabbrica.', en: 'Made to measure is not open for you: ask the factory.' },
+  LINES_FULL: { it: 'L’ordine ha già il massimo di righe.', en: 'The order has the most lines it keeps.' },
+  ADDRESS_NOT_FOUND: { it: 'Scegliete uno dei vostri indirizzi di consegna attivi, o scrivetene uno per questa riga.', en: 'Choose one of your active delivery addresses, or type one for this line.' },
+  COLUMN_NOT_FOUND: { it: 'Colonna non trovata in questo ordine.', en: 'Column not found on this order.' },
+  KIND_CHANGE: { it: 'Questa riga non cambia così: toglietela e aggiungetene una nuova.', en: 'This row does not change that way: take it out and add a new one.' },
+})
+
+/** Whether a line of that kind is one of the custom kinds (described, made to measure). */
+export const isCustomKind = (kind: LineKind): kind is CustomLineKind => kind === 'DESCRIBED' || kind === 'MADE_TO_MEASURE'
