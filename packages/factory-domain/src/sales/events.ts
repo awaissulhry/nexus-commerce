@@ -61,7 +61,11 @@ import { REPAIR_KINDS, REPAIR_STAGES, SAFETY_RESULTS } from './repairs/rules'
  *                                opened to its departments again (orders.manage)
  * B-W2a-43 (customer returns; live: sales.returns.view; the dock's events also reach the floor of the RMA's site):
  *   return.authorised            an RMA was made (AUTHORISED, numbered), with the lines that come back and the deadline
- *   return.lines_changed         lines were added, changed or removed before the goods arrived
+ *   return.lines_changed         lines were added, changed or taken out before the goods arrived; s4 (N28): a taken-out
+ *                                line put back (PUT_BACK), a free row linked to a delivered line (LINKED); REMOVED =
+ *                                taken out (a line is never deleted)
+ *   return.amounts_changed       s4 (N28): the amounts of its rows changed (given, replaced, withdrawn, the other side's
+ *                                taken or that taken back): ids only (review #13); live to price holders only (money.price)
  *   return.changed               its owner, deadline, customer reference or note changed (which fields)
  *   return.received              goods arrived at the dock (a receipt): the lines and pieces received
  *   return.graded                received lines were graded (grade, cause, condition)
@@ -339,9 +343,22 @@ export const events = [
   defineEvent({
     type: 'return.lines_changed',
     context: 'sales',
-    description: "Lines of a customer return were added, changed or removed before the goods arrived (the dock's expected lines change).",
-    payload: z.strictObject({ returnId: z.uuid(), number: z.string(), change: z.enum(['ADDED', 'CHANGED', 'REMOVED']), lineIds: z.array(z.uuid()), partyId: livePartyId() /* B-SA-004b */ }),
+    description: "Lines of a customer return were added, changed, taken out or put back before the goods arrived, or a free row was linked to a delivered line (the dock's expected lines change).",
+    // s4 (N28): PUT_BACK (a taken-out line came back) and LINKED (a free row now names what was sold); REMOVED = taken out.
+    payload: z.strictObject({ returnId: z.uuid(), number: z.string(), change: z.enum(['ADDED', 'CHANGED', 'REMOVED', /* s4 */ 'PUT_BACK', 'LINKED']), lineIds: z.array(z.uuid()), partyId: livePartyId() /* B-SA-004b */ }),
     live: { ...returnLive, floor: 'sales.returns.receive', fields: ['returnId', 'number', 'change'] },
+  }),
+  // s4 (N28; review #13, the money wall as sales_order.brand_price_changed, ../brand-prices/events.ts): the two amounts of a
+  // return's rows changed. Names the return and its customer only: never an amount, a side, an act, a state ("agreed",
+  // "differs"), the lines or a number. Live only to an office viewer who holds the PRICE grain (money.price) over the return's
+  // company and customer, so the MONEY columns re-read; never the floor, never a person without prices. `partyId` (livePartyId,
+  // the RMA row's own) for the office's live wall, never in the live fields.
+  defineEvent({
+    type: 'return.amounts_changed',
+    context: 'sales',
+    description: "The amounts of a customer return's rows changed (an amount given, replaced or withdrawn, the other side's amount taken, or that taken back): its amount check reads differently now.",
+    payload: z.strictObject({ returnId: z.uuid(), partyId: livePartyId() }),
+    live: { permission: 'money.price', fields: ['returnId'] },
   }),
   defineEvent({
     type: 'return.changed',

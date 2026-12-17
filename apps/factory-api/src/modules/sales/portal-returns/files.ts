@@ -9,6 +9,7 @@ import { addressLine, legalFooter, legalLines, legalName } from '@nexus/factory-
 import type { DocumentLanguage, PostalAddress } from '@nexus/factory-domain/documents/model'
 import { dispositionOf, PREVIEW_URL_SECONDS, previewModeOf, type PreviewMode } from '@nexus/factory-domain/files/preview/rules'
 import { CASE_LIMITS } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { expectsGoods } from '@nexus/factory-domain/sales/returns/rules' // s4 (review #10)
 import { returnInstructions } from '@nexus/factory-domain/sales/portal-returns/label'
 import type { CommandCaller } from '../../../core/command'
 import { requireContext, SYSTEM_ACTOR_ID, type SystemContext } from '../../../core/context'
@@ -154,6 +155,7 @@ export async function instructionsPdf(request: FastifyRequest, tenantId: string,
     lines: await readLines(client, [rma.id]),
     policy: await policyOf(client, rma.companyId),
   }))
+  if (!facts.lines.some((line) => expectsGoods(line))) throw new InvalidStateError('No goods come back on this return (you only told us): no instructions to print.')
   const address = asAddress(facts.site?.address)
   const report = returnInstructions({
     language,
@@ -164,7 +166,8 @@ export async function instructionsPdf(request: FastifyRequest, tenantId: string,
     sendTo: { name: facts.site?.name ?? legalName(company, language), address: address ? addressLine(address, language) : null },
     goodsDueBy: rma.goodsDueBy ? rma.goodsDueBy.toISOString().slice(0, 10) : null,
     freightPaidBy: facts.policy.freightPaidBy,
-    lines: facts.lines.map((line) => ({ seq: line.seq, description: line.description, size: line.size, quantity: line.quantity, serial: line.serial })),
+    // s4 (review #10): the paper lists what is sent back: a row that expects no goods ("Only tell us") is not on it.
+    lines: facts.lines.filter((line) => expectsGoods(line)).map((line) => ({ seq: line.seq, description: line.description, size: line.size, quantity: line.quantity, serial: line.serial })),
     conditions: facts.policy.conditions,
   })
   return { pdf: await renderEightD(report), fileName: report.fileName }

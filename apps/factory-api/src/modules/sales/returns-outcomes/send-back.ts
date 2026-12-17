@@ -103,7 +103,7 @@ export async function sendBack(files: FilesRuntime, caller: CommandCaller, retur
       tools.audit({ action: 'returns.decideLine', recordType: 'ReturnLine', recordId: lineId, companyId: rma.companyId, siteId: rma.siteId, before: { disposition: null }, after: { disposition: 'RETURN_UNCHANGED', goodsOutcome: 'BACK_TO_CUSTOMER', creditAmount: markMoney('price', 0), placeId: null, moveIds: [], sentBack: true } })
       decided.push(lineId)
     }
-    const after = await tx.returnLine.findMany({ where: { returnId: rma.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
+    const after = await tx.returnLine.findMany({ where: { returnId: rma.id, removedAt: null /* s4 (N28) */ }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
     const inspected = rma.status === 'RECEIVED' && after.filter((line) => line.receivedQuantity > 0).every((line) => line.disposition !== null)
     await touchReturn(tools, rma, inspected ? { status: 'INSPECTED', inspectedAt: now } : {})
     if (inspected) {

@@ -1,6 +1,6 @@
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { summaryOf } from '../../quality/complaints/store'
-import { RETURN_REASON_LIST, type ReturnGrade, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
+import { expectsGoods, RETURN_REASON_LIST, type ReturnGrade, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
 import type { ComplaintStatus } from '@nexus/factory-domain/quality/complaints/rules'
 import type { CapaStatus, CapaType } from '@nexus/factory-domain/quality/capa/rules'
 import {
@@ -29,7 +29,7 @@ import {
   type Words,
 } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { reasonWords } from '../../../platform/reasons/service'
-import { w2aDispositionOf } from '../returns/store'
+import { caseWishOf, w2aDispositionOf } from '../returns/store'
 import { answerByFor } from './create'
 import { customerNumberOf, customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // fix-portal-numbers-1
 import {
@@ -106,7 +106,7 @@ function returnItem(row: CaseRma, lines: readonly CaseLine[], tasks: ReadonlySet
 }
 
 /** A complaint in the cases list (every role of the page sees that it exists and where it is). */
-function complaintItem(row: CaseComplaint, tasks: ReadonlySet<string>, styles: ReadonlyMap<string, { code: string; name: string }>, readsAnswer: boolean, fallbackAnswerBy: BusinessDate | null) {
+export function complaintItem(row: CaseComplaint, tasks: ReadonlySet<string>, styles: ReadonlyMap<string, { code: string; name: string }>, readsAnswer: boolean, fallbackAnswerBy: BusinessDate | null) {
   const status = row.status as ComplaintStatus
   const next = complaintNextStep({ status, answerBy: dayOrNull(row.answerDueOn) ?? fallbackAnswerBy, openTask: tasks.has(`${COMPLAINT_RECORD}:${row.id}`), readsAnswer })
   const open = status !== 'CLOSED'
@@ -130,7 +130,7 @@ function complaintItem(row: CaseComplaint, tasks: ReadonlySet<string>, styles: R
   }
 }
 
-async function stylesOf(db: Reader, ids: readonly (string | null)[]): Promise<Map<string, { code: string; name: string }>> {
+export async function stylesOf(db: Reader, ids: readonly (string | null)[]): Promise<Map<string, { code: string; name: string }>> {
   const wanted = [...new Set(ids.filter((id): id is string => id !== null))]
   if (wanted.length === 0) return new Map()
   return new Map((await db.style.findMany({ where: { id: { in: wanted } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, { code: row.code, name: row.name }]))
@@ -224,7 +224,8 @@ export async function returnRecord(db: Reader, place: Place, row: CaseRma, optio
       opened: iso(row.requestedAt),
       // B-W2b-F13b (wave 23): the RMA's own columns (before them, the request's audit row said these).
       via: row.channel,
-      outcomeWanted: row.outcomeWanted ? { code: row.outcomeWanted, words: OUTCOME_WANTED_WORDS[row.outcomeWanted] } : null,
+      // s4 (review #22): NOTICE_ONLY is a row's wish, never the case's (caseWishOf).
+      outcomeWanted: ((wish) => (wish ? { code: wish, words: OUTCOME_WANTED_WORDS[wish] } : null))(caseWishOf(row.outcomeWanted)),
       note: row.customerNote,
       photos: files.filter((file) => file.recordType === RETURN_RECORD).map((file) => fileView(file, 'PHOTO')),
       lines: lines.map((line) => ({
@@ -244,8 +245,8 @@ export async function returnRecord(db: Reader, place: Place, row: CaseRma, optio
       decision: decisionWords({ status, goodsDueBy: dayOrNull(row.goodsDueBy), rejectReason: status === 'REJECTED' ? row.statusReason : null, authorised: row.authorisedAt !== null }),
       goodsDueBy: dayOrNull(row.goodsDueBy),
       sendTo: site?.name ?? null,
-      /** The return instructions to print (once authorised, until the goods are back): GET …/instructions. */
-      instructions: status === 'AUTHORISED',
+      /** The return instructions to print (once authorised, until the goods are back): GET …/instructions. s4 (review #10): only when a row expects goods back. */
+      instructions: status === 'AUTHORISED' && lines.some((line) => expectsGoods(line)),
       parcels: receipts.map((receipt) => ({ receivedAt: iso(receipt.receivedAt), parcels: receipt.parcels, carrier: receipt.carrierName, trackingNumber: receipt.trackingNumber })),
       inspection: lines
         .filter((line) => line.grade !== null || line.disposition !== null)
