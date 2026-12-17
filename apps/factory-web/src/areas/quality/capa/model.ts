@@ -16,7 +16,7 @@ import {
 } from '@nexus/factory-domain/quality/capa/rules'
 import { CAPA_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
 import { isApiError, issuePath } from '../../../lib/api/errors'
-import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
+import { addressBar, termOfAddress, withoutField } from '../../../list-frame/filters/model'
 import { modeOfAddress, withMode, type ListMode } from '../../../list-frame/w2b/model'
 import type { ActionChange, ActionKind, CapaAction, CapaPriority, CapaQuery, CapaRecord, CapaRow, CapaSource, CapaType, CapaView, EditBody, OpenBody, SourceType } from './api'
 
@@ -125,19 +125,21 @@ const BAR = addressBar<typeof CAPA_FILTERS, CapaAddress>(CAPA_FILTERS, {
 })
 /** On the board the type is the board's own switch (one type at a time), never the bar's. */
 const typeOnBoard = (address: CapaAddress): boolean => address.mode === 'board'
+/** What the bar reads: on the board a type picked on the list (two at once too) says nothing, the board's switch does. */
+const barOf = (address: CapaAddress): CapaAddress => (typeOnBoard(address) ? { ...address, type: null, f: withoutField(address.f, 'type') } : address)
 /** N33 — the filter bar of the list and of its board. */
 export const CAPA_BAR = {
-  term: (address: CapaAddress): string => BAR.term(typeOnBoard(address) ? { ...address, type: null } : address),
+  term: (address: CapaAddress): string => BAR.term(barOf(address)),
   change: (address: CapaAddress, next: string): Partial<CapaAddress> => ({ ...BAR.change(address, next), ...(typeOnBoard(address) ? { type: address.type } : {}) }),
   view: (address: CapaAddress, view: CapaView): Partial<CapaAddress> => BAR.view(address, view),
 }
 /** What the list asks: the saved row, the search, the bar; the board its type. */
 export const queryOf = (address: CapaAddress): CapaQuery => ({ view: address.view, type: typeOnBoard(address) ? boardTypeOf(address) : null, q: address.q, f: CAPA_BAR.term(address) })
 /** What the tiles count under: each number is its press (the board shows one type). */
-export const countsQuery = (address: CapaAddress): Pick<CapaQuery, 'q' | 'f'> => ({ q: address.q, f: BAR.counts(typeOnBoard(address) ? { ...address, type: boardTypeOf(address) } : address) ?? '' })
+export const countsQuery = (address: CapaAddress): Pick<CapaQuery, 'q' | 'f'> => ({ q: address.q, f: BAR.counts(typeOnBoard(address) ? { ...barOf(address), type: boardTypeOf(address) } : address) ?? '' })
 
 /** Somebody asked something in the bar (the saved rows and the search are said elsewhere). */
-export const isBarred = (address: CapaAddress): boolean => address.f !== '' || address.priority !== null || (!typeOnBoard(address) && address.type !== null)
+export const isBarred = (address: CapaAddress): boolean => CAPA_BAR.term({ ...address, view: 'open' }) !== ''
 export const isFiltered = (address: CapaAddress): boolean => address.view !== 'open' || address.q.trim() !== ''
 
 /** New CAPA from records (the NCR list's or a complaint's address into this page). */

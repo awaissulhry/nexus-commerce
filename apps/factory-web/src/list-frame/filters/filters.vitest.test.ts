@@ -124,6 +124,10 @@ describe('N33 — what is typed', () => {
     expect(rangeTyped('1.250', '', 'amount')).toEqual({ min: 125000, max: null })
     expect(rangeTyped('', '2500', 'amount')).toEqual({ min: null, max: 250000 })
     expect(rangeTyped('12', '', 'number')).toEqual({ min: 12, max: null })
+    // A number holds three decimals (the minutes of an operation): one sign is never a thousands sign, and what the box shows reads back.
+    for (const text of ['1,125', '1.125', boundText(1.125, 'number', true), boundText(1.125, 'number', false)]) expect(rangeTyped(text, '', 'number'), text).toEqual({ min: 1.125, max: null })
+    for (const text of ['1.250.000', '1,250,000']) expect(rangeTyped(text, '', 'number'), text).toEqual({ min: 1_250_000, max: null })
+    expect(rangeTyped('1,250.5', '', 'number')).toEqual({ min: 1250.5, max: null })
     for (const text of ['abc', '-3', '1e99']) expect(rangeTyped(text, '', 'amount'), text).toBeNull()
     expect(boundText(125050, 'amount', true)).toBe('1250,5')
     expect(boundText(null, 'amount', false)).toBe('')

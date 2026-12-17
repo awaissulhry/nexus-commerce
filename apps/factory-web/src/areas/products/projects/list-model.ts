@@ -108,7 +108,7 @@ const TARGET_WORD: Readonly<Record<ApiTarget, string>> = { OVERDUE: 'late', THIS
 /** Active, On hold and Closed are statuses of the bar; My projects and By outside company stand beside it (the second holds active projects only). */
 export const PROJECT_BAR = addressBar<typeof PROJECT_FILTERS, ListAddress>(PROJECT_FILTERS, {
   single: { customer: 'party', lead: 'lead', season: 'season' },
-  views: { key: 'view', field: 'status', states: { active: 'ACTIVE', onHold: 'ON_HOLD', closed: 'CLOSED' }, all: 'all', base: 'all', excludes: { party: ['ON_HOLD', 'CLOSED'] } },
+  views: { key: 'view', field: 'status', states: { active: 'ACTIVE', onHold: 'ON_HOLD', closed: 'CLOSED' }, all: 'all', base: 'all', opens: 'mine', excludes: { party: ['ON_HOLD', 'CLOSED'] } },
   older: { internal: (address) => (address.office ? 'yes' : null), due: (address) => (address.target ? TARGET_WORD[address.target] : null) },
   cleared: { office: false, target: null },
 })

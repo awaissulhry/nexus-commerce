@@ -139,6 +139,12 @@ describe('N33 Projects', () => {
     expect(queryOf(two)).toMatchObject({ view: 'ALL', q: 'line', f: two.f })
   })
 
+  it('Clear goes back to My projects, the view the list opens with', () => {
+    expect(changed(BAR, read('view=closed'), '')).toMatchObject({ view: 'mine', f: '' })
+    expect(changed(BAR, read('view=all&f=status:ACTIVE,CLOSED'), '')).toMatchObject({ view: 'mine', f: '' })
+    expect(changed(BAR, read('view=all&f=linked:Quote'), '')).toMatchObject({ view: 'all', f: '' })
+  })
+
   it('My projects stays beside every status; By outside company holds active projects only; a cell’s door keeps the rest', () => {
     expect(changed(BAR, read(''), 'status:CLOSED')).toMatchObject({ view: 'mine', f: 'status:CLOSED' })
     expect(changed(BAR, read('view=party'), 'status:CLOSED')).toMatchObject({ view: 'closed', f: '' })
