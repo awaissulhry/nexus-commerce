@@ -42,6 +42,7 @@ export const readRow = (over: Partial<SheetRowRead> = {}): SheetRowRead => ({
   lines: [readLine(1)],
   departments: null, // owb-of-wf2 (W5)
   lastChange: null, // owb-of-wf2 (W3)
+  unread: false, // N15
   ...over,
 })
 
