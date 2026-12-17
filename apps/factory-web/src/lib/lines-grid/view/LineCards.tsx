@@ -1,29 +1,43 @@
 'use client'
 
 import { useState, type ReactElement, type ReactNode } from 'react'
-import { ChevronDown, Copy, Trash2 } from 'lucide-react'
-import { Button, Input } from '@nexus/ui/primitives'
-import { Card } from '@nexus/ui/components'
+import { ChevronDown, MoreHorizontal } from 'lucide-react'
+import { Input } from '@nexus/ui/primitives'
+import { Card, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Modal } from '../../i18n/ds-parts'
 import { useT } from '../../i18n/provider'
 import { inputOfEdit, LINES_GRID_NS, type CellInput, type GridRow, type GridRowActions, type LinesGridColumn } from '../model'
+import { refusalOf, typedText, type GridCellContext } from './cells'
+import { ChipsCellEditor } from './ChipsCellEditor'
 import { ListCellEditor, type ListEditorWords } from './ListCellEditor'
 
+/** The ⋯ of a row, in the grid and on a phone's card: what the host offers on a line (an empty row has none). */
+export function rowMenuOf<R>(row: GridRow<R>, actions: GridRowActions<R> | undefined, t: (key: string) => string): MenuItemDef[] {
+  if (!row.line || !actions) return []
+  return [
+    ...(actions.onCopy ? [{ id: 'copy', label: t('row.copy'), onSelect: () => actions.onCopy?.(row) }] : []),
+    ...(actions.onTakeOut ? [{ id: 'takeOut', label: actions.takeOutWords?.(row) ?? t('row.takeOut'), onSelect: () => actions.onTakeOut?.(row) }] : []),
+    ...(actions.onHistory ? [{ id: 'history', label: t('row.history'), onSelect: () => actions.onHistory?.(row) }] : []),
+    ...(actions.onAskPrice ? [{ id: 'askPrice', label: t('row.askPrice'), onSelect: () => actions.onAskPrice?.(row) }] : []),
+  ]
+}
+
 /**
- * Session 2 PR 2 (design 6) — the grid on a phone (< 640 px): ONE card per row with the same fields (the first column on top with
- * its second line, Status as a chip at the card's right), a list opens as a bottom sheet (the design system's Modal, a sheet on a
- * phone) with the same search and New… / Other; words and numbers are typed in place and written on leaving the field. Empty rows
- * are cards too ("Choose or type…").
+ * Session 2 PR 2 (design 6) — the grid on a phone (< 640 px): ONE card per row — the product on top with its ⋯ (Status as a chip beside
+ * it), then the row's fields in pairs (Size and Pieces first), the files under them. A list opens as a bottom sheet with the same search
+ * and New… / Other; words and numbers are typed in place and written on leaving the field. Empty rows are cards too ("Choose or type…").
+ * A refused row says why under the field it is about; what was typed stays in it.
  */
 export function LineCards<R>(props: {
   readonly rows: readonly GridRow<R>[]
   readonly columns: readonly LinesGridColumn<R>[]
   readonly labels: Readonly<Record<string, string>>
   readonly writes: boolean
+  readonly context: GridCellContext
   readonly onInput: (row: GridRow<R>, columnId: string, input: CellInput) => void
   readonly onNew: (row: GridRow<R>, column: LinesGridColumn<R>, typed: string) => void
   readonly actions?: GridRowActions<R>
-  readonly editorWords: ListEditorWords
+  readonly wordsOfList: (column: LinesGridColumn<R>) => ListEditorWords
   readonly title?: ReactNode
   readonly count?: ReactNode
   readonly barAside?: ReactNode
@@ -34,8 +48,21 @@ export function LineCards<R>(props: {
   const [open, setOpen] = useState<{ readonly row: GridRow<R>; readonly column: LinesGridColumn<R> } | null>(null)
   const head = props.columns.find((column) => column.band === 'what') ?? props.columns[0]
   const chip = props.columns.find((column) => column.band === 'state')
-  const fields = props.columns.filter((column) => column !== head && column !== chip)
+  const labelOf = (column: LinesGridColumn<R>) => props.labels[column.colId] ?? column.label
+  const joined = (column: LinesGridColumn<R>) => props.columns.filter((other) => other.cardJoins === column.colId)
+  const fields = props.columns
+    .map((column, index) => ({ column, at: column.cardAt ?? 100 + index }))
+    .filter(({ column }) => column !== head && column !== chip && !(column.cardJoins && props.columns.some((other) => other.colId === column.cardJoins)))
+    .sort((a, b) => a.at - b.at)
+    .map(({ column }) => column)
   const may = (row: GridRow<R>, column: LinesGridColumn<R>) => props.writes && !!column.edit && (column.editable?.(row.line) ?? true)
+  const edit = open?.column.edit
+  const report = (raw: unknown) => {
+    if (!open || edit?.kind !== 'list') return
+    const input = inputOfEdit(raw, edit, [...edit.options(open.row.line), ...(edit.chips?.more(open.row.line) ?? [])])
+    if (input.kind === 'new') props.onNew(open.row, open.column, input.typed)
+    else props.onInput(open.row, open.column.colId, input)
+  }
   return (
     <div className="fw-lg-cards">
       <div className="fw-lg-cardsbar">
@@ -46,59 +73,40 @@ export function LineCards<R>(props: {
         {props.barAside}
         <span className="fw-lg-cardsright">{props.toolbarRight}</span>
       </div>
-      {props.rows.map((row, index) => (
-        <Card key={row.key} padded className="fw-lg-card">
-          <div className="fw-lg-cardhead">
-            {head ? <CardValue row={row} column={head} may={may(row, head)} label={props.labels[head.colId] ?? head.label} placeholder={t('cell.choose')} onPick={() => setOpen({ row, column: head })} onInput={props.onInput} /> : null}
-            {chip && row.line ? <span className="fw-lg-cardchip">{chip.renderer ? <chip.renderer row={row} column={chip} /> : chip.text(row.line)}</span> : null}
-          </div>
-          <dl className="fw-lg-cardfields">
-            {fields.map((column) => (
-              <div key={column.colId} className="fw-lg-cardfield">
-                <dt>{props.labels[column.colId] ?? column.label}</dt>
-                <dd>
-                  <CardValue row={row} column={column} may={may(row, column)} label={props.labels[column.colId] ?? column.label} placeholder="" onPick={() => setOpen({ row, column })} onInput={props.onInput} />
-                </dd>
-              </div>
-            ))}
-          </dl>
-          {row.line && (props.actions?.onCopy || props.actions?.onTakeOut) ? (
-            <div className="fw-lg-cardacts">
-              {props.actions.onCopy ? (
-                <Button size="sm" variant="ghost" onClick={() => props.actions?.onCopy?.(row)} aria-label={t('row.copyN', { n: index + 1 })}>
-                  <Copy size={14} aria-hidden />
-                  {t('row.copy')}
-                </Button>
-              ) : null}
-              {props.actions.onTakeOut ? (
-                <Button size="sm" variant="ghost" onClick={() => props.actions?.onTakeOut?.(row)} aria-label={t('row.takeOutN', { n: index + 1 })}>
-                  <Trash2 size={14} aria-hidden />
-                  {t('row.takeOut')}
-                </Button>
-              ) : null}
+      {props.rows.map((row, index) => {
+        const menu = rowMenuOf(row, props.actions, t)
+        const value = (column: LinesGridColumn<R>, placeholder: string) => (
+          <CardValue row={row} column={column} may={may(row, column)} label={labelOf(column)} placeholder={placeholder} typed={props.context.unsaved.get(row.key)?.cells[column.colId]} refusal={refusalOf(row, column.colId, props.context)} onPick={() => setOpen({ row, column })} onInput={props.onInput} />
+        )
+        return (
+          <Card key={row.key} padded className="fw-lg-card" data-row={row.key}>
+            <div className="fw-lg-cardhead" data-col={head?.colId}>
+              {head ? value(head, t('cell.choose')) : null}
+              {chip && row.line ? <span className="fw-lg-cardchip">{chip.renderer ? <chip.renderer row={row} column={chip} /> : chip.text(row.line)}</span> : null}
+              {menu.length > 0 ? <Menu label={<MoreHorizontal size={16} aria-hidden />} items={menu} align="right" touch triggerProps={{ 'aria-label': t('row.moreN', { n: index + 1 }) }} /> : null}
             </div>
-          ) : null}
-        </Card>
-      ))}
-      {props.foot ? <p className="fw-lg-foot">{props.foot}</p> : null}
-      {open && open.column.edit?.kind === 'list' ? (
-        <Modal open onClose={() => setOpen(null)} title={t('cards.listTitle', { column: props.labels[open.column.colId] ?? open.column.label, n: props.rows.indexOf(open.row) + 1 })} size="sm">
-          <ListCellEditor
-            options={open.column.edit.options(open.row.line)}
-            words={!!open.column.edit.words}
-            offersNew={!!open.column.edit.onNew}
-            labels={props.editorWords}
-            label={props.labels[open.column.colId] ?? open.column.label}
-            onValueChange={(raw) => {
-              const target = open
-              const edit = target.column.edit
-              if (!edit) return
-              const input = inputOfEdit(raw, edit, edit.kind === 'list' ? edit.options(target.row.line) : [])
-              if (input.kind === 'new') props.onNew(target.row, target.column, input.typed)
-              else props.onInput(target.row, target.column.colId, input)
-            }}
-            stopEditing={() => setOpen(null)}
-          />
+            <dl className="fw-lg-cardfields">
+              {fields.map((column) => (
+                <div key={column.colId} data-col={column.colId} className={`fw-lg-cardfield${column.cardWide ? ' is-wide' : ''}`}>
+                  <dt>{[column, ...joined(column)].map(labelOf).join(' · ')}</dt>
+                  <dd>
+                    {value(column, '—')}
+                    {row.line ? joined(column).map((other) => <span key={other.colId}>{other.renderer ? <other.renderer row={row} column={other} /> : other.text(row.line)}</span>) : null}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+        )
+      })}
+      {props.foot ? <p className="fw-lg-cardsfoot">{props.foot}</p> : null}
+      {open && edit?.kind === 'list' ? (
+        <Modal open onClose={() => setOpen(null)} title={t('cards.listTitle', { column: labelOf(open.column), n: props.rows.findIndex((row) => row.key === open.row.key) + 1 })} size="sm" sheet>
+          {edit.chips ? (
+            <ChipsCellEditor value={(open.column.editText ?? open.column.text)(open.row.line)} options={edit.options(open.row.line)} more={edit.chips.more(open.row.line)} title={edit.chips.title(open.row.line)} ownWords={edit.chips.ownWords} ownWordsHint={edit.chips.ownWordsHint} foot={edit.chips.foot} label={labelOf(open.column)} onValueChange={report} stopEditing={() => setOpen(null)} inSheet />
+          ) : (
+            <ListCellEditor options={edit.options(open.row.line)} words={!!edit.words} offersNew={!!edit.onNew} labels={props.wordsOfList(open.column)} label={labelOf(open.column)} onValueChange={report} stopEditing={() => setOpen(null)} inSheet />
+          )}
         </Modal>
       ) : null}
     </div>
@@ -106,50 +114,67 @@ export function LineCards<R>(props: {
 }
 
 /** One field of a card: a list opens the sheet; words and numbers are typed in place (written on leaving the field). */
-function CardValue<R>({ row, column, may, label, placeholder, onPick, onInput }: { readonly row: GridRow<R>; readonly column: LinesGridColumn<R>; readonly may: boolean; readonly label: string; readonly placeholder: string; readonly onPick: () => void; readonly onInput: (row: GridRow<R>, columnId: string, input: CellInput) => void }): ReactElement {
-  const text = column.text(row.line)
-  const start = (column.editText ?? column.text)(row.line)
-  const sub = column.sub?.(row.line) ?? null
-  const [typed, setTyped] = useState<string | null>(null)
-  if (column.renderer && (!may || column.edit?.kind !== 'list')) return <column.renderer row={row} column={column} />
+function CardValue<R>({ row, column, may, label, placeholder, typed, refusal, onPick, onInput }: { readonly row: GridRow<R>; readonly column: LinesGridColumn<R>; readonly may: boolean; readonly label: string; readonly placeholder: string; readonly typed: CellInput | undefined; readonly refusal: string | null; readonly onPick: () => void; readonly onInput: (row: GridRow<R>, columnId: string, input: CellInput) => void }): ReactElement {
+  const [editing, setEditing] = useState<string | null>(null)
+  const typedWords = typed ? typedText(typed) : null
+  const number = typed?.kind === 'number' && typed.value !== null && !Number.isNaN(typed.value) ? typed.value : null
+  const text = typedWords === null ? column.text(row.line) : number !== null && column.typedNumber ? column.typedNumber(number) : typedWords
+  const start = typedWords ?? (column.editText ?? column.text)(row.line)
+  const sub = typed ? null : (column.sub?.(row.line) ?? null)
+  const own = typed ? typed.kind === 'words' && column.edit?.kind === 'list' : (column.ownWords?.(row.line) ?? false)
+  const reason = refusal ? (
+    <span className="fw-lg-cardreason" role="alert">
+      {refusal}
+    </span>
+  ) : null
+  const Own = column.renderer
+  const body =
+    Own && row.line && !typed ? (
+      <Own row={row} column={column} />
+    ) : (
+      <span className={`fw-lg-cellwords${own ? ' is-own' : ''}`}>
+        <span className={text ? 'fw-lg-celltext' : 'fw-lg-quiet'}>{text || (row.line && column.nothing) || placeholder}</span>
+        {sub ? <small className="fw-lg-cellsub">{sub}</small> : null}
+      </span>
+    )
+  const className = `fw-lg-cardpick${refusal ? ' is-refused' : ''}`
   if (may && column.edit?.kind === 'list') {
     return (
-      <button type="button" className="fw-lg-cardpick" onClick={onPick} aria-label={label}>
-        {column.renderer && row.line ? (
-          <column.renderer row={row} column={column} />
-        ) : (
-          <span className="fw-lg-cellwords">
-            <span className={text ? 'fw-lg-celltext' : 'fw-lg-quiet'}>{text || placeholder}</span>
-            {sub ? <small className="fw-lg-cellsub">{sub}</small> : null}
-          </span>
-        )}
-        <ChevronDown size={14} aria-hidden />
-      </button>
+      <>
+        <button type="button" className={className} onClick={onPick} aria-label={text ? `${label}: ${text}` : label}>
+          {body}
+          <ChevronDown size={14} aria-hidden />
+        </button>
+        {reason}
+      </>
     )
   }
   if (may && column.edit) {
     const edit = column.edit
+    const leave = () => {
+      if (editing !== null && editing !== start) {
+        const input = inputOfEdit(editing, edit, [])
+        if (input.kind !== 'new') onInput(row, column.colId, input)
+      }
+      setEditing(null)
+    }
     return (
-      <Input
-        size="sm"
-        {...(column.money ? { className: 'fw-money-input' } : {})}
-        aria-label={label}
-        inputMode={edit.kind === 'number' ? 'decimal' : undefined}
-        value={typed ?? start}
-        onChange={(event) => setTyped(event.target.value)}
-        onBlur={() => {
-          if (typed === null || typed === start) return
-          const input = inputOfEdit(typed, edit, [])
-          setTyped(null)
-          if (input.kind !== 'new') onInput(row, column.colId, input)
-        }}
-      />
+      <>
+        {editing === null ? (
+          <button type="button" className={className} onClick={() => setEditing(start)} aria-label={text ? `${label}: ${text}` : label}>
+            {body}
+          </button>
+        ) : (
+          <Input size="sm" autoFocus {...(column.money ? { className: 'fw-money-input' } : {})} aria-label={label} inputMode={edit.kind === 'number' ? 'decimal' : undefined} value={editing} onChange={(event) => setEditing(event.target.value)} onBlur={leave} onKeyDown={(event) => (event.key === 'Enter' ? leave() : event.key === 'Escape' ? setEditing(null) : undefined)} />
+        )}
+        {reason}
+      </>
     )
   }
   return (
-    <span className="fw-lg-cellwords">
-      <span className="fw-lg-celltext">{text || '—'}</span>
-      {sub ? <small className="fw-lg-cellsub">{sub}</small> : null}
-    </span>
+    <>
+      {body}
+      {reason}
+    </>
   )
 }

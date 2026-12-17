@@ -1,82 +1,144 @@
-import type { CustomLineFields, DraftChoice, DraftFile, DraftRecord, Sizing } from '../../order-draft/schema'
-import { draftFilesOf, linesInOrder, type DraftViewRequest } from '../../order-draft/model'
-import type { LineRow, ModelStyle } from '../../order-lines/model'
+import { GRID_LIMITS, LAYOUT_LIMITS, type GridRowCode } from '@nexus/factory-domain/sales/portal-ordering/grid'
+import { CUSTOM_LINE_LIMITS, ORDERING_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/rules'
+import { CHOICE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/choices'
+import { OWN_COLUMN_LIMITS } from '@nexus/factory-domain/sales/own-columns/rules'
+import type { DraftChoice, DraftFile, GridRowInput, LineLayout, LineShipTo, RowVerdict, Sizing } from '../../order-draft/schema'
+import { draftFilesOf, linesInOrder, type DraftViewRequest, type StillOpenField } from '../../order-draft/model'
+import { materialChoiceOf, type LineRow, type ModelStyle } from '../../order-lines/model'
 import type { OwnColumn } from '../../order-lines/schema'
 import type { CellFile } from '../../files-cell/model'
 import { PRODUCT_TYPES, type ProductFace, type ProductType } from '../../product-cell/model'
+import type { Locale } from '../../i18n/locales'
 import type { CellInput, RowResult, RowWrite } from '../model'
+import type { GridLayout } from '../labels'
 
 /**
- * Session 2 PR 2 — the draft's lines in the ONE grid (both doors: the portal's New order window, the office's draft page): one grid row
- * per line of the draft (a catalogue line or one in the customer's words), and THE write seam `writeRows` — today it runs the draft's
- * own single-row writes in order (`DraftGridDoor.writeRow`, the hosts' `writeRow`); PR 1's batch route (`PUT …/rows`) plugs in here and
- * answers one result per row the same way.
+ * Session 2 PR 2 — the draft's lines in the ONE grid (both doors: the portal's New order window, the office's draft page). One grid row
+ * is one product in ONE size (the Owner, O3): an old line with several sizes shows a row per size, a line by person a row per person.
+ * THE write seam `writeDraftRows` sends the grid's rows to the batch route (`PUT …/order-requests/:id/rows`) and gives each row's answer
+ * back: saved, or not — with the words and the cell they are about.
  */
 
-/** One row of the grid: a line of the draft, as the old table's row (material, sizes, own values) and the request's own facts. */
+/** One row of the grid: a line of the draft, or one size (one person) of it. */
 export interface DraftGridLine {
+  /** The grid's own key of the row: the key it was typed under, else the line's id; a size's or a person's row adds its place. */
   readonly id: string
+  readonly lineId: string
+  /** The line has several sizes and this row stands for this one (every write of its size or pieces names it); else null. */
+  readonly lineSize: string | null
+  /** How many rows the line has (its price is one price for all of them). */
+  readonly rowsOfLine: number
+  /** A line by person: whose row this is. */
+  readonly person: { readonly id: string; readonly name: string; readonly number: string | null } | null
   readonly seq: number
-  /** A catalogue line (its product is fixed; its sizes are the product's). */
   readonly catalogue: boolean
   readonly row: LineRow
   readonly product: { readonly id: string; readonly name: string; readonly code: string; readonly own: boolean | null } | null
   /** The customer's own words for the product (a line in words), else null. */
   readonly words: string | null
-  /** The kind (a new design's garment type) when the factory knows it. */
   readonly kind: ProductType | null
+  /** The factory's own name of the kind ("Suit tag"), where the read gives it. */
+  readonly kindName: string | null
+  readonly colour: { readonly id: string; readonly name: string } | null
   readonly colourText: string | null
-  readonly sizes: readonly { readonly size: string; readonly quantity: number }[]
-  /** The product's sizes (a catalogue line). */
-  readonly offered: readonly string[]
+  readonly colours: readonly { readonly id: string; readonly name: string }[]
+  /** The line's material: the pick of its material choice, else the leather the server reads. */
+  readonly material: string | null
+  readonly size: string | null
   readonly pieces: number | null
+  /** The product's sizes (empty: not known, or no product). */
+  readonly offered: readonly string[]
   /** By person (made to measure, a roster): the sizes live in the people window. */
   readonly byPerson: boolean
   readonly sizing: Sizing | null
-  /** The line's open options ("Leather: Cowhide · Kangaroo"); a Material pick of the list is one of them. */
+  readonly note: string | null
+  /** The line's own delivery address (null: as the order); undefined: the server sends none to this reader. */
+  readonly shipTo: LineShipTo | null | undefined
+  readonly shipToAddressId: string | null
   readonly choices: readonly DraftChoice[]
   readonly files: readonly DraftFile[]
   readonly picture: string | null
 }
 
 /** The draft as the grid reads it: the price-free view (the money wall: prices come only from the host's `LinePrices`). */
-export type DraftGridRequest = Pick<DraftViewRequest, 'lines' | 'customLines' | 'files'>
+export type DraftGridRequest = Pick<DraftViewRequest, 'lines' | 'customLines' | 'files' | 'materials' | 'lineLayout'>
 
 export function draftGridLinesOf(request: DraftGridRequest, rows: readonly LineRow[], styles: readonly ModelStyle[]): DraftGridLine[] {
   const files = draftFilesOf(request)
   const all = [...files.logos, ...files.references, ...files.sheets]
   const rowOf = new Map(rows.map((row) => [row.id, row]))
-  const ownOf = (styleId: string): boolean | null => styles.find((style) => style.id === styleId)?.ownLabel ?? null
+  const styleOf = new Map(styles.map((style) => [style.id, style]))
+  type Base = Omit<DraftGridLine, 'id' | 'lineSize' | 'rowsOfLine' | 'person' | 'size' | 'pieces'>
   const out: DraftGridLine[] = []
+  const productOf = (style: { id: string; code: string; name: string } | null) => (style ? { id: style.id, name: style.name.trim() || style.code, code: style.code, own: styleOf.get(style.id)?.ownLabel ?? null } : null)
+  const typeOf = (word: string | null | undefined): ProductType | null => (word && (PRODUCT_TYPES as readonly string[]).includes(word) ? (word as ProductType) : null)
+  /** A row per size; a line with one size, or none yet, is one row. */
+  const perSize = (base: Base, key: string | null | undefined, sizes: readonly { size: string; quantity: number }[], pieces: number | null) => {
+    if (sizes.length <= 1) out.push({ ...base, id: key ?? base.lineId, lineSize: null, rowsOfLine: 1, person: null, size: sizes[0]?.size ?? null, pieces: sizes[0]?.quantity ?? pieces })
+    else sizes.forEach((entry, index) => out.push({ ...base, id: `${base.lineId}-${index}`, lineSize: entry.size, rowsOfLine: sizes.length, person: null, size: entry.size, pieces: entry.quantity }))
+  }
   for (const line of linesInOrder(request.lines)) {
     const row = rowOf.get(line.id)
     if (!row) continue
-    const sizes = line.sizes.filter((entry) => entry.quantity > 0).map((entry) => ({ size: entry.size, quantity: entry.quantity }))
-    out.push({ id: line.id, seq: line.seq, catalogue: true, row, product: { id: line.style.id, name: line.style.name.trim() || line.style.code, code: line.style.code, own: ownOf(line.style.id) }, words: null, kind: null, colourText: null, sizes, offered: line.offered, pieces: line.pieces > 0 ? line.pieces : null, byPerson: false, sizing: line.sizing ?? null, choices: line.choices ?? [], files: all.filter((file) => file.lineId === line.id), picture: row.picture?.url ?? null })
+    const style = styleOf.get(line.style.id)
+    const base: Base = {
+      lineId: line.id,
+      seq: line.seq,
+      catalogue: true,
+      row,
+      product: productOf(line.style),
+      words: null,
+      kind: typeOf(style?.productType),
+      kindName: style?.kindName ?? null,
+      colour: line.colourway ? { id: line.colourway.id, name: line.colourway.name } : null,
+      colourText: null,
+      colours: line.colours.map((colour) => ({ id: colour.id, name: colour.name })),
+      material: materialChoiceOf(line.choices)?.picked ?? line.leather?.name ?? null,
+      offered: line.offered,
+      byPerson: false,
+      sizing: line.sizing ?? null,
+      note: line.note,
+      shipTo: line.shipTo,
+      shipToAddressId: line.shipToAddressId ?? null,
+      choices: line.choices ?? [],
+      files: all.filter((file) => file.lineId === line.id),
+      picture: row.picture?.url ?? null,
+    }
+    perSize(base, line.key, line.sizes.filter((entry) => entry.quantity > 0), line.pieces > 0 ? line.pieces : null)
   }
   for (const line of linesInOrder(request.customLines ?? [])) {
     const row = rowOf.get(line.id)
     if (!row) continue
     const garment = line.garmentType?.code ?? null
-    const kind = garment && (PRODUCT_TYPES as readonly string[]).includes(garment) ? (garment as ProductType) : null
-    out.push({
-      id: line.id,
+    const style = line.style ? styleOf.get(line.style.id) : undefined
+    const base: Base = {
+      lineId: line.id,
       seq: line.seq,
       catalogue: false,
       row,
-      product: line.style ? { id: line.style.id, name: line.style.name.trim() || line.style.code, code: line.style.code, own: ownOf(line.style.id) } : null,
+      product: productOf(line.style),
       words: line.description?.trim() || (garment ? (row.model.words ?? null) : null),
-      kind,
+      kind: typeOf(garment) ?? typeOf(style?.productType),
+      kindName: style?.kindName ?? null,
+      colour: line.colourway ? { id: line.colourway.id, name: line.colourway.name } : null,
       colourText: line.colourText,
-      sizes: line.sizes.map((entry) => ({ size: entry.size, quantity: entry.quantity })),
-      offered: [],
-      pieces: line.pieces > 0 ? line.pieces : line.quantity,
+      colours: (style?.colours ?? []).map((colour) => ({ id: colour.id, name: colour.name })),
+      material: materialChoiceOf(line.choices)?.picked ?? line.leather?.name ?? null,
+      offered: style?.sizes ?? [],
       byPerson: line.byPerson,
       sizing: line.sizing ?? null,
+      note: line.note,
+      shipTo: line.shipTo,
+      shipToAddressId: line.shipToAddressId ?? null,
       choices: line.choices ?? [],
       files: all.filter((file) => file.lineId === line.id),
       picture: row.picture?.url ?? null,
-    })
+    }
+    if (line.byPerson && line.people.length > 0)
+      linesInOrder(line.people).forEach((person, index) =>
+        out.push({ ...base, id: line.people.length === 1 ? (line.key ?? line.id) : `${line.id}-${index}`, lineSize: null, rowsOfLine: line.people.length, person: { id: person.id, name: person.name, number: person.number }, size: person.size, pieces: 1 }),
+      )
+    else perSize(base, line.key, line.sizes, line.pieces > 0 ? line.pieces : line.quantity)
   }
   return out.sort((a, b) => a.seq - b.seq)
 }
@@ -84,159 +146,272 @@ export function draftGridLinesOf(request: DraftGridRequest, rows: readonly LineR
 /** The product cell's face of a line (picture + name + kind, else Other + the words). */
 export function productFaceOfLine(line: DraftGridLine | null): ProductFace {
   if (!line) return { kind: 'none' }
-  if (line.product) return { kind: 'product', name: line.product.name, type: line.kind, own: line.product.own, picture: line.picture }
+  if (line.product) return { kind: 'product', name: line.product.name, type: line.kind, kindName: line.kindName, own: line.product.own, picture: line.picture }
   if (line.words) return { kind: 'other', words: line.words, type: line.kind, picture: line.picture }
   return { kind: 'none' }
 }
-
-/** The line's one size ("48", "54 long"); null: none, or several (then the sizes window holds them — `sizeRunOf`). */
-export const sizeOf = (line: DraftGridLine | null): string | null => (line && line.sizes.length === 1 ? line.sizes[0]!.size : null)
-export const severalSizes = (line: DraftGridLine | null): boolean => !!line && (line.sizes.length > 1 || line.byPerson)
 
 /** The draft's files of a line as the files cell reads them (the draft's own route takes a file out; nothing else changes yet). */
 export function cellFilesOf(line: DraftGridLine | null, mayRemove: boolean): CellFile[] {
   return (line?.files ?? []).map((file) => ({ id: file.id, name: file.locked ? null : file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes, status: file.status, canChange: { rename: false, replace: false, remove: mayRemove } }))
 }
 
-/** "Made to measure" in the Size list (the line's sizing). */
+/** The materials a row may pick: its own choice's options, the ones the customer may have, the ones this order's other rows name. */
+export function materialOptionsOf(line: DraftGridLine | null, offered: readonly string[], lines: readonly DraftGridLine[]): string[] {
+  const out: string[] = []
+  for (const word of [...(materialChoiceOf(line?.choices)?.options ?? []), ...offered, ...lines.flatMap((entry) => (entry.material ? [entry.material] : []))]) {
+    const name = word.trim()
+    if (name !== '' && !out.some((entry) => entry.toLowerCase() === name.toLowerCase())) out.push(name)
+  }
+  return out
+}
+
+/** What the Deliver-to cell says of a line's own address: its name, else its street. */
+export const shipToWords = (address: LineShipTo): string => address.name?.trim() || address.line1
+
+// ---- the Size list's and the Deliver-to list's own values -------------------------------------------------------------------------
+/** "Made to measure" in the Size list. */
 export const MTM_VALUE = 'MTM'
-export const PIECES_MAX = 100_000
+/** "As the order" in the Deliver-to list. */
+export const AS_ORDER = 'ORDER'
+/** An address typed for this line only (the pick carries it). */
+export const TYPED_ADDRESS = 'TYPED'
+/** The topic a new Material choice gets (both doors read a material by it: `materialChoiceOf`). */
+export const MATERIAL_TOPIC = 'Material'
 
-export interface DraftGridDoor {
-  /** Today's single-row write (null: a new line in the customer's words) — the draft as written, else null (the host said why). */
-  readonly writeRow: (rowId: string | null, fields: CustomLineFields) => Promise<DraftRecord | null>
-  readonly onOwnValue?: (rowId: string, columnId: string, value: string | number | boolean | null, version: number | null) => void
-  readonly onPrice?: (rowId: string, text: string) => void
+// ---- one row's write -------------------------------------------------------------------------------------------------------------------
+/** Why a row is not sent: the cell it is about and the words (a key of the grid's catalogue). */
+export interface LocalRefusal {
+  readonly cell: string
+  readonly key: string
+  readonly params?: Readonly<Record<string, string | number>>
 }
 
-/** What one row's write does: the line's fields (one write) and what follows once the line exists (own values, price, a material pick). */
-export interface RowPlan {
-  readonly fields: CustomLineFields | null
-  readonly after: readonly ((lineId: string) => void)[]
-  /** Why nothing is written (a message key and its values), else null. */
-  readonly refusal: { readonly key: string; readonly params?: Record<string, string | number> } | null
+export interface RowInputContext {
+  readonly door: 'portal' | 'office'
+  readonly own: readonly OwnColumn[]
+  /** The materials the customer may have (names): the other options of a new Material choice. */
+  readonly materials: readonly string[]
+  /** The word for "another material" (a choice needs two options). */
+  readonly otherMaterial: string
 }
 
-const textOf = (input: CellInput): string | null => (input.kind === 'words' ? input.text.trim() || null : input.kind === 'pick' ? input.value : input.kind === 'number' ? (input.value === null ? null : String(input.value)) : null)
+const wordsOf = (input: CellInput): string | null => (input.kind === 'words' ? input.text.trim() || null : input.kind === 'pick' ? input.value : input.kind === 'number' ? (input.value === null ? null : String(input.value)) : null)
+const tooLong = (cell: string, words: string | null, max: number): LocalRefusal | null => (words !== null && words.length > max ? { cell, key: 'draft.tooLong', params: { max } } : null)
 
-/** One row's write as the draft's fields (pure): product, colour, size and pieces together, then the own values and the price. */
-export function planOfWrite(write: RowWrite, line: DraftGridLine | null, door: Pick<DraftGridDoor, 'onOwnValue' | 'onPrice'>, own: readonly OwnColumn[]): RowPlan {
-  const fields: CustomLineFields = {}
-  const after: ((lineId: string) => void)[] = []
-  const cells = write.cells
-  const catalogue = line?.catalogue === true
-
-  const product = cells.product
-  if (product && !catalogue) {
-    if (product.kind === 'pick') Object.assign(fields, { styleId: product.value, garmentType: null })
-    else if (product.kind === 'words') Object.assign(fields, { description: product.text, styleId: null, colourwayId: null, garmentType: null })
-    else if (product.kind === 'clear') Object.assign(fields, { description: null, styleId: null, colourwayId: null, garmentType: null })
-  }
-
-  const colour = cells.colour
-  if (colour) {
-    const how = line?.row.material.how ?? 'NONE'
-    const topic = line?.row.material.topic ?? null
-    const picked = (value: string | null): DraftChoice[] => (line?.choices ?? []).map((choice) => (choice.topic === topic ? { ...choice, picked: value } : choice))
-    if (colour.kind === 'pick' && how === 'CHOICE') fields.choices = picked(colour.value)
-    else if (colour.kind === 'pick') fields.colourwayId = colour.value
-    else if (colour.kind === 'words' && catalogue) return { fields: null, after: [], refusal: { key: 'draft.catalogueColour' } }
-    else if (colour.kind === 'words') Object.assign(fields, { colourText: colour.text, colourwayId: null })
-    else if (colour.kind === 'clear' && !catalogue) Object.assign(fields, { colourText: null, colourwayId: null })
-    else if (colour.kind === 'clear' && how === 'CHOICE') fields.choices = picked(null)
-  }
-
-  // Size and pieces go together: one size per row, its pieces beside it.
-  const sizeCell = cells.size
-  const piecesCell = cells.pieces
-  if (sizeCell || piecesCell) {
-    if (line && severalSizes(line)) return { fields: null, after: [], refusal: { key: 'draft.severalSizes' } }
-    let size = sizeOf(line)
-    let pieces = line?.pieces ?? null
-    if (sizeCell) {
-      const typed = textOf(sizeCell)
-      if (typed === MTM_VALUE && !catalogue) fields.sizing = 'MADE_TO_MEASURE'
-      else size = typed
-    }
-    if (piecesCell) {
-      const count = piecesCell.kind === 'number' ? piecesCell.value : piecesCell.kind === 'clear' ? null : Number.NaN
-      if (count !== null && (!Number.isInteger(count) || count < 1 || count > PIECES_MAX)) return { fields: null, after: [], refusal: { key: 'draft.pieces', params: { max: PIECES_MAX } } }
-      pieces = count
-    }
-    if (fields.sizing !== 'MADE_TO_MEASURE') {
-      if (catalogue) {
-        const only = size ?? (line && line.offered.length === 1 ? line.offered[0]! : null)
-        if (only === null) {
-          if (piecesCell) return { fields: null, after: [], refusal: { key: 'draft.sizeFirst' } }
-        } else if (line && !line.offered.includes(only)) return { fields: null, after: [], refusal: { key: 'draft.notOffered', params: { size: only, sizes: line.offered.join(' · ') } } }
-        else fields.sizes = pieces === null ? [] : [{ size: only, quantity: pieces }]
-      } else {
-        if (line?.sizing === 'MADE_TO_MEASURE' && sizeCell) fields.sizing = 'STANDARD'
-        Object.assign(fields, { byPerson: false, quantity: pieces, sizes: size ? [{ size, quantity: pieces ?? 1 }] : [] })
-      }
-    }
-  }
-
-  for (const column of own) {
-    const input = cells[`own:${column.id}`]
-    if (!input) continue
-    const value = input.kind === 'clear' ? null : input.kind === 'number' ? input.value : input.kind === 'pick' ? (column.kind === 'YES_NO' ? input.value === 'yes' : input.value) : input.text
-    const version = line?.row.ownVersions[column.id] ?? null
-    after.push((lineId) => door.onOwnValue?.(lineId, column.id, value, version))
-  }
-  const price = cells['price:brand']
-  if (price?.kind === 'number' && price.value !== null && (!Number.isFinite(price.value) || price.value < 0)) return { fields: null, after: [], refusal: { key: 'draft.price' } }
-  if (price) {
-    const text = price.kind === 'number' ? (price.value === null ? '' : String(price.value)) : price.kind === 'words' ? price.text : ''
-    after.push((lineId) => door.onPrice?.(lineId, text))
-  }
-  return { fields: Object.keys(fields).length > 0 ? fields : null, after, refusal: null }
-}
-
-/** The line a write made: the custom line that was not there before (the newest one). */
-export function newLineOf(before: ReadonlySet<string>, record: DraftRecord): string | null {
-  const fresh = (record.request.customLines ?? []).filter((line) => !before.has(line.id)).sort((a, b) => b.seq - a.seq)
-  return fresh[0]?.id ?? null
+/** The line's choices with this material picked: its own Material choice, else a new one (2 to 6 options, the pick first). */
+export function choicesWithMaterial(line: DraftGridLine | null, material: string | null, others: readonly string[], otherWord: string): DraftChoice[] | null {
+  const now = [...(line?.choices ?? [])]
+  const choice = materialChoiceOf(now)
+  if (material === null) return choice ? now.map((entry) => (entry === choice ? { ...entry, picked: null } : entry)) : now.length > 0 ? now : null
+  const same = (word: string) => word.trim().toLowerCase() === material.toLowerCase()
+  const known = choice?.options.find(same)
+  if (choice && known !== undefined) return now.map((entry) => (entry === choice ? { ...entry, picked: known } : entry))
+  const options = [material]
+  for (const word of [...(choice?.options ?? []), ...others, otherWord]) if (options.length < CHOICE_LIMITS.optionsMax && word.trim() !== '' && !options.some((entry) => entry.toLowerCase() === word.trim().toLowerCase())) options.push(word.trim())
+  const next: DraftChoice = { topic: choice?.topic ?? MATERIAL_TOPIC, options, picked: material }
+  return choice ? now.map((entry) => (entry === choice ? next : entry)) : [...now, next]
 }
 
 /**
- * THE seam: the grid's rows written in order, one result per row. Today: the draft's single-row writes (a new row first makes its line,
- * then its own values and price follow on it). PR 1's batch route replaces the loop with ONE `PUT …/rows` call answering the same
- * `RowResult[]` (client row key → ok + line id, or the refusal's words).
+ * One row's write as the batch route's row (pure): only the cells that were typed. What the route's own shape would refuse for the WHOLE
+ * call (pieces that are no number, words too long) is said here, in that row's cell; every other rule is the server's answer per row.
  */
-export async function writeDraftRows(writes: readonly RowWrite[], context: { readonly lines: readonly DraftGridLine[]; readonly customIds: () => ReadonlySet<string>; readonly door: DraftGridDoor; readonly own: readonly OwnColumn[]; readonly words: (key: string, params?: Record<string, string | number>) => string; readonly onRow?: (result: RowResult) => void }): Promise<RowResult[]> {
-  const results: RowResult[] = []
-  const answer = (result: RowResult) => {
-    results.push(result)
-    context.onRow?.(result)
+export function inputOfWrite(write: RowWrite, line: DraftGridLine | null, context: RowInputContext): { readonly row: GridRowInput } | { readonly refusal: LocalRefusal } {
+  const cells = write.cells
+  const row: GridRowInput = { key: write.key, ...(line ? { lineId: line.lineId } : {}) }
+
+  const product = cells.product
+  if (product?.kind === 'pick') Object.assign(row, { styleId: product.value, description: null, garmentType: null })
+  else if (product) {
+    const words = wordsOf(product)
+    const long = tooLong('product', words, CUSTOM_LINE_LIMITS.description)
+    if (long) return { refusal: long }
+    Object.assign(row, { description: words, styleId: null, colourwayId: null, garmentType: null })
   }
-  // The custom lines known before each new row's write (the host's read may lag behind this loop: the lines made here count too).
-  const seen = new Set(context.customIds())
+
+  const colour = cells.colour
+  if (colour?.kind === 'pick') Object.assign(row, { colourwayId: colour.value, colourText: null })
+  else if (colour) {
+    const words = wordsOf(colour)
+    const long = tooLong('colour', words, CUSTOM_LINE_LIMITS.colourText)
+    if (long) return { refusal: long }
+    Object.assign(row, { colourText: words, colourwayId: null })
+  }
+
+  if (cells.material) {
+    const words = wordsOf(cells.material)
+    const long = tooLong('material', words, CHOICE_LIMITS.option)
+    if (long) return { refusal: long }
+    row.choices = choicesWithMaterial(line, words, context.materials, context.otherMaterial)
+  }
+
+  // Size and pieces: one size per row; a row of an old line with several sizes always names its own (`lineSize`).
+  const size = cells.size
+  const pieces = cells.pieces
+  if ((size || pieces) && line?.lineSize != null) row.lineSize = line.lineSize
+  if (size) {
+    const words = wordsOf(size)
+    if (size.kind === 'pick' && size.value === MTM_VALUE) Object.assign(row, { madeToMeasure: true, size: null, pieces: null })
+    else {
+      const long = tooLong('size', words, ORDERING_LIMITS.size)
+      if (long) return { refusal: long }
+      row.size = words
+    }
+  }
+  if (pieces && row.madeToMeasure !== true) {
+    const count = pieces.kind === 'number' ? pieces.value : pieces.kind === 'clear' ? null : Number.NaN
+    if (count !== null && (!Number.isInteger(count) || count < 1 || count > CUSTOM_LINE_LIMITS.total)) return { refusal: { cell: 'pieces', key: 'draft.pieces', params: { max: CUSTOM_LINE_LIMITS.total } } }
+    row.pieces = count
+  }
+
+  if (cells.note) {
+    const words = wordsOf(cells.note)
+    const long = tooLong('note', words, ORDERING_LIMITS.lineNote)
+    if (long) return { refusal: long }
+    row.note = words
+  }
+
+  const deliver = cells.deliver
+  if (deliver?.kind === 'pick' && deliver.value === TYPED_ADDRESS) row.shipTo = deliver.data as LineShipTo
+  else if (deliver?.kind === 'pick' && deliver.value !== AS_ORDER) row.shipToAddressId = deliver.value
+  else if (deliver?.kind === 'words') return { refusal: { cell: 'deliver', key: 'draft.addressFromList' } }
+  else if (deliver) Object.assign(row, { shipTo: null, shipToAddressId: null })
+
+  const ownValues: { columnId: string; value: string | number | boolean | null }[] = []
+  for (const column of context.own) {
+    const cell = `own:${column.id}`
+    const input = cells[cell]
+    if (!input) continue
+    if (input.kind === 'number' && input.value !== null && !Number.isFinite(input.value)) return { refusal: { cell, key: 'draft.number' } }
+    if (input.kind === 'words' && (column.kind === 'YES_NO' || column.kind === 'CHOICE')) return { refusal: { cell, key: 'draft.fromList' } }
+    const long = tooLong(cell, input.kind === 'words' ? input.text : null, OWN_COLUMN_LIMITS.text)
+    if (long) return { refusal: long }
+    ownValues.push({ columnId: column.id, value: input.kind === 'clear' ? null : input.kind === 'number' ? input.value : input.kind === 'pick' ? (column.kind === 'YES_NO' ? input.value === 'yes' : input.value) : input.text })
+  }
+  if (ownValues.length > 0) row.ownValues = ownValues
+
+  // The customer's own price: the portal's door only (the office's route refuses it; its cell is read only).
+  const price = cells['price:brand']
+  if (price && context.door === 'portal') {
+    const text = wordsOf(price)
+    if (text !== null && !/^\d{1,12}(\.\d{1,6})?$/.test(text)) return { refusal: { cell: 'price:brand', key: 'draft.price' } }
+    row.brandUnitPrice = text
+  }
+  return { row }
+}
+
+// ---- a refused row: which cell it is about ---------------------------------------------------------------------------------------------
+/** Every code of the route (the domain's GRID_ROW_CODES) on its cell; INVALID is read from its first issue. */
+export const CELL_OF_CODE: Readonly<Record<Exclude<GridRowCode, 'INVALID' | 'COLUMN_NOT_FOUND'>, string>> = Object.freeze({
+  SIZE_NEEDS_PIECES: 'pieces',
+  MTM_PIECES: 'pieces',
+  PIECES_NEED_SIZE: 'size',
+  NOT_MTM: 'size',
+  NAME_THE_SIZE: 'size',
+  MTM_CLOSED: 'size',
+  KIND_CHANGE: 'size',
+  SIZE_TWICE: 'size',
+  ADDRESS_NOT_FOUND: 'deliver',
+  NOT_FROM_CATALOGUE: 'product',
+  LINE_NOT_FOUND: 'product',
+  LINE_TAKEN_OUT: 'product',
+  KEY_REPEATED: 'product',
+  LINES_FULL: 'product',
+})
+
+/** The part of the row an issue's path names (`body/rows/3/ownValues/0/value`) as the grid's cell; null: none of them. */
+export function cellOfIssue(path: string, row: Pick<GridRowInput, 'ownValues'>): string | null {
+  const parts = path.split('/').slice(path.startsWith('body/rows/') ? 3 : 1)
+  const name = parts[0]
+  if (name === 'ownValues') {
+    const value = row.ownValues?.[Number(parts[1])]
+    return value ? `own:${value.columnId}` : null
+  }
+  const cells: Readonly<Record<string, string>> = { size: 'size', sizes: 'size', lineSize: 'size', pieces: 'pieces', quantity: 'pieces', note: 'note', shipTo: 'deliver', shipToAddressId: 'deliver', choices: 'material', colourwayId: 'colour', colourText: 'colour', styleId: 'product', description: 'product', garmentType: 'product', brandUnitPrice: 'price:brand' }
+  return (name && cells[name]) ?? null
+}
+
+/** Where a row of "Still open" takes you: the field's cell. */
+export const CELL_OF_FIELD: Readonly<Record<StillOpenField, string>> = Object.freeze({ model: 'product', material: 'material', sizes: 'size', pieces: 'pieces' })
+
+/** The cell a refused row's words stand in: the one it is about, else Product. */
+export function cellOfVerdict(verdict: Extract<RowVerdict, { ok: false }>, row: Pick<GridRowInput, 'ownValues'>): string {
+  for (const issue of verdict.issues) {
+    const cell = cellOfIssue(issue.path, row)
+    if (cell) return cell
+  }
+  return (CELL_OF_CODE as Readonly<Record<string, string>>)[verdict.code] ?? 'product'
+}
+
+/** A grid that only shows a draft (a design case, a reader): nothing is written. */
+export const shownGridOf = (request: DraftGridRequest | null) => ({ request, saveRows: () => Promise.resolve(null), addresses: [], customer: null })
+
+// ---- THE seam ------------------------------------------------------------------------------------------------------------------------------
+/** The host's door to the batch route: the rows of one call, each one's answer (null: the call itself failed, the host says why). */
+export type SaveGridRows = (rows: readonly GridRowInput[], lineLayout?: LineLayout | null) => Promise<readonly RowVerdict[] | null>
+
+/**
+ * THE seam: the grid's rows through the batch route — one call for a typed cell, one for a paste (a bigger paste in calls of 200 rows) —
+ * and one result per row, in the grid's order. A row the grid itself refuses never stops the others.
+ */
+export async function writeDraftRows(writes: readonly RowWrite[], context: RowInputContext & { readonly lines: readonly DraftGridLine[]; readonly save: SaveGridRows; readonly locale: Locale; readonly words: (key: string, params?: Record<string, string | number>) => string }): Promise<RowResult[]> {
+  const results = new Map<string, RowResult>()
+  const asked: GridRowInput[] = []
   for (const write of writes) {
-    const line = write.lineId ? (context.lines.find((entry) => entry.id === write.lineId) ?? null) : null
-    const plan = planOfWrite(write, line, context.door, context.own)
-    if (plan.refusal) {
-      answer({ key: write.key, ok: false, words: context.words(plan.refusal.key, plan.refusal.params) })
-      continue
-    }
-    let lineId = write.lineId
-    if (lineId === null) {
-      const record = await context.door.writeRow(null, plan.fields ?? {})
-      lineId = record ? newLineOf(seen, record) : null
-      for (const line of record?.request.customLines ?? []) seen.add(line.id)
-      if (lineId === null) {
-        answer({ key: write.key, ok: false, words: context.words('draft.notSaved') })
-        continue
-      }
-    } else if (plan.fields) {
-      const record = await context.door.writeRow(lineId, plan.fields)
-      if (!record) {
-        answer({ key: write.key, ok: false, words: context.words('draft.notSaved') })
-        continue
-      }
-    }
-    answer({ key: write.key, ok: true, lineId })
-    for (const next of plan.after) next(lineId)
+    const made = inputOfWrite(write, context.lines.find((line) => line.id === write.key) ?? null, context)
+    if ('refusal' in made) results.set(write.key, { key: write.key, ok: false, cell: made.refusal.cell, words: context.words(made.refusal.key, made.refusal.params as Record<string, string | number> | undefined) })
+    else asked.push(made.row)
   }
-  return results
+  for (let at = 0; at < asked.length; at += GRID_LIMITS.rowsPerWrite) {
+    const rows = asked.slice(at, at + GRID_LIMITS.rowsPerWrite)
+    const verdicts = await context.save(rows)
+    rows.forEach((row) => {
+      const verdict = verdicts?.find((entry) => entry.key === row.key)
+      if (!verdict) results.set(row.key, { key: row.key, ok: false, cell: null, words: context.words('draft.notSaved') })
+      else if (verdict.ok) results.set(row.key, { key: row.key, ok: true })
+      else results.set(row.key, { key: row.key, ok: false, cell: cellOfVerdict(verdict, row), words: verdict.words[context.locale] })
+    })
+  }
+  return writes.map((write) => results.get(write.key)!)
+}
+
+/** A row copied as a new one (⌘D: "the next size"): one size of a line with several, with everything the line says. */
+export function copyOfRow(line: DraftGridLine, key: string, context: { readonly door: 'portal' | 'office'; readonly price: string | null }): GridRowInput {
+  const own = Object.entries(line.row.own).flatMap(([columnId, value]) => (value === null ? [] : [{ columnId, value }]))
+  return {
+    key,
+    ...(line.product ? { styleId: line.product.id } : {}),
+    ...(line.colour ? { colourwayId: line.colour.id } : line.colourText ? { colourText: line.colourText } : {}),
+    ...(line.catalogue || !line.words ? {} : { description: line.words }),
+    ...(line.size !== null ? { size: line.size } : {}),
+    ...(line.pieces !== null ? { pieces: line.pieces } : {}),
+    ...(line.note ? { note: line.note } : {}),
+    ...(line.choices.length > 0 ? { choices: [...line.choices] } : {}),
+    ...(line.shipTo ? { shipTo: line.shipTo } : {}),
+    ...(own.length > 0 ? { ownValues: own } : {}),
+    ...(context.door === 'portal' && context.price !== null ? { brandUnitPrice: context.price } : {}),
+  }
+}
+
+// ---- the columns' layout, kept on the draft (D4) ------------------------------------------------------------------------------------------
+/** The server's column keys are plain words: the four price columns' ids there. */
+const SERVER_KEY: Readonly<Record<string, string>> = Object.freeze({ 'price:brand': 'priceBrand', 'price:same': 'priceSame', 'price:factory': 'priceFactory', 'price:total': 'priceTotal' })
+const GRID_KEY = Object.fromEntries(Object.entries(SERVER_KEY).map(([id, key]) => [key, id]))
+const toServer = (id: string): string => SERVER_KEY[id] ?? id
+const toGrid = (key: string): string => GRID_KEY[key] ?? key
+
+/** The draft's layout as the grid's. The server leaves out an empty part: a layout without `hidden` hides nothing; none: as they start. */
+export function layoutOfDraft(layout: LineLayout | null | undefined): GridLayout {
+  if (!layout) return { hidden: null, order: [], labels: {} }
+  return { hidden: (layout.hidden ?? []).map(toGrid), order: (layout.order ?? []).map(toGrid), labels: Object.fromEntries(Object.entries(layout.labels ?? {}).map(([key, label]) => [toGrid(key), label])) }
+}
+
+/** The grid's layout as the route takes it; as the columns start: null (cleared). */
+export function layoutForDraft(layout: GridLayout): LineLayout | null {
+  const labels = Object.entries(layout.labels).map(([id, label]) => [toServer(id), label.trim().slice(0, LAYOUT_LIMITS.label).trim()] as const)
+  const named = Object.fromEntries(labels.filter(([, label]) => label !== ''))
+  if (layout.hidden === null && layout.order.length === 0 && Object.keys(named).length === 0) return null
+  const keys = (ids: readonly string[]) => [...new Set(ids.map(toServer))].slice(0, LAYOUT_LIMITS.keys)
+  return { hidden: keys(layout.hidden ?? []), order: keys(layout.order), labels: named }
 }

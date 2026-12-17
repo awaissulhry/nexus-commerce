@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+import { NEW_DESIGN_NAME_MAX } from '@nexus/factory-domain/product/portal-designs/rules'
 import { PRODUCT_TYPES, type ProductType } from '@nexus/factory-domain/product/styles/rules'
 import type { GridListOption } from '../lines-grid/model'
 
@@ -18,6 +20,8 @@ export interface ProductChoice {
   readonly name: string
   readonly code?: string | null
   readonly kind: ProductType | null
+  /** The factory's own name of the kind ("Suit tag"), where the read gives it. */
+  readonly kindName?: string | null
   /** The customer's own design (Your designs); false: the factory's range. */
   readonly own: boolean
   readonly picture?: string | null
@@ -25,7 +29,7 @@ export interface ProductChoice {
 
 /** What the cell shows: a product of the list (picture, name, kind), or Other with the customer's words, or nothing yet. */
 export type ProductFace =
-  | { readonly kind: 'product'; readonly name: string; readonly type: ProductType | null; readonly own: boolean | null; readonly picture: string | null }
+  | { readonly kind: 'product'; readonly name: string; readonly type: ProductType | null; readonly kindName?: string | null; readonly own: boolean | null; readonly picture: string | null }
   | { readonly kind: 'other'; readonly words: string; readonly type: ProductType | null; readonly picture: string | null }
   | { readonly kind: 'none' }
 
@@ -43,25 +47,38 @@ export function productFaceOf(line: { readonly product?: { readonly name: string
   return { kind: 'none' }
 }
 
-/** The cell's two lines in words: "Race suit No. 27" over "Your design · Race suit"; Other: the words over "Your words". */
-export function faceWords(face: ProductFace, t: (key: string) => string, kindWord: (type: ProductType) => string): { readonly name: string; readonly sub: string } {
+/** A product's kind in words: the factory's own name of it ("Suit tag"), else the type's word; "Other" says nothing of a product: none. */
+export const productKindWords = (product: { readonly type: ProductType | null; readonly kindName?: string | null }, kindWord: (type: ProductType) => string): string | null => product.kindName?.trim() || (product.type && product.type !== 'OTHER' ? kindWord(product.type) : null)
+
+/**
+ * The cell's two lines in words: "Race suit No. 27" over "Your design · Race suit"; Other: the words over "Your words". `owner` (the
+ * office's door): the customer's name — its own design reads "Race suit · Seed Racing".
+ */
+export function faceWords(face: ProductFace, t: (key: string) => string, kindWord: (type: ProductType) => string, owner: string | null = null): { readonly name: string; readonly sub: string } {
   if (face.kind === 'none') return { name: '', sub: '' }
-  const kind = face.type ? kindWord(face.type) : null
-  if (face.kind === 'other') return { name: face.words, sub: kind ? `${t('sub.yourWords')} · ${kind}` : t('sub.yourWords') }
-  const whose = face.own === null ? null : face.own ? t('sub.yourDesign') : t('sub.range')
-  return { name: face.name, sub: [whose, kind].filter((word): word is string => !!word).join(' · ') }
+  if (face.kind === 'other') {
+    const kind = face.type ? kindWord(face.type) : null
+    return { name: face.words, sub: kind ? `${t('sub.yourWords')} · ${kind}` : t('sub.yourWords') }
+  }
+  const kind = productKindWords(face, kindWord)
+  const parts = face.own === null ? [kind] : !face.own ? [t('sub.range'), kind] : owner ? [kind, owner] : [t('sub.yourDesign'), kind]
+  return { name: face.name, sub: parts.filter((word): word is string => !!word).join(' · ') }
 }
 
-/** The list in the cell: Your designs, then The factory's range (each with its kind), A → Z within each. */
-export function productOptionsOf(choices: readonly ProductChoice[], t: (key: string) => string, kindWord: (type: ProductType) => string): GridListOption[] {
+/** The list in the cell: Your designs, then The factory's range (each with its kind), A → Z within each. `leading`: the picture's tile. */
+export function productOptionsOf(choices: readonly ProductChoice[], t: (key: string) => string, kindWord: (type: ProductType) => string, leading?: (choice: ProductChoice) => ReactNode): GridListOption[] {
   const byName = (a: ProductChoice, b: ProductChoice) => a.name.localeCompare(b.name)
-  const option = (choice: ProductChoice, group: string): GridListOption => ({
-    value: choice.id,
-    label: choice.name.trim() || choice.code || choice.id,
-    group,
-    ...(choice.kind ? { sub: kindWord(choice.kind) } : {}),
-    ...(choice.code ? { searchText: choice.code } : {}),
-  })
+  const option = (choice: ProductChoice, group: string): GridListOption => {
+    const kind = productKindWords({ type: choice.kind, kindName: choice.kindName }, kindWord)
+    return {
+      value: choice.id,
+      label: choice.name.trim() || choice.code || choice.id,
+      group,
+      ...(kind ? { sub: kind } : {}),
+      ...(choice.code ? { searchText: choice.code } : {}),
+      ...(leading ? { leading: leading(choice) } : {}),
+    }
+  }
   return [...choices.filter((choice) => choice.own).sort(byName).map((choice) => option(choice, t('group.own'))), ...choices.filter((choice) => !choice.own).sort(byName).map((choice) => option(choice, t('group.range')))]
 }
 
@@ -72,17 +89,22 @@ export function productsSummaryOf(names: readonly string[], t: (key: string, par
   return distinct.length === 1 ? distinct[0]! : t('summary.more', { first: distinct[0]!, count: distinct.length - 1 })
 }
 
-/** New… (a small window): a name (1–120) and a kind are enough; the picture if the person wants one. */
+/** A kind a new product may be: one of the factory's own product types (its id), in the reader's words. */
+export interface NewProductKind {
+  readonly id: string
+  readonly words: string
+}
+/** New… (a small window): a name (1–60) and a kind are enough; the picture if the person wants one. */
 export interface NewProduct {
   readonly name: string
-  readonly kind: ProductType
+  readonly kindId: string
   readonly picture?: File | null
 }
-export const NEW_PRODUCT_NAME_MAX = 120
+export const NEW_PRODUCT_NAME_MAX = NEW_DESIGN_NAME_MAX
 /** Why the new product cannot be added yet (a message key), else null. */
-export function newProductHeld(draft: { readonly name: string; readonly kind: ProductType | '' }): string | null {
+export function newProductHeld(draft: { readonly name: string; readonly kindId: string }): string | null {
   if (draft.name.trim() === '') return 'new.needName'
   if (draft.name.trim().length > NEW_PRODUCT_NAME_MAX) return 'new.tooLong'
-  if (draft.kind === '') return 'new.needKind'
+  if (draft.kindId === '') return 'new.needKind'
   return null
 }

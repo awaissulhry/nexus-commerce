@@ -27,8 +27,10 @@
     "cancel": "Cancel",
     "add": "Add to the line",
     "needName": "Write a name first.",
-    "tooLong": "A name of 120 characters at most.",
+    "tooLong": "A name of 60 characters at most.",
     "needKind": "Choose the kind first.",
-    "failed": "The product was not made: try again."
+    "failed": "The product was not made: try again.",
+    "kindsLoading": "Reading the factory’s kinds…",
+    "kindsNone": "The factory’s kinds cannot be read now: close this window and try again."
   }
 }

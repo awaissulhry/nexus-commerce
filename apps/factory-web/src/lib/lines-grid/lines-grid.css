@@ -93,8 +93,23 @@
   flex: none;
   color: var(--nds-text-3);
 }
-.ag-cell.fw-lg-td.is-refused {
-  box-shadow: inset 0 -2px 0 var(--nds-danger);
+/* why a cell is refused or held: the design system's tooltip around the whole cell; the words for a screen reader */
+.fw-lg-reason {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+}
+.fw-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.fw-lg-celltext.is-nothing {
+  color: var(--nds-text-2);
 }
 .fw-lg-state {
   display: inline-flex;
@@ -102,12 +117,14 @@
   gap: var(--nds-space-4);
 }
 
-/* the list in the cell */
+/* the list in the cell (design 1: 330 wide; New… and Other under a line, in the link's colour) */
 .fw-lg-listeditor {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-4);
-  min-width: 300px;
+  width: 330px;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: var(--nds-space-8);
   background: var(--nds-surface);
 }
@@ -118,6 +135,120 @@
 }
 .fw-lg-listsearch > :nth-child(2) {
   flex: 1 1 auto;
+}
+/* the design system's list inside the editor: the editor is the box */
+.fw-lg-listpanel.nds-combo-pop {
+  width: 100%;
+  min-width: 0;
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.fw-lg-listpanel .nds-listbox-trailing {
+  max-width: 66%;
+  text-align: end;
+  white-space: normal;
+}
+/* New… and Other: the last rows, in the link's colour, under a line */
+.fw-lg-listpanel:is(.has-more-1, .has-more-2) .nds-combo-group:last-child > button > .nds-listbox-label,
+.fw-lg-listpanel:is(.has-more-1, .has-more-2) .nds-combo-group:last-child > button > .nds-listbox-lead,
+.fw-lg-listpanel.has-more-1 > button:nth-last-child(1) > :not(.nds-listbox-trailing),
+.fw-lg-listpanel.has-more-2 > button:nth-last-child(-n + 2) > :not(.nds-listbox-trailing) {
+  color: var(--nds-text-link);
+}
+.fw-lg-listpanel.has-more-1 > button:nth-last-child(1):not(:first-child),
+.fw-lg-listpanel.has-more-2 > button:nth-last-child(2):not(:first-child) {
+  margin-top: var(--nds-space-4);
+  border-top: 1px solid var(--nds-border-subtle);
+  border-radius: 0;
+}
+
+/* the Size list (design 2: 300 wide) */
+.fw-lg-chips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  width: 300px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: var(--nds-space-12);
+  background: var(--nds-surface);
+}
+.fw-lg-chips p {
+  margin: 0;
+}
+.fw-lg-chipshead {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.fw-lg-chiprow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+}
+.fw-lg-chiprow .fw-lg-chip {
+  min-width: 40px;
+  justify-content: center;
+}
+.fw-lg-chiprow .fw-lg-chip.is-on {
+  border-color: var(--nds-primary);
+  background: var(--nds-primary-soft);
+}
+.fw-lg-chiprow .fw-lg-chip.is-active,
+.fw-lg-chipsline.is-active {
+  outline: 2px solid var(--nds-focus-ring);
+  outline-offset: 1px;
+}
+.fw-lg-chipsmore {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  padding-top: var(--nds-space-8);
+  border-top: 1px solid var(--nds-border-subtle);
+}
+.fw-lg-chipsline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--nds-font-size-sm);
+  text-align: start;
+}
+button.fw-lg-chipsline {
+  cursor: pointer;
+}
+.fw-lg-chipsword {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  flex: none;
+  color: var(--nds-text-link);
+  font-weight: 500;
+}
+
+/* Deliver this line to… */
+.fw-lg-deliver {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}
+.fw-lg-deliver p {
+  margin: 0;
+}
+.fw-lg-deliverrow {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 2fr) minmax(0, 1.2fr);
+  gap: var(--nds-space-8);
 }
 
 /* the Columns window's names */
@@ -134,7 +265,7 @@
   font-size: var(--nds-font-size-sm);
 }
 
-/* the phone: one card per row */
+/* the phone: one card per row (design 6: the product with its ⋯, then the fields in pairs) */
 .fw-lg-cards {
   display: flex;
   flex-direction: column;
@@ -149,8 +280,16 @@
 .fw-lg-cardsright {
   display: inline-flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--nds-space-8);
   margin-inline-start: auto;
+}
+.fw-lg-cardsfoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
 }
 .fw-lg-cardhead {
   display: flex;
@@ -166,25 +305,33 @@
 .fw-lg-cardfields {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--nds-space-8) var(--nds-space-12);
+  gap: var(--nds-space-4) var(--nds-space-12);
   margin: var(--nds-space-8) 0 0;
 }
 .fw-lg-cardfield {
   min-width: 0;
+}
+.fw-lg-cardfield.is-wide {
+  grid-column: 1 / -1;
 }
 .fw-lg-cardfield dt {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-xs);
 }
 .fw-lg-cardfield dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--nds-space-8);
   margin: 0;
   min-width: 0;
 }
 .fw-lg-cardpick {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   gap: var(--nds-space-4);
-  width: 100%;
+  min-width: 0;
   min-height: 44px;
   padding: 0;
   border: 0;
@@ -194,9 +341,18 @@
   text-align: start;
   cursor: pointer;
 }
-.fw-lg-cardacts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--nds-space-4);
-  margin-top: var(--nds-space-8);
+.fw-lg-cardpick .fw-lg-celltext {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.fw-lg-cardpick .is-own .fw-lg-celltext {
+  font-style: italic;
+}
+.fw-lg-cardpick.is-refused {
+  border-bottom: 2px solid var(--nds-danger);
+}
+.fw-lg-cardreason {
+  flex: 1 1 100%;
+  color: var(--nds-danger-text);
+  font-size: var(--nds-font-size-sm);
 }

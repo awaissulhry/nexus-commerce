@@ -11,8 +11,8 @@ import { labelOf, layoutOfPreferences, preferenceColumnsOf, preferencesOfLayout,
 /**
  * Session 2 PR 2 (N6, D4; design 5 "Customise columns · this order") — the Columns button's window: the design system's ONE
  * Customise window (PreferencesModal: show, hide, order) with, in its workspace slot, a name field per column (ONE label map for our
- * columns and the customer's own) and "Add a column…" (the host's own-columns window). No packages/ui change. Kept on this order;
- * the next order starts with it once the server keeps it (PR 1's line layout).
+ * columns and the customer's own) and "Add a column…" (the host's own-columns window). No packages/ui change. The host keeps it
+ * (`keptHere`: where, in words: on this order, and the next order starts with it).
  */
 export function ColumnsWindow<R>({ columns, layout, onClose, onSave, onAddColumn }: { readonly columns: readonly LinesGridColumn<R>[]; readonly layout: GridLayout; readonly onClose: () => void; readonly onSave: (next: GridLayout) => void; readonly onAddColumn?: () => void }): ReactElement {
   const t = useT(LINES_GRID_NS)
@@ -30,7 +30,7 @@ export function ColumnsWindow<R>({ columns, layout, onClose, onSave, onAddColumn
       showSticky={false}
       pageSizeChoices={[]}
       sortFieldOptions={[]}
-      onConfirm={(next) => onSave(layoutOfPreferences(columns, next, names))}
+      onConfirm={(next) => onSave(layoutOfPreferences(columns, next, names, layout))}
       workspaceSlot={
         <div className="fw-lg-names">
           <p className="fw-lg-quiet">{t('columns.namesHint')}</p>

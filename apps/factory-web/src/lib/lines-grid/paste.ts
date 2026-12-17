@@ -148,12 +148,14 @@ export function inputOfText<R>(column: LinesGridColumn<R>, text: string, line: R
 
 /**
  * The plan as ONE write: a row per pasted row — the grid's row at its place (a line or an empty row), or a new empty row when the
- * block runs past the end (`mint` gives its client key). Rows with nothing written are left out.
+ * block runs past the end (`mint` gives its client key). Rows with nothing written are left out. `leftOut`: the words a cell could not
+ * take (a list without Other that has no such choice; a cell held in that row), each with its column's name — said, never dropped quietly.
  */
-export function writesOfPaste<R>(plan: PastePlan, rows: readonly GridRow<R>[], columns: readonly LinesGridColumn<R>[], idOf: (line: R) => string, mint: () => string): { readonly writes: RowWrite[]; readonly added: string[] } {
+export function writesOfPaste<R>(plan: PastePlan, rows: readonly GridRow<R>[], columns: readonly LinesGridColumn<R>[], mint: () => string): { readonly writes: RowWrite[]; readonly added: string[]; readonly leftOut: { readonly column: string; readonly word: string }[] } {
   const byId = new Map(columns.map((column) => [column.colId, column]))
   const writes: RowWrite[] = []
   const added: string[] = []
+  const leftOut: { column: string; word: string }[] = []
   for (const pasted of plan.rows) {
     const row = rows[pasted.at]
     const key = row?.key ?? mint()
@@ -162,13 +164,14 @@ export function writesOfPaste<R>(plan: PastePlan, rows: readonly GridRow<R>[], c
     const cells: Record<string, CellInput> = {}
     for (const [id, word] of Object.entries(pasted.cells)) {
       const column = byId.get(id)
-      if (!column || (line !== null && column.editable && !column.editable(line))) continue
-      const input = inputOfText(column, word, line)
+      if (!column) continue
+      const input = line !== null && column.editable && !column.editable(line) ? null : inputOfText(column, word, line)
       if (input) cells[id] = input
+      else leftOut.push({ column: id, word })
     }
-    if (Object.keys(cells).length > 0) writes.push({ key, lineId: line ? idOf(line) : null, cells })
+    if (Object.keys(cells).length > 0) writes.push({ key, cells })
   }
-  return { writes, added }
+  return { writes, added, leftOut }
 }
 
 /** The choices a typed search finds (every word of it in the choice's name, kind or other words), in their own order and groups. */

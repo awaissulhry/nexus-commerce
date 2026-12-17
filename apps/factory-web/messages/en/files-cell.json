@@ -7,7 +7,7 @@
     "open": "{label}: {words}. Open the files"
   },
   "window": {
-    "title": "Files · line {n}",
+    "title": "Files of line {n}",
     "rules_one": "Pictures up to 15 MB; PDF, Word and Excel, CSV, text and artwork up to 25 MB · {count} file per order",
     "rules_other": "Pictures up to 15 MB; PDF, Word and Excel, CSV, text and artwork up to 25 MB · {count} files per order",
     "paste": "Drop files here, paste them (⌘V) or choose them.",

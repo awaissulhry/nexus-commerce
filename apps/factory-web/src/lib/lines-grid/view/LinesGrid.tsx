@@ -21,7 +21,6 @@ import {
   type GridReadyEvent,
   type IRowNode,
 } from '@nexus/ui/grid'
-import type { MenuItemDef } from '@nexus/ui/components'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useT } from '../../i18n/provider'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
@@ -31,26 +30,31 @@ import {
   GRID_KEYS,
   LINES_GRID_NS,
   addEmpties,
+  afterAnswers,
   emptiesAfterUse,
   gridRowsOf,
   inputOfEdit,
   isPhoneWidth,
+  newRowKey as mint,
   startEmpties,
+  typedInto,
+  withRefused,
   writesSomething,
   type CellInput,
   type GridBand,
   type GridRow,
   type GridRowActions,
   type LinesGridColumn,
-  type RowResult,
   type RowWrite,
+  type Unsaved,
   type WriteRows,
 } from '../model'
 import { allowedColumns, hiddenCount, labelOf, shownColumns, type GridLayout } from '../labels'
 import { pastePlan, writesOfPaste, type PasteColumn } from '../paste'
-import { GridCell, type GridCellContext } from './cells'
+import { GridCell, refusalOf, typedText, type GridCellContext } from './cells'
 import { ListCellEditor, type ListEditorWords } from './ListCellEditor'
-import { LineCards } from './LineCards'
+import { ChipsCellEditor } from './ChipsCellEditor'
+import { LineCards, rowMenuOf } from './LineCards'
 import { ColumnsWindow } from './ColumnsWindow'
 import '../lines-grid.css'
 
@@ -77,15 +81,25 @@ export interface LinesGridProps<R> {
   readonly title?: ReactNode
   readonly count?: ReactNode
   readonly barAside?: ReactNode
-  /** The foot's words beside the rows count (the price check, still open). */
-  readonly foot?: ReactNode
+  /** The bar's words while everything is saved ("Saved 14:02"); null: nothing to say yet; absent: "Autosave on". */
+  readonly saved?: string | null
+  /** The foot's words, or how to say them of the rows there are (absent: how many rows, and that empty rows are never sent); `footAside`: what stands after them. */
+  readonly foot?: ReactNode | ((rows: { readonly rows: number; readonly empty: number }) => ReactNode)
+  readonly footAside?: ReactNode
+  /** The grid hands the host its doors: "Add lines" (a phone's foot draws it; null: nothing may be added now) and "go to this cell". */
+  readonly onDoor?: (door: LinesGridDoor | null) => void
+  /** Keys the host answers itself, beside the grid's own in the foot's ⓘ ("⌘ Enter  Send to the factory"). */
+  readonly moreKeys?: readonly { readonly keys: readonly string[]; readonly does: string }[]
   readonly loading?: boolean
 }
 
-/** The grid's context: the cells' words and state, and what was typed in the empty rows (until their lines come back). */
-type LinesGridContext = GridCellContext & { readonly typed: ReadonlyMap<string, Readonly<Record<string, CellInput>>> }
+/** What the host may ask of the grid. */
+export interface LinesGridDoor {
+  readonly addLines: (() => void) | null
+  readonly goTo: (rowKey: string, columnId: string) => void
+}
 
-type SaveState = { readonly kind: 'idle' | 'saving' | 'saved' } | { readonly kind: 'refused' | 'note'; readonly words: string }
+type SaveState = { readonly kind: 'idle' | 'saving' } | { readonly kind: 'refused' | 'note'; readonly words: string }
 
 /**
  * Session 2 PR 2 — THE lines grid (plan "The grid"; design 1 portal New order, 2 office draft, 6 phone). The orders sheet's look on
@@ -115,12 +129,8 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   const withEmpties = props.emptyRows ?? !!props.onWrite
 
   // ---- the rows: the lines, then the empty rows (N3) ---------------------------------------------------------------------------
-  const minted = useRef(0)
-  const mint = useCallback(() => `new:${++minted.current}`, [])
   const [empties, setEmpties] = useState<string[]>(() => (withEmpties ? startEmpties(lines.length, mint) : []))
-  const keyOfLine = useRef(new Map<string, string>())
-  const [typed, setTyped] = useState<ReadonlyMap<string, Readonly<Record<string, CellInput>>>>(() => new Map())
-  const rows = useMemo(() => gridRowsOf(lines, idOf, keyOfLine.current, withEmpties ? empties : []), [lines, idOf, empties, withEmpties])
+  const rows = useMemo(() => gridRowsOf(lines, idOf, withEmpties ? empties : []), [lines, idOf, empties, withEmpties])
   const rowsRef = useRef(rows)
   rowsRef.current = rows
 
@@ -133,65 +143,48 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
 
   // ---- writing: one write per tick (a typed cell, a range cleared or filled), one per paste; in order ---------------------------
   const [save, setSave] = useState<SaveState>({ kind: 'idle' })
-  const [refused, setRefused] = useState<ReadonlyMap<string, string>>(() => new Map())
+  // What is typed and not saved yet, by row (a ref beside the state: the writes run one after the other, outside a render).
+  const [unsaved, setUnsavedState] = useState<Unsaved>(() => new Map())
+  const unsavedRef = useRef(unsaved)
+  const setUnsaved = useCallback((next: Unsaved) => {
+    unsavedRef.current = next
+    setUnsavedState(next)
+  }, [])
   const chain = useRef<Promise<void>>(Promise.resolve())
   const run = useCallback(
     async (batch: readonly RowWrite[]) => {
       const onWrite = propsRef.current.onWrite
-      const meaningful = batch.filter((write) => write.lineId !== null || writesSomething(write))
-      if (!onWrite || meaningful.length === 0) return
+      const isLine = (key: string) => rowsRef.current.some((row) => row.key === key && row.line !== null)
+      const writes = withRefused(batch, unsavedRef.current).filter((write) => isLine(write.key) || writesSomething(write))
+      if (!onWrite || writes.length === 0) return
       setSave({ kind: 'saving' })
       try {
-        // A new row's line keeps the row's key from the moment its result is known (before the host draws the line).
-        const learn = (result: RowResult) => {
-          if (result.ok && meaningful.find((entry) => entry.key === result.key)?.lineId === null) keyOfLine.current.set(result.lineId, result.key)
-        }
-        const results = await onWrite(meaningful, learn)
-        const used: string[] = []
-        for (const result of results) {
-          if (!result.ok || meaningful.find((entry) => entry.key === result.key)?.lineId !== null) continue
-          learn(result)
-          used.push(result.key)
-        }
-        setRefused((before) => {
-          const next = new Map(before)
-          for (const result of results) {
-            if (result.ok) next.delete(result.key)
-            else next.set(result.key, result.words)
-          }
-          return next
-        })
-        const done = results.filter((result) => result.ok).map((result) => result.key)
-        if (done.length > 0) setTyped((before) => new Map([...before].filter(([key]) => !done.includes(key))))
-        if (used.length > 0) setEmpties((before) => emptiesAfterUse(before, used, mint))
-        const failed = results.filter((result) => !result.ok)
-        setSave(failed.length === 0 ? { kind: 'saved' } : { kind: 'refused', words: failed.length === 1 && !failed[0]!.ok ? failed[0]!.words : t('save.refusedRows', { count: failed.length }) })
+        const results = await onWrite(writes)
+        setUnsaved(afterAnswers(unsavedRef.current, writes, results))
+        // An empty row whose write was saved is a line now: the host gives it back under the row's own key.
+        const saved = results.filter((result) => result.ok).map((result) => result.key)
+        setEmpties((before) => (before.some((key) => saved.includes(key)) ? emptiesAfterUse(before, saved, mint) : before))
+        const failed = results.flatMap((result) => (result.ok ? [] : [result.words]))
+        setSave(failed.length === 0 ? { kind: 'idle' } : { kind: 'refused', words: failed.length === 1 ? failed[0]! : t('save.refusedRows', { count: failed.length }) })
       } catch {
+        setUnsaved(afterAnswers(unsavedRef.current, writes, writes.map((write) => ({ key: write.key, ok: false, cell: null, words: t('save.failed') }))))
         setSave({ kind: 'refused', words: t('save.failed') })
       }
     },
-    [mint, t],
+    [setUnsaved, t],
   )
   const send = useCallback(
     (batch: readonly RowWrite[]) => {
-      // What is typed in an empty row shows at once (until the line comes back).
-      const fresh = batch.filter((write) => write.lineId === null)
-      if (fresh.length > 0)
-        setTyped((before) => {
-          const next = new Map(before)
-          for (const write of fresh) next.set(write.key, { ...(next.get(write.key) ?? {}), ...write.cells })
-          return next
-        })
+      setUnsaved(typedInto(unsavedRef.current, batch)) // what is typed shows at once, until its write is answered
       chain.current = chain.current.then(() => run(batch))
     },
-    [run],
+    [run, setUnsaved],
   )
   const pending = useRef(new Map<string, RowWrite>())
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const queue = useCallback(
     (row: GridRow<R>, columnId: string, input: CellInput) => {
-      const before = pending.current.get(row.key)
-      pending.current.set(row.key, { key: row.key, lineId: row.line ? idOf(row.line) : null, cells: { ...(before?.cells ?? {}), [columnId]: input } })
+      pending.current.set(row.key, { key: row.key, cells: { ...(pending.current.get(row.key)?.cells ?? {}), [columnId]: input } })
       if (timer.current) return
       timer.current = setTimeout(() => {
         timer.current = null
@@ -200,7 +193,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
         send(batch)
       }, 0)
     },
-    [idOf, send],
+    [send],
   )
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current)
@@ -233,13 +226,14 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       if (!focus || !current.onWrite || current.heldWhy) return null
       const columnsNow = shownColumns(current.columns, current.layout, current.prices)
       const plan = pastePlan(params.data, { shown: columnsNow.map(pasteColumn), all: allowedColumns(current.columns, current.prices).map(pasteColumn), startColumn: focus.column.getColId(), startRow: focus.rowIndex, prices: current.prices })
-      const { writes: batch, added } = writesOfPaste(plan, rowsRef.current, allowedColumns(current.columns, current.prices), current.idOf, mint)
+      const { writes: batch, added, leftOut } = writesOfPaste(plan, rowsRef.current, allowedColumns(current.columns, current.prices), mint)
       if (added.length > 0) setEmpties((before) => [...before, ...added])
       if (batch.length > 0) send(batch)
-      if (plan.leftOut.length > 0) setSave({ kind: 'note', words: t('paste.leftOut', { columns: plan.leftOut.join(', ') }) })
+      const names = [...plan.leftOut, ...new Set(leftOut.map((entry) => { const column = byIdRef.current.get(entry.column); return column ? labelOf(column, current.layout) : entry.column }))]
+      if (names.length > 0) chain.current = chain.current.then(() => setSave((now) => (now.kind === 'refused' ? now : { kind: 'note', words: t('paste.leftOut', { columns: names.join(', ') }) })))
       return null
     },
-    [mint, pasteColumn, send, t],
+    [pasteColumn, send, t],
   )
 
   // ---- keys: ⌘D copies the row, F2 / Enter opens a cell's window (Files) ---------------------------------------------------------
@@ -265,7 +259,6 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
     () => ({
       search: t('list.search'),
       keysHint: t('list.keys'),
-      more: t('list.more'),
       newLabel: t('list.new'),
       newHint: t('list.newHint'),
       other: t('list.other'),
@@ -277,7 +270,8 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   )
 
   const firstChoice = shown.find((column) => column.edit?.kind === 'list')?.colId ?? null
-  const context = useMemo<LinesGridContext>(() => ({ firstChoice, placeholder: t('cell.choose'), refused, writes, typed }), [firstChoice, t, refused, writes, typed])
+  const shownIds = useMemo(() => new Set(shown.map((column) => column.colId)), [shown])
+  const context = useMemo<GridCellContext>(() => ({ firstChoice, placeholder: t('cell.choose'), notSaved: (words: string) => t('cell.notSaved', { words }), unsaved, shown: shownIds, writes }), [firstChoice, t, unsaved, shownIds, writes])
   useEffect(() => {
     const api = apiRef.current
     if (!api || api.isDestroyed()) return
@@ -298,10 +292,8 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
         valueGetter: (params) => {
           const row = params.data
           if (!row) return ''
-          const now = params.context as LinesGridContext | undefined
-          const typedCell = row.line === null ? now?.typed.get(row.key)?.[column.colId] : undefined
-          if (typedCell) return typedCell.kind === 'words' ? typedCell.text : typedCell.kind === 'pick' ? typedCell.label : typedCell.kind === 'number' ? (typedCell.value === null || Number.isNaN(typedCell.value) ? '' : String(typedCell.value)) : ''
-          return (column.editText ?? column.text)(row.line)
+          const typedCell = (params.context as GridCellContext | undefined)?.unsaved.get(row.key)?.cells[column.colId]
+          return typedCell ? typedText(typedCell) : (column.editText ?? column.text)(row.line)
         },
         editable: (params) => {
           const row = params.data
@@ -310,31 +302,23 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
         },
         ...(edit?.kind === 'list'
           ? {
-              cellEditorSelector: (params: { data?: GridRow<R> }) => ({
-                component: ListCellEditor,
-                params: { options: edit.options(params.data?.line ?? null), words: !!edit.words, offersNew: !!edit.onNew, labels: { ...editorWords, ...(edit.newHint ? { newHint: edit.newHint } : {}) }, label: labelOf(column, layout) },
-                popup: true,
-                popupPosition: 'under' as const,
-              }),
+              cellEditorSelector: (params: { data?: GridRow<R> }) => {
+                const line = params.data?.line ?? null
+                const label = labelOf(column, layout)
+                return edit.chips
+                  ? { component: ChipsCellEditor, params: { options: edit.options(line), more: edit.chips.more(line), title: edit.chips.title(line), ownWords: edit.chips.ownWords, ownWordsHint: edit.chips.ownWordsHint, foot: edit.chips.foot, label }, popup: true, popupPosition: 'under' as const }
+                  : { component: ListCellEditor, params: { options: edit.options(line), words: !!edit.words, offersNew: !!edit.onNew, labels: listWordsOf(editorWords, edit), label }, popup: true, popupPosition: 'under' as const }
+              },
             }
           : { cellEditor: 'agTextCellEditor' }),
         cellRenderer: GridCell,
         cellRendererParams: { gridColumn: column },
-        tooltipValueGetter: (params) => {
-          const row = params.data
-          if (!row) return undefined
-          const now = params.context as LinesGridContext | undefined
-          const why = now?.refused.get(row.key) ?? (writes && column.editable && !column.editable(row.line) ? column.heldWhy?.(row.line) : null)
-          return why ?? undefined
-        },
-        cellClass: (params) => {
-          const row = params.data
-          const classes = ['fw-lg-td']
-          if (column.number) classes.push('is-num')
+        // Why a cell is refused or held is said by the cell itself (GridCell: the design system's tooltip and words for a screen reader).
+        cellClass: column.number ? 'fw-lg-td is-num' : 'fw-lg-td',
+        cellClassRules: {
+          'nds-cell-is-invalid': (params) => refusalOf(params.data, column.colId, params.context as GridCellContext | undefined) !== null,
           // A cell where a price is typed (Brand price, Factory price): its editor opens in this cell (the money eye, N18).
-          if (column.money && row && edit && writes && (column.editable ? column.editable(row.line) : true)) classes.push('fw-money-input')
-          if (row && (params.context as LinesGridContext | undefined)?.refused.has(row.key)) classes.push('is-refused')
-          return classes
+          'fw-money-input': (params) => !!column.money && !!params.data && !!edit && writes && (column.editable ? column.editable(params.data.line) : true),
         },
       }
     }
@@ -353,16 +337,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
     }))
     const acts = propsRef.current.actions
     if (acts && (acts.onCopy || acts.onTakeOut || acts.onHistory || acts.onAskPrice)) {
-      const items = (row: GridRow<R>): MenuItemDef[] => {
-        const now = propsRef.current.actions
-        if (!row.line || !now) return []
-        return [
-          ...(now.onCopy ? [{ id: 'copy', label: t('row.copy'), onSelect: () => now.onCopy?.(row) }] : []),
-          ...(now.onTakeOut ? [{ id: 'takeOut', label: t('row.takeOut'), onSelect: () => now.onTakeOut?.(row) }] : []),
-          ...(now.onHistory ? [{ id: 'history', label: t('row.history'), onSelect: () => now.onHistory?.(row) }] : []),
-          ...(now.onAskPrice ? [{ id: 'askPrice', label: t('row.askPrice'), onSelect: () => now.onAskPrice?.(row) }] : []),
-        ]
-      }
+      const items = (row: GridRow<R>) => rowMenuOf(row, propsRef.current.actions, t)
       bands.push({ groupId: 'act', headerName: '', headerClass: groupToneClasses('slate'), children: [actionsColumn<GridRow<R>>({ items, menuLabel: () => t('row.more'), prefsLabel: t('row.actions') })] })
     }
     return bands
@@ -390,19 +365,49 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
 
   const { ref, value: phone } = useRoomWidth(isPhoneWidth, false)
   const [columnsOpen, setColumnsOpen] = useState(false)
-  const keys = useMemo(() => GRID_KEYS.map((entry) => ({ keys: [...entry.keys], does: t(`keys.${entry.id}`) })), [t])
+  const keys = useMemo(() => [...GRID_KEYS.map((entry) => ({ keys: [...entry.keys], does: t(`keys.${entry.id}`) })), ...(props.moreKeys ?? []).map((entry) => ({ keys: [...entry.keys], does: entry.does }))], [t, props.moreKeys])
   const hidden = hiddenCount(columns, layout, prices)
-  const addLines = () => setEmpties((before) => addEmpties(before, mint))
-  const emptyCount = withEmpties ? empties.length : 0
+  const addLines = useCallback(() => setEmpties((before) => addEmpties(before, mint)), [])
+  const goTo = useCallback((rowKey: string, columnId: string) => {
+    const api = apiRef.current
+    const node = api && !api.isDestroyed() ? api.getRowNode(rowKey) : undefined
+    if (api && node?.rowIndex != null) {
+      api.ensureIndexVisible(node.rowIndex)
+      api.ensureColumnVisible(columnId)
+      api.setFocusedCell(node.rowIndex, columnId)
+      return
+    }
+    // A phone: the row is a card.
+    const card = ref.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(rowKey)}"]`)
+    card?.scrollIntoView({ block: 'center' })
+    card?.querySelector<HTMLElement>(`[data-col="${CSS.escape(columnId)}"] :is(input, button)`)?.focus({ preventScroll: true })
+  }, [ref])
+  const { onDoor } = props
+  useEffect(() => {
+    onDoor?.({ addLines: writes && withEmpties ? addLines : null, goTo })
+    return () => onDoor?.(null)
+  }, [onDoor, writes, withEmpties, addLines, goTo])
+  const foot = (
+    <>
+      <span className="fw-lg-foot">{typeof props.foot === 'function' ? props.foot({ rows: rows.length, empty: rows.filter((row) => row.line === null).length }) : (props.foot ?? (withEmpties ? t('foot.rowsEmpty', { count: rows.length }) : t('foot.rows', { count: rows.length })))}</span>
+      {props.footAside}
+    </>
+  )
 
-  const toolbarRight = (
+  const columnsWords = hidden > 0 ? t('bar.columnsHidden', { count: hidden }) : t('bar.columns')
+  const said = (
     <>
       {props.heldWhy ? <span className="fw-lg-quiet">{props.heldWhy}</span> : null}
-      {props.onWrite ? <SaveWords save={save} t={t} /> : null}
+      {props.onWrite ? <SaveWords save={save} saved={props.saved === undefined ? t('save.idle') : props.saved} t={t} /> : null}
+    </>
+  )
+  const toolbarRight = (
+    <>
+      {said}
       {props.onLayout ? (
         <Button size="sm" variant="secondary" onClick={() => setColumnsOpen(true)}>
           <Columns3 size={14} aria-hidden />
-          {hidden > 0 ? t('bar.columnsHidden', { count: hidden }) : t('bar.columns')}
+          {columnsWords}
         </Button>
       ) : null}
       {writes && withEmpties ? (
@@ -413,13 +418,32 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       ) : null}
     </>
   )
+  // A phone: the columns are one icon; "Add lines" stands in the host's foot (design 6), else under the cards.
+  const cardsRight = (
+    <>
+      {said}
+      {props.onLayout ? (
+        <Button size="sm" variant="secondary" aria-label={columnsWords} onClick={() => setColumnsOpen(true)}>
+          <Columns3 size={14} aria-hidden />
+        </Button>
+      ) : null}
+    </>
+  )
 
   return (
     <div className="fw-lg" ref={ref} role="region" aria-label={props.name}>
       {phone ? (
-        <LineCards rows={rows} columns={shown} labels={Object.fromEntries(shown.map((column) => [column.colId, labelOf(column, layout)]))} writes={writes} onInput={(row, columnId, input) => queue(row, columnId, input)} onNew={(row, column, typedWords) => {
+        <>
+          <LineCards rows={rows} columns={shown} labels={Object.fromEntries(shown.map((column) => [column.colId, labelOf(column, layout)]))} writes={writes} onInput={(row, columnId, input) => queue(row, columnId, input)} onNew={(row, column, typedWords) => {
             if (column.edit?.kind === 'list') void column.edit.onNew?.(row, typedWords).then((made) => made && queue(row, column.colId, made))
-          }} actions={props.actions} editorWords={editorWords} title={props.title} count={props.count} barAside={props.barAside} toolbarRight={toolbarRight} foot={props.foot} />
+          }} actions={props.actions} context={context} wordsOfList={(column) => listWordsOf(editorWords, column.edit?.kind === 'list' ? column.edit : {})} title={props.title} count={props.count} barAside={props.barAside} toolbarRight={cardsRight} foot={foot} />
+          {writes && withEmpties && !onDoor ? (
+            <Button size="sm" variant="secondary" onClick={addLines}>
+              <Plus size={14} aria-hidden />
+              {t('bar.addLines')}
+            </Button>
+          ) : null}
+        </>
       ) : (
         <GridSheet
           density="compact"
@@ -438,8 +462,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
           }
           footer={
             <GridFooterStrip>
-              <span>{emptyCount > 0 ? t('foot.rowsEmpty', { count: rows.length }) : t('foot.rows', { count: rows.length })}</span>
-              {props.foot ? <span className="fw-lg-foot">{props.foot}</span> : null}
+              {foot}
               <GridFooterSpacer />
               <ListKeysInfo keys={keys} />
             </GridFooterStrip>
@@ -485,11 +508,16 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   )
 }
 
-/** The autosave's words: "Autosave on" · "Saving…" · "Saved" · a refusal or a note in words (said to a screen reader too). */
-function SaveWords({ save, t }: { readonly save: SaveState; readonly t: (key: string, params?: Record<string, string | number>) => string }): ReactElement {
-  const bad = save.kind === 'refused'
-  const icon = save.kind === 'saving' ? <Hourglass size={12} aria-hidden /> : bad ? <TriangleAlert size={12} aria-hidden /> : <Check size={12} aria-hidden />
-  const words = save.kind === 'refused' || save.kind === 'note' ? save.words : t(`save.${save.kind}`)
+/** A list's own words: its New… may have another name ("New address…") and hint. */
+function listWordsOf(words: ListEditorWords, edit: { readonly newLabel?: string; readonly newHint?: string }): ListEditorWords {
+  return { ...words, ...(edit.newLabel !== undefined ? { newLabel: edit.newLabel } : {}), ...(edit.newHint !== undefined ? { newHint: edit.newHint } : {}) }
+}
+
+/** The autosave's words: "Autosave on" or "Saved 14:02" · "Saving…" · a refusal or a note in words (said to a screen reader too). */
+function SaveWords({ save, saved, t }: { readonly save: SaveState; readonly saved: string | null; readonly t: (key: string, params?: Record<string, string | number>) => string }): ReactElement | null {
+  const words = save.kind === 'refused' || save.kind === 'note' ? save.words : save.kind === 'saving' ? t('save.saving') : saved
+  if (words === null) return null
+  const icon = save.kind === 'saving' ? <Hourglass size={12} aria-hidden /> : save.kind === 'refused' ? <TriangleAlert size={12} aria-hidden /> : <Check size={12} aria-hidden />
   return (
     <span className={`fw-lg-save is-${save.kind}`} role="status" aria-live="polite">
       {icon}

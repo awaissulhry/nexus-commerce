@@ -7,7 +7,7 @@
     "open": "{label}: {words}. Apri i file"
   },
   "window": {
-    "title": "File · riga {n}",
+    "title": "File della riga {n}",
     "rules_one": "Immagini fino a 15 MB; PDF, Word ed Excel, CSV, testo e grafica fino a 25 MB · {count} file per ordine",
     "rules_other": "Immagini fino a 15 MB; PDF, Word ed Excel, CSV, testo e grafica fino a 25 MB · {count} file per ordine",
     "paste": "Trascina qui i file, incollali (⌘V) o sceglili.",

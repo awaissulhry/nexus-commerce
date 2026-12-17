@@ -26,7 +26,10 @@ export const BAND_TONE: Readonly<Record<GridBand, BandTone>> = Object.freeze({ s
 export const START_ROWS = 6
 export const ADD_ROWS = 6
 
-/** A row of the grid: a line of the host, or an empty row (no line yet). `key` is the client row key (stable for the row's life). */
+/**
+ * A row of the grid: a line of the host, or an empty row (no line yet). `key` is the row's own key for its whole life: an empty row's is
+ * minted here (`r-…`), it goes with the row's first write, and the host gives it back as the line's `idOf` (the server keeps it).
+ */
 export interface GridRow<R> {
   readonly key: string
   readonly line: R | null
@@ -35,22 +38,59 @@ export interface GridRow<R> {
 /** What a typed, picked or pasted cell writes. */
 export type CellInput =
   | { readonly kind: 'words'; readonly text: string }
-  | { readonly kind: 'pick'; readonly value: string; readonly label: string }
+  /** `data`: what a host's own window made for this pick (an address typed for one line). */
+  | { readonly kind: 'pick'; readonly value: string; readonly label: string; readonly data?: unknown }
   | { readonly kind: 'number'; readonly value: number | null }
   | { readonly kind: 'clear' }
 
-/** One row of a write: the row's client key, its line (null: an empty row that becomes a line) and its cells by column id. */
+/** One row of a write: the row's key (its line's id, or an empty row's own key) and its cells by column id. */
 export interface RowWrite {
   readonly key: string
-  readonly lineId: string | null
   readonly cells: Readonly<Record<string, CellInput>>
 }
 
-/** The host's answer per row: done (with the line it is now), or refused with the reason in words. One bad row never stops the others. */
-export type RowResult = { readonly key: string; readonly ok: true; readonly lineId: string } | { readonly key: string; readonly ok: false; readonly words: string }
+/**
+ * The host's answer per row: saved, or refused — the reason in words and the cell it is about (null: the whole call failed, no cell is
+ * wrong). One bad row never stops the others.
+ */
+export type RowResult = { readonly key: string; readonly ok: true } | { readonly key: string; readonly ok: false; readonly cell: string | null; readonly words: string }
 
 /** ONE seam for every write of the grid: a typed cell is a batch of one row, a paste a batch of many (one call per paste). */
-export type WriteRows = (writes: readonly RowWrite[], onRow?: (result: RowResult) => void) => Promise<readonly RowResult[]>
+export type WriteRows = (writes: readonly RowWrite[]) => Promise<readonly RowResult[]>
+
+/** What is typed in a row and not saved yet, and why its last write was refused (the grid keeps both until a good write of the row). */
+export interface UnsavedRow {
+  readonly cells: Readonly<Record<string, CellInput>>
+  readonly refusal: { readonly cell: string | null; readonly words: string } | null
+}
+export type Unsaved = ReadonlyMap<string, UnsavedRow>
+
+/** Typed cells stand in their rows at once (over the saved line), until their write is answered. */
+export function typedInto(unsaved: Unsaved, writes: readonly RowWrite[]): Unsaved {
+  const next = new Map(unsaved)
+  for (const write of writes) next.set(write.key, { cells: { ...(next.get(write.key)?.cells ?? {}), ...write.cells }, refusal: next.get(write.key)?.refusal ?? null })
+  return next
+}
+
+/** A refused row's typed cells go again with its next write (a size waits for its pieces: both are saved together). */
+export const withRefused = (writes: readonly RowWrite[], unsaved: Unsaved): RowWrite[] => writes.map((write) => (unsaved.get(write.key)?.refusal ? { key: write.key, cells: { ...unsaved.get(write.key)!.cells, ...write.cells } } : write))
+
+/** The answers: a saved row keeps only what was typed after that write; a refused one keeps its cells and says why. */
+export function afterAnswers(unsaved: Unsaved, writes: readonly RowWrite[], results: readonly RowResult[]): Unsaved {
+  const next = new Map(unsaved)
+  for (const result of results) {
+    const now = next.get(result.key)
+    const sent = writes.find((write) => write.key === result.key)?.cells ?? {}
+    if (!result.ok) {
+      next.set(result.key, { cells: now?.cells ?? sent, refusal: { cell: result.cell, words: result.words } })
+      continue
+    }
+    const left = Object.entries(now?.cells ?? {}).filter(([id, cell]) => sent[id] !== cell)
+    if (left.length === 0) next.delete(result.key)
+    else next.set(result.key, { cells: Object.fromEntries(left), refusal: null })
+  }
+  return next
+}
 
 /** A choice of a list cell. `group` heads it ("Your designs"); `sub` is its second word (the kind); `leading` its picture. */
 export interface GridListOption {
@@ -58,6 +98,8 @@ export interface GridListOption {
   readonly label: string
   readonly group?: string
   readonly sub?: string
+  /** One short line under the label (an address). */
+  readonly note?: string
   readonly leading?: ReactNode
   /** More words a search finds it by (a code, the kind). */
   readonly searchText?: string
@@ -71,9 +113,17 @@ export interface GridListEdit<R> {
   readonly words?: boolean
   /** "New…": a small window of the host (a new product, a new address); what it made comes back as the cell's input (null: none). */
   readonly onNew?: (row: GridRow<R>, typed: string) => Promise<CellInput | null>
-  /** The words under New… and Other in the list (the host's: "a name and a kind"). */
+  /** New…'s own word ("New address…") and the words beside it ("a name and a kind"). */
+  readonly newLabel?: string
   readonly newHint?: string
-  readonly note?: string
+  /** The design's Size list: the choices as chips under their heading, a choice of its own under them (`more`), the person's own words. */
+  readonly chips?: {
+    readonly title: (line: R | null) => string
+    readonly more: (line: R | null) => readonly GridListOption[]
+    readonly ownWords: string
+    readonly ownWordsHint: string
+    readonly foot: string
+  }
 }
 export type GridEdit<R> = { readonly kind: 'text' } | { readonly kind: 'number' } | GridListEdit<R>
 
@@ -120,6 +170,8 @@ export interface LinesGridColumn<R> {
   readonly sub?: (line: R | null) => string | null
   /** The cell holds words of the person's own (drawn in italics: "Other", own size words). */
   readonly ownWords?: (line: R | null) => boolean
+  /** What stands for "nothing here" on a line ("—", "As the order"), in quiet words; an empty row never says it. */
+  readonly nothing?: string
   readonly editable?: (line: R | null) => boolean
   /** Why the cell is held (a tooltip), when it is not editable. */
   readonly heldWhy?: (line: R | null) => string | null
@@ -130,6 +182,10 @@ export interface LinesGridColumn<R> {
   readonly aliases?: readonly string[]
   /** The host's own cell (the product cell, the files cell). */
   readonly renderer?: ComponentType<GridCellProps<R>>
+  /** On a phone's card: the field's place (low first; absent: after them), the whole width, or inside another column's field (Same? in Price). */
+  readonly cardAt?: number
+  readonly cardWide?: boolean
+  readonly cardJoins?: string
   /** Enter / F2 opens the host's window for this cell (Files). */
   readonly onOpen?: (row: GridRow<R>) => void
 }
@@ -138,6 +194,8 @@ export interface LinesGridColumn<R> {
 export interface GridRowActions<R> {
   readonly onCopy?: (row: GridRow<R>) => void
   readonly onTakeOut?: (row: GridRow<R>) => void
+  /** Take out's own words where it takes out more than the row (a line by person: all its people); null: "Take out". */
+  readonly takeOutWords?: (row: GridRow<R>) => string | null
   readonly onHistory?: (row: GridRow<R>) => void
   readonly onAskPrice?: (row: GridRow<R>) => void
 }
@@ -173,6 +231,9 @@ export function numberOf(text: string): number | null {
   return Number(plain.replace(',', '.'))
 }
 
+/** An empty row's own key (the batch route's rule: letters, digits, - and _): it goes with the row's first write and stays the row's key. */
+export const newRowKey = (): string => `r-${globalThis.crypto.randomUUID()}`
+
 // ---- the empty rows (N3) ---------------------------------------------------------------------------------------------------------
 /** The keys of the empty rows a grid starts with: 6 when it has no line, else as many as fill it to 6 — at least one. */
 export function startEmpties(lineCount: number, mint: () => string): string[] {
@@ -188,12 +249,10 @@ export function emptiesAfterUse(empties: readonly string[], used: readonly strin
   return left.length > 0 ? left : [mint()]
 }
 
-/** The grid's rows: the lines (each under its client key when it was an empty row) and then the empty rows. */
-export function gridRowsOf<R>(lines: readonly R[], idOf: (line: R) => string, keyOfLine: ReadonlyMap<string, string>, empties: readonly string[]): GridRow<R>[] {
-  const rows: GridRow<R>[] = lines.map((line) => ({ key: keyOfLine.get(idOf(line)) ?? idOf(line), line }))
-  // An empty row whose line has come back is that line now (never two rows with one key).
-  const taken = new Set(rows.map((row) => row.key))
-  return [...rows, ...empties.filter((key) => !taken.has(key)).map((key) => ({ key, line: null }))]
+/** The grid's rows: the lines, then the empty rows. An empty row whose line has come back is that line now (never two rows with one key). */
+export function gridRowsOf<R>(lines: readonly R[], idOf: (line: R) => string, empties: readonly string[]): GridRow<R>[] {
+  const taken = new Set(lines.map(idOf))
+  return [...lines.map((line) => ({ key: idOf(line), line })), ...empties.filter((key) => !taken.has(key)).map((key) => ({ key, line: null }))]
 }
 
 /** A write has a value: a write of an empty row with nothing in it is never sent (N3: an empty row is never saved). */

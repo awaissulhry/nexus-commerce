@@ -27,8 +27,10 @@
     "cancel": "Annulla",
     "add": "Aggiungi alla riga",
     "needName": "Scrivi prima un nome.",
-    "tooLong": "Un nome di 120 caratteri al massimo.",
+    "tooLong": "Un nome di 60 caratteri al massimo.",
     "needKind": "Scegli prima il tipo.",
-    "failed": "Il prodotto non è stato creato: riprova."
+    "failed": "Il prodotto non è stato creato: riprova.",
+    "kindsLoading": "Lettura dei tipi della fabbrica…",
+    "kindsNone": "I tipi della fabbrica non si leggono ora: chiudi la finestra e riprova."
   }
 }

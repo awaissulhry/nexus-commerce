@@ -12,7 +12,6 @@ import { filterChoices } from '../paste'
 export interface ListEditorWords {
   readonly search: string
   readonly keysHint: string
-  readonly more: string
   readonly newLabel: string
   readonly newHint: string
   readonly other: string
@@ -35,6 +34,8 @@ export interface ListCellEditorProps {
   readonly labels: ListEditorWords
   /** The list's name for a screen reader (the column's name). */
   readonly label?: string
+  /** In a phone's bottom sheet (no grid ends the edit there: Enter itself leaves). */
+  readonly inSheet?: boolean
 }
 
 const NEW = '\u0000new'
@@ -51,7 +52,7 @@ const typedStart = (key: string | null | undefined): string => (key && key.lengt
  * picker, it reports each choice through AG's `onValueChange` and ends with `stopEditing`. Enter takes the highlighted row; Esc
  * leaves the cell as it was.
  */
-export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, options, words, offersNew, labels, label }: ListCellEditorProps): ReactElement {
+export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, options, words, offersNew, labels, label, inSheet }: ListCellEditorProps): ReactElement {
   const [query, setQuery] = useState(() => typedStart(eventKey))
   const [active, setActive] = useState(0)
   const input = useRef<HTMLInputElement>(null)
@@ -65,11 +66,12 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
       label: option.label,
       ...(option.group ? { group: option.group } : {}),
       ...(option.sub ? { trailing: option.sub } : {}),
+      ...(option.note ? { note: option.note } : {}),
       ...(option.leading ? { leading: option.leading } : {}),
     }))
     const more: ListboxPanelOption[] = [
-      ...(offersNew ? [{ value: NEW, label: labels.newLabel, group: labels.more, trailing: labels.newHint, leading: <Plus size={14} aria-hidden /> }] : []),
-      ...(words ? [{ value: OTHER, label: labels.other, group: labels.more, trailing: typed ? labels.otherWords(typed) : labels.otherHint, leading: <Pencil size={14} aria-hidden /> }] : []),
+      ...(offersNew ? [{ value: NEW, label: labels.newLabel, ...(labels.newHint ? { trailing: labels.newHint } : {}), leading: <Plus size={14} aria-hidden /> }] : []),
+      ...(words ? [{ value: OTHER, label: labels.other, trailing: typed ? labels.otherWords(typed) : labels.otherHint, leading: <Pencil size={14} aria-hidden /> }] : []),
     ]
     return [...found, ...more]
   }, [query, typed, options, offersNew, words, labels])
@@ -104,6 +106,7 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
       const row = panel[active]
       const report = row ? reportOf(row.value) : words && typed ? wordsValue(typed) : null
       if (report !== null) onValueChange?.(report)
+      if (inSheet && event.key === 'Enter') stopEditing?.()
     }
   }
   return (
@@ -136,7 +139,7 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
         onCancel={() => stopEditing?.(true)}
         emptyLabel={undefined}
         ariaLabel={label}
-        className="fw-lg-listpanel"
+        className={`fw-lg-listpanel has-more-${(offersNew ? 1 : 0) + (words ? 1 : 0)}`}
       />
       {panel.length === 0 ? <p className="fw-lg-quiet">{labels.none}</p> : null}
     </div>

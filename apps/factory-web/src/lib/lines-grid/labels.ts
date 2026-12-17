@@ -20,11 +20,6 @@ export const START_LAYOUT: GridLayout = Object.freeze({ hidden: null, order: [],
 /** A column's name now: the person's rename, else its own name. */
 export const labelOf = <R>(column: LinesGridColumn<R>, layout: GridLayout): string => layout.labels[column.colId]?.trim() || column.label
 
-/** THE label map: every column's name now, by id (built-in and own columns alike). */
-export function labelMapOf<R>(columns: readonly LinesGridColumn<R>[], layout: GridLayout): Record<string, string> {
-  return Object.fromEntries(columns.map((column) => [column.colId, labelOf(column, layout)]))
-}
-
 /** Whether a column is hidden by this layout (a column that is always shown never is). */
 export function isHidden<R>(column: LinesGridColumn<R>, layout: GridLayout): boolean {
   if (column.alwaysShown) return false
@@ -67,28 +62,19 @@ export function preferencesOfLayout<R>(columns: readonly LinesGridColumn<R>[], l
   }
 }
 
-/** The window's answer (and the renames typed in its slot) as the layout. A name equal to the column's own is no rename. */
-export function layoutOfPreferences<R>(columns: readonly LinesGridColumn<R>[], next: PreferencesValue, renames: Readonly<Record<string, string>>): GridLayout {
+/**
+ * The window's answer (and the renames typed in its slot) as the layout. A name equal to the column's own is no rename. What `before` says
+ * of columns this reader does not have (a price column, for a person without the price right) stays as it was: the order is everybody's.
+ */
+export function layoutOfPreferences<R>(columns: readonly LinesGridColumn<R>[], next: PreferencesValue, renames: Readonly<Record<string, string>>, before: GridLayout = START_LAYOUT): GridLayout {
   const ids = new Set(columns.map((column) => column.colId))
-  const order = (next.columnOrder ?? next.visibleColumns).filter((id) => ids.has(id))
-  const hidden = columns.filter((column) => !column.alwaysShown && !next.visibleColumns.includes(column.colId)).map((column) => column.colId)
-  const labels: Record<string, string> = {}
+  const others = (list: readonly string[]) => list.filter((id) => !ids.has(id))
+  const order = [...(next.columnOrder ?? next.visibleColumns).filter((id) => ids.has(id)), ...others(before.order)]
+  const hidden = [...columns.filter((column) => !column.alwaysShown && !next.visibleColumns.includes(column.colId)).map((column) => column.colId), ...others(before.hidden ?? [])]
+  const labels: Record<string, string> = Object.fromEntries(Object.entries(before.labels).filter(([id]) => !ids.has(id)))
   for (const column of columns) {
     const name = renames[column.colId]?.trim()
     if (name && name !== column.label) labels[column.colId] = name.slice(0, 40)
   }
   return { hidden, order, labels }
-}
-
-/** A layout as kept (JSON); anything unreadable is the start layout. */
-export function layoutOfJson(raw: string | null): GridLayout {
-  try {
-    const value = raw ? (JSON.parse(raw) as Partial<GridLayout>) : null
-    if (!value || typeof value !== 'object') return START_LAYOUT
-    const strings = (list: unknown): string[] => (Array.isArray(list) ? list.filter((entry): entry is string => typeof entry === 'string') : [])
-    const labels = value.labels && typeof value.labels === 'object' ? Object.fromEntries(Object.entries(value.labels).filter((entry): entry is [string, string] => typeof entry[1] === 'string')) : {}
-    return { hidden: value.hidden === null || value.hidden === undefined ? null : strings(value.hidden), order: strings(value.order), labels }
-  } catch {
-    return START_LAYOUT
-  }
 }

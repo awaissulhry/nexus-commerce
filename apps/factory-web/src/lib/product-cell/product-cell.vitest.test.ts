@@ -10,7 +10,7 @@ const kinds = (locale: Locale) => {
 }
 
 const CHOICES: ProductChoice[] = [
-  { id: 'tag', name: 'Suit tag · woven', kind: 'OTHER', own: false },
+  { id: 'tag', name: 'Suit tag · woven', kind: 'OTHER', kindName: 'Suit tag', own: false },
   { id: 's27', name: 'Race suit No. 27', code: 'SEED-27', kind: 'SUIT', own: true },
   { id: 's3', name: 'Race suit No. 3', kind: 'SUIT', own: true },
   { id: 'tee', name: 'T-shirt tag · printed', kind: 'OTHER', own: false },
@@ -22,8 +22,8 @@ describe('the product list in the cell (N5, N13)', () => {
     expect(options.map((option) => [option.group, option.label, option.sub])).toEqual([
       ['Your designs', 'Race suit No. 27', 'Race suit'],
       ['Your designs', 'Race suit No. 3', 'Race suit'],
-      ['The factory’s range', 'Suit tag · woven', 'Other'],
-      ['The factory’s range', 'T-shirt tag · printed', 'Other'],
+      ['The factory’s range', 'Suit tag · woven', 'Suit tag'], // the factory's own name of the kind
+      ['The factory’s range', 'T-shirt tag · printed', undefined], // "Other" says nothing of a product: no second word
     ])
     expect(options[0]!.searchText).toBe('SEED-27')
   })
@@ -41,6 +41,12 @@ describe('the cell: picture + name + kind, else Other + the words', () => {
     const face = productFaceOf({ product: { name: 'Race suit No. 27', type: 'SUIT', own: true } })
     expect(faceWords(face, words('en', 'outside'), kinds('en'))).toEqual({ name: 'Race suit No. 27', sub: 'Your design · Race suit' })
   })
+  it('the office reads whose design it is: "Race suit · Seed Racing"; the factory’s range as the customer does', () => {
+    const own = productFaceOf({ product: { name: 'Race suit No. 27', type: 'SUIT', own: true } })
+    expect(faceWords(own, words('en', 'office'), kinds('en'), 'Seed Racing')).toEqual({ name: 'Race suit No. 27', sub: 'Race suit · Seed Racing' })
+    const range = { kind: 'product', name: 'Team T-shirt 2027', type: 'OTHER', kindName: 'T-shirt', own: false, picture: null } as const
+    expect(faceWords(range, words('en', 'outside'), kinds('en')).sub).toBe('Factory range · T-shirt')
+  })
   it('the customer’s own words: Other', () => {
     const face = productFaceOf({ words: ' Cardboard tags 5 × 9 cm ' })
     expect(face).toEqual({ kind: 'other', words: 'Cardboard tags 5 × 9 cm', type: null, picture: null })
@@ -56,8 +62,8 @@ describe('the cell: picture + name + kind, else Other + the words', () => {
     expect(productsSummaryOf([], t)).toBeNull()
   })
   it('New…: a name and a kind are enough', () => {
-    expect(newProductHeld({ name: '', kind: 'SUIT' })).toBe('new.needName')
-    expect(newProductHeld({ name: 'Club hoodie 2027', kind: '' })).toBe('new.needKind')
-    expect(newProductHeld({ name: 'Club hoodie 2027', kind: 'OTHER' })).toBeNull()
+    expect(newProductHeld({ name: '', kindId: 'k1' })).toBe('new.needName')
+    expect(newProductHeld({ name: 'Club hoodie 2027', kindId: '' })).toBe('new.needKind')
+    expect(newProductHeld({ name: 'Club hoodie 2027', kindId: 'k1' })).toBeNull()
   })
 })
