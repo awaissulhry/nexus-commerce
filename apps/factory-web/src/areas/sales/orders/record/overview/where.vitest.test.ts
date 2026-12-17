@@ -722,7 +722,8 @@ describe('F-OO-106: the credit strip — Check credit again, Ask for a yes… on
     expect(creditHoldWaits({ ...waiting, openApprovals: [task()] })).toBe(true)
     expect(creditHoldWaits({ ...waiting, waitReasons: ['CREDIT_HOLD'] })).toBe(true)
     // N14 (s3-page): the order read's `waits` is what waits for whom; it is never read as reason codes (the page stopped on it).
-    expect(creditHoldWaits({ ...waiting, waits: { forYou: [], onOther: [] } })).toBe(false)
+    const withRows: Order = { ...waiting, waits: { forYou: [], onOther: [] } }
+    expect(creditHoldWaits(withRows)).toBe(false)
     // A release held by the credit while the order is in work: that hold is the work order's, not the order's (no read).
     expect(creditHoldWaits({ ...order('IN_PRODUCTION'), openApprovals: [task()] })).toBe(false)
   })
