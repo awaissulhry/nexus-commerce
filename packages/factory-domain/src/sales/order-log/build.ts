@@ -2,7 +2,7 @@ import { orderLifeOf, type OrderLife } from '../order-life'
 import type { SalesOrderStatus } from '../orders/orders'
 import type { RequestStatus } from '../portal-ordering/rules'
 import { ACTION_ICONS, actionFaceOf, customerMayRead, PICTURE_SET_ACTION, STEP_ACTIONS, whoFaceOf, type FaceGate, type LogAudience, type LogDoor, type OrderLogAction, type WhoOfRow } from './faces'
-import { FILE_ASK_ACCEPT_ACTION, FILE_ASK_ACTION, FILE_ASK_AGAIN_ACTION, FILE_ASK_ANSWER_ACTION, FILE_ASK_WITHDRAW_ACTION, LINE_ASK_CHANGED_ACTION, LINE_ASK_CONFIRMED_ACTION, LINE_ASK_REFUSED_ACTION, LINE_ASK_WITHDRAWN_ACTION, LINE_ASKED_ACTION, LINE_DETAILS_CHANGED_ACTION } from './faces' // owr-s2-2 P10; owr-s2-9b: + accept, again
+import { FILE_ASK_ACCEPT_ACTION, FILE_ASK_ACTION, FILE_ASK_AGAIN_ACTION, FILE_ASK_ANSWER_ACTION, FILE_ASK_WITHDRAW_ACTION, LINE_ASK_CHANGED_ACTION, LINE_ASK_CONFIRMED_ACTION, LINE_ASK_REFUSED_ACTION, LINE_ASK_WITHDRAWN_ACTION, LINE_ASKED_ACTION, LINE_DETAILS_CHANGED_ACTION, LINE_SHIP_TO_CHANGED_ACTION } from './faces' // owr-s2-2 P10; owr-s2-9b: + accept, again
 
 /**
  * The ONE order log's builder (owb- order workflow, b3.1; research R-base D): the AuditLog rows of ONE order's records (the
@@ -133,11 +133,16 @@ function askedLineValue(value: Record<string, unknown>): LogValue | null {
   return textValue([text(value.description)?.trim().slice(0, 120) ?? null, size !== null && pieces !== null ? `${size} × ${pieces}` : (size ?? (pieces === null ? null : `× ${pieces}`))].filter((part) => part !== null).join(' · '))
 }
 
-/** s2-lines-tabs: a line's details as they read, the line's number first ("2 · Name on the back · Via Roma 1, 20100 Milano"). */
+/** s2-lines-tabs: a line's note and material as they read, the line's number first ("2 · Name on the back"). */
 function lineDetailsValue(value: Record<string, unknown>): LogValue | null {
-  const address = record(value.shipTo)
-  const parts = [text(value.customerNote), text(value.materialText), 'shipTo' in value ? ([text(address.name), text(address.line1), [text(address.postalCode), text(address.city)].filter((part) => part !== null).join(' ')].filter((part) => part !== null && part !== '').join(', ') || null) : null].filter((part) => part !== null)
+  const parts = [text(value.customerNote), text(value.materialText)].filter((part) => part !== null)
   return typeof value.seq === 'number' && parts.length > 0 ? textValue([String(value.seq), ...parts].join(' · ')) : null
+}
+
+/** s2-lines-tabs: a line's own address changed names its line (its number), never the address; every other row its record. */
+const lineNamed = (row: Pick<LogAuditRow, 'action' | 'after'>): { readonly kind: LogSubjectKind; readonly label: string } | null => {
+  const seq = row.action === LINE_SHIP_TO_CHANGED_ACTION ? record(row.after).seq : null
+  return typeof seq === 'number' ? { kind: 'LINE', label: String(seq) } : null
 }
 
 /** The from → to of one row, in typed values only (never a raw value of the row). */
@@ -237,7 +242,7 @@ export function buildOrderLog(rows: readonly LogAuditRow[], context: LogContext)
         who,
         action: plainStep ? 'STEP_SHOWN' : face.key,
         icon: plainStep ? ACTION_ICONS.STEP_SHOWN : face.icon,
-        subject: { kind: SUBJECT_OF_RECORD_TYPE[row.recordType] ?? 'ORDER', label: context.rowLabels?.get(row.id) ?? context.labels?.get(row.recordId) ?? null },
+        subject: lineNamed(row) /* s2-lines-tabs */ ?? { kind: SUBJECT_OF_RECORD_TYPE[row.recordType] ?? 'ORDER', label: context.rowLabels?.get(row.id) ?? context.labels?.get(row.recordId) ?? null },
         from: shownValue(values.from, context),
         to: shownValue(values.to, context),
         reason: context.door === 'office' ? row.reason : null,

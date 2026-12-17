@@ -4,7 +4,7 @@ import type { Issue } from '@nexus/factory-domain/core/errors'
 import { addressUseProblem } from '@nexus/factory-domain/parties/address-approval'
 import { LINE_HAS_OPEN_ASK, lineHasOpenAskWords, sameAddress, type LineFieldAsk } from '@nexus/factory-domain/sales/change-requests/line-fields'
 import { CHANGE_OR_CANCEL, WAITING_REQUEST_STATUSES } from '@nexus/factory-domain/sales/change-requests/rules'
-import { LINE_DETAILS_CHANGED_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
+import { LINE_DETAILS_CHANGED_ACTION, LINE_SHIP_TO_CHANGED_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
 import { lineShipToOf, type LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import type { CommandTools } from '../../../core/command'
 import type { OrderRow, Reader } from './store'
@@ -12,8 +12,8 @@ import type { OrderRow, Reader } from './store'
 /**
  * A confirmed line's own words and address (session 2 PR 3 of the Owner round 2026-12-17, plan item 8): the customer's note, its material in
  * words and its own delivery address. None of them is a piece or a price, so they never make an amendment: they are written beside one
- * ("Review and save" sends both in one body) or alone, the order's row locked by the caller, each line's change one row of the order's
- * history (both doors read it; the floor's own note is the line's `note`, the amendment's).
+ * ("Review and save" sends both in one body) or alone, the order's row locked by the caller, each line's note and material one row of the
+ * order's history and its address another (both doors read them; the floor's own note is the line's `note`, the amendment's).
  *
  *   the office          `lineDetails` of an amendment (./amend.ts)
  *   an accepted change  what the customer asked of a line as a whole (../change-requests/office.ts)
@@ -120,15 +120,24 @@ export async function writeLineDetails(tools: CommandTools, order: Pick<OrderRow
     })
     changed.push(row.id)
     if (options.quiet?.has(row.id)) continue
-    tools.audit({
-      action: LINE_DETAILS_CHANGED_ACTION,
-      recordType: 'SalesOrder',
-      recordId: order.id,
-      companyId: order.companyId,
-      before: { lineId: row.id, seq: row.seq, ...(note ? { customerNote: row.customerNote } : {}), ...(material ? { materialText: row.materialText } : {}), ...(address ? { shipTo: was } : {}) },
-      after: { lineId: row.id, seq: row.seq, ...(note ? { customerNote: words(change.customerNote) } : {}), ...(material ? { materialText: words(change.materialText) } : {}), ...(address ? { shipTo: change.shipTo?.copy ?? null, addressId: change.shipTo?.addressId ?? null } : {}), ...(options.requestId ? { requestId: options.requestId } : {}) },
-      reason: options.reason,
-    })
+    const said = { recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, reason: options.reason }
+    if (note || material) {
+      tools.audit({
+        ...said,
+        action: LINE_DETAILS_CHANGED_ACTION,
+        before: { lineId: row.id, seq: row.seq, ...(note ? { customerNote: row.customerNote } : {}), ...(material ? { materialText: row.materialText } : {}) },
+        after: { lineId: row.id, seq: row.seq, ...(note ? { customerNote: words(change.customerNote) } : {}), ...(material ? { materialText: words(change.materialText) } : {}), ...(options.requestId ? { requestId: options.requestId } : {}) },
+      })
+    }
+    // The address is a row of its own, read as `orders.changeShipTo` is: "Deliver to" and the line, never the address (order-log/build).
+    if (address) {
+      tools.audit({
+        ...said,
+        action: LINE_SHIP_TO_CHANGED_ACTION,
+        before: { lineId: row.id, seq: row.seq, shipTo: was },
+        after: { lineId: row.id, seq: row.seq, shipTo: change.shipTo?.copy ?? null, addressId: change.shipTo?.addressId ?? null, ...(options.requestId ? { requestId: options.requestId } : {}) },
+      })
+    }
   }
   if (changed.length > 0) await tx.salesOrder.update({ where: { id: order.id }, data: { updatedAt: now, version: { increment: 1 } }, select: { id: true } })
   return changed

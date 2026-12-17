@@ -147,8 +147,10 @@ export const LINE_ASK_CHANGED_ACTION = 'orders.lineAskChanged'
 export const LINE_ASK_WITHDRAWN_ACTION = 'orders.lineAskWithdrawn'
 export const LINE_ASK_CONFIRMED_ACTION = 'orders.lineAskConfirmed'
 export const LINE_ASK_REFUSED_ACTION = 'orders.lineAskRefused'
-/** s2-lines-tabs (plan item 8): a confirmed line's customer's note, material in words or own delivery address changed (never a price). */
+/** s2-lines-tabs (plan item 8): a confirmed line's customer's note or material in words changed (never a price). */
 export const LINE_DETAILS_CHANGED_ACTION = 'orders.changeLineDetails'
+/** s2-lines-tabs: a confirmed line's own delivery address changed: said as `orders.changeShipTo` is ("Deliver to"), the line, never the address. */
+export const LINE_SHIP_TO_CHANGED_ACTION = 'orders.changeLineShipTo'
 
 /** N16 (owner round 2026-12-17, Session 3): the audit actions of the step shown, set by hand and undone (api sales/orders/step-set.ts). */
 export const STEP_SET_ACTION = 'orders.setStep'
@@ -343,6 +345,7 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   [LINE_ASK_CONFIRMED_ACTION]: 'LINE_ASK_CONFIRMED',
   [LINE_ASK_REFUSED_ACTION]: 'LINE_ASK_REFUSED',
   [LINE_DETAILS_CHANGED_ACTION]: 'LINE_CHANGED',
+  [LINE_SHIP_TO_CHANGED_ACTION]: 'DELIVER_TO',
   // ---- owb-b7: office rows only (never CUSTOMER_ALLOWED_ACTIONS) ----
   // S2 owb-of1 (ask 09:18): Restrict on the floor or open it again (before/after floorRestricted); a customer's "I paid" notice
   // answered (after { noticeId, state }); Download all (after { files, leftOut }); the order given to the designer (after { userId, added }).
@@ -448,6 +451,7 @@ export const CUSTOMER_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   LINE_ASK_CONFIRMED_ACTION,
   LINE_ASK_REFUSED_ACTION,
   LINE_DETAILS_CHANGED_ACTION,
+  LINE_SHIP_TO_CHANGED_ACTION,
 ])
 
 /**

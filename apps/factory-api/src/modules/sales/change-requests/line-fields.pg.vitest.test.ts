@@ -81,7 +81,8 @@ describe('s2-lines-tabs: what a change asks of a line as a whole', { timeout: SL
     expect(accepted.status, JSON.stringify(accepted.body)).toBe(200)
     expect(await lineOf(lineId)).toMatchObject({ customerNote: 'Name on the back', materialText: 'Kangaroo', shipTo: RIDER })
     expect(await amendments(orderId)).toBe(before)
-    expect((await admin(`SELECT after FROM "AuditLog" WHERE action = 'orders.changeLineDetails' AND "recordId" = $1`, [orderId]))[0]!.after).toMatchObject({ lineId, customerNote: 'Name on the back', materialText: 'Kangaroo', shipTo: RIDER, requestId: request.id })
+    expect((await admin(`SELECT after FROM "AuditLog" WHERE action = 'orders.changeLineDetails' AND "recordId" = $1`, [orderId]))[0]!.after).toEqual({ lineId, seq: expect.any(Number), customerNote: 'Name on the back', materialText: 'Kangaroo', requestId: request.id })
+    expect((await admin(`SELECT after FROM "AuditLog" WHERE action = 'orders.changeLineShipTo' AND "recordId" = $1`, [orderId]))[0]!.after).toMatchObject({ lineId, shipTo: RIDER, requestId: request.id })
     // The same again asks nothing: refused in words.
     expect((await send(buyerA, 'POST', asks(orders.fields), body)).status).toBe(400)
   })
