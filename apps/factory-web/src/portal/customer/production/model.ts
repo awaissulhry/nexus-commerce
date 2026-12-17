@@ -36,9 +36,14 @@ const say = (words: Words, locale: Locale): string => words[locale]
 /** The chip of the address (`ALL` is the API's default and is left out of it). */
 export const chipOf = (value: string | null | undefined): ProductionChip | null => (isProductionChip(value) && value !== 'ALL' ? value : null)
 
-/** The page's address terms: the chip and the search. */
-export function listQuery(chip: ProductionChip | null, q: string): string {
+/** N20: how My production is drawn — the list (the default, left out of the address) or the board. */
+export type ProductionView = 'list' | 'board'
+export const viewOf = (value: string | null | undefined): ProductionView => (value === 'board' ? 'board' : 'list')
+
+/** The page's address terms: the view (N20), the chip and the search. */
+export function listQuery(chip: ProductionChip | null, q: string, view: ProductionView = 'list'): string {
   const params = new URLSearchParams()
+  if (view === 'board') params.set('view', view)
   if (chip && chip !== 'ALL') params.set('chip', chip)
   if (q.trim()) params.set('q', q.trim())
   const text = params.toString()

@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest'
+import { brandBoardOf, laneOrderOf, type BoardBasket, type BoardOrder } from './board'
+import { BRAND_STAGES } from './stages'
+
+/** N20: the customer's board, pure (made-up ids). */
+const order = (id: string, more: Partial<BoardOrder> = {}): BoardOrder => ({ id, stage: 'SEWING', pieces: 12, shipped: 0, ...more })
+const ROUTE = ['pattern', 'cutting', 'stitching', 'quality']
+const basket = (orderId: string, at: string | 'READY' | null, pieces: number, route: readonly string[] = ROUTE): BoardBasket => ({ orderId, departmentId: at === 'READY' ? null : at, ready: at === 'READY', route, pieces })
+const shape = (board: ReturnType<typeof brandBoardOf>) => board.lanes.map((lane) => [lane.departmentId ?? lane.key, lane.cards.map((card) => [card.orderId, card.pieces])])
+
+describe('brandBoardOf from + Progress on', () => {
+  it('one card per order and department with pieces there now, Ready to ship last; an empty department is no lane', () => {
+    const board = brandBoardOf({ level: 'PROGRESS', orders: [order('a'), order('b', { pieces: 4 })], baskets: [basket('a', 'stitching', 5), basket('a', 'quality', 4), basket('a', 'READY', 3), basket('b', 'stitching', 4)] })
+    expect(shape(board)).toEqual([
+      ['stitching', [['a', 5], ['b', 4]]],
+      ['quality', [['a', 4]]],
+      ['READY', [['a', 3]]],
+    ])
+    expect(board.lanes.map((lane) => lane.key)).toEqual(['d1', 'd2', 'READY'])
+    expect(board.unplaced).toEqual([])
+  })
+
+  it('reads the baskets of the orders given only: another order makes no lane and no card', () => {
+    const board = brandBoardOf({ level: 'QUALITY', orders: [order('a')], baskets: [basket('a', 'cutting', 12), basket('theirs', 'molding', 40, ['molding'])] })
+    expect(shape(board)).toEqual([['cutting', [['a', 12]]]])
+  })
+
+  it('never says more pieces than the order has (sleeves and bodies of the same garments)', () => {
+    const board = brandBoardOf({ level: 'PROGRESS', orders: [order('a')], baskets: [basket('a', 'cutting', 12), basket('a', 'cutting', 12)] })
+    expect(shape(board)).toEqual([['cutting', [['a', 12]]]])
+  })
+
+  it('pieces that left are not in Ready to ship; an order made without baskets stands there once it is ready', () => {
+    const board = brandBoardOf({ level: 'PROGRESS', orders: [order('a', { shipped: 8 }), order('gone', { shipped: 12 }), order('plain', { stage: 'READY', shipped: 2 })], baskets: [basket('a', 'READY', 12), basket('gone', 'READY', 12)] })
+    expect(shape(board)).toEqual([['READY', [['a', 4], ['plain', 10]]]])
+    expect(board.unplaced).toEqual(['gone'])
+  })
+
+  it('an order with no basket, or with its work outside any department, is in no lane', () => {
+    const board = brandBoardOf({ level: 'PROGRESS', orders: [order('new', { stage: 'PREPARING' }), order('outside')], baskets: [basket('outside', null, 12)] })
+    expect(board).toEqual({ lanes: [], unplaced: ['new', 'outside'] })
+  })
+
+  it('a lane and a card hold these keys only', () => {
+    const board = brandBoardOf({ level: 'PROGRESS', orders: [order('a')], baskets: [basket('a', 'cutting', 12)] })
+    expect(Object.keys(board.lanes[0]!).sort()).toEqual(['cards', 'departmentId', 'key', 'stage'])
+    expect(Object.keys(board.lanes[0]!.cards[0]!).sort()).toEqual(['orderId', 'pieces'])
+  })
+})
+
+describe('brandBoardOf at Status', () => {
+  it('the five stages, always all of them, no department and no count', () => {
+    const board = brandBoardOf({ level: 'STATUS', orders: [order('a'), order('b', { stage: 'READY' }), order('c', { stage: null })], baskets: [basket('a', 'cutting', 12)] })
+    expect(board.lanes.map((lane) => lane.key)).toEqual([...BRAND_STAGES])
+    expect(board.lanes.every((lane) => lane.departmentId === null)).toBe(true)
+    expect(board.lanes.flatMap((lane) => lane.cards)).toEqual([{ orderId: 'a', pieces: null }, { orderId: 'b', pieces: null }])
+    expect(board.unplaced).toEqual(['c'])
+  })
+})
+
+describe('laneOrderOf', () => {
+  it('keeps each route’s order; a new department goes in front of the next one already there', () => {
+    expect(laneOrderOf([ROUTE, ['design', 'pattern', 'print', 'stitching', 'packing']])).toEqual(['design', 'pattern', 'cutting', 'print', 'stitching', 'quality', 'packing'])
+    expect(laneOrderOf([])).toEqual([])
+  })
+})

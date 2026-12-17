@@ -106,7 +106,8 @@ import { PRODUCTION_CHIPS, type ProductionChip } from './contract'
  * its since, the file and the Ready chip read the row as they always did; no answer says a stage was set by hand.
  */
 
-const LIVE = { events: ['brand_production.stage_reached', 'brand_production.health_changed', 'brand_production.urgency_changed', 'brand_production.hold_changed'] }
+/** Also the board's (./board.ts). */
+export const LIVE = { events: ['brand_production.stage_reached', 'brand_production.health_changed', 'brand_production.urgency_changed', 'brand_production.hold_changed'] }
 
 const CHIP_WORDS: Readonly<Record<ProductionChip, Words>> = Object.freeze({
   ALL: { it: 'Tutti in produzione', en: 'All in production' },
@@ -130,7 +131,7 @@ export interface ListQuery {
 }
 
 /** What a production read is from: the partner's own rows first, then the office's facts of exactly those orders. */
-interface ProductionRead {
+export interface ProductionRead {
   readonly reader: PortalReader
   readonly partyId: string
   readonly today: BusinessDate
@@ -151,7 +152,7 @@ interface ProductionRead {
   readonly cuts: ReadonlySet<string>
 }
 
-const goodsOf = (lines: readonly PortalLine[]): PortalLine[] => lines.filter((line) => (GOODS_LINE_KINDS as readonly string[]).includes(line.kind))
+export const goodsOf = (lines: readonly PortalLine[]): PortalLine[] => lines.filter((line) => (GOODS_LINE_KINDS as readonly string[]).includes(line.kind))
 
 /** The facts of orders with no production row yet (the keeper writes it when the order is confirmed; read live meanwhile). */
 async function factsOf(reader: PortalReader, request: FastifyRequest, orderIds: readonly string[], now: Date) {
@@ -168,7 +169,7 @@ async function factsOf(reader: PortalReader, request: FastifyRequest, orderIds: 
 }
 
 /** Everything a production read needs about these orders (all of them the session's party's, read in its scope first). */
-async function readProduction(app: FastifyInstance, request: FastifyRequest, now: Date, scope: { readonly orderIds?: readonly string[]; readonly facts?: boolean; readonly cuts?: boolean } = {}): Promise<ProductionRead> {
+export async function readProduction(app: FastifyInstance, request: FastifyRequest, now: Date, scope: { readonly orderIds?: readonly string[]; readonly facts?: boolean; readonly cuts?: boolean } = {}): Promise<ProductionRead> {
   const reader = portalReader(app, request)
   const partyId = reader.session.partyId
   const partner = await request.withClient(async (client) => {
@@ -300,7 +301,7 @@ function problemOf(read: ProductionRead, orderId: string) {
   }
 }
 
-const levelOf = (read: ProductionRead) => ({
+export const levelOf = (read: ProductionRead) => ({
   level: read.settings.level,
   levelWords: LEVEL_WORDS[read.settings.level],
   urgencyOn: read.settings.urgencyOn,
@@ -373,7 +374,7 @@ function inChip(chip: ProductionChip, row: ListRow): boolean {
 }
 
 /** Every row in the customer's own order, searched, with the chips' counts and the rows of the chip asked. */
-async function listRows(read: ProductionRead, query: ListQuery, now: Date): Promise<{ chips: { chip: ProductionChip; count: number; words: Words }[]; items: ListRow[] }> {
+export async function listRows(read: ProductionRead, query: ListQuery, now: Date): Promise<{ chips: { chip: ProductionChip; count: number; words: Words }[]; items: ListRow[] }> {
   const styles = (await read.reader.inTenant((client) => namesOf(client, [...new Set(goodsOf(read.lines).map((line) => line.styleId))], []))).styles
   const ordered = brandList(
     read.orders.map((order) => urgencyRowOf(read, order)),
