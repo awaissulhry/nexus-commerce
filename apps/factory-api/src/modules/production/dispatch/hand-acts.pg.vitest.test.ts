@@ -442,6 +442,19 @@ describe('take back any time (N25)', () => {
     // Gone: there is nothing to take back again.
     expect((await call('lead', 'POST', url, { version: 1 })).statusCode).toBe(404)
   })
+
+  it('a give with a Start for of the same person after it: the take back ends the give’s own row, the start’s row is not ended', async () => {
+    const one = await basket()
+    const given = await give('lead', A.operator, [one.id])
+    const stationId = (await ok('lead', 'GET', '/production/on-behalf/options')).stations[0].id
+    const entry = () => ({ clientScanId: eventId(), bundleId: one.id, workOrderOperationId: A.cut, stationId, workerId: A.operator, reasonCode: 'FORGOT_TO_SCAN' })
+    await ok('lead', 'POST', '/production/on-behalf/start', entry(), 201)
+    await ok('lead', 'POST', `/production/dispatch/assignments/${given.assignment.id}/withdraw`, { version: given.assignment.version })
+    const history = await tracks(one.id)
+    expect(history.map((row) => row.act)).toEqual(['GIVEN', 'STARTED_FOR', 'TAKEN_BACK'])
+    expect(history.at(-1)).toMatchObject({ from: A.operator, ends: history[0]!.id })
+    await ok('lead', 'POST', '/production/on-behalf/report', { ...entry(), good: 2 }, 201) // Nobody is left running for the cases below.
+  })
 })
 
 describe('a whole step taken back (N25)', () => {

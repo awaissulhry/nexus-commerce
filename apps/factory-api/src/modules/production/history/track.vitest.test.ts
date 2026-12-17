@@ -112,6 +112,17 @@ describe('endedRowOf — the row an act ends', () => {
     expect(endedRowOf(undo, facts, [before, after], new Set())).toBeNull()
   })
 
+  it("S5 N25: a give taken back ends the give's own row — a Start for of the same person, before it or after it, is not ended", () => {
+    const give = open({ id: 'g1', act: 'GIVEN', sourceId: 'give-1' })
+    const early = open({ id: 's0', act: 'STARTED_FOR', sourceId: 'scan-0', at: new Date('2026-12-18T09:30:00Z') })
+    const late = open({ id: 's1', act: 'STARTED_FOR', sourceId: 'scan-1', at: new Date('2026-12-18T10:30:00Z') })
+    const withdraw = (giveId: string) => take({ endsSourceId: giveId, source: { type: 'DispatchAssignment', id: giveId } })
+    expect(endedRowOf(withdraw('give-1'), facts, [early, give, late], new Set())).toBe('g1')
+    // The office's board split the row (the same person, no history row): the basket's give, never the start.
+    expect(endedRowOf(withdraw('give-split'), facts, [early, give, late], new Set())).toBe('g1')
+    expect(endedRowOf(withdraw('give-1'), facts, [early, late], new Set())).toBeNull()
+  })
+
   it('an undo ends its move; a team taken off ends its team given; a give ends nothing', () => {
     expect(endedRowOf(take({ act: 'MOVE_UNDONE', endsSourceId: 'move-1' }), facts, [open({ id: 'm1', act: 'MOVED', sourceId: 'move-1' })], new Set())).toBe('m1')
     expect(endedRowOf({ act: 'TEAM_TAKEN_OFF', siteId: SITE, salesOrderId: ORDER, teamId: 't1', source: { type: 'OrderTeam', id: 'ot' } }, { workOrderId: null, salesOrderId: ORDER, teamId: 't1' }, [open({ id: 'tg', act: 'TEAM_GIVEN', teamId: 't1', workOrderId: null, bundleId: null })], new Set())).toBe('tg')

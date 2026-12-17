@@ -35,7 +35,7 @@ import type { SiteRow } from '../../planning/store'
  *        A give of a whole step that also holds another order's baskets stays; the answer names it (`left`; alone: WHOLE_STEP_SHARED).
  *
  * Nothing official is deleted: the history (BasketTrack, append-only) keeps the give and adds a NEW row TAKEN_BACK naming the give it
- * ends (endsId: the person's open GIVEN / PASSED_ON row of the basket), with who, when, the device and the words. The day's plan of work
+ * ends (endsId: the give's own open row of the basket, never a Start for of the same person), with who, when, the device and the words. The day's plan of work
  * (DispatchAssignment) follows helper A's take back and the office's remove: a row that keeps baskets keeps them (its list shrinks,
  * version + 1), a row that keeps none goes; its audit row keeps the row as it was (`before`). The floor database role deletes no
  * DispatchAssignment (the floor role deletes nothing), so on the floor the checks run first (the session, the right at its site, a person
@@ -95,7 +95,7 @@ async function withdrawRow(
   // The history: a NEW row per basket (the whole step: one), TAKEN_BACK from the row's person, ending their open holding row.
   if (row.workOrderId && row.workerId) {
     const bundles: (string | null)[] = plan.taken.length === 0 ? [null] : [...plan.taken]
-    const acts = bundles.map((bundleId): TrackAct => ({ act: 'TAKEN_BACK', siteId: row.siteId, workOrderId: row.workOrderId, operationId: row.workOrderOperationId, bundleId, fromWorkerId: row.workerId, source: { type: 'DispatchAssignment', id: row.id }, reason: input.reason, ...(by ? { by } : {}) }))
+    const acts = bundles.map((bundleId): TrackAct => ({ act: 'TAKEN_BACK', siteId: row.siteId, workOrderId: row.workOrderId, operationId: row.workOrderOperationId, bundleId, fromWorkerId: row.workerId, endsSourceId: row.id, source: { type: 'DispatchAssignment', id: row.id }, reason: input.reason, ...(by ? { by } : {}) }))
     await trackActs(tools, acts, input.groupId ? { groupId: input.groupId } : {})
   }
   return { removed: plan.kept ? null : row.id, kept: plan.kept ? await assignmentRow(tx, row.id) : null }
