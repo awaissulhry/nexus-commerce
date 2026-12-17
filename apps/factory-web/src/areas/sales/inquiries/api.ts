@@ -240,8 +240,9 @@ const styleDetail = z.object({
 })
 export type StyleDetail = z.infer<typeof styleDetail>['style']
 
-export function readStyle(api: ApiClient, styleId: string, signal?: AbortSignal): Promise<StyleDetail> {
-  return api.get(`/product/styles/${enc(styleId)}`, { schema: styleDetail, signal }).then((result) => result.style)
+/** One style. `forCustomer` (s2-lines-tabs, D7): as that customer's order may take it, so the server leaves out the colours made for another customer. */
+export function readStyle(api: ApiClient, styleId: string, signal?: AbortSignal, forCustomer?: string | null): Promise<StyleDetail> {
+  return api.get(`/product/styles/${enc(styleId)}`, { query: { forCustomer: forCustomer ?? undefined }, schema: styleDetail, signal }).then((result) => result.style)
 }
 
 // ---- B-TH-221: New request — the picker's customers, and the picked customer's contacts and delivery addresses ------------------

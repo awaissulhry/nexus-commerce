@@ -1,12 +1,14 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
+import { askRecordsOfOrder, orderLineAskPlace } from '../line-asks/store'
 import type { ReturnCase } from './rules'
 
 /**
  * s3-files (owner round 2026-12-17, Session 3 PR 1, N11 / N31; contract § 3): the ORDER FAMILY — the records whose files a person
  * removes (the bytes stay, "Put back" brings them back) instead of deleting, and whose files a customer changes from its portal.
  * ONE map, record type → how its place is read: its company and customer (the brand wall: a file of another customer is "File not
- * found."), its order and its Draft/Sent order (a PortalOrderRequest), its line. Session 2 adds OrderLineAsk.
+ * found."), its order and its Draft/Sent order (a PortalOrderRequest), its line. OrderLineAsk (session 2): a new line the customer asks for
+ * after Confirm.
  *
  * s4 (N30): and the returns: the photos of a return, of one of its rows, of a complaint. Such a place names its case (`returnCase`), no
  * order: no change note after a print, no quiet line; who may and until when are the case's own (./rules.ts caseChangeRefusal).
@@ -29,6 +31,8 @@ export interface FamilyPlace {
   readonly orderStatus: string | null
   /** The request's status (null: none). */
   readonly requestStatus: string | null
+  /** s2-lines-tabs: a new-line ask refused or withdrawn and not asked again (its files no longer change from the portal). */
+  readonly askEnded?: boolean
   /** s4 (N30): the return or the complaint the file is on (absent: an order's file). */
   readonly returnCase?: ReturnCase
 }
@@ -66,6 +70,7 @@ export const ORDER_FAMILY: Readonly<Record<string, Resolver>> = Object.freeze({
     const line = await db.portalOrderRequestLine.findUnique({ where: { id: recordId }, select: { requestId: true } })
     return line ? requestPlace(db, line.requestId, 'PortalOrderRequestLine', recordId, recordId) : null
   },
+  OrderLineAsk: orderLineAskPlace, // s2-lines-tabs
   ReturnAuthorisation: (db: Reader, recordId: string) => returnPlace(db, recordId, 'ReturnAuthorisation', recordId, null),
   ReturnLine: async (db: Reader, recordId: string) => {
     const line = await db.returnLine.findUnique({ where: { id: recordId }, select: { returnId: true } })
@@ -85,7 +90,7 @@ export async function familyPlaceOf(db: Reader, file: { readonly recordType: str
   return resolve ? resolve(db, file.recordId) : null
 }
 
-/** Every record of the place's family (the order, its lines, its requests and theirs; or the request and its lines; or the return and its rows; or the complaint): `type:id` keys. */
+/** Every record of the place's family (the order, its lines, its new-line asks, its requests and theirs; or the request and its lines; or the return and its rows; or the complaint): `type:id` keys. */
 export async function familyRecordsOf(db: Reader, place: Pick<FamilyPlace, 'orderId' | 'requestId' | 'returnCase'>): Promise<Set<string>> {
   const out = new Set<string>()
   if (place.returnCase?.kind === 'COMPLAINT') out.add(`Complaint:${place.returnCase.id}`)
@@ -97,6 +102,7 @@ export async function familyRecordsOf(db: Reader, place: Pick<FamilyPlace, 'orde
   if (place.orderId) {
     out.add(`SalesOrder:${place.orderId}`)
     for (const line of await db.salesOrderLine.findMany({ where: { orderId: place.orderId }, select: { id: true } })) out.add(`SalesOrderLine:${line.id}`)
+    for (const ask of await askRecordsOfOrder(db, place.orderId)) out.add(`${ask.recordType}:${ask.recordId}`) // s2-lines-tabs
     for (const request of await db.portalOrderRequest.findMany({ where: { salesOrderId: place.orderId }, select: { id: true } })) requestIds.add(request.id)
   }
   for (const requestId of requestIds) {

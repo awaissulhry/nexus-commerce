@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lineLayoutView, lineShipToView } from '../portal-ordering/grid-schemas' // s2-grid
+import { lineLayoutView, lineShipToView, lineStateOut } from '../portal-ordering/grid-schemas' // s2-grid, s2-lines-tabs
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { grainedJson, money, notMoney } from '@nexus/factory-domain/money/marked'
 import { PRODUCTION_SHARE_LEVELS } from '@nexus/factory-domain/production-brand/levels'
@@ -174,6 +174,15 @@ const line = output({
   /** s2-grid (D8): the line's own delivery address (the order's shipTo shape; null: as the order) and its address-book entry. */
   shipTo: lineShipToView.nullable().optional(),
   shipToAddressId: id().nullable().optional(),
+  /**
+   * s2-lines-tabs (plan item 11): the Status column (sales/orders/line-states.ts) with the values the customer's waiting change asks; its own
+   * note on the line, its material and its size in words when they are none of the product's; how many files of the line it may open.
+   */
+  status: lineStateOut.optional(),
+  customerNote: z.string().nullable().optional(),
+  materialText: z.string().nullable().optional(),
+  sizeText: z.string().nullable().optional(),
+  filesCount: z.number().int().optional(),
   id: id(),
   seq: z.number().int(),
   kind: z.enum(SALES_LINE_KINDS),
@@ -198,6 +207,8 @@ const line = output({
   promiseDate: day.nullable(),
   /** Closed short: the pieces that will not be made or shipped, and the day. */
   closedShort: output({ quantity: z.number().int(), on: day.nullable() }).nullable(),
+  /** s2-lines-tabs (R6): a change of the order took it out: shown, its money 0, in no total and no count of the order. */
+  takenOut: z.boolean(),
   sizes: z.array(sizeRow),
   pieces,
   /** owr-s1-ordwait (S2's A11 / A13 "Sizes to follow"): the pieces of the line whose sizes come later (0: none; a fee or a unit: 0). */

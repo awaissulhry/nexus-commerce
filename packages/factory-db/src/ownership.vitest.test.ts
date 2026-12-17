@@ -345,6 +345,7 @@ describe('model ownership', () => {
       'OrderDeliverTo', // owr-b-1: "Deliver directly", one order's delivery copy (brand-book.json)
       'OrderFreezeRule',
       'OrderGate',
+      'OrderLineAsk', // s2-lines-tabs: a new line the customer asks for after Confirm (portal-sales.json)
       'OrderLineColumnUse', // owb-b1: a customer's own column used on a record (order-columns.json)
       'OrderLineOwnValue', // owb-b1: a customer's own column value on a line (order-columns.json)
       'OrderLineStructureKept', // owb-ssw: what an order line kept at its first print (structures.json)

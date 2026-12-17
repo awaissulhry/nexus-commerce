@@ -66,11 +66,38 @@ async function versionsOf(db: Reader, versionId: string) {
 const KINDS = ['BASE', 'CUSTOMER', 'GROUP', 'CONTRACT'] as const
 const label = (row: { code: string; name: string } | undefined): string => (row ? `${row.code} · ${row.name}` : '')
 
+/**
+ * s2-lines-tabs (the brand wall, D7): one PDF of a version goes to any customer, so a price of a customer's private-label product
+ * (Style.brandPartyId) or of a colour made for one customer (Colourway.brandPartyId) is printed only when the list prices that customer
+ * alone; its quantity prices and its size surcharges (`styles`: the products not printed) go with it. `surcharged`: the products of the
+ * version's size surcharges.
+ */
+export async function printableEntries<Entry extends { readonly id: string; readonly styleId: string; readonly colourwayId: string | null }>(
+  db: Reader,
+  listId: string,
+  entries: readonly Entry[],
+  surcharged: readonly (string | null)[] = [],
+): Promise<{ readonly entries: readonly Entry[]; readonly hidden: ReadonlySet<string>; readonly styles: ReadonlySet<string> }> {
+  const madeFor = (ids: readonly (string | null)[]) => ({ where: { id: { in: [...new Set(ids.flatMap((id) => (id ? [id] : [])))] }, brandPartyId: { not: null } }, select: { id: true, brandPartyId: true } as const })
+  const products = await db.style.findMany(madeFor([...entries.map((entry) => entry.styleId), ...surcharged]))
+  const colours = await db.colourway.findMany(madeFor(entries.map((entry) => entry.colourwayId)))
+  if (products.length + colours.length === 0) return { entries, hidden: new Set(), styles: new Set() }
+  const priced = await db.party.findMany({ where: { priceListId: listId }, select: { id: true }, take: 2 })
+  const only = priced.length === 1 ? priced[0]!.id : null
+  const ofOthers = (rows: readonly { id: string; brandPartyId: string | null }[]) => new Set(rows.filter((row) => row.brandPartyId !== only).map((row) => row.id))
+  const styles = ofOthers(products)
+  const colourways = ofOthers(colours)
+  const hidden = new Set(entries.filter((entry) => styles.has(entry.styleId) || (entry.colourwayId !== null && colourways.has(entry.colourwayId))).map((entry) => entry.id))
+  return { entries: entries.filter((entry) => !hidden.has(entry.id)), hidden, styles }
+}
+
 /** What the PDF prints of the version on `date` (read with the caller's client). */
 async function inputOf(db: Reader, list: ListRow, version: ListVersionRow, company: Awaited<ReturnType<typeof companyLegalOf>>, language: DocumentLanguage, pdfVersion: number, date: string): Promise<PriceListPdfInput> {
-  const entries = await db.priceListEntry.findMany({ where: { versionId: version.id }, select: { id: true, styleId: true, colourwayId: true, unitPrice: true, validFrom: true, validTo: true } })
-  const breaks = await db.priceBreak.findMany({ where: { versionId: version.id }, select: { entryId: true, minQuantity: true, unitPrice: true, discountPct: true } })
-  const surcharges = await db.sizeSurcharge.findMany({ where: { versionId: version.id }, select: { styleId: true, size: true, surchargeAmount: true, surchargePct: true } })
+  const listed = await db.priceListEntry.findMany({ where: { versionId: version.id }, select: { id: true, styleId: true, colourwayId: true, unitPrice: true, validFrom: true, validTo: true } })
+  const extra = await db.sizeSurcharge.findMany({ where: { versionId: version.id }, select: { styleId: true, size: true, surchargeAmount: true, surchargePct: true } })
+  const { entries, hidden, styles: notPrinted } = await printableEntries(db, list.id, listed, extra.map((row) => row.styleId))
+  const breaks = (await db.priceBreak.findMany({ where: { versionId: version.id }, select: { entryId: true, minQuantity: true, unitPrice: true, discountPct: true } })).filter((row) => row.entryId === null || !hidden.has(row.entryId))
+  const surcharges = extra.filter((row) => row.styleId === null || !notPrinted.has(row.styleId))
   const styleIds = [...new Set([...entries.map((entry) => entry.styleId), ...surcharges.flatMap((row) => (row.styleId ? [row.styleId] : []))])]
   const colourwayIds = [...new Set(entries.flatMap((entry) => (entry.colourwayId ? [entry.colourwayId] : [])))]
   const styles = new Map((styleIds.length === 0 ? [] : await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]))

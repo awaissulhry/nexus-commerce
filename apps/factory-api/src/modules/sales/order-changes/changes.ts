@@ -25,9 +25,11 @@ import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller } from '../../../core/command'
 import { withdrawPending } from '../../../platform/approvals/engine'
 import { actorOf } from '../../../core/context'
+import { asksToChangeStyles } from '../line-checks/target-overrides'
 import { serverClock } from '../../../core/time'
 import { caparraPenitenzialeOn, ORDER_DEPOSIT_ONLY } from '../deposits/deposits'
 import { officeContextOf } from '../orders/access'
+import { planLineDetails } from '../orders/line-details' // s2-lines-tabs
 import { amendInCommand, diffView, planAmendment, plannedGap, type AmendBody } from '../orders/amend'
 // B-OP-013 (order page plan N2): the preview says what each work order will do, read as the command reads it.
 import { workOrderPreviewOf } from '../orders/work-order-plan'
@@ -77,7 +79,7 @@ import { putBackReasonWords, serverReasonOf } from '@nexus/factory-domain/sales/
 export interface PricedBody extends AmendBody, PricedInput {}
 
 const pricedOf = (body: PricedBody): PricedInput => ({ labels: body.labels, fee: body.fee, deposit: body.deposit })
-const amendOf = (body: PricedBody): AmendBody => ({ version: body.version, reason: body.reason, customerRef: body.customerRef, requestedDate: body.requestedDate, lines: body.lines, /* B-SA-042 */ extraOutcome: body.extraOutcome, /* B-OL-005 */ askCustomer: body.askCustomer })
+const amendOf = (body: PricedBody): AmendBody => ({ /* s2-lines-tabs: "Save anyway" (LINE_HAS_OPEN_ASK) */ override: body.override, lineDetails: body.lineDetails, version: body.version, reason: body.reason, customerRef: body.customerRef, requestedDate: body.requestedDate, lines: body.lines, /* B-SA-042 */ extraOutcome: body.extraOutcome, /* B-OL-005 */ askCustomer: body.askCustomer })
 
 const partView = (part: PricedPart) => ({ label: part.label, orderLineId: part.orderLineId ?? null, amount: asMoney('price', part.amount) })
 
@@ -90,8 +92,7 @@ export async function previewPricedChange(caller: CommandCaller, orderId: string
   return caller.withClient(async (client) => {
     const facts = await readOrderFacts(client, order)
     // B-OL-004 (order lines plan D2): a reason is optional, so the review needs no stand-in for it any more.
-    // B-OP-014: the office's own change closes short a line it leaves out that work orders make (as its apply does).
-    const plan = await planAmendment(client, order, order.status, facts, amendOf(body), now, { closeLeftOut: true })
+    const plan = await planAmendment(client, order, order.status, facts, amendOf(body), now, { managesStyles: asksToChangeStyles(context, order.companyId) /* s2-lines-tabs */ })
     const revision = nextRevision((await client.salesOrderAmendment.findMany({ where: { orderId: order.id }, select: { revision: true } })).map((row) => row.revision))
     const empty = { revision, version: order.version, diff: null, parts: asMoney('price', [] as ReturnType<typeof partView>[]), feeAmount: asMoney('price', null), changeAmount: asMoney('price', null), deposit: asMoney('price', null), yes: null, stage: null, /* B-OP-013 */ workOrders: null, /* B-OL-005 */ amountChanges: false, totalUp: asMoney('price', false) }
     if (isIssueList(plan)) {
@@ -99,6 +100,7 @@ export async function previewPricedChange(caller: CommandCaller, orderId: string
       return { ok: false, problems: plan, ...empty }
     }
     const problems: Issue[] = [...pricedInputProblems(priced, order.currency)]
+    if (body.lineDetails?.length) problems.push(...(await planLineDetails(client, order, body.lineDetails, body.lines)).issues) // s2-lines-tabs
     const waiting = await pendingChangeYes(client, order.id)
     if (waiting) problems.push({ path: 'body', message: `${order.number}'s last change waits for its yes (request of ${businessDate(waiting.requestedAt)}): ask the approver, or take the request back, before another change.` })
     const frozen = await frozenChangesOf(client, order, plan.diff)
@@ -150,7 +152,7 @@ export async function applyPricedChange(caller: CommandCaller, orderId: string, 
   // The command's result is plain JSON (a replay answers from its receipt): the amendment's id, never amendInCommand's `before` Map.
   const { result } = await withAutoApply((autoApply) =>
     command(caller, { name: 'orders.pricedChange', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
-      const done = await amendInCommand(tools, context.tenantId, order, amendOf(body), { priced: pricedOf(body), autoApply, /* B-OP-014 */ closeLeftOut: true })
+      const done = await amendInCommand(tools, context.tenantId, order, amendOf(body), { priced: pricedOf(body), autoApply })
       return { amendmentId: done.amendmentId, workOrders: done.workOrders }
     }),
   )
@@ -339,7 +341,7 @@ export async function putBackChange(caller: CommandCaller, orderId: string, amen
     }
     // B-SA-041: the work-order changes the change proposed and nobody applied yet are no longer needed (STALE): it is put back.
     await staleChangesInCommand(tools, { amendmentId })
-    // B-OP-014: the lines that change closed short (left out while work orders made them) are reopened by its put-back, as Reopen
+    // B-OP-014, R6: the lines that change took out (left out, so closed) are reopened by its put-back, as Reopen
     // lines reopens them — the order is as it was before it.
     const closedByIt = (row.after as unknown as OrderSnapshot).lines.filter((line) => line.closedShortQuantity !== null && before.lines.some((was) => was.id === line.id && was.closedShortQuantity === null)).map((line) => line.id)
     const { amendmentId: putBackId, workOrders } = await amendInCommand(tools, context.tenantId, fresh, amend, { putBack: true, autoApply, reopen: closedByIt })

@@ -11,7 +11,8 @@ import type { WarningCode } from './codes'
  * modules/sales/line-checks, so quotes and orders read the same findings: BLOCKS stops a quote's send and refuses an office
  * order (a quote started from a template leaves such a line out), WARNING is said and stops nothing.
  *
- *   PRIVATE_LABEL           BLOCKS   another customer's private-label style (Style.brandPartyId): only its brand, or a rider
+ *   PRIVATE_LABEL           BLOCKS   another customer's private-label style (Style.brandPartyId), or a colour made for another
+ *                                    customer on a product of our range (Colourway.brandPartyId): only its brand, or a rider
  *                                    of the brand's team, buys it
  *   OUTSIDE_RELEASED_SCOPE  BLOCKS   a colourway or size its released revision is not released for (release/scope inScope);
  *                                    a style with no released revision is an estimate (W1's COST_ESTIMATE, INFO), not this
@@ -70,6 +71,21 @@ export function privateLabelFinding(line: LineLabel, style: PrivateLabelStyle, p
     severity: 'BLOCKS',
     message: `${lineWords(line)}: ${style.code} is ${brandName ? `${brandName}'s` : "another customer's"} private-label style; it is made and sold for that brand only.`,
     open: { recordType: 'Style', recordId: style.id, tab: 'private-label' },
+  }
+}
+
+/**
+ * s2-lines-tabs (the brand wall, D7): the same rule for a colour made for one customer on a product of our range (Colourway.brandPartyId).
+ * The words name no customer, and not the colour either (its name may say whose it is): the product only.
+ */
+export function privateColourFinding(line: { readonly seq: number }, style: { readonly id: string; readonly code: string }, colourway: { readonly brandPartyId: string | null }, party: { readonly id: string; readonly teamPartyId: string | null }): RuleFinding | null {
+  if (partyMaySee(colourway, party.id)) return null
+  if (colourway.brandPartyId !== null && party.teamPartyId === colourway.brandPartyId) return null
+  return {
+    code: 'PRIVATE_LABEL',
+    severity: 'BLOCKS',
+    message: `Line ${line.seq} (${style.code}): this colour was made for another customer; it is made and sold for that customer only. Pick another colour.`,
+    open: { recordType: 'Style', recordId: style.id, tab: null },
   }
 }
 

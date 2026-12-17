@@ -40,7 +40,7 @@ const sizesText = (sizes: readonly string[]): string => (sizes.length >= 3 ? `${
 
 export function byLineOf(order: Pick<Order, 'lines' | 'requestedDate' | 'promiseDate'>, dates: Pick<Dates, 'forecast'> | null | undefined, withheld: boolean): ByLine {
   const forecast = withheld ? null : (dates?.forecast ?? null)
-  const goods = order.lines.filter((line) => line.kind !== 'FEE')
+  const goods = order.lines.filter((line) => line.kind !== 'FEE' && !line.takenOut) // s2-lines-tabs (R6)
   const rows = goods.map((line): ByLineRow => {
     const own = forecast?.find((entry) => entry.lineId === line.id) ?? null
     const groups: { sizes: string[]; finish: string | null }[] = []
@@ -61,7 +61,7 @@ export function byLineOf(order: Pick<Order, 'lines' | 'requestedDate' | 'promise
   })
   // The worst first: the least slack (most short), then a line the plan does not date, then by line.
   const rank = (row: ByLineRow): number => (row.ready?.slack ?? (row.ready && row.ready.finish === null ? -1e6 : 1e6))
-  return { rows: [...rows].sort((a, b) => rank(a) - rank(b) || a.seq - b.seq), charges: order.lines.length - goods.length, withheld: withheld || !dates || dates.forecast === null }
+  return { rows: [...rows].sort((a, b) => rank(a) - rank(b) || a.seq - b.seq), charges: order.lines.filter((line) => line.kind === 'FEE').length, withheld: withheld || !dates || dates.forecast === null }
 }
 
 /** "4 d short" (danger) / "3 d spare" (success) / on the day (success); null: nothing to say. */

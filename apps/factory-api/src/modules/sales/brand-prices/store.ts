@@ -136,11 +136,11 @@ export async function markSourceFilesPriced(tools: CommandTools, order: PricedOr
 }
 // ── end B-CP-017 ──
 
-// ── B-CP-024 (customer page plan C3; review G5): customer prices follow a split and a removed line ─────────────────────────────
+// ── B-CP-024 (customer page plan C3; review G5): customer prices follow a split ─────────────────────────────
 
 /** Why a row goes with its line (the audit's reason, in words; never a price). */
 const CARRY_WORDS = Object.freeze({
-  removedWithLine: 'The line was removed from the order: its customer\'s price goes with it.',
+  removedWithLine: 'The line moved to another order: what is left of its customer\'s price here goes with it.',
   changedBySplit: 'The order was split: this line changed, so the customer gives its price again.',
   totalBySplit: 'The order was split: its lines changed, so the customer gives its total again.',
   movedBySplit: 'The order was split: the line moved with its customer\'s unit price.',
@@ -148,11 +148,10 @@ const CARRY_WORDS = Object.freeze({
 })
 
 /**
- * B-CP-024: the customer's prices of lines an amendment deletes (Remove line, and a split's line left with nothing) — removed in
- * the caller's command, each audited, before the line is deleted (the foreign key is Restrict: a row would keep the line).
- * A line closed short (Close remaining lines, or Remove line on a line work orders make: closed short instead of deleted) stays
- * on the order with its pieces and our line net, so its customer's price stays too and the check stays right. Returns how many
- * were removed, and announces the order once when there were some.
+ * B-CP-024: the customer's prices of the lines a split moved whole (gone from this order) — removed in the caller's command, each
+ * audited, before the line goes (the foreign key is Restrict: a row would keep the line). A line closed short or taken out (Close
+ * remaining lines, R6: a line a change leaves out) stays on the order with its pieces and our line net, so its customer's price
+ * stays too and the check stays right. Returns how many were removed, and announces the order once when there were some.
  */
 export async function removeBrandPricesOfLines(tools: CommandTools, order: PricedOrder, lineIds: readonly string[]): Promise<number> {
   if (lineIds.length === 0) return 0

@@ -387,3 +387,39 @@ describe('the tech pack PDF (PRD-131, PRD-133) and its QR (PRD-138)', () => {
     await no('otherBrand', 'GET', `/product/styles/${jacket}/tech-pack/pdfs`, undefined, 404)
   })
 })
+
+// s2-lines-tabs (the brand wall, D7). Written, not run (the Owner's rule: the database tests at the end).
+describe('BRAND WALL: a product of our range with a colour made for one customer', () => {
+  it('the Customer copy never shows it to another customer or when it names nobody — not the colour, its picture, its material line or the release scope; its own customer and the factory see it', async () => {
+    const trousers = (await one<{ id: string }>('SELECT id FROM "Style" WHERE "tenantId" = $1 AND code = $2', [T, 'SEED-TRS-01'])).id
+    const revision = (await one<{ id: string }>('SELECT id FROM "StyleRevision" WHERE "styleId" = $1 AND revision = 1', [trousers])).id
+    const [ours, theirs, line] = [newId(), newId(), newId()]
+    for (const [id, code, name, party] of [[ours, 'OURS1', 'Our black', null], [theirs, 'ALPHA001', 'Alpha teal', brand]]) await admin(`INSERT INTO "Colourway" (id, "tenantId", "styleId", code, name, "brandPartyId") VALUES ($1, $2, $3, $4, $5, $6)`, [id, T, trousers, code, name, party])
+    // The picture, the material line and the scope of that colour on the released revision (made here past its guards).
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(`INSERT INTO "StyleImage" SELECT (jsonb_populate_record(i, jsonb_build_object('id', $1::text, 'styleId', $2::text, 'revisionId', NULL, 'colourwayId', $3::text, 'caption', 'Alpha teal front', 'isMain', true))).* FROM "StyleImage" i WHERE i."styleId" = $4 AND i.kind <> 'PAGE' LIMIT 1`, [newId(), trousers, theirs, jacket])
+      await admin(
+        `INSERT INTO "BomLine" SELECT (jsonb_populate_record(l, jsonb_build_object('id', $1::text, 'styleId', $2::text, 'revisionId', $3::text, 'seq', 990, 'colourwayId', $4::text, 'placement', 'Alpha teal panel', 'parentLineId', NULL, 'optionValueId', NULL, 'routingSeq', NULL, 'isMain', false, 'mtmScalePointId', NULL, 'mtmScaleFactor', NULL))).* FROM "BomLine" l WHERE l."revisionId" = $5 AND l.seq = 10`,
+        [line, trousers, revision, theirs, rev1],
+      )
+      await admin(`UPDATE "StyleRevision" SET "releasedColourwayIds" = ARRAY[$2::uuid] WHERE id = $1`, [revision, theirs])
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    const at = `/product/styles/${trousers}/revisions/${revision}/tech-pack`
+    const read = async (audience: string) => (await ok('manager', 'GET', `${at}?companyId=${companyA}&audience=${audience}&language=en`)).techPack
+    const nobody = await read('BRAND')
+    expect(JSON.stringify(nobody)).not.toMatch(/ALPHA001|Alpha teal/)
+    expect(nobody.colourways.map((colour: Json) => colour.code)).toContain('OURS1')
+    expect(nobody.revision.scopeColourways).toEqual(['—'])
+    const factory = JSON.stringify(await read('INTERNAL'))
+    for (const words of ['ALPHA001', 'Alpha teal front', 'Alpha teal panel']) expect(factory).toContain(words)
+    const printed = async (partyId: string) => {
+      const { pdf } = await ok('manager', 'POST', `${at}/pdf`, { audience: 'BRAND', language: 'en', partyId, companyId: companyA }, 201)
+      return pdfFlatText((await call('manager', 'GET', `${at}/versions/${pdf.version.id}/pdf`)).rawPayload)
+    }
+    expect(await printed(otherCustomer)).not.toMatch(/ALPHA001|Alpha teal/)
+    expect(await printed(brand)).toContain('ALPHA001')
+  })
+})

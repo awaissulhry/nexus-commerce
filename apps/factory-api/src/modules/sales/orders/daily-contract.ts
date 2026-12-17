@@ -16,6 +16,8 @@ import { MILESTONE_KINDS, MILESTONE_STATUSES } from '@nexus/factory-domain/sales
 import { ACCEPT_SHORT_WHYS, MONEY_PLAN_ACTS, MONEY_PLAN_REFUSALS, UNDO_HELD } from '@nexus/factory-domain/sales/orders/money-plan'
 import { DEPOSIT_KINDS, MAX_QUOTE_LINES, MAX_SIZE_QUANTITY, MAX_TEXT } from '@nexus/factory-domain/sales/quotes/quotes'
 import { orderView } from './contract'
+import { LINE_ASK_LIMITS } from '@nexus/factory-domain/sales/change-requests/line-fields' // s2-lines-tabs
+import { lineShipToInput } from '../portal-ordering/grid-schemas' // s2-lines-tabs
 // B-OP-012: what the office change's work orders did in its command, and what waits.
 import { followedView } from '../../production/work-order-changes/contract'
 // B-W2b-374: the options of a typed line.
@@ -161,12 +163,18 @@ const amendLine = input({
   options: picksBody().optional(),
 })
 
+/** s2-lines-tabs: what an amendment or a priced change writes on lines as a whole (see amendFields.lineDetails). */
+export const lineDetailsField = z
+  .array(input({ lineId: id().optional(), newLine: z.number().int().min(0).max(MAX_QUOTE_LINES).optional(), customerNote: z.string().max(LINE_ASK_LIMITS.note).nullable().optional(), materialText: z.string().max(LINE_ASK_LIMITS.material).nullable().optional(), shipToAddressId: id().nullable().optional(), shipTo: lineShipToInput.nullable().optional() }))
+  .max(MAX_QUOTE_LINES)
+  .optional()
+
 const amendFields = {
   reason: z.string().trim().max(MAX_REASON).optional(),
   customerRef: text(MAX_TEXT.customerRef).nullish(),
   requestedDate: businessDate().nullish(),
   /**
-   * Every line the order keeps (a line left out is removed). B-OL-020 (order lines plan D7): left out — every goods line as it is,
+   * Every line the order keeps (R6: a line left out is taken out — closed, never deleted; Reopen lines puts it back). B-OL-020 (order lines plan D7): left out — every goods line as it is,
    * so the Overview's windows send the order's field alone: `{ version, customerRef }`, `{ version, shipToAddressId }`.
    */
   lines: z.array(amendLine).min(1).max(MAX_QUOTE_LINES).optional(),
@@ -178,6 +186,12 @@ const amendFields = {
   shipToAddressId: id().nullish(),
   /** owr-ov-b2 (BLOCKS B45; the override kit): "Change anyway" — the freeze rules' locks for good (FROZEN) passed with a reason. */
   override: overrideField().optional(),
+  /**
+   * s2-lines-tabs (session 2 PR 3, plan item 8): the customer's note, the material in words and the own delivery address of lines — a line by
+   * its id, or a new line of `lines` by its place there (`newLine`). An absent key is unchanged; null clears it (the address: as the order).
+   * Alone, or with only a new order address, no amendment is written. A line the customer's ask waits on: 409 override/LINE_HAS_OPEN_ASK.
+   */
+  lineDetails: lineDetailsField,
 }
 
 // B-SA-042 (R1, Round 4): the extra pieces an amendment would leave (cut beyond the new figures), shown before Apply.

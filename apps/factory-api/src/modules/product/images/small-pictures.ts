@@ -15,6 +15,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { processFiles } from '../../../platform/files/service'
 import { hasSmallPreview, smallPreviewAddress } from '../../../platform/files/thumbs/small'
+import { withoutOthersPictures } from '../styles/colours-of-others'
 import { mainPictureThumbnails } from './main-picture'
 import type { Client } from './store'
 // B-SA-035: the order read's line pictures (the colourway's, else the style's main picture).
@@ -120,7 +121,7 @@ const READS: Readonly<Record<PictureSource, (client: Client, actor: Actor, ids: 
     const own = await ownOrdersOf(client, context)
     const seen = await client.salesOrder.findMany({ where: { AND: [seenOrdersWhere(context, own), { id: { in: [...ids] } }] }, select: { id: true } })
     const visible = seen.map((row) => row.id)
-    const lines = visible.length > 0 ? await client.salesOrderLine.findMany({ where: { orderId: { in: visible } }, select: { orderId: true, styleId: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] }) : []
+    const lines = visible.length > 0 ? await client.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: visible } }, select: { orderId: true, styleId: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] }) : []
     return stylesPerRecord(visible, lines.map((line) => ({ recordId: line.orderId, styleId: line.styleId })))
   },
   async quote(client, actor, ids) {
@@ -298,11 +299,13 @@ export async function linePictureFiles(client: Client, actor: Actor, lines: read
       where: { AND: [scopeWhere(actor, FILES_READ, { company: { field: 'companyId', nullable: true } }) as Prisma.StoredFileWhereInput, { id: { in: [...fileIds] }, status: 'AVAILABLE' }] },
       select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true },
     }),
+    null,
   )
 }
 
-/** The pictures of colour lines, the files read by `filesOf` (who may open which): the colourway's own first, else the style's main. */
-async function pictureFilesOf(client: Client, lines: readonly { readonly styleId: string; readonly colourwayId: string }[], filesOf: (fileIds: readonly string[]) => Promise<PresignFile[]>): Promise<Map<string, LinePictureFile>> {
+/** The pictures of colour lines, the files read by `filesOf` (who may open which): the colourway's own first, else the style's main (D7: never
+ *  one of a colour made for another customer than `partyId`, main-picture.ts). */
+async function pictureFilesOf(client: Client, lines: readonly { readonly styleId: string; readonly colourwayId: string }[], filesOf: (fileIds: readonly string[]) => Promise<PresignFile[]>, partyId: string | null): Promise<Map<string, LinePictureFile>> {
   const out = new Map<string, LinePictureFile>()
   if (lines.length === 0) return out
   const styleIds = unique(lines.map((line) => line.styleId))
@@ -312,7 +315,7 @@ async function pictureFilesOf(client: Client, lines: readonly { readonly styleId
     select: { styleId: true, colourwayId: true, fileId: true },
     orderBy: [{ isMain: 'desc' }, { seq: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
   })
-  const mains = await client.styleImage.findMany({ where: { styleId: { in: styleIds }, isMain: true }, select: { styleId: true, fileId: true } })
+  const mains = await withoutOthersPictures(client, await client.styleImage.findMany({ where: { styleId: { in: styleIds }, isMain: true }, select: { styleId: true, colourwayId: true, fileId: true } }), partyId)
   const fileIds = unique([...own.map((row) => row.fileId), ...mains.map((row) => row.fileId)])
   if (fileIds.length === 0) return out
   const files = await filesOf(fileIds)
@@ -351,6 +354,6 @@ export async function portalLinePictureFiles(client: Client, partyId: string, li
     const files = await client.storedFile.findMany({ where: { id: { in: [...fileIds] }, status: 'AVAILABLE' }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true } })
     const walled = files.length > 0 ? await contentWalledFor(client, partyId, files.map((file) => file.id)) : new Set<string>()
     return files.filter((file) => !walled.has(file.id))
-  })
+  }, partyId)
 }
 // ── end B-SA-046d ──

@@ -32,7 +32,7 @@ import { requireEditRule } from '../lifecycle/edit-rule'
  * `style.colourways_changed` (and `style.skus_changed` when SKUs moved).
  */
 
-interface LockedStyle {
+export interface LockedStyle {
   readonly id: string
   readonly code: string
   readonly companyId: string | null
@@ -61,6 +61,30 @@ async function followColourways(tools: CommandTools, style: LockedStyle, before:
   emitSkus(tools, style, await applyMatrixPlan(tools, style, plan))
 }
 
+/**
+ * A new colourway written on its locked style, inside the caller's command: its code free on the style (else a 409 in words), its SKUs in
+ * every size of the range once the matrix exists, audited and announced. Answers its id. `brandPartyId` (s2-lines-tabs, D7): made for one
+ * customer in its words at a Confirm, on a product of our range (sales/other-products/make.ts); null: everyone's, as made by hand.
+ */
+export async function writeColourwayInCommand(tools: CommandTools, style: LockedStyle, colourway: ReturnType<typeof normaliseColourway>, brandPartyId: string | null = null): Promise<string> {
+  const { tx, now } = tools
+  const before = await tx.colourway.findMany({ where: { styleId: style.id }, select: { id: true, code: true, status: true } })
+  const taken = before.find((entry) => entry.code === colourway.code)
+  if (taken) throw new ConflictError(taken.status === 'ARCHIVED' ? `The style had colourway ${colourway.code}; restore it instead.` : `The style has colourway ${colourway.code} already.`)
+  const count = colourwayListProblems([colourway], before.map((entry) => entry.code))
+  if (count.length > 0) throw invalid(prefixed(count), 'colourway')
+  const id = newId()
+  await tx.colourway.create({
+    data: { id, styleId: style.id, ...colourway, brandPartyId, createdAt: now, updatedAt: now, createdById: tools.context.audience === 'office' ? tools.context.actorId : null },
+    select: { id: true },
+  })
+  const after = { ...colourway, status: 'ACTIVE', ...(brandPartyId === null ? {} : { brandPartyId }) }
+  tools.audit({ recordType: 'Colourway', recordId: id, companyId: style.companyId, after })
+  recordOnStyle(tools, style, id, { after: { id, ...after } })
+  await followColourways(tools, style, before)
+  return id
+}
+
 /** product.styles.addColourway: a new colourway; once the matrix exists, its SKUs in every size of the range. */
 export async function addColourway(caller: CommandCaller, styleId: string, body: ColourwayBody, idempotencyKey?: string): Promise<StyleView> {
   const context = contextOf(caller)
@@ -72,24 +96,11 @@ export async function addColourway(caller: CommandCaller, styleId: string, body:
   if (problems.length > 0) throw invalid(problems, 'colourway')
 
   const { result } = await command(caller, { name: 'product.styles.addColourway', idempotencyKey, input: { styleId, ...body } }, async (tools) => {
-    const { tx, now } = tools
+    const { tx } = tools
     const style = await lockOpenStyle(tools, styleId)
     const library = await colourProblems(tx, colourway.colourId, style.companyId, 'body/colourId')
     if (library.length > 0) throw invalid(library, 'colourway')
-    const before = await tx.colourway.findMany({ where: { styleId }, select: { id: true, code: true, status: true } })
-    const taken = before.find((entry) => entry.code === colourway.code)
-    if (taken) throw new ConflictError(taken.status === 'ARCHIVED' ? `The style had colourway ${colourway.code}; restore it instead.` : `The style has colourway ${colourway.code} already.`)
-    const count = colourwayListProblems([colourway], before.map((entry) => entry.code))
-    if (count.length > 0) throw invalid(prefixed(count), 'colourway')
-    const id = newId()
-    await tx.colourway.create({
-      data: { id, styleId, ...colourway, createdAt: now, updatedAt: now, createdById: tools.context.audience === 'office' ? tools.context.actorId : null },
-      select: { id: true },
-    })
-    const after = { ...colourway, status: 'ACTIVE' }
-    tools.audit({ recordType: 'Colourway', recordId: id, companyId: style.companyId, after })
-    recordOnStyle(tools, style, id, { after: { id, ...after } })
-    await followColourways(tools, style, before)
+    await writeColourwayInCommand(tools, style, colourway)
     return styleViewInTx(tx, styleId)
   }).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw new ConflictError(`The style has colourway ${colourway.code} already.`)

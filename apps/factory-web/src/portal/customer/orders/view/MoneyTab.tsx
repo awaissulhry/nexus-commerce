@@ -7,7 +7,7 @@ import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
 import { formatLegalMoney } from '../../../../lib/i18n/format'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import type { OrderRecord } from '../api'
-import { orderTitleOf, shownLinesOf } from '../model'
+import { countedLinesOf, orderTitleOf } from '../model'
 import { dueNowOf, dueStepOf, headPartsOf, invoicePayOf, moneyStandOf, moneyToneOf, planLineOf, stepDueOf, stepNameOf, stepOpen, stepPercentOf, stepsLeftOf, toldOn, type MoneyRead, type MoneyStand, type NoticeDraft, type PlanStep } from '../money'
 import { usePageWords } from '../page-words'
 import { useOrderWords } from '../words'
@@ -130,7 +130,7 @@ function MoneyHead({ read, stand, money, day }: { read: MoneyRead; stand: MoneyS
 function Totals({ read, record, stand, money }: { read: MoneyRead; record: OrderRecord; stand: MoneyStand; money: (minor: number) => string }) {
   const page = usePageWords()
   const [adds, setAdds] = useState(false)
-  const notFinal = shownLinesOf(record.lines).filter((line) => line.unitPrice === null).length
+  const notFinal = countedLinesOf(record.lines).filter((line) => line.unitPrice === null).length
   const left = stepsLeftOf(read.plan)
   const answer =
     stand === 'open' ? (

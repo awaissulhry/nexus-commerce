@@ -15,7 +15,7 @@ import { officeContextOf } from '../../sales/orders/access'
 export async function linePicturesOf(caller: CommandCaller, order: { readonly id: string; readonly partyId: string }): Promise<Map<string, { url: string; expiresAt: string }>> {
   const actor = actorOf(officeContextOf(caller))
   const fileOfLine = await caller.withClient(async (client) => {
-    const lines = await client.salesOrderLine.findMany({ where: { orderId: order.id, kind: { not: 'FEE' } }, select: { id: true, styleId: true } })
+    const lines = await client.salesOrderLine.findMany({ where: { takenOut: false, orderId: order.id, kind: { not: 'FEE' } }, select: { id: true, styleId: true } })
     const styleIds = [...new Set(lines.map((line) => line.styleId))]
     const shown = styleIds.length === 0 ? [] : await client.style.findMany({ where: { id: { in: styleIds }, OR: [{ brandPartyId: null }, { brandPartyId: order.partyId }] }, select: { id: true } })
     const thumbnails = await mainPictureThumbnails(client, actor, shown.map((style) => style.id))

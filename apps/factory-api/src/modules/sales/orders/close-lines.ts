@@ -1,6 +1,7 @@
 import { InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { closeShortPlan, reopenPlan, type ShortLine } from '@nexus/factory-domain/sales/orders/daily'
+import { markMoney } from '@nexus/factory-domain/money/marked' // R6
 import { MAX_REASON } from '@nexus/factory-domain/sales/orders/orders'
 import { reasonOr } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
@@ -9,6 +10,9 @@ import { reasonFor } from '../../../platform/reasons/service'
 import { lockOrderLines } from '../../production/work-orders/store'
 import { officeContextOf } from './access'
 import { officeOrder, recordAfter } from './moves'
+import { lockStepRequests, remakeScheduleInCommand } from './schedule' // R6
+import { moneyWithLinesBack } from './pricing' // R6
+import { planInCommand } from '../customer-materials/store' // R6
 import { lockOrder, readOrderFacts, type OrderFacts, type OrderRow } from './store'
 import type { OrderView } from './views'
 // B-SA-042: a close proposes the gap to the work orders.
@@ -228,6 +232,7 @@ export async function reopenLines(caller: CommandCaller, orderId: string, body: 
     const { tx, now } = tools
     const lineIds = (await tx.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true } })).map((line) => line.id)
     await lockOrderLines(tx, context.tenantId, lineIds)
+    await lockStepRequests(tools, order.id) // R6: its payment steps ask for the line again (the requests' locks before the order's row)
     const locked = await lockOrder(tx, order.id, body.version)
     const facts = await readOrderFacts(tx, order)
     const plan = reopenPlan(locked.status, shortLinesOf(facts), [...(body.lineIds ?? [])])
@@ -246,11 +251,19 @@ export async function reopenLines(caller: CommandCaller, orderId: string, body: 
       await tx.salesOrder.update({ where: { id: order.id }, data: { updatedAt: now, version: { increment: 1 } }, select: { id: true } })
     }
     const before = facts.lines.filter((line) => plan.reopen.includes(line.id)).map((line) => ({ lineId: line.id, seq: line.seq, closedShortQuantity: line.closedShortQuantity, closeShortReason: line.closeShortReason, closedShortReasonCode: line.closedShortReasonCode }))
+    // s2-lines-tabs (R6): a line a change took out left the order's money; put back, its net, VAT and the order's totals are read again from
+    // its own sizes and price. A line closed by "Close line" kept its money: nothing moves.
+    const money = moneyWithLinesBack(order, facts.lines, new Set(plan.reopen))
     for (const lineId of plan.reopen) {
+      const own = money && facts.lines.some((line) => line.id === lineId && line.takenOut) ? money.lines.find((line) => line.id === lineId) : undefined
       // B-W2b-16: the code goes with the close (the database refuses a code on a line that is not closed short).
-      await tx.salesOrderLine.update({ where: { id: lineId }, data: { closedShortQuantity: null, closedShortAt: null, closedShortById: null, closeShortReason: null, closedShortReasonCode: null, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
+      await tx.salesOrderLine.update({ where: { id: lineId }, data: { closedShortQuantity: null, closedShortAt: null, closedShortById: null, closeShortReason: null, closedShortReasonCode: null, ...(own ? { takenOut: false, netAmount: own.netAmount, vatAmount: own.vatAmount } : {}), updatedAt: now, version: { increment: 1 } }, select: { id: true } })
     }
-    tools.audit({ action: 'orders.reopenLines', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { status: locked.status, lines: before }, after: { status, lines: plan.reopen.map((lineId) => ({ lineId, closedShortQuantity: null })) }, reason })
+    if (money) await tx.salesOrder.update({ where: { id: order.id }, data: { netAmount: money.netAmount, vatAmount: money.vatAmount, grossAmount: money.grossAmount, costAmount: money.costAmount }, select: { id: true } })
+    // R6: the payment steps were made again without the line taken out; put back, they are made again with it.
+    if (money) await remakeScheduleInCommand(tools, order, money.grossAmount, null, { note: 'A line was put back: the schedule was made again.' })
+    if ((await tx.customerMaterial.count({ where: { orderId: order.id } })) > 0) await planInCommand(tools, order, plan.reopen) // R6: what its customer supplies is expected again
+    tools.audit({ action: 'orders.reopenLines', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { status: locked.status, lines: before, ...(money ? { netAmount: markMoney('price', order.netAmount), grossAmount: markMoney('price', order.grossAmount) } : {}) }, after: { status, lines: plan.reopen.map((lineId) => ({ lineId, closedShortQuantity: null })), ...(money ? { netAmount: markMoney('price', money.netAmount), grossAmount: markMoney('price', money.grossAmount) } : {}) }, reason })
     tools.emit({ type: 'sales_order.lines_closed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, change: 'REOPENED', lineIds: [...plan.reopen], partyId: order.partyId /* B-SA-001 */ } })
     return { reopened: [...plan.reopen] }
   })

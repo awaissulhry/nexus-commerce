@@ -36,6 +36,14 @@ describe('several orders from one (SAL-201)', () => {
     ])
   })
 
+  it('s2-lines-tabs (R6): a line a change took out is no line the order keeps: moving every other one is refused as before', () => {
+    const out = line('x', 5, [['50', 3]], { closedShort: true, takenOut: true })
+    expect(planSplit([out, line('a', 10, [['50', 1]])], [{ lines: [{ lineId: 'a' }] }])).toEqual([{ path: 'body/parts', message: 'The order keeps at least one line: move less, or change the order itself.' }])
+    const plan = planSplit([out, ...source], [{ lines: [{ lineId: 'b' }] }])
+    if (Array.isArray(plan)) throw new Error(JSON.stringify(plan))
+    expect([...plan.remaining.keys()]).toEqual(['x', 'a', 'f'])
+  })
+
   it('refuses in words: a line twice, more than the order has, a size it lacks, part of a scheduled line, a fee, everything', () => {
     expect(planSplit(source, [])).toEqual([expect.objectContaining({ path: 'body/parts' })])
     expect(planSplit(source, [{ lines: [{ lineId: 'a' }, { lineId: 'a' }] }])).toEqual([{ path: 'body/parts/0/lines/1/lineId', message: 'Line 10 is named twice in this part.' }])

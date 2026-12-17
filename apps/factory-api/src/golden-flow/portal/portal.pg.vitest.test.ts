@@ -476,8 +476,8 @@ describe('the W2b-3 golden flow: a customer, a tannery and a workshop online, an
     G.changeCell = { lineId: line.lineId, size: size.size, quantity: size.quantity + 3 }
     const asked = await as(R.buyer, 'POST', `/portal/sales-orders/${G.order.id}/change-requests`, { kind: 'CHANGE', cells: [{ lineId: line.lineId, size: size.size, quantity: size.quantity + 1 }], note: 'One more, please.' }, 201)
     expect(asked.request).toMatchObject({ kind: 'CHANGE', status: 'OPEN' })
-    // REFUSAL: one open request per order.
-    const second = await as(R.buyer, 'POST', `/portal/sales-orders/${G.order.id}/change-requests`, { kind: 'CHANGE', cells: [{ lineId: line.lineId, size: size.size, quantity: size.quantity + 2 }] }, 409)
+    // REFUSAL: a cancel while the change waits (s2-lines-tabs: another change would be added to it, sales/change-requests/line-fields.pg).
+    const second = await as(R.buyer, 'POST', `/portal/sales-orders/${G.order.id}/change-requests`, { kind: 'CANCEL', reasonCode: 'LEAD_TIME' }, 409)
     expect(pathsOf(second)).toEqual(['body/OPEN_REQUEST'])
     const preview = await ok(P.sales, 'GET', `/sales/change-requests/${asked.request.id}`)
     expect(preview.preview).toMatchObject({ ok: true, amendment: { reacceptanceNeeded: true } })

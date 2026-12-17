@@ -58,6 +58,12 @@ describe('the wall of the own designs', () => {
     const wall = { brandPartyId: PARTY, status: { not: 'ARCHIVED' }, OR: [{ companyId: null }, { companyId: COMPANY }] }
     expect(reads).toEqual([{ ...wall, id: { in: [OWN, OTHER], notIn: [] } }, { ...wall, id: { notIn: [RED] } }])
   })
+  it('reads only the colours everyone may have and those made for this customer, never one made for another', async () => {
+    let select: { colourways?: { where?: unknown } } = {}
+    const db = { style: { findMany: async (query: { select: typeof select }) => ((select = query.select), []) } } as unknown as Parameters<typeof ownDesignsOf>[0]
+    await ownDesignsOf(db, { companyId: COMPANY, partyId: PARTY, offered: [], styleIds: [OWN] })
+    expect(select.colourways?.where).toEqual({ OR: [{ brandPartyId: null }, { brandPartyId: PARTY }] })
+  })
 })
 
 describe('a write whose rows are all refused', () => {

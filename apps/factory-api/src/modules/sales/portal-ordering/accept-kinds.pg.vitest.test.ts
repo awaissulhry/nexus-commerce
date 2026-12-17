@@ -245,8 +245,12 @@ describe('B-CP-077: accept a described or made-to-measure request by its line ma
       expect(refused, path).toMatchObject({ code: 'validation_failed', message: words })
       expect(refused.paths, path).toContain(path)
     }
-    // Checked in the command against the style: a size its colourway does not offer.
-    const notOffered = await thrown(acceptRequest(office(), request.id, { version: request.version, as: 'QUOTE', map: [{ lineId: request.described, into: [{ styleId: G.style, colourwayId: G.black, sizes: grid([['99', 6]]) }] }, mtm] }))
+    // Checked in the command against the style: a size of its scale its colourway does not offer (its SKU is off). s2-lines-tabs: a size
+    // the scale does not have at all is no refusal any more (one size, the words kept, a warning: other-products.pg.vitest.test.ts).
+    const sku = async (status: string) => admin(`UPDATE "Variant" SET status = $3 WHERE "styleId" = $1 AND "colourwayId" = $2 AND size = '56'`, [G.style, G.red, status])
+    await sku('ARCHIVED')
+    const notOffered = await thrown(acceptRequest(office(), request.id, { version: request.version, as: 'QUOTE', map: [{ lineId: request.described, into: [{ styleId: G.style, colourwayId: G.red, sizes: grid([['56', 6]]) }] }, mtm] }))
+    await sku('ACTIVE')
     expect(notOffered).toMatchObject({ code: 'validation_failed', paths: ['body/map/0/into/0/sizes'] })
     // The brand wall: customer B's described line made into customer A's own label is refused (the office reads why).
     const theirs = await ok('bBuyer', 'POST', '/portal/order-requests', { customerRef: 'PO-CP077-B' }, 201)
@@ -342,12 +346,14 @@ describe('B-CP-077: accept a described or made-to-measure request by its line ma
       { requestLineId: request.described, requestSeq: 2, into: [{ lineId: orderLines[1]!.id, seq: 20 }] },
     ])
     expect(orderLines[1]!.note).toContain(`Request ${request.number}, line 2 (described)`)
-    // The logos: the line's onto the order line made from it, the draft's onto the order.
-    const copies = await admin<{ recordType: string; recordId: string; sourceFileId: string }>(`SELECT "recordType", "recordId", "sourceFileId" FROM "StoredFile" WHERE "sourceFileId" = ANY($1::uuid[]) ORDER BY "recordType"`, [[request.logos.draft, request.logos.line]])
-    expect(copies).toEqual([
-      { recordType: 'SalesOrder', recordId: made.salesOrderId, sourceFileId: request.logos.draft },
-      { recordType: 'SalesOrderLine', recordId: orderLines[1]!.id, sourceFileId: request.logos.line },
+    // The logos: the line's onto the order line made from it, the draft's onto the order — s2-lines-tabs: the SAME files, no copy.
+    const logos = await admin<{ id: string; recordType: string; recordId: string; category: string }>(`SELECT id, "recordType", "recordId", category::text AS category FROM "StoredFile" WHERE id = ANY($1::uuid[]) ORDER BY "recordType"`, [[request.logos.draft, request.logos.line]])
+    expect(logos).toEqual([
+      { id: request.logos.draft, recordType: 'SalesOrder', recordId: made.salesOrderId, category: 'ARTWORK' },
+      { id: request.logos.line, recordType: 'SalesOrderLine', recordId: orderLines[1]!.id, category: 'ARTWORK' },
     ])
+    expect(await admin('SELECT id FROM "StoredFile" WHERE "sourceFileId" = ANY($1::uuid[])', [[request.logos.draft, request.logos.line]])).toEqual([])
+    expect(made.artwork.carried.map((entry: Json) => [entry.sourceFileId, entry.fileId])).toEqual([[request.logos.draft, request.logos.draft], [request.logos.line, request.logos.line]])
   })
 
   it('"Portal order": the record type and Incoming’s kind in words (the code stays CATALOGUE_ORDER)', () => {

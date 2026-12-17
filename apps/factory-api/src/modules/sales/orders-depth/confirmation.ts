@@ -77,7 +77,7 @@ function postalOf(value: unknown): PostalAddress | null {
 /** The order as its confirmation prints it on `date`, version `version`. */
 async function customerOrderOf(db: Reader, order: OrderRow, version: number, date: BusinessDate, language: DocumentLanguage): Promise<CustomerOrder> {
   const extra = await db.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { incoterm: true, incotermPlace: true, shipComplete: true, seasonId: true } })
-  const lines = await readLines(db, order.id)
+  const lines = (await readLines(db, order.id)).filter((line) => !line.takenOut) // s2-lines-tabs (R6): a line a change took out is not on the paper
   const steps = new Map((lines.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { id: { in: lines.map((line) => line.id) } }, select: { id: true, priceSteps: true } })).map((row) => [row.id, row.priceSteps]))
   const styles = new Map((await db.style.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.styleId))] } }, select: { id: true, code: true, name: true, sizes: true, ppeCategory: true, ppeStandard: true, ppeClass: true } })).map((row) => [row.id, row]))
   const colourways = new Map((await db.colourway.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.colourwayId))] } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))

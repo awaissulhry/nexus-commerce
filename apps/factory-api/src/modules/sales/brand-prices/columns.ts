@@ -56,7 +56,7 @@ export async function priceChecksOf(db: Reader, orderIds: readonly string[]): Pr
   for (let start = 0; start < orderIds.length; start += CHUNK) {
     const ids = orderIds.slice(start, start + CHUNK)
     const orders = await db.salesOrder.findMany({ where: { id: { in: ids } }, select: { id: true, currency: true, netAmount: true } })
-    const lines = await db.salesOrderLine.findMany({ where: { orderId: { in: ids } }, select: { id: true, orderId: true, quantity: true, netAmount: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
+    const lines = await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: ids } }, select: { id: true, orderId: true, quantity: true, netAmount: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
     const rows = await brandPriceRowsOf(db, ids)
     const linesOf = new Map<string, typeof lines>()
     for (const line of lines) linesOf.set(line.orderId, [...(linesOf.get(line.orderId) ?? []), line])

@@ -112,7 +112,7 @@ export async function readDemand(db: Reader, site: SiteRow): Promise<DemandRead>
   const plants = await db.site.count({ where: { companyId: site.companyId, kind: 'PLANT', status: 'ACTIVE' } })
   const onlyPlant = plants === 1 && site.kind === 'PLANT' && site.status === 'ACTIVE'
   const rows = await db.salesOrderLine.findMany({
-    where: { companyId: site.companyId, order: { status: { in: [...PLANNED_ORDER_STATUSES] } }, OR: [{ siteId: site.id }, { siteId: null }] },
+    where: { takenOut: false, companyId: site.companyId, order: { status: { in: [...PLANNED_ORDER_STATUSES] } }, OR: [{ siteId: site.id }, { siteId: null }] },
     select: {
       id: true,
       orderId: true,
