@@ -402,7 +402,17 @@ export function DraftOverview({ record, page = null, life, number, customer, pre
                 <dd>{record.request.customerRef}</dd>
               </div>
             ) : null}
-            {shipTo ? (
+            {record.addressesHidden ? (
+              // N22 (session 6): the brand does not share its addresses with the designers
+              <div>
+                <dt>{t('row.shipTo')}</dt>
+                <dd>
+                  <span className="fw-flow-hidden">
+                    <Lock size={14} aria-hidden /> {t('head.shipToHidden')}
+                  </span>
+                </dd>
+              </div>
+            ) : shipTo ? (
               <div>
                 <dt>{t('row.shipTo')}</dt>
                 <dd>{[shipTo.name, shipTo.line].filter(Boolean).join(' — ')}</dd>

@@ -364,7 +364,13 @@ export const addressSchema = z.object({
 })
 export type ShipTo = z.infer<typeof addressSchema>
 
-export const recordSchema = z.object({ request: requestSchema, addresses: z.array(addressSchema), seesPrices: z.boolean() })
+export const recordSchema = z.object({
+  request: requestSchema,
+  addresses: z.array(addressSchema),
+  /** N22 (session 6): the brand's Admin hides the addresses from this reader: none is listed (absent: they are all here). */
+  addressesHidden: z.boolean().optional(),
+  seesPrices: z.boolean(),
+})
 export type DraftRecord = z.infer<typeof recordSchema>
 
 // ---- Session 2 PR 2: the grid's batch write (PUT …/order-requests/:id/rows; the server's rowsContract) -----------------------------

@@ -112,6 +112,7 @@
     "shipToChoose": "Scegli un indirizzo di consegna",
     "shipToGone": "Questo indirizzo non è più in uso: sceglietene un altro.",
     "shipToHint": "Indirizzi verificati da noi. Qui potete aggiungerne uno nuovo.",
+    "shipToHidden": "Nascosto dal vostro Admin",
     "shipToNone": "Non avete ancora un indirizzo di consegna: aggiungetene uno.",
     "shipToWaiting": "Verifichiamo questo nuovo indirizzo prima della prima consegna. Potete comunque inviare la richiesta: lo verifichiamo quando confermiamo.",
     "waiting": "in attesa della nostra verifica",
@@ -199,6 +200,9 @@
     "people_one": "{count} persona"
   },
   "office": {
+    "head": {
+      "shipToHidden": "Nascosto dal cliente"
+    },
     "cell": {
       "productPh": "Scrivi un prodotto o sceglilo dal catalogo"
     },

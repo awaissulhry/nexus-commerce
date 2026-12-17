@@ -2,7 +2,7 @@ import { excerptOf } from '@nexus/factory-domain/threads/rules'
 import { holdsAmount, withoutAmounts } from '@nexus/factory-domain/search/text'
 import type { CommandTx } from '../../../core/command'
 import { recordLabelOf } from '../../threads/labels'
-import { THREAD_GATES } from '../../threads/records'
+import { PAPER_THREAD_GATES, THREAD_GATES } from '../../threads/records'
 import { mayShare, wallPartiesOf } from '../../threads/records' // B-PR-08a part 2
 import { EVERY_PARTY_MARKER } from '../../../modules/quality/wall' // B-PR-08a part 2
 import { CASCADE_MAX, defineIndexer, idWhere, type SearchDocument } from '../indexer'
@@ -20,9 +20,11 @@ import { CASCADE_MAX, defineIndexer, idWhere, type SearchDocument } from '../ind
  * whoever reads threads must not find them) and a message without words (an erased one: the privacy erasure removes its entry
  * too). Never an amount (factory-domain withoutAmounts) and never the author's name (a floor worker's least of all: Statuto dei
  * Lavoratori art. 4).
+ * Session 6 (N22): a message of a customer's paper (a quote, an invoice, a return, a complaint, a shipment) has its entry as any other:
+ * ../search.ts shows it to whoever holds the view right of that record and to nobody else.
  */
 
-const GATED = Object.keys(THREAD_GATES)
+const GATED = Object.keys(THREAD_GATES).filter((type) => !Object.hasOwn(PAPER_THREAD_GATES, type)) // session 6 (N22)
 /** One line under the record: the message's opening words. */
 const EXCERPT = 140
 

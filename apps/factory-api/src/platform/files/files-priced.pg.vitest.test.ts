@@ -62,7 +62,7 @@ const partner = (partyId: () => string, permissions: Permission[]): SessionConte
 const link = (purpose: 'DOCUMENT_VIEW' | 'RECORD_INVITE'): SessionContext => ({ audience: 'link', tenantId: T, linkId: newId(), partyId: P1, record: { type: 'SalesOrder', id: SO1 }, grants: linkGrants(purpose, { companyId: companyA, partyId: P1 }) })
 const SESSIONS: Record<string, () => SessionContext> = {
   // The Owner (and the people he names): every file right and the price grain.
-  owner: () => office([...FILES, 'money.price']),
+  owner: () => office([...FILES, 'money.price', 'quotes.view']), // session 6 (N22): a quote's file asks quotes.view
   // Sales after O1: its template's permissions, no grain. The production manager and the planner as their templates make them.
   salesWorker: () => office(template('sales')),
   productionManager: () => office(template('production_manager')),

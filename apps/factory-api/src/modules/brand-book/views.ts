@@ -8,6 +8,7 @@ import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders
 import type { RequestStatus } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import type { HandStep } from '@nexus/factory-domain/sales/orders/step-set' // N16
 import { handStepOf, standingStepsOf } from '../sales/orders/step-read' // N16: the step shown (the ONE read)
+import type { BookReader } from './access'
 
 /**
  * The reads of the brand's book (owr-s3-1), all in the partner scope (the party's rows only; another brand's are as unknown as a
@@ -245,9 +246,10 @@ const dayText = (value: Date): string => value.toISOString().slice(0, 10)
 
 /**
  * One customer as every screen of the book reads it (the contract's Customer). Money (each saleAmount, the payments, the money) only
- * for a person with the price grain: left out otherwise (the contract marks it too).
+ * for a person with the price grain: left out otherwise (the contract marks it too). N22 (session 6): a designer who does not see the
+ * contact details reads its people's names and roles, no address and no delivery (`detailsHidden`).
  */
-export function customerViewOf(row: CustomerRow, facts: BookFacts, seesPrices: boolean) {
+export function customerViewOf(row: CustomerRow, facts: BookFacts, { seesPrices, seesEndCustomers }: Pick<BookReader, 'seesPrices' | 'seesEndCustomers'>) {
   const sum = moneyOfCustomer(row)
   return {
     id: row.id,
@@ -258,8 +260,9 @@ export function customerViewOf(row: CustomerRow, facts: BookFacts, seesPrices: b
     erased: row.erasedAt !== null,
     version: row.version,
     archivesOnDelete: row._count.orders > 0 || row._count.payments > 0,
-    contacts: row.contacts,
-    addresses: row.addresses.map((address) => ({ ...address, line: addressLineOf(address) })),
+    contacts: seesEndCustomers ? row.contacts : row.contacts.map((contact) => ({ ...contact, phone: null, email: null })),
+    ...(seesEndCustomers ? {} : { detailsHidden: true }),
+    addresses: (seesEndCustomers ? row.addresses : []).map((address) => ({ ...address, line: addressLineOf(address) })),
     links: row.links,
     orders: row.orders.flatMap((link) => {
       const record = { recordType: link.recordType as RecordType, recordId: link.recordId }
@@ -272,7 +275,7 @@ export function customerViewOf(row: CustomerRow, facts: BookFacts, seesPrices: b
           version: link.version,
           order: orderRefOf(order, record),
           saleAmount: seesPrices ? asMoney('price', link.saleAmount) : undefined,
-          deliverTo: delivery ? { name: delivery.name, lines: delivery.lines, postcode: delivery.postcode, city: delivery.city, country: delivery.country, phone: delivery.phone } : null,
+          deliverTo: delivery && seesEndCustomers ? { name: delivery.name, lines: delivery.lines, postcode: delivery.postcode, city: delivery.city, country: delivery.country, phone: delivery.phone } : null,
         },
       ]
     }),

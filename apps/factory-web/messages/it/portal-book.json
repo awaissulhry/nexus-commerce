@@ -370,6 +370,7 @@
     "addresses": "Indirizzi",
     "addressesInfo": "L'indirizzo segnato “Consegna” serve per una consegna diretta.",
     "noAddress": "Ancora nessun indirizzo.",
+    "hiddenByAdmin": "Nascosto dal vostro Admin",
     "address": "Indirizzo",
     "delivery": "Consegna",
     "links": "Altri link",

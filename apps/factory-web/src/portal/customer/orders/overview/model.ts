@@ -1,3 +1,4 @@
+import { isHiddenAddress } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
 import { shares } from '@nexus/factory-domain/production-brand/levels'
 import { holdView, mostSerious, type PiecesColourway } from '../../../../lib/production/model'
 import { wordsFor } from '../../../../lib/production/words'
@@ -422,7 +423,7 @@ export function factsOf(input: OverviewInput): FactsModel {
     facts: [
       { id: 'po', label: t('ref.yours'), value: order.customerRef ?? '—' },
       { id: 'ordered', label: t('facts.orderedOn'), value: day(order.orderDate) },
-      { id: 'shipTo', label: t('facts.shipTo'), value: shipTo.length > 0 ? shipTo.join(', ') : '—', lines: shipTo },
+      { id: 'shipTo', label: t('facts.shipTo'), value: isHiddenAddress(order.shipTo) ? t('look.facts.hiddenByAdmin') /* N22 */ : shipTo.length > 0 ? shipTo.join(', ') : '—', lines: shipTo },
       { id: 'terms', label: t('facts.paymentTerms'), value: order.paymentTerms ?? '—' },
       { id: 'currency', label: t('facts.currency'), value: order.currency },
       ...(order.noWithdrawal ? [{ id: 'withdrawal', label: t('facts.withdrawal'), value: t('facts.noWithdrawal') }] : []),

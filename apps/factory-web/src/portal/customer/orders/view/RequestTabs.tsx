@@ -22,6 +22,7 @@ import { usePageWords } from '../page-words'
 import { requestWhereOf } from '../request-look'
 import type { RequestFrame } from '../request-record'
 import { useOrderWords } from '../words'
+import { HiddenWords } from '../../designers/view/HiddenWords' // N22 (session 6)
 import { BookFact } from './BookFact'
 import { AddFileWindow, AskAgainWindow, AskFileWindow, FilesSaid, Waiting } from './DocumentsTab'
 import { AsksLook, DatesLook, DesignHelpLook, FactsLook, GraphicsLook, LinkedLook, PayLook, type WaitRow } from './overview/LookCards'
@@ -75,6 +76,10 @@ export interface RequestLook {
   readonly sheets?: MockupSheets
   /** "For your customer": the brand's own book for this order (never in the office's preview); absent: none. */
   readonly book?: OrderBookModel | null
+  /** N22 (session 6): the order fact "Designers see", for a person who sees private details; absent: none. */
+  readonly designersSee?: ReactNode
+  /** N22: the delivery address is hidden from this person: the fact says so, never "Not chosen yet". */
+  readonly deliveryHidden?: boolean
   /** Why a door waits (a preview, offline), or null. */
   readonly held: string | null
   readonly files: RequestFilesModel
@@ -173,9 +178,14 @@ export function RequestOverview({ frame, look, href, prefix, page: own, actions 
               ...(frame.customerRef ? [[t('look.facts.yourRef'), frame.customerRef] as const] : []),
               [t('look.facts.pieces'), String(frame.pieces)],
               [t('look.facts.material'), look.materials.join(' · ') || t('look.facts.notDecided')],
-              [t('look.facts.delivery'), look.delivery ?? t('look.facts.notChosen')],
+              [t('look.facts.delivery'), look.deliveryHidden ? <HiddenWords>{t('look.facts.hiddenByAdmin')}</HiddenWords> : (look.delivery ?? t('look.facts.notChosen'))],
             ]}
-            after={book && book.state === 'ready' ? <BookFact model={book} customerHref={customerHref} onPick={actions?.onBookPick} currency={look.currency} /> : null}
+            after={
+              <>
+                {book && book.state === 'ready' ? <BookFact model={book} customerHref={customerHref} onPick={actions?.onBookPick} currency={look.currency} /> : null}
+                {look.designersSee /* N22 (session 6): as on the confirmed order */}
+              </>
+            }
           />
           <LinkedLook remake={look.remake} customer={book?.customer ? { href: customerHref(book.customer.id), name: book.customer.name } : null} deliver={book?.deliver ?? null} agreed={frame.seesPrices && look.agreedHref ? { href: look.agreedHref, year: todayIn().slice(0, 4) } : null} />
         </div>

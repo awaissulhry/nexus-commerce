@@ -14,6 +14,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { defineManifest, defineRoutes, PUBLIC } from '../../../core/manifest'
+import { sharePriceInAnswer } from './grain-filter'
 import { ROUTES_BOOT_TIMEOUT_MS, SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 
 /**
@@ -35,6 +36,7 @@ const SESSIONS: Record<string, SessionContext> = {
   'office-all': { audience: 'office', tenantId: TENANT, actorId: USER, grants: [everyGrain] },
   'office-none': { audience: 'office', tenantId: TENANT, actorId: USER, grants: [grantPermissionsForTest(['audit.read'], [])] },
   floor: { audience: 'floor', tenantId: TENANT, actorId: USER, siteId: SITE, deviceId: USER, grants: [everyGrain] },
+  partner: { audience: 'partner', tenantId: TENANT, actorId: USER, partyId: PARTY, grants: [grantPermissionsForTest(['audit.read'], [])] },
   link: { audience: 'link', tenantId: TENANT, linkId: USER, partyId: PARTY, record: { type: 'Quote', id: USER }, grants: [everyGrain] },
 }
 
@@ -58,6 +60,8 @@ const probe = defineRoutes(
   defineManifest({
     'GET /money-probe': { audiences: ['office', 'floor', 'link'], permission: 'audit.read', scope: 'tenant' },
     'POST /money-probe': { audiences: ['office'], permission: 'audit.read', scope: 'tenant' },
+    'GET /money-probe/shared': { audiences: ['office', 'floor', 'partner', 'link'], permission: 'audit.read', scope: 'tenant' },
+    'POST /money-probe/shared': { audiences: ['partner'], permission: 'audit.read', scope: 'tenant' },
     'GET /money-probe/public': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
   }),
   async (app) => {
@@ -76,6 +80,15 @@ const probe = defineRoutes(
     })
     app.get('/money-probe', { schema: probeContract }, async () => answer())
     app.get('/money-probe/public', { schema: probeContract }, async () => answer())
+    // N22: a read that found the brand's share of this one record's prices (the query says whether it did).
+    app.get('/money-probe/shared', { schema: probeContract }, async (request) => {
+      if ((request.query as { open?: string }).open === '1') sharePriceInAnswer(request)
+      return answer()
+    })
+    app.post('/money-probe/shared', { schema: writeContract }, async (request) => {
+      sharePriceInAnswer(request)
+      return { ok: true as const }
+    })
     app.post('/money-probe', { schema: writeContract }, async () => ({ ok: true as const }))
   },
 )
@@ -102,6 +115,29 @@ async function boot(options: { routesRoot?: string } = {}): Promise<FastifyInsta
 
 const get = async (app: FastifyInstance, session: string, url = '/money-probe') =>
   (await app.inject({ method: 'GET', url, headers: { 'x-test-session': session } })).json()
+
+describe('a price the brand shared with its designer (N22)', () => {
+  it('shows the prices of that one answer, and no other grain', async () => {
+    const app = await boot()
+    const priced = { lines: [{ sku: 'JKT-1', unitPrice: '120.000000' }], totalMinor: 12000, history: { after: { unitPrice: '120.000000', note: 'kept' } } }
+    const bare = { lines: [{ sku: 'JKT-1' }], history: { after: { note: 'kept' } } }
+    expect(await get(app, 'partner', '/money-probe/shared?open=1')).toEqual(priced)
+    expect(await get(app, 'partner', '/money-probe/shared')).toEqual(bare)
+  })
+
+  it('is for a partner only: an office person without the grain, the floor and a link read what they read before', async () => {
+    const app = await boot()
+    // Each reads exactly what it reads without the share.
+    for (const session of ['office-none', 'floor', 'link']) expect(await get(app, session, '/money-probe/shared?open=1')).toEqual(await get(app, session, '/money-probe/shared'))
+    expect(JSON.stringify(await get(app, 'floor', '/money-probe/shared?open=1'))).not.toContain('120.000000')
+  })
+
+  it('never opens a write: money in the body still asks the role itself', async () => {
+    const app = await boot()
+    const refused = await app.inject({ method: 'POST', url: '/money-probe/shared', headers: { 'x-test-session': 'partner' }, payload: { sku: 'JKT-1', unitCost: '80.000000' } })
+    expect(refused.statusCode).toBe(403)
+  })
+})
 
 describe('answers are shaped for the caller grains', () => {
   it('drops every marked field whose grain the caller lacks, in nested lists and in audit JSON', async () => {

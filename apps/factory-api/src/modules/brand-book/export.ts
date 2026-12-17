@@ -55,6 +55,7 @@ export async function exportBook(app: FastifyInstance, request: FastifyRequest, 
   const say = (words: { it: string; en: string }) => words[locale]
   const picked = new Set((query.ids ?? '').split(',').map((value) => value.trim()).filter(isUuid))
   const prices = reader.seesPrices && query.payments === '1'
+  const details = reader.seesEndCustomers // N22 (session 6): a designer's file has no contact details
   return bookWrite(reader, async (book) => {
     // The selected ones (in use or archived), else every customer in use.
     const all = await readCustomers(book.tx, picked.size > 0 ? {} : { archivedAt: null })
@@ -62,10 +63,7 @@ export async function exportBook(app: FastifyInstance, request: FastifyRequest, 
     const headings = [
       say(HEADINGS.name),
       say(HEADINGS.kind),
-      say(HEADINGS.contact),
-      say(HEADINGS.phone),
-      say(HEADINGS.email),
-      say(HEADINGS.address),
+      ...(details ? [say(HEADINGS.contact), say(HEADINGS.phone), say(HEADINGS.email), say(HEADINGS.address)] : []),
       say(HEADINGS.orders),
       ...(prices ? [say(HEADINGS.sold), say(HEADINGS.received), say(HEADINGS.remaining)] : []),
       say(HEADINGS.archived),
@@ -78,10 +76,7 @@ export async function exportBook(app: FastifyInstance, request: FastifyRequest, 
       return [
         row.name,
         say(KIND_WORDS[row.kind as BrandCustomerKind]),
-        main?.name ?? null,
-        main?.phone ?? null,
-        main?.email ?? null,
-        address ? addressLineOf(address) || null : null,
+        ...(details ? [main?.name ?? null, main?.phone ?? null, main?.email ?? null, address ? addressLineOf(address) || null : null] : []),
         row.orders.length,
         ...(prices ? [{ minor: money.sold, currency }, { minor: money.received, currency }, { minor: money.open, currency }] : []),
         row.archivedAt ? say(YES) : null,

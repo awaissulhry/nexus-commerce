@@ -239,7 +239,7 @@ async function readyPage(caller: CommandCaller, query: ReadyQuery, bar: ReadyBar
             siteId: cell.siteId,
             salesOrderLineId: cell.salesOrderLineId,
             lineSeq: cell.salesOrderLine.seq,
-            lineShipTo: (cell.salesOrderLine.shipTo ?? null) as LineShipTo | null, // s2-lines-tabs (D8): session 6 masks it here with the order's
+            lineShipTo: (cell.salesOrderLine.shipTo ?? null) as LineShipTo | null, // s2-lines-tabs (D8): read with shipping.view: who ships reads where to (N22)
             styleCode: cell.workOrder.style.code,
             styleName: cell.workOrder.style.name,
             colourwayCode: cell.colourway.code,

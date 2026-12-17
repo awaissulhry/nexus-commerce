@@ -33,6 +33,8 @@ export interface OrderTopModel {
   /** Why nothing can be written now (words), or null. */
   readonly writeHeld: string | null
   readonly shipTo: readonly ShipToOption[]
+  /** N22 (session 6): the addresses are hidden from this reader: the field says by whom, nothing is picked or added. */
+  readonly shipToHidden?: boolean
   /** The portal: whom the order goes to ("Seed Factory A"); null or absent: not said. */
   readonly to?: string | null
   readonly forCustomer?: ForCustomer | null
@@ -115,6 +117,12 @@ export function OrderTop({ model, actions, picture, customer }: { readonly model
                   {choice.name}
                 </option>
               ))}
+            </Select>
+          </Field>
+        ) : model.shipToHidden ? (
+          <Field label={t('top.deliver')}>
+            <Select id="od-deliver" value="" disabled>
+              <option value="">{t('head.shipToHidden')}</option>
             </Select>
           </Field>
         ) : (

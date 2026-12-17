@@ -21,6 +21,7 @@ import { readLines, readPeople } from '../portal-ordering/store' // owr-s1-f12a:
 import { piecesOfLine } from '../portal-ordering/people'
 import { orderDesignRecords } from '../orders/design-records' // owr-s1-r5-2
 import { handStepOf, standingStepsOf } from '../orders/step-read' // N16: the step shown
+import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' // session 6 (N22): THE rule of a file that shows prices
 
 /**
  * owb-of2 step 4 (order workflow, plan.md § 5f "Design desk", R20; LF shared-asks: S5 00:36 openDesignerAsks, S3 07:43 placedOf):
@@ -256,18 +257,22 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
   })
 }
 
-/** Each record's picture: its own (a file the reader may open), else its first line's design picture. */
+/**
+ * Each record's picture: its own (a file the reader may open), else its first line's design picture. Session 6 (N22): a file that shows
+ * prices is a picture only for a person who sees prices; for anyone else the next of the two is taken, or none.
+ */
 async function picturesOf(client: Reader, actor: Actor, records: readonly { readonly id: string; readonly pictureFileId: string | null; readonly styleId: string | null }[]): Promise<Map<string, DesignDeskView['asked'][number]['picture']>> {
   const out = new Map<string, DesignDeskView['asked'][number]['picture']>()
   if (records.length === 0) return out
   const chosenIds = unique(records.flatMap((record) => (record.pictureFileId ? [record.pictureFileId] : [])))
   const chosen = chosenIds.length > 0
-    ? await client.storedFile.findMany({ where: { AND: [scopeWhere(actor, FILES_READ, { company: { field: 'companyId', nullable: true } }) as Prisma.StoredFileWhereInput, { id: { in: chosenIds }, status: 'AVAILABLE' }] }, select: { id: true, contentType: true, thumbnailKey: true } })
+    ? await client.storedFile.findMany({ where: { AND: [scopeWhere(actor, FILES_READ, { company: { field: 'companyId', nullable: true } }) as Prisma.StoredFileWhereInput, { id: { in: chosenIds }, status: 'AVAILABLE' }] }, select: { id: true, contentType: true, thumbnailKey: true, priced: true } })
     : []
-  const chosenOf = new Map(chosen.map((file) => [file.id, file]))
+  const sees = seesPrices(actor)
+  const chosenOf = new Map(chosen.filter((file) => mayOpenPriced(file, sees)).map((file) => [file.id, file]))
   const thumbnails = await mainPictureThumbnails(client, actor, unique(records.flatMap((record) => (record.styleId ? [record.styleId] : []))))
   const thumbIds = unique([...thumbnails.values()].map((thumbnail) => thumbnail.fileId))
-  const thumbFiles = new Map(thumbIds.length > 0 ? (await client.storedFile.findMany({ where: { id: { in: thumbIds } }, select: { id: true, contentType: true, thumbnailKey: true } })).map((file) => [file.id, file]) : [])
+  const thumbFiles = new Map(thumbIds.length > 0 ? (await client.storedFile.findMany({ where: { id: { in: thumbIds } }, select: { id: true, contentType: true, thumbnailKey: true, priced: true } })).filter((file) => mayOpenPriced(file, sees)).map((file) => [file.id, file]) : [])
   for (const record of records) {
     const thumbnail = record.styleId ? thumbnails.get(record.styleId) : undefined
     const file = (record.pictureFileId ? chosenOf.get(record.pictureFileId) : undefined) ?? (thumbnail ? thumbFiles.get(thumbnail.fileId) : undefined)

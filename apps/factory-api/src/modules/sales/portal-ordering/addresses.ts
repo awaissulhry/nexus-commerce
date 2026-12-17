@@ -10,6 +10,7 @@ import type { CommandTools } from '../../../core/command'
 import { actorOf, requireContext } from '../../../core/context'
 import { portalSessionOf, type PortalSession } from '../../../platform/auth/portal/authenticator'
 import { portalOf } from '../../../platform/auth/portal/service'
+import { portalSees } from '../../brand-privacy/facts' // N22 (session 6)
 import { ADDRESS_COLUMNS, addressFieldsOf, clearDefault, lockParty, touchParty } from '../../parties/store'
 
 /**
@@ -54,6 +55,9 @@ const contextOf = (app: FastifyInstance, request: FastifyRequest, session: Porta
 export async function listAddresses(app: FastifyInstance, request: FastifyRequest) {
   const session = portalSessionOf(request)
   const p = portalOf(app)
+  // N22 (session 6): a designer reads them only when the brand's Admin shared the addresses with designers always (not with one order).
+  const sees = await request.withClient((client) => portalSees(client, { actor: actorOf(requireContext(request)), companyId: session.company.id, partyId: session.partyId }))
+  if (!sees.address) return { addresses: [], canManage: false, hidden: true }
   // Who asked for an address is requestedByUserId (wave 23, partner-visible); an address added before the check existed
   // names its author only in createdById, hidden from the partner role: so the list is read in the office scope as the person.
   const rows = await p.auth.inTenant(session.tenantId, session.userId, (db) =>

@@ -1,0 +1,14 @@
+{
+  "$comment": "Who may read and write each model of prisma/schema/brand-privacy.prisma (rules: src/ownership.ts; roles: src/roles.ts). N22 (the Owner, 2026-12-17; owner round session 6): the brand alone decides what the designers of its orders see; the factory reads the decision and never writes it, so no office, floor or platform role holds insert, update or delete. No one deletes a row: a share is ended once and stays as the history. After a change run `npm run policies -w @nexus/factory-db -- <folder>`.",
+  "models": {
+    "DesignerShare": {
+      "about": "N22: one share of a brand with the designers (its own and the factory's): prices, addresses or its customers' contact details, always or on one order; written and ended by the brand's portal people (the API asks for the brand Admin's right); the office reads it to decide what a factory designer sees. The floor reads nothing here.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select"] },
+        "factory_partner_runtime": { "privileges": ["select", "insert", "update"], "scopedBy": ["party"] }
+      }
+    }
+  }
+}

@@ -49,12 +49,13 @@ const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]
 let counter = 0
 const office = (permissions: Permission[], parties: Grant['parties'] = 'all'): SessionContext => ({ audience: 'office', tenantId: T, actorId: newId(), grants: [{ permissions, companies: 'all', sites: 'all', parties }] })
 const SESSIONS: Record<string, () => SessionContext> = {
-  office: () => office(['files.read', 'files.upload', 'files.manage']),
+  // Session 6 (N22): + quotes.view where a file goes onto a quote (the view right of its own page, ../threads/records THREAD_GATES).
+  office: () => office(['files.read', 'files.upload', 'files.manage', 'quotes.view']),
   alphaOnly: () => office(['files.read', 'files.upload'], [P1]),
   reader: () => office(['files.read']),
   // ---- B-TH-231: the picker (it finds records as search does: their view permissions), and a person who may not share files.
   picker: () => office(['files.read', 'files.upload', 'files.manage', 'orders.view', 'quotes.view']),
-  uploaderOnly: () => office(['files.read', 'files.upload']),
+  uploaderOnly: () => office(['files.read', 'files.upload', 'quotes.view']),
   // ---- end B-TH-231
 }
 

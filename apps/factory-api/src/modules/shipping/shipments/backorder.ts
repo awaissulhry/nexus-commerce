@@ -141,7 +141,7 @@ function lineView(
     colourwayName: line.colourway.name,
     closedShort: line.closedShortQuantity !== null,
     closeShortReason: line.closeShortReason,
-    shipTo: (line.shipTo ?? null) as LineShipTo | null, // s2-lines-tabs (D8): session 6 masks it here with the order's
+    shipTo: (line.shipTo ?? null) as LineShipTo | null, // s2-lines-tabs (D8): read with shipping.view: who ships reads where to (N22)
     sizes,
     totals: backorderTotals(sizes),
   }

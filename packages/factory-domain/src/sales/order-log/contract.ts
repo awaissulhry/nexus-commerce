@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { DESIGNER_SHARE_WHATS } from '../../brand-privacy/rules'
 import { id, input, instant, output } from '../../core/contracts'
 import { ORDER_LIFE } from '../order-life'
 import { LOG_SUBJECT_KINDS } from './build'
@@ -28,6 +29,7 @@ export const logValueSchema = z.discriminatedUnion('kind', [
   output({ kind: z.literal('TEXT'), text: z.string() }),
   output({ kind: z.literal('COUNT'), n: z.number().int() }),
   output({ kind: z.literal('PICTURE'), fileId: id().nullable() }),
+  output({ kind: z.literal('PRIVATE'), what: z.enum(DESIGNER_SHARE_WHATS) }), // N22
 ])
 
 export const orderLogRowSchema = output({

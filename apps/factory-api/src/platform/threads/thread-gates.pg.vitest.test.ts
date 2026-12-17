@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../packages/factory-db/seed/_core'
 import { seed as seedFloorAuth } from '../../../../../packages/factory-db/seed/floor-auth'
@@ -13,14 +14,15 @@ import { buildApp } from '../../core/app'
 import { testAuthenticator, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { addUser, startHarness, type Harness } from '../auth/sessions/testing/harness'
-import { THREAD_GATES } from './records'
+import { PAPER_THREAD_GATES, THREAD_GATES, useThreadRecords, type RecordScope } from './records'
 
 /**
  * B-TH-005 (threads plan TH-0, thread-G02; GDPR art. 4 inside the office): notes about a person stay with whoever may view the
  * person's record. A User's, Role's, Device's, Worker's, Team's and IntegrationAccount's thread asks the record's own view
  * permission beside threads.read (THREAD_GATES): a role that reads threads but not people (the sales office's) neither reads nor
  * writes there (not found: it learns nothing), while a party's thread stays open to it; the person who holds the view
- * permission reads and writes. With the app's real routes on a throwaway PostgreSQL 17 database. Run with
+ * permission reads and writes. With the app's real routes on a throwaway PostgreSQL 17 database. Session 6 (N22): the customer's papers —
+ * a quote, an invoice, a return, a complaint, a shipment — ask the view right of their own page the same way (the last block). Run with
  * `node scripts/factory/run-pg-tests.mjs platform/threads/thread-gates`.
  */
 
@@ -39,6 +41,9 @@ const PEOPLE: Permission[] = ['users.view', 'roles.view', 'devices.view', 'worke
 const SESSIONS: Record<string, () => SessionContext> = {
   sales: () => ({ audience: 'office', tenantId: T, actorId: actor, grants: [grant(THREADS)] }),
   hr: () => ({ audience: 'office', tenantId: T, actorId: actor, grants: [grant([...THREADS, ...PEOPLE])] }),
+  // Session 6 (N22): what the two role templates hold for a conversation (auth/roles/templates.ts).
+  designer: () => ({ audience: 'office', tenantId: T, actorId: actor, grants: [grant([...templateOf('designer')!.permissions])] }),
+  salesRole: () => ({ audience: 'office', tenantId: T, actorId: actor, grants: [grant([...templateOf('sales')!.permissions])] }),
 }
 let counter = 0
 const call = (session: string, method: 'GET' | 'POST', url: string, body?: Json) =>
@@ -107,3 +112,57 @@ describe('B-TH-005 people records keep their notes private', () => {
     expect((await call('sales', 'GET', `/threads/Party/${records.Party}`)).statusCode).toBe(200)
   })
 })
+
+// ── session 6 (Owner round 2026-12-17, N22): the customer's papers ask the view right of their own page ──
+describe('session 6 (N22): a quote’s, an invoice’s, a return’s, a complaint’s and a shipment’s conversation asks the view right of its own page', () => {
+  const PAPERS = ['Quote', 'Invoice', 'ReturnAuthorisation', 'Complaint', 'Shipment'] as const
+  const papers: Record<string, string> = Object.fromEntries(PAPERS.map((type) => [type, newId()]))
+
+  beforeAll(() => {
+    // Made-up records of the party P1: the gate is asked of the record's type, whatever the record holds.
+    const of = (type: string) => async (_client: unknown, id: string): Promise<RecordScope | null> => (id === papers[type] ? { companyId: companyA, siteId: null, partyId: records.Party! } : null)
+    useThreadRecords(Object.fromEntries(PAPERS.map((type) => [type, of(type)])))
+  })
+  afterAll(() => useThreadRecords(undefined))
+
+  it('each type names its own right; the designer template holds none of them, the sales template all', () => {
+    expect(PAPER_THREAD_GATES).toEqual({
+      Quote: 'quotes.view',
+      Invoice: 'invoices.view',
+      ReturnAuthorisation: 'sales.returns.view',
+      Complaint: 'quality.complaints.view',
+      Shipment: 'shipping.view',
+    })
+    for (const type of PAPERS) {
+      expect(THREAD_GATES[type], type).toBe(PAPER_THREAD_GATES[type])
+      expect(templateOf('designer')!.permissions, type).not.toContain(PAPER_THREAD_GATES[type])
+      expect(templateOf('sales')!.permissions, type).toContain(PAPER_THREAD_GATES[type])
+    }
+  })
+
+  it.each([...PAPERS])('%s: Sales writes and reads; a designer gets not found, as for a record that does not exist, and writes nothing', async (type) => {
+    const id = papers[type]!
+    const words = `A made-up note about this ${type}.`
+    const posted = await call('salesRole', 'POST', `/threads/${type}/${id}/notes`, { body: words })
+    expect(posted.statusCode, posted.body).toBe(201)
+    const read = await call('salesRole', 'GET', `/threads/${type}/${id}`)
+    expect(read.statusCode, read.body).toBe(200)
+    expect(read.body).toContain(words)
+
+    const hidden = await call('designer', 'GET', `/threads/${type}/${id}`)
+    expect(hidden.statusCode, hidden.body).toBe(404)
+    expect(hidden.body).not.toContain(words)
+    const unknown = await call('designer', 'GET', `/threads/${type}/${newId()}`)
+    expect(unknown.statusCode, unknown.body).toBe(404)
+    expect(hidden.json().error.message).toBe(unknown.json().error.message)
+    expect((await call('designer', 'GET', `/threads/${type}/${id}/timeline`)).statusCode).toBe(404)
+    expect((await call('designer', 'POST', `/threads/${type}/${id}/notes`, { body: 'Not mine to write.' })).statusCode).toBe(404)
+    const [count] = await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordType" = $1 AND t."recordId" = $2`, [type, id])
+    expect(count!.n).toBe(1)
+  })
+
+  it('the designer’s other conversations stay: a customer’s opens as before', async () => {
+    expect((await call('designer', 'GET', `/threads/Party/${records.Party}`)).statusCode).toBe(200)
+  })
+})
+// ── end session 6 ──

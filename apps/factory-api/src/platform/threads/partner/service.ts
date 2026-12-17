@@ -67,6 +67,8 @@ import { LINE_QUIET_KEYS, quietLineIdOf, quietLineWordsOf, type QuietLineWords }
 import type { FaceBook } from '../chat/faces' // owr-s1-c2
 import { deletionsOf, maskedMessage, notHiddenFor } from '../chat/deleted' // R18: deleted for everyone / for me
 // ---- end owr-s1-2
+import { portalReadsThread } from '../records' // session 6 (N22): a quote's or an invoice's conversation with the price right
+import { readableLinesOutside } from '../file-sight' // session 6 (N22)
 // ---- owr-s1-3 (S1 the chat, server B): @ mentions in a portal post (s3.2) and voice messages from the composer (s3.3).
 import { PORTAL_VOICE_PER_RECORD } from '@nexus/factory-domain/threads/partner/uploads'
 import { serverClock } from '../../../core/time'
@@ -144,14 +146,14 @@ interface OpenRecord {
   readonly scope: ScopedRecord
 }
 
-/** The record if the partner may open it (its view, the person's kinds, threads.read over it), else 404 in words. */
+/** The record if the partner may open it (its view, the person's kinds, threads.read over it; session 6 N22: a quote's or an invoice's conversation with the price right), else 404 in words. */
 async function openRecord(client: FactoryClient, caller: PartnerCaller, ref: RecordRef, /* B-TH-069 */ reader: PartnerReader): Promise<OpenRecord> {
   const view = partnerViewOf(ref.type)
   const kinds = await kindsOfSession(client, caller)
   if (!view || !viewFits(view, kinds)) throw new NotFoundError('Record not found.')
   const [record] = await view.read(client, [ref.id], reader)
   const scope = { companyId: record?.companyId ?? null, partyId: caller.context.partyId }
-  if (!record || !can(caller.actor, THREADS_READ, scope)) throw new NotFoundError('Record not found.')
+  if (!record || !can(caller.actor, THREADS_READ, scope) || !portalReadsThread(caller.actor, ref.type, scope)) throw new NotFoundError('Record not found.')
   return { record, scope }
 }
 
@@ -344,8 +346,8 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
     const thread = await threadOf(client, ref)
     const rows = thread
       ? await client.message.findMany({
-          // owr-s1-2 (R18): what the person deleted for themselves is not on their page.
-          where: { AND: [{ threadId: thread.id, audience: 'PARTNER' }, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(caller.context.actorId)] },
+          // owr-s1-2 (R18): what the person deleted for themselves is not on their page. Session 6 (N22): nor a quiet line about a file they may not open.
+          where: { AND: [{ threadId: thread.id, audience: 'PARTNER' }, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(caller.context.actorId), await readableLinesOutside(request as CommandCaller, caller.context.tenantId, caller.actor, thread.id)] },
           orderBy: [{ at: 'desc' }, { id: 'desc' }],
           take: page.limit + 1,
           select: MESSAGE_PARTNER,
@@ -451,7 +453,8 @@ export async function listPartnerThreads(request: FastifyRequest, query: { reado
       const view = partnerViewOf(type)
       if (!view || !viewFits(view, kinds)) continue
       for (const record of await view.read(client, threads.filter((thread) => thread.recordType === type).map((thread) => thread.recordId), partnerReaderOf(request, caller))) {
-        if (can(caller.actor, THREADS_READ, { companyId: record.companyId, partyId: caller.context.partyId })) records.set(`${type}:${record.id}`, record)
+        const scope = { companyId: record.companyId, partyId: caller.context.partyId }
+        if (can(caller.actor, THREADS_READ, scope) && portalReadsThread(caller.actor, type, scope)) records.set(`${type}:${record.id}`, record) // session 6 (N22)
       }
     }
     // owr-s1-2 (R18, D1 a): the last messages deleted for everyone (blanked in the list).

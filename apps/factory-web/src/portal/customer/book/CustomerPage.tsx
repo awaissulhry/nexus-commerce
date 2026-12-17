@@ -149,6 +149,7 @@ export function CustomerPage({ customerId, money }: { customerId: string; money:
               </>
             ),
             lead: <TalkLinks person={contact} text="" subject="" labels={talkLabelsOf(t, record, contact)} />,
+            ...(record.detailsHidden ? { lead: null } : {}), // N22 (session 6): the phone and the e-mail are hidden from this reader: no talk links
           },
           actions: [
             ...(m && open && mayManage ? [{ id: 'paid', label: t('page.received'), icon: <Plus size={16} aria-hidden />, onClick: () => setPaying({ payment: null }) }] : []),

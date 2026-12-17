@@ -210,6 +210,8 @@ model Party {
   brandCustomerChanges BrandCustomerChange[] @relation("BrandCustomerChangeParty")
   brandBookAgreements  BrandBookAgreement[]  @relation("BrandBookAgreementParty")
   orderDeliverTos      OrderDeliverTo[]      @relation("OrderDeliverToParty")
+  // N22 brand-privacy.prisma: as a brand, what it shares with the designers.
+  designerShares       DesignerShare[]       @relation("DesignerShareParty")
   /// @not-money the relation to its agreed prices (the rows carry the grain)
   agreedPrices         AgreedPrice[]         @relation("AgreedPriceParty")
   /// @not-money the relation to its agreed price steps (quantities)

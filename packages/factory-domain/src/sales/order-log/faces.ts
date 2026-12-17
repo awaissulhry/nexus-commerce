@@ -178,6 +178,13 @@ export const STEP_SET_ACTION = 'orders.setStep'
 export const STEP_UNDO_ACTION = 'orders.undoStep'
 export const STEP_ACTIONS: ReadonlySet<string> = new Set([STEP_SET_ACTION, STEP_UNDO_ACTION])
 
+/**
+ * N22 (owner round 2026-12-17, Session 6): the customer's Admin shares prices, addresses or its customers' contact details with the
+ * designers on this order, and stops it (api modules/brand-privacy; after { what }, before { what } on the stop). Both doors read them.
+ */
+export const DESIGNERS_SHARE_ACTION = 'brandPrivacy.share'
+export const DESIGNERS_STOP_ACTION = 'brandPrivacy.stop'
+
 /** The words of the log (factory-web lib/change-log: `action.<KEY>` in its catalogue, EN + IT). */
 export const ORDER_LOG_ACTIONS = [
   'DRAFT_STARTED',
@@ -248,6 +255,9 @@ export const ORDER_LOG_ACTIONS = [
   'STEP_BY_HAND',
   'STEP_BY_HAND_UNDONE',
   'STEP_SHOWN',
+  // N22: what the designers see of this order, shared and stopped by the customer's Admin — on the customer's ALLOW-list.
+  'DESIGNERS_SHARED',
+  'DESIGNERS_STOPPED',
   'OTHER',
 ] as const
 export type OrderLogAction = (typeof ORDER_LOG_ACTIONS)[number]
@@ -318,6 +328,9 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   STEP_BY_HAND: 'arrow-left-right',
   STEP_BY_HAND_UNDONE: 'undo-2',
   STEP_SHOWN: 'arrow-left-right',
+  // N22: icons the log already draws (LOG_ICONS): no new icon.
+  DESIGNERS_SHARED: 'users',
+  DESIGNERS_STOPPED: 'lock',
   OTHER: 'history',
 })
 
@@ -415,6 +428,9 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   // N16 (Session 3): the step shown, set by hand (api sales/orders/step-set.ts) — before/after `step`, never `status`.
   [STEP_SET_ACTION]: 'STEP_BY_HAND',
   [STEP_UNDO_ACTION]: 'STEP_BY_HAND_UNDONE',
+  // N22
+  [DESIGNERS_SHARE_ACTION]: 'DESIGNERS_SHARED',
+  [DESIGNERS_STOP_ACTION]: 'DESIGNERS_STOPPED',
   // ---- end owb-b7 ----
   // S5 owr-s5-33 (S2's yes 2026-12-02; P fplus.js:213 fphShare { what 'Photo', from 'From the floor', to 'Shared with the customer' }):
   // Share with the customer of a floor photo (production/baskets/from-the-floor.ts shareFloorPhoto). Its ONE row is the copy's own
@@ -510,6 +526,9 @@ export const CUSTOMER_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   PORTAL_FILE_REPLACED_ACTION,
   PORTAL_FILE_REMOVED_ACTION,
   PORTAL_FILE_PUT_BACK_ACTION,
+  // N22: its own Admin shared something with the designers on this order, or stopped it.
+  DESIGNERS_SHARE_ACTION,
+  DESIGNERS_STOP_ACTION,
 ])
 
 /**

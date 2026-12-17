@@ -8,9 +8,10 @@ import { I18nProvider } from '../i18n/provider'
 import { draftRecord, kindsRecord, describedLine, mtmLine, TODAY } from '../../portal/customer/neworder/design-data'
 import { draftSendHeld } from '../../portal/customer/neworder/model'
 import { choiceWords, draftSavedWords, draftViewOf, headerChanges, headerDraftOf, headerOnDraft, personWhat, productRowsOf, rowProductOf, sendHoldOf } from './model'
-import { DRAFT_NS, draftWordsFor } from './words'
+import { DRAFT_NS, DraftDoorProvider, draftWordsFor, type DraftDoor } from './words'
 import { CELL_OF_FIELD, shownGridOf } from '../lines-grid/draft/model'
 import { FootLine } from './view/FootLine'
+import { OrderTop, type OrderTopModel } from './view/OrderTop' // N22 (session 6)
 import { StillOpen, stillRowsOf } from './view/StillOpen'
 import { DraftPage, type DraftPageModel } from './view/DraftPage'
 import { PiecesBody, piecesOpenOf } from './view/RowWindows'
@@ -632,5 +633,22 @@ describe('owb-po3.4: Review and send', () => {
     const html = render(createElement(ReviewSendBody, { model: { open: true, drafts: [one], currency: 'EUR', note: '', noteDoor: true, held: null, busy: false, results: null, pictures: { read: null, source: 'customerRequest' } }, actions: { onClose: () => undefined } }))
     expect(html).toContain('fw-rpic fw-rpic-phone')
     expect(render(createElement(ReviewSendBody, { model: { open: true, drafts: [one], currency: 'EUR', note: '', noteDoor: true, held: null, busy: false, results: null }, actions: { onClose: () => undefined } }))).not.toContain('fw-rpic')
+  })
+})
+
+// N22 (owner round 2026-12-17, session 6): the brand's addresses are hidden from this reader.
+describe('N22 — Deliver to while the addresses are hidden', () => {
+  it('says by whom in each door\u2019s voice, picks nothing and offers no new address', () => {
+    const model: OrderTopModel = { header: headerDraftOf(null), headerErrors: {}, today: TODAY, writeHeld: null, shipTo: [], shipToHidden: true }
+    const top = (door: DraftDoor, over: Partial<OrderTopModel> = {}) => render(createElement(DraftDoorProvider, { door, children: createElement(OrderTop, { model: { ...model, ...over }, actions: { onAddAddress: () => undefined } }) }))
+    expect(top('portal')).toContain('Hidden by your Admin')
+    expect(top('office')).toContain('Hidden by the customer')
+    expect(top('portal')).not.toContain('value="NEW"')
+    expect(top('portal', { shipToHidden: false })).toContain('value="NEW"')
+  })
+
+  it('the draft\u2019s view carries the mark of the read, and leaves it out when the addresses are here', () => {
+    expect(draftViewOf({ ...draftRecord(), addresses: [], addressesHidden: true }).addressesHidden).toBe(true)
+    expect(draftViewOf(draftRecord())).not.toHaveProperty('addressesHidden')
   })
 })

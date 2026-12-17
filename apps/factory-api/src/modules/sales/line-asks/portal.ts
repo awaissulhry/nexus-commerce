@@ -26,6 +26,8 @@ import { COLUMN_SELECT, readRecordUses } from '../own-columns/store'
 import { factsOf, readCatalogue, type CustomerCatalogue } from '../portal-ordering/catalogue'
 import { checkCustomLine, choicesData, madeToMeasureOf, type MadeToMeasure } from '../portal-ordering/people'
 import type { GridRowBody } from '../portal-ordering/rows'
+import { lineAskFor } from '../../brand-privacy/mask' // N22 (session 6)
+import { orderPrivacy } from '../../brand-privacy/portal' // N22
 import { partnerOrder, portalReader, type PortalReader } from '../portal-orders/access'
 import type { PortalOrderRow } from '../portal-orders/store'
 import { askFilesOf } from './files'
@@ -114,12 +116,13 @@ async function listOf(request: FastifyRequest, place: AskPlace, now: Date) {
   const names = await place.reader.inTenant((db) => readAskNames(db, asks))
   const all = new Map(asks.map((ask) => [ask.id, ask]))
   const verdict = await verdictOf(place, now)
+  const { sees } = await orderPrivacy(request, reader, { salesOrderId: place.order.id }) // N22 (session 6)
   return {
     asOf: toUtcIso(now),
     orderId: place.order.id,
     /** Whether the order takes a new line now, and why not. */
     newLines: verdict,
-    asks: asks.map((ask) => ({ ...askView(ask, { all, names, ...files, seesSheets: true }), mine: ask.createdById === place.reader.session.userId })),
+    asks: asks.map((ask) => ({ ...lineAskFor(askView(ask, { all, names, ...files, seesSheets: true }), sees), mine: ask.createdById === place.reader.session.userId })),
   }
 }
 

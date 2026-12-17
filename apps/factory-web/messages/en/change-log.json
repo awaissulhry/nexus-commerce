@@ -76,6 +76,8 @@
     "STEP_BY_HAND": "Step set by hand",
     "STEP_BY_HAND_UNDONE": "Step by hand undone",
     "STEP_SHOWN": "Status",
+    "DESIGNERS_SHARED": "Shared with designers",
+    "DESIGNERS_STOPPED": "Not shared with designers now",
     "OTHER": "A change"
   },
   "what": {
@@ -132,6 +134,8 @@
     "STEP_BY_HAND": "Status",
     "STEP_BY_HAND_UNDONE": "Status",
     "STEP_SHOWN": "Status",
+    "DESIGNERS_SHARED": "What designers see",
+    "DESIGNERS_STOPPED": "What designers see",
     "OTHER": "A change"
   },
   "subject": {
@@ -148,7 +152,10 @@
   "value": {
     "none": "nothing",
     "design": "The design",
-    "picture": "Picture"
+    "picture": "Picture",
+    "PRICE": "Prices",
+    "ADDRESS": "Addresses",
+    "END_CUSTOMER": "Customers’ contact details"
   },
   "kind": {
     "label": "Kinds of change",

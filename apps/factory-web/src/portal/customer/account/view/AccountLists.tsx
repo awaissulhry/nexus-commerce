@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo } from 'react'
-import { Archive, MapPin, Plus } from 'lucide-react'
+import { Archive, Lock, MapPin, Plus } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
@@ -23,6 +23,8 @@ import { defaultHeld, removeHeld, type AddressRow } from '../model'
 export interface AddressesModel {
   state: CardState
   rows: readonly (AddressRow & { addedWords: string; checkedWords: string | null })[]
+  /** N22 (session 6): the brand's Admin hides the addresses from this reader: the card says so, not "no addresses yet". */
+  hidden?: boolean
   canManage: boolean
   selected: readonly string[]
   readOnly: boolean
@@ -91,7 +93,9 @@ export function AddressesSection({ model, slow, actions }: { model: AddressesMod
   }, [t, manage, actions])
   const picked = model.rows.filter((row) => model.selected.includes(row.id))
   const empty =
-    model.state === 'ready' && model.rows.length === 0 ? (
+    model.state === 'ready' && model.hidden ? (
+      <EmptyState icon={<Lock size={22} aria-hidden />} title={t('addresses.hiddenByAdmin')} />
+    ) : model.state === 'ready' && model.rows.length === 0 ? (
       <EmptyState
         icon={<MapPin size={22} aria-hidden />}
         title={t('addresses.empty')}

@@ -359,6 +359,7 @@
     "copyLinkHint": "La nostra pagina di tracciamento, da inoltrare a chi riceve la merce.",
     "copyLinkFailed": "Il link di tracciamento non è stato creato: riprovate.",
     "copyLinkPreview": "Un'anteprima non crea link.",
+    "copyLinkHidden": "Gli indirizzi sono nascosti dal vostro Admin: chiedete di condividerli con i designer.",
     "copyLinkTooMany": "I link di questa spedizione sono già stati copiati: inoltrate uno di quelli.",
     "typed": {
       "noLive": "Nessun tracciamento in tempo reale",
@@ -985,6 +986,7 @@
       "delivery": "Consegna",
       "notDecided": "Non ancora deciso",
       "notChosen": "Non ancora scelta",
+      "hiddenByAdmin": "Nascosto dal vostro Admin",
       "way": {
         "ALONE": "Da solo, nella sua scatola",
         "TOGETHER": "Insieme ad altri ordini",

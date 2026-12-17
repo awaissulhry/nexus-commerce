@@ -42,6 +42,7 @@ import { readingOf, whoOf, type Reading } from './reads'
 import { peopleTagsOf, taggedFirst, tagLanguageOf, type TaggedPerson } from './people-tags' // T7
 // B-TH-083: a measurement sheet on a card is locked for an office reader without sales.measurements.view.
 import { isMeasurementSheet, MEASUREMENT_SHEET_PERMISSION } from '@nexus/factory-domain/files/measurements'
+import { readableLinesOn, readableLinesOutside, sheetOpenerOf } from './file-sight' // session 6 (N22)
 // B-CP-023 (customer page plan, the money wall D6, L1; review B1): a priced file on a message, and as an attachment.
 import { mayOpenPriced, PRICED_LOCK, seesPrices } from '@nexus/factory-domain/files/priced'
 // ---- end B-TH-027 / B-TH-028
@@ -589,16 +590,7 @@ async function visibleAttachments(client: FactoryClient | CommandTx, context: Re
   const actor = actorOf(context)
   const viewer = viewerOf(context)
   // B-TH-083: the office opens a record's measurement sheets only with sales.measurements.view over the record (read once per record).
-  const opens = new Map<string, boolean>()
-  const opensSheetsOf = async (row: { recordType: string; recordId: string; companyId: string | null }): Promise<boolean> => {
-    if (!isOffice(context)) return true
-    const key = `${row.recordType}:${row.recordId}`
-    if (!opens.has(key)) {
-      const scope = await resolveRecord(client, row.recordType, row.recordId)
-      opens.set(key, scope ? mayOnThread(actor, MEASUREMENT_SHEET_PERMISSION, row.recordType, scope) : can(actor, MEASUREMENT_SHEET_PERMISSION, { companyId: row.companyId }))
-    }
-    return opens.get(key)!
-  }
+  const opensSheetsOf = sheetOpenerOf(client, { actor, office: isOffice(context) }) // session 6 (N22): ./file-sight
   // Session 5 N23: a paper of a chat with the floor that waits for the office, whom it waits for, and whether this reader may show it (is
   // the chat group a chat with the floor? asked once per group, only for such a paper).
   const bridges = new Map<string, BridgePlace | null>()
@@ -738,8 +730,10 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     // owr-s1-3 s3.5: ONE read on ONE cursor — the order's own messages and its work orders' notes for the floor (never their other notes).
     const floorIds = floor.threads.map((one) => one.threadId)
     const placeWhere: Prisma.MessageWhereInput = floorIds.length === 0 ? { threadId: thread!.id } : { OR: [...(thread ? [{ threadId: thread.id }] : []), { threadId: { in: floorIds }, forFloor: true }] }
+    // Session 6 (N22): a quiet line about a file this reader may not open is not on their page.
+    const linesWhere: Prisma.MessageWhereInput = !thread ? {} : office ? await readableLinesOn(client, { actor, office: true }, thread.id) : await readableLinesOutside(caller, context.tenantId, actor, thread.id)
     const rows = (await client.message.findMany({
-      where: { AND: [placeWhere, viewWhere /* B-TH-079 */, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(me) /* owr-s1-2 */] },
+      where: { AND: [placeWhere, viewWhere /* B-TH-079 */, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(me) /* owr-s1-2 */, linesWhere] },
       orderBy: [{ at: 'desc' }, { id: 'desc' }],
       take: page.limit + 1,
       select: office ? MESSAGE_OFFICE : MESSAGE_COMMON,

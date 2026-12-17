@@ -12,6 +12,7 @@ import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { orderMoneyFactsOf } from '../orders/later-columns'
 import { paymentTermsOf } from '../../invoicing/facts'
+import { orderPrivacy } from '../../brand-privacy/portal' // N22 (session 6)
 import { partnerOrder, portalReader, type PortalReader } from './access'
 import { dayOrNull, readDeposits, type PortalOrderRow } from './store'
 
@@ -168,9 +169,14 @@ const noticeView = (row: { readonly id: string; readonly depositRequestId: strin
   state: row.state as 'OPEN' | 'RECORDED' | 'DISMISSED',
 })
 
-/** GET /portal/sales-orders/:orderId/money (see the module's head). */
+/**
+ * GET /portal/sales-orders/:orderId/money (see the module's head). N22 (session 6): also a designer the brand's Admin shared this order's
+ * prices with; the papers stay with the price grain (no document id: a file shown with prices asks the grain itself).
+ */
 export async function orderMoney(app: FastifyInstance, request: FastifyRequest, orderId: string, now: Date) {
-  const { reader } = moneyReader(app, request)
+  const reader = portalReader(app, request)
+  const { seesPrices } = await orderPrivacy(request, reader, { salesOrderId: orderId })
+  if (!seesPrices) throw new ForbiddenError(said('NO_PRICES', partnerLocaleOf(reader.session.person.locale)))
   const order = await partnerOrder(request, reader, orderId)
   const today = businessDate(now)
   const money = await moneyFactsOf(request, reader, order, today)
@@ -183,7 +189,7 @@ export async function orderMoney(app: FastifyInstance, request: FastifyRequest, 
     vatLater: money.vatLater,
     addsUp: money.addsUp.map((entry) => ({ key: entry.key, amount: asMoney('price', entry.amount) })),
     plan: money.plan.map((step) => ({ id: step.id, kind: step.kind, percent: step.percent, amount: asMoney('price', step.amount), due: step.due, state: step.state, paid: asMoney('price', step.paid), noticeOpen: open.has(step.id) })),
-    invoices: money.invoices.map((row) => ({ ...row, amount: asMoney('price', row.amount), open: asMoney('price', row.open) })),
+    invoices: money.invoices.map((row) => ({ ...row, amount: asMoney('price', row.amount), open: asMoney('price', row.open), documentId: reader.seesPrices ? row.documentId : null /* N22 */ })),
     notices: notices.map(noticeView),
     may: { notify },
   }

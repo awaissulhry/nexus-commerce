@@ -256,6 +256,7 @@
     "removeN_other": "Rimuovi {count}",
     "rowMenu": "Altro per {name}",
     "empty": "Ancora nessun indirizzo di consegna.",
+    "hiddenByAdmin": "Nascosto dal vostro Admin",
     "emptyHint": "Aggiungete i luoghi dove deve arrivare la merce.",
     "failed": "Non siamo riusciti a leggere i vostri indirizzi di consegna."
   },
@@ -310,6 +311,7 @@
     "pec": "PEC",
     "invoiceAddress": "Indirizzo di fatturazione",
     "registeredOffice": "Sede legale",
+    "hiddenByAdmin": "Nascosto dal vostro Admin",
     "paymentTerms": "Condizioni di pagamento",
     "currency": "Valuta",
     "wrong": "Qualcosa non va?",

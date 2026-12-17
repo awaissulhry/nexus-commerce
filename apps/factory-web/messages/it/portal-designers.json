@@ -1,0 +1,105 @@
+{
+  "what": {
+    "PRICE": "Prezzi",
+    "ADDRESS": "Indirizzi",
+    "END_CUSTOMER": "Dati del vostro cliente"
+  },
+  "card": {
+    "title": "Che cosa vedono i designer",
+    "readOnly": "Sola lettura",
+    "describe": "{yours} e {factory} non vedono mai questi dati, se non li condividete voi.",
+    "yours_one": "Il vostro designer ({names})",
+    "yours_other": "I vostri designer ({names})",
+    "yoursNone": "I vostri designer",
+    "factory_one": "il designer della fabbrica ({names})",
+    "factory_other": "i designer della fabbrica ({names})",
+    "factoryNone": "i designer della fabbrica",
+    "alwaysShare": "Condividete sempre",
+    "what": {
+      "PRICE": "Prezzi",
+      "ADDRESS": "Indirizzi di consegna e di fatturazione",
+      "END_CUSTOMER": "Dati dei vostri clienti"
+    },
+    "hidden": {
+      "PRICE": "Nascosti. Al designer della fabbrica serve anche il diritto ai prezzi della fabbrica.",
+      "ADDRESS": "Nascosti, anche sui documenti come la packing list.",
+      "END_CUSTOMER": "Nascosti: telefono, e-mail e indirizzo del vostro cliente. Il nome e il numero da stampare restano."
+    },
+    "shared": {
+      "PRICE": "Sempre condivisi. Al designer della fabbrica serve anche il diritto ai prezzi della fabbrica.",
+      "ADDRESS": "Sempre condivisi, anche sui documenti come la packing list.",
+      "END_CUSTOMER": "Sempre condivisi: telefono, e-mail e indirizzo del vostro cliente."
+    },
+    "onOrders_one": "Condivisi su {count} ordine: vedete la Cronologia.",
+    "onOrders_other": "Condivisi su {count} ordini: vedete la Cronologia.",
+    "onlyAdmin": "Solo il vostro Admin può cambiarlo. La fabbrica no.",
+    "onlyAdminNamed": "Solo il vostro Admin ({names}) può cambiarlo. La fabbrica no."
+  },
+  "history": {
+    "open": "Cronologia",
+    "title": "Cronologia",
+    "subtitle": "Chi ha condiviso che cosa con i designer, e quando.",
+    "none": "Non è ancora stato condiviso nulla.",
+    "newest": "Questi sono i {count} più recenti.",
+    "since": "Condiviso dal {date} da {name}",
+    "sinceNoName": "Condiviso dal {date}",
+    "stopped": "terminato il {date} da {name}",
+    "stoppedNoName": "terminato il {date}",
+    "always": "Sempre",
+    "order": "Il vostro ordine {seq}",
+    "noNumber": "Un ordine senza numero",
+    "close": "Chiudi"
+  },
+  "fact": {
+    "label": "I designer vedono",
+    "nothing": "Nulla di privato",
+    "since": "condiviso dal {date} da {name}",
+    "sinceNoName": "condiviso dal {date}",
+    "always": "sempre condiviso (Le vostre persone)",
+    "share": "Condividete su questo ordine…",
+    "stop": "Non condividete più",
+    "stopOf": "Non condividete più: {what}"
+  },
+  "window": {
+    "title": "Condividete con i designer su questo ordine",
+    "po": "Vs. ordine {ref}",
+    "intro": "{yours} (vostri) e {factory} (della fabbrica) vedono quello che spuntate, solo su questo ordine.",
+    "introAll": "I vostri designer e i designer della fabbrica vedono quello che spuntate, solo su questo ordine.",
+    "legend": "Che cosa condividere",
+    "hint": {
+      "PRICE": "Al designer della fabbrica serve anche il diritto ai prezzi della fabbrica.",
+      "ADDRESS": "Consegna e fatturazione, anche sulla packing list e sul documento di trasporto.",
+      "END_CUSTOMER": "Telefono, e-mail e indirizzo del vostro cliente."
+    },
+    "hintCustomer": "Telefono, e-mail e indirizzo di {name}.",
+    "always": "Sempre (Le vostre persone)",
+    "note": "Potete smettere in qualsiasi momento. Resta nella cronologia dell'ordine.",
+    "cancel": "Annulla",
+    "share": "Condividete",
+    "save": "Salva"
+  },
+  "said": {
+    "shared": "Condiviso con i designer.",
+    "stopped": "Di nuovo nascosto ai designer.",
+    "saved": "Salvato."
+  },
+  "held": {
+    "preview": "Un'anteprima dell'ufficio non può cambiare che cosa vedono i designer.",
+    "notAdmin": "Solo il vostro Admin può cambiarlo.",
+    "notAdminNamed": "Solo il vostro Admin ({names}) può cambiarlo.",
+    "offline": "Nessuna connessione",
+    "saving": "Salvataggio…",
+    "nothing": "Spuntate prima che cosa volete condividere.",
+    "unchanged": "Non è ancora cambiato nulla."
+  },
+  "failed": {
+    "read": "Non siamo riusciti a leggere che cosa vedono i designer. Non si è perso nulla: riprovate.",
+    "retry": "Riprova",
+    "conflict": "Qualcuno ha appena cambiato questo dato. L'abbiamo riletto: controllate e riprovate.",
+    "forbidden": "Solo il vostro Admin può cambiare che cosa vedono i designer.",
+    "gone": "Non c'è più. L'abbiamo riletto.",
+    "wait": "Troppi tentativi in poco tempo. Aspettate un minuto e riprovate.",
+    "signedOut": "La sessione è terminata. Accedete di nuovo per continuare.",
+    "network": "Non riusciamo a raggiungere il portale. Controllate la connessione e riprovate."
+  }
+}

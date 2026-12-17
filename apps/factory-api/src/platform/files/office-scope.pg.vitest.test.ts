@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 // The factory-db seeds and fixtures are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../packages/factory-db/seed/_core'
 import { seed as seedFiles } from '../../../../../packages/factory-db/seed/files'
@@ -52,6 +53,9 @@ const SESSIONS: Record<string, () => SessionContext> = {
   // of-fx4s: B-OF-014 — an office upload reaches its record first; a person's record (a User) through its thread gate, users.view.
   // everyBrand keeps no users.view: the last case proves it reads none of a person's files.
   peopleUploader: () => office(['files.read', 'files.upload', 'files.manage', 'users.view']),
+  // Session 6 (N22): a shipment's files ask shipping.view (../threads/records THREAD_GATES). The designer: its role template's rights.
+  shipping: () => office(['files.read', 'files.upload', 'files.manage', 'shipping.view']),
+  designer: () => office([...templateOf('designer')!.permissions]),
 }
 
 async function call(session: string, method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown): Promise<{ status: number; body: Json }> {
@@ -69,9 +73,12 @@ async function uploaded(name: string, record: { recordType: string; recordId: st
   return done.body.file
 }
 
+const SHIPMENT_PAPER = 'Made-up packing photo sheet.pdf'
 let alphaFile: Json
 let betaFile: Json
 let personFile: Json
+let shipmentFile: Json
+const shipment = newId()
 
 beforeAll(async () => {
   h = await startHarness('files_office_scope')
@@ -87,6 +94,12 @@ beforeAll(async () => {
   alphaFile = await uploaded(BRAND_ALPHA.fileName, { recordType: 'SalesOrder', recordId: SO1 })
   betaFile = await uploaded(BRAND_BETA.fileName, { recordType: 'SalesOrder', recordId: second.salesOrderId })
   personFile = await uploaded('Colleague training record.pdf', { recordType: 'User', recordId: colleague }, 'peopleUploader') // of-fx4s (B-OF-014)
+  // Session 6 (N22): a made-up shipment of the order SEED-SO-0001 with one paper of its own.
+  await admin(
+    `INSERT INTO "Shipment" (id, "tenantId", "companyId", "siteId", "partyId", "salesOrderId", number, "shipTo") VALUES ($1, $2, $3, $4, $5, $6, 'SCOPE-SH-0001', $7)`,
+    [shipment, T, companyA, seedUuid(NS, 'site:A1'), P1, SO1, JSON.stringify({ name: 'Made-up shop', line1: 'Via Inventata 1', postalCode: '20121', city: 'Milano', province: 'MI', country: 'IT' })],
+  )
+  shipmentFile = await uploaded(SHIPMENT_PAPER, { recordType: 'Shipment', recordId: shipment }, 'shipping')
 }, 300_000)
 
 afterAll(async () => {
@@ -121,5 +134,24 @@ describe('T26: a person limited to brand A opens brand B’s file by id: 404 (B-
     expect((await call('everyBrand', 'GET', `/files/${personFile.id}`)).status).toBe(404)
     expect((await call('everyBrand', 'GET', `/files?recordType=User&recordId=${colleague}`)).body.files).toEqual([])
     expect((await call('people', 'GET', `/files/${personFile.id}`)).status).toBe(200)
+  })
+})
+
+describe('session 6 (N22): a shipment’s files ask shipping.view beside files.read', () => {
+  it('the designer lists none and opens none by id; the order’s own files stay open to them', async () => {
+    for (const url of [`/files/${shipmentFile.id}`, `/files/${shipmentFile.id}/download`, `/files/${shipmentFile.id}/preview`, `/files/${shipmentFile.id}/versions`]) {
+      const answer = await call('designer', 'GET', url)
+      expect(answer.status, `${url}: ${JSON.stringify(answer.body)}`).toBe(404)
+      expect(JSON.stringify(answer.body)).not.toContain(SHIPMENT_PAPER)
+    }
+    const listed = await call('designer', 'GET', `/files?recordType=Shipment&recordId=${shipment}`)
+    expect(listed.body.files).toEqual([])
+    expect(JSON.stringify(listed.body)).not.toContain(SHIPMENT_PAPER)
+    expect((await call('designer', 'GET', `/files/${alphaFile.id}`)).status).toBe(200)
+  })
+
+  it('a person who may view shipments lists it and opens it', async () => {
+    expect((await call('shipping', 'GET', `/files?recordType=Shipment&recordId=${shipment}`)).body.files.map((file: Json) => file.id)).toEqual([shipmentFile.id])
+    expect((await call('shipping', 'GET', `/files/${shipmentFile.id}`)).status).toBe(200)
   })
 })

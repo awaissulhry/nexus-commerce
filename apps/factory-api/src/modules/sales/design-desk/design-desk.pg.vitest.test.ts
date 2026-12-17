@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { keysIn, MONEY_KEY, officeWorld, type Json, type OfficeWorld } from '../orders/testing/office-world'
@@ -16,6 +17,8 @@ import { keysIn, MONEY_KEY, officeWorld, type Json, type OfficeWorld } from '../
  *   DD-4  no price key anywhere; neither right 403; another customer's role sees none of P1's rows
  *   DD-5  gh-s1-desk (E4): the NEWEST design request of a record decides its card — a refused one is "A change is asked"; a newer ask
  *         replaces it (OPEN waits again); an older answer under a newer ask is no card
+ *   DD-6  session 6 (N22): a file that shows prices is never a picture on the desk for a person without the price right: the next picture is
+ *         taken, or none (the order's chosen picture, then its first line's style picture)
  *   owr-s2-5: DD-1 also — each floor ask carries its order's id (only an order the reader sees) and its basket's number, no worker
  */
 
@@ -164,5 +167,56 @@ describe('DD-5 gh-s1-desk (E4): a change asked stays on the desk until a newer a
     await w.planted([design(again, 'OPEN', '2 seconds')])
     answer = await desk('sales')
     expect(answer.approvals.filter((row) => row.orderId === w.ids.so2).map((row) => ({ id: row.approvalId, state: row.state }))).toEqual([{ id: again, state: 'OPEN' }])
+  })
+})
+
+// ── session 6 (Owner round 2026-12-17, N22): THE rule of a file that shows prices (factory-domain files/priced) on the desk's pictures ──
+describe('DD-6 a priced file never shows on the design desk for a person without the price right', () => {
+  const chosen = newId()
+  const stylePicture = newId()
+  /** The picture of SEED-SO-0001's card (the designer is asked on it: a card on everyone's desk once the designer is P1's). */
+  const pictureOf = async (who: 'designer' | 'sales' | 'priced'): Promise<Json | null> => {
+    const card = (await desk(who)).asked.find((row) => row.id === w.ids.so1)
+    expect(card, who).toBeDefined()
+    return card!.picture as Json | null
+  }
+  const priced = (ids: readonly string[], value: boolean) => w.planted([{ sql: 'UPDATE "StoredFile" SET priced = $2 WHERE id = ANY($1::uuid[])', values: [ids, value] }])
+
+  beforeAll(async () => {
+    const line = (await w.admin<{ styleId: string }>(`SELECT "styleId" FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind <> 'FEE' AND NOT "takenOut" ORDER BY seq LIMIT 1`, [w.ids.so1]))[0]!
+    const photo = (id: string, recordType: string, recordId: string, name: string) => ({
+      sql: `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "availableAt", "createdAt", "updatedAt")
+            VALUES ($1, $2, $3, $4, $5, 'PHOTO', $6, 'image/jpeg', 100, $7, $8, $9, 'AVAILABLE', ARRAY['OFFICE']::"FileAudience"[], now(), now(), now())`,
+      values: [id, w.tenant, w.ids.company, recordType, recordId, name, createHash('sha256').update(id).digest('hex'), newId(), `t/${w.tenant}/made-up/${id}`],
+    })
+    await w.planted([
+      {
+        sql: `INSERT INTO "PortalSettings" (id, "tenantId", "partyId", "portalOn", "factoryDesignerId", "factoryDesignerSetAt", "createdAt", "updatedAt")
+              VALUES ($1, $2, $1, false, $3, now(), now(), now())
+              ON CONFLICT (id) DO UPDATE SET "factoryDesignerId" = $3, "factoryDesignerSetAt" = now()`,
+        values: [w.ids.p1, w.tenant, w.people.designer],
+      },
+      photo(chosen, 'SalesOrder', w.ids.so1, 'Made-up order picture.jpg'),
+      photo(stylePicture, 'Style', line.styleId, 'Made-up style picture.jpg'),
+      { sql: 'UPDATE "SalesOrder" SET "pictureFileId" = $2 WHERE id = $1', values: [w.ids.so1, chosen] },
+      { sql: 'UPDATE "StyleImage" SET "isMain" = false WHERE "styleId" = $1', values: [line.styleId] },
+      { sql: `INSERT INTO "StyleImage" (id, "tenantId", "styleId", "fileId", kind, "isMain") VALUES ($1, $2, $3, $4, 'PHOTO', true)`, values: [newId(), w.tenant, line.styleId, stylePicture] },
+    ])
+  })
+
+  it('neither file shows prices: everyone sees the order’s chosen picture', async () => {
+    for (const who of ['designer', 'sales', 'priced'] as const) expect(await pictureOf(who), who).toMatchObject({ fileId: chosen })
+  })
+
+  it('the chosen picture shows prices: without the price right the style’s picture is taken; a person who sees prices keeps the chosen one', async () => {
+    await priced([chosen], true)
+    for (const who of ['designer', 'sales'] as const) expect(await pictureOf(who), who).toMatchObject({ fileId: stylePicture })
+    expect(await pictureOf('priced')).toMatchObject({ fileId: chosen })
+  })
+
+  it('both show prices: no picture without the price right; a person who sees prices sees the chosen one', async () => {
+    await priced([chosen, stylePicture], true)
+    for (const who of ['designer', 'sales'] as const) expect(await pictureOf(who), who).toBeNull()
+    expect(await pictureOf('priced')).toMatchObject({ fileId: chosen })
   })
 })

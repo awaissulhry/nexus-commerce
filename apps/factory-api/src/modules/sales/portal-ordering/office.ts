@@ -17,6 +17,8 @@ import { command, COMMAND_SETTINGS, runCommand, type CommandCaller } from '../..
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
 import { kitCheckOf, makeManualOrderInCommand, planManualOrder, type ManualOrderBody } from '../orders/manual'
+import { officeSees } from '../../brand-privacy/facts' // N22 (session 6)
+import { lineAddressFor } from '../../brand-privacy/mask' // N22
 import { assertMay, assertSees, officeContextOf } from '../orders/access'
 // owb- po2.4 (S2's ask; plan.md § 5 D R20): the designer reads the Draft and Sent orders it is on — S2's ONE rule, imported.
 import { ownOrdersOf } from '../orders/on-the-order'
@@ -425,6 +427,8 @@ export async function officeRequest(caller: CommandCaller, requestId: string) {
 
 export async function officeRequestView(caller: CommandCaller, requestId: string) {
   const { context, row } = await officeRequest(caller, requestId)
+  // N22 (session 6): the factory's designer reads it without its addresses, unless the customer's Admin shares them.
+  const sees = await caller.withClient((client) => officeSees(client, context, row, { requestId: row.id, salesOrderId: row.salesOrderId }))
   const day = businessDate(serverClock.now())
   const lines = await caller.withClient((client) => readLines(client, [row.id]))
   // B-CP-005: the catalogue lines are read with the catalogue; a described or made-to-measure line is the office's to map
@@ -432,7 +436,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
   const listed = catalogueLines(lines)
   const catalogue = await caller.withClient((client) => readCatalogue(client, { companyId: row.companyId, partyId: row.partyId, day, styleIds: listed.map((line) => line.styleId) }))
   const party = await caller.withClient((client) => client.party.findUnique({ where: { id: row.partyId }, select: { id: true, code: true, legalName: true, tradeName: true } }))
-  const shipTo = row.shipToAddressId ? await caller.withClient((client) => client.partyAddress.findUnique({ where: { id: row.shipToAddressId! }, select: { id: true, name: true, line1: true, line2: true, postalCode: true, city: true, province: true, country: true, status: true, approvalStatus: true } })) : null
+  const shipTo = row.shipToAddressId && sees.address ? await caller.withClient((client) => client.partyAddress.findUnique({ where: { id: row.shipToAddressId! }, select: { id: true, name: true, line1: true, line2: true, postalCode: true, city: true, province: true, country: true, status: true, approvalStatus: true } })) : null
   const names = await namesOf(caller, [row.sentById, row.decidedById, row.createdById])
   const salesOrder = row.salesOrderId ? await caller.withClient((client) => client.salesOrder.findUnique({ where: { id: row.salesOrderId! }, select: { id: true, number: true } })) : null
   const quote = row.quoteId ? await caller.withClient((client) => client.quote.findUnique({ where: { id: row.quoteId! }, select: { id: true, number: true } })) : null
@@ -468,7 +472,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
       problems: lineProblems({ id: line.id, sizes, unitPriceShown: shown }, facts, false).map((problem) => ({ code: problem.code, size: problem.size, words: problem.words })),
       brandUnitPrice: ownPriceView(line), // B-CP-076: the customer's own price (price grain)
       leather: leatherOf(line.id), // owr-b-83 (F16, S7)
-      ...gridFieldsOf(line), // s2-grid: the row key and the line's own delivery address (session 6 masks it for a designer here)
+      ...gridFieldsOf(line), // s2-grid: the row key and the line's own delivery address (N22: masked for a designer in the answer)
     }
   })
   // ---- B-CP-075: the described and made-to-measure lines with their people; a measurement sheet is named only with
@@ -517,6 +521,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
       note: row.note,
       currency: row.currency,
       shipTo,
+      ...(sees.address ? {} : { shipToHidden: true }), // N22
       sentAt: iso(row.sentAt),
       sentBy: row.sentById ? (names.get(row.sentById) ?? null) : null,
       decidedAt: iso(row.decidedAt),
@@ -526,11 +531,11 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
       salesOrder,
       quote,
       version: row.version,
-      lines: views,
+      lines: views.map((line) => lineAddressFor(line, sees)), // N22
       lineLayout: layoutView(row.lineLayout), // s2-grid: the lines grid's layout of the request
       summary: { lines: totals.lines, pieces: totals.pieces, netShown: asMoney('price', totals.net) },
       draft, // B-CP-071: a draft's office facts (null once sent)
-      customLines: customViews, // B-CP-075
+      customLines: customViews.map((line) => lineAddressFor(line, sees)), // B-CP-075; N22
       acceptMap: acceptMapOf(lines, people), // B-CP-077: the lines to map before the accept, and why it is not an order
       subject: row.subject, // od-s s.3 (addendum R2)
       styles, // od-s s.3: the style drafts made for it (office only)

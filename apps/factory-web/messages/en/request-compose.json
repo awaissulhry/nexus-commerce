@@ -93,6 +93,7 @@
     "dateHint": "The day you would like the goods. Our answer says what we can do.",
     "shipTo": "Deliver to",
     "shipToHint": "One of your delivery addresses.",
+    "shipToHidden": "Hidden by your Admin",
     "shipToWaiting": "A new address: we check it before the first delivery. You can still send.",
     "shipToUsual": "Not chosen",
     "shipToChoiceWaiting": "{place} (waits for our check)",

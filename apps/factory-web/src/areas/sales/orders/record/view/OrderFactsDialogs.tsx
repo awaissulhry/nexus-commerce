@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { isHiddenAddress } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
 import { Field } from '@nexus/ui/components'
 import { Input, RadioCard, Tag } from '@nexus/ui/primitives'
 import { Textarea } from '../../../../../lib/i18n/ds-parts'
@@ -63,7 +64,7 @@ export function ShipToDialog({ order, model, actions }: { order: Order; model: O
           {t('split.shipToReading')}
         </p>
       ) : addresses.length === 0 ? (
-        <p className="fw-so-hint">{t('orderFacts.shipTo.none', { customer })}</p>
+        <p className="fw-so-hint">{isHiddenAddress(order.shipTo) ? t('facts.hiddenByBrand') /* N22 (session 6) */ : t('orderFacts.shipTo.none', { customer })}</p>
       ) : (
         <fieldset className="fw-so-choices">
           <legend className="fw-so-legend">{t('orderFacts.shipTo.only', { customer })}</legend>

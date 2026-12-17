@@ -53,7 +53,8 @@ const PARTNER_READ = [grant(['threads.read', 'files.read'])]
 const OFFICE = [grant(['threads.read', 'threads.post', 'threads.manage', 'files.read', 'email.send'])]
 const SESSIONS: Record<string, SessionContext> = {
   office: { audience: 'office', tenantId: tenant, actorId: author, grants: OFFICE },
-  partner: { audience: 'partner', tenantId: tenant, actorId: newId(), partyId: party, grants: PARTNER_READ },
+  // Session 6 (N22): the control is a quote: a portal person reads its conversation with the price right.
+  partner: { audience: 'partner', tenantId: tenant, actorId: newId(), partyId: party, grants: [grant(['threads.read', 'files.read', 'money.price'])] },
   ...Object.fromEntries(PRODUCTION.map((type) => [`link-${type}`, { audience: 'link', tenantId: tenant, linkId: newId(), partyId: party, record: { type, id: records[type] }, grants: PARTNER_READ }])),
 }
 

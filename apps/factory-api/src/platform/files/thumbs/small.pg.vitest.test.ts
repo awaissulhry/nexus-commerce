@@ -57,7 +57,8 @@ const store = newId()
 
 const grant = (permissions: Grant['permissions']): Grant => ({ permissions, companies: 'all', sites: 'all', parties: 'all' })
 const SESSIONS: Record<string, SessionContext> = {
-  admin: { audience: 'office', tenantId: tenant, actorId: user, grants: [grant(['files.read', 'files.upload', 'files.manage'])] },
+  // Session 6 (N22): + quotes.view: the pictures here hang on a quote.
+  admin: { audience: 'office', tenantId: tenant, actorId: user, grants: [grant(['files.read', 'files.upload', 'files.manage', 'quotes.view'])] },
   partner: { audience: 'partner', tenantId: tenant, actorId: user, partyId: party, grants: [grant(['files.read'])] },
   'other-partner': { audience: 'partner', tenantId: tenant, actorId: user, partyId: otherParty, grants: [grant(['files.read'])] },
 }
