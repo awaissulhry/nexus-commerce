@@ -1,6 +1,9 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 // B-TH-105: the customer's own numbers.
 import type { LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid' // s2-grid
+import { contentWalledFor } from '../../../platform/files/content-wall' // s2-lines-tabs
+import { askedColourwaysOf, lineStateView, readLineStates } from '../orders/line-states' // s2-lines-tabs (plan item 11)
+import { readLineFiles } from './store' // s2-lines-tabs
 import { layoutView } from '../portal-ordering/grid-schemas' // s2-grid
 import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { shares } from '@nexus/factory-domain/production-brand/levels'
@@ -420,6 +423,8 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
   const order = await partnerOrder(request, reader, orderId)
   const read = await request.withClient(async (client) => {
     const lines = await readLines(client, [order.id])
+    const states = await readLineStates(client, order.id, lines) // s2-lines-tabs: the Status column
+    const lineFiles = await readLineFiles(client, lines.map((line) => line.id), reader.seesPrices)
     const shipments = (await readShipments(client, [order.id])).filter((row) => SHOWN_SHIPMENT_STATUSES.includes(row.status))
     // B-OP-044: this order's own pieces only (a shared shipment carries another order's too).
     const shipped = await shippedPieces(client, shipments.filter((row) => hasLeft(row.status)).map((row) => row.id), [order.id])
@@ -432,13 +437,14 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     // owr-s2-2 (web C's ask): + its id — the customer's own Draft/Sent order it was confirmed from (the partner read: the party's own).
     // owr-s2-23: the ONE rule the list's ORDER rows say too (store.ts orderSubjects).
     const fromRequest = (await orderSubjects(client, [order.id])).get(order.id)
-    return { lines, shipments, shipped, deposits, profiles, sent, ownColumns, subject: fromRequest?.subject ?? null, requestId: fromRequest?.requestId ?? null }
+    return { lines, states, lineFiles, shipments, shipped, deposits, profiles, sent, ownColumns, subject: fromRequest?.subject ?? null, requestId: fromRequest?.requestId ?? null }
   })
   // owb- po1.5: its chosen picture (a file shared with the party: its type; none chosen: the first line's design).
   const picture = await pictureOf((work) => request.withClient(work), order.pictureFileId, order.pictureSetAt)
   const tenant = await reader.inTenant(async (client) => ({
     history: await orderHistory(client, order.id),
-    names: await namesOf(client, [...new Set(read.lines.map((line) => line.styleId))], [...new Set(read.lines.map((line) => line.colourwayId))]),
+    names: await namesOf(client, [...new Set(read.lines.map((line) => line.styleId))], [...new Set([...read.lines.map((line) => line.colourwayId), ...askedColourwaysOf(read.states)])]),
+    walledFiles: await contentWalledFor(client, reader.session.partyId, read.lineFiles.map((file) => file.id)), // s2-lines-tabs
     released: await firstRelease(client, read.lines.map((line) => line.id)),
     // B-PR-40: the customer's share level, in the answer (the old progress switch dropped).
     level: await shareLevelOf(client, reader.session.partyId),
@@ -510,6 +516,12 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       // designer (portal-orders/orders.ts orderRecord); never on a print paper or the floor.
       shipTo: (line.shipTo ?? null) as LineShipTo | null,
       shipToAddressId: line.shipToAddressId,
+      // s2-lines-tabs: the Status column with the values asked (its address asked is masked with the line's own), the customer's own words.
+      status: lineStateView(read.states.get(line.id), 'customer', tenant.names.colourways),
+      customerNote: line.customerNote,
+      materialText: line.materialText,
+      sizeText: line.sizeText,
+      filesCount: read.lineFiles.filter((file) => file.recordId === line.id && !tenant.walledFiles.has(file.id)).length,
       id: line.id,
       seq: line.seq,
       kind: line.kind,

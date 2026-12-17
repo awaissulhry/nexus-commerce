@@ -1,5 +1,6 @@
 import type { CommandTools } from '../../../core/command'
 import { withdrawOpenInCancel } from '../../../platform/approvals-out/office'
+import { refuseAsksInCancel } from '../line-asks/refuse' // s2-lines-tabs
 import { lockRequest } from './store'
 
 /**
@@ -8,9 +9,10 @@ import { lockRequest } from './store'
  * counter-offer that still waits for the customer withdrawn. Before, they stayed open on a cancelled order: Approvals kept asking for
  * them, the portal said "waiting", and one the customer had said yes to could be closed by no door at all (Refuse is not offered for
  * it; Accept would carry a change out on a cancelled order). `keep`: the request whose accept cancels the order (it is answered by
- * its own accept). No office person (a system cancel): nothing is answered here — the cancel check names them, as before.
+ * its own accept). s2-lines-tabs: the new lines the customer asked for that still wait are refused the same way (line-asks/refuse
+ * refuseAsksInCancel). No office person (a system cancel): nothing is answered here — the cancel check names them, as before.
  */
-export async function closeRequestsInCancel(tools: CommandTools, order: { readonly id: string; readonly companyId: string; readonly language: string | null }, input: { readonly reason: string | null; readonly keep?: string | null }): Promise<string[]> {
+export async function closeRequestsInCancel(tools: CommandTools, order: { readonly id: string; readonly companyId: string; readonly partyId: string; readonly language: string | null }, input: { readonly reason: string | null; readonly keep?: string | null }): Promise<string[]> {
   const { tx, now } = tools
   const byId = tools.context.audience === 'office' ? tools.context.actorId : null
   if (!byId) return []
@@ -30,5 +32,6 @@ export async function closeRequestsInCancel(tools: CommandTools, order: { readon
     tools.audit({ action: 'orders.changeRequestRefused', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { requestId: row.id, kind: row.kind, byCancel: true } })
     tools.emit({ type: 'order_change_request.answered', subject: row.id, companyId: row.companyId, payload: { requestId: row.id, orderId: order.id, partyId: row.partyId, kind: row.kind, answer: 'REFUSED', amendmentId: null, orderCancelled: true } })
   }
+  await refuseAsksInCancel(tools, order, answer, byId) // s2-lines-tabs
   return rows.map((row) => row.id)
 }

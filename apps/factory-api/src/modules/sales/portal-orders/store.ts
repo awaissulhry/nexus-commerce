@@ -83,6 +83,9 @@ export const LINE_SELECT = {
   // s2-grid (session 2 PR 1, D8): the line's own delivery address and its address-book entry (partner-readable).
   shipTo: true,
   shipToAddressId: true,
+  customerNote: true, // s2-lines-tabs: the customer's own words on the line
+  materialText: true,
+  sizeText: true,
   id: true,
   orderId: true,
   seq: true,
@@ -116,6 +119,10 @@ export async function readLines(db: Reader, orderIds: readonly string[]): Promis
   const sizes = await db.salesOrderLineSize.findMany({ where: { lineId: { in: lines.map((line) => line.id) } }, select: { lineId: true, size: true, quantity: true, unitPrice: true } })
   return lines.map((line) => ({ ...line, sizes: sizes.filter((row) => row.lineId === line.id).map(({ size, quantity, unitPrice }) => ({ size, quantity, unitPrice })) }))
 }
+
+/** s2-lines-tabs: the files of these lines the customer may open (the partner's read; the content wall after it, in the tenant's scope). */
+export const readLineFiles = (db: Reader, lineIds: readonly string[], seesPrices: boolean) =>
+  db.storedFile.findMany({ where: { recordType: 'SalesOrderLine', recordId: { in: [...lineIds] }, status: 'AVAILABLE', supersededAt: null, visibility: { has: 'PARTNER' }, ...(seesPrices ? {} : { priced: false }) }, select: { id: true, recordId: true } })
 
 export const SHIPMENT_SELECT = {
   id: true,

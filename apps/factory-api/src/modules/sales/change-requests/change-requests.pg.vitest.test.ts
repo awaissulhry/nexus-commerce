@@ -381,7 +381,7 @@ describe('a cancel asked, withdrawn, refused (SAL-078)', { timeout: SLOW_TEST_TI
     try {
     // The world's own clock, as every command of this file (an answer is never older than its request: the database checks it).
     const closed = await runCommand(office(), { name: 'test.closeRequestsInCancel', input: { orderId: so3.id } }, async (tools) => {
-      const order = (await tools.tx.salesOrder.findUnique({ where: { id: so3.id }, select: { id: true, companyId: true, language: true } }))!
+      const order = (await tools.tx.salesOrder.findUnique({ where: { id: so3.id }, select: { id: true, companyId: true, partyId: true, language: true } }))!
       return closeRequestsInCancel(tools, order, { reason: 'The event was called off.', keep: accepting })
     }, { ...COMMAND_SETTINGS, clock: h.clock })
     expect(closed.result).toContain(waiting)

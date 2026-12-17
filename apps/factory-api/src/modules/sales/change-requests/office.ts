@@ -30,6 +30,7 @@ import { MAX_REASON } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { isIssueList } from '@nexus/factory-domain/sales/quotes/quotes'
 import { shipToSnapshot } from '@nexus/factory-domain/sales/quotes/send'
+import type { LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid' // s2-lines-tabs
 // B-OP-015: an address the customer added in the portal waits for our check before the office uses it.
 import { addressUseProblem } from '@nexus/factory-domain/parties/address-approval'
 import { COMMAND_SETTINGS, runCommand, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -72,6 +73,10 @@ import {
   type OfficeRequestRow,
   type Reader,
 } from './store'
+// s2-lines-tabs (session 2 PR 3, plan item 8): what a change asks of a line as a whole, written on the line at the accept.
+import { lineFieldAsksOf, lineFieldsLeft, NO_LINE_FIELDS } from '@nexus/factory-domain/sales/change-requests/line-fields'
+import { detailsOfAsk, writeLineDetails } from '../orders/line-details'
+import { readLineFields } from './store'
 // B-OP-043 (order page N6, lines-derived): an order's shipments through their lines.
 import { shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
 
@@ -120,6 +125,7 @@ export async function officeViews(db: Reader, context: ReturnType<typeof officeC
     if (entry?.colourway) colourways.set(line.colourwayId, entry.colourway)
   }
   const cells = await readCells(db, rows.map((row) => row.id))
+  const fields = await readLineFields(db, [...new Set([...cells.values()].flatMap((list) => lineFieldAsksOf(list).map((ask) => ask.lineId)))]) // s2-lines-tabs
   // B-PR-27a: the colourways the changes ask, by name.
   for (const [colourwayId, name] of await askedColourwayNames(db, cells.values())) colourways.set(colourwayId, name)
   const addresses = await addressesOf(db, rows.map((row) => row.shipToAddressId))
@@ -142,6 +148,7 @@ export async function officeViews(db: Reader, context: ReturnType<typeof officeC
       orderNumber: order?.number ?? '',
       customerRef: order?.customerRef ?? null,
       lines: new Map(lines.filter((line) => line.orderId === row.orderId).map((line) => [line.id, line])),
+      fields, // s2-lines-tabs
       names: { styles, colourways },
       addresses,
       reasons,
@@ -381,6 +388,17 @@ export async function moveShipTo(tools: CommandTools, order: OrderRow, addressId
   tools.audit({ action: 'orders.changeShipTo', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { shipTo: before }, after: { shipTo: after, addressId }, reason })
 }
 
+/** s2-lines-tabs: what an accepted change still writes on lines as a whole (the parts the line does not say already). */
+async function lineFieldsToWrite(db: Reader, cells: readonly AskedCell[]) {
+  const asks = lineFieldAsksOf(cells)
+  if (asks.length === 0) return []
+  const now = await readLineFields(db, asks.map((ask) => ask.lineId))
+  return asks.flatMap((ask) => {
+    const left = lineFieldsLeft(ask, now.get(ask.lineId) ?? NO_LINE_FIELDS)
+    return left ? [left] : []
+  })
+}
+
 export interface AcceptBody {
   readonly version: number
   readonly answer?: string | null | undefined
@@ -456,7 +474,8 @@ export async function acceptPreviewOf(db: Reader, tenantId: string, row: OfficeR
       const problem = await shipToProblem(db, order, row.shipToAddressId)
       if (problem) problems.push(problem)
     }
-    if (!body && !row.shipToAddressId) problems.push({ path: 'request', message: 'Nothing is left to change: the order already looks like this.' })
+    // s2-lines-tabs: a line's note, material or own address is written beside the amendment, or alone.
+    if (!body && !row.shipToAddressId && (await lineFieldsToWrite(db, cells)).length === 0) problems.push({ path: 'request', message: 'Nothing is left to change: the order already looks like this.' })
   } else if (row.kind === 'DESIGN') {
     // B-SA-047 (R3): only a style of the customer's own private label takes the change; the order still in work.
     for (const style of await designStylesOf(db, tenantId, order, cells)) {
@@ -643,11 +662,15 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
       const asked = amendmentOf(row, cells, fresh, freshLines, reason)
       // B-SA-042 (R1): the extra pieces' outcome goes with the amendment (CHARGE makes it a priced change).
       const amend = asked ? { ...asked, extraOutcome: body.extraOutcome ?? null } : null
+      const addedLineIds: string[] = [] // s2-lines-tabs: the new lines of another colour
       // B-PR-27a: the same pieces in another colourway at the old line's prices move no money: no re-acceptance (as a split).
       if (amend) {
         const done = await amendInCommand(tools, context.tenantId, fresh, amend, { ...(colourKeepsTotal(cells) ? { reacceptance: false } : {}), requestId, ...later })
         amendmentId = done.amendmentId
         for (const lineId of done.changedLineIds) touched.add(lineId)
+        const added = done.lineChanges.filter((line) => line.change === 'ADDED').map((line) => line.lineId)
+        // In the order the amendment numbered them: the order they were asked in (colourLinesOf).
+        if (added.length > 0) addedLineIds.push(...(await tx.salesOrderLine.findMany({ where: { id: { in: added } }, select: { id: true }, orderBy: { seq: 'asc' } })).map((line) => line.id))
         before = done.before
       }
       // B-PR-27a: then each old line closed short (a line a request names is never removed: W2a's close, with our reason); B-SA-042:
@@ -660,7 +683,25 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
         await approveWaitingInCommand(tools, row.shipToAddressId, { type: 'OrderChangeRequest', id: requestId, number: null })
         await moveShipTo(tools, fresh, row.shipToAddressId, reason)
       }
-      if (!amend && !row.shipToAddressId) throw new InvalidStateError('Nothing is left to change: the order already looks like this. Refuse the request with a word to the customer instead.')
+      // s2-lines-tabs (plan item 8): the note, material and own address of its lines. A line asked in another colour: its new line takes the
+      // old one's words, address and size in words, then what this change asks of it.
+      const fields = await lineFieldsToWrite(tx, cells)
+      const newLineOf = new Map(colourLinesOf(cells).filter((colour) => colour.sizes.length > 0).flatMap((colour, index) => (addedLineIds[index] ? [[colour.fromLineId, addedLineIds[index]] as const] : [])))
+      const asks = fields.map((ask) => detailsOfAsk(ask))
+      const details = asks.filter((line) => !newLineOf.has(line.lineId))
+      for (const [fromLineId, lineId] of newLineOf) {
+        const from = freshLines.find((line) => line.id === fromLineId)!
+        if (from.sizeText !== null) await tx.salesOrderLine.update({ where: { id: lineId }, data: { sizeText: from.sizeText }, select: { id: true } })
+        const asked = asks.find((line) => line.lineId === fromLineId)
+        details.push({ customerNote: from.customerNote, materialText: from.materialText, shipTo: from.shipTo === null ? null : { copy: from.shipTo as unknown as LineShipTo, addressId: from.shipToAddressId }, ...asked, lineId })
+      }
+      if (details.length > 0) {
+        if (!amend && !row.shipToAddressId) await lockOrder(tx, order.id, fresh.version)
+        // A delivery address the customer added for this request waits for our check: accepting approves it.
+        for (const addressId of new Set(details.flatMap((line) => (line.shipTo?.addressId ? [line.shipTo.addressId] : [])))) await approveWaitingInCommand(tools, addressId, { type: 'OrderChangeRequest', id: requestId, number: null })
+        await writeLineDetails(tools, order, details, { reason, requestId, quiet: new Set(addedLineIds) })
+      }
+      if (!amend && !row.shipToAddressId && fields.length === 0) throw new InvalidStateError('Nothing is left to change: the order already looks like this. Refuse the request with a word to the customer instead.')
     }
     // B-SA-042 (P6', R1): Accept is the commercial decision; the gap it leaves on the order's work orders is proposed in this command
     // (a WorkOrderChange per work order, held for who manages it), and Accept stays held while extra pieces have no outcome.

@@ -745,6 +745,25 @@ describe('B-OP-014: a line work orders make, left out of an amendment, is closed
     expect((await events('sales_order.amended', order.id)).map((event) => event.payload.lineIds)).toEqual([[order.blk.id]])
   })
 
+  it('R6: a line nothing refers to is taken out, never deleted; the payment steps leave it out and ask for it again once it is put back', async () => {
+    const typed = (await ok('owner', 'POST', '/sales/orders/manual', { ...MANUAL, customerRef: 'PO-S2-R6' }, 201)).order
+    const [blk, red] = typed.lines
+    const open = async () => Number((await one(`SELECT coalesce(sum(amount), 0)::int AS total FROM "SalesOrderMilestone" WHERE "orderId" = $1 AND status <> 'CANCELLED'`, [typed.id])).total)
+    const gross = async () => one(`SELECT "grossAmount"::int AS gross FROM "SalesOrder" WHERE id = $1`, [typed.id])
+    const whole = await open()
+    const before = await gross()
+    const redGross = Number((await one('SELECT ("netAmount" + "vatAmount")::int AS gross FROM "SalesOrderLine" WHERE id = $1', [red.id])).gross)
+    const applied = await ok('sales', 'POST', `${orderUrl(typed.id)}/amendments`, { version: typed.version, reason: 'Made-up: no red ones.', lines: [{ id: blk.id }] }, 201)
+    expect(applied.amendment.diff.lines).toEqual([expect.objectContaining({ change: 'REMOVED', lineId: red.id, piecesAfter: 0, closedShort: true })])
+    expect(applied.order.lines.find((line: Json) => line.id === red.id).closedShort).toMatchObject({ quantity: red.quantity, reason: 'Made-up: no red ones.' })
+    expect(await admin('SELECT size FROM "SalesOrderLineSize" WHERE "lineId" = $1', [red.id])).toHaveLength(red.sizes.length)
+    expect(await gross()).toEqual(before)
+    if (whole > 0) expect(await open()).toBe(whole - redGross)
+    const back = await ok('sales', 'POST', `${orderUrl(typed.id)}/reopen-lines`, { version: applied.order.version, lineIds: [red.id] })
+    expect(back.order.lines.find((line: Json) => line.id === red.id).closedShort).toBeNull()
+    expect(await open()).toBe(whole)
+  })
+
   it('a line closed short already is never left out; reopen it first', async () => {
     const order = await orderInWork()
     const closed = await ok('sales', 'POST', `${orderUrl(order.id)}/close-lines`, { version: order.version, reason: 'No red after all.', lineIds: [order.red.id] })

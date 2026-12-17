@@ -9,6 +9,8 @@ import { reasonFor } from '../../../platform/reasons/service'
 import { lockOrderLines } from '../../production/work-orders/store'
 import { officeContextOf } from './access'
 import { officeOrder, recordAfter } from './moves'
+import { lockStepRequests, remakeScheduleInCommand } from './schedule' // R6
+import { planInCommand } from '../customer-materials/store' // R6
 import { lockOrder, readOrderFacts, type OrderFacts, type OrderRow } from './store'
 import type { OrderView } from './views'
 // B-SA-042: a close proposes the gap to the work orders.
@@ -228,6 +230,7 @@ export async function reopenLines(caller: CommandCaller, orderId: string, body: 
     const { tx, now } = tools
     const lineIds = (await tx.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true } })).map((line) => line.id)
     await lockOrderLines(tx, context.tenantId, lineIds)
+    await lockStepRequests(tools, order.id) // R6: its payment steps ask for the line again (the requests' locks before the order's row)
     const locked = await lockOrder(tx, order.id, body.version)
     const facts = await readOrderFacts(tx, order)
     const plan = reopenPlan(locked.status, shortLinesOf(facts), [...(body.lineIds ?? [])])
@@ -250,6 +253,9 @@ export async function reopenLines(caller: CommandCaller, orderId: string, body: 
       // B-W2b-16: the code goes with the close (the database refuses a code on a line that is not closed short).
       await tx.salesOrderLine.update({ where: { id: lineId }, data: { closedShortQuantity: null, closedShortAt: null, closedShortById: null, closeShortReason: null, closedShortReasonCode: null, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
     }
+    // R6: a line taken out by a change left the payment steps; put back, they are shared again for it (an unchanged plan changes nothing).
+    await remakeScheduleInCommand(tools, order, order.grossAmount, null, { note: 'A line was put back: the schedule was made again.' })
+    if ((await tx.customerMaterial.count({ where: { orderId: order.id } })) > 0) await planInCommand(tools, order, plan.reopen) // R6: what its customer supplies is expected again
     tools.audit({ action: 'orders.reopenLines', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { status: locked.status, lines: before }, after: { status, lines: plan.reopen.map((lineId) => ({ lineId, closedShortQuantity: null })) }, reason })
     tools.emit({ type: 'sales_order.lines_closed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, change: 'REOPENED', lineIds: [...plan.reopen], partyId: order.partyId /* B-SA-001 */ } })
     return { reopened: [...plan.reopen] }

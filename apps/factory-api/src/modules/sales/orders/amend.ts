@@ -40,17 +40,20 @@ import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { proposeGapsInCommand, type GapLine } from '../../production/work-order-changes/propose'
 // B-OP-013 (order page plan N2): the previews say what the work orders will do, read as the command reads it.
 import { plannedChangesOf, workOrderPreviewOf } from './work-order-plan'
-// B-OP-014 (order page plan N1): a line work orders make, left out, is closed short in the same command (as a close of lines).
+// B-OP-014 (order page plan N1), R6: a line left out is closed in the same command (as a close of lines), never deleted.
 import { closeShortPlan } from '@nexus/factory-domain/sales/orders/daily'
+// s2-lines-tabs (plan item 8; review 17): a line's own words and address beside the amendment; a line with an open ask is a warning.
+import { openAskCheck, planLineDetails, writeLineDetails, type LineDetailsBody, type PlannedDetails } from './line-details'
+import { samePrice } from '@nexus/factory-domain/pricing/agreed' // s2-lines-tabs: a price typed on the Lines tab
 import { reducesDoneInCommand, shortLinesOf } from './close-lines'
 // B-OP-012 (order page plan N2, D1): the work orders follow the amendment in its command where the person may.
 import { withAutoApply, type AutoApply, type FollowedWorkOrders } from '../../production/work-order-changes/auto'
 // B-OP-015 (order page plan N1): the delivery address changes with the amendment, by the rule of an accepted request's.
 import { moveShipTo, shipToProblem } from '../change-requests/office'
-// B-CP-024 (customer page plan C3; review G5): a removed line takes the customer's price with it.
+// B-CP-024 (customer page plan C3; review G5): a line a split moved whole leaves no customer's price behind.
 import { removeBrandPricesOfLines } from '../brand-prices/store'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-b2 (B45); owr-ov-a5 (A40): + CheckResult
-import { passPlanOverrides, planRefusal } from '../../../platform/overrides/overrides' // owr-s4-ov4c (A19)
+import { passChecks, passPlanOverrides, planRefusal } from '../../../platform/overrides/overrides' // owr-s4-ov4c (A19)
 import { PRICE_TO_FOLLOW } from './pricing' // owr-s4-ov4c (A19)
 import { keptCount, keptPieces } from './amendments/sizes-to-follow' // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes follow keeps its count
 
@@ -66,9 +69,9 @@ import { keptCount, keptPieces } from './amendments/sizes-to-follow' // owr-s2-o
  *      will be (factory-domain sales/amendments `amendmentProblems`: never under what work orders make; a new line's
  *      style, colourway, sizes and list price as for a quote line), priced again on the order's basis and VAT (an
  *      existing line keeps its cost per piece, a new one is costed from today's sheet);
- *   3. the lines written (a line left out is removed only when nothing refers to it: no work order, reservation,
- *      planning, shipment or invoice line; B-OP-014: one work orders make is closed short instead — the office's own
- *      amendment, `closeLeftOut` — never deleted, its gap proposed to them), the order's totals, reapprovalNeededAt when the customer is
+ *   3. the lines written (R6, B-OP-014: a line left out is TAKEN OUT — closed, never deleted, its gap proposed to the work
+ *      orders that make it — and comes back with "Put it back", Reopen lines; only a split's line that moved whole to its
+ *      new order, `leftOutMoved`, is gone from here), the order's totals, reapprovalNeededAt when the customer is
  *      asked (B-OL-005: the office's tick, else a total that goes up; the re-acceptance link, SAL-190), the SalesOrderAmendment with the next revision
  *      and both snapshots (append-only), the OPEN payment steps made again for the new total, an audit row and
  *      sales_order.amended.
@@ -113,6 +116,8 @@ export interface AmendBody {
    * and every piece still to follow); `noSizes`: every known size moved (the line keeps only its pieces to follow, no size row).
    */
   readonly keptCounts?: Readonly<Record<string, { readonly pieces: number; readonly noSizes: boolean }>> | undefined
+  /** s2-lines-tabs (session 2 PR 3, plan item 8): the customer's note, the material in words and the own address of lines (./line-details.ts). */
+  readonly lineDetails?: readonly LineDetailsBody[] | undefined
 }
 
 /** owr-s2-9b G3: the words of an order with no goods line (a charge names the order's first product). */
@@ -209,10 +214,10 @@ const lineSnapshot = (line: LineRecord): SnapshotLine => ({
 
 // ── B-CP-024 (customer page plan C3; review G5) ──
 /** The words of a line the customer's price still holds (a price given between the plan and the delete). */
-export const LINE_HAS_BRAND_PRICE = (seq: number | null): string => `${seq === null ? 'This line' : `Line ${seq}`} has the customer's price: it was given while the line was being removed. Read the order again, then remove the line.`
+export const LINE_HAS_BRAND_PRICE = (seq: number | null): string => `${seq === null ? 'This line' : `Line ${seq}`} has the customer's price: it was given while the line was being moved. Read the order again, then split it.`
 
 // B-OF-031 (order files tab): the words of a line a file ask lands on (an ask is never deleted, so the line stays).
-export const LINE_HAS_FILE_ASK = (seq: number | null): string => `${seq === null ? 'This line' : `Line ${seq}`} has a file ask: it stays. Close it short instead, or lower its sizes.`
+export const LINE_HAS_FILE_ASK = (seq: number | null): string => `${seq === null ? 'This line' : `Line ${seq}`} has a file ask: it stays on this order.`
 
 /** A line deleted; the customer's price that still holds it (the foreign key is Restrict) is a 409 in words, never a 500. */
 async function deleteLine(tx: CommandTools['tx'], lineId: string, seq: number | null): Promise<void> {
@@ -229,7 +234,7 @@ async function deleteLine(tx: CommandTools['tx'], lineId: string, seq: number | 
 }
 // ── end B-CP-024 ──
 
-/** What refers to each line, by line (a line referred to is never removed: the database keeps the reference). */
+/** What refers to each line, by line (a split moves none of these whole: the database keeps the reference). */
 async function referencesOf(db: Reader, lineIds: readonly string[]): Promise<Map<string, string[]>> {
   const found = new Map<string, string[]>()
   if (lineIds.length === 0) return found
@@ -260,9 +265,9 @@ export interface AmendmentPlan {
   readonly after: OrderSnapshot
   readonly diff: AmendmentDiff
   readonly priced: PricedLines
-  /** The lines left out (removed), and the new lines' drafts in `priced` have id null. */
+  /** A split's lines moved whole (gone from this order); the new lines' drafts in `priced` have id null. */
   readonly removed: readonly string[]
-  /** B-OP-014: the lines left out that work orders make: closed short (what is left of each), never deleted; kept in `priced`. */
+  /** B-OP-014, R6: the lines left out: closed (what is left of each), never deleted; kept in `priced`. */
   readonly closing: readonly { readonly id: string; readonly seq: number; readonly closedShortQuantity: number; readonly shipped: readonly { readonly size: string; readonly quantity: number }[] }[]
   readonly header: { readonly customerRef: string | null; readonly requestedDate: BusinessDate | null }
   /** B-W2b-374 (XF3:02): the new lines' options by seq (already in their price), written with the lines. */
@@ -287,10 +292,10 @@ export interface AmendmentPlan {
   } | null
 }
 
-/** B-OP-014: how an amendment treats a line left out that work orders make — the office's own amendment closes it short. */
+/** B-OP-014, R6: how an amendment treats a line left out — closed (taken out), never deleted. */
 export interface PlanOptions {
-  /** Close short a line left out that work orders make (its cells point at it); off: such a line is refused, as before. */
-  readonly closeLeftOut?: boolean
+  /** A split only (../orders-depth/split.ts): the lines left out moved whole to a new order — removed here, refused while something refers to one. */
+  readonly leftOutMoved?: boolean
   /** A put-back of the change that closed these lines short: they read open again (reopened in the same command). */
   readonly reopen?: ReadonlySet<string>
   /** owr-ov-a5 (BLOCKS A40): the office's own amendment — a kept line's colour or product may change in place before print. */
@@ -335,16 +340,14 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
   if (body.requestedDate !== undefined && body.requestedDate !== null && body.requestedDate !== dayOrNull(order.requestedDate) && body.requestedDate < businessDate(now)) issues.push({ path: 'body/requestedDate', message: 'A requested date is today or later.' })
   if (issues.length > 0) return issues
 
-  const kept = new Set(sent.flatMap((line) => (line.id ? [line.id] : [])))
-  const leftOut = lines.filter((line) => !kept.has(line.id)).map((line) => line.id)
-  const references = await referencesOf(db, leftOut)
-  // B-OP-014 (order page plan N1): the office's own amendment closes short a line left out that work orders make (any cell that
-  // points at it, a cancelled work order's too); every other line left out is removed when nothing refers to it.
-  const madeByWorkOrders = new Set(leftOut.filter((lineId) => references.get(lineId)?.includes('a work order')))
-  const { remove: removed, close } = planOptions.closeLeftOut ? leftOutOf({ lines: sent, current }, madeByWorkOrders) : { remove: leftOut, close: [] as string[] }
+  // B-OP-014, R6: every line left out is closed, work orders make it or not; only a split's moved lines leave this order.
+  const leftOut = leftOutOf({ lines: sent, current })
+  const removed = planOptions.leftOutMoved ? leftOut : []
+  const close = planOptions.leftOutMoved ? [] : leftOut
+  const references = await referencesOf(db, removed)
   for (const lineId of removed) {
     const what = references.get(lineId)
-    if (what) issues.push({ path: 'body/lines', message: `Line ${lines.find((line) => line.id === lineId)!.seq} is referred to by ${what.join(', ')}: it cannot be removed; close it short instead, or lower its sizes.` })
+    if (what) issues.push({ path: 'body/lines', message: `Line ${lines.find((line) => line.id === lineId)!.seq} is referred to by ${what.join(', ')}: it cannot move to another order whole.` })
   }
   // What is left of each line closed short (nothing has shipped in the states an amendment takes): the close's own plan.
   let closing: AmendmentPlan['closing'] = []
@@ -608,19 +611,21 @@ export async function previewAmendment(caller: CommandCaller, orderId: string, b
   const now = serverClock.now()
   return caller.withClient(async (client) => {
     const facts = await readOrderFacts(client, order)
-    // B-OP-014: a line left out that work orders make is closed short (the apply's own plan).
-    const plan = await planAmendment(client, order, order.status, facts, body, now, { closeLeftOut: true, restyle: true /* owr-ov-a5 (A40) */ })
+    const plan = await planAmendment(client, order, order.status, facts, body, now, { restyle: true /* owr-ov-a5 (A40) */ })
     const revision = nextRevision((await client.salesOrderAmendment.findMany({ where: { orderId: order.id }, select: { revision: true } })).map((row) => row.revision))
     // B-OP-015: a new delivery address, checked as the apply checks it (only the address changing: no amendment is written).
     const address = body.shipToAddressId ? await shipToProblem(client, order, body.shipToAddressId, 'OFFICE') : null
     const addressProblems = address ? [address] : []
+    // s2-lines-tabs: the lines' own words and addresses, checked as the apply checks them (alone: no amendment is written).
+    if (body.lineDetails?.length) addressProblems.push(...(await planLineDetails(client, order, body.lineDetails, body.lines)).issues)
+    const aside = Boolean(body.shipToAddressId) || Boolean(body.lineDetails?.length)
     const shipTo = (amendment: boolean) => (body.shipToAddressId ? { addressId: body.shipToAddressId, amendment } : null)
     // B-OL-005 (order lines plan D3; 18 F10): whether the amount moves (every writer) and whether what the customer pays goes up
     // (the price grain only: Sales never learns the direction) — the Review window's one tick takes its default from them.
     const still = { amountChanges: false, totalUp: asMoney('price', false) }
     if (isIssueList(plan)) {
       if (plan.length === 1 && plan[0]!.path === 'body') throw new InvalidStateError(plan[0]!.message)
-      if (body.shipToAddressId && onlyTheAddress(plan)) return { ok: address === null, revision, version: order.version, problems: addressProblems, diff: null, workOrders: null, shipTo: shipTo(false), ...still }
+      if (aside && onlyTheAddress(plan)) return { ok: addressProblems.length === 0, revision, version: order.version, problems: addressProblems, diff: null, workOrders: null, shipTo: shipTo(false), ...still }
       return { ok: false, revision, version: order.version, problems: [...plan, ...addressProblems], diff: null, workOrders: null, shipTo: shipTo(true), ...still }
     }
     // B-W2b-309 (SAL-218): what the company's freeze rules hold at the stage production reached, said before Apply. owr-ov-b2 (BLOCKS
@@ -642,6 +647,25 @@ export async function previewAmendment(caller: CommandCaller, orderId: string, b
   })
 }
 
+/** s2-lines-tabs: the line details of the body, checked in the command (else a 400, each problem by path). */
+async function checkedDetails(tools: CommandTools, order: Pick<OrderRow, 'id' | 'partyId'>, body: AmendBody): Promise<PlannedDetails[]> {
+  if (!body.lineDetails?.length) return []
+  const { details, issues } = await planLineDetails(tools.tx, order, body.lineDetails, body.lines)
+  if (issues.length > 0) throw invalid(issues)
+  return details
+}
+
+/**
+ * Review 17: the lines an amendment changes in a way a customer's ask reads (its sizes, its product or colour, taken out) or whose details it
+ * writes. A price or a text alone is none: no ask's "before" moves with it.
+ */
+function askedPartsMoved(plan: AmendmentPlan, details: readonly PlannedDetails[]): string[] {
+  const after = new Map(plan.after.lines.map((line) => [line.id, line]))
+  const cellsOf = (line: SnapshotLine): string => JSON.stringify([line.styleId, line.colourwayId, line.sizes.map((size) => [size.size, size.quantity]).sort()])
+  const moved = plan.before.lines.filter((line) => after.has(line.id) && cellsOf(line) !== cellsOf(after.get(line.id)!)).map((line) => line.id)
+  return [...new Set([...moved, ...plan.closing.map((line) => line.id), ...details.flatMap((line) => (line.lineId === null ? [] : [line.lineId]))])]
+}
+
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
 
 /**
@@ -653,18 +677,26 @@ export async function applyAmendment(caller: CommandCaller, orderId: string, bod
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
   // B-OP-015: read before the command; the version locked in it says nothing changed since.
-  const addressOnly = body.shipToAddressId ? await caller.withClient(async (client) => onlyTheAddress(await planAmendment(client, order, order.status, await readOrderFacts(client, order), body, serverClock.now(), { closeLeftOut: true }))) : false
+  // s2-lines-tabs: the lines' own words and addresses go alone the same way.
+  const addressOnly = body.shipToAddressId || body.lineDetails?.length ? await caller.withClient(async (client) => onlyTheAddress(await planAmendment(client, order, order.status, await readOrderFacts(client, order), body, serverClock.now()))) : false
   const { result } = await withAutoApply((autoApply) =>
     command(caller, { name: 'orders.amend', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
       if (addressOnly) {
         const locked = await lockOrder(tools.tx, order.id, body.version)
         const state = amendStateProblem(locked.status)
         if (state) throw new InvalidStateError(state)
-        await moveShipTo(tools, (await readOrder(tools.tx, order.id))!, body.shipToAddressId!, reasonOr('amend', body.reason) /* B-OL-004 */, 'OFFICE')
+        const reason = reasonOr('amend', body.reason) /* B-OL-004 */
+        if (body.lineDetails?.length) {
+          const details = await checkedDetails(tools, order, body)
+          const open = await openAskCheck(tools.tx, order.id, details.flatMap((line) => (line.lineId === null ? [] : [line.lineId])))
+          if (open) await passChecks(tools, [open], body.override)
+          await writeLineDetails(tools, order, details.flatMap((line) => (line.lineId === null ? [] : [{ ...line, lineId: line.lineId }])), { reason })
+        }
+        if (body.shipToAddressId) await moveShipTo(tools, (await readOrder(tools.tx, order.id))!, body.shipToAddressId, reason, 'OFFICE')
         const none: FollowedWorkOrders = { applied: [], waiting: [] }
         return { amendmentId: null as string | null, workOrders: none }
       }
-      const done = await amendInCommand(tools, context.tenantId, order, body, { autoApply, /* B-OP-014 */ closeLeftOut: true, /* owr-ov-a5 (A40) */ restyle: true })
+      const done = await amendInCommand(tools, context.tenantId, order, body, { autoApply, /* owr-ov-a5 (A40) */ restyle: true })
       // owb-of-f1a (S1 po2.3, design § 5zi F): the office's own Lines save says each line added, changed or taken out in one quiet line
       // on the order's thread (its id only, never words, never a figure).
       for (const line of done.lineChanges) await writeQuietLine(tools, { record: { type: 'SalesOrder', id: order.id }, actorId: context.actorId, eventKey: QUIET_OF_CHANGE[line.change], eventArgs: { lineId: line.lineId } })
@@ -701,8 +733,8 @@ export async function amendInCommand(
     readonly workOrders?: 'now' | 'later'
     /** B-OP-012: the office routes' runner (../../production/work-order-changes/auto.ts); left out: every change waits. */
     readonly autoApply?: AutoApply
-    /** B-OP-014: the office's own amendment — a line left out that work orders make is closed short (PlanOptions). */
-    readonly closeLeftOut?: boolean
+    /** A split: the lines left out moved whole to a new order (PlanOptions); else a line left out is closed (B-OP-014, R6). */
+    readonly leftOutMoved?: boolean
     /** B-OP-014: a put-back of a change that closed these lines short reopens them (as Reopen lines does). */
     readonly reopen?: readonly string[]
     /** owr-ov-a5 (BLOCKS A40): the office's own amendment (applyAmendment) — a kept line's colour or product may change in place. */
@@ -723,7 +755,7 @@ export async function amendInCommand(
   // B-OP-014: only lines still closed short are reopened (one reopened since by hand stays as it is).
   const reopening = new Set(facts.lines.filter((line) => line.closedShortQuantity !== null && (options.reopen ?? []).includes(line.id)).map((line) => line.id))
   await addToStyleAnyway(tools, fresh.companyId, (body.lines ?? []).flatMap((line) => (line.id === undefined && line.styleId && line.colourwayId ? [{ styleId: line.styleId, colourwayId: line.colourwayId, sizes: (line.sizes ?? []).filter((row) => row.quantity > 0).map((row) => row.size) }] : [])), body.override) // owr-s4-ov4b (A20; S2's yes): new lines
-  const plan = await planAmendment(tx, fresh, locked.status, facts, body, now, { closeLeftOut: options.closeLeftOut === true, reopen: reopening, restyle: options.restyle === true })
+  const plan = await planAmendment(tx, fresh, locked.status, facts, body, now, { leftOutMoved: options.leftOutMoved === true, reopen: reopening, restyle: options.restyle === true })
   if (isIssueList(plan)) {
     if (plan.length === 1 && plan[0]!.path === 'body') throw new InvalidStateError(plan[0]!.message)
     throw invalid(plan)
@@ -738,17 +770,27 @@ export async function amendInCommand(
   }
   // B-W2b-309: one change at a time, the freeze rules, the customer's materials of removed lines (before any write).
   const changeOptions: ChangeOptions = { split: options.reacceptance === false, priced, putBack: options.putBack === true, override: body.override ?? null /* owr-ov-b2 (B45) */ }
-  await beforeAmendmentWrites(tools, fresh, plan, changeOptions)
+  // s2-lines-tabs (review 17): the office changes a line the customer's ask waits on — a warning in the SAME pass ("Save anyway").
+  const details = await checkedDetails(tools, fresh, body)
+  const open = (options.requestId ?? null) === null && options.leftOutMoved !== true && options.putBack !== true ? await openAskCheck(tx, fresh.id, askedPartsMoved(plan, details)) : null
+  await beforeAmendmentWrites(tools, fresh, open ? { ...plan, checks: [...(plan.checks ?? []), open] } : plan, changeOptions)
   // B-OP-015: a new delivery address with the amendment (an ACTIVE one of the customer; refused while a shipment is being prepared).
   if (body.shipToAddressId) await moveShipTo(tools, fresh, body.shipToAddressId, reason, 'OFFICE')
   const actorId = actorIdOf(tools)
-  // Removed lines (nothing refers to them: planAmendment checked).
+  // A split's lines that moved whole (nothing refers to them: planAmendment checked).
   // B-CP-024: their customer's prices go first, audited (the foreign key is Restrict); one given meanwhile is named in words.
   await removeBrandPricesOfLines(tools, order, plan.removed)
   for (const lineId of plan.removed) {
     await tx.salesOrderLineSize.deleteMany({ where: { lineId } })
     await deleteLine(tx, lineId, plan.before.lines.find((line) => line.id === lineId)?.seq ?? null) // B-CP-024
   }
+  // s2-lines-tabs (plan item 9, O2): a price typed on the Lines tab is the office's hand price — said on the line as the Prices sheet says it
+  // (the same price as the customer's agreed one is the agreed price). A put-back restores figures; its source stays as it is.
+  const typedIds = options.putBack === true ? [] : plan.priced.lines.flatMap((line) => {
+    const typed = line.id === null ? undefined : body.lines?.find((entry) => entry.id === line.id)?.unitPrice
+    return line.id !== null && typed !== undefined && typed !== null && !samePrice(plan.before.lines.find((entry) => entry.id === line.id)!.unitPrice, line.unitPrice) ? [line.id] : []
+  })
+  const agreedKnown = new Map((typedIds.length > 0 ? await tx.salesOrderLine.findMany({ where: { id: { in: typedIds } }, select: { id: true, agreedUnitPrice: true } }) : []).map((row) => [row.id, row.agreedUnitPrice?.toString() ?? null]))
   const finalIds: string[] = []
   const optionsWritten: { lineId: string; options: EntryOptions }[] = []
   for (const [index, line] of plan.priced.lines.entries()) {
@@ -759,13 +801,14 @@ export async function amendInCommand(
       if (line.priceToFollow !== true && facts.lines.find((entry) => entry.id === line.id)?.priceToFollow) await tx.salesOrderLine.update({ where: { id: line.id }, data: { priceToFollow: false }, select: { id: true } }) // owr-s4-ov4c (A19): its price is typed now (or it took another product's price, A40) — the mark goes first (the guard: a marked line stays at 0)
       // owr-s4-2: a price typed on the Prices sheet (HAND) or taken back to the agreed price (AGREED) says so on the line.
       const priceFrom = body.linePrices?.[line.id]
+      const typedSource = agreedKnown.has(line.id) ? { priceSource: samePrice(agreedKnown.get(line.id), line.unitPrice) ? ('AGREED' as const) : ('HAND' as const) } : {} // s2-lines-tabs
       // owr-ov-a5 (BLOCKS A40): a line whose colour or product changed in place takes its new style, revision, colourway, cost and
       // price source (priced as a new line of it).
       const was = plan.before.lines.find((entry) => entry.id === line.id)!
       const restyled = was.styleId !== line.styleId || was.colourwayId !== line.colourwayId
       await tx.salesOrderLine.update({
         where: { id: line.id },
-        data: { quantity: line.quantity, unitPrice: line.unitPrice, netAmount: line.netAmount, vatAmount: line.vatAmount, vatRatePct: line.vatRatePct, vatNature: line.vatNature, costAmount: line.costAmount, description: line.description, note: line.note, ...(priceFrom ? { priceSource: priceFrom.priceSource, agreedUnitPrice: priceFrom.agreedUnitPrice } : {}), ...(restyled ? { styleId: line.styleId, styleRevisionId: line.styleRevisionId, colourwayId: line.colourwayId, unitCost: line.unitCost, ...(priceFrom ? {} : { priceSource: line.priceSource ?? null, agreedUnitPrice: line.agreedUnitPrice ?? null }) } : {}), updatedAt: now, version: { increment: 1 } },
+        data: { quantity: line.quantity, unitPrice: line.unitPrice, netAmount: line.netAmount, vatAmount: line.vatAmount, vatRatePct: line.vatRatePct, vatNature: line.vatNature, costAmount: line.costAmount, description: line.description, note: line.note, ...(priceFrom ? { priceSource: priceFrom.priceSource, agreedUnitPrice: priceFrom.agreedUnitPrice } : typedSource), ...(restyled ? { styleId: line.styleId, styleRevisionId: line.styleRevisionId, colourwayId: line.colourwayId, unitCost: line.unitCost, ...(priceFrom ? {} : { priceSource: line.priceSource ?? null, agreedUnitPrice: line.agreedUnitPrice ?? null }) } : {}), updatedAt: now, version: { increment: 1 } },
         select: { id: true },
       })
       await tx.salesOrderLineSize.deleteMany({ where: { lineId: line.id } })
@@ -808,8 +851,8 @@ export async function amendInCommand(
     })
     await tx.salesOrderLineSize.createMany({ data: sizesOf(id) })
   }
-  // B-OP-014 (order page plan N1): the lines left out that work orders make, closed short as a close of lines closes them (never
-  // deleted: their cells point at them) with the amendment's reason; an APPROVED reduction of their cells is done with it.
+  // B-OP-014 (order page plan N1), R6: the lines left out, closed as a close of lines closes them (never deleted) with the
+  // amendment's reason; an APPROVED reduction of their cells is done with it.
   const closedIds = plan.closing.map((line) => line.id)
   for (const line of plan.closing) {
     await tx.salesOrderLine.update({ where: { id: line.id }, data: { closedShortQuantity: line.closedShortQuantity, closedShortAt: now, closedShortById: actorId, closeShortReason: reason, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
@@ -906,6 +949,17 @@ export async function amendInCommand(
     select: { id: true },
   })
   const schedule = await remakeScheduleInCommand(tools, fresh, plan.priced.grossAmount, revision)
+  // s2-lines-tabs: the lines' own words and addresses, a new line's by its place in the body (the plan numbers them in that order).
+  if (details.length > 0) {
+    const places = (body.lines ?? []).flatMap((line, index) => (line.id === undefined ? [index] : []))
+    const made = plan.priced.lines.flatMap((line, index) => (line.id === null ? [{ seq: line.seq, id: finalIds[index]! }] : [])).sort((a, b) => a.seq - b.seq)
+    const idOf = new Map(places.map((place, index) => [place, made[index]?.id]))
+    const written = details.flatMap((line) => {
+      const lineId = line.lineId ?? idOf.get(line.newLine!)
+      return lineId ? [{ ...line, lineId }] : []
+    })
+    await writeLineDetails(tools, order, written, { reason, quiet: new Set(made.map((line) => line.id)) })
+  }
   const changedLineIds = [...new Set([...plan.diff.lines.map((line) => newIds.get(line.lineId) ?? line.lineId)])]
   tools.audit({
     action: 'orders.amend',

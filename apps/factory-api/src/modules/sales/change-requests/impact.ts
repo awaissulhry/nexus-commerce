@@ -191,7 +191,7 @@ export function impactAskOf(kind: OrderRequestKind, cells: readonly AskedCell[],
   if (kind === 'CHANGE') {
     // B-PR-27a: a cell of a line asked in another colourway reads the line's colour freeze (and its size's, when it changes).
     const asked = cells.filter((cell) => (cell.size !== null && cell.quantity !== cell.quantityBefore) || (cell.colourwayId ?? null) !== null)
-    return { kind, cells: asked.map((cell) => ({ lineId: cell.orderLineId, size: cell.quantity !== cell.quantityBefore ? cell.size : null, ...((cell.colourwayId ?? null) !== null ? { colourway: true } : {}) })), requestedDate: header.requestedDate, shipTo: header.shipToAddressId !== null }
+    return { kind, cells: asked.map((cell) => ({ lineId: cell.orderLineId, size: cell.quantity !== cell.quantityBefore ? cell.size : null, ...((cell.colourwayId ?? null) !== null ? { colourway: true } : {}) })), requestedDate: header.requestedDate, /* s2-lines-tabs: or a line's own address */ shipTo: header.shipToAddressId !== null || cells.some((cell) => (cell.shipTo ?? null) !== null || cell.shipToAsOrder === true) }
   }
   // B-SA-046: a design change names lines (one row each): the impact says per line how far it is made.
   // B-SA-046b: and which pieces it is for (the pieces not started yet, or also the pieces already made).

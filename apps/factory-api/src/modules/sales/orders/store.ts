@@ -131,6 +131,10 @@ export const LINE_COLUMNS = {
   closeShortReason: true,
   // B-W2b-16: the CANCEL reason code of the close (kept as text; cleared on reopen).
   closedShortReasonCode: true,
+  // s2-lines-tabs: the customer's words on the line.
+  customerNote: true,
+  materialText: true,
+  sizeText: true,
   version: true,
 } as const satisfies Prisma.SalesOrderLineSelect
 export type LineRow = Prisma.SalesOrderLineGetPayload<{ select: typeof LINE_COLUMNS }>
