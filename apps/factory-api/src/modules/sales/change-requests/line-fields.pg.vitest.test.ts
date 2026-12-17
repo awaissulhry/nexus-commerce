@@ -30,7 +30,7 @@ let salesB: Office
 let buyerA: Portal
 let buyerB: Portal
 let designerA: Portal
-const orders = {} as Record<'fields' | 'added' | 'office' | 'details' | 'status', { orderId: string; number: string; lineId: string }>
+const orders = {} as Record<'fields' | 'added' | 'office' | 'details' | 'status' | 'out', { orderId: string; number: string; lineId: string }>
 const RIDER = { name: 'Rider 7', line1: 'Via Inventata 7', postalCode: '20100', city: 'Milano', country: 'IT' }
 
 const admin = <R = Json>(sql: string, values: unknown[] = []) => world.admin<R>(sql, values)
@@ -46,7 +46,7 @@ const versionOf = (orderId: string) => admin<{ version: number }>('SELECT versio
 
 beforeAll(async () => {
   world = await urgencyWorld('s2_line_fields', NS)
-  for (const name of ['fields', 'added', 'office', 'details', 'status'] as const) orders[name] = await world.addOrder(world.ids.a, `LF-${name.toUpperCase()}`, '2027-03-01')
+  for (const name of ['fields', 'added', 'office', 'details', 'status', 'out'] as const) orders[name] = await world.addOrder(world.ids.a, `LF-${name.toUpperCase()}`, '2027-03-01')
   sales = await world.officePerson('sonia.sales@s2-fields-office.example.com', 'sales')
   salesB = await world.officePerson('saul.sales@s2-fields-office.example.com', 'sales', [world.ids.b])
   buyerA = await world.portalPerson('ada.buyer@s2-fields-alpha.example.com', world.ids.a, ['customer-buyer'])
@@ -147,6 +147,39 @@ describe('s2-lines-tabs: what a change asks of a line as a whole', { timeout: SL
     const refused = await send(sales, 'POST', `/sales/change-requests/${asked.body.request.id}/refuse`, { version: asked.body.request.version, answer: 'The zips are sewn already (made up).' })
     expect(refused.status, JSON.stringify(refused.body)).toBe(200)
     expect((await portal(buyerA)).status).toMatchObject({ code: 'REFUSED', reason: 'The zips are sewn already (made up).', asked: null })
+  })
+
+  it('R6: a line an office change takes out counts in nothing the customer or Shipping reads; brand B finds nothing of it', async () => {
+    const { orderId, number, lineId } = orders.out
+    const extra = newId()
+    // A second line as the first (made up, 4 pieces), as the order had it before.
+    await world.replica([
+      { sql: `INSERT INTO "SalesOrderLine" SELECT (jsonb_populate_record(l, jsonb_build_object('id', $2::text, 'seq', 20))).* FROM "SalesOrderLine" l WHERE l.id = $1::uuid`, values: [lineId, extra] },
+      { sql: `INSERT INTO "SalesOrderLineSize" SELECT (jsonb_populate_record(s, jsonb_build_object('id', gen_random_uuid()::text, 'lineId', $2::text))).* FROM "SalesOrderLineSize" s WHERE s."lineId" = $1::uuid`, values: [lineId, extra] },
+      { sql: `UPDATE "SalesOrder" SET "netAmount" = 80000, "vatAmount" = 17600, "grossAmount" = 97600 WHERE id = $1`, values: [orderId] },
+    ])
+    const read = async () => {
+      const record = (await send(buyerA, 'GET', `/portal/sales-orders/${orderId}`)).body
+      const row = ((await send(buyerA, 'GET', '/portal/sales-orders')).body.items as Json[]).find((entry) => entry.id === orderId)!
+      const check = (await send(buyerA, 'GET', `/portal/sales-orders/${orderId}/price-check`)).body
+      const backorder = (await world.officeApp.inject({ method: 'GET', url: `/shipping/orders/${orderId}/backorder`, headers: { 'x-test-session': 'office.all' } })).json() as Json
+      return { record, net: record.order.netAmount, gross: record.order.grossAmount, pieces: record.pieces.ordered, listed: row.pieces.ordered, listedNet: row.netAmount, checked: (check.lines as Json[]).length, toShip: (backorder.lines as Json[]).map((line) => line.lineId) }
+    }
+    expect(await read()).toMatchObject({ net: 80_000, pieces: 8, listed: 8, listedNet: 80_000, checked: 2, toShip: [lineId, extra] })
+    const taken = await send(sales, 'POST', `/sales/orders/${orderId}/amendments`, { version: await versionOf(orderId), reason: 'Made up: four less.', lines: [{ id: lineId }] })
+    expect(taken.status, JSON.stringify(taken.body)).toBe(201)
+    const now = await read()
+    expect(now).toMatchObject({ net: 40_000, gross: 48_800, pieces: 4, listed: 4, listedNet: 40_000, checked: 1, toShip: [lineId] })
+    // Shown still, with its mark and no money.
+    expect((now.record.lines as Json[]).find((line) => line.id === extra)).toMatchObject({ takenOut: true, netAmount: 0, closedShort: { quantity: 4 } })
+    expect(((await send(sales, 'GET', `/sales/orders?q=${number}`)).body.orders as Json[])[0]).toMatchObject({ lineCount: 1, units: 4 })
+    // No new work order makes it: as unknown as a deleted line.
+    const made = await world.officeApp.inject({ method: 'POST', url: '/production/work-orders', headers: { 'x-test-session': 'office.all', 'idempotency-key': newId() }, payload: { lines: [{ salesOrderLineId: extra }] } })
+    expect(made.statusCode, made.body).toBe(404)
+    expect((await send(buyerB, 'GET', `/portal/sales-orders/${orderId}`)).status).toBe(404)
+    const back = await send(sales, 'POST', `/sales/orders/${orderId}/reopen-lines`, { version: await versionOf(orderId), lineIds: [extra] })
+    expect(back.status, JSON.stringify(back.body)).toBe(200)
+    expect(await read()).toMatchObject({ net: 80_000, gross: 97_600, pieces: 8, listed: 8, checked: 2 })
   })
 
   it('the office writes a line\'s note and address with no amendment; another customer\'s address is not found', async () => {

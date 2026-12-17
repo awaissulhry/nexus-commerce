@@ -306,7 +306,7 @@ export async function planOf(db: Reader, context: OfficeContext, row: OfficeRequ
 async function floorOf(db: FactoryClient, context: OfficeContext, order: OrderRow, cells: readonly AskedCell[], now: Date) {
   const lines = await readLines(db, order.id)
   const asked = askedRowsOf(cells, lines)
-  const progress = await officeProgressFor(db, context.tenantId, order.id, lines, now)
+  const progress = await officeProgressFor(db, context.tenantId, order.id, lines.filter((line) => !line.takenOut), now) // s2-lines-tabs (R6): the same kept counts
   const own = progress.cells.cells
   const workOrders = new Map((own.length > 0 ? await db.workOrder.findMany({ where: { id: { in: unique(own.map((cell) => cell.workOrderId)) } }, select: { id: true, status: true } }) : []).map((entry) => [entry.id, entry.status as string]))
   const ofRow = (entry: { lineId: string; size: string | null }) => own.filter((cell) => cell.lineId === entry.lineId && (entry.size === null || cell.size === entry.size))

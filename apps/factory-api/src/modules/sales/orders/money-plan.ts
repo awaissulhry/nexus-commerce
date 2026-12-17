@@ -33,7 +33,7 @@ import { shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
 import { markDepositPaid } from '../deposits/deposits'
 import { officeContextOf } from './access'
 import { officeOrder } from './moves'
-import { followDepositInCommand, getSchedule, handStepIdsOf, profileNow, readMilestones, remakeScheduleInCommand, takenOutGross } from './schedule'
+import { followDepositInCommand, getSchedule, handStepIdsOf, profileNow, readMilestones, remakeScheduleInCommand } from './schedule'
 import { asDay, dayOf, dayOrNull, lockOrder, readOrder, type OrderRow, type Reader } from './store'
 
 /**
@@ -239,7 +239,7 @@ async function remadePreviewOf(db: Reader, order: OrderRow, read: PlanRead, plan
   const instalmentsFrom = terms ?? (order.paymentTermsId ? await db.paymentTerms.findUnique({ where: { id: order.paymentTermsId }, select: { instalments: true } }) : null)
   const outcome = remadeSchedule(
     after.map((row) => ({ id: row.id, seq: row.seq, kind: row.kind, status: row.status, amount: row.amount, dueDate: row.dueDate, depositRequestId: row.depositRequestId, requestPaid: row.depositRequestId ? (paidOf.get(row.depositRequestId) ?? 0) : 0, byHand: hand.has(row.id) })),
-    { gross: order.grossAmount - (await takenOutGross(db, order.id)) /* R6 */, instalments: instalmentsFrom ? instalmentsOf(instalmentsFrom.instalments) : null, promiseDate: dayOrNull(order.promiseDate) },
+    { gross: order.grossAmount, instalments: instalmentsFrom ? instalmentsOf(instalmentsFrom.instalments) : null, promiseDate: dayOrNull(order.promiseDate) },
   )
   return { cancelled: [...outcome.cancel], added: outcome.insert.map((step) => ({ kind: step.kind, amount: asMoney('price', step.amount), dueDate: step.dueDate })) }
 }

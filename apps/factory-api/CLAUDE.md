@@ -1160,6 +1160,8 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   (`addsToId`), the older withdrawn in the same command. `orders/line-details.ts` is the ONE writer of SalesOrderLine `customerNote` / `materialText` / own address
   after Confirm (amendments' `lineDetails`, an accepted ask); an office change of a line with a waiting ask = 409 `override/LINE_HAS_OPEN_ASK` ("Save anyway").
   `orders/line-states.ts` is the ONE Status of a line for both doors. R6: an amendment never deletes a line — one left out is closed (taken out) and reopens.
+  Such a line has `SalesOrderLine.takenOut` (net and VAT 0) and counts in NO total, piece count, price check, paper or board of the order, as the line deleted before: a
+  new sum over an order's lines reads `takenOut: false`. "Close line" never sets it (that line keeps its money).
   Brand wall: a colour made for one customer on a product of our range has `Colourway.brandPartyId`. Every read of a style's colours that a customer or the public can
   reach leaves another customer's out (the catalogue, the change asks, the declaration of conformity, the price list PDF — there another customer's private-label product
   too —, the tech pack's Customer copy, a copy of the product, a main picture: `product/styles/colours-of-others.ts`; a reader that names no customer, as the public page,

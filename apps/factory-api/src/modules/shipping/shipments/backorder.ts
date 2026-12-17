@@ -57,7 +57,7 @@ export async function readBackorders(db: Reader, orderIds: readonly string[], sh
   // One query after another: a transaction's client has one connection.
   const lines = await db.salesOrderLine.findMany({
     // B-W2b-330 (SAL-181): a fee is never shipped.
-    where: { orderId: { in: [...orderIds] }, kind: { not: 'FEE' } },
+    where: { takenOut: false, orderId: { in: [...orderIds] }, kind: { not: 'FEE' } },
     select: {
       id: true,
       orderId: true,

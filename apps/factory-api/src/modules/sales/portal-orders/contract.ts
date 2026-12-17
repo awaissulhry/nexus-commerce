@@ -206,6 +206,8 @@ const line = output({
   promiseDate: day.nullable(),
   /** Closed short: the pieces that will not be made or shipped, and the day. */
   closedShort: output({ quantity: z.number().int(), on: day.nullable() }).nullable(),
+  /** s2-lines-tabs (R6): a change of the order took it out: shown, its money 0, in no total and no count of the order. */
+  takenOut: z.boolean(),
   sizes: z.array(sizeRow),
   pieces,
   /** owr-s1-ordwait (S2's A11 / A13 "Sizes to follow"): the pieces of the line whose sizes come later (0: none; a fee or a unit: 0). */

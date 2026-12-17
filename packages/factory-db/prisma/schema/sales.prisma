@@ -933,6 +933,10 @@ model SalesOrderLine {
   shipToAddressId      String?       @db.Uuid
   // ── end s2-grid
   // ── s2-lines-tabs (session 2 PR 3; plan items 6 and 8, review 7): the customer's own words on a CONFIRMED line, both doors read them.
+  /// s2-lines-tabs (R6 "nothing is ever deleted"): a change of the order took the line out. It stays for the history and "Put it back"
+  /// (Reopen lines clears the mark), closed short whole, its net and VAT 0, and counts in NO total and NO count of the order, as the line
+  /// deleted before R6: pieces, money, boards, papers. A line closed by "Close line" is never marked (it keeps its money and its count).
+  takenOut             Boolean       @default(false)
   /// The customer's note on the line (up to 1000): from its draft line at Confirm, or changed by an accepted change ask. `note` above
   /// stays the office's note for the floor, never the customer's.
   customerNote         String?

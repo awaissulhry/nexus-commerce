@@ -121,7 +121,7 @@ const READS: Readonly<Record<PictureSource, (client: Client, actor: Actor, ids: 
     const own = await ownOrdersOf(client, context)
     const seen = await client.salesOrder.findMany({ where: { AND: [seenOrdersWhere(context, own), { id: { in: [...ids] } }] }, select: { id: true } })
     const visible = seen.map((row) => row.id)
-    const lines = visible.length > 0 ? await client.salesOrderLine.findMany({ where: { orderId: { in: visible } }, select: { orderId: true, styleId: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] }) : []
+    const lines = visible.length > 0 ? await client.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: visible } }, select: { orderId: true, styleId: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] }) : []
     return stylesPerRecord(visible, lines.map((line) => ({ recordId: line.orderId, styleId: line.styleId })))
   },
   async quote(client, actor, ids) {

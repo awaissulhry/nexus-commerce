@@ -145,6 +145,8 @@ const lineView = output({
   /** B-W2a-30 (SAL-210): closed short — the pieces that will not be made or shipped, when, by whom, why; null: open. */
   /** B-W2b-16: `reasonCode` = the CANCEL reason code chosen at the close (null for a line closed before W2b). */
   closedShort: output({ quantity: z.number().int(), at: instant().nullable(), byId: id().nullable(), reason: z.string().nullable(), reasonCode: z.string().nullable() }).nullable(),
+  /** s2-lines-tabs (R6): a change of the order took it out — shown for "Put it back", its money 0, in no total and no count of the order. */
+  takenOut: z.boolean(),
   version: z.number().int(),
   /** Its size grid in the style's range order (a made-to-measure unit: one entry, size null), with the progress of each. */
   sizes: z.array(output({ size: z.string().nullable(), quantity: z.number().int(), unitPrice: money.price(z.string().nullable()), progress: progressView })),

@@ -801,6 +801,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
           line.closedShortQuantity === null
             ? null
             : { quantity: line.closedShortQuantity, at: instantOrNull(line.closedShortAt), byId: line.closedShortById, reason: line.closeShortReason, reasonCode: line.closedShortReasonCode },
+        takenOut: line.takenOut, // s2-lines-tabs (R6)
         version: line.version,
         sizes:
           sizes.length > 0

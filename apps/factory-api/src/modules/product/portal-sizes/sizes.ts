@@ -123,7 +123,7 @@ async function pictureFileOf(db: FactoryClient, partyId: string, styleId: string
  */
 export async function measurementSheetsOf(db: FactoryClient, input: { readonly partyId: string; readonly styleId: string; readonly locale: string | null | undefined }): Promise<NonNullable<CatalogueSizesView['sheets']>> {
   const lines = await db.salesOrderLine.findMany({
-    where: { partyId: input.partyId, styleId: input.styleId, kind: 'MADE_TO_MEASURE', order: { is: { AND: [{ partyId: input.partyId }, OPEN_ORDER] } } },
+    where: { takenOut: false, partyId: input.partyId, styleId: input.styleId, kind: 'MADE_TO_MEASURE', order: { is: { AND: [{ partyId: input.partyId }, OPEN_ORDER] } } },
     select: { id: true, orderId: true, kind: true, measurementProfileId: true, order: { select: { customerSeq: true } } },
     orderBy: [{ order: { orderDate: 'desc' } }, { orderId: 'asc' }, { seq: 'asc' }],
     take: 100,
@@ -131,7 +131,7 @@ export async function measurementSheetsOf(db: FactoryClient, input: { readonly p
   if (lines.length === 0) return []
   const orderIds = [...new Set(lines.map((line) => line.orderId))]
   // The piece number: the line's place among its order's goods lines (the Prices sheet's "Piece n", never the stored 10, 20 …).
-  const siblings = await db.salesOrderLine.findMany({ where: { partyId: input.partyId, orderId: { in: orderIds }, kind: { not: 'FEE' } }, select: { id: true, orderId: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
+  const siblings = await db.salesOrderLine.findMany({ where: { takenOut: false, partyId: input.partyId, orderId: { in: orderIds }, kind: { not: 'FEE' } }, select: { id: true, orderId: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
   const pieceOf = new Map<string, number>()
   for (const orderId of orderIds) siblings.filter((row) => row.orderId === orderId).forEach((row, at) => pieceOf.set(row.id, at + 1))
   const files = await db.storedFile.findMany({ where: { recordType: 'SalesOrderLine', recordId: { in: lines.map((line) => line.id) }, category: 'MEASUREMENTS', status: 'AVAILABLE', supersededAt: null }, select: { recordId: true }, distinct: ['recordId'] })

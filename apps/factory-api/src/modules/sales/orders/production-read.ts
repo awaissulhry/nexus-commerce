@@ -555,7 +555,8 @@ function loaders(db: Db, context: OfficeContext, order: OrderRow, now: Date) {
     })
     return rows.flatMap((row) => (row.salesOrderLineId ? [{ cellId: row.id, workOrderId: row.workOrderId, lineId: row.salesOrderLineId, colourwayId: row.colourwayId, size: row.size, quantity: row.quantity }] : []))
   })
-  const progress = once(async () => officeProgressFor(db, context.tenantId, order.id, await lines(), now))
+  // s2-lines-tabs (R6): without the lines a change took out (the customer's read keeps the same minute, without them too).
+  const progress = once(async () => officeProgressFor(db, context.tenantId, order.id, (await lines()).filter((line) => !line.takenOut), now))
   const counts = once(async () => new Map((await progress()).cells.cells.map((cell) => [cell.cellId, cell] as const)))
   const workOrders = once(async () => {
     const ids = unique((await cells()).map((cell) => cell.workOrderId))
@@ -620,7 +621,8 @@ async function headlinePart(db: Db, context: OfficeContext, order: OrderRow, loa
   const cells = await load.cells()
   const workOrders = await load.workOrders()
   const statusOf = new Map(workOrders.map((workOrder) => [workOrder.id, workOrder.status as string]))
-  const started = cells.filter((cell) => (IN_WORK as readonly string[]).includes(statusOf.get(cell.workOrderId) ?? '') || statusOf.get(cell.workOrderId) === 'COMPLETED')
+  const out = new Set((await load.lines()).filter((line) => line.takenOut).map((line) => line.id)) // s2-lines-tabs (R6): no piece of the order
+  const started = cells.filter((cell) => !out.has(cell.lineId)).filter((cell) => (IN_WORK as readonly string[]).includes(statusOf.get(cell.workOrderId) ?? '') || statusOf.get(cell.workOrderId) === 'COMPLETED')
   const bundles = started.length === 0 ? 0 : await db.bundle.count({ where: { status: 'ACTIVE', workOrderSizeId: { in: started.filter((cell) => (IN_WORK as readonly string[]).includes(statusOf.get(cell.workOrderId) ?? '')).map((cell) => cell.cellId) } } })
   const whole = (await load.progress()).view.whole
   const inWork = { bundles, pieces: inWorkPiecesOf({ started: Math.min(whole.ordered, started.reduce((sum, cell) => sum + cell.quantity, 0)), cut: whole.cut, sewn: whole.sewn, checked: whole.inspected, packed: whole.packed }) }

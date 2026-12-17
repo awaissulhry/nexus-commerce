@@ -20,8 +20,10 @@ import type { LinePick } from '../configurator/rules'
  *             made-to-measure line and a line closed short stay as they are (reopen it first)
  *   limits    B-OP-014 (order page plan N1): a line left out that work orders make is CLOSED SHORT in the same command, never
  *             deleted (their cells point at it): what is left of it will not be made or shipped, its gap goes to the work orders
- *             as a close of lines' does (cut pieces need their outcome); the diff names it REMOVED with `closedShort`, its money
- *             kept on the line as a close keeps it (a closed line is not billed). B-SA-042 (sales page plan P6', R1; a business-rule
+ *             as a close of lines' does (cut pieces need their outcome); the diff names it REMOVED with `closedShort`. R6: EVERY
+ *             line left out is taken out like that (SalesOrderLine.takenOut), never deleted, and counts in no total of the order —
+ *             its net and VAT go to 0 and the order's total goes down, as the deleted line's did. (A line closed by "Close line"
+ *             keeps its money: that is no change of the order.) B-SA-042 (sales page plan P6', R1; a business-rule
  *             change named for the Owner): a size MAY drop under what work orders make — the gap becomes a WorkOrderChange
  *             proposed in the same command (factory-domain order-apply), the work order never goes below what is cut, and
  *             pieces cut beyond the new figure are extra pieces with a named outcome; a made-to-measure unit is cancel only

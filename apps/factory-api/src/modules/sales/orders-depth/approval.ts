@@ -78,7 +78,7 @@ export async function askOrderApproval(tools: CommandTools, orderId: string, pla
 
 /** The order's shape from its rows (the request's re-read, the record's read): the same facts the plan saw. */
 export async function orderShapeOf(db: Reader, order: { readonly id: string; readonly partyId: string; readonly currency: string; readonly netAmount: number; readonly priorityLevel: string; readonly quoteVersionId: string | null }): Promise<OrderShape> {
-  const lines = await db.salesOrderLine.findMany({ where: { orderId: order.id }, select: { kind: true, quantity: true, unitPrice: true, priceSteps: true }, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })
+  const lines = await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: order.id }, select: { kind: true, quantity: true, unitPrice: true, priceSteps: true }, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })
   const party = await db.party.findUnique({ where: { id: order.partyId }, select: { code: true } })
   return {
     currency: order.currency,

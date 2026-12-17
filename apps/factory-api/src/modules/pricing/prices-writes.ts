@@ -256,7 +256,7 @@ async function writeRequestLinePrice(caller: CommandCaller, found: RequestLineFo
 /** The goods lines of an order as an amendment keeps them. */
 async function orderLineFor(caller: CommandCaller, orderId: string, lineId: string) {
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
-  const lines = await caller.withClient((client) => client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, kind: true, styleId: true, colourwayId: true, quantity: true, unitPrice: true, priceSource: true, agreedUnitPrice: true, priceToFollow: true /* owr-s4-ov4c */, version: true }, orderBy: { seq: 'asc' } }))
+  const lines = await caller.withClient((client) => client.salesOrderLine.findMany({ where: { takenOut: false, orderId: order.id }, select: { id: true, kind: true, styleId: true, colourwayId: true, quantity: true, unitPrice: true, priceSource: true, agreedUnitPrice: true, priceToFollow: true /* owr-s4-ov4c */, version: true }, orderBy: { seq: 'asc' } }))
   const goods = lines.filter(isGoodsLine)
   const line = goods.find((entry) => entry.id === lineId)
   if (!line) throw new NotFoundError('Sales order line not found.')

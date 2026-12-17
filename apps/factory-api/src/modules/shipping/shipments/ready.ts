@@ -106,7 +106,7 @@ export async function readyToShip(caller: CommandCaller, query: ReadyQuery) {
     if (orderIds.length === 0) return { orders: [], nextCursor }
     // owb-ss-lm1a (look match, ship.js officeShip "2 of 2 pieces ready"): every garment each order asks for (its goods lines; a fee is no garment).
     const orderedOf = new Map(
-      (await client.salesOrderLine.groupBy({ by: ['orderId'], where: { orderId: { in: orderIds }, kind: { not: 'FEE' } }, _sum: { quantity: true } })).map((row) => [row.orderId, row._sum.quantity ?? 0]),
+      (await client.salesOrderLine.groupBy({ by: ['orderId'], where: { takenOut: false, orderId: { in: orderIds }, kind: { not: 'FEE' } }, _sum: { quantity: true } })).map((row) => [row.orderId, row._sum.quantity ?? 0]),
     )
     // One query after another: a scoped client's transaction has one connection.
     const cells = await client.workOrderSize.findMany({

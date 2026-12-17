@@ -239,7 +239,7 @@ export async function previewOf(db: Reader, actor: Actor, changes: readonly Mass
   if (sheets.length > 0) {
     const pairs = [...new Map(sheets.map((sheet) => [`${sheet.companyId}:${sheet.styleId}`, { companyId: sheet.companyId, styleId: sheet.styleId }])).values()]
     const lines = await db.salesOrderLine.findMany({
-      where: { kind: { not: 'FEE' }, OR: pairs.map((pair) => ({ styleId: pair.styleId, order: { companyId: pair.companyId, status: { in: [...OPEN_ORDER_STATES] } } })) },
+      where: { takenOut: false, kind: { not: 'FEE' }, OR: pairs.map((pair) => ({ styleId: pair.styleId, order: { companyId: pair.companyId, status: { in: [...OPEN_ORDER_STATES] } } })) },
       select: { id: true, seq: true, styleId: true, quantity: true, netAmount: true, costAmount: true, baseSize: true, order: { select: { id: true, number: true, status: true, companyId: true, currency: true, party: { select: { legalName: true, tradeName: true } } } }, style: { select: { code: true } } },
       orderBy: [{ orderId: 'asc' }, { seq: 'asc' }],
       take: MASS_LIMITS.documents + 1,

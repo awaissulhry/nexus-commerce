@@ -352,7 +352,9 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
   // What is left of each line closed short (nothing has shipped in the states an amendment takes): the close's own plan.
   let closing: AmendmentPlan['closing'] = []
   if (close.length > 0) {
-    const closePlan = closeShortPlan(status, shortLinesOf(facts), close)
+    // s2-lines-tabs (R6): the change's new lines stay on the order, so its last old line may be taken out for a new one (as it was deleted before).
+    const added = sent.flatMap((line, index) => (line.id === undefined ? [{ id: `new:${index}`, seq: 0, quantity: 1, shipped: 0, closedShort: false }] : []))
+    const closePlan = closeShortPlan(status, [...shortLinesOf(facts), ...added], close)
     if (Array.isArray(closePlan)) issues.push(...closePlan.map((issue) => ({ path: 'body/lines', message: issue.message })))
     else closing = closePlan.close.map((line) => ({ id: line.id, seq: line.seq, closedShortQuantity: line.closedShortQuantity, shipped: facts.progress.rows.flatMap((row) => (row.lineId === line.id && row.size !== null && row.shipped > 0 ? [{ size: row.size, quantity: row.shipped }] : [])) }))
   }
@@ -369,7 +371,9 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
   const options = new Map<number, EntryOptions>()
   const vat = lines[0] ? storedVat(treatmentOfStored(lines[0])) : null
   const optionsCtx = { companyId: order.companyId, currency: order.currency, basis: priceBasisOf(order.taxMode), vatRatePct: vat && vat.vatNature === null ? vat.vatRatePct : null }
-  // B-OP-014: a line closed short stays on the order as it is (its price kept: a closed line is not billed).
+  // B-OP-014, R6: a line left out stays on the order, closed, with its sizes and its price; the change takes it out of the money
+  // (`takenOut`), as the line deleted before R6. One taken out by an earlier change stays out until it is put back.
+  const closingIds = new Set(closing.map((line) => line.id))
   const inputs: readonly AmendLineInput[] = [...sent, ...closing.map((line) => ({ id: line.id }))]
   // owr-s4-1 (step 1.3; R16 a, R19 a): the ONE price function for the NEW lines — the agreed (or offered) price of each one's product +
   // leather at the step of ALL pieces of that key on the order after the change (the kept lines' pieces count; their own prices never
@@ -510,6 +514,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
       unitCost,
       costAmount: sameSizes ? line.costAmount : scaledCost(unitCost, pieces, order.currency),
       changed: !sameSizes || priceText(unitPrice) !== priceText(line.unitPrice.toString()) || description !== line.description || note !== line.note,
+      ...(closingIds.has(line.id) || (line.takenOut && !reopen.has(line.id)) ? { takenOut: true } : {}), // R6
       ...(line.priceToFollow ? (input.unitPrice === undefined || input.unitPrice === null ? { priceToFollow: true } : { priceToFollow: false, changed: true }) : {}), // owr-s4-ov4c (A19): a typed price ends "to follow"
     })
   }
@@ -791,12 +796,20 @@ export async function amendInCommand(
     return line.id !== null && typed !== undefined && typed !== null && !samePrice(plan.before.lines.find((entry) => entry.id === line.id)!.unitPrice, line.unitPrice) ? [line.id] : []
   })
   const agreedKnown = new Map((typedIds.length > 0 ? await tx.salesOrderLine.findMany({ where: { id: { in: typedIds } }, select: { id: true, agreedUnitPrice: true } }) : []).map((row) => [row.id, row.agreedUnitPrice?.toString() ?? null]))
+  // B-OP-014: a put-back reopens the lines its change closed short, as Reopen lines does (the four columns and the code cleared). R6: first,
+  // so the lines below take their money again.
+  const reopenedIds = [...reopening]
+  for (const lineId of reopenedIds) {
+    await tx.salesOrderLine.update({ where: { id: lineId }, data: { closedShortQuantity: null, closedShortAt: null, closedShortById: null, closeShortReason: null, closedShortReasonCode: null, takenOut: false, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
+  }
+  const closedIds = plan.closing.map((line) => line.id)
   const finalIds: string[] = []
   const optionsWritten: { lineId: string; options: EntryOptions }[] = []
   for (const [index, line] of plan.priced.lines.entries()) {
     const sizesOf = (lineId: string) => line.sizes.map((size) => ({ id: newId(), lineId, partyId: order.partyId, size: size.size, quantity: size.quantity, unitPrice: size.unitPrice, createdAt: now, updatedAt: now, createdById: actorId }))
     if (line.id !== null) {
       finalIds[index] = line.id
+      if (closedIds.includes(line.id)) continue // R6: taken out below, its sizes and price as they are
       if (!line.changed && plan.before.lines.find((entry) => entry.id === line.id)!.netAmount === line.netAmount) continue
       if (line.priceToFollow !== true && facts.lines.find((entry) => entry.id === line.id)?.priceToFollow) await tx.salesOrderLine.update({ where: { id: line.id }, data: { priceToFollow: false }, select: { id: true } }) // owr-s4-ov4c (A19): its price is typed now (or it took another product's price, A40) — the mark goes first (the guard: a marked line stays at 0)
       // owr-s4-2: a price typed on the Prices sheet (HAND) or taken back to the agreed price (AGREED) says so on the line.
@@ -852,17 +865,12 @@ export async function amendInCommand(
     await tx.salesOrderLineSize.createMany({ data: sizesOf(id) })
   }
   // B-OP-014 (order page plan N1), R6: the lines left out, closed as a close of lines closes them (never deleted) with the
-  // amendment's reason; an APPROVED reduction of their cells is done with it.
-  const closedIds = plan.closing.map((line) => line.id)
+  // amendment's reason — and out of the order's money and counts (`takenOut`: net and VAT 0; its sizes, unit price and cost stay for "Put
+  // it back"); an APPROVED reduction of their cells is done with it.
   for (const line of plan.closing) {
-    await tx.salesOrderLine.update({ where: { id: line.id }, data: { closedShortQuantity: line.closedShortQuantity, closedShortAt: now, closedShortById: actorId, closeShortReason: reason, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
+    await tx.salesOrderLine.update({ where: { id: line.id }, data: { closedShortQuantity: line.closedShortQuantity, closedShortAt: now, closedShortById: actorId, closeShortReason: reason, takenOut: true, netAmount: 0, vatAmount: 0, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
   }
   const reducesDone = closedIds.length > 0 ? await reducesDoneInCommand(tools, order, closedIds) : []
-  // B-OP-014: a put-back reopens the lines its change closed short, as Reopen lines does (the four columns and the code cleared).
-  const reopenedIds = [...reopening]
-  for (const lineId of reopenedIds) {
-    await tx.salesOrderLine.update({ where: { id: lineId }, data: { closedShortQuantity: null, closedShortAt: null, closedShortById: null, closeShortReason: null, closedShortReasonCode: null, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
-  }
   // B-W2b-374 (XF3:02): the new lines' options (the order is CONFIRMED, IN_PRODUCTION or READY: amendStateProblem).
   const optionLineIds = await writeEntryOptions(tools, order.partyId, optionsWritten)
   // owr-s2-9b G3: the new charge line (FEE, CHARGE; one piece at its amount, the order's VAT; no sizes, no cost).

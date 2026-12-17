@@ -17,7 +17,7 @@ import { shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
 // B-OM-004 (order money tab M4-B1, B12, M3 §2c): the plan read — paid per step, ON_* covered, hand tags, payments per request.
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PAYMENTS_RECORD, PAYMENTS_VIEW, PAYMENTS_VOID } from '@nexus/factory-domain/payments/permissions'
-import { neverBilledOf, orderMoneyPartsOf } from '@nexus/factory-domain/sales/orders/later-columns' // R6: + neverBilledOf
+import { orderMoneyPartsOf } from '@nexus/factory-domain/sales/orders/later-columns'
 import { coverageOf, overdueOf, planByHandMarkOf, PLAN_BY_HAND_ACTION, settledByOf, undoVerdictOf, type PlanByHandMark, type PlanStep } from '@nexus/factory-domain/sales/orders/money-plan'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -227,16 +227,7 @@ export async function makeScheduleInCommand(
 }
 
 /**
- * R6 (owner round 2026-12-17): the gross of the lines taken out. A line taken out stays on the order with its money and is never billed
- * (later-columns `neverBilledOf`, the order's "still to pay"), so the payment steps ask for what is left of the order without it.
- */
-export async function takenOutGross(db: Reader, orderId: string): Promise<number> {
-  const lines = await db.salesOrderLine.findMany({ where: { orderId, closedShortQuantity: { not: null } }, select: { quantity: true, closedShortQuantity: true, netAmount: true, vatAmount: true } })
-  return neverBilledOf(lines.map((line) => ({ ...line, feeCredited: false })))
-}
-
-/**
- * Inside an amendment's command, after the order's new totals and lines: its OPEN steps made again for the new `gross` less the lines taken out (the deposit,
+ * Inside an amendment's command, after the order's new totals: its OPEN steps made again for the new gross (the deposit,
  * the settled steps and a part-paid before-shipping step stay; factory-domain `remadeSchedule`). A cancelled step's
  * unpaid deposit request is cancelled with it (B-W2a-F2; the caller took the requests' locks first, `lockStepRequests`),
  * and a new before-shipping step gets its own. Returns what changed (nothing for an order without a schedule or an
@@ -258,7 +249,7 @@ export async function remakeScheduleInCommand(
   const hand = await handStepIdsOf(tools.tx, order.id) // B-OM-015: an amendment, or new terms, keep the steps set by hand
   const plan = remadeSchedule(
     rows.map((row) => stored(row, paid, hand)),
-    { gross: gross - (await takenOutGross(tools.tx, order.id)), instalments: await instalmentsOfOrder(tools.tx, order.paymentTermsId), promiseDate: dayOrNull(order.promiseDate) },
+    { gross, instalments: await instalmentsOfOrder(tools.tx, order.paymentTermsId), promiseDate: dayOrNull(order.promiseDate) },
   )
   if (plan.cancel.length === 0 && plan.insert.length === 0) return { cancelled: [] as string[], inserted: [] as string[], overpaid: plan.overpaid }
   const note = options.note ?? `Amendment ${revision}: the schedule was made again for the new total.`

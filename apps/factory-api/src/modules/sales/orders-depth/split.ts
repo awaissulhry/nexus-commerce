@@ -112,7 +112,7 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
     const lines = await readLines(tx, order.id)
     const facts = await sourceOf(tools, lines)
     const plan = planSplit(
-      lines.map((line) => ({ id: line.id, seq: line.seq, kind: line.kind, closedShort: line.closedShortQuantity !== null, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })), hasDeliveries: facts.deliveries.some((row) => row.lineId === line.id), hasOptions: facts.options.has(line.id), toFollow: piecesToFollow(line) /* owr-s2-ov2b */ })),
+      lines.map((line) => ({ id: line.id, seq: line.seq, kind: line.kind, closedShort: line.closedShortQuantity !== null, takenOut: line.takenOut /* R6 */, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })), hasDeliveries: facts.deliveries.some((row) => row.lineId === line.id), hasOptions: facts.options.has(line.id), toFollow: piecesToFollow(line) /* owr-s2-ov2b */ })),
       body.parts.map((part) => ({ lines: part.lines })),
     )
     if (Array.isArray(plan)) throw invalid(plan)

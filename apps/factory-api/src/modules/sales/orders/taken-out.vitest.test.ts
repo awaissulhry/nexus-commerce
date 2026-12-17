@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest'
+import { taxable } from '@nexus/factory-domain/tax/vat-treatment'
+import { moneyWithLinesBack, priceLines, type LineDraft } from './pricing'
+import type { LineRecord } from './store'
+
+/**
+ * s2-lines-tabs (Owner round 2026-12-17, R6 "nothing is ever deleted"), pure: a line a change of the order took out stays on the order
+ * and counts 0 in its money, as the line deleted before; put back, its money comes back to the cent. Every price is made up. The PG half
+ * is daily.pg.vitest.test.ts.
+ */
+
+const VAT = taxable(22)
+const draft = (id: string, seq: number, pieces: number, unitPrice: string, costAmount: number | null, extra: Partial<LineDraft> = {}): LineDraft => ({
+  id, seq, kind: 'SIZE_GRID', styleId: `style-${id}`, styleRevisionId: null, colourwayId: `colour-${id}`, measurementProfileId: null, baseSize: null, description: `Jacket ${id}`, note: null,
+  unitPrice, sizes: [{ size: '50', quantity: pieces, unitPrice: null }], unitCost: null, costAmount, changed: false, ...extra,
+})
+const FEE = { seq: 30, unitPrice: '15', quantity: 1, costAmount: null }
+
+describe('a line taken out by a change counts in no total of the order', () => {
+  it('net, VAT, gross and cost are those of the order without it; the line keeps its pieces and its unit price at 0', () => {
+    const black = draft('black', 10, 4, '19.99', 3000)
+    const red = draft('red', 20, 3, '33.33', 2500)
+    const without = priceLines('NET', 'EUR', VAT, [black], [FEE])
+    const taken = priceLines('NET', 'EUR', VAT, [{ ...red, takenOut: true, seq: 5 }, black], [FEE])
+    expect([taken.netAmount, taken.vatAmount, taken.grossAmount, taken.costAmount]).toEqual([without.netAmount, without.vatAmount, without.grossAmount, without.costAmount])
+    expect(taken.lines.map((line) => [line.id, line.quantity, line.netAmount, line.vatAmount, line.unitPrice])).toEqual([
+      ['red', 3, 0, 0, '33.33'],
+      ['black', 4, without.lines[0]!.netAmount, without.lines[0]!.vatAmount, '19.99'],
+    ])
+    // The charge lines keep their own money beside it.
+    expect(taken.fixed).toEqual(without.fixed)
+    // A line taken out without a cost never hides the cost of the rest.
+    expect(priceLines('NET', 'EUR', VAT, [{ ...red, costAmount: null, takenOut: true }, black]).costAmount).toBe(3000)
+  })
+
+  it('a line whose sizes follow keeps its count', () => {
+    const taken = priceLines('NET', 'EUR', VAT, [draft('a', 10, 2, '10', null), { ...draft('b', 20, 0, '10', null), sizes: [], pieces: 9, takenOut: true }])
+    expect(taken.lines[1]).toMatchObject({ quantity: 9, netAmount: 0 })
+    expect(taken.netAmount).toBe(2000)
+  })
+})
+
+describe('put back, its money comes back to the cent', () => {
+  const order = { taxMode: 'IT_B2B' as const, currency: 'EUR' }
+  const stored = (line: LineDraft, extra: Partial<LineRecord> = {}): LineRecord =>
+    ({ ...line, quantity: line.sizes.reduce((sum, size) => sum + size.quantity, 0), vatRatePct: { toFixed: () => '22' }, vatNature: null, takenOut: false, closedShortQuantity: null, ...extra }) as unknown as LineRecord
+  const black = draft('black', 10, 4, '19.99', 3000)
+  const red = draft('red', 20, 3, '33.33', 2500)
+  const blue = draft('blue', 30, 1, '7.77', 100)
+
+  it('the order is priced again with the line back; a line still out stays at 0; nothing back: no money moves', () => {
+    const lines = [stored(black), stored(red, { takenOut: true, closedShortQuantity: 3 }), stored(blue, { takenOut: true, closedShortQuantity: 1 })]
+    const money = moneyWithLinesBack(order, lines, new Set(['red']))!
+    const whole = priceLines('NET', 'EUR', VAT, [black, red])
+    expect([money.netAmount, money.vatAmount, money.grossAmount, money.costAmount]).toEqual([whole.netAmount, whole.vatAmount, whole.grossAmount, whole.costAmount])
+    expect(money.lines.map((line) => [line.id, line.netAmount])).toEqual([['black', 7996], ['red', 9999], ['blue', 0]])
+    // Closed by "Close line" (never marked): its money stayed, so reopening it writes none.
+    expect(moneyWithLinesBack(order, [stored(black), stored(red, { closedShortQuantity: 3 })], new Set(['red']))).toBeNull()
+  })
+})

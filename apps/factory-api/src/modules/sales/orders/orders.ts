@@ -322,7 +322,7 @@ async function sortedPage(client: Reader, context: OfficeContext, where: Prisma.
   // The brand sort's facts: each order's lines in their order with their style's label, and the labels' names.
   const linesOf = new Map<string, (string | null)[]>()
   if (key === 'brand' && rows.length > 0) {
-    const lines = await client.salesOrderLine.findMany({ where: { orderId: { in: rows.map((row) => row.id) } }, select: { orderId: true, style: { select: { brandPartyId: true } } }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
+    const lines = await client.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: rows.map((row) => row.id) } }, select: { orderId: true, style: { select: { brandPartyId: true } } }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
     for (const line of lines) linesOf.set(line.orderId, [...(linesOf.get(line.orderId) ?? []), line.style.brandPartyId])
   }
   const labels = [...new Set([...linesOf.values()].flat().filter((party): party is string => party !== null))]
@@ -396,7 +396,7 @@ export async function listOrders(caller: CommandCaller, query: ListQuery) {
       nextCursor = rows.length > query.limit ? page[page.length - 1]!.id : null
     }
     const ids = page.map((row) => row.id)
-    const lines = ids.length > 0 ? await client.salesOrderLine.groupBy({ by: ['orderId'], where: { orderId: { in: ids } }, _sum: { quantity: true }, _count: { _all: true } }) : []
+    const lines = ids.length > 0 ? await client.salesOrderLine.groupBy({ by: ['orderId'], where: { takenOut: false, orderId: { in: ids } }, _sum: { quantity: true }, _count: { _all: true } }) : []
     // B-TH-017: + the request's id (its deposit invoice) and every shipment (their delivery notes).
     const deposits = ids.length > 0 ? await client.depositRequest.findMany({ where: { orderId: { in: ids }, ...ORDER_DEPOSIT_ONLY }, select: { id: true, orderId: true, status: true, dueDate: true }, orderBy: { dueDate: 'asc' } }) : []
     // B-OP-043 (order page N6, lines-derived): the orders' shipments — made for them or carrying their garments — each with the

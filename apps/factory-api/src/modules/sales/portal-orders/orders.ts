@@ -406,6 +406,7 @@ export function progressOfLines(lines: readonly PortalLine[], shipped: readonly 
     shipped,
     invoiced: [],
     closedShort: new Set(lines.filter((line) => line.closedShortQuantity !== null).map((line) => line.id)),
+    takenOut: new Set(lines.filter((line) => line.takenOut).map((line) => line.id)), // s2-lines-tabs (R6): in no total
   })
 }
 
@@ -429,7 +430,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
   const reader = portalReader(app, request)
   const order = await partnerOrder(request, reader, orderId)
   const read = await request.withClient(async (client) => {
-    const lines = await readLines(client, [order.id])
+    const lines = await readLines(client, [order.id], { takenOut: true }) // s2-lines-tabs (R6): the Lines tab shows them, closed
     const states = await readLineStates(client, order.id, lines) // s2-lines-tabs: the Status column
     const lineFiles = await readLineFiles(client, lines.map((line) => line.id), reader.seesPrices)
     const shipments = (await readShipments(client, [order.id])).filter((row) => SHOWN_SHIPMENT_STATUSES.includes(row.status))
@@ -550,6 +551,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       requestedDate: dayOrNull(line.requestedDate),
       promiseDate: dayOrNull(line.promiseDate),
       closedShort: line.closedShortQuantity === null ? null : { quantity: line.closedShortQuantity, on: line.closedShortAt ? businessDate(line.closedShortAt) : null },
+      takenOut: line.takenOut, // s2-lines-tabs (R6)
       sizes: rows.map((row) => ({ size: row.size, ordered: row.ordered, shipped: row.shipped, open: row.toShip, closedShort: row.closedShort, unitPrice: asMoney('price', priceOf(row.size)) })),
       pieces: { ordered: totals.ordered, shipped: totals.shipped, open: totals.toShip },
       // owr-s1-ordwait (FINISH PORTAL H5 + H6 on the ORDER; P rec.js:508, :521, files.js:31): the pieces whose sizes come later (S2's ONE

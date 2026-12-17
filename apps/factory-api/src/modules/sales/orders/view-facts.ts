@@ -29,7 +29,7 @@ export interface OrderPieces {
 }
 
 export async function piecesOf(client: Reader, where: Prisma.SalesOrderWhereInput): Promise<Map<string, OrderPieces>> {
-  const lines = await client.salesOrderLine.groupBy({ by: ['orderId'], where: { order: where }, _sum: { quantity: true, closedShortQuantity: true } })
+  const lines = await client.salesOrderLine.groupBy({ by: ['orderId'], where: { takenOut: false, order: where }, _sum: { quantity: true, closedShortQuantity: true } })
   // B-OP-043 (order page N6, lines-derived): the shipments that left made for these orders or carrying their garments; each
   // order's shipped pieces are its own lines' (a shared shipment counts on each order).
   const shipments = await client.shipment.findMany({ where: { OR: [{ salesOrder: where }, { lines: { some: { salesOrderLine: { order: where } } } }], status: { in: [...LEFT] } }, select: { id: true } })
@@ -41,7 +41,7 @@ export async function piecesOf(client: Reader, where: Prisma.SalesOrderWhereInpu
 }
 
 export async function invoicedByOrder(client: Reader, where: Prisma.SalesOrderWhereInput): Promise<Map<string, Invoiced>> {
-  const lines = await client.salesOrderLine.findMany({ where: { order: where }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true } })
+  const lines = await client.salesOrderLine.findMany({ where: { takenOut: false, order: where }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true } })
   if (lines.length === 0) return new Map()
   const billed = await client.invoiceLine.findMany({
     where: { salesOrderLine: { order: where }, kind: { in: ['GOODS', 'SERVICE'] } },

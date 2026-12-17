@@ -80,7 +80,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
       take: SEEN_MAX,
     })
     const orderIds = orders.map((order) => order.id)
-    const lines = orderIds.length > 0 ? await client.salesOrderLine.findMany({ where: { orderId: { in: orderIds }, kind: { not: 'FEE' } }, select: { id: true, orderId: true, styleId: true, quantity: true /* owr-s1-f12a */ }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] }) : []
+    const lines = orderIds.length > 0 ? await client.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: orderIds }, kind: { not: 'FEE' } }, select: { id: true, orderId: true, styleId: true, quantity: true /* owr-s1-f12a */ }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] }) : []
     // owr-s1-f12a (OFFICE-ORDERS 45; P office.js:81 "customer · N pieces · state"): an order's pieces (its lines, the charges not).
     const orderPieces = new Map<string, number>()
     for (const line of lines) orderPieces.set(line.orderId, (orderPieces.get(line.orderId) ?? 0) + line.quantity)
