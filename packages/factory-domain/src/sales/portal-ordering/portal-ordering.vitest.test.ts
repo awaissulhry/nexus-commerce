@@ -7,7 +7,7 @@ import { EVENT_DEFINITIONS } from '../../events/catalogue'
 import { ATTENTION_KINDS, KIND_RULES } from '../../insights/attention'
 import { decisionProblem, PROBLEM_PARTS, refuseReasonProblem, withdrawProblem } from './office'
 import { PORTAL_ADDRESSES_MANAGE, PORTAL_ADDRESSES_VIEW, PORTAL_CATALOGUE_VIEW, PORTAL_ORDER_DRAFTS_EDIT, PORTAL_ORDER_REQUESTS_MANAGE, PORTAL_ORDERING_PERMISSIONS } from './permissions'
-import { reorderPlan, type ReorderFacts } from './reorder'
+import { ownDesignPlan, reorderPlan, type ReorderFacts } from './reorder'
 import { PPE_CATEGORIES } from '../../product/styles/rules'
 import { PPE_WORDS } from './rules'
 import { draftTotals, headerProblems, heldWords, lineProblems, lineShapeProblems, mayOffer, offeredSizes, rangeLabel, type LineFacts } from './rules'
@@ -288,6 +288,15 @@ describe('reorder (SAL-072)', () => {
     expect(reorderPlan(past, null, true).addable).toBe(false)
     expect(reorderPlan({ ...past, kind: 'MADE_TO_MEASURE' }, now(), true).notices.map((entry) => entry.code)).toEqual(['MADE_TO_MEASURE'])
     expect(reorderPlan(past, now({ offered: ['48'] }), true)).toMatchObject({ addable: false, sizes: [] })
+  })
+
+  it('copies the customer’s own design that is not offered today with the sizes it had: never "no longer sold", never a price', () => {
+    expect(ownDesignPlan(past, { name: 'Red', active: true })).toEqual({ addable: true, needsColour: false, sizes: past.sizes, notices: [] })
+    const gone = ownDesignPlan(past, { name: 'Red', active: false })
+    expect(gone).toMatchObject({ addable: false, needsColour: true, sizes: past.sizes })
+    expect(gone.notices[0]!.words.en).toBe('Red is discontinued: choose another colour')
+    expect(ownDesignPlan({ ...past, kind: 'MADE_TO_MEASURE' }, { name: 'Red', active: true }).notices.map((entry) => entry.code)).toEqual(['MADE_TO_MEASURE'])
+    expect(ownDesignPlan({ ...past, sizes: [] }, { name: 'Red', active: true })).toMatchObject({ addable: false, notices: [{ code: 'NO_SIZES_LEFT' }] })
   })
 })
 
