@@ -115,7 +115,7 @@ describe('the Customer request source: one row per request, one per batch (PW-12
     const rows = rowsOf('waiting', { tasks: [], quotes: [], items: [], requests: groups })
     expect(rows.map((row) => row.source)).toEqual(['request', 'request'])
     expect(rows.every((row) => row.kind === REQUEST_INBOX_KIND)).toBe(true)
-    expect(filterRows(rows, { kind: 'ORDER_CHANGE_REQUEST', q: '', changed: false }, () => '')).toHaveLength(2)
+    expect(filterRows(rows, { f: 'kind:ORDER_CHANGE_REQUEST', q: '', changed: false }, () => '')).toHaveLength(2)
     expect(rows.map(openIdOf)).toEqual([RUSH.id, BATCH])
     for (const row of rows) {
       expect(heldOf(row, free)).toBeNull()

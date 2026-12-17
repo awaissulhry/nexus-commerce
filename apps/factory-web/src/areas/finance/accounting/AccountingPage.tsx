@@ -468,7 +468,7 @@ export function AccountingPage() {
     onOpenLock: (target) => openLock(target),
     onCloseLock: () => {
       setLockDialog(null)
-      if (address.lock) router.replace(accountingHref(prefix, { status: address.status, year: address.year ? String(address.year) : null }), { scroll: false })
+      if (address.lock) router.replace(accountingHref(prefix, { f: address.f }), { scroll: false })
     },
     dialogLock: {
       ...lockActions(lockDialog, setDialogPanel),

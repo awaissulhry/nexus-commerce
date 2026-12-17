@@ -19,7 +19,8 @@ import { checkerFor, checksAsked, readGateStyle, readMarkets, styleLabelTemplate
 import { crViGapLots, expiriesOf } from '../reports/facts'
 // B-W2b-288 (FU2:02): the markets a style is sold in (Style.marketCodes): a market it leaves out is "Not sold there".
 import { boardMarketsOf, notSoldCell, rowStateOf, standingOf } from './markets'
-import { styleReached } from '../wall' // fix-pr-8
+import { CERTIFICATE_SCOPE } from '../certificates/certificates'
+import { optionalStyleWall, styleReached } from '../wall' // fix-pr-8
 
 /**
  * The compliance status board's reads (B-W2b-254; PRD-277, PRD-271; design compliance.status SCR-119, screens B-W2b-266):
@@ -239,7 +240,7 @@ function actionsOf(matrix: Matrix): ActionInput[] {
   return matrix.shown.flatMap((row) => row.cells.filter((cell) => cell.state !== 'NOT_SOLD').map((cell) => ({ styleId: row.style.id, styleCode: row.style.code, marketCode: cell.marketCode, marketName: names.get(cell.marketCode) ?? cell.marketCode, cell: cell.summary })))
 }
 
-const certificateWhere = (context: OfficeContext): Prisma.CertificateWhereInput => scopeWhere(actorOf(context), CERTIFICATES_VIEW, { company: { field: 'companyId', nullable: true } }) as Prisma.CertificateWhereInput
+const certificateWhere = (context: OfficeContext): Prisma.CertificateWhereInput => scopeWhere(actorOf(context), CERTIFICATES_VIEW, CERTIFICATE_SCOPE) as Prisma.CertificateWhereInput
 
 /** GET /compliance/status/board */
 export async function statusBoard(request: FastifyRequest, query: BoardQuery) {
@@ -362,7 +363,7 @@ export async function statusExpiries(request: FastifyRequest, query: { readonly 
     const actor = actorOf(context)
     const answer = await expiriesOf(db, { actor, company: null, brand: null, today: day, sight: { certificates: true, register: false, lots: false, shipments: false } }, months, null)
     const claims = await db.sustainabilityClaim.findMany({
-      where: { AND: [scopeWhere(actor, CERTIFICATES_VIEW, { company: 'companyId' }) as Prisma.SustainabilityClaimWhereInput, { status: 'APPROVED', validUntil: { gte: new Date(`${day}T00:00:00Z`), lte: new Date(`${answer.end}T00:00:00Z`) } }] },
+      where: { AND: [scopeWhere(actor, CERTIFICATES_VIEW, { company: 'companyId' }) as Prisma.SustainabilityClaimWhereInput, optionalStyleWall(actor, CERTIFICATES_VIEW), { status: 'APPROVED', validUntil: { gte: new Date(`${day}T00:00:00Z`), lte: new Date(`${answer.end}T00:00:00Z`) } }] },
       select: { id: true, code: true, kind: true, status: true, validUntil: true, approvedAt: true },
       orderBy: [{ validUntil: 'asc' }, { code: 'asc' }],
       take: 500,

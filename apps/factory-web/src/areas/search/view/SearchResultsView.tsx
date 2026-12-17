@@ -268,6 +268,7 @@ function Results({ model, actions }: { model: SearchResultsViewModel; actions?: 
             : listFilter(SEARCH_FILTERS, {
                 term: model.f,
                 onTerm: (f) => actions?.onBar?.(f),
+                words: {},
                 labels: { type: t('col.type'), status: t('col.status'), company: t('col.company') },
                 says: { type: (value) => t(chipKey(value)), status: (value) => (statusKey(value) ? t(statusKey(value)!) : undefined) },
               })

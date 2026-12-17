@@ -472,7 +472,7 @@ export const MACHINES_BAR = addressBar<typeof MACHINE_FILTERS, MachineRowsAddres
   older: { nextCheck: (address) => (address.need === 'checks' ? 'overdue' : null), ce: (address) => (address.need === 'ce' ? 'no' : null) },
   cleared: { need: null },
 })
-const NEED_ASKS = { ce: ['ce', 'no'], checks: ['nextCheck', 'late'] } as const
+const NEED_ASKS: Readonly<Record<'ce' | 'checks', readonly [key: string, value: string]>> = { ce: ['ce', 'no'], checks: ['nextCheck', 'late'] }
 /** A depth tile is on: the bar asks exactly what it says. */
 export function needOn(address: MachineRowsAddress, need: 'ce' | 'checks'): boolean {
   return tileOn(MACHINE_FILTERS, MACHINES_BAR.term(address), ...NEED_ASKS[need])

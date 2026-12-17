@@ -79,6 +79,7 @@ export function KitsLens({ model, actions, onHelp }: { model: PpePageModel; acti
     term: KITS_BAR.term(address),
     onTerm: (term) => actions?.onAddress?.(KITS_BAR.change(address, term)),
     labels: { ppe: t('issues.col.item') },
+    words: {},
     hide: scope.allSites ? [] : ['site'],
   })
 

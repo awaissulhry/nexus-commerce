@@ -2,13 +2,18 @@ import { describe, expect, it } from 'vitest'
 import type { ListFilterSpec } from '@nexus/factory-domain/views/filters/spec'
 import { ACCIDENT_LOG_FILTERS, ASKED_DECLARATION_FILTERS, DECLARATION_FILTERS, GATE_FEED_FILTERS, LOT_TEST_FILTERS, MATERIAL_PROFILE_FILTERS, REGISTER_FILTERS, SAFETY_REPORT_FILTERS, STATUS_BOARD_FILTERS, SUSTAINABILITY_CLAIM_FILTERS, TECHNICAL_FILE_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance'
 import type { CommandCaller } from '../../core/command'
-import { listCertificates } from '../../modules/compliance/certificates/certificates'
+import { certificateDetail, listCertificates } from '../../modules/compliance/certificates/certificates'
+import { certificateDepth } from '../../modules/compliance/certificates-depth/depth'
+import { changeViews } from '../../modules/compliance/register-of-rules/store'
+import { renewalsView } from '../../modules/compliance/renewals/renewals'
+import { expiriesOf } from '../../modules/compliance/reports/facts'
+import { actorOf } from '../../core/context'
 import { listDeclarations } from '../../modules/compliance/declarations/read'
 import { listRequests } from '../../modules/compliance/declarations-asked/read'
 import { listProfiles } from '../../modules/compliance/material-profiles/profiles'
 import { claimCounts, listClaims } from '../../modules/compliance/claims/reads'
 import { gateFeed } from '../../modules/compliance/gates/events'
-import { statusActions, statusBoard } from '../../modules/compliance/status/board'
+import { statusActions, statusBoard, statusExpiries } from '../../modules/compliance/status/board'
 import { countEntries, listEntries } from '../../modules/compliance/register/register'
 import { listFiles } from '../../modules/compliance/techfiles/files'
 import { countLots, listLots } from '../../modules/quality/lab/lots'
@@ -64,6 +69,48 @@ describe('N33 — the compliance lists', () => {
     // Its styles, and the finished items of its styles.
     expect(seen[1]!.split('brandPartyId').length - 1).toBeGreaterThanOrEqual(2)
     expect(seen[1]).toContain(brand)
+  })
+
+  it('the brand wall on a certificate’s own page, its parts, its renewal, a change of a standard and "What expires next"', async () => {
+    const brand = '0190f0e2-7777-7000-8000-000000000001'
+    const id = '0190f0e2-7777-7000-8000-000000000002'
+    const day = new Date('2026-01-01')
+    const row = { id, companyId: null, holderPartyId: null, standard: 'EN 17092-3:2020', number: 'C-1', status: 'VALID', validFrom: day, validTo: day, createdAt: day, updatedAt: day, statusChangedAt: null, notifiedBodyId: null, notifiedBodyNumber: '0000', performanceLevels: null, baseCertificateId: null, successorId: id, successor: { id, number: 'C-2', validFrom: day, validTo: day, status: 'VALID' }, renews: null }
+    const asked = async (parties: 'all' | string[], read: (db: never, actor: never, context: never) => Promise<unknown>) => {
+      const seen: Record<string, string[]> = { certificate: [], certificateCoverage: [], sustainabilityClaim: [], supplierDeclarationRequest: [] }
+      const spied = Object.fromEntries(Object.keys(seen).map((model) => [model, new Proxy({}, {
+        get: (_, method: string) => async (args: { where?: unknown }) => {
+          if (method === 'findMany' || method === 'count') seen[model]!.push(JSON.stringify(args.where))
+          if (method === 'count') return 3
+          return model === 'certificate' && method.startsWith('findUnique') ? row : []
+        },
+      })]))
+      const caller = askOnlyCaller({ ...spied } as never, ['compliance.certificates.view']) as unknown as { factoryContext: { grants: { parties: unknown }[] } }
+      caller.factoryContext.grants[0]!.parties = parties
+      const db = new Proxy(client as object, { get: (target, key: string) => spied[key] ?? (target as Record<string, unknown>)[key] })
+      const answer = await read(db as never, actorOf(caller.factoryContext as never) as never, caller.factoryContext as never)
+      return { answer, seen }
+    }
+    // Its page: the names of the customers the person works with; the count as it is, as the list says it.
+    const page = (parties: 'all' | string[]) => asked(parties, (db, actor) => certificateDetail(db, actor, id))
+    expect((await page('all')).seen.certificateCoverage!.join()).not.toContain('brandPartyId')
+    const limited = await page([brand])
+    expect(limited.seen.certificateCoverage!.filter((where) => where.includes('brandPartyId') && where.includes(brand))).toHaveLength(1)
+    expect(limited.answer).toMatchObject({ coverage: [], coverageCount: 3 })
+    // Its parts and its renewal.
+    for (const read of [(db: never, _actor: never, context: never) => certificateDepth(db, context, id, '2026-01-02'), (db: never, actor: never) => renewalsView(db, actor, id, id, '2026-01-02')]) {
+      const { seen } = await asked([brand], read)
+      expect(seen.certificateCoverage!.length).toBeGreaterThan(0)
+      for (const where of seen.certificateCoverage!) expect(where).toContain('brandPartyId')
+    }
+    // A change of a standard names no certificate another customer holds; the calendar neither (nor its claims).
+    const change = { id, standardId: id, newStandardId: null, certificateIds: [id], typeChangeReviewIds: [], taskId: null, noticedById: null, assessedById: null, closedById: null, kind: 'AMENDED', status: 'NOTICED', noticedAt: day, createdAt: day, transitionEndsOn: null, assessedAt: null, closedAt: null }
+    expect((await asked([brand], (db, actor) => changeViews(db, [change] as never, '2026-01-02', actor))).seen.certificate!.join()).toContain('holderPartyId')
+    const calendar = await asked([brand], (db, actor) => expiriesOf(db, { actor, company: null, brand: null, today: '2026-01-02', sight: { certificates: true, register: false, lots: false, shipments: false } }, 12, null))
+    expect(calendar.seen.certificate!.join()).toContain('holderPartyId')
+    expect(calendar.seen.supplierDeclarationRequest!.join()).toContain('partyId')
+    const board = await asked([brand], (db, _actor, context) => statusExpiries({ factoryContext: context, withClient: (work: (client: never) => unknown) => work(db) } as never, {}))
+    expect(board.seen.sustainabilityClaim!.join()).toContain('brandPartyId')
   })
 
   it('the accident log: "to tell" and the order are decided over every accident, not over the page', () => {

@@ -114,6 +114,7 @@ export function GapsLens({ model, actions, onHelp }: { model: PpePageModel; acti
     term: GAPS_BAR.term(address),
     onTerm: (term) => actions?.onAddress?.(GAPS_BAR.change(address, term)),
     labels: { date: t('gaps.col.lastIssue'), ppe: t('issues.col.item') },
+    words: {},
     hide: scope.allSites ? [] : ['site'],
   })
 

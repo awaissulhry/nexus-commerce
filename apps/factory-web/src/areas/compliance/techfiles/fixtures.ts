@@ -80,7 +80,7 @@ export const designScreen = defineDesignScreen<ListDesignModel>({
     { id: 'normal', label: 'Owner: tiles and the grid of five files', model: list('owner'), note: 'The Annex III bar, risk, tests, production control (2 of 4 batches) and the row verbs.' },
     { id: 'tile-items', label: 'Tile "Items missing" pressed (a saved filter)', model: list('owner', { address: { ...EMPTY_ADDRESS, tile: 'ITEMS_MISSING' } }, ready({ ...LIST, files: [FILES[0]!, FILES[2]!, FILES[4]!] })) },
     { id: 'tile-batches', label: 'Tile "Batches without evidence" pressed', model: list('owner', { address: { ...EMPTY_ADDRESS, tile: 'BATCHES_WITHOUT_EVIDENCE' } }, ready({ ...LIST, files: [FILES[0]!] })) },
-    { id: 'filtered-none', label: 'Filters that match nothing: Clear filters', model: list('owner', { address: { ...EMPTY_ADDRESS, q: 'XYZ', status: 'ARCHIVED' } }, ready({ ...LIST, files: [] })) },
+    { id: 'filtered-none', label: 'Filters that match nothing: Clear filters', model: list('owner', { address: { ...EMPTY_ADDRESS, q: 'XYZ', f: 'status:ARCHIVED' } }, ready({ ...LIST, files: [] })) },
     { id: 'empty', label: 'No technical file yet: New technical file', model: list('owner', {}, ready({ ...LIST, files: [], tiles: { complete: 0, withItemsMissing: 0, itemsMissing: 0, batchesWithoutEvidence: 0, retentionEndingInYear: 0, onLegalHold: 0, authorityPacksSentThisYear: 0 } })) },
     { id: 'loading', label: 'Loading: skeletons, "Still loading" after a second', model: list('owner', {}, LOADING) },
     { id: 'error', label: 'The read failed: the tiles and the grid say so, Try again', model: list('owner', {}, failed('problem.unavailable')) },

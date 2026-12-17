@@ -8,7 +8,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { downloadText, useLive } from '../../_shared/hooks'
 import { readProblem, romeToday, withParams } from '../../_shared/model'
 import { csvOf, PAY_DEPTH, payProblem, scoped, type PayProblem, type Phrase } from '../../payments/riba/depth'
-import { changeStop, liftStop, listStops, STOP_REFUSALS, STOPS_LIMIT, type ReminderStop } from './api'
+import { changeStop, liftStop, listStops, STOP_REFUSALS, STOPS_LIMIT, type ReminderStop, type StopState } from './api'
 import { stopsCanOf, stopsTouched } from './model'
 // N33: the rows and the filter bar, in the page's address (`?stops=all`, `?f4=`).
 import { STOP_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
@@ -32,7 +32,7 @@ export function ReminderStops({ prefix }: { prefix: string }) {
   const params = useSearchParams()
   const f = termOfAddress(params, 'f4')
   // A state picked in the bar shows every stop of that state.
-  const state = params.get('stops') === 'all' || valuesIn(STOP_FILTERS, f, 'state').length > 0 ? 'all' : 'holding'
+  const state: StopState = params.get('stops') === 'all' || valuesIn(STOP_FILTERS, f, 'state').length > 0 ? 'all' : 'holding'
   const go = (next: Readonly<Record<string, string | null>>) => router.replace(`${pathname}${withParams(params.toString(), next)}`, { scroll: false })
   const [stops, setStops] = useState<ReminderStop[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)

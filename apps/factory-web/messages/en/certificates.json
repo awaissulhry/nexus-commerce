@@ -419,6 +419,7 @@
     "title": "What it covers",
     "intro": "Per style: its colourways × sizes. A part (a protector) is listed below.",
     "add": "Add coverage",
+    "unnamed": "It covers {covers}. Some are of customers outside your role: their names are not shown.",
     "empty": {
       "title": "It covers nothing yet",
       "draft": "Add the styles (or the protector) the notified body examined, with their colourways and sizes.",

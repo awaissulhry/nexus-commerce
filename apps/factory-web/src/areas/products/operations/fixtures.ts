@@ -79,7 +79,7 @@ export const designScreen = defineDesignScreen<OperationsListViewModel>({
     { id: 'archived-selected', label: 'Archived ones selected', model: { ...base, filters: { ...base.filters, view: 'archived' }, rows: { items: [OPERATIONS[7]!], more: false, count: 1, problem: null }, selected: [OPERATIONS[7]!.id] }, note: 'Reactivate 1 in place of Archive.' },
     { id: 'tile-differs', label: 'Tile: minutes differ', model: { ...base, filters: { ...base.filters, view: 'differs' }, rows: { items: [OPERATIONS[1]!, OPERATIONS[3]!], more: false, count: 2, problem: null } } },
     { id: 'tile-unused', label: 'Tile: in no routing', model: { ...base, filters: { ...base.filters, view: 'unused' }, rows: { items: [OPERATIONS[4]!], more: false, count: 1, problem: null } } },
-    { id: 'filtered', label: 'Filtered: sewing, searched', model: { ...base, filters: { view: 'open', q: 'zip', kind: 'SEWING', f: '' }, rows: { items: [OPERATIONS[2]!], more: false, count: 1, problem: null } } },
+    { id: 'filtered', label: 'Filtered: sewing, searched', model: { ...base, filters: { ...base.filters, q: 'zip', f: 'department:SEWING' }, rows: { items: [OPERATIONS[2]!], more: false, count: 1, problem: null } } },
     { id: 'many', label: 'More than a page', model: { ...base, rows: { items: open, more: true, count: 96, problem: null } } },
     { id: 'updates', label: 'Live changes waiting', model: { ...base, updates: 1 } },
     { id: 'notice', label: 'After archiving two', model: { ...base, notice: { key: 'operations.notice.archived', tone: 'success', params: { count: 2 } } } },

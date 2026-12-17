@@ -474,7 +474,7 @@ export function registerChecks(certificate: CertificateDetail, today: string): R
     { id: 'pdf', ok: certificate.hasPdf },
     { id: 'data', ok: problems.length === 0, problems },
     { id: 'validity', ok: isBusinessDate(certificate.validTo) && daysBetween(today, certificate.validTo) >= 0 },
-    { id: 'coverage', ok: certificate.coverage.some((entry) => entry.status === 'ACTIVE') },
+    { id: 'coverage', ok: certificate.coverageCount > 0 },
   ]
 }
 
@@ -543,6 +543,9 @@ export interface LapseCell {
   colourwayCode: string
   size: string
 }
+
+/** The brand wall: it covers more than the person sees named (a private-label style of a customer outside their role). The count is the list's own. */
+export const coversUnnamed = (certificate: Pick<CertificateDetail, 'coverage' | 'coverageCount'>): boolean => certificate.coverageCount > certificate.coverage.filter((entry) => entry.status === 'ACTIVE').length
 
 /** At most this many garments are asked about in one check (a gate call each). */
 export const LAPSE_MAX = 200

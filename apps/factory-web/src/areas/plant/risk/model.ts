@@ -348,7 +348,7 @@ export const tilesOf = (counts: CountsAnswer | null): Tile[] =>
   })
 
 /** The list a tile speaks about, and what it asks there: a view of the plan, or one field of a bar. */
-const TILE_ASKS = { reviews: ['review', 'late,next-30-days'], signatures: ['state', 'AWAITING_SIGNATURES'], roles: ['missing', 'KIT,TRAINING'] } as const
+const TILE_ASKS: Readonly<Record<'reviews' | 'signatures' | 'roles', readonly [key: string, value: string]>> = { reviews: ['review', 'late,next-30-days'], signatures: ['state', 'AWAITING_SIGNATURES'], roles: ['missing', 'KIT,TRAINING'] }
 const askOf = ([key, value]: readonly [string, string]): string => `${key}:${value}`
 export const tileList = (id: TileId): 'measures' | 'assessments' | 'roles' => (id === 'measuresOverdue' || id === 'measuresDueSoon' ? 'measures' : id === 'rolesWithoutKitOrTraining' ? 'roles' : 'assessments')
 

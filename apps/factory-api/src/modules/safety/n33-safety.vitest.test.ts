@@ -21,7 +21,7 @@ const ID = '0190f0e2-6666-7000-8000-000000000001'
 const OTHER = '0190f0e2-6666-7000-8000-000000000002'
 const UNKNOWN = /does not know one of these filters/
 const { client } = askOnlyClient()
-const as = (...permissions: string[]) => askOnlyCaller(client, permissions)
+const as = (...permissions: `${string}.${string}`[]) => askOnlyCaller(client, permissions)
 
 describe('N33 — Incidents', () => {
   const caller = as('safety.incidents.view')

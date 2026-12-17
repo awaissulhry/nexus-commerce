@@ -110,8 +110,8 @@ export const PLANT_FILTERS: readonly FilterSource[] = [
   }),
   // The library of data sheets is read whole: its own rows name the languages and the sites.
   filterSource(CHEMICAL_FILTERS, safetyDoor, SAFETY_VIEW, {
-    cabinet: inSafety((wall) => plainChoices(async ({ db, actor }) => (await db.chemical.findMany({ where: wall(actor), distinct: ['cabinetCode'], select: { cabinetCode: true } })).map((row) => row.cabinetCode))),
-    place: inSafety((wall) => plainChoices(async ({ db, actor }) => (await db.chemical.findMany({ where: wall(actor), distinct: ['storagePlace'], select: { storagePlace: true } })).map((row) => row.storagePlace))),
+    cabinet: inSafety((wall) => plainChoices(async ({ db, actor }) => (await db.chemical.findMany({ where: wall<Prisma.ChemicalWhereInput>(actor), distinct: ['cabinetCode'], select: { cabinetCode: true } })).map((row) => row.cabinetCode))),
+    place: inSafety((wall) => plainChoices(async ({ db, actor }) => (await db.chemical.findMany({ where: wall<Prisma.ChemicalWhereInput>(actor), distinct: ['storagePlace'], select: { storagePlace: true } })).map((row) => row.storagePlace))),
     site: inSafety((wall) => siteChoices((actor) => ({ chemicals: { some: wall(actor) } }))),
   }),
   filterSource(DIE_FILTERS, plantDoor, PLANT_VIEW, {

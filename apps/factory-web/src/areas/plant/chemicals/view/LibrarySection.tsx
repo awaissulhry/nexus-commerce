@@ -44,6 +44,7 @@ export function LibrarySection({ model, actions, onHelp }: { model: ChemicalsPag
       site: rowChoices(answer?.sheets ?? null, (row) => ({ value: row.siteId, label: `${row.site.code} · ${row.site.name}` })),
     },
     hide: scope.allSites ? [] : ['site'],
+    words: {},
   })
 
   const columns = useMemo<ColDef<LibraryRow>[]>(() => {

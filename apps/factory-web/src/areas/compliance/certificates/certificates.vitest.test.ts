@@ -22,6 +22,7 @@ import {
   checkHeld,
   coverageGrid,
   coverageHeld,
+  coversUnnamed,
   defaultLapseDate,
   draftFieldOf,
   draftProblems,
@@ -187,6 +188,31 @@ describe('Register: the checklist and its held reasons', () => {
     expect(registerHeld(ready, owner, TODAY)).toBeNull()
     expect(registerHeld(ready, production, TODAY)).toBe('held.manage')
     expect(registerHeld(demoDetail(byNumber('CERT-DEMO-0001'), COVERAGE_0001), owner, TODAY)).toBe('held.notDraft')
+  })
+})
+
+describe('the brand wall: a certificate that covers more than the person sees named', () => {
+  const render = (certificate: ReturnType<typeof demoDetail>) => {
+    const shown = recordScreen.cases.find((item) => item.id === 'some-customers')!.model
+    const View = recordScreen.view as ComponentType<{ model: unknown }>
+    const model = { ...shown, model: { ...shown.model, detail: { ...shown.model.detail, value: certificate } } }
+    return renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell']) }, createElement(View, { model }))).replace(/<!-- -->/g, '')
+  }
+  const whole = demoDetail(byNumber('CERT-DEMO-0001'), COVERAGE_0001)
+
+  it('says how many it covers in the list’s words, and that some names are not shown; never "It covers nothing yet"', () => {
+    expect(coversUnnamed(whole)).toBe(false)
+    expect(render(whole)).not.toContain('their names are not shown')
+    const none = { ...whole, coverage: [] }
+    expect(coversUnnamed(none)).toBe(true)
+    const html = render(none)
+    expect(html).toContain('It covers 3 styles or parts. Some are of customers outside your role: their names are not shown.')
+    expect(html).not.toContain('It covers nothing yet')
+  })
+
+  it('a draft may be registered by what it covers, also when the person does not see the name', () => {
+    expect(registerChecks({ ...whole, coverage: [] }, TODAY).find((check) => check.id === 'coverage')!.ok).toBe(true)
+    expect(registerChecks({ ...whole, coverage: [], coverageCount: 0 }, TODAY).find((check) => check.id === 'coverage')!.ok).toBe(false)
   })
 })
 

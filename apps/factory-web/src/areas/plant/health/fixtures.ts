@@ -182,7 +182,7 @@ export const designScreen = defineDesignScreen<HealthCase>({
       label: 'Nothing due, no judgements yet',
       model: base('hr', { frame: ready({ ...frameFor('hr'), tiles: { overdue: 0, dueIn30: 0, beforeTask: 0, returnVisits: 0, unfitEnding: 0 } }), due: ready({ rows: [], more: false, at: NOW }), judgements: ready({ rows: [], more: false }) }),
     },
-    { id: 'filtered-empty', label: 'Filters match nothing', model: base('hr', { due: ready({ rows: [], more: false, at: NOW }) }, { type: 'END_OF_EMPLOYMENT' }) },
+    { id: 'filtered-empty', label: 'Filters match nothing', model: base('hr', { due: ready({ rows: [], more: false, at: NOW }) }, { f: 'type:END_OF_EMPLOYMENT' }) },
     { id: 'no-permission', label: 'Production manager: no access (said; nothing read)', model: base('production') },
     { id: 'read-only', label: 'Read-only role: no access to health data', model: base('readOnly') },
     { id: 'keys', label: 'Keyboard shortcuts (?)', model: base('hr', { keysOpen: true }) },

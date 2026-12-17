@@ -594,7 +594,7 @@ async function checkEvidence(tx: Reader, file: FileRow, evidence: Evidence, at =
   if (evidence.recordType && evidence.recordId) {
     const resolved = (await resolveRecords(tx, [{ recordType: evidence.recordType, recordId: evidence.recordId }])).get(`${evidence.recordType}:${evidence.recordId}`)
     if (!resolved) throw new ValidationError('The evidence record is not there.', [{ path: `${at}/recordId`, message: `There is no such ${evidence.recordType} (or not one you can see).` }])
-    if (resolved.styles !== null && !resolved.styles.includes(file.styleId)) throw new ValidationError('The evidence is of another style.', [{ path: `${at}/recordId`, message: `${resolved.label} is not this style's: link this style's own records.` }])
+    if (resolved.styles !== null && !resolved.styles.includes(file.styleId)) throw new ValidationError('The evidence is of another style.', [{ path: `${at}/recordId`, message: "This record is not this style's: link this style's own records." }])
     if (resolved.companyId !== null && resolved.companyId !== file.companyId) throw new ValidationError('The evidence is of another company.', [{ path: `${at}/recordId`, message: `${resolved.label} is another company's.` }])
   }
   if (evidence.fileId) {

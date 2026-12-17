@@ -29,7 +29,7 @@ describe('gh-b-32 — columns as wide as their words', () => {
 
   it('connections: the service name whole, what it is for on two lines, and every column still inside the card', () => {
     const view = source('./admin/connections/view/ConnectionsView.tsx')
-    const widths = minWidths(view.slice(view.indexOf("colId: 'service'"), view.indexOf("colId: 'actions'") + 200))
+    const widths = minWidths(view.slice(view.indexOf("colId: 'service'"), view.indexOf('actionsColumn<ServiceRow>(')))
     expect(widths.service).toBeGreaterThanOrEqual(189 + 28)
     expect(view).toContain('<span className="fw-adm-clamp2">{value}</span>')
     expect(source('./admin/shared/admin.css')).toMatch(/\.fw-adm-clamp2 \{[^}]*-webkit-line-clamp: 2;/)

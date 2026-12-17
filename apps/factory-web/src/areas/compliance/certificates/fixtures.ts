@@ -217,7 +217,7 @@ export const designScreen = defineDesignScreen<ListCase>({
     { id: 'tile-suspended', label: 'Tile pressed: suspended or withdrawn', model: listModel({ filters: { view: 'suspended', f: '', q: '' } }) },
     { id: 'tile-drafts', label: 'Tile pressed: drafts not registered', model: listModel({ filters: { view: 'drafts', f: '', q: '' } }) },
     { id: 'expired', label: 'Rows ▾ Expired: the glove certificate past its last day', model: listModel({ filters: { view: 'expired', f: '', q: '' } }) },
-    { id: 'filtered', label: 'Kind protectors, searched for the body 9990', model: listModel({ filters: { view: 'all', kind: 'PROTECTOR', q: '9990' } }) },
+    { id: 'filtered', label: 'Kind protectors, searched for the body 9990', model: listModel({ filters: { view: 'all', f: 'kind:PROTECTOR', q: '9990' } }) },
     { id: 'selected', label: 'Two rows selected', model: listModel({ selected: [byNumber('CERT-DEMO-0001').id, byNumber('CERT-DEMO-0003').id] }), note: 'The toolbar swaps to Export 2 (CSV); no bulk edit of legal fields.' },
     { id: 'updates', label: 'Live changes waiting', model: listModel({ updates: 2 }), note: 'Rows never move under the cursor: "2 updates · Show".' },
     { id: 'product', label: 'Product developer (production manager): reads, every write held', model: listModel({}, 'production') },

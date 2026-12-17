@@ -130,7 +130,7 @@ function Open({ may }: { may: AgreedMay }) {
   )
 
   const sheets = value ? shownSheets(value, f, kept) : []
-  const bar = listFilter(AGREED_PRICE_FILTERS, { term: f, onTerm: (next) => router.replace(next ? `${pathname}?f=${encodeURIComponent(next)}` : pathname, { scroll: false }) })
+  const bar = listFilter(AGREED_PRICE_FILTERS, { term: f, onTerm: (next) => router.replace(next ? `${pathname}?f=${encodeURIComponent(next)}` : pathname, { scroll: false }), words: {} })
   const prefix = companyPrefix(session.company?.code ?? '')
   return (
     <>

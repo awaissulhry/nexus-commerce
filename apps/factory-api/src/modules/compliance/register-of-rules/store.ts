@@ -73,10 +73,12 @@ const textsOf = (value: unknown): Record<string, string> =>
 export const CERTIFICATE_REF = { id: true, number: true, standard: true, status: true, validTo: true, companyId: true, holderPartyId: true } as const satisfies Prisma.CertificateSelect
 export type CertificateRef = Prisma.CertificateGetPayload<{ select: typeof CERTIFICATE_REF }>
 
+const certificateReach = (actor: Actor) => scopeWhere(actor, CERTIFICATES_VIEW, { company: { field: 'companyId', nullable: true }, party: { field: 'holderPartyId', nullable: true } }) as Prisma.CertificateWhereInput
+
 /** The certificates a person may see (their company and holder reach), every status. */
 export async function visibleCertificates(db: Reader, actor: Actor): Promise<CertificateRef[]> {
   return db.certificate.findMany({
-    where: scopeWhere(actor, CERTIFICATES_VIEW, { company: { field: 'companyId', nullable: true }, party: { field: 'holderPartyId', nullable: true } }) as Prisma.CertificateWhereInput,
+    where: certificateReach(actor),
     select: CERTIFICATE_REF,
     orderBy: [{ number: 'asc' }, { id: 'asc' }],
   })
@@ -140,14 +142,14 @@ export async function stylesCovered(db: Reader, certificateIds: readonly string[
   return out
 }
 
-/** The changes as a person reads them (`actor`: fix-pr-8, the styles and reviews of customers it reaches only). */
+/** The changes as a person reads them (`actor`: fix-pr-8, the certificates, styles and reviews of customers it reaches only). */
 export async function changeViews(db: Reader, rows: readonly ChangeRow[], today: BusinessDate, actor?: Actor): Promise<ChangeView[]> {
   if (rows.length === 0) return []
   const entryIds = [...new Set(rows.flatMap((row) => [row.standardId, row.newStandardId]).filter((value): value is string => value !== null))]
   const entries = await db.regulationOrStandard.findMany({ where: { id: { in: entryIds } }, select: { id: true, code: true, edition: true, status: true } })
   const entryOf = new Map(entries.map((row) => [row.id, row]))
   const certificateIds = [...new Set(rows.flatMap((row) => row.certificateIds))]
-  const certificates = certificateIds.length > 0 ? await db.certificate.findMany({ where: { id: { in: certificateIds } }, select: CERTIFICATE_REF }) : []
+  const certificates = certificateIds.length > 0 ? await db.certificate.findMany({ where: { AND: [{ id: { in: certificateIds } }, actor ? certificateReach(actor) : {}] }, select: CERTIFICATE_REF }) : []
   const certificateOf = new Map(certificates.map((row) => [row.id, row]))
   const styles = await stylesCovered(db, certificateIds, actor)
   const reviewIds = [...new Set(rows.flatMap((row) => row.typeChangeReviewIds))]

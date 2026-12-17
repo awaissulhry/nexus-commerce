@@ -419,6 +419,7 @@
     "title": "Cosa copre",
     "intro": "Per modello: varianti colore × taglie. Una parte (un protettore) è elencata sotto.",
     "add": "Aggiungi copertura",
+    "unnamed": "Copre {covers}. Alcuni sono di clienti fuori dal tuo ruolo: i loro nomi non si vedono.",
     "empty": {
       "title": "Non copre ancora nulla",
       "draft": "Aggiungi i modelli (o il protettore) che l’organismo notificato ha esaminato, con varianti e taglie.",
