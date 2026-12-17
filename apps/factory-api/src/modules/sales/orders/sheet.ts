@@ -44,6 +44,7 @@ import { orderDesignRecords } from './design-records' // owr-s1-r5-2
 import { snippetOf } from '@nexus/factory-domain/sales/orders/written-message' // s3-page (N32)
 import type { newsCounts } from './page-contract' // s3-page (N15)
 import { officeSeenReader, rowNewsFor } from './seen' // s3-page (N15)
+import { filesChangedAfterPrintIn } from '../file-acts/after-print' // s3-after-print (N11)
 import { officeWaitsReader, orderWaitsOf, waitCountsView } from './waits' // s3-page (N14)
 
 /**
@@ -305,6 +306,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
     for (const [id, bar] of bars) requestDepartments.set(id, bar)
   }
   const lastChanges = await lastChangesOf(client, page)
+  // s3-after-print (N11): the printed orders whose files the customer changed since, not seen yet — one rule with the order page's notice.
+  const filesChanged = await filesChangedAfterPrintIn(client, orderRows.filter((row) => orderFacts.of.get(row.id)?.printed), actor)
   // owr-s2-40 (D3 a): the front + back pairs' files of the page's lines (./sheet-pairs.ts: its walls), read here; addressed after the read.
   const pairFiles = await sheetPairFiles(client, actor, [...orderFacts.pairLines, ...requestFacts.pairLines])
   const rows = page.map((entry): BuiltRow => {
@@ -351,6 +354,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
           // N16: the next real act follows the facts' life, never a hand step's.
           next: (facts.factsLife ?? facts.life) === 'CONFIRMED' && !facts.printed ? 'PRINT' : orderFacts.printAgain.has(row.id) ? 'PRINT_AGAIN' : (facts.factsLife ?? facts.life) === 'READY_TO_SHIP' ? 'SHIP' : null,
           paymentNotices: orderFacts.notices.get(row.id) ?? 0,
+          fileChangedAfterPrint: filesChanged.has(row.id), // s3-after-print (N11)
         },
         restricted: row.floorRestricted,
         customerOnHold,
@@ -394,6 +398,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         label: null,
         next: row.status === 'SENT' && mayManage ? 'CONFIRM' : null,
         paymentNotices: 0,
+        fileChangedAfterPrint: false, // a Draft or Sent order is on no print
       },
       restricted: row.floorRestricted, // owr-s2-fl4 (full list row 10): was always false — a request had no restriction
       customerOnHold,

@@ -9,7 +9,7 @@ import { afterPrintActOf, afterPrintNoticeOf, fromWordsOf, NO_CHANGE, removedByO
 import { removedStateOf } from './use-tile-removal'
 import { viewerFilesOf } from './use-order-file-viewer'
 import { OrderFilesBody } from './view/FilesView'
-import { AfterPrintNotice } from '../../../areas/sales/orders/record/view/AfterPrintNotice'
+import { AfterPrintNotice, OrderAfterPrintNotice } from '../../../areas/sales/orders/record/view/AfterPrintNotice'
 
 // The DS Modal opens only in a browser (after hydration, in a portal): here it draws in place, so a window's words are read.
 vi.mock('@nexus/ui/components', async (original) => {
@@ -246,8 +246,24 @@ describe('s3-files: the notice after the print — "<customer> replaced <file> a
     expect(textOf(tile('sizes'))).toContain(words('en')('tiles.changedAfterPrint'))
     expect(textOf(tile('carton'))).not.toContain(words('en')('tiles.changedAfterPrint'))
     const tab = readFileSync(new URL('../../../areas/sales/orders/record/view/FilesTab.tsx', import.meta.url), 'utf8')
-    expect(tab).toContain('<AfterPrintNotice')
-    expect(tab).toContain('see={actions?.files?.onFileChangeSeen}')
+    expect(tab).toContain('<OrderAfterPrintNotice order={order} model={model} actions={actions} />')
+    expect(notice).toContain('see={actions?.files?.onFileChangeSeen}')
     expect(tab).toContain('changedAfterPrint: order.customerFileChangedAfterPrint?.fileId ?? null')
+  })
+
+  // s3-after-print (plan § 2, N11 "after Print"): the SAME notice, by the one mount, at the top of Overview.
+  it('Overview shows the same notice above "Where it is now": the customer by its short name, Print again… only on a printed order for who prints', () => {
+    const overview = readFileSync(new URL('../../../areas/sales/orders/record/view/OverviewTab.tsx', import.meta.url), 'utf8')
+    const flow = overview.slice(overview.indexOf('function FlowOverview'))
+    expect(flow.indexOf('<OrderAfterPrintNotice order={order} model={model} actions={actions} />')).toBeGreaterThan(0)
+    expect(flow.indexOf('<OrderAfterPrintNotice')).toBeLessThan(flow.indexOf('<WhereCard'))
+    const t = words('en')
+    const draw = (over: object, printStart = true) =>
+      textOf(render(createElement(OrderAfterPrintNotice, { order: { id: ORDER.id, companyId: 'company-a', status: 'IN_PRODUCTION', party: { code: 'C-ONE', legalName: 'Seed Customer One SRL', tradeName: 'Seed One' }, chain: { printedAt: '2026-12-10T08:00:00Z' }, customerFileChangedAfterPrint: { ...change, by: null }, ...over } as never, model: { can: { printStart }, files: null } as never, actions: { files: { onFileChangeSeen: async () => undefined } } as never }), 'en'))
+    expect(draw({})).toContain(t('tiles.after.replaced', { who: 'Seed One', file: 'Sizes v2.xlsx' }))
+    expect([draw({}).includes(t('tiles.after.printAgain')), draw({}).includes(t('tiles.after.seen'))]).toEqual([true, true])
+    expect(draw({}, false)).not.toContain(t('tiles.after.printAgain'))
+    expect(draw({ chain: { printedAt: null } })).not.toContain(t('tiles.after.printAgain'))
+    expect(draw({ customerFileChangedAfterPrint: null })).toBe('')
   })
 })
