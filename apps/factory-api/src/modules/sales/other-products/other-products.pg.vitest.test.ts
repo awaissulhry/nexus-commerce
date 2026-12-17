@@ -273,7 +273,8 @@ describe('a colour added at Confirm (D7)', { timeout: SLOW_TEST_TIMEOUT_MS }, ()
     // An order typed by the office.
     const problems = async (partyId: string, colourwayId: string) => {
       const plan = await office().withClient((client) => planManualOrder(client as never, { companyId: companyA, partyId, lines: [{ styleId: teal.styleId, colourwayId, sizes: [{ size: style.sizes[0]!, quantity: 1 }], unitPrice: '10' }] }, h.clock.now(), null))
-      return (Array.isArray(plan) ? plan : []).map((issue) => issue.message)
+      const issues: readonly { readonly message: string }[] = Array.isArray(plan) ? plan : []
+      return issues.map((issue) => issue.message)
     }
     expect((await problems(partyB, teal.id)).join(' ')).toContain(wall.replace('%s', '10'))
     expect((await problems(partyB, everyones.id)).join(' ')).not.toContain('made for another customer')

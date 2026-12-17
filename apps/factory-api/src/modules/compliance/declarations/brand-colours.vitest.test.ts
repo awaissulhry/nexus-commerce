@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { readDeclarationFacts, type RevisionRow, type StyleRow } from './facts'
+import type { StyleRow } from './common'
+import { readDeclarationFacts, type RevisionRow } from './facts'
 
 /**
  * s2-lines-tabs (the brand wall, D7): the declaration of a product of our range is ONE paper, read by every customer of it (the portal's

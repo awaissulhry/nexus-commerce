@@ -11,10 +11,11 @@ type Row = Record<string, unknown>
 const STYLES = [{ id: 'range', code: 'JKT-01', brandPartyId: null }, { id: 'theirs', code: 'PL-09', brandPartyId: 'A' }]
 const COLOURS = [{ id: 'blk', code: 'BLK', styleId: 'range', brandPartyId: null }, { id: 'teal', code: 'ALPHA001', styleId: 'range', brandPartyId: 'A' }, { id: 'own', code: 'RED', styleId: 'theirs', brandPartyId: null }]
 const PARTIES = [{ id: 'A', teamPartyId: null, priceListId: 'listA' }, { id: 'B', teamPartyId: null, priceListId: 'listB' }, { id: 'C', teamPartyId: null, priceListId: 'listB' }, { id: 'rider', teamPartyId: 'A', priceListId: null }]
-const named = (rows: readonly Row[], where: { id?: { in: string[] }; brandPartyId?: unknown }) => rows.filter((row) => (!where.id || where.id.in.includes(row.id as string)) && (where.brandPartyId === undefined || row.brandPartyId !== null))
+type Where = { readonly id?: { readonly in: readonly string[] }; readonly brandPartyId?: unknown }
+const named = (rows: readonly Row[], where: Where) => rows.filter((row) => (!where.id || where.id.in.includes(row.id as string)) && (where.brandPartyId === undefined || row.brandPartyId !== null))
 const db = {
-  style: { findMany: async ({ where }: { where: Row }) => named(STYLES, where) },
-  colourway: { findMany: async ({ where }: { where: Row }) => named(COLOURS, where).map((row) => ({ ...row, style: STYLES.find((style) => style.id === row.styleId) })) },
+  style: { findMany: async ({ where }: { where: Where }) => named(STYLES, where) },
+  colourway: { findMany: async ({ where }: { where: Where }) => named(COLOURS, where).map((row) => ({ ...row, style: STYLES.find((style) => style.id === row.styleId) })) },
   party: {
     findUnique: async ({ where }: { where: { id: string } }) => PARTIES.find((party) => party.id === where.id) ?? null,
     findMany: async ({ where }: { where: { priceListId: string } }) => PARTIES.filter((party) => party.priceListId === where.priceListId),
