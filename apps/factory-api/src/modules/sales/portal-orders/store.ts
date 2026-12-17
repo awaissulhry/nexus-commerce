@@ -35,6 +35,7 @@ export const dayOrNull = (value: Date | null): BusinessDate | null => (value ? d
 export const ORDERS_MAX = 1000
 
 export const ORDER_SELECT = {
+  lineLayout: true, // s2-grid (session 2 PR 1, D4): the lines grid's layout (partner-readable)
   id: true,
   companyId: true,
   partyId: true,
@@ -79,6 +80,9 @@ export async function readOrder(db: Reader, companyId: string, orderId: string):
 }
 
 export const LINE_SELECT = {
+  // s2-grid (session 2 PR 1, D8): the line's own delivery address and its address-book entry (partner-readable).
+  shipTo: true,
+  shipToAddressId: true,
   id: true,
   orderId: true,
   seq: true,

@@ -629,6 +629,9 @@ describe('quote, return, repair and ranking events name their customer (B-SA-004
     const definition = definitionOf(type)
     return { ...liveMessageFor(envelope(definition, payload), definition)!, subject: 'a-record-of-a-brand' }
   }
+  // s4 (N28; review #13, the money wall as B-CP-017): a return's amounts go live to price holders only (money.price), never to
+  // sales.returns.view (a person without prices has no amount to re-read). It names the return's customer like every return event.
+  const MONEY_WALLED: Readonly<Record<string, 'money.price'>> = { 'return.amounts_changed': 'money.price' }
 
   it('covers the quote, return and repair events of every module (W1, quotes in depth, seasons, W2a, outcomes, returns in depth, labels, repairs)', () => {
     expect(ONE).toEqual(expect.arrayContaining(['quote.updated', 'quote.lines_changed', 'quote.sent', 'quote.expired', 'quote.reminder_sent', 'quote.season_changed', 'return.received', 'return.decided', 'return.status_changed', 'return.finished', 'return.line_split', 'return.policy_checked', 'return.scan_code_set', 'return_label.changed', 'repair.changed', 'repair.stage_changed', 'repair.safety_checked', 'repair_estimate.withdrawn']))
@@ -640,8 +643,19 @@ describe('quote, return, repair and ranking events name their customer (B-SA-004
     expect(field, `${type} names its record's customer`).toBeDefined()
     expect(field!.safeParse(ALPHA).success).toBe(true)
     expect(field!.safeParse('Brand Alpha').success).toBe(false)
-    expect(['quotes.view', 'sales.returns.view', 'sales.repairs.view']).toContain(definition.live?.permission)
+    if (Object.hasOwn(MONEY_WALLED, type)) expect(definition.live?.permission).toBe(MONEY_WALLED[type])
+    else expect(['quotes.view', 'sales.returns.view', 'sales.repairs.view']).toContain(definition.live?.permission)
     expect(definition.live!.fields ?? []).not.toContain('partyId')
+  })
+
+  it('s4: the money-walled return events are declared, carry ids only and reach no floor', () => {
+    for (const type of Object.keys(MONEY_WALLED)) {
+      expect(ONE, type).toContain(type)
+      const definition = definitionOf(type)
+      expect(Object.keys(definition.payload.shape).sort(), type).toEqual(['partyId', 'returnId'])
+      expect(definition.live?.floor, type).toBeNull()
+      expect(definition.live?.fields, type).toEqual(['returnId'])
+    }
   })
 
   it.each(ONE)("%s: a person limited to Brand Beta never receives Brand Alpha's; Beta's reaches them; every customer gets both", (type) => {

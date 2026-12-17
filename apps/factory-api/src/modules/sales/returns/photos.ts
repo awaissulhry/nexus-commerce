@@ -52,7 +52,7 @@ async function photoTarget(request: FastifyRequest, returnId: string, permission
   const found = isUuid(record.id)
     ? record.type === RECEIPT_RECORD
       ? await request.withClient((client) => client.returnReceipt.findFirst({ where: { id: record.id, returnId: rma.id }, select: { id: true } }))
-      : await request.withClient((client) => client.returnLine.findFirst({ where: { id: record.id, returnId: rma.id }, select: { id: true } }))
+      : await request.withClient((client) => client.returnLine.findFirst({ where: { id: record.id, returnId: rma.id, removedAt: null /* s4 (N28): not at the dock */ }, select: { id: true } }))
     : null
   if (!found) throw new NotFoundError(record.type === RECEIPT_RECORD ? 'Receipt not found.' : 'Return line not found.')
   const uploader = context.audience === 'floor' ? siteUploader(request, context.tenantId, rma) : request

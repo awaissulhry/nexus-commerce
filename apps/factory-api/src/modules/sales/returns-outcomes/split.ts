@@ -30,8 +30,9 @@ export async function splitLine(caller: CommandCaller, returnId: string, lineId:
   const { result } = await command(acting, { name: 'returnsOutcomes.splitLine', idempotencyKey, input: { returnId, lineId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const rma = await lockReturn(tools, seen.id, body.version, OPEN_RETURN_STATUSES, 'a line is split')
-    const lines = await readLines(tx, rma.id)
-    const line = lines.find((entry) => entry.id === lineId)
+    // s4 (N28): every seq of the return, the taken-out rows' too (the seq is unique per return); a taken-out row is not split.
+    const lines = await readLines(tx, rma.id, { removed: true })
+    const line = lines.find((entry) => entry.id === lineId && entry.removedAt === null)
     if (!line) throw new NotFoundError('Not a line of this return.')
     const held = splitHeld({ status: rma.status as ReturnStatus, seq: line.seq, quantity: line.quantity, received: line.receivedQuantity, creditWithoutReturn: line.creditWithoutReturn })
     if (held) throw new InvalidStateError(held)
@@ -47,6 +48,9 @@ export async function splitLine(caller: CommandCaller, returnId: string, lineId:
         partyId: line.partyId,
         returnId: rma.id,
         seq,
+        // s4 (review #5): the rest is the same kind of row (a FREE row stays FREE) with the customer's same wish.
+        kind: line.kind,
+        outcomeWanted: line.outcomeWanted,
         salesOrderLineId: line.salesOrderLineId,
         size: line.size,
         invoiceLineId: line.invoiceLineId,

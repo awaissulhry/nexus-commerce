@@ -22,6 +22,9 @@ export async function creditWithoutReturnInCommand(tools: CommandTools, input: {
   if (!rma) throw new NotFoundError('Return not found.')
   if (!CREDIT_WITHOUT_RETURN_STATUSES.includes(rma.status as ReturnStatus)) throw new DomainError('invalid_state', `Return ${rma.number} is ${rma.status.toLowerCase()}: nothing more is credited on it.`)
   if (line.disposition !== null || line.receivedQuantity > 0) throw new DomainError('conflict', `Line ${line.seq} of ${rma.number} is ${line.disposition !== null ? 'decided already' : 'partly back with us'}: it is not credited without the goods.`)
+  // s4 (N28, N29; review #11): a taken-out row is never credited; a FREE row names nothing sold, so it has no price to credit yet.
+  if (line.removedAt !== null) throw new DomainError('conflict', `Line ${line.seq} of ${rma.number} is taken out: it is not credited without the goods.`)
+  if (line.kind === 'FREE') throw new DomainError('conflict', `Line ${line.seq} of ${rma.number} is a free row: link this free row to a delivered line first.`)
   if (!Number.isSafeInteger(input.creditAmount) || input.creditAmount <= 0) throw new DomainError('conflict', 'A credit without the goods is above 0.')
   await tx.returnLine.update({
     where: { id: line.id },
