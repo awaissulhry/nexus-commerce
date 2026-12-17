@@ -1,5 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 // B-TH-105: the customer's own numbers.
+import type { LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid' // s2-grid
+import { layoutView } from '../portal-ordering/grid-schemas' // s2-grid
 import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { shares } from '@nexus/factory-domain/production-brand/levels'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -504,6 +506,10 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     const profile = line.measurementProfileId ? profiles.get(line.measurementProfileId) : undefined
     const totals = progress.lines.find((entry) => entry.lineId === line.id)!
     return {
+      // s2-grid (D8): the line's own delivery address and its address-book entry (null: as the order). Session 6 masks it here for a
+      // designer (portal-orders/orders.ts orderRecord); never on a print paper or the floor.
+      shipTo: (line.shipTo ?? null) as LineShipTo | null,
+      shipToAddressId: line.shipToAddressId,
       id: line.id,
       seq: line.seq,
       kind: line.kind,
@@ -535,6 +541,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     asOf: toUtcIso(now),
     seesPrices: reader.seesPrices,
     order: {
+      lineLayout: layoutView(order.lineLayout), // s2-grid (D4): the lines grid's layout of the order
       id: order.id,
       customerRef: order.customerRef,
       subject: read.subject, // owb- po2 (S1 lead add)

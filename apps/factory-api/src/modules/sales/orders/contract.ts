@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lineLayoutView, lineShipToView } from '../portal-ordering/grid-schemas' // s2-grid
 import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { LINK_STATES } from '@nexus/factory-domain/links/purposes'
@@ -78,6 +79,9 @@ const progressView = output({
 export const LINE_PRICE_SOURCES = ['AGREED', 'HAND'] as const
 
 const lineView = output({
+  /** s2-grid (D8): the line's own delivery address (the order's shipTo shape; null: as the order) and its address-book entry. */
+  shipTo: lineShipToView.nullable().optional(),
+  shipToAddressId: id().nullable().optional(),
   id: id(),
   seq: z.number().int(),
   kind: z.enum(SALES_LINE_KINDS),
@@ -234,6 +238,8 @@ const lastChangeView = output({
 // ── end B-SA-034 ──
 
 export const orderView = output({
+  /** s2-grid (D4): the lines grid's layout (hidden columns, order, labels of built-in and own columns; null: the grid's own). */
+  lineLayout: lineLayoutView.nullable().optional(),
   id: id(),
   number: z.string(),
   companyId: id(),

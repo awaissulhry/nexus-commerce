@@ -7,4 +7,6 @@ import { defineManifest } from '../../../core/manifest'
  */
 export const manifest = defineManifest({
   'POST /portal/catalogue/designs': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
+  // s2-grid (session 2 PR 1): the factory's own product types the window offers (names only, never a price).
+  'GET /portal/catalogue/design-kinds': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
 })
