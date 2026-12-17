@@ -249,7 +249,8 @@ const ORDER_LINE_FACTS = { styleId: true, colourwayId: true, style: { select: { 
 export async function returnsOf(db: Reader, place: Place): Promise<{ rows: ReturnRow[]; words: Map<string, { it: string; en: string }>; complete: boolean }> {
   if (!place.sight.returns) return { rows: [], words: new Map(), complete: true }
   const read = await db.returnLine.findMany({
-    where: { rma: { AND: [place.returns, { status: { in: [...RETURN_STATUSES] }, requestedAt: { gte: place.span.start, lt: place.span.end } }] } },
+    // s4 (N28): a taken-out row is not returned (it counts nothing).
+    where: { removedAt: null, rma: { AND: [place.returns, { status: { in: [...RETURN_STATUSES] }, requestedAt: { gte: place.span.start, lt: place.span.end } }] } },
     select: {
       id: true,
       seq: true,

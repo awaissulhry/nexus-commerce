@@ -513,6 +513,7 @@ describe('model ownership', () => {
       'ReturnLabel',
       'ReturnLine',
       'ReturnPolicy',
+      'ReturnPriceProposal', // s4 (returns grid schema wave): the two amounts of a return row (returns.json)
       'ReturnReceipt',
       'ReworkOrder',
       'RibaBatch',

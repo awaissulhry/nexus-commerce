@@ -119,6 +119,7 @@ import { SECOND_BRAND_TABLES, seedSecondBrand, type SecondBrand } from './testin
 import { seedHeldMail } from './testing/held-mail' // B-TH-038
 import { seedCustomerPage } from './testing/customer-page' // B-CP-005
 import { seedOrderMoney } from './testing/order-money' // B-OM-019
+import { seedReturnsGrid } from './testing/returns-grid' // s4 returns grid
 import { seedOrderFiles } from './testing/order-files' // B-OF-030
 import { seedOrderWorkflow } from './testing/order-workflow' // owb-b1
 import { seedFloorBaskets } from './testing/floor-baskets' // owb-fl0
@@ -275,6 +276,29 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
     expect(open, 'another open order of the customer with no accepted difference in force (testing/order-money.ts)').toBeDefined()
     return { ...copy, salesOrderId: open!.id, withdrawnAt: null, withdrawnById: null, withdrawReason: null }
   }
+  // ---- s4 (session 4, schema wave "returns grid 1/1", …_returns_grid_guards): a return row holds ONE amount in force per side (the
+  // partial unique index), and a new amount is on a live, undecided row of an open RMA in the row's currency (the guard). The copy
+  // of the first row (P1's BRAND amount in force on SEED-RMA-0001's line) goes to another such row of the same company and
+  // customer with no amount of that side in force (testing/returns-grid.ts leaves SEED-RMA-0091's row 20 free), in that row's
+  // currency, accepting nothing.
+  if (model === 'ReturnPriceProposal') {
+    const [free] = await admin(
+      `SELECT l.id::text AS line, l."returnId"::text AS rma,
+              CASE WHEN l.kind::text = 'SOLD' THEN "factory_return_sold_currency"(l."tenantId", l."invoiceLineId", l."salesOrderLineId")
+                   ELSE coalesce((SELECT min("factory_return_sold_currency"(s."tenantId", s."invoiceLineId", s."salesOrderLineId")) FROM "ReturnLine" s
+                                   WHERE s."tenantId" = l."tenantId" AND s."returnId" = l."returnId" AND s.kind::text = 'SOLD' AND s."removedAt" IS NULL),
+                                 (SELECT p.currency FROM "Party" p WHERE p."tenantId" = l."tenantId" AND p.id = l."partyId")) END AS currency
+         FROM "ReturnLine" l JOIN "ReturnAuthorisation" r ON r."tenantId" = l."tenantId" AND r.id = l."returnId"
+        WHERE l."tenantId" = $1::uuid AND r."companyId" = $2::uuid AND l."partyId" = $3::uuid AND r.status::text NOT IN ('CLOSED', 'REJECTED', 'CANCELLED')
+          AND l."removedAt" IS NULL AND l.disposition IS NULL
+          AND NOT EXISTS (SELECT 1 FROM "ReturnPriceProposal" p WHERE p."tenantId" = l."tenantId" AND p."returnLineId" = l.id AND p.side::text = $4 AND p."withdrawnAt" IS NULL)
+        ORDER BY l.id LIMIT 1`,
+      [copy.tenantId, copy.companyId, copy.partyId, copy.side],
+    )
+    expect(free, 'another undecided row of an open RMA of the customer with no amount of that side in force (testing/returns-grid.ts)').toBeDefined()
+    return { ...copy, returnId: free!.rma, returnLineId: free!.line, currency: free!.currency, acceptsId: null, withdrawnAt: null, withdrawnById: null, withdrawReason: null }
+  }
+  // ---- end s4
   // ---- owb-b1 (order workflow build, …_order_workflow_guards): what a partial unique or a guard keeps once moves in the copy.
   // A customer's open column names are its own once (PartyLineColumn_open_name): the copy takes another name.
   if (model === 'PartyLineColumn') return { ...copy, name: `Copy ${randomUUID().slice(0, 8)}` }
@@ -912,6 +936,12 @@ beforeAll(async () => {
   await seedOrderMoney({ db: factory, namespace: 'iso-a' })
   await seedOrderMoney({ db: factory, namespace: 'iso-b' })
   // ---- end B-OM-019
+  // ---- s4 (session 4, schema wave "returns grid 1/1"; no CLI seed change): P1's amount in force on SEED-RMA-0001's line (BRAND:
+  // the first row a copy may repeat), P1's portal request SEED-RMA-0091 of two FREE rows (a wish REPAIR, a NOTICE_ONLY) and the
+  // factory's amount on its row 10 with P1's accept, in each tenant (testing/returns-grid.ts).
+  await seedReturnsGrid({ db: factory, namespace: 'iso-a' })
+  await seedReturnsGrid({ db: factory, namespace: 'iso-b' })
+  // ---- end s4
   // ---- B-OF-030 (order files tab, schema wave "order files 1/1"; no CLI seed change): an OPEN ask on SEED-SO-0002 to the seed's
   // office member (the first row a copy may repeat) and an OPEN floor ask to A1's team L1-A for photos of a step of SEED-WO-0001,
   // in each tenant (testing/order-files.ts).
@@ -1487,6 +1517,7 @@ it('covers every classified table and every runtime role', () => {
     'ReturnLabel',
     'ReturnLine',
     'ReturnPolicy',
+    'ReturnPriceProposal', // s4
     'ReturnReceipt',
     'ReworkOrder',
     'RibaBatch',

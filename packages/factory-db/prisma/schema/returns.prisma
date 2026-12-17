@@ -27,7 +27,14 @@
 // one to INSPECTED, and writes the received pieces, the grade and the outcome of a line. W2b schema wave 23 (B-W2b-192's
 // need): a portal or link session (factory_partner_runtime) reads its OWN party's RMAs and lines (never the internal note,
 // the owner, who authorised, inspected or decided, nor who wrote a row); it writes nothing here (the API makes a customer's
-// request as the person or the tenant's system). Nothing is deleted but an RMA line before the goods arrive.
+// request as the person or the tenant's system). Nothing is deleted: a line is taken out and can be put back.
+//
+// Session 4 of the Owner round 2026-12-17 (N28-N30, schema wave "returns grid 1/1": returns and claims as ONE grid): a line is
+// a row of the grid; it is SOLD (it names what was sold, as every line before) or FREE (a free row in the customer's own words,
+// nothing sold named yet, linked to a delivered line by the office before any money); it carries the customer's wish for it
+// (outcomeWanted, + NOTICE_ONLY "Only tell us"); it is taken out (removedAt, removedById, removeReason) and put back, never
+// deleted. Each row has two amounts, the customer's and the factory's (ReturnPriceProposal, below; office only, the price
+// grain). The …_returns_grid_guards triggers hold all of it for every login.
 
 /// A return authorisation (RMA; SAL-333, SAL-362): a customer's goods coming back to one site of the selling company,
 /// with its number, deadline and state. REQUESTED → AUTHORISED → RECEIVED → INSPECTED → CLOSED; REJECTED from REQUESTED;
@@ -112,6 +119,8 @@ model ReturnAuthorisation {
   returnLabels     ReturnLabel[]
   // complaints.prisma: the complaints that came with or led to it.
   complaints       Complaint[]
+  // s4 (N28): the two amounts of its rows.
+  proposals        ReturnPriceProposal[]
 
   @@unique([tenantId, companyId, number])
   // The customer's own number, unique per customer and company.
@@ -150,6 +159,9 @@ enum ReturnOutcomeWanted {
   /// W2b-6 (schema wave 45/57, B-W2b-363; SAL-298, B-W2b-346): the garment made again (a made-to-measure unit that does not
   /// fit): asked by the portal or a claim link with the fit's words, or marked by the office on its RMA.
   REMAKE
+  /// s4 (N28): "Only tell us": a complaint, no goods back. A row's wish only (ReturnLine.outcomeWanted); the API keeps it off
+  /// the case's wish.
+  NOTICE_ONLY
 }
 
 enum ReturnStatus {
@@ -168,9 +180,10 @@ enum ReturnStatus {
 
 /// One line of an RMA (SAL-335): what comes back, copied from the invoiced order: an invoice line and/or a sales order
 /// line and size, the pieces (never more than sold), the customer's reason; then at the dock the pieces received, the
-/// grade and cause found (QHS-117), and the disposition decided (SAL-341). What comes back changes, and a line is added
-/// or removed, only before the goods arrive (REQUESTED, AUTHORISED); the receipt, inspection and decision while the RMA
-/// is AUTHORISED, RECEIVED or INSPECTED; nothing once it is final.
+/// grade and cause found (QHS-117), and the disposition decided (SAL-341). What comes back changes, and a line is added,
+/// taken out or put back, only before the goods arrive (REQUESTED, AUTHORISED); the receipt, inspection and decision while
+/// the RMA is AUTHORISED, RECEIVED or INSPECTED (s4: and a free row's link to what was sold, until it is decided); nothing
+/// once it is final. Never deleted (s4).
 model ReturnLine {
   id                 String              @id @db.Uuid
   tenantId           String              @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -242,6 +255,23 @@ model ReturnLine {
   feeRuleId          String?             @db.Uuid
   /// @grain price
   feeAmount          Int?
+  /// s4 (N29): SOLD names what was sold (every line before it, and the default); FREE is a free row in the customer's own
+  /// words (the description, 1 to 300), nothing sold named: no order or invoice line, size, price or discount, no credit
+  /// and no fee until the office links it to a delivered line (FREE → SOLD once, before it is decided; never back).
+  kind               ReturnLineKind      @default(SOLD)
+  /// s4 (N29): what the customer would like for this row (REPLACE, REPAIR, CREDIT, REMAKE, or NOTICE_ONLY "Only tell us":
+  /// no goods back); null: "Let us decide". Changes only before the goods arrive.
+  outcomeWanted      ReturnOutcomeWanted?
+  /// s4 (N28): taken out, never deleted: when and by whom (an office user or a portal person: no reference, as
+  /// createdById), both or neither; only before the goods arrive, with nothing received, inspected, decided or credited
+  /// without the goods and no amount in force. Put back: the three back to null. A taken-out row counts in no sum of what
+  /// was sold. The floor reads removedAt (its reads leave taken-out rows out), never who or why.
+  removedAt          DateTime?           @db.Timestamptz(3)
+  removedById        String?             @db.Uuid
+  /// Why it was taken out (1 to 500 characters), only while it is out. The office's words never reach the customer: hidden
+  /// from the floor and partner roles.
+  /// @internal
+  removeReason       String?
   version            Int                 @default(1)
   createdAt          DateTime            @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime            @default(now()) @updatedAt @db.Timestamptz(3)
@@ -266,6 +296,8 @@ model ReturnLine {
   stockMoves      StockMove[]
   // W2a money.prisma (wave 7/7): the credit note lines that credit it.
   creditLines     InvoiceLine[]   @relation("InvoiceLineReturnLine")
+  // s4 (N28): its two amounts (the customer's and the factory's), in force and withdrawn.
+  proposals       ReturnPriceProposal[]
 
   @@unique([tenantId, returnId, seq])
   // The target of the references from the repair orders (and the money module's credit note lines, wave 7/7): a line of
@@ -280,6 +312,86 @@ model ReturnLine {
   @@index([tenantId, garmentSerial])
   @@index([tenantId, garmentBatch])
 }
+
+/// What a return line is (s4, N29).
+enum ReturnLineKind {
+  /// It names what was sold: an order line (and its size) and/or an invoice line.
+  SOLD
+  /// A free row in the customer's own words, nothing sold named yet; the office links it to a delivered line before money.
+  FREE
+}
+
+// ── s4 (session 4 of the Owner round 2026-12-17, N28; schema wave "returns grid 1/1") ──
+//   ReturnPriceProposal  the two amounts of a return row, as the Prices sheet's "Your amount · Same? · Factory amount": what the
+//                        customer (BRAND) and the factory (FACTORY) each say the row is worth, for all its pieces, net, in minor
+//                        units. At most one in force per side per row (the partial unique index "ReturnPriceProposal_one_in_force"
+//                        of …_returns_grid_guards): a new amount withdraws the side's old one first (when, by whom and why, once;
+//                        the API writes fixed words when it withdraws by itself). An ACCEPT is a row of the accepting side that
+//                        names the other side's in-force row (acceptsId) and takes its amount: "Agreed" while both stand; it
+//                        reopens by itself when either row is withdrawn. Same?, the difference and Agreed are computed on every
+//                        read (factory-domain sales/returns), never stored. An accept only prefills the office's Decide: the
+//                        credit note still comes only from Decide, never above the line's value. Never deleted; nothing written
+//                        once the RMA is final, or on a row taken out or decided. Office only (as OrderPriceAcceptance): the API
+//                        (factory_runtime) writes both sides with command(), a portal person's in office scope; no floor or
+//                        partner grant. Every amount and its words are the price grain; the history is the audit under
+//                        recordType ReturnPriceProposal, recordId the return line.
+
+/// One side's amount for one return row (s4, N28): the customer's (BRAND) or the factory's (FACTORY), its own or an accept of
+/// the other side's. Inserted in force; changed only by its withdrawal (when, by whom and why: all three, once); never deleted.
+model ReturnPriceProposal {
+  id             String          @id @db.Uuid
+  tenantId       String          @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The RMA's company and customer: the RMA's own (the foreign key).
+  companyId      String          @db.Uuid
+  partyId        String          @db.Uuid
+  /// The RMA and its row (a line of this RMA: the foreign key).
+  returnId       String          @db.Uuid
+  returnLineId   String          @db.Uuid
+  side           ReturnPriceSide
+  /// For all the row's pieces, net, without VAT, minor units, at least 0, in the row's currency (the guard): a SOLD row's
+  /// invoice's, else its order's; a FREE row's the case's (its live SOLD rows', else the customer's).
+  /// @grain price
+  amount         Int
+  /// ISO 4217: the row's currency (above).
+  currency       String
+  /// The words with it, 1 to 1000 trimmed characters (it may name a price).
+  /// @grain price
+  note           String?
+  /// An ACCEPT: the other side's in-force row of the same line whose amount (and currency) this row takes; null: an amount of
+  /// its own.
+  acceptsId      String?         @db.Uuid
+  /// Who typed it: an office user or a portal person (no reference, as createdById).
+  enteredById    String?         @db.Uuid
+  /// Withdrawn: when, by whom (as enteredById) and why (1 to 500; the API's fixed words when it withdraws by itself), all
+  /// three, once; null while in force.
+  withdrawnAt    DateTime?       @db.Timestamptz(3)
+  withdrawnById  String?         @db.Uuid
+  /// @grain price
+  withdrawReason String?
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+
+  // The RMA's own company and customer; a line of that RMA.
+  rma        ReturnAuthorisation   @relation(fields: [tenantId, companyId, partyId, returnId], references: [tenantId, companyId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  line       ReturnLine            @relation(fields: [tenantId, returnId, returnLineId], references: [tenantId, returnId, id], onDelete: Restrict, onUpdate: Restrict)
+  // An accept's row: of the same line. Restrict, not Prisma's SetNull default for an optional relation: that would also clear
+  // tenantId and returnLineId.
+  accepts    ReturnPriceProposal?  @relation("ReturnPriceAccepts", fields: [tenantId, returnLineId, acceptsId], references: [tenantId, returnLineId, id], onDelete: Restrict, onUpdate: Restrict)
+  acceptedBy ReturnPriceProposal[] @relation("ReturnPriceAccepts")
+
+  // The target of an accept's reference: a row of the same line.
+  @@unique([tenantId, returnLineId, id])
+  // An RMA's rows (the grid's amounts, Decide).
+  @@index([tenantId, returnId])
+}
+
+/// Whose amount a ReturnPriceProposal is (s4, N28).
+enum ReturnPriceSide {
+  /// The customer's ("Your amount" in the portal, "Brand amount" in the office).
+  BRAND
+  /// The factory's ("Factory amount").
+  FACTORY
+}
+// ── end s4 ──
 
 /// The grade of returned garments (QHS-117; floor.returnsin "Grade each garment").
 enum ReturnGrade {

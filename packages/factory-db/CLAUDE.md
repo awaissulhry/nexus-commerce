@@ -789,7 +789,18 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    append-only but for its end set once, at most one standing row per order (the partial unique `SalesOrderStepSet_one_standing`),
    never on a Closed / Cancelled order or one waiting for a yes, never the facts' own step; and the NEW trigger
    `SalesOrder_step_set_ends` (AFTER UPDATE OF "status"): the facts moved, so the standing hand step ends (FACTS); no earlier function
-   redefined):
+   redefined),
+   `…_returns_grid_guards` (session 4 of the Owner round 2026-12-17, schema wave 'returns grid 1/1', N28–N30; between the generated
+   `…_returns_grid_schema` and its policy folder: it redefines `factory_return_line_guard` from `…_service_safety_w2b_guards`, that
+   newest body word for word but the lines marked `-- s4:` (a line is never deleted: taken out with when, by whom and why and put
+   back before the goods arrive, out of every sum while out, nothing received, decided or priced while out; a FREE row names
+   nothing sold, is credited only once linked FREE → SOLD (once, before it is decided, also after the goods arrived: exactly the
+   link's columns), never SOLD → FREE; a split keeps its parent's kind); NEW `factory_return_sold_currency` and the NEW
+   `ReturnPriceProposal`'s `factory_return_price_proposal_guard` (in force at birth, withdrawn once with when, by whom and why,
+   never deleted or truncated; its RMA and line read FOR SHARE; the row's currency; an accept names the other side's row in force
+   with the same amount) and the partial unique `ReturnPriceProposal_one_in_force`),
+   `…_files_photo_order` (session 4, N30: a GENERATED folder — `StoredFile.seq` — with one hand line appended, the CHECK
+   `StoredFile_seq_placed` (null or 0 and more); when it is regenerated, append that line again):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

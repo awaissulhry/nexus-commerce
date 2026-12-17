@@ -124,7 +124,8 @@ export async function returnableRows(db: Reader, query: ReturnableQuery, policy:
   const styles = orderLines.length ? await db.style.findMany({ where: { id: { in: [...new Set(orderLines.map((line) => line.styleId))] } }, select: { id: true, code: true, name: true, ppeCategory: true } }) : []
   const colourways = orderLines.length ? await db.colourway.findMany({ where: { id: { in: [...new Set(orderLines.map((line) => line.colourwayId))] } }, select: { id: true, code: true, name: true } }) : []
   const taken = await db.returnLine.findMany({
-    where: { partyId: query.partyId, rma: { status: { notIn: ['REJECTED', 'CANCELLED'] } } },
+    // s4 (N28): a taken-out row takes nothing back (the guard's sums leave it out too).
+    where: { partyId: query.partyId, removedAt: null, rma: { status: { notIn: ['REJECTED', 'CANCELLED'] } } },
     select: { id: true, invoiceLineId: true, salesOrderLineId: true, size: true, quantity: true, receivedQuantity: true, returnId: true },
   })
   const closed = new Set(taken.length ? (await db.returnAuthorisation.findMany({ where: { id: { in: [...new Set(taken.map((line) => line.returnId))] }, status: 'CLOSED' }, select: { id: true } })).map((row) => row.id) : [])

@@ -41,7 +41,7 @@ import { complaintRecord, listCases, listComplaints, returnReasons, returnRecord
  */
 
 /** ONE command in the tenant's office scope as the portal person (no grants: this module checked the person itself). */
-function asPerson<Result>(app: FastifyInstance, request: FastifyRequest, reader: PortalReader, spec: CommandSpec, work: (tools: CommandTools) => Promise<Result>) {
+export function asPerson<Result>(app: FastifyInstance, request: FastifyRequest, reader: PortalReader, spec: CommandSpec, work: (tools: CommandTools) => Promise<Result>) {
   const auth = portalOf(app).auth
   return auth.command(auth.contextFor(request, reader.session.tenantId, reader.session.userId), spec, work)
 }
@@ -76,10 +76,11 @@ export async function portalRequestReturn(app: FastifyInstance, request: Fastify
   )
   const now = appClock(app).now()
   const answerBy = await reader.inTenant((db) => answerByFor(db, reader.place.companyId, now))
-  return { ...(await portalReturn(app, request, result.returnId)), sent: { number: result.ref, answerBy, words: sentWords('RETURN', result.ref, answerBy) } }
+  // s4 (S6): the new rows' ids in the body's order.
+  return { ...(await portalReturn(app, request, result.returnId)), sent: { number: result.ref, answerBy, words: sentWords('RETURN', result.ref, answerBy) }, lineIds: result.lineIds }
 }
 
-async function heldReturn(reader: PortalReader, returnId: string) {
+export async function heldReturn(reader: PortalReader, returnId: string) {
   const row = await reader.inTenant((db) => readReturn(db, reader.place, returnId))
   if (!row) throw new NotFoundError('Return not found.')
   return row
@@ -148,7 +149,7 @@ export async function portalReportComplaint(app: FastifyInstance, request: Fasti
   return { ...(await portalComplaint(app, request, result.complaintId)), sent: { number: result.ref, answerBy, words: sentWords('COMPLAINT', result.ref, answerBy) } }
 }
 
-async function heldComplaint(reader: PortalReader, complaintId: string) {
+export async function heldComplaint(reader: PortalReader, complaintId: string) {
   const row = await reader.inTenant((db) => readComplaint(db, reader.place, complaintId))
   if (!row) throw new NotFoundError('Complaint not found.')
   return row

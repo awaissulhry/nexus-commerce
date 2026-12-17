@@ -1,0 +1,425 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { newId } from '@nexus/factory-domain/core/ids'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { NO_GOODS_EXPECTED_WORDS } from '@nexus/factory-domain/sales/returns/rules'
+// The factory-db seeds are no package export: a test reads them where they live.
+import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
+import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/reasons'
+import { seed as seedReturns } from '../../../../../../packages/factory-db/seed/returns'
+import { seed as seedSchedule } from '../../../../../../packages/factory-db/seed/schedule'
+import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { callerFor } from '../../../core/command'
+import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
+import { useAbuseGuard } from '../../../platform/abuse/guard'
+import { usePortalOptions } from '../../../platform/auth/portal/service'
+import { freshGuard, mailedCode, portalBrowser, portalWorld } from '../../../platform/auth/portal/testing/portal'
+import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
+import { addUser, type Browser, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { authoriseReturn } from '../portal-returns/office'
+import { splitLine } from '../returns-outcomes/split'
+import { decideReturn } from './decide'
+import { getDock, gradeReturn, receiveReturn } from './dock'
+import { linkLine } from './link'
+import { listReturns } from './list'
+import { listReturnable } from './returnable'
+import { addLines, cancelReturn, createReturn, getReturn, putBackLine, removeLine } from './rma'
+
+/**
+ * s4 (helper C1; N28, N29; plan-server S6, S7, S11; review #4, #5, #6, #10, #12, #17): the row lifecycle of a return on the
+ * local stack — free rows in the customer's words and a wish per row, rows taken out (never deleted) and put back, a free row
+ * linked to what was sold — through the real app for the portal (the real sign-in by code) and the office's own functions.
+ * The factory-db seeds up to returns: P1 was invoiced two sample jackets on FT-2026-00001 (SEED-RMA-0001 takes one back:
+ * one left, 250.00 each; the office's tests take it), and SH-0001 shipped one RED 52 of SEED-JKT-02 (a PPE garment, 400.00:
+ * one left; the portal's tests take it) from site A1. Brand Alpha (the portal world's party) is another customer: brand B.
+ * Every name, number and price is made up. Run with
+ * `node scripts/factory/run-pg-tests.mjs modules/sales/returns`.
+ */
+
+let h: Harness
+const NS = 's4-returns-rows-a'
+const idIn = (key: string) => seedUuid(NS, key)
+const T = idIn('tenant')
+const companyA = idIn('company:A')
+const siteA = idIn('site:A1')
+const P1 = idIn('party:P1')
+const RED_LINE = idIn('production:sales-order:SO-0002:20')
+const SAMPLE_LINE = idIn('money:line:FT-2026-00001:1')
+const tenant: TestTenant = { id: T, slug: NS, companies: [{ id: companyA, code: 'SCA' }] }
+
+type Json = Record<string, any>
+const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]> => (await h.db.admin.query(sql, values)).rows as R[]
+const one = async <R = Json>(sql: string, values: unknown[] = []): Promise<R> => (await admin<R>(sql, values))[0]!
+const events = async (type: string, returnId: string) => (await admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = $2 AND subject = $3 ORDER BY "occurredAt", id`, [T, type, returnId])).map((row) => row.payload)
+const rowsOf = (returnId: string) =>
+  admin<{ id: string; seq: number; kind: string; outcomeWanted: string | null; description: string; quantity: number; removedAt: Date | null; removedById: string | null; removeReason: string | null; salesOrderLineId: string | null; size: string | null; unitPrice: string | null }>(
+    `SELECT id, seq, kind::text AS kind, "outcomeWanted"::text AS "outcomeWanted", description, quantity, "removedAt", "removedById", "removeReason", "salesOrderLineId", size, "unitPrice"::text AS "unitPrice" FROM "ReturnLine" WHERE "returnId" = $1 ORDER BY seq`,
+    [returnId],
+  )
+const versionOf = async (returnId: string) => (await one<{ version: number }>('SELECT version FROM "ReturnAuthorisation" WHERE id = $1', [returnId])).version
+/** A write past the database's guards (the seed's facts only: never what the test then proves). */
+async function force(sql: string, values: unknown[] = []): Promise<void> {
+  await admin('SET session_replication_role = replica')
+  try {
+    await admin(sql, values)
+  } finally {
+    await admin('SET session_replication_role = DEFAULT')
+  }
+}
+
+const people = { buyer: 'rita.rows@seed-racing.example', other: 'olga.other@brand-alpha.example' }
+const browsers = {} as Record<keyof typeof people, Browser>
+const userIds = {} as Record<keyof typeof people, string>
+let officeId = ''
+
+let keyCount = 0
+const key = () => `s4-rows-${process.pid}-${++keyCount}-${Date.now()}`
+const send = (browser: Browser, method: 'POST' | 'PATCH', url: string, body: unknown = {}) => browser.send(method, url, body, { headers: { 'idempotency-key': key() } })
+
+// The office: makes, changes, receives and decides returns, and reads prices (the credit of a linked row).
+const OFFICE: Permission[] = ['sales.returns.view', 'sales.returns.manage', 'sales.returns.decide', 'sales.returns.receive', 'sales.returns.inspect', 'orders.view', 'files.read', 'files.upload', 'money.price' as Permission]
+const officeCaller = () => callerFor(h.database, { audience: 'office', tenantId: T, actorId: officeId, requestId: newId(), grants: [{ permissions: OFFICE, companies: 'all', sites: 'all', parties: 'all' }] })
+
+async function partnerPerson(email: string, partyId: string, roleKeys: string[]): Promise<string> {
+  const id = newId()
+  await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, async (client) => {
+    await client.user.create({ data: { id, email, displayName: email.split('@')[0]!, locale: 'en', status: 'ACTIVE', audience: 'PARTNER', partyId, partnerKind: 'CUSTOMER' }, select: { id: true } })
+    for (const roleKey of roleKeys) {
+      const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: T, key: roleKey } }, select: { id: true } })
+      await client.roleAssignment.create({ data: { id: newId(), userId: id, roleId: role.id, allCompanies: true, partyIds: [partyId], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+    }
+  })
+  return id
+}
+
+async function signedIn(email: string): Promise<Browser> {
+  const browser = await portalBrowser(h)
+  h.clock.advance(61_000)
+  expect((await browser.post('/portal/signin/start', { tenant: NS, company: 'SCA', email })).status).toBe(200)
+  await h.auth.settled()
+  const answer = await browser.post('/portal/signin/code', { tenant: NS, company: 'SCA', email, code: mailedCode(h, email)!.code })
+  expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+  const terms = await browser.get('/portal/terms?locale=en')
+  expect((await browser.post('/portal/first-visit', { noticeId: terms.body.notice.id, noticeLocale: terms.body.notice.locale, sha256: terms.body.notice.sha256 })).status).toBe(200)
+  return browser
+}
+
+async function ok(browser: Browser, url: string): Promise<Json> {
+  const answer = await browser.get(url)
+  expect(answer.status, `${url}: ${JSON.stringify(answer.body)}`).toBe(200)
+  return answer.body as Json
+}
+
+beforeAll(async () => {
+  h = await startHarness('returns_rows')
+  h.clock.set(new Date())
+  usePortalOptions({ answerFloorMs: 0 })
+  await seedCore({ db: h.database, namespace: NS })
+  await seedReturns({ db: h.database, namespace: NS })
+  await seedReasons({ db: h.database, namespace: NS })
+  await seedSchedule({ db: h.database, namespace: NS })
+  const actorId = newId()
+  await h.database.withScope({ audience: 'office', tenantId: T, actorId }, async (client) => {
+    await applySystemRoleChanges(client, await systemRoleChanges(client), { now: h.clock.now(), actorId })
+    const accountId = newId()
+    await client.integrationAccount.create({ data: { id: accountId, provider: 'SES', code: 'ses-portal', label: 'Mail (fake)', mode: 'FAKE', rateLimitPerMinute: 6000, rateLimitBurst: 1000 } })
+    const domain = `mail.${NS}.example.com`
+    await client.emailIdentity.create({
+      data: { id: newId(), companyId: companyA, kind: 'NOTIFICATION', domain, fromAddress: `noreply@${domain}`, displayName: 'Seed A', displayNamePolicy: 'COMPANY', replyDomain: `reply.${NS}.example.com`, accountId, verificationStatus: 'SUCCESS', dkimStatus: 'SUCCESS', isDefault: true },
+    })
+    if (!(await client.portalSettings.findUnique({ where: { id: P1 }, select: { id: true } }))) await client.portalSettings.create({ data: { id: P1, partyId: P1, portalOn: true }, select: { id: true } })
+  })
+  await admin(`UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE "tenantId" = $1 AND provider = 'R2'`, [T])
+  // The letterhead the instructions need (c.c. art. 2250), made up: the refusal below is the rows', never the letterhead's.
+  await admin(`UPDATE "Company" SET "vatNumber" = 'IT00000003038', "fiscalCode" = '00000003038', "reaOffice" = 'MI', "reaNumber" = '0000001' WHERE id = $1`, [companyA])
+  const world = await portalWorld(h, tenant)
+  freshGuard(h)
+  userIds.buyer = await partnerPerson(people.buyer, P1, ['customer-buyer', 'partner-comment', 'partner-upload'])
+  userIds.other = await partnerPerson(people.other, world.partyId, ['customer-buyer'])
+  for (const name of Object.keys(people) as (keyof typeof people)[]) browsers[name] = await signedIn(people[name])
+  await admin(`INSERT INTO "Role" (id, "tenantId", key, name, permissions, "requireMfa") VALUES ($1, $2, 'rows-desk-s4', 'Rows desk (test)', $3, false)`, [newId(), T, ['home.view', ...OFFICE.filter((permission) => !permission.startsWith('money.'))]])
+  officeId = (await addUser(h, tenant, { email: 'rosa.rows.s4@example.com', role: 'rows-desk-s4' })).id
+}, 300_000)
+
+beforeEach(() => {
+  freshGuard(h)
+})
+
+afterAll(async () => {
+  useAbuseGuard(undefined)
+  usePortalOptions({})
+  await h?.close()
+})
+
+let requested: Json
+let rowIds: string[] = []
+
+describe('s4 portal: free rows and a wish per row (S6)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('the new window: picked lines + free rows with a wish each make one RMA REQUESTED, lines in body order, lineIds back; already-asked counts leave taken-out rows out', async () => {
+    const red = (items: Json[]) => items.find((entry: Json) => entry.salesOrderLineId === RED_LINE && entry.size === '52')
+    expect(red((await ok(browsers.buyer, '/portal/returns/returnable')).items)).toMatchObject({ canReturn: 1 })
+    const body = {
+      lines: [
+        { kind: 'FREE', description: 'The spare zip pullers that came with the jackets are missing.', quantity: 2, reasonCode: 'WRONG_ITEM', wish: 'REPAIR' },
+        { salesOrderLineId: RED_LINE, size: '52', quantity: 1, reasonCode: 'WRONG_SIZE', wish: 'CREDIT' },
+        { kind: 'FREE', description: 'The sleeve of the second jacket is shorter than the first.', quantity: 1, reasonCode: 'WRONG_SIZE', wish: 'REMAKE' },
+      ],
+      customerRef: 'RITA-ROWS-1',
+    }
+    // REFUSED: a free row names nothing sold, and says what it is about (400 at the row's field).
+    const shapeless = await send(browsers.buyer, 'POST', '/portal/returns', { lines: [{ kind: 'FREE', description: ' ', quantity: 1, reasonCode: 'WRONG_ITEM' }, { kind: 'FREE', description: 'x', invoiceLineId: SAMPLE_LINE, quantity: 1, reasonCode: 'WRONG_ITEM' }] })
+    expect(shapeless.status, JSON.stringify(shapeless.body)).toBe(400)
+    expect(shapeless.body.error.issues.map((issue: Json) => issue.path)).toEqual(expect.arrayContaining(['body/lines/0/description', 'body/lines/1/invoiceLineId']))
+
+    const sent = await send(browsers.buyer, 'POST', '/portal/returns', body)
+    expect(sent.status, JSON.stringify(sent.body)).toBe(201)
+    requested = sent.body.return
+    rowIds = sent.body.lineIds
+    expect(requested).toMatchObject({ status: 'REQUESTED', yourRef: 'RITA-ROWS-1' })
+    expect(rowIds).toHaveLength(3)
+    // The rows in the body's order, each with its kind and wish; a FREE row keeps its words and names nothing sold.
+    const rows = await rowsOf(requested.id)
+    expect(rows.map((row) => [row.id, row.seq, row.kind, row.outcomeWanted])).toEqual([
+      [rowIds[0], 10, 'FREE', 'REPAIR'],
+      [rowIds[1], 20, 'SOLD', 'CREDIT'],
+      [rowIds[2], 30, 'FREE', 'REMAKE'],
+    ])
+    expect(rows[0]).toMatchObject({ description: 'The spare zip pullers that came with the jackets are missing.', quantity: 2, salesOrderLineId: null, size: null, unitPrice: null })
+    expect(requested.request.lines.map((line: Json) => line.id)).toEqual(rowIds)
+    // The case's wish stays as sent (none); each row's wish is its own.
+    expect(await one('SELECT "outcomeWanted"::text AS wish, channel::text AS channel FROM "ReturnAuthorisation" WHERE id = $1', [requested.id])).toEqual({ wish: null, channel: 'PORTAL' })
+    // review #17: the REMAKE row asks the remake as the portal's remake door does (one audit, one event), the case keeps no wish.
+    expect(await events('return.remake_asked', requested.id)).toEqual([expect.objectContaining({ returnId: requested.id, lineIds: [rowIds[2]], via: 'PORTAL', partyId: P1 })])
+    expect(await admin(`SELECT after FROM "AuditLog" WHERE "recordType" = 'ReturnAuthorisation' AND "recordId" = $1 AND action = 'returnsOutcomes.remakeAsked'`, [requested.id])).toHaveLength(1)
+    // Each row's history says its kind and wish, by the customer.
+    const added = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'ReturnLine' AND "recordId" = $1 AND action = 'returns.addLine'`, [rowIds[0]])
+    expect(added[0]?.after).toMatchObject({ kind: 'FREE', outcomeWanted: 'REPAIR', byPartner: true })
+    expect((await events('return_request.sent', requested.id))[0]).toMatchObject({ lineIds: rowIds, pieces: 4 })
+
+    // The sold item is asked: nothing of it may be asked again …
+    expect(red((await ok(browsers.buyer, '/portal/returns/returnable')).items)?.canReturn ?? 0).toBe(0)
+    // … until its row is taken out: a taken-out row counts nothing (the guard's sums and the reads leave it out).
+    const out = await send(browsers.buyer, 'POST', `/portal/returns/${requested.id}/lines/${rowIds[1]}/take-out`, { version: requested.version, reason: 'Kept it after all.' })
+    expect(out.status, JSON.stringify(out.body)).toBe(200)
+    expect(red((await ok(browsers.buyer, '/portal/returns/returnable')).items)).toMatchObject({ canReturn: 1 })
+    const back = await send(browsers.buyer, 'POST', `/portal/returns/${requested.id}/lines/${rowIds[1]}/put-back`, { version: out.body.return.version })
+    expect(back.status, JSON.stringify(back.body)).toBe(200)
+    expect(red((await ok(browsers.buyer, '/portal/returns/returnable')).items)?.canReturn ?? 0).toBe(0)
+    requested = back.body.return
+  })
+
+  it('a free-only request gets a site (review #6): the site of the customer\'s latest shipment', async () => {
+    const sent = await send(browsers.buyer, 'POST', '/portal/returns', { lines: [{ kind: 'FREE', description: 'A jacket of last winter: the lining tore at the pocket.', quantity: 1, reasonCode: 'WRONG_ITEM', wish: 'NOTICE_ONLY' }] })
+    expect(sent.status, JSON.stringify(sent.body)).toBe(201)
+    expect(await one('SELECT "siteId", status::text AS status FROM "ReturnAuthorisation" WHERE id = $1', [sent.body.return.id])).toEqual({ siteId: siteA, status: 'REQUESTED' })
+    // Never the last live row: the request is cancelled instead.
+    const last = await send(browsers.buyer, 'POST', `/portal/returns/${sent.body.return.id}/lines/${sent.body.lineIds[0]}/take-out`, { version: sent.body.return.version })
+    expect(last.status, JSON.stringify(last.body)).toBe(409)
+    expect(last.body.error.message).toBe('The last row of a request is never taken out: cancel the request instead.')
+    expect((await rowsOf(sent.body.return.id))[0]?.removedAt).toBeNull()
+  })
+
+  it('brand B cannot add, change, take out or put back A\'s rows → 404, nothing written', async () => {
+    const version = await versionOf(requested.id)
+    const before = await rowsOf(requested.id)
+    const tries = [
+      () => send(browsers.other, 'POST', `/portal/returns/${requested.id}/lines`, { version, lines: [{ kind: 'FREE', description: 'Not mine to add.', quantity: 1, reasonCode: 'WRONG_ITEM' }] }),
+      () => send(browsers.other, 'PATCH', `/portal/returns/${requested.id}/lines/${rowIds[0]}`, { version, quantity: 5 }),
+      () => send(browsers.other, 'POST', `/portal/returns/${requested.id}/lines/${rowIds[0]}/take-out`, { version }),
+      () => send(browsers.other, 'POST', `/portal/returns/${requested.id}/lines/${rowIds[0]}/put-back`, { version }),
+    ]
+    for (const attempt of tries) {
+      const answer = await attempt()
+      expect(answer.status, JSON.stringify(answer.body)).toBe(404)
+      expect(answer.body.error.message).toBe('Return not found.')
+      expect(JSON.stringify(answer.body)).not.toContain(requested.number)
+    }
+    expect(await versionOf(requested.id)).toBe(version)
+    expect(await rowsOf(requested.id)).toEqual(before)
+    // A line of another return is no line of this one, for its own customer too.
+    const own = await send(browsers.buyer, 'PATCH', `/portal/returns/${requested.id}/lines/${newId()}`, { version, quantity: 1 })
+    expect(own.status).toBe(404)
+    expect(own.body.error.message).toBe('Return line not found.')
+  })
+
+  it('while REQUESTED the customer adds, changes, takes out and puts back rows; after AUTHORISED only photos and the amount (held words)', async () => {
+    let version = await versionOf(requested.id)
+    // Add: a FREE row after the last seq (the taken-out rows' seqs count too), its id back.
+    const added = await send(browsers.buyer, 'POST', `/portal/returns/${requested.id}/lines`, { version, lines: [{ kind: 'FREE', description: 'The hood cord is frayed.', quantity: 1, reasonCode: 'WRONG_ITEM', wish: 'REPAIR' }] })
+    expect(added.status, JSON.stringify(added.body)).toBe(201)
+    const [hood] = added.body.lineIds as string[]
+    expect((await rowsOf(requested.id)).find((row) => row.id === hood)).toMatchObject({ seq: 40, kind: 'FREE', outcomeWanted: 'REPAIR' })
+    expect((await events('return.lines_changed', requested.id)).at(-1)).toMatchObject({ change: 'ADDED', lineIds: [hood], partyId: P1 })
+    version = added.body.return.version
+    // REFUSED: the same sold item again (its row is live: change its pieces instead).
+    const twin = await send(browsers.buyer, 'POST', `/portal/returns/${requested.id}/lines`, { version, lines: [{ salesOrderLineId: RED_LINE, size: '52', quantity: 1, reasonCode: 'WRONG_SIZE' }] })
+    expect(twin.status, JSON.stringify(twin.body)).toBe(400)
+    expect(twin.body.error.issues[0].message).toBe('Already line 20 of this return: change its pieces instead.')
+
+    // Change: a FREE row's words and the wish; a sold item keeps its own words.
+    const changed = await send(browsers.buyer, 'PATCH', `/portal/returns/${requested.id}/lines/${hood}`, { version, description: 'The hood cord is frayed at both ends.', wish: 'CREDIT', quantity: 2 })
+    expect(changed.status, JSON.stringify(changed.body)).toBe(200)
+    expect((await rowsOf(requested.id)).find((row) => row.id === hood)).toMatchObject({ description: 'The hood cord is frayed at both ends.', outcomeWanted: 'CREDIT', quantity: 2 })
+    const audit = await one<{ actorId: string; after: Json }>(`SELECT "actorId", after FROM "AuditLog" WHERE "recordType" = 'ReturnLine' AND "recordId" = $1 AND action = 'returns.changeLine'`, [hood])
+    expect(audit).toMatchObject({ actorId: userIds.buyer, after: { outcomeWanted: 'CREDIT', byPartner: true } })
+    version = changed.body.return.version
+    const words = await send(browsers.buyer, 'PATCH', `/portal/returns/${requested.id}/lines/${rowIds[1]}`, { version, description: 'My own words.' })
+    expect(words.status, JSON.stringify(words.body)).toBe(400)
+    // REFUSED: a stale version (the page read an older return).
+    expect((await send(browsers.buyer, 'PATCH', `/portal/returns/${requested.id}/lines/${hood}`, { version: version - 1, quantity: 1 })).status).toBe(409)
+
+    // Take out (never deleted: when, by whom, why) and put back.
+    const out = await send(browsers.buyer, 'POST', `/portal/returns/${requested.id}/lines/${hood}/take-out`, { version, reason: 'Not worth sending.' })
+    expect(out.status, JSON.stringify(out.body)).toBe(200)
+    expect(out.body.return.request.lines.map((line: Json) => line.id)).not.toContain(hood)
+    expect((await rowsOf(requested.id)).find((row) => row.id === hood)).toMatchObject({ removedById: userIds.buyer, removeReason: 'Not worth sending.' })
+    expect((await events('return.lines_changed', requested.id)).at(-1)).toMatchObject({ change: 'REMOVED', lineIds: [hood] })
+    // A taken-out row changes no more until it is put back.
+    const frozen = await send(browsers.buyer, 'PATCH', `/portal/returns/${requested.id}/lines/${hood}`, { version: out.body.return.version, quantity: 1 })
+    expect(frozen.status).toBe(409)
+    expect(frozen.body.error.message).toBe('Line 40 is taken out: put it back first.')
+    const back = await send(browsers.buyer, 'POST', `/portal/returns/${requested.id}/lines/${hood}/put-back`, { version: out.body.return.version })
+    expect(back.status, JSON.stringify(back.body)).toBe(200)
+    expect((await rowsOf(requested.id)).find((row) => row.id === hood)).toMatchObject({ removedAt: null, removedById: null, removeReason: null })
+    expect((await events('return.lines_changed', requested.id)).at(-1)).toMatchObject({ change: 'PUT_BACK', lineIds: [hood] })
+    expect(await admin(`SELECT 1 FROM "AuditLog" WHERE "recordType" = 'ReturnLine' AND "recordId" = $1 AND action = 'returns.putBackLine'`, [hood])).toHaveLength(1)
+
+    // The office says yes: the rows no longer change from the portal (rowHeld's words); photos still go on.
+    await authoriseReturn(officeCaller(), requested.id, { version: back.body.return.version })
+    version = await versionOf(requested.id)
+    const held = 'We have your request: rows no longer change here. Write to us in the messages.'
+    for (const answer of [
+      await send(browsers.buyer, 'POST', `/portal/returns/${requested.id}/lines`, { version, lines: [{ kind: 'FREE', description: 'One more.', quantity: 1, reasonCode: 'WRONG_ITEM' }] }),
+      await send(browsers.buyer, 'PATCH', `/portal/returns/${requested.id}/lines/${hood}`, { version, quantity: 1 }),
+      await send(browsers.buyer, 'POST', `/portal/returns/${requested.id}/lines/${hood}/take-out`, { version }),
+      await send(browsers.buyer, 'POST', `/portal/returns/${requested.id}/lines/${hood}/put-back`, { version }),
+    ]) {
+      expect(answer.status, JSON.stringify(answer.body)).toBe(409)
+      expect(answer.body.error.message).toBe(held)
+    }
+    expect(await versionOf(requested.id)).toBe(version)
+    const photo = await send(browsers.buyer, 'POST', `/portal/returns/${requested.id}/photos`, { lineId: hood, originalName: 'cord.jpg', contentType: 'image/jpeg', sizeBytes: 10, sha256: 'a'.repeat(64) })
+    expect(photo.status, JSON.stringify(photo.body)).toBe(201)
+  })
+})
+
+describe('s4 office: rows taken out and put back, free rows linked (S7)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  let kept: Json
+
+  it('a line is taken out (soft) with its reason and put back; never the last live line', async () => {
+    const made = await createReturn(officeCaller(), {
+      companyId: companyA,
+      partyId: P1,
+      siteId: siteA,
+      lines: [
+        { invoiceLineId: SAMPLE_LINE, quantity: 1, reasonCode: 'WRONG_SIZE', wish: 'REPLACE' },
+        { kind: 'FREE', description: 'Two spare buttons were not in the bag.', quantity: 2, reasonCode: 'WRONG_ITEM' },
+      ],
+    })
+    kept = made.return
+    const [sample, buttons] = (await rowsOf(kept.id)).map((row) => row.id) as [string, string]
+    expect((await rowsOf(kept.id)).map((row) => [row.kind, row.outcomeWanted])).toEqual([['SOLD', 'REPLACE'], ['FREE', null]])
+    const left = async () => (await listReturnable(officeCaller(), { companyId: companyA, partyId: P1 })).lines.find((line) => line.invoiceLineId === SAMPLE_LINE)?.left ?? 0
+    expect(await left()).toBe(0)
+
+    // Taken out: when, by whom, why kept; the row out of the record and of the sums; the history and the event say so.
+    const out = await removeLine(officeCaller(), kept.id, sample, { version: kept.version, reason: 'The customer keeps the jacket.' })
+    expect(out.return.lines.map((line) => line.id)).toEqual([buttons])
+    expect((await rowsOf(kept.id))[0]).toMatchObject({ id: sample, removedById: officeId, removeReason: 'The customer keeps the jacket.' })
+    expect((await rowsOf(kept.id))[0]?.removedAt).not.toBeNull()
+    expect(await left()).toBe(1)
+    expect(await one(`SELECT reason FROM "AuditLog" WHERE "recordType" = 'ReturnLine' AND "recordId" = $1 AND action = 'returns.removeLine'`, [sample])).toEqual({ reason: 'The customer keeps the jacket.' })
+    expect((await events('return.lines_changed', kept.id)).at(-1)).toMatchObject({ change: 'REMOVED', lineIds: [sample] })
+
+    // Never the last live line; a taken-out line is not taken out twice; the same sold line again says "put it back".
+    await expect(removeLine(officeCaller(), kept.id, buttons, { version: out.return.version })).rejects.toThrow('The last row of a return is never taken out: cancel the return instead.')
+    await expect(removeLine(officeCaller(), kept.id, sample, { version: out.return.version })).rejects.toThrow('Line 10 is taken out already.')
+    await expect(addLines(officeCaller(), kept.id, { version: out.return.version, lines: [{ invoiceLineId: SAMPLE_LINE, quantity: 1, reasonCode: 'WRONG_SIZE' }] })).rejects.toThrow('Line 10 was taken out: put it back.')
+    expect((await rowsOf(kept.id)).map((row) => row.id)).toEqual([sample, buttons])
+
+    // Put back: the sums run again, the trio cleared, the history and the event say so.
+    const back = await putBackLine(officeCaller(), kept.id, sample, { version: out.return.version })
+    expect(back.return.lines.map((line) => line.id)).toEqual([sample, buttons])
+    expect((await rowsOf(kept.id))[0]).toMatchObject({ removedAt: null, removedById: null, removeReason: null })
+    expect(await left()).toBe(0)
+    expect((await events('return.lines_changed', kept.id)).at(-1)).toMatchObject({ change: 'PUT_BACK', lineIds: [sample] })
+    expect(await admin(`SELECT 1 FROM "AuditLog" WHERE "recordType" = 'ReturnLine' AND "recordId" = $1 AND action = 'returns.putBackLine'`, [sample])).toHaveLength(1)
+    await expect(putBackLine(officeCaller(), kept.id, sample, { version: back.return.version })).rejects.toThrow('Line 10 is not taken out.')
+    kept = back.return
+  })
+
+  it('a free row gets no credit at Decide until linked; the link copies the price and runs the sums', async () => {
+    const made = await createReturn(officeCaller(), { companyId: companyA, partyId: P1, siteId: siteA, lines: [{ kind: 'FREE', description: 'A sample jacket of the first invoice: the zip broke.', quantity: 1, reasonCode: 'WRONG_SIZE', wish: 'CREDIT' }] })
+    const free = made.return.lines[0]!.id as string
+    const received = await receiveReturn(officeCaller(), made.return.id, { version: made.return.version, parcels: 1, parcelCondition: 'INTACT', lines: [{ lineId: free, quantity: 1 }] })
+    expect(received.return.status).toBe('RECEIVED')
+    const graded = await gradeReturn(officeCaller(), made.return.id, { version: received.return.version, lines: [{ lineId: free, grade: 'NEW', cause: 'NO_FAULT' }] })
+    // Decide: a free row is credited only once it names what was sold (said at the row's credit, nothing decided).
+    await expect(decideReturn(officeCaller(), made.return.id, { version: graded.return.version, lines: [{ lineId: free, disposition: 'CREDIT_ONLY', goodsOutcome: 'SCRAP' }] })).rejects.toMatchObject({
+      issues: [{ path: 'body/lines/0/creditAmount', message: 'Link this free row to a delivered line first: a free row is credited only once it names what was sold.' }],
+    })
+    expect(await one('SELECT disposition FROM "ReturnLine" WHERE id = $1', [free])).toEqual({ disposition: null })
+
+    // The link runs the sums: the sample jacket is on the first return still (nothing of it may come back) …
+    await expect(linkLine(officeCaller(), made.return.id, free, { version: graded.return.version, invoiceLineId: SAMPLE_LINE })).rejects.toThrow(/^Nothing of it can come back: 2 sold, 2 already on other returns\.$/)
+    expect((await rowsOf(made.return.id))[0]).toMatchObject({ kind: 'FREE', salesOrderLineId: null, unitPrice: null })
+    // … and once that return is cancelled, the free row becomes the sold line with its price; its words and wish kept.
+    await cancelReturn(officeCaller(), kept.id, { version: kept.version, reason: 'The customer sends the jacket on the other return.' })
+    const linked = await linkLine(officeCaller(), made.return.id, free, { version: graded.return.version, invoiceLineId: SAMPLE_LINE, reason: 'The customer named the invoice on the phone.' })
+    expect(linked.return.lines).toHaveLength(1)
+    const row = await one<{ kind: string; invoiceLineId: string; unitPrice: string; description: string; outcomeWanted: string }>(
+      `SELECT kind::text AS kind, "invoiceLineId", "unitPrice"::text AS "unitPrice", description, "outcomeWanted"::text AS "outcomeWanted" FROM "ReturnLine" WHERE id = $1`,
+      [free],
+    )
+    expect(row).toMatchObject({ kind: 'SOLD', invoiceLineId: SAMPLE_LINE, description: 'A sample jacket of the first invoice: the zip broke.', outcomeWanted: 'CREDIT' })
+    expect(Number(row.unitPrice)).toBe(250)
+    expect((await events('return.lines_changed', made.return.id)).at(-1)).toMatchObject({ change: 'LINKED', lineIds: [free] })
+    const audit = await one<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'ReturnLine' AND "recordId" = $1 AND action = 'returns.linkLine'`, [free])
+    expect(audit).toMatchObject({ reason: 'The customer named the invoice on the phone.', after: { kind: 'SOLD', invoiceLineId: SAMPLE_LINE } })
+    // The sample jacket is taken again: nothing more of it may come back.
+    expect((await listReturnable(officeCaller(), { companyId: companyA, partyId: P1 })).lines.find((line) => line.invoiceLineId === SAMPLE_LINE)?.left ?? 0).toBe(0)
+    // Linked once: never again, never back.
+    await expect(linkLine(officeCaller(), made.return.id, free, { version: linked.return.version, invoiceLineId: SAMPLE_LINE })).rejects.toThrow('Line 10 names what was sold already.')
+    // Now Decide credits it: at most what its piece is worth (250.00), above 0.
+    const decided = await decideReturn(officeCaller(), made.return.id, { version: linked.return.version, lines: [{ lineId: free, disposition: 'CREDIT_ONLY', goodsOutcome: 'SCRAP' }] })
+    expect(decided.return.status).toBe('INSPECTED')
+    const credit = await one<{ creditAmount: number; disposition: string }>('SELECT "creditAmount", disposition::text AS disposition FROM "ReturnLine" WHERE id = $1', [free])
+    expect(credit.disposition).toBe('CREDIT_ONLY')
+    expect(Number(credit.creditAmount)).toBeGreaterThan(0)
+    expect(Number(credit.creditAmount)).toBeLessThanOrEqual(25_000)
+  })
+
+  it('a FREE row splits after a partial receipt (review #5): the rest is FREE with the same wish', async () => {
+    const made = await createReturn(officeCaller(), { companyId: companyA, partyId: P1, siteId: siteA, lines: [{ kind: 'FREE', description: 'Two gloves of the trial pair, both torn at the thumb.', quantity: 2, reasonCode: 'WRONG_ITEM', wish: 'REPAIR' }] })
+    const line = made.return.lines[0]!.id as string
+    const received = await receiveReturn(officeCaller(), made.return.id, { version: made.return.version, parcels: 1, parcelCondition: 'INTACT', lines: [{ lineId: line, quantity: 1 }] })
+    const split = await splitLine(officeCaller(), made.return.id, line, { version: received.return.version })
+    expect(split.line).toMatchObject({ id: line, quantity: 1 })
+    const rows = await rowsOf(made.return.id)
+    expect(rows.find((row) => row.id === split.newLine.id)).toMatchObject({ kind: 'FREE', outcomeWanted: 'REPAIR', quantity: 1, description: 'Two gloves of the trial pair, both torn at the thumb.', salesOrderLineId: null, unitPrice: null })
+  })
+
+  it('NOTICE_ONLY rows are not late and not awaited at the dock (review #10)', async () => {
+    const made = await createReturn(officeCaller(), { companyId: companyA, partyId: P1, siteId: siteA, lines: [{ kind: 'FREE', description: 'Only telling you: the care label of the last delivery is printed crooked.', quantity: 1, reasonCode: 'WRONG_ITEM', wish: 'NOTICE_ONLY' }] })
+    // No goods come back: no deadline for them.
+    expect(made.return.goodsDueBy).toBeNull()
+    // Even with a deadline gone by (set past the guards: the seed's fact, not what is proved), it is never late.
+    await force(`UPDATE "ReturnAuthorisation" SET "goodsDueBy" = CURRENT_DATE - 2 WHERE id = $1`, [made.return.id])
+    expect((await getReturn(officeCaller(), made.return.id)).return.late).toBe(false)
+    const late = await listReturns(officeCaller(), { view: 'late' })
+    expect(late.returns.map((row) => row.id)).not.toContain(made.return.id)
+    const all = await listReturns(officeCaller(), { view: 'all' })
+    expect(all.returns.find((row) => row.id === made.return.id)?.late).toBe(false)
+    // The dock awaits nothing of it, and says so if goods come anyway; they are received all the same.
+    const dock = await getDock(officeCaller(), made.return.id)
+    expect(dock.return.lines[0]).toMatchObject({ expected: 0, noGoodsExpected: NO_GOODS_EXPECTED_WORDS })
+    const received = await receiveReturn(officeCaller(), made.return.id, { version: dock.return.version, parcels: 1, parcelCondition: 'INTACT', lines: [{ lineId: made.return.lines[0]!.id, quantity: 1 }] })
+    expect(received.return.status).toBe('RECEIVED')
+    expect((await one<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'ReturnLine' AND "recordId" = $1 AND action = 'returns.receiveLine'`, [made.return.lines[0]!.id])).after).toMatchObject({ receivedQuantity: 1, noGoodsExpected: true })
+    // The customer is offered no packing paper for a return whose rows only tell us.
+    const another = await createReturn(officeCaller(), { companyId: companyA, partyId: P1, siteId: siteA, lines: [{ kind: 'FREE', description: 'Only telling you: one sleeve tag is missing.', quantity: 1, reasonCode: 'WRONG_ITEM', wish: 'NOTICE_ONLY' }] })
+    expect((await ok(browsers.buyer, `/portal/returns/${another.return.id}`)).return.progress.instructions).toBe(false)
+    const paper = await browsers.buyer.get(`/portal/returns/${another.return.id}/instructions?language=en`)
+    expect(paper.status, JSON.stringify(paper.body)).toBe(409)
+    expect((paper.body as Json).error.message).toBe('No goods come back on this return (you only told us): no instructions to print.')
+  })
+})
