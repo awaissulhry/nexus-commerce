@@ -84,6 +84,12 @@ export async function acceptedChangesOf(db: Reader, orderId: string): Promise<Re
   }))
 }
 
+/** The asks still open on any version of the order. */
+export async function openRevisedAsks(db: Reader, orderId: string): Promise<{ readonly id: string; readonly recordId: string }[]> {
+  const amendments = await db.salesOrderAmendment.findMany({ where: { orderId }, select: { id: true } })
+  return db.approvalRequest.findMany({ where: { recordType: 'SalesOrderAmendment', recordId: { in: amendments.map((row) => row.id) }, kind: 'REVISED_ORDER', status: 'OPEN' }, select: { id: true, recordId: true } })
+}
+
 /**
  * The lines whose price is the one the customer typed for them in its portal (never one we typed for it: `CUSTOMER_PO`, `OFFICE`). Its
  * price is net, so on an order priced with VAT included nothing counts; nor on a line whose sizes have prices of their own.

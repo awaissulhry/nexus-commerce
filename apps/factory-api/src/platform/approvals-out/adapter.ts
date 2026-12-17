@@ -15,6 +15,7 @@ import type { diffView } from '../../modules/sales/orders/amend'
  *   files      the records whose files the office may send with the request (copied onto the request, shared with the
  *              party: platform/files lets the link and the portal see only those); `autoFiles` the ones that always go
  *              (the DVR version's frozen PDF)
+ *   askedAgain a request taken back whose party is asked again about the same thing (a changed order that changed once more)
  *   content    what the page shows, in the reader's language (facts; a revised order line by line, old → new)
  *   onAsked    in the ask's command (office): the record names its request (a concession's approvalRequestId)
  *   onAnswered in the answer's command, in the PARTNER's scope (the link or the portal person): the record's own answer
@@ -127,6 +128,8 @@ export interface RecordAdapter {
   /** Asking on it and withdrawing (beyond partners.approvals.ask). */
   readonly ask: Permission
   read(client: Client, recordId: string, kind: ApprovalKind, context: ReadContext): Promise<ApprovalRecord | null>
+  /** s2-lines-tabs: a request taken back — is the party asked again now, on a newer version of the same record (its old link says so)? */
+  askedAgain?(client: Client, request: RequestRef): Promise<boolean>
   /** The records whose files may go with the request (the record itself, its order, its NCR …). */
   fileRecords(client: Client, recordId: string): Promise<ReadonlyArray<{ readonly type: string; readonly id: string }>>
   autoFiles?(client: Client, recordId: string): Promise<string[]>

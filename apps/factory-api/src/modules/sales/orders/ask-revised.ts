@@ -17,6 +17,7 @@ import { checkRecipientRule, suppressedAmong } from '../../../platform/email-out
 import { partnerRecordWords, partnerRefsOf } from '../../../platform/portal/tasks/partner-label'
 import { latestAmendmentOf, ordersContactOf } from './acceptance-state'
 import type { OrderRow } from './store'
+import { openRevisedAsks } from './waiting-changes'
 
 /**
  * owr-s3-asks (Owner round 2026-12-17, decision D3; N14 item 1) — a customer's change we accepted that still needs a yes to the new
@@ -60,12 +61,6 @@ export function revisedQuestion(revision: number, language: string | null): stri
 
 /** Why an ask of an older version was taken back, in the customer's language. */
 export const orderChangedAgain = (revision: number, locale: ApprovalLocale): string => (locale === 'it' ? `L’ordine è cambiato di nuovo: vi chiediamo la revisione ${revision}.` : `The order changed again: we ask you about revision ${revision}.`)
-
-/** The asks still open on any version of the order. */
-export async function openRevisedAsks(tx: CommandTools['tx'], orderId: string): Promise<{ readonly id: string; readonly recordId: string }[]> {
-  const amendments = await tx.salesOrderAmendment.findMany({ where: { orderId }, select: { id: true } })
-  return tx.approvalRequest.findMany({ where: { recordType: 'SalesOrderAmendment', recordId: { in: amendments.map((row) => row.id) }, kind: 'REVISED_ORDER', status: 'OPEN' }, select: { id: true, recordId: true } })
-}
 
 /** Before the command: the ids, the link's token, who it is mailed to (null: nobody is mailed the link, the portal asks all the same). */
 export async function prepareRevisedAsk(caller: CommandCaller, context: OfficeContext, order: Pick<OrderRow, 'companyId' | 'partyId'>, reach: AskReach): Promise<RevisedAsk> {

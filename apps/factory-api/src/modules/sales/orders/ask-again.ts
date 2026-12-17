@@ -2,9 +2,9 @@ import { acceptedAndNow, leftToAccept } from '@nexus/factory-domain/sales/amendm
 import type { ApprovalLocale } from '@nexus/factory-domain/approvals-out/kinds'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
-import { askRevisedInCommand, openRevisedAsks, orderChangedAgain, prepareRevisedAsk, type RevisedAsk } from './ask-revised'
+import { askRevisedInCommand, orderChangedAgain, prepareRevisedAsk, type RevisedAsk } from './ask-revised'
 import type { OrderRow } from './store'
-import { NOTHING_LEFT_ACTION, theirOwnPrices, waitingChangesOf } from './waiting-changes'
+import { NOTHING_LEFT_ACTION, openRevisedAsks, theirOwnPrices, waitingChangesOf } from './waiting-changes'
 import { withdrawOpenInCancel } from '../../../platform/approvals-out/office'
 
 /**

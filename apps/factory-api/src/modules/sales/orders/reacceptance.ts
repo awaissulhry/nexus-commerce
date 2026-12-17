@@ -10,7 +10,7 @@ import { formatDate, formatMoney } from '@nexus/factory-domain/documents/format'
 import { diffView } from './amend'
 import { reasonForCustomer } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
 import { acceptedAndNow } from '@nexus/factory-domain/sales/amendments/waiting' // s2-lines-tabs
-import { waitingChangesOf, type ChangeRow } from './waiting-changes'
+import { openRevisedAsks, waitingChangesOf, type ChangeRow } from './waiting-changes'
 
 /**
  * The customer's re-acceptance of a revised order (B-W2b-184; SAL-222; W2a's SalesOrderAmendment, B-W2a-30: an amendment
@@ -85,6 +85,10 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
   async fileRecords(client, recordId) {
     const row = await client.salesOrderAmendment.findUnique({ where: { id: recordId }, select: { orderId: true } })
     return row ? [{ type: 'SalesOrder', id: row.orderId }] : []
+  },
+  async askedAgain(client, request) {
+    const row = await client.salesOrderAmendment.findUnique({ where: { id: request.recordId }, select: { orderId: true } })
+    return row !== null && (await openRevisedAsks(client, row.orderId)).length > 0
   },
   async content(client, request, locale: ApprovalLocale) {
     const row = await client.salesOrderAmendment.findUnique({ where: { id: request.recordId }, select: AMENDMENT })
