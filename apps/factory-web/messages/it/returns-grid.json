@@ -427,7 +427,12 @@
       "discardAskOpen": "Potrebbe essere arrivato: prima serve guardare nell’elenco. Scartare ciò che è qui?",
       "keep": "Indietro",
       "change": "Modifica la bozza",
-      "changeAsk": "Il primo potrebbe essere arrivato: prima serve guardare nell’elenco. Modificare la bozza? Il prossimo invio sarà nuovo."
+      "changeAsk": "Il primo potrebbe essere arrivato: prima serve guardare nell’elenco. Modificare la bozza? Il prossimo invio sarà nuovo.",
+      "rowsFoot_one": "{count} riga · una riga per articolo e taglia · le righe vuote non partono mai",
+      "rowsFoot_other": "{count} righe · una riga per articolo e taglia · le righe vuote non partono mai",
+      "columnsKept": "Restano su questo dispositivo per il prossimo reso o reclamo.",
+      "photosOf": "Foto della riga {row}",
+      "photoRules": "JPEG, PNG, WebP o HEIC, fino a 15 MB ciascuna · al massimo {max} per riga"
     },
     "pick": {
       "title": "Aggiungere dagli ordini",
@@ -479,7 +484,25 @@
       "photosFull": "Una riga ha al massimo {max} foto.",
       "photoKind": "“{name}” non è una foto: servono JPEG, PNG, WebP o HEIC.",
       "photoBig": "“{name}” è troppo grande: al massimo 15 MB.",
-      "photoNotKept": "“{name}” non è rimasta su questo dispositivo: forse è pieno."
+      "photoNotKept": "“{name}” non è rimasta su questo dispositivo: forse è pieno.",
+      "which_one": "{count} articolo consegnato ha questo nome e questa taglia: va scelto dall’elenco.",
+      "which_other": "{count} articoli consegnati hanno questo nome e questa taglia: va scelto uno dall’elenco.",
+      "gone": "Questo articolo non è più nell’elenco: va scelto di nuovo.",
+      "size": "Questa taglia non è stata consegnata: va scelta una dall’elenco.",
+      "choose": "Va scelta una voce dell’elenco.",
+      "rowsFull": "Un reso ha al massimo {max} righe: prima vanno inviate queste."
+    },
+    "cell": {
+      "delivered": {
+        "portal": "Consegnati a voi",
+        "office": "Consegnati a questo cliente"
+      },
+      "size": "Taglia",
+      "note": "Nota",
+      "needed": "Da compilare",
+      "noteNeeded": "Che cosa non va",
+      "sizeInWords": "La taglia va nelle parole dell’articolo.",
+      "of": "di {count}"
     }
   }
 }

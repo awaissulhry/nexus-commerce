@@ -1,19 +1,22 @@
 'use client'
 
-import { useEffect, useRef, useState, type DragEvent, type ReactElement, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactElement, type ReactNode } from 'react'
 import { Maximize2, Paperclip, Pencil, Plus, Send, Trash2, Undo2, X } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Spinner } from '@nexus/ui/primitives'
 import { Combobox, Textarea } from '../../i18n/ds-parts'
 import type { Locale } from '../../i18n/locales'
 import type { Translate } from '../../i18n/messages'
+import { NotSavedWindow } from '../../lines-grid/draft/NotSavedWindow'
+import { useSettledLines } from '../../lines-grid/draft/use-settled-lines'
+import type { LinesGridDoor } from '../../lines-grid/view/LinesGrid'
 import { WindowShell, type WindowAct } from '../../window-shell/view/WindowShell'
 import { say, type Door } from '../model'
 import { refusalWordsOf } from '../refusals'
 import { caseNameOf } from '../view/ReturnsGridCells'
 import { AddFromOrdersWindow } from './AddFromOrdersWindow'
 import type { CustomerOption } from './api'
-import { NEW_LIMITS, draftHasWork, sendHeld, stepsAfter, unanswered, withCustomer, withItems, type Refusal, type Step } from './model'
+import { NEW_LIMITS, PHOTO_ACCEPT, draftHasWork, sendHeld, stepsAfter, unanswered, withCustomer, withItems, type Refusal, type Step } from './model'
 import type { FailedStep } from './send'
 import type { ReturnDraftDesk } from './use-return-draft'
 import { newIdempotencyKey } from '../../api/client'
@@ -40,8 +43,8 @@ export interface NewLinesHost {
   readonly onAddFromOrders: () => void
   /** Photos for one row; the window says which ones it did not take. */
   readonly onPhotos: (rowKey: string, files: readonly File[]) => void
-  /** The rows' own "Add rows", for a phone's foot (null: none now). */
-  readonly onAddRows: (add: (() => void) | null) => void
+  /** The grid's doors: its "Add rows" for a phone's foot, and the cells that are not saved before the window sends or leaves. */
+  readonly onDoor: (door: LinesGridDoor | null) => void
 }
 
 /** The office's customers; 'none': this person may not see them. */
@@ -66,7 +69,6 @@ export interface NewReturnFrameProps {
   readonly onSent: (sent: { readonly id: string; readonly number: string }) => void
 }
 
-const PHOTO_TYPES = 'image/jpeg,image/png,image/webp,image/heic,.heic'
 /** More of them are said as a number. */
 const NAMED = 5
 
@@ -88,6 +90,16 @@ export function NewReturnFrame(props: NewReturnFrameProps): ReactElement {
   const [picking, setPicking] = useState<{ readonly find: string } | null>(null)
   const [refused, setRefused] = useState<readonly Refusal[]>([])
   const [addRows, setAddRows] = useState<(() => void) | null>(null)
+  const { onDoor: settles, settled, ask: notSaved } = useSettledLines()
+  const grid = useRef<LinesGridDoor | null>(null)
+  const onDoor = useCallback(
+    (next: LinesGridDoor | null) => {
+      grid.current = next
+      settles(next)
+      setAddRows(() => next?.addLines ?? null)
+    },
+    [settles],
+  )
 
   const refusal = (entry: Refusal) => t(`new.${entry.key}`, entry.params)
   const rest = stepsAfter(draft)
@@ -112,7 +124,14 @@ export function NewReturnFrame(props: NewReturnFrameProps): ReactElement {
     if (files.length === 0 || linesHeld !== null) return
     void desk.addPhotos(rowKey, files).then(setRefused)
   }
+  // A typed cell ends first, and one that was refused is said: the person goes on without it, or goes back to it.
+  const waits = useRef<Refusal | null>(null)
+  waits.current = missing
   const send = async () => {
+    if (!made && !open) {
+      if (!(await settled('send'))) return
+      if (waits.current) return grid.current?.say(refusal(waits.current))
+    }
     setRefused([])
     const outcome = await desk.send()
     if (outcome === null) return
@@ -125,6 +144,9 @@ export function NewReturnFrame(props: NewReturnFrameProps): ReactElement {
     await desk.discard()
     onClose()
   }
+
+  const close = () => void settled('close').then((go) => (go ? onClose() : undefined))
+  const makeSmall = () => void settled('close').then((go) => (go ? onSmall(true) : undefined))
 
   const keptWords = t(`new.window.kept.${desk.kept}`)
   const reopen = () => {
@@ -155,7 +177,7 @@ export function NewReturnFrame(props: NewReturnFrameProps): ReactElement {
           <Pencil size={14} aria-hidden /> {t('new.window.change')}
         </Button>
       )}
-      <Button size="sm" heldReason={sending ? t('new.window.sendingNow') : null} onClick={() => (work || open ? setAsking('discard') : onClose())}>
+      <Button size="sm" heldReason={sending ? t('new.window.sendingNow') : null} onClick={() => (work || open ? setAsking('discard') : close())}>
         {t('new.window.discard')}
       </Button>
     </>
@@ -177,12 +199,12 @@ export function NewReturnFrame(props: NewReturnFrameProps): ReactElement {
         open={!small}
         size="full"
         icon={null}
-        onClose={asking ? () => setAsking(null) : onClose}
+        onClose={asking ? () => setAsking(null) : close}
         closeHeld={sending ? t('new.window.sendingNow') : null}
         title={t('new.window.title')}
         subtitle={desk.kept === 'failed' ? <span role="alert">{keptWords}</span> : keptWords}
         headChip={
-          <Button size="sm" variant="quiet" className="fw-rgr-new-smallbtn" onClick={() => onSmall(true)}>
+          <Button size="sm" variant="quiet" className="fw-rgr-new-smallbtn" onClick={makeSmall}>
             {t('new.window.small')}
           </Button>
         }
@@ -206,10 +228,11 @@ export function NewReturnFrame(props: NewReturnFrameProps): ReactElement {
           rest={made ? { name: caseNameOf({ kind: 'RETURN', number: draft.sent!.number }, t), count: rest.length, lines: restLines(rest, desk.failed, (key) => draft.rows.findIndex((row) => row.key === key) + 1, { door, t, locale }) } : null}
           onPhotos={addPhotos}
           onAddFromOrders={() => setPicking({ find: '' })}
-          onAddRows={(add) => setAddRows(() => add)}
+          onDoor={onDoor}
           end={asking ? null : before}
         />
       </WindowShell>
+      <NotSavedWindow ask={notSaved} />
       {picking && !small && (
         <AddFromOrdersWindow
           door={door}
@@ -252,13 +275,13 @@ interface BodyProps extends Omit<NewReturnFrameProps, 'onClose' | 'onSent' | 'on
   readonly rest: { readonly name: string; readonly count: number; readonly lines: readonly string[] } | null
   readonly onPhotos: (rowKey: string | null, files: readonly File[]) => void
   readonly onAddFromOrders: () => void
-  readonly onAddRows: (add: (() => void) | null) => void
+  readonly onDoor: NewLinesHost['onDoor']
   /** A phone: what the foot has no room for. */
   readonly end: ReactNode
 }
 
 /** The window's body (exported for the tests: a server render draws no dialog). */
-export function NewReturnBody({ door, desk, seesPrices, offline, t, locale, customers, onCustomersAgain, lines, held, refused, noAnswer, rest, onPhotos, onAddFromOrders, onAddRows, end }: BodyProps): ReactElement {
+export function NewReturnBody({ door, desk, seesPrices, offline, t, locale, customers, onCustomersAgain, lines, held, refused, noAnswer, rest, onPhotos, onAddFromOrders, onDoor, end }: BodyProps): ReactElement {
   const { draft } = desk
   const [over, setOver] = useState(false)
   const file = useRef<HTMLInputElement>(null)
@@ -336,7 +359,7 @@ export function NewReturnBody({ door, desk, seesPrices, offline, t, locale, cust
             type="file"
             hidden
             multiple
-            accept={PHOTO_TYPES}
+            accept={PHOTO_ACCEPT}
             onChange={(event) => {
               onPhotos(null, Array.from(event.target.files ?? []))
               // The same photo may be picked again.
@@ -346,7 +369,7 @@ export function NewReturnBody({ door, desk, seesPrices, offline, t, locale, cust
         </div>
       </div>
       <section className="fw-rgr-new-lines" aria-label={t('new.window.linesLabel')}>
-        {lines({ door, desk, seesPrices, t, locale, held, ordersHeld: door === 'office' && draft.customer === null ? t('new.needs.customer') : null, onAddFromOrders, onPhotos, onAddRows })}
+        {lines({ door, desk, seesPrices, t, locale, held, ordersHeld: door === 'office' && draft.customer === null ? t('new.needs.customer') : null, onAddFromOrders, onPhotos, onDoor })}
       </section>
       {end && <div className="fw-rgr-new-phoneend">{end}</div>}
     </div>

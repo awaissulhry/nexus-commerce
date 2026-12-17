@@ -29,7 +29,9 @@ import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import type { ListKey } from '../../../list-frame/model'
 import { useLocale, useT } from '../../i18n/provider'
 import { useRoomWidth } from '../../order-cells/use-room-width'
-import { sameAmount } from '../../prices-sheet/decimal-sum'
+import { LINES_GRID_NS } from '../../lines-grid/model'
+import { unclearIn } from '../../lines-grid/numbers'
+import { sameAmount, type Unclear } from '../../prices-sheet/decimal-sum'
 import { SHEET_HEAD_PX, SHEET_SCROLLER, SHEET_STRIP_PX } from '../../prices-sheet/model'
 import { ScrollHint } from '../../scroll-hint/ScrollHint'
 import {
@@ -94,7 +96,7 @@ export interface AgreedGridProps {
 
 export function AgreedGrid(props: AgreedGridProps) {
   return (
-    <WithMessages namespaces={[NS, 'lists']}>
+    <WithMessages namespaces={[NS, 'lists', LINES_GRID_NS]}>
       <Grid {...props} />
     </WithMessages>
   )
@@ -118,6 +120,7 @@ const DEFAULT_COLUMN: ColDef<GridRow> = {
 function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
   const t = useT(NS)
   const lists = useT('lists')
+  const numberWords = useT(LINES_GRID_NS)
   const locale = useLocale()
   const { toast } = useToast()
   const { ref, value: room } = useRoomWidth(roomOf, 0)
@@ -134,6 +137,8 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
   const [pct, setPct] = useState('')
 
   const say = useCallback((words: Toast) => toast(t(words.key, words.params), words.tone), [t, toast])
+  /** A number that can be read two ways ("1.200"): what to write. */
+  const sayUnclear = useCallback((typed: Unclear, whole = false) => toast(unclearIn(numberWords, typed, whole), 'warning'), [numberWords, toast])
   const mark = useCallback((key: string, on: boolean) => {
     setBusy((current) => {
       const next = new Set(current)
@@ -175,8 +180,9 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
   const onPrice = useCallback(
     async (row: AgreedRow, cell: AgreedCell, text: string): Promise<boolean> => {
       const typed = priceTyped(text)
-      if (typed.kind === 'bad') {
-        say(refusalToastOf('price', door))
+      if (typed.kind === 'bad' || typed.kind === 'unclear') {
+        if (typed.kind === 'bad') say(refusalToastOf('price', door))
+        else sayUnclear(typed)
         return false
       }
       // owr-s4-2's final Shape: a stored price is never emptied ("A price stays once it is typed: type another price instead.").
@@ -188,7 +194,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
       if (sameAmount(price, cell.price)) return true
       return run({ kind: 'price', ref: { styleId: row.styleId, materialValueId: row.materialValueId }, stepId: cell.stepId, price, version: cell.version }, cellKey(row, cell.stepId))
     },
-    [door, run, say],
+    [door, run, say, sayUnclear],
   )
   const onAccept = useCallback(
     (row: AgreedRow, cell: AgreedCell) => {
@@ -208,15 +214,16 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
   const onAskSend = useCallback(
     async (row: AgreedRow, cell: AgreedCell, text: string): Promise<boolean> => {
       const typed = wishTyped(text)
-      if (typed.kind === 'bad') {
-        say(refusalToastOf('wish', door))
+      if (typed.kind === 'bad' || typed.kind === 'unclear') {
+        if (typed.kind === 'bad') say(refusalToastOf('wish', door))
+        else sayUnclear(typed)
         return false
       }
       const ok = await run({ kind: 'ask', cells: [{ ref: { styleId: row.styleId, materialValueId: row.materialValueId }, stepId: cell.stepId }], wish: typed.kind === 'empty' ? null : typed.value, bulk: false }, cellKey(row, cell.stepId))
       if (ok) setAsking(null)
       return ok
     },
-    [door, run, say],
+    [door, run, say, sayUnclear],
   )
   const onPick = useCallback((styleId: string, materialValueId: string | null) => setPicked({ styleId, materialValueId }), [])
   const pickRef = useRef(pick)
@@ -233,14 +240,15 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
   const onStepUpTo = useCallback(
     async (step: AgreedStep, index: number, text: string): Promise<boolean> => {
       const typed = stepTyped(text, sheetRef.current.steps, index)
-      if (typed.kind === 'bad') {
-        say(refusalToastOf('step', door))
+      if (typed.kind === 'bad' || typed.kind === 'unclear') {
+        if (typed.kind === 'bad') say(refusalToastOf('step', door))
+        else sayUnclear(typed, true)
         return false
       }
       if (typed.kind === 'same') return true
       return run({ kind: 'stepUpTo', stepId: step.id, upTo: typed.upTo, version: step.version }, `step:${step.id}`)
     },
-    [door, run, say],
+    [door, run, say, sayUnclear],
   )
   const onStepOut = useCallback((step: AgreedStep) => void run({ kind: 'stepOut', stepId: step.id, version: step.version }, `step:${step.id}`), [run])
   const onStepAdd = useCallback(() => void run({ kind: 'stepAdd' }, 'step:new'), [run])

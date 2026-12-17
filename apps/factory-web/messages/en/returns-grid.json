@@ -427,7 +427,12 @@
       "discardAskOpen": "It may have arrived: look in the list first. Discard what is here?",
       "keep": "Go back",
       "change": "Change the draft",
-      "changeAsk": "The first one may have arrived: look in the list first. Change the draft? The next Send is then a new one."
+      "changeAsk": "The first one may have arrived: look in the list first. Change the draft? The next Send is then a new one.",
+      "rowsFoot_one": "{count} row · one row per item and size · empty rows are never sent",
+      "rowsFoot_other": "{count} rows · one row per item and size · empty rows are never sent",
+      "columnsKept": "Kept on this device for the next return or claim.",
+      "photosOf": "Photos of row {row}",
+      "photoRules": "JPEG, PNG, WebP or HEIC, up to 15 MB each · at most {max} per row"
     },
     "pick": {
       "title": "Add from orders",
@@ -479,7 +484,25 @@
       "photosFull": "A row has at most {max} photos.",
       "photoKind": "“{name}” is not a photo: use JPEG, PNG, WebP or HEIC.",
       "photoBig": "“{name}” is too big: at most 15 MB.",
-      "photoNotKept": "“{name}” could not be kept on this device: it may be full."
+      "photoNotKept": "“{name}” could not be kept on this device: it may be full.",
+      "which_one": "{count} delivered item has this name and size: pick it in the list.",
+      "which_other": "{count} delivered items have this name and size: pick one in the list.",
+      "gone": "This item is not in the list any more: pick it again.",
+      "size": "This size was not delivered: pick one in the list.",
+      "choose": "Pick one in the list.",
+      "rowsFull": "One return holds at most {max} rows: send these first."
+    },
+    "cell": {
+      "delivered": {
+        "portal": "Delivered to you",
+        "office": "Delivered to this customer"
+      },
+      "size": "Size",
+      "note": "Note",
+      "needed": "Needed",
+      "noteNeeded": "Say what is wrong",
+      "sizeInWords": "Write the size in the item’s words.",
+      "of": "of {count}"
     }
   }
 }

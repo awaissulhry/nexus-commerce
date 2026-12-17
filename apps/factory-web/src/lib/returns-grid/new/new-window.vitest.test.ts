@@ -55,7 +55,7 @@ function drawn(door: Door, locale: Locale, draft: ReturnDraft, over: { held?: st
     rest: over.rest ?? null,
     onPhotos: () => undefined,
     onAddFromOrders: () => undefined,
-    onAddRows: () => undefined,
+    onDoor: () => undefined,
     end: null,
   })
   const html = renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, body)).replace(/<!-- -->/g, '')

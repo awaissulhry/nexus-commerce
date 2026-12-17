@@ -8,11 +8,9 @@ import { Thumbnail, type MenuItemDef } from '@nexus/ui/components'
 import type { PreferencesColumnSpec, PreferencesValue } from '@nexus/ui/patterns'
 import { actionsColumn, type ColDef, type ICellRendererParams, type RowVerbs } from '@nexus/ui/grid'
 import { ABOVE_VALUE_WORDS } from '@nexus/factory-domain/sales/returns/amounts'
-import { formatLegalMoney } from '../../i18n/format'
 import type { Locale } from '../../i18n/locales'
 import { MediaStrip } from '../../i18n/ds-parts'
 import type { Translate } from '../../i18n/messages'
-import type { Wish as DesignWish } from '../design-model'
 import {
   AMOUNT_MAX,
   OPTIONAL_COLUMNS,
@@ -38,6 +36,7 @@ import {
   type SheetRow,
   type Wish,
 } from '../model'
+import { unclearWords } from '../words'
 
 /**
  * s4 (N28) — the RETURNS SHEET's cells: the pinned case column (chevron, P / C, the case's photo, its number as a door, "Row 1 of 3"), the
@@ -180,6 +179,7 @@ export function typedOf(kind: EditKind, line: SheetLine, raw: string, reasons: r
       if (line.money === null) return { kind: 'none' }
       const typed = amountTyped(raw)
       if (typed.kind === 'bad') return { kind: 'refused', words: t('refused.amount') }
+      if (typed.kind === 'unclear') return { kind: 'refused', words: unclearWords(typed, door, locale) }
       if (typed.kind === 'big') return { kind: 'refused', words: t('refused.big', { amount: amountText(AMOUNT_MAX, line.money.currency, locale) }) }
       const amount = typed.kind === 'empty' ? null : typed.minor
       return amount === line.money[ownColumn(door)] ? { kind: 'none' } : { kind: 'amount', amount }
@@ -616,15 +616,3 @@ export const columnChangesOf = (next: Pick<PreferencesValue, 'visibleColumns'>, 
     const shown = next.visibleColumns.includes(column)
     return OPTIONAL_COLUMNS.includes(column) && shown === hidden.has(column) ? [{ column, shown }] : []
   })
-
-// ---- design only: the window still on `design-model.ts` (NewReturnWindow) reads these until it is built -----------------------------------
-
-export const WISH_WORDS: Readonly<Record<DesignWish, string>> = {
-  DECIDE: 'Let us decide',
-  REPLACE: 'Replace',
-  REPAIR: 'Repair',
-  CREDIT: 'Credit',
-  REMAKE: 'Remake',
-  TELL: 'Only tell us',
-}
-export const amountWords = (value: string | null | undefined, locale: Locale): string => (value === null || value === undefined ? '—' : formatLegalMoney(Number(value), 'EUR', locale))

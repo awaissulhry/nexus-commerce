@@ -1,4 +1,4 @@
-import { createElement, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, createElement, useMemo, useState, type ReactNode } from 'react'
 import { Clock, Inbox, Plus, SearchCheck, TriangleAlert, Truck } from 'lucide-react'
 import { amountHeld, putBackHeld, rowHeld, rowWishWords } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { inShell } from '../../areas/sales/returns/demo/fixtures'
@@ -7,25 +7,35 @@ import type { PortalBand } from '../../portal/shell/frame'
 import { PortalShellView } from '../../portal/shell/view/PortalShellView'
 import { defineDesignScreen } from '../design/design-screen'
 import { ReaderProvider, useLocale } from '../i18n/provider'
-import { useRoomWidth } from '../order-cells/use-room-width'
+import { START_LAYOUT, type GridLayout } from '../lines-grid/labels'
 import type { OfficeTile } from '../orders-sheet'
-import type { GridPhoto, NewWindowModel } from './design-model'
 import { say, type ActAnswer, type AmountStep, type ColumnId, type Door, type Held, type ReasonOption, type ReturnsActs, type RowAt, type RowMoney, type SheetCase, type SheetLine, type SheetPhoto, type SheetRead, type Tab, type Wish, type Words } from './model'
-import { NewReturnWindow } from './view/NewReturnWindow'
+import { NewReturnFrame } from './new/NewReturnFrame'
+import { NewReturnLines } from './new/NewReturnLines'
+import { BLANK_DRAFT, blankRow, photoRefusal, withFiles, withoutFile, type DeliveredItem, type DraftFile, type ReturnDraft } from './new/model'
+import type { ReturnDraftDesk } from './new/use-return-draft'
 import { ReturnsGridView, roomOf, type ReturnsGridViewProps } from './view/ReturnsGridView'
+import { useReturnsWords } from './words'
 
 /**
  * s4 (N28 · N29 · N30) — the RETURNS SHEET's design cases, both doors, with made-up data only (Brand Alpha's race wear; example names): the
  * customer's page with the price right (a free row, a row "≠ −40.00", an agreed row, photos with "+N", a claim read-only), the same without
  * it (no money band, one sentence why), the office's face, the two amounts' window, a held case, the opened fold. The acts answer HERE: what
- * a person types changes the made-up read, nothing is sent. "New return or claim" still draws `design-model.ts` (its own build step). The frames are the live ones (the portal frame, the Office shell).
+ * a person types changes the made-up read, nothing is sent. "New return or claim" is the live window on a draft of this page
+ * (nothing is sent). The frames are the live ones (the portal frame, the Office shell).
  */
 
 // ---- made-up photos: a plain garment in one colour, a dashed ring where the damage is (inline SVG) -------------------------------
 
 type Shape = 'jacket' | 'trousers' | 'suit' | 'zip' | 'label' | 'seam' | 'glove'
 
-function photo(id: string, shape: Shape, fill: string, alt: string, ring?: { x: number; y: number }): GridPhoto {
+/** A picture as the sheet's reads give it: its address (the media parts refuse a `blob:` one), and what it shows. */
+interface DesignPhoto {
+  readonly id: string
+  readonly url: string
+  readonly alt: string
+}
+function photo(id: string, shape: Shape, fill: string, alt: string, ring?: { x: number; y: number }): DesignPhoto {
   const shapes: Record<Shape, string> = {
     jacket: `<path d="M120 40 L160 30 L200 40 L250 70 L280 160 L250 170 L235 120 L235 260 L85 260 L85 120 L70 170 L40 160 L70 70 Z" fill="${fill}" stroke="#2b2b2b" stroke-width="3"/><path d="M160 30 L160 260" stroke="#9a9a9a" stroke-width="3"/>`,
     trousers: `<path d="M100 30 L220 30 L235 270 L180 270 L160 120 L140 270 L85 270 Z" fill="${fill}" stroke="#2b2b2b" stroke-width="3"/>`,
@@ -79,10 +89,10 @@ const money = (brand: number | null, factory: number | null, agreed = false, lin
   aboveValue: lineValue !== null && Math.max(brand ?? 0, factory ?? 0) > lineValue,
 })
 
-const photosOf = (photos: readonly GridPhoto[]): SheetPhoto[] => photos.map(({ id, url }) => ({ id, url, shared: true }))
+const photosOf = (photos: readonly DesignPhoto[]): SheetPhoto[] => photos.map(({ id, url }) => ({ id, url, shared: true }))
 const FREE = { change: null, takeOut: null, putBack: null, amount: null, photos: null }
 
-type Row = Partial<Omit<SheetLine, 'item' | 'wish' | 'reason' | 'photos'>> & { readonly what: string; readonly order?: Words; readonly size?: string; readonly why: string; readonly wants: Wish | null; readonly pictures: readonly GridPhoto[] }
+type Row = Partial<Omit<SheetLine, 'item' | 'wish' | 'reason' | 'photos'>> & { readonly what: string; readonly order?: Words; readonly size?: string; readonly why: string; readonly wants: Wish | null; readonly pictures: readonly DesignPhoto[] }
 const row = (id: string, place: number, { what, order, size, why, wants, pictures, ...over }: Row): SheetLine => ({
   id,
   place,
@@ -335,22 +345,29 @@ function historyOf(door: Door, line: SheetLine | null): AmountStep[] {
   return [...step('BRAND', held.brand, '2026-12-16T15:20:00Z', agreed && door === 'portal'), ...step('FACTORY', held.factory, '2026-12-17T08:05:00Z', agreed && door === 'office')]
 }
 
-// ---- "New return or claim" (still on design-model.ts) ----------------------------------------------------------------------------------
+// ---- "New return or claim" ---------------------------------------------------------------------------------------------------------
 
-const NEW_WINDOW: NewWindowModel = {
-  yourRef: 'BA-RET-08',
-  note: 'Two pieces from the spring delivery. The jacket from the fair came without its zip pull.',
-  attachments: ['delivery-note-0412.pdf'],
-  rows: [
-    { id: 'n1', kind: 'ORDER', order: 'Your order 15', product: 'Race suit', size: '52', pieces: '1', canReturn: 2, reason: 'Defect', wish: 'REPLACE', photos: SUIT_PHOTOS.slice(0, 2), amount: '520.00', note: 'Knee seam opened' },
-    { id: 'n2', kind: 'FREE', text: 'Zip pull missing', pieces: '1', reason: 'Other', wish: 'DECIDE', photos: ZIP_PHOTOS.slice(0, 1), amount: null, note: 'The jacket from the fair' },
-    { id: 'n3', kind: 'EMPTY' },
-    { id: 'n4', kind: 'EMPTY' },
-    { id: 'n5', kind: 'EMPTY' },
-    { id: 'n6', kind: 'EMPTY' },
-  ],
+interface NewDesign {
+  readonly draft: ReturnDraft
+  readonly seesPrices: boolean
 }
 
+const delivered = (key: string, order: Words, description: string, size: string, canReturn: number, warning: string | null = null): DeliveredItem => ({ key, invoiceLineId: key, salesOrderLineId: null, size, description, order: { id: order.en, label: order }, canReturn, deliveredOn: '2026-12-04', warning })
+const itemsOf = (door: Door): DeliveredItem[] => {
+  const order = door === 'portal' ? yours : series
+  return [delivered('d1', order(15), 'Race suit, red', '52', 2), delivered('d2', order(15), 'Race suit, red', '54', 1), delivered('d3', order(13), 'Touring jacket, black', '50', 1), delivered('d4', order(13), 'Touring jacket, black', '52', 0), delivered('d5', order(14), 'Rain jacket, yellow', 'L', 3), delivered('d6', order(9), 'Summer gloves, grey', 'M', 4, 'late')]
+}
+const NEW_PHOTOS = new Map([...SUIT_PHOTOS, ...ZIP_PHOTOS].map((entry) => [entry.id, entry.url]))
+const draftFile = ({ id, alt }: DesignPhoto): DraftFile => ({ id, name: `${alt}.jpg`, type: 'image/jpeg', size: 2_400_000 })
+const NEW_DRAFT: ReturnDraft = {
+  ...BLANK_DRAFT,
+  yourRef: 'BA-RET-08',
+  message: 'Two pieces from the spring delivery. The jacket from the fair came without its zip pull.',
+  rows: [
+    { ...blankRow('n1'), item: { kind: 'SOLD', item: itemsOf('portal')[0]! }, pieces: 1, reason: 'DEFECT', wish: 'REPLACE', note: 'Knee seam opened', amount: 52_000, photos: SUIT_PHOTOS.slice(0, 2).map(draftFile) },
+    { ...blankRow('n2'), item: { kind: 'FREE', words: 'Zip pull missing' }, pieces: 1, reason: 'OTHER', note: 'The jacket from the fair', photos: ZIP_PHOTOS.slice(0, 1).map(draftFile) },
+  ],
+}
 
 // ---- the frames around the page --------------------------------------------------------------------------------------------------
 
@@ -371,9 +388,8 @@ const PORTAL_BAND: PortalBand = {
 interface DesignModel {
   readonly read: SheetRead
   readonly start?: ReturnsGridViewProps['start']
-  /** Drawn instead of the sheet. */
-  readonly window?: NewWindowModel
-  /** Drawn over the sheet. */
+  /** "New return or claim", drawn over the sheet. */
+  readonly window?: NewDesign
 }
 
 const inTab = (tab: Tab, item: SheetCase): boolean =>
@@ -426,19 +442,77 @@ function SheetDesign({ model }: { model: DesignModel }) {
   })
 }
 
-function NewWindowDesign({ model }: { model: NewWindowModel }) {
-  const locale = useLocale()
-  const { ref, value } = useRoomWidth(roomOf, 'wide')
-  return createElement('div', { className: 'fw-prs fw-rgr fw-rgr-portal', ref }, createElement(NewReturnWindow, { model, door: 'portal', seesPrices: true, narrow: value === 'cards', locale }))
+/** The live window on a draft that only lives on this page: Send makes nothing, it says what it would. */
+function NewWindowDesign({ model, door }: { model: NewDesign; door: Door }) {
+  const { t, locale } = useReturnsWords()
+  const [draft, setDraft] = useState(model.draft)
+  const [previews, setPreviews] = useState<ReadonlyMap<string, string>>(NEW_PHOTOS)
+  const [mode, setMode] = useState<'open' | 'small' | 'shut'>('open')
+  const [layout, setLayout] = useState<GridLayout>(START_LAYOUT)
+  const items = useMemo(() => itemsOf(door), [door])
+  const desk = useMemo<ReturnDraftDesk>(() => {
+    const readDelivered: ReturnDraftDesk['delivered'] = { state: 'ready', items }
+    return {
+      ready: true,
+      kept: 'page',
+      draft,
+      delivered: readDelivered,
+      reasons: REASONS,
+      readAgain: nothing,
+      edit: setDraft,
+      addPhotos: async (rowKey, files) => {
+        const taken = files.filter((file) => photoRefusal(file, 0) === null).map((file) => ({ file: { id: crypto.randomUUID(), name: file.name, type: file.type, size: file.size }, url: URL.createObjectURL(file) }))
+        setPreviews((now) => new Map([...now, ...taken.map(({ file, url }) => [file.id, url] as const)]))
+        setDraft((now) =>
+          withFiles(
+            now,
+            rowKey,
+            taken.map(({ file }) => file),
+          ),
+        )
+        return files.flatMap((file) => photoRefusal(file, 0) ?? [])
+      },
+      dropPhoto: (id) => setDraft((now) => withoutFile(now, id)),
+      preview: (id) => previews.get(id) ?? null,
+      sending: null,
+      failed: [],
+      refusal: null,
+      marked: new Map(),
+      lost: [],
+      send: async () => null,
+      reopen: nothing,
+      discard: async () => setDraft(BLANK_DRAFT),
+    }
+  }, [draft, items, previews])
+  if (mode === 'shut') return null
+  return createElement(NewReturnFrame, {
+    door,
+    desk,
+    seesPrices: model.seesPrices,
+    offline: false,
+    t,
+    locale,
+    customers: CUSTOMERS,
+    onCustomersAgain: nothing,
+    small: mode === 'small',
+    onSmall: (small) => setMode(small ? 'small' : 'open'),
+    seedOrderId: null,
+    onSeeded: nothing,
+    lines: (host) => createElement(NewReturnLines, { host, layout, onLayout: setLayout }),
+    onClose: () => setMode('shut'),
+    onSent: nothing,
+  })
 }
+const CUSTOMERS = [
+  { id: 'alpha', name: 'Brand Alpha', code: 'ALPHA' },
+  { id: 'beta', name: 'Brand Beta', code: 'BETA' },
+]
 
 function ReturnsGridDesign({ model }: { model: DesignModel }) {
   const locale = useLocale()
-  const page: ReactNode = model.window ? createElement(NewWindowDesign, { model: model.window }) : createElement(SheetDesign, { model })
+  const page: ReactNode = createElement(Fragment, null, createElement(SheetDesign, { model }), model.window ? createElement(NewWindowDesign, { model: model.window, door: model.read.door }) : null)
   if (model.read.door === 'office') return inShell('/sales/returns', page, 'owner')
-  // The new window takes the page (session 2's New order frame): the band keeps its title, without its button.
-  const band = model.window ? { ...PORTAL_BAND, actions: [] } : PORTAL_BAND
-  return createElement(ReaderProvider, { reader: 'outside' }, createElement(PortalShellView, { model: shellOf(locale, band) }, page))
+  return createElement(ReaderProvider, { reader: 'outside' }, createElement(PortalShellView, { model: shellOf(locale, PORTAL_BAND) }, page))
 }
 
 export const PORTAL_READ = portalRead([CASE_7, CASE_6, CLAIM_3], true)
@@ -469,7 +543,15 @@ export const designScreen = defineDesignScreen<DesignModel>({
       note: 'The customer’s wish per row ("They want"), its note and how the case came. The brand’s amount is locked; "Factory amount" is typed. ✓ = accept the brand’s amount (a small window asks why). R-2026-0035 row 1 is above the row’s value: a warning, never a stop.',
     },
     { id: 'office-not-equal', label: 'The office’s window of the two amounts: the reason, Accept, the history with the person’s name on its own side', model: { read: OFFICE_READ, start: { amounts: { caseKey: 'RETURN:r41', lineId: 'l1' } } } },
-    { id: 'new-window', label: 'New return or claim in session 2’s New order frame: your reference, message, attach, 6 rows (one from an order, one free row), photos per row, Add from orders…', model: { read: PORTAL_READ, window: NEW_WINDOW }, note: 'Bands WHAT · HOW MANY · PHOTOS · MONEY. Row 3’s Item is drawn open: the delivered lines (one already asked, greyed) and "Free row — use your own words". Empty rows are never sent.' },
+    {
+      id: 'new-window',
+      label: 'New return or claim: your reference, message, photos of the whole case, 2 rows filled (one delivered item, one free row) and 4 empty ones, photos per row, Add from orders…',
+      model: { read: PORTAL_READ, window: { draft: NEW_DRAFT, seesPrices: true } },
+      note: 'WHAT · HOW MANY · PHOTOS · MONEY on the lines grid. Type in the cells: the draft lives on this page only and nothing is sent. The Item list: what was delivered (one already asked: its pick says so) and "Free row". Empty rows are never sent.',
+    },
+    { id: 'new-window-empty', label: 'The same window empty: six rows to start, Send held with its reason', model: { read: PORTAL_READ, window: { draft: BLANK_DRAFT, seesPrices: true } } },
+    { id: 'new-window-no-price', label: 'Without the price right: no Money band in the window', model: { read: PORTAL_NO_PRICE_READ, window: { draft: NEW_DRAFT, seesPrices: false } } },
+    { id: 'new-window-office', label: 'The office’s door: the customer first (the rows wait for it), "Create the case"', model: { read: OFFICE_READ, window: { draft: BLANK_DRAFT, seesPrices: true } } },
     { id: 'photos-big-view', label: 'The big view of a row’s photos: ★ Main on photo 1, Make main · Move earlier · Move later', model: { read: PORTAL_READ, start: { photos: { caseKey: CASE_7.key, lineId: 'l1', index: 0 } } }, note: 'Press → and then Make main: the photo takes place 1 in the cell too (on this page only, nothing is sent). Held buttons say why. The keys stand in the ONE ⓘ. Take out and Put it back come with session 3’s file routes.' },
   ],
 })

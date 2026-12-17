@@ -326,6 +326,8 @@ export function stepsAfter(draft: ReturnDraft): Step[] {
 
 // ---- the files -----------------------------------------------------------------------------------------------------------------------------
 
+/** What a photo picker offers. */
+export const PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,.heic'
 const PHOTO = /^image\/(jpe?g|png|webp|heic)$/i
 const PHOTO_NAME = /\.(jpe?g|png|webp|heic)$/i
 /** The photo's type as the store takes it (a phone may send none for a HEIC). */

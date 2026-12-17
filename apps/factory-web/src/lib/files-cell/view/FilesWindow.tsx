@@ -27,13 +27,21 @@ export interface FilesDoor {
   readonly onDownloadAll?: () => void
 }
 
+/** A host that takes other files than an order's (a return's photos): what the picker offers, the words about it, and why a file is refused. */
+export interface FilesRules {
+  readonly accept: string
+  readonly hint: string
+  /** In words; `held`: how many files there are already. */
+  readonly refusalOf: (file: File, held: number) => string | null
+}
+
 /**
  * Session 2 PR 2 (N7; design 1, 2 "Files") — a row's files window: drop, paste (⌘V) or choose files; each file with its size and
  * state, View (a picture big in the Lightbox, a PDF in the PDF viewer), Download, and Rename · Replace · Remove only where the
  * server's flag says yes (Put back under "Removed"); Download all. Honest words: what may go up, how big, how many per order —
  * checked before a file is sent (the server checks again).
  */
-export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder, note, onClose }: { readonly title: string; readonly files: readonly CellFile[]; readonly uploads: readonly FileUpload[]; readonly door: FilesDoor; readonly addHeld: string | null; readonly filesInOrder: number; /** The host's line above the drop (a measurement sheet is personal data). */ readonly note?: ReactNode; readonly onClose: () => void }): ReactElement {
+export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder, note, rules, onClose }: { readonly title: string; readonly files: readonly CellFile[]; readonly uploads: readonly FileUpload[]; readonly door: FilesDoor; readonly addHeld: string | null; readonly filesInOrder: number; /** The host's line above the drop (a measurement sheet is personal data). */ readonly note?: ReactNode; /** Absent: an order's files. */ readonly rules?: FilesRules; readonly onClose: () => void }): ReactElement {
   const t = useT(FILES_CELL_NS)
   const live = liveFiles(files)
   const removed = removedFiles(files)
@@ -45,14 +53,19 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
   const pictures = useMemo(() => live.filter((file) => fileSignOf(file) === 'picture' && file.url && file.status === 'AVAILABLE'), [live])
   const doorActs = { rename: !!door.onRename, replace: !!door.onReplace, remove: !!door.onRemove, putBack: !!door.onPutBack }
 
+  const refusalOf = (file: File, held: number): string | null => {
+    if (rules) return rules.refusalOf(file, held)
+    const refusal = fileRefusalOf(file, held)
+    return refusal && t(refusal.key, refusal.params)
+  }
   const take = (picked: readonly File[]) => {
     if (!door.onFiles || addHeld) return
     const ok: File[] = []
     const bad: { name: string; words: string }[] = []
     let now = filesInOrder
     for (const file of picked) {
-      const refusal = fileRefusalOf(file, now)
-      if (refusal) bad.push({ name: file.name, words: t(refusal.key, refusal.params) })
+      const refusal = refusalOf(file, now)
+      if (refusal !== null) bad.push({ name: file.name, words: refusal })
       else {
         ok.push(file)
         now += 1
@@ -164,7 +177,7 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
           addHeld ? (
             <p className="fw-fw-quiet">{addHeld}</p>
           ) : (
-            <FileDropzone accept={FILES_ACCEPT} multiple onFiles={(picked: File[]) => take(picked)} hint={t('window.rules', { count: FILES_PER_ORDER })} />
+            <FileDropzone accept={rules?.accept ?? FILES_ACCEPT} multiple onFiles={(picked: File[]) => take(picked)} hint={rules?.hint ?? t('window.rules', { count: FILES_PER_ORDER })} />
           )
         ) : null}
         {door.onFiles && !addHeld ? <p className="fw-fw-rules">{t('window.paste')}</p> : null}
@@ -205,7 +218,7 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
           ref={replaceInput}
           className="fw-fw-file"
           type="file"
-          accept={FILES_ACCEPT}
+          accept={rules?.accept ?? FILES_ACCEPT}
           tabIndex={-1}
           aria-hidden
           onChange={(event) => {
@@ -214,8 +227,8 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
             event.target.value = ''
             replacing.current = null
             if (!next || !target) return
-            const refusal = fileRefusalOf(next, 0)
-            if (refusal) setRefused([{ name: next.name, words: t(refusal.key, refusal.params) }])
+            const refusal = refusalOf(next, 0)
+            if (refusal !== null) setRefused([{ name: next.name, words: refusal }])
             else door.onReplace?.(target, next)
           }}
         />

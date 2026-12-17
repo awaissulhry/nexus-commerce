@@ -1,6 +1,6 @@
 import { formatBareMoney, formatLegalMoney } from '../i18n/format'
 import type { Locale } from '../i18n/locales'
-import { decimalSumOf } from '../prices-sheet/decimal-sum'
+import { decimalSumOf, type Unclear } from '../prices-sheet/decimal-sum'
 
 /**
  * s4 (Owner round 2026-12-17, N28 · N29 · N30) — THE RETURNS SHEET's model, both doors (the customer's Returns & claims, the office's
@@ -352,12 +352,12 @@ export const WHY_MAX = 500
 /** The largest amount, minor units (the server's AMOUNT_LIMITS.amount). */
 export const AMOUNT_MAX = 999_999_999
 
-export type AmountTyped = { readonly kind: 'empty' } | { readonly kind: 'bad' } | { readonly kind: 'big' } | { readonly kind: 'value'; readonly minor: number }
+export type AmountTyped = { readonly kind: 'empty' } | { readonly kind: 'bad' } | { readonly kind: 'big' } | Unclear | { readonly kind: 'value'; readonly minor: number }
 
-/** A typed amount (a number, or a sum like `=40+15`), as the Prices sheet reads one: empty takes it away; below 0 or not a number is "bad". */
+/** A typed amount (a number, or a sum like `=40+15`), as the Prices sheet reads one: empty takes it away; below 0 or not a number is "bad"; "1.200" is "unclear". */
 export function amountTyped(text: string): AmountTyped {
   const sum = decimalSumOf(text)
-  if (sum.kind !== 'value') return { kind: sum.kind }
+  if (sum.kind !== 'value') return sum
   const minor = Math.round(Number(sum.value) * 100)
   if (!Number.isSafeInteger(minor) || minor < 0) return { kind: 'bad' }
   return minor > AMOUNT_MAX ? { kind: 'big' } : { kind: 'value', minor }

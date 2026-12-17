@@ -201,6 +201,8 @@ describe('s4 N28 — typing in a cell', () => {
     expect(amountTyped('-5').kind).toBe('bad')
     expect(amountTyped('forty').kind).toBe('bad')
     expect(amountTyped('99999999').kind).toBe('big')
+    expect(amountTyped('1.234,50')).toEqual({ kind: 'value', minor: 123_450 })
+    expect(amountTyped('1.200').kind).toBe('unclear')
     expect(amountTyped(amountDraft(44_005))).toEqual({ kind: 'value', minor: 44_005 })
     expect(amountTyped(amountDraft(AMOUNT_MAX))).toEqual({ kind: 'value', minor: AMOUNT_MAX })
   })

@@ -1,7 +1,7 @@
 /* s4 (N28) — THE RETURNS SHEET (lib/returns-grid): what the Prices sheet's look (prices-sheet.css, imported, root `.fw-prs`) does not
    already draw — the extra band tones, the P row's main photo, the photos cell, the free row's tag, the two-line cells, Same?, the ✓, the
-   foot fold "Taken out (n)", the two amounts' window (reason, history), the phone cards (one per row, session 2's rule), "New return or
-   claim" in session 2's New order frame, and the photos' big view. Design-system tokens only (no raw colour). */
+   foot fold "Taken out (n)", the two amounts' window (reason, history), the phone cards (one per row, session 2's rule), the window
+   "New return or claim" (its rows are lib/lines-grid's), and the photos' big view. Design-system tokens only (no raw colour). */
 
 .fw-rgr {
   gap: var(--nds-space-12);
@@ -154,33 +154,6 @@
 .fw-rgr-photobtn:focus-visible {
   outline: 2px solid var(--nds-focus-ring);
   outline-offset: 2px;
-}
-.fw-rgr-addphoto {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 1px dashed var(--nds-border);
-  border-radius: var(--nds-radius-sm);
-  background: transparent;
-  color: var(--nds-text-2);
-  cursor: pointer;
-}
-.fw-rgr-addphoto:hover {
-  border-color: var(--nds-primary);
-  color: var(--nds-primary);
-}
-.fw-rgr-addphoto:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
-  outline-offset: 2px;
-}
-.fw-rgr-addphoto-plus {
-  position: absolute;
-  right: 2px;
-  bottom: 2px;
 }
 
 /* ---- the money: amounts, Same? (session 2's pills), the toolbar's count ---- */
@@ -443,7 +416,7 @@
   gap: var(--nds-space-10);
   min-width: 0;
 }
-.fw-rgr-card-head > :is(.nds-thumb, .fw-rgr-pcell-tile) {
+.fw-rgr-card-head > .nds-thumb {
   flex: none;
 }
 .fw-rgr-card-words {
@@ -491,11 +464,6 @@
   width: 44px;
   height: 44px;
 }
-.fw-rgr-card-add.nds-btn {
-  min-width: 44px;
-  min-height: 44px;
-  border-style: dashed;
-}
 /* a field that may change is a button (44 px tall); a held one keeps its value and a lock that says why */
 .fw-rgr-edit,
 .fw-rgr-held {
@@ -542,44 +510,11 @@
   justify-content: center;
 }
 
-/* ---- "New return or claim": session 2's New order frame (head, fields, Rows bar, banded grid, foot, buttons) ---- */
-.fw-rgr-new {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  border: 1px solid var(--nds-border-subtle);
-  border-radius: var(--nds-radius-xl);
-  background: var(--nds-surface);
-  box-shadow: var(--nds-shadow-card);
-}
-.fw-rgr-new-head {
-  display: flex;
-  align-items: center;
-  gap: var(--nds-space-10);
-  padding: var(--nds-space-12) var(--nds-space-16);
-  border-bottom: 1px solid var(--nds-border-subtle);
-}
-.fw-rgr-new-title {
-  margin: 0;
-  font-size: var(--nds-font-size-lg);
-  font-weight: var(--nds-font-weight-bold);
-}
-.fw-rgr-new-saved {
-  color: var(--nds-text-2);
-  font-size: var(--nds-font-size-sm);
-}
+/* ---- "New return or claim" (new/NewReturnFrame.tsx) on the window shell: the fields, what is kept, the rows, a phone's foot ---- */
 .fw-rgr-new-fields {
   display: grid;
   grid-template-columns: minmax(12rem, 1fr) minmax(16rem, 3fr);
   gap: var(--nds-space-10) var(--nds-space-12);
-  padding: var(--nds-space-12) var(--nds-space-16);
-  border-bottom: 1px solid var(--nds-border-subtle);
-}
-.fw-rgr-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-4);
-  min-width: 0;
 }
 .fw-rgr-field-customer {
   grid-column: 1 / -1;
@@ -601,50 +536,12 @@
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-4);
+  max-width: 100%;
   min-height: 28px;
   padding: 0 var(--nds-space-10);
   border: 1px solid var(--nds-border);
   border-radius: var(--nds-radius-md);
   font-size: var(--nds-font-size-sm);
-}
-.fw-rgr-new-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-8);
-  padding: var(--nds-space-10) var(--nds-space-16);
-}
-.fw-rgr-new-bar-k {
-  font-size: var(--nds-font-size-base-plus);
-}
-.fw-rgr-new-foot {
-  display: flex;
-  align-items: center;
-  gap: var(--nds-space-8);
-  padding: var(--nds-space-8) var(--nds-space-16);
-  border-top: 1px solid var(--nds-border-subtle);
-  color: var(--nds-text-2);
-  font-size: var(--nds-font-size-sm);
-}
-.fw-rgr-new-acts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-8);
-  padding: var(--nds-space-12) var(--nds-space-16);
-  border-top: 1px solid var(--nds-border-subtle);
-  font-size: var(--nds-font-size-sm);
-}
-.fw-rgr-win-gridwrap {
-  position: relative;
-}
-/* design only: room under the grid for row 3's open list */
-.fw-rgr-win-gridwrap.has-pick {
-  padding-bottom: 96px;
-}
-/* the window's six rows: the grid is as tall as its rows (the sheet's 360 px floor is for a page) */
-.fw-rgr-win-grid {
-  --nds-grid-sheet-min: 0px;
 }
 .fw-rgr-pcell {
   display: inline-flex;
@@ -655,118 +552,6 @@
 .fw-rgr-pcell > .nds-thumb {
   flex: none;
 }
-.fw-rgr-pcell-tile {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--nds-radius-md);
-  background: var(--nds-warning-soft);
-  color: var(--nds-warning-text);
-}
-.fw-rgr-win-pick {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-6);
-  width: 100%;
-  min-width: 0;
-}
-.fw-rgr-win-pick > .fw-prs-ell {
-  flex: 1 1 auto;
-}
-.fw-rgr-win-caret {
-  flex: none;
-  margin-left: auto;
-  color: var(--nds-text-3);
-}
-/* the empty row's Item, open (design only): session 2's in-cell list under row 3's Item cell */
-.fw-rgr-pick {
-  position: absolute;
-  left: 44px;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  width: min(30rem, calc(100% - 44px));
-  padding: var(--nds-space-6);
-  border: 1px solid var(--nds-border);
-  border-radius: var(--nds-radius-lg);
-  background: var(--nds-surface);
-  box-shadow: var(--nds-shadow-pop);
-}
-.fw-rgr-pick-search {
-  display: flex;
-  align-items: center;
-  gap: var(--nds-space-6);
-  min-height: 34px;
-  margin-bottom: var(--nds-space-4);
-  padding: 0 var(--nds-space-10);
-  border: 1px solid var(--nds-primary);
-  border-radius: var(--nds-radius-md);
-  font-size: var(--nds-font-size-base);
-}
-.fw-rgr-pick-k {
-  padding: var(--nds-space-6) var(--nds-space-8) var(--nds-space-2);
-  color: var(--nds-text-2);
-  font-size: var(--nds-font-size-xs);
-  font-weight: var(--nds-font-weight-bold);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.fw-rgr-pick-o {
-  display: flex;
-  align-items: center;
-  gap: var(--nds-space-6);
-  min-height: 34px;
-  padding: 0 var(--nds-space-8);
-  border-radius: var(--nds-radius-md);
-  font-size: var(--nds-font-size-base);
-}
-.fw-rgr-pick-o[aria-selected='true'] {
-  background: var(--nds-primary-soft);
-}
-.fw-rgr-pick-o.is-held {
-  color: var(--nds-text-3);
-}
-.fw-rgr-pick-o.is-free {
-  margin-top: var(--nds-space-4);
-  border-top: 1px solid var(--nds-border-subtle);
-  border-radius: 0 0 var(--nds-radius-md) var(--nds-radius-md);
-  color: var(--nds-text-link);
-}
-.fw-rgr-win-cards {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-10);
-  padding: 0 var(--nds-space-12) var(--nds-space-12);
-}
-.fw-rgr-win-empty {
-  border-style: dashed;
-}
-/* the phone: the fields one under the other; the buttons stay at the bottom of the screen */
-.fw-rgr-new.is-narrow {
-  border-radius: 0;
-}
-.fw-rgr-new.is-narrow .fw-rgr-new-fields {
-  grid-template-columns: 1fr;
-}
-.fw-rgr-new.is-narrow .fw-rgr-new-attach {
-  grid-column: auto;
-}
-.fw-rgr-new.is-narrow .fw-rgr-new-acts {
-  position: sticky;
-  /* above the shell's phone bottom bar (portal-shell.css: 64 px + the safe area) */
-  bottom: calc(64px + env(safe-area-inset-bottom, 0px));
-  z-index: 2;
-  flex-wrap: nowrap;
-  background: var(--nds-surface);
-}
-.fw-rgr-new.is-narrow .fw-rgr-new-acts > .nds-btn {
-  flex: 1 1 0;
-}
-
-/* the window (new/NewReturnFrame.tsx) on the window shell: what is kept, the fields, the rows, and on a phone the foot's two buttons */
 .fw-rgr-newbody {
   display: flex;
   flex-direction: column;
@@ -778,17 +563,10 @@
   outline-offset: 6px;
   border-radius: var(--nds-radius-lg);
 }
-.fw-rgr-newbody > .fw-rgr-new-fields {
-  padding: 0;
-  border-bottom: 0;
-}
 .fw-rgr-field-say {
   margin-top: var(--nds-space-4);
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
-}
-.fw-rgr-new-chip {
-  max-width: 100%;
 }
 .fw-rgr-new-chip-x {
   display: inline-flex;
@@ -817,6 +595,17 @@
 }
 .fw-rgr-new-lines {
   min-width: 0;
+}
+.fw-rgr-new-photos {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+.fw-rgr-new-photos.is-drop {
+  outline: 2px dashed var(--nds-primary);
+  outline-offset: -2px;
+  border-radius: var(--nds-radius-sm);
 }
 .fw-rgr-new-addrows.nds-btn,
 .fw-rgr-new-phoneend {
