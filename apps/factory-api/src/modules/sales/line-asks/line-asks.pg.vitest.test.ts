@@ -171,6 +171,16 @@ describe('the customer asks (O1, N10)', { timeout: SLOW_TEST_TIMEOUT_MS }, () =>
     expect(await lineCount()).toBe(before)
   })
 
+  it('a write with every row refused answers each row in words and writes nothing', async () => {
+    const written = async () => (await admin<{ asks: number; audits: number }>(`SELECT (SELECT count(*)::int FROM "OrderLineAsk") AS asks, (SELECT count(*)::int FROM "AuditLog") AS audits`))[0]
+    const before = await written()
+    const refused = await ok('buyer', 'PUT', `${asksUrl()}/rows`, { rows: [{ key: 'none-1', kind: 'CATALOGUE' }, { key: 'none-2', askId: newId(), quantity: 3 }, { key: 'none-3', kind: 'DESCRIBED' }] })
+    expect(refused.rows.map((row: Json) => [row.key, row.ok])).toEqual([['none-1', false], ['none-2', false], ['none-3', false]])
+    expect(refused.rows[1]).toMatchObject({ code: 'LINE_NOT_FOUND' })
+    for (const row of refused.rows) expect(row.words.en.length + row.words.it.length).toBeGreaterThan(0)
+    expect(await written()).toEqual(before)
+  })
+
   it('BRAND WALL: customer B finds nothing of A, and A\'s address is not found in B\'s own ask', async () => {
     const mine = await ask('wall')
     const file = await upload(mine.id, 'LOGO', 'logo.pdf')
@@ -209,7 +219,11 @@ describe('the customer asks (O1, N10)', { timeout: SLOW_TEST_TIMEOUT_MS }, () =>
     expect(read.asks.find((entry: Json) => entry.id === refused.id)).toMatchObject({ status: 'REFUSED', refuseReason: 'Not this season', canAskAgain: true })
     const again = await ok('buyer', 'POST', `${asksUrl()}/${refused.id}/again`, {}, 201)
     expect(again.asks.find((entry: Json) => entry.id === again.askId)).toMatchObject({ status: 'ASKED', againOfId: refused.id, size: '52', pieces: 2 })
-    expect((await call('buyer', 'POST', `${asksUrl()}/${refused.id}/again`)).status).toBe(409)
+    // A second click: the ask it made, and no other.
+    const second = await ok('buyer', 'POST', `${asksUrl()}/${refused.id}/again`, {}, 201)
+    expect(second.askId).toBe(again.askId)
+    expect(second.asks.filter((entry: Json) => entry.againOfId === refused.id)).toHaveLength(1)
+    expect((await call('buyer', 'POST', `${asksUrl()}/${again.askId}/again`)).status).toBe(409) // it still waits: changed, not asked again
     await expect(admin(`UPDATE "OrderLineAsk" SET note = 'changed', version = version + 1 WHERE id = $1`, [refused.id])).rejects.toThrow(/never changes again/)
     await expect(admin('DELETE FROM "OrderLineAsk" WHERE id = $1', [mine.id])).rejects.toThrow(/never deleted/)
   })

@@ -45,12 +45,32 @@ export interface PlannedDetails extends Omit<LineDetails, 'lineId'> {
   readonly newLine: number | null
 }
 
+/** What a line says of these parts now. */
+export interface DetailsNow {
+  readonly customerNote: string | null
+  readonly materialText: string | null
+  readonly shipTo: Prisma.JsonValue
+  readonly shipToAddressId: string | null
+}
+
+/** The parts of a change that differ from the line (a blank is none); none of them: there is nothing to write for this line. */
+export function movedDetails(change: Pick<LineDetails, 'customerNote' | 'materialText' | 'shipTo'>, now: DetailsNow): { readonly note: boolean; readonly material: boolean; readonly address: boolean } {
+  return {
+    note: change.customerNote !== undefined && words(change.customerNote) !== now.customerNote,
+    material: change.materialText !== undefined && words(change.materialText) !== now.materialText,
+    address: change.shipTo !== undefined && (!sameAddress(change.shipTo?.copy ?? null, (now.shipTo ?? null) as LineShipTo | null) || (change.shipTo?.addressId ?? null) !== now.shipToAddressId),
+  }
+}
+
 const ADDRESS = { id: true, name: true, line1: true, line2: true, postalCode: true, city: true, province: true, country: true, contactName: true, phone: true, approvalStatus: true } as const satisfies Prisma.PartyAddressSelect
 
-/** The office's line details checked: the lines of this order still on it, the addresses the customer's own active ones we approved. */
+/**
+ * The office's line details checked: the lines of this order still on it, the addresses the customer's own active ones we approved.
+ * `details`: only those that say something their line does not say already (a new line's always do).
+ */
 export async function planLineDetails(db: Reader, order: Pick<OrderRow, 'id' | 'partyId'>, body: readonly LineDetailsBody[], lines: readonly { readonly id?: string | undefined }[] | undefined): Promise<{ readonly details: PlannedDetails[]; readonly issues: Issue[] }> {
   const issues: Issue[] = []
-  const rows = new Map((await db.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, seq: true, kind: true, closedShortQuantity: true } })).map((row) => [row.id, row]))
+  const rows = new Map((await db.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, seq: true, kind: true, closedShortQuantity: true, customerNote: true, materialText: true, shipTo: true, shipToAddressId: true } })).map((row) => [row.id, row]))
   const wanted = [...new Set(body.flatMap((row) => (row.shipToAddressId ? [row.shipToAddressId] : [])))]
   const addresses = new Map((wanted.length === 0 ? [] : await db.partyAddress.findMany({ where: { id: { in: wanted }, partyId: order.partyId, status: 'ACTIVE', kinds: { has: 'SHIP_TO' } }, select: ADDRESS })).map((row) => [row.id, row]))
   const seen = new Set<string>()
@@ -75,7 +95,11 @@ export async function planLineDetails(db: Reader, order: Pick<OrderRow, 'id' | '
     else if (row.shipTo === null || row.shipToAddressId === null) shipTo = null
     return { lineId: row.lineId ?? null, newLine: row.newLine ?? null, customerNote: row.customerNote, materialText: row.materialText, shipTo }
   })
-  return { details, issues }
+  const differs = (change: PlannedDetails): boolean => {
+    const line = change.lineId === null ? undefined : rows.get(change.lineId)
+    return line === undefined || Object.values(movedDetails(change, line)).some(Boolean)
+  }
+  return { details: details.filter(differs), issues }
 }
 
 /** What an accepted change asks of a line as a whole, as it is written. */
@@ -101,9 +125,7 @@ export async function writeLineDetails(tools: CommandTools, order: Pick<OrderRow
     const row = rows.get(change.lineId)
     if (!row) continue
     const was = (row.shipTo ?? null) as LineShipTo | null
-    const note = change.customerNote !== undefined && words(change.customerNote) !== row.customerNote
-    const material = change.materialText !== undefined && words(change.materialText) !== row.materialText
-    const address = change.shipTo !== undefined && (!sameAddress(change.shipTo?.copy ?? null, was) || (change.shipTo?.addressId ?? null) !== row.shipToAddressId)
+    const { note, material, address } = movedDetails(change, row)
     if (!note && !material && !address) continue
     // A JSON cell is cleared in SQL (factory-db exports Prisma's types, not its runtime DbNull), its address-book entry with it.
     if (address && !change.shipTo) await tx.$executeRaw`UPDATE "SalesOrderLine" SET "shipTo" = NULL, "shipToAddressId" = NULL WHERE "id" = ${row.id}::uuid`

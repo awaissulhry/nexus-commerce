@@ -29,6 +29,7 @@ import type { GridRowBody } from '../portal-ordering/rows'
 import { partnerOrder, portalReader, type PortalReader } from '../portal-orders/access'
 import type { PortalOrderRow } from '../portal-orders/store'
 import { askFilesOf } from './files'
+import { answerOf, NothingWritten } from './nothing-written'
 import { ASK_FILE_COLUMNS, ASK_FILE_RECORD, ASK_FILES_MAX, askFileView, askView, cellsOfAsk, ownValuesOf, readAsk, readAskFiles, readAskNames, readAsks, type AskRow, type OwnValues } from './store'
 
 /**
@@ -241,7 +242,8 @@ export async function saveAskRows(app: FastifyInstance, request: FastifyRequest,
     seen.add(plan.row.id)
     return plan
   })
-  const { result: verdicts } = await commandOn(app, request, { name: 'portal.askOrderLines', idempotencyKey, input: { orderId, rows: body.rows } }, async (tools) => {
+  // The rows refused already still go through the command: the same request sent again answers from its receipt, never from today's checks.
+  const verdicts = await answerOf(() => commandOn(app, request, { name: 'portal.askOrderLines', idempotencyKey, input: { orderId, rows: body.rows } }, async (tools) => {
     const { tx } = tools
     await lockOrderAsks(tools, order.id)
     const waiting = await tx.orderLineAsk.findMany({ where: { orderId: order.id }, select: { id: true, clientKey: true, status: true } })
@@ -278,8 +280,9 @@ export async function saveAskRows(app: FastifyInstance, request: FastifyRequest,
     for (const [askIds, isNew] of [[added, true], [changed, false]] as const) {
       if (askIds.length > 0) tools.emit({ type: 'order_line_ask.asked', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, partyId: order.partyId, askIds, added: isNew } })
     }
+    if (added.length + changed.length === 0) throw new NothingWritten(out)
     return out
-  })
+  }))
   return { ...(await listOf(request, place, appClock(app).now())), rows: verdicts }
 }
 
@@ -370,17 +373,17 @@ export async function askAgain(app: FastifyInstance, request: FastifyRequest, or
   const place = await askPlace(app, request, orderId)
   await assertTakesLines(place, appClock(app).now())
   const { order } = place
-  const { result } = await commandOn(app, request, { name: 'portal.askOrderLineAgain', idempotencyKey, input: { orderId, askId } }, async (tools) => {
+  const result = await answerOf(() => commandOn(app, request, { name: 'portal.askOrderLineAgain', idempotencyKey, input: { orderId, askId } }, async (tools) => {
     await lockOrderAsks(tools, order.id)
     const row = await readAsk(tools.tx, order.id, askId)
     moveRefused(place, row, 'ASK_AGAIN')
     const already = await tools.tx.orderLineAsk.findFirst({ where: { orderId: order.id, againOfId: row.id }, select: { id: true } })
-    if (already) return { askId: already.id } // asked again already (a second click): that one
+    if (already) throw new NothingWritten({ askId: already.id }) // asked again already (a second click): that one
     const shipTo = row.shipTo === null ? undefined : { copy: row.shipTo as unknown as LineShipTo, addressId: row.shipToAddressId }
     const id = await createAsk(tools, place, { key: null, cells: cellsOfAsk(row), choices: (row.choices ?? undefined) as AskRowBody['choices'], shipTo, ownValues: ownValuesOf(row.ownValues) }, row)
     tools.emit({ type: 'order_line_ask.asked', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, partyId: order.partyId, askIds: [id], added: true } })
     return { askId: id }
-  })
+  }))
   return { ...(await listOf(request, place, appClock(app).now())), askId: result.askId }
 }
 

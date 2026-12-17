@@ -622,8 +622,10 @@ export async function previewAmendment(caller: CommandCaller, orderId: string, b
     const address = body.shipToAddressId ? await shipToProblem(client, order, body.shipToAddressId, 'OFFICE') : null
     const addressProblems = address ? [address] : []
     // s2-lines-tabs: the lines' own words and addresses, checked as the apply checks them (alone: no amendment is written).
-    if (body.lineDetails?.length) addressProblems.push(...(await planLineDetails(client, order, body.lineDetails, body.lines)).issues)
-    const aside = Boolean(body.shipToAddressId) || Boolean(body.lineDetails?.length)
+    const lineDetails = body.lineDetails?.length ? await planLineDetails(client, order, body.lineDetails, body.lines) : null
+    addressProblems.push(...(lineDetails?.issues ?? []))
+    // Details the lines say already are no change either (a detail that is refused says why).
+    const aside = Boolean(body.shipToAddressId) || (lineDetails !== null && lineDetails.details.length + lineDetails.issues.length > 0)
     const shipTo = (amendment: boolean) => (body.shipToAddressId ? { addressId: body.shipToAddressId, amendment } : null)
     // B-OL-005 (order lines plan D3; 18 F10): whether the amount moves (every writer) and whether what the customer pays goes up
     // (the price grain only: Sales never learns the direction) — the Review window's one tick takes its default from them.
@@ -652,7 +654,7 @@ export async function previewAmendment(caller: CommandCaller, orderId: string, b
   })
 }
 
-/** s2-lines-tabs: the line details of the body, checked in the command (else a 400, each problem by path). */
+/** s2-lines-tabs: the line details of the body that change their line, checked in the command (else a 400, each problem by path). */
 async function checkedDetails(tools: CommandTools, order: Pick<OrderRow, 'id' | 'partyId'>, body: AmendBody): Promise<PlannedDetails[]> {
   if (!body.lineDetails?.length) return []
   const { details, issues } = await planLineDetails(tools.tx, order, body.lineDetails, body.lines)
@@ -693,6 +695,8 @@ export async function applyAmendment(caller: CommandCaller, orderId: string, bod
         const reason = reasonOr('amend', body.reason) /* B-OL-004 */
         if (body.lineDetails?.length) {
           const details = await checkedDetails(tools, order, body)
+          // Nothing else in the body and nothing the lines do not say already: said as an amendment that changes nothing is (400).
+          if (details.length === 0 && !body.shipToAddressId) throw invalid([{ path: 'body/lineDetails', message: NOTHING_CHANGES }])
           const open = await openAskCheck(tools.tx, order.id, details.flatMap((line) => (line.lineId === null ? [] : [line.lineId])))
           if (open) await passChecks(tools, [open], body.override)
           await writeLineDetails(tools, order, details.flatMap((line) => (line.lineId === null ? [] : [{ ...line, lineId: line.lineId }])), { reason })
