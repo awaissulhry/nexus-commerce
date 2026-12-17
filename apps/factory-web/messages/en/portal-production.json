@@ -36,6 +36,23 @@
     "search": "Search",
     "open": "Open the order"
   },
+  "board": {
+    "switch": "Show your orders as",
+    "asList": "List",
+    "asBoard": "Board",
+    "label": "Where your pieces are now",
+    "lanes": "Where your pieces are now",
+    "loading": "Reading where your pieces are…",
+    "here": "{count} of {of} pcs here",
+    "none": "No order here",
+    "searching": "Orders that match “{q}”",
+    "statusOnly": "The factory shares the status of your orders: each order is in one of the five stages.",
+    "notStarted_one": "{count} order not started yet:",
+    "notStarted_other": "{count} orders not started yet:",
+    "elsewhere_one": "{count} order in work, with no department to show now:",
+    "elsewhere_other": "{count} orders in work, with no department to show now:",
+    "more": "Some pieces of very large orders are not shown here. Open the order to see them."
+  },
   "use": {
     "hint": "Urgent orders go first among your orders when we next plan."
   },

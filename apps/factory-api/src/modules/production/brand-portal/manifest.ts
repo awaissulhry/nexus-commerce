@@ -26,6 +26,8 @@ import { defineManifest } from '../../../core/manifest'
  */
 export const manifest = defineManifest({
   'GET /portal/production': { audiences: ['partner'], permission: 'portal.production.view', scope: 'party' },
+  // N20: the same orders as a board, by department (by plain stage below + Progress); ./board.ts.
+  'GET /portal/production/board': { audiences: ['partner'], permission: 'portal.production.view', scope: 'party' },
   'GET /portal/production/:orderId': { audiences: ['partner'], permission: 'portal.production.view', scope: 'party' },
   // B-PR-22a: the customer marks its own orders Urgent or Regular, orders its Urgent list, undoes one of its own batches.
   'POST /portal/production/urgency': { audiences: ['partner'], permission: 'portal.production.urgency', scope: 'party' },

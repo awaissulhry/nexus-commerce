@@ -36,6 +36,23 @@
     "search": "Cerca",
     "open": "Apri l'ordine"
   },
+  "board": {
+    "switch": "Mostra i vostri ordini come",
+    "asList": "Elenco",
+    "asBoard": "Bacheca",
+    "label": "Dove sono ora i vostri pezzi",
+    "lanes": "Dove sono ora i vostri pezzi",
+    "loading": "Leggiamo dove sono i vostri pezzi…",
+    "here": "{count} di {of} pz qui",
+    "none": "Nessun ordine qui",
+    "searching": "Ordini che corrispondono a “{q}”",
+    "statusOnly": "La fabbrica condivide lo stato dei vostri ordini: ogni ordine è in una delle cinque fasi.",
+    "notStarted_one": "{count} ordine non ancora iniziato:",
+    "notStarted_other": "{count} ordini non ancora iniziati:",
+    "elsewhere_one": "{count} ordine in lavorazione, senza un reparto da mostrare ora:",
+    "elsewhere_other": "{count} ordini in lavorazione, senza un reparto da mostrare ora:",
+    "more": "Alcuni pezzi di ordini molto grandi non sono mostrati qui. Aprite l'ordine per vederli."
+  },
   "use": {
     "hint": "Gli ordini urgenti passano per primi tra i vostri ordini quando pianifichiamo di nuovo."
   },

@@ -188,6 +188,11 @@ describe('the wall: keys a customer read never holds (PW-15, PW-P03)', () => {
     expect(forbiddenKeysIn({ stage: { code: 'SEWING' }, urgency: { urgentRank: 1 }, gates: { planned: { cutStart: '2026-11-19' } }, progress: { lines: [{ lineId: 'order line' }] } })).toEqual([])
   })
 
+  it('N20: a board card is an order and its pieces — a basket, a worker, a team, a station or how long it waits is found', () => {
+    expect(forbiddenKeysIn({ lanes: [{ key: 'd1', cards: [{ orderId: 'x', pieces: 5 }] }] })).toEqual([])
+    expect(forbiddenKeysIn({ lanes: [{ cards: [{ bundleId: 'b', basketCode: 'c', worker: 'w', teamId: 't', stationId: 's', waitingSince: 'd' }] }] })).toEqual(['bundleId', 'basketCode', 'worker', 'teamId', 'stationId', 'waitingSince'].map((key) => `/lanes/0/cards/0/${key}`))
+  })
+
   // ── B-OP-021 (order page plan N1; 13-backend §3 B4): the office's blockers name their record and what a request is — never the customer's
   it('B-OP-021: the customer reads who acts next and since when only — no blocker, no record it is about, no request kind', () => {
     const office: Blocker[] = [
