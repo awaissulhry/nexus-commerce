@@ -10,6 +10,7 @@ import { KIND_WORDS } from '@nexus/factory-domain/sales/samples/rules'
 import { useLocale } from '../../../../lib/i18n/provider'
 // N33: the filter bar above the list.
 import { SAMPLE_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { ListFilterBar } from '../../../../list-frame/filters/ListFilterBar'
 import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { money } from '../../../_shared/buying/model'
@@ -98,9 +99,15 @@ export function SamplesSection({ model, actions, onHelp }: { model: SourcingPage
     </Select>
   )
   // N33: the filter bar.
-  const bar = listFilter(SAMPLE_ORDER_FILTERS, { term: SAMPLES_BAR.term(address), onTerm: (term) => actions?.onAddress?.(SAMPLES_BAR.change(address, term)), words: { status: (value) => t(`status.${value}`) } })
+  const bar = listFilter(SAMPLE_ORDER_FILTERS, { drawn: true, term: SAMPLES_BAR.term(address), onTerm: (term) => actions?.onAddress?.(SAMPLES_BAR.change(address, term)), words: { status: (value) => t(`status.${value}`) } })
 
-  const head = <SectionHead id="fw-src-samples" title={t('samples.title')} note={t('samples.note')} />
+  // The bar stands above the list while it reads again or fails: a pick never takes its own menu away.
+  const head = (
+    <>
+      <SectionHead id="fw-src-samples" title={t('samples.title')} note={t('samples.note')} />
+      <ListFilterBar filter={bar} />
+    </>
+  )
 
   if (model.orders.status === 'error') {
     return (

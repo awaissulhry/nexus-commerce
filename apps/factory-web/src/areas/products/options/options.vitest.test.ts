@@ -10,7 +10,7 @@ import { listAddress, recordAddress } from '../../../lib/records/record-links'
 import { permissionCheck } from '../../../lib/session/session'
 import { OFFICE_PAGES, officeNavFor } from '../../../shell/nav/office-nav'
 import { ROLE_PERMISSIONS } from '../library/demo'
-import { EFFECTS, GROUP, ROWS, STYLE_OPTIONS, VALUES, withoutPrices } from './demo'
+import { EFFECTS, GROUP, ROWS, VALUES, withoutPrices } from './demo'
 import { designScreen as listScreen } from './fixtures'
 import {
   addValueBodyOf,

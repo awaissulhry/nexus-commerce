@@ -1,6 +1,6 @@
 import { PRODUCT_CHANGES_VIEW } from '@nexus/factory-domain/product/changes/permissions'
 import type { OrderRow, RequestRow } from '@nexus/factory-domain/product/changes/contracts'
-import { CHANGE_KINDS, CHANGE_ROWS, changeListsOf, changeRowId, type ChangeKind, type ChangeRows } from '@nexus/factory-domain/product/changes/screens'
+import { CHANGE_KINDS, CHANGE_ROWS, changeListsOf, changeRowId, type ChangeRows } from '@nexus/factory-domain/product/changes/screens'
 import type { WaitingView } from '@nexus/factory-domain/product/minutes/contracts'
 import { listOrders } from '../../../modules/product/changes/orders'
 import { listRequests } from '../../../modules/product/changes/requests'
