@@ -60,7 +60,7 @@ import { MADE_WORDS, madePapersOf } from './made' // B-OF-012 (order files tab):
 // B-TH-083: measurement sheets are body data (the tick at upload, the permission that opens them, each opening recorded).
 import { isMeasurementSheet, MEASUREMENT_SHEET_CATEGORY, MEASUREMENT_SHEET_PERMISSION, measurementSheetProblem } from '@nexus/factory-domain/files/measurements'
 // fix-wall-1: a portal or link reader is never shown a file whose content is another customer's (an old copy of a mixed lot's photo).
-import { MAX_COPY_HOPS, walledForOutside } from './content-wall'
+import { MAX_COPY_HOPS, outsidePartyOf, plainFloorNames, walledForOutside } from './content-wall'
 // B-CP-014 (the money wall D6): a priced file opens only for someone who sees prices.
 import { mayOpenPriced, PRICED_LOCK, pricedFileProblem, pricedUnmarkHeld, seesPrices, type PricedLock } from '@nexus/factory-domain/files/priced'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -263,7 +263,13 @@ export async function readVisible(caller: CommandCaller, fileId: string, path: U
   // B-CP-014: a priced file opens only for someone who sees prices (any audience: a portal or link through its own capped grain,
   // never the floor) — the file, its download, preview, versions and history answer the same 404 as a wrong id.
   if (!mayOpenPriced(row, seesPricesOf(context))) throw new NotFoundError('File not found.')
-  return row
+  return asOutsideNames(caller, context, row)
+}
+
+/** Session 5 N23 (the brand wall): a file a floor person sent in a chat with the brand, for a reader outside the office: its plain name. */
+async function asOutsideNames(caller: CommandCaller, context: RequestContext, row: Row): Promise<Row> {
+  if (outsidePartyOf(context) === null) return row
+  return (await caller.withClient((client) => plainFloorNames(client, [row])))[0]!
 }
 
 // ---- B-CP-014 (customer page plan, the money wall D6, L1, L6; review B1): the priced-file lock ------------------------------
@@ -809,12 +815,15 @@ export async function prepareFileCopy(runtime: FilesRuntime, caller: CommandCall
   const body = await storeCall(() => runtime.storage.read(caller, source.storeAccountId, source.storageKey, source.sizeBytes))
   if (!body) throw new ConflictError('The file is missing from the file store; nothing was copied.')
   if (createHash('sha256').update(body).digest('hex') !== source.sha256) throw new ConflictError('The stored file does not match its SHA-256; nothing was copied.')
+  // Session 5 N23 (the brand wall): a copy of a floor person's file out of a chat with the brand starts with its plain name — on the new
+  // record nothing says where it came from to a portal reader; the office still reads the own name as the copy's origin.
+  const originalName = target.originalName ?? (await caller.withClient((client) => plainFloorNames(client, [source])))[0]!.originalName
   const prepared = await putGeneratedFile(runtime, caller, {
     companyId: target.companyId,
     recordType: target.recordType,
     recordId: target.recordId,
     kind: target.kind ?? source.kind,
-    originalName: target.originalName ?? source.originalName,
+    originalName,
     contentType: source.contentType,
     body,
     visibility: target.visibility,
@@ -953,7 +962,9 @@ export async function listFiles(caller: CommandCaller, record: { readonly record
   )) as Row[]
   // fix-wall-1: outside the office a file whose content is another customer's is left out, uncounted (none for the office).
   const walled = await walledForOutside(caller, listed.map((row) => row.id))
-  const rows = listed.filter((row) => !walled.has(row.id))
+  const open = listed.filter((row) => !walled.has(row.id))
+  // Session 5 N23: outside the office a floor person's file of a chat with the brand has its plain name.
+  const rows = outsidePartyOf(context) === null ? open : await caller.withClient((client) => plainFloorNames(client, open))
   // B-TH-083: an office reader without sales.measurements.view sees a record's sheets locked (counted, never named).
   const opens = !rows.some(isMeasurementSheet) || (await opensMeasurementSheets(caller, { ...record, companyId: rows[0]?.companyId ?? null }))
   // B-CP-014: a reader who does not see prices sees a record's priced files locked (counted, never named, no checksum).

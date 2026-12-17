@@ -649,8 +649,8 @@ const BRIDGE_ROWS = 50
 
 /**
  * Session 5 N23: the list's rows of the chats with the brand this device's worker is in (an open member row at its site; a deleted
- * group's never): the chat's name (the office's words), the customer's CODE · the order's number (never the customer's name), its last
- * message the floor reads.
+ * group's never): the chat's name (the office's words; null when it holds the customer's name: access FloorBridge.title), the customer's
+ * CODE · the order's number (never the customer's name), its last message the floor reads.
  */
 async function bridgeRowsOf(caller: CommandCaller, context: FloorContext): Promise<ChatRowView[]> {
   const bridges = await floorBridgesOf(caller, context, BRIDGE_ROWS)
@@ -671,7 +671,7 @@ async function bridgeRowsOf(caller: CommandCaller, context: FloorContext): Promi
     const row = last.get(bridge.groupId)
     const one = row ? lastOf(row, await bridgeSeenOf(caller, bridge, [row]), context) : null
     const sub = [bridge.customerCode, bridge.orderNumber].filter((part): part is string => Boolean(part)).join(' · ') || null
-    rows.push({ key: keyTextOf({ kind: 'BRIDGE', groupId: bridge.groupId }), kind: 'BRIDGE', title: bridge.name, sub, basketId: null, picture: null, last: one, lastAt: one?.at ?? null, ...(closed.has(bridge.groupId) ? { closed: true as const } : {}) })
+    rows.push({ key: keyTextOf({ kind: 'BRIDGE', groupId: bridge.groupId }), kind: 'BRIDGE', title: bridge.title, sub, basketId: null, picture: null, last: one, lastAt: one?.at ?? null, ...(closed.has(bridge.groupId) ? { closed: true as const } : {}) })
   }
   return rows
 }

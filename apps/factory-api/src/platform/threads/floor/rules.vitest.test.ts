@@ -4,7 +4,7 @@ import { CHAT_ASK_CODE, chatFileKindOf, EVERYBODY_KEY, excerptAround, excerptOf,
 // Session 5 (Owner round 2026-12-17, N23): a chat with the brand the office opened with the floor (`bridge:<groupId>`).
 import { bridgeFaceOf, FLOOR_CHAT_REFUSALS, FLOOR_FACES } from './rules'
 // Session 5 (Owner round 2026-12-17, N24): team rooms and papers.
-import { CHAT_FILE_KINDS } from './rules'
+import { bridgeTitleOnFloor, CHAT_FILE_KINDS, holdsName, keptFileName } from './rules'
 import { FLOOR_PAPER_TYPES } from '@nexus/factory-domain/threads/chat/floor-chat'
 import { FILE_KINDS, KIND_RULES } from '../../files/rules'
 
@@ -263,3 +263,37 @@ describe('owr-s5-9 — the length a voice note keeps', () => {
   })
 })
 // ---- end owr-s5-9 step 2
+
+describe('session 5 N23, lead\'s review — the name a floor upload is kept under', () => {
+  it('in a chat with the brand the server names a photo and a voice message; a paper keeps its own for the office', () => {
+    const sent = 'Made-up Other Brand.x'
+    expect(keptFileName({ kind: 'PHOTO', contentType: 'image/jpeg', originalName: sent }, true)).toBe('photo.jpg')
+    expect(keptFileName({ kind: 'AUDIO', contentType: 'audio/webm', originalName: sent }, true)).toBe('voice-message.webm')
+    expect(keptFileName({ kind: 'ATTACHMENT', contentType: 'application/pdf', originalName: sent }, true)).toBe(sent)
+  })
+  it('in a room or a basket\'s chat every file keeps the sent name (no brand reads there)', () => {
+    for (const kind of CHAT_FILE_KINDS) expect(keptFileName({ kind, contentType: 'image/jpeg', originalName: 'bench.jpg' }, false), kind).toBe('bench.jpg')
+  })
+})
+
+describe('session 5 N23, lead\'s review — the title of a chat with the brand on the floor', () => {
+  const brand = { legalName: 'Made-up Racing S.r.l.', tradeName: 'Café Moto' }
+  it('the customer\'s legal or trade name in it: no title (the floor\'s page writes the CODE and the order, or "All orders")', () => {
+    for (const name of ['Made-up Racing — floor', 'Made-up Racing S.r.l. — reparto', 'made up RACING 2027', 'MADEUP-RACING', 'Suits for Cafe  Moto — floor', 'cafémoto', 'Tutti gli ordini Café Moto — reparto']) expect(bridgeTitleOnFloor(name, brand), name).toBeNull()
+  })
+  it('any other name is read as the office typed it', () => {
+    for (const name of ['All orders — floor', 'Tutti gli ordini — reparto', 'Knee sliders 2027 — floor', 'Racing suits — floor', 'Moto gloves — floor']) expect(bridgeTitleOnFloor(name, brand), name).toBe(name)
+    expect(bridgeTitleOnFloor('Gloves — floor', { legalName: 'Made-up Racing S.r.l.', tradeName: null })).toBe('Gloves — floor')
+  })
+  it('a short name counts only as whole words; a name in another script too; nobody\'s name is never found', () => {
+    expect(holdsName('AGV gloves', 'AGV')).toBe(true)
+    expect(holdsName('a.g.v. gloves', 'AGV')).toBe(true)
+    expect(holdsName('Bagvest 2027', 'AGV')).toBe(false)
+    expect(holdsName('دستانے لاہور موٹو', 'لاہور موٹو')).toBe(true)
+    expect(holdsName('Gloves', '')).toBe(false)
+    expect(holdsName('Gloves', null)).toBe(false)
+  })
+  it('a customer that cannot be read: no title at all (fails closed)', () => {
+    expect(bridgeTitleOnFloor('Knee sliders 2027 — floor', undefined)).toBeNull()
+  })
+})

@@ -22,6 +22,13 @@ import type { CommandTx } from '../../../core/command'
  *     (floor/write.ts announceChatFile), the brand reads nothing of it (its row names no party: row-level security; left out of every
  *     count: files/content-wall.ts waitingFloorPapers), the office sees `waitsForOffice` (threads.ts visibleAttachments) and lets it out
  *     with the file's own sharing (PUT /files/:id/visibility)
+ *   - the NAME of a floor person's file never reaches the brand: the server names a photo and a voice message (floor/write.ts
+ *     announceChatFile, floor/rules.ts keptFileName), and every portal read gives any of them its plain name (files/content-wall.ts
+ *     plainFloorNames); a brand's paper has no name on the floor (files/floor-view.ts)
+ *   - the customer's NAME in the chat's own name never reaches the floor: floor/rules.ts bridgeTitleOnFloor, on every read
+ *     (floor/access.ts bridgesOf)
+ *   - emails: none goes out of a bridge (email-out/outbound.ts sendFromThread, refusal BRIDGE_NO_MAIL); one that joins its thread anyway
+ *     (sorted there by the office) is the office's and the brand's, never the floor's (floor/access.ts bridgeMessagesWhere)
  */
 
 type Reader = FactoryClient | CommandTx

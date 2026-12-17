@@ -27,7 +27,7 @@ import { CHAT_NOT_FOUND, chatMessagesWhere, chatPlaceOf, ensureFloorRoom, floorC
 import { CHAT_ASK_CODE, chatFileKindOf, excerptOf, FLOOR_CHAT_LIMITS, FLOOR_CHAT_REFUSALS, floorChatKeyOf, keyTextOf, type FloorChatKey, type FloorMention } from './rules'
 // Session 5 (Owner round 2026-12-17, N24): a team's room, Update / Question, papers.
 import { ensureTeamRoom, type FloorTeam, type TeamRoomRow } from './access'
-import { CHAT_FILE_KINDS } from './rules'
+import { CHAT_FILE_KINDS, keptFileName } from './rules'
 import type { FloorKind } from '@nexus/factory-domain/threads/chat/floor-chat'
 import { floorPaperWaits, floorUploadAudiences } from '@nexus/factory-domain/threads/chat/floor-bridge'
 // owr-s5-9: a voice message keeps its length (StoredFile.durationSeconds).
@@ -329,7 +329,7 @@ export async function announceChatFile(request: FastifyRequest, rawKey: string, 
   const answer = await requestUpload(
     processFiles(),
     uploader,
-    { companyId: record.companyId, recordType: record.recordType, recordId: record.recordId, kind: kind!, originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256, visibility: [...audiences], floorSiteId: record.siteId, ...(toBrand ? { partyId: record.partyId } : {}) },
+    { companyId: record.companyId, recordType: record.recordType, recordId: record.recordId, kind: kind!, originalName: keptFileName({ kind: kind!, contentType: body.contentType, originalName: body.originalName }, Boolean(record.partyId)), contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256, visibility: [...audiences], floorSiteId: record.siteId, ...(toBrand ? { partyId: record.partyId } : {}) },
     idempotencyKey,
   )
   // owr-s5-9 (design chat.js:90 "Voice · 0:06"): a voice message keeps its length; a photo never takes one.

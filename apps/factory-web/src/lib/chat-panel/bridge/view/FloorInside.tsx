@@ -12,7 +12,7 @@ import '../bridge.css'
 
 /**
  * Session 5 of the Owner round 2026-12-17 (N23; brief W3 point 2) — the FLOOR part of a chat's info, the office's door only: who of the floor
- * is in the chat by their real name and the name the customer reads, × takes one out, "Add people" adds a team leader with the name the
+ * is in the chat by their real name and the name the customer reads, × takes one out, "Add people" adds a floor person with the name the
  * customer will read (the same rows as the new-chat window). Draws its model; the container is bridge/containers.tsx `FloorInside`.
  */
 export interface FloorInsideModel {

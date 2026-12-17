@@ -8,6 +8,7 @@ import {
   FLOOR_PAPER_TYPES,
   floorFileTypeOf,
   floorKindAllowed,
+  floorFileName,
   floorPaperName,
   inTeamOn,
   isFloorKind,
@@ -134,6 +135,14 @@ describe('the papers the floor chat takes', () => {
     expect(floorPaperName('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')).toBe('sheet.xlsx')
     expect(floorPaperName('application/unknown')).toBe('document')
     for (const type of Object.keys(FLOOR_PAPER_TYPES)) expect(floorPaperName(type), type).not.toBe('document')
+  })
+  it('any floor file has a plain name: what it is and its ending (the brand reads only this)', () => {
+    expect(floorFileName('image/jpeg')).toBe('photo.jpg')
+    expect(floorFileName(' Image/PNG ')).toBe('photo.png')
+    expect(floorFileName('audio/webm;codecs=opus')).toBe('voice-message.webm')
+    expect(floorFileName('audio/mp4')).toBe('voice-message.m4a')
+    expect(floorFileName('application/pdf')).toBe('document.pdf')
+    expect(floorFileName('constructor')).toBe('document')
   })
 })
 

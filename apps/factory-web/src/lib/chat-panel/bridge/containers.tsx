@@ -5,6 +5,7 @@ import { Factory } from 'lucide-react'
 import { useToast } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { WithMessages } from '../../../record-panels/i18n'
+import { newIdempotencyKey } from '../../api/client'
 import { useT } from '../../i18n/provider'
 import { useOfficeSession } from '../../session/context'
 import { chipsOf, togglePick, type CustomerOption } from '../groups/model'
@@ -14,7 +15,7 @@ import { useChatNav } from '../nav'
 import { peopleChanged, rememberGroupVersion } from '../profile/bus'
 import { useChatPeopleHost } from '../profile/host'
 import { isAbort } from '../profile/model'
-import { bridgeNameOf, bridgeRefusalKey, CHAT_BRIDGE_NS, floorBodyOf, insideFloor, openBodyOf, openHeld, pickedFloorOf, shownNameBad, type Bridge, type BridgeStart, type FloorPick, type PickedFloor } from './model'
+import { bridgeNameOf, bridgeRefusalKey, CHAT_BRIDGE_NS, floorBodyOf, insideFloor, openBodyOf, openHeld, openRefusalKey, pickedFloorOf, shownNameBad, type Bridge, type BridgeStart, type FloorPick, type PickedFloor } from './model'
 import { FloorInsideView } from './view/FloorInside'
 import { NewBridgeWindow } from './view/NewBridgeWindow'
 import './bridge.css'
@@ -116,24 +117,31 @@ function NewBridgeContainer({ api, start, onClose, onOpened }: NewBridgeProps): 
   const [floor, setFloor] = useState<readonly PickedFloor[]>([])
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
+  // Two presses open ONE chat: the second waits for the first (`sending`, at once — the button says so a moment later), and every press of
+  // this window carries its one key, so a press after a lost answer gets the chat that was made.
+  const sending = useRef(false)
+  const windowKey = useRef('')
 
   const customers = useReading(start.party ? null : (signal) => (api.customers ? api.customers('', signal).then(byName) : Promise.reject(new Error('no customers read'))), 'customers')
   const party = start.party ?? (Array.isArray(customers) ? (customers.find((one) => one.id === chosen) ?? customers[0] ?? null) : null)
   const pick = useReading<readonly Face[]>(party ? (signal) => api.pickList(party.id, signal).then((answer) => answer.people) : null, party?.id ?? '')
   const floorPick = useReading<readonly FloorPick[]>(party && floorApi ? (signal) => floorApi.pickList(party.id, signal).then((answer) => answer.people) : null, party?.id ?? '')
 
-  const subject = about === 'order' && start.order ? start.order.subject?.trim() || start.order.number : (party?.name ?? '')
+  // All orders: no customer's name in it — the floor reads the chat's name, and knows a customer by the code only.
+  const subject = about === 'order' && start.order ? start.order.subject?.trim() || start.order.number : party ? t('sub.allOrders') : ''
   const name = typed ?? (subject ? bridgeNameOf(subject, t) : '')
   const allowed = useMemo(() => (Array.isArray(pick) ? new Set(chipsOf(pick).map((face) => face.userId as string)) : new Set<string>()), [pick])
   const state = { partyId: party?.id ?? null, name, people: picks.filter((id) => allowed.has(id)), floor, orderId: about === 'order' ? (start.order?.id ?? null) : null, busy }
   const held = openHeld(state)
 
   const open = () => {
-    if (held || !floorApi) return
+    if (held || !floorApi || sending.current) return
+    sending.current = true
+    windowKey.current ||= newIdempotencyKey()
     setBusy(true)
     setRefusal(null)
     floorApi
-      .open(openBodyOf(state))
+      .open(openBodyOf(state), windowKey.current)
       .then((answer) => {
         const groupId = answer.group.key.recordId
         rememberGroupVersion(groupId, answer.group.version)
@@ -141,7 +149,8 @@ function NewBridgeContainer({ api, start, onClose, onOpened }: NewBridgeProps): 
         onOpened({ type: 'ChatGroup', id: groupId, label: answer.row?.title.groupName ?? name.trim() })
       })
       .catch((error: unknown) => {
-        setRefusal(bridgeRefusalKey(error))
+        sending.current = false
+        setRefusal(openRefusalKey(error))
         setBusy(false)
       })
   }

@@ -10,13 +10,14 @@ import type { ChatWords } from './words'
  *
  *   keys       the floor's chat key `bridge:<groupId>`; a floor person's face key `floor:<member row id>` (never the worker's id)
  *   shown name 1 to 40 characters, trimmed (the database's rule too); the default is role words + the department ("Team leader ·
- *              Cutting"): no personal data unless the office types a name
+ *              Cutting"; a person who leads no team "Floor · Cutting"): no personal data unless the office types a name
  *   faces      a floor person as the office and the brand see them: side FACTORY, the shown name, role "Factory floor", no account
  *              (no user id: no profile, never mentionable), never hidden
  *   files      what of a bridge's files reaches the floor: photos and voice messages at once; any other file only when the office
  *              shared it with the floor (its FLOOR mark); a file marked as showing prices never. The mirror, what of a floor person's
  *              files reaches the BRAND: a photo and a voice message at once; a PAPER (a PDF, a Word or Excel paper, a CSV, a text) waits
- *              for the office (it can show another brand's goods: the brand wall) until the office shares it with the customer
+ *              for the office (it can show another brand's goods: the brand wall) until the office shares it with the customer; its NAME
+ *              never goes: the brand reads every file of the floor under a plain name (sentByTheFloor, floor-chat floorFileName)
  * Nothing here reads a database.
  */
 
@@ -25,8 +26,8 @@ export const FLOOR_BRIDGE_LIMITS = Object.freeze({
   shownName: 40,
   /** The floor people one write adds. */
   floorPeople: 20,
-  /** The floor people one pick list gives. */
-  pickList: 200,
+  /** The floor people one pick list gives (a company's leaders first, then everybody else on its floor). */
+  pickList: 1000,
 })
 
 // ---- keys ----------------------------------------------------------------------------------------------------------------------------
@@ -57,8 +58,10 @@ export const isFloorFaceKey = (key: string): boolean => key.startsWith(FLOOR_FAC
 /** The role words of a floor person's face (the brand's and the office's): "Factory floor". */
 export const FLOOR_MEMBER_ROLE: ChatWords = Object.freeze({ en: 'Factory floor', it: 'Reparto' })
 
-/** The default shown name's role words. */
+/** The default shown name's role words: a person who leads a team. */
 export const TEAM_LEADER_WORDS: ChatWords = Object.freeze({ en: 'Team leader', it: 'Caposquadra' })
+/** The default shown name's words of a person who leads no team (a representative, a printer …): never "Team leader". */
+export const FLOOR_PERSON_WORDS: ChatWords = Object.freeze({ en: 'Floor', it: 'Reparto' })
 
 /** A shown name as typed: one line, inner spaces as one, no space at either end. */
 export function cleanShownName(raw: string): string {
@@ -73,11 +76,13 @@ export function shownNameProblem(name: string): string | null {
 }
 
 /**
- * The name the office is offered for a floor person: the role words and their department ("Team leader · Cutting"), cut to the limit;
- * without a department the role words alone. Never the person's own name (the office types one when it wants to).
+ * The name the office is offered for a floor person: the role words and their department ("Team leader · Cutting"; a person who leads no
+ * team "Floor · Cutting"), cut to the limit; without a department the role words alone. Never the person's own name (the office types one
+ * when it wants to).
  */
-export function suggestedShownName(department: string | null | undefined, locale: 'en' | 'it' = 'en'): string {
-  const role = TEAM_LEADER_WORDS[locale]
+export function suggestedShownName(person: { readonly leads: boolean; readonly department: string | null | undefined }, locale: 'en' | 'it' = 'en'): string {
+  const { leads, department } = person
+  const role = (leads ? TEAM_LEADER_WORDS : FLOOR_PERSON_WORDS)[locale]
   const place = cleanShownName(department ?? '')
   const whole = place ? `${role} · ${place}` : role
   return whole.length <= FLOOR_BRIDGE_LIMITS.shownName ? whole : `${whole.slice(0, FLOOR_BRIDGE_LIMITS.shownName - 1).trimEnd()}…`
@@ -133,6 +138,17 @@ export function floorPaperWaits(file: { readonly recordType: string; readonly ki
  */
 export function brandPaperWaits(file: { readonly recordType: string; readonly kind: string; readonly visibility: readonly string[]; readonly priced: boolean }): boolean {
   return file.recordType === 'ChatGroup' && !file.priced && !goesAtOnce(file.kind) && file.visibility.includes('PARTNER') && !file.visibility.includes('FLOOR')
+}
+
+/**
+ * Did a floor person send this file of a chat with the brand? `riders` are the author kinds of the messages that carry it: one of them a
+ * floor person's (WORKER) → yes, whoever sent it on; on no message yet → yes when the floor has it (its FLOOR mark: only a floor upload,
+ * and a version of one, stands so). The brand reads such a file under a plain name (floor-chat floorFileName), the paper the office let
+ * out too: the uploaded name can hold another customer. A file of the brand or of the office keeps its own name for the brand.
+ */
+export function sentByTheFloor(file: { readonly recordType: string; readonly visibility: readonly string[] }, riders: readonly string[]): boolean {
+  if (file.recordType !== 'ChatGroup') return false
+  return riders.length === 0 ? file.visibility.includes('FLOOR') : riders.includes('WORKER')
 }
 
 /** The words of a waiting paper, at each door: the floor (on the leader's own bubble), the office (on the file) and the brand (neutral). */

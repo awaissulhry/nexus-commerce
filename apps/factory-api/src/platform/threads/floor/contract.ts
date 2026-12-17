@@ -39,7 +39,7 @@ export const floorChatListContract = defineContract({
           /** "everybody", the basket's id, `bridge:<groupId>` (session 5 N23) or `team:<teamId>` (N24): the key of GET/POST /floor/chat/:key/messages. */
           key: z.string(),
           kind: z.enum(FLOOR_CHAT_KINDS),
-          /** The basket's code; a chat with the brand's name (the office's words); a team's name (N24); null for "Floor · everybody" (the web's words). */
+          /** The basket's code; a chat with the brand's name (the office's words; null when it holds the customer's own name: the web writes the CODE and the order, or "All orders"); a team's name (N24); null for "Floor · everybody" (the web's words). */
           title: z.string().nullable(),
           /** The customer's CODE · what the basket is; a chat with the brand: the customer's CODE (· the order's number); null for "Floor · everybody". */
           sub: z.string().nullable(),

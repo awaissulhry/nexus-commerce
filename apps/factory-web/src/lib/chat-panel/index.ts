@@ -70,9 +70,10 @@ export interface ChatPanelApi {
 
 /** Session 5 of the Owner round 2026-12-17: the office's routes about the floor (fa platform/threads/chat/bridges.ts, floor-rooms.ts). */
 export interface ChatFloorApi {
-  /** The team leaders of the customer's company. */
+  /** The floor people of the customer's company, the ones who lead a team first. */
   pickList(partyId: string, signal?: AbortSignal): Promise<{ people: FloorPick[] }>
-  open(body: OpenBridgeBody): Promise<OpenBridgeAnswer>
+  /** `idempotencyKey`: one for each window, so a second press gets the first chat and never a second one. */
+  open(body: OpenBridgeBody, idempotencyKey: string): Promise<OpenBridgeAnswer>
   read(groupId: string, signal?: AbortSignal): Promise<Bridge>
   add(groupId: string, people: readonly { readonly workerId: string; readonly shownName: string }[]): Promise<Bridge>
   takeOut(groupId: string, memberId: string): Promise<Bridge>

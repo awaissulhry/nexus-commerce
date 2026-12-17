@@ -31,8 +31,12 @@ const ORDER = { id: id(2), number: BRAND_BETA.numbers.order, subject: 'Knee slid
 const PARTY = { id: id(3), name: BRAND_BETA.tradeName }
 const NAME = 'Knee sliders 2027 — floor'
 
-export const TILDE: FloorPick = { workerId: id(11), name: 'Tilde Demo', team: 'Team Tilde', department: 'Molding', site: SITE, suggestedName: 'Team leader · Molding' }
-export const LENA: FloorPick = { workerId: id(12), name: 'Lena Demo', team: 'Team Lena', department: 'Sewing', site: SITE, suggestedName: 'Team leader · Sewing' }
+export const TILDE: FloorPick = { workerId: id(11), name: 'Tilde Demo', team: 'Team Tilde', department: 'Molding', site: SITE, leads: true, suggestedName: 'Team leader · Molding' }
+export const LENA: FloorPick = { workerId: id(12), name: 'Lena Demo', team: 'Team Lena', department: 'Sewing', site: SITE, leads: true, suggestedName: 'Team leader · Sewing' }
+/** A floor person who leads no team: "a representative" (the wish N23). */
+export const NORA: FloorPick = { workerId: id(13), name: 'Nora Demo', team: 'Team Lena', department: 'Sewing', site: SITE, leads: false, suggestedName: 'Floor · Sewing' }
+/** A company's whole floor: the leaders first, then the others; long enough for the list's search. */
+const WHOLE_FLOOR: readonly FloorPick[] = [TILDE, LENA, ...['Aldo', 'Berit', 'Carlo', 'Dina', 'Emil', 'Frida', 'Gino'].map((first, n) => ({ ...NORA, workerId: id(80 + n), name: `${first} Demo`, team: n % 2 === 0 ? 'Team Tilde' : 'Team Lena' })), NORA]
 
 export const BRIDGE: Bridge = {
   groupId: GROUP,
@@ -181,17 +185,18 @@ export const designScreen = defineDesignScreen<BridgeCaseModel>({
   part: true,
   cases: [
     { id: 'new-order', label: 'Chat with the floor, from an order', model: { kind: 'window', window: windowOf() }, note: 'Picture office-bridge-new: About (this order · all orders), the name, the customer’s people, the office, the floor people with the name the customer reads.' },
-    { id: 'new-panel', label: 'From the chat panel: the Customer select first', model: { kind: 'window', window: windowOf({ start: { party: null, order: null }, customers: CUSTOMERS, about: 'all', name: `${PARTY.name} — floor`, floor: [], picks: [], held: 'new.floorNeeded' }) } },
+    { id: 'new-panel', label: 'From the chat panel: the Customer select first', model: { kind: 'window', window: windowOf({ start: { party: null, order: null }, customers: CUSTOMERS, about: 'all', name: 'All orders — floor', floor: [], picks: [], held: 'new.floorNeeded' }) } },
     { id: 'new-reading', label: 'Reading the people', model: { kind: 'window', window: windowOf({ pick: null, floorPick: null, picks: [], floor: [], held: 'new.floorNeeded' }) } },
     { id: 'new-failed', label: 'The people could not be read; a refusal', model: { kind: 'window', window: windowOf({ pick: 'failed', floorPick: 'failed', picks: [], floor: [], held: 'new.floorNeeded', refusal: 'refused.other' }) } },
-    { id: 'new-no-floor', label: 'A company without team leaders', model: { kind: 'window', window: windowOf({ floorPick: [], floor: [], held: 'new.floorNeeded' }) } },
+    { id: 'new-everyone', label: 'The whole floor: leaders first, then the others; a person who leads no team', model: { kind: 'window', window: windowOf({ floorPick: WHOLE_FLOOR, floor: [pickedFloorOf(TILDE), pickedFloorOf(NORA)] }) } },
+    { id: 'new-no-floor', label: 'A company without floor people', model: { kind: 'window', window: windowOf({ floorPick: [], floor: [], held: 'new.floorNeeded' }) } },
     { id: 'office', label: 'Office · the chat', model: office, note: 'Picture office-bridge: "In it:", the banner, "shown as", Update / Question, "Show to the floor", "Close the chat".' },
     { id: 'office-closed', label: 'Office · closed: "Open again"', model: { ...office, head: { ...head, chatDoor: 'open', closed: { by: 'Sam Sales', at: at('11:00') } }, thread: { ...thread, composer: { ...thread.composer, context: { ...thread.composer.context, closed: { by: 'Sam Sales', at: at('11:00') } } } } } },
     { id: 'office-phone', label: 'Office · 375 px wide ("Close the chat" is its icon)', model: { ...office, width: 375 } },
     { id: 'portal', label: 'Portal · the chat', model: { ...portal, width: 520, phone: false }, note: 'Picture portal-bridge: only the shown name; "A file waits for the office."' },
     { id: 'portal-phone', label: 'Portal · a phone', model: { ...portal, width: 390, phone: true } },
     { id: 'inside', label: 'The info · its floor people (office)', model: { kind: 'inside', inside: insideOf() } },
-    { id: 'inside-add', label: 'The info · adding a team leader', model: { kind: 'inside', inside: insideOf({ addOpen: true, pick: [TILDE, LENA], picked: [pickedFloorOf(LENA)] }) } },
+    { id: 'inside-add', label: 'The info · adding a floor person', model: { kind: 'inside', inside: insideOf({ addOpen: true, pick: [TILDE, LENA], picked: [pickedFloorOf(LENA)] }) } },
     { id: 'inside-empty', label: 'The info · nobody of the floor', model: { kind: 'inside', inside: insideOf({ people: [], mayChange: false }) } },
     { id: 'rooms', label: 'Office · Groups: the rooms the floor reads', model: { kind: 'list', rows: [rowOf()], api: portOf('office', OFFICE_PEOPLE, BRIDGE), tab: 'GROUPS', width: 440 } },
   ],

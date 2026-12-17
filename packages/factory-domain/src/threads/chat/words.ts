@@ -58,6 +58,11 @@ export const CHAT_REFUSALS = Object.freeze({
     office: { en: 'Factory floor people read this chat: prices go in the order chat.', it: "Le persone del reparto leggono questa chat: i prezzi vanno nella chat dell'ordine." },
     portal: { en: 'Factory floor people read this chat: prices go in the order chat.', it: "Le persone del reparto leggono questa chat: i prezzi vanno nella chat dell'ordine." },
   },
+  // The floor reads this chat and an email's answer comes back with no price check: none goes out of it (the portal sends none anyway).
+  BRIDGE_NO_MAIL: {
+    office: { en: 'No email goes out of a chat with the factory floor. Write in the chat, or send the email from the order.', it: "Da una chat con il reparto non parte nessuna email. Scrivi nella chat, o invia l'email dall'ordine." },
+    portal: { en: 'No email goes out of a chat with the factory floor.', it: 'Da una chat con il reparto non parte nessuna email.' },
+  },
   // ---- end session 5
 } satisfies Record<string, DoorWords>)
 export type ChatRefusalCode = keyof typeof CHAT_REFUSALS

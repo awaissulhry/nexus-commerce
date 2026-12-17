@@ -189,9 +189,12 @@ export const chatTitleOf = (row: Pick<FloorChatRow, 'kind' | 'title'> & Partial<
 
 /**
  * Session 5 N23 (design floor-chats "SEED-C1 · Knee sliders 2027"): a chat with the brand is named by the customer's CODE (never its name)
- * and what it is about — the office's name of the chat without its "— floor" end (every chat here is with the floor).
+ * and what it is about — the office's name of the chat without its "— floor" end (every chat here is with the floor). No title: the
+ * office's name holds the customer's name (the server keeps it back: fa floor/rules.ts bridgeTitleOnFloor), so the floor reads the CODE
+ * and the order's number ("SEED-C1 · SEED-SO-0100", the row's own `sub`), or the CODE and "All orders".
  */
 function brandChatTitleOf(title: string | null, sub: string | null, t: Translate): string {
+  if (title === null && sub) return sub.includes(' · ') ? sub : `${sub} · ${t('bridge.allOrders')}`
   const name = (title ?? '').replace(/\s+[—–-]\s+(floor|reparto)$/iu, '').trim()
   const code = (sub ?? '').split(' · ')[0]!.trim()
   return [code, name].filter((part) => part !== '').join(' · ') || t('head.chat')

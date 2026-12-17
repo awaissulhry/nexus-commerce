@@ -40,7 +40,10 @@ export function pickedFloorOf(pick: FloorPick): PickedFloor {
   return { workerId: pick.workerId, name: pick.name, sub: floorPlaceOf(pick), shownName: pick.suggestedName }
 }
 
-/** The name the window offers: "Knee sliders 2027 — floor", for all orders "Seed Racing — floor"; cut to what a group's name may be. */
+/**
+ * The name the window offers: "Knee sliders 2027 — floor", for all orders "All orders — floor" — never the customer's name (the floor
+ * reads the chat's name; who the customer is stands beside it everywhere); cut to what a group's name may be.
+ */
 export function bridgeNameOf(about: string, t: Translate): string {
   const whole = t('new.nameOf', { about })
   if ([...whole].length <= GROUP_NAME_MAX) return whole
@@ -89,10 +92,28 @@ export function openBodyOf(state: OpenState): OpenBridgeBody {
 }
 export const floorBodyOf = (floor: readonly PickedFloor[]): { workerId: string; shownName: string }[] => floor.map((person) => ({ workerId: person.workerId, shownName: cleanShownName(person.shownName) }))
 
-/** The team leaders the "+ Add a floor person" offers: not the ones in the chat or in the window already. */
+/** The floor people the "+ Add a floor person" offers (the server's order: who leads a team first): not the ones in the chat or in the window already. */
 export function floorToAdd(pick: readonly FloorPick[], inside: readonly { readonly workerId: string }[]): FloorPick[] {
   const there = new Set(inside.map((person) => person.workerId))
   return pick.filter((person) => !there.has(person.workerId))
+}
+
+/** One line of the "+ Add a floor person" list, as the DS list takes it. */
+export interface FloorOption {
+  readonly value: string
+  readonly label: string
+  readonly note: string
+  readonly searchText: string
+  readonly group?: string
+}
+
+/** The list's lines: the name over "Team Tilde · Seed plant A1 · Molding"; with both kinds of people, under "Team leaders" and "Other floor people". */
+export function floorOptionsOf(people: readonly FloorPick[], t: Translate): FloorOption[] {
+  const both = people.some((person) => person.leads) && people.some((person) => !person.leads)
+  return people.map((person) => {
+    const note = [floorPlaceOf(person), person.department].filter(Boolean).join(' · ')
+    return { value: person.workerId, label: person.name, note, searchText: `${person.name} ${note}`, ...(both ? { group: t(person.leads ? 'new.leaders' : 'new.others') } : {}) }
+  })
 }
 
 /** The floor people in the chat today (a person taken out keeps their messages, not their place). */
@@ -117,6 +138,12 @@ export function bridgeRefusalKey(error: unknown): string {
       return 'refused.other'
   }
 }
+
+/**
+ * The words of a refusal of "Open the chat": the window's own key was used already and something was changed since (the first answer was
+ * lost on its way) — the chat is there, and a second one is never made.
+ */
+export const openRefusalKey = (error: unknown): string => (refusalOf(error) === 'STALE' ? 'refused.used' : bridgeRefusalKey(error))
 
 // ── the chat (pictures office-bridge, portal-bridge) ─────────────────────────────────────────────────────────────────────────────
 

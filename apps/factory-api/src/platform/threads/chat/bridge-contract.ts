@@ -13,14 +13,16 @@ import { chatKeyView, conversationRowView } from './contract'
 
 const site = output({ id: id(), name: z.string() })
 
-/** A team leader the office may put in a chat with a brand. */
+/** A floor person the office may put in a chat with a brand (the list: the ones who lead a team first). */
 export const floorPickView = output({
   workerId: id(),
   name: z.string(),
   site,
   team: z.string().nullable(),
   department: z.string().nullable(),
-  /** "Team leader · <department>": the name the brand reads unless the office types another. */
+  /** Leads a team. */
+  leads: z.boolean(),
+  /** "Team leader · <department>", else "Floor · <department>": the name the brand reads unless the office types another. */
   suggestedName: z.string(),
 })
 

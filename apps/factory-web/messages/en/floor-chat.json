@@ -156,7 +156,8 @@
   },
   "bridge": {
     "sub": "Customer · Office · you",
-    "banner": "The office opened this chat and reads all of it. No prices here."
+    "banner": "The office opened this chat and reads all of it. No prices here.",
+    "allOrders": "All orders"
   },
   "fileType": {
     "PDF": "PDF",

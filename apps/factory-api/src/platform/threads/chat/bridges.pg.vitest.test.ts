@@ -17,12 +17,13 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { localFileStore } from '../../../adapters/local-files/local'
 import { setVisibility } from '../../files/files'
 import { createFilesRuntime, useFiles } from '../../files/service'
+import { sendFromThread } from '../../email-out/outbound'
 import { createGateway } from '../../gateway/gateway'
 import { testRedis, type TestRedis } from '../../outbox/testing'
 import { createSecretsService } from '../../secrets/envelope'
 import { localKeyProvider } from '../../secrets/local'
 import { listPins, pinMessage } from '../pins'
-import { floorChatList, floorChatMessages } from '../floor/read'
+import { floorChatList, floorChatMessages, floorChatSearch } from '../floor/read'
 import { postFloorChat } from '../floor/write'
 import { postPortalReply } from '../replies'
 import { ensureThread, readThread, setThreadStatus, writeMessage } from '../threads'
@@ -41,8 +42,13 @@ import { officeChatPeople } from './people'
  * WRITTEN, NOT RUN (Owner rule: the PG tests run once at the end, by the lead). Every name is made up. Run with
  * `node scripts/factory/run-pg-tests.mjs platform/threads/chat/bridges`.
  *
- *   - the pick list: the company's ACTIVE team leaders, by their real name (office only), with the suggested shown name
- *   - POST /chat/bridges: ONE command (group, people, bridge, floor people, the opener follows)
+ *   - the pick list: the company's ACTIVE floor people, the ones who lead a team first, by their real name (office only), with the
+ *     suggested shown name (who leads no team: "Floor · …")
+ *   - POST /chat/bridges: ONE command (group, people, bridge, floor people, the opener follows); the same key twice: ONE chat; a chat
+ *     nobody wrote in yet is closed like any other
+ *   - emails: none goes out of a bridge (BRIDGE_NO_MAIL); one that joins its thread is never read by the floor
+ *   - the customer's name in the chat's own name never reaches the floor, at the opening and after a rename
+ *   - a floor person's file has a plain name at every portal door; the office reads the uploaded one of a paper
  *   - the brand reads a floor person by the SHOWN name only (people, messages, profile 404); never the worker id or real name
  *   - the floor: the bridge in its list (the customer's CODE, never its name); only shared messages (never an office note, an amount,
  *     a quiet line); a post goes out at once (OUTBOUND · PARTNER · APP, WORKER, authorName = the shown name)
@@ -190,12 +196,56 @@ afterAll(async () => {
 }, 60_000)
 
 describe('the office opens a chat with the floor', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
-  it('the pick list: the company\'s active team leaders by their real name (office only), the suggested shown name; never company B\'s', async () => {
+  it('the pick list: the company\'s active floor people by their real name (office only), the leaders first, the suggested shown name; never company B\'s', async () => {
     const { people } = await floorPickList(office(), world.p1)
     const ids = people.map((person) => person.workerId)
     expect(ids).toEqual(expect.arrayContaining([W.lead, W.operator]))
     expect(ids).not.toContain(W.leadB1)
-    expect(people.find((person) => person.workerId === W.lead)).toMatchObject({ name: 'Seed Worker A1-2', site: { id: W.siteA1 }, suggestedName: expect.stringMatching(/^Team leader/) })
+    expect(people.find((person) => person.workerId === W.lead)).toMatchObject({ name: 'Seed Worker A1-2', site: { id: W.siteA1 }, leads: true, suggestedName: expect.stringMatching(/^(Team leader|Caposquadra)/) })
+    // Every leader stands before every other floor person.
+    expect(people.map((person) => person.leads)).toEqual([...people.map((person) => person.leads)].sort((a, b) => Number(b) - Number(a)))
+  })
+
+  it('a floor person who leads no team can be picked too ("Floor · …", never "Team leader"), after the leaders; a worker who left cannot', async () => {
+    await replica(`UPDATE "WorkerRole" SET "endedAt" = now() WHERE "workerId" = $1 AND "roleId" IN (SELECT id FROM "Role" WHERE "tenantId" = $2 AND key = 'team_leader')`, [W.operator, world.tenantId])
+    try {
+      const { people } = await floorPickList(office(), world.p1)
+      const at = people.findIndex((person) => person.workerId === W.operator)
+      expect(people[at]).toMatchObject({ name: 'Seed Worker A1-1', leads: false, suggestedName: expect.stringMatching(/^(Floor|Reparto)/) })
+      expect(people.findIndex((person) => person.workerId === W.lead)).toBeLessThan(at)
+      // Added without a name typed: the suggested one.
+      const opened = await openBridge(office(), { partyId: world.p1, name: 'Made-up helper', floorPeople: [{ workerId: W.operator }] }, `s5b-${newId()}`)
+      expect(opened.bridge.floorPeople[0]).toMatchObject({ workerId: W.operator, shownName: expect.stringMatching(/^(Floor|Reparto)/) })
+      // … and they see and open the chat on the floor: the member row gives the access, not a leader's role.
+      const bridgeKey = `bridge:${opened.group.key.recordId}`
+      expect((await floorChatList(operator())).chats.find((chat) => chat.key === bridgeKey)).toBeDefined()
+      expect((await floorChatMessages(operator(), bridgeKey)).key).toBe(bridgeKey)
+      await replica(`UPDATE "Worker" SET status = 'INACTIVE' WHERE id = $1`, [W.operator])
+      expect((await floorPickList(office(), world.p1)).people.map((person) => person.workerId)).not.toContain(W.operator)
+    } finally {
+      await replica(`UPDATE "Worker" SET status = 'ACTIVE' WHERE id = $1`, [W.operator])
+      await replica(`UPDATE "WorkerRole" SET "endedAt" = NULL WHERE "workerId" = $1 AND "roleId" IN (SELECT id FROM "Role" WHERE "tenantId" = $2 AND key = 'team_leader')`, [W.operator, world.tenantId])
+    }
+  })
+
+  it('two presses with the window\'s one key open ONE chat; the key used again for something else is refused', async () => {
+    const windowKey = `s5b-${newId()}`
+    const body = { partyId: world.p1, name: 'Made-up double press', floorPeople: [{ workerId: W.lead, shownName: SHOWN }] }
+    const first = await openBridge(office(), body, windowKey)
+    const second = await openBridge(office(), body, windowKey)
+    expect(second.group.key.recordId).toBe(first.group.key.recordId)
+    expect(await admin(`SELECT id FROM "ChatGroup" WHERE "tenantId" = $1 AND name = 'Made-up double press'`, [world.tenantId])).toHaveLength(1)
+    await expect(openBridge(office(), { ...body, name: 'Made-up other' }, windowKey)).rejects.toThrow()
+  })
+
+  it('a chat nobody wrote in yet has its conversation: closed and opened again like any other', async () => {
+    const opened = await openBridge(office(), { partyId: world.p1, name: 'Made-up quiet', floorPeople: [{ workerId: W.lead, shownName: SHOWN }] }, `s5b-${newId()}`)
+    const groupId = opened.group.key.recordId
+    const read = await readThread(office(), { type: 'ChatGroup', id: groupId }, { limit: 50 })
+    expect(read.thread).not.toBeNull()
+    expect(read.messages.filter((message) => message.authorKind !== 'SYSTEM')).toEqual([])
+    expect((await setBridgeStatus(office(), groupId, { status: 'CLOSED', version: read.thread!.version }, `s5b-${newId()}`)).status).toBe('CLOSED')
+    expect(await refusalOf(postFloorChat(lead(), `bridge:${groupId}`, { clientEventId: clientEventId(), text: 'Made-up: hello?' }))).toMatchObject({ path: expect.stringContaining('CHAT_CLOSED') })
   })
 
   it('ONE command: the group of the brand and company A, its people, the bridge about SEED-SO-0001, the floor person, the opener follows', async () => {
@@ -254,6 +304,21 @@ describe('the floor door of a bridge', { timeout: SLOW_TEST_TIMEOUT_MS }, () => 
     for (const name of A_NAMES) expect(text).not.toContain(name)
     // B's bridge is not the lead's.
     expect(chats.find((chat) => chat.key === `bridge:${BRIDGE.b}`)).toBeUndefined()
+  })
+
+  it('the customer\'s name in the chat\'s own name never reaches the floor: at the opening, after a rename; the office and the portal keep it', async () => {
+    const opened = await openBridge(office(), { partyId: world.p1, name: 'SEED-racing — floor', people: [world.people.buyer.id], floorPeople: [{ workerId: W.lead, shownName: SHOWN }] }, `s5b-${newId()}`)
+    const groupId = opened.group.key.recordId
+    const rowOnFloor = async () => (await floorChatList(lead())).chats.find((chat) => chat.key === `bridge:${groupId}`)
+    expect(await rowOnFloor()).toMatchObject({ title: null, sub: 'SEED-C1' })
+    expect(opened.row?.title.groupName).toBe('SEED-racing — floor')
+    expect(JSON.stringify((await buyerA.get('/portal/chat/conversations?tab=GROUPS&limit=50')).body)).toContain('SEED-racing — floor')
+    // Renamed: read again each time.
+    await admin(`UPDATE "ChatGroup" SET name = 'Made-up gloves', version = version + 1 WHERE id = $1`, [groupId])
+    expect(await rowOnFloor()).toMatchObject({ title: 'Made-up gloves' })
+    await admin(`UPDATE "ChatGroup" SET name = 'Gloves of Seed Customer One', version = version + 1 WHERE id = $1`, [groupId])
+    expect(await rowOnFloor()).toMatchObject({ title: null, sub: 'SEED-C1' })
+    expect(JSON.stringify(await floorChatSearch(lead(), { q: 'Gloves' }))).not.toContain('Seed Customer One')
   })
 
   it('reads only the shared messages: never an office note, an amount, a quiet line; the brand as CUSTOMER, the office nameless', async () => {
@@ -328,6 +393,28 @@ describe('the money wall of a bridge', { timeout: SLOW_TEST_TIMEOUT_MS }, () => 
   })
 })
 
+describe('emails and a bridge (the money wall)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('no email goes out of it (BRIDGE_NO_MAIL), nothing written', async () => {
+    const mailer = callerFor(h.database, { audience: 'office', tenantId: world.tenantId, actorId: world.officeId, companyId: W.companyA, grants: [grant([...OFFICE_RIGHTS, 'email.send'])], requestId: newId() })
+    const count = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1`, [BRIDGE.a]))[0]!.n
+    const before = await count()
+    expect(await refusalOf(sendFromThread(mailer, { type: 'ChatGroup', id: BRIDGE.a }, { to: ['person@example.com'], body: 'Made-up: the offer' }, `s5b-${newId()}`))).toMatchObject({ path: 'refusal/BRIDGE_NO_MAIL' })
+    expect(await count()).toBe(before)
+  })
+
+  it('an email that joins its thread is the office\'s and the brand\'s: the floor reads nothing of it (messages, last line, search)', async () => {
+    const word = `Wombat${newId().slice(0, 8)}`
+    await command(office(), { name: 'test.bridge.mail', input: { ns: word } }, async (tools) => {
+      const { thread } = await ensureThread(tools, { type: 'ChatGroup', id: BRIDGE.a }, world.officeId)
+      await writeMessage(tools, thread, { direction: 'INBOUND', channel: 'EMAIL', author: { kind: 'PARTY', id: null, name: 'Made-up Buyer' }, bodyText: `Made-up ${word}: € 45,00 each is fine` })
+      return null
+    })
+    expect(JSON.stringify(await readThread(office(), { type: 'ChatGroup', id: BRIDGE.a }, { limit: 50 }))).toContain(word)
+    const floorReads = [await floorChatMessages(lead(), `bridge:${BRIDGE.a}`), await floorChatList(lead()), await floorChatSearch(lead(), { q: word })]
+    for (const read of floorReads) expect(JSON.stringify(read)).not.toContain(word)
+  })
+})
+
 describe('a floor person\'s files in a bridge (the brand wall)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   const portalThread = async (): Promise<Json> => {
     const answer = await buyerA.get(`/portal/threads/ChatGroup/${BRIDGE.a}`)
@@ -342,6 +429,9 @@ describe('a floor person\'s files in a bridge (the brand wall)', { timeout: SLOW
     const posted = await postFloorChat(lead(), `bridge:${BRIDGE.a}`, { clientEventId: clientEventId(), text: 'Made-up: look and listen', fileIds: [photo, voice] })
     const message = messageIn(await portalThread(), posted.messageId)
     expect((message.attachments as Json[]).map((file) => file.id).sort()).toEqual([photo, voice].sort())
+    // Under plain names, whatever the upload was called.
+    expect((message.attachments as Json[]).map((file) => file.originalName).sort()).toEqual(['photo.jpg', 'voice-message.webm'])
+    expect((await buyerA.get(`/files/${photo}`)).body).toMatchObject({ originalName: 'photo.jpg' })
     expect(message).not.toHaveProperty('fileWaits')
     expect((await buyerA.get(`/files/${photo}`)).status).toBe(200)
     const own = (await floorChatMessages(lead(), `bridge:${BRIDGE.a}`)).messages.find((one) => one.id === posted.messageId)!
@@ -385,13 +475,38 @@ describe('a floor person\'s files in a bridge (the brand wall)', { timeout: SLOW
     await setVisibility(officeWithFiles(), paper, { visibility: ['OFFICE', 'FLOOR', 'PARTNER'], floorSiteId: W.siteA1, version: row!.version }, `s5b-${newId()}`)
     expect(await admin(`SELECT "partyId" FROM "StoredFile" WHERE id = $1`, [paper])).toEqual([{ partyId: world.p1 }])
     const after = messageIn(await portalThread(), posted.messageId)
-    expect(after.attachments).toMatchObject([{ id: paper, originalName: name }])
+    // The paper is let out, its NAME is not (it holds another customer here): a plain name at every portal door; the office keeps its own.
+    expect(after.attachments).toMatchObject([{ id: paper, originalName: 'document.pdf' }])
+    const doors = await Promise.all([`/portal/threads/ChatGroup/${BRIDGE.a}`, `/threads/ChatGroup/${BRIDGE.a}/pins`, `/portal/chat/threads/ChatGroup/${BRIDGE.a}/media?kind=FILE`, '/portal/chat/conversations?tab=ALL&limit=50', '/portal/threads', `/files?recordType=ChatGroup&recordId=${BRIDGE.a}`, `/files/${paper}`, `/files/${paper}/versions`, `/portal/customer-documents/${paper}`, '/portal/customer-documents', `/files/${paper}/download`].map((path) => buyerA.get(path)))
+    // Every door answered (a wrong path would hold no name either); the download alone needs the file store.
+    expect(doors.slice(0, -1).map((door) => door.status)).toEqual(doors.slice(0, -1).map(() => 200))
+    expect(JSON.stringify(doors.map((door) => door.body))).not.toMatch(/Seed Customer Three|cut plan|cut%20plan/i)
+    expect((await readThread(office(), { type: 'ChatGroup', id: BRIDGE.a }, { limit: 50 })).messages.find((one) => one.id === posted.messageId)!.attachments[0]).toMatchObject({ originalName: name })
     expect(after.attachments[0]).not.toHaveProperty('waitsForOffice')
     expect(after).not.toHaveProperty('fileWaits')
     expect((await buyerA.get(`/files/${paper}`)).status).toBe(200)
     expect(await bubble()).not.toHaveProperty('waitsForOffice')
     // Another brand's buyer: still nothing.
     expect((await buyerB.get(`/files/${paper}`)).status).toBe(404)
+  })
+
+  it('the brand\'s own paper keeps its name for the brand; shown to the floor, floor people of EVERY site of the chat read it (no name on the floor)', async () => {
+    const name = 'Made-up size list.pdf'
+    const paper = await bridgeFile('ATTACHMENT', name, 'application/pdf')
+    await replica(`UPDATE "StoredFile" SET visibility = '{OFFICE,PARTNER}', "partyId" = $2, "floorSiteId" = NULL WHERE id = $1`, [paper, world.p1])
+    const { messageId } = await command(office(), { name: 'test.bridge.brandPaper', input: { paper } }, async (tools) => {
+      const { thread } = await ensureThread(tools, { type: 'ChatGroup', id: BRIDGE.a }, world.officeId)
+      return { messageId: (await writeMessage(tools, thread, { direction: 'INBOUND', channel: 'PORTAL', author: { kind: 'PARTY', id: world.people.buyer.id, name: 'Made-up Buyer' }, bodyText: 'Made-up: our sizes', attachments: [paper] })).id }
+    }).then((answer) => answer.result)
+    const onFloor = async () => (await floorChatMessages(lead(), `bridge:${BRIDGE.a}`)).messages.find((one) => one.id === messageId)!
+    expect((await onFloor()).files).toEqual([])
+    expect(messageIn(await portalThread(), messageId).attachments).toMatchObject([{ id: paper, originalName: name }])
+    // "Show to the floor" writes ONE site on the file; the chat's floor people read it by the mark and their member row, wherever they work.
+    const [otherSite] = await admin<{ id: string }>(`SELECT id FROM "Site" WHERE "tenantId" = $1 AND id <> $2 LIMIT 1`, [world.tenantId, W.siteA1])
+    await replica(`UPDATE "StoredFile" SET visibility = '{OFFICE,PARTNER,FLOOR}', "floorSiteId" = $2 WHERE id = $1`, [paper, otherSite!.id])
+    expect((await onFloor()).files).toMatchObject([{ id: paper, kind: 'FILE', type: 'PDF' }])
+    expect(JSON.stringify(await onFloor())).not.toContain('size list')
+    expect(messageIn(await portalThread(), messageId).attachments).toMatchObject([{ id: paper, originalName: name }])
   })
 
   it('a paper alone (no words) is no empty bubble: the brand reads `fileWaits`; kept by the office for itself: nothing waits any more', async () => {

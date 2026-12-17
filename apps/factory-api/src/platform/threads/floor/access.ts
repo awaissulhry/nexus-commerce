@@ -10,7 +10,7 @@ import { legalGateFor, legalGateReader, requireLegalGate } from '../../../module
 import { orderFactsOf } from '../../../modules/production/baskets/store'
 import { floorOf, systemView } from '../../../modules/production/scans/access'
 import type { Reader } from '../../../modules/production/scans/store'
-import type { FloorChatKey } from './rules'
+import { bridgeTitleOnFloor, type FloorChatKey } from './rules'
 
 /**
  * Who reaches which floor chat (owr-s5-1; lane owr- plan.md § 1 "Floor chat", D13; `_owr-s5-common.md` walls):
@@ -154,8 +154,11 @@ export interface FloorBridge {
   /** The reader's own member row and the name the brand reads for them (their posts are written under it). */
   readonly memberId: string
   readonly shownName: string
-  /** The chat's name (the office's words), the brand's CODE (never its name), the order's number when it is about one. */
-  readonly name: string
+  /**
+   * The chat's name (the office's words), or null when it holds the brand's own name (rules bridgeTitleOnFloor: the floor then reads the
+   * CODE and the order, or the CODE and "All orders"); the brand's CODE (never its name), the order's number when it is about one.
+   */
+  readonly title: string | null
   readonly customerCode: string | null
   readonly orderNumber: string | null
 }
@@ -169,14 +172,15 @@ async function bridgesOf(db: Reader, members: readonly Prisma.ChatFloorMemberGet
   const groups = new Map((await db.chatGroup.findMany({ where: { id: { in: groupIds }, deletedAt: null }, select: { id: true, name: true } })).map((group) => [group.id, group]))
   const bridges = new Map((await db.chatFloorBridge.findMany({ where: { groupId: { in: groupIds } }, select: { groupId: true, salesOrderId: true } })).map((bridge) => [bridge.groupId, bridge]))
   const partyIds = [...new Set(members.map((member) => member.partyId))]
-  const codes = new Map((await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true } })).map((party) => [party.id, party.code]))
+  // The names are read for the title's rule only: they leave this function nowhere.
+  const parties = new Map((await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true, legalName: true, tradeName: true } })).map((party) => [party.id, party]))
   const orderIds = [...new Set([...bridges.values()].flatMap((bridge) => (bridge.salesOrderId ? [bridge.salesOrderId] : [])))]
   const numbers = new Map((orderIds.length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true } })).map((order) => [order.id, order.number]))
   return members.flatMap((member) => {
     const group = groups.get(member.groupId)
     const bridge = bridges.get(member.groupId)
     if (!group || !bridge) return []
-    return [{ groupId: member.groupId, partyId: member.partyId, companyId: member.companyId, memberId: member.id, shownName: member.shownName, name: group.name, customerCode: codes.get(member.partyId) ?? null, orderNumber: bridge.salesOrderId ? (numbers.get(bridge.salesOrderId) ?? null) : null }]
+    return [{ groupId: member.groupId, partyId: member.partyId, companyId: member.companyId, memberId: member.id, shownName: member.shownName, title: bridgeTitleOnFloor(group.name, parties.get(member.partyId)), customerCode: parties.get(member.partyId)?.code ?? null, orderNumber: bridge.salesOrderId ? (numbers.get(bridge.salesOrderId) ?? null) : null }]
   })
 }
 
@@ -204,10 +208,12 @@ export async function floorBridgesOf(caller: CommandCaller, context: FloorContex
 
 /**
  * The messages of a bridge's thread its floor people read: the SHARED ones (the brand's posts, the office's replies, the floor's own
- * posts), never an office note, never a mail still in its undo window, never one with an amount, never a quiet line (the office's
- * people lines name accounts the floor does not know).
+ * posts), never an office note, never one with an amount, never a quiet line (the office's people lines name accounts the floor does not
+ * know) — and only what was written in the app or the portal: an email never (no price check stands in front of one that joins the
+ * thread: the money wall). THE one rule of the floor: the last line, the messages, a quote, the pin, the search, the post's quote check
+ * and the files (read only off these messages). `held`: a message still in its undo window.
  */
-export const bridgeMessagesWhere = (threadId: string): Prisma.MessageWhereInput => ({ threadId, audience: 'PARTNER', held: false, amount: null, eventKey: null })
+export const bridgeMessagesWhere = (threadId: string): Prisma.MessageWhereInput => ({ threadId, audience: 'PARTNER', channel: { in: ['APP', 'PORTAL'] }, held: false, amount: null, eventKey: null })
 
 // ---- session 5 N24: a team's room -------------------------------------------------------------------------------------------------
 

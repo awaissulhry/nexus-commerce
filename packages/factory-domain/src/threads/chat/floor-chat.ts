@@ -178,6 +178,28 @@ export function floorPaperName(contentType: string): string {
   return Object.hasOwn(PAPER_NAMES, type) ? PAPER_NAMES[type]! : 'document'
 }
 
+const MEDIA_NAMES: Readonly<Record<string, string>> = Object.freeze({
+  'image/jpeg': 'photo.jpg',
+  'image/png': 'photo.png',
+  'image/webp': 'photo.webp',
+  'image/heic': 'photo.heic',
+  'audio/webm': 'voice-message.webm',
+  'audio/ogg': 'voice-message.ogg',
+  'audio/mp4': 'voice-message.m4a',
+  'audio/mpeg': 'voice-message.mp3',
+  'audio/aac': 'voice-message.aac',
+  'audio/wav': 'voice-message.wav',
+})
+
+/**
+ * The plain name of any file a floor person sends (a photo, a voice message, a paper): what it is and its type's ending, never the
+ * uploaded name (a phone's file name can hold another customer, a person or a place: the brand wall).
+ */
+export function floorFileName(contentType: string): string {
+  const type = typeOnly(contentType)
+  return Object.hasOwn(MEDIA_NAMES, type) ? MEDIA_NAMES[type]! : floorPaperName(type)
+}
+
 // ---- words -----------------------------------------------------------------------------------------------------------------------
 
 /** A team room's words on the floor's list and in the office ("Team · <name>"). */

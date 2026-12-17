@@ -14,6 +14,7 @@ import {
   groupIdOfBridgeKey,
   isFloorFaceKey,
   PAPER_WAITS_WORDS,
+  sentByTheFloor,
   shownNameProblem,
   suggestedShownName,
 } from './floor-bridge'
@@ -58,15 +59,23 @@ describe('the shown name (the only name the brand reads)', () => {
   })
 
   it('the suggestion: role words + the department; no department: the role words; never longer than the limit; Italian too', () => {
-    expect(suggestedShownName('Cutting')).toBe('Team leader · Cutting')
-    expect(suggestedShownName('  Sewing  line ')).toBe('Team leader · Sewing line')
-    expect(suggestedShownName(null)).toBe('Team leader')
-    expect(suggestedShownName('   ')).toBe('Team leader')
-    expect(suggestedShownName('Taglio', 'it')).toBe('Caposquadra · Taglio')
-    const long = suggestedShownName('A department with a very, very long name indeed')
+    const leader = (department: string | null, locale?: 'en' | 'it') => suggestedShownName({ leads: true, department }, locale)
+    expect(leader('Cutting')).toBe('Team leader · Cutting')
+    expect(leader('  Sewing  line ')).toBe('Team leader · Sewing line')
+    expect(leader(null)).toBe('Team leader')
+    expect(leader('   ')).toBe('Team leader')
+    expect(leader('Taglio', 'it')).toBe('Caposquadra · Taglio')
+    const long = leader('A department with a very, very long name indeed')
     expect(long.length).toBe(FLOOR_BRIDGE_LIMITS.shownName)
     expect(long.endsWith('…')).toBe(true)
     expect(shownNameProblem(long)).toBeNull()
+  })
+
+  it('a floor person who leads no team is "Floor · <department>" ("Reparto · …"), never "Team leader"', () => {
+    expect(suggestedShownName({ leads: false, department: 'Cutting' })).toBe('Floor · Cutting')
+    expect(suggestedShownName({ leads: false, department: 'Taglio' }, 'it')).toBe('Reparto · Taglio')
+    expect(suggestedShownName({ leads: false, department: null })).toBe('Floor')
+    expect(shownNameProblem(suggestedShownName({ leads: false, department: 'A department with a very, very long name indeed' }))).toBeNull()
   })
 })
 
@@ -98,6 +107,8 @@ describe('what of a bridge\'s files reaches the floor', () => {
     expect(bridgeFileReachesFloor({ kind: 'DOCUMENT', visibility: ['OFFICE', 'PARTNER', 'FLOOR'], priced: false })).toBe(true)
     expect(bridgeFileReachesFloor({ kind: 'PHOTO', visibility: ['OFFICE', 'PARTNER', 'FLOOR'], priced: true })).toBe(false)
     expect(bridgeFileReachesFloor({ kind: 'DOCUMENT', visibility: ['OFFICE', 'FLOOR'], priced: true })).toBe(false)
+    // Session 5 (lead's review, small a): the mark decides, never the ONE site a file can name — floor people of a second site read it too.
+    expect(bridgeFileReachesFloor({ kind: 'DOCUMENT', visibility: ['OFFICE', 'PARTNER', 'FLOOR'], priced: false, ...{ floorSiteId: GROUP } })).toBe(true)
   })
 })
 
@@ -143,9 +154,26 @@ describe('what of a floor person\'s files reaches the brand (the mirror)', () =>
   })
 })
 
+describe('whose file it is (the brand reads a floor person\'s file under a plain name)', () => {
+  const bridge = (visibility: string[]) => ({ recordType: 'ChatGroup', visibility })
+  it('a floor person\'s post carries it: the floor\'s, also when the office let it out or took the floor\'s mark off', () => {
+    for (const visibility of [['OFFICE', 'FLOOR'], ['OFFICE', 'FLOOR', 'PARTNER'], ['OFFICE', 'PARTNER']]) expect(sentByTheFloor(bridge(visibility), ['WORKER']), visibility.join()).toBe(true)
+    expect(sentByTheFloor(bridge(['OFFICE', 'PARTNER']), ['USER', 'WORKER'])).toBe(true)
+  })
+  it('the brand\'s or the office\'s file keeps its own name, also when the office showed it to the floor', () => {
+    expect(sentByTheFloor(bridge(['OFFICE', 'PARTNER', 'FLOOR']), ['PARTY'])).toBe(false)
+    expect(sentByTheFloor(bridge(['OFFICE', 'PARTNER']), ['USER'])).toBe(false)
+  })
+  it('on no message yet: the floor\'s mark says it; a file of no chat group is never one', () => {
+    expect(sentByTheFloor(bridge(['OFFICE', 'FLOOR', 'PARTNER']), [])).toBe(true)
+    expect(sentByTheFloor(bridge(['OFFICE', 'PARTNER']), [])).toBe(false)
+    expect(sentByTheFloor({ recordType: 'SalesOrder', visibility: ['OFFICE', 'FLOOR', 'PARTNER'] }, ['WORKER'])).toBe(false)
+  })
+})
+
 describe('the refusal words of a bridge (both doors, EN and IT)', () => {
   it('the office keeps who is in it; a customer\'s price words stay out', () => {
-    for (const code of ['BRIDGE_OFFICE_PICKS', 'BRIDGE_PRICE'] as const) {
+    for (const code of ['BRIDGE_OFFICE_PICKS', 'BRIDGE_PRICE', 'BRIDGE_NO_MAIL'] as const) {
       const words = CHAT_REFUSALS[code]
       for (const door of ['office', 'portal'] as const) {
         expect(words[door].en.length, `${code} ${door}`).toBeGreaterThan(10)

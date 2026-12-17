@@ -10,14 +10,16 @@ import { chatKeySchema, conversationRowSchema } from '../schemas'
 
 const site = z.object({ id: z.string(), name: z.string() })
 
-/** A team leader the office may put in a chat with a brand (GET /chat/floor-pick-list). */
+/** A floor person the office may put in a chat with a brand (GET /chat/floor-pick-list: the ones who lead a team first). */
 export const floorPickSchema = z.object({
   workerId: z.string(),
   name: z.string(),
   site,
   team: z.string().nullable(),
   department: z.string().nullable(),
-  /** "Team leader · Molding": the name the brand reads unless the office types another. */
+  /** Leads a team. */
+  leads: z.boolean(),
+  /** "Team leader · Molding", else "Floor · Molding": the name the brand reads unless the office types another. */
   suggestedName: z.string(),
 })
 export const floorPickListSchema = z.object({ people: z.array(floorPickSchema) })

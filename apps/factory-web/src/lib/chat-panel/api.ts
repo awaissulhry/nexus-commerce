@@ -67,7 +67,7 @@ export function chatFloorApiOf(client: ApiClient): ChatFloorApi {
   const bridge = (groupId: string) => `/chat/bridges/${encodeURIComponent(groupId)}`
   return {
     pickList: (partyId, signal) => client.get('/chat/floor-pick-list', { query: { partyId }, schema: floorPickListSchema, signal }),
-    open: (body) => client.post('/chat/bridges', { body: { ...body, tone: 'violet', icon: 'factory' }, schema: openBridgeSchema }),
+    open: (body, idempotencyKey) => client.post('/chat/bridges', { body: { ...body, tone: 'violet', icon: 'factory' }, schema: openBridgeSchema, idempotencyKey }),
     read: (groupId, signal) => client.get(bridge(groupId), { schema: bridgeSchema, signal }),
     add: (groupId, people) => client.post(`${bridge(groupId)}/floor-people`, { body: { floorPeople: people }, schema: bridgeSchema }),
     takeOut: (groupId, memberId) => client.request('DELETE', `${bridge(groupId)}/floor-people/${encodeURIComponent(memberId)}`, { schema: bridgeSchema }),

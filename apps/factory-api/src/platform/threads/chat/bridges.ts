@@ -16,7 +16,7 @@ import { CUSTOMER_NOT_FOUND } from '../../../modules/people/by-customer/by-custo
 import { followInCommand } from '../followers'
 import { writeQuietLine } from '../quiet-lines'
 import type { ThreadView } from '../contract'
-import { contextOf, writeThreadStatus } from '../threads'
+import { contextOf, ensureThread, writeThreadStatus } from '../threads'
 import { officeRowReader } from './conversations'
 import { answerOf, groupRow, officeCustomerOf, officeGroupOf, pickListIds, startingPeople, type GroupAnswer, type OpenedGroup } from './groups'
 import { chatRefusal, OFFICE_DOOR } from './refusals'
@@ -29,15 +29,18 @@ import { chatRefusal, OFFICE_DOOR } from './refusals'
  * their site, the SHOWN NAME the brand reads — never their own name — and, once taken out, when and by whom; never deleted).
  *
  *   GET    /chat/floor-pick-list?partyId=            office · threads.groups.manageOwn — the floor people the office may put in a chat with
- *                                                    this brand: ACTIVE workers who LEAD (a live team_leader floor role, or the lead of
- *                                                    a team) at the sites of the company the chat is of (the brand's own company, or —
- *                                                    a brand of every company — the page's), read in the office's own scope (its site
- *                                                    walls); each with their real name, site, team and department (the office reads
- *                                                    them) and the suggested shown name "Team leader · <department>"
+ *                                                    this brand ("one or many, also a representative"): the ACTIVE workers of the
+ *                                                    company the chat is of (the brand's own company, or — a brand of every company —
+ *                                                    the page's), the ones who LEAD first (a live team_leader floor role, or the lead
+ *                                                    of a team), read in the office's own scope (its site walls); each with their real
+ *                                                    name, site, team and department (the office reads them) and the suggested shown
+ *                                                    name "Team leader · <department>", for a person who leads no team "Floor ·
+ *                                                    <department>", in the office person's language
  *   POST   /chat/bridges                             office · threads.groups.manageOwn — ONE command: the group (createOfficeGroup's
  *                                                    rules: a customer the reader reaches, its people from the pick list, the opener in
- *                                                    it), the bridge (optionally about one order of this brand), its floor people, and
- *                                                    the opener FOLLOWS the chat (its news reaches them)
+ *                                                    it), the bridge (optionally about one order of this brand), its floor people, its
+ *                                                    conversation (so a chat nobody wrote in yet is closed like any other), and the
+ *                                                    opener FOLLOWS the chat (its news reaches them)
  *   GET    /chat/bridges/:groupId                    office · threads.groups.manageOwn — the bridge and its floor people (ended ones too)
  *   POST   /chat/bridges/:groupId/floor-people       office — more floor people (one quiet line each, the shown name only)
  *   DELETE /chat/bridges/:groupId/floor-people/:memberId  office — a floor person taken out (ended, never deleted; a quiet line)
@@ -72,7 +75,9 @@ export interface FloorPickView {
   readonly site: { readonly id: string; readonly name: string }
   readonly team: string | null
   readonly department: string | null
-  /** "Team leader · <department>": the name the brand reads unless the office types another. */
+  /** Leads a team (a live team_leader floor role, or the lead of a team); the list gives these first. */
+  readonly leads: boolean
+  /** "Team leader · <department>", else "Floor · <department>": the name the brand reads unless the office types another. */
   readonly suggestedName: string
 }
 
@@ -92,20 +97,35 @@ function assertMayOpen(actor: Actor, companyId: string, partyId: string): void {
 /** The day at 00:00 UTC (a team membership's dates are days). */
 const dayOf = (now: Date): Date => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
 
-/** The floor people who lead at the company's sites, read in the reader's own scope (its walls); at most FLOOR_BRIDGE_LIMITS.pickList. */
-async function floorPicksOf(client: Reader, companyId: string, now: Date): Promise<FloorPickView[]> {
+const PICKED = { id: true, displayName: true, siteId: true, employeeId: true } as const
+
+/**
+ * The floor people of the company an office person may pick, read in the reader's own scope (its walls): the ones who lead a team first,
+ * then every other active one, each part by name; at most FLOOR_BRIDGE_LIMITS.pickList. `readerId`: the suggested names are in their
+ * language.
+ */
+async function floorPicksOf(client: Reader, companyId: string, now: Date, readerId: string): Promise<FloorPickView[]> {
   const today = dayOf(now)
   const openMember = { since: { lte: today }, OR: [{ until: null }, { until: { gte: today } }] }
   const byRole = await client.workerRole.findMany({ where: { endedAt: null, role: { key: TEAM_LEADER_ROLE }, worker: { companyId, status: 'ACTIVE' } }, select: { workerId: true } })
   const leads = await client.teamMember.findMany({ where: { isLead: true, ...openMember, team: { companyId, status: 'ACTIVE' } }, select: { employeeId: true } })
   const leadEmployees = [...new Set(leads.map((row) => row.employeeId))]
-  const workers = await client.worker.findMany({
+  const leaders = await client.worker.findMany({
     where: { companyId, status: 'ACTIVE', OR: [{ id: { in: [...new Set(byRole.map((row) => row.workerId))] } }, ...(leadEmployees.length > 0 ? [{ employeeId: { in: leadEmployees } }] : [])] },
     orderBy: [{ displayName: 'asc' }, { id: 'asc' }],
     take: FLOOR_BRIDGE_LIMITS.pickList,
-    select: { id: true, displayName: true, siteId: true, employeeId: true },
+    select: PICKED,
   })
+  const leading = new Set(leaders.map((worker) => worker.id))
+  const others = await client.worker.findMany({
+    where: { companyId, status: 'ACTIVE', id: { notIn: [...leading] } },
+    orderBy: [{ displayName: 'asc' }, { id: 'asc' }],
+    take: FLOOR_BRIDGE_LIMITS.pickList - leaders.length,
+    select: PICKED,
+  })
+  const workers = [...leaders, ...others]
   if (workers.length === 0) return []
+  const locale = (await client.user.findUnique({ where: { id: readerId }, select: { locale: true } }))?.locale === 'it' ? 'it' : 'en'
   const sites = new Map((await client.site.findMany({ where: { id: { in: [...new Set(workers.map((worker) => worker.siteId))] } }, select: { id: true, name: true } })).map((site) => [site.id, site.name]))
   const employeeIds = [...new Set(workers.flatMap((worker) => (worker.employeeId ? [worker.employeeId] : [])))]
   const memberships = employeeIds.length === 0 ? [] : await client.teamMember.findMany({ where: { employeeId: { in: employeeIds }, ...openMember }, orderBy: [{ isLead: 'desc' }, { since: 'asc' }, { id: 'asc' }], select: { employeeId: true, team: { select: { name: true } } } })
@@ -118,7 +138,8 @@ async function floorPicksOf(client: Reader, companyId: string, now: Date): Promi
   for (const row of typed) if (!departmentOf.has(row.id) && row.department && row.department.trim() !== '') departmentOf.set(row.id, row.department.trim())
   return workers.map((worker) => {
     const department = worker.employeeId ? (departmentOf.get(worker.employeeId) ?? null) : null
-    return { workerId: worker.id, name: worker.displayName, site: { id: worker.siteId, name: sites.get(worker.siteId) ?? '' }, team: worker.employeeId ? (teamOf.get(worker.employeeId) ?? null) : null, department, suggestedName: suggestedShownName(department) }
+    const leads = leading.has(worker.id)
+    return { workerId: worker.id, name: worker.displayName, site: { id: worker.siteId, name: sites.get(worker.siteId) ?? '' }, team: worker.employeeId ? (teamOf.get(worker.employeeId) ?? null) : null, department, leads, suggestedName: suggestedShownName({ leads, department }, locale) }
   })
 }
 
@@ -130,7 +151,7 @@ export async function floorPickList(caller: CommandCaller, partyId: string): Pro
     const party = await officeCustomerOf(client, actor, partyId)
     const companyId = bridgeCompanyOf(party, context)
     assertMayOpen(actor, companyId, party.id)
-    return { people: await floorPicksOf(client, companyId, new Date()) }
+    return { people: await floorPicksOf(client, companyId, new Date(), context.actorId) }
   })
 }
 
@@ -156,7 +177,7 @@ function checkedFloorPeople(asked: readonly FloorPersonInput[], picks: readonly 
   const out: CheckedPerson[] = []
   asked.forEach((person, index) => {
     const pick = byId.get(person.workerId)
-    if (!pick) return void problems.push({ path: `${at}/${index}/workerId`, message: 'Pick a team leader of this company from the list.' })
+    if (!pick) return void problems.push({ path: `${at}/${index}/workerId`, message: 'Pick a floor person of this company from the list.' })
     if (seen.has(person.workerId)) return void problems.push({ path: `${at}/${index}/workerId`, message: 'This person is asked twice.' })
     seen.add(person.workerId)
     const shownName = cleanShownName(person.shownName ?? pick.suggestedName)
@@ -217,7 +238,7 @@ export interface BridgeInput {
 
 export type BridgeAnswer = GroupAnswer & { readonly bridge: BridgeView }
 
-/** POST /chat/bridges (office): ONE command — the group, its people, the bridge, its floor people, the opener following it. */
+/** POST /chat/bridges (office): ONE command — the group, its people, the bridge, its floor people, its conversation, the opener following it. */
 export async function openBridge(caller: CommandCaller, body: BridgeInput, idempotencyKey?: string): Promise<BridgeAnswer> {
   const context = officeOf(caller)
   const actor = actorOf(context)
@@ -232,11 +253,11 @@ export async function openBridge(caller: CommandCaller, body: BridgeInput, idemp
     if (orderId !== null && (!isUuid(orderId) || !(await client.salesOrder.findFirst({ where: { id: orderId, partyId: party.id, companyId }, select: { id: true } })))) {
       throw new ValidationError('The order is not valid.', [{ path: 'body/salesOrderId', message: "Pick an order of this customer and of this company, or none." }])
     }
-    return { party, companyId, orderId, picks: new Set(await pickListIds(client, party.id)), floor: await floorPicksOf(client, companyId, now) }
+    return { party, companyId, orderId, picks: new Set(await pickListIds(client, party.id)), floor: await floorPicksOf(client, companyId, now, context.actorId) }
   })
   const people = startingPeople(context.actorId, body.people, read.picks, OFFICE_DOOR)
   const floorPeople = checkedFloorPeople(body.floorPeople, read.floor, 'body/floorPeople')
-  if (floorPeople.length === 0) throw new ValidationError('The floor people are not valid.', [{ path: 'body/floorPeople', message: 'Pick at least one team leader.' }])
+  if (floorPeople.length === 0) throw new ValidationError('The floor people are not valid.', [{ path: 'body/floorPeople', message: 'Pick at least one floor person.' }])
   const tone = body.tone ?? 'blue'
   const icon = body.icon ?? 'users'
   const { result } = await command(caller, { name: 'threads.chatBridge.open', idempotencyKey, input: { ...body } }, async (tools) => {
@@ -249,6 +270,8 @@ export async function openBridge(caller: CommandCaller, body: BridgeInput, idemp
     await tools.tx.chatFloorBridge.create({ data: { id: bridgeId, groupId, partyId, companyId: read.companyId, salesOrderId: read.orderId, openedById: context.actorId, openedAt: tools.now }, select: { id: true } })
     const members = floorPeople.map((person) => ({ id: newId(), groupId, partyId, companyId: read.companyId, siteId: person.siteId, workerId: person.workerId, shownName: person.shownName, addedById: context.actorId, addedAt: tools.now }))
     await tools.tx.chatFloorMember.createMany({ data: members })
+    // Its conversation, from the start: the chat's door ("Close the chat") asks for it, also before the first message.
+    await ensureThread(tools, { type: CHAT_GROUP_RECORD, id: groupId }, context.actorId)
     // The opener follows the chat: its news (the brand's posts, the floor's) reaches them.
     await followInCommand(tools, { type: CHAT_GROUP_RECORD, id: groupId, companyId: read.companyId, siteId: null, livePartyId: partyId }, context.actorId, 'CREATOR', context.actorId)
     tools.audit({ action: 'threads.chatGroup.create', recordType: 'ChatGroup', recordId: groupId, companyId: read.companyId, after: { partyId, name, tone, icon, people: [...people] } })
@@ -287,10 +310,10 @@ export async function addFloorPeople(caller: CommandCaller, groupId: string, bod
   const context = officeOf(caller)
   const read = await caller.withClient(async (client) => {
     const found = await writableBridge(client, context, groupId)
-    return { ...found, floor: await floorPicksOf(client, found.companyId, new Date()) }
+    return { ...found, floor: await floorPicksOf(client, found.companyId, new Date(), context.actorId) }
   })
   const floorPeople = checkedFloorPeople(body.floorPeople, read.floor, 'body/floorPeople')
-  if (floorPeople.length === 0) throw new ValidationError('The floor people are not valid.', [{ path: 'body/floorPeople', message: 'Pick at least one team leader.' }])
+  if (floorPeople.length === 0) throw new ValidationError('The floor people are not valid.', [{ path: 'body/floorPeople', message: 'Pick at least one floor person.' }])
   await command(caller, { name: 'threads.chatBridge.addFloorPeople', idempotencyKey, input: { groupId: read.group.id, floorPeople: body.floorPeople } }, async (tools) => {
     const group = await tools.tx.chatGroup.findUnique({ where: { id: read.group.id }, select: { deletedAt: true } })
     if (!group || group.deletedAt !== null) throw chatRefusal('GROUP_DELETED', OFFICE_DOOR)

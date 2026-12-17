@@ -92,6 +92,28 @@
 .fw-cpb-quiet { margin: 0; font-size: 12.5px; color: var(--nds-text-2); }
 .fw-cpb-quiet.is-bad { color: var(--nds-danger-text); }
 .fw-cpb-add { justify-self: start; }
+/* The popover's button takes a button's look off; here it is the quiet button its neighbours ("+ Add") are. */
+.nds-btn.fw-cpb-add {
+  padding: 7px 13px;
+  border: 1px solid transparent;
+  border-radius: var(--nds-radius-lg);
+  font-size: var(--nds-font-size-base);
+  font-weight: var(--nds-font-weight-semibold);
+  line-height: 1.1;
+  color: inherit;
+}
+.nds-btn.fw-cpb-add:hover { background: var(--nds-surface-hover); border-color: var(--nds-border); }
+.fw-cpb-add-words { display: inline-flex; align-items: center; gap: 7px; }
+/* Its list: the popover is only the place, the DS list inside draws the one frame. */
+.nds-detailpop.fw-cpb-pick {
+  inline-size: min(360px, calc(100vw - 32px));
+  max-inline-size: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.fw-cpb-pick .nds-combo-pop { box-sizing: border-box; max-inline-size: none; max-block-size: min(340px, var(--nds-popover-room, 340px)); }
 
 .fw-cpb-floor { list-style: none; margin: 0; padding: 0; }
 .fw-cpb-floor > li {

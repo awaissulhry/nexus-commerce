@@ -11,6 +11,7 @@ import { senderTone, tonesFor } from '../../../lib/record-thread/parts/tones'
 import type { FeedPin } from '../../../lib/record-thread/feed/model'
 import { JUMP_LIMIT, JUMP_PAGE, jumpRefusal, lightRow, pageBackOrNow } from '../../../lib/record-thread/jump' // pt-w1 W1.4: the jump both doors run
 import { barPinsOf } from '../../../lib/record-thread/head/pins-bar' // tw- W2.1: the pinned bar (Z14: every host)
+import { usePanelPlace } from '../../../lib/record-thread/head/panel-place' // session 5 N23
 import { cardDepth, copyTextOf } from '../../../lib/record-thread/card/model' // B-TH-255; tw- W2.2: Copy text
 import { askRemindMe } from '../../../shell/panels/remind-me/model' // tw- W2.2: a message's Remind me
 import { heldReason, startDraft, switchMode, type ComposerContext, type ComposerDraft } from '../../../lib/record-thread/composer/model'
@@ -142,9 +143,11 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   const key = useMemo(() => ({ type: host.record.type, id: host.record.id }), [host.record.type, host.record.id])
   const room = isFloorReadRoom(key.type) // session 5 N24: "Floor · everybody", a team's room — everybody in it reads every note
   const held = useMemo(() => new Set(session.permissions), [session.permissions])
+  const withFloor = Boolean(usePanelPlace()?.bridge) // session 5 N23: a chat the office opened with the floor
   const can = useMemo(
-    () => ({ read: held.has('threads.read'), post: held.has('threads.post'), email: held.has('email.send'), manage: held.has('threads.manage'), readFiles: held.has('files.read'), upload: held.has('files.upload'), share: held.has('files.manage') }),
-    [held],
+    // Session 5 N23: no email goes out of a chat with the floor (the server refuses it: BRIDGE_NO_MAIL), so none is offered.
+    () => ({ read: held.has('threads.read'), post: held.has('threads.post'), email: held.has('email.send') && !withFloor, manage: held.has('threads.manage'), readFiles: held.has('files.read'), upload: held.has('files.upload'), share: held.has('files.manage') }),
+    [held, withFloor],
   )
   // owr-b-37: the thread's links (a task, Mail to sort; the docked window's place, files, in-project — `base.prefix`) go to the RECORD's
   // company: a company-B chat docked on a company-A page links /w/B/…. The page's own record is the page's company (in the lookup even

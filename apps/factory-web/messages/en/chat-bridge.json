@@ -32,9 +32,12 @@
     "out": "Take {name} out",
     "readingFloor": "Reading the floor people…",
     "floorFailed": "The floor people could not be read",
-    "noFloor": "No team leader can be added: a team needs a leader first",
-    "allFloor": "Every team leader is in the chat",
-    "addFloor": "Add a floor person"
+    "noFloor": "No floor person can be added",
+    "allFloor": "Every floor person is in the chat",
+    "addFloor": "Add a floor person",
+    "findFloor": "Find a name, a team or a department",
+    "leaders": "Team leaders",
+    "others": "Other floor people"
   },
   "refused": {
     "name": "This name does not work. Type 1 to 60 letters.",
@@ -43,7 +46,8 @@
     "notYours": "Only the person who opened the chat, or the owner, can change it",
     "notFound": "This chat or person is not there any more. Open the window again.",
     "roomClosed": "The chat is closed. Open it again first.",
-    "other": "That did not work. Try again."
+    "other": "That did not work. Try again.",
+    "used": "This window has already opened its chat. Close it: the chat is in the list."
   },
   "inside": {
     "label": "The people in this chat",

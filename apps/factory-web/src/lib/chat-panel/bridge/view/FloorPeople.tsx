@@ -1,13 +1,14 @@
 'use client'
 
-import type { ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import { Eye, Plus, X } from 'lucide-react'
-import { Menu, type MenuItemDef } from '@nexus/ui/components'
+import { DetailPopover } from '@nexus/ui/components'
 import { Button, Input } from '@nexus/ui/primitives'
+import { ListboxPanel } from '../../../i18n/ds-parts'
 import { useT } from '../../../i18n/provider'
 import type { Face } from '../../model'
 import { FaceTile } from '../../profile/view/FaceTile'
-import { CHAT_BRIDGE_NS, floorPlaceOf, floorToAdd, shownNameBad, SHOWN_NAME_MAX, type FloorPick, type PickedFloor } from '../model'
+import { CHAT_BRIDGE_NS, floorOptionsOf, floorToAdd, shownNameBad, SHOWN_NAME_MAX, type FloorPick, type PickedFloor } from '../model'
 import '../bridge.css'
 
 /**
@@ -64,17 +65,25 @@ export function FloorPeopleRows({ floor, onShown, onOut }: FloorPeopleRowsProps)
   )
 }
 
+/** So many people are read at one glance (two lines each); a longer list has the search field. */
+const SHORT_LIST = 5
+
 export interface AddFloorProps {
-  /** The team leaders to pick from; null while they are read; 'failed' when they could not be read. */
+  /** The floor people to pick from (the team leaders first); null while they are read; 'failed' when they could not be read. */
   readonly pick: readonly FloorPick[] | null | 'failed'
   /** The ones in the chat or in the window already. */
   readonly inside: readonly { readonly workerId: string }[]
   readonly onAdd: (person: FloorPick) => void
 }
 
-/** "+ Add a floor person": the team leaders of the customer's company, each with their team and place. */
+/**
+ * "+ Add a floor person": the floor people of the customer's company — the ones who lead a team first, then everybody else — each with
+ * their team, place and department. More than five have the DS search field (names, teams, departments). The list closes with a pick; Esc
+ * and Tab go back to the button (the list is drawn over the window, outside its Tab order).
+ */
 export function AddFloorPerson({ pick, inside, onAdd }: AddFloorProps): ReactElement {
   const t = useT(CHAT_BRIDGE_NS)
+  const [open, setOpen] = useState(false)
   if (pick === null)
     return (
       <p className="fw-cpb-quiet" role="status">
@@ -88,23 +97,48 @@ export function AddFloorPerson({ pick, inside, onAdd }: AddFloorProps): ReactEle
       </p>
     )
   if (pick.length === 0) return <p className="fw-cpb-quiet">{t('new.noFloor')}</p>
-  const items: MenuItemDef[] = floorToAdd(pick, inside).map((person) => ({
-    id: person.workerId,
-    label: person.name,
-    description: [floorPlaceOf(person), person.department].filter(Boolean).join(' · '),
-    onSelect: () => onAdd(person),
-  }))
-  if (items.length === 0) return <p className="fw-cpb-quiet">{t('new.allFloor')}</p>
+  const people = floorToAdd(pick, inside)
+  if (people.length === 0) return <p className="fw-cpb-quiet">{t('new.allFloor')}</p>
   return (
-    <Menu
-      className="fw-cpb-add"
-      items={items}
-      triggerProps={{ className: 'nds-btn quiet' }}
-      label={
-        <>
+    <DetailPopover
+      open={open}
+      onOpenChange={setOpen}
+      hoverDelay={0}
+      trigger={
+        <span className="fw-cpb-add-words">
           <Plus size={15} aria-hidden /> {t('new.addFloor')}
-        </>
+        </span>
       }
-    />
+      triggerLabel={t('new.addFloor')}
+      triggerClassName="nds-btn quiet fw-cpb-add"
+      label={t('new.addFloor')}
+      panelClassName="fw-cpb-pick"
+    >
+      {({ close }) => (
+        <div
+          className="fw-cpb-pick-in"
+          onKeyDown={(event) => {
+            if (event.key !== 'Tab') return
+            event.preventDefault()
+            event.stopPropagation()
+            close({ returnFocus: true })
+          }}
+        >
+          <ListboxPanel
+            options={floorOptionsOf(people, t)}
+            ariaLabel={t('new.addFloor')}
+            searchable={people.length > SHORT_LIST}
+            searchPlaceholder={t('new.findFloor')}
+            style={{ position: 'relative', width: '100%' }}
+            onCommit={(workerId) => {
+              const person = people.find((one) => one.workerId === workerId)
+              close({ returnFocus: true })
+              if (person) onAdd(person)
+            }}
+            onCancel={() => close({ returnFocus: true })}
+          />
+        </div>
+      )}
+    </DetailPopover>
   )
 }

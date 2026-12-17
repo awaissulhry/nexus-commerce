@@ -4,7 +4,8 @@ import type { CallRefusal } from '@nexus/factory-domain/production/calls/rules'
 // Session 5 (Owner round 2026-12-17, N23): a chat with the brand the office opened with the floor (`bridge:<groupId>`).
 import { bridgeKeyOf, groupIdOfBridgeKey } from '@nexus/factory-domain/threads/chat/floor-bridge'
 // Session 5 (Owner round 2026-12-17, N24): a team's room (`team:<teamId>`), the office writer's first name, the papers the floor takes.
-import { FLOOR_CHAT_WORDS, floorFileTypeOf, officeFirstName, teamIdOfTeamKey, teamKeyOf } from '@nexus/factory-domain/threads/chat/floor-chat'
+import { FLOOR_CHAT_WORDS, floorFileName, floorFileTypeOf, officeFirstName, teamIdOfTeamKey, teamKeyOf } from '@nexus/factory-domain/threads/chat/floor-chat'
+import { fold, nameWords } from '../../email-out/mis-send/rules'
 
 /**
  * The floor chat's rules, pure (owr-s5-1; lane owr- plan.md § 1 "Floor chat", D13; design order-workflow-2026-11-25 plan.md § 5d row 5,
@@ -166,6 +167,44 @@ export function chatFileKindOf(contentType: string): ChatFileKind | null {
   if (floorFileTypeOf(type)) return 'ATTACHMENT'
   return null
 }
+
+/**
+ * Session 5 N23 (lead's review, the brand wall): the name a floor upload is kept under. In a chat with the brand (`inBridge`) a photo and
+ * a voice message go out at once, so the server names them ("photo.jpg", "voice-message.webm") and never trusts the sent name; a paper
+ * keeps its own for the office (the brand reads a plain name: files/content-wall plainFloorNames). Anywhere else: as sent.
+ */
+export function keptFileName(file: { readonly kind: ChatFileKind; readonly contentType: string; readonly originalName: string }, inBridge: boolean): string {
+  return inBridge && file.kind !== 'ATTACHMENT' ? floorFileName(file.contentType) : file.originalName
+}
+
+// ---- session 5 N23 (lead's review, the brand wall): a chat's title on the floor ------------------------------------------------
+
+/** The bare letters and digits of a text, word by word: no case, no accent, no sign. */
+const bareWords = (text: string): string[] => fold(text).match(/[\p{L}\p{N}]+/gu) ?? []
+
+/**
+ * Does a text hold this name — the case, the accents, the spaces and the signs do not matter, nor the name's legal form at its end
+ * ("SEED-racing 2027" holds "Seed Racing S.r.l.")? A name of fewer than four letters only as whole words ("AGV" not in "Bagvest").
+ */
+export function holdsName(text: string, name: string | null | undefined): boolean {
+  const needle = nameWords(name ?? '').flatMap(bareWords).join('')
+  if (needle === '') return false
+  const words = bareWords(text)
+  if (needle.length >= 4) return words.join('').includes(needle)
+  return words.some((_, start) => words.slice(start).some((_word, length) => words.slice(start, start + length + 1).join('') === needle))
+}
+
+/**
+ * The title a chat with the brand has on the FLOOR: the office's name of the chat — or null when that name holds the customer's own name
+ * (legal or trade): the floor knows a customer by its CODE only, so the floor's page then writes the CODE and the order's number, or the
+ * CODE and "All orders" in the worker's language. Asked on every READ (access.bridgesOf: the list, the head, the search), so a chat named
+ * at its opening, renamed later, or named after an order's subject is covered; the office and the portal keep the typed name.
+ */
+export function bridgeTitleOnFloor(name: string, customer: { readonly legalName: string; readonly tradeName: string | null } | null | undefined): string | null {
+  if (!customer) return null // whose chat it is cannot be read: no name at all
+  return holdsName(name, customer.legalName) || holdsName(name, customer.tradeName) ? null : name
+}
+// ---- end lead's review
 
 /** Words cut to a length, with "…" when cut. */
 export function excerptOf(text: string, length: number = FLOOR_CHAT_LIMITS.excerpt): string {

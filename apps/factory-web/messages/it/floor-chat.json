@@ -156,7 +156,8 @@
   },
   "bridge": {
     "sub": "Cliente · Ufficio · tu",
-    "banner": "L'ufficio ha aperto questa chat e la legge tutta. Qui niente prezzi."
+    "banner": "L'ufficio ha aperto questa chat e la legge tutta. Qui niente prezzi.",
+    "allOrders": "Tutti gli ordini"
   },
   "fileType": {
     "PDF": "PDF",

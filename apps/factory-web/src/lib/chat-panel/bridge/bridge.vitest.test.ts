@@ -8,18 +8,20 @@ import { ApiError } from '../../api/errors'
 import { CATALOGUE, createTranslator } from '../../i18n/messages'
 import type { Locale } from '../../i18n/locales'
 import { everyCase, leftKeys, render, textOf } from '../../record-thread/parts/testing'
-import { BRIDGE, designScreen, LENA, PORTAL_MESSAGES, ROOMS, TILDE } from './fixtures'
+import { BRIDGE, designScreen, LENA, NORA, PORTAL_MESSAGES, ROOMS, TILDE } from './fixtures'
 import {
   askerOf,
   bridgeNameOf,
   bridgeRefusalKey,
   bridgeSub,
   CHAT_BRIDGE_NS,
+  floorOptionsOf,
   floorToAdd,
   insideChips,
   insideFloor,
   openBodyOf,
   openHeld,
+  openRefusalKey,
   pickedFloorOf,
   questionTarget,
   roomPreview,
@@ -41,9 +43,11 @@ const it_ = words('it')
 const READY: OpenState = { partyId: 'p1', name: 'Knee sliders 2027 — floor', people: ['u1'], floor: [pickedFloorOf(TILDE)], orderId: 'o1', busy: false }
 
 describe('the new-chat window (picture office-bridge-new)', () => {
-  it('names the chat after the order, else the customer; a long one is cut to what a group may be called', () => {
+  it('names the chat after the order, else "All orders" (never the customer: the floor reads the name); a long one is cut to what a group may be called', () => {
     expect(bridgeNameOf('Knee sliders 2027', t)).toBe('Knee sliders 2027 — floor')
     expect(bridgeNameOf('Knee sliders 2027', it_)).toBe('Knee sliders 2027 — reparto')
+    expect(bridgeNameOf(t('sub.allOrders'), t)).toBe('All orders — floor')
+    expect(bridgeNameOf(it_('sub.allOrders'), it_)).toBe('Tutti gli ordini — reparto')
     const long = bridgeNameOf('x'.repeat(90), t)
     expect([...long]).toHaveLength(60)
     expect(long.endsWith('… — floor')).toBe(true)
@@ -60,14 +64,24 @@ describe('the new-chat window (picture office-bridge-new)', () => {
   it('sends the customer, the name, the people, the order and each floor person with the name shown', () => {
     expect(openBodyOf(READY)).toEqual({ partyId: 'p1', name: 'Knee sliders 2027 — floor', people: ['u1'], salesOrderId: 'o1', floorPeople: [{ workerId: TILDE.workerId, shownName: 'Team leader · Molding' }] })
   })
-  it('offers only the team leaders not in it yet, each with team and place', () => {
+  it('offers only the floor people not in it yet, each with team and place', () => {
     expect(floorToAdd([TILDE, LENA], [{ workerId: TILDE.workerId }])).toEqual([LENA])
     expect(pickedFloorOf(TILDE).sub).toBe('Team Tilde · Demo plant A1')
+  })
+  it('the list: leaders first under their own heading, then the others; found by team or department; a person who leads no team is "Floor · …"', () => {
+    const options = floorOptionsOf([TILDE, LENA, NORA], t)
+    expect(options.map((one) => [one.label, one.group])).toEqual([['Tilde Demo', 'Team leaders'], ['Lena Demo', 'Team leaders'], ['Nora Demo', 'Other floor people']])
+    expect(options[2]).toMatchObject({ value: NORA.workerId, note: 'Team Lena · Demo plant A1 · Sewing' })
+    expect(options[2]!.searchText).toContain('Team Lena')
+    expect(floorOptionsOf([NORA], t)[0]).not.toHaveProperty('group') // one kind of people: no headings
+    expect(pickedFloorOf(NORA).shownName).toBe('Floor · Sewing')
   })
   it('says a refusal in words', () => {
     const refused = (code: string) => bridgeRefusalKey(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: ['refusal', code], message: 'x' }] as never))
     expect(refused('FLOOR_ROOM_CLOSED')).toBe('refused.roomClosed')
     expect(bridgeRefusalKey(new Error('x'))).toBe('refused.other')
+    expect(openRefusalKey(new ApiError('conflict', 409, 'conflict', 'x', null, [] as never))).toBe('refused.used') // the window's key, used already
+    expect(openRefusalKey(new Error('x'))).toBe('refused.other')
   })
 })
 
