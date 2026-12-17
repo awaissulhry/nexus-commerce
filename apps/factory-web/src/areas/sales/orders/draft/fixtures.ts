@@ -72,11 +72,9 @@ function model(over: Partial<OfficeDraftModel> = {}): OfficeDraftModel {
     staleBy: null,
     notice: null,
     styles: [{ id: '0194f0e2-1940-7000-8000-000000000001', code: 'JKT-100', name: 'Giacca Corsa Esempio', ownLabel: false }],
-    saving: [],
     uploads: [],
     piecesWin: null,
     optionsWin: null,
-    filesRow: null,
     person: null,
     confirm: null,
     details: {},
@@ -136,9 +134,9 @@ export const designScreen = defineDesignScreen<Builder>({
     // od-fx8 (walk W-06, W-08, W-10, W-28): the Production manager reads the order and makes the style draft; a reader's start.
     { id: 'reader-styles', label: 'The Production manager: reads the order (windows open to read), makes the style draft', model: (locale) => model({ writeHeld: words(locale).t('save.readonly'), mayConfirm: false, mayStyles: true }) },
     { id: 'start-reader', label: 'A reader’s start: said in words, no customer read, no typed order', model: (locale) => model({ record: null, writeHeld: words(locale).t('save.readonly'), start: { customers: { state: 'loading', rows: [] }, partyId: null, drafts: { state: 'off', rows: [] } } }) },
-    // owr-s2-27b (the lead's decision (a); prototype rec.js linesTab / orderBody for a Sent order): a SENT order — its Lines tab is the order
-    // page's face (no draft form); with the picture's ports, the page's tabs (Overview first: the band's More ▾ holds Make style draft…).
-    { id: 'sent-lines', label: 'A SENT order’s Lines tab: the answer line, one card per kind + material, Charges | Totals', model: () => model({ record: sentOf(), sentAdds: true }) },
+    // PR 4: a SENT order — its Lines tab is THE grid, full width (the mail's fields read on Overview); with the picture's ports, the page's
+    // tabs (Overview first: the band's More ▾ holds Make style draft…).
+    { id: 'sent-lines', label: 'A SENT order’s Lines tab: the lines grid, no mail fields over it', model: () => model({ record: sentOf(), sentAdds: true }) },
     { id: 'sent-overview', label: 'A SENT order’s Overview: the order as it was written, Order facts with More ▾ (Make style draft…)', model: () => model({ record: sentOf(), sentAdds: true, picture: { read: null, save: null, choices: [] }, tabs: ['overview', 'lines'] }) },
   ],
 })

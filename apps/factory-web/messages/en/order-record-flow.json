@@ -760,11 +760,7 @@
       "paid": "The customer says it paid"
     },
     "sentLines": {
-      "asWritten": "As in the message",
-      "noModel": "No model yet",
-      "pickInSheet": "Pick the product in the sheet",
-      "openSheet": "Open the sheet",
-      "totalsInfo": "The sum of the lines and the charges."
+      "openSheet": "Open the sheet"
     },
     "styleDraft": {
       "make": "Make style draft…"

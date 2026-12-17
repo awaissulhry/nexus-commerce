@@ -103,6 +103,8 @@ export interface LinesGridProps<R> {
 export interface LinesGridDoor {
   readonly addLines: (() => void) | null
   readonly goTo: (rowKey: string, columnId: string) => void
+  /** To the first empty row, where the next line is typed. */
+  readonly goToNew: () => void
   /**
    * Before the host sends, confirms or leaves: the cell being typed ends, every typed cell gets its answer, then what is NOT saved
    * ("2 cells are not saved: line 3 Size · line 5 Pieces"; `show` goes to the first one). null: everything is saved.
@@ -303,7 +305,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   // save's answer: new column definitions draw every row anew, and an editor open in one is gone with what is typed in it. What a column
   // reads (its lists, the prices) comes from the newest one each time it is asked (`now`); the cells are drawn again above.
   const shape = JSON.stringify(shown.map((column) => [column.colId, labelOf(column, layout), column.band, column.width, column.pinned, column.number, column.money, column.edit?.kind, column.edit?.kind === 'list' && !!column.edit.chips, !!column.renderer]))
-  const hasRowActs = !!(props.actions && (props.actions.onCopy || props.actions.onTakeOut || props.actions.onHistory || props.actions.onAskPrice))
+  const hasRowActs = !!(props.actions && (props.actions.onCopy || props.actions.onTakeOut || props.actions.onHistory || props.actions.onAskPrice || props.actions.more))
   const columnDefs = useMemo(() => {
     const cellOf = (column: LinesGridColumn<R>, startsBand: boolean): ColDef<GridRow<R>> => {
       const now = () => byIdRef.current.get(column.colId) ?? column
@@ -396,8 +398,12 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, suppressSpanHeaderHeight: true, headerComponent: LoadedRowsSelectionHeader, headerName: lists('selectAll'), pinned: 'left' as const }), [lists])
   const getRowId = useCallback((params: { data: GridRow<R> }) => params.data.key, [])
   const getRowClass = useCallback((params: { data?: GridRow<R> }) => (params.data && params.data.line === null ? 'fw-lg-row is-empty' : 'fw-lg-row'), [])
+  // A link may ask for the new row before the grid is drawn: it goes there once it is.
+  const wantsNew = useRef<(() => void) | null>(null)
   const onGridReady = useCallback((event: GridReadyEvent<GridRow<R>>) => {
     apiRef.current = event.api
+    wantsNew.current?.()
+    wantsNew.current = null
   }, [])
 
   const { ref, value: phone } = useRoomWidth(isPhoneWidth, false)
@@ -419,6 +425,14 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
     card?.scrollIntoView({ block: 'center' })
     card?.querySelector<HTMLElement>(`[data-col="${CSS.escape(columnId)}"] :is(input, button)`)?.focus({ preventScroll: true })
   }, [ref])
+  const goToNew = useCallback(() => {
+    const go = () => {
+      const empty = rowsRef.current.find((row) => row.line === null)
+      if (empty && firstChoice) goTo(empty.key, firstChoice)
+    }
+    if (apiRef.current || ref.current?.querySelector('.fw-lg-cards')) go()
+    else wantsNew.current = go
+  }, [ref, goTo, firstChoice])
   const settle = useCallback(async (): Promise<NotSavedCells | null> => {
     const api = apiRef.current
     if (api && !api.isDestroyed()) api.stopEditing()
@@ -441,9 +455,9 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   const say = useCallback((words: string) => setSave({ kind: 'refused', words }), [])
   const { onDoor } = props
   useEffect(() => {
-    onDoor?.({ addLines: writes && withEmpties ? addLines : null, goTo, settle, busy, say })
+    onDoor?.({ addLines: writes && withEmpties ? addLines : null, goTo, goToNew, settle, busy, say })
     return () => onDoor?.(null)
-  }, [onDoor, writes, withEmpties, addLines, goTo, settle, busy, say])
+  }, [onDoor, writes, withEmpties, addLines, goTo, goToNew, settle, busy, say])
 
   // ---- the ticked rows: "Take out 3" ------------------------------------------------------------------------------------------------
   const [ticked, setTicked] = useState<readonly string[]>([])

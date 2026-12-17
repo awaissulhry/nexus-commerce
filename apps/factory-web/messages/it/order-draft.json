@@ -20,6 +20,7 @@
       "full": "Questa bozza ha già 50 file: toglietene uno o scriveteci nei messaggi per il resto.",
       "scanning": "in attesa del controllo antivirus: arriva alla fabbrica quando è pulito",
       "sheetsPrivacy": "Le schede misure sono dati personali: in fabbrica le aprono solo le persone che gestiscono le misure.",
+      "sentSheets": "Questo ordine è inviato: qui aggiungi solo le schede misure di una riga su misura. Manda ogni altro file nei messaggi.",
       "uploading": "Caricamento…",
       "kind": {
         "vector": "vettoriale",
@@ -288,6 +289,7 @@
     "how": "Quanti",
     "mtmLocked": "Il su misura si fa per ogni persona: una riga per persona.",
     "save": "Salva",
+    "sentPeople": "Questo ordine è inviato: le sue persone restano come le ha date il cliente. Chiedi una modifica nei messaggi.",
     "sizesCaption": "Pezzi per taglia",
     "sizesOf": "Taglie di {style}",
     "title": "Pezzi · riga {seq} · {product}",
@@ -397,9 +399,6 @@
   },
   "thread": {
     "title": "Messaggi · questa bozza"
-  },
-  "rf": {
-    "title": "File · riga {seq} · {product}"
   },
   "window": {
     "newOrder": "Nuovo ordine",

@@ -23,7 +23,7 @@ import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf, priceCheckWords
 import { LinesGrid, type LinesGridDoor } from '../view/LinesGrid'
 import { PriceCheckChip } from '../view/cells'
 import { DeliverWindow } from './DeliverWindow'
-import { AS_ORDER, CELL_OF_FIELD, cellFilesOf, copyOfRow, draftGridLinesOf, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, shipToWords, sizesOutOf, takeOutOf, TYPED_ADDRESS, writeDraftRows, type DraftGridLine, type DraftGridRequest, type SaveGridRows, type SizeOut } from './model'
+import { AS_ORDER, CELL_OF_FIELD, cellFilesOf, copyOfRow, draftGridLinesOf, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, shipToWords, sizesOutOf, takeOutOf, TYPED_ADDRESS, writeDraftRows, writeWithFactoryPrices, type DraftGridLine, type DraftGridRequest, type SaveFactoryPrice, type SaveGridRows, type SizeOut } from './model'
 
 /** What a host gives the draft's grid beyond the lines' model and actions. */
 export interface DraftGridHost {
@@ -44,6 +44,10 @@ export interface DraftGridHost {
   readonly readColours?: (styleId: string) => Promise<readonly { readonly id: string; readonly name: string }[]>
   /** New… in the product list; absent: no New…. */
   readonly newProduct?: DraftNewProduct
+  /** The office types the factory's price in the grid (O2; its right and the price right); absent: it is only read. */
+  readonly saveFactoryPrice?: SaveFactoryPrice
+  /** A row's options that are no column of the grid (its choices beside the material), behind the ⋯. */
+  readonly onOptions?: (lineId: string) => void
   /** What holds Send, line by line (the portal): each said on its own cell; absent: nothing does. */
   readonly holds?: readonly LineHold[]
   /** What else the bar says after its count ("the customer's message is on Overview"). */
@@ -58,7 +62,7 @@ export interface DraftGridHost {
   readonly moreKeys?: readonly { readonly keys: readonly string[]; readonly does: string }[]
 }
 
-export interface DraftGridDoor extends Pick<LinesGridDoor, 'addLines' | 'settle' | 'busy'> {
+export interface DraftGridDoor extends Pick<LinesGridDoor, 'addLines' | 'goToNew' | 'settle' | 'busy'> {
   readonly goTo: (lineId: string, field: StillOpenField | null) => void
 }
 
@@ -82,6 +86,8 @@ export interface DraftGridFiles {
   readonly uploads: readonly UploadRow[]
   /** Why no file may be added now (words: a preview, offline, the cap, uploads closed), else null. */
   readonly addHeld: string | null
+  /** A sent order (the office): a made-to-measure line's size sheets are still added and taken out, no other file; `words`: why not. */
+  readonly sheetsOnly?: string | null
 }
 
 /**
@@ -128,6 +134,9 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
   // What the writes read: the newest of everything (they run one after the other, outside a render).
   const now = useRef({ lines, request, grid, actions, own, chosen, offeredMaterials, styles })
   now.current = { lines, request, grid, actions, own, chosen, offeredMaterials, styles }
+  // The office changes a SENT order's lines as a draft's: each cell saves at once, the customer sees it.
+  const mayWrite = model.mode === 'draft' || model.sentAdds === true
+  const typesFactoryPrice = mayWrite && door === 'office' && !!grid.saveFactoryPrice
   const save = useCallback<SaveGridRows>(async (rows, lineLayout) => {
     const waits = now.current.request === null && now.current.chosen !== null && lineLayout === undefined
     const answer = await now.current.grid.saveRows(rows, waits ? layoutForDraft(now.current.chosen!) : lineLayout)
@@ -146,6 +155,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
     now.current.grid.onDoor?.(
       door && {
         addLines: door.addLines,
+        goToNew: door.goToNew,
         settle: door.settle,
         busy: door.busy,
         goTo: (lineId, field) => {
@@ -162,6 +172,9 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
   // ---- a row's files window (lib/files-cell): drop, paste or choose; take one out where the draft allows it ---------------------------
   const [filesFor, setFilesFor] = useState<string | null>(null)
   const filesLine = filesFor ? (lines.find((line) => line.id === filesFor) ?? null) : null
+  // Why this line takes no file now, though another may (a sent order: size sheets only).
+  const sheetsOnly = grid.files?.sheetsOnly ?? null
+  const fileHeldOf = useCallback((line: DraftGridLine | null): string | null => (line?.sizing === 'MADE_TO_MEASURE' ? null : sheetsOnly), [sheetsOnly])
 
   // ---- the small windows of a list (New product, Deliver this line to…): what they made comes back to the cell ------------------------
   const [win, setWin] = useState<{ readonly kind: 'product' | 'address'; readonly typed: string; readonly busy: boolean; readonly refusal: string | null } | null>(null)
@@ -336,7 +349,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
         cardAt: 20,
         cardWide: true,
         text: (line) => (line ? String(cellFilesOf(line, false).filter((file) => file.name !== null).length || '') : ''),
-        renderer: ({ row, column }) => <FilesCell files={cellFilesOf(row.line, false)} mayAdd={hasFiles && !model.writeHeld} label={column.label} {...(hasFiles && row.line ? { onOpen: () => setFilesFor(row.line!.id) } : {})} />,
+        renderer: ({ row, column }) => <FilesCell files={cellFilesOf(row.line, false)} mayAdd={hasFiles && !model.writeHeld && fileHeldOf(row.line) === null} label={column.label} {...(hasFiles && row.line ? { onOpen: () => setFilesFor(row.line!.id) } : {})} />,
         ...(hasFiles ? { onOpen: (row: GridRow<DraftGridLine>) => row.line && setFilesFor(row.line.id) } : {}),
       },
     ]
@@ -415,6 +428,8 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
           cardAt: 6,
           text: (line) => gridMoney(byLine(line)?.list ?? null, currency, locale),
           nothing: t(door === 'portal' ? 'price.toFollow' : 'price.toSet'),
+          ...(typesFactoryPrice ? { edit: { kind: 'number' as const }, editText: (line: DraftGridLine | null) => plainNumber(byLine(line)?.list ?? '', 2), typedNumber: (value: number) => gridMoney(value, currency, locale) } : {}),
+          aliases: ['factory price', 'our price', 'prezzo fabbrica', 'il nostro prezzo'],
         },
         {
           colId: 'price:total',
@@ -431,10 +446,21 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
       )
     }
     return out
-  }, [t, pc, products, productOptions, deliverOptions, delivers, offeredMaterials, byPersonWhy, people, onNewProduct, ask, own, prices, door, locale, grid.customer, makesNew, hasFiles, model.writeHeld])
+  }, [t, pc, products, productOptions, deliverOptions, delivers, offeredMaterials, byPersonWhy, people, onNewProduct, ask, own, prices, door, locale, grid.customer, makesNew, hasFiles, fileHeldOf, model.writeHeld, typesFactoryPrice])
 
   const onWrite = useCallback(
-    (writes: readonly RowWrite[]) => writeDraftRows(writes, { door, own: now.current.own, materials: now.current.offeredMaterials, otherMaterial: t('draft.otherMaterial'), lines: now.current.lines, save, locale, words: (key, params) => t(key, params) }),
+    (writes: readonly RowWrite[]) => {
+      // The line each row was saved as: a new row's price goes on it in the same write.
+      const made = new Map<string, string>()
+      const saveHere: SaveGridRows = async (rows, lineLayout) => {
+        const verdicts = await save(rows, lineLayout)
+        for (const verdict of verdicts ?? []) if (verdict.ok) made.set(verdict.key, verdict.lineId)
+        return verdicts
+      }
+      const saveRows = (rows: readonly RowWrite[]) => writeDraftRows(rows, { door, own: now.current.own, materials: now.current.offeredMaterials, otherMaterial: t('draft.otherMaterial'), lines: now.current.lines, save: saveHere, locale, words: (key, params) => t(key, params) })
+      const price = now.current.grid.saveFactoryPrice
+      return price ? writeWithFactoryPrices(writes, { save: saveRows, lineOf: (key) => made.get(key) ?? now.current.lines.find((line) => line.id === key)?.lineId ?? null, price, words: (key) => t(key) }) : saveRows(writes)
+    },
     [door, save, locale, t],
   )
 
@@ -450,8 +476,11 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
   }
   const [sizesOut, setSizesOut] = useState<readonly SizeOut[]>([])
   const linesOf = (rows: readonly GridRow<DraftGridLine>[]) => rows.flatMap((row) => (row.line ? [row.line] : []))
+  const sent = model.mode === 'sent'
   const takeOut = (picked: readonly DraftGridLine[]) => {
     const out = takeOutOf(picked)
+    // A sent order keeps one line (the server's rule): said here, with the way on, before anything goes.
+    if (sent && out.lines.length >= new Set(lines.map((line) => line.lineId)).size) return gridDoor.current?.say(t('row.lastLine'))
     // The sizes in ONE write, then each whole line (kept: "Taken out · Put it back").
     if (out.sizes.length > 0) void act(out.sizes).then((saved) => setSizesOut((before) => [...before, ...sizesOutOf(picked, saved, newRowKey, { door, priceOf })]))
     for (const lineId of out.lines) actions?.onTakeOut?.(lineId)
@@ -461,7 +490,9 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
       ? {
           onCopy: ({ line }: GridRow<DraftGridLine>) => {
             if (!line) return
-            if (oneOfSizes(line)) void act([copyOfRow(line, newRowKey(), { door, price: priceOf(line) })])
+            // A line by person is copied with its people, by the draft's own route; a sent order has none.
+            if (sent && line.byPerson) gridDoor.current?.say(t('row.copyPeople'))
+            else if (oneOfSizes(line) || sent) void act([copyOfRow(line, newRowKey(), { door, price: priceOf(line) })])
             else actions.onCopy?.(line.lineId)
           },
         }
@@ -474,10 +505,10 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
           takeOutWords: ({ line }: GridRow<DraftGridLine>) => (line?.person && line.rowsOfLine > 1 ? t('row.takeOutPeople', { count: line.rowsOfLine }) : null),
         }
       : {}),
+    ...(grid.onOptions ? { more: ({ line }: GridRow<DraftGridLine>) => (line ? [{ id: 'options', label: t('row.options'), onSelect: () => now.current.grid.onOptions?.(line.lineId) }] : []) } : {}),
   }
 
   // ---- the bar and the foot ---------------------------------------------------------------------------------------------------------------
-  const mayWrite = model.mode === 'draft'
   const pieces = lines.reduce((sum, line) => sum + (line.pieces ?? 0), 0)
   const totals = prices ? lines.map((line) => lineTotalOf(prices.byLine[line.lineId]?.list ?? null, line.pieces)).filter((total): total is number => total !== null) : []
   const lineCount = new Set(lines.map((line) => line.lineId)).size
@@ -485,7 +516,12 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
   const checks = door === 'office' && prices ? priceCheckCounts(lines.map((line) => priceCheckOf(prices.byLine[line.lineId]?.own ?? null, prices.byLine[line.lineId]?.list ?? null))) : null
   const barAside = checks && checks.differ > 0 ? <Tag tone="warning">{grid.customer ? t('bar.differ', { count: checks.differ, brand: grid.customer }) : t('bar.differNone', { count: checks.differ })}</Tag> : null
   const others = lines.filter((line) => !line.product && line.words).length
-  const foot = !mayWrite ? undefined : door === 'office' && others > 0 ? t('foot.others', { count: others }) : ({ rows, empty }: { readonly rows: number; readonly empty: number }) => t(rows === empty ? 'foot.draftEmpty' : 'foot.draft', { count: rows })
+  const othersWords = door === 'office' && others > 0 ? t('foot.others', { count: others }) : null
+  const foot = !mayWrite
+    ? undefined
+    : sent
+      ? [t('foot.sent', { count: lines.length }), othersWords].filter(Boolean).join(' · ')
+      : (othersWords ?? (({ rows, empty }: { readonly rows: number; readonly empty: number }) => t(rows === empty ? 'foot.draftEmpty' : 'foot.draft', { count: rows })))
   const removed = model.removed ?? []
   const putBack = (id: string, line: string, onSelect: () => void) => ({ id, label: t('removed.putBack', { line }), disabled: model.writeHeld !== null, onSelect })
   const linesBack = actions?.onPutBack ? removed.map((line) => putBack(line.id, line.words || t('removed.line', { n: line.seq }), () => actions.onPutBack?.(line.id))) : []
@@ -529,11 +565,11 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
       {filesLine && grid.files ? (
         <FilesWindow
           title={[fc('window.title', { n: filesLine.seq }), filesLine.product?.name ?? filesLine.words, filesLine.person?.name ?? filesLine.size].filter(Boolean).join(' · ')}
-          files={cellFilesOf(filesLine, !!grid.files.onRemove && !model.writeHeld)}
+          files={cellFilesOf(filesLine, !!grid.files.onRemove && !model.writeHeld && fileHeldOf(filesLine) === null)}
           uploads={grid.files.uploads.filter((upload) => upload.lineId === filesLine.lineId)}
           door={{
             ...(model.writeHeld ? {} : { onFiles: (list: File[]) => grid.files?.onAdd(filesLine.lineId, filesLine.sizing === 'MADE_TO_MEASURE', list) }),
-            ...(grid.files.onRemove && !model.writeHeld
+            ...(grid.files.onRemove && !model.writeHeld && fileHeldOf(filesLine) === null
               ? {
                   onRemove: (file: CellFile) => {
                     const draftFile = filesLine.files.find((entry) => entry.id === file.id)
@@ -542,7 +578,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
                 }
               : {}),
           }}
-          addHeld={model.writeHeld ?? grid.files.addHeld}
+          addHeld={model.writeHeld ?? fileHeldOf(filesLine) ?? grid.files.addHeld}
           filesInOrder={request ? [...(request.files?.logos ?? []), ...(request.files?.references ?? []), ...(request.files?.sheets ?? [])].length : 0}
           {...(filesLine.sizing === 'MADE_TO_MEASURE' ? { note: fc('window.sheets') } : {})}
           onClose={() => setFilesFor(null)}

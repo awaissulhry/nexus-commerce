@@ -23,13 +23,24 @@ export function useSettledLines(): {
   /** For `DraftGridHost.onDoor` (stable). */
   readonly onDoor: (door: DraftGridDoor | null) => void
   readonly settled: (act: LeavingAct) => Promise<boolean>
+  /** To the first empty row, where the next line is typed: now, or once the grid is here (a link with `add=1`; stable). */
+  readonly goToNew: () => void
   /** A cell is being typed, on its way, or not saved. */
   readonly busy: () => boolean
   readonly ask: NotSavedAsk | null
 } {
   const door = useRef<DraftGridDoor | null>(null)
+  const wantsNew = useRef(false)
   const onDoor = useCallback((next: DraftGridDoor | null) => {
     door.current = next
+    if (next && wantsNew.current) {
+      wantsNew.current = false
+      next.goToNew()
+    }
+  }, [])
+  const goToNew = useCallback(() => {
+    if (door.current) door.current.goToNew()
+    else wantsNew.current = true
   }, [])
   const busy = useCallback(() => door.current?.busy() ?? false, [])
   const [ask, setAsk] = useState<NotSavedAsk | null>(null)
@@ -59,5 +70,5 @@ export function useSettledLines(): {
     window.addEventListener('beforeunload', onLeave)
     return () => window.removeEventListener('beforeunload', onLeave)
   }, [busy])
-  return { onDoor, settled, busy, ask }
+  return { onDoor, settled, goToNew, busy, ask }
 }

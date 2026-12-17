@@ -760,11 +760,7 @@
       "paid": "Il cliente dice di aver pagato"
     },
     "sentLines": {
-      "asWritten": "Come nel messaggio",
-      "noModel": "Ancora nessun modello",
-      "pickInSheet": "Scegli il prodotto nel foglio",
-      "openSheet": "Apri il foglio",
-      "totalsInfo": "La somma delle righe e dei costi aggiuntivi."
+      "openSheet": "Apri il foglio"
     },
     "styleDraft": {
       "make": "Crea bozza di modello…"

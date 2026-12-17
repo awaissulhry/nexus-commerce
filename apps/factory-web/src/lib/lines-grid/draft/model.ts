@@ -227,6 +227,8 @@ export interface RowInputContext {
 }
 
 const wordsOf = (input: CellInput): string | null => (input.kind === 'words' ? input.text.trim() || null : input.kind === 'pick' ? input.value : input.kind === 'number' ? (input.value === null ? null : String(input.value)) : null)
+/** An amount as the routes take it. */
+const PRICE_TEXT = /^\d{1,12}(\.\d{1,6})?$/
 const tooLong = (cell: string, words: string | null, max: number): LocalRefusal | null => (words !== null && words.length > max ? { cell, key: 'draft.tooLong', params: { max } } : null)
 
 /** The line's choices with this material picked: its own Material choice, else a new one (2 to 6 options, the pick first). */
@@ -325,7 +327,7 @@ export function inputOfWrite(write: RowWrite, line: Pick<DraftGridLine, 'lineId'
   const price = cells['price:brand']
   if (price && context.door === 'portal') {
     const text = wordsOf(price)
-    if (text !== null && !/^\d{1,12}(\.\d{1,6})?$/.test(text)) return { refusal: { cell: 'price:brand', key: 'draft.price' } }
+    if (text !== null && !PRICE_TEXT.test(text)) return { refusal: { cell: 'price:brand', key: 'draft.price' } }
     row.brandUnitPrice = text
   }
   return { row }
@@ -432,6 +434,39 @@ export function copyOfRow(line: DraftGridLine, key: string, context: { readonly 
     ...(own.length > 0 ? { ownValues: own } : {}),
     ...(context.door === 'portal' && context.price !== null ? { brandUnitPrice: context.price } : {}),
   }
+}
+
+// ---- the factory's price (O2): the office types it, through its own route -----------------------------------------------------------------
+export const FACTORY_PRICE = 'price:factory'
+/** The host's door to that route: our price of one line (null: none of ours, back to the agreed one). Why it was not saved, in words; null: it was. */
+export type SaveFactoryPrice = (lineId: string, price: string | null) => Promise<string | null>
+
+/**
+ * A write with our price in it: the rows first (a new one is a line then), then each line's price. A price has no line of its own to go on:
+ * typed in an empty row it waits for the row's product. `save`: the rows' own write; `lineOf`: the line a row is now.
+ */
+export async function writeWithFactoryPrices(
+  writes: readonly RowWrite[],
+  door: { readonly save: (rows: readonly RowWrite[]) => Promise<readonly RowResult[]>; readonly lineOf: (key: string) => string | null; readonly price: SaveFactoryPrice; readonly words: (key: string) => string },
+): Promise<RowResult[]> {
+  const rows = writes.flatMap(({ key, cells }) => {
+    const { [FACTORY_PRICE]: _price, ...others } = cells
+    return Object.keys(others).length > 0 ? [{ key, cells: others }] : []
+  })
+  const results = new Map((rows.length > 0 ? await door.save(rows) : []).map((result) => [result.key, result]))
+  for (const { key, cells } of writes) {
+    const input = cells[FACTORY_PRICE]
+    if (!input || results.get(key)?.ok === false) continue
+    const refused = (words: string, waits = false): RowResult => ({ key, ok: false, cell: FACTORY_PRICE, words, ...(waits ? { waits: true } : {}) })
+    const price = input.kind === 'number' && input.value !== null ? String(input.value) : null
+    if (price !== null && !PRICE_TEXT.test(price)) results.set(key, refused(door.words('draft.price')))
+    else {
+      const lineId = door.lineOf(key)
+      const why = lineId ? await door.price(lineId, price) : null
+      results.set(key, !lineId ? refused(door.words('draft.priceNeedsLine'), true) : why !== null ? refused(why) : { key, ok: true })
+    }
+  }
+  return writes.flatMap((write) => results.get(write.key) ?? [])
 }
 
 /**

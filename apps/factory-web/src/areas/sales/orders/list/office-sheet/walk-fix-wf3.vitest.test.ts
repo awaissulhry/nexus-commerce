@@ -34,8 +34,7 @@ describe('the office Sent row: an active "+" that leads to its Lines tab', () =>
     expect(addLineOf(sheetOrderOf(CONFIRMED_ROW, PREFIX, t), 'office')).toBe('go')
   })
 
-  // owr-s2-27b (words moved): a Sent order's Lines tab is the order page's face now (SentLines), a draft's the draft form — both write lines.
-  // owr-s2-addline (pin moved, the lead's Q2; P sheet.js:127 → core.js:705): `&add=1` — the page opens its "Add a line" window once.
+  // `&add=1` — the page goes once to the grid's first empty row, where the next line is typed.
   it('a Sent order’s and a draft’s "+" open their Lines tab (where its lines are written, not the Overview that reads); a confirmed order its Lines tab', () => {
     expect(addLinePageOf(PREFIX, SENT_ROW)).toBe('/w/demo/sales/orders/new?draft=req-sent&tab=lines&add=1')
     expect(addLinePageOf(PREFIX, DRAFT_ROW)).toBe('/w/demo/sales/orders/new?draft=req-draft&tab=lines&add=1')
@@ -95,19 +94,12 @@ describe('the Sent order’s Lines tab: "Add a line" for the office (the ONE lin
     expect(textOf(table({ mode: 'shipped', sentAdds: true }))).not.toContain('Add a line')
   })
 
-  // owr-s2-27b (pin moved, was "the shared draft page passes sentAdds only on a SENT request"): a SENT order's Lines tab is the order page's
-  // face (SentLines: the ONE table grouped by kind + material, prototype rec.js linesTab); the shared draft page is a Draft's only.
-  it('the hosts: the Sent order’s Lines tab (SentLines) passes sentAdds; the office page sets it with the server’s right; the draft page none', () => {
-    const draftPage = read('../../../../../lib/order-draft/view/DraftPage.tsx')
-    expect(draftPage).not.toContain('sentAdds')
-    const sentLines = read('../../draft/view/SentLines.tsx')
-    expect(sentLines).toContain('sentAdds: model.sentAdds, // owb-of-wf3 / wf5: Add a line, the cells, take-out (never the last line)')
-    // owr-s2-addline (pin moved): no empty row any more — Add a line opens the page's window, held only for a reader.
-    expect(sentLines).toContain('heldReason={model.writeHeld} onClick={() => actions?.onAdd?.()')
+  // Session 2 PR 4 (pin moved, was the Sent order's own table): a SENT order's lines stand on THE grid, through the page a draft has too.
+  it('the hosts: the office page sets sentAdds with the server’s right; the shared page hands it to the lines', () => {
+    expect(read('../../../../../lib/order-draft/view/DraftPage.tsx')).toContain('sentAdds: model.sentAdds === true')
     const officePage = read('../../draft/OfficeDraftPage.tsx')
     expect(officePage).toContain("sentAdds: record?.request.status === 'SENT' && (office?.may.confirm ?? manages)")
     const officeView = read('../../draft/view/OfficeDraftView.tsx')
     expect(officeView).toContain('sentAdds: model.sentAdds === true')
-    expect(officeView).toContain("record && record.request.status === 'SENT' ? (\n      <SentLines")
   })
 })

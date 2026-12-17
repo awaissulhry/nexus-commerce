@@ -17,7 +17,7 @@ import { putToStore, sha256Hex, StoreError } from '../../../../record-panels/sto
 import { TYPING_PAUSE_MS, changedByOf, choicesTyped, customLinesOf, draftFileCount, draftFilesOf, DRAFT_FILES_MAX, draftMailName, draftTitleOf, headerChanges, headerDirty, headerDraftOf, headerProblem, HEADER_FIELDS, filesAddHeld, optionHeld, personBody, personChanges, personDraftOf, personProblems, productRowsOf, sizesBody, shipToOptions, todayIn, uploadsOpenOf, type HeaderDraft, type HeaderField, type PersonDraft } from '../../../../lib/order-draft/model'
 import type { CustomLineFields, DraftChoice, DraftFile, DraftFilePart, DraftRecord, RowVerdict, SavedBy } from '../../../../lib/order-draft/schema'
 import type { ModelStyle } from '../../../../lib/order-lines/model'
-import type { SaveGridRows } from '../../../../lib/lines-grid/draft/model'
+import type { SaveFactoryPrice, SaveGridRows } from '../../../../lib/lines-grid/draft/model'
 import { NotSavedWindow } from '../../../../lib/lines-grid/draft/NotSavedWindow'
 import { useSettledLines } from '../../../../lib/lines-grid/draft/use-settled-lines'
 import { linesLeftBy } from './leave-lines'
@@ -48,10 +48,9 @@ import { useFlowWords } from '../record/flow-words' // owr-s2-42 item 3: "New or
 import { abilitiesOf, recordTabs } from '../model' // owr-s2-4 (C-O7)
 import { ADD_TERM, draftAddDoorOf, withoutAddTerm } from '../../../../lib/order-draft/add-door' // owr-s2-fl1 row 1: S4's add=1 door
 import { recordSchema } from '../../../../lib/order-draft/schema' // owr-s2-fl2 row 9: the columns' answer is the request's record
-import { ownColumnsPort, OwnColumnsWindow, type OwnColumn, type OwnValue } from '../../../../lib/order-lines' // owr-s2-fl2 row 9: "Add a column…"
+import { ownColumnsPort, OwnColumnsWindow, type OwnColumn } from '../../../../lib/order-lines' // owr-s2-fl2 row 9: "Add a column…"
 // ---- end owb-of5
-import { AddLineDialog } from '../record/view/lines/AddLineDialog' // owr-s2-addline: the confirmed order's ONE window, in its request mode
-import { useRequestAddLine } from './use-request-add-line' // owr-s2-addline
+import { backToAgreed, setOurPrice } from '../../../finance/prices-by-customer/api'
 import { useRequestDesign } from './use-request-design' // owr-s1-r5-3: the design of a Draft / Sent order (state, send, Decide for <customer>…)
 import { CustomerOverrideProvider } from '../../../_shared/customer-override/CustomerOverride' // owr-s1-r5-3: the confirmed order's ONE part
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow' // owr-s1-r5-3: a design already waits (REPLACES_WAITING)
@@ -146,11 +145,9 @@ function OfficeDraftContainer() {
   const [staleBy, setStaleBy] = useState<SavedBy | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [uploads, setUploads] = useState<UploadRow[]>([])
-  const [saving, setSaving] = useState<string[]>([])
   const [styles, setStyles] = useState<OfficeStyle[] | null>(null)
   const [piecesWin, setPiecesWin] = useState<PiecesState | null>(null)
   const [optionsWin, setOptionsWin] = useState<OptionsState | null>(null)
-  const [rowFilesId, setRowFilesId] = useState<string | null>(null)
   const [person, setPerson] = useState<PersonState | null>(null)
   const [styleWin, setStyleWin] = useState<StyleState | null>(null)
   // The message and the attachments stand on the lines at the start, on the draft this visit made, and on a draft without a message yet; a
@@ -300,7 +297,7 @@ function OfficeDraftContainer() {
   // Session 2 PR 2 (the lead's points 1 and 2): Confirm and leaving the lines wait for the typed cells; cells that were refused are said
   // first ("2 cells are not saved: line 3 Size …": without them, or go back). A tab of this draft leaves the lines too.
   const linesDoor = useSettledLines()
-  const { settled, busy: linesBusy } = linesDoor
+  const { settled, busy: linesBusy, goToNew } = linesDoor
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
       if (!linesBusy()) return
@@ -386,20 +383,6 @@ function OfficeDraftContainer() {
     })
     setOwnWin((now) => (now ? { ...now, busy: false, refused: failed } : now))
   }
-  const saveOwnValue = (lineId: string, columnId: string, value: OwnValue['value'], version: number | null) => {
-    if (held || !ownPort) return
-    void enqueue(async () => {
-      try {
-        const saved = await ownPort.putValue({ line: { kind: 'REQUEST_LINE', id: lineId }, columnId, value, ...(version !== null ? { version } : {}) }, keyFor('own', { lineId, columnId, value, version }))
-        const now = recordRef.current
-        if (!now) return
-        const own = now.request.ownColumns ?? { used: [], values: {} }
-        apply({ ...now, request: { ...now.request, ownColumns: { ...own, values: { ...own.values, [lineId]: { ...(own.values[lineId] ?? {}), [columnId]: saved } } } } })
-      } catch (error) {
-        refused(error)
-      }
-    })
-  }
   // ---- end owr-s2-fl2 row 9
 
   // ---- owr-s2-fl4 (full list row 10): Restrict on the floor of the Draft / Sent order (POST /sales/order-requests/:id/restrict), then
@@ -480,28 +463,14 @@ function OfficeDraftContainer() {
 
   // ── the products table ────────────────────────────────────────────────────────────────────────────────────────────────
   const rowOf = (rowId: string) => (recordRef.current ? productRowsOf(recordRef.current.request, locale).find((row) => row.id === rowId) : undefined)
-  const writeRow = async (rowId: string | null, fields: CustomLineFields, onError?: (error: unknown) => void): Promise<DraftRecord | null> => {
-    if (held) return null
-    if (rowId === null) {
-      const current = await ensureDraft().catch((error: unknown) => {
-        refused(error)
-        return null
-      })
-      if (!current) return null
-      const kind = fields.sizing === 'MADE_TO_MEASURE' ? 'MADE_TO_MEASURE' : 'DESCRIBED'
-      return write(`row:new:${JSON.stringify(fields)}`, (version, key) => port.addCustomLine(current.request.id, { version, line: { kind, ...fields } }, key), onError)
-    }
+  const writeRow = async (rowId: string, fields: CustomLineFields, onError?: (error: unknown) => void): Promise<DraftRecord | null> => {
     const current = recordRef.current
     const row = rowOf(rowId)
-    if (!current || !row) return null
-    setSaving((ids) => [...ids, rowId])
-    try {
-      return row.catalogue
-        ? await write(`row:${rowId}:${JSON.stringify(fields)}`, (version, key) => port.changeLine(current.request.id, rowId, { version, ...(fields.colourwayId ? { colourwayId: fields.colourwayId } : {}), ...(fields.sizes ? { sizes: fields.sizes } : {}), ...(fields.sizing !== undefined ? { sizing: fields.sizing } : {}), ...(fields.choices !== undefined ? { choices: fields.choices } : {}) }, key), onError)
-        : await write(`row:${rowId}:${JSON.stringify(fields)}`, (version, key) => port.changeCustomLine(current.request.id, rowId, { version, ...fields }, key), onError)
-    } finally {
-      setSaving((ids) => ids.filter((id) => id !== rowId))
-    }
+    if (held || !current || !row) return null
+    const name = `row:${rowId}:${JSON.stringify(fields)}`
+    return row.catalogue
+      ? write(name, (version, key) => port.changeLine(current.request.id, rowId, { version, ...(fields.colourwayId ? { colourwayId: fields.colourwayId } : {}), ...(fields.sizes ? { sizes: fields.sizes } : {}), ...(fields.sizing !== undefined ? { sizing: fields.sizing } : {}), ...(fields.choices !== undefined ? { choices: fields.choices } : {}) }, key), onError)
+      : write(name, (version, key) => port.changeCustomLine(current.request.id, rowId, { version, ...fields }, key), onError)
   }
   const remove = (rowId: string) => {
     const id = recordRef.current?.request.id
@@ -526,6 +495,25 @@ function OfficeDraftContainer() {
     })
     return next ? verdicts : null
   }
+  /**
+   * PR 4 (O2: a draft and a sent order save at once) — the factory's price of one line, through the Prices sheet's route: only the line's
+   * own version moves, so the lines are read again after it. Back to nothing: the customer's agreed price counts again.
+   */
+  const saveFactoryPrice: SaveFactoryPrice = (lineId, price) =>
+    enqueue(async () => {
+      const current = recordRef.current
+      const line = current ? [...current.request.lines, ...customLinesOf(current.request)].find((entry) => entry.id === lineId) : undefined
+      if (held || !current || !line) return held ?? t('refusal.other')
+      const at = { orderId: current.request.id, version: line.version }
+      try {
+        await (price === null ? backToAgreed(api, lineId, at) : setOurPrice(api, lineId, { ...at, price }))
+      } catch (error) {
+        if (kindOf(error) === 'conflict') refused(error)
+        return refusalWords(error)
+      }
+      await port.read(current.request.id).then(apply, () => setStale(true))
+      return null
+    })
   const openPieces = (rowId: string) => {
     const row = rowOf(rowId)
     if (!row) return
@@ -799,6 +787,8 @@ function OfficeDraftContainer() {
   )
 
   const mayStyles = office?.may.styleDraft ?? may('product.styles.manage')
+  // The Prices sheet's own rule for our price on a line (MONEY WALL: the price right first).
+  const mayTypePrice = manages && may('money.price') && may('pricelists.view')
   const rows = record ? productRowsOf(record.request, locale) : []
   // ---- owb-of5 step 1: the band's picture — the batch read of a portal order's picture; Save for who may (the band's may.picture,
   // else orders.manage: sales and the owner, never the designer); the draft's references and logos that may be its picture.
@@ -817,7 +807,6 @@ function OfficeDraftContainer() {
   // ---- end owb-of5
   const piecesRow = piecesWin ? rows.find((row) => row.id === piecesWin.rowId) : undefined
   const optionsRow = optionsWin ? rows.find((row) => row.id === optionsWin.rowId) : undefined
-  const filesRow = rowFilesId ? rows.find((row) => row.id === rowFilesId) : undefined
 
   // The draft's office thread (office notes allowed; the customer reads its messages in the portal), docked by the record frame.
   // owr-s2-42 (item 3, look round 8 S2-17; prototype chat.js:28 `${officeNo(o)} · ${o.subject || 'New order'}`): the order chat's title is the
@@ -838,19 +827,9 @@ function OfficeDraftContainer() {
   })
   // ---- end owr-s1-r5-3
 
-  // ---- owr-s2-addline (plan-S2-addline; P core.js:705 sheetAddLine, oplus.js:112-118 laddModal): every "Add a line" of a Draft / Sent
-  // order (the Draft table's foot, the Sent answer line and foot, `?add=1`) opens THE window, which writes the line at once (P lineAdd):
-  // writeRow(null, …) — the custom-lines route, as the empty row's first pick did. "New: <kind>" from the record's garment types, its
-  // Material from the record's materials (both appear by themselves once a SENT read carries them: G2, S1's F4s).
-  const addRequest = record ? { kinds: (record.request.madeToMeasure?.garmentTypes ?? []).map((type) => ({ code: type.code, words: type.words[locale] })), materials: (record.request.materials ?? []).map((material) => ({ valueId: material.id, name: material.name })) } : { kinds: [], materials: [] }
-  const addLine = useRequestAddLine({ api, styles, request: addRequest, save: (fields, onError) => writeRow(null, fields, onError), refusal: refusalWords })
-  // P's subtitle: "number · subject" (the band's ONE title; a draft names itself "Draft order · …", D7).
-  const addTitle = record ? title : requestTitleOf({ number: null, subject: header.subject.trim() || null }, { draft: flow('owr.band.draft'), newOrder: flow('owr.band.newOrder') })
-  // ---- end owr-s2-addline
-
-  // ---- owr-s2-fl1 (full list row 1; S4's "+" on a DRAFT / SENT row of the Prices sheet): `?draft=<id>&add=1` opens this page's own
-  // "Add a line" ONCE — on a DRAFT for who keeps it (orders.manage), on a SENT order for who may change it (the confirm right, as
-  // `sentAdds` below); anything else: the page only. Then `add` leaves the address (lib/order-draft/add-door.ts).
+  // ---- owr-s2-fl1 (full list row 1; S4's "+" on a DRAFT / SENT row of the Prices sheet): `?draft=<id>&add=1` goes ONCE to the grid's
+  // first empty row, where the next line is typed — on a DRAFT for who keeps it (orders.manage), on a SENT order for who may change it (the
+  // confirm right, as `sentAdds` below); anything else: the page only. Then `add` leaves the address (lib/order-draft/add-door.ts).
   const addAsked = search?.get(ADD_TERM) ?? null
   const addDone = useRef(false)
   useEffect(() => {
@@ -859,9 +838,10 @@ function OfficeDraftContainer() {
     const door = draftAddDoorOf(addAsked, load === 'loading' ? 'reading' : record ? 'read' : 'failed', status === 'DRAFT' ? manages : status === 'SENT' ? (office?.may.confirm ?? manages) : false)
     if (!door) return
     addDone.current = true
-    if (door === 'open') addLine.open() // owr-s2-addline: THE window (was the empty row)
-    router.replace(withoutAddTerm(window.location.href), { scroll: false })
-  }, [addAsked, load, record, office, manages, router, addLine])
+    if (door === 'open') goToNew()
+    // The grid stands on Lines (the Prices sheet's "+" names no tab).
+    router.replace(door === 'open' && draftId ? `${officeDraftHref(prefix, draftId)}&tab=lines` : withoutAddTerm(window.location.href), { scroll: false })
+  }, [addAsked, load, record, office, manages, router, goToNew, prefix, draftId])
   // ---- end owr-s2-fl1 row 1
   const view = (
     <OfficeDraftView
@@ -883,12 +863,10 @@ function OfficeDraftContainer() {
         staleBy,
         notice,
         styles,
-        saving,
         uploads,
         letter,
         piecesWin: piecesWin && piecesRow ? { ...piecesWin, row: piecesRow } : null,
         optionsWin: optionsWin && optionsRow ? { ...optionsWin, row: optionsRow, addHeld: optionHeld(optionsRow.choices, optionsWin.topic, optionsWin.typed) } : null,
-        filesRow: filesRow ?? null,
         person,
         confirm,
         details: confirmOrder.details,
@@ -942,16 +920,6 @@ function OfficeDraftContainer() {
         onPictureSaved: () => (recordRef.current ? readOffice(recordRef.current.request.id) : undefined), // owb-of5: the band reads its picture again
         onPeopleChanged: () => (recordRef.current ? readOffice(recordRef.current.request.id) : undefined), // owr-s2-38 step 1: the band's people again
         files: { onFiles: (list) => attach(list, (part, files) => void addFiles(part, files, null)), onRemove: removeFile, onLogo: markLogo },
-        table: {
-          onProduct: (rowId, value) => void writeRow(rowId, 'styleId' in value ? { styleId: value.styleId } : { description: value.words === '' ? null : value.words }),
-          onSizing: (rowId, sizing) => void writeRow(rowId, { sizing }),
-          onColour: (rowId, value) => void writeRow(rowId, 'colourwayId' in value ? { colourwayId: value.colourwayId } : { colourText: value.words === '' ? null : value.words }),
-          onPieces: openPieces,
-          onOptions: (rowId) => setOptionsWin({ rowId, topic: '', typed: '', busy: false, failed: null }),
-          onFiles: (rowId) => setRowFilesId(rowId),
-          onRemove: remove,
-          onAdd: () => addLine.open(), // owr-s2-addline: THE window (was the empty row)
-        },
         // Session 2 PR 2: the draft's lines on THE grid — every typed cell and every paste through the batch route; the ⋯ and the windows.
         grid: {
           request: record?.request ?? null,
@@ -959,12 +927,15 @@ function OfficeDraftContainer() {
           addresses: shipToOptions(record?.addresses ?? [], null),
           customer: office?.request.party.name ?? null,
           note: letter ? null : t('top.messageOnOverview'),
+          onOptions: (rowId) => setOptionsWin({ rowId, topic: '', typed: '', busy: false, failed: null }),
+          ...(mayTypePrice ? { saveFactoryPrice } : {}),
           readColours,
           onDoor: linesDoor.onDoor,
           files: {
             onAdd: (rowId, sheets, list) => void addFiles(sheets ? 'SHEET' : 'REFERENCE', list, rowId),
             onRemove: removeFile,
             uploads,
+            sheetsOnly: record?.request.status === 'SENT' ? t('draftPage.files.sentSheets') : null,
             addHeld: held ?? (record && !uploadsOpenOf(record.request) ? t('draftPage.files.closed', { draft: draftMailName(record.request, t) }) : fileCap ? t(fileCap) : null),
           },
           // New…: the office's own way to make a product for this customer — its "Make style draft" window (the styles right).
@@ -989,14 +960,6 @@ function OfficeDraftContainer() {
                 },
               }
             : {}),
-        },
-        // owr-s2-fl2 (full list row 9): the customer's own columns on the Sent lines (the door: sentAdds); owr-s2-fl6: and a DRAFT's (draftColumns)
-        ownColumns: {
-          onOwnValue: (rowId, columnId, value, version) => saveOwnValue(rowId, columnId, value, version),
-          onColumns: () => {
-            setOwnWin({ columns: null, busy: false, refused: null })
-            void readColumns()
-          },
         },
         pieces: {
           onMode: (mode) => setPiecesWin((now) => (now ? { ...now, mode, typed: true, failed: null } : now)),
@@ -1025,11 +988,6 @@ function OfficeDraftContainer() {
             void writeChoices(optionsRow.id, [...optionsRow.choices, { topic: win.topic.trim(), options: choicesTyped(win.typed), picked: null }]).then((ok) => (ok ? setOptionsWin((now) => (now ? { ...now, topic: '', typed: '' } : now)) : undefined))
           },
           onClose: () => setOptionsWin(null),
-        },
-        rowFiles: {
-          onFiles: (list) => (filesRow ? void addFiles(filesRow.sizing === 'MADE_TO_MEASURE' ? 'SHEET' : 'REFERENCE', list, filesRow.id) : undefined),
-          onRemove: removeFile,
-          onClose: () => setRowFilesId(null),
         },
         person: {
           onField: (field, value) => setPerson((now) => (now ? { ...now, draft: { ...now.draft, [field]: value }, failed: null, typed: true } : now)),
@@ -1072,8 +1030,6 @@ function OfficeDraftContainer() {
       </CustomerOverrideProvider>
       <NotSavedWindow ask={linesDoor.ask} />
       <DoItAnywayWindow open={design.override.warnings !== null} onClose={design.override.onClose} warnings={design.override.warnings ?? []} act={{ words: flow('design.send'), run: design.override.onSend, busy: design.override.busy }} problem={design.model?.problem ?? null} />
-      {/* owr-s2-addline: THE Add a line window in its request mode (P laddModal: "New: <kind>", "As in my message"), over the page. */}
-      {addLine.window ? <AddLineDialog subtitle={addTitle} state={addLine.window.state} held={addLine.window.held} refused={addLine.window.refused} request={addRequest} actions={addLine.actions} /> : null}
       {ownWin && record ? (
         <OwnColumnsWindow
           model={{ open: true, door: 'office', columns: ownWin.columns, used: usedIds, values: record.request.ownColumns?.values ?? {}, busy: ownWin.busy, refused: ownWin.refused, writeHeld: held }}

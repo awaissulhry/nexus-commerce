@@ -11,7 +11,7 @@ import { START_LAYOUT, type GridLayout } from '../labels'
 import { gridRowsOf, type CellInput, type LinesGridColumn, type RowWrite } from '../model'
 import { parseTsv, pastePlan, writesOfPaste } from '../paste'
 import { lineAddressOf, missingPartOf } from './DeliverWindow'
-import { AS_ORDER, CELL_OF_CODE, cellFilesOf, cellOfVerdict, choicesWithMaterial, copyOfRow, draftGridLinesOf, inputOfWrite, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, sizesOutOf, takeOutOf, TYPED_ADDRESS, writeDraftRows, type DraftGridLine, type RowInputContext } from './model'
+import { AS_ORDER, CELL_OF_CODE, cellFilesOf, cellOfVerdict, choicesWithMaterial, copyOfRow, draftGridLinesOf, inputOfWrite, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, sizesOutOf, takeOutOf, TYPED_ADDRESS, writeDraftRows, writeWithFactoryPrices, type DraftGridLine, type RowInputContext } from './model'
 import { createRowProducts } from './row-product'
 
 const record = kindsRecord()
@@ -268,6 +268,51 @@ describe('writeDraftRows — THE seam: one call, one result per row', () => {
   })
   it('the whole call failed: no row is saved, no cell is wrong', async () => {
     expect(await writeDraftRows([write({ note: words('x') })], seam(async () => null))).toEqual([{ key: 'r-1', ok: false, cell: null, words: 'draft.notSaved' }])
+  })
+})
+
+describe('writeWithFactoryPrices — the office types the factory’s price (O2: a draft and a sent order save at once)', () => {
+  const seam = (over: Partial<Parameters<typeof writeWithFactoryPrices>[1]> = {}) => {
+    const calls: unknown[] = []
+    const lineOf = new Map([['L1', 'L1']])
+    return {
+      calls,
+      door: {
+        save: async (rows: readonly RowWrite[]) => {
+          calls.push(['rows', rows])
+          for (const row of rows) lineOf.set(row.key, `line-of-${row.key}`)
+          return rows.map((row) => ({ key: row.key, ok: true as const }))
+        },
+        lineOf: (key: string) => lineOf.get(key) ?? null,
+        price: async (lineId: string, price: string | null) => {
+          calls.push(['price', lineId, price])
+          return null
+        },
+        words: (key: string) => key,
+        ...over,
+      },
+    }
+  }
+  it('a price alone never touches the row; a price and other cells: the row first, then its line’s price', async () => {
+    const only = seam()
+    expect(await writeWithFactoryPrices([write({ 'price:factory': number(560) }, 'L1')], only.door)).toEqual([{ key: 'L1', ok: true }])
+    expect(only.calls).toEqual([['price', 'L1', '560']])
+    const both = seam()
+    await writeWithFactoryPrices([write({ product: pick('s-1'), 'price:factory': number(559.5) }, 'r-new')], both.door)
+    expect(both.calls).toEqual([['rows', [{ key: 'r-new', cells: { product: pick('s-1') } }]], ['price', 'line-of-r-new', '559.5']])
+  })
+  it('cleared: none of ours, the customer’s agreed price counts again', async () => {
+    const one = seam()
+    await writeWithFactoryPrices([write({ 'price:factory': { kind: 'clear' } }, 'L1')], one.door)
+    expect(one.calls).toEqual([['price', 'L1', null]])
+  })
+  it('never silent: an empty row, a price that is none, and a refusal of the route stand in the price cell; a refused row sends no price', async () => {
+    expect(await writeWithFactoryPrices([write({ 'price:factory': number(10) }, 'r-empty')], seam().door)).toEqual([{ key: 'r-empty', ok: false, cell: 'price:factory', words: 'draft.priceNeedsLine', waits: true }])
+    expect(await writeWithFactoryPrices([write({ 'price:factory': number(-1) }, 'L1')], seam().door)).toMatchObject([{ ok: false, cell: 'price:factory', words: 'draft.price' }])
+    expect(await writeWithFactoryPrices([write({ 'price:factory': number(10) }, 'L1')], seam({ price: async () => 'Made-up: changed just now.' }).door)).toEqual([{ key: 'L1', ok: false, cell: 'price:factory', words: 'Made-up: changed just now.' }])
+    const refused = seam({ save: async (rows) => rows.map((row) => ({ key: row.key, ok: false as const, cell: 'size', words: 'Made-up.' })) })
+    expect(await writeWithFactoryPrices([write({ size: words('48'), 'price:factory': number(10) }, 'L1')], refused.door)).toEqual([{ key: 'L1', ok: false, cell: 'size', words: 'Made-up.' }])
+    expect(refused.calls).toEqual([])
   })
 })
 

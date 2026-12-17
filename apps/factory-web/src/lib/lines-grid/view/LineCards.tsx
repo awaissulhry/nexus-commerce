@@ -20,6 +20,7 @@ export function rowMenuOf<R>(row: GridRow<R>, actions: GridRowActions<R> | undef
     ...(actions.onTakeOut ? [{ id: 'takeOut', label: actions.takeOutWords?.(row) ?? t('row.takeOut'), onSelect: () => actions.onTakeOut?.(row) }] : []),
     ...(actions.onHistory ? [{ id: 'history', label: t('row.history'), onSelect: () => actions.onHistory?.(row) }] : []),
     ...(actions.onAskPrice ? [{ id: 'askPrice', label: t('row.askPrice'), onSelect: () => actions.onAskPrice?.(row) }] : []),
+    ...(actions.more?.(row) ?? []).map((act) => ({ id: act.id, label: act.label, ...(act.held ? { disabled: true, description: act.held } : {}), onSelect: act.onSelect })),
   ]
 }
 

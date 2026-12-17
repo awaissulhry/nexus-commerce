@@ -122,22 +122,20 @@ describe('the hosts', () => {
   })
 })
 
-// owr-s2-27b (pin moved, was "the head fields its server does not save read, never a dead field" — owb-of-wf5's read face on the draft
-// page): the office's SENT order never draws the draft page now. Its Lines tab is SentLines (no field at all: draft/owr-s2-27b.vitest);
-// its message and files read in "The order as it was written", their PO and the delivery address in Order facts (Overview). The draft
-// page keeps every field for a Draft, and its read face went with its only user (nothing unused may stay).
-describe('the office order page of a SENT order: no dead head field anywhere — the draft page is a Draft’s', () => {
-  const page = () => {
-    const record = kindsRecord({ request: { status: 'DRAFT', subject: 'Made-up race kit 2027', note: 'Made-up: two more for the mechanics' } })
+// Session 2 PR 4 (pin moved, was "the office's SENT order never draws the draft page"): both statuses have the ONE page with THE grid; on a
+// SENT order it has no field of the mail (they read in "The order as it was written" and Order facts, on Overview).
+describe('the office order page of a SENT order: no dead head field anywhere', () => {
+  const page = (status: 'DRAFT' | 'SENT') => {
+    const record = kindsRecord({ request: { status, subject: 'Made-up race kit 2027', note: 'Made-up: two more for the mechanics' } })
     const model: DraftPageModel = { draft: draftViewOf(record), today: TODAY, header: headerDraftOf(record.request), headerErrors: {}, save: { kind: 'idle' }, writeHeld: null, problem: null, stale: false, notice: null, offlineSince: null, styles: [], uploads: [], keys: [], letter: true }
     return renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [DRAFT_NS, 'ds-words']) }, createElement(DraftPage, { model, grid: shownGridOf(record.request) })))
   }
 
-  it('the office’s SENT order draws SentLines on its Lines tab (and on a design case), never the draft page', () => {
-    const view = read('../../draft/view/OfficeDraftView.tsx')
-    expect(view).toContain("record && record.request.status === 'SENT' ? (\n      <SentLines")
-    expect(view).toContain("{tab === 'lines' ? (\n        linesBody\n")
-    expect(view).toContain('  ) : (\n    linesBody\n  )')
+  it('a SENT order has no field of the mail', () => {
+    const html = page('SENT')
+    expect(html).not.toContain('<textarea')
+    expect(html).not.toContain('value="BA-PO-4521"')
+    expect(textOf(html)).not.toContain('Deliver to (the whole order)')
   })
 
   it('the draft page’s read face is gone: no sentHead, no KeyValue, no noteReadOnly', () => {
@@ -148,7 +146,7 @@ describe('the office order page of a SENT order: no dead head field anywhere —
   })
 
   it('a DRAFT keeps its fields', () => {
-    const html = page()
+    const html = page('DRAFT')
     expect(html).toContain('<textarea')
     expect(html).toContain('value="BA-PO-4521"')
     expect(textOf(html)).toContain('Deliver to (the whole order)')

@@ -20,6 +20,7 @@
       "full": "This draft already holds 50 files: remove one, or write to us in the messages for the rest.",
       "scanning": "held for the virus scan: it reaches the factory once it is clean",
       "sheetsPrivacy": "Measurement sheets are personal data: at the factory only the people who handle measurements open them.",
+      "sentSheets": "This order is sent: here you add only the size sheets of a made-to-measure line. Send any other file in the messages.",
       "uploading": "Uploading…",
       "kind": {
         "vector": "vector",
@@ -288,6 +289,7 @@
     "how": "How many",
     "mtmLocked": "Custom size is made for each person: one row per person.",
     "save": "Save",
+    "sentPeople": "This order is sent: its people stay as the customer gave them. Ask for a change in the messages.",
     "sizesCaption": "Pieces by size",
     "sizesOf": "Sizes of {style}",
     "title": "Pieces · row {seq} · {product}",
@@ -397,9 +399,6 @@
   },
   "thread": {
     "title": "Messages · this draft"
-  },
-  "rf": {
-    "title": "Files · row {seq} · {product}"
   },
   "window": {
     "newOrder": "New order",

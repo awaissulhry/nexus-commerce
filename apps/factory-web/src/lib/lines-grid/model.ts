@@ -243,7 +243,7 @@ export interface LinesGridColumn<R> {
   readonly onOpen?: (row: GridRow<R>) => void
 }
 
-/** The ⋯ of a row: Copy row · Take out · History · Ask for a price (the host gives those it offers). */
+/** The ⋯ of a row: Copy row · Take out · History · Ask for a price (the host gives those it offers), then the host's own. */
 export interface GridRowActions<R> {
   readonly onCopy?: (row: GridRow<R>) => void
   readonly onTakeOut?: (row: GridRow<R>) => void
@@ -254,6 +254,15 @@ export interface GridRowActions<R> {
   readonly takeOutWords?: (row: GridRow<R>) => string | null
   readonly onHistory?: (row: GridRow<R>) => void
   readonly onAskPrice?: (row: GridRow<R>) => void
+  /** What only this host offers on the row ("Options…"), after the grid's own. */
+  readonly more?: (row: GridRow<R>) => readonly RowAct[]
+}
+/** An act of the host in a row's ⋯. `held`: why it cannot be done now, under its name. */
+export interface RowAct {
+  readonly id: string
+  readonly label: string
+  readonly held?: string | null
+  readonly onSelect: () => void
 }
 
 // ---- the cell's value through AG: one string (AG's editors report strings) ----------------------------------------------------------

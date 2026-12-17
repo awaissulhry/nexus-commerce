@@ -24,6 +24,8 @@ import '../order-draft.css'
  * the start and on a draft the customer wrote nothing to (`letter`), the message and the attachments stand there too; a customer's own
  * message is on Overview and its files on Files. Nothing is required: the first input makes the draft. The host draws its frame around
  * it, gives its commands through `actions` and its windows through `dialogs`; what is still open is a list on Overview.
+ *
+ * A SENT order (PR 4): the same page without the mail's fields, which read on its Overview ("The order as it was written", Order facts).
  */
 
 export interface DraftPageModel {
@@ -57,6 +59,8 @@ export interface DraftPageModel {
   keys: readonly { keys: string[]; words: string }[]
   /** The customer's name (read only here: a draft keeps its customer). */
   customer?: string | null
+  /** A SENT order: this reader changes its lines (the confirmed order's right); each cell saves at once. Absent: a sent order only shows. */
+  sentAdds?: boolean
   /** The message and the attachments stand under the fields (the start; a draft whose customer wrote no message of their own). */
   letter?: boolean
 }
@@ -102,6 +106,7 @@ function DraftBody({ model, grid, actions, slots, onSendKey }: { model: DraftPag
   const { t } = words
   const ds = useDsWords()
   const request = model.draft?.request ?? null
+  const sent = request !== null && request.status !== 'DRAFT'
   const banner = draftBannerOf({ offline: model.offlineSince !== null, stale: model.stale, refused: model.problem !== null, notice: model.notice !== null, problems: 0 })
   const files = request ? draftFilesOf(request) : null
   const capKey = request ? filesAddHeld(request, { preview: false, offline: false, busy: false }) : null
@@ -164,7 +169,7 @@ function DraftBody({ model, grid, actions, slots, onSendKey }: { model: DraftPag
       {/* A field that was not saved says so, with Try again; what is saved the grid's bar says ("Autosave on"). */}
       {model.save.kind === 'failed' ? <SaveStatus state={model.save} formatTime={words.time} labels={ds.saveStatus} onRetry={actions?.onRetrySave} retryHeld={model.writeHeld} /> : null}
       {slots?.above}
-      <OrderTop
+      {sent ? null : <OrderTop
         model={{
           header: model.header,
           headerErrors: model.headerErrors,
@@ -192,7 +197,7 @@ function DraftBody({ model, grid, actions, slots, onSendKey }: { model: DraftPag
             </Field>
           )
         }
-      />
+      />}
       {headerProblems.length > 0 ? (
         <ul className="fw-od-notes">
           {headerProblems.map((problem, index) => (
@@ -208,7 +213,7 @@ function DraftBody({ model, grid, actions, slots, onSendKey }: { model: DraftPag
   )
 }
 
-/** The draft's lines on THE grid. */
+/** The order's lines on THE grid. */
 function Lines({ model, grid, request, actions }: { model: DraftPageModel; grid: DraftGridHost; request: DraftView['request'] | null; actions?: OrderLinesActions }) {
   const { t, locale } = useDraftWords()
   const styles: readonly ModelStyle[] = model.styles ?? []
@@ -220,6 +225,7 @@ function Lines({ model, grid, request, actions }: { model: DraftPageModel; grid:
     styles,
     kinds,
     prices: model.prices ?? null,
+    sentAdds: model.sentAdds === true,
     pending: false,
     removed: request?.removedLines ?? [],
     writeHeld: model.writeHeld,
