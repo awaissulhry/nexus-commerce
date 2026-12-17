@@ -86,7 +86,7 @@ export interface RequestFilesModel {
   readonly viewer: OrderViewerModel | null
   /** "The picture of the order…" (who may change it). */
   readonly picture: boolean
-  /** s3-files (Session 3 PR 1): the ONE list's own state — chosen tiles, previews, the act windows, Remove's Undo (no "Removed (n)" here). */
+  /** s3-files (Session 3 PR 1): the ONE list's own state — chosen tiles, previews, the act windows, Remove's Undo, "Removed (n)" (the request read's `removedFiles`). */
   readonly tiles?: Partial<OrderFilesModel>
 }
 
@@ -283,8 +283,8 @@ export function RequestFiles({ title, lines, files, waiting = [], actions }: { t
       </AnswerLine>
       <Waiting asks={files.asks} lines={waiting} acts={acts} actions={actions} />
       <Section id="files" title={page('filesTab.files.title')} icon={<FileText aria-hidden />} tone="blue" count={total || null} answer={total === 0 ? page('filesTab.files.empty') : undefined} buttons={doors} info={page('filesTab.files.info')}>
-        {total > 0 ? <OrderFilesBody model={{ selected: [], ...files.tiles, read: files.read, problem: null, canShare: false, face: 'customer', viewer: files.viewer }} party={null} actions={actions?.files} /> : null}
-        <FilesSaid said={acts?.said ?? null} onSaid={actions?.onFilesSaid} />
+        {total > 0 || (files.tiles?.removed?.files?.length ?? 0) > 0 ? <OrderFilesBody model={{ selected: [], ...files.tiles, read: files.read, problem: null, canShare: false, face: 'customer', viewer: files.viewer }} party={null} actions={actions?.files} /> : null}
+        <FilesSaid said={acts?.said ?? null} added={acts?.addOutcome} onSaid={actions?.onFilesSaid} />
       </Section>
       {acts?.window ? <AddFileWindow window={acts.window} order={title} lines={[...lines]} actions={actions} /> : null}
       {acts?.askWindow ? <AskFileWindow window={acts.askWindow} order={title} actions={actions} /> : null}

@@ -74,17 +74,18 @@ type Reader = FactoryClient | CommandTx
 /** How far a copy's source is followed (as the content wall). */
 const MAX_HOPS = 8
 
+type ActLocale = 'en' | 'it'
+/** The refusals of an act, for the office (English) and the customer (the person's language). */
 export const FILE_ACT_WORDS = Object.freeze({
-  notFamily: 'Only the files of an order are removed: this file is deleted instead.',
-  fiscal: 'A fiscal paper is kept by law: it stays on the order.',
-  made: MADE_WORDS.delete,
-  alreadyRemoved: 'This file is already removed.',
-  notRemoved: 'This file is not removed: there is nothing to put back.',
-  notAvailable: 'Only a file that is there can be removed.',
-  factoryFile: "This is the factory's file: ask the factory to change it.",
-  preview: 'A preview of the portal changes no file.',
-  notCurrent: 'This is an earlier version: change the current one.',
-})
+  notFamily: { en: 'Only the files of an order are removed: this file is deleted instead.', it: 'Si rimuovono solo i file di un ordine: questo file si elimina.' },
+  fiscal: { en: 'A fiscal paper is kept by law: it stays on the order.', it: "Un documento fiscale si conserva per legge: resta nell'ordine." },
+  made: { en: MADE_WORDS.delete, it: 'Un documento creato da Nexus si sostituisce con una nuova versione, non si rimuove.' },
+  alreadyRemoved: { en: 'This file is already removed.', it: 'Questo file è già stato rimosso.' },
+  notRemoved: { en: 'This file is not removed: there is nothing to put back.', it: "Questo file non è stato rimosso: non c'è niente da rimettere." },
+  notAvailable: { en: 'Only a file that is there can be removed.', it: "Si può rimuovere solo un file che c'è." },
+  factoryFile: { en: "This is the factory's file: ask the factory to change it.", it: 'Questo file è della fabbrica: chiedete alla fabbrica di cambiarlo.' },
+  preview: { en: 'A preview of the portal changes no file.', it: "Un'anteprima del portale non cambia nessun file." },
+} as const)
 
 // ---- the document: its versions and its copies in the family ----------------------------------------------------------------
 
@@ -111,9 +112,9 @@ export async function documentOf(db: Reader, file: Pick<OfficeRow, 'id' | 'serie
 }
 
 /** Why the document may not be removed (throws in words): a fiscal paper, a paper Nexus made. */
-async function refuseRemove(db: Reader, rows: readonly OfficeRow[]): Promise<void> {
-  if (rows.some((row) => row.kind === 'FISCAL_ARCHIVE')) throw new ConflictError(FILE_ACT_WORDS.fiscal)
-  if ((await madePapersOf(db, rows.map((row) => row.id))).size > 0) throw new ConflictError(FILE_ACT_WORDS.made)
+async function refuseRemove(db: Reader, rows: readonly OfficeRow[], locale: ActLocale = 'en'): Promise<void> {
+  if (rows.some((row) => row.kind === 'FISCAL_ARCHIVE')) throw new ConflictError(FILE_ACT_WORDS.fiscal[locale])
+  if ((await madePapersOf(db, rows.map((row) => row.id))).size > 0) throw new ConflictError(FILE_ACT_WORDS.made[locale])
 }
 
 // ---- whose file: the customer's own (its first version came from its portal) or the factory's ---------------------------------
@@ -228,6 +229,8 @@ interface ActArgs {
   /** The audit row's action (the office's own, or the system's half of a portal act). */
   readonly action: string
   readonly reason?: string | null | undefined
+  /** The customer's language for a refusal (the portal's acts); absent: the office's English. */
+  readonly locale?: ActLocale | undefined
 }
 
 /** Remove: the document and its copies in the family, AVAILABLE → REMOVED (the bytes stay). One audit row, file.removed. */
@@ -236,11 +239,11 @@ async function removeInCommand(tools: CommandTools, args: ActArgs): Promise<ActD
   const first = (await tx.storedFile.findUniqueOrThrow({ where: { id: args.fileId }, select: SELECT_FOR.office })) as OfficeRow
   await lockSeries(tx, seriesRootOf(first))
   const asked = (await tx.storedFile.findUniqueOrThrow({ where: { id: args.fileId }, select: SELECT_FOR.office })) as OfficeRow
-  if (asked.status === 'REMOVED') throw new InvalidStateError(FILE_ACT_WORDS.alreadyRemoved)
-  if (asked.status !== 'AVAILABLE') throw new InvalidStateError(FILE_ACT_WORDS.notAvailable)
+  if (asked.status === 'REMOVED') throw new InvalidStateError(FILE_ACT_WORDS.alreadyRemoved[args.locale ?? 'en'])
+  if (asked.status !== 'AVAILABLE') throw new InvalidStateError(FILE_ACT_WORDS.notAvailable[args.locale ?? 'en'])
   const family = await familyRecordsOf(tx, args.place)
   const targets = (await documentOf(tx, asked, family)).filter((row) => row.status === 'AVAILABLE')
-  await refuseRemove(tx, targets)
+  await refuseRemove(tx, targets, args.locale ?? 'en')
   for (const row of targets) {
     assertTransition(fileMachine, row.status, 'REMOVED', { legalHold: row.legalHold, retainUntil: row.retainUntil, now })
     await tx.storedFile.update({ where: { id: row.id }, data: { status: 'REMOVED', updatedAt: now, version: { increment: 1 } }, select: { id: true } })
@@ -266,7 +269,7 @@ async function putBackInCommand(tools: CommandTools, args: ActArgs): Promise<Act
   const first = (await tx.storedFile.findUniqueOrThrow({ where: { id: args.fileId }, select: SELECT_FOR.office })) as OfficeRow
   await lockSeries(tx, seriesRootOf(first))
   const asked = (await tx.storedFile.findUniqueOrThrow({ where: { id: args.fileId }, select: SELECT_FOR.office })) as OfficeRow
-  if (asked.status !== 'REMOVED') throw new InvalidStateError(FILE_ACT_WORDS.notRemoved)
+  if (asked.status !== 'REMOVED') throw new InvalidStateError(FILE_ACT_WORDS.notRemoved[args.locale ?? 'en'])
   const family = await familyRecordsOf(tx, args.place)
   const targets = (await documentOf(tx, asked, family)).filter((row) => row.status === 'REMOVED')
   for (const row of targets) {
@@ -296,7 +299,7 @@ async function officeFamilyFile(caller: CommandCaller, fileId: string): Promise<
   if (context.audience !== 'office') throw new NotFoundError('File not found.')
   const file = await readOfficeReached(caller, fileId)
   const place = await caller.withClient((client) => familyPlaceOf(client, file))
-  if (!place) throw new ConflictError(FILE_ACT_WORDS.notFamily)
+  if (!place) throw new ConflictError(FILE_ACT_WORDS.notFamily.en)
   mayWrite(caller, FILES_DELETE, { companyId: place.companyId, floorSiteId: null, partyId: place.partyId })
   if (isRequestFile(file) && isEndedRequest(place.requestStatus)) throw new ConflictError(FILE_ACT_REFUSALS.ENDED_REQUEST.en)
   if (isRequestSheet(file)) throw new ConflictError(FILE_ACT_REFUSALS.REQUEST_SHEET.en)
@@ -388,7 +391,7 @@ export async function systemRemoveFile(caller: CommandCaller, fileId: string, in
   if (!file) throw new NotFoundError('File not found.')
   if (input.version !== undefined && file.version !== input.version) throw new StaleVersionError('StoredFile', file.id, file.version, input.version)
   const place = await caller.withClient((client) => familyPlaceOf(client, file))
-  if (!place) throw new ConflictError(FILE_ACT_WORDS.notFamily)
+  if (!place) throw new ConflictError(FILE_ACT_WORDS.notFamily.en)
   const { result } = await command(caller, { name: 'files.removeFromDraft', idempotencyKey, input: { fileId, reason: input.reason } }, async (tools) => {
     const done = await removeInCommand(tools, { fileId, place, action: 'files.removeFromDraft', reason: input.reason })
     return { fileIds: [...done.fileIds] }
@@ -446,13 +449,13 @@ async function portalOwnFile(app: FastifyInstance, request: FastifyRequest, file
   const place = await system.withClient((client) => familyPlaceOf(client, file))
   if (!place || place.partyId !== partyId || place.companyId !== file.companyId) throw new NotFoundError('File not found.')
   if ((await reader.inTenant((client) => contentWalledFor(client, partyId, [file.id]))).has(file.id)) throw new NotFoundError('File not found.')
-  if (reader.session.preview) throw new ForbiddenError(FILE_ACT_WORDS.preview)
+  if (reader.session.preview) throw new ForbiddenError(FILE_ACT_WORDS.preview[partnerLocaleOf(reader.session.person.locale)])
   if (!can(reader.actor, PORTAL_UPLOAD, { companyId: place.companyId, partyId })) {
     const words = portalUploadWords('NO_UPLOAD', reader.session.person.locale)
     throw new DomainError('forbidden', words, [{ path: 'refusal/NO_UPLOAD', message: words }])
   }
   const owner = await system.withClient((client) => ownerOf(client, file))
-  if (owner.side !== 'CUSTOMER' || owner.partyId !== partyId) throw new ForbiddenError(FILE_ACT_WORDS.factoryFile)
+  if (owner.side !== 'CUSTOMER' || owner.partyId !== partyId) throw new ForbiddenError(FILE_ACT_WORDS.factoryFile[partnerLocaleOf(reader.session.person.locale)])
   const refusal = portalChangeRefusal(file, place.orderStatus, place.requestStatus)
   if (refusal) throw refusedInWords(refusal, reader)
   return { reader, file, place, uploader: partnerUploader(request, reader.session.tenantId, place.companyId, partyId), system }
@@ -498,7 +501,7 @@ async function portalView(own: PortalFile, fileId: string): Promise<FileView> {
 export async function portalRemoveFile(app: FastifyInstance, request: FastifyRequest, fileId: string, input: { readonly reason?: string | null | undefined }, idempotencyKey?: string): Promise<{ file: FileView }> {
   const own = await portalOwnFile(app, request, fileId, 'AVAILABLE')
   const { result: done } = await command(own.uploader, { name: PORTAL_REMOVE_SYSTEM_ACTION, idempotencyKey, input: { fileId, reason: input.reason ?? null } }, async (tools) => {
-    const act = await removeInCommand(tools, { fileId, place: own.place, action: PORTAL_REMOVE_SYSTEM_ACTION, reason: input.reason })
+    const act = await removeInCommand(tools, { fileId, place: own.place, action: PORTAL_REMOVE_SYSTEM_ACTION, reason: input.reason, locale: partnerLocaleOf(own.reader.session.person.locale) })
     return { fileIds: [...act.fileIds] }
   })
   await portalPersonRow(app, request, own, { action: PORTAL_FILE_REMOVED_ACTION, fileId, fileIds: done.fileIds, act: 'REMOVED', idempotencyKey, reason: input.reason })
@@ -513,7 +516,7 @@ export async function portalPutBackFile(app: FastifyInstance, request: FastifyRe
   const refusal = portalPutBackRefusal(removed.get(fileId)?.removedBy)
   if (refusal) throw refusedInWords(refusal, own.reader)
   const { result: done } = await command(own.uploader, { name: 'files.putBackForCustomer', idempotencyKey, input: { fileId } }, async (tools) => {
-    const act = await putBackInCommand(tools, { fileId, place: own.place, action: 'files.putBackForCustomer' })
+    const act = await putBackInCommand(tools, { fileId, place: own.place, action: 'files.putBackForCustomer', locale: partnerLocaleOf(own.reader.session.person.locale) })
     return { fileIds: [...act.fileIds] }
   })
   await portalPersonRow(app, request, own, { action: PORTAL_FILE_PUT_BACK_ACTION, fileId, fileIds: done.fileIds, act: 'PUT_BACK', idempotencyKey })

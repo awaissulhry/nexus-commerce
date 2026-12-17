@@ -360,7 +360,7 @@ export interface OrderFilesModel {
   /** "Add files…": the upload being asked (where it goes, what it is, who sees it), or null. */
   readonly upload?: UploadAsk | null
   /** The last upload's outcome: files refused (with why) and files the virus scan holds (said, never lost: F5-B6). */
-  readonly uploadOutcome?: { readonly refused: readonly { readonly name: string; readonly reason: string }[]; readonly held: readonly string[] }
+  readonly uploadOutcome?: { readonly refused: readonly { readonly name: string; readonly reason: string }[]; readonly held: readonly string[]; /** s3-files: how many of the same upload are on the order. */ readonly added?: number }
   // ---- end F-OF-101 / F-OF-103
   /** F-OF-201: "Waiting for files" — what the reader may do, the open window, its picks, a refusal (use-file-asks); absent: no band. */
   readonly asks?: AsksState

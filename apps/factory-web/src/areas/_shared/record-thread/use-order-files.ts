@@ -250,8 +250,8 @@ export function useOrderFiles(
   // ---- end F-OF-301
   // ---- s3-files (N11): Remove — no "are you sure" (it can come back): "File removed · Undo"; Put back from "Removed (n)" or the Undo ----
   const removal = useTileRemoval({
-    remove: (fileId) => removeFile(api, fileId),
-    putBack: (fileId) => putBackFile(api, fileId),
+    remove: input.readOnly ? null : (fileId) => removeFile(api, fileId),
+    putBack: input.readOnly ? null : (fileId) => putBackFile(api, fileId),
     reload: load,
     notify: setActNotice,
     onRemoved: (fileIds) => setSelected((now) => now.filter((id) => !fileIds.includes(id))),
@@ -316,7 +316,7 @@ export function useOrderFiles(
       setActNotice(null)
       removal.remove(fileIds)
     },
-    onPutBack: removal.putBack,
+    ...(input.readOnly ? {} : { onPutBack: removal.putBack }), // Read-only: no Put back, no Undo
     ...(orderId ? { onFileChangeSeen: () => seeFileChange(api, orderId) } : {}), // the after-print notice's [Seen] (contract § 5)
     // ---- end s3-files
     ...fileActs.actActions, // F-OF-303: the windows' fields and act

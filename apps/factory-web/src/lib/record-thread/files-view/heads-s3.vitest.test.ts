@@ -89,7 +89,7 @@ describe('s3-files: the counts and the Removed fold (picture 14)', () => {
 describe('s3-files: "The file is on the order." is a short message, not a line that stays', () => {
   it('what worked leaves no line; what failed stays as a line until the next act', () => {
     expect(['add.done', 'ask.done', 'ask.cancelled', 'ask.accepted', 'ask.againDone'].filter(saidStays)).toEqual([])
-    expect(['add.failed', 'zipFailed', 'ask.cancelFailed', 'ask.acceptFailed'].every(saidStays)).toBe(true)
+    expect(['add.failed', 'add.waits', 'zipFailed', 'ask.cancelFailed', 'ask.acceptFailed'].every(saidStays)).toBe(true)
     expect(render(createElement(FilesSaid, { said: 'add.done' }))).toBe('')
     expect(render(createElement(FilesSaid, { said: null }))).toBe('')
     const failed = render(createElement(FilesSaid, { said: 'add.failed' }))
@@ -101,7 +101,7 @@ describe('s3-files: "The file is on the order." is a short message, not a line t
     const tab = read('../../../portal/customer/orders/view/DocumentsTab.tsx')
     expect(tab).toContain("toast(page(`filesTab.${worked}`), 'success', { duration: 4000 })\n      onSaid?.()")
     expect(read('../../../portal/customer/orders/files-tab.ts')).toContain('onFilesSaid: () => setSaid(null),')
-    for (const view of ['DocumentsTab', 'RequestTabs']) expect(read(`../../../portal/customer/orders/view/${view}.tsx`), view).toContain('<FilesSaid said={acts?.said ?? null} onSaid={actions?.onFilesSaid} />')
+    for (const view of ['DocumentsTab', 'RequestTabs']) expect(read(`../../../portal/customer/orders/view/${view}.tsx`), view).toContain('<FilesSaid said={acts?.said ?? null} added={acts?.addOutcome} onSaid={actions?.onFilesSaid} />')
     expect(read('./view/FilesView.tsx')).toContain('if (!undo || UNDO_SAID.has(undo)) return')
     // One place for both messages: the tab's and the list's.
     for (const view of ['DocumentsTab', 'RequestOrderView']) expect(read(`../../../portal/customer/orders/view/${view}.tsx`), view).toContain('<FilesToasts>')

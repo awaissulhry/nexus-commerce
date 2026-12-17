@@ -606,7 +606,7 @@ export function UploadDialog({ ask, party, busy, onChange, onConfirm, onCancel }
 }
 
 /** F-OF-103 (F5-B6): the files the virus scan holds after an upload — said once, with why; they open once the scan says clean. */
-function HeldUploads({ names, onDismiss }: { names: readonly string[]; onDismiss?: (() => void) | undefined }) {
+function HeldUploads({ names, others = 0, onDismiss }: { names: readonly string[]; /** s3-files: the files of the same upload that are on the order. */ others?: number; onDismiss?: (() => void) | undefined }) {
   const t = useT(FILES_VIEW_NS)
   return (
     <Banner tone="warning" title={t('upload.heldTitle', { count: names.length })} action={onDismiss ? <Button size="sm" variant="quiet" onClick={onDismiss}>{t('refused.dismiss')}</Button> : undefined}>
@@ -616,12 +616,13 @@ function HeldUploads({ names, onDismiss }: { names: readonly string[]; onDismiss
           <li key={`${index}:${name}`}>{name}</li>
         ))}
       </ul>
+      {others > 0 && <p className="fw-rtv-muted">{t('refused.others', { count: others })}</p>}
     </Banner>
   )
 }
 
 /** F-OF-103: the refused files of the last upload, with why (F5-B7: the API's words) — the order's body says them as the window does. */
-function RefusedUploads({ refused, onDismiss }: { refused: readonly { readonly name: string; readonly reason: string }[]; onDismiss?: (() => void) | undefined }) {
+function RefusedUploads({ refused, others = 0, onDismiss }: { refused: readonly { readonly name: string; readonly reason: string }[]; /** s3-files: the files of the same upload that are on the order. */ others?: number; onDismiss?: (() => void) | undefined }) {
   const t = useT(FILES_VIEW_NS)
   return (
     <Banner tone="danger" title={t('refused.title', { count: refused.length })} action={onDismiss ? <Button size="sm" variant="quiet" onClick={onDismiss}>{t('refused.dismiss')}</Button> : undefined}>
@@ -632,6 +633,7 @@ function RefusedUploads({ refused, onDismiss }: { refused: readonly { readonly n
           </li>
         ))}
       </ul>
+      {others > 0 && <p className="fw-rtv-muted">{t('refused.others', { count: others })}</p>}
     </Banner>
   )
 }
@@ -860,8 +862,9 @@ function OrderFilesView({ model, party, actions, place = 'window' }: { model: Or
             <AsksBody read={read} state={model.asks} actions={actions} customer={party?.name ?? null} />
           </section>
         )}
-        {outcome && outcome.refused.length > 0 && <RefusedUploads refused={outcome.refused} onDismiss={actions?.onOrderUploadDismiss} />}
-        {outcome && outcome.held.length > 0 && <HeldUploads names={outcome.held} onDismiss={actions?.onOrderUploadDismiss} />}
+        {/* s3-files: the files that went too are said once, under the first of the two ("The others are on the order."). */}
+        {outcome && outcome.refused.length > 0 && <RefusedUploads refused={outcome.refused} others={outcome.added ?? 0} onDismiss={actions?.onOrderUploadDismiss} />}
+        {outcome && outcome.held.length > 0 && <HeldUploads names={outcome.held} others={outcome.refused.length > 0 ? 0 : (outcome.added ?? 0)} onDismiss={actions?.onOrderUploadDismiss} />}
         {model.acts?.notice && <ActNoticeLine notice={model.acts.notice} onDismiss={actions?.onActNoticeDismiss} /* F-OF-304: one notice */ />}
         {/* s3-files (pictures 14–16): the drop line — drop, paste or choose; the files go at once on the order (nothing to fill in). */}
         {mayAdd && <DropLine onFiles={(dropped) => actions?.onOrderAdd?.(dropped)} busy={model.busy ?? false} />}
