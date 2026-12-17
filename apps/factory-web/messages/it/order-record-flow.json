@@ -108,7 +108,7 @@
     "mtmReason": "Su misura, confermato come ordine.",
     "madeNotes": "Guarda questi punti",
     "madeRead": "OK",
-    "leftOutSize": "Riga {seq}: la taglia {size} non è più offerta ed è rimasta fuori dal preventivo.",
+    "leftOutSize": "Riga {seq}: la taglia {size} non è più disponibile ed è rimasta fuori dal preventivo.",
     "leftOut": "La riga {seq} è rimasta fuori dal preventivo: aggiungila lì."
   },
   "cr": {
