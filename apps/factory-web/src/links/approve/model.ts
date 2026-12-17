@@ -1,7 +1,7 @@
 import type { PhotoMark } from '@nexus/ui/components/PhotoCapture/index'
 import type { ApprovalKind } from '@nexus/factory-domain/approvals-out/kinds'
 import { isApiError, issuePath } from '../../lib/api/errors'
-import type { LinkState } from '../../shell/links/link-state'
+import { linkStateFromError, type LinkState } from '../../shell/links/link-state'
 import type { ApprovalFile, ApprovalPage, LinkDecision, MarkupBody, RevisedOrder } from './api'
 
 /**
@@ -145,7 +145,7 @@ export function answerRefusal(error: unknown): { key: string; link?: LinkState; 
   if (!isApiError(error)) return { key: 'problem.internal' }
   switch (error.kind) {
     case 'not_found':
-      return { key: 'problem.gone', link: 'unavailable' }
+      return { key: 'problem.gone', link: linkStateFromError(error) }
     case 'forbidden':
       return { key: 'problem.wrongPerson', link: 'wrong_person' }
     case 'conflict':
@@ -163,9 +163,7 @@ export function answerRefusal(error: unknown): { key: string; link?: LinkState; 
 
 /** A failed read as the link state the frame shows. */
 export function readRefusal(error: unknown): LinkState {
-  if (isApiError(error) && error.kind === 'not_found') return 'unavailable'
-  if (isApiError(error) && error.kind === 'forbidden') return 'wrong_person'
-  return 'error'
+  return isApiError(error) ? linkStateFromError(error) : 'error'
 }
 
 /** The end's tone: an approval succeeds, a refusal is said plainly. */

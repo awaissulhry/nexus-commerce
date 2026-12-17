@@ -122,6 +122,8 @@ const sheetRow = output({
     label: z.enum(['RECEIVED', 'WAITS']).nullable(),
     next: z.enum(['CONFIRM', 'PRINT', 'PRINT_AGAIN', 'SHIP']).nullable(),
     paymentNotices: z.number().int(),
+    /** s3-after-print (N11): the customer changed a file after the print and nobody of the office pressed Seen yet (file-acts/after-print.ts). */
+    fileChangedAfterPrint: z.boolean(),
     /** N15 (owner round 2026-12-17): what is new since the reader last opened it: sent by the customer, its files, its messages. */
     ...newsCounts,
   }),

@@ -873,7 +873,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
     remakeOf: await remakeOfOrder(db, order, office), // owr-buildc-f5f6s (OFFICE-ORDERS row 13)
     confirmedAt: await confirmedAtOf(db, order), // owr-buildc-f5f6s (walk W15 "since dd/mm", the lead's A)
     // s3-files (N31; contract § 5): the customer changed a file after the print, not seen yet (the office's read only).
-    customerFileChangedAfterPrint: office ? await fileChangeAfterPrintOf(db, order.id, viewer) : null,
+    customerFileChangedAfterPrint: office ? await fileChangeAfterPrintOf(db, order, viewer) : null,
     // N16 (owner round 2026-12-17, Session 3 PR 3): the step shown, set by hand while it stands (the header chip, its Undo and "The facts
     // say: …"); null: the order shows its facts (`status`). The office's own read: who, when, why, shown to the customer or not, the group.
     stepByHand: await officeStepOf(db, order),

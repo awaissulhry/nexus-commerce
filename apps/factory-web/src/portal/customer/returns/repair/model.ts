@@ -1,17 +1,18 @@
 import type { MilestoneStep } from '@nexus/ui/components/MilestoneTracker/index'
-import { DEPTH_LIMITS, photosNeeded } from '@nexus/factory-domain/sales/repairs-depth/rules'
+import { DEPTH_LIMITS } from '@nexus/factory-domain/sales/repairs-depth/rules'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import { formatNumber } from '../../../../lib/i18n/format'
 import type { Locale } from '../../../../lib/i18n/locales'
 import type { Translate } from '../../../../lib/i18n/messages'
 import type { ReturnableItem, ReturnableRead } from '../api'
+import { startHeld, type WhoActs } from '../model'
 import type { Repair, RepairKind, RepairRequestBody } from './api'
 
 /**
  * The customer's repairs in the portal, pure (B-W2b-342; SAL-384, SAL-385, SAL-387; RR1:02; design
- * portal.customer.returns "Start a return or claim" with the same forms as links.claim, the repair's own record): the
- * repair's part of the start (the garment from what we delivered or by its serial, a repair or an alteration, what is
- * wrong, the work wanted), the record's address and tabs, the stepper's steps, the held actions' words by code, the
+ * portal.customer.returns with the same forms as links.claim, the repair's own record): what "Ask for a repair or
+ * alteration" asks (s4 N28, ./RepairAsk: the garment from what we delivered or by its serial, a repair or an alteration, what
+ * is wrong, the work wanted), the record's address and tabs, the stepper's steps, the held actions' words by code, the
  * estimate's money in the reader's language (only when the API sent it: the price grain), and a refusal in our words.
  * Words of `returns-repair` (`common.*`, `portal.*`).
  */
@@ -23,7 +24,7 @@ export const OTHER_GARMENT = '+'
 
 export const LIMITS = Object.freeze({ serial: DEPTH_LIMITS.serial, problem: DEPTH_LIMITS.problem, workWanted: DEPTH_LIMITS.workWanted, declineReason: DEPTH_LIMITS.declineReason, photos: DEPTH_LIMITS.photos })
 
-/** The repair's fields of the start's draft (the portal's StartDraft carries them beside a return's and a complaint's). */
+/** What "Ask for a repair or alteration" asks. */
 export interface RepairDraft {
   repairKind: RepairKind
   /** An item's key (what we delivered), OTHER_GARMENT, or '' (none picked yet). */
@@ -64,10 +65,16 @@ export function repairBodyOf(draft: RepairDraft, read: Pick<ReturnableRead, 'ite
   return { kind: draft.repairKind, salesOrderLineId: item?.salesOrderLineId ?? null, size: item?.size ?? null, serial: orNull(draft.repairSerial), problem: orNull(draft.problem), workWanted: orNull(draft.workWanted) }
 }
 
+/** The draft holds typed work (closing asks Discard / Stay; leaving the page asks first). */
 export const repairDirty = (draft: RepairDraft): boolean => draft.repairItem !== '' || !blank(draft.repairSerial) || !blank(draft.problem) || !blank(draft.workWanted)
 
-/** Photos a request asks (two for a damage; an alteration's fit photos are optional). */
-export const photosAsked = (kind: RepairKind): number => photosNeeded(kind)
+/** Send waits: why (a key of `portal-returns`), or null; a field's own problem shows at the field once Send was pressed. */
+export function askHeld(ask: { readonly state: 'loading' | 'error' | 'ready'; readonly busy: boolean }, who: WhoActs): string | null {
+  const held = startHeld(who)
+  if (held) return held
+  if (ask.state !== 'ready') return ask.state === 'error' ? 'start.readFailed' : 'held.reading'
+  return ask.busy ? 'held.busy' : null
+}
 
 // ---- the record ---------------------------------------------------------------------------------------------------------
 

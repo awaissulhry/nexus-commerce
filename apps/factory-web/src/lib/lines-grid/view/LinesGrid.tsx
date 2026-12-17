@@ -41,6 +41,7 @@ import {
   notSavedWords,
   startEmpties,
   type GridBand,
+  type GridOwnWords,
   type GridRow,
   type GridRowActions,
   type LinesGridColumn,
@@ -94,6 +95,8 @@ export interface LinesGridProps<R> {
   /** Keys the host answers itself, beside the grid's own in the foot's ⓘ ("⌘ Enter  Send to the factory"). */
   readonly moreKeys?: readonly { readonly keys: readonly string[]; readonly does: string }[]
   readonly loading?: boolean
+  /** The host's words for its bands, "Add lines" and the Columns window; absent: the grid's own. */
+  readonly ownWords?: GridOwnWords
 }
 
 /** What the host may ask of the grid. */
@@ -284,10 +287,11 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
     api.refreshCells({ force: true, suppressFlash: true })
   }, [context, byId])
 
+  const bandWords = props.ownWords?.bands
   // The grid's columns are made again only when what they ARE changes (which, in what order, their names, widths and editors), never with a
   // save's answer: new column definitions draw every row anew, and an editor open in one is gone with what is typed in it. What a column
   // reads (its lists, the prices) comes from the newest one each time it is asked (`now`); the cells are drawn again above.
-  const shape = JSON.stringify(shown.map((column) => [column.colId, labelOf(column, layout), column.band, column.width, column.pinned, column.number, column.money, column.edit?.kind, column.edit?.kind === 'list' && !!column.edit.chips, !!column.renderer]))
+  const shape = JSON.stringify([bandWords, ...shown.map((column) => [column.colId, labelOf(column, layout), column.band, column.width, column.pinned, column.number, column.money, column.edit?.kind, column.edit?.kind === 'list' && !!column.edit.chips, !!column.renderer])])
   const hasRowActs = !!(props.actions && (props.actions.onCopy || props.actions.onTakeOut || props.actions.onHistory || props.actions.onAskPrice))
   const columnDefs = useMemo(() => {
     const cellOf = (column: LinesGridColumn<R>, startsBand: boolean): ColDef<GridRow<R>> => {
@@ -353,7 +357,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
         .filter((part) => part.length > 0)
         .map((part, at) => ({
           groupId: `${run.band}:${index}:${at}`,
-          headerName: at === 0 ? t(`band.${run.band}`) : '',
+          headerName: at === 0 ? (bandWords?.[run.band] ?? t(`band.${run.band}`)) : '',
           headerClass: groupToneClasses(BAND_TONE[run.band], at === 0),
           children: part.map((column, place) => cellOf(column, place === 0 && at === 0 && index > 0)),
         })),
@@ -484,7 +488,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       {writes && withEmpties ? (
         <Button size="sm" variant="secondary" onClick={addLines}>
           <Plus size={14} aria-hidden />
-          {t('bar.addLines')}
+          {props.ownWords?.addLines ?? t('bar.addLines')}
         </Button>
       ) : null}
     </>
@@ -512,7 +516,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
           {writes && withEmpties && !props.ownAddLines ? (
             <Button size="sm" variant="secondary" onClick={addLines}>
               <Plus size={14} aria-hidden />
-              {t('bar.addLines')}
+              {props.ownWords?.addLines ?? t('bar.addLines')}
             </Button>
           ) : null}
         </>
@@ -577,15 +581,16 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
             setColumnsOpen(false)
           }}
           onAddColumn={props.onAddColumn}
+          ownWords={props.ownWords}
         />
       ) : null}
     </div>
   )
 }
 
-/** A list's own words: its New… may have another name ("New address…") and hint. */
-function listWordsOf(words: ListEditorWords, edit: { readonly newLabel?: string; readonly newHint?: string }): ListEditorWords {
-  return { ...words, ...(edit.newLabel !== undefined ? { newLabel: edit.newLabel } : {}), ...(edit.newHint !== undefined ? { newHint: edit.newHint } : {}) }
+/** A list's own words: its New… and Other may have another name ("New address…", "Free row"), and so may what it says when it is empty. */
+function listWordsOf(words: ListEditorWords, edit: { readonly newLabel?: string; readonly newHint?: string; readonly otherLabel?: string; readonly noneLabel?: string }): ListEditorWords {
+  return { ...words, newLabel: edit.newLabel ?? words.newLabel, newHint: edit.newHint ?? words.newHint, other: edit.otherLabel ?? words.other, none: edit.noneLabel ?? words.none }
 }
 
 /**

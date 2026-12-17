@@ -137,7 +137,6 @@ export const returnRowSchema = z.object({
   requestedAt: z.string(),
   updatedAt: z.string(),
 })
-export type ReturnRow = z.infer<typeof returnRowSchema>
 
 const returnListSchema = z.object({ returns: z.array(returnRowSchema), truncated: z.boolean() })
 export type ReturnList = z.infer<typeof returnListSchema>
@@ -153,7 +152,7 @@ export const listReturns = (api: ApiClient, query: ReturnQuery, signal?: AbortSi
   api.get('/sales/returns', { query: clean({ view: query.view, partyId: query.partyId, salesOrderId: query.salesOrderId, q: query.q?.trim() }), schema: returnListSchema, signal })
 
 const returnCountsSchema = z.object({
-  counts: z.object({ waiting: z.number(), late: z.number(), toInspect: z.number(), toDecide: z.number(), replacement: z.number(), open: z.number() }),
+  counts: z.object({ waiting: z.number(), late: z.number(), toInspect: z.number(), toDecide: z.number(), replacement: z.number(), open: z.number(), asked: z.number() /* s4 (N28): asked by the customer, not authorised yet */ }),
   asOf: z.string(),
 })
 export type ReturnCounts = z.infer<typeof returnCountsSchema>['counts']
@@ -331,19 +330,6 @@ export interface NewReturnBody {
   goodsDueBy?: string | null
   lines: NewReturnLine[]
 }
-
-const returnPreviewSchema = z.object({
-  ok: z.boolean(),
-  problems: z.array(issue),
-  warnings: z.array(issue),
-  goodsDueBy: z.string().nullable(),
-  siteId: z.string().nullable(),
-  salesOrderId: z.string().nullable(),
-  lines: z.array(z.object({ invoiceLineId: z.string().nullable(), salesOrderLineId: z.string().nullable(), size: z.string().nullable(), quantity: z.number(), left: z.number(), description: z.string(), batchNumber: z.string().nullable(), ppe: z.boolean() })),
-})
-export type ReturnPreview = z.infer<typeof returnPreviewSchema>
-
-export const previewReturn = (api: ApiClient, body: NewReturnBody, signal?: AbortSignal): Promise<ReturnPreview> => api.post('/sales/returns/preview', { body, schema: returnPreviewSchema, signal })
 
 export const createReturn = (api: ApiClient, body: NewReturnBody, idempotencyKey: string) =>
   api.post('/sales/returns', {

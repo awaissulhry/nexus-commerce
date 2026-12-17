@@ -39,6 +39,12 @@
   padding: 0;
   list-style: none;
 }
+.fw-fw-pictured {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--nds-space-8);
+}
 .fw-fw-head {
   display: flex;
   flex-wrap: wrap;

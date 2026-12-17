@@ -20,6 +20,5 @@ export const manifest = defineManifest({
   'POST /sales/returns/:returnId/send-back': decide,
   'POST /sales/returns/:returnId/finish': manage,
   'POST /sales/returns/:returnId/remake': manage,
-  'POST /portal/returns/remake': { audiences: ['partner'], permission: 'portal.returns.view', scope: 'party' },
   'POST /link/claim/remake': { audiences: ['link'], permission: 'links.submit', scope: 'record' },
 })

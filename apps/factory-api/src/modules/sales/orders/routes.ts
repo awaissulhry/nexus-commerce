@@ -86,6 +86,9 @@ import { designerPeople, designerPeopleContract, giveToDesigner, giveToDesignerC
 // owr-s2-9 (the walk gaps): G2 Ask <customer> to accept; G1 the order's floor asks and Ask the customer.
 import { addChargeContract, askAcceptanceContract, askCustomerContract, customerAnswerContract, floorAsksContract } from './walk-gaps-contract' // owr-s2-9b: + addChargeContract
 import { addCharge } from './add-charge' // owr-s2-9b G3
+import { askAgainStep } from './ask-again'
+import { askMailerOf } from './ask-revised'
+import { appClock } from '../../../platform/portal/tasks/clock'
 import { askAcceptance } from './ask-acceptance'
 import { askCustomer, customerAnswer, orderFloorAsks } from './floor-asks'
 // owr-s2-9c (O9): what waits on one customer, per open order.
@@ -151,7 +154,7 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
   // owr-s2-9 G2 (walks 44, 50): "Ask <customer> to accept" a change saved without the tick.
   app.post('/sales/orders/:orderId/ask-acceptance', { schema: askAcceptanceContract }, async (request) => askAcceptance(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
   // owr-s2-9b G3 (walk 42): "Add a charge" — a charge line through the ONE amendment path (orders.manage + the price grain).
-  app.post('/sales/orders/:orderId/charges', { schema: addChargeContract }, async (request) => addCharge(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
+  app.post('/sales/orders/:orderId/charges', { schema: addChargeContract }, async (request) => addCharge(request, request.params.orderId, request.body, idempotencyKeyFrom(request), appClock(app), askMailerOf(app, request)))
   // owr-s2-9 G1 (walk 88): the order's floor asks, "Ask the customer", "Give the answer to the floor".
   app.get('/sales/orders/:orderId/floor-asks', { schema: floorAsksContract }, async (request) => orderFloorAsks(ordersReader(request), request.params.orderId))
   app.get('/sales/customers/:partyId/customer-waits', { schema: customerWaitsContract }, async (request) => customerWaits(ordersReader(request), request.params.partyId)) // owr-s2-9c
@@ -183,7 +186,7 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
 
   app.post('/sales/orders/:orderId/amendments/preview', { schema: previewAmendmentContract }, async (request) => previewAmendment(request, request.params.orderId, request.body))
 
-  app.post('/sales/orders/:orderId/amendments', { schema: applyAmendmentContract }, async (request, reply) => reply.code(201).send(await applyAmendment(request, request.params.orderId, request.body, idempotencyKeyFrom(request))))
+  app.post('/sales/orders/:orderId/amendments', { schema: applyAmendmentContract }, async (request, reply) => reply.code(201).send(await applyAmendment(request, request.params.orderId, request.body, idempotencyKeyFrom(request), { asks: (context, order) => askAgainStep(request, context, order, 'WINDOW') })))
 
   app.post('/sales/orders/:orderId/close-lines', { schema: closeLinesContract }, async (request) => closeLines(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
 

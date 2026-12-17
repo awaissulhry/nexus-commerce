@@ -74,3 +74,22 @@ export function linkLiveCheck(purpose: string): LinkLiveCheck | null {
   if (!LIVE_CHECKED.has(purpose)) return null
   return liveChecks.get(purpose) ?? (async () => false)
 }
+
+// ---- s2-lines-tabs: a link taken back because what it asked is asked again --------------------------------------------------
+
+/**
+ * A purpose may say that a REVOKED link of it was taken back only because the party is asked the same thing again, by a newer link (a
+ * changed order that changed once more): the page then says so, instead of "used, expired or withdrawn". Asked only for a link whose
+ * own token is right, so nobody else learns anything; read in the tenant's system scope; false (or a throw) is the link's one 404.
+ */
+export type LinkAskedAgainCheck = (client: FactoryClient, link: { readonly partyId: string; readonly recordType: string; readonly recordId: string }) => Promise<boolean>
+const askedAgainChecks = new Map<string, LinkAskedAgainCheck>()
+
+export function registerLinkAskedAgainCheck(purpose: string, check: LinkAskedAgainCheck): () => void {
+  askedAgainChecks.set(purpose, check)
+  return () => {
+    if (askedAgainChecks.get(purpose) === check) askedAgainChecks.delete(purpose)
+  }
+}
+
+export const linkAskedAgainCheck = (purpose: string): LinkAskedAgainCheck | undefined => askedAgainChecks.get(purpose)

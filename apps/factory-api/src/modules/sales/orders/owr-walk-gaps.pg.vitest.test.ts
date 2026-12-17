@@ -370,6 +370,8 @@ describe('G3 (owr-s2-9b) Add a charge', () => {
     expect(amendment.revision).toBe(Math.max(0, ...revisions) + 1)
     expect((amendment.after.lines as Json[]).some((row) => row.id === body.charge.lineId && row.kind === 'FEE' && row.description === 'Rush fee')).toBe(true)
     expect(await admin(`SELECT 1 FROM "AuditLog" WHERE "tenantId" = $1 AND "recordId" = $2 AND action = 'orders.addCharge'`, [tenant, S.so2])).toHaveLength(1)
+    // The customer is asked for its yes to the new total in the same step: ONE ask, on the newest revision (nobody asks after this window).
+    expect(await admin(`SELECT a.revision FROM "ApprovalRequest" r JOIN "SalesOrderAmendment" a ON a.id = r."recordId" WHERE r.kind = 'REVISED_ORDER' AND r.status = 'OPEN' AND a."orderId" = $1`, [S.so2])).toEqual([{ revision: amendment.revision }])
     // The order read: feeKind for everyone on it; the amount only for the price grain.
     const priced = (await get('priced', `/sales/orders/${S.so2}`)).json()
     expect((priced.order.lines as Json[]).find((row) => row.id === body.charge.lineId)).toMatchObject({ kind: 'FEE', feeKind: 'CHARGE', description: 'Rush fee', netAmount: body.charge.amount })

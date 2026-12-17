@@ -17,6 +17,7 @@ import { checkRecipientRule, suppressedAmong } from '../../../platform/email-out
 import { partnerRecordWords, partnerRefsOf } from '../../../platform/portal/tasks/partner-label'
 import { latestAmendmentOf, ordersContactOf } from './acceptance-state'
 import type { OrderRow } from './store'
+import { openRevisedAsks } from './waiting-changes'
 
 /**
  * owr-s3-asks (Owner round 2026-12-17, decision D3; N14 item 1) — a customer's change we accepted that still needs a yes to the new
@@ -35,7 +36,14 @@ export interface AskMailer {
 
 export const askMailerOf = (app: FastifyInstance, request: FastifyRequest): AskMailer => ({ link: (token) => officeAuthOf(app).link('/l', token), system: systemCallerOf(request) })
 
+/**
+ * How an ask reaches the customer: at once (its mailer), at once in the portal only (null), or quietly — the mail and the notice ten
+ * minutes later, one for all the changes of one sitting (factory-domain approvals-out/quiet; the worker mails it: nothing to deliver).
+ */
+export type AskReach = AskMailer | 'quiet' | null
+
 export interface RevisedAsk {
+  readonly quiet: boolean
   readonly requestId: string
   readonly linkId: string
   readonly token: string
@@ -51,17 +59,21 @@ export function revisedQuestion(revision: number, language: string | null): stri
   return language === 'it' ? `Abbiamo cambiato il vostro ordine (revisione ${revision}). Accettate la nuova versione?` : `We changed your order (revision ${revision}). Do you accept the new version?`
 }
 
-/** Before the command: the ids, the link's token, who it is mailed to (no mailer: nobody is mailed the link, the portal asks all the same). */
-export async function prepareRevisedAsk(caller: CommandCaller, context: OfficeContext, order: Pick<OrderRow, 'companyId' | 'partyId'>, mailer: AskMailer | null): Promise<RevisedAsk> {
+/** Why an ask of an older version was taken back, in the customer's language. */
+export const orderChangedAgain = (revision: number, locale: ApprovalLocale): string => (locale === 'it' ? `L’ordine è cambiato di nuovo: vi chiediamo la revisione ${revision}.` : `The order changed again: we ask you about revision ${revision}.`)
+
+/** Before the command: the ids, the link's token, who it is mailed to (null: nobody is mailed the link, the portal asks all the same). */
+export async function prepareRevisedAsk(caller: CommandCaller, context: OfficeContext, order: Pick<OrderRow, 'companyId' | 'partyId'>, reach: AskReach): Promise<RevisedAsk> {
   const linkId = newId()
   const facts = await caller.withClient(async (client: FactoryClient) => {
-    const contact = mailer ? await ordersContactOf(client, order.partyId) : null
+    const contact = reach ? await ordersContactOf(client, order.partyId) : null
     const party = await client.party.findUnique({ where: { id: order.partyId }, select: { language: true } })
     const company = await client.company.findUnique({ where: { id: order.companyId }, select: { legalName: true, tradeName: true } })
     const user = await client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })
     return { contact, party, company, user }
   })
   return {
+    quiet: reach === 'quiet',
     requestId: newId(),
     linkId,
     token: mintLinkToken({ tenantId: context.tenantId, partyId: order.partyId, linkId }).value,
@@ -80,15 +92,14 @@ export interface RevisedAsked {
 }
 
 /** In the accept's command, after the amendment: the ask, when the order waits and its newest version was not asked yet; null: nothing to ask. */
-export async function askRevisedInCommand(tools: CommandTools, context: OfficeContext, orderId: string, ask: RevisedAsk): Promise<RevisedAsked | null> {
+export async function askRevisedInCommand(tools: CommandTools, context: OfficeContext, orderId: string, ask: RevisedAsk, putBack?: number): Promise<RevisedAsked | null> {
   const { tx, now } = tools
   const order = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { number: true, companyId: true, partyId: true, status: true, reapprovalNeededAt: true } })
   if (order.reapprovalNeededAt === null || order.status === 'CLOSED' || order.status === 'CANCELLED') return null
   const latest = await latestAmendmentOf(tx, orderId)
   if (!latest) return null
-  const amendments = await tx.salesOrderAmendment.findMany({ where: { orderId }, select: { id: true } })
-  const open = await tx.approvalRequest.findMany({ where: { recordType: 'SalesOrderAmendment', recordId: { in: amendments.map((row) => row.id) }, kind: 'REVISED_ORDER', status: 'OPEN' }, select: { id: true, recordId: true } })
-  for (const old of open.filter((row) => row.recordId !== latest.id)) await withdrawOpenInCancel(tools, old.id, context.actorId, ask.locale === 'it' ? `L’ordine è cambiato di nuovo: vi chiediamo la revisione ${latest.revision}.` : `The order changed again: we ask you about revision ${latest.revision}.`)
+  const open = await openRevisedAsks(tx, orderId)
+  for (const old of open.filter((row) => row.recordId !== latest.id)) await withdrawOpenInCancel(tools, old.id, context.actorId, orderChangedAgain(latest.revision, ask.locale))
   if (open.some((row) => row.recordId === latest.id)) return null
   // The address only when it may be written to now (it bounced, or it is not this customer's: the portal asks all the same).
   const to = ask.to !== null && (await suppressedAmong(tx, [ask.to])).size === 0 ? ask.to : null
@@ -118,6 +129,8 @@ export async function askRevisedInCommand(tools: CommandTools, context: OfficeCo
     mailFacts: mail,
     copies: [],
     sentOutside,
+    quiet: ask.quiet,
+    putBack,
   })
   return { requestId: ask.requestId, outboundId, mail }
 }

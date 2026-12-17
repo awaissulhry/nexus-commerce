@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { returnRequestProblems, rowHeld, type RequestLine, type RowWish } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { FACTORY_TOOK_OUT_WORDS, putBackHeld, returnRequestProblems, rowHeld, type RequestLine, type RowWish } from '@nexus/factory-domain/sales/portal-returns/rules'
 import type { ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
 import { StaleVersionError, type CommandTools } from '../../../core/command'
 import { lockSold } from '../returns/returnable'
@@ -21,7 +21,8 @@ import { RETURN_RECORD, type CaseRma } from './store'
  *   PATCH /portal/returns/:returnId/lines/:lineId {version, quantity?, reasonCode?, reasonNote?, serial?, description? (a FREE
  *                                                                               row's words), wish?}
  *   POST  /portal/returns/:returnId/lines/:lineId/take-out {version, reason?}   taken out (never deleted; never the last live row)
- *   POST  /portal/returns/:returnId/lines/:lineId/put-back {version}            back on the request
+ *   POST  /portal/returns/:returnId/lines/:lineId/put-back {version}            back on the request: only a row a person of the
+ *                                                                               customer took out; the factory's says why not
  *
  * Who: a portal person who may ask (assertMayRequest), on a return of THEIR company and party (heldReturn: another's is "Return
  * not found.", the brand wall), a line of THAT return (findFirst {id, returnId}: another's is "Return line not found."). When:
@@ -76,6 +77,14 @@ async function lineOf(tools: Pick<CommandTools, 'tx'>, seen: CaseRma, lineId: st
   return line
 }
 
+/** The taken-out rows among `lines` that the FACTORY took out (no person of the customer's own did): the customer never puts them back. */
+export async function factoryTookOut(db: Pick<CommandTools['tx'], 'user'>, partyId: string, lines: readonly { readonly id: string; readonly removedAt: Date | null; readonly removedById: string | null }[]): Promise<Set<string>> {
+  const out = lines.filter((line) => line.removedAt !== null)
+  const removers = [...new Set(out.flatMap((line) => (line.removedById ? [line.removedById] : [])))]
+  const yours = removers.length ? new Set((await db.user.findMany({ where: { id: { in: removers }, partyId }, select: { id: true } })).map((row) => row.id)) : new Set<string>()
+  return new Set(out.filter((line) => line.removedById === null || !yours.has(line.removedById)).map((line) => line.id))
+}
+
 const announce = (tools: Pick<CommandTools, 'emit'>, seen: CaseRma, change: 'ADDED' | 'CHANGED' | 'REMOVED' | 'PUT_BACK', lineIds: readonly string[]) =>
   tools.emit({ type: 'return.lines_changed', subject: seen.id, companyId: seen.companyId, siteId: seen.siteId, payload: { returnId: seen.id, number: seen.number, change, lineIds: [...lineIds], partyId: seen.partyId } })
 
@@ -92,8 +101,9 @@ export async function portalAddRows(app: FastifyInstance, request: FastifyReques
     const sold = body.lines.filter((line) => line.kind !== 'FREE')
     await lockSold(tools.tx, tenantId, sold.map((line) => ({ invoiceLineId: line.invoiceLineId ?? null, salesOrderLineId: line.salesOrderLineId ?? null, size: blank(line.size) })))
     await lockRequest(tools, seen, body.version)
+    const theirs = await factoryTookOut(tools.tx, seen.partyId, await tools.tx.returnLine.findMany({ where: { returnId: seen.id, removedAt: { not: null } }, select: { id: true, removedAt: true, removedById: true } }))
     // A sold item's words are the sold line's; a FREE row keeps its own (as the request's window, create.ts planRequest).
-    const { planned, free, problems, aboveSold } = await planAddedRows(tools, seen, body.lines.map((line) => ({ ...line, description: line.kind === 'FREE' ? line.description : null, batchNumber: null })))
+    const { planned, free, problems, aboveSold } = await planAddedRows(tools, seen, body.lines.map((line) => ({ ...line, description: line.kind === 'FREE' ? line.description : null, batchNumber: null })), (twinId) => (theirs.has(twinId) ? FACTORY_TOOK_OUT_WORDS.en : null))
     if (problems.length > 0) refuse(problems, 'These rows cannot be added like this.')
     if (aboveSold.length > 0) throw aboveSoldError(aboveSold)
     await lockSold(tools.tx, tenantId, planned.map((line) => line.key))
@@ -116,6 +126,8 @@ export async function portalChangeRow(app: FastifyInstance, request: FastifyRequ
     if (body.description !== undefined && current.kind !== 'FREE') throw new ValidationError('A delivered item keeps its own words: say more in the note.', [{ path: 'body/description', message: 'A delivered item keeps its own words: say more in the note.' }])
     if (current.kind === 'SOLD') await lockSold(tools.tx, tenantOf(tools), [{ invoiceLineId: current.invoiceLineId, salesOrderLineId: current.salesOrderLineId, size: current.size }])
     await lockRequest(tools, seen, body.version)
+    // "Put it back first" is no answer to the customer on a row the factory took out.
+    if ((await factoryTookOut(tools.tx, seen.partyId, [await lineOf(tools, seen, current.id)])).has(current.id)) throw new InvalidStateError(FACTORY_TOOK_OUT_WORDS.en)
     await changeRowInCommand(tools, seen, current, body, { via: 'PORTAL', byPartner: true })
     await touchReturn(tools, seen)
     announce(tools, seen, 'CHANGED', [current.id])
@@ -150,7 +162,10 @@ export async function portalPutBackRow(app: FastifyInstance, request: FastifyReq
     // review #12: the advisory locks of what a sold row names first (the sums read below hold until the commit), then the RMA.
     if (current.kind === 'SOLD') await lockSold(tools.tx, tenantOf(tools), [{ invoiceLineId: current.invoiceLineId, salesOrderLineId: current.salesOrderLineId, size: current.size }])
     await lockRequest(tools, seen, body.version)
-    await putBackInCommand(tools, seen, await lineOf(tools, seen, current.id), { actorId: reader.session.userId, byPartner: true, via: 'PORTAL' })
+    const locked = await lineOf(tools, seen, current.id)
+    const heldBack = locked.removedAt === null ? null : putBackHeld(!(await factoryTookOut(tools.tx, seen.partyId, [locked])).has(locked.id))
+    if (heldBack) throw new InvalidStateError(heldBack.en)
+    await putBackInCommand(tools, seen, locked, { actorId: reader.session.userId, byPartner: true, via: 'PORTAL' })
     await touchReturn(tools, seen)
     announce(tools, seen, 'PUT_BACK', [current.id])
     return null

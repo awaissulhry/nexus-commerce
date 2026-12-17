@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import type { LiveState, Tone } from '../../quality/_shared/model'
+import type { ColumnId, ReturnsActs, SheetCase, SheetRead } from '../../../lib/returns-grid'
+import type { Tone } from '../../quality/_shared/model'
 import type { StepUpState } from '../../quality/_shared/hooks'
 import type {
   CreditNotes,
@@ -9,29 +10,24 @@ import type {
   Person,
   ReasonOption,
   Repair,
-  RepairCounts,
   RepairOptions,
   RepairPreview,
   RepairRow,
-  ReturnCounts,
   Returnable,
-  ReturnPreview,
   Rma,
 } from './api'
 import type {
-  AfterSalesRow,
   ChecklistDraft,
   DdtDraft,
   DecisionDraft,
   FinishReason,
-  ListAddress,
   NewRepairDraft,
-  NewReturnDraft,
   NewReturnLineDraft,
   ReceiptDraft,
   ReturnsCan,
   Words,
 } from './model'
+import type { ListAddress, TileCounts } from './sheet'
 
 import type { RmaDepthActions, RmaDepthModel } from './depth/view-model'
 import type { FinishOption } from './depth/model'
@@ -54,20 +50,6 @@ export interface Notice {
 }
 
 // ---- dialogs of the list (and the RMA's Make repair order) ----------------------------------------------------------------
-
-export interface NewReturnModel {
-  readonly draft: NewReturnDraft
-  readonly customers: { readonly items: readonly PartyOption[] | null; readonly problem: string | null }
-  readonly returnable: { readonly value: Returnable | null; readonly loading: boolean; readonly problem: string | null }
-  readonly reasons: readonly ReasonOption[] | null
-  readonly preview: ReturnPreview | null
-  readonly previewing: boolean
-  readonly showProblems: boolean
-  readonly busy: boolean
-  readonly problem: Words | null
-  readonly today: string
-  readonly price: boolean
-}
 
 export interface NewRepairModel {
   readonly draft: NewRepairDraft
@@ -110,38 +92,37 @@ export interface AddLinesModel {
 export interface ReturnsListModel {
   readonly prefix: string
   readonly can: ReturnsCan
-  readonly me: string
   readonly address: ListAddress
-  readonly rows: { readonly items: readonly AfterSalesRow[] | null; readonly problem: string | null; readonly truncated: boolean }
-  /** `arrivedLate` (B-W2b-352): the open returns that arrived after their deadline (null: not counted; absent: not read). */
-  readonly counts: { readonly returns: ReturnCounts | null; readonly repairs: RepairCounts | null; readonly failed: boolean; readonly arrivedLate?: number | null }
-  readonly people: readonly Person[]
-  readonly asOf: string | null
-  readonly live: LiveState
+  /** s4 (N28): THE RETURNS SHEET (lib/returns-grid): its read as the page shows it (the filter's cases, the repairs), its writer. */
+  readonly sheet: {
+    /** Null before the first read, and while the filter's returns are not read. */
+    readonly read: SheetRead | null
+    readonly loading: boolean
+    readonly reloading: boolean
+    /** Why a read failed (a key); null: none did. */
+    readonly problem: string | null
+    readonly acts: ReturnsActs
+    readonly flashKeys: readonly string[]
+    /** No connection, the browser's or the live stream's: the sheet says "Offline", never "Live". */
+    readonly offline: boolean
+  }
+  /** What stands in Find: the address follows it a moment later. */
+  readonly q: string
+  /** The columns this person hid in Customise. */
+  readonly hidden: ReadonlySet<ColumnId>
+  readonly counts: TileCounts
   readonly offline: boolean
-  readonly updates: number
-  readonly today: string
   readonly notices: readonly Notice[]
   readonly receipt: { readonly tone: Tone; readonly words: Words } | null
-  readonly newReturn: NewReturnModel | null
+  /** s4 (N29): the ONE window "New return or claim" (lib/returns-grid `useNewReturnWindow`), made by the page. */
+  readonly newReturn: { readonly isOpen: boolean; readonly element: ReactNode }
   readonly newRepair: NewRepairModel | null
   readonly close: CloseModel | null
   /**
    * B-TH-201: the customer the address narrows the list to (`?party=`): its name once known (undefined while it is looked up;
-   * null when the person may not open that customer: the chip names no one); null/absent: every customer.
+   * null when the person may not open that customer: the chip names no one); null: every customer.
    */
-  readonly customer?: { readonly id: string; readonly name: string | null | undefined } | null
-  /** Design cases: rows picked, the keys panel open, the focused row. */
-  readonly selected?: readonly string[]
-  readonly helpOpen?: boolean
-  readonly focusRow?: number
-}
-
-export interface NewReturnActions {
-  onNewReturnDraft?: (patch: Partial<NewReturnDraft>) => void
-  onNewReturnLine?: (key: string, patch: Partial<NewReturnDraft['lines'][string]>) => void
-  onNewReturnSubmit?: () => void
-  onNewReturnClose?: () => void
+  readonly customer: { readonly id: string; readonly name: string | null | undefined } | null
 }
 
 export interface NewRepairActions {
@@ -157,17 +138,17 @@ export interface CloseActions {
   onCloseDismiss?: () => void
 }
 
-export interface ReturnsListActions extends NewReturnActions, NewRepairActions, CloseActions {
+export interface ReturnsListActions extends NewRepairActions, CloseActions {
   onAddress?: (patch: Partial<ListAddress>) => void
-  onClearFilters?: () => void
+  onQ?: (q: string) => void
   onRetry?: () => void
-  onShowUpdates?: () => void
   onNewReturn?: () => void
   onNewRepair?: () => void
-  onClose?: (row: AfterSalesRow) => void
-  onOpen?: (row: AfterSalesRow) => void
+  onClose?: (item: SheetCase) => void
   onCopy?: (text: string) => void
-  onExport?: (rows: readonly AfterSalesRow[]) => void
+  onExport?: (cases: readonly SheetCase[]) => void
+  onCustomise?: (column: ColumnId, shown: boolean) => void
+  onPictureFailed?: () => void
   onDismissNotice?: (id: string) => void
   onDismissReceipt?: () => void
 }

@@ -90,6 +90,7 @@ describe('which state a link is in', () => {
   it('maps what the API answered: one 404 for any link that opens nothing', () => {
     expect(linkStateFromError(new ApiError('not_found', 404, 'LINK_UNAVAILABLE', 'x'))).toBe('unavailable')
     expect(linkStateFromError(new ApiError('forbidden', 403, 'forbidden', 'x'))).toBe('wrong_person')
+    expect(linkStateFromError(new ApiError('not_found', 404, 'not_found', 'x', null, [{ path: 'askedAgain', message: 'x' }]))).toBe('asked_again')
     expect(linkStateFromError(new ApiError('unavailable', 0, 'network', 'x'))).toBe('error')
     expect(linkStateFromError(new ApiError('rate_limited', 429, 'rate_limited', 'x'))).toBe('error')
   })

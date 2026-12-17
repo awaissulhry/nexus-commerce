@@ -63,13 +63,20 @@ async function partnerPerson(email: string, partyId: string, roleKeys: string[])
   return id
 }
 
-async function signedIn(email: string): Promise<Browser> {
+/** One sign-in by the mailed code: a new session each time. */
+async function codeIn(email: string): Promise<Browser> {
   const browser = await portalBrowser(h)
   h.clock.advance(61_000)
   expect((await browser.post('/portal/signin/start', { tenant: NS, company: 'SCA', email })).status).toBe(200)
   await h.auth.settled()
   const answer = await browser.post('/portal/signin/code', { tenant: NS, company: 'SCA', email, code: mailedCode(h, email)!.code })
   expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+  return browser
+}
+
+/** A person's first sign-in, with the terms read. */
+async function signedIn(email: string): Promise<Browser> {
+  const browser = await codeIn(email)
   const terms = await browser.get('/portal/terms?locale=en')
   expect((await browser.post('/portal/first-visit', { noticeId: terms.body.notice.id, noticeLocale: terms.body.notice.locale, sha256: terms.body.notice.sha256 })).status).toBe(200)
   return browser
@@ -328,5 +335,60 @@ describe('the customer’s returns grid (s4 N28-N30)', { timeout: SLOW_TEST_TIME
     expect(acts[1]!.after).toMatchObject({ unchanged: true })
     // No event for an order (review #25).
     expect(await count(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'file.reordered'`, [T])).toBe(0)
+  })
+
+  it('photos taken out and put back: gone from the cell, the pictures and the count; the customer changes only its own; what the factory took out, the factory puts back', async () => {
+    const returnId = grid.freeReturnId
+    const lineId = grid.freeLineIds.repair
+    const mine = await sendPhoto(browsers.buyer, `/portal/returns/${returnId}/photos`, 'zip-again', { lineId })
+    const bench = await sendPhoto(office, `/sales/returns/${returnId}/lines/${lineId}/photos`, 'office-bench-2')
+    const listUrl = `/portal/returns/${returnId}/photos?lineId=${lineId}`
+    const cellIds = async () => (rowIn(await readGrid(browsers.buyer), returnId, lineId)!.photos as Json[]).map((photo) => photo.id as string)
+    const listed = async (browser: Browser, url: string, id: string) => ((await ok(browser, url)).photos as Json[]).find((photo) => photo.id === id)
+
+    // Listed with its name; the customer may take it out; the office's own photo is not there at all.
+    expect(await listed(browsers.buyer, listUrl, mine)).toMatchObject({ name: 'zip-again.jpg', removed: null, held: null })
+    expect(await listed(browsers.buyer, listUrl, bench)).toBeUndefined()
+
+    await written(browsers.buyer, 'POST', `/portal/files/${mine}/remove`, {})
+    expect(await cellIds()).not.toContain(mine)
+    expect(JSON.stringify(await written(browsers.buyer, 'POST', '/portal/returns/pictures', { returnIds: [returnId] }))).not.toContain(mine)
+    const gone = await listed(browsers.buyer, listUrl, mine)
+    expect(gone).toMatchObject({ held: null, removed: { by: { side: 'CUSTOMER' } } })
+    expect((await send(browsers.buyer, 'PUT', `/portal/returns/${returnId}/photos/order`, { lineId, ids: [mine] })).status).toBe(404)
+    // The bytes stay: the row of the file is REMOVED, never DELETED.
+    expect((await admin<{ status: string }>(`SELECT status FROM "StoredFile" WHERE id = $1`, [mine]))[0]!.status).toBe('REMOVED')
+    await written(browsers.buyer, 'POST', `/portal/files/${mine}/put-back`, {})
+    expect(await cellIds()).toContain(mine)
+
+    // The office takes it out: the customer reads "the factory", and does not put it back; the office does.
+    await written(office, 'POST', `/files/${mine}/remove`, {})
+    expect(await listed(browsers.buyer, listUrl, mine)).toMatchObject({ removed: { by: { side: 'FACTORY', name: 'The factory' } }, held: { en: 'The factory removed this file: ask the factory.' } })
+    expect((await send(browsers.buyer, 'POST', `/portal/files/${mine}/put-back`)).status).toBe(409)
+    expect(await listed(office, `/sales/returns/${returnId}/photos?lineId=${lineId}`, mine)).toMatchObject({ removed: { by: { side: 'FACTORY' } }, held: null })
+    await written(office, 'POST', `/files/${mine}/put-back`, {})
+    expect(await cellIds()).toContain(mine)
+
+    // The brand wall: another customer reads, takes out and puts back nothing; the office's own photo is unknown to the customer.
+    expect((await browsers.other.get(listUrl)).status).toBe(404)
+    for (const act of ['remove', 'put-back']) expect((await send(browsers.other, 'POST', `/portal/files/${mine}/${act}`)).status).toBe(404)
+    expect((await send(browsers.buyer, 'POST', `/portal/files/${bench}/remove`)).status).toBe(404)
+    expect(await cellIds()).toContain(mine)
+  })
+
+  it('one Send, two sign-ins: the same key and body after a new sign-in answer the first case; another body with that key is refused, and no second case is made', async () => {
+    const offer = await ok(browsers.buyer, '/portal/returns/returnable')
+    const reason = (offer.reasons as Json[]).find((entry) => !entry.needsNote) ?? offer.reasons[0]
+    const body = { lines: [{ kind: 'FREE', description: 'A made-up glove with a loose thumb', quantity: 1, reasonCode: reason.code, reasonNote: 'Made up.', wish: 'REPAIR' }], customerRef: 'S4-TWICE', note: null }
+    const once = { headers: { 'idempotency-key': key() } }
+    const first = await browsers.buyer.post('/portal/returns', body, once)
+    expect(first.status, JSON.stringify(first.body)).toBe(201)
+    const later = await codeIn(people.buyer)
+    const again = await later.post('/portal/returns', body, once)
+    expect(again.status, JSON.stringify(again.body)).toBe(201)
+    expect(again.body.return.id).toBe(first.body.return.id)
+    expect(again.body.lineIds).toEqual(first.body.lineIds)
+    expect((await later.post('/portal/returns', { ...body, note: 'Another one' }, once)).status).toBe(409)
+    expect(await count(`SELECT count(*)::int AS n FROM "ReturnAuthorisation" WHERE "tenantId" = $1 AND "customerRef" = 'S4-TWICE'`, [T])).toBe(1)
   })
 })

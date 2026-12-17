@@ -11,11 +11,10 @@ import { dayWords } from '../../../../../lib/record-thread/files-view/day' // fx
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { AddFilesButton, FILES_VIEW_NS, OrderFilesBody, ORDER_FILES_NS, type FilesViewActions } from '../../../../../lib/record-thread/files-view/view/FilesView'
-import { AfterPrintNotice } from './AfterPrintNotice' // s3-files (N31): the customer changed a file after the print
-import { printAgainShownOf } from '../print/model' // s3-files: the notice's Print again… by the door's ONE rule
+import { OrderAfterPrintNotice } from './AfterPrintNotice' // s3-files (N31): the customer changed a file after the print
 import type { OrderFilesModel } from '../../../../../lib/record-thread/files-view/model'
 // F-OF-101 (order FILES tab, 10-design §1–§5): the tab's one answer, the Files section's answer and its counted line, from the same read.
-import { filesAnswerOf, orderChoosableOf, orderCountedOf, orderFilesOf, orderSectionsOf, tabAnswerOf, type OrderFilesRead } from '../../../../../lib/record-thread/files-view/model'
+import { filesAnswerOf, orderChoosableOf, orderCountedOf, orderSectionsOf, tabAnswerOf, type OrderFilesRead } from '../../../../../lib/record-thread/files-view/model'
 import { useRecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import type { Order } from '../../api'
 import type { SectionId } from '../production/layout'
@@ -80,16 +79,7 @@ export function FilesTab({ order, model, actions }: { order: Order; model: Order
       <div className="fw-pt fw-of fw-ft-heads">
         {files.read && !files.problem && <FilesHead read={files.read} marked={model.flow} waits={waits.length} />}
         {/* s3-files (N31; picture 14): the customer changed a file after the print — above "Waiting for files", until Seen. */}
-        <AfterPrintNotice
-          change={order.customerFileChangedAfterPrint}
-          orderId={order.id}
-          companyId={order.companyId}
-          customer={party?.name ?? null}
-          files={files.read ? orderFilesOf(files.read) : null}
-          mayPrintAgain={printAgainShownOf({ status: order.status, printedAt: order.chain.printedAt }, !!model.can.printStart)}
-          see={actions?.files?.onFileChangeSeen}
-          onSeen={actions?.onReload}
-        />
+        <OrderAfterPrintNotice order={order} model={model} actions={actions} />
         <div className={`fw-of-z${asks ? ' has-asks' : ''}`}>
           {asks && <AsksSection read={asks.read} state={asks.state} actions={actions?.files} customer={party?.name ?? null} marked={model.flow} waits={waits} />}
           <FilesSection files={files} party={party} actions={actions?.files} zip={model.flow?.zip ?? null} onZip={actions?.flow?.onZip} onPicture={picture ? () => setPictureOpen(true) : undefined} flow={!!model.flow}>

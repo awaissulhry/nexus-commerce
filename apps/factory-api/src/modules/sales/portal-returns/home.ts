@@ -28,11 +28,11 @@ export const RETURN_COUNTS: HomeSource = Object.freeze<HomeSource>({
     const quality = can(reader.actor, PORTAL_COMPLAINTS_VIEW, reader.place)
     if (!sees && !quality) return { 'returns.open': null, 'returns.waiting_for_you': null, 'returns.complaints_open': null }
     return reader.inTenant(async (db) => {
-      const cases = sees ? await listCases(db, reader.place, { chip: 'ALL' }, { seesPrices: reader.seesPrices, readsComplaints: reader.readsComplaints, now }) : null
+      const cases = sees ? await listCases(db, reader.place, { seesPrices: reader.seesPrices, readsComplaints: reader.readsComplaints, now }) : null
       const complaints = quality ? (await readComplaints(db, reader.place)).filter((row) => row.status !== 'CLOSED').length : null
       return {
-        'returns.open': cases ? cases.items.filter((item) => item.open).length : null,
-        'returns.waiting_for_you': cases ? cases.items.filter((item) => item.open && item.next.forYou).length : null,
+        'returns.open': cases ? cases.filter((item) => item.open).length : null,
+        'returns.waiting_for_you': cases ? cases.filter((item) => item.open && item.next.forYou).length : null,
         'returns.complaints_open': complaints,
       }
     })

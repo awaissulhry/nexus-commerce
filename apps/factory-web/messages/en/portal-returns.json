@@ -2,73 +2,29 @@
   "list": {
     "title": "Returns & claims",
     "cases": "Your returns and claims",
-    "label": "Your returns and claims",
-    "search": "Search your returns and claims",
-    "searchHint": "Case number, your reference, item or serial",
-    "count_one": "{count} case",
-    "count_other": "{count} cases",
     "failed": "Your returns and claims could not be read.",
-    "failedBody": "Nothing is lost. Try again in a moment.",
     "empty": "No returns or claims.",
     "emptyBody": "When something we delivered is not right, start a return or a quality claim here and follow every step.",
-    "emptyOpenTitle": "No open returns or claims.",
-    "emptyOpen": "Nothing is open. Closed cases are under Closed and All.",
-    "noMatch": "No case matches these filters.",
-    "noMatchSearch": "Nothing found for “{q}”. Try your own reference or our case number.",
-    "noMatchChip": "No case under this filter.",
-    "clear": "Clear filters",
-    "yourMove": "Your move:",
     "fileName": "returns-and-claims"
   },
-  "chips": {
-    "label": "Which cases",
-    "chip": "{name}: {count}",
-    "clear": "Clear filters"
-  },
-  "chip": {
-    "OPEN": "Open",
-    "WAITING": "Waiting for you",
-    "CLOSED": "Closed",
-    "ALL": "All"
-  },
   "col": {
-    "case": "Case",
     "yourRef": "Your reference",
-    "type": "Type",
-    "item": "Item",
     "opened": "Opened",
-    "status": "Status",
-    "next": "Next step",
     "updated": "Last update",
-    "actions": "Actions"
+    "size": "Size",
+    "currency": "Currency"
   },
   "row": {
     "status": "Status",
     "request": "Request",
-    "messages": "Messages",
-    "menu": "Actions for {number}"
+    "messages": "Messages"
   },
   "ref": {
     "yours": "Your ref.",
     "ours": "Our ref."
   },
-  "type": {
-    "RETURN": "Return",
-    "COMPLAINT": "Quality claim"
-  },
-  "typeShort": {
-    "RETURN": "Return",
-    "COMPLAINT": "Complaint"
-  },
   "item": {
-    "size": "size {size}",
-    "serial": "serial {serial}",
-    "more_one": "+ {count} more item",
-    "more_other": "+ {count} more items"
-  },
-  "bulk": {
-    "export_one": "Export {count}",
-    "export_other": "Export {count}"
+    "size": "size {size}"
   },
   "state": {
     "retry": "Try again",
@@ -100,7 +56,6 @@
     "home": "Go to Home"
   },
   "band": {
-    "start": "Start a return or claim",
     "updated": "Updated {time}",
     "photos": "Add photos",
     "label": "Print the return label",
@@ -109,7 +64,6 @@
     "cancel": "Cancel this request…"
   },
   "keys": {
-    "search": "Search",
     "open": "Open the case",
     "tabs": "Previous / next tab",
     "close": "Close a pop-up"
@@ -175,7 +129,6 @@
     "labelComplaint": "Messages about quality claim {number}"
   },
   "unsaved": {
-    "start": "Your return or claim is not sent yet.",
     "photos": "Your photos are not sent yet."
   },
   "problem": {
@@ -361,100 +314,24 @@
     "alt": "Photo {name}"
   },
   "start": {
-    "title": "Start a return or claim",
-    "stepOf": "Step {n} of {of} · {name}",
-    "step": {
-      "type": "What you need",
-      "details": "Details",
-      "review": "Check and send"
-    },
-    "what": "What do you need?",
-    "type": {
-      "RETURN": "Return items",
-      "COMPLAINT": "Report a quality problem"
-    },
-    "typeBody": {
-      "RETURN": "Send back something we delivered: the wrong size, damaged on the way, not what you ordered.",
-      "COMPLAINT": "A defect we should look into. You get our answer and, when we run one, our 8D report."
-    },
-    "items": "Which items come back",
-    "itemsHint": "What we delivered to you that may still come back. Pick each item, then say how many pieces and why.",
-    "noItems": "Nothing we delivered can come back now. For a quality problem, go back and report it instead.",
     "orderLine": "your order {seq}, line {line}",
     "orderRefLine": "your PO {ref}, line {line}",
     "orderLineOnly": "one of your orders, line {line}",
     "invoice": "invoice {number}",
-    "canReturn": "{count} of {received} can come back",
-    "nothingLeft": "already back or asked for",
-    "window": "Outside the return window: delivered on {date}. We look at it anyway.",
-    "windowNoDate": "Outside the return window. We look at it anyway.",
-    "pieces": "Pieces",
-    "piecesHint_one": "Up to {count}",
-    "piecesHint_other": "Up to {count}",
-    "reason": "Reason",
-    "reasonPick": "Choose a reason",
-    "reasonNote": "A word more (optional)",
-    "reasonNoteNeeded": "Tell us more",
     "serial": "Serial number",
     "serialHint": "On the label inside, when it has one.",
-    "outcome": "What would you like?",
     "outcomeNone": "Let us decide",
-    "yourRef": "Your reference",
-    "yourRefHint": "Your own number for this case, if you use one.",
-    "note": "A note for us",
-    "noteHint": "Anything that helps us decide.",
-    "item": "Which item",
-    "itemHint": "Pick it from what we delivered, or leave it out.",
-    "itemNone": "Not about one item",
-    "batch": "Batch",
-    "batchHint": "As printed on the label, if you have it.",
-    "description": "What happened",
-    "descriptionHint": "What you found, when and how it shows.",
-    "review": {
-      "return": "Your return request",
-      "items": "Items that come back",
-      "item": "Item",
-      "complaint": "Your quality complaint"
-    },
-    "photosLater": "Once it is sent, add photos on the case's Request tab.",
-    "readFailed": "What you can send back could not be read.",
+    "readFailed": "What we delivered could not be read.",
     "readFailedBody": "Nothing is lost. Try again in a moment.",
-    "next": "Next",
-    "back": "Back",
     "cancel": "Cancel",
     "sending": "Sending…",
-    "sendReturn": "Send the return request",
-    "sendComplaint": "Send the complaint",
     "discardTitle": "Discard what you typed?",
-    "discardBody": "Your return or claim is not sent yet.",
     "discard": "Discard",
     "stay": "Stay",
-    "held": {
-      "problems": "Some fields need a look: go back to Details."
-    },
-    "problem": {
-      "type": "Choose what you need.",
-      "lines": "Pick at least one item that comes back.",
-      "tooManyLines": "At most 50 items in one request.",
-      "quantity": "One piece or more, as a whole number.",
-      "tooMany": "More than can come back.",
-      "tooManyNow": "Some pieces were asked for meanwhile: we read what can come back again. Check the pieces.",
-      "reason": "Choose a reason.",
-      "reasonNote": "This reason needs a word more.",
-      "long": "Too long: shorten it.",
-      "description": "Tell us what happened."
-    },
     "sent": {
-      "return": "Return request {number} opened",
-      "complaint": "Complaint {number} opened",
       "answerBy": "We answer by {date}.",
       "answerSoon": "We answer within 2 working days.",
-      "photos": "Add photos on the case: they help us decide faster.",
-      "nextReturn": "Once we approve it, print the return label and send the items back.",
-      "nextComplaint": "We look into it and tell you here when we answer.",
       "reference": "Case number",
-      "openReturn": "Open the request",
-      "openComplaint": "Open the complaint",
       "close": "Close"
     }
   }

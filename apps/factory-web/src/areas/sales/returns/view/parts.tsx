@@ -1,17 +1,15 @@
 'use client'
 
 import { useMemo, type ReactNode } from 'react'
-import { Check, CircleDashed, CircleDot, Minus, Undo2, Wrench } from 'lucide-react'
+import { Check, CircleDashed, CircleDot, Minus } from 'lucide-react'
 import { Pill, Tag, type Tone } from '@nexus/ui/primitives'
-import { Modal } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime, formatNumber } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { Translate } from '../../../../lib/i18n/messages'
-import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { QualityMessages } from '../../../quality/_shared/parts'
 import { chipClassOf } from '../../../_shared/record-frame/band-chip' // owr-b-5b: the design's flag (the band's chips)
 import type { RepairStage, ReturnStatus, SafetyState, StepState } from '../api'
-import { fromMinor, type AfterSalesRow, type RowKind, type Words } from '../model'
+import { fromMinor, STAGE_TONE, type Words } from '../model'
 import '../returns.css'
 
 /**
@@ -63,16 +61,6 @@ const RETURN_TONE: Readonly<Record<ReturnStatus, Tone>> = {
   REJECTED: 'neutral',
   CANCELLED: 'neutral',
 }
-const STAGE_TONE: Readonly<Record<RepairStage, Tone>> = {
-  AWAITING_GOODS: 'info',
-  RECEIVED: 'warning',
-  ESTIMATED: 'warning',
-  APPROVED: 'warning',
-  IN_REPAIR: 'info',
-  REPAIRED: 'success',
-  SHIPPED: 'neutral',
-  CANCELLED: 'neutral',
-}
 
 // owr-b-5b (plan § 3 D12): `flag` — drawn in the record band as the design's flag in its tone (owr-b-12's chipClassOf); absent: as before.
 export function ReturnStatusPill({ status, flag = false }: { status: ReturnStatus; flag?: boolean }) {
@@ -93,10 +81,6 @@ export function RepairStagePill({ stage, flag = false }: { stage: RepairStage; f
   )
 }
 
-export function RowStatusPill({ row }: { row: AfterSalesRow }) {
-  return row.status.kind === 'RETURN' ? <ReturnStatusPill status={row.status.status} /> : <RepairStagePill stage={row.status.stage} />
-}
-
 const SAFETY_TONE: Readonly<Record<SafetyState, Tone>> = { NOT_REQUIRED: 'neutral', NOT_CHECKED: 'warning', OUTDATED: 'warning', PASSED: 'success', FAILED: 'danger' }
 
 export function SafetyTag({ state, flag = false }: { state: SafetyState; flag?: boolean }) {
@@ -105,15 +89,6 @@ export function SafetyTag({ state, flag = false }: { state: SafetyState; flag?: 
     <Tag tone={SAFETY_TONE[state]} className={flag ? chipClassOf(SAFETY_TONE[state]) : undefined}>
       {t(`safety.state.${state}`)}
     </Tag>
-  )
-}
-
-export function KindTag({ kind }: { kind: RowKind }) {
-  const t = useWords()
-  return (
-    <span className="fw-rr-kind">
-      {kind === 'RETURN' ? <Undo2 size={12} aria-hidden /> : <Wrench size={12} aria-hidden />} {t(`kind.${kind}`)}
-    </span>
   )
 }
 
@@ -220,23 +195,6 @@ export function GateChecklist({ points, label }: { points: readonly GatePoint[];
 }
 
 // ---- keys ---------------------------------------------------------------------------------------------------------------------
-
-export function KeysModal({ own, withSelection = true, onClose }: { own: readonly ListKey[]; withSelection?: boolean; onClose: () => void }) {
-  const t = useWords()
-  const lists = useT('lists')
-  return (
-    <Modal open onClose={onClose} title={t('keys.title')} size="sm">
-      <dl className="fw-q-keymap">
-        {listKeys(own, withSelection).map((entry) => (
-          <div key={`${entry.keys.join('+')}-${entry.does}`}>
-            <dt>{entry.keys.map((key) => (key === 'click' ? lists('keys.click') : key)).join(' ')}</dt>
-            <dd>{entry.does.startsWith('keys.') ? lists(entry.does) : entry.does}</dd>
-          </div>
-        ))}
-      </dl>
-    </Modal>
-  )
-}
 
 /** A key the page answers while the focus is on the page (not typing, not in a menu or a dialog). */
 export function isPageKey(event: KeyboardEvent): boolean {

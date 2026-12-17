@@ -158,6 +158,9 @@ export interface GridListEdit<R> {
   /** New…'s own word ("New address…") and the words beside it ("a name and a kind"). */
   readonly newLabel?: string
   readonly newHint?: string
+  /** Other's own word ("Free row"), and what the list says when it holds nothing. */
+  readonly otherLabel?: string
+  readonly noneLabel?: string
   /** The design's Size list: the choices as chips under their heading, a choice of its own under them (`more`), the person's own words. */
   readonly chips?: {
     readonly title: (line: R | null, cells?: RowCells) => string
@@ -234,6 +237,15 @@ export interface LinesGridColumn<R> {
   readonly cardJoins?: string
   /** Enter / F2 opens the host's window for this cell (Files). */
   readonly onOpen?: (row: GridRow<R>) => void
+}
+
+/** The host's own words where the grid's are about an order ("Photos" over the photos' band, "Add rows"). */
+export interface GridOwnWords {
+  readonly bands?: Partial<Readonly<Record<GridBand, string>>>
+  readonly addLines?: string
+  /** The Columns window: its title, and where the columns are kept. */
+  readonly columnsTitle?: string
+  readonly columnsKept?: string
 }
 
 /** The ⋯ of a row: Copy row · Take out · History · Ask for a price (the host gives those it offers). */

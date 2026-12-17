@@ -20,7 +20,7 @@ vi.mock('../../../platform/approvals-out/office', () => ({
 const UUID = '00000000-0000-4000-8000-000000000001'
 const NOW = new Date('2026-12-17T10:00:00Z')
 const CONTEXT = { audience: 'office', tenantId: 'tenant-1', actorId: 'person-1' } as unknown as OfficeContext
-const ASK: RevisedAsk = { requestId: 'ask-new', linkId: 'link-1', token: 'made-up-token', to: null, contactId: null, locale: 'en', companyName: 'Made-up Leather', sender: null }
+const ASK: RevisedAsk = { quiet: false, requestId: 'ask-new', linkId: 'link-1', token: 'made-up-token', to: null, contactId: null, locale: 'en', companyName: 'Made-up Leather', sender: null }
 
 /** An order at revision 2 (its amendments a1, a2), waiting or not, with these asks of a changed order still open. */
 function order(waits: boolean, open: readonly { id: string; recordId: string }[]) {
@@ -58,5 +58,11 @@ describe('the yes to the new total after a Confirm of new lines', () => {
     expect(await askRevisedInCommand(order(false, []), CONTEXT, 'order-1', ASK)).toBeNull()
     expect(await askRevisedInCommand(order(true, [{ id: 'ask-now', recordId: 'a2' }]), CONTEXT, 'order-1', ASK)).toBeNull()
     expect([written, takenBack]).toEqual([[], []])
+  })
+
+  it('a quiet ask says so to the writer (its mail and its notice wait ten minutes); one at once does not', async () => {
+    await askRevisedInCommand(order(true, []), CONTEXT, 'order-1', { ...ASK, quiet: true })
+    await askRevisedInCommand(order(true, []), CONTEXT, 'order-1', ASK)
+    expect(written.map((ask) => ask.quiet)).toEqual([true, false])
   })
 })

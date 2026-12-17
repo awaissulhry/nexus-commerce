@@ -6,8 +6,10 @@ import { priceText } from '@nexus/factory-domain/sales/quotes/quotes'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { actorOf } from '../../../core/context'
 import { command, type CommandCaller } from '../../../core/command'
+import { serverClock, type Clock } from '../../../core/time'
 import { officeContextOf } from './access'
 import { amendInCommand } from './amend'
+import { askRevisedInCommand, deliverRevisedAsk, prepareRevisedAsk, type AskMailer, type RevisedAsked } from './ask-revised'
 import { officeOrder } from './moves'
 
 /**
@@ -16,6 +18,8 @@ import { officeOrder } from './moves'
  * kind CHARGE, the lead's small wave), through the ONE amendment path (./amend.ts amendInCommand with its internal `charge`): the
  * order's totals and VAT, the next revision with both snapshots (the Changes tab), the payment steps made again for the new total, the
  * customer's re-acceptance rule (what the customer pays goes up: the order waits for its yes, as every amendment), sales_order.amended.
+ * Its window asks nobody after it, so the customer is asked in the same command and mailed at once (./ask-revised.ts): an order never
+ * waits for a yes nobody was asked for.
  *
  * Walls: orders.manage over the order (officeOrder: an order out of reach — another brand's — is "Sales order not found."), AND the
  * money grain: who sees no price adds none (Sales without the price right, the designers, the floor: 403 in words, before anything).
@@ -36,7 +40,7 @@ export interface AddChargeBody {
 }
 
 /** POST /sales/orders/:orderId/charges (see the file's head). */
-export async function addCharge(caller: CommandCaller, orderId: string, body: AddChargeBody, idempotencyKey?: string) {
+export async function addCharge(caller: CommandCaller, orderId: string, body: AddChargeBody, idempotencyKey?: string, clock: Clock = serverClock, mailer: AskMailer | null = null) {
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
   if (!seesPrices(actorOf(context))) throw new ForbiddenError(CHARGE_NEEDS_PRICES)
@@ -45,11 +49,15 @@ export async function addCharge(caller: CommandCaller, orderId: string, body: Ad
   const amount = new Dec(typed)
   if (amount.lte(0) || amount.gt(CHARGE_AMOUNT_MAX)) throw new ValidationError(CHARGE_AMOUNT_WORDS, [{ path: 'body/amount', message: CHARGE_AMOUNT_WORDS }])
   const label = body.label.trim()
+  const ask = await prepareRevisedAsk(caller, context, order, mailer)
+  let asked: RevisedAsked | null = null
   const { result } = await command(caller, { name: 'orders.addCharge', idempotencyKey, input: { orderId, version: body.version, label, amount: typed } }, async (tools) => {
     const done = await amendInCommand(tools, context.tenantId, order, { version: body.version, reason: `Charge: ${label}`, charge: { label, amount: priceText(typed) } })
     tools.audit({ action: 'orders.addCharge', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { amendmentId: done.amendmentId, lineId: done.chargeLineId, label, amount: markMoney('price', priceText(typed)) } })
+    asked = await askRevisedInCommand(tools, context, order.id, ask)
     return { lineId: done.chargeLineId }
   })
+  await deliverRevisedAsk(context, ask, asked, mailer, clock) // a repeat answers from its receipt and asked nothing: no second mail
   if (!result.lineId) throw new NotFoundError('Sales order not found.')
   const lineId = result.lineId
   return caller.withClient(async (db) => {
