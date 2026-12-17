@@ -13,7 +13,7 @@ import { listKeys, type ListKey } from '../../../../list-frame/model'
 import type { StepUpState } from '../../_shared/parts'
 import type { DvrVersion, Measure, VersionBrief } from '../api'
 import { byRole, ROLE_ORDER, signedCount, STATUS_TONE, VERSION_TONE, versionNo, versionStateKey, type Problem, type Said, type SignerRole } from '../model'
-import type { CellState } from '../view-model'
+import type { CellState, Read } from '../view-model'
 // owr-b-6c (plan § 3 D12): the ONE way a record band draws its chips.
 import { chipClassOf } from '../../../_shared/record-frame/band-chip'
 
