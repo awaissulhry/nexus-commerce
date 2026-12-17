@@ -380,9 +380,7 @@
       "preview": "Un'anteprima dall'ufficio non può inviare segnalazioni.",
       "reading": "Verifica in corso se si possono inviare segnalazioni…"
     },
-    "open": "Segnala un incidente di sicurezza",
-    "type": "Incidente di sicurezza",
-    "typeBody": "Qualcosa in un capo che potrebbe far male a qualcuno, o un incidente: arriva oggi alla qualità, separato dai resi."
+    "open": "Segnala un incidente di sicurezza"
   },
   "problem": {
     "closeNote": "Di' cosa ha trovato la qualità e cosa è stato fatto.",

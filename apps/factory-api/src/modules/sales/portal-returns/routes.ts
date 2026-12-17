@@ -7,7 +7,6 @@ import { inlineDisposition } from '../quotes/preview'
 import {
   authoriseContract,
   cancelReturnContract,
-  casesContract,
   claimLinkContract,
   complaintContract,
   complaintPhotoContract,
@@ -54,7 +53,6 @@ import { portalAcceptAmount, portalAmountHistory, portalSetAmount, portalTakeBac
 import { portalGrid, portalOrderComplaintPhotos, portalOrderReturnPhotos, portalPictures } from './grid'
 import {
   portalCancelReturn,
-  portalCases,
   portalComplaint,
   portalComplaintPhoto,
   portalComplaintPhotoDone,
@@ -84,7 +82,6 @@ const pdf = (fileName: string) => ({ 'content-type': 'application/pdf', 'content
 
 export default defineRoutes('portal-returns', manifest, async (app) => {
   // ---- the portal --------------------------------------------------------------------------------------------------------
-  app.get('/portal/returns', { schema: casesContract }, async (request) => portalCases(app, request, request.query))
   app.get('/portal/returns/returnable', { schema: returnableContract }, async (request) => portalReturnable(app, request, request.query))
   app.post('/portal/returns', { schema: requestReturnContract }, async (request, reply) => reply.code(201).send(await portalRequestReturn(app, request, request.body, idempotencyKeyFrom(request))))
   app.post('/portal/returns/files/:fileId/open', { schema: openFileContract }, async (request) => portalOpenFile(processFiles(), app, request, request.params.fileId, request.body, idempotencyKeyFrom(request)))

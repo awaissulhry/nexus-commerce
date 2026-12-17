@@ -2,34 +2,17 @@ import type { MilestoneStep } from '@nexus/ui/components/MilestoneTracker/index'
 import { stageReachedWords } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { STAGES } from '@nexus/factory-domain/quality/capa/rules'
 import { isApiError, issuePath, uploadsClosed } from '../../../lib/api/errors'
-import { EMPTY_REPAIR_DRAFT, repairDirty, repairStartProblems, type RepairDraft } from './repair/model'
+import { amountDraft, isTab, say, type SheetCase, type SheetLine, type Tab } from '../../../lib/returns-grid/model' // s4 (N28)
 import type { Locale } from '../../../lib/i18n/locales'
-import type {
-  CaseChip,
-  CaseItem,
-  CaseType,
-  ComplaintBody,
-  ComplaintRecord,
-  ComplaintRow,
-  OutcomeWanted,
-  ReturnableItem,
-  ReturnableRead,
-  ReturnMilestone,
-  ReturnRecord,
-  ReturnRequestBody,
-  Words,
-} from './api'
-// B-W2b-346 (SAL-298, RX2:02): the remake's own checks.
-import { remakeDirty, remakeStartProblems } from './remake/model'
+import type { CaseType, ComplaintRecord, ComplaintRow, ReturnableItem, ReturnMilestone, ReturnRecord, Words } from './api'
 // B-TH-275: the portal record frame's tab rule.
 import { tabOrFirst } from '../../shell/record/model'
 
 /**
  * SCR-187 — the customer's Returns & claims (B-W2b-197; design portal.customer.returns), pure: the addresses, the tabs,
  * tones, the steps of the MilestoneTracker (a return's five, a complaint's 8D), why an action waits (in OUR words, by
- * code: never the API's sentence), the photos a person picks, the start of a return or a complaint (what the API takes,
- * why Send waits), a refusal in our words and the CSV of the selected cases. No call, no React: the containers read, the
- * views draw, these rules decide (the tests hold them).
+ * code: never the API's sentence), the photos a person picks, a refusal in our words and the CSV of the sheet's cases (s4
+ * N28). No call, no React: the containers read, the views draw, these rules decide (the tests hold them).
  */
 
 export const NS = 'portal-returns'
@@ -46,15 +29,23 @@ export type RecordTab = (typeof RECORD_TABS)[number]
 export const tabOf = (value: string | null | undefined): RecordTab => tabOrFirst(['status', 'request'] as const, value)
 // ---- end B-TH-275
 
-/** The list's address: the chip (OPEN is the API's default and is left out) and the search. */
-export function listQuery(chip: CaseChip | null, q: string, extra: Readonly<Record<string, string>> = {}): string {
+/** s4 (N28): the sheet's tab in the address; an old `?chip=` opens the tab of the same name; OPEN is the server's default. */
+export const sheetTabOf = (tab: string | null | undefined, chip?: string | null): Tab => (isTab('portal', tab) ? tab : isTab('portal', chip) ? chip : 'OPEN')
+
+/** The page's address: the tab (OPEN is left out) and the search. */
+export function listQuery(tab: Tab, q: string): string {
   const params = new URLSearchParams()
-  if (chip && chip !== 'OPEN') params.set('chip', chip)
+  if (tab !== 'OPEN') params.set('tab', tab)
   if (q.trim()) params.set('q', q.trim())
-  for (const [key, value] of Object.entries(extra)) params.set(key, value)
   const text = params.toString()
   return text ? `?${text}` : ''
 }
+
+/** `?start=…` (an order's line, an older link) opens once: REPAIR the repair's window, anything else "New return or claim". */
+export const startOf = (value: string | null | undefined): 'new' | 'repair' | null => (value ? (value === 'REPAIR' ? 'repair' : 'new') : null)
+
+/** s4 (N28): a sheet's case as the pages name it (the portal's sheet holds returns and complaints). */
+export const caseTypeOf = (item: Pick<SheetCase, 'kind'>): CaseType => (item.kind === 'COMPLAINT' ? 'COMPLAINT' : 'RETURN')
 
 /** A case's own page: a return at `/returns/<id>`, a complaint at `/returns/complaints/<id>` (the same tabs). */
 export function caseHref(prefix: string, type: CaseType, id: string, tab: RecordTab = 'status'): string {
@@ -67,11 +58,6 @@ export function caseHref(prefix: string, type: CaseType, id: string, tab: Record
 export function caseThreadHref(prefix: string, type: CaseType, id: string): string {
   const base = type === 'RETURN' ? `${prefix}/returns/${encodeURIComponent(id)}` : `${prefix}/returns/complaints/${encodeURIComponent(id)}`
   return `${base}?tab=messages`
-}
-
-/** The person's own new messages on a case (B-TH-027 reading: POST /portal/threads/unread), by its thread's record; 0: none. */
-export function newOnCase(unread: Readonly<Record<string, { newCount: number }>> | null | undefined, id: string): number {
-  return unread?.[id]?.newCount ?? 0
 }
 // ---- end B-TH-275
 
@@ -160,7 +146,7 @@ export function photosHeld(type: CaseType, record: { status: string; actions: { 
   return null
 }
 
-/** "Start a return or claim" waits: why, or null. */
+/** "New return or claim" and "Ask for a repair" wait: why, or null. */
 export function startHeld(who: WhoActs): string | null {
   if (who.preview) return 'held.preview'
   if (!who.mayRequest) return 'held.mayRequest'
@@ -206,122 +192,7 @@ export function sendPhotosHeld(picked: readonly PickedPhoto[], held: string | nu
   return null
 }
 
-// ── start a return or a claim ────────────────────────────────────────────────────────────────────────────────────────
-export type StartStep = 'type' | 'details' | 'review'
-/** B-W2b-342 / B-W2b-346: what the start asks — a return, a quality complaint, a repair or alteration (./repair) or a remake (SAL-298, RX2:02; remake/model.ts). */
-export type StartType = CaseType | 'REMAKE' | 'REPAIR'
-export interface StartLine {
-  picked: boolean
-  quantity: string
-  reasonCode: string
-  reasonNote: string
-  serial: string
-}
-export interface StartDraft extends RepairDraft {
-  step: StartStep
-  type: StartType | null
-  lines: Readonly<Record<string, StartLine>>
-  outcomeWanted: OutcomeWanted | null
-  customerRef: string
-  note: string
-  /** The complaint: the item (a returnable key) or none, and what they tell us. */
-  itemKey: string
-  serial: string
-  batchNumber: string
-  description: string
-  /** B-W2b-346 REMAKE: the one item (a returnable key) and what is wrong with the fit (the serial is `serial`). */
-  remakeKey: string
-  fit: string
-  /** Next was pressed with problems: they show at their fields. */
-  tried: boolean
-}
-
-export const EMPTY_START: StartDraft = { step: 'type', type: null, lines: {}, outcomeWanted: null, customerRef: '', note: '', itemKey: '', serial: '', batchNumber: '', description: '', remakeKey: '', fit: '', tried: false, ...EMPTY_REPAIR_DRAFT }
-
-export const LIMITS = { reasonNote: 500, serial: 60, customerRef: 80, note: 2000, description: 4000, batchNumber: 60, lines: 50 } as const
-
-export const startLineOf = (draft: StartDraft, key: string): StartLine => draft.lines[key] ?? { picked: false, quantity: '1', reasonCode: '', reasonNote: '', serial: '' }
-
-const whole = (text: string): number | null => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : null)
-
-/** The problems of a draft at its fields (`type`, `lines`, `<key>.quantity|reasonCode|reasonNote|serial`, `description` …). */
-export function startProblems(draft: StartDraft, read: ReturnableRead | null): Record<string, string> {
-  const problems: Record<string, string> = {}
-  if (!draft.type) problems.type = 'start.problem.type'
-  if (draft.type === 'RETURN') {
-    const picked = Object.entries(draft.lines).filter(([, line]) => line.picked)
-    if (picked.length === 0) problems.lines = 'start.problem.lines'
-    if (picked.length > LIMITS.lines) problems.lines = 'start.problem.tooManyLines'
-    for (const [key, line] of picked) {
-      const item = read?.items.find((entry) => entry.key === key)
-      const quantity = whole(line.quantity)
-      if (quantity === null || quantity < 1) problems[`${key}.quantity`] = 'start.problem.quantity'
-      else if (item && quantity > item.canReturn) problems[`${key}.quantity`] = 'start.problem.tooMany'
-      if (!line.reasonCode) problems[`${key}.reasonCode`] = 'start.problem.reason'
-      const reason = read?.reasons.find((entry) => entry.code === line.reasonCode)
-      if (reason?.needsNote && line.reasonNote.trim() === '') problems[`${key}.reasonNote`] = 'start.problem.reasonNote'
-      if (line.reasonNote.trim().length > LIMITS.reasonNote) problems[`${key}.reasonNote`] = 'start.problem.long'
-      if (line.serial.trim().length > LIMITS.serial) problems[`${key}.serial`] = 'start.problem.long'
-    }
-    if (draft.note.trim().length > LIMITS.note) problems.note = 'start.problem.long'
-  }
-  if (draft.type === 'COMPLAINT') {
-    if (draft.description.trim() === '') problems.description = 'start.problem.description'
-    if (draft.description.trim().length > LIMITS.description) problems.description = 'start.problem.long'
-    if (draft.serial.trim().length > LIMITS.serial) problems.serial = 'start.problem.long'
-    if (draft.batchNumber.trim().length > LIMITS.batchNumber) problems.batchNumber = 'start.problem.long'
-  }
-  // B-W2b-342: the repair's fields (their keys name the returns-repair catalogue).
-  if (draft.type === 'REPAIR') Object.assign(problems, repairStartProblems(draft, read))
-  if (draft.customerRef.trim().length > LIMITS.customerRef) problems.customerRef = 'start.problem.long'
-  // B-W2b-346: a remake's own problems (keys of `returns-remake`).
-  if (draft.type === 'REMAKE') Object.assign(problems, remakeStartProblems(draft, read))
-  return problems
-}
-
-const orNull = (text: string): string | null => (text.trim() === '' ? null : text.trim())
-
-/** What POST /portal/returns takes from the draft (the picked items, each with its pieces and reason). */
-export function returnBodyOf(draft: StartDraft, read: ReturnableRead): ReturnRequestBody {
-  const lines = read.items.flatMap((item) => {
-    const line = draft.lines[item.key]
-    if (!line?.picked) return []
-    return [{ invoiceLineId: item.invoiceLineId, salesOrderLineId: item.salesOrderLineId, size: item.size, quantity: whole(line.quantity) ?? 0, reasonCode: line.reasonCode, reasonNote: orNull(line.reasonNote), serial: orNull(line.serial) }]
-  })
-  return { lines, outcomeWanted: draft.outcomeWanted, customerRef: orNull(draft.customerRef), note: orNull(draft.note) }
-}
-
-/** What POST /portal/complaints takes (the item: an order line of the party, with its size). */
-export function complaintBodyOf(draft: StartDraft, read: ReturnableRead | null): ComplaintBody {
-  const item = read?.items.find((entry) => entry.key === draft.itemKey) ?? null
-  return { description: draft.description.trim(), salesOrderLineId: item?.salesOrderLineId ?? null, size: item?.size ?? null, serial: orNull(draft.serial), batchNumber: orNull(draft.batchNumber), customerRef: orNull(draft.customerRef) }
-}
-
-/** The draft holds typed work (closing asks Discard / Stay; leaving the page asks first). */
-export const startDirty = (draft: StartDraft): boolean =>
-  draft.type !== null &&
-  (Object.values(draft.lines).some((line) => line.picked) || repairDirty(draft) || remakeDirty(draft) || draft.customerRef.trim() !== '' || draft.note.trim() !== '' || draft.description.trim() !== '' || draft.serial.trim() !== '' || draft.batchNumber.trim() !== '' || draft.outcomeWanted !== null || draft.itemKey !== '')
-
-/** The next step of the start, or the problems that hold it (shown at their fields). */
-export function nextStep(draft: StartDraft, read: ReturnableRead | null): { step: StartStep } | { problems: Record<string, string> } {
-  if (draft.step === 'type') return draft.type ? { step: 'details' } : { problems: { type: 'start.problem.type' } }
-  const problems = startProblems(draft, read)
-  return Object.keys(problems).length > 0 ? { problems } : { step: 'review' }
-}
-
-/** Send waits: why (a key), or null. */
-export function sendHeld(draft: StartDraft, read: ReturnableRead | null, who: WhoActs & { busy: boolean }): string | null {
-  const held = startHeld(who)
-  if (held) return held
-  if (!read) return 'held.reading'
-  if (who.busy) return 'held.busy'
-  if (Object.keys(startProblems(draft, read)).length > 0) return 'start.held.problems'
-  return null
-}
-
-/** An item a person may pick for a return: its pieces still returnable (0: shown, not pickable, with the reason). */
-export const pickable = (item: Pick<ReturnableItem, 'canReturn'>): boolean => item.canReturn > 0
-
+// ── a delivered item in words (a repair's garment) ───────────────────────────────────────────────────────────────────
 /** An item's line under its name: order and line, size, colourway. */
 export function itemFacts(item: ReturnableItem, t: Translate): string[] {
   return [
@@ -348,10 +219,7 @@ export function refusalKey(error: unknown): string {
   if (uploadsClosed(error)) return 'photos.problem.closed' // glitch hunt C5: no scanner here yet — never "we cannot be reached"
   if (error.kind === 'forbidden') return 'problem.forbidden'
   if (error.kind === 'not_found') return 'problem.missing'
-  if (error.kind === 'conflict') {
-    if (error.issues.some((issue) => /quantity$/.test(issuePath(issue)))) return 'start.problem.tooManyNow'
-    return 'problem.changed'
-  }
+  if (error.kind === 'conflict') return 'problem.changed'
   if (error.kind === 'invalid') {
     if (error.issues.some((issue) => /contentType$/.test(issuePath(issue)))) return 'photos.problem.type'
     if (error.issues.some((issue) => /sizeBytes$/.test(issuePath(issue)))) return 'photos.problem.size'
@@ -364,25 +232,27 @@ export function refusalKey(error: unknown): string {
 }
 
 // ── the list ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-/** The item cell's one line: the first item with its size and serial, and "+ N more". */
-export function itemLine(item: CaseItem, t: Translate): { main: string; more: string | null } {
-  const first = item.items[0]
-  if (!first) return { main: '—', more: null }
-  const facts = [first.description, first.size ? t('item.size', { size: first.size }) : null, first.serial ? t('item.serial', { serial: first.serial }) : null].filter(Boolean).join(' · ')
-  const rest = item.lines - 1
-  return { main: facts, more: rest > 0 ? t('item.more', { count: rest }) : null }
-}
-
 const csvCell = (value: string): string => (/[",\n;]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value)
 
-/** The selected cases as CSV (Export N): the columns the list shows, in the page's language; no money on this page. */
-export function casesCsv(rows: readonly CaseItem[], t: Translate, locale: Locale, at: (iso: string) => string): string {
-  const head = [t('col.case'), t('col.yourRef'), t('col.type'), t('col.item'), t('col.opened'), t('col.status'), t('col.next'), t('col.updated')]
-  const body = rows.map((row) => {
-    const item = itemLine(row, t)
-    return [row.number, row.yourRef ?? '', t(`type.${row.type}`), [item.main, item.more].filter(Boolean).join(' '), at(row.opened), stateWords(t, locale, row.type, row.state, row.words), row.next.words[locale], at(row.lastUpdate)]
-  })
-  return [head, ...body].map((cells) => cells.map(csvCell).join(';')).join('\n')
+/**
+ * s4 (N28): the sheet's cases as CSV, one line per row (a complaint: one per item). MONEY WALL: the two amounts and their currency are
+ * columns only with the price right, as plain numbers ("480.00"). `sheet` = the sheet's own words, `nameOf` a case as it names it.
+ */
+export function sheetCsv(cases: readonly SheetCase[], options: { readonly seesPrices: boolean; readonly locale: Locale; readonly t: Translate; readonly sheet: Translate; readonly nameOf: (item: SheetCase) => string; readonly at: (iso: string) => string }): string {
+  const { seesPrices, locale, t, sheet, nameOf, at } = options
+  const head = [sheet('col.case'), t('col.yourRef'), sheet('col.item'), t('col.size'), sheet('col.pieces'), sheet('col.reason'), sheet('col.wish.portal'), sheet('col.status'), sheet('col.next'), t('col.opened'), t('col.updated'), ...(seesPrices ? [sheet('col.brand.portal'), sheet('col.factory'), t('col.currency')] : [])]
+  const lineOf = (item: SheetCase, line: SheetLine | null): string[] => [
+    nameOf(item),
+    item.yourRef ?? '',
+    ...(line ? [line.item.description, line.item.size ?? '', line.pieces > 0 ? String(line.pieces) : '', [say(line.reason.words, locale), line.reasonNote].filter(Boolean).join(': '), say(line.wish.words, locale)] : ['', '', '', '', '']),
+    say(item.status.words, locale),
+    item.next ? say(item.next.words, locale) : '',
+    at(item.opened),
+    at(item.lastUpdate),
+    ...(seesPrices ? [amountDraft(line?.money?.brand ?? null), amountDraft(line?.money?.factory ?? null), line?.money?.currency ?? ''] : []),
+  ]
+  // A claim that names no item keeps its one line.
+  return [head, ...cases.flatMap((item) => (item.lines.length > 0 ? item.lines : [null]).map((line) => lineOf(item, line)))].map((cells) => cells.map(csvCell).join(';')).join('\n')
 }
 
 /** The Quality list's "answer due" cell: answered on, due on, or none. */

@@ -76,7 +76,7 @@ const BASELINE = {
   'apps/factory-web/src/areas/sales/customers/terms/model.ts': 1,
   'apps/factory-web/src/areas/sales/inquiries/model.ts': 1,
   'apps/factory-web/src/areas/sales/orders/model.ts': 1,
-  'apps/factory-web/src/areas/sales/returns/model.ts': 2,
+  'apps/factory-web/src/areas/sales/returns/model.ts': 1,
   'apps/factory-web/src/areas/warehouse/counts/list/CountsPage.tsx': 1,
   'apps/factory-web/src/areas/warehouse/moves/MovesPage.tsx': 1,
   'apps/factory-web/src/areas/warehouse/receipts/list/ReceiptsPage.tsx': 1,

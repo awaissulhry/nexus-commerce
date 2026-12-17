@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
-import { CASE_CHIPS, CASE_LIMITS, CASE_TYPES, MILESTONE_STEPS, OUTCOMES_WANTED, RECORDED_OUTCOMES_WANTED, ROW_WISHES } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { CASE_LIMITS, CASE_TYPES, MILESTONE_STEPS, OUTCOMES_WANTED, RECORDED_OUTCOMES_WANTED, ROW_WISHES } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { RETURN_LIMITS, RETURN_LINE_KINDS } from '@nexus/factory-domain/sales/returns/rules'
 import { complaintView } from '../../quality/complaints/contract'
 import { returnView } from '../returns/contract'
@@ -50,21 +50,6 @@ const caseItem = output({
   pieces: z.number().int().nullable(),
   lastUpdate: at,
   chips: z.array(z.enum(['OPEN', 'WAITING', 'CLOSED'])),
-})
-
-export const casesContract = defineContract({
-  querystring: input({ chip: z.enum(CASE_CHIPS).optional(), q: z.string().trim().max(80).optional() }),
-  response: {
-    200: output({
-      chip: z.enum(CASE_CHIPS),
-      chips: z.array(output({ chip: z.enum(CASE_CHIPS), count: z.number().int() })),
-      items: z.array(caseItem),
-      mayRequest: z.boolean(),
-      readsComplaints: z.boolean(),
-      seesPrices: notMoney(z.boolean()),
-      asOf: at,
-    }),
-  },
 })
 
 const returnableItem = output({

@@ -7,6 +7,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { PortalShellView, type PortalShellViewModel } from '../../../shell/view/PortalShellView'
 import { ThreadView, type ThreadViewModel } from '../../../shell/view/ThreadView'
 import { NS } from '../model'
+import { RepairAsk, type RepairAskModel } from '../repair/RepairAsk'
 import { CaseRecordView, type CaseRecordViewModel } from './CaseRecordView'
 import { NotInAccess } from './parts'
 import { ReturnsListView, type ReturnsListViewModel } from './ReturnsListView'
@@ -17,7 +18,7 @@ import { ReturnsListView, type ReturnsListViewModel } from './ReturnsListView'
  * compose the same views.
  */
 export type ReturnsCaseBody =
-  | { kind: 'list'; model: ReturnsListViewModel }
+  | { kind: 'list'; model: ReturnsListViewModel; ask?: RepairAskModel | null }
   | { kind: 'record'; model: CaseRecordViewModel; thread: ThreadViewModel | null }
   | { kind: 'noAccess'; admins: readonly string[] }
 
@@ -37,10 +38,13 @@ export function ReturnsCase({ model: build }: { model: ReturnsCaseBuilder }) {
   const model = narrow && built.shell.band?.refs ? { ...built, shell: { ...built.shell, band: { ...built.shell.band, refs: null } } } : built
   const body = model.body
   return (
-    <WithMessages namespaces={[NS, 'returns-repair', 'ds-words', 'portal', 'shell', 'lists', 'returns-remake']}>
+    <WithMessages namespaces={[NS, 'returns-repair', 'ds-words', 'portal', 'shell', 'lists']}>
       <PortalShellView model={model.shell}>
         {body.kind === 'list' ? (
-          <ReturnsListView model={body.model} />
+          <>
+            <ReturnsListView model={body.model} />
+            {body.ask ? <RepairAsk model={body.ask} /> : null}
+          </>
         ) : body.kind === 'record' ? (
           <CaseRecordView model={body.model}>{body.thread ? <ThreadView model={body.thread} /> : null}</CaseRecordView>
         ) : (

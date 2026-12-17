@@ -1,0 +1,376 @@
+{
+  "head": {
+    "words": "Returns and claims from every customer: what they asked, the photos, both amounts, then the decision.",
+    "wordsNoPrice": "Returns and claims from every customer: what they asked, the photos, then the decision.",
+    "updated": "Updated {time} · Live",
+    "updatedOffline": "Updated {time} · Offline",
+    "newRepair": "New repair",
+    "new": "New return or claim"
+  },
+  "tiles": {
+    "label": "Counts"
+  },
+  "noPrice": {
+    "lead": "No amounts on this page.",
+    "body": {
+      "office": "Amounts are prices, and your role does not see prices: the sheet is drawn without them.",
+      "portal": "Amounts are prices, and your role does not see prices: the sheet is drawn without them."
+    }
+  },
+  "page": {
+    "reading": "Reading the returns and claims…",
+    "retry": {
+      "office": "Try again",
+      "portal": "Try again"
+    }
+  },
+  "none": {
+    "tab": "No case here.",
+    "search": "Nothing matches “{query}”.",
+    "clear": "Clear the search"
+  },
+  "strip": {
+    "case": "Returns and claims",
+    "what": "What",
+    "photos": "Photos",
+    "where": "Where it is",
+    "office": "Office",
+    "money": "Money"
+  },
+  "col": {
+    "case": "Case",
+    "customer": "Customer",
+    "item": "Item",
+    "pieces": "Pieces",
+    "reason": "Reason",
+    "wish": {
+      "office": "They want",
+      "portal": "You want"
+    },
+    "photos": "Photos",
+    "status": "Status",
+    "next": "Next step",
+    "received": "Received",
+    "decision": "Decision",
+    "owner": "Owner",
+    "brand": {
+      "office": "Brand amount",
+      "portal": "Your amount"
+    },
+    "same": "Same?",
+    "factory": "Factory amount"
+  },
+  "tabs": {
+    "label": "Show",
+    "ALL": "All",
+    "OPEN": "Open",
+    "WAITING": "Waiting for you",
+    "ASKED": "To authorise",
+    "NOT_EQUAL": "Amounts differ",
+    "CLOSED": "Closed"
+  },
+  "toolbar": {
+    "cases_one": "{count} case",
+    "cases_other": "{count} cases",
+    "rows_one": "{count} row",
+    "rows_other": "{count} rows",
+    "differ_one": "Amounts: {count} differs",
+    "differ_other": "Amounts: {count} differ",
+    "find": {
+      "office": "Find a case or customer",
+      "portal": "Find a case or item"
+    },
+    "customise": "Customise",
+    "export": "Export",
+    "nothing": "Nothing to export.",
+    "save": {
+      "idle": "Autosave on",
+      "saving": "Saving…",
+      "saved": "Saved"
+    }
+  },
+  "selectAll": "Select all",
+  "id": {
+    "show": "Show its rows",
+    "hide": "Hide its rows",
+    "open": "Open the case",
+    "openPage": "Open its page",
+    "row": "Row {place} of {count}",
+    "named": {
+      "RETURN": "Case {number}",
+      "COMPLAINT": "Claim {number}"
+    }
+  },
+  "item": {
+    "yourRef": {
+      "office": "Their ref.",
+      "portal": "Your ref."
+    },
+    "note": "Their note",
+    "noteTip": "The customer’s note: “{note}”",
+    "repair": "A repair",
+    "claim": "A quality claim",
+    "ownPage": "Opens its own page",
+    "free": "Free row",
+    "freeWords": {
+      "office": "The customer’s words",
+      "portal": "Your words"
+    }
+  },
+  "channel": {
+    "PORTAL": "portal",
+    "LINK": "link"
+  },
+  "late": "Late",
+  "next": {
+    "yours": {
+      "office": "Our move:",
+      "portal": "Your move:"
+    }
+  },
+  "photos": {
+    "name": "Row {place}",
+    "none": "No photo yet",
+    "open": "Big view of the photos of row {place}"
+  },
+  "received": "{received} of {pieces}",
+  "wish": {
+    "none": "Let us decide",
+    "REPLACE": "Replace",
+    "REPAIR": "Repair",
+    "CREDIT": "Credit",
+    "REMAKE": "Remake",
+    "NOTICE_ONLY": "Only tell us"
+  },
+  "amount": {
+    "follow": "to follow",
+    "set": "to set",
+    "worth": "The row is worth {amount}.",
+    "theirs": {
+      "office": "Only the brand changes its own amount.",
+      "portal": "Only the factory changes its amount."
+    }
+  },
+  "same": {
+    "same": "same",
+    "agreed": "agreed",
+    "differs": "≠ {diff}",
+    "some": "≠ {rows} of {of}",
+    "noBrand": "— no brand amount",
+    "noFactory": "— no factory amount",
+    "rowsDiffer": "Rows with different amounts: {rows} of {of}",
+    "open": "See the two amounts",
+    "openAgreed": "Agreed: see the amounts, or take it back",
+    "openDiffers": "The amounts differ by {diff}: see the two amounts"
+  },
+  "totals": {
+    "head": "Totals",
+    "all_one": "Totals of {count} case",
+    "all_other": "Totals of {count} cases",
+    "selected_one": "Totals of {count} selected case",
+    "selected_other": "Totals of {count} selected cases"
+  },
+  "act": {
+    "take": {
+      "office": "Accept the brand’s amount ({amount})",
+      "portal": "Take the factory’s amount ({amount})"
+    },
+    "moreRow": "More for row {place}",
+    "moreCase": "More for {number}",
+    "see": "See the amounts",
+    "takeBack": "Take it back…",
+    "takeOut": "Take out…",
+    "putBack": "Put back: {words}",
+    "note": "Change the note…"
+  },
+  "foot": {
+    "rows_one": "{count} row",
+    "rows_other": "{count} rows",
+    "live": "Live",
+    "liveAt": "Live · last change {time}",
+    "offline": "Offline",
+    "offlineAt": "Offline · last change {time}",
+    "truncated": "Only the first cases are shown: Find narrows the list.",
+    "lock": {
+      "office": "Amounts are drawn only for people who see prices.",
+      "portal": "A sent row is an ask; changes after the factory approved go in the case’s messages."
+    },
+    "lockPrices": {
+      "office": "Accept fills the credit at Decide; the credit note comes from Decide.",
+      "portal": "Your amount is an ask; the credit note comes from the factory’s decision."
+    }
+  },
+  "out": {
+    "title": "Taken out ({count})",
+    "list": "Rows taken out",
+    "back": "Put it back",
+    "backNamed": "Put back: {words}",
+    "mine": {
+      "office": "taken out by the factory",
+      "portal": "taken out by you"
+    },
+    "theirs": {
+      "office": "taken out by the customer",
+      "portal": "taken out by the factory"
+    }
+  },
+  "win": {
+    "title": {
+      "differs": "The two amounts differ",
+      "agreed": "The two amounts agree",
+      "open": "The amounts of this row"
+    },
+    "pieces_one": "{count} piece",
+    "pieces_other": "{count} pieces",
+    "none": "none yet",
+    "lower": {
+      "office": "theirs is lower",
+      "portal": "yours is lower"
+    },
+    "higher": {
+      "office": "theirs is higher",
+      "portal": "yours is higher"
+    },
+    "line": {
+      "office": "Only the brand changes its own amount. Accepting fills the decision’s credit; the decision still checks the line’s value.",
+      "portal": "You cannot change the factory’s amount. You can take it, or ask the factory. The credit note comes from the factory’s decision."
+    },
+    "ask": {
+      "office": "Write to the customer",
+      "portal": "Ask the factory"
+    },
+    "takeBack": "Take it back",
+    "close": "Close",
+    "theyTook": {
+      "office": "The brand took the factory’s amount. A new factory amount opens it again.",
+      "portal": "The factory accepted your amount. A new amount of yours opens it again."
+    }
+  },
+  "history": {
+    "title": "History",
+    "reading": "Reading the history…",
+    "failed": "The history could not be read.",
+    "none": "No amount yet.",
+    "you": "By you",
+    "factory": "By the factory",
+    "customer": "By the customer",
+    "took": {
+      "office": {
+        "BRAND": "took the factory’s amount",
+        "FACTORY": "accepted the brand’s amount"
+      },
+      "portal": {
+        "BRAND": "took the factory’s amount",
+        "FACTORY": "accepted your amount"
+      }
+    },
+    "inForce": "now",
+    "until": "until {time}"
+  },
+  "why": {
+    "label": "Why (3 to 500 characters)",
+    "short": "Say why: 3 characters or more.",
+    "accept": "The reason stays in the row’s history in the office. The customer does not see it.",
+    "takeBack": "This side then has no amount on the row until a new one is typed."
+  },
+  "takeOut": {
+    "title": "Take this row out?",
+    "body": "It is kept: it goes to “Taken out” at the foot of the sheet and can be put back.",
+    "label": "Why (may stay empty)",
+    "go": "Take out"
+  },
+  "note": {
+    "title": "Reason: {reason}",
+    "label": "Say what is wrong",
+    "save": "Save"
+  },
+  "edit": {
+    "change": "Change {what} of row {place}",
+    "title": "{what} · row {place}",
+    "amount": "A number, or a sum like =40+15. Empty: no amount.",
+    "pick": "Choose a reason",
+    "save": "Save",
+    "cancel": "Cancel"
+  },
+  "refused": {
+    "pieces": "Type a whole number, 1 or more.",
+    "amount": "Type a number, or a sum like =40+15.",
+    "big": "An amount is at most {amount}.",
+    "words": "Write what it is: 1 to 300 characters.",
+    "note": "Say what is wrong: 1 to 500 characters.",
+    "reasons": "The reasons could not be read. Try again in a moment.",
+    "failed": "It did not work. Try again."
+  },
+  "toast": {
+    "took": "The two amounts agree now.",
+    "takenBack": "Taken back.",
+    "takenOut": "The row is taken out. It is kept at the foot.",
+    "putBack": "The row is back."
+  },
+  "busy": "Saving…",
+  "customise": {
+    "title": "Customise",
+    "sub": "Pick the columns you want to see. Their order on the sheet stays the same."
+  },
+  "keys": {
+    "new": "New return or claim",
+    "newRepair": "New repair",
+    "enter": "Open the case, or type in the cell",
+    "space": "Show or hide a case’s rows",
+    "esc": "Leave the cell without saving",
+    "photos": "Big view of the row’s photos"
+  },
+  "new": {
+    "pick": {
+      "title": "Add from orders",
+      "find": "Find an item, a size or an order",
+      "group": "Every item of {order}",
+      "noOrder": "Without an order",
+      "left_one": "{count} piece can come back",
+      "left_other": "{count} pieces can come back",
+      "asked": "All of it is asked already",
+      "inRow": "In row {row} already",
+      "delivered": "Delivered {date}",
+      "reading": "Reading what was delivered…",
+      "failed": "What was delivered could not be read.",
+      "again": "Try again",
+      "none": {
+        "portal": "Nothing delivered to you can come back yet. Use a free row and your own words.",
+        "office": "Nothing delivered to this customer can come back yet. Use a free row."
+      },
+      "noMatch": "Nothing matches “{words}”.",
+      "add_one": "Add {count} row",
+      "add_other": "Add {count} rows",
+      "addNone": "Tick the items that come back.",
+      "cancel": "Cancel",
+      "late": {
+        "portal": "Delivered long ago: you can still ask.",
+        "office": "Delivered outside the return window."
+      }
+    },
+    "needs": {
+      "customer": "Choose the customer first.",
+      "row": "Fill at least one row.",
+      "rows_one": "Row {rows} is not complete yet.",
+      "rows_other": "{count} rows are not complete yet: {rows}.",
+      "item": "Choose the item, or write it in your own words.",
+      "pieces": "Say how many pieces.",
+      "reason": "Choose a reason.",
+      "note": "This reason needs a note: say what is wrong."
+    },
+    "refused": {
+      "long": "At most {max} characters.",
+      "longRef": "The reference has at most {max} characters.",
+      "longMessage": "The message has at most {max} characters.",
+      "twin": "Row {row} has this item already: change its pieces there.",
+      "asked": "All pieces of this item are asked already.",
+      "pieces": "Type a whole number, 1 or more.",
+      "most_one": "At most {count} piece of this item can come back.",
+      "most_other": "At most {count} pieces of this item can come back.",
+      "amount": "Type a number, or a sum like =40+15.",
+      "photosFull": "A row has at most {max} photos.",
+      "photoKind": "“{name}” is not a photo: use JPEG, PNG, WebP or HEIC.",
+      "photoBig": "“{name}” is too big: at most 15 MB."
+    }
+  }
+}

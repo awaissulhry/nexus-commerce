@@ -102,14 +102,14 @@ export async function linkClaim(app: FastifyInstance, request: FastifyRequest, l
     const party = await db.party.findUnique({ where: { id: link.partyId }, select: { language: true } })
     const only = await casesOfLink(db, link.id)
     const options = { seesPrices: false, readsComplaints: true, now }
-    const cases = await listCases(db, place, { chip: 'ALL' }, options, only)
+    const cases = await listCases(db, place, options, only)
     const complaints = []
-    for (const item of cases.items) {
+    for (const item of cases) {
       if (item.type !== 'COMPLAINT') continue
       const row = await readComplaint(db, place, item.id)
       if (row) complaints.push(await complaintRecord(db, place, row, { ...options, mayUpload: true }))
     }
-    return { record, scope, company, party, cases: cases.items, complaints, items: itemsOf(await returnableFor(db, place, scope, now), false), reasons: await returnReasons(db) }
+    return { record, scope, company, party, cases, complaints, items: itemsOf(await returnableFor(db, place, scope, now), false), reasons: await returnReasons(db) }
   })
   if (!page) throw linkUnavailable()
   return {

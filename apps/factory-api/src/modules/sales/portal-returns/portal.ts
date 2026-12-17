@@ -4,7 +4,7 @@ import { ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
-import { cancelHeld, complaintTakesPhotos, OUTCOMES_WANTED, OUTCOME_WANTED_WORDS, returnTakesPhotos, sentWords, type CaseChip } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { cancelHeld, complaintTakesPhotos, OUTCOMES_WANTED, OUTCOME_WANTED_WORDS, returnTakesPhotos, sentWords } from '@nexus/factory-domain/sales/portal-returns/rules'
 import type { ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
 import type { ComplaintStatus } from '@nexus/factory-domain/quality/complaints/rules'
 import { StaleVersionError, type CommandSpec, type CommandTools } from '../../../core/command'
@@ -15,13 +15,12 @@ import { assertMayRequest, assertMayUpload, portalReader, type PortalReader } fr
 import { answerByFor, createComplaintInCommand, createRequestInCommand, itemsOf, NO_SCOPE, returnableFor, type ComplaintBody, type ReturnRequestBody } from './create'
 import { announcePhoto, completePhoto, instructionsPdf, presignOpen, returnPhotoTarget, sharedFile, type OpenMode, type PhotoUpload } from './files'
 import { COMPLAINT_RECORD, LINE_RECORD, readComplaint, readLines, readReturn, RETURN_RECORD } from './store'
-import { complaintRecord, listCases, listComplaints, returnReasons, returnRecord } from './views'
+import { complaintRecord, listComplaints, returnReasons, returnRecord } from './views'
 
 /**
  * Returns & claims in the customer's portal (B-W2b-192; SAL-334, SAL-424; design portal.customer.returns, SCR-187 is
  * B-W2b-197's screen, the "Report a problem" steps SCR-197 B-W2b-198's):
  *
- *   GET  /portal/returns?chip=&q=                 the cases (returns and complaints) with the next step for the customer
  *   GET  /portal/returns/returnable?salesOrderId=  what may come back (the items the person picks), the reasons, the outcomes
  *   POST /portal/returns                          a return request: an RMA REQUESTED (the office authorises it in Returns)
  *   GET  /portal/returns/:id                      the return: Request (as sent) and Status (where it is, the decision, the
@@ -47,12 +46,6 @@ export function asPerson<Result>(app: FastifyInstance, request: FastifyRequest, 
 }
 
 const options = (app: FastifyInstance, reader: PortalReader) => ({ seesPrices: reader.seesPrices, readsComplaints: reader.readsComplaints, now: appClock(app).now() })
-
-export async function portalCases(app: FastifyInstance, request: FastifyRequest, query: { readonly chip?: CaseChip | undefined; readonly q?: string | undefined }) {
-  const reader = portalReader(app, request)
-  const list = await reader.inTenant((db) => listCases(db, reader.place, query, options(app, reader)))
-  return { ...list, mayRequest: reader.mayRequest, readsComplaints: reader.readsComplaints, seesPrices: reader.seesPrices, asOf: toUtcIso(appClock(app).now()) }
-}
 
 export async function portalReturnable(app: FastifyInstance, request: FastifyRequest, query: { readonly salesOrderId?: string | undefined }) {
   const reader = portalReader(app, request)

@@ -166,18 +166,22 @@ let requested: Json
 
 describe('the cases and a return request from the portal (SAL-334)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('lists the customer cases with the next step in its words; another customer sees none of them', async () => {
-    const list = await ok(browsers.buyer, '/portal/returns?chip=ALL')
+    const list = await ok(browsers.buyer, '/portal/returns/grid?tab=ALL')
     // The brand wall: every case by the customer's own number ("#1"), never the office's RMA or complaint series.
     const [rma1, rma2, cmp1] = [await ownCase('ReturnAuthorisation', 'SEED-RMA-0001'), await ownCase('ReturnAuthorisation', 'SEED-RMA-0002'), await ownCase('Complaint', 'SEED-CMP-0001')]
-    const numbers = list.items.map((item: Json) => ({ type: item.type, id: item.id, number: item.number }))
+    const all = [...list.cases, ...list.complaints]
+    const numbers = all.map((item: Json) => ({ type: item.type, id: item.id, number: item.number }))
     expect(numbers).toEqual(expect.arrayContaining([{ type: 'RETURN', ...rma1 }, { type: 'RETURN', ...rma2 }, { type: 'COMPLAINT', ...cmp1 }]))
     expect(JSON.stringify(list)).not.toMatch(/SEED-(RMA|CMP)-/)
-    const waiting = list.items.find((item: Json) => item.id === rma1.id)
-    expect(waiting).toMatchObject({ type: 'RETURN', state: 'SEND_IT_BACK', next: { forYou: true, code: 'SEND_IT_BACK' }, chips: ['OPEN', 'WAITING'] })
-    expect(list.items.find((item: Json) => item.id === cmp1.id)).toMatchObject({ type: 'COMPLAINT', state: 'INVESTIGATING', next: { forYou: false } })
-    expect(list).toMatchObject({ mayRequest: true, readsComplaints: false })
-    expect((await ok(browsers.viewer, '/portal/returns')).mayRequest).toBe(false)
-    expect((await ok(browsers.other, '/portal/returns?chip=ALL')).items).toEqual([])
+    const waiting = all.find((item: Json) => item.id === rma1.id)
+    expect(waiting).toMatchObject({ type: 'RETURN', state: 'SEND_IT_BACK', next: { forYou: true, code: 'SEND_IT_BACK' }, open: true })
+    expect((await ok(browsers.buyer, '/portal/returns/grid?tab=WAITING')).cases.map((item: Json) => item.id)).toContain(rma1.id)
+    expect(all.find((item: Json) => item.id === cmp1.id)).toMatchObject({ type: 'COMPLAINT', state: 'INVESTIGATING', next: { forYou: false } })
+    expect(list).toMatchObject({ mayRequest: true })
+    expect((await ok(browsers.viewer, '/portal/returns/grid')).mayRequest).toBe(false)
+    expect(await ok(browsers.other, '/portal/returns/grid?tab=ALL')).toMatchObject({ cases: [], complaints: [] })
+    // The old list is gone: the address reads as a page that does not exist.
+    expect((await browsers.buyer.get('/portal/returns')).status).toBe(404)
   })
 
   it('offers what may come back without a price for a role without prices, then makes an RMA REQUESTED from the request', async () => {
@@ -262,7 +266,7 @@ describe('the cases and a return request from the portal (SAL-334)', { timeout: 
     expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200)
     expect(cancelled.body.return).toMatchObject({ status: 'CANCELLED', state: 'CANCELLED' })
     const rma2 = await ownCase('ReturnAuthorisation', 'SEED-RMA-0002')
-    const inspected = (await ok(browsers.buyer, '/portal/returns?chip=ALL')).items.find((entry: Json) => entry.id === rma2.id)
+    const inspected = (await ok(browsers.buyer, '/portal/returns/grid?tab=ALL')).cases.find((entry: Json) => entry.id === rma2.id)
     const refused = await post(browsers.buyer, `/portal/returns/${inspected.id}/cancel`, { version: 1 })
     expect(refused.status).toBe(409)
     expect(refused.body.error.message).toMatch(/with us already/)
@@ -270,7 +274,7 @@ describe('the cases and a return request from the portal (SAL-334)', { timeout: 
     await rejectReturn(officeCaller(), third.id, { version: 1, reason: 'Outside the return window agreed.' })
     const rejected = (await ok(browsers.buyer, `/portal/returns/${third.id}`)).return
     expect(rejected).toMatchObject({ state: 'NOT_ACCEPTED', next: { words: { en: 'Not accepted: Outside the return window agreed.' } } })
-    expect((await ok(browsers.buyer, '/portal/returns?chip=CLOSED')).items.map((entry: Json) => entry.id)).toEqual(expect.arrayContaining([second.id, third.id]))
+    expect((await ok(browsers.buyer, '/portal/returns/grid?tab=CLOSED')).cases.map((entry: Json) => entry.id)).toEqual(expect.arrayContaining([second.id, third.id]))
   })
 })
 
@@ -426,7 +430,8 @@ describe('"Report a problem" by a claim link', { timeout: SLOW_TEST_TIMEOUT_MS }
     expect(evidence.filter((row) => row.action === 'SUBMITTED')).toHaveLength(2)
     expect(afterComplaint.link.usesLeft).toBe(3)
     // The portal sees the cases the link opened, as the customer's.
-    expect((await ok(browsers.buyer, '/portal/returns?chip=ALL')).items.map((entry: Json) => entry.id)).toEqual(expect.arrayContaining([answer.sent.id, afterComplaint.sent.id]))
+    const seen = await ok(browsers.buyer, '/portal/returns/grid?tab=ALL')
+    expect([...seen.cases, ...seen.complaints].map((entry: Json) => entry.id)).toEqual(expect.arrayContaining([answer.sent.id, afterComplaint.sent.id]))
     // A photo of the return by the link.
     const bytes = photo()
     await sendPhoto(

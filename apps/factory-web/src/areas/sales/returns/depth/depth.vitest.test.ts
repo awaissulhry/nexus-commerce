@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { canFor, RMA_AUTHORISED, RMA_INSPECTED, RMA_RECEIVED } from '../demo/fixtures'
-import { decisionDraftProblems, decisionLinesOf, PICKABLE_DISPOSITIONS, sourcesOf, TILES } from '../model'
+import { decisionDraftProblems, decisionLinesOf, PICKABLE_DISPOSITIONS } from '../model'
 import { DEPTH_AUTHORISED, DEPTH_CREDIT_WAITING, DEPTH_INSPECTED, DEPTH_RECEIVED, DEPTH_RECEIVED_LATE, depthModel, OUTCOMES_INSPECTED, OUTCOMES_PART_RECEIVED, POLICY_CHECK, RMA_PART_RECEIVED } from './demo/fixtures'
 import { arrivalWords, creditBody, creditDraftProblems, creditHeldKey, creditStateOf, feeWords, finishOptionsOf, finishProblems, lateRowsOf, policyHeld, policyProblems, policyWords, printHeld, splitHeldKey, windowWords } from './model'
 
@@ -81,9 +81,8 @@ describe('the W2b parts of a return (B-W2b-352)', () => {
     expect(finishOptionsOf(undecided, RMA_RECEIVED).map((option) => option.held)).toEqual(Array(6).fill({ key: 'depth:finish.held.undecided', params: { lines: '10, 20', count: 2 } }))
   })
 
-  it('Arrived after the deadline: its own tile and view; the view keeps the open returns the API names', () => {
-    expect(TILES).toContain('arrivedLate')
-    expect(sourcesOf('arrivedLate')).toEqual({ returns: 'open', repairs: null })
+  // s4 (N28): its tile and its filter on the sheet are tested in ../sheet.vitest.test.ts.
+  it('Arrived after the deadline: the filter keeps the open returns the API names', () => {
     const rows = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
     expect(lateRowsOf(rows, { rows: [{ id: 'b' }, { id: 'z' }], truncated: false })).toEqual({ rows: [{ id: 'b' }], missing: 1, truncated: true })
     expect(lateRowsOf(rows, { rows: [{ id: 'c' }], truncated: false })).toEqual({ rows: [{ id: 'c' }], missing: 0, truncated: false })

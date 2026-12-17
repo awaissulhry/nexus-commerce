@@ -1132,7 +1132,7 @@ describe('the W2b-3 golden flow: a customer, a tannery and a workshop online, an
     await as(R.otherBuyer, 'POST', `/portal/customer-documents/${G.docFile}/download`, { mode: 'preview' }, 404)
     const theirOrders = JSON.stringify(await as(R.otherBuyer, 'GET', '/portal/sales-orders?chip=ALL'))
     for (const number of ['SEED-SO-0001', 'SEED-SO-0002', G.order.number]) expect(theirOrders).not.toContain(number)
-    expect(JSON.stringify(await as(R.otherBuyer, 'GET', '/portal/returns'))).not.toContain(G.return.id)
+    expect(JSON.stringify(await as(R.otherBuyer, 'GET', '/portal/returns/grid?tab=ALL'))).not.toContain(G.return.id)
     // A tannery of another party.
     for (const url of [`/portal/purchase-orders/${G.po.id}`, `/portal/ship-notices/${G.notice.id}`]) await as(R.otherTannery, 'GET', url, undefined, 404)
     const confirm = await as(R.otherTannery, 'POST', `/portal/purchase-orders/${G.po.id}/confirm`, { version: 1, mode: 'ALL_AS_ASKED' }, 404)

@@ -380,9 +380,7 @@
       "preview": "An office preview cannot send reports.",
       "reading": "Checking whether reports can be sent…"
     },
-    "open": "Report a safety incident",
-    "type": "Safety incident",
-    "typeBody": "Something about a garment that could hurt someone, or an accident: it reaches quality today, apart from returns."
+    "open": "Report a safety incident"
   },
   "problem": {
     "closeNote": "Say what quality found and what was done.",
