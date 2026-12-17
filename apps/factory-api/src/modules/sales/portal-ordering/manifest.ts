@@ -38,6 +38,8 @@ export const manifest = defineManifest({
   // B-CP-075: described and made-to-measure lines, and the people of a by-person line (a draft's: portal.orderDrafts.edit).
   'POST /portal/order-requests/:requestId/custom-lines': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   'PUT /portal/order-requests/:requestId/custom-lines/:lineId': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
+  // s2-grid (session 2 PR 1): many grid rows in one write — the same right as every single-row write of the draft.
+  'PUT /portal/order-requests/:requestId/rows': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   'POST /portal/order-requests/:requestId/lines/:lineId/people': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   'PUT /portal/order-requests/:requestId/lines/:lineId/people/:personId': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
   'DELETE /portal/order-requests/:requestId/lines/:lineId/people/:personId': { audiences: ['partner'], permission: 'portal.orderDrafts.edit', scope: 'party' },
@@ -78,6 +80,7 @@ export const manifest = defineManifest({
   'POST /sales/order-requests/:requestId/discard': { audiences: ['office'], permission: 'orders.manage', scope: 'record' }, // owr-s2-ov1a
   'POST /sales/order-requests/:requestId/custom-lines': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   'PUT /sales/order-requests/:requestId/custom-lines/:lineId': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
+  'PUT /sales/order-requests/:requestId/rows': { audiences: ['office'], permission: 'orders.manage', scope: 'record' }, // s2-grid
   'PUT /sales/order-requests/:requestId/lines/:lineId': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   'DELETE /sales/order-requests/:requestId/lines/:lineId': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   // owb- po1.3: the office's twins (orders.manage over the draft's company and customer: the office writer).

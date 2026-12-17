@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { dropEmptyRowsInCommand, valuedLines } from './empty-rows' // s2-grid (N3)
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { anyOf, can, NO_ROWS, scopeWhere } from '@nexus/factory-domain/core/permissions'
@@ -717,6 +718,7 @@ async function orderBodyOf(db: Reader, current: RequestRow, plan: Extract<Accept
  */
 export async function acceptInCommand(tools: CommandTools, current: RequestRow, body: AcceptBody, actorId: string) {
   const { tx, now } = tools
+  await dropEmptyRowsInCommand(tools, current, actorId) // s2-grid (N3): a row with no value never becomes an order line (the accept too)
   // B-CP-077: the lines as they are now (a sent request's lines never change; read again inside the command), every kind by the map.
   // owr-s2-ov2a (A12): a made-to-measure row made an order only with its MTM_AS_ORDER passed (else held as before), in the audit.
   const { read, hand, plan, mtm } = await acceptPlanIn(tx, current, body, false)
@@ -754,9 +756,11 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
     // copied in this transaction; none set: the order keeps the default (its first line's design). From now on the order's is live.
     await carryPicture(tx, current.id, outcome.orderId)
     await carryRestriction(tx, current.id, outcome.orderId) // owr-s2-fl4: full list row 10
+    await carryLineLayout(tx, current.id, outcome.orderId) // s2-grid (D4): the grid's layout goes with the order
     // B-CP-077: the order's lines are made in the plan's order, one for each planned line.
     const orderLines = await tx.salesOrderLine.findMany({ where: { orderId: outcome.orderId }, select: { id: true, seq: true, quantity: true }, orderBy: { seq: 'asc' } })
     lineMap = lineMapOf(plan.lines, orderLines)
+    await carryLineAddresses(tx, read, lineMap) // s2-grid (D8): a line's own delivery address goes onto the order lines made from it
     // owb- po1.5 (order workflow): the customer's own columns go with it — the request's columns ON it in their places, each request
     // line's values onto the order lines the map made from it (a line taken out is in no map: its values stay behind).
     ownColumns = await carryOwnColumns(tx, current, outcome.orderId, lineMap, actorId, now)
@@ -846,6 +850,29 @@ export async function carryPicture(tx: CommandTools['tx'], requestId: string, or
 }
 
 /**
+ * s2-grid (session 2 PR 1, the Owner's plan D4): the draft's lines grid layout (hidden columns, their order, the labels of built-in and
+ * own columns) onto the order made from it, at Confirm, in the accept's transaction; none: nothing written (the grid's own).
+ */
+export async function carryLineLayout(tx: CommandTools['tx'], requestId: string, orderId: string): Promise<void> {
+  const { lineLayout } = await tx.portalOrderRequest.findUniqueOrThrow({ where: { id: requestId }, select: { lineLayout: true } })
+  if (lineLayout === null) return
+  await tx.salesOrder.update({ where: { id: orderId }, data: { lineLayout: lineLayout as Prisma.InputJsonValue }, select: { id: true } })
+}
+
+/**
+ * s2-grid (session 2 PR 1, the Owner's plan D8): a request line's own delivery address (its copy and its address-book entry) onto
+ * every order line the accept's map made from it, in the accept's transaction. A line going "as the order" writes nothing.
+ */
+export async function carryLineAddresses(tx: CommandTools['tx'], read: readonly LineRow[], lineMap: readonly AcceptLineMapEntry[]): Promise<void> {
+  const byId = new Map(read.map((line) => [line.id, line]))
+  for (const entry of lineMap) {
+    const line = byId.get(entry.requestLineId)
+    if (!line || line.shipTo === null) continue
+    for (const into of entry.into) await tx.salesOrderLine.update({ where: { id: into.lineId }, data: { shipTo: line.shipTo as Prisma.InputJsonValue, shipToAddressId: line.shipToAddressId }, select: { id: true } })
+  }
+}
+
+/**
  * owr-s2-fl4 (the full list row 10; design rec.js:117: one record from Sent to confirmed, so the flag simply stays): the request's
  * "Restrict on the floor" (its three columns) onto the order made from it, at Confirm, in the accept's transaction — the baskets are
  * restricted from the first print. Not restricted: nothing written (the order's default is open).
@@ -865,7 +892,7 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
   const problem = decisionProblem(row.status as RequestStatus)
   if (problem) throw new InvalidStateError(problem)
   // B-CP-077: the lines and their map judged first (400 / 409 in words, nothing written); again inside the command.
-  planOf({ number: row.number, as: body.as, lines: acceptFactsOf(await caller.withClient((client) => readLines(client, [row.id])), await caller.withClient((client) => readPeople(client, [row.id]))), map: body.map ?? [], prices: body.lines ?? [], madeToMeasureOrder: mtmAsOrderPassed(body) /* owr-s2-ov2a (A12) */, sizesToFollow: sizesToFollowPassed(body) /* owr-s2-ov2b */ })
+  planOf({ number: row.number, as: body.as, lines: acceptFactsOf(await caller.withClient((client) => valuedLines(client, row.id)) /* s2-grid (N3) */, await caller.withClient((client) => readPeople(client, [row.id]))), map: body.map ?? [], prices: body.lines ?? [], madeToMeasureOrder: mtmAsOrderPassed(body) /* owr-s2-ov2a (A12) */, sizesToFollow: sizesToFollowPassed(body) /* owr-s2-ov2b */ })
   const { result } = await runCommand(caller, { name: 'portalOrdering.accept', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
     const current = await lockRequest(tools.tx, requestId, body.version)
     const again = decisionProblem(current.status as RequestStatus)
@@ -960,7 +987,7 @@ function typedByBody(lines: readonly LineRow[], people: readonly PersonRow[], bo
  * warning (ADDRESS_LATER, asked in the Confirm's ONE 409: passConfirmChecks); its style, colour and pieces by size still hold it.
  */
 async function confirmHold(db: Reader, row: RequestRow, body: AcceptBody): Promise<void> {
-  const lines = await readLines(db, [row.id])
+  const lines = await valuedLines(db, row.id) // s2-grid (N3): a row with no value is dropped in the command, never held for
   const people = await readPeople(db, [row.id])
   const address = row.shipToAddressId === null ? await db.partyAddress.findFirst({ where: { partyId: row.partyId, status: 'ACTIVE', isDefaultShipTo: true, kinds: { has: 'SHIP_TO' } }, select: { id: true, status: true, isDefaultShipTo: true } }) : await db.partyAddress.findFirst({ where: { id: row.shipToAddressId, partyId: row.partyId }, select: { id: true, status: true, isDefaultShipTo: true } })
   const draft = draftStillOpen(lines, people, row, shipToInUseOf(row, address ? [address] : []), businessDate(serverClock.now()), typedByBody(lines, people, body))
@@ -991,11 +1018,12 @@ export async function confirmRequest(caller: CommandCaller, requestId: string, b
   if (body.as === 'QUOTE' && !can(actorOf(context), QUOTES_MANAGE, scope)) throw new ForbiddenError('Making a quote needs the right to make quotes for this customer.')
   if (row.status !== 'DRAFT' && row.status !== 'SENT') throw new InvalidStateError(decisionProblem(row.status as RequestStatus) ?? 'This request is no longer open.')
   await caller.withClient((client) => confirmHold(client, row, body))
-  planOf({ number: row.number, as: body.as, lines: acceptFactsOf(await caller.withClient((client) => readLines(client, [row.id])), await caller.withClient((client) => readPeople(client, [row.id]))), map: body.map ?? [], prices: body.lines ?? [], madeToMeasureOrder: true /* owr-s2-ov2a (A12): asked in the command's ONE 409 */, sizesToFollow: true /* owr-s2-ov2b: so is SIZES_TO_FOLLOW */ })
+  planOf({ number: row.number, as: body.as, lines: acceptFactsOf(await caller.withClient((client) => valuedLines(client, row.id)) /* s2-grid (N3) */, await caller.withClient((client) => readPeople(client, [row.id]))), map: body.map ?? [], prices: body.lines ?? [], madeToMeasureOrder: true /* owr-s2-ov2a (A12): asked in the command's ONE 409 */, sizesToFollow: true /* owr-s2-ov2b: so is SIZES_TO_FOLLOW */ })
   const { result } = await runCommand(caller, { name: 'portalOrdering.confirm', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
     const { tx, now } = tools
     let current = await lockRequest(tx, requestId, body.version)
     if (current.status !== 'DRAFT' && current.status !== 'SENT') throw new InvalidStateError(decisionProblem(current.status as RequestStatus) ?? 'This request is no longer open.')
+    await dropEmptyRowsInCommand(tools, current, context.actorId) // s2-grid (N3): a row with no value never becomes an order line
     await confirmHold(tx, current, body)
     await passConfirmChecks(tools, current, body) // owr-s2-ov2a: every check this Confirm may pass, ONE 409, before anything is written
     let cleared: BusinessDate | null = null

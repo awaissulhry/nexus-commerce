@@ -24,6 +24,11 @@ import { DRAFT_SIZINGS, STILL_OPEN_KINDS, STILL_OPEN_STATES } from '@nexus/facto
 import { BULK_MAX } from '@nexus/factory-domain/sales/portal-ordering/bulk' // owb- po2.1
 // owb- po1.4 (order workflow): the customer's own columns on the draft (the shared answer shapes).
 import { recordOwnColumns } from '../own-columns/schemas'
+import { lineLayoutView, lineShipToView } from './grid-schemas' // s2-grid
+// s2-grid (session 2 PR 1): the lines grid's batch write, its layout and a line's own delivery address.
+import { GRID_LIMITS, GRID_ROW_CODES, LAYOUT_KEY_PATTERN, LAYOUT_LIMITS, LINE_SHIP_TO_MAX, ROW_KEY_PATTERN } from '@nexus/factory-domain/sales/portal-ordering/grid'
+import { LINE_KINDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
+import { OWN_COLUMN_LIMITS } from '@nexus/factory-domain/sales/own-columns/rules'
 
 /**
  * Portal ordering (B-W2b-190; SAL-071, SAL-072, SAL-073, SAL-074, SAL-079; design portal.customer.catalogue,
@@ -100,7 +105,17 @@ const person = output({
   sheet: output({ id: id(), originalName: z.string().nullable(), locked: z.boolean() }).nullable(),
   note: z.string().nullable(),
 })
+// ---- s2-grid (session 2 PR 1): a line's own delivery address and the grid's layout, as read (./grid-schemas.ts) ----------------
+/** The grid's own fields of a line: its row key (null: a line not made by the grid), its own delivery address and address-book entry. */
+const gridLineFields = {
+  key: z.string().nullable().optional(),
+  shipTo: lineShipToView.nullable().optional(),
+  shipToAddressId: id().nullable().optional(),
+}
+// ---- end s2-grid
+
 const customLine = output({
+  ...gridLineFields, // s2-grid
   id: id(),
   seq: z.number().int(),
   version,
@@ -254,6 +269,7 @@ export const cataloguePicturesContract = defineContract({
 // ---- order requests (the customer's) -----------------------------------------------------------------------------------
 
 const line = output({
+  ...gridLineFields, // s2-grid
   id: id(),
   seq: z.number().int(),
   version,
@@ -316,6 +332,8 @@ const requestBody = output({
   source: z.enum(SOURCES),
   /** od-s s.3 (addendum R2): the draft's subject, as a mail's — its title (null: none; the page says line 1's words or "Draft order"). */
   subject: z.string().nullable(),
+  /** s2-grid: the lines grid's layout of this draft (null: the grid's own); the next draft starts with the last one. */
+  lineLayout: lineLayoutView.nullable().optional(),
   customerRef: z.string().nullable(),
   shipToAddressId: id().nullable(),
   requestedDate: day.nullable(),
@@ -554,6 +572,84 @@ export const changePersonContract = defineContract({
 })
 export const removePersonContract = defineContract({ params: personParams, querystring: input({ version: z.coerce.number().int().min(1) }), response: { 200: record } })
 // ---- end B-CP-075
+
+// ---- s2-grid (session 2 PR 1, the Owner's plan 2026-12-17 N3/N4/N8): many rows in one write ---------------------------------------
+const addressPart = z.string().trim().min(1).max(LINE_SHIP_TO_MAX)
+/** A line's own delivery address typed for this line only (never added to the address book). */
+export const lineShipToInput = input({
+  name: addressPart.nullish(),
+  line1: addressPart,
+  line2: addressPart.nullish(),
+  postalCode: addressPart,
+  city: addressPart,
+  province: addressPart.nullish(),
+  country: z.string().regex(/^[A-Z]{2}$/, 'A two-letter country code.'),
+  contactName: addressPart.nullish(),
+  phone: addressPart.nullish(),
+})
+const layoutKey = z.string().regex(LAYOUT_KEY_PATTERN, 'A column key: a built-in column, or own:<column id>.')
+/** The lines grid's layout (null clears it): hidden columns, their order, labels of built-in and own columns — one label map. */
+export const lineLayoutInput = input({
+  hidden: z.array(layoutKey).max(LAYOUT_LIMITS.keys).optional(),
+  order: z.array(layoutKey).max(LAYOUT_LIMITS.keys).optional(),
+  labels: z.record(layoutKey, z.string().trim().min(1).max(LAYOUT_LIMITS.label)).optional(),
+})
+/**
+ * One grid row: one product in ONE size (the Owner, O3). Every cell optional: absent keeps the line's, null clears it. A row with no
+ * `lineId` is new — or, when a line of this draft already has its `key`, that line (the same key twice is ONE line).
+ */
+export const gridRowInput = input({
+  /** The grid's own key of the row (letters, digits, - and _; 1 to 64). */
+  key: z.string().regex(ROW_KEY_PATTERN, 'A row key is 1 to 64 letters, digits, - or _.'),
+  /** The line this row changes (absent: a new row, or the line of its key). */
+  lineId: id().optional(),
+  /** An old line with several sizes: the size this row stands for (its other sizes stay). */
+  lineSize: z.string().trim().min(1).max(ORDERING_LIMITS.size).optional(),
+  /** The kind (absent: it follows what the row holds — catalogue, described, made to measure). */
+  kind: z.enum(LINE_KINDS).optional(),
+  styleId: id().nullish(),
+  colourwayId: id().nullish(),
+  /** The product in the customer's words ("Other": "cardboard tags 5 × 9 cm"). */
+  description: z.string().trim().max(CUSTOM_LINE_LIMITS.description).nullish(),
+  colourText: z.string().trim().max(CUSTOM_LINE_LIMITS.colourText).nullish(),
+  garmentType: z.string().trim().max(CUSTOM_LINE_LIMITS.garmentType).nullish(),
+  /** The row's ONE size: of the product's scale, or the customer's own words (null clears it). */
+  size: z.string().trim().min(1).max(ORDERING_LIMITS.size).nullish(),
+  /** The Size cell says "Made to measure" (its pieces are its people). */
+  madeToMeasure: z.boolean().optional(),
+  pieces: z.number().int().min(1).max(CUSTOM_LINE_LIMITS.total).nullish(),
+  note: z.string().trim().max(ORDERING_LIMITS.lineNote).nullish(),
+  /** The material (and any open choice): the row's choices (null or [] clears them). */
+  choices: choicesInput,
+  /** B-CP-076: "Your price" (price grain; the portal only — the office's write refuses it). */
+  brandUnitPrice: money.price(ownPriceText()),
+  /** The line's own delivery address typed for it (null: as the order). */
+  shipTo: lineShipToInput.nullish(),
+  /** One of the customer's active delivery addresses (copied onto the line); null: none. */
+  shipToAddressId: id().nullish(),
+  /** The customer's own columns ON this draft: a value each (null clears it). */
+  ownValues: z.array(input({ columnId: id(), value: z.union([z.string().max(OWN_COLUMN_LIMITS.text + 100), z.number(), z.boolean()]).nullable() })).max(GRID_LIMITS.ownValuesPerRow).optional(),
+})
+export const rowsBody = input({
+  version,
+  rows: z.array(gridRowInput).max(GRID_LIMITS.rowsPerWrite),
+  /** The grid's layout of the draft, saved in the same step (absent: kept; null: cleared). */
+  lineLayout: lineLayoutInput.nullish(),
+})
+/** A row's verdict: saved (its line), or not (why, in words; the other rows were saved). */
+export const rowVerdict = output({
+  key: z.string(),
+  lineId: id().nullable(),
+  ok: z.boolean(),
+  code: z.enum(GRID_ROW_CODES).nullable(),
+  words: words.nullable(),
+  issues: z.array(output({ path: z.string(), message: z.string() })),
+})
+export const rowsAnswer = output({ request: requestBody, addresses: z.array(address), seesPrices: notMoney(z.boolean()), rows: z.array(rowVerdict) })
+export const rowsContract = defineContract({ params: requestParams, body: rowsBody, response: { 200: rowsAnswer } })
+/** The lines grid's layout of a CONFIRMED order (office PUT /sales/orders/:orderId/line-layout; portal PUT /portal/sales-orders/:orderId/line-layout). */
+export const orderLineLayoutContract = defineContract({ params: input({ orderId: id() }), body: input({ lineLayout: lineLayoutInput.nullable() }), response: { 200: output({ lineLayout: lineLayoutView.nullable() }) } })
+// ---- end s2-grid
 
 // ---- B-CP-072: a draft's files (announce, complete, remove) ------------------------------------------------------------------
 

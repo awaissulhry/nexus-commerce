@@ -86,6 +86,7 @@ export const manifest = defineManifest({
   'GET /sales/order-requests/:requestId/log': ORDER_READ, // owb-of1a
   // owb- (b3.2): the order's picture (orders.picture.set) — the order's own, the request's through the od- writer.
   'POST /sales/orders/:orderId/picture': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
+  'PUT /sales/orders/:orderId/line-layout': { audiences: ['office'], permission: 'orders.manage', scope: 'record' }, // s2-grid (D4)
   'POST /sales/order-requests/:requestId/picture': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   // owb-of1 (order workflow): the office's ONE orders sheet over Draft/Sent requests and orders, and the band of a Draft or Sent
   // order (orders.view or orders.view.own on it, ids in SQL); Restrict on the floor (orders.manage, settle L6); the customer's
