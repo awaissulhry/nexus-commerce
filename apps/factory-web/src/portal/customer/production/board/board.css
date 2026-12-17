@@ -239,10 +239,10 @@
 }
 
 .fw-pboard-depts .nds-seg-opt.on {
-  border-color: var(--nds-fchip-on-border);
-  background: var(--nds-fchip-on-bg);
+  border-color: var(--nds-primary);
+  background: var(--nds-primary-soft);
   box-shadow: none;
-  color: var(--nds-fchip-on-fg);
+  color: var(--nds-text);
 }
 
 .fw-pboard-deptn {
