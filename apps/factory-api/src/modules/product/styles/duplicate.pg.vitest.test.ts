@@ -312,6 +312,29 @@ describe('copying a style (PRD-011)', () => {
     }
   })
 
+  // s2-lines-tabs (the brand wall, D7). Written, not run (the Owner's rule: the database tests at the end).
+  it('BRAND WALL: a colour made for one customer comes along only in that customer\'s own copy', async () => {
+    const [{ brand }] = (await admin<{ brand: string }>(`SELECT "brandPartyId" AS brand FROM "Style" WHERE id = $1`, [jacket])) as [{ brand: string }]
+    const theirs = newId()
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(`UPDATE "Style" SET "brandPartyId" = NULL WHERE id = $1`, [jacket])
+      await admin(`INSERT INTO "Colourway" (id, "tenantId", "styleId", code, name, "brandPartyId") VALUES ($1, $2, $3, 'ALPHA001', 'Alpha teal', $4)`, [theirs, tenant, jacket, brand])
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    try {
+      const codesOf = async (body: Json) => (await ok('engineer', 'POST', `/product/styles/${jacket}/duplicate`, { name: 'Made-up copy', parts: ['BOM'], ...body }, 201)).style.colourways.map((colourway: Json) => colourway.code)
+      expect(await codesOf({ code: 'SEED-JKT-21' })).toEqual(['BLK', 'RED'])
+      expect(await codesOf({ code: 'SEED-JKT-22', brandPartyId: brand })).toEqual(['BLK', 'RED', 'ALPHA001'])
+    } finally {
+      await admin('SET session_replication_role = replica')
+      await admin('DELETE FROM "Colourway" WHERE id = $1', [theirs])
+      await admin(`UPDATE "Style" SET "brandPartyId" = $2 WHERE id = $1`, [jacket, brand])
+      await admin('SET session_replication_role = DEFAULT')
+    }
+  })
+
   it('refuses a taken code, a part the person may not copy or the source lacks, an unknown revision, another tenant', async () => {
     expect((await refused('engineer', 'POST', `/product/styles/${jacket}/duplicate`, { code: 'SEED-JKT-01', name: 'Clash' }, 409)).message).toBe('The style code SEED-JKT-01 is taken.')
     expect((await refused('stylesOnly', 'POST', `/product/styles/${jacket}/duplicate`, { code: 'SEED-JKT-09', name: 'X', parts: ['ROUTING'] }, 403)).message).toBe('Copying the routing needs the right to edit the routing over every company.')

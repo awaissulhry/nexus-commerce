@@ -151,7 +151,7 @@ export async function makeTechPackPdf(caller: CommandCaller, styleId: string, re
   const partyRef = party ? { code: party.code, name: party.name } : null
 
   // A PDF never carries money: costs are not even read.
-  const { view } = await composeTechPack(caller, target, { audience: body.audience, language: body.language, sections, companyId })
+  const { view } = await composeTechPack(caller, target, { audience: body.audience, language: body.language, sections, companyId, partyId: party?.id ?? null })
   const fingerprint = fingerprintOf(fingerprintTextOf(view, partyRef))
   const layout = layoutOf(body.audience)
   const sameKind = (row: VersionRow) => row.layout === layout && row.language === body.language
