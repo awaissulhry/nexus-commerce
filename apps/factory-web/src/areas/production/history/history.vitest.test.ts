@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { BASKET_TRACK_ACTS } from '@nexus/factory-domain/production/history/track'
-import { OFFICE_HAND_MARK, ON_BEHALF_MARK, ON_BEHALF_REASONS } from '@nexus/factory-domain/production/onbehalf/rules'
+import { DONE_UNDONE_REASON, OFFICE_HAND_MARK, ON_BEHALF_MARK, ON_BEHALF_REASONS, START_UNDONE_REASON } from '@nexus/factory-domain/production/onbehalf/rules'
 import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { leftKeys, render, textOf } from '../../../lib/record-thread/parts/testing'
 import { row, ROWS, worker } from './fixtures'
@@ -102,6 +102,13 @@ describe('the words of a row', () => {
     }
     expect(reasonWords('The customer called', reasonT, 'en')).toBe('The customer called')
     expect(reasonWords(null, reasonT, 'en')).toBeNull()
+  })
+
+  it('a Start for or a Done for taken back right after it: the server\'s words in the reader\'s language', () => {
+    const undone = (reason: string, locale: 'en' | 'it') => noteWords(row({ act: 'TAKEN_BACK', held: null, reason }), words(locale, HISTORY_NAMESPACE), words(locale, 'hand-acts'), { ...place, locale })
+    for (const reason of [START_UNDONE_REASON, DONE_UNDONE_REASON]) expect(undone(reason, 'en')).toBe(reason)
+    expect(undone(DONE_UNDONE_REASON, 'it')).toBe('Fatto per errore: annullato subito dopo.')
+    expect(undone(START_UNDONE_REASON, 'it')).toBe('Avviato per errore: annullato subito dopo.')
   })
 
   it('the sites that keep their workers\' names back, each once', () => {

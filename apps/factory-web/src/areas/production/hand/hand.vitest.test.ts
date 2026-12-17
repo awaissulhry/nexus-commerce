@@ -6,7 +6,7 @@ import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { handPersonOf, takeBackOf, takeBackRows } from '../../../lib/team-hand/model'
 import type { HandAssigned, HandScanAnswer } from '../../../lib/team-hand/requests'
 import { hands } from './fixtures'
-import { askedNow, backOfDone, basketOf, giveMoreOf, HAND_NS, HAND_WARNINGS, handCanOf, handChipsOf, handLost, handRefusalWords, handWarningWords, holderKeyOf, undoOfGive, undoOfOrder, undoOfStart, undoOfTakeBack, undoSaid } from './model'
+import { askedNow, basketOf, giveMoreOf, HAND_NS, HAND_WARNINGS, handCanOf, handChipsOf, handLost, handRefusalWords, handWarningWords, holderKeyOf, UNDO_REFUSALS, undoOfDone, undoOfGive, undoOfOrder, undoOfStart, undoOfTakeBack, undoSaid } from './model'
 import { PersonChips } from './view/PersonChips'
 import { BasketPart, type PersonWindowModel } from './view/PersonWindow'
 
@@ -51,9 +51,9 @@ describe('who has it, and what each person does now', () => {
 })
 
 describe('the rights', () => {
-  it('give and take back = production.dispatch.manage; Start for and Done for = production.scan.behalf; back = production.baskets.route', () => {
-    expect(handCanOf(['production.dispatch.view'])).toEqual({ give: false, behalf: false, back: false })
-    expect(handCanOf(['production.dispatch.manage', 'production.scan.behalf', 'production.baskets.route'])).toEqual({ give: true, behalf: true, back: true })
+  it('give and take back = production.dispatch.manage; Start for, Done for and their Undo = production.scan.behalf, nothing else', () => {
+    expect(handCanOf(['production.dispatch.view'])).toEqual({ give: false, behalf: false })
+    expect(handCanOf(['production.dispatch.manage', 'production.scan.behalf'])).toEqual({ give: true, behalf: true })
   })
 })
 
@@ -92,19 +92,24 @@ describe('the ONE Undo of each act', () => {
     expect(JSON.stringify(undo[2]!.body)).toContain('op-cut')
   })
 
-  it('a Start for is undone by its scan; a Done for is a real Undo only when it was a move, else "Move it back" for who may', () => {
+  it('a Start for is undone by its scan; a Done for by its report, or by the move of a step reported before: one request, its client id the key', () => {
     expect(undoOfStart({ scan: { id: 'scan-1' } } as HandScanAnswer, 'client-1')).toHaveLength(1)
     expect(undoOfStart({ scan: null } as unknown as HandScanAnswer, 'client-1')).toBeNull()
-    const can = handCanOf(['production.baskets.route'])
-    const basket = { bundleId: 'bundle-1', operationId: 'op-cut' }
-    expect(backOfDone({ movedGroupId: 'grp-1' } as HandScanAnswer, basket, handCanOf([]), 'client-1')).toMatchObject({ kind: 'undo', requests: [{ path: '/production/baskets/moves/grp-1/undo' }] })
-    expect(backOfDone({} as HandScanAnswer, basket, can, 'client-1')).toMatchObject({ kind: 'moveBack', requests: [{ path: '/production/baskets/move', body: { kind: 'BACK', reason: 'MISTAKE', toOperationId: 'op-cut' } }] })
-    expect(backOfDone({} as HandScanAnswer, basket, handCanOf([]), 'client-1')).toBeNull()
+    const path = (doneId: string) => [{ method: 'POST', path: `/production/on-behalf/report/${doneId}/undo`, body: { clientScanId: 'client-1' }, idempotencyKey: 'client-1' }]
+    expect(undoOfDone({ scan: { id: 'scan-1' }, movedGroupId: null } as HandScanAnswer, 'client-1')).toMatchObject(path('scan-1'))
+    expect(undoOfDone({ scan: null, movedGroupId: 'grp-1' } as HandScanAnswer, 'client-1')).toMatchObject(path('grp-1'))
+    expect(undoOfDone({} as HandScanAnswer, 'client-1')).toBeNull()
   })
 
-  it('an Undo that did not go: changed since, or no answer', () => {
-    expect(undoSaid(refused('refusal/NOT_LAST', 'x'))).toBe('undo.changed')
-    expect(undoSaid(new Error('x'))).toBe('undo.failed')
+  it('an Undo that did not go says its true reason in en and it; "Somebody changed it after you" only when the server gives none', () => {
+    for (const locale of ['en', 'it'] as const) {
+      for (const code of UNDO_REFUSALS) expect(undoSaid(refused(`refusal/${code}`, 'API'), words(locale)), `${locale} ${code}`).not.toMatch(/^API$|undo\.|changed it|dopo di te/)
+    }
+    expect(undoSaid(refused('refusal/UNDO_TOO_LATE', 'x'), t)).toBe('More than 2 minutes passed: it stays as it is.')
+    expect(undoSaid(refused('refusal/NOT_LAST', 'x'), t)).toBe('Something was recorded on this basket after it. It stays as it is.')
+    expect(undoSaid(refused('refusal/BUNDLE_NOT_OPEN', 'x'), t)).toBe('This step is reported already for this basket. Move it to its next department first.')
+    expect(undoSaid(refused('refusal/STALE', 'x'), t)).toBe('Somebody changed it after you. It stays as it is.')
+    expect(undoSaid(new Error('x'), t)).toBe('Undo did not go through. Try again.')
   })
 })
 

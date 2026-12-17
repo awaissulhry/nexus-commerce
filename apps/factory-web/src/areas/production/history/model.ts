@@ -1,5 +1,5 @@
 import { HISTORY_WORDS, TEAM_ACTS, type BasketTrackAct } from '@nexus/factory-domain/production/history/track'
-import { OFFICE_HAND_MARK, ON_BEHALF_MARK, ON_BEHALF_REASONS } from '@nexus/factory-domain/production/onbehalf/rules'
+import { DONE_UNDONE_REASON, OFFICE_HAND_MARK, ON_BEHALF_MARK, ON_BEHALF_REASONS, START_UNDONE_REASON } from '@nexus/factory-domain/production/onbehalf/rules'
 import { formatDayTime, formatTime, type FormatPlace } from '../../../lib/i18n/format'
 import type { Translate } from '../../../lib/i18n/messages'
 import { basketNameOf } from '../../../lib/production/basket-name'
@@ -132,6 +132,9 @@ export function reasonWords(reason: string | null, reasonT: Translate, locale: s
   return note ? `${words} (${note})` : words
 }
 
+/** Why a Start for or a Done for was taken back right after it: the server's words, in the reader's language. */
+const UNDONE: Readonly<Record<string, string>> = { [START_UNDONE_REASON]: 'note.startUndone', [DONE_UNDONE_REASON]: 'note.doneUndone' }
+
 /** The Note: what it ended ("Given 10:02 → 10:40"), how long it was held, a move's way, and the words the person wrote. */
 export function noteWords(row: Pick<HistoryRow, 'act' | 'held' | 'at' | 'reason' | 'department' | 'step' | 'toDepartment' | 'toStep'>, t: Translate, reasonT: Translate, place: FormatPlace): string {
   const parts: (string | null)[] = []
@@ -146,7 +149,8 @@ export function noteWords(row: Pick<HistoryRow, 'act' | 'held' | 'at' | 'reason'
       parts.push(t('note.given', { from: time(row.held.from), to: time(row.held.to) }))
     } else parts.push(t('note.held', { time: lasted(row.held.from, row.held.to, t) }))
   }
-  parts.push(reasonWords(row.reason, reasonT, place.locale))
+  const undone = row.reason ? UNDONE[row.reason] : undefined
+  parts.push(undone ? t(undone) : reasonWords(row.reason, reasonT, place.locale))
   return parts.filter((part): part is string => Boolean(part)).join(' · ')
 }
 

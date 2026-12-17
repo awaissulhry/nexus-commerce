@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
-import { OFFICE_HAND_MARK } from '@nexus/factory-domain/production/onbehalf/rules'
+import { DONE_UNDONE_REASON, OFFICE_HAND_MARK } from '@nexus/factory-domain/production/onbehalf/rules'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedAndon } from '../../../../../../packages/factory-db/seed/andon'
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
@@ -30,6 +30,8 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
  *   start for / done for   the row names the person, the leader is createdById, the mark; the same key answers once; STARTED_FOR and
  *                          DONE_FOR in the history; no notice → BEHALF_NO_NOTICE, nothing written; the office's mark is not the leader's
  *                          a Start for undone ends its own row only: a give of the basket stays open in the history and the team read
+ *                          the office's Undo of a Done for: the report (the work back as it was) or a second Done's move; who entered it,
+ *                          in the Undo time, with no right to move baskets; then the step may start and be given again
  *   take back              any time today (no two minutes): one basket of several, then the rest; TAKEN_BACK ends the GIVEN row;
  *                          a whole step: the answer names no basket, its Undo gives the whole step again
  *   pause and give         a running basket: TAKE_OVER_RUNNING without a reason, with one the stretch is closed and the basket given;
@@ -78,13 +80,17 @@ const floorAt = (deviceId: string, actorId: string, permissions: Permission[], s
   deviceId,
   grants: [{ permissions, companies: [companyId], sites: [siteId], parties: 'all' }],
 })
-const office = (permissions: Permission[], parties: Grant['parties'] = 'all'): SessionContext => ({ audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions, companies: 'all', sites: 'all', parties }] })
+const office = (permissions: Permission[], parties: Grant['parties'] = 'all', sites: Grant['sites'] = 'all'): SessionContext => ({ audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions, companies: 'all', sites, parties }] })
 const OFFICE_RIGHTS: Permission[] = ['workorders.view', 'orders.view', 'production.dispatch.manage', 'production.scan.behalf']
 const SESSIONS: Record<string, SessionContext> = {
   worker: floorAt(A.phone, A.operator, ['floor.work', 'production.scan']),
   lead: floorAt(A.leadPhone, A.lead, LEAD_RIGHTS),
   otherSite: floorAt(A.otherSiteTablet, A.lead, LEAD_RIGHTS, A.siteB1, A.companyB),
   supervisor: office(OFFICE_RIGHTS),
+  // The same rights: another person, and one of the other site only. Then who may move a basket back.
+  colleague: office(OFFICE_RIGHTS),
+  supervisorB1: office(OFFICE_RIGHTS, 'all', [A.siteB1]),
+  mover: office([...OFFICE_RIGHTS, 'production.baskets.route']),
   // Production › Who had what.
   reader: office(['production.dispatch.view']),
   readerOtherBrand: office(['production.dispatch.view'], [idOf('party:P2')]),
@@ -109,7 +115,9 @@ async function replica(sql: string, values: unknown[] = []): Promise<void> {
 const run = randomBytes(4).toString('hex')
 let events = 0
 const eventId = () => `hand-${run}-${String(++events).padStart(4, '0')}`
-const call = (session: string, method: 'GET' | 'POST', url: string, payload?: unknown, key = eventId()) =>
+/** An act that carries its own client id is sent under it (onbehalf/routes.ts sameKey). */
+const keyOf = (payload: unknown): string => (payload as { readonly clientScanId?: string } | undefined)?.clientScanId ?? eventId()
+const call = (session: string, method: 'GET' | 'POST', url: string, payload?: unknown, key = keyOf(payload)) =>
   app.inject({ method, url, headers: { 'x-test-session': session, ...(method === 'GET' ? {} : { 'idempotency-key': key }) }, ...(payload === undefined ? {} : { payload: payload as object }) })
 async function ok(session: string, method: 'GET' | 'POST', url: string, payload?: unknown, status = 200): Promise<Json> {
   const response = await call(session, method, url, payload)
@@ -259,7 +267,7 @@ describe('Start for and Done for a person (N25)', () => {
     floorSafe(started.body)
     expect((await call('lead', 'POST', '/production/on-behalf/start', body)).statusCode).toBe(200)
 
-    const done = await call('lead', 'POST', '/production/on-behalf/report', { clientScanId: eventId(), bundleId: one.id, workOrderOperationId: A.cut, goodQuantity: 2, stationId, workerId: A.operator, reasonCode: 'FORGOT_TO_SCAN' })
+    const done = await call('lead', 'POST', '/production/on-behalf/report', { clientScanId: eventId(), bundleId: one.id, workOrderOperationId: A.cut, good: 2, stationId, workerId: A.operator, reasonCode: 'FORGOT_TO_SCAN' })
     expect(done.statusCode, done.body).toBe(201)
     floorSafe(done.body)
 
@@ -331,8 +339,86 @@ describe('Start for and Done for a person (N25)', () => {
     expect(row).toMatchObject({ kind: 'START', workerId: A.operator })
     expect(row!.reason).toContain(OFFICE_HAND_MARK)
     expect(await tracks(one.id)).toEqual([expect.objectContaining({ act: 'STARTED_FOR', to: A.operator, by: null, byUser: (SESSIONS.supervisor as { actorId: string }).actorId })])
-    await ok('supervisor', 'POST', '/production/on-behalf/report', { clientScanId: eventId(), bundleId: one.id, workOrderOperationId: A.cut, goodQuantity: 2, stationId, workerId: A.operator, reasonCode: 'TABLET_DOWN' }, 201)
+    await ok('supervisor', 'POST', '/production/on-behalf/report', { clientScanId: eventId(), bundleId: one.id, workOrderOperationId: A.cut, good: 2, stationId, workerId: A.operator, reasonCode: 'TABLET_DOWN' }, 201)
     expect((await tracks(one.id)).map((track) => track.act)).toEqual(['STARTED_FOR', 'DONE_FOR'])
+  })
+})
+
+describe('the office’s Undo of a Done for (N25)', () => {
+  const userOf = (session: string) => (SESSIONS[session] as { actorId: string }).actorId
+  const entry = (bundleId: string) => ({ clientScanId: eventId(), bundleId, workOrderOperationId: A.cut, workerId: A.operator, reasonCode: 'TABLET_DOWN' })
+  const startFor = (bundleId: string) => ok('supervisor', 'POST', '/production/on-behalf/start', entry(bundleId), 201)
+  const doneFor = (bundleId: string, good = 2) => ok('supervisor', 'POST', '/production/on-behalf/report', { ...entry(bundleId), good }, 201)
+  const undoOf = (doneId: string) => `/production/on-behalf/report/${doneId}/undo`
+  const undo = (doneId: string, session = 'supervisor') => ok(session, 'POST', undoOf(doneId), { clientScanId: eventId() })
+
+  it('undone once: an UNDO row voids it, one history row says so, the give of before stays open; then Start for and Give work again at this step', async () => {
+    const one = await basket()
+    await give('supervisor', A.operator, [one.id])
+    const done = await doneFor(one.id)
+    const key = eventId()
+    const undone = await ok('supervisor', 'POST', undoOf(done.scan.id), { clientScanId: key })
+    expect(undone).toMatchObject({ bundleId: one.id, replayed: false })
+    expect(await ok('supervisor', 'POST', undoOf(done.scan.id), { clientScanId: key })).toMatchObject({ undone: undone.undone, replayed: true })
+    expect((await scans(one.id)).map((row) => [row.kind, row.workerId, row.createdById])).toEqual([
+      ['REPORT', A.operator, userOf('supervisor')],
+      ['UNDO', A.operator, userOf('supervisor')],
+    ])
+    const history = await tracks(one.id)
+    expect(history.map((row) => [row.act, row.ends])).toEqual([['GIVEN', null], ['DONE_FOR', null], ['TAKEN_BACK', null]])
+    expect(history.at(-1)).toMatchObject({ from: A.operator, by: null, byUser: userOf('supervisor'), sourceType: 'OperationScan', reason: DONE_UNDONE_REASON })
+    const read = (await ok('reader', 'GET', `/production/history?basket=${one.id}`)).rows as Json[]
+    expect(read.find((row) => row.act === 'GIVEN')!.held.to).toBeNull()
+    // Undone already: nothing is left to undo.
+    expect(await no('supervisor', undoOf(done.scan.id), { clientScanId: eventId() })).toEqual(['refusal/VOIDED_ALREADY'])
+
+    const started = await startFor(one.id)
+    await ok('supervisor', 'POST', `/production/on-behalf/start/${started.scan.id}/undo`, { clientScanId: eventId() })
+    const two = await basket()
+    await undo((await doneFor(two.id)).scan.id)
+    await give('supervisor', A.second, [two.id])
+    expect((await gives(two.id)).map((row) => row.workerId)).toEqual([A.second])
+  })
+
+  it('a Done for that closed running work, with a part of the pieces: undone, the work runs again, entered by the office', async () => {
+    const one = await basket()
+    await startFor(one.id)
+    await undo((await doneFor(one.id, 1)).scan.id)
+    expect((await scans(one.id)).map((row) => row.kind)).toEqual(['START', 'REPORT', 'UNDO', 'START'])
+    expect((await scans(one.id)).every((row) => row.workerId === A.operator)).toBe(true)
+    await doneFor(one.id) // Nobody is left running for the cases below.
+  })
+
+  it('a second Done only moved the basket on: the same Undo takes the move back, with no right to move baskets', async () => {
+    const one = await basket()
+    await doneFor(one.id)
+    await ok('mover', 'POST', '/production/baskets/move', { bundleIds: [one.id], toOperationId: A.cut, kind: 'BACK', reason: 'MISTAKE', clientEventId: eventId() }, 201)
+    const again = await doneFor(one.id)
+    expect(again).toMatchObject({ scan: null, moved: true })
+    expect(await no('colleague', undoOf(again.movedGroupId), { clientScanId: eventId() })).toEqual(['refusal/NOT_YOURS'])
+    await undo(again.movedGroupId)
+    expect((await admin<{ kind: string }>('SELECT kind::text AS kind FROM "BasketMove" WHERE "bundleId" = $1 ORDER BY "serverTime", id', [one.id])).map((row) => row.kind)).toEqual(['BACK', 'FORWARD', 'UNDO'])
+    expect((await tracks(one.id)).map((row) => row.act)).toEqual(['DONE_FOR', 'SENT_BACK', 'DONE_FOR', 'MOVE_UNDONE'])
+    expect(await no('supervisor', undoOf(again.movedGroupId), { clientScanId: eventId() })).toEqual(['refusal/VOIDED_ALREADY'])
+  })
+
+  it('too late, another person, a worker’s own scan, a team leader’s entry: refused in true words; another site, another brand, the floor: not theirs', async () => {
+    const late = await basket()
+    const done = await doneFor(late.id)
+    expect(await no('colleague', undoOf(done.scan.id), { clientScanId: eventId() })).toEqual(['refusal/NOT_YOURS'])
+    for (const session of ['supervisorB1', 'otherBrand']) expect((await call(session, 'POST', undoOf(done.scan.id), { clientScanId: eventId() })).statusCode).toBe(404)
+    for (const session of ['lead', 'worker']) expect((await call(session, 'POST', undoOf(done.scan.id), { clientScanId: eventId() })).statusCode).toBe(403)
+    expect((await call('supervisor', 'POST', undoOf(newId()), { clientScanId: eventId() })).statusCode).toBe(404)
+    await replica(`UPDATE "OperationScan" SET "serverTime" = "serverTime" - interval '3 minutes' WHERE id = $1`, [done.scan.id])
+    expect(await no('supervisor', undoOf(done.scan.id), { clientScanId: eventId() })).toEqual(['refusal/UNDO_TOO_LATE'])
+
+    const own = await basket()
+    const theirs = await ok('worker', 'POST', '/production/scans', { clientScanId: eventId(), bundleId: own.id, workOrderOperationId: A.cut, good: 2 }, 201)
+    expect(await no('supervisor', undoOf(theirs.scan.id), { clientScanId: eventId() })).toEqual(['refusal/NOT_YOURS'])
+    const led = await basket()
+    const entered = await ok('lead', 'POST', '/production/on-behalf/report', { ...entry(led.id), good: 2 }, 201)
+    expect(await no('supervisor', undoOf(entered.scan.id), { clientScanId: eventId() })).toEqual(['refusal/NOT_YOURS'])
+    for (const bundleId of [late.id, own.id, led.id]) expect((await scans(bundleId)).map((row) => row.kind)).toEqual(['REPORT'])
   })
 })
 
@@ -416,7 +502,7 @@ describe('a whole order in one command (G6)', () => {
     expect(await no('lead', `/production/dispatch/orders/${orderId}/give`, { workerId: A.operator, override: pass('NOT_QUALIFIED', 'TAKE_OVER_RUNNING') })).toEqual(['refusal/NOTHING_TO_GIVE'])
 
     const stationId = (await ok('lead', 'GET', '/production/on-behalf/options')).stations[0].id
-    await ok('lead', 'POST', '/production/on-behalf/report', { clientScanId: eventId(), bundleId: done.id, workOrderOperationId: A.cut, goodQuantity: 2, stationId, workerId: A.operator, reasonCode: 'CALLED_AWAY' }, 201)
+    await ok('lead', 'POST', '/production/on-behalf/report', { clientScanId: eventId(), bundleId: done.id, workOrderOperationId: A.cut, good: 2, stationId, workerId: A.operator, reasonCode: 'CALLED_AWAY' }, 201)
 
     const undone = await ok('lead', 'POST', `/production/dispatch/give-groups/${answer.groupId}/undo`)
     expect([...undone.undone].sort()).toEqual(given.filter((bundleId) => bundleId !== done.id).sort())

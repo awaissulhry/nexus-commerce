@@ -125,12 +125,23 @@ export const doneForRequest = (input: ForPersonBody & { readonly good: number },
   idempotencyKey: clientScanId,
 })
 
-/** The one Undo of a Start for, right after it (the Undo of a Done for is the scans' own: `/production/scans/:id/undo`). */
+const undoneSchema = z.object({ undone: z.string() })
+
+/** The one Undo of a Start for, right after it. */
 export const undoStartForRequest = (scanId: string, clientScanId: string): HandRequest<{ readonly undone: string }> => ({
   method: 'POST',
   path: `/production/on-behalf/start/${seg(scanId)}/undo`,
   body: { clientScanId },
-  schema: z.object({ undone: z.string() }),
+  schema: undoneSchema,
+  idempotencyKey: clientScanId,
+})
+
+/** The office's one Undo of a Done for, right after it: its report, or its move (a phone's is the scans' own: `/production/scans/:id/undo`). */
+export const undoDoneForRequest = (doneId: string, clientScanId: string): HandRequest<{ readonly undone: string }> => ({
+  method: 'POST',
+  path: `/production/on-behalf/report/${seg(doneId)}/undo`,
+  body: { clientScanId },
+  schema: undoneSchema,
   idempotencyKey: clientScanId,
 })
 

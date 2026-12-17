@@ -1,4 +1,4 @@
-import type { OnBehalfReasonCode } from '@nexus/factory-domain/production/onbehalf/rules'
+import { DONE_UNDONE_REASON, type OnBehalfReasonCode } from '@nexus/factory-domain/production/onbehalf/rules'
 import type { CommandTools } from '../../../../core/command'
 import { trackActs, type TrackPrefetch } from '../../history/track'
 
@@ -11,7 +11,8 @@ import { trackActs, type TrackPrefetch } from '../../history/track'
  *
  * S5 N25 + N26 (owner round 2026-12-17): the same entry is a hand act of the history — one BasketTrack row DONE_FOR (to the person, by
  * the team leader on their device, or by the office user), in the report's own transaction. A second Done on behalf writes no scan (the
- * basket moves on, baskets/second-done.ts): its DONE_FOR names that move as its source.
+ * basket moves on, baskets/second-done.ts): its DONE_FOR names that move as its source. Taken back right after it, the history gets ONE
+ * more row (trackDoneUndone).
  */
 
 export interface OnBehalf {
@@ -43,6 +44,18 @@ export async function trackDoneFor(tools: CommandTools, onBehalf: OnBehalf, fact
   await trackActs(
     tools,
     [{ act: 'DONE_FOR', siteId: facts.siteId, workOrderId: facts.workOrderId, bundleId: facts.bundleId, operationId: facts.operationId, toWorkerId: onBehalf.workerId, source: facts.source, reason: onBehalf.reason, deviceTime: facts.deviceTime }],
+    { prefetch: facts.track },
+  )
+}
+
+/**
+ * S5 N25 + N26: the one history row of a Done for taken back right after it (the scans' undo, the floor's and the office's): TAKEN_BACK
+ * from its person, in these words. It names the report, which holds nothing, so it ends no row: a give of the basket stays open.
+ */
+export async function trackDoneUndone(tools: CommandTools, facts: Omit<DoneForFacts, 'source'> & { readonly workerId: string | null; readonly reportId: string; readonly undoId: string }): Promise<void> {
+  await trackActs(
+    tools,
+    [{ act: 'TAKEN_BACK', siteId: facts.siteId, workOrderId: facts.workOrderId, bundleId: facts.bundleId, operationId: facts.operationId, fromWorkerId: facts.workerId, endsSourceId: facts.reportId, source: { type: 'OperationScan', id: facts.undoId }, reason: DONE_UNDONE_REASON, deviceTime: facts.deviceTime }],
     { prefetch: facts.track },
   )
 }

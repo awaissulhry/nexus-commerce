@@ -70,7 +70,6 @@ function Container({ member, team, prefix, onLend, onClose, onChanged }: HandPer
   useEffect(() => load(), [load])
 
   const hand = useHandActs({
-    can,
     onChanged: () => {
       setStep({ kind: 'person' })
       load()

@@ -131,6 +131,9 @@ export const isHandEntry = (reason: string | null): boolean => isOnBehalfEntry(r
 /** The words of the row that closes a Start for taken back (S5 N25: every act has its one Undo). */
 export const START_UNDONE_REASON = 'Started for them by mistake: undone right after.'
 
+/** The words of the history's row when a Done for is taken back (the scans' undo). */
+export const DONE_UNDONE_REASON = 'Done for them by mistake: undone right after.'
+
 export interface StartForUndoFacts {
   /** The row to undo (its START), or null. */
   readonly target: (Pick<ScanFact, 'id' | 'deviceId' | 'deviceTime' | 'serverTime'> & { readonly kind: string; readonly reason: string | null; readonly createdById: string | null }) | null
@@ -176,6 +179,12 @@ export const OFFICE_CHAIN_REASON = Object.freeze({
 
 /** The scan's `reason` of an office count on a chain (the English words, as every entry on behalf keeps them). */
 export const officeChainReasonText = (): string => OFFICE_CHAIN_REASON.label.en
+
+/**
+ * S5 N25: a Done for entered by hand in the office (the office's mark), never a chain's count: the count has its own way back
+ * (apps/factory-api chains/take-back.ts).
+ */
+export const isOfficeDoneFor = (reason: string | null): boolean => (reason?.startsWith(`${OFFICE_HAND_MARK}:`) ?? false) && !reason!.startsWith(officeChainReasonText())
 
 /** Who entered a report for the person it names, the record's mark wherever it shows (the labour record, the worker's My day). */
 export type EnteredBy = 'LEAD' | 'OFFICE'

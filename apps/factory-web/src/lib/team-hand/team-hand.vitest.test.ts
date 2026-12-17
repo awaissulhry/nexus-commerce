@@ -4,7 +4,7 @@ import { LOCALES } from '../i18n/locales'
 import { CATALOGUE, createTranslator, messagesFor, URDU } from '../i18n/messages'
 import { ActKeys } from './act-keys'
 import { basketPieces, handActsOf, handPeopleOf, handPersonOf, handReasonOf, handShortName, HAND_HELD, HAND_REASONS, stepPieces, takeBackCount, takeBackOf, takeBackRows, takenBackOf, type HandBasket, type HandRowRead, type HandTeamRead } from './model'
-import { doneForRequest, giveBasketRequest, giveOrderRequest, giveStepRequest, reassignRequest, startForPayload, startForRequest, takeBackOrderRequest, takeBackRequest, undoGiveOrderRequest, undoStartForRequest, widerOverride } from './requests'
+import { doneForRequest, giveBasketRequest, giveOrderRequest, giveStepRequest, reassignRequest, startForPayload, startForRequest, takeBackOrderRequest, takeBackRequest, undoDoneForRequest, undoGiveOrderRequest, undoStartForRequest, widerOverride } from './requests'
 import { basketLine, forHeld, goOf, HAND_ACTS_NS, heldLines, personLine, stillWholeLine } from './words'
 
 /**
@@ -174,6 +174,7 @@ describe('S5 N25 — the requests', () => {
     const done = doneForRequest({ ...entry, good: 12, reasonCode: 'OTHER', note: 'no hands' }, 'client-0002', OVER)
     expect(done).toMatchObject({ path: '/production/on-behalf/report', body: { good: 12, note: 'no hands', override: OVER }, idempotencyKey: 'client-0002' })
     expect(undoStartForRequest('scan-1', 'client-0003')).toMatchObject({ path: '/production/on-behalf/start/scan-1/undo', body: { clientScanId: 'client-0003' } })
+    expect(undoDoneForRequest('scan-2', 'client-0004')).toMatchObject({ path: '/production/on-behalf/report/scan-2/undo', body: { clientScanId: 'client-0004' }, idempotencyKey: 'client-0004' })
   })
 
   it('warnings asked one after the other: the codes grow, the reason of the last window stands', () => {

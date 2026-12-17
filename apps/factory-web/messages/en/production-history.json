@@ -52,6 +52,8 @@
     "given": "Given {from} → {to}",
     "held": "Held {time}",
     "moved": "{from} → {to}",
+    "startUndone": "Started for them by mistake: undone right after.",
+    "doneUndone": "Done for them by mistake: undone right after.",
     "min": "{m} min",
     "hours": "{h} h {m} min",
     "days_one": "{count} day",

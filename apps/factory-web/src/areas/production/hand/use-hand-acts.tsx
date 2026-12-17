@@ -16,7 +16,7 @@ import { goOf, HAND_ACTS_NS, type ForAct } from '../../../lib/team-hand/words'
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { sendHand } from './api'
-import { askedNow, backOfDone, HAND_NS, handLost, handRefusalWords, handWarningWords, undoOfGive, undoOfOrder, undoOfStart, undoOfTakeBack, undoSaid, type HandCan, type HandUndo } from './model'
+import { askedNow, HAND_NS, handLost, handRefusalWords, handWarningWords, undoOfDone, undoOfGive, undoOfOrder, undoOfStart, undoOfTakeBack, undoSaid, type HandUndo } from './model'
 import { ForWindow } from './view/ForWindow'
 import './hand.css'
 
@@ -85,14 +85,13 @@ export interface HandActs {
 }
 
 export interface HandActsHost {
-  readonly can: HandCan
   /** Something changed (an act, its Undo, or somebody else meanwhile): read again. */
   readonly onChanged: () => void
   /** An act went: the host closes its window, so the toast's Undo can be pressed (an open DS window makes the page under it inert). */
   readonly onDone: () => void
 }
 
-export function useHandActs({ can, onChanged, onDone }: HandActsHost): HandActs {
+export function useHandActs({ onChanged, onDone }: HandActsHost): HandActs {
   const api = useOfficeApi()
   const t = useT(HAND_NS)
   const th = useT(HAND_ACTS_NS)
@@ -105,28 +104,28 @@ export function useHandActs({ can, onChanged, onDone }: HandActsHost): HandActs 
   const keys = useRef(new ActKeys())
   const lostEntry = useRef<{ readonly body: string; readonly id: string } | null>(null)
 
-  const say = (words: string, undo?: { readonly words: string; readonly done: string; readonly requests: HandUndo } | null) => {
-    if (!undo) return toast(words, 'success')
-    const requests = undo.requests.map((request) => ({ ...request, idempotencyKey: request.idempotencyKey ?? newIdempotencyKey() }))
-    toast(<UndoLine words={words} undo={undo.words} onUndo={() => runUndo(requests, undo.done)} />, 'success', { duration: UNDO_MS })
+  const say = (words: string, undo?: HandUndo | null) => {
+    if (!undo || undo.length === 0) return toast(words, 'success')
+    const requests = undo.map((request) => ({ ...request, idempotencyKey: request.idempotencyKey ?? newIdempotencyKey() }))
+    toast(<UndoLine words={words} undo={t('undo.undo')} onUndo={() => runUndo(requests)} />, 'success', { duration: UNDO_MS })
   }
 
   /** The Undo: its requests in order; what changed since stays and is said. true: over (the button goes); false: it may be pressed again. */
-  const runUndo = async (requests: HandUndo, done: string): Promise<boolean> => {
+  const runUndo = async (requests: HandUndo): Promise<boolean> => {
     let went = 0
-    let said: ReturnType<typeof undoSaid> = 'undo.changed'
+    let said = t('undo.changed')
     for (const request of requests) {
       try {
         if (!nothingDone(await sendHand(api, request))) went++
       } catch (error) {
-        said = undoSaid(error)
+        said = undoSaid(error, t)
         if (handLost(error)) {
-          toast(t(said), 'danger')
+          toast(said, 'danger')
           return false
         }
       }
     }
-    toast(t(went > 0 ? done : said), went > 0 ? 'success' : 'danger')
+    toast(went > 0 ? t('undo.done') : said, went > 0 ? 'success' : 'danger')
     onChanged()
     return true
   }
@@ -183,20 +182,18 @@ export function useHandActs({ can, onChanged, onDone }: HandActsHost): HandActs 
 
   // ---- the acts --------------------------------------------------------------------------------------------------------------------
 
-  const undoIt = (requests: HandUndo | null) => (requests && requests.length > 0 ? { words: t('undo.undo'), done: 'undo.done', requests } : null)
-
   const give: HandActs['give'] = (who, basket) =>
     void run({
       words: t('act.giveTo', { name: who.label }),
       requests: [(override) => giveBasketRequest(who.key, [basket.bundleId], override)],
-      done: ([answer], passed) => say(t('said.given', { code: basketNameOf(basket.code), name: who.label }), undoIt(answer ? undoOfGive(answer.value, basket.bundleId, passed ?? undefined) : null)),
+      done: ([answer], passed) => say(t('said.given', { code: basketNameOf(basket.code), name: who.label }), answer ? undoOfGive(answer.value, basket.bundleId, passed ?? undefined) : null),
     })
 
   const giveOrder: HandActs['giveOrder'] = (who, order) =>
     void run({
       words: t('act.giveOrderTo', { name: who.label }),
       requests: [(override) => giveOrderRequest(order.salesOrderId, who.key, override)],
-      done: ([answer]) => say(t('said.orderGiven', { number: order.number, name: who.label, count: answer?.value.gives.reduce((sum, one) => sum + one.bundleIds.length, 0) ?? 0 }), undoIt(answer ? undoOfOrder(answer.value) : null)),
+      done: ([answer]) => say(t('said.orderGiven', { number: order.number, name: who.label, count: answer?.value.gives.reduce((sum, one) => sum + one.bundleIds.length, 0) ?? 0 }), answer ? undoOfOrder(answer.value) : null),
     })
 
   const takeBack: HandActs['takeBack'] = (who, rows) => {
@@ -208,7 +205,7 @@ export function useHandActs({ can, onChanged, onDone }: HandActsHost): HandActs 
         const taken = answers.map((answer) => takenBackOf(rows[answer.index]!, answer.value.takenBack))
         const baskets = answers.flatMap((answer) => rows[answer.index]!.baskets)
         const words = baskets.length === 1 ? t('said.takenBack', { code: basketNameOf(baskets[0]!.code), name: who.label }) : t('said.takenBackAll', { count: baskets.length, name: who.label })
-        say(words, undoIt(undoOfTakeBack(who.key, taken, passed ?? undefined)))
+        say(words, undoOfTakeBack(who.key, taken, passed ?? undefined))
       },
     })
   }
@@ -238,9 +235,8 @@ export function useHandActs({ can, onChanged, onDone }: HandActsHost): HandActs 
         setEntry(null)
         const named = { code: basketNameOf(basket.code), name: who.label }
         if (!answer) return
-        if (act === 'start') return say(t('said.started', named), undoIt(undoOfStart(answer.value, newIdempotencyKey())))
-        const back = backOfDone(answer.value, basket, can, newIdempotencyKey())
-        say(t('said.done', named), back?.kind === 'moveBack' ? { words: t('undo.moveBack'), done: 'undo.movedBack', requests: back.requests } : undoIt(back?.requests ?? null))
+        if (act === 'start') return say(t('said.started', named), undoOfStart(answer.value, newIdempotencyKey()))
+        say(t('said.done', named), undoOfDone(answer.value, newIdempotencyKey()))
       },
     })
   }

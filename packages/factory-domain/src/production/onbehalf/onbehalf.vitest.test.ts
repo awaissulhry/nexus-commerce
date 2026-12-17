@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FLOOR_SHARED_PERMISSIONS, FACTORY_PERMISSIONS } from '../../auth/permissions/catalogue'
 import { templateOf } from '../../auth/roles/templates'
-import { enteredByOf, handReasonText, isHandEntry, isOnBehalfEntry, OFFICE_CHAIN_REASON, officeChainReasonText, officeChainRefusal, onBehalfReasonText, onBehalfRefusal, severalWords, startForUndoRefusal, undoViewer, type OfficeChainFacts, type OnBehalfFacts, type StartForUndoFacts } from './rules'
+import { enteredByOf, handReasonText, isHandEntry, isOfficeDoneFor, isOnBehalfEntry, OFFICE_CHAIN_REASON, officeChainReasonText, officeChainRefusal, onBehalfReasonText, onBehalfRefusal, severalWords, startForUndoRefusal, undoViewer, type OfficeChainFacts, type OnBehalfFacts, type StartForUndoFacts } from './rules'
 
 const facts: OnBehalfFacts = { scanSubject: 'WORKER', leadId: 'lead', workerId: 'person', personHere: true, acknowledged: true, stationHere: true, reasonCode: 'BADGE_MISSING', note: null }
 
@@ -103,6 +103,14 @@ describe('several bundles at once (MES-100)', () => {
     expect(severalWords({ finished: 3, refused: 0, good: 60, scrap: 0, rework: 0 })).toBe('3 bundles finished · 60 good')
     expect(severalWords({ finished: 1, refused: 1, good: 18, scrap: 1, rework: 1 })).toBe('1 bundle finished · 18 good · 1 scrap · 1 rework · 1 refused')
     expect(severalWords({ finished: 0, refused: 2, good: 0, scrap: 0, rework: 0 })).toBe('0 bundles finished · 0 good · 2 refused')
+  })
+})
+
+describe('the office\'s Undo of a Done for (S5 N25)', () => {
+  it('only what was entered by hand in the office: never a person\'s own scan, a team leader\'s entry or a chain\'s count', () => {
+    expect(isOfficeDoneFor(handReasonText('OFFICE', 'TABLET_DOWN', null))).toBe(true)
+    expect(isOfficeDoneFor(handReasonText('OFFICE', 'OTHER', 'counted on the chain'))).toBe(true)
+    for (const reason of [null, 'The seam opened', handReasonText('LEAD', 'TABLET_DOWN', null), officeChainReasonText()]) expect(isOfficeDoneFor(reason), String(reason)).toBe(false)
   })
 })
 

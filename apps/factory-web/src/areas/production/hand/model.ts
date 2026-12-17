@@ -1,9 +1,8 @@
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { z } from 'zod'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Translate } from '../../../lib/i18n/messages'
 import { handShortName, type HandBasket, type TakenBack } from '../../../lib/team-hand/model'
-import { giveBasketRequest, giveStepRequest, reassignRequest, takeBackRequest, undoGiveOrderRequest, undoStartForRequest, type HandAssigned, type HandOrderGiven, type HandRequest, type HandScanAnswer } from '../../../lib/team-hand/requests'
+import { giveBasketRequest, giveStepRequest, reassignRequest, takeBackRequest, undoDoneForRequest, undoGiveOrderRequest, undoStartForRequest, type HandAssigned, type HandOrderGiven, type HandRequest, type HandScanAnswer } from '../../../lib/team-hand/requests'
 import type { OverrideWarning } from '../../../lib/window-shell/override'
 import type { OfficeHandBasket, OfficeHandPerson, OfficeHands } from './api'
 
@@ -17,15 +16,12 @@ export const HAND_NS = 'production-hand'
 /** The rights of the hand acts: giving and taking back; Start for and Done for. */
 export const GIVE_RIGHT = 'production.dispatch.manage'
 export const BEHALF_RIGHT = 'production.scan.behalf'
-/** Moving a basket back (what a Done for that moved nothing by hand is put right with). */
-export const ROUTE_RIGHT = 'production.baskets.route'
 
 export interface HandCan {
   readonly give: boolean
   readonly behalf: boolean
-  readonly back: boolean
 }
-export const handCanOf = (permissions: readonly string[]): HandCan => ({ give: permissions.includes(GIVE_RIGHT), behalf: permissions.includes(BEHALF_RIGHT), back: permissions.includes(ROUTE_RIGHT) })
+export const handCanOf = (permissions: readonly string[]): HandCan => ({ give: permissions.includes(GIVE_RIGHT), behalf: permissions.includes(BEHALF_RIGHT) })
 
 // ---- "Give it to": a person and their state ----------------------------------------------------------------------------------------
 
@@ -101,13 +97,18 @@ export const handWarningWords = (warnings: readonly OverrideWarning[], t: Transl
 export const askedNow = (warnings: readonly OverrideWarning[], passed: readonly string[]): OverrideWarning[] => warnings.filter((warning) => !passed.includes(warning.code))
 
 /** The refusals said in this web's own words; any other keeps the API's (it names what to do), no answer: the page's line. */
-const SAID_REFUSALS = ['ALREADY_REPORTED', 'BUNDLE_NOT_OPEN', 'WHOLE_STEP_SHARED', 'NOT_GIVEN', 'NOTHING_TO_GIVE', 'NOTHING_TO_TAKE_BACK'] as const
+const SAID_REFUSALS: readonly string[] = ['ALREADY_REPORTED', 'BUNDLE_NOT_OPEN', 'WHOLE_STEP_SHARED', 'NOT_GIVEN', 'NOTHING_TO_GIVE', 'NOTHING_TO_TAKE_BACK']
+const refusalOf = (error: unknown) => (isApiError(error) ? error.issues.find((issue) => issuePath(issue).startsWith('refusal/')) : undefined)
+const codeOf = (error: unknown): string => {
+  const refusal = refusalOf(error)
+  return refusal ? issuePath(refusal).slice('refusal/'.length) : ''
+}
+
 export function handRefusalWords(error: unknown, t: Translate): string {
   if (!isApiError(error)) return t('said.failed')
-  const refusal = error.issues.find((issue) => issuePath(issue).startsWith('refusal/'))
-  const code = refusal ? issuePath(refusal).slice('refusal/'.length) : null
-  if (code && (SAID_REFUSALS as readonly string[]).includes(code)) return t(`refused.${code}`)
-  return refusal?.message || error.issues[0]?.message || t(error.kind === 'conflict' || error.kind === 'not_found' ? 'said.changed' : 'said.failed')
+  const code = codeOf(error)
+  if (SAID_REFUSALS.includes(code)) return t(`refused.${code}`)
+  return refusalOf(error)?.message || error.issues[0]?.message || t(error.kind === 'conflict' || error.kind === 'not_found' ? 'said.changed' : 'said.failed')
 }
 
 /** No answer came back: the act may have been done, so the same act keeps its key. */
@@ -129,17 +130,19 @@ export const undoOfTakeBack = (workerId: string, taken: readonly TakenBack[], ov
   ...taken.flatMap((one) => one.wholeSteps.map((operationId) => giveStepRequest(workerId, operationId, override))),
 ]
 export const undoOfStart = (answer: HandScanAnswer, clientScanId: string): HandUndo | null => (answer.scan ? [undoStartForRequest(answer.scan.id, clientScanId)] : null)
-
-/**
- * A Done for that the server recorded as a move (the step was reported already) is undone as that move. A report itself has no Undo in
- * the office (the scans' undo is the floor device's own): the basket is moved back to the step it was done at, which the history says as
- * "Sent back" — its button says so ("Move it back"), never "Undo". null: the person may not move baskets back.
- */
-export function backOfDone(answer: HandScanAnswer, basket: Pick<HandBasket, 'bundleId' | 'operationId'>, can: HandCan, clientEventId: string): { readonly kind: 'undo' | 'moveBack'; readonly requests: HandUndo } | null {
-  if (answer.movedGroupId) return { kind: 'undo', requests: [{ method: 'POST', path: `/production/baskets/moves/${encodeURIComponent(answer.movedGroupId)}/undo`, body: { clientEventId }, schema: z.unknown(), idempotencyKey: clientEventId }] }
-  if (!can.back || !basket.operationId) return null
-  return { kind: 'moveBack', requests: [{ method: 'POST', path: '/production/baskets/move', body: { bundleIds: [basket.bundleId], toOperationId: basket.operationId, kind: 'BACK', reason: 'MISTAKE', clientEventId }, schema: z.unknown(), idempotencyKey: clientEventId }] }
+/** A Done for is undone by what it answered: its report, or the move of a step that was reported already (a second Done). */
+export function undoOfDone(answer: HandScanAnswer, clientScanId: string): HandUndo | null {
+  const doneId = answer.scan?.id ?? answer.movedGroupId
+  return doneId ? [undoDoneForRequest(doneId, clientScanId)] : null
 }
 
-/** What an Undo that did not go says: somebody changed it after you, or no answer. */
-export const undoSaid = (error: unknown): 'undo.changed' | 'undo.failed' => (isApiError(error) && ['conflict', 'not_found', 'invalid'].includes(error.kind) ? 'undo.changed' : 'undo.failed')
+/** Why an Undo may not go any more: the reasons it says in its own words. */
+export const UNDO_REFUSALS: readonly string[] = ['NOT_YOURS', 'NOT_LAST', 'UNDO_TOO_LATE', 'VOIDED_ALREADY', 'NEXT_REPORTED']
+
+/** What an Undo that did not go says: its true reason; with none, somebody changed it after you, or no answer came. */
+export function undoSaid(error: unknown, t: Translate): string {
+  const code = codeOf(error)
+  if (UNDO_REFUSALS.includes(code)) return t(`undo.${code}`)
+  if (SAID_REFUSALS.includes(code)) return t(`refused.${code}`)
+  return t(isApiError(error) && ['conflict', 'not_found', 'invalid'].includes(error.kind) ? 'undo.changed' : 'undo.failed')
+}

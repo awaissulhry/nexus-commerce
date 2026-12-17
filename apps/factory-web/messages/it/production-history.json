@@ -52,6 +52,8 @@
     "given": "Assegnato {from} → {to}",
     "held": "Tenuto {time}",
     "moved": "{from} → {to}",
+    "startUndone": "Avviato per errore: annullato subito dopo.",
+    "doneUndone": "Fatto per errore: annullato subito dopo.",
     "min": "{m} min",
     "hours": "{h} h {m} min",
     "days_one": "{count} giorno",

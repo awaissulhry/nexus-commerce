@@ -188,7 +188,6 @@ function Host({ card, people, prefix, onClose, onChanged }: BasketWindowHostProp
   useEffect(() => loadHands(), [loadHands])
   const handCan = useMemo(() => handCanOf(perms), [perms])
   const hand = useHandActs({
-    can: handCan,
     onChanged: () => {
       onChanged()
       loadBasket()

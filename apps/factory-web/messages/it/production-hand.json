@@ -77,10 +77,13 @@
   },
   "undo": {
     "undo": "Annulla",
-    "moveBack": "Riportalo indietro",
     "done": "Annullato.",
-    "movedBack": "Riportato alla sua fase.",
     "changed": "Qualcuno l'ha cambiato dopo di te. Resta com'è.",
-    "failed": "L'annullamento non è andato a buon fine. Riprova."
+    "failed": "L'annullamento non è andato a buon fine. Riprova.",
+    "NOT_YOURS": "L'ha inserito un'altra persona: solo lei può annullarlo.",
+    "NOT_LAST": "Dopo è stato registrato altro su questo cesto. Resta com'è.",
+    "UNDO_TOO_LATE": "Sono passati più di 2 minuti: resta com'è.",
+    "VOIDED_ALREADY": "È già stato annullato.",
+    "NEXT_REPORTED": "La fase successiva ha già questo cesto. Resta com'è."
   }
 }

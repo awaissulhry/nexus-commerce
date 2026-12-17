@@ -42,6 +42,9 @@ export const undoStartForContract = defineContract({
   response: { 200: output({ undone: id(), bundleId: id(), replayed: z.boolean() }) },
 })
 
+/** S5 N25: the office's one Undo of a Done for (./undo-report.ts): what the Done for answered, its `scan.id` or its `movedGroupId`. */
+export const undoDoneForContract = defineContract({ params: input({ doneId: id() }), body: undoStartForContract.body, response: undoStartForContract.response })
+
 export const optionsContract = defineContract({
   /** The office names the site; a floor device reads its own. */
   querystring: input({ siteId: id().optional() }),

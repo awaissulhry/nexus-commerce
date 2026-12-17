@@ -77,10 +77,13 @@
   },
   "undo": {
     "undo": "Undo",
-    "moveBack": "Move it back",
     "done": "Undone.",
-    "movedBack": "Moved back to its step.",
     "changed": "Somebody changed it after you. It stays as it is.",
-    "failed": "Undo did not go through. Try again."
+    "failed": "Undo did not go through. Try again.",
+    "NOT_YOURS": "Somebody else entered it: only they can undo it.",
+    "NOT_LAST": "Something was recorded on this basket after it. It stays as it is.",
+    "UNDO_TOO_LATE": "More than 2 minutes passed: it stays as it is.",
+    "VOIDED_ALREADY": "It was undone already.",
+    "NEXT_REPORTED": "The next step has this basket already. It stays as it is."
   }
 }
