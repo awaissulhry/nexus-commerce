@@ -78,7 +78,7 @@ export function setShareNotify(api: ApiClient, on: boolean, idempotencyKey: stri
 }
 
 const presignedSchema = z.object({ method: z.string(), url: z.string(), headers: z.record(z.string(), z.string()), expiresAt: z.string() })
-const uploadedSchema = z.object({ id: z.string(), originalName: z.string(), contentType: z.string(), sizeBytes: z.number(), status: z.enum(['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED', 'DELETED']) })
+const uploadedSchema = z.object({ id: z.string(), originalName: z.string(), contentType: z.string(), sizeBytes: z.number(), status: z.enum(['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED', 'DELETED', /* s3-files (N11) */ 'REMOVED']) })
 const announcedSchema = z.object({ file: uploadedSchema, upload: presignedSchema })
 const completedSchema = z.object({ file: uploadedSchema })
 

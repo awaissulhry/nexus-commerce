@@ -137,6 +137,20 @@ export const SENT_LINE_REMOVED_ACTION = 'portalOrdering.removeSentLine'
  * so it is on no customer list and reads "A change" (OTHER) in the office's log.
  */
 export const SENT_HEADER_CHANGED_ACTION = 'portalOrdering.changeSentHeader'
+/**
+ * s3-files (owner round 2026-12-17, Session 3 PR 1, N11): a file of the order's family renamed, replaced by a new version, removed (its
+ * bytes stay) or put back — by the office (its own command's row) or by the customer in the portal (the person's own row, written after
+ * the system's write as every portal file write). Both doors read them (the portal: only rows on a file shared with it). The system's
+ * own write of a portal act carries another action (not named here: the office reads it as "A change" by the system, as before).
+ */
+export const FILE_RENAMED_ACTION = 'files.rename'
+export const FILE_REPLACED_ACTION = 'files.requestVersion'
+export const FILE_REMOVED_ACTION = 'files.remove'
+export const FILE_PUT_BACK_ACTION = 'files.putBack'
+export const PORTAL_FILE_RENAMED_ACTION = 'portal.files.rename'
+export const PORTAL_FILE_REPLACED_ACTION = 'portal.files.replace'
+export const PORTAL_FILE_REMOVED_ACTION = 'portal.files.remove'
+export const PORTAL_FILE_PUT_BACK_ACTION = 'portal.files.putBack'
 
 /**
  * s2-lines-tabs (session 2 PR 3 of 2026-12-17, O1): the new lines a customer asks for after Confirm, each a row on its sales order (asked,
@@ -192,6 +206,11 @@ export const ORDER_LOG_ACTIONS = [
   // owr-s2-9b: the customer's answer to the file that came — on the customer's ALLOW-list (both doors read it).
   'FILE_ACCEPTED',
   'FILE_ASKED_AGAIN',
+  // s3-files (N11): a file renamed, replaced, removed or put back — on the customer's ALLOW-list (both doors read it).
+  'FILE_RENAMED',
+  'FILE_REPLACED',
+  'FILE_REMOVED',
+  'FILE_PUT_BACK',
   // owb-b7 (S2 ask 09:18, S5 ask 09:28; the base's allow-list): OFFICE words only — none of their actions is on the customer's
   // ALLOW-list below (the customer never reads the floor restriction, who answered a notice, a download, who was given the order,
   // a basket's move or a route change).
@@ -265,6 +284,11 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   // owr-s2-9b: icons the log already draws (LOG_ICONS): no new icon.
   FILE_ACCEPTED: 'circle-check',
   FILE_ASKED_AGAIN: 'rotate-ccw',
+  // s3-files: icons the log already draws (LOG_ICONS): no new icon.
+  FILE_RENAMED: 'pencil',
+  FILE_REPLACED: 'file-plus',
+  FILE_REMOVED: 'archive',
+  FILE_PUT_BACK: 'undo-2',
   RESTRICTION_CHANGED: 'lock',
   NOTICE_ANSWERED: 'hand-coins',
   FILES_DOWNLOADED: 'download',
@@ -346,6 +370,15 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   [LINE_ASK_REFUSED_ACTION]: 'LINE_ASK_REFUSED',
   [LINE_DETAILS_CHANGED_ACTION]: 'LINE_CHANGED',
   [LINE_SHIP_TO_CHANGED_ACTION]: 'DELIVER_TO',
+  // s3-files (N11)
+  [FILE_RENAMED_ACTION]: 'FILE_RENAMED',
+  [FILE_REPLACED_ACTION]: 'FILE_REPLACED',
+  [FILE_REMOVED_ACTION]: 'FILE_REMOVED',
+  [FILE_PUT_BACK_ACTION]: 'FILE_PUT_BACK',
+  [PORTAL_FILE_RENAMED_ACTION]: 'FILE_RENAMED',
+  [PORTAL_FILE_REPLACED_ACTION]: 'FILE_REPLACED',
+  [PORTAL_FILE_REMOVED_ACTION]: 'FILE_REMOVED',
+  [PORTAL_FILE_PUT_BACK_ACTION]: 'FILE_PUT_BACK',
   // ---- owb-b7: office rows only (never CUSTOMER_ALLOWED_ACTIONS) ----
   // S2 owb-of1 (ask 09:18): Restrict on the floor or open it again (before/after floorRestricted); a customer's "I paid" notice
   // answered (after { noticeId, state }); Download all (after { files, leftOut }); the order given to the designer (after { userId, added }).
@@ -452,6 +485,16 @@ export const CUSTOMER_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   LINE_ASK_REFUSED_ACTION,
   LINE_DETAILS_CHANGED_ACTION,
   LINE_SHIP_TO_CHANGED_ACTION,
+  // s3-files (N11): a file shared with the customer renamed, replaced, removed or put back, by either side (the builder keeps a FILE row
+  // only when the file is shared with it: visibleFileIds).
+  FILE_RENAMED_ACTION,
+  FILE_REPLACED_ACTION,
+  FILE_REMOVED_ACTION,
+  FILE_PUT_BACK_ACTION,
+  PORTAL_FILE_RENAMED_ACTION,
+  PORTAL_FILE_REPLACED_ACTION,
+  PORTAL_FILE_REMOVED_ACTION,
+  PORTAL_FILE_PUT_BACK_ACTION,
 ])
 
 /**

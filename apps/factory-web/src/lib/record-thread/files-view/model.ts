@@ -5,6 +5,7 @@ import { namedSeries, pricedLockedOf } from '../files/model' // F-CP-144
 import { isPicture } from '@nexus/factory-domain/files/thumbs/strip' // F-OP-125: the previews route's own picture rule
 import type { ViewerFile } from '../popups/model' // F-OP-127
 import type { AsksState } from './asks/asks' // F-OF-201
+import type { RemovedFile } from './tiles' // s3-files: "Removed (n)"
 
 /**
  * B-TH-299 — the Files view (threads plan T9; features T9-F01…F06, F09, F10, F13): every file of ONE record (its POST /files
@@ -239,6 +240,9 @@ export interface OrderFile {
     readonly state?: OrderFileState | null
     /** B-OF-003 (S3): a DDT's paper — the shipment it travels with; fx5w (W-12, fx5s): when it left and its DDT's number (each optional). */
     readonly shipment?: { readonly id: string; readonly label: string; readonly shippedOn?: string | null; readonly ddtNumber?: string | null } | null
+    /** s3-files (contract § 4): who sent it — the customer's side or the factory's, and the name the reader may read; absent: not said. */
+    readonly side?: 'CUSTOMER' | 'FACTORY' | null
+    readonly name?: string | null
   }
   readonly line: { readonly id: string; readonly seq: number } | null
   readonly audience: OrderFileAudience
@@ -273,6 +277,8 @@ export interface OrderFile {
   readonly askId?: string | null
   /** owr-s2-16 (owr-s2-9c): the earlier versions of its document, newest first (ORDER / LINES files only; absent: not said). */
   readonly earlier?: readonly { readonly versionNo: number; readonly name: string; readonly at: string }[]
+  /** s3-files (contract § 4): what this reader may change on it (the server says yes again); absent: tiles.ts tileChangeOf decides. */
+  readonly canChange?: { readonly rename: boolean; readonly replace: boolean; readonly remove: boolean }
 }
 
 /** F-OP-125 (B5): a made-to-measure line's newest worksheet (body data; opened by the made-to-measure route, each opening recorded). */
@@ -354,7 +360,7 @@ export interface OrderFilesModel {
   /** "Add files…": the upload being asked (where it goes, what it is, who sees it), or null. */
   readonly upload?: UploadAsk | null
   /** The last upload's outcome: files refused (with why) and files the virus scan holds (said, never lost: F5-B6). */
-  readonly uploadOutcome?: { readonly refused: readonly { readonly name: string; readonly reason: string }[]; readonly held: readonly string[] }
+  readonly uploadOutcome?: { readonly refused: readonly { readonly name: string; readonly reason: string }[]; readonly held: readonly string[]; /** s3-files: how many of the same upload are on the order. */ readonly added?: number }
   // ---- end F-OF-101 / F-OF-103
   /** F-OF-201: "Waiting for files" — what the reader may do, the open window, its picks, a refusal (use-file-asks); absent: no band. */
   readonly asks?: AsksState
@@ -374,6 +380,16 @@ export interface OrderFilesModel {
   /** The reader sees prices (the price grain): "Prices · This file has prices" in Add a file and Versions and details; absent: as before. */
   readonly seesPrices?: boolean
   // ---- end owr-s2-13
+  // ---- s3-files (N11, N31): the ONE list's own state ----
+  /** "Removed (n)": the order's removed files (the read with `?removed=true`; null while it is read); absent: no fold. */
+  readonly removed?: { readonly files: readonly RemovedFile[] | null; readonly problem: boolean } | null
+  /** The last Remove (a toast "File removed · Undo"; `seq` grows with each remove); null: none. */
+  readonly undo?: { readonly seq: number; readonly ids: readonly string[] } | null
+  /** The files being removed or put back now (their buttons wait). */
+  readonly moving?: readonly string[]
+  /** The file the customer changed after the print (its tile says so); null: none. */
+  readonly changedAfterPrint?: string | null
+  // ---- end s3-files
 }
 
 /**
@@ -416,13 +432,13 @@ export function orderBulkReach(chosen: readonly OrderFile[], orderId: string, in
  * F-SA-238: the portal read (GET /portal/sales-orders/:orderId/files, B-SA-037) as the body reads it — the customer's groups, every file
  * shared with it (no audience, no "also on", nothing counted), labels by the customer's own numbers (a record with none: no chip).
  */
-export function portalFilesRead(read: { readonly order: { readonly id: string }; readonly groups: readonly { readonly key: string; readonly words: { readonly it: string; readonly en: string }; readonly files: readonly { readonly id: string; readonly name: string; readonly kind: string; readonly category: string | null; readonly documentWords: { readonly it: string; readonly en: string } | null; readonly contentType: string; readonly sizeBytes: number; readonly versionNo: number; readonly at: string; readonly from: { readonly type: string; readonly id: string; readonly label: string | null }; readonly line: { readonly id: string; readonly seq: number } | null; readonly inThread?: { readonly messageId: string } | null }[] }[]; readonly total: number }, ownNumber: string): OrderFilesRead {
+export function portalFilesRead(read: { readonly order: { readonly id: string }; readonly groups: readonly { readonly key: string; readonly words: { readonly it: string; readonly en: string }; readonly files: readonly { readonly id: string; readonly name: string; readonly kind: string; readonly category: string | null; readonly documentWords: { readonly it: string; readonly en: string } | null; readonly contentType: string; readonly sizeBytes: number; readonly versionNo: number; readonly at: string; readonly from: { readonly type: string; readonly id: string; readonly label: string | null; /* s3-files */ readonly side?: 'CUSTOMER' | 'FACTORY' | null; readonly name?: string | null }; readonly line: { readonly id: string; readonly seq: number } | null; readonly inThread?: { readonly messageId: string } | null; /* s3-files */ readonly canChange?: { readonly rename: boolean; readonly replace: boolean; readonly remove: boolean } }[] }[]; readonly total: number }, ownNumber: string): OrderFilesRead {
   return {
     order: { id: read.order.id, number: ownNumber },
     groups: read.groups.map((group) => ({
       key: group.key,
       words: group.words,
-      files: group.files.map((file) => ({ ...file, from: { type: file.from.type, id: file.from.id, label: file.from.label ?? '' }, audience: 'CUSTOMER_CAN_SEE' as const, bodyData: false, alsoOn: [], alsoOnOther: 0, inThread: file.inThread ?? null /* owr-s2-c6 */ })),
+      files: group.files.map((file) => ({ ...file, from: { type: file.from.type, id: file.from.id, label: file.from.label ?? '', ...(file.from.side ? { side: file.from.side } : {}), ...(file.from.name ? { name: file.from.name } : {}) }, audience: 'CUSTOMER_CAN_SEE' as const, bodyData: false, alsoOn: [], alsoOnOther: 0, inThread: file.inThread ?? null /* owr-s2-c6 */ })),
       worksheets: [], // F-OP-125: none in the portal
       leftOut: 0,
       measurementsLeftOut: 0,
@@ -826,7 +842,7 @@ export type FileActWindow =
   | { readonly kind: 'rename'; readonly items: readonly [ActItem]; readonly name: string }
   | { readonly kind: 'delete'; readonly items: readonly ActItem[]; readonly reason: string }
   /** owr-s2-13 (M-59; prototype files.js `fdoc`): "Versions and details…" on one file — a new version's name, the delete's why as typed. */
-  | { readonly kind: 'details'; readonly fileId: string; readonly name: string; readonly reason: string }
+  | { readonly kind: 'details'; readonly fileId: string; readonly name: string; readonly reason: string; /** s3-files: "Replace…" / "Versions…" — the window's versions and new version only (no who can see, prices or delete). */ readonly only?: 'versions' }
 
 export interface FileActsState {
   readonly window: FileActWindow | null

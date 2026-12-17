@@ -573,3 +573,19 @@ describe('drafts kept with us (links.frame "Finish later")', () => {
     expect((await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'links.purgeDrafts'`))[0]!.n).toBeGreaterThanOrEqual(1)
   })
 })
+
+// ---- s3-files (owner round 2026-12-17, N31; contract § 6, § 8): a file marked priced after its link was made goes only while the link's
+// maker still sees prices and makes links (here a session with no price right): the download refuses it, in the words of a file gone.
+describe('s3-files: a file marked priced since the link was made', () => {
+  it('is no longer handed out by the link when its maker does not see prices', async () => {
+    const fileId = await storeFile('Made-up price list.pdf')
+    const made = await share({ purpose: 'SECURE_FILE', companyId: T.companyA, partyId: T.P1, contactId: T.buyer, fileIds: [fileId] })
+    const linkToken = decodeURIComponent(String(made.url).split('#token=')[1] ?? '')
+    const before = await asLink(linkToken, 'POST', `/link/files/${fileId}/download`, {})
+    expect(before.statusCode, before.body).toBe(200)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET priced = true WHERE id = '${fileId}'; COMMIT;`)
+    const refused = await asLink(linkToken, 'POST', `/link/files/${fileId}/download`, {})
+    expect(refused.statusCode, refused.body).toBe(409)
+    expect(refused.json().error.message).toBe('This file is no longer available. Ask the sender for it.')
+  })
+})
