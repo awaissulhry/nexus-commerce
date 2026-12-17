@@ -8,7 +8,7 @@ import type { ComposeField } from '../../../lib/request-compose/model'
 import {
   createFromMail,
   createInquiry,
-  findStyles,
+  findEveryStyle,
   listRequestCustomers,
   readCustomerFacts,
   readMailDraft,
@@ -125,7 +125,7 @@ export function useNewRequest(facts: NewRequestFacts): { model: NewRequestModel 
   useEffect(() => {
     if (!open || !can.styles || styles) return
     setStyles({ items: null, problem: null })
-    findStyles(api, '')
+    findEveryStyle(api)
       .then((items) => setStyles({ items, problem: null }))
       .catch((error: unknown) => setStyles({ items: [], problem: readProblem(error) }))
   }, [open, can.styles, styles, api])

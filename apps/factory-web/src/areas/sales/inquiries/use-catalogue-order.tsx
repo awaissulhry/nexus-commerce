@@ -12,7 +12,7 @@ import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThre
 import { acceptCatalogueOrder, readCatalogueOrder, refuseCatalogueOrder, type CatalogueRecord } from './api'
 import { acceptBodyOf, acceptDone, acceptDraftOf, type CatalogueActions, type CatalogueDialog, type CatalogueModel } from './catalogue-model'
 // ---- F-CP-157: the accept's line map — the styles a line may be made into, a picked style's colourways ----
-import { findStyles, readStyle } from './api'
+import { findCustomerStyles, readStyle } from './api'
 import { intoOf, linesToMap, mapStylesOf, MAP_INTO_MAX, type MapInto } from './catalogue-model'
 import type { StyleRead } from './view/LinesEditor'
 // ---- end F-CP-157
@@ -151,7 +151,7 @@ export function useCatalogueOrder(options: { readonly requestId: string | null; 
     if (!can.styles) return setStyles(null)
     const controller = new AbortController()
     setStyles({ items: null, problem: null })
-    findStyles(api, '', controller.signal)
+    findCustomerStyles(api, partyId, controller.signal)
       .then((items) => setStyles({ items: mapStylesOf(items, partyId), problem: null }))
       .catch((error: unknown) => !controller.signal.aborted && setStyles({ items: [], problem: readProblem(error) }))
     return () => controller.abort()

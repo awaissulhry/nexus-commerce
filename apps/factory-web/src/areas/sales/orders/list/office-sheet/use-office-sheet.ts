@@ -25,7 +25,7 @@ import { isSheetFilter, readSheet, restrictOrder, type SheetCounts, type SheetFi
 import { restrictRequest } from '../../draft/api' // owr-s2-fl4 (full list row 10): Restrict on the floor of a Draft / Sent order
 import { SHEET_CELL_PARAM } from './sheet-link' // owr-s1-f4b
 import { NS, addLinePageOf, commitRouteOf, confirmPlanOf, csvOf, designerPlanOf, focusLineOf, orderKeyOf, pageOf, patchRow, pickedProductOf, pickedStyleOf, productPickOf, restrictPlanOf, rowOfKey, sheetOrderOf } from './map'
-import { findStyles, type StyleOption } from '../../../inquiries/api' // owr-s1-f4a: the products a text line may take (the draft page's list)
+import { findEveryStyle, type StyleOption } from '../../../inquiries/api' // owr-s1-f4a: the products a text line may take (the draft page's list)
 import { mapStylesOf } from '../../../inquiries/catalogue-model'
 import { runGiveDesigner } from './give-designer' // owr-s2-38 step 2 (W-14c): ONE designer → given at once, no window
 // owr-s5-f1011 (plan-S2 F10 rows 38, 39, 41): the leather write, the size file (attach, open, take out), the line's mockup.
@@ -312,14 +312,14 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   )
 
   // ---- owr-s1-f4a (F4 row 10; prototype sheet.js:118): the product cell of a text order's line ----------------------------------------
-  // The styles are read once, when a line that may take one is shown (the draft page's list, findStyles); each customer's are its own and
+  // The styles are read once, when a line that may take one is shown (findEveryStyle); each customer's are its own and
   // the range (mapStylesOf, one rule with the draft page and the Confirm window). The server checks the customer's catalogue again.
   const [styles, setStyles] = useState<readonly StyleOption[] | null>(null)
   const wantsStyles = (rows ?? []).some((row) => row.kind === 'REQUEST' && row.may.editLines === 'DRAFT' && row.lines.some((line) => line.kind !== 'CATALOGUE'))
   useEffect(() => {
     if (!wantsStyles || styles !== null) return
     let live = true
-    findStyles(api, '')
+    findEveryStyle(api)
       .then((all) => live && setStyles(all))
       .catch(() => live && setStyles([]))
     return () => {

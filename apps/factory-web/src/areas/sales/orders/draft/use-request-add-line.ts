@@ -12,7 +12,7 @@ import { ADD_LINE_EMPTY, requestLineHeldOf, requestLineOf, styleIdOf, type AddLi
 import type { AddLineDialogActions } from '../record/view/lines/AddLineDialog'
 import { useFlowWords } from '../record/flow-words'
 
-/** A style of the page's list (the customer's catalogue: `findStyles` + `mapStylesOf`), with its status and the brand it is made for. */
+/** A style of the page's list (the customer's catalogue: `findCustomerStyles` + `mapStylesOf`), with its status and the brand it is made for. */
 export interface RequestStyle {
   readonly id: string
   readonly code: string

@@ -84,7 +84,14 @@ describe('the office’s product list (the lead’s e): this customer’s and th
     for (const path of ['../../../areas/sales/orders/draft/OfficeDraftPage.tsx', '../../../areas/sales/orders/draft/ConfirmOrderWindow.tsx']) {
       expect(source(path), path).toContain('findCustomerStyles(api, ')
       expect(source(path), path).toContain('mapStylesOf(all, ')
-      expect(source(path), path).not.toContain('findStyles(api, ')
     }
+  })
+  it('no office list of products is cut at its first 200 (PR 4, list point 18): the requests, the new request, the order made from a request, the orders sheet', () => {
+    const sales = '../../../areas/sales/'
+    for (const path of ['inquiries/use-catalogue-order.tsx', 'inquiries/use-inquiry.tsx', 'inquiries/use-new-request.ts', 'orders/list/office-sheet/use-office-sheet.ts'].map((file) => sales + file)) {
+      expect(source(path), path).toMatch(/findCustomerStyles\(api, |findEveryStyle\(api/)
+      expect(source(path), path).not.toContain('findStyles(')
+    }
+    expect(source(`${sales}inquiries/api.ts`)).not.toContain('export function findStyles(')
   })
 })

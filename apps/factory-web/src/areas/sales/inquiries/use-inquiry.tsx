@@ -16,6 +16,7 @@ import { readThreadPage } from '../../_shared/record-thread/api'
 import { pinRequestNote } from '../../_shared/record-thread/api'
 import { useLiveBus } from '../../../shell/live/use-live'
 // B-TH-252: "Start a project…" from the request.
+import { stylesFor } from './new-request'
 import { useStartProject } from './use-start-project'
 // B-TH-290: production's answer on the request.
 import { useProductionAnswer } from './use-production-answer'
@@ -24,7 +25,8 @@ import {
   assignInquiry,
   declineInquiry,
   fileAddress,
-  findStyles,
+  findCustomerStyles,
+  findEveryStyle,
   listAssignees,
   listContacts,
   loseInquiry,
@@ -218,11 +220,12 @@ export function useInquiry(options: UseInquiryOptions): { model: InquiryRecordMo
     if (!editable || !can.styles) return setStyles(null)
     const controller = new AbortController()
     setStyles({ items: null, problem: null })
-    findStyles(api, '', controller.signal)
-      .then((items) => setStyles({ items, problem: null }))
+    const read = contactParty && can.parties ? findCustomerStyles(api, contactParty, controller.signal) : findEveryStyle(api, controller.signal)
+    read // BRAND WALL: the range and this customer's own; a prospect's request: the range (one rule with New request)
+      .then((items) => setStyles({ items: stylesFor(items, contactParty ? 'customer' : 'prospect', contactParty), problem: null }))
       .catch((error: unknown) => !controller.signal.aborted && setStyles({ items: [], problem: readProblem(error) }))
     return () => controller.abort()
-  }, [api, editable, can.styles])
+  }, [api, editable, can.styles, can.parties, contactParty])
 
   const [details, setDetails] = useState<Record<string, StyleRead>>({})
   const detailsRef = useRef(details)
