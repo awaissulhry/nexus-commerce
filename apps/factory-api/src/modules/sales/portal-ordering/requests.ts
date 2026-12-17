@@ -1227,13 +1227,15 @@ export async function pictureOf(scoped: DraftWriter['scoped'], fileId: string | 
 
 // ---- owb- po1.3 (order workflow; design § 5zi B "Copy · take away … Put it back") ----------------------------------------------------
 /**
- * A draft's lines taken out, as the "Put it back" rows show them (the style's name in the tenant's scope, else the line's words).
- * s2-sent-lines: of a SENT request only those taken out since it was sent — what the customer took out of its own draft, and the empty
- * rows its Send dropped (empty-rows.ts, at that very time), are no line the factory puts back.
+ * s2-sent-lines: the lines "Put it back" reaches. A draft's: every one taken out. Of a SENT request only those taken out since it was sent:
+ * what the customer took out of its own draft, and the empty rows its Send dropped (empty-rows.ts, at that very time), are no line the
+ * factory puts back.
  */
+const mayComeBack = (row: RequestRow, line: { readonly removedAt: Date | null }): boolean => line.removedAt !== null && (row.status === 'DRAFT' || (row.sentAt !== null && line.removedAt > row.sentAt))
+
+/** The lines that may come back, as the "Put it back" rows show them (the style's name in the tenant's scope, else the line's words). */
 async function removedLinesOf(writer: DraftWriter, row: RequestRow): Promise<{ id: string; seq: number; words: string; removedAt: string }[]> {
-  const all = await writer.scoped((client) => readRemovedLines(client, [row.id]))
-  const removed = row.status === 'DRAFT' ? all : all.filter((line) => row.sentAt !== null && line.removedAt !== null && line.removedAt > row.sentAt)
+  const removed = (await writer.scoped((client) => readRemovedLines(client, [row.id]))).filter((line) => mayComeBack(row, line))
   if (removed.length === 0) return []
   const styleIds = [...new Set(removed.flatMap((line) => (line.styleId ? [line.styleId] : [])))]
   const styles = styleIds.length === 0 ? new Map<string, string>() : await writer.inTenant(async (db) => new Map((await db.style.findMany({ where: { id: { in: styleIds }, OR: [{ brandPartyId: null }, { brandPartyId: row.partyId }] }, select: { id: true, code: true, name: true } })).map((style) => [style.id, `${style.code} ${style.name}`.trim()])))
@@ -1303,9 +1305,9 @@ export async function copyLine(writer: DraftWriter, requestId: string, lineId: s
 /**
  * POST /portal/order-requests/:id/lines/:lineId/put-back {version} (and the office's twin) — a line taken out comes back in its own
  * place, as it was (sizes, choices, people, files, own values never left). A line that is on the draft: 409 in words; another draft's
- * or customer's: not found. s2-sent-lines: the office puts a line back on a SENT request too (the confirmed order's right, as it takes one
- * out there; the database lets nothing else of the line change with it) — the customer's news, with the line's words
- * (SENT_LINE_PUT_BACK_ACTION); the customer itself puts back on its DRAFT only.
+ * or customer's, and on a SENT request one that was out before the send (mayComeBack): not found. s2-sent-lines: the office puts a line
+ * back on a SENT request too (the confirmed order's right, as it takes one out there; the database lets nothing else of the line change
+ * with it) — the customer's news, with the line's words (SENT_LINE_PUT_BACK_ACTION); the customer itself puts back on its DRAFT only.
  */
 export async function putBackLine(writer: DraftWriter, requestId: string, lineId: string, version: number, idempotencyKey?: string) {
   const row = await editableRequest(writer, requestId)
@@ -1314,6 +1316,7 @@ export async function putBackLine(writer: DraftWriter, requestId: string, lineId
     const line = isUuid(lineId) ? await tools.tx.portalOrderRequestLine.findFirst({ where: { id: lineId, requestId: row.id }, select: { id: true, seq: true, removedAt: true } }) : null
     if (!line) throw new NotFoundError('Line not found.')
     if (line.removedAt === null) throw new InvalidStateError(LINE_MOVE_WORDS.NOT_TAKEN_OUT[writer.locale])
+    if (!mayComeBack(row, line)) throw new NotFoundError('Line not found.')
     await assertRoomForLine(tools.tx, row, writer.locale)
     await tools.tx.portalOrderRequestLine.update({ where: { id: line.id }, data: { removedAt: null, removedById: null, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { lineId: line.id, seq: line.seq, takenOut: true }, after: { lineId: line.id, seq: line.seq, putBack: true, ...sentWords } })

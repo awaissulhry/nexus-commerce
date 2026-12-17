@@ -328,7 +328,7 @@ describe('owb-of-wf5: the office edits a SENT order’s cells and takes a line o
     expect(log.find((entry) => entry.action === 'LINE_PUT_BACK')).toMatchObject({ who: { face: 'THE_FACTORY', name: null }, subject: { kind: 'LINE', label: String(before.seq) }, to: { kind: 'TEXT', text: EXTRA.description } })
   })
 
-  it('s2-sent-lines: a line the customer took out of its own draft before the send is not the office’s to put back: not listed', async () => {
+  it('s2-sent-lines: a line the customer took out of its own draft before the send is not the office’s to put back: not listed, and not found by its address; nor an empty row the send dropped', async () => {
     const made = await ok(browsers.buyer, 'POST', '/portal/order-requests', { source: 'PICKER', subject: 'Made-up order, a line out before the send' }, 201)
     const url = `/portal/order-requests/${made.request.id}`
     const added = await ok(browsers.buyer, 'POST', `${url}/lines`, { version: made.request.version, lines: [{ styleId: jkt02, colourwayId: blk02, sizes: [{ size: '50', quantity: 2 }] }] })
@@ -336,9 +336,17 @@ describe('owb-of-wf5: the office edits a SENT order’s cells and takes a line o
     const outId = (described.request.customLines as Json[])[0]!.id as string
     const out = await browsers.buyer.send('DELETE', `${url}/lines/${outId}?version=${described.request.version}`)
     expect((out.body as Json).request.removedLines).toHaveLength(1)
-    const sent = await ok(browsers.buyer, 'POST', `${url}/send`, { version: (out.body as Json).request.version })
+    const empty = await ok(browsers.buyer, 'PUT', `${url}/rows`, { version: (out.body as Json).request.version, rows: [{ key: 'empty' }] })
+    const emptyId = empty.rows[0].lineId as string
+    const sent = await ok(browsers.buyer, 'POST', `${url}/send`, { version: empty.request.version })
     const read = (await officeChangeLine(h.app, manager(), sent.request.id, (sent.request.lines as Json[])[0]!.id, { version: sent.request.version, note: 'Made-up office note' })) as Json
     expect(read.request.removedLines).toEqual([])
+    for (const lineId of [outId, emptyId]) {
+      expect(await one(`SELECT "removedAt" IS NULL AS live FROM "PortalOrderRequestLine" WHERE id = $1`, [lineId])).toEqual({ live: false })
+      expect(await thrown(officePutBackLine(h.app, manager(), sent.request.id, lineId, read.request.version))).toMatchObject({ kind: 'not_found', message: 'Line not found.' })
+      expect(await one(`SELECT "removedAt" IS NULL AS live FROM "PortalOrderRequestLine" WHERE id = $1`, [lineId])).toEqual({ live: false })
+    }
+    expect((await one(`SELECT version FROM "PortalOrderRequest" WHERE id = $1`, [sent.request.id])).version).toBe(read.request.version)
   })
 
   it('s2-sent-lines: the office changes how many people a sent made-to-measure row is for; the customer reads from → to; a named person never goes', async () => {
