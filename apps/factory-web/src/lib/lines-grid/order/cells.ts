@@ -92,7 +92,7 @@ export function copiedCellsOf(row: TypedLine, t: Words): RowCells {
     material: words(row.material),
     colour: row.colour?.id ? { kind: 'pick', value: row.colour.id, label: row.colour.name } : words(row.colour?.name ?? row.colourText),
     size: row.madeToMeasure ? { kind: 'pick', value: MTM_VALUE, label: t('draft.mtm') } : words(row.size),
-    pieces: row.pieces === null || row.madeToMeasure ? null : { kind: 'number', value: row.pieces },
+    pieces: row.pieces === null ? null : { kind: 'number', value: row.madeToMeasure ? 1 : row.pieces },
     note: words(row.note),
     deliver: row.shipToAddressId ? { kind: 'pick', value: row.shipToAddressId, label: row.shipTo ? shipToWords(row.shipTo) : '' } : row.shipTo ? { kind: 'pick', value: TYPED_ADDRESS, label: shipToWords(row.shipTo), data: row.shipTo } : null,
     ...row.typed,

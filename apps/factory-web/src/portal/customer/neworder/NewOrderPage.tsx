@@ -86,7 +86,7 @@ import type { UploadRow } from '../../../lib/order-draft/view/files'
 import type { CustomLineFields } from './api'
 import { customLinesOf, draftFilesOf, personBody, personChanges, personDraftOf, personProblems, type PersonDraft } from './model'
 // ---- od-w1.2 (THE SIMPLE ORDER START R1): the mail and the products table — the shared part's rows, windows and words.
-import { TYPING_PAUSE_MS, changedByOf, headerOnDraft, draftMailName, draftViewOf, filesAddHeld, HEADER_FIELDS, productRowsOf, savedWhenOf, uploadsOpenOf } from '../../../lib/order-draft/model'
+import { TYPING_PAUSE_MS, changedByOf, headerOnDraft, draftMailName, draftViewOf, filesAddHeld, HEADER_FIELDS, personCalled, productRowsOf, savedWhenOf, uploadsOpenOf } from '../../../lib/order-draft/model'
 import type { RowVerdict, SavedBy } from '../../../lib/order-draft/schema'
 import type { SaveGridRows } from '../../../lib/lines-grid/draft/model'
 import { NotSavedWindow } from '../../../lib/lines-grid/draft/NotSavedWindow'
@@ -1391,7 +1391,7 @@ function NewOrderContainer() {
     return {
       mode: personDialog.personId ? ('change' as const) : ('add' as const),
       seq: line.seq,
-      name: personDialog.personId ? (line.people.find((entry) => entry.id === personDialog.personId)?.name ?? null) : null,
+      name: personDialog.personId ? personCalled(line.people, personDialog.personId, locale) : null,
       draft: personDialog.draft,
       problems: personProblems(personDialog.draft, sheets),
       showProblems: personDialog.showProblems,

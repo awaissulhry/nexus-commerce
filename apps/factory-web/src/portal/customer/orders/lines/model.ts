@@ -121,5 +121,5 @@ export function portalPricesOf(record: Pick<OrderRecord, 'lines' | 'seesPrices' 
 export function refusedAsk(verdict: Extract<AskVerdict, { ok: false }>, row: Pick<AskRowInput, 'ownValues'>, locale: Locale): RowResult {
   let cell: string | null = null
   for (const issue of verdict.issues) cell ??= cellOfIssue(issue.path, row)
-  return { key: verdict.key, ok: false, cell: cell ?? (CELL_OF_CODE as Readonly<Record<string, string>>)[verdict.code as GridRowCode] ?? 'product', words: verdict.words[locale] }
+  return { key: verdict.key, ok: false, cell: cell ?? (CELL_OF_CODE as Readonly<Record<string, string>>)[verdict.code as GridRowCode] ?? (verdict.code === 'MTM_ONE_PERSON' ? 'pieces' : 'product'), words: verdict.words[locale] }
 }

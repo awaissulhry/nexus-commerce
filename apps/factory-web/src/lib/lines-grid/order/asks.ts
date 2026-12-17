@@ -1,3 +1,4 @@
+import { askRowWords } from '@nexus/factory-domain/sales/line-asks/rules'
 import { gridRowWords } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import type { GridRowInput, LineShipTo } from '../../order-draft/schema'
 import { AS_ORDER, MTM_VALUE, TYPED_ADDRESS, inputOfWrite, type LocalRefusal, type RowInputContext } from '../draft/model'
@@ -60,7 +61,7 @@ export function askRefusalOf(cells: RowCells, row: OrderGridLine | null, rows: r
   if (!row || !isOrderLine(row)) {
     // A new line: a size goes with its pieces; everything else may wait for the factory.
     const [sizeNow, piecesNow] = [cells.size ? size : (row?.size ?? null), pieces === undefined ? (row?.pieces ?? null) : pieces]
-    if (isMtm(cells.size) || (row?.madeToMeasure && !cells.size)) return pieces != null ? { cell: 'pieces', words: gridRowWords('MTM_PIECES') } : null
+    if (isMtm(cells.size) || (row?.madeToMeasure && !cells.size)) return pieces != null && pieces > 1 ? { cell: 'pieces', words: askRowWords('MTM_ONE_PERSON') } : null
     return sizeNow !== null && piecesNow === null ? { cell: 'pieces', words: gridRowWords('SIZE_NEEDS_PIECES'), waits: true } : null
   }
   if (cells.product) return { cell: 'product', words: gridRowWords('KIND_CHANGE') }

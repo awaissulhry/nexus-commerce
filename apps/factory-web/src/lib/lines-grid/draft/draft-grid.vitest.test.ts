@@ -4,7 +4,7 @@ import { lineLayoutSchema, rowsAnswerSchema, type GridRowInput, type RowVerdict 
 import { lineRowsOfDraft, type ModelStyle } from '../../order-lines/model'
 import { catalogueFor, createTranslator } from '../../i18n/messages'
 import { describedLine, kindsRecord, mtmLine } from '../../../portal/customer/neworder/design-data'
-import { lineHoldsOf } from '../../order-draft/model'
+import { lineHoldsOf, personCalled } from '../../order-draft/model'
 import { attachPartOf } from '../../order-draft/view/files'
 import { attach } from '../../order-draft/view/OrderTop'
 import { START_LAYOUT, type GridLayout } from '../labels'
@@ -67,6 +67,20 @@ describe('the draft’s rows: one product in ONE size per row (O3)', () => {
     expect(rows.map((row) => row.person?.name ?? null)).toEqual(line.people.length > 0 ? line.people.map((person) => person.name) : [null])
     for (const row of rows) if (row.person) expect(row.pieces).toBe(1)
   })
+  it('"3" typed on a made-to-measure row is ONE row of 3 until somebody is filled in; then each has a row, who has no name by the place', () => {
+    const [rider] = mtmLine().people
+    const open = (seq: number) => ({ ...rider!, id: `p-${seq}`, seq, name: '', number: null, measureBy: 'LATER' as const, size: null, sheet: null, note: null })
+    const three = mtmLine({ key: 'r-3', sizing: 'MADE_TO_MEASURE', people: [open(1), open(2), open(3)] })
+    const [row, ...more] = linesOf({ lines: [], customLines: [three] })
+    expect(more).toEqual([])
+    expect(row).toMatchObject({ id: 'r-3', rowsOfLine: 1, person: null, size: null, pieces: 3, peopleOpen: true })
+    expect(rowOf(inputOfWrite(write({ pieces: number(5) }, 'r-3'), row!, context()))).toEqual({ key: 'r-3', lineId: three.id, pieces: 5 })
+    expect(copyOfRow(row!, 'r-copy', { door: 'office', price: null })).toMatchObject({ madeToMeasure: true, pieces: 3 })
+    const named = linesOf({ lines: [], customLines: [{ ...three, people: [open(1), { ...open(2), name: 'Anna Esempio' }, open(3)] }] })
+    expect(named.map((entry) => [entry.person?.name, entry.person?.place, entry.pieces, entry.peopleOpen])).toEqual([['', 1, 1, false], ['Anna Esempio', 2, 1, false], ['', 3, 1, false]])
+    expect(personCalled([open(1), open(2)], 'p-2', 'en')).toBe('Person 2')
+    expect(personCalled([open(1), open(2)], 'p-2', 'it')).toBe('Persona 2')
+  })
 })
 
 describe('a typed cell as the batch route’s row', () => {
@@ -78,7 +92,9 @@ describe('a typed cell as the batch route’s row', () => {
     expect(rowOf(inputOfWrite(write({ size: words('5 × 9 cm'), pieces: number(500) }), null, context()))).toEqual({ key: 'r-1', size: '5 × 9 cm', pieces: 500 })
   })
   it('Made to measure in the Size list', () => {
-    expect(rowOf(inputOfWrite(write({ size: pick(MTM_VALUE, 'Made to measure') }), null, context()))).toEqual({ key: 'r-1', madeToMeasure: true, size: null, pieces: null })
+    expect(rowOf(inputOfWrite(write({ size: pick(MTM_VALUE, 'Made to measure') }), null, context()))).toEqual({ key: 'r-1', madeToMeasure: true, size: null })
+    // The number typed with it is how many people it is for; none typed, the people stay.
+    expect(rowOf(inputOfWrite(write({ size: pick(MTM_VALUE, 'Made to measure'), pieces: number(3) }), null, context()))).toEqual({ key: 'r-1', madeToMeasure: true, size: null, pieces: 3 })
   })
   it('a material: picked on the line’s own Material choice, else a new choice of two options at least', () => {
     const line = { choices: [{ topic: 'Leather', options: ['Cowhide', 'Kangaroo'], picked: null }, { topic: 'Lining', options: ['Mesh'], picked: 'Mesh' }] } as unknown as DraftGridLine

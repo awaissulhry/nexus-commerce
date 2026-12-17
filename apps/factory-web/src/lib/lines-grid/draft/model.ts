@@ -3,7 +3,7 @@ import { CUSTOM_LINE_LIMITS, ORDERING_LIMITS } from '@nexus/factory-domain/sales
 import { CHOICE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import { OWN_COLUMN_LIMITS } from '@nexus/factory-domain/sales/own-columns/rules'
 import type { DraftChoice, DraftFile, GridRowInput, LineLayout, LineShipTo, RowVerdict, Sizing } from '../../order-draft/schema'
-import { draftFilesOf, linesInOrder, type DraftViewRequest, type LineHold, type StillOpenField } from '../../order-draft/model'
+import { draftFilesOf, isOpenPerson, linesInOrder, type DraftViewRequest, type LineHold, type StillOpenField } from '../../order-draft/model'
 import { materialChoiceOf, type LineRow, type ModelStyle } from '../../order-lines/model'
 import type { OwnColumn } from '../../order-lines/schema'
 import type { CellFile } from '../../files-cell/model'
@@ -14,7 +14,8 @@ import type { GridLayout } from '../labels'
 
 /**
  * Session 2 PR 2 — the draft's lines in the ONE grid (both doors: the portal's New order window, the office's draft page). One grid row
- * is one product in ONE size (the Owner, O3): an old line with several sizes shows a row per size, a line by person a row per person.
+ * is one product in ONE size (the Owner, O3): an old line with several sizes shows a row per size, a line by person a row per person
+ * (made to measure and nobody named yet: one row with how many people it is for).
  * THE write seam `writeDraftRows` sends the grid's rows to the batch route (`PUT …/order-requests/:id/rows`) and gives each row's answer
  * back: saved, or not — with the words and the cell they are about.
  */
@@ -28,8 +29,8 @@ export interface DraftGridLine {
   readonly lineSize: string | null
   /** How many rows the line has (its price is one price for all of them). */
   readonly rowsOfLine: number
-  /** A line by person: whose row this is. */
-  readonly person: { readonly id: string; readonly name: string; readonly number: string | null } | null
+  /** A line by person: whose row this is (`place`: its number in the list, the name of somebody nobody named yet). */
+  readonly person: { readonly id: string; readonly name: string; readonly place: number; readonly number: string | null } | null
   readonly seq: number
   readonly catalogue: boolean
   readonly row: LineRow
@@ -50,6 +51,8 @@ export interface DraftGridLine {
   readonly offered: readonly string[]
   /** By person (made to measure, a roster): the sizes live in the people window. */
   readonly byPerson: boolean
+  /** Made to measure, and nobody is filled in yet: its pieces are typed in the row (so many people), and it may still get a size. */
+  readonly peopleOpen: boolean
   readonly sizing: Sizing | null
   readonly note: string | null
   /** The line's own delivery address (null: as the order); undefined: the server sends none to this reader. */
@@ -97,6 +100,7 @@ export function draftGridLinesOf(request: DraftGridRequest, rows: readonly LineR
       material: materialChoiceOf(line.choices)?.picked ?? line.leather?.name ?? null,
       offered: line.offered,
       byPerson: false,
+      peopleOpen: false,
       sizing: line.sizing ?? null,
       note: line.note,
       shipTo: line.shipTo,
@@ -127,6 +131,7 @@ export function draftGridLinesOf(request: DraftGridRequest, rows: readonly LineR
       material: materialChoiceOf(line.choices)?.picked ?? line.leather?.name ?? null,
       offered: style?.sizes ?? [],
       byPerson: line.byPerson,
+      peopleOpen: line.sizing === 'MADE_TO_MEASURE' && line.people.every(isOpenPerson),
       sizing: line.sizing ?? null,
       note: line.note,
       shipTo: line.shipTo,
@@ -135,10 +140,12 @@ export function draftGridLinesOf(request: DraftGridRequest, rows: readonly LineR
       files: all.filter((file) => file.lineId === line.id),
       picture: row.picture?.url ?? null,
     }
-    if (line.byPerson && line.people.length > 0)
+    if (line.byPerson && line.people.length > 0 && !base.peopleOpen)
       linesInOrder(line.people).forEach((person, index) =>
-        out.push({ ...base, id: line.people.length === 1 ? (line.key ?? line.id) : `${line.id}-${index}`, lineSize: null, rowsOfLine: line.people.length, person: { id: person.id, name: person.name, number: person.number }, size: person.size, pieces: 1 }),
+        out.push({ ...base, id: line.people.length === 1 ? (line.key ?? line.id) : `${line.id}-${index}`, lineSize: null, rowsOfLine: line.people.length, person: { id: person.id, name: person.name, place: index + 1, number: person.number }, size: person.size, pieces: 1 }),
       )
+    // "3" typed on a made-to-measure row: one row of 3, until somebody is filled in.
+    else if (base.peopleOpen) perSize(base, line.key, [], line.people.length || line.pieces || null)
     else perSize(base, line.key, line.sizes, line.pieces > 0 ? line.pieces : line.quantity)
   }
   return out.sort((a, b) => a.seq - b.seq)
@@ -284,14 +291,14 @@ export function inputOfWrite(write: RowWrite, line: Pick<DraftGridLine, 'lineId'
   if ((size || pieces) && line?.lineSize != null) row.lineSize = line.lineSize
   if (size) {
     const words = wordsOf(size)
-    if (size.kind === 'pick' && size.value === MTM_VALUE) Object.assign(row, { madeToMeasure: true, size: null, pieces: null })
+    if (size.kind === 'pick' && size.value === MTM_VALUE) Object.assign(row, { madeToMeasure: true, size: null }) // its pieces count its people: none typed, they stay
     else {
       const long = tooLong('size', words, ORDERING_LIMITS.size)
       if (long) return { refusal: long }
       row.size = words
     }
   }
-  if (pieces && row.madeToMeasure !== true) {
+  if (pieces) {
     const count = pieces.kind === 'number' ? pieces.value : pieces.kind === 'clear' ? null : Number.NaN
     if (count !== null && (!Number.isInteger(count) || count < 1 || count > CUSTOM_LINE_LIMITS.total)) return { refusal: { cell: 'pieces', key: 'draft.pieces', params: { max: CUSTOM_LINE_LIMITS.total } } }
     row.pieces = count
@@ -430,7 +437,7 @@ export function copyOfRow(line: DraftGridLine, key: string, context: { readonly 
     ...(line.product ? { styleId: line.product.id } : {}),
     ...(line.colour ? { colourwayId: line.colour.id } : line.colourText ? { colourText: line.colourText } : {}),
     ...(line.catalogue || !line.words ? {} : { description: line.words }),
-    ...(line.size !== null ? { size: line.size } : {}),
+    ...(line.sizing === 'MADE_TO_MEASURE' ? { madeToMeasure: true } : line.size !== null ? { size: line.size } : {}),
     ...(line.pieces !== null ? { pieces: line.pieces } : {}),
     ...(line.note ? { note: line.note } : {}),
     ...(line.choices.length > 0 ? { choices: [...line.choices] } : {}),

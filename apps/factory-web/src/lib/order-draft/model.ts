@@ -3,7 +3,7 @@ import type { Locale } from '../i18n/locales'
 import { addressLine } from '../address-line'
 import { LIMITS, STILL_OPEN_KINDS, type CustomLine, type CustomLineKind, type DraftChoice, type DraftFile, type DraftLine, type DraftPerson, type DraftRecord, type DraftRequest, type HeaderBody, type MadeToMeasure, type MeasureBy, type NoticeCode, type OwnNumber, type PersonFields, type Problem, type SavedBy, type ShipTo, type SizeAsk, type Sizing, type StillOpen, type StillOpenKind } from './schema'
 import { DRAFT_FILES_MAX } from '@nexus/factory-domain/sales/portal-ordering/draft-files'
-import { PEOPLE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/people'
+import { isBlankPerson, PEOPLE_LIMITS, personPlaceWords } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { holdsSend } from '@nexus/factory-domain/sales/portal-ordering/rules'
 
 /**
@@ -388,6 +388,13 @@ export const measureKey = (measureBy: MeasureBy): string => `draftPage.measure.$
 
 /** The people of a roster in their places (by seq: a row never jumps). */
 export const peopleInOrder = (people: readonly DraftPerson[]): DraftPerson[] => [...people].sort((a, b) => a.seq - b.seq)
+/** Session 2 PR 4: how a person of a line is called: its name, or by its place while nobody named it ("Person 2"). */
+export const personCalled = (people: readonly DraftPerson[], personId: string, locale: 'it' | 'en'): string | null => {
+  const place = peopleInOrder(people).findIndex((person) => person.id === personId)
+  return place === -1 ? null : people.find((person) => person.id === personId)!.name.trim() || personPlaceWords(place + 1)[locale]
+}
+/** Nobody filled this person in yet: the number typed on the line made it. */
+export const isOpenPerson = (person: DraftPerson): boolean => isBlankPerson({ name: person.name, number: person.number, note: person.note, size: person.size, measureBy: person.measureBy, measurementFileId: person.sheet?.id ?? null })
 
 /** The measurement sheets on one line (they stand for its roster while no one is named). */
 export const sheetsOfLine = (request: Pick<DraftRequest, 'files'>, lineId: string): readonly DraftFile[] => draftFilesOf(request).sheets.filter((file) => file.lineId === lineId)

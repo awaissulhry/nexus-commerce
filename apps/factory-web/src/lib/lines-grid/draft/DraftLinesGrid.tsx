@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react'
+import { personPlaceWords } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { Tag } from '@nexus/ui/primitives'
 import { Menu } from '@nexus/ui/components'
 import { WithMessages } from '../../../record-panels/i18n'
@@ -64,6 +65,8 @@ export interface DraftGridDoor extends Pick<LinesGridDoor, 'addLines' | 'goToNew
   readonly goTo: (lineId: string, field: StillOpenField | null) => void
 }
 
+// Made to measure: how many people, typed in its one row ("3" = Person 1 to 3, named later). In rows of their own, they change in their window.
+const countsPeople = (line: DraftGridLine | null): boolean => line?.sizing === 'MADE_TO_MEASURE' && line.rowsOfLine === 1
 const lineIdOf = (line: DraftGridLine): string => line.id
 
 /** The same value as long as its content is the same (a host's fresh array of the same rows rebuilds nothing). */
@@ -176,6 +179,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
   // The server leaves the line's address out for a reader who may not see it: the column then is not there at all.
   const delivers = lines.length === 0 || lines.some((line) => line.shipTo !== undefined)
   const byPersonWhy = useCallback((line: DraftGridLine | null) => (line?.byPerson ? t('draft.byPerson') : null), [t])
+  const personCell = useCallback((person: NonNullable<DraftGridLine['person']>) => person.name.trim() || personPlaceWords(person.place)[locale], [locale])
   const opensPeople = !!actions?.onSizes
   const people = useMemo(() => (opensPeople ? { onOpen: (row: GridRow<DraftGridLine>) => (row.line?.byPerson ? now.current.actions?.onSizes?.(row.line.lineId) : undefined) } : {}), [opensPeople])
 
@@ -227,7 +231,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
         editText: (line) => line?.size ?? (line?.sizing === 'MADE_TO_MEASURE' ? t('draft.mtm') : ''),
         ownWords: (line) => !!line?.size && !line.offered.includes(line.size),
         nothing: '—',
-        editable: (line) => !line?.byPerson,
+        editable: (line) => !line?.byPerson || line.peopleOpen,
         heldWhy: byPersonWhy,
         edit: {
           kind: 'list',
@@ -255,7 +259,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
         number: true,
         cardAt: 2,
         text: (line) => (line?.pieces ? String(line.pieces) : ''),
-        editable: (line) => !line?.byPerson,
+        editable: (line) => !line?.byPerson || countsPeople(line),
         heldWhy: byPersonWhy,
         edit: { kind: 'number', whole: true },
         ...people,
@@ -278,7 +282,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
         width: 130,
         hiddenAtFirst: true,
         cardAt: 9,
-        text: (line) => (line?.person ? [line.person.name, line.person.number].filter(Boolean).join(' · ') : ''),
+        text: (line) => (line?.person ? [personCell(line.person), line.person.number].filter(Boolean).join(' · ') : ''),
         ...people,
       },
       {
@@ -325,7 +329,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
       )
     }
     return out
-  }, [t, pc, products, productOptions, deliverOptions, delivers, offeredMaterials, byPersonWhy, people, onNewProduct, onNewAddress, own, prices, door, locale, grid.customer, makesNew, hasFiles, fileHeldOf, model.writeHeld, typesFactoryPrice])
+  }, [t, pc, products, productOptions, deliverOptions, delivers, offeredMaterials, byPersonWhy, personCell, people, onNewProduct, onNewAddress, own, prices, door, locale, grid.customer, makesNew, hasFiles, fileHeldOf, model.writeHeld, typesFactoryPrice])
 
   const onWrite = useCallback(
     (writes: readonly RowWrite[]) => {
@@ -369,8 +373,8 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
       ? {
           onCopy: ({ line }: GridRow<DraftGridLine>) => {
             if (!line) return
-            // A line by person is copied with its people, by the draft's own route; a sent order has none.
-            if (sent && line.byPerson) gridDoor.current?.say(t('row.copyPeople'))
+            // The draft's own route copies a line without its people; a sent order has none, so people who are filled in stay with theirs.
+            if (sent && line.byPerson && !line.peopleOpen) gridDoor.current?.say(t('row.copyPeople'))
             else if (oneOfSizes(line) || sent) void act([copyOfRow(line, newRowKey(), { door, price: priceOf(line) })])
             else actions.onCopy?.(line.lineId)
           },
@@ -384,7 +388,14 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
           takeOutWords: ({ line }: GridRow<DraftGridLine>) => (line?.person && line.rowsOfLine > 1 ? t('row.takeOutPeople', { count: line.rowsOfLine }) : null),
         }
       : {}),
-    ...(grid.onOptions ? { more: ({ line }: GridRow<DraftGridLine>) => (line ? [{ id: 'options', label: t('row.options'), onSelect: () => now.current.grid.onOptions?.(line.lineId) }] : []) } : {}),
+    ...(grid.onOptions || (opensPeople && lines.some((line) => line.byPerson))
+      ? {
+          more: ({ line }: GridRow<DraftGridLine>) => [
+            ...(line && opensPeople && line.byPerson ? [{ id: 'people', label: t('row.people'), onSelect: () => now.current.actions?.onSizes?.(line.lineId) }] : []),
+            ...(line && grid.onOptions ? [{ id: 'options', label: t('row.options'), onSelect: () => now.current.grid.onOptions?.(line.lineId) }] : []),
+          ],
+        }
+      : {}),
   }
 
   // ---- the bar and the foot ---------------------------------------------------------------------------------------------------------------
@@ -443,7 +454,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
       />
       {filesLine && grid.files ? (
         <FilesWindow
-          title={[fc('window.title', { n: filesLine.seq }), filesLine.product?.name ?? filesLine.words, filesLine.person?.name ?? filesLine.size].filter(Boolean).join(' · ')}
+          title={[fc('window.title', { n: filesLine.seq }), filesLine.product?.name ?? filesLine.words, filesLine.person ? personCell(filesLine.person) : filesLine.size].filter(Boolean).join(' · ')}
           files={cellFilesOf(filesLine, !!grid.files.onRemove && !model.writeHeld && fileHeldOf(filesLine) === null)}
           uploads={grid.files.uploads.filter((upload) => upload.lineId === filesLine.lineId)}
           door={{

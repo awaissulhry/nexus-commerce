@@ -27,7 +27,7 @@ import type { OrderLinesActions } from '../../../../../lib/order-lines/view/Orde
 import type { LinePrices, ModelStyle } from '../../../../../lib/order-lines/model'
 import { OptionsWindow, PiecesWindow, type OptionsWindowActions, type PiecesMode, type PiecesWindowActions } from '../../../../../lib/order-draft/view/RowWindows'
 import { PersonDialog, type PersonDialogActions } from '../../../../../lib/order-draft/view/PeopleRoster'
-import { personProblems, draftFilesOf, customLinesOf, uploadsOpenOf, draftMailName, filesAddHeld, type PersonDraft } from '../../../../../lib/order-draft/model'
+import { personCalled, personProblems, draftFilesOf, customLinesOf, uploadsOpenOf, draftMailName, filesAddHeld, type PersonDraft } from '../../../../../lib/order-draft/model'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { WithSalesPage } from '../../record/view/WithSalesPage' // owr-s2-39a step 4: the ONE With-sales face
 import { StyleDraftDialog } from '../../../inquiries/view/Dialogs'
@@ -539,7 +539,7 @@ function Windows({ model, actions, record }: { model: OfficeDraftModel; actions?
       {model.optionsWin ? <OptionsWindow model={{ ...model.optionsWin, writeHeld: model.writeHeld }} actions={actions?.options} /> : null}
       {model.person && line ? (
         <PersonDialog
-          model={{ mode: model.person.personId ? 'change' : 'add', seq: line.seq, name: model.person.personId ? (line.people.find((entry) => entry.id === model.person!.personId)?.name ?? null) : null, draft: model.person.draft, problems: personProblems(model.person.draft, sheets), showProblems: model.person.showProblems, sheets, busy: model.person.busy, failed: model.person.failed }}
+          model={{ mode: model.person.personId ? 'change' : 'add', seq: line.seq, name: model.person.personId ? personCalled(line.people, model.person.personId, words.locale) : null, draft: model.person.draft, problems: personProblems(model.person.draft, sheets), showProblems: model.person.showProblems, sheets, busy: model.person.busy, failed: model.person.failed }}
           actions={actions?.person}
         />
       ) : null}

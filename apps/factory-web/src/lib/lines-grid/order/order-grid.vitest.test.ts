@@ -184,6 +184,9 @@ describe('"Review and ask…" (N10, O1)', () => {
     expect(why({ size: pick('48') })).toMatchObject({ cell: 'pieces', waits: true })
     expect(why({ size: pick('48'), pieces: number(1) })).toBeNull()
     expect(why({ size: pick(MTM_VALUE) })).toBeNull()
+    // Made to measure after Confirm: one ask is one person.
+    expect(why({ size: pick(MTM_VALUE), pieces: number(1) })).toBeNull()
+    expect(why({ size: pick(MTM_VALUE), pieces: number(3) })).toMatchObject({ cell: 'pieces', words: { en: 'Made to measure, one row for each person: type 1 and add a row for each of the others.' } })
     expect(why({ product: typedWords('Lanyards') })).toBeNull()
     expect(why({ size: typedWords('54 long') }, rowsOf([], [ask()])[0]!)).toBeNull()
   })
@@ -222,7 +225,7 @@ describe('what a cell says (design 3 and 4)', () => {
     const row = { ...typedOn(rowsOf([line({ madeToMeasure: true, person: 'Marco B.', sizes: [{ size: null, pieces: 1 }], pieces: 1 })]), { key: 'x', cells: {} })[0]!, typed: { 'own:c1': typedWords('x'), 'price:brand': number(9) } }
     const cells = copiedCellsOf(row, t)
     expect(cells).toMatchObject({ product: pick('st-1', 'Race suit No. 27'), size: pick(MTM_VALUE, 'draft.mtm'), material: typedWords('Kangaroo') })
-    expect(Object.keys(cells).sort()).toEqual(['colour', 'material', 'note', 'product', 'size'])
+    expect(Object.keys(cells).sort()).toEqual(['colour', 'material', 'note', 'pieces', 'product', 'size'])
     expect(JSON.stringify(cells)).not.toContain('Marco')
   })
 })
