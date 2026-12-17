@@ -5,8 +5,6 @@
   gap: var(--nds-space-8);
   min-width: 0;
   min-height: 420px;
-  /* the rows' tick boxes square, as the orders sheet's */
-  --nds-grid-checkbox-radius: var(--nds-radius-xs);
 }
 .fw-lg-bar {
   display: inline-flex;

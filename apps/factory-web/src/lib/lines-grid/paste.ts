@@ -151,7 +151,7 @@ export function inputOfText<R>(column: LinesGridColumn<R>, text: string, line: R
  * block runs past the end (`mint` gives its client key). Rows with nothing written are left out.
  */
 export function writesOfPaste<R>(plan: PastePlan, rows: readonly GridRow<R>[], columns: readonly LinesGridColumn<R>[], idOf: (line: R) => string, mint: () => string): { readonly writes: RowWrite[]; readonly added: string[] } {
-  const byId = new Map(columns.map((column) => [column.id, column]))
+  const byId = new Map(columns.map((column) => [column.colId, column]))
   const writes: RowWrite[] = []
   const added: string[] = []
   for (const pasted of plan.rows) {

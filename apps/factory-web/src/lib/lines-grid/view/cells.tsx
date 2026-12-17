@@ -38,7 +38,7 @@ export function GridCell<R>(params: Params<R>): ReactElement | null {
   const sub = row.line === null ? null : (column.sub?.(row.line) ?? null)
   const editable = context.writes && column.edit !== undefined && (column.editable?.(row.line) ?? true)
   const list = editable && column.edit?.kind === 'list'
-  if (text === '' && row.line === null && context.firstChoice === column.id && editable) {
+  if (text === '' && row.line === null && context.firstChoice === column.colId && editable) {
     return <span className="fw-lg-cell is-placeholder">{context.placeholder}</span>
   }
   const body = (

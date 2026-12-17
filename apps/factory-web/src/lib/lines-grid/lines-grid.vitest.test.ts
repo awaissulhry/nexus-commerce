@@ -105,13 +105,13 @@ describe('the paste from Excel (N4)', () => {
     { value: 'TS', label: 'Team T-shirt 2027' },
   ]
   const columns: LinesGridColumn<Line>[] = [
-    { id: 'product', band: 'what', label: 'Product', text: (line) => line?.product ?? '', edit: { kind: 'list', options: () => products, words: true } },
-    { id: 'pieces', band: 'howMany', label: 'Pieces', text: () => '', edit: { kind: 'number' } },
-    { id: 'note', band: 'howMany', label: 'Note', text: () => '', edit: { kind: 'text' } },
+    { colId: 'product', band: 'what', label: 'Product', text: (line) => line?.product ?? '', edit: { kind: 'list', options: () => products, words: true } },
+    { colId: 'pieces', band: 'howMany', label: 'Pieces', text: () => '', edit: { kind: 'number' } },
+    { colId: 'note', band: 'howMany', label: 'Note', text: () => '', edit: { kind: 'text' } },
   ]
   it('words that match a product pick it; other words become Other; rows past the end are new rows; ONE write', () => {
     const rows = gridRowsOf<Line>([{ id: 'L1', product: 'x' }], (line) => line.id, new Map(), ['new:1'])
-    const plan = pastePlan(parseTsv('race suit no. 27\t2\nSR-27\t3\ncardboard tags\t500'), { shown: columns.map((column) => ({ id: column.id, label: column.label, pasteable: true })), startColumn: 'product', startRow: 0, prices: true })
+    const plan = pastePlan(parseTsv('race suit no. 27\t2\nSR-27\t3\ncardboard tags\t500'), { shown: columns.map((column) => ({ id: column.colId, label: column.label, pasteable: true })), startColumn: 'product', startRow: 0, prices: true })
     let n = 9
     const { writes, added } = writesOfPaste(plan, rows, columns, (line) => line.id, () => `new:${++n}`)
     expect(added).toEqual(['new:10'])
@@ -130,7 +130,7 @@ describe('the paste from Excel (N4)', () => {
 
 describe('ONE label map and the layout (N6, D4)', () => {
   type Line = Record<string, never>
-  const col = (id: string, label: string, extra: Partial<LinesGridColumn<Line>> = {}): LinesGridColumn<Line> => ({ id, band: 'what', label, text: () => '', ...extra })
+  const col = (id: string, label: string, extra: Partial<LinesGridColumn<Line>> = {}): LinesGridColumn<Line> => ({ colId: id, band: 'what', label, text: () => '', ...extra })
   const columns = [col('product', 'Product', { alwaysShown: true }), col('material', 'Material'), col('colour', 'Colour'), col('person', 'Person', { hiddenAtFirst: true }), col('own:rider', 'Rider name', { own: true }), col('price', 'Your price', { money: true })]
   it('a rename names our column and an own column alike; the rest keep their names', () => {
     const layout: GridLayout = { hidden: null, order: [], labels: { material: 'Fabric', 'own:rider': 'Rider' } }
@@ -139,7 +139,7 @@ describe('ONE label map and the layout (N6, D4)', () => {
   it('Person starts hidden; Product can never be hidden; money only with the price data', () => {
     expect(isHidden(columns[3]!, START_LAYOUT)).toBe(true)
     expect(isHidden(columns[0]!, { hidden: ['product'], order: [], labels: {} })).toBe(false)
-    expect(shownColumns(columns, START_LAYOUT, false).map((column) => column.id)).toEqual(['product', 'material', 'colour', 'own:rider'])
+    expect(shownColumns(columns, START_LAYOUT, false).map((column) => column.colId)).toEqual(['product', 'material', 'colour', 'own:rider'])
     expect(hiddenCount(columns, START_LAYOUT, true)).toBe(1)
   })
   it('the Customise window round trip: hide Colour, rename Material to Fabric, move the own column first', () => {
@@ -147,7 +147,7 @@ describe('ONE label map and the layout (N6, D4)', () => {
     const next = layoutOfPreferences(columns, { ...value, visibleColumns: value.visibleColumns.filter((id) => id !== 'colour'), columnOrder: ['own:rider', ...value.columnOrder!.filter((id) => id !== 'own:rider')] }, { material: 'Fabric', colour: 'Colour' })
     expect(next.hidden).toEqual(['colour', 'person'])
     expect(next.labels).toEqual({ material: 'Fabric' })
-    expect(shownColumns(columns, next, true).map((column) => column.id)).toEqual(['own:rider', 'product', 'material', 'price'])
+    expect(shownColumns(columns, next, true).map((column) => column.colId)).toEqual(['own:rider', 'product', 'material', 'price'])
     expect(layoutOfJson(JSON.stringify(next))).toEqual(next)
     expect(layoutOfJson('nonsense')).toEqual(START_LAYOUT)
   })

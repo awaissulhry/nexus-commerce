@@ -49,15 +49,15 @@ export function LineCards<R>(props: {
       {props.rows.map((row, index) => (
         <Card key={row.key} padded className="fw-lg-card">
           <div className="fw-lg-cardhead">
-            {head ? <CardValue row={row} column={head} may={may(row, head)} label={props.labels[head.id] ?? head.label} placeholder={t('cell.choose')} onPick={() => setOpen({ row, column: head })} onInput={props.onInput} /> : null}
+            {head ? <CardValue row={row} column={head} may={may(row, head)} label={props.labels[head.colId] ?? head.label} placeholder={t('cell.choose')} onPick={() => setOpen({ row, column: head })} onInput={props.onInput} /> : null}
             {chip && row.line ? <span className="fw-lg-cardchip">{chip.renderer ? <chip.renderer row={row} column={chip} /> : chip.text(row.line)}</span> : null}
           </div>
           <dl className="fw-lg-cardfields">
             {fields.map((column) => (
-              <div key={column.id} className="fw-lg-cardfield">
-                <dt>{props.labels[column.id] ?? column.label}</dt>
+              <div key={column.colId} className="fw-lg-cardfield">
+                <dt>{props.labels[column.colId] ?? column.label}</dt>
                 <dd>
-                  <CardValue row={row} column={column} may={may(row, column)} label={props.labels[column.id] ?? column.label} placeholder="" onPick={() => setOpen({ row, column })} onInput={props.onInput} />
+                  <CardValue row={row} column={column} may={may(row, column)} label={props.labels[column.colId] ?? column.label} placeholder="" onPick={() => setOpen({ row, column })} onInput={props.onInput} />
                 </dd>
               </div>
             ))}
@@ -82,20 +82,20 @@ export function LineCards<R>(props: {
       ))}
       {props.foot ? <p className="fw-lg-foot">{props.foot}</p> : null}
       {open && open.column.edit?.kind === 'list' ? (
-        <Modal open onClose={() => setOpen(null)} title={t('cards.listTitle', { column: props.labels[open.column.id] ?? open.column.label, n: props.rows.indexOf(open.row) + 1 })} size="sm">
+        <Modal open onClose={() => setOpen(null)} title={t('cards.listTitle', { column: props.labels[open.column.colId] ?? open.column.label, n: props.rows.indexOf(open.row) + 1 })} size="sm">
           <ListCellEditor
             options={open.column.edit.options(open.row.line)}
             words={!!open.column.edit.words}
             offersNew={!!open.column.edit.onNew}
             labels={props.editorWords}
-            label={props.labels[open.column.id] ?? open.column.label}
+            label={props.labels[open.column.colId] ?? open.column.label}
             onValueChange={(raw) => {
               const target = open
               const edit = target.column.edit
               if (!edit) return
               const input = inputOfEdit(raw, edit, edit.kind === 'list' ? edit.options(target.row.line) : [])
               if (input.kind === 'new') props.onNew(target.row, target.column, input.typed)
-              else props.onInput(target.row, target.column.id, input)
+              else props.onInput(target.row, target.column.colId, input)
             }}
             stopEditing={() => setOpen(null)}
           />
@@ -139,7 +139,7 @@ function CardValue<R>({ row, column, may, label, placeholder, onPick, onInput }:
           if (typed === null || typed === text) return
           const input = inputOfEdit(typed, edit, [])
           setTyped(null)
-          if (input.kind !== 'new') onInput(row, column.id, input)
+          if (input.kind !== 'new') onInput(row, column.colId, input)
         }}
       />
     )

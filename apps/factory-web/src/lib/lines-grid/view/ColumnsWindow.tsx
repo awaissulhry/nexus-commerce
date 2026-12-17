@@ -16,7 +16,7 @@ import { labelOf, layoutOfPreferences, preferenceColumnsOf, preferencesOfLayout,
  */
 export function ColumnsWindow<R>({ columns, layout, onClose, onSave, onAddColumn }: { readonly columns: readonly LinesGridColumn<R>[]; readonly layout: GridLayout; readonly onClose: () => void; readonly onSave: (next: GridLayout) => void; readonly onAddColumn?: () => void }): ReactElement {
   const t = useT(LINES_GRID_NS)
-  const [names, setNames] = useState<Record<string, string>>(() => Object.fromEntries(columns.map((column) => [column.id, labelOf(column, layout)])))
+  const [names, setNames] = useState<Record<string, string>>(() => Object.fromEntries(columns.map((column) => [column.colId, labelOf(column, layout)])))
   const value = preferencesOfLayout(columns, layout)
   return (
     <PreferencesModal
@@ -25,7 +25,7 @@ export function ColumnsWindow<R>({ columns, layout, onClose, onSave, onAddColumn
       title={t('columns.title')}
       listLabel={t('columns.list')}
       value={value}
-      allColumns={preferenceColumnsOf(columns, { ...layout, labels: Object.fromEntries(Object.entries(names).filter(([id, name]) => name.trim() !== '' && name !== columns.find((column) => column.id === id)?.label)) })}
+      allColumns={preferenceColumnsOf(columns, { ...layout, labels: Object.fromEntries(Object.entries(names).filter(([id, name]) => name.trim() !== '' && name !== columns.find((column) => column.colId === id)?.label)) })}
       defaultVisible={preferencesOfLayout(columns, START_LAYOUT).visibleColumns}
       showSticky={false}
       pageSizeChoices={[]}
@@ -35,9 +35,9 @@ export function ColumnsWindow<R>({ columns, layout, onClose, onSave, onAddColumn
         <div className="fw-lg-names">
           <p className="fw-lg-quiet">{t('columns.namesHint')}</p>
           {columns.map((column) => (
-            <label key={column.id} className="fw-lg-name">
+            <label key={column.colId} className="fw-lg-name">
               <span>{column.own ? t('columns.own', { name: column.label }) : column.label}</span>
-              <Input size="sm" value={names[column.id] ?? ''} maxLength={40} aria-label={t('columns.rename', { name: column.label })} onChange={(event) => setNames((now) => ({ ...now, [column.id]: event.target.value }))} />
+              <Input size="sm" value={names[column.colId] ?? ''} maxLength={40} aria-label={t('columns.rename', { name: column.label })} onChange={(event) => setNames((now) => ({ ...now, [column.colId]: event.target.value }))} />
             </label>
           ))}
           {onAddColumn ? (

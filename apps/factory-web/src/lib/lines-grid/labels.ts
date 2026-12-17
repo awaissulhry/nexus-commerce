@@ -18,17 +18,17 @@ export interface GridLayout {
 export const START_LAYOUT: GridLayout = Object.freeze({ hidden: null, order: [], labels: {} })
 
 /** A column's name now: the person's rename, else its own name. */
-export const labelOf = <R>(column: LinesGridColumn<R>, layout: GridLayout): string => layout.labels[column.id]?.trim() || column.label
+export const labelOf = <R>(column: LinesGridColumn<R>, layout: GridLayout): string => layout.labels[column.colId]?.trim() || column.label
 
 /** THE label map: every column's name now, by id (built-in and own columns alike). */
 export function labelMapOf<R>(columns: readonly LinesGridColumn<R>[], layout: GridLayout): Record<string, string> {
-  return Object.fromEntries(columns.map((column) => [column.id, labelOf(column, layout)]))
+  return Object.fromEntries(columns.map((column) => [column.colId, labelOf(column, layout)]))
 }
 
 /** Whether a column is hidden by this layout (a column that is always shown never is). */
 export function isHidden<R>(column: LinesGridColumn<R>, layout: GridLayout): boolean {
   if (column.alwaysShown) return false
-  return layout.hidden === null ? !!column.hiddenAtFirst : layout.hidden.includes(column.id)
+  return layout.hidden === null ? !!column.hiddenAtFirst : layout.hidden.includes(column.colId)
 }
 
 /** The columns the reader may have at all: money columns only with the price data (the money wall). */
@@ -39,7 +39,7 @@ export function orderedColumns<R>(columns: readonly LinesGridColumn<R>[], layout
   const place = new Map(layout.order.map((id, index) => [id, index]))
   return columns
     .map((column, index) => ({ column, index }))
-    .sort((a, b) => (place.get(a.column.id) ?? layout.order.length + a.index) - (place.get(b.column.id) ?? layout.order.length + b.index))
+    .sort((a, b) => (place.get(a.column.colId) ?? layout.order.length + a.index) - (place.get(b.column.colId) ?? layout.order.length + b.index))
     .map((entry) => entry.column)
 }
 
@@ -51,14 +51,14 @@ export const hiddenCount = <R>(columns: readonly LinesGridColumn<R>[], layout: G
 
 // ---- the Customise window ---------------------------------------------------------------------------------------------------------
 export function preferenceColumnsOf<R>(columns: readonly LinesGridColumn<R>[], layout: GridLayout): PreferencesColumnSpec[] {
-  return orderedColumns(columns, layout).map((column) => ({ key: column.id, label: labelOf(column, layout), ...(column.alwaysShown ? { alwaysShown: true } : {}) }))
+  return orderedColumns(columns, layout).map((column) => ({ key: column.colId, label: labelOf(column, layout), ...(column.alwaysShown ? { alwaysShown: true } : {}) }))
 }
 
 export function preferencesOfLayout<R>(columns: readonly LinesGridColumn<R>[], layout: GridLayout): PreferencesValue {
   const ordered = orderedColumns(columns, layout)
   return {
-    visibleColumns: ordered.filter((column) => !isHidden(column, layout)).map((column) => column.id),
-    columnOrder: ordered.map((column) => column.id),
+    visibleColumns: ordered.filter((column) => !isHidden(column, layout)).map((column) => column.colId),
+    columnOrder: ordered.map((column) => column.colId),
     stickyFirstColumn: false,
     stickyLastColumn: false,
     pageSize: 0,
@@ -69,13 +69,13 @@ export function preferencesOfLayout<R>(columns: readonly LinesGridColumn<R>[], l
 
 /** The window's answer (and the renames typed in its slot) as the layout. A name equal to the column's own is no rename. */
 export function layoutOfPreferences<R>(columns: readonly LinesGridColumn<R>[], next: PreferencesValue, renames: Readonly<Record<string, string>>): GridLayout {
-  const ids = new Set(columns.map((column) => column.id))
+  const ids = new Set(columns.map((column) => column.colId))
   const order = (next.columnOrder ?? next.visibleColumns).filter((id) => ids.has(id))
-  const hidden = columns.filter((column) => !column.alwaysShown && !next.visibleColumns.includes(column.id)).map((column) => column.id)
+  const hidden = columns.filter((column) => !column.alwaysShown && !next.visibleColumns.includes(column.colId)).map((column) => column.colId)
   const labels: Record<string, string> = {}
   for (const column of columns) {
-    const name = renames[column.id]?.trim()
-    if (name && name !== column.label) labels[column.id] = name.slice(0, 40)
+    const name = renames[column.colId]?.trim()
+    if (name && name !== column.label) labels[column.colId] = name.slice(0, 40)
   }
   return { hidden, order, labels }
 }

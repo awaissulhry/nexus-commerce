@@ -91,7 +91,7 @@ type SaveState = { readonly kind: 'idle' | 'saving' | 'saved' } | { readonly kin
  * Session 2 PR 2 — THE lines grid (plan "The grid"; design 1 portal New order, 2 office draft, 6 phone). The orders sheet's look on
  * the design system — NexusGrid in GridSheet, the coloured band strip, SHEET_GRID_OPTIONS, readOnlyEdit + onCellEditRequest — with
  * the columns, rows and editors of the HOST. ☐ and the left-pinned columns (Status, Product) stay at the left, the price columns
- * and ⋯ at the right; the middle scrolls sideways at 1440. Every typed cell is ONE write of one row; a paste from Excel is ONE write
+ * and ⋯ (the DS `actionsColumn`) at the right; the middle scrolls sideways at 1440. Every typed cell is ONE write of one row; a paste from Excel is ONE write
  * of many rows (`onWrite`, a result per row: one bad row never stops the good ones). Empty rows live only here until their first
  * write. On a phone (< 640 px): one card per row. Light and dark come from the design system.
  */
@@ -127,7 +127,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   // ---- the columns --------------------------------------------------------------------------------------------------------------
   const allowed = useMemo(() => allowedColumns(columns, prices), [columns, prices])
   const shown = useMemo(() => shownColumns(columns, layout, prices), [columns, layout, prices])
-  const byId = useMemo(() => new Map(allowed.map((column) => [column.id, column])), [allowed])
+  const byId = useMemo(() => new Map(allowed.map((column) => [column.colId, column])), [allowed])
   const byIdRef = useRef(byId)
   byIdRef.current = byId
 
@@ -214,17 +214,17 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       const options = column.edit.kind === 'list' ? column.edit.options(row.line) : []
       const input = inputOfEdit(event.newValue, column.edit, options)
       if (input.kind === 'new') {
-        if (column.edit.kind === 'list') void column.edit.onNew?.(row, input.typed).then((made) => made && queue(row, column.id, made))
+        if (column.edit.kind === 'list') void column.edit.onNew?.(row, input.typed).then((made) => made && queue(row, column.colId, made))
         return
       }
-      queue(row, column.id, input)
+      queue(row, column.colId, input)
     },
     [queue],
   )
 
   // ---- paste from Excel: the whole block is ONE write (rows past the end become new rows) -------------------------------------
   const apiRef = useRef<GridApi<GridRow<R>> | null>(null)
-  const pasteColumn = useCallback((column: LinesGridColumn<R>): PasteColumn => ({ id: column.id, label: labelOf(column, propsRef.current.layout), ...(column.aliases ? { aliases: [column.label, ...column.aliases] } : { aliases: [column.label] }), pasteable: column.edit !== undefined, ...(column.money ? { money: true } : {}) }), [])
+  const pasteColumn = useCallback((column: LinesGridColumn<R>): PasteColumn => ({ id: column.colId, label: labelOf(column, propsRef.current.layout), ...(column.aliases ? { aliases: [column.label, ...column.aliases] } : { aliases: [column.label] }), pasteable: column.edit !== undefined, ...(column.money ? { money: true } : {}) }), [])
   const processDataFromClipboard = useCallback(
     (params: { data: string[][] }): string[][] | null => {
       const api = apiRef.current
@@ -276,7 +276,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
     [t],
   )
 
-  const firstChoice = shown.find((column) => column.edit?.kind === 'list')?.id ?? null
+  const firstChoice = shown.find((column) => column.edit?.kind === 'list')?.colId ?? null
   const context = useMemo<LinesGridContext>(() => ({ firstChoice, placeholder: t('cell.choose'), refused, writes, typed }), [firstChoice, t, refused, writes, typed])
   useEffect(() => {
     const api = apiRef.current
@@ -289,17 +289,17 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
     const cellOf = (column: LinesGridColumn<R>): ColDef<GridRow<R>> => {
       const edit = column.edit
       return {
-        colId: column.id,
+        colId: column.colId,
         headerName: labelOf(column, layout),
         width: column.width ?? 140,
         minWidth: 64,
-        ...(column.pin ? { pinned: column.pin, lockPinned: true } : {}),
+        ...(column.pinned ? { pinned: column.pinned, lockPinned: true } : {}),
         ...(column.number ? { type: 'rightAligned' } : {}),
         valueGetter: (params) => {
           const row = params.data
           if (!row) return ''
           const now = params.context as LinesGridContext | undefined
-          const typedCell = row.line === null ? now?.typed.get(row.key)?.[column.id] : undefined
+          const typedCell = row.line === null ? now?.typed.get(row.key)?.[column.colId] : undefined
           if (typedCell) return typedCell.kind === 'words' ? typedCell.text : typedCell.kind === 'pick' ? typedCell.label : typedCell.kind === 'number' ? String(typedCell.value ?? '') : ''
           return column.text(row.line)
         },
@@ -415,8 +415,8 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   return (
     <div className="fw-lg" ref={ref} role="region" aria-label={props.name}>
       {phone ? (
-        <LineCards rows={rows} columns={shown} labels={Object.fromEntries(shown.map((column) => [column.id, labelOf(column, layout)]))} writes={writes} onInput={(row, columnId, input) => queue(row, columnId, input)} onNew={(row, column, typedWords) => {
-            if (column.edit?.kind === 'list') void column.edit.onNew?.(row, typedWords).then((made) => made && queue(row, column.id, made))
+        <LineCards rows={rows} columns={shown} labels={Object.fromEntries(shown.map((column) => [column.colId, labelOf(column, layout)]))} writes={writes} onInput={(row, columnId, input) => queue(row, columnId, input)} onNew={(row, column, typedWords) => {
+            if (column.edit?.kind === 'list') void column.edit.onNew?.(row, typedWords).then((made) => made && queue(row, column.colId, made))
           }} actions={props.actions} editorWords={editorWords} title={props.title} count={props.count} barAside={props.barAside} toolbarRight={toolbarRight} foot={props.foot} />
       ) : (
         <GridSheet

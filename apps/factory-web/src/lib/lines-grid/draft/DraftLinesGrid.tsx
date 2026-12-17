@@ -127,10 +127,10 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
   const columns = useMemo<LinesGridColumn<DraftGridLine>[]>(() => {
     const out: LinesGridColumn<DraftGridLine>[] = [
       {
-        id: 'product',
+        colId: 'product',
         band: 'what',
         label: t('col.product'),
-        pin: 'left',
+        pinned: 'left',
         width: 260,
         alwaysShown: true,
         text: (line) => line?.product?.name ?? line?.words ?? '',
@@ -141,7 +141,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
         aliases: ['model', 'style', 'article', 'item', 'modello', 'articolo', 'prodotto'],
       },
       {
-        id: 'colour',
+        colId: 'colour',
         band: 'what',
         label: t('col.colour'),
         width: 160,
@@ -153,7 +153,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
         aliases: ['color', 'material', 'leather', 'colore', 'materiale', 'pelle'],
       },
       {
-        id: 'size',
+        colId: 'size',
         band: 'howMany',
         label: t('col.size'),
         width: 128,
@@ -172,7 +172,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
         aliases: ['sizes', 'taglia', 'taglie'],
       },
       {
-        id: 'pieces',
+        colId: 'pieces',
         band: 'howMany',
         label: t('col.pieces'),
         width: 96,
@@ -185,7 +185,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
         aliases: ['qty', 'quantity', 'pcs', 'pezzi', 'quantità', 'q.tà'],
       },
       {
-        id: 'files',
+        colId: 'files',
         band: 'filesDelivery',
         label: t('col.files'),
         width: 112,
@@ -198,7 +198,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
       const id = `own:${column.id}`
       const valueOf = (line: DraftGridLine | null) => (line ? (line.row.own[column.id] ?? null) : null)
       out.push({
-        id,
+        colId: id,
         band: 'yours',
         label: column.name,
         own: true,
@@ -219,10 +219,10 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
       const mayType = prices.edit && prices.ownPrice !== false && !!actions?.onPrice
       out.push(
         {
-          id: 'price:brand',
+          colId: 'price:brand',
           band: 'price',
           label: door === 'portal' ? t('col.yourPrice') : t('col.brandPrice'),
-          pin: 'right',
+          pinned: 'right', // approved design: prices beside the ⋯ (check-row-actions ALLOW)
           width: 118,
           money: true,
           number: true,
@@ -231,10 +231,10 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
           aliases: ['price', 'unit price', 'prezzo', 'brand price'],
         },
         {
-          id: 'price:same',
+          colId: 'price:same',
           band: 'price',
           label: t('col.same'),
-          pin: 'right',
+          pinned: 'right', // approved design: prices beside the ⋯ (check-row-actions ALLOW)
           width: 128,
           money: true,
           text: (line) => (line ? priceCheckWords(priceCheckOf(byLine(line)?.own ?? null, byLine(line)?.list ?? null), currency, locale, t) : ''),
@@ -244,20 +244,20 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
           },
         },
         {
-          id: 'price:factory',
+          colId: 'price:factory',
           band: 'price',
           label: t('col.factoryPrice'),
-          pin: 'right',
+          pinned: 'right', // approved design: prices beside the ⋯ (check-row-actions ALLOW)
           width: 118,
           money: true,
           number: true,
           text: (line) => gridMoney(byLine(line)?.list ?? null, currency, locale),
         },
         {
-          id: 'price:total',
+          colId: 'price:total',
           band: 'price',
           label: t('col.lineTotal'),
-          pin: 'right',
+          pinned: 'right', // approved design: prices beside the ⋯ (check-row-actions ALLOW)
           width: 124,
           money: true,
           number: true,

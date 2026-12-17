@@ -88,15 +88,20 @@ export interface GridCellProps<R> {
  * its `text`, and reads a pasted word with `fromText` (a list column matches a word to a choice; no match → Other words).
  */
 export interface LinesGridColumn<R> {
-  readonly id: string
+  /** The column's id (AG's colId; layout, paste and writes key on it). */
+  readonly colId: string
   readonly band: GridBand
   /** The built-in name in the reader's words (an own column: its own name). The label map may rename it. */
   readonly label: string
   /** An own column (the customer's): Yours band, its own name unless renamed. */
   readonly own?: boolean
   readonly width?: number
-  /** Pinned at an edge: Status and Product left; the price columns right. */
-  readonly pin?: 'left' | 'right'
+  /**
+   * Pinned at an edge: Status and Product left; the price band right, beside the ⋯ (the approved design). A right pin is written as
+   * plain `pinned: 'right'` on the column object: scripts/factory/check-row-actions.mjs rule 2 allows it only for the lines grid's 4
+   * price columns (its ALLOW list).
+   */
+  readonly pinned?: 'left' | 'right'
   /** MONEY WALL: drawn only when the host passes price data (a person with the price right). */
   readonly money?: boolean
   /** A number: right-aligned. */
