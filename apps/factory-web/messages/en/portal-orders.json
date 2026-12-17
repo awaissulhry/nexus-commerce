@@ -997,7 +997,6 @@
       "deliverDirectly": "The factory delivers directly: {line}"
     },
     "lines": {
-      "madeToMeasure": "Made to measure",
       "inWords": "In your own words",
       "lineName": "Line {seq} · {product}",
       "noMaterial": "Material not decided",

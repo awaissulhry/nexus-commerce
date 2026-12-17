@@ -3,7 +3,10 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import type { ApiClient } from '../../../../lib/api/client'
 import { useT } from '../../../../lib/i18n/provider'
-import { OwnColumnsWindow, ownColumnsPort, OWN_COLUMNS_MAX, type OwnColumn } from '../../../../lib/order-lines'
+import { ownColumnsPort } from '../../../../lib/order-lines/api'
+import { OwnColumnsWindow } from '../../../../lib/order-lines/own-columns/OwnColumnsWindow'
+import { OWN_COLUMNS_MAX } from '../../../../lib/order-lines/own-columns/rules'
+import type { OwnColumn } from '../../../../lib/order-lines/schema'
 import type { Order } from '../api'
 import { isFinal, isShippedInFull, writeProblem, type OrderAbilities } from '../model'
 

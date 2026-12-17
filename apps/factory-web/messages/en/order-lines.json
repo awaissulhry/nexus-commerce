@@ -1,80 +1,5 @@
 {
-  "title": "Lines",
-  "empty": "No line yet. That is fine: the factory reads your message and fills the lines.",
-  "mode": {
-    "sent": "Sent to the factory: take it back to change the lines.",
-    "confirmed": "The factory confirmed this order: a change is an ask (Ask for a change…).",
-    "shipped": "It left the factory. A change now is a return."
-  },
-  "pending": "Choose the model of the new line first.",
-  "add": "Add a line",
-  "columns": {
-    "some": "Columns · {n}…",
-    "none": "Add a column…"
-  },
-  "removed": {
-    "title": "Lines taken out",
-    "line": "Line {seq} is taken out: {words}.",
-    "noWords": "no model yet"
-  },
-  "putBack": "Put it back",
-  "line": "Line {seq}",
-  "col": {
-    "model": "Model",
-    "material": "Material",
-    "sizes": "Sizes",
-    "pieces": "Pieces",
-    "price": "Your price",
-    "line": "Line",
-    "factory": "Factory price",
-    "lineTotal": "Line total"
-  },
-  "later": "Can come later",
-  "copy": "Copy line {seq}",
-  "takeOut": "Take line {seq} out",
-  "dropPending": "Take the new line out",
-  "openBig": "Open the mockup of line {seq}",
-  "notes": {
-    "show": "Notes of this line",
-    "hide": "Hide the notes of this line",
-    "onOrder": "On the order — the factory sees it"
-  },
-  "sizes": {
-    "mtm": "Made to measure",
-    "mtmPeople_one": "Made to measure · {count} person",
-    "mtmPeople_other": "Made to measure · {count} people",
-    "people_one": "{count} person",
-    "people_other": "{count} people",
-    "file": "In the size file"
-  },
-  "model": {
-    "aria": "The model of line {seq}",
-    "choose": "Choose the model…",
-    "group": {
-      "own": "Your designs",
-      "range": "The factory’s range",
-      "new": "A new design",
-      "text": "As in my message"
-    },
-    "new": "New: {kind}",
-    "text": "As in my message"
-  },
-  "material": {
-    "add": "Add the material…",
-    "aria": "The material of line {seq}",
-    "open": "Not decided yet"
-  },
-  "colour": {
-    "label": "Colour",
-    "aria": "The colour of line {seq}"
-  },
-  "pieces": {
-    "aria": "The pieces of line {seq}",
-    "refused": "Pieces: type a whole number from 1 to 100,000, or leave it empty.",
-    "counted": "Counted from the sizes or the people: change them there."
-  },
   "own": {
-    "aria": "{name} of line {seq}",
     "yes": "Yes",
     "no": "No",
     "title": "Columns of your own",
@@ -87,7 +12,6 @@
     "mineOffice": "The customer’s columns — switch one on for this order",
     "full": "This order has {max} columns: the most. Switch one off to add another.",
     "closeAria": "Take the column {name} out of your list",
-    "onThis": "on this order",
     "ask": "Lines of this order have a value in “{name}”. Switch it off and clear those values?",
     "askKeep": "Keep it on",
     "askDrop": "Switch it off and clear the values",
@@ -124,58 +48,11 @@
       "long": "A name is at most 40 characters.",
       "fixed": "That is the name of a fixed column: choose another name.",
       "twice": "You have a column with this name already.",
-      "choices": "A choice needs two choices at least, with a comma between them.",
-      "text": "At most 200 characters.",
-      "number": "Type a number.",
-      "date": "Choose a day.",
-      "yesNo": "Choose Yes or No.",
-      "choice": "Choose one of the choices."
+      "choices": "A choice needs two choices at least, with a comma between them."
     }
-  },
-  "price": {
-    "aria": "Your price for one piece of line {seq}",
-    "agreed": "agreed {amount}",
-    "material": "choose the material",
-    "factory": "the factory answers",
-    "frozen": "Sent: your price is kept as it is.",
-    "agreedTag": "agreed",
-    "none": "no agreed price yet",
-    "noneTip": "No agreed price yet. The factory answers with a price.",
-    "materialTip": "The agreed price depends on the material.",
-    "agreedTip": "The price agreed for {year}. It goes on the prices grid by itself."
   },
   "chips": {
     "more_one": "{count} more: {rest}",
     "more_other": "{count} more: {rest}"
-  },
-  "office": {
-    "col": {
-      "price": "Price",
-      "factory": "Unit price"
-    },
-    "mode": {
-      "sent": "Sent by the customer: it reads until you confirm it or the customer takes it back.",
-      "confirmed": "Confirmed: change it with Amend."
-    },
-    "price": {
-      "factory": "no list price yet",
-      "aria": "The price for one piece of line {seq}"
-    },
-    "pieces": {
-      "counted": "Counted from the sizes or the people: change them there."
-    },
-    "notes": {
-      "onOrder": "On the order — the customer sees it"
-    }
-  },
-  "name": {
-    "pieces_one": "{n} piece",
-    "pieces_other": "{n} pieces",
-    "mtm": "made to measure"
-  },
-  "totalDraft_one": "{n} piece",
-  "totalDraft_other": "{n} pieces",
-  "about": "about",
-  "noPrice_one": "({count} line with no price yet)",
-  "noPrice_other": "({count} lines with no price yet)"
+  }
 }

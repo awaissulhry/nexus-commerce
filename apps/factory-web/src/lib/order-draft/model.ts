@@ -1,7 +1,7 @@
 import { formatNumber } from '../i18n/format'
 import type { Locale } from '../i18n/locales'
 import { addressLine } from '../address-line'
-import { LIMITS, STILL_OPEN_KINDS, type CustomLine, type CustomLineKind, type DraftChoice, type DraftFile, type DraftLine, type DraftPerson, type DraftRecord, type DraftRequest, type HeaderBody, type MadeToMeasure, type MeasureBy, type NoticeCode, type OwnNumber, type PersonFields, type Problem, type SavedBy, type ShipTo, type SizeAsk, type Sizing, type StillOpen, type StillOpenKind } from './schema'
+import { LIMITS, STILL_OPEN_KINDS, type CustomLine, type CustomLineKind, type DraftChoice, type DraftFile, type DraftLine, type DraftPerson, type DraftRecord, type DraftRequest, type HeaderBody, type MeasureBy, type NoticeCode, type OwnNumber, type PersonFields, type Problem, type SavedBy, type ShipTo, type SizeAsk, type Sizing, type StillOpen, type StillOpenKind } from './schema'
 import { DRAFT_FILES_MAX } from '@nexus/factory-domain/sales/portal-ordering/draft-files'
 import { isBlankPerson, PEOPLE_LIMITS, personPlaceWords } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { holdsSend } from '@nexus/factory-domain/sales/portal-ordering/rules'
@@ -353,13 +353,6 @@ export function entriesInOrder(request: Pick<DraftRequest, 'lines'> & Partial<Pi
 /** How many lines the draft holds, of every kind. */
 export const lineCountOf = (request: Pick<DraftRequest, 'lines'> & Partial<Pick<DraftRequest, 'customLines'>>): number => request.lines.length + customLinesOf(request).length
 
-/** Made to measure for this customer: open unless the office switched it off; never offered once the draft is no longer one. */
-export function mtmOf(request: Pick<DraftRequest, 'status'> & Partial<Pick<DraftRequest, 'madeToMeasure'>>): { open: boolean; garmentTypes: MadeToMeasure['garmentTypes'] } {
-  if (request.status !== 'DRAFT' || request.madeToMeasure === null) return { open: false, garmentTypes: [] }
-  if (request.madeToMeasure === undefined) return { open: true, garmentTypes: [] }
-  return { open: request.madeToMeasure.open, garmentTypes: request.madeToMeasure.garmentTypes }
-}
-
 const TITLE_MAX = 60
 const firstLine = (text: string): string => {
   const line = text.split(/\r?\n/).find((part) => part.trim() !== '')?.trim() ?? ''
@@ -668,7 +661,7 @@ export interface StillOpenEntry {
   readonly go?: boolean
 }
 
-/** owr-s2-12 (walk 107): the fields of a line a Still open row takes the cursor to (the lines table marks each cell `data-field`). */
+/** owr-s2-12 (walk 107): the fields of a line a Still open row takes the cursor to (lib/lines-grid/draft `CELL_OF_FIELD`: its cell in the grid). */
 export type StillOpenField = 'model' | 'material' | 'sizes' | 'pieces' | 'colour' | 'price'
 const FIELD_OF_KIND: Readonly<Partial<Record<StillOpenKind, StillOpenField>>> = { PRODUCT: 'model', COLOUR: 'material', SIZING: 'sizes', PIECES: 'pieces' }
 /**

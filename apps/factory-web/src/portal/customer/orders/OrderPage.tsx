@@ -112,8 +112,10 @@ import { pictureKindOf, type PictureChoice } from '../../../lib/record-picture/o
 import { ORDER_PAGE_NS, usePageWords } from './page-words'
 import { pictureChoicesOf } from './picture'
 // ---- end owb-po5
-// ---- owb-po6.1: the ONE lines table (web A's lib/order-lines) and the asks after Confirm
-import { OwnColumnsWindow, ownColumnsPort, type OwnColumn, type OwnColumnKind } from '../../../lib/order-lines'
+// ---- owb-po6.1: the customer's own columns (lib/order-lines) and the asks after Confirm
+import { ownColumnsPort } from '../../../lib/order-lines/api'
+import { OwnColumnsWindow } from '../../../lib/order-lines/own-columns/OwnColumnsWindow'
+import type { OwnColumn, OwnColumnKind } from '../../../lib/order-lines/schema'
 // Session 2 PR 4: the Lines tab on THE grid; what is typed there is the page's, so another tab does not lose it.
 import type { Typed } from '../../../lib/lines-grid/order/typed'
 import { PortalLines } from './lines/PortalLines'

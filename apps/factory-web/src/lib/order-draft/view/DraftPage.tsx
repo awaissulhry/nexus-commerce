@@ -12,9 +12,8 @@ import type { SavedBy } from '../schema'
 import { DraftDoorProvider, useDraftWords } from '../words'
 import type { FilesBoxActions, UploadRow } from './files'
 import { OrderTop } from './OrderTop'
-// The lines' model (lib/order-lines), drawn by THE lines grid (Session 2 PR 2).
-import { lineRowsOfDraft, ownColumnsOfRecord, type LinePrices, type ModelStyle, type NewDesignKind } from '../../order-lines/model'
-import type { OrderLinesActions, OrderLinesModel } from '../../order-lines/view/OrderLinesTable'
+import { ownColumnsOfRecord, type LinePrices, type ModelStyle } from '../../order-lines/model'
+import type { DraftLinesActions, DraftLinesModel } from '../../lines-grid/draft/model'
 import { DraftLinesGrid, type DraftGridHost } from '../../lines-grid/draft/DraftLinesGrid'
 import '../order-draft.css'
 
@@ -49,8 +48,6 @@ export interface DraftPageModel {
   offlineSince: string | null
   /** The styles the Model cell offers (the customer's catalogue; `ownLabel` false = Your designs); null while not read. */
   styles: readonly ModelStyle[] | null
-  /** owb-po3: "A new design: …" kinds (absent: the draft's made-to-measure garment types). */
-  kinds?: readonly NewDesignKind[]
   /** owb-po3: money for the Your price column (a host with the price grain); absent or null: no column, no price key. */
   prices?: LinePrices | null
   /** The files going up now, or that did not go (their words). */
@@ -75,7 +72,7 @@ export interface DraftPageActions {
   /** The mail's Attachments (the draft's own files). */
   files?: FilesBoxActions
   /** The grid's ⋯ and windows (Copy row, Take out, Put it back, a line by person's window, Add a column…). */
-  lines?: OrderLinesActions
+  lines?: DraftLinesActions
 }
 
 export interface DraftPageSlots {
@@ -214,23 +211,16 @@ function DraftBody({ model, grid, actions, slots, onSendKey }: { model: DraftPag
 }
 
 /** The order's lines on THE grid. */
-function Lines({ model, grid, request, actions }: { model: DraftPageModel; grid: DraftGridHost; request: DraftView['request'] | null; actions?: OrderLinesActions }) {
-  const { t, locale } = useDraftWords()
-  const styles: readonly ModelStyle[] = model.styles ?? []
-  const kinds: NewDesignKind[] = model.kinds ? [...model.kinds] : (request?.madeToMeasure?.garmentTypes ?? []).map((type) => ({ code: type.code, words: type.words[locale] }))
-  const lines: OrderLinesModel = {
-    rows: request ? lineRowsOfDraft(request, { styles, kinds, toMessage: true /* owr-s1-f4 */ }) : [],
+function Lines({ model, grid, request, actions }: { model: DraftPageModel; grid: DraftGridHost; request: DraftView['request'] | null; actions?: DraftLinesActions }) {
+  const { t } = useDraftWords()
+  const lines: DraftLinesModel = {
     mode: !request || request.status === 'DRAFT' ? 'draft' : 'sent',
     columns: ownColumnsOfRecord(request?.ownColumns),
-    styles,
-    kinds,
+    styles: model.styles ?? [],
     prices: model.prices ?? null,
     sentAdds: model.sentAdds === true,
-    pending: false,
     removed: request?.removedLines ?? [],
     writeHeld: model.writeHeld,
-    saving: [],
-    columnsDoor: false,
     door: 'office',
   }
   return (

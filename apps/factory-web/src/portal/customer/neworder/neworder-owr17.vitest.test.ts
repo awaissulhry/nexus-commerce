@@ -28,12 +28,6 @@ describe('S2-5 — Files and Lines as the design', () => {
     expect(CATALOGUE.en['order-draft']!['top.attach']).toBe('Attach')
     expect(CATALOGUE.it['order-draft']!['top.attach']).toBe('Allega')
   })
-
-  it('"ⓘ No line yet. …" — the info mark before the words', () => {
-    const table = read('../../../lib/order-lines/view/OrderLinesTable.tsx')
-    expect(table).toContain('<p className="fw-ol-quiet fw-ol-none">')
-    expect(table).toContain("<Info size={14} aria-hidden /> {t('empty')}")
-  })
 })
 
 describe('S2-5 — Send pressable before the first word', () => {

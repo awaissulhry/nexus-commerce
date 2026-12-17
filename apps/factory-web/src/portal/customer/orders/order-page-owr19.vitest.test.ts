@@ -147,17 +147,15 @@ describe('owr-s2-19 step 2 — BRAND WALL', () => {
 })
 
 describe('owr-s2-19 step 2 — the words in en and it, no "⋯"', () => {
-  it('look.mock.big · bigAria · bigTitle (portal-orders) and openBig (order-lines)', () => {
+  it('look.mock.big · bigAria · bigTitle (portal-orders)', () => {
     expect(CATALOGUE.en['portal-orders']!['look.mock.big']).toBe('Open big')
     expect(CATALOGUE.en['portal-orders']!['look.mock.bigAria']).toBe('Open the mockup big')
     expect(CATALOGUE.en['portal-orders']!['look.mock.bigTitle']).toBe('Open it big')
-    expect(CATALOGUE.en['order-lines']!['openBig']).toBe('Open the mockup of line {seq}')
     for (const locale of ['en', 'it'] as const) {
       for (const key of ['look.mock.big', 'look.mock.bigAria', 'look.mock.bigTitle']) {
         expect(CATALOGUE[locale]['portal-orders']![key], `${locale} ${key}`).toBeTruthy()
         expect(CATALOGUE[locale]['portal-orders']![key]).not.toContain('⋯')
       }
-      expect(CATALOGUE[locale]['order-lines']!['openBig']).toContain('{seq}')
     }
   })
 })

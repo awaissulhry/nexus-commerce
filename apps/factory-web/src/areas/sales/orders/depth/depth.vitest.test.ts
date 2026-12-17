@@ -51,7 +51,6 @@ import {
   depthCan,
   FREEZE_CUT,
   FREEZE_FINISHED,
-  FREEZE_NONE,
   orderDepth,
   PROMISE_LINES,
   TECH_PACK,
@@ -64,7 +63,6 @@ import {
   confirmationState,
   depthCanOf,
   depthEditHeld,
-  frozenCells,
   frozenOffer,
   onlyMeasurements,
   frozenProblemsOf,
@@ -158,13 +156,6 @@ describe('the yes an order waits for', () => {
 })
 
 describe('what is frozen (SAL-218)', () => {
-  it('the cut sizes are locked with the stage they reached; none without a rule', () => {
-    const cells = frozenCells(FREEZE_CUT)
-    expect(cells.map((cell) => `${cell.seq}:${cell.size}:${cell.stage}:${cell.state}`)).toEqual(['10:48:CUT:CHANGE_REQUEST', '10:50:CUT:CHANGE_REQUEST'])
-    expect(cells.filter((cell) => cell.lineId === LINE_RED)).toEqual([])
-    expect(frozenCells(FREEZE_NONE)).toEqual([])
-  })
-
   // F-OC-202: the freeze panel's rows went into Changes › Can it still change? — each part at its strictest verdict, in three words.
   it('each part at its strictest verdict, in three words (Options not shown, L3)', async () => {
     const { freezePartsOf } = await import('../record/changes/freeze')

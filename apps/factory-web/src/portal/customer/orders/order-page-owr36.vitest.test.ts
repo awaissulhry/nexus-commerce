@@ -2,8 +2,6 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { render } from '../../../lib/record-thread/parts/testing'
-import { designScreen as linesScreen } from '../../../lib/order-lines/fixtures'
-import { DESIGN_COLUMN_PX, gridStyleOf, OrderLinesTable, type OrderLinesModel } from '../../../lib/order-lines/view/OrderLinesTable'
 import { CUSTOMER_ORDER_STATUSES } from '@nexus/factory-domain/sales/portal-orders/status'
 import type { OrderRecord } from './api'
 import { mayAskChangeOf, orderBandOf, type OrderBandFacts } from './band'
@@ -52,26 +50,6 @@ describe('owr-s2-36 step 5 — "your turn" is the design\'s flag (P/rec.js:531 `
   })
 })
 
-describe('owr-s2-36 step 5 — M-109: "€ 560 agreed", the chip inline after the price (P/rec.js:68, :373 `.ptag`)', () => {
-  const base = linesScreen.cases[0]!.model
-  const confirmed: OrderLinesModel = { ...base, mode: 'confirmed', columns: [], layout: 'record', prices: { currency: 'EUR', edit: false, factory: true, byLine: { 'l-1': { list: '560.00', own: null }, 'l-2': { list: null, own: null }, 'l-3': { list: null, own: null } } } }
-  const draw = (model: OrderLinesModel) => render(createElement(OrderLinesTable, { model, actions: {} }))
-
-  it('with the opt-in `designFace` (the portal order page): ONE line — the price, then the small grey chip "agreed"', () => {
-    const html = draw({ ...confirmed, designFace: true })
-    expect(html).toMatch(/<span class="fw-ol-price is-inline"><span>[^<]*560[^<]*<\/span><span class="fw-ol-ptag">agreed<\/span><\/span>/)
-    expect(html).not.toContain('class="fw-ol-hint is-ok">agreed<')
-  })
-
-  it('without it (the other hosts): today\'s face — the words under the price; no tag where the host says it cannot tell', () => {
-    const html = draw(confirmed)
-    expect(html).toContain('class="fw-ol-hint is-ok">agreed<')
-    expect(html).not.toContain('fw-ol-ptag')
-    expect(draw({ ...confirmed, designFace: true, prices: { ...confirmed.prices!, agreedTag: false } })).not.toContain('fw-ol-ptag')
-  })
-
-})
-
 // ---- step 6: the order page's tasks on the server's own number (owr-s3-21 § 4); owr-s2-43: the approval's kind is the server's own ------
 describe('owr-s2-36 step 6 / owr-s2-43 — the order page\'s approval rows: `yours` names the order; the server says the kind', () => {
   it('no work-around is left: the kind is the row\'s `approval` (owr-s3-22 #2514), never read back from the label; approvalKindOf is gone', () => {
@@ -111,32 +89,5 @@ describe('owr-s2-36 (b) — the portal Overview, All changes and Ask for a chang
     expect(line).toContain('lucide-columns3')
     expect(line).not.toContain('lucide-kanban')
     expect(src('../../../lib/order-claim/claim-window.css')).toContain('.fw-pord-choice-t > b { font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }')
-  })
-})
-
-// ---- the S2 lead's extra (c): M-109 — the design face's Line total bold and the columns at the design's widths (P/rec.js:364, :373) ----
-describe('owr-s2-36 (c) — M-109: the Line total bold, Sizes twice as wide as Pieces (the design\'s COLW)', () => {
-  const base = linesScreen.cases[0]!.model
-  const confirmed: OrderLinesModel = { ...base, mode: 'confirmed', columns: [], layout: 'record', prices: { currency: 'EUR', edit: false, factory: true, byLine: { 'l-1': { list: '560.00', own: null }, 'l-2': { list: null, own: null }, 'l-3': { list: null, own: null } } } }
-  const draw = (model: OrderLinesModel) => render(createElement(OrderLinesTable, { model, actions: {} }))
-
-  it('the design face: each column at least its design width, sharing the room in the design\'s proportions; the total bold', () => {
-    expect(DESIGN_COLUMN_PX).toEqual({ model: 180, sizes: 150, pieces: 72, material: 150, own: 128, factory: 124, lineTotal: 92, price: 112 })
-    const html = draw({ ...confirmed, designFace: true })
-    // Line · Sizes · Pieces · Material · Factory price · Line total · Your price
-    expect(html).toContain('--fw-ol-template:2.75rem minmax(11.25rem, 180fr) minmax(9.375rem, 150fr) minmax(4.5rem, 72fr) minmax(9.375rem, 150fr) minmax(7.75rem, 124fr) minmax(5.75rem, 92fr) minmax(7rem, 112fr) 5rem')
-    expect(html).toContain('class="fw-ol-linetotal"')
-    expect(src('../../../lib/order-lines/order-lines.css')).toContain('.fw-ol-linetotal { font-weight: var(--nds-font-weight-bold); }')
-  })
-
-  it('without it (the other hosts): today\'s least widths and shares (the model 2, the rest 1), the total in the regular weight', () => {
-    const html = draw(confirmed)
-    expect(html).toContain('minmax(11rem, 2fr) minmax(7.5rem, 1fr) minmax(7.5rem, 1fr) minmax(10.5rem, 1fr)')
-    expect(html).not.toContain('fw-ol-linetotal')
-    expect(gridStyleOf([{ min: 11 }, { min: 7.5, share: 3 }])).toMatchObject({ '--fw-ol-template': '2.75rem minmax(11rem, 2fr) minmax(7.5rem, 3fr) 5rem' })
-  })
-
-  it('kept: a line that holds a note shows its notes row at first — the design\'s own rule (P/rec.js:369 `open = … || it.note`)', () => {
-    expect(src('../../../lib/order-lines/view/OrderLinesTable.tsx')).toContain('open: (row) => notesShown[row.id] ?? Boolean(row.note),')
   })
 })

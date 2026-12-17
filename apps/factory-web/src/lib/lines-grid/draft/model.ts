@@ -4,8 +4,8 @@ import { CHOICE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/choic
 import { OWN_COLUMN_LIMITS } from '@nexus/factory-domain/sales/own-columns/rules'
 import type { DraftChoice, DraftFile, GridRowInput, LineLayout, LineShipTo, RowVerdict, Sizing } from '../../order-draft/schema'
 import { draftFilesOf, isOpenPerson, linesInOrder, type DraftViewRequest, type LineHold, type StillOpenField } from '../../order-draft/model'
-import { materialChoiceOf, type LineRow, type ModelStyle } from '../../order-lines/model'
-import type { OwnColumn } from '../../order-lines/schema'
+import { materialChoiceOf, type LinePrices, type ModelStyle } from '../../order-lines/model'
+import type { OwnColumn, OwnValue, RemovedLine } from '../../order-lines/schema'
 import type { CellFile } from '../../files-cell/model'
 import { PRODUCT_TYPES, type ProductFace, type ProductType } from '../../product-cell/model'
 import type { Locale } from '../../i18n/locales'
@@ -20,6 +20,34 @@ import type { GridLayout } from '../labels'
  * back: saved, or not — with the words and the cell they are about.
  */
 
+/** What a host says about a draft's (a sent order's) lines, beside the draft itself. No price but in `prices`. */
+export interface DraftLinesModel {
+  readonly mode: 'draft' | 'sent'
+  /** The record's own columns, in their order. */
+  readonly columns: readonly OwnColumn[]
+  /** The products the list offers. */
+  readonly styles: readonly ModelStyle[]
+  /** Money: null = the reader has no price right — no price column, no price anywhere. */
+  readonly prices: LinePrices | null
+  /** Lines taken out (a draft only): each comes back with "Put it back". */
+  readonly removed: readonly RemovedLine[]
+  /** Why nothing can be written now (words: a preview, offline), or null. */
+  readonly writeHeld: string | null
+  readonly door: 'portal' | 'office'
+  /** A sent order whose lines this reader still changes (the office); absent: a sent order reads. */
+  readonly sentAdds?: boolean
+}
+
+export interface DraftLinesActions {
+  /** The host opens the line's people and their sizes. */
+  readonly onSizes?: (lineId: string) => void
+  readonly onCopy?: (lineId: string) => void
+  readonly onTakeOut?: (lineId: string) => void
+  readonly onPutBack?: (lineId: string) => void
+  /** "Add a column…": the host's window of the customer's own columns. */
+  readonly onColumns?: () => void
+}
+
 /** One row of the grid: a line of the draft, or one size (one person) of it. */
 export interface DraftGridLine {
   /** The grid's own key of the row: the key it was typed under, else the line's id; a size's or a person's row adds its place. */
@@ -33,7 +61,8 @@ export interface DraftGridLine {
   readonly person: { readonly id: string; readonly name: string; readonly place: number; readonly number: string | null } | null
   readonly seq: number
   readonly catalogue: boolean
-  readonly row: LineRow
+  /** The line's values in the customer's own columns: column id → value. */
+  readonly ownValues: Readonly<Record<string, OwnValue['value']>>
   readonly product: { readonly id: string; readonly name: string; readonly code: string; readonly own: boolean | null } | null
   /** The customer's own words for the product (a line in words), else null. */
   readonly words: string | null
@@ -70,7 +99,7 @@ export type GridFile = DraftFile & { readonly sheet?: boolean }
 export type RemovedGridFile = NonNullable<DraftViewRequest['removedFiles']>[number]
 
 /** The draft as the grid reads it: the price-free view (the money wall: prices come only from the host's `LinePrices`). */
-export type DraftGridRequest = Pick<DraftViewRequest, 'lines' | 'customLines' | 'files' | 'removedFiles' | 'materials' | 'lineLayout'>
+export type DraftGridRequest = Pick<DraftViewRequest, 'lines' | 'customLines' | 'files' | 'removedFiles' | 'materials' | 'lineLayout' | 'ownColumns'>
 
 /** The draft's live files, its sheets told apart. */
 export function gridFilesOf(request: Pick<DraftGridRequest, 'files'>): GridFile[] {
@@ -80,10 +109,10 @@ export function gridFilesOf(request: Pick<DraftGridRequest, 'files'>): GridFile[
 /** Its files taken out (a measurement sheet is never one: it goes for good). */
 export const removedGridFilesOf = (request: Pick<DraftGridRequest, 'removedFiles'>): RemovedGridFile[] => (request.removedFiles ?? []).filter((file) => file.category !== 'MEASUREMENTS')
 
-export function draftGridLinesOf(request: DraftGridRequest, rows: readonly LineRow[], styles: readonly ModelStyle[]): DraftGridLine[] {
+export function draftGridLinesOf(request: DraftGridRequest, styles: readonly ModelStyle[], locale: Locale): DraftGridLine[] {
   const all = gridFilesOf(request)
   const removed = removedGridFilesOf(request)
-  const rowOf = new Map(rows.map((row) => [row.id, row]))
+  const valuesOf = (lineId: string) => Object.fromEntries(Object.entries(request.ownColumns?.values[lineId] ?? {}).map(([columnId, value]) => [columnId, value.value]))
   const styleOf = new Map(styles.map((style) => [style.id, style]))
   type Base = Omit<DraftGridLine, 'id' | 'lineSize' | 'rowsOfLine' | 'person' | 'size' | 'pieces'>
   const out: DraftGridLine[] = []
@@ -95,14 +124,12 @@ export function draftGridLinesOf(request: DraftGridRequest, rows: readonly LineR
     else sizes.forEach((entry, index) => out.push({ ...base, id: `${base.lineId}-${index}`, lineSize: entry.size, rowsOfLine: sizes.length, person: null, size: entry.size, pieces: entry.quantity }))
   }
   for (const line of linesInOrder(request.lines)) {
-    const row = rowOf.get(line.id)
-    if (!row) continue
     const style = styleOf.get(line.style.id)
     const base: Base = {
       lineId: line.id,
       seq: line.seq,
       catalogue: true,
-      row,
+      ownValues: valuesOf(line.id),
       product: productOf(line.style),
       words: null,
       kind: typeOf(style?.productType),
@@ -121,22 +148,20 @@ export function draftGridLinesOf(request: DraftGridRequest, rows: readonly LineR
       choices: line.choices ?? [],
       files: all.filter((file) => file.lineId === line.id),
       removedFiles: removed.filter((file) => file.lineId === line.id),
-      picture: row.picture?.url ?? null,
+      picture: line.picture?.small?.url ?? null,
     }
     perSize(base, line.key, line.sizes.filter((entry) => entry.quantity > 0), line.pieces > 0 ? line.pieces : null)
   }
   for (const line of linesInOrder(request.customLines ?? [])) {
-    const row = rowOf.get(line.id)
-    if (!row) continue
     const garment = line.garmentType?.code ?? null
     const style = line.style ? styleOf.get(line.style.id) : undefined
     const base: Base = {
       lineId: line.id,
       seq: line.seq,
       catalogue: false,
-      row,
+      ownValues: valuesOf(line.id),
       product: productOf(line.style),
-      words: line.description?.trim() || (garment ? (row.model.words ?? null) : null),
+      words: line.description?.trim() || (line.garmentType?.words[locale] ?? null),
       kind: typeOf(garment) ?? typeOf(style?.productType),
       kindName: style?.kindName ?? null,
       colour: line.colourway ? { id: line.colourway.id, name: line.colourway.name } : null,
@@ -153,7 +178,7 @@ export function draftGridLinesOf(request: DraftGridRequest, rows: readonly LineR
       choices: line.choices ?? [],
       files: all.filter((file) => file.lineId === line.id),
       removedFiles: removed.filter((file) => file.lineId === line.id),
-      picture: row.picture?.url ?? null,
+      picture: line.picture?.small?.url ?? null,
     }
     if (line.byPerson && line.people.length > 0 && !base.peopleOpen)
       linesInOrder(line.people).forEach((person, index) =>
@@ -461,7 +486,7 @@ export async function writeDraftRows(writes: readonly RowWrite[], context: RowIn
 
 /** A row copied as a new one (⌘D: "the next size"): one size of a line with several, with everything the line says. */
 export function copyOfRow(line: DraftGridLine, key: string, context: { readonly door: 'portal' | 'office'; readonly price: string | null }): GridRowInput {
-  const own = Object.entries(line.row.own).flatMap(([columnId, value]) => (value === null ? [] : [{ columnId, value }]))
+  const own = Object.entries(line.ownValues).flatMap(([columnId, value]) => (value === null ? [] : [{ columnId, value }]))
   return {
     key,
     ...(line.product ? { styleId: line.product.id } : {}),

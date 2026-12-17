@@ -1,10 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { catalogueFor, createTranslator } from '../../../../../lib/i18n/messages'
-import { render, textOf } from '../../../../../lib/record-thread/parts/testing'
-import { designScreen } from '../../../../../lib/order-lines/fixtures'
-import { OrderLinesTable, type OrderLinesModel } from '../../../../../lib/order-lines/view/OrderLinesTable'
 import { addLineOf } from '../../../../../lib/orders-sheet/rows'
 import { CONFIRMED_ROW, DRAFT_ROW, SENT_ROW } from './fixtures'
 import { addLinePageOf, sheetOrderOf } from './map'
@@ -13,8 +9,7 @@ import { addLinePageOf, sheetOrderOf } from './map'
  * owb-of-wf3 — WALK FIX: "+" on a SENT order, as the design (the Owner 2026-11-30 06:11Z, "Follow the design"; prototype core.js:496
  * canEditOrder: the office adds a piece to a draft, a sent or a confirmed order; the portal to a draft and a sent one). The office's
  * Sent row draws an active "+" (orders.manage over it: the row's may.confirm, the server's right), which leads to the Sent order's
- * Lines tab; there the ONE lines table offers "Add a line" on a sent order (`sentAdds`) — the new line's Model saves it (owb-of-wf5:
- * and every saved line writes too, take-out included: walk-fix-wf5.vitest). The held "+" and its words ("Confirm the order first: then a piece is added on the order") went.
+ * Lines tab; there the lines grid writes on a sent order (`sentAdds`: draft/sent-lines.vitest). The held "+" and its words ("Confirm the order first: then a piece is added on the order") went.
  * The portal keeps its own "+" (its draft only: the customer's server path takes no line on a sent order).
  */
 
@@ -53,47 +48,7 @@ describe('the office Sent row: an active "+" that leads to its Lines tab', () =>
   })
 })
 
-describe('the Sent order’s Lines tab: "Add a line" for the office (the ONE lines table’s sentAdds)', () => {
-  const base = designScreen.cases[0]!.model
-  const ACTS = { onCopy: () => undefined, onTakeOut: () => undefined, onAdd: () => undefined, onModel: () => undefined, onDropPending: () => undefined }
-  const table = (over: Partial<OrderLinesModel>, locale: 'en' | 'it' = 'en') => render(createElement(OrderLinesTable, { model: { ...base, prices: null, ...over }, actions: ACTS }), locale)
-
-  // owb-of-wf5 (moved: was '… the office’s words; the saved lines still read (no Copy, no Take out)'): the Owner 2026-11-30 "Follow the
-  // design" (core.js:496 canEditOrder, rec.js mayOut) — the saved lines of a sent order write too and a line is taken out (never the
-  // last: walk-fix-wf5); still no Copy; no mode line (the words "its lines read until you confirm it … You may add a line" are gone).
-  it('a sent order with sentAdds (the office): "Add a line", no mode line; its saved lines are taken out, never copied', () => {
-    const html = table({ mode: 'sent', door: 'office', sentAdds: true })
-    expect(textOf(html)).toContain('Add a line')
-    expect(html).not.toContain('fw-ol-mode')
-    expect(textOf(html)).not.toContain('its lines read until you confirm it')
-    expect(html).not.toContain('Copy line 1')
-    expect(html).toContain('Take line 1 out')
-    expect(table({ mode: 'sent', door: 'office', sentAdds: true }, 'it')).not.toContain('Puoi aggiungere una riga')
-  })
-
-  it('the new line’s row writes as a draft’s: its Model is a choice (not held) and it may be dropped; held for a reader who may not write', () => {
-    const html = table({ mode: 'sent', door: 'office', sentAdds: true, pending: true })
-    expect(textOf(html)).toContain('Choose the model…')
-    expect(html).toContain('aria-label="Take the new line out"')
-    const newRow = html.slice(html.indexOf('id="line-new"'))
-    expect(newRow).toContain('<select')
-    expect(newRow.slice(0, newRow.indexOf('</select>'))).not.toContain('disabled=""')
-    const held = table({ mode: 'sent', door: 'office', sentAdds: true, pending: true, writeHeld: 'You read orders only.' })
-    const heldRow = held.slice(held.indexOf('id="line-new"'))
-    expect(heldRow.slice(0, heldRow.indexOf('</select>'))).toContain('disabled=""')
-  })
-
-  it('without sentAdds a sent order reads as before (the portal’s and an office reader’s): no "Add a line", the sent words', () => {
-    const portal = table({ mode: 'sent' })
-    expect(textOf(portal)).not.toContain('Add a line')
-    expect(textOf(portal)).toContain('Sent to the factory: take it back to change the lines.')
-    const office = table({ mode: 'sent', door: 'office' })
-    expect(textOf(office)).not.toContain('Add a line')
-    expect(textOf(office)).toContain('Sent by the customer: it reads until you confirm it or the customer takes it back.')
-    // sentAdds means nothing outside a sent order: a confirmed or shipped order reads as before
-    expect(textOf(table({ mode: 'shipped', sentAdds: true }))).not.toContain('Add a line')
-  })
-
+describe('the Sent order’s Lines tab for the office (what the grid does there: draft/sent-lines.vitest)', () => {
   // Session 2 PR 4 (pin moved, was the Sent order's own table): a SENT order's lines stand on THE grid, through the page a draft has too.
   it('the hosts: the office page sets sentAdds with the server’s right; the shared page hands it to the lines', () => {
     expect(read('../../../../../lib/order-draft/view/DraftPage.tsx')).toContain('sentAdds: model.sentAdds === true')

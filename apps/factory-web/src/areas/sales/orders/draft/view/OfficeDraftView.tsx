@@ -23,7 +23,7 @@ import { useDraftWords } from '../../../../../lib/order-draft/words'
 import { DraftPage } from '../../../../../lib/order-draft/view/DraftPage'
 import { ContinueDrafts, useContinueLine } from '../../../../../lib/order-draft/view/ContinueDrafts'
 import { ACCEPT, FilesBox, type FilesBoxActions, type UploadRow } from '../../../../../lib/order-draft/view/files'
-import type { OrderLinesActions } from '../../../../../lib/order-lines/view/OrderLinesTable'
+import type { DraftLinesActions } from '../../../../../lib/lines-grid/draft/model'
 import type { LinePrices, ModelStyle } from '../../../../../lib/order-lines/model'
 import { OptionsWindow, PiecesWindow, type OptionsWindowActions, type PiecesMode, type PiecesWindowActions } from '../../../../../lib/order-draft/view/RowWindows'
 import { PersonDialog, type PersonDialogActions } from '../../../../../lib/order-draft/view/PeopleRoster'
@@ -156,7 +156,7 @@ export interface OfficeDraftActions {
   /** Session 2 PR 2 / PR 4: the draft's and the sent order's lines on THE grid (lib/lines-grid) — the page's write door; absent: the lines only show (a design case). */
   grid?: DraftGridHost
   /** Session 2 PR 2: the grid's ⋯ and windows (Copy row, Take out, Put it back, a line by person's window, Add a column…). */
-  lines?: OrderLinesActions
+  lines?: DraftLinesActions
   pieces?: PiecesWindowActions
   options?: OptionsWindowActions
   person?: PersonDialogActions

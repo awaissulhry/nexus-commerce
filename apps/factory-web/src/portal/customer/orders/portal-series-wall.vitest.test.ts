@@ -105,7 +105,7 @@ describe('the portal series wall — no SO- / RQ- / SH- on the customer’s orde
   })
 
   it('the views’ code never reads an office series (orderNumber, salesOrder.number, request.number, sent.number)', () => {
-    const roots = ['./view', './lines', './sheet/view', '../neworder/view', '../../../lib/order-draft/view', '../../../lib/orders-sheet/view', '../../../lib/order-lines/view']
+    const roots = ['./view', './lines', './sheet/view', '../neworder/view', '../../../lib/order-draft/view', '../../../lib/orders-sheet/view', '../../../lib/lines-grid', '../../../lib/files-cell', '../../../lib/product-cell']
     const files = roots.flatMap((root) => walk(new URL(root, import.meta.url).pathname)).filter((file) => /\.tsx?$/.test(file) && !/\.test\./.test(file))
     expect(files.length).toBeGreaterThan(10)
     for (const file of files) {

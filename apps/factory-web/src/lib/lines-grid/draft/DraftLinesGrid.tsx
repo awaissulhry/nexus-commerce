@@ -7,7 +7,6 @@ import { Menu } from '@nexus/ui/components'
 import { WithMessages } from '../../../record-panels/i18n'
 import type { ReadOrderLog } from '../../change-log/api'
 import { useLocale, useT } from '../../i18n/provider'
-import type { OrderLinesActions, OrderLinesModel } from '../../order-lines/view/OrderLinesTable'
 import { FilesCell } from '../../files-cell/view/FilesCell'
 import { FilesWindow } from '../../files-cell/view/FilesWindow'
 import type { GridRowInput } from '../../order-draft/schema'
@@ -25,7 +24,7 @@ import { type GridLayout } from '../labels'
 import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf } from '../prices'
 import { LinesGrid, type LinesGridDoor } from '../view/LinesGrid'
 import { deliverOptionsOf, useCellWindows, useProductOptions, type NewProductDoor } from '../view/cell-windows'
-import { CELL_OF_FIELD, cellFilesOf, copyOfRow, draftGridLinesOf, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, shipToWords, sizesOutOf, takeOutOf, writeDraftRows, writeWithFactoryPrices, type DraftGridLine, type DraftGridRequest, type SaveFactoryPrice, type SaveGridRows, type SizeOut } from './model'
+import { CELL_OF_FIELD, cellFilesOf, copyOfRow, draftGridLinesOf, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, shipToWords, sizesOutOf, takeOutOf, writeDraftRows, writeWithFactoryPrices, type DraftGridLine, type DraftGridRequest, type DraftLinesActions, type DraftLinesModel, type SaveFactoryPrice, type SaveGridRows, type SizeOut } from './model'
 
 /** What a host gives the draft's grid beyond the lines' model and actions. */
 export interface DraftGridHost {
@@ -100,7 +99,7 @@ export interface DraftGridFiles {
  * Same? · Factory price · Total. Every write goes through `writeDraftRows` (the batch route); a refusal stands in the row's cell. The
  * columns' order, names and what is hidden are kept on the draft (`lineLayout`), so both doors read the same.
  */
-export function DraftLinesGrid({ model, actions, grid }: { readonly model: OrderLinesModel; readonly actions?: OrderLinesActions; readonly grid: DraftGridHost }): ReactElement {
+export function DraftLinesGrid({ model, actions, grid }: { readonly model: DraftLinesModel; readonly actions?: DraftLinesActions; readonly grid: DraftGridHost }): ReactElement {
   return (
     <WithMessages namespaces={[LINES_GRID_NS, PRODUCT_CELL_NS, 'products', FILES_CELL_NS]}>
       <Grid model={model} actions={actions} grid={grid} />
@@ -108,19 +107,18 @@ export function DraftLinesGrid({ model, actions, grid }: { readonly model: Order
   )
 }
 
-function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; readonly actions?: OrderLinesActions; readonly grid: DraftGridHost }): ReactElement {
+function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; readonly actions?: DraftLinesActions; readonly grid: DraftGridHost }): ReactElement {
   const t = useT(LINES_GRID_NS)
   const pc = useT(PRODUCT_CELL_NS)
   const fc = useT(FILES_CELL_NS)
   const locale = useLocale()
-  const door = model.door ?? 'portal'
+  const door = model.door
   const request = grid.request
-  // A host builds its model anew on every render (a key typed in the Subject): the grid's rows and columns change only with their content.
-  const modelRows = useSame(model.rows)
+  // A host builds its model anew on every render (a key typed in the Subject): the grid's columns change only with their content.
   const styles = useSame(model.styles)
   const prices = useSame(model.prices)
   const ownColumns = useSame(model.columns)
-  const lines = useMemo(() => (request ? draftGridLinesOf(request, modelRows, styles) : []), [request, modelRows, styles])
+  const lines = useMemo(() => (request ? draftGridLinesOf(request, styles, locale) : []), [request, styles, locale])
   const marks = useSame(marksOf(grid.holds ?? [], lines, !!prices))
   const own = useMemo(() => ownColumns.filter((column) => !column.closed), [ownColumns])
   const addresses = useSame(grid.addresses)
@@ -317,7 +315,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
         edit: { kind: 'list', options: () => deliverOptions, onNew: onNewAddress, newLabel: t('deliver.new'), newHint: t('deliver.newHint') },
         aliases: ['delivery', 'ship to', 'address', 'consegna', 'destinazione'],
       })
-    for (const column of own) out.push(ownColumnOf<DraftGridLine>(column, t, (line) => (line ? (line.row.own[column.id] ?? null) : null)))
+    for (const column of own) out.push(ownColumnOf<DraftGridLine>(column, t, (line) => (line ? (line.ownValues[column.id] ?? null) : null)))
     if (prices) {
       const byLine = (line: DraftGridLine) => prices.byLine[line.lineId]
       out.push(
@@ -331,7 +329,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
           pieces: (line) => line.pieces,
           brandSub: (line) => (line.rowsOfLine > 1 ? t(line.person ? 'price.allPeople' : 'price.allSizes', { count: line.rowsOfLine }) : null),
           // The customer types its own price; the office reads it (its route takes none), and types the factory's.
-          typesBrand: door === 'portal' && prices.edit && prices.ownPrice !== false,
+          typesBrand: door === 'portal' && prices.edit,
           typesFactory: typesFactoryPrice,
         }),
       )
@@ -422,7 +420,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
     : sent
       ? [t('foot.sent', { count: lines.length }), othersWords].filter(Boolean).join(' · ')
       : (othersWords ?? (({ rows, empty }: { readonly rows: number; readonly empty: number }) => t(rows === empty ? 'foot.draftEmpty' : 'foot.draft', { count: rows })))
-  const removed = model.removed ?? []
+  const removed = model.removed
   const putBack = (id: string, line: string, onSelect: () => void) => ({ id, label: t('removed.putBack', { line }), disabled: model.writeHeld !== null, onSelect })
   const linesBack = actions?.onPutBack ? removed.map((line) => putBack(line.id, line.words || t('removed.line', { n: line.seq }), () => actions.onPutBack?.(line.id))) : []
   // A size of a line that is still here. Only this page remembers it, so it is never in the count of the lines the draft keeps.
@@ -460,7 +458,6 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
         onDoor={onDoor}
         ownAddLines={grid.addLinesInFoot === true}
         {...(grid.moreKeys ? { moreKeys: grid.moreKeys } : {})}
-        loading={request === null && model.rows.length > 0}
       />
       {filesLine && grid.files ? (
         <FilesWindow

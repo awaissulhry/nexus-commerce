@@ -19,7 +19,6 @@
       "failed": "Not uploaded: {reason}",
       "full": "This draft already holds 50 files: remove one, or write to us in the messages for the rest.",
       "scanning": "held for the virus scan: it reaches the factory once it is clean",
-      "sheetsPrivacy": "Measurement sheets are personal data: at the factory only the people who handle measurements open them.",
       "sentSheets": "This order is sent: here you add only the size sheets of a made-to-measure line. Send any other file in the messages.",
       "uploading": "Uploading…",
       "kind": {
@@ -125,7 +124,6 @@
     "colour": "Colour",
     "empty": "No lines yet.",
     "emptyBody": "Add a style, reorder a past order or upload a sheet.",
-    "gridCaption": "Pieces by size for {title}, {colour}",
     "held": {
       "empty": "A line asks at least one piece: type the sizes, or remove the line."
     },
@@ -322,7 +320,6 @@
   },
   "siz": {
     "MADE_TO_MEASURE": "Custom size",
-    "STANDARD": "Standard sizes",
     "peopleFirst": "This row has people: remove them first, then pick Standard sizes."
   },
   "start": {

@@ -997,7 +997,6 @@
       "deliverDirectly": "La fabbrica consegna direttamente: {line}"
     },
     "lines": {
-      "madeToMeasure": "Su misura",
       "inWords": "Con le vostre parole",
       "lineName": "Riga {seq} · {product}",
       "noMaterial": "Materiale non deciso",

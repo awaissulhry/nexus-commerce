@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { GRID_LIMITS, GRID_ROW_CODES } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import { lineLayoutSchema, rowsAnswerSchema, type GridRowInput, type RowVerdict } from '../../order-draft/schema'
-import { lineRowsOfDraft, type ModelStyle } from '../../order-lines/model'
+import type { ModelStyle } from '../../order-lines/model'
 import { catalogueFor, createTranslator } from '../../i18n/messages'
 import { describedLine, kindsRecord, mtmLine } from '../../../portal/customer/neworder/design-data'
 import { lineHoldsOf, personCalled } from '../../order-draft/model'
@@ -20,7 +20,7 @@ const request = record.request
 const STYLES: ModelStyle[] = request.lines.map((line) => ({ id: line.style.id, code: line.style.code, name: line.style.name, ownLabel: true, productType: 'SUIT', sizes: line.offered }))
 const linesOf = (over: Partial<typeof request> = {}) => {
   const now = { ...request, ...over }
-  return draftGridLinesOf(now, lineRowsOfDraft(now, { styles: STYLES, kinds: [] }), STYLES)
+  return draftGridLinesOf(now, STYLES, 'en')
 }
 const context = (over: Partial<RowInputContext> = {}): RowInputContext => ({ door: 'portal', own: [], materials: [], otherMaterial: 'Another material', ...over })
 const write = (cells: Readonly<Record<string, CellInput>>, key = 'r-1'): RowWrite => ({ key, cells })
@@ -61,6 +61,13 @@ describe('the draft’s rows: one product in ONE size per row (O3)', () => {
   it('a line in the customer’s words reads as Other with the words', () => {
     const [row] = linesOf({ lines: [], customLines: [describedLine({ style: null, description: 'Cardboard tags 5 × 9 cm' })] })
     expect(productFaceOfLine(row!)).toMatchObject({ kind: 'other', words: 'Cardboard tags 5 × 9 cm' })
+  })
+  it('a line with a kind and no words says the kind in the page’s language; its small picture and the customer’s own values come with it', () => {
+    const line = mtmLine({ style: null, description: null, people: [], picture: { small: { url: 'https://files.example.com/l-1.webp', expiresAt: '2026-12-17T10:01:00Z' } } })
+    const now = { ...request, lines: [], customLines: [line], ownColumns: { used: [], values: { [line.id]: { 'c-team': { columnId: 'c-team', value: 'Home', version: 1 } } } } }
+    const said = (locale: 'en' | 'it') => draftGridLinesOf(now, STYLES, locale)[0]!
+    expect([said('en').words, said('it').words]).toEqual([line.garmentType!.words.en, line.garmentType!.words.it])
+    expect(said('en')).toMatchObject({ picture: 'https://files.example.com/l-1.webp', ownValues: { 'c-team': 'Home' } })
   })
   it('a line by person: a row per person, one piece each', () => {
     const line = mtmLine()

@@ -5,7 +5,7 @@ import { MEASURE_BY } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { PRODUCTION_SHARE_LEVELS } from '@nexus/factory-domain/production-brand/levels' // owr-s1-p4
 import { CUSTOM_LINE_KINDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { PROBLEM_CODES } from '@nexus/factory-domain/sales/portal-ordering/rules' // B-CP-075: the domain's codes, one source
-// owb-po3: the ONE lines table's shapes (own columns, a line taken out) — read as optional until the server's owb-po1 lands.
+// owb-po3: the lines' shared shapes (own columns, a line taken out) — read as optional until the server's owb-po1 lands.
 import { recordOwnColumnsSchema, removedLineSchema } from '../order-lines/schema'
 import { browserAddress } from '../api/browser-address' // owb-po-lm2c: a line picture's address
 import { messageFields } from '../order-message/schema' // N32, N9 (owner round 2026-12-17, Session 3)
@@ -261,7 +261,6 @@ export type CustomLine = z.infer<typeof customLineSchema>
 
 /** Made to measure for this customer: open (the default), else why not; the garment types it may choose. */
 export const madeToMeasureSchema = z.object({ open: z.boolean(), words: pair.nullable(), garmentTypes: z.array(z.object({ code: z.string(), words: pair })) })
-export type MadeToMeasure = z.infer<typeof madeToMeasureSchema>
 // ---- end F-CP-154
 
 export const requestSchema = z.object({

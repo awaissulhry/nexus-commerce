@@ -51,7 +51,9 @@ import { officeWaitDoorsOf, useOrderPage, withPageFacts } from '../record/page/u
 import { pictureSetSeen } from '../../../../lib/record-picture/changed' // N9
 import { ADD_TERM, draftAddDoorOf, withoutAddTerm } from '../../../../lib/order-draft/add-door' // owr-s2-fl1 row 1: S4's add=1 door
 import { recordSchema } from '../../../../lib/order-draft/schema' // owr-s2-fl2 row 9: the columns' answer is the request's record
-import { ownColumnsPort, OwnColumnsWindow, type OwnColumn } from '../../../../lib/order-lines' // owr-s2-fl2 row 9: "Add a column…"
+import { ownColumnsPort } from '../../../../lib/order-lines/api' // owr-s2-fl2 row 9: "Add a column…"
+import { OwnColumnsWindow } from '../../../../lib/order-lines/own-columns/OwnColumnsWindow'
+import type { OwnColumn } from '../../../../lib/order-lines/schema'
 // ---- end owb-of5
 import { backToAgreed, setOurPrice } from '../../../finance/prices-by-customer/api'
 import { useRequestDesign } from './use-request-design' // owr-s1-r5-3: the design of a Draft / Sent order (state, send, Decide for <customer>…)
@@ -911,7 +913,7 @@ function OfficeDraftContainer() {
         mayConfirm: (office?.may.confirm ?? manages) && rows.length > 0,
         // owb-of-wf3 (the Owner 2026-11-30 "Follow the design": core.js:496 canEditOrder): a SENT order takes the office's new line —
         // the confirmed order's right (orders.manage over it: the office read's may.confirm, else the session's), as the server asks.
-        // owb-of-wf5: and the office changes and takes out its lines (the same right; the lines table's sentAdds).
+        // owb-of-wf5: and the office changes and takes out its lines (the same right; the lines grid's sentAdds).
         sentAdds: record?.request.status === 'SENT' && (office?.may.confirm ?? manages),
         // owr-s2-fl4 (full list row 10; rec.js:117): Restrict on the floor — a DRAFT for orders.manage, a SENT order for the confirm right
         restrict:

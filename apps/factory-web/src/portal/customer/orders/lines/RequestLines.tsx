@@ -7,7 +7,7 @@ import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { DraftLinesGrid, type DraftGridHost } from '../../../../lib/lines-grid/draft/DraftLinesGrid'
-import type { SaveGridRows } from '../../../../lib/lines-grid/draft/model'
+import type { DraftLinesActions, DraftLinesModel, SaveGridRows } from '../../../../lib/lines-grid/draft/model'
 import { useDraftFiles } from '../../../../lib/lines-grid/draft/use-draft-files'
 import type { OrderDraftPort } from '../../../../lib/order-draft/api-port'
 import { customLinesOf, draftMailName, filesAddHeld, lineHoldsOf, savedWhenOf, shipToOptions, todayIn, uploadsOpenOf } from '../../../../lib/order-draft/model'
@@ -15,8 +15,7 @@ import type { DraftRecord, RowVerdict } from '../../../../lib/order-draft/schema
 import { putDraftFile, sendDraftFiles } from '../../../../lib/order-draft/send-files'
 import type { UploadRow } from '../../../../lib/order-draft/view/files'
 import { useDraftWords } from '../../../../lib/order-draft/words'
-import { lineRowsOfDraft, ownColumnsOfRecord } from '../../../../lib/order-lines/model'
-import type { OrderLinesActions, OrderLinesModel } from '../../../../lib/order-lines/view/OrderLinesTable'
+import { ownColumnsOfRecord } from '../../../../lib/order-lines/model'
 import { COMPOSE_NS } from '../../../../lib/request-compose/model'
 import { useModelStyles } from '../../catalogue/use-model-styles'
 import { requestPreviewsRoute } from '../../neworder/api'
@@ -102,7 +101,7 @@ function Lines(host: RequestLinesHost): ReactElement {
     })
     return next ? verdicts : null
   }
-  const actions: OrderLinesActions | undefined = writes
+  const actions: DraftLinesActions | undefined = writes
     ? {
         onSizes: openWindow,
         onColumns: openWindow,
@@ -141,17 +140,13 @@ function Lines(host: RequestLinesHost): ReactElement {
   })
 
   // ---- the rows ---------------------------------------------------------------------------------------------------------------------------------
-  const kinds = (request.madeToMeasure?.garmentTypes ?? []).map((type) => ({ code: type.code, words: type.words[locale] }))
-  const model: OrderLinesModel = {
-    rows: lineRowsOfDraft(request, { styles, kinds }),
+  const model: DraftLinesModel = {
     mode: draft ? 'draft' : 'sent',
     columns: ownColumnsOfRecord(request.ownColumns),
     styles,
-    kinds,
     prices: record.seesPrices
       ? { currency: request.currency, edit: writes, byLine: Object.fromEntries([...request.lines, ...customLinesOf(request)].map((line) => [line.id, { list: line.priceNow ?? null, own: line.brandUnitPrice ?? null }] as const)) }
       : null,
-    pending: false,
     removed: draft ? (request.removedLines ?? []) : [],
     writeHeld: draft ? (stopped ?? (mayDraft ? null : t('lines.draftHeld'))) : null,
     door: 'portal',

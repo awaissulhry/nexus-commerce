@@ -1,80 +1,5 @@
 {
-  "title": "Righe",
-  "empty": "Ancora nessuna riga. Va bene così: la fabbrica legge il vostro messaggio e compila le righe.",
-  "mode": {
-    "sent": "Inviato alla fabbrica: ritiratelo per cambiare le righe.",
-    "confirmed": "La fabbrica ha confermato questo ordine: una modifica è una richiesta (Chiedete una modifica…).",
-    "shipped": "È uscito dalla fabbrica. Una modifica ora è un reso."
-  },
-  "pending": "Scegliete prima il modello della nuova riga.",
-  "add": "Aggiungete una riga",
-  "columns": {
-    "some": "Colonne · {n}…",
-    "none": "Aggiungete una colonna…"
-  },
-  "removed": {
-    "title": "Righe tolte",
-    "line": "La riga {seq} è stata tolta: {words}.",
-    "noWords": "ancora nessun modello"
-  },
-  "putBack": "Rimettetela",
-  "line": "Riga {seq}",
-  "col": {
-    "model": "Modello",
-    "material": "Materiale",
-    "sizes": "Taglie",
-    "pieces": "Pezzi",
-    "price": "Il vostro prezzo",
-    "line": "Riga",
-    "factory": "Prezzo della fabbrica",
-    "lineTotal": "Totale riga"
-  },
-  "later": "Può arrivare dopo",
-  "copy": "Copiate la riga {seq}",
-  "takeOut": "Togliete la riga {seq}",
-  "dropPending": "Togliete la nuova riga",
-  "openBig": "Aprite il mockup della riga {seq}",
-  "notes": {
-    "show": "Note di questa riga",
-    "hide": "Nascondete le note di questa riga",
-    "onOrder": "Sull’ordine — la fabbrica la vede"
-  },
-  "sizes": {
-    "mtm": "Su misura",
-    "mtmPeople_one": "Su misura · {count} persona",
-    "mtmPeople_other": "Su misura · {count} persone",
-    "people_one": "{count} persona",
-    "people_other": "{count} persone",
-    "file": "Nel file delle taglie"
-  },
-  "model": {
-    "aria": "Il modello della riga {seq}",
-    "choose": "Scegliete il modello…",
-    "group": {
-      "own": "I vostri modelli",
-      "range": "La gamma della fabbrica",
-      "new": "Un nuovo modello",
-      "text": "Come nel mio messaggio"
-    },
-    "new": "Nuovo: {kind}",
-    "text": "Come nel mio messaggio"
-  },
-  "material": {
-    "add": "Aggiungete il materiale…",
-    "aria": "Il materiale della riga {seq}",
-    "open": "Non ancora deciso"
-  },
-  "colour": {
-    "label": "Colore",
-    "aria": "Il colore della riga {seq}"
-  },
-  "pieces": {
-    "aria": "I pezzi della riga {seq}",
-    "refused": "Pezzi: scrivete un numero intero da 1 a 100.000, oppure lasciate vuoto.",
-    "counted": "Contati dalle taglie o dalle persone: cambiatele lì."
-  },
   "own": {
-    "aria": "{name} della riga {seq}",
     "yes": "Sì",
     "no": "No",
     "title": "Colonne vostre",
@@ -87,7 +12,6 @@
     "mineOffice": "Le colonne del cliente — attivane una per questo ordine",
     "full": "Questo ordine ha {max} colonne: il massimo. Disattivatene una per aggiungerne un’altra.",
     "closeAria": "Togliete la colonna {name} dal vostro elenco",
-    "onThis": "su questo ordine",
     "ask": "Alcune righe di questo ordine hanno un valore in «{name}». La disattivate e cancellate quei valori?",
     "askKeep": "Lasciatela attiva",
     "askDrop": "Disattivatela e cancellate i valori",
@@ -124,58 +48,11 @@
       "long": "Un nome ha al massimo 40 caratteri.",
       "fixed": "È il nome di una colonna fissa: sceglietene un altro.",
       "twice": "Avete già una colonna con questo nome.",
-      "choices": "Una scelta ha almeno due opzioni, separate da una virgola.",
-      "text": "Al massimo 200 caratteri.",
-      "number": "Scrivete un numero.",
-      "date": "Scegliete un giorno.",
-      "yesNo": "Scegliete Sì o No.",
-      "choice": "Scegliete una delle opzioni."
+      "choices": "Una scelta ha almeno due opzioni, separate da una virgola."
     }
-  },
-  "price": {
-    "aria": "Il vostro prezzo per un pezzo della riga {seq}",
-    "agreed": "concordato {amount}",
-    "material": "scegliete il materiale",
-    "factory": "risponde la fabbrica",
-    "frozen": "Inviato: il vostro prezzo resta così.",
-    "agreedTag": "concordato",
-    "none": "ancora nessun prezzo concordato",
-    "noneTip": "Ancora nessun prezzo concordato. La fabbrica risponde con un prezzo.",
-    "materialTip": "Il prezzo concordato dipende dal materiale.",
-    "agreedTip": "Il prezzo concordato per il {year}. Va da solo nella griglia dei prezzi."
   },
   "chips": {
     "more_one": "Ancora {count}: {rest}",
     "more_other": "Ancora {count}: {rest}"
-  },
-  "office": {
-    "col": {
-      "price": "Prezzo",
-      "factory": "Prezzo unitario"
-    },
-    "mode": {
-      "sent": "Inviato dal cliente: resta in lettura finché non lo confermi o il cliente lo ritira.",
-      "confirmed": "Confermato: cambialo con Modifica."
-    },
-    "price": {
-      "factory": "ancora nessun prezzo di listino",
-      "aria": "Il prezzo per un pezzo della riga {seq}"
-    },
-    "pieces": {
-      "counted": "Contati dalle taglie o dalle persone: cambiale lì."
-    },
-    "notes": {
-      "onOrder": "Sull’ordine — il cliente la vede"
-    }
-  },
-  "name": {
-    "pieces_one": "{n} pezzo",
-    "pieces_other": "{n} pezzi",
-    "mtm": "su misura"
-  },
-  "totalDraft_one": "{n} pezzo",
-  "totalDraft_other": "{n} pezzi",
-  "about": "circa",
-  "noPrice_one": "({count} riga ancora senza prezzo)",
-  "noPrice_other": "({count} righe ancora senza prezzo)"
+  }
 }

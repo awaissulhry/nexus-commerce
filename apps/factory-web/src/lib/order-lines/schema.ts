@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 /**
- * owb-po3 (design § 5zi B + C; owb-po-server § Shape) — the shapes of the ONE lines table that come from the API: a customer's own
+ * owb-po3 (design § 5zi B + C; owb-po-server § Shape) — the shapes of an order's lines that come from the API: a customer's own
  * columns, a line's own values, the columns a record uses, a line taken out. The web parses them with its OWN zod: every field a
  * newer server adds is read as optional or with a safe default, so this web never waits for the server PR (an older answer: no own
  * column, no line taken out). No price in any of them, ever.

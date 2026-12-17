@@ -19,10 +19,9 @@ import { closedOf, draftBannerOf, draftDiscardHeld, draftSendHeld, draftStateOf,
 import { announceDraftFile, completeDraftFile, removeDraftFile } from './api'
 import { DRAFT_FILES_MAX, draftFileCount, draftMailName, fileHeldKey, fileKindOf, filesAddHeld, uploadsOpenOf } from './model'
 import { BETA_PAST, designScreen as newOrderScreen, reorderModel, REQUEST_CASES } from './fixtures'
-// owb-po-f1c: the parts the New order window still draws (the PAGE form went): the reorder panel, the ONE lines table, a row's window.
+// owb-po-f1c: the parts the New order window still draws (the PAGE form went): the reorder panel, the grid's rows, a row's window.
 import { ReorderPanel, type ReorderModel } from './view/ReorderPanel'
-import { OrderLinesTable } from '../../../lib/order-lines/view/OrderLinesTable'
-import { lineRowsOfDraft } from '../../../lib/order-lines/model'
+import { draftGridLinesOf } from '../../../lib/lines-grid/draft/model'
 import { draftViewOf } from '../../../lib/order-draft/model'
 import type { PiecesWindowModel } from '../../../lib/order-draft/view/RowWindows'
 // B-TH-220, B-TH-303: New order as an e-mail.
@@ -57,7 +56,7 @@ import { partnerTemplateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { MEASURE_BY as DOMAIN_MEASURES } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { addCustomLine, addPeople, changeCustomLine, changeLine, changePerson, removePerson, recordSchema } from './api'
 import { describedLine, kindsRecord, mtmLine, RIDERS, SHEET_ON_MTM } from './design-data'
-import { EMPTY_PERSON, MEASURES, mtmOf, ownPriceOf, personBody, personChanges, personDraftOf, personProblems, personWhat } from './model'
+import { EMPTY_PERSON, MEASURES, ownPriceOf, personBody, personChanges, personDraftOf, personProblems, personWhat } from './model'
 import { ApiError } from '../../../lib/api/errors'
 import { cellsOf, columnsOf, droppedOf, headerChanges, headerDraftOf, headerProblem, lineChanged, lineHeld, mergeWords, newOrderHref, noticeWords, NS, piecesOfCells, problemPlace, problemWords, draftsFull, refusalOf, reorderBody, reorderLineHeld, reorderStart, sendHeld, shipToOptions, sizesBody, stylesOf, verdictReason, writeHeld } from './model'
 
@@ -651,8 +650,8 @@ describe('F-CP-150 — the draft order page: checklist, held Send, one banner, r
 
   it('M-CP-2 (R1): a reader without prices gets no price card and no money fact; the shared table has no price for anyone', () => {
     for (const locale of ['it', 'en'] as const) {
-      // owb-po-f1c: the New order PAGE form is gone (owb-po3: the window); the window's ONE lines table draws no price without the grain
-      // (lib/order-lines + lib/order-draft tests). The words of the door stay price-free.
+      // owb-po-f1c: the New order PAGE form is gone (owb-po3: the window); the window's lines grid draws no price without the grain
+      // (lib/lines-grid + lib/order-draft tests). The words of the door stay price-free.
       expect(td(locale)('price.title')).not.toMatch(/€|EUR/)
     }
     // The row model is price-free: no price key on any row, whoever reads it.
@@ -735,11 +734,8 @@ describe('F-CP-150 — the draft order page: checklist, held Send, one banner, r
     expect(draftTitleOf({ lines: [two, one], subject: ' Race team kit ' }, td('en'))).toBe('Race team kit')
     expect(draftTitleOf({ lines: [], createdAt: '2026-11-18T10:00:00Z' }, td('en'), 'en', () => '18/11/2026')).toBe('Draft order 18/11/2026')
     expect(draftTitleOf({ lines: [], createdAt: '2026-11-18T10:00:00Z' }, td('it'), 'it', () => '18/11/2026')).toBe('Bozza d’ordine del 18/11/2026')
-    // Drawn (owb-po-f1c: on the ONE lines table, the New order window's and the office page's): read in the other order, line 1 stays above.
-    const rows = lineRowsOfDraft(draftRecord({ lines: [two, one] }).request)
-    const html = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['ds-words']) }, createElement(OrderLinesTable, { model: { rows, mode: 'draft', columns: [], styles: [], kinds: [], prices: null, pending: false, removed: [], writeHeld: null, saving: [], columnsDoor: false, room: 'wide' } })))
-    expect(html.indexOf(`line-${one.id}`)).toBeGreaterThan(-1)
-    expect(html.indexOf(`line-${one.id}`)).toBeLessThan(html.indexOf(`line-${two.id}`))
+    // The grid's rows: read in the other order, line 1 stays above.
+    expect([...new Set(draftGridLinesOf(draftRecord({ lines: [two, one] }).request, [], 'en').map((row) => row.lineId))]).toEqual([one.id, two.id])
   })
 
   it('a draft no longer a draft leads where the reader may go: its order or Orders, or — no orders in the access — who follows it', () => {
@@ -853,11 +849,7 @@ describe('F-CP-154 — lines of every kind, the People and sizes roster, Your pr
     expect(recordSchema.parse(draftRecord()).request.customLines).toBeUndefined()
   })
 
-  it('made to measure is open by default; “not open for you yet” only where the office switched it off — held, never hidden', () => {
-    expect(mtmOf({ status: 'DRAFT' }).open).toBe(true)
-    expect(mtmOf({ status: 'DRAFT', madeToMeasure: { open: true, words: null, garmentTypes: [] } }).open).toBe(true)
-    expect(mtmOf({ status: 'DRAFT', madeToMeasure: { open: false, words: { it: 'x', en: 'x' }, garmentTypes: [] } }).open).toBe(false)
-    expect(mtmOf({ status: 'SENT', madeToMeasure: null }).open).toBe(false)
+  it('made to measure: “not open for you yet” only where the office switched it off', () => {
     expect(td('en')('draftPage.mtmOff')).toBe('Made to measure is not open for you yet: ask us in the messages.')
     expect(td('it')('draftPage.mtmOff')).toBe('Il su misura non è ancora aperto per voi: chiedeteci nei messaggi.')
     // The problem of an existing made-to-measure line says the same words; the open draft never says them.

@@ -1,10 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { CATALOGUE } from '../../../lib/i18n/messages'
-import { render } from '../../../lib/record-thread/parts/testing'
-import { designScreen as linesScreen } from '../../../lib/order-lines/fixtures'
-import { OrderLinesTable, type OrderLinesModel } from '../../../lib/order-lines/view/OrderLinesTable'
 import { CUSTOMER_STATUS_WORDS } from '@nexus/factory-domain/sales/portal-orders/status'
 import { orderRecord, orderWords, PREFIX, productionReadOf, withMockups } from './design-data'
 import { overviewOf } from './overview/model'
@@ -62,48 +58,12 @@ describe('M-53 — "I paid": ONE grey box of three figures, the choice cards, fi
   })
 })
 
-// ── M-109: the portal Lines — Totals 2 × 2; Sizes / Material / Your price as the design's fields on a confirmed order ─────────────────
+// ── M-109: the portal Lines — Totals 2 × 2 ─────────────────
 describe('M-109 — Totals two by two (P/rec.js linesTab Totals kv, a half-width card)', () => {
   it('PIECES | LINES / CHARGES | TOTAL at every width, never three in a row', () => {
     expect(read('./view/LinesTab.tsx')).toMatch(/<KeyValues\n\s+two\n/)
     expect(read('./view/overview/LookCards.tsx')).toContain("<dl className={two ? 'fw-pkv is-two' : 'fw-pkv'}>")
     expect(read('./view/overview/look.css')).toContain('.fw-pkv.is-two {\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n}')
-  })
-})
-
-describe('M-109 — the ONE lines table’s opt-in `confirmedFields` (the office’s face unchanged)', () => {
-  const base = linesScreen.cases[0]!.model
-  const confirmed: OrderLinesModel = { ...base, mode: 'confirmed', columns: [], layout: 'record', prices: { currency: 'EUR', edit: true, factory: true, byLine: { 'l-1': { list: '45.00', own: '44' }, 'l-2': { list: null, own: null }, 'l-3': { list: null, own: null } } } }
-  const draw = (model: OrderLinesModel) => render(createElement(OrderLinesTable, { model, actions: { onAsk: () => undefined, onPrice: () => undefined } }))
-
-  it('with it: Sizes is a field holding the run, Material its select, Your price the "€" field; a size file reads in a field’s box', () => {
-    const html = draw({ ...confirmed, confirmedFields: true })
-    expect(html).toMatch(/<input[^>]*aria-label="Sizes · Line 1"[^>]*value="2 × 50 · 1 × 52"/)
-    expect(html).toMatch(/<input[^>]*aria-label="Sizes · Line 2"/)
-    expect(html).not.toContain('class="fw-ol-cellbtn"')
-    expect(html).toContain('class="fw-ol-fieldbox is-text">In the size file<')
-    expect(html).toContain('fw-ol-pricein')
-    expect(html).toContain('value="44"')
-  })
-
-  it('without it (the office’s order page): Sizes stays the run’s button, Your price is frozen — nothing typed', () => {
-    const html = draw(confirmed)
-    expect(html).not.toMatch(/<input[^>]*aria-label="Sizes · Line 1"/)
-    expect(html).toContain('<button type="button" class="fw-ol-cellbtn" aria-haspopup="dialog" aria-label="Sizes · Line 1">2 × 50 · 1 × 52</button>')
-    expect(html).not.toContain('value="44"')
-    expect(html).not.toContain('fw-ol-fieldbox is-text')
-    expect(html).not.toContain('fw-ol-pricein')
-  })
-
-  it('an asked run and an asked material stay in their cells, in orange; the CSS marks a select too', () => {
-    const html = draw({ ...confirmed, confirmedFields: true, askedSizes: { 'l-1': '3 × 50' }, askedMaterials: { 'l-1': 'cw-red' } })
-    expect(html).toContain('value="3 × 50"')
-    expect(html).toMatch(/class="fw-ol-cell is-asked"[^>]*data-field="sizes"/)
-    expect(html).toMatch(/class="fw-ol-cell is-asked"[^>]*data-field="material"/)
-    expect(read('../../../lib/order-lines/order-lines.css')).toContain('.fw-ol-cell.is-asked select {')
-    const table = read('../../../lib/order-lines/view/OrderLinesTable.tsx')
-    expect(table).toContain("export type AskField = 'model' | 'material' | 'sizes' | 'pieces'")
-    expect(table).toContain('fields: asks && model.confirmedFields === true')
   })
 })
 

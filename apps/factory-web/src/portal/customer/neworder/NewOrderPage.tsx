@@ -93,13 +93,13 @@ import { useSettledLines } from '../../../lib/lines-grid/draft/use-settled-lines
 import { piecesOpenOf, type PiecesMode } from '../../../lib/order-draft/view/RowWindows'
 import { CUSTOM_LINE_LIMITS, ORDERING_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 // ---- end F-CP-154
-// ---- owb-po3 (design § 5zi B–E): the New order WINDOW over the orders page — the ONE lines table, columns of your own, the picture of
+// ---- owb-po3 (design § 5zi B–E): the New order WINDOW over the orders page — the lines grid, columns of your own, the picture of
 // the order, the after-Send state. The window is the shared part's (lib/order-draft/view/DraftWindow); the commands stay here.
 import { recordSchema } from './api'
 import { DraftWindow, type DraftWindowModel } from '../../../lib/order-draft/view/DraftWindow'
 import { sendDraftFiles } from '../../../lib/order-draft/send-files'
 import { draftSavedWords, lineHoldsOf, remakeNumberOf, sendHoldOf, shipToOptions, stillOpenFieldsOf } from '../../../lib/order-draft/model'
-import { lineRowsOfDraft, ownColumnsOfRecord, type LinePrices, type NewDesignKind } from '../../../lib/order-lines/model'
+import { ownColumnsOfRecord, type LinePrices } from '../../../lib/order-lines/model'
 import { ownColumnsPort } from '../../../lib/order-lines/api'
 import type { OwnColumn } from '../../../lib/order-lines/schema'
 import { OwnColumnsWindow } from '../../../lib/order-lines/own-columns/OwnColumnsWindow'
@@ -247,7 +247,6 @@ function NewOrderContainer() {
   const [header, setHeader] = useState<HeaderDraft>(headerDraftOf(null))
   const [headerErrors, setHeaderErrors] = useState<Partial<Record<HeaderField, string>>>({})
   const [save, setSave] = useState<SaveStatusState>({ kind: 'idle' })
-  const [saving, setSaving] = useState<string[]>([])
   const [problem, setProblem] = useState<string | null>(null)
   const [stale, setStale] = useState(false)
   const [notice, setNotice] = useState<{ lines: string[]; undo: DraftLine | null } | null>(null)
@@ -621,14 +620,9 @@ function NewOrderContainer() {
     const current = recordRef.current
     const row = rowOf(rowId)
     if (!current || !row) return null
-    setSaving((ids) => [...ids, rowId])
-    try {
-      return row.catalogue
-        ? await write(`row:${rowId}:${JSON.stringify(fields)}`, (version, key) => port.changeLine(current.request.id, rowId, { version, ...(fields.colourwayId ? { colourwayId: fields.colourwayId } : {}), ...(fields.sizes ? { sizes: fields.sizes } : {}), ...(fields.sizing !== undefined ? { sizing: fields.sizing } : {}), ...(fields.choices !== undefined ? { choices: fields.choices } : {}) }, key), onError)
-        : await write(`row:${rowId}:${JSON.stringify(fields)}`, (version, key) => port.changeCustomLine(current.request.id, rowId, { version, ...fields }, key), onError)
-    } finally {
-      setSaving((ids) => ids.filter((id) => id !== rowId))
-    }
+    return row.catalogue
+      ? write(`row:${rowId}:${JSON.stringify(fields)}`, (version, key) => port.changeLine(current.request.id, rowId, { version, ...(fields.colourwayId ? { colourwayId: fields.colourwayId } : {}), ...(fields.sizes ? { sizes: fields.sizes } : {}), ...(fields.sizing !== undefined ? { sizing: fields.sizing } : {}), ...(fields.choices !== undefined ? { choices: fields.choices } : {}) }, key), onError)
+      : write(`row:${rowId}:${JSON.stringify(fields)}`, (version, key) => port.changeCustomLine(current.request.id, rowId, { version, ...fields }, key), onError)
   }
 
   const openPieces = (rowId: string) => {
@@ -1119,8 +1113,6 @@ function NewOrderContainer() {
 
   // ── owb-po3: the window ─────────────────────────────────────────────────────────────────────────────────────────────
   const request = record?.request ?? null
-  const kinds: NewDesignKind[] = (request?.madeToMeasure?.garmentTypes ?? []).map((type) => ({ code: type.code, words: type.words[locale] }))
-  const lineRows = request ? lineRowsOfDraft(request, { styles, kinds }) : []
   const isDraft = !request || request.status === 'DRAFT'
   // MONEY WALL: the draft's own answer says whether this reader sees prices; before the first save there is no draft, and the session says
   // the same right (the price grain, `money.price`: what the server's answer is made of): the price columns stand from the start (design 1).
@@ -1138,7 +1130,7 @@ function NewOrderContainer() {
   // owr-s2-17 (look S2-5; P/portal.js cmpOpenHTML `if (!d.wanted) open.push(['later', 'The date you want it' …])`): before the draft
   // exists (nothing typed yet) the window still lists "The date you want it" while no date is typed — as the design.
   const windowEntries = request
-    ? stillOpenFieldsOf(request.stillOpen, od, dw.t, { mockup: lineRows.some((row) => row.model.kind === 'NEW') && (ownFiles?.logos.length ?? 0) === 0 })
+    ? stillOpenFieldsOf(request.stillOpen, od, dw.t, { mockup: customLinesOf(request).some((line) => !line.style && line.garmentType) && (ownFiles?.logos.length ?? 0) === 0 })
     : header.requestedDate
       ? []
       : [{ id: 'date', label: dw.t('still.date'), what: null, rowId: null }]
@@ -1301,7 +1293,7 @@ function NewOrderContainer() {
     // owr-s2-12 (walks 105 + 106): the order's picture in the window's tile, its summary and the Sent card (the portal's batch read).
     pictureRecord: request ? { recordId: request.id, read: pictures } : sent ? { recordId: sent.requestId, read: pictures } : null,
     // owr-s2-12 P4: the order this draft remakes (by the customer's own number), and whether its lines are here already.
-    remake: request?.remakeOf ? { order: request.remakeOf.yourNumber.words[locale === 'it' ? 'it' : 'en'], linked: lineRows.length > 0, id: request.remakeOf.id, subject: remakeSubject?.id === request.remakeOf.id ? remakeSubject.subject : null } : null, // owr-portal-fa (L3)
+    remake: request?.remakeOf ? { order: request.remakeOf.yourNumber.words[locale === 'it' ? 'it' : 'en'], linked: od.length > 0, id: request.remakeOf.id, subject: remakeSubject?.id === request.remakeOf.id ? remakeSubject.subject : null } : null, // owr-portal-fa (L3)
     header,
     headerErrors: headerProblem('requestedDate', header, today) ? { ...headerErrors, requestedDate: 'head.problem.datePast' } : headerErrors, // a day that passed since it was typed holds Send: its field says it
     shipTo: shipToOptions(record?.addresses ?? [], header.shipToAddressId || null),
@@ -1309,17 +1301,12 @@ function NewOrderContainer() {
     forCustomer: draftBook.model.state === 'ready' ? { value: draftBook.model.value, choices: draftBook.model.choices, held: heldWords ?? (!draftBook.model.manage ? dw.t('window.forCustomerRead') : draftBook.model.busy ? dw.t('window.saving') : null), said: draftBook.model.said } : null,
     today,
     lines: {
-      rows: lineRows,
       mode: isDraft ? 'draft' : 'sent',
       columns: ownColumnsOfRecord(request?.ownColumns),
       styles,
-      kinds,
       prices,
-      pending: false,
       removed: request?.removedLines ?? [],
       writeHeld: heldWords,
-      saving,
-      columnsDoor: true,
       door: 'portal',
     },
     files: {
@@ -1333,7 +1320,7 @@ function NewOrderContainer() {
       draftName,
       pictureId: request?.picture?.fileId ?? null, // owr-s2-11 (walk 108): "· the picture of the order" on its row
     },
-    side: { lines: lineRows.length, draft: request !== null, stillOpen: windowEntries, openCount: windowEntries.length },
+    side: { lines: od.length, draft: request !== null, stillOpen: windowEntries, openCount: windowEntries.length },
     hold: request && holding ? sendHoldOf(request, od, kitOf(request)) : null,
     sendHeld: request ? sendWords : null, // owr-s2-17 (look S2-5): pressable before the first word (a press says what is needed)
     busy: sending,

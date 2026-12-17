@@ -395,14 +395,10 @@
       "more": "More"
     },
     "lines": {
-      "add": "Add a line",
       "designerReads": "You read the lines. Sales changes them.",
-      "promised": "promised",
-      "noPromise": "no promised date yet",
       "noCharge": "No extra charge.",
       "chargesInfo": "Extra charges of this order: development, samples, tooling. A charge changes from the quote.",
-      "totalsInfo": "The pieces of this order; its amounts for who may see prices.",
-      "readHow": "You read the lines. Prices are not part of your access."
+      "totalsInfo": "The pieces of this order; its amounts for who may see prices."
     },
     "next": {
       "salesPrints": "Sales prints the pages and starts the work."
@@ -435,30 +431,6 @@
       "overview": "Overview",
       "lines": "Lines",
       "tabs": "The order’s tabs"
-    },
-    "addLine": {
-      "model": "The model",
-      "reading": "Reading the models…",
-      "colour": "Colour",
-      "colourChoose": "Choose the colour…",
-      "material": "Material",
-      "pieces": "Pieces",
-      "sizes": "Sizes — they can come later",
-      "sizesPh": "For example: 2 × 50, 1 × 52",
-      "go": "Add the line",
-      "held": {
-        "model": "Choose the model.",
-        "reading": "The model is still being read.",
-        "noColour": "This model has no colour to order yet.",
-        "colour": "Choose the colour.",
-        "pieces": "Type the number of pieces: a whole number from 1 to 99,999.",
-        "sizesBad": "Write the sizes as pieces × size, for example 2 × 50: “{token}” is not.",
-        "sizesNotOffered": "Size {size} is not made in this colour.",
-        "sizesNotInModel": "Size {size} is not made in this model.",
-        "sizesSum": "The sizes make {sum} pieces, not {pieces}.",
-        "already": "This line is on the order already: change it in the table.",
-        "noList": "No list price for {customer}: someone who sees prices adds it."
-      }
     }
   },
   "owr": {
@@ -483,25 +455,7 @@
       "notDecided": "Not decided yet"
     },
     "lines": {
-      "sizes": "Sizes",
-      "sizesOpen": "Change the sizes of {line}",
-      "total": "total",
-      "material": "Material",
-      "notDecided": "Not decided yet",
-      "notDecidedFlag": "Material: not decided",
-      "agreed": "agreed",
-      "byHand": "by hand",
-      "priceToFollow": "price to follow",
-      "line": "Line",
-      "notes": "Notes",
-      "notesShow": "Notes of {line}",
-      "notesHide": "Hide the notes of {line}",
-      "materialOpen": "The material of {line}: {material}. Change it in the line’s options",
-      "mtm": "made to measure",
-      "sizesLater": "Sizes come later",
-      "mockup": "Mockup: {name}",
-      "noMockup": "No mockup yet",
-      "piecesOpen": "The pieces of {line}: counted from the sizes. Change the sizes"
+      "notDecided": "Not decided yet"
     },
     "mock": {
       "openBig": "Open the mockup big",

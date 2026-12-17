@@ -395,14 +395,10 @@
       "more": "Altro"
     },
     "lines": {
-      "add": "Aggiungi una riga",
       "designerReads": "Tu leggi le righe. Le modificano le vendite.",
-      "promised": "promesso il",
-      "noPromise": "ancora nessuna data promessa",
       "noCharge": "Nessun costo extra.",
       "chargesInfo": "I costi extra di questo ordine: sviluppo, campioni, attrezzature. Un costo cambia dal preventivo.",
-      "totalsInfo": "I capi di questo ordine; gli importi per chi può vedere i prezzi.",
-      "readHow": "Leggi le righe. I prezzi non fanno parte del tuo accesso."
+      "totalsInfo": "I capi di questo ordine; gli importi per chi può vedere i prezzi."
     },
     "next": {
       "salesPrints": "Le vendite stampano le pagine e avviano il lavoro."
@@ -435,30 +431,6 @@
       "overview": "Panoramica",
       "lines": "Righe",
       "tabs": "Le schede dell’ordine"
-    },
-    "addLine": {
-      "model": "Il modello",
-      "reading": "Lettura dei modelli…",
-      "colour": "Colore",
-      "colourChoose": "Scegli il colore…",
-      "material": "Materiale",
-      "pieces": "Pezzi",
-      "sizes": "Taglie — possono arrivare dopo",
-      "sizesPh": "Per esempio: 2 × 50, 1 × 52",
-      "go": "Aggiungi la riga",
-      "held": {
-        "model": "Scegli il modello.",
-        "reading": "Il modello è ancora in lettura.",
-        "noColour": "Questo modello non ha ancora un colore da ordinare.",
-        "colour": "Scegli il colore.",
-        "pieces": "Scrivi il numero di pezzi: un numero intero da 1 a 99.999.",
-        "sizesBad": "Scrivi le taglie come pezzi × taglia, per esempio 2 × 50: “{token}” non lo è.",
-        "sizesNotOffered": "La taglia {size} non si fa in questo colore.",
-        "sizesNotInModel": "La taglia {size} non si fa in questo modello.",
-        "sizesSum": "Le taglie fanno {sum} pezzi, non {pieces}.",
-        "already": "Questa riga è già nell’ordine: cambiala nella tabella.",
-        "noList": "Nessun prezzo di listino per {customer}: lo aggiunge chi vede i prezzi."
-      }
     }
   },
   "owr": {
@@ -483,25 +455,7 @@
       "notDecided": "Non ancora deciso"
     },
     "lines": {
-      "sizes": "Taglie",
-      "sizesOpen": "Cambia le taglie di {line}",
-      "total": "totale",
-      "material": "Materiale",
-      "notDecided": "Non ancora deciso",
-      "notDecidedFlag": "Materiale: non deciso",
-      "agreed": "concordato",
-      "byHand": "a mano",
-      "priceToFollow": "prezzo da definire",
-      "line": "Riga",
-      "notes": "Note",
-      "notesShow": "Note di {line}",
-      "notesHide": "Nascondi le note di {line}",
-      "materialOpen": "Il materiale di {line}: {material}. Cambialo nelle opzioni della riga",
-      "mtm": "su misura",
-      "sizesLater": "Le taglie arrivano dopo",
-      "mockup": "Mockup: {name}",
-      "noMockup": "Nessun mockup ancora",
-      "piecesOpen": "I capi di {line}: contati dalle taglie. Cambia le taglie"
+      "notDecided": "Non ancora deciso"
     },
     "mock": {
       "openBig": "Apri il mockup in grande",

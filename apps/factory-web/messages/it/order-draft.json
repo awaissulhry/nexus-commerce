@@ -19,7 +19,6 @@
       "failed": "Non caricato: {reason}",
       "full": "Questa bozza ha già 50 file: toglietene uno o scriveteci nei messaggi per il resto.",
       "scanning": "in attesa del controllo antivirus: arriva alla fabbrica quando è pulito",
-      "sheetsPrivacy": "Le schede misure sono dati personali: in fabbrica le aprono solo le persone che gestiscono le misure.",
       "sentSheets": "Questo ordine è inviato: qui aggiungi solo le schede misure di una riga su misura. Manda ogni altro file nei messaggi.",
       "uploading": "Caricamento…",
       "kind": {
@@ -125,7 +124,6 @@
     "colour": "Colore",
     "empty": "Ancora nessuna riga.",
     "emptyBody": "Aggiungete un modello, riordinate un ordine passato o caricate un foglio.",
-    "gridCaption": "Pezzi per taglia di {title}, {colour}",
     "held": {
       "empty": "Una riga chiede almeno un pezzo: scrivete le taglie o togliete la riga."
     },
@@ -322,7 +320,6 @@
   },
   "siz": {
     "MADE_TO_MEASURE": "Su misura",
-    "STANDARD": "Taglie standard",
     "peopleFirst": "Questa riga ha delle persone: toglietele prima, poi scegliete Taglie standard."
   },
   "start": {

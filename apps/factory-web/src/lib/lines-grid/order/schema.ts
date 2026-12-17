@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { browserAddress } from '../../api/browser-address'
 import { choiceSchema, lineShipToSchema } from '../../order-draft/schema'
 import { materialChoiceOf, type ModelStyle } from '../../order-lines/model'
 import { PRODUCT_TYPES, type ProductType } from '../../product-cell/model'
@@ -95,9 +94,6 @@ export const askShape = {
 }
 const lineAskSchema = z.object(askShape)
 export type LineAsk = z.infer<typeof lineAskSchema>
-
-/** A line's small picture as the reads send it: the small preview's short-lived address. */
-export const smallPicture = z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() })
 
 export const productTypeOf = (word: string | null | undefined): ProductType | null => (word && (PRODUCT_TYPES as readonly string[]).includes(word) ? (word as ProductType) : null)
 /** What the page's own product list says of an ask's product (its picture, its kind, whose design it is); null: not in the list. */

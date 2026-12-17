@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../../lib/api/errors'
 import type { DraftGridHost } from '../../../../lib/lines-grid/draft/DraftLinesGrid'
+import type { DraftLinesActions, DraftLinesModel } from '../../../../lib/lines-grid/draft/model'
 import type { OrderDraftPort } from '../../../../lib/order-draft/api-port'
 import type { DraftRecord, GridRowInput, RowVerdict } from '../../../../lib/order-draft/schema'
-import type { OrderLinesActions, OrderLinesModel } from '../../../../lib/order-lines/view/OrderLinesTable'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { kindsRecord } from '../../neworder/design-data'
 import { requestLinesHostOf } from './design-data'
@@ -17,8 +17,8 @@ import { RequestLines, type RequestLinesHost } from './RequestLines'
  */
 
 interface Given {
-  readonly model: OrderLinesModel
-  readonly actions?: OrderLinesActions
+  readonly model: DraftLinesModel
+  readonly actions?: DraftLinesActions
   readonly grid: DraftGridHost
 }
 const given = vi.hoisted(() => ({ last: null as unknown }))
@@ -66,7 +66,7 @@ describe('a Draft', () => {
     const port = portOf(record)
     const onRecord = vi.fn()
     const { to } = draw({ record, port, onRecord })
-    const line = to.model.rows[0]!.id
+    const line = record.request.lines[0]!.id
     const [verdicts] = await Promise.all([to.grid.saveRows(ROWS), to.grid.saveRows([], null), Promise.resolve(to.actions!.onTakeOut!(line))])
     await vi.waitFor(() => expect(port.removeLine).toHaveBeenCalled())
     expect(verdicts).toEqual([{ key: 'r-1', ok: true, lineId: 'line-1' }])
