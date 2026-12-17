@@ -43,6 +43,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 // ── B-PR-46a: a customer's batch accepted as one group ──
 import { BATCH_ANSWER_WORDS, BATCH_RUSH_FLOOR_ONLY } from '@nexus/factory-domain/production-brand/bulk'
 import { acceptRequest } from '../../sales/change-requests/office'
+import type { AskMailer } from '../../sales/orders/ask-revised' // owr-s3-asks (D3)
 import { answerEach, type BatchItem } from './answer'
 import { readableBatch } from './read'
 // B-CP-026: a priced counter-offer the customer agreed is accepted by a price holder only.
@@ -362,7 +363,7 @@ export interface BatchAcceptBody {
  * the floor) or another sample round here (acceptBrandRequest), a cancel, a change or ship what is ready through Sales' accept
  * (sales/change-requests acceptRequest). Each is re-checked at the version the office read; one refused is that row's result.
  */
-export async function acceptBatch(caller: CommandCaller, batchId: string, body: BatchAcceptBody, idempotencyKey: string | undefined, clock: Clock) {
+export async function acceptBatch(caller: CommandCaller, batchId: string, body: BatchAcceptBody, idempotencyKey: string | undefined, clock: Clock, mailer: AskMailer | null = null /* owr-s3-asks */) {
   const actor = actorOf(officeContextOf(caller))
   if (!brandRequestWhere(actor)) throw new ForbiddenError()
   const rows = await caller.withClient((client) => readableBatch(client, actor, batchId))
@@ -376,7 +377,7 @@ export async function acceptBatch(caller: CommandCaller, batchId: string, body: 
       const accepted = await acceptBrandRequest(caller, row.id, { version, answer: body.answer, ...(body.rushFloor !== undefined ? { rushFloor: body.rushFloor } : {}) }, key, clock)
       return accepted.done.words
     }
-    await acceptRequest(caller, row.id, { version, answer: body.answer }, key, clock)
+    await acceptRequest(caller, row.id, { version, answer: body.answer }, key, clock, mailer)
     return BATCH_ANSWER_WORDS.ACCEPTED
   })
 }

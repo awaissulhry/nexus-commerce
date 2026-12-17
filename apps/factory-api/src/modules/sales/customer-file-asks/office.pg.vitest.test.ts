@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { officeWorld, type Json, type OfficeWorld } from '../orders/testing/office-world'
-import { FILE_NOT_OF_ORDER, FILE_OTHER_CUSTOMER } from './office' // owr-s2-9b: FILE_NOT_SHARED's pin moved (the answer shares the file)
+import { FILE_NOT_OF_ORDER, FILE_OTHER_CUSTOMER, /* owr-s3-asks */ FILE_REMOVED } from './office' // owr-s2-9b: FILE_NOT_SHARED's pin moved (the answer shares the file)
 
 /**
  * owr-s2-2 P10 (R5 P10) — the office's side of the customer's asks for a file, through the app's real routes on a throwaway PostgreSQL 17
@@ -104,6 +104,17 @@ describe('ANSWER', () => {
     expect(otherCustomer.statusCode).toBe(400)
     expect(otherCustomer.json().error.message).toBe(FILE_OTHER_CUSTOMER)
     expect((await answer('designer', ASK.open, FILE.shared, 7)).statusCode).toBe(409)
+  })
+
+  it('owr-s3-asks: a file removed from the order answers no ask, in words; put back, it may again', async () => {
+    const move = (status: 'REMOVED' | 'AVAILABLE') => w.admin(`UPDATE "StoredFile" SET status = $2::"FileStatus", version = version + 1, "updatedAt" = now() WHERE id = $1`, [FILE.shared, status])
+    await move('REMOVED')
+    const gone = await answer('designer', ASK.open, FILE.shared)
+    expect(gone.statusCode).toBe(409)
+    expect(gone.json().error.message).toBe(FILE_REMOVED)
+    const [ask] = await w.admin<{ answeredFileId: string | null }>(`SELECT "answeredFileId" FROM "CustomerFileAsk" WHERE id = $1`, [ASK.open])
+    expect(ask!.answeredFileId).toBeNull()
+    await move('AVAILABLE')
   })
 
   it('owr-s2-9b: an office-only file of THIS order answers the ask and is shared with THE ASK\'S customer in the same command (files.upload)', async () => {

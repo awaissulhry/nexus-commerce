@@ -2,7 +2,7 @@ import { heldGrains } from '../../auth/grains/grains'
 import type { Issue } from '../../core/errors'
 import { can, type Actor } from '../../core/permissions'
 import { businessDate } from '../../core/time'
-import { KIND_RULES, taskArea, type PartnerTaskKind, type PartnerTaskStatus, type PortalArea } from './kinds'
+import { KIND_RULES, taskAboutOf, taskArea, type PartnerTaskKind, type PartnerTaskStatus, type PortalArea } from './kinds'
 
 /**
  * The rules of the one task list (B-W2b-167, COL-043): who in a party a task is for, the order it is read in, what the office
@@ -26,11 +26,14 @@ export interface TaskFacts {
  * The task is for this person: they hold what its verb needs over the task's company and party (can()), and the money
  * grain it shows. A partner session's grants reach only its own company and party, so another portal's task is never theirs.
  */
-export function isTaskFor(actor: Actor, task: Pick<TaskFacts, 'kind' | 'companyId' | 'partyId'>): boolean {
+export function isTaskFor(actor: Actor, task: Pick<TaskFacts, 'kind' | 'companyId' | 'partyId'> & { readonly sourceKey?: string | null }): boolean {
   const kind = KIND_RULES[task.kind]
   if (!kind) return false
   const place = { companyId: task.companyId, partyId: task.partyId }
-  if (!kind.needs.every((permission) => can(actor, permission, place))) return false
+  // owr-s3-asks: a request whose source says who it is for (a deposit, a question from the floor: kinds.ts TASK_ABOUT).
+  const about = taskAboutOf(task.sourceKey)?.about
+  if (!(about?.needs ?? kind.needs).every((permission) => can(actor, permission, place))) return false
+  if (about && about.needsAny.length > 0 && !about.needsAny.some((permission) => can(actor, permission, place))) return false
   return kind.grain === null || heldGrains(actor).has(kind.grain)
 }
 
@@ -58,10 +61,10 @@ export function byDue(a: Pick<TaskFacts, 'dueAt' | 'createdAt'> & { readonly id:
  * The badges of the rail: per area, how many open tasks wait for the person ("Orders, 2 to confirm"); B-W2b-F17: the area
  * as the person's partner kind has it (taskArea: a supplier's approvals on Home).
  */
-export function badgesOf(tasks: readonly Pick<TaskFacts, 'kind'>[], partnerKind: string | null = null): { area: PortalArea; count: number; kinds: Partial<Record<PartnerTaskKind, number>> }[] {
+export function badgesOf(tasks: readonly (Pick<TaskFacts, 'kind'> & { readonly sourceKey?: string | null })[], partnerKind: string | null = null): { area: PortalArea; count: number; kinds: Partial<Record<PartnerTaskKind, number>> }[] {
   const areas = new Map<PortalArea, { count: number; kinds: Partial<Record<PartnerTaskKind, number>> }>()
   for (const task of tasks) {
-    const area = taskArea(task.kind, partnerKind)
+    const area = taskArea(task.kind, partnerKind, task.sourceKey) // owr-s3-asks: its source's area
     const entry = areas.get(area) ?? { count: 0, kinds: {} }
     entry.count += 1
     entry.kinds[task.kind] = (entry.kinds[task.kind] ?? 0) + 1

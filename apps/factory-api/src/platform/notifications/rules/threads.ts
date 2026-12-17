@@ -15,6 +15,7 @@ import { wallPartyOf, type WallScope } from '../../threads/records'
 // ---- B-CP-079: a customer's ask of its factory designer tells who asks and on which record, never the note's words.
 import { isDesignerAskNote } from '@nexus/factory-domain/threads/designer/rules'
 // ---- end B-CP-079
+import { toldOfAnswer, toldOfAsk } from './customer-answers' // owr-s3-asks
 
 /**
  * Notes and mail on a record (COL-006 mentions, COL-011 followers):
@@ -56,6 +57,8 @@ interface PostedPayload {
   readonly stillToDo?: number
   /** B-SA-052: people another notice of the same act already told (B-PR-32's withdrawal notice): left out of this bell. */
   readonly alreadyTold?: readonly string[]
+  /** owr-s3-asks (N14): the approval request the message answers (the partner's answer, written by its settle). */
+  readonly approvalRequestId?: string
 }
 
 /** How a change note reads in its followers' bell: its words, who made it (never told), and the change's batch. */
@@ -141,9 +144,12 @@ export const THREAD_RULES: readonly FanOutRule[] = Object.freeze([
       // B-SA-051: a change note tells with the change's words, as its batch, never the person who made it.
       const change = await changeFaceOf(context, thread, payload, message, scope)
       const actorId = change ? change.actorId : authorId
+      // owr-s3-asks (N14 items 8, 9): the customer's ask or answer is a message too: who its own notice tells hears it once, there.
+      const told = payload.approvalRequestId ? await toldOfAnswer(context, payload.approvalRequestId) : payload.direction === 'INBOUND' && thread.recordType === 'SalesOrder' ? await toldOfAsk(context, payload.messageId) : null
       for (const userId of followers) {
         if (userId === actorId || message.mentionedUserIds.includes(userId)) continue
         if (change && payload.alreadyTold?.includes(userId)) continue // B-SA-052: one act, one bell item per person
+        if (told?.has(userId)) continue // owr-s3-asks
         const reader = await context.reader(userId)
         if (!reader || !mayOnThread(reader.actor, THREADS_READ, thread.recordType, scope)) continue
         drafts.push({

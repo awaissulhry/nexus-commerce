@@ -46,7 +46,8 @@ export function FloorAskRows({ model, actions }: { readonly model: FloorAsksMode
                 f('owr.floorAsk.floorAsks', { to: f(`owr.floorAsk.to.${ask.to}`), what: f(`owr.floorAsk.what.${ask.typeCode}`) })
               )}
             </span>
-            <OfficeFlag tone={FLOOR_ASK_TONE[ask.state]}>{f(`owr.floorAsk.state.${ask.state}`)}</OfficeFlag>
+            {/* owr-s3-asks (N14 item 3): the customer replied: the row says so, the window shows the reply. */}
+            <OfficeFlag tone={ask.customerReply ? 'yellow' : FLOOR_ASK_TONE[ask.state]}>{f(ask.customerReply ? 'owr.floorAsk.replied' : `owr.floorAsk.state.${ask.state}`)}</OfficeFlag>
             {door === 'ask' ? (
               <Button size="sm" variant="secondary" heldReason={model.busy ? f('owr.floorAsk.busy') : null} onClick={() => actions?.onAskCustomer(ask.callId)}>
                 <Send size={14} aria-hidden /> {f('owr.floorAsk.askCustomer')}
@@ -117,6 +118,7 @@ export function FloorAnswerWindow({ model, actions }: { readonly model: FloorAsk
             </span>
           </span>
         </div>
+        {ask.customerReply ? <p className="fw-so-hint">{f('owr.floorAsk.reply', { at: formatTime(ask.customerReply.at, { locale }), words: ask.customerReply.text })}</p> : null}
         <Field label={f('owr.floorAsk.field')}>
           <Input value={open.text} maxLength={ANSWER_MAX} autoFocus placeholder={f('owr.floorAsk.placeholder')} onChange={(event) => actions?.onAnswerText(event.target.value)} />
         </Field>

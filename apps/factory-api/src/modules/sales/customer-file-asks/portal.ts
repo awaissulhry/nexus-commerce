@@ -142,6 +142,8 @@ async function ask(app: FastifyInstance, request: FastifyRequest, reader: Portal
     tools.audit({ action: 'portal.customerFileAsk.ask', recordType: 'CustomerFileAsk', recordId: id, companyId: record.companyId, after: { recordType: record.recordType, recordId: record.recordId, what: body.what, dueOn } })
     // The ONE log's row on the order (the customer's own words; both doors read it).
     tools.audit({ action: FILE_ASK_ACTION, recordType: record.recordType, recordId: record.recordId, companyId: record.companyId, after: { askId: id, what: body.what, dueOn } })
+    // owr-s3-asks (N14 item 4): the office hears it (one bell: platform/notifications rules/customer-answers.ts). Ids only.
+    tools.emit({ type: 'customer_file_ask.asked', subject: record.recordId, companyId: record.companyId, payload: { askId: id, recordType: record.recordType, recordId: record.recordId, partyId: record.partyId, again: false } })
     return null
   })
   return { ask: await oneAsk(request, reader, record, id, now) }
@@ -243,6 +245,7 @@ export async function askAgain(app: FastifyInstance, request: FastifyRequest, as
     tools.audit({ action: 'portal.customerFileAsk.askAgain', recordType: 'CustomerFileAsk', recordId: row.id, companyId: row.companyId, before: { state: 'ARRIVED' }, after: { state: 'ASKED_AGAIN', nextAskId: id, round: row.rounds + 1 } })
     // The ONE log's row on the order: "File asked again" with the customer's why (both doors read it; the factory reads the why).
     tools.audit({ action: FILE_ASK_AGAIN_ACTION, recordType: row.recordType, recordId: row.recordId, companyId: row.companyId, after: { askId: row.id, nextAskId: id, what: row.what, why: body.why, fileId: row.answeredFileId } })
+    tools.emit({ type: 'customer_file_ask.asked', subject: row.recordId, companyId: row.companyId, payload: { askId: id, recordType: record.recordType, recordId: row.recordId, partyId: row.partyId, again: true } }) // owr-s3-asks
     return null
   })
   // owr-s2-c6 (CHAT row 4, S1's key; P files.js:89 "asked again for the file “X”: why"): the order's (or Sent order's) chat says it —

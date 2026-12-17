@@ -208,11 +208,11 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     if (orderId) void readNotices(orderId)
   }, [orderId, readNotices])
   const onNotice = useCallback(
-    (noticeId: string, state: 'RECORDED' | 'DISMISSED') => {
+    (noticeId: string, state: 'RECORDED' | 'DISMISSED', words: string | null = null) => {
       const notice = notices?.find((row) => row.id === noticeId)
       if (!orderId || !notice || noticeAct.busy) return
       setNoticeAct({ busy: noticeId, problem: null })
-      answerPaymentNotice(api, orderId, noticeId, { version: notice.version, state })
+      answerPaymentNotice(api, orderId, noticeId, { version: notice.version, state, ...(words ? { words } : {}) })
         .then(() => {
           setNoticeAct({ busy: null, problem: null })
           void readNotices(orderId)
@@ -220,7 +220,8 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
         .catch((error: unknown) => {
           // gh-s1-money-tab (glitch hunt 12-07, C6): our words, never the API's English; answered or changed meanwhile: read again.
           const changed = isApiError(error) && error.kind === 'conflict'
-          setNoticeAct({ busy: null, problem: changed ? 'notices.changed' : 'notices.failed' })
+          const priced = isApiError(error) && error.issues.some((issue) => issuePath(issue) === 'body/words') // owr-s3-asks: an amount in the words
+          setNoticeAct({ busy: null, problem: changed ? 'notices.changed' : priced ? 'notices.priceWords' : 'notices.failed' })
           if (changed) void readNotices(orderId)
         })
     },

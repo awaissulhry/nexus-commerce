@@ -1,7 +1,7 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { portalRecordPath } from '@nexus/factory-domain/portal/home/links'
-import { KIND_RULES, taskArea, taskWords, type PortalLocale, type Words } from '@nexus/factory-domain/portal/tasks/kinds'
+import { KIND_RULES, taskAnchor, taskArea, taskWords, type PortalLocale, type Words } from '@nexus/factory-domain/portal/tasks/kinds'
 import { dueStateOf, UNDO_WINDOW_MS } from '@nexus/factory-domain/portal/tasks/rules'
 import type { CommandTx } from '../../../core/command'
 import type { PartnerLabel } from './partner-label'
@@ -30,7 +30,7 @@ export function taskView(row: TaskRow, now: Date, names: ReadonlyMap<string, str
     id: row.id,
     kind: row.kind,
     verb: { it: rule.verb.it, en: rule.verb.en },
-    words: { it: taskWords(row.kind, labels.it, 'it'), en: taskWords(row.kind, labels.en, 'en') },
+    words: { it: taskWords(row.kind, labels.it, 'it', row.sourceKey), en: taskWords(row.kind, labels.en, 'en', row.sourceKey) },
     record: { type: row.recordType, id: row.recordId, label: row.recordLabel, words: { it: labels.it, en: labels.en } },
     companyId: row.companyId,
     dueAt: row.dueAt ? toUtcIso(row.dueAt) : null,
@@ -38,7 +38,7 @@ export function taskView(row: TaskRow, now: Date, names: ReadonlyMap<string, str
     askedBy: row.askedByName,
     status: row.status,
     closedAt: row.closedAt ? toUtcIso(row.closedAt) : null,
-    area: rule.area,
+    area: taskArea(row.kind, null, row.sourceKey), // owr-s3-asks: its source's area
     assignee: row.assigneeId ? { id: row.assigneeId, displayName: names.get(row.assigneeId) ?? null } : null,
     version: row.version,
     createdAt: toUtcIso(row.createdAt),
@@ -70,10 +70,10 @@ export function partnerTaskView(
     // owr-s3-22: the approval's kind of a task that answers one of this party's approvals (partnerTaskLabelsOf); absent otherwise.
     ...(label?.approval ? { approval: label.approval } : {}),
     // B-W2b-F17: the area as the person's partner kind has it (a supplier's approvals on Home), as the badges count it.
-    area: taskArea(row.kind, facts.partnerKind),
+    area: taskArea(row.kind, facts.partnerKind, row.sourceKey),
     mine: row.assigneeId === facts.personId,
     canAssign: !facts.preview && row.status === 'OPEN',
-    link: portalRecordPath(facts.partyCode, row.recordType, row.recordId, `task:${row.id}`),
+    link: portalRecordPath(facts.partyCode, row.recordType, row.recordId, taskAnchor(row) /* owr-s3-asks: a floor question opens the chat at its message */),
     canMarkDone: !facts.preview && row.status === 'OPEN' && source?.partnerDone === true,
     canUndo: !facts.preview && row.status === 'DONE' && row.doneById === facts.personId && row.closedAt !== null && now.getTime() - row.closedAt.getTime() <= UNDO_WINDOW_MS,
   }

@@ -100,7 +100,7 @@ export function PaymentsSection({ order, model, actions }: { order: Order; model
             if (!act || !request) return null
             return { held: act.held ? say(act.held) : busy, onPress: () => actions?.onDialog?.({ kind: 'depositPayment', requestId: request.id, noticeId: notice.id }) }
           }}
-          onNotFound={(noticeId) => actions?.flow?.onNotice?.(noticeId, 'DISMISSED')}
+          onNotFound={(noticeId, words) => actions?.flow?.onNotice?.(noticeId, 'DISMISSED', words)}
         />
       ) : null}
       {design ? <PaymentsReceived rows={rows} model={model} actions={actions} /> : null}

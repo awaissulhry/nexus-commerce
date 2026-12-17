@@ -4,7 +4,7 @@ import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/p
 import type { CommandTx } from '../../core/command'
 import { requestOwnFileRecords } from '../../modules/sales/orders/picture-set'
 import { RECORD_WORDS } from '../portal/tasks/partner-label'
-import { sameWords, words, type ApprovalRecord, type RecordAdapter } from './adapter'
+import { orderEndedWords, sameWords, words, type ApprovalRecord, type RecordAdapter } from './adapter'
 
 /**
  * owr-s1-r5-1 (no-stops wave 3, S1 row 5; plan-S1 § "Row 5" r5-1; prototype rec.js:505-506 "Send the design for approval" on a Draft /
@@ -57,5 +57,11 @@ export const ORDER_REQUEST_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>
     // A draft (one taken back keeps its number) reads as a draft; a Sent or decided order by its number (the page reads the customer's own).
     const value = row ? (row.status === 'DRAFT' || !row.number ? RECORD_WORDS.draftOrder[locale] : row.number) : null
     return { facts: value ? [{ label: words(locale, 'Ordine', 'Order'), value }] : [], revisedOrder: null }
+  },
+  // owr-s3-asks (N14 item 6): refused or withdrawn, or its confirmed order ended: no answer any more.
+  async answerHeld(client, request, locale) {
+    const row = await requestOf(client, request.recordId)
+    const order = row?.salesOrderId ? await client.salesOrder.findUnique({ where: { id: row.salesOrderId }, select: { status: true } }) : null
+    return orderEndedWords(order?.status ?? (row?.status === 'ACCEPTED' ? null : row?.status), locale)
   },
 })

@@ -13,11 +13,14 @@ import { seed as seedShipping } from '../../../../../../packages/factory-db/seed
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { textOf } from '../../../adapters/ses/fake'
 import { buildApp } from '../../../core/app'
+import { callerFor } from '../../../core/command' // owr-s3-asks
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { systemContext } from '../../../platform/outbox/system' // owr-s3-asks
 import { ACCEPTANCE_HELD } from './acceptance-state'
 import { NEEDS_ASK_RIGHT } from './ask-acceptance'
+import { followFloorReply } from './asks-follow' // owr-s3-asks
 import { CHARGE_AMOUNT_WORDS, CHARGE_NEEDS_PRICES } from './add-charge' // owr-s2-9b G3
 import { basketNameOfCode } from '../../production/baskets/name'
 
@@ -185,6 +188,34 @@ describe('G1 a worker\'s question passed to the customer', () => {
     const call = await one<Json>(`SELECT "customerAskedAt", "customerAskedById" FROM "HelpCall" WHERE id = $1`, [S.call])
     expect(call.customerAskedById).toBe(PEOPLE.designer)
     expect((await post('sales', `/sales/orders/${S.so2}/floor-asks/${S.call}/ask-customer`)).statusCode).toBe(409)
+  })
+
+  // owr-s3-asks (N14 item 3): the question waits for the customer as ONE request of its portal list; its reply in the order's chat ends it
+  // and is read beside the question. Another customer's message, or one on another order, ends nothing.
+  it('the question is a thing that waits: one open request at its message; the customer\'s reply ends it and is read beside the question', async () => {
+    const tasks = () => admin<Json>(`SELECT status::text AS status, kind::text AS kind, "sourceKey", "partyId" FROM "PartnerTask" WHERE "sourceKey" LIKE $1`, [`FloorAsk:${S.call}:%`])
+    const [task] = await tasks()
+    expect(task).toMatchObject({ status: 'OPEN', kind: 'ANSWER_MESSAGE', partyId: S.party })
+    const questionId = String(task!.sourceKey).split(':')[2]!
+    const reply = async (over: Json) => {
+      const id = newId()
+      await planted([
+        {
+          sql: `INSERT INTO "Message" SELECT * FROM jsonb_populate_record(NULL::"Message", (SELECT to_jsonb(m) || $1::jsonb FROM "Message" m WHERE m.id = $2::uuid))`,
+          values: [JSON.stringify({ id, direction: 'INBOUND', audience: 'PARTNER', authorKind: 'PARTY', authorId: null, authorName: 'Made-up Buyer', bodyText: 'Made-up: use the 2026 logo.', replyToMessageId: questionId, at: new Date().toISOString(), createdAt: new Date().toISOString(), ...over }), questionId],
+        },
+      ])
+      return id
+    }
+    const system = callerFor(h.database, systemContext(tenant, newId()))
+    expect(await followFloorReply(system, { orderId: S.so2, messageId: await reply({ partyId: newId() }) })).toBe(false)
+    expect((await tasks()).map((row) => row.status)).toEqual(['OPEN'])
+    const answerId = await reply({})
+    expect(await followFloorReply(system, { orderId: S.so2, messageId: answerId })).toBe(true)
+    expect(await followFloorReply(system, { orderId: S.so2, messageId: answerId })).toBe(false) // a repeat changes nothing
+    expect((await tasks()).map((row) => row.status)).toEqual(['DONE'])
+    const ask = ((await get('sales', `/sales/orders/${S.so2}/floor-asks`)).json().asks as Json[]).find((row) => row.callId === S.call)!
+    expect(ask).toMatchObject({ state: 'WITH_CUSTOMER', customerReply: { messageId: answerId, text: 'Made-up: use the 2026 logo.' } })
   })
 
   it('"Give the answer to the floor": the call SOLVED with the customer\'s words, resolution ANSWERED', async () => {

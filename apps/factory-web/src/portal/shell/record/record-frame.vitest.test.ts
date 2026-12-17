@@ -19,6 +19,7 @@ import {
   PORTAL_DOCK_FROM,
   portalArrivalCleaned,
   portalArrivalOf,
+  portalMessageOf,
   portalFrameMode,
   portalMainPixels,
   summaryTone,
@@ -101,6 +102,11 @@ describe('B-TH-273 — every old address keeps working (R-8): no Messages tab an
     expect(portalArrivalOf('?tab=messages')).toEqual({ openThread: true, focus: true })
     expect(portalArrivalOf('?thread=new')).toEqual({ openThread: true, focus: false })
     expect(portalArrivalOf('', '#messages')).toEqual({ openThread: true, focus: false })
+    // owr-s3-asks (N14 item 3): a floor question's door names its message; anything else after the # is no message.
+    const messageId = '00000000-0000-7000-8000-0000000000aa'
+    expect(portalArrivalOf('', `#message:${messageId}`)).toEqual({ openThread: true, focus: false })
+    expect(portalMessageOf(`#message%3A${messageId}`)).toBe(messageId)
+    for (const hash of ['', '#messages', '#message:', '#message:abc', `#task:${messageId}`]) expect(portalMessageOf(hash), hash).toBeNull()
     expect(portalArrivalOf(new URLSearchParams('tab=lines'))).toEqual({ openThread: false, focus: false })
     expect(portalArrivalOf('?thread=open')).toEqual({ openThread: false, focus: false })
     expect(portalArrivalOf(null)).toEqual({ openThread: false, focus: false })

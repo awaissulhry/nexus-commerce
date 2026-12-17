@@ -582,13 +582,15 @@ describe('B-PR-26: what the office may answer, the counter-offer as the customer
     expect(officeAnswersOf({ kind: 'RESUME', status: 'OPEN' }, null)).toMatchObject({ accept: true, refuse: true, counter: false })
     expect(officeAnswerProblem('COUNTERED', { kind: 'RESUME', status: 'OPEN' }, null)?.path).toBe('request/RESUME')
     expect(officeAnswersOf({ kind: 'CANCEL', status: 'COUNTERED' }, 'WAITING')).toMatchObject({ accept: false, refuse: false, counter: false, waitingOn: 'CUSTOMER' })
-    expect(officeAnswersOf({ kind: 'CANCEL', status: 'COUNTERED' }, 'AGREED')).toMatchObject({ accept: true, refuse: false, counter: false, waitingOn: 'US' })
+    expect(officeAnswersOf({ kind: 'CANCEL', status: 'COUNTERED' }, 'AGREED')).toMatchObject({ accept: true, refuse: true, counter: false, waitingOn: 'US' }) // owr-s3-asks (N14 item 10): refused in one step too
     expect(officeAnswersOf({ kind: 'CANCEL', status: 'COUNTERED' }, 'LAPSED')).toMatchObject({ accept: false, refuse: true, counter: false, waitingOn: 'US' })
     expect(officeAnswersOf({ kind: 'CANCEL', status: 'COUNTERED' }, 'REFUSED')).toMatchObject({ accept: false, refuse: false, counter: false, waitingOn: null })
     for (const status of ['ACCEPTED', 'REFUSED', 'WITHDRAWN'] as const) expect(officeAnswersOf({ kind: 'RUSH', status }, null)).toMatchObject({ accept: false, refuse: false, counter: false, waitingOn: null })
     // Refused in words, by path: the request's state, or the counter's.
     expect(officeAnswerProblem('ACCEPTED', { kind: 'CHANGE', status: 'COUNTERED' }, 'WAITING')).toEqual({ path: 'request/COUNTER_WAITING', message: 'Our counter-offer waits for the customer’s answer: they answer it first.' })
-    expect(officeAnswerProblem('REFUSED', { kind: 'CHANGE', status: 'COUNTERED' }, 'AGREED')?.path).toBe('request/COUNTER_AGREED')
+    // owr-s3-asks (N14 item 10): a counter the customer agreed is refused in one step; never countered again.
+    expect(officeAnswerProblem('REFUSED', { kind: 'CHANGE', status: 'COUNTERED' }, 'AGREED')).toBeNull()
+    expect(officeAnswerProblem('COUNTERED', { kind: 'CHANGE', status: 'COUNTERED' }, 'AGREED')?.path).toBe('request/COUNTER_AGREED')
     expect(officeAnswerProblem('COUNTERED', { kind: 'CHANGE', status: 'COUNTERED' }, 'LAPSED')?.message).toMatch(/^A request is countered once/)
     expect(officeAnswerProblem('ACCEPTED', { kind: 'CHANGE', status: 'COUNTERED' }, 'LAPSED')?.path).toBe('request/COUNTER_LAPSED')
     expect(officeAnswerProblem('REFUSED', { kind: 'CHANGE', status: 'WITHDRAWN' }, null)).toEqual({ path: 'request/WITHDRAWN', message: 'The customer withdrew this request.' })
