@@ -1,5 +1,7 @@
 import { idempotencyKeyFrom } from '../../core/command'
 import { defineRoutes } from '../../core/manifest'
+import { appClock } from '../../platform/portal/tasks/clock'
+import { askMailerOf } from '../sales/orders/ask-revised'
 import { readPriceAsks } from './asks'
 import {
   acceptAsksContract,
@@ -59,8 +61,8 @@ export default defineRoutes('pricing', manifest, async (app) => {
   // ---- owr-s4-2 steps 2.3–2.4: Prices ----------------------------------------------------------------------------------------
   app.get('/pricing/prices', { schema: officePricesContract }, async (request) => readOfficePrices(request, request.query))
   app.get('/pricing/prices/not-equal', { schema: officeNotEqualContract }, async (request) => readOfficeNotEqual(request, request.query))
-  app.put('/pricing/prices/lines/:lineId', { schema: officeLinePriceContract }, async (request) => setOfficeLinePrice(request, request.params.lineId, request.body, idempotencyKeyFrom(request)))
-  app.post('/pricing/prices/lines/:lineId/back', { schema: backContract }, async (request) => backToAgreedPrice(request, request.params.lineId, request.body, idempotencyKeyFrom(request)))
+  app.put('/pricing/prices/lines/:lineId', { schema: officeLinePriceContract }, async (request) => setOfficeLinePrice(request, request.params.lineId, request.body, idempotencyKeyFrom(request), { mailer: askMailerOf(app, request), clock: appClock(app) }))
+  app.post('/pricing/prices/lines/:lineId/back', { schema: backContract }, async (request) => backToAgreedPrice(request, request.params.lineId, request.body, idempotencyKeyFrom(request), { mailer: askMailerOf(app, request), clock: appClock(app) }))
   app.get('/portal/pricing/prices', { schema: portalPricesContract }, async (request) => readPortalPrices(app, request, request.query))
   app.get('/portal/pricing/prices/not-equal', { schema: portalNotEqualContract }, async (request) => readPortalNotEqual(app, request))
   app.post('/portal/pricing/prices/take-factory', { schema: takeFactoryContract }, async (request) => takeFactoryPrices(app, request, request.body))
