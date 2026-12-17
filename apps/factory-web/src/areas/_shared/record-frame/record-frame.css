@@ -228,6 +228,9 @@
 .fw-rcf-dtitle { margin: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); color: var(--nds-text); flex: 0 0 auto; min-width: 0; max-width: 100%; }
 .fw-rcf-dref { font-size: var(--nds-font-size-base); color: var(--nds-text-2); white-space: nowrap; }
 .fw-rcf-dchips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
+/* N14 (Session 3): the acts' lead draws no box of its own (its parts stand in the acts' row); away while the chat is full screen. */
+.fw-rcf-lead { display: contents; }
+.fw-rcf-dband.is-thread .fw-rcf-lead { display: none; }
 .fw-rcf-dacts { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
 /* owr-b-3 W12: no Live in the band — only the shell's "updates paused" notice after the chips, while updates are lost (office-shell.css .fw-live). */
 .fw-rcf-dstatus { display: inline-flex; align-items: center; }

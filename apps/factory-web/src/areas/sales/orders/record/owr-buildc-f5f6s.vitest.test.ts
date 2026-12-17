@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { recordSchema as draftRecordSchema } from '../../../../lib/order-draft/schema'
-import { NOTHING_WRITTEN, textCardOf } from '../../../../lib/order-draft/written'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { kindsRecord } from '../../../../portal/customer/neworder/design-data'
 import { LINE_BLK, LINE_RED, order } from '../_demo/fixtures'
@@ -18,7 +17,7 @@ import { flowWordsFor, ORDER_FLOW_NS } from './flow-words'
 import { noMockupOf, waitingLinesOf } from './overview/waits'
 import { promiseSinceOf } from './production/history'
 import type { OrderRecordModel } from './record-model'
-import { MockupViewer, OrderTextCard, remakeLinkOf, remakeOfWordsOf } from './view/overview/FlowParts'
+import { MockupViewer, remakeLinkOf, remakeOfWordsOf } from './view/overview/FlowParts'
 import { LinkedCard } from './view/overview/LinkedCard'
 
 /**
@@ -123,43 +122,17 @@ describe('owr-buildc-f5f6s row 13: Linked records\' first row "Remake of <number
   })
 })
 
-describe('owr-buildc-f5f6s row 13: "The order as it was written" for a remake (P ui.js:239-241)', () => {
-  const card = { subject: 'Made-up: team jackets', text: 'Made-up: 12 jackets with the yellow piping.', lines: [], files: [] }
-
-  it('the head\'s violet flag "Remake of <number>" is a door (title as P); no remake: today\'s head, node for node', () => {
-    const html = render(createElement(OrderTextCard, { card, remake: { href: `${PREFIX}/sales/orders/${PAST.id}`, number: PAST.number } }), 'en')
-    const flag = /<a [^>]*class="fw-flow-flaglink"[^>]*>/.exec(html)?.[0] ?? ''
-    expect(flag).toContain('title="Open the order it is a remake of"')
-    expect(flag).toContain(`href="${PREFIX}/sales/orders/${PAST.id}"`)
-    expect(html).toContain('nds-tag neutral fw-band-tag-violet')
-    expect(textOf(html)).toContain('Remake of SEED-SO-0013')
-    const plain = render(createElement(OrderTextCard, { card }), 'en')
-    expect(plain).not.toContain('fw-flow-flaglink')
-    expect(plain).not.toContain('fw-ro-head')
-  })
-
-  it('nothing written: "No text. Only a subject." (as the portal\'s card); lines in the customer\'s words say themselves', () => {
-    expect(textOf(render(createElement(OrderTextCard, { card: NOTHING_WRITTEN }), 'en'))).toContain('No text. Only a subject.')
-    expect(textOf(render(createElement(OrderTextCard, { card: NOTHING_WRITTEN }), 'it'))).toContain('Nessun testo. Solo un oggetto.')
-    expect(textOf(render(createElement(OrderTextCard, { card }), 'en'))).not.toContain('No text.')
-    expect(textOf(render(createElement(OrderTextCard, { card: { ...NOTHING_WRITTEN, lines: [{ seq: 1, words: 'Jacket with a hood' }] } }), 'en'))).not.toContain('No text.')
-    for (const locale of LOCALES) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.['text.none'], locale).toBe(CATALOGUE[locale]['portal-orders']?.['look.written.noText'])
-  })
-
-  it('the confirmed page: drawn for a remake once the request\'s words are read, the flag only with the number; the Draft / Sent page too', () => {
-    const tab = read('areas/sales/orders/record/view/OverviewTab.tsx')
-    expect(tab).toContain('const remake = remakeLinkOf(model.prefix, order.remakeOf)')
-    expect(tab).toContain('const written = model.flow.text ?? (order.remakeOf && model.flow.textRead !== false ? NOTHING_WRITTEN : null)')
-    expect(read('areas/sales/orders/record/band/use-order-flow.ts')).toContain('textRead: !requestId || request !== null,')
+// N32 (owner round 2026-12-17, Session 3; pin moved): the written card became the message card — the customer's own message, or no card; the
+// order it remakes keeps its one place, Linked records' first row (both pages, above).
+describe('owr-buildc-f5f6s row 13 → N32: a remake with nothing written has no message card; the remade order stays in Linked records', () => {
+  it('the Draft / Sent page: no empty card; "Remake of <number>" in Linked records', () => {
     const words = { seq: 13, words: { en: 'Your order 13', it: 'Il vostro ordine 13' } }
     const record = kindsRecord({ custom: [], request: { status: 'SENT', number: 'SEED-RQ-0001', note: null, remakeOf: { id: PAST.id, yourNumber: words, number: PAST.number } } as never })
-    expect(textCardOf(record.request)).toBeNull() // nothing written …
-    const html = render(createElement(DraftOverview, { record, life: 'SENT', number: 'SEED-RQ-0001', customer: null, prefix: '/w/SCA', picture: null, confirm: null, linesHref: '/w/SCA/x' }), 'en')
-    expect(textOf(html)).toContain('The order as it was written') // … still the card, for a remake
-    expect(textOf(html)).toContain('No text. Only a subject.')
-    expect(html).toContain('class="fw-flow-flaglink"')
-    const notRemade = kindsRecord({ custom: [], request: { status: 'SENT', number: 'SEED-RQ-0001', note: null, remakeOf: null } as never })
-    expect(textOf(render(createElement(DraftOverview, { record: notRemade, life: 'SENT', number: 'SEED-RQ-0001', customer: null, prefix: '/w/SCA', picture: null, confirm: null, linesHref: '/w/SCA/x' }), 'en'))).not.toContain('The order as it was written')
+    const page = { message: { model: null, actions: {} }, mayReply: true } as never
+    const html = render(createElement(DraftOverview, { record, life: 'SENT', number: 'SEED-RQ-0001', customer: null, prefix: '/w/SCA', picture: null, confirm: null, linesHref: '/w/SCA/x', page }), 'en')
+    expect(textOf(html)).not.toMatch(/The order as it was written|No text\. Only a subject\./)
+    expect(html).toContain(`href="/w/SCA/sales/orders/${PAST.id}"`)
+    expect(textOf(html)).toContain(`Remake of ${PAST.number}`)
   })
 })
 
@@ -224,7 +197,7 @@ describe('owr-buildc-f5f6s W15: "Promised d since dd/mm. Never moved." (P rec.js
 describe('owr-buildc-f5f6s: every new word in en and it', () => {
   it('the flow\'s new keys; the old one-line `mockup.none` gone', () => {
     for (const locale of LOCALES) {
-      for (const key of ['linked.remakeOf', 'text.none', 'text.remakeTip', 'mockup.noneTitle', 'mockup.noneSub', 'mockup.attach']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
+      for (const key of ['linked.remakeOf', 'mockup.noneTitle', 'mockup.noneSub', 'mockup.attach']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
       expect(CATALOGUE[locale][ORDER_FLOW_NS]?.['mockup.none'], locale).toBeUndefined()
     }
   })

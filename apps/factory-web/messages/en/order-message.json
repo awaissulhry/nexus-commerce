@@ -1,0 +1,42 @@
+{
+  "title": {
+    "customer": "Message from the customer",
+    "yours": "Your message",
+    "written": "The order as it was written"
+  },
+  "new": "New",
+  "notRead": "Not read",
+  "you": "You",
+  "factory": "The factory",
+  "to": "to {name}",
+  "toThe": {
+    "factory": "to the factory",
+    "customer": "to the customer"
+  },
+  "noText": "No text. Only a subject.",
+  "lines": "The lines in the customer's own words",
+  "line": "Line {seq}:",
+  "files_one": "{count} file · open it to see it big",
+  "files_other": "{count} files · open one to see it big",
+  "filesOf": "The files of this message",
+  "open": "Open {name} big",
+  "largePdf": "Large PDF: open it to see it",
+  "showAll": "Show all {count} files",
+  "fileFailed": "The file could not be opened. Try again.",
+  "reply": {
+    "office": "Reply",
+    "portal": "Reply to the factory"
+  },
+  "replyHint": {
+    "office": "Reply opens the order's chat",
+    "portal": "Opens the order's chat"
+  },
+  "mark": {
+    "unread": "Mark as not read",
+    "read": "Mark as read"
+  },
+  "info": {
+    "office": "What the customer wrote when it sent this order: the subject, the whole text and its files. It stays as it was sent; what changed later is in the chat and in Changes.",
+    "portal": "What you wrote when you sent this order: the subject, the whole text and your files. It stays as you sent it; write in the chat to add something."
+  }
+}

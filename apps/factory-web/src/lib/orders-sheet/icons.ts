@@ -11,7 +11,9 @@ import {
   Image as ImageIcon,
   Lock,
   Mail,
+  MailOpen,
   MessageCircle,
+  Plus,
   Printer,
   Send,
   Trash2,
@@ -39,7 +41,9 @@ export const SHEET_ICONS: Readonly<Record<string, LucideIcon>> = Object.freeze({
   image: ImageIcon,
   lock: Lock,
   mail: Mail,
+  'mail-open': MailOpen, // N15 (Session 3 PR 2): Mark as read
   'message-circle': MessageCircle,
+  plus: Plus, // N15: New order
   printer: Printer,
   send: Send,
   'trash-2': Trash2,

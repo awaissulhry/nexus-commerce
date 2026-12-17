@@ -6,6 +6,9 @@ import { SHEET_FILTERS, type SheetCounts, type SheetFilter, type SheetLineRead, 
 // owr-s2-37a (S2's yes): the customer's short name is ONE rule for the sheet and the order page — lib/order-cells/customer-name.ts; the
 // sheet's places keep importing it from here (owr-s2-37b's Customer column, phone cards, List, the customer-asks window).
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name'
+import { waitsChipOf } from '../../../../../lib/order-waits/chip' // N14 (Session 3 PR 2)
+import { withWaitsOpen } from '../../../../../lib/order-waits/model'
+import { waitsWordsFor } from '../../../../../lib/order-waits/words'
 import { stepSetOpen } from '@nexus/factory-domain/sales/orders/step-set' // N16 (Session 3)
 import { lineLabelsOf } from '../../../../../lib/order-lines/line-label' // owr-a-f15b (W10): a piece's name
 import { CHOICE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/choices' // owr-s5-f1011 (row 38): a choice holds 2 to 6 options
@@ -27,6 +30,16 @@ export const orderKeyOf = (row: Pick<SheetRowRead, 'kind' | 'id'>): string => `$
  * Closed or Cancelled order or one waiting for a yes; a Draft or Sent order has no status here).
  */
 export const stepRowOpen = (row: Pick<SheetRowRead, 'kind' | 'factStatus'>): boolean => row.kind === 'ORDER' && row.factStatus !== null && stepSetOpen(row.factStatus)
+/** N15 (Session 3 PR 2): the rows a mark takes — every order, and a request once it was sent (a draft nobody sent is no news to anybody). */
+export const markRowOpen = (row: Pick<SheetRowRead, 'kind' | 'life'>): boolean => row.kind === 'ORDER' || row.life !== 'DRAFT'
+/** N9 (Session 3 PR 2): only the pictures of the rows shown, from a new read (the rows never move under the person). */
+export function withPictures(rows: readonly SheetRowRead[], read: readonly SheetRowRead[]): SheetRowRead[] {
+  const fresh = new Map(read.map((row) => [orderKeyOf(row), row]))
+  return rows.map((row) => {
+    const now = fresh.get(orderKeyOf(row))
+    return now ? { ...row, picture: now.picture, pictures: now.pictures } : row
+  })
+}
 export const lineKeyOf = (orderKey: string, lineId: string): string => `${orderKey}/${lineId}`
 /** owr-s5-f1011 (rows 39, 41): a line's key read back (`<orderKey>/<lineId>`: the ids hold no "/"); null: not a line's key. */
 export function lineKeyParts(lineKey: string): { readonly orderKey: string; readonly lineId: string } | null {
@@ -44,8 +57,8 @@ export function focusLineOf(rows: readonly SheetRowRead[] | null, lineId: string
 // ---- end owr-s1-f4b
 
 /** The office page of a record: an order's own page (a tab of it); a draft or a sent order keeps today's office page (L3). */
-export function pageOf(prefix: string, record: Pick<SheetRowRead, 'kind' | 'id'>, tab?: 'production' | 'shipments' | 'money' | 'changes' | 'lines'): string {
-  if (record.kind === 'REQUEST') return `${prefix}/sales/orders/new?draft=${encodeURIComponent(record.id)}`
+export function pageOf(prefix: string, record: Pick<SheetRowRead, 'kind' | 'id'>, tab?: 'production' | 'shipments' | 'money' | 'changes' | 'lines' | 'files' /* N15 (Session 3 PR 2): "1 new file" */): string {
+  if (record.kind === 'REQUEST') return `${prefix}/sales/orders/new?draft=${encodeURIComponent(record.id)}${tab === 'files' ? '&tab=files' : ''}`
   return `${prefix}/sales/orders/${encodeURIComponent(record.id)}${tab ? `?tab=${tab}` : ''}`
 }
 
@@ -73,8 +86,10 @@ const windowDoor = (act: OfficeWindow | 'confirm', key: string): SheetChip['door
  * "Waits · news" in the office's words — each a door (`newsChips` of the design): "n new" · Remake of … · Sent as text · With the
  * designer · Confirm · Print and start… · Print again · Design: waits / approved / change · n problems · Ship · Label received /
  * Waits for the label · n to answer · n open · Late · n "I paid". Tones: the design's colours said with the five grid tones.
+ * N14, N15 (owner round 2026-12-17, Session 3 PR 2; picture 10): first "N for you" (the order with its window open), then what is new since
+ * this person last opened it: "New order" · "n new file" (its Files) · "n new" (its messages; an answer without them: the chat's unread).
  */
-export function newsChipsOf(row: SheetRowRead, prefix: string, t: Translate): SheetChip[] {
+export function newsChipsOf(row: SheetRowRead, prefix: string, t: Translate, waits: Translate = waitsWordsFor('en')): SheetChip[] {
   const key = orderKeyOf(row)
   const news = row.news
   const home = page(pageOf(prefix, row))
@@ -84,7 +99,13 @@ export function newsChipsOf(row: SheetRowRead, prefix: string, t: Translate): Sh
   // ORDER's or a Sent order's (a Draft has no chat yet: its page, as before); the host opens the ONE chat panel, or the page without one.
   const chat = row.kind === 'ORDER' || row.life === 'SENT'
   const talk = chat ? windowDoor('chat', key) : home
-  if (news.unread > 0) add('info', 'message-circle', t('office.chip.new', { count: news.unread }), talk, chat ? t('office.chip.newChatHint', { count: news.unread }) : t('office.chip.newHint', { count: news.unread }))
+  out.push(...waitsChipOf(row.waitCounts, waits, `page:${withWaitsOpen(pageOf(prefix, row))}`))
+  const isNews = (chip: SheetChip): SheetChip => ({ ...chip, mark: 'news' })
+  if (news.newOrder) out.push(isNews({ tone: 'info', icon: 'plus', words: t('office.chip.newOrder'), hint: t('office.chip.newOrderHint'), door: home }))
+  const files = news.newFiles ?? 0
+  if (files > 0) out.push(isNews({ tone: 'info', icon: 'file-text', words: t('office.chip.files', { count: files }), hint: t('office.chip.filesHint', { count: files }), door: page(pageOf(prefix, row, 'files')) }))
+  const messages = news.newMessages ?? news.unread
+  if (messages > 0) out.push(isNews({ tone: 'info', icon: 'message-circle', words: t('office.chip.new', { count: messages }), hint: chat ? t('office.chip.newChatHint', { count: messages }) : t('office.chip.newHint', { count: messages }), door: talk }))
   if (news.remakeOf) add('neutral', 'undo-2', t('office.chip.remakeOf', { number: news.remakeOf.number }), page(pageOf(prefix, { kind: 'ORDER', id: news.remakeOf.id })), t('office.chip.remakeOfHint'))
   if (news.sentAsText) add('info', 'mail', t('office.chip.sentAsText'), home, t('office.chip.sentAsTextHint'))
   if (news.withDesigner) add('info', 'image', t('office.chip.withDesigner'), talk, chat ? t('office.chip.withDesignerChatHint') : t('office.chip.withDesignerHint'))
@@ -114,7 +135,7 @@ const DEPARTMENT_STATE: Readonly<Record<NonNullable<SheetRowRead['departments']>
  * owr-a-f15b (F15 W10; prototype sheet.js:97): with the `products` words, each piece line whose kind the read names says its name
  * ("Race suit 1", lib/order-lines/line-label: its place among the row's lines); without them, or a line with no kind, as before.
  */
-export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate, products?: Translate, uploads = false, mayStep = false /* N16: orders.step */): OrdersSheetOrder {
+export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate, products?: Translate, uploads = false, mayStep = false /* N16: orders.step */, waits?: Translate /* N14: the words of "N for you" */): OrdersSheetOrder {
   const key = orderKeyOf(row)
   const labels = products ? lineLabelsOf(row.lines, products) : null
   const labelOf = (lineId: string): { label?: string } => {
@@ -141,9 +162,11 @@ export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate, pr
     byHand: row.byHand, // N16: the step shown was set by hand (the Where chip draws the hand chip)
     picture: row.picture,
     pair: sheetPairOf(row.pictures), // owr-s2-40 (D3 a): the first line's front + back, while no picture of its own is chosen
-    chips: newsChipsOf(row, prefix, t),
+    chips: newsChipsOf(row, prefix, t, waits),
+    unread: row.unread, // N15 (Session 3 PR 2): bold on a soft tint
+    snippet: row.snippet, // N32: the grey second line under the subject
     pieces: row.pieces,
-    may: { open: true, confirm: row.may.confirm, deleteDraft: row.may.deleteDraft, editLines: row.may.editLines, ...(mayStep && stepRowOpen(row) ? { step: true } : {}) /* N16: Move to a step… in the row's ⋯ */ },
+    may: { open: true, confirm: row.may.confirm, deleteDraft: row.may.deleteDraft, editLines: row.may.editLines, ...(mayStep && stepRowOpen(row) ? { step: true } : {}) /* N16: Move to a step… in the row's ⋯ */, ...(markRowOpen(row) ? { mark: true } : {}) /* N15: Mark as not read / as read */ },
     lines: row.lines.map((line) => ({ key: lineKeyOf(key, line.id), id: line.id, seq: line.seq, kind: line.kind, product: line.product, text: line.text, material: line.material, sizes: line.sizes, sizeFileId: line.sizeFileId, pieces: line.pieces, own: line.own, asks: line.asks, pair: sheetPairOf(line.pictures), ...labelOf(line.id), ...cellsOf(line) })), // owr-s2-40: + pair · owr-a-f15b: + label · owr-s5-f1011: + leather, sizeFile, attachSize, mockup
     // owb-of-wf2 (W5): the dots after the number — an order's route as the read says it (none: no strip); a request has none yet.
     departments: (row.departments ?? []).map((step) => ({ no: step.no, state: DEPARTMENT_STATE[step.state] })),

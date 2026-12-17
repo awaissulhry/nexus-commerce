@@ -30,6 +30,7 @@
     "newOrder": "Nuovo ordine",
     "nowLabel": "L'immagine adesso",
     "who": "Tutti quelli che lavorano a questo ordine vedono questa immagine: tu, l'ufficio e il reparto. La decide il cliente; puoi impostarla tu per il cliente.",
+    "changedBy": "Cambiata da",
     "upload": "Un'immagine dal tuo computer o telefono",
     "uploadHint": "PNG, JPG, WebP o PDF. Un file con un prezzo non è mai un'immagine.",
     "uploading": "Caricamento del file…",

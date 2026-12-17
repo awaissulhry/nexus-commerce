@@ -1,8 +1,8 @@
 'use client'
 
 import { useRef, type ReactNode } from 'react'
-import Link from 'next/link' // owr-buildc-f5f6s (row 13): the written card's "Remake of …" flag is a door
-import { ArrowRight, Check, CheckCheck, Clock, Factory, FileText, Hand, Hourglass, Image as ImageIcon, Lock, Mail, Plus, Send, Shirt, SlidersHorizontal, Truck, Undo2, Users } from 'lucide-react'
+import Link from 'next/link'
+import { ArrowRight, Check, CheckCheck, Clock, Factory, Hand, Hourglass, Image as ImageIcon, Lock, Mail, Plus, Send, Shirt, SlidersHorizontal, Truck, Undo2, Users } from 'lucide-react'
 import { ChevronRight, Tag as PriceTag, type LucideIcon } from 'lucide-react' // owr-buildc-lk1: the ONE Linked records row (LinkRow)
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import type { HandStep, LifeHand } from '../../../step/model' // N16 (Session 3): the step set by hand, in the strip
@@ -25,20 +25,18 @@ import { MockSheet, MockStage } from '../../../../../../lib/mockup-view/MockupVi
 import { MockCap } from '../../../../../../lib/mockup-view/MockupView' // owr-buildc-f5f6s (row 21): the ONE file row, for "No mockup yet"
 import type { Translate } from '../../../../../../lib/i18n/messages' // owr-buildc-f5f6s (row 13): "Remake of {number}" cut at its number
 import { Avatar } from '../../../../../../lib/record-thread/parts/Avatar' // owr-ord-fin1: a basket's worker (as Production › On it)
-import type { DesignState, TextCard } from '../../band/model'
+import type { DesignState } from '../../band/model'
 import { DeptChip } from '../../../../../../lib/department/view/DeptChip' // owr-buildc-f6 (row 25): a line's department
 import type { LineWhere } from '../../overview/lines-progress' // owr-buildc-f6 (row 25): where each line is
 import { LinkOnce } from '../../../../../../lib/link-once/LinkOnce' // gh-s1-ask-links
 import './flow-parts.css'
-import '../../band/view/band.css' // owr-buildc-f5f6s (row 13): the band's violet tag class (the written card's Remake flag)
 
 /**
  * owb-of5 step 2 (design plan § 5i, § 5g; prototype rec.js orderBody overview, mockViewer, nextBox, orderTextCard) — the Overview's new
  * parts, drawn in today's cards (the section kit): "Where it is now" gets the mockup (the order's picture as a whole A4 page, never
  * cut), the next box (the next step in plain words) and the departments strip (S5's baskets per department); Order facts gets "On the
  * floor" with Restrict on the floor / Open it to the department (orders.manage: sales and the owner, never the designer); People gets
- * Add people and "Give the graphics to the designer" (the conversation's followers door); a text order gets "The order as it was
- * written". Draws its model; fetches nothing (the picture's read is the container's port).
+ * Add people and "Give the graphics to the designer" (the conversation's followers door). Draws its model; fetches nothing (the picture's read is the container's port).
  */
 
 /**
@@ -603,55 +601,6 @@ export function AgreedPricesLinkRow({ prefix }: { prefix: string }): ReactNode {
     <LinkRow icon={PriceTag} href={`${prefix}/finance/agreed-prices`}>
       {f('linked.agreed', { year: todayIn().slice(0, 4) })}
     </LinkRow>
-  )
-}
-
-/**
- * "The order as it was written" (design § 5g): the customer's subject and text, its lines in its own words, its files.
- * owr-buildc-f5f6s (OFFICE-ORDERS row 13; P ui.js:239-241 orderTextCard): no text (and no line in the customer's words) — "No text. Only a
- * subject." (the portal's card says the same, owr-s2-17); a remake — its head carries the violet flag "Remake of <number>", a door to that
- * order (P's `flag t-violet flagbtn`, its title "Open the order it is a remake of").
- */
-export function OrderTextCard({ card, remake = null }: { readonly card: TextCard; /** owr-buildc-f5f6s (row 13): the order it remakes; null or absent: none, or no office number to name it (no door). */ readonly remake?: RemakeLink | null }) {
-  const f = useFlowWords()
-  return (
-    <OverviewCard
-      title={f('text.title')}
-      {...(remake
-        ? {
-            aside: (
-              <Link className="fw-flow-flaglink" href={remake.href} title={f('text.remakeTip')}>
-                <Tag tone="neutral" className="fw-band-tag-violet">
-                  <Undo2 size={12} aria-hidden /> {f('linked.remakeOf', { number: remake.number })}
-                </Tag>
-              </Link>
-            ),
-          }
-        : {})}
-    >
-      <div className="fw-flow-text">
-        {card.subject ? <p className="fw-flow-text-subject">{card.subject}</p> : null}
-        {card.text ? <p className="fw-flow-text-body">{card.text}</p> : card.lines.length === 0 ? <p className="fw-so-hint">{f('text.none')}</p> : null}
-        {card.lines.length > 0 ? (
-          <ul className="fw-flow-text-lines" aria-label={f('text.lines')}>
-            {card.lines.map((line) => (
-              <li key={line.seq}>
-                <span className="fw-so-hint">{f('text.line', { seq: line.seq })}</span> {line.words}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {card.files.length > 0 ? (
-          <ul className="fw-flow-text-files" aria-label={f('text.files')}>
-            {card.files.map((file) => (
-              <li key={file.id}>
-                <FileText size={14} aria-hidden /> {file.name}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
-    </OverviewCard>
   )
 }
 

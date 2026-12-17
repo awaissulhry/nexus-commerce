@@ -14,8 +14,8 @@ import { overviewOf, type RequestsModel } from '../overview/model'
 import { useOrderWords, type OrderWords } from '../words'
 import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView'
 import { ProductionQualityCard } from './QualityCard'
-import { AsksLook, DatesLook, DesignHelpLook, FactsLook, GraphicsLook, LinkedLook, PayLook, ProgressLook, WrittenLook, type WaitRow } from './overview/LookCards'
-import type { TextCard } from '../../../../lib/order-draft/written' // owr-s2-28 step 5 (look C-P3)
+import { AsksLook, DatesLook, DesignHelpLook, FactsLook, GraphicsLook, LinkedLook, PayLook, ProgressLook, type WaitRow } from './overview/LookCards'
+import { MessageLook } from './MessageLook' // N32 (owner round 2026-12-17, Session 3)
 import { BookFact } from './BookFact' // owr-s2-7 step 1: For your customer (owr-s2-28 step 6: its own row, the design's fact)
 import { todayIn } from '../../../../lib/order-draft/model'
 import { WhereLook, type WhereLookModel } from './overview/LookWhere'
@@ -69,11 +69,8 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
   // owr-s2-28 step 5 (look C-P3; P/rec.js nextBox + datesRows, the design's `o.promised` set by Confirm): before the factory confirms
   // (Sent) the order has no promise for the customer — "No promised date yet. · Set when the order is confirmed", "—" in NEXT STEP.
   const promise = order.status === 'REQUESTED' ? null : order.promiseDate
-  // The order it remakes: Linked records' row and the written card's head (P/ui.js orderTextCard "Remake of …").
+  // The order it remakes: Linked records' row.
   const remake = order.remakeOf ? { href: recordHref(model.prefix, order.remakeOf.id, 'overview'), name: order.remakeOf.yourNumber ? order.remakeOf.yourNumber.words[locale] : t('look.linked.anOrder') } : null
-  // owr-s2-28 step 5 (P/ui.js orderTextCard `if (!o.text && !(o.atts || []).length && !o.remakeOf) return ''`): the card of what the
-  // customer wrote; a remake with nothing written still draws it ("No text. Only a subject.").
-  const written: TextCard | null = model.written ?? (remake ? { subject: null, text: null, lines: [], files: [] } : null)
 
   // ── what waits, and on whom (the lead card's strips of before: now rows of Asks & changes; the re-confirm is the notice line) ──
   const strips = cards.where.strips
@@ -171,6 +168,8 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
       ) : null}
       {/* owr-s2-19 step 2: the stage opens the line's design file big (the ONE file viewer) where the page wires it. */}
       <WhereLook model={where} {...(actions?.onPicture ? { onPicture: actions.onPicture } : {})} {...(actions?.onRetryProduction ? { onRetry: actions.onRetryProduction } : {})} {...(actions?.onMockupBig ? { onOpenBig: actions.onMockupBig } : {})} />
+      {/* N32 (owner round 2026-12-17; pictures 04–06): "Your message" right under it — the whole text, the files big, Reply. */}
+      <MessageLook page={model.page} />
       {making && !statusLevel && cards.progress ? <ProgressLook model={cards.progress} lines={lines.length} pieces={record.pieces.ordered} linesHref={linesHref} fresh={cards.where.fresh} onRetry={cards.progress.from === 'progress' ? actions?.onRetryProgress : actions?.onRetryProduction} /> : null}
       {/* owb-po-lm6 (design `secFlow()`: two columns, each from the top) → owr-s2-36 (look round 6 M-47; P/rec.js:120 `secFlow(reqs, dates,
           pay, photos, facts, linked)`, the design draws What you pay on the LEFT under Next dates at every share level): LEFT Asks & changes
@@ -206,8 +205,6 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
         />
         </div>
       </Flow>
-      {/* owr-s2-28 step 5 (look C-P3; P/rec.js:120 `secFlow(…) + orderTextCard(o)`): "The order as it was written", after the two columns. */}
-      {written ? <WrittenLook card={written} remake={remake} /> : null}
       {/* owr-s1-p2 (FINISH PORTAL H9; P/rec.js:121 + core.js designHelp): "Ask the factory designer" asks at once (no longer only the chat). */}
       {actions?.onDesignerHelp && !order.design && (order.status === 'REQUESTED' || order.status === 'CONFIRMED') ? <GraphicsLook onAsk={actions.onDesignerHelp} held={model.offlineSince ? t('held.offline') : null} /> : null}
       {/* owr-s2-6 (P4; P/rec.js:131): the factory designer helps with the graphics (owr-s2-1 sends `design: 'HELP'`; never a name). */}

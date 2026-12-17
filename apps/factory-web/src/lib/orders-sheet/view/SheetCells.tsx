@@ -1,7 +1,7 @@
 'use client'
 
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight, BarChart3, Camera, Check, ChevronDown, ChevronRight, FileText, Hourglass, Paperclip, Plus, Send, Shirt, Trash2, TriangleAlert, X } from 'lucide-react'
+import { ArrowRight, BarChart3, Camera, Check, ChevronDown, ChevronRight, FileText, Hourglass, Mail, MailOpen, Paperclip, Plus, Send, Shirt, Trash2, TriangleAlert, X } from 'lucide-react'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import type { MenuItemDef } from '@nexus/ui/components'
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
@@ -22,7 +22,7 @@ import { DeptDots } from './DeptDots'
 import { PairPicture } from './PairPicture' // owr-s2-40 (D3 a): the front + back pair
 import { sheetIconOf } from '../icons'
 import type { OrdersSheetLine, OrdersSheetOrder, SheetChip, SheetColumnId, SheetKind, SheetOwnValue } from '../model'
-import { addLineOf, askOf, detailsOf, factsOrderOf, mainActOf, materialsOf, orderOwnOf, ownWordsOf, pieceShowsWhere, sideActOf, SHEET_NS, stepOfferedOf, targetOf, workNowOf, type SheetRow } from '../rows'
+import { addLineOf, askOf, detailsOf, factsOrderOf, mainActOf, markOfferedOf, materialsOf, orderOwnOf, ownWordsOf, pieceShowsWhere, sideActOf, SHEET_NS, stepOfferedOf, targetOf, workNowOf, type SheetRow } from '../rows'
 import { lineTargetOf } from '../rows' // owr-s5-f1011 (rows 39, 41): a line's own doors
 import { ACCEPT } from '../../order-draft/view/files' // owr-s5-f1011 (row 39): what a size file may be (the draft page's own list)
 
@@ -115,6 +115,7 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
       </span>
       <OrderPictureButton order={order} number={number} onOpen={() => ctx.onOpen(targetOf('picture', order.key))} t={t} />
       <button type="button" className="fw-osh-door fw-osh-number" onClick={() => ctx.onOpen(targetOf('open', order.key))} title={t('part.open', { number })}>
+        <UnreadDot order={order} t={t} />
         {number}
       </button>
       <span className="fw-osh-grow" />
@@ -135,6 +136,31 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
     </span>
   )
 })
+
+/** N15 (Session 3 PR 2; pictures 10, 12, 13): the dot before the number of a row with something new — said in words to a screen reader. */
+export function UnreadDot({ order, t }: { order: Pick<OrdersSheetOrder, 'unread'>; t: Translate }) {
+  return order.unread ? (
+    <span className="fw-osh-undot">
+      <span className="nds-vh">{t('part.unread')}</span>
+    </span>
+  ) : null
+}
+
+/** N32 (Session 3 PR 2): a List row's quiet line — the subject, then the first words of the message. */
+export function SubjectLine({ order, t, className }: { order: Pick<OrdersSheetOrder, 'subject' | 'snippet'>; t: Translate; className: string }) {
+  return (
+    <span className={`${className} fw-osh-ell`} title={order.snippet ?? undefined}>
+      <span className="fw-osh-subject">{order.subject ?? t('part.noSubject')}</span>
+      {order.snippet ? ` · ${order.snippet}` : null}
+    </span>
+  )
+}
+
+/** N14 (Session 3 PR 2): the Sheet's "N for you" on a List row (the List has no "Waits · news" column). */
+export function ForYouChip({ order, onOpen }: { order: Pick<OrdersSheetOrder, 'chips'>; onOpen: (target: string) => void }) {
+  const chip = order.chips.find((entry) => entry.mark === 'you')
+  return chip ? <ChipButton chip={chip} onOpen={onOpen} /> : null
+}
 
 /**
  * The order's picture: the button to choose another (§ 5zj A); a small camera shows while the mouse is on the row. owb-of-lm26: a row
@@ -339,7 +365,7 @@ export function ChipButton({ chip, onOpen }: { chip: SheetChip; onOpen: (target:
   }
   const target = chip.door.target
   return (
-    <Pill tone={chip.tone} icon={icon} title={chip.hint ?? chip.words} aria-label={chip.hint ?? chip.words} onClick={() => onOpen(target)}>
+    <Pill tone={chip.tone} icon={icon} {...(chip.mark === 'you' ? { className: 'fw-osh-foryou' } : {}) /* N14: the amber "N for you" */} title={chip.hint ?? chip.words} aria-label={chip.hint ?? chip.words} onClick={() => onOpen(target)}>
       {chip.words}
     </Pill>
   )
@@ -388,7 +414,7 @@ export function DetailChips({ own, t }: { own: readonly SheetOwnValue[]; t: Tran
  * actionsColumn — last, pinned right, as wide as its widest row's buttons (was a data column of 124 px, not pinned, that cut "✈ Send… ✕").
  * An order's P row offers the verbs its cell drew (owr-s2-15, prototype sheet.js:91-92): the main one — "✓ Confirm" (an office draft) /
  * "✈ Send…" (the customer's draft), blue; else "Open ›" — then the customer's "x" (Withdraw / Ask to cancel), named by its words. A piece,
- * the New order row and the totals: none. After them the ⋯ (N16: Move to a step…, where it is offered). `kind` and `t` rebuild the sheet's columns anyway; `onOpen` is the sheet's steady door.
+ * the New order row and the totals: none. After them the ⋯ (N15: Mark as not read / as read; N16: Move to a step…, where it is offered). `kind` and `t` rebuild the sheet's columns anyway; `onOpen` is the sheet's steady door.
  */
 export function actColumnOf(kind: SheetKind, t: Translate, onOpen: (target: string) => void): ColDef<SheetRow> {
   return actionsColumn<SheetRow>({
@@ -413,10 +439,15 @@ export function actColumnOf(kind: SheetKind, t: Translate, onOpen: (target: stri
       return [first, { id: side, label: <X size={14} aria-hidden />, ariaLabel: () => t(`part.act.${side}`), onClick: () => onOpen(targetOf(side, order.key)) }]
     },
     // N16 (owner round 2026-12-17, Session 3; picture 10): the row's ⋯ — "→ Move to a step…" for who may (the office's door says it per
-    // order); a row with nothing in it draws no ⋯, and the customer's door never has one.
+    // order); a row with nothing in it draws no ⋯. N15 (PR 2, both doors): "Mark as not read" / "Mark as read" first (a draft nobody sent: none).
     items: (row): MenuItemDef[] => {
       const order = row.kind === 'P' ? row.order : null
-      return order && stepOfferedOf(order, kind) ? [{ id: 'step', label: t('part.act.step'), icon: <ArrowRight size={14} aria-hidden />, onSelect: () => onOpen(targetOf('step', order.key)) }] : []
+      if (!order) return []
+      const mark = markOfferedOf(order)
+      return [
+        ...(mark ? [{ id: 'mark', label: t(`part.mark.${mark}`), icon: mark === 'read' ? <MailOpen size={14} aria-hidden /> : <Mail size={14} aria-hidden />, onSelect: () => onOpen(targetOf('mark', order.key)) }] : []),
+        ...(stepOfferedOf(order, kind) ? [{ id: 'step', label: t('part.act.step'), icon: <ArrowRight size={14} aria-hidden />, onSelect: () => onOpen(targetOf('step', order.key)) }] : []),
+      ]
     },
     menuLabel: (row) => t('part.act.more', { number: row.order?.number ?? t('part.noNumber') }),
     prefsLabel: t('office.customise.act'),
@@ -457,7 +488,17 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
   if (row.kind === 'P') {
     switch (column) {
       case 'what':
-        return <span className="fw-osh-cellrow">{order.subject ? <span className="fw-osh-strong fw-osh-ell">{order.subject}</span> : <span className="fw-osh-placeholder">{t('part.noSubject')}</span>}</span>
+        // N32 (Session 3 PR 2; picture 10): the first words of the message, the grey second line under the subject (the two-line row's).
+        return (
+          <span className={order.snippet ? 'fw-osh-two' : 'fw-osh-cellrow'}>
+            {order.subject ? <span className="fw-osh-strong fw-osh-ell">{order.subject}</span> : <span className="fw-osh-placeholder">{t('part.noSubject')}</span>}
+            {order.snippet ? (
+              <span className="fw-osh-snip fw-osh-ell" title={order.snippet}>
+                {order.snippet}
+              </span>
+            ) : null}
+          </span>
+        )
       case 'customer':
         return order.customer ? (
           <span className="fw-osh-cellrow">

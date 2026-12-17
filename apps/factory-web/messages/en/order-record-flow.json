@@ -76,13 +76,7 @@
     "failed": "The floor setting could not be saved. Try again."
   },
   "text": {
-    "title": "The order as it was written",
-    "lines": "The lines in the customer’s words",
-    "line": "Line {seq}",
-    "files": "The files sent with it",
-    "notice": "This order came as text. Read it and pick the product of each line. Then you can confirm.",
-    "none": "No text. Only a subject.",
-    "remakeTip": "Open the order it is a remake of"
+    "notice": "This order came as text. Read it and pick the product of each line. Then you can confirm."
   },
   "linked": {
     "customer": "Customer",

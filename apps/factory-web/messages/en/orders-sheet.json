@@ -735,7 +735,12 @@
     "bulkCount": "{words} · {count}",
     "bulkNone": "None of the selected orders can do this.",
     "byHand": "set by hand",
-    "byHandHint": "Set by hand. The facts say: {facts}."
+    "byHandHint": "Set by hand. The facts say: {facts}.",
+    "unread": "Something new: not read yet",
+    "mark": {
+      "unread": "Mark as not read",
+      "read": "Mark as read"
+    }
   },
   "office": {
     "chip": {
@@ -774,7 +779,13 @@
       "openHint_other": "{count} details still open",
       "late": "Late",
       "paid": "{count} “I paid”",
-      "paidHint": "The customer says it paid: open Money"
+      "paidHint": "The customer says it paid: open Money",
+      "newOrder": "New order",
+      "newOrderHint": "A new order: you have not opened it yet",
+      "files_one": "{count} new file",
+      "files_other": "{count} new files",
+      "filesHint_one": "A new file: open the files",
+      "filesHint_other": "{count} new files: open the files"
     },
     "filter": {
       "all": "All",
@@ -845,7 +856,10 @@
       "skippedNotOrder_other": "{count} skipped: already restricted, withdrawn or decided",
       "designer": "Give the graphics to the designer",
       "left_one": "{count} left: confirm it later",
-      "left_other": "{count} left: confirm them later"
+      "left_other": "{count} left: confirm them later",
+      "markRead": "Mark as read",
+      "markUnread": "Mark as not read",
+      "markMany": "At most {max} at once."
     },
     "asks": {
       "title": "The customer asks for a change",

@@ -10,6 +10,8 @@ import type { RequestRow, RequestStateCode } from '../../requests/api' // owb-po
 import { matchesSearch, requestOrder, stateTone } from '../../requests/model'
 import { requestsOf } from '../list-view-model'
 import type { CustomerGroup } from '../../../../lib/order-groups/groups'
+import { waitsChipOf } from '../../../../lib/order-waits/chip' // N14 (Session 3 PR 2)
+import { waitsWordsFor } from '../../../../lib/order-waits/words'
 
 /**
  * owb-po7.1 — the portal sheet read → the sheet's rows: ONE P row per order (an ORDER, a sent REQUEST or a DRAFT) and ONE C row per line
@@ -141,6 +143,8 @@ export interface SheetOrdersContext {
    * Absent: the server's `may.send` only.
    */
   readonly keepsDrafts?: boolean
+  /** N15 (Session 3 PR 2): this person marks rows for themselves (false in the office's preview of the portal). Absent: no. */
+  readonly mayMark?: boolean
 }
 
 /** owr-s2-3 (P14): the lives an order is asked a change in (after Confirm, before it leaves): the ask cells and "Ask the factory to cancel". */
@@ -150,8 +154,10 @@ export const ASKABLE_LIVES: readonly OrderLife[] = Object.freeze(['CONFIRMED', '
  * owr-s2-3 (P15; prototype sheet.js newsChips): the row's "Waits · news" chips in the design's order — the new messages, "Remake of
  * order 13" (violet, a door to that order), "Designer helps" (pink, a door to the chat), then what waits (the design's yes, the label,
  * the asks, the open details, late).
+ * N14, N15 (owner round 2026-12-17, Session 3 PR 2; picture 12): first "N for you" (the order with its window open) and, apart from it,
+ * "N asked by you" (grey), then what the factory did since this person last opened it: "Order confirmed" · "n new file" · "n new".
  */
-export function sheetChipsOf(order: Pick<OrderRow, 'waits' | 'remakeOf' | 'designerHelps'>, key: string, open: boolean, ctx: Pick<SheetOrdersContext, 'locale' | 't'>): SheetChip[] {
+export function sheetChipsOf(order: Pick<OrderRow, 'waits' | 'remakeOf' | 'designerHelps' | 'news' | 'waitCounts'>, key: string, open: boolean, ctx: Pick<SheetOrdersContext, 'locale' | 't'>): SheetChip[] {
   const chipOf = (chip: WaitChip): SheetChip => ({
     tone: chip.tone,
     icon: WAIT_ICON[chip.kind],
@@ -159,12 +165,23 @@ export function sheetChipsOf(order: Pick<OrderRow, 'waits' | 'remakeOf' | 'desig
     door: open ? { kind: chip.door === 'design' ? 'window' : 'page', target: waitTargetOf(chip.door, key) } : null,
   })
   const waits = waitChipsOf(order.waits)
-  const messages = waits.filter((chip) => chip.kind === 'NEW_MESSAGES').map(chipOf)
+  const told = order.news
+  const newsOf = (words: string, tip: string, icon: string, act: 'open' | 'files' | 'chat', count = 1): SheetChip => ({ tone: 'info', icon, mark: 'news', words: ctx.t(`ordersSheet.news.${words}`, { count }), hint: ctx.t(`ordersSheet.news.${tip}`, { count }), door: open ? { kind: 'page', target: `${act}:${key}` } : null })
+  // An answer without the news: the chat's unread count, as before.
+  const messages = told
+    ? [
+        ...(told.newOrder ? [newsOf('confirmed', 'confirmedTip', 'check-check', 'open')] : []),
+        ...(told.newFiles > 0 ? [newsOf('files', 'filesTip', 'file-text', 'files', told.newFiles)] : []),
+        ...(told.newMessages > 0 ? [newsOf('messages', 'messagesTip', 'message-circle', 'chat', told.newMessages)] : []),
+      ]
+    : waits.filter((chip) => chip.kind === 'NEW_MESSAGES').map(chipOf)
+  const you = waitsChipOf(order.waitCounts, waitsWordsFor(ctx.locale, 'outside'), open ? `waits:${key}` : null)
+  const asked = waits.filter((chip) => chip.kind === 'ASKED').map(chipOf)
   const own: SheetChip[] = [
     ...(order.remakeOf ? [{ tone: 'neutral' as const, hue: 'violet' as const, icon: 'undo-2', words: ctx.t('ordersSheet.remakeOf', { number: order.remakeOf.yourNumber.words[ctx.locale] }), hint: ctx.t('ordersSheet.remakeOfTip'), door: { kind: 'page' as const, target: `remake:${key}` } }] : []),
     ...(order.designerHelps ? [{ tone: 'neutral' as const, hue: 'pink' as const, icon: 'image', words: ctx.t('ordersSheet.designerHelps'), hint: ctx.t('ordersSheet.designerHelpsTip'), door: open ? { kind: 'page' as const, target: `chat:${key}` } : null }] : []),
   ]
-  return [...messages, ...own, ...waits.filter((chip) => chip.kind !== 'NEW_MESSAGES').map(chipOf)]
+  return [...you, ...asked, ...messages, ...own, ...waits.filter((chip) => chip.kind !== 'NEW_MESSAGES' && chip.kind !== 'ASKED').map(chipOf)]
 }
 
 /** owr-s2-3 (P14): a line's open asks as the part draws them ("⌛ to" beside the value now). */
@@ -201,6 +218,8 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
     // department still to come: the route of its lines' products).
     departments: (order.departments ?? []).map((step) => ({ no: step.no, state: DEPARTMENT_STATE[step.state] })),
     chips,
+    unread: order.unread ?? false, // N15 (Session 3 PR 2): bold on a soft tint
+    snippet: order.snippet ?? null, // N32: the grey second line under the subject
     pieces: order.pieces.ordered,
     may: {
       open: page !== null,
@@ -211,6 +230,7 @@ export function sheetOrderOf(order: OrderRow, ctx: SheetOrdersContext): OrdersSh
       withdraw: order.kind === 'REQUEST' && (ctx.mayOrder ?? false),
       askCancel: askable,
       editLines: draft && (order.may?.edit ?? false) ? 'DRAFT' : askable ? 'ASK' : null,
+      ...((ctx.mayMark ?? false) && !draft && page !== null ? { mark: true } : {}), // N15: Mark as not read / as read (never in the office's preview)
     },
     lines: (order.lines ?? []).map((line) => ({
       key: sheetLineKeyOf(order.id, line.id),

@@ -99,6 +99,8 @@ import type { OwnColumn, OwnValue } from '../../../lib/order-lines/schema'
 import { OwnColumnsWindow } from '../../../lib/order-lines/own-columns/OwnColumnsWindow'
 import { OrderPictureWindow } from '../../../lib/record-picture/OrderPictureWindow'
 import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../lib/record-picture/api'
+import { pictureSetSeen } from '../../../lib/record-picture/changed' // N9 (owner round 2026-12-17, Session 3)
+import { pictureChangeOf } from '../../../lib/order-message/model' // N9
 import { pictureKindOf, type PictureChoice } from '../../../lib/record-picture/order-picture'
 import { NewAddressDialog, StylePickerDialog } from './view/Dialogs'
 import { ReorderPanel } from './view/ReorderPanel'
@@ -1083,6 +1085,7 @@ function NewOrderContainer() {
   const onLiveChange = useCallback(
     (change: { type: string; fields: Record<string, unknown> }) => {
       const current = recordRef.current
+      if (pictureSetSeen('portal', change)?.id === current?.request.id && current) return recheck() // N9: the office chose another picture
       if (change.type !== 'portal_order_request.draft_changed' || !current || change.fields.requestId !== current.request.id) return
       if (typeof change.fields.version === 'number' && change.fields.version <= current.request.version) return
       recheck()
@@ -1693,8 +1696,9 @@ function NewOrderContainer() {
           upload={uploadPicture}
           onSaved={(saved) => {
             const now = recordRef.current
-            if (now) apply({ ...now, request: { ...now.request, version: saved.version, picture: { fileId: saved.pictureFileId, setAt: saved.pictureSetAt, contentType: null } } })
+            if (now) apply({ ...now, request: { ...now.request, version: saved.version, picture: { fileId: saved.pictureFileId, setAt: saved.pictureSetAt, contentType: null }, pictureSetBy: { side: 'CUSTOMER', name: frame.me.user.displayName }, pictureSetAt: saved.pictureSetAt } })
           }}
+          changed={pictureChangeOf(request)}
         />
       ) : null}
     </>

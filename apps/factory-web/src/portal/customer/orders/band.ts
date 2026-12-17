@@ -1,6 +1,6 @@
-import { createElement, Fragment } from 'react' // owb-po-lm3: the tab's dot and tinted count
+import { createElement, Fragment, type ReactNode } from 'react' // owb-po-lm3: the tab's dot and tinted count
 import { ArrowLeftRight, Plus } from 'lucide-react' // owb-po-lm5: the primary's icon · owb-po-lm2d: New order's plus
-import type { TabItem } from '@nexus/ui/components'
+import type { MenuItemDef, TabItem } from '@nexus/ui/components'
 import type { PortalBand, PortalBandAction, PortalBandChips, PortalBandPicture } from '../../shell/frame'
 import type { ProductionHealth, ProductionOrder } from '../production/api'
 import { healthInputOf } from '../production/model'
@@ -134,6 +134,10 @@ export function orderBandOf(input: {
   onAsk?: () => void
   /** owb-po5.1: the picture button (null: none); its `onOpen` null = a plain picture. */
   picture?: Omit<PortalBandPicture, 'recordId' | 'number'> | null
+  /** N14 (owner round 2026-12-17, Session 3; pictures 04–06): "⏳ N things wait for you" and "N wait on the factory", before Chat. */
+  lead?: ReactNode
+  /** N15: "Mark as not read" of an order with no message card (the card holds it otherwise: the design's band has no ⋯). */
+  more?: readonly MenuItemDef[]
 }): PortalBand {
   const { t, locale } = input.words
   const { record, facts } = input
@@ -167,7 +171,8 @@ export function orderBandOf(input: {
     status: { label: order.words[locale], tone: customerStatusTone(order.status), life: life.life, note: life.note },
     ...(input.picture ? { picture: { recordId: order.id, number: name, onOpen: input.picture.onOpen, count: shownLinesOf(record.lines).length } } : {}), // owb-po-lm6: "+N" = its other lines' pictures
     actions,
-    more: [],
+    more: input.more ?? [],
+    ...(input.lead ? { face: { lead: input.lead } } : {}),
     ask: { type: 'SalesOrder', id: order.id, label: name },
     // owb-po6.4: no docked conversation on the order page — the band's Chat opens the panel at this order's chat.
     chat: { type: 'SalesOrder', id: order.id, label: name },

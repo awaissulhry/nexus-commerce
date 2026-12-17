@@ -161,6 +161,24 @@ export function forgetRecord(source: PictureSource, recordId: string): void {
   failedUntil.delete(recordKey(source, recordId))
 }
 
+/** N9 (owner round 2026-12-17, Session 3 PR 2): who draws this record's picture now, told when somebody chose another one. */
+const watching = new Map<string, Set<() => void>>()
+export function watchRecord(source: PictureSource, recordId: string, again: () => void): () => void {
+  const key = recordKey(source, recordId)
+  const held = watching.get(key) ?? new Set()
+  watching.set(key, held.add(again))
+  return () => {
+    held.delete(again)
+    if (held.size === 0 && watching.get(key) === held) watching.delete(key)
+  }
+}
+
+/** N9: this record has another picture — its kept answer is forgotten and every place that draws it now reads it again (the old one stays until the new one has loaded). */
+export function pictureChanged(source: PictureSource, recordId: string): void {
+  forgetRecord(source, recordId)
+  for (const again of [...(watching.get(recordKey(source, recordId)) ?? [])]) again()
+}
+
 /** Forget everything (tests; a sign-out reloads the page). */
 export function resetPictureCache(): void {
   for (const batch of pending.values()) if (batch.timer) clearTimeout(batch.timer)
@@ -170,4 +188,5 @@ export function resetPictureCache(): void {
   failedUntil.clear()
   inflight.clear()
   pending.clear()
+  watching.clear()
 }

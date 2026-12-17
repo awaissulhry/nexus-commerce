@@ -5,7 +5,8 @@ import NextLink from 'next/link'
 import { ArrowLeftRight, Banknote, BarChart3, ChevronRight, Download, FileText, ImageIcon, Plus, RotateCcw, Tag as TagIcon, Truck } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import type { MockupSheets } from '../../../../lib/mockup-view/MockupView'
-import type { TextCard } from '../../../../lib/order-draft/written'
+import type { PortalOrderPageModel } from '../use-order-page' // owner round 2026-12-17 (Session 3 PR 2)
+import { MessageLook } from './MessageLook' // N32
 import type { OrderFilesModel, OrderFilesRead } from '../../../../lib/record-thread/files-view/model'
 import type { OrderViewerModel } from '../../../../lib/record-thread/files-view/use-order-file-viewer'
 import { OrderFilesBody, type FilesViewActions } from '../../../../lib/record-thread/files-view/view/FilesView'
@@ -22,7 +23,7 @@ import type { RequestFrame } from '../request-record'
 import { useOrderWords } from '../words'
 import { BookFact } from './BookFact'
 import { AddFileWindow, AskAgainWindow, AskFileWindow, FilesSaid, Waiting } from './DocumentsTab'
-import { AsksLook, DatesLook, DesignHelpLook, FactsLook, GraphicsLook, LinkedLook, PayLook, WrittenLook, type WaitRow } from './overview/LookCards'
+import { AsksLook, DatesLook, DesignHelpLook, FactsLook, GraphicsLook, LinkedLook, PayLook, type WaitRow } from './overview/LookCards'
 import { WhereLook, type OpenBig, type WhereLookModel } from './overview/LookWhere'
 import { AnswerLine, Flow, rich, Section } from './sections'
 import { WhereEvery } from './ShipmentsTab'
@@ -110,7 +111,7 @@ export interface RequestTabActions extends Partial<FilesActs> {
 }
 
 /** Overview (H7): the design's order body for a Draft / Sent order. */
-export function RequestOverview({ frame, look, href, prefix, written, actions }: { frame: RequestFrame; look: RequestLook; href: string; prefix: string; written: TextCard | null; actions?: RequestTabActions }): ReactNode {
+export function RequestOverview({ frame, look, href, prefix, page: own, actions }: { frame: RequestFrame; look: RequestLook; href: string; prefix: string; /** N32: the message card; null: none. */ page: Pick<PortalOrderPageModel, 'message'> | null; actions?: RequestTabActions }): ReactNode {
   const { t, day } = useOrderWords()
   const page = usePageWords()
   const draft = frame.status === 'DRAFT'
@@ -137,7 +138,6 @@ export function RequestOverview({ frame, look, href, prefix, written, actions }:
     sheets: look.sheets ?? null,
     tiles: null,
   }
-  const card: TextCard | null = written ?? (look.remake ? { subject: null, text: null, lines: [], files: [] } : null)
   return (
     <div className="fw-pord-tab is-lm fw-plk-overview">
       {/* owr-s1-r5-4 (no-stops row 5; P/rec.js:90): the confirmed order's ONE notice — "The designer waits for your approval of the design." with
@@ -156,6 +156,7 @@ export function RequestOverview({ frame, look, href, prefix, written, actions }:
         </AnswerLine>
       ) : null}
       <WhereLook model={where} {...(actions?.onPicture ? { onPicture: actions.onPicture } : {})} {...(actions?.onMockupBig ? { onOpenBig: actions.onMockupBig } : {})} />
+      <MessageLook page={own} />
       {/* P/rec.js:120 `secFlow(reqs, dates, pay, photos, facts, linked)`: LEFT Asks & changes → Next dates → What you pay; RIGHT Order facts → Linked records. */}
       <Flow>
         <div className="fw-plk-col">
@@ -177,7 +178,6 @@ export function RequestOverview({ frame, look, href, prefix, written, actions }:
           <LinkedLook remake={look.remake} customer={book?.customer ? { href: customerHref(book.customer.id), name: book.customer.name } : null} deliver={book?.deliver ?? null} agreed={frame.seesPrices && look.agreedHref ? { href: look.agreedHref, year: todayIn().slice(0, 4) } : null} />
         </div>
       </Flow>
-      {card ? <WrittenLook card={card} remake={look.remake} /> : null}
       {/* P/rec.js:121: "Need help with the graphics?" on a draft, sent or confirmed order with no design state. owr-s1-p2 (FINISH PORTAL
           H9; P core.js designHelp): one press asks; then the request reads "The factory designer helps you…" (P/rec.js:131). */}
       {look.designerHelps ? <DesignHelpLook {...(actions?.onAsk ? { onChat: actions.onAsk } : {})} held={look.held} /> : actions?.onDesignerHelp ? <GraphicsLook onAsk={actions.onDesignerHelp} held={look.held} /> : null}

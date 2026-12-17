@@ -12,6 +12,7 @@ import { designScreen } from './fixtures'
 import { errorKindFor } from '../api/errors'
 import { isPictureFile, openPictureState, orderPictureViewOf, pictureKindOf, refusedWith, saveRefusalOf, uploadDone, uploadStarted, usedAs, useHeldOf, useStarted, type PictureChoice } from './order-picture'
 import { OrderPictureWindowBody, type OrderPictureWindowModel } from './view/OrderPictureWindowView'
+import { changedWords, pictureSetOf } from './changed' // N9 (owner round 2026-12-17, Session 3)
 import { pictureWordsFor } from './words'
 
 /**
@@ -156,6 +157,18 @@ describe('the window drawn', () => {
     const request = readFileSync(join(HERE, '../../portal/customer/orders/RequestOrderPage.tsx'), 'utf8')
     expect(request).toContain('upload={shown.may.picture && !held ? uploadPicture : null}')
     expect(pictureWordsFor('en', 'outside')('window.who')).toBe('Everybody who works on this order sees this picture: you, the office and the floor. You decide it.')
+  })
+
+  it('N9: "Changed by <who>" with its day and time, from the order\'s own read; nobody chose one yet: no such line', () => {
+    const body = (changed: OrderPictureWindowModel['changed']) => textOf(render(createElement(OrderPictureWindowBody, { model: { ...model(), changed }, actions: { onUse: noop, onFiles: noop } })))
+    const who = changedWords({ name: 'Bianca Brand', at: '2026-12-16T09:42:00Z' }, 'en')
+    expect(body(who)).toMatch(/Changed by Bianca Brand ?16 Dec 2026/)
+    expect(body(changedWords(null, 'en'))).not.toContain('Changed by')
+    expect(body(undefined)).not.toContain('Changed by')
+    // the two live events name the order or the Draft / Sent order; any other event: none
+    expect(pictureSetOf({ type: 'sales_order.picture_set', fields: { orderId: 'o-1' } })).toEqual({ record: 'order', id: 'o-1' })
+    expect(pictureSetOf({ type: 'portal_order_request.picture_set', fields: { requestId: 'r-1' } })).toEqual({ record: 'request', id: 'r-1' })
+    expect(pictureSetOf({ type: 'sales_order.amended', fields: { orderId: 'o-1' } })).toBeNull()
   })
 
   it('no upload port: no upload row; no file: says so', () => {

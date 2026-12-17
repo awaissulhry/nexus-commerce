@@ -12,7 +12,7 @@ import { isApiError } from '../../../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
 import type { Translate } from '../../../../../lib/i18n/messages'
 import type { OrdersSheetLine, OrdersSheetOrder, SheetColumnId, SheetCommit, SheetCommitAnswer, SheetProductPick } from '../../../../../lib/orders-sheet/model'
-import { lastChangeOf, parseTarget } from '../../../../../lib/orders-sheet/rows'
+import { lastChangeOf, markPlanOf, parseTarget } from '../../../../../lib/orders-sheet/rows'
 import { pictureReader } from '../../../../../lib/record-picture/api'
 import type { SheetPictures } from '../../../../../lib/orders-sheet/pictures'
 import { useCoalesced, useLive, downloadText, type LiveState } from '../../hooks'
@@ -31,6 +31,11 @@ import { runGiveDesigner } from './give-designer' // owr-s2-38 step 2 (W-14c): O
 // owr-s5-f1011 (plan-S2 F10 rows 38, 39, 41): the leather write, the size file (attach, open, take out), the line's mockup.
 import { leatherChoicesOf, lineKeyParts, patchLeather } from './map'
 import { stepRowOpen } from './map' // N16 (Session 3)
+import { markRowOpen, withPictures } from './map' // N15, N9 (Session 3 PR 2)
+import { waitsWordsFor } from '../../../../../lib/order-waits/words' // N14
+import { MARK_MANY_MAX, markOrder, markOrders } from '../../../../../lib/order-seen/api' // N15
+import { rememberNewOrders } from '../../../../../lib/order-seen/new-orders' // N15
+import { pictureSetSeen } from '../../../../../lib/record-picture/changed' // N9
 import { attachSizeFile } from './size-file'
 import { previewLink } from '../../../../../record-panels/files/api'
 import { browserAddress } from '../../../../../lib/api/browser-address'
@@ -147,6 +152,8 @@ export function changedKeysOf(before: readonly SheetRowRead[] | null, after: rea
 }
 
 const PAGE = 50
+/** The most rows one sheet read answers (the server's SHEET_LIMIT). */
+const SHEET_READ_MAX = 100
 
 export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeSheetActions } {
   const api = useOfficeApi()
@@ -185,6 +192,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const [shown, setShown] = useState<OfficeWindowState | null>(() => (params?.get('new') === '1' && manage ? { kind: 'pick', seed: { column: 'customer', value: '' } } : null))
   const rowsRef = useRef(rows)
   rowsRef.current = rows
+  const ordersRef = useRef<readonly OrdersSheetOrder[]>([]) // N15: the bulk marks count the rows as they are drawn
   const readId = useRef(0)
 
   const load = useCallback(
@@ -195,6 +203,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
         const answer = await readSheet(api, { life: filter, q, partyId, cursor: more, limit: PAGE, withdrawn })
         if (id !== readId.current) return
         const before = rowsRef.current
+        rememberNewOrders(answer.rows.map((row) => ({ id: row.id, isNew: row.news.newOrder === true }))) // N15: the order's message card says "New"
         setRows((current) => (more ? [...(current ?? []), ...answer.rows] : answer.rows))
         setTiles(answer.tiles)
         setCounts(answer.counts)
@@ -234,8 +243,17 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
       })
       .catch(() => undefined)
   }, 800)
+  // N9 (Session 3 PR 2; contract § 9.4): another picture of an order — its row's pictures read again in place; nothing waits behind "Show".
+  const rereadPictures = useCoalesced(() => {
+    const shown = rowsRef.current?.length ?? 0
+    if (shown === 0) return
+    readSheet(api, { life: filter, q, partyId, cursor: null, limit: Math.min(Math.max(shown, 1), SHEET_READ_MAX), withdrawn })
+      .then((answer) => setRows((current) => (current ? withPictures(current, answer.rows) : current)))
+      .catch(() => undefined)
+  }, 400)
   const live = useLive(
     (change) => {
+      if (pictureSetSeen('office', change)) return rereadPictures()
       if (!sheetTouches(change)) return
       setUpdates((count) => count + 1)
       setLastChange(new Date().toISOString())
@@ -399,6 +417,33 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
     [rowOf, router, prefix],
   )
   // ---- end owr-s5-f1011
+  // ---- N15 (owner round 2026-12-17, Session 3 PR 2): the marks — the rows follow at once, the server says it, the sheet's rows read again
+  // in place (their news with them). A refusal: the rows as they were, said in words.
+  const markRows = useCallback(
+    (marked: readonly SheetRowRead[], unread: boolean) => {
+      const chosen = marked.slice(0, MARK_MANY_MAX)
+      if (chosen.length === 0) return
+      const keys = new Set(chosen.map(orderKeyOf))
+      const before = new Map(chosen.map((row) => [orderKeyOf(row), row]))
+      const draw = (next: (row: SheetRowRead) => SheetRowRead) => setRows((current) => current?.map((row) => (keys.has(orderKeyOf(row)) ? next(row) : row)) ?? current)
+      setNotice(null)
+      draw((row) => ({ ...row, unread, news: unread ? row.news : { ...row.news, newOrder: false, newFiles: 0, newMessages: 0 } }))
+      const one = chosen[0]!
+      void (chosen.length === 1 ? markOrder(api, 'office', one.kind, one.id, unread) : markOrders(api, 'office', chosen.map((row) => row.id), unread)).catch((error: unknown) => {
+        draw((row) => ({ ...row, unread: before.get(orderKeyOf(row))?.unread ?? row.unread, news: before.get(orderKeyOf(row))?.news ?? row.news }))
+        setNotice({ tone: 'warning', words: refusalWordsOf(error, t) })
+      })
+    },
+    [api, t],
+  )
+  const markMany = useCallback(
+    (keys: readonly string[], unread: boolean) => {
+      const chosen = (rowsRef.current ?? []).filter((row) => keys.includes(orderKeyOf(row)) && markRowOpen(row) && row.unread !== unread)
+      markRows(chosen, unread)
+      if (chosen.length > MARK_MANY_MAX) setNotice({ tone: 'info', words: t('office.bulk.markMany', { max: MARK_MANY_MAX }) })
+    },
+    [markRows, t],
+  )
   const onOpen = useCallback(
     (target: string) => {
       const { act, key } = parseTarget(target)
@@ -440,6 +485,10 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
           // N16 (Session 3): the row's ⋯ — this order alone (its version guards the press).
           if (mayStep && stepRowOpen(row)) setShown({ kind: 'step', rows: [row] })
           return
+        case 'mark':
+          // N15 (Session 3 PR 2): the row's ⋯ — "Mark as not read", or "Mark as read" on a bold row.
+          if (markRowOpen(row)) markRows([row], !row.unread)
+          return
         case 'print':
         case 'printAgain':
         case 'ship':
@@ -459,7 +508,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
           return
       }
     },
-    [router, prefix, rowOf, manage, mayStep, openLine, chatPanel, t],
+    [router, prefix, rowOf, manage, mayStep, openLine, chatPanel, t, markRows],
   )
   const onNewOrder = useCallback(
     async (seed: { column: SheetColumnId; value: string }) => {
@@ -588,6 +637,9 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
             { id: 'restrict', words: t('office.bulk.restrict'), icon: 'lock', run: (keys: readonly string[]) => void runRestrict(keys), countOf: (keys: readonly string[]) => restrictPlanOf(rowsRef.current ?? [], keys).go.length },
           ]
         : []),
+      // N15 (Session 3 PR 2; picture 10): the bold ones read · the others not read again (at most 100).
+      { id: 'markRead', words: t('office.bulk.markRead'), icon: 'mail-open', run: (keys: readonly string[]) => markMany(keys, false), countOf: (keys: readonly string[]) => markPlanOf(ordersRef.current, keys, false).length },
+      { id: 'markUnread', words: t('office.bulk.markUnread'), icon: 'mail', run: (keys: readonly string[]) => markMany(keys, true), countOf: (keys: readonly string[]) => markPlanOf(ordersRef.current, keys, true).length },
       // N16 (owner round 2026-12-17, Session 3): Move N to a step… — the orders that may move (≤ 50 at a time; the window says how many stay).
       ...(mayStep
         ? [
@@ -606,13 +658,14 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
         : []),
       { id: 'export', words: t('office.bulk.export'), icon: 'download', run: runExport },
     ],
-    [manage, mayStep, o, t, runConfirm, openDesigner, runRestrict, runExport],
+    [manage, mayStep, o, t, runConfirm, openDesigner, runRestrict, runExport, markMany],
   )
 
   const products = useMemo(() => kindWordsFor(locale, reader), [locale, reader]) // owr-a-f15b (W10): the kinds' words, a piece's name
   // owr-s5-f1011 (row 39): the paperclip and × for a person with files.upload (the server checks it over the order's customer).
   const uploads = session.permissions.includes('files.upload')
-  const orders = useMemo(() => (rows ?? []).map((row) => sheetOrderOf(row, prefix, t, products, uploads, mayStep)), [rows, prefix, t, products, uploads, mayStep])
+  const orders = useMemo(() => (rows ?? []).map((row) => sheetOrderOf(row, prefix, t, products, uploads, mayStep, waitsWordsFor(locale, reader))), [rows, prefix, t, products, uploads, mayStep, locale, reader])
+  ordersRef.current = orders
   const pictures = useMemo<SheetPictures>(() => ({ read: pictureReader(api), sourceOf: (record) => (record.kind === 'ORDER' ? 'order' : 'portalOrder') }), [api])
 
   // owr-s2-15 (look round 2, S2-4 foot; prototype sheet.js:162): "last change" = the newest change of the rows read (each row's own

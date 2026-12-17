@@ -8,7 +8,7 @@ import { TabLink } from '../../../../lib/tab-link/TabLink'
 import { useActiveTabInView } from '../../../shell/view/active-tab'
 import { usePageWords } from '../page-words'
 import type { RequestFrame, RequestTab } from '../request-record'
-import type { TextCard } from '../../../../lib/order-draft/written' // owr-s2-6 (P3)
+import type { PortalOrderPageModel } from '../use-order-page' // owner round 2026-12-17 (Session 3 PR 2)
 import { FilesToasts } from '../../../../lib/record-thread/files-view/view/FilesView' // s3-files: the tab's short messages
 import { RequestFiles, RequestMoney, RequestOverview, RequestShipments, type RequestLook, type RequestTabActions } from './RequestTabs'
 import { DesignWindow, type DesignWindowActions, type DesignWindowModel } from './DesignWindow' // owr-s1-r5-4: the confirmed order's ONE window
@@ -42,8 +42,8 @@ export interface RequestOrderViewModel {
   draftHref: string | null
   /** owb-po6.1: the ONE lines table (the page builds it); absent: round 1's line. */
   lines?: ReactNode
-  /** owr-s2-6 (P3; P/ui.js orderTextCard): "The order as it was written" (`textCardOf` of the draft); null or absent: no card. */
-  written?: TextCard | null
+  /** N32 (owner round 2026-12-17, Session 3): the order as a message, right under "Where your order is"; null or absent: no card. */
+  page?: Pick<PortalOrderPageModel, 'message'> | null
   /** owr-portal-fb (H7 · H8 · L31): the order body's facts of the request (request-look.ts); null: not read yet. */
   look: RequestLook | null
   /** owr-s1-r5-4 (no-stops row 5): the design window, open on the request's waiting artwork; null / absent: closed. */
@@ -103,7 +103,7 @@ export function RequestOrderView({ model, actions }: { model: RequestOrderViewMo
           }
         />
       ) : null}
-      {model.tab === 'overview' && look ? <RequestOverview frame={frame} look={look} href={model.href} prefix={model.prefix} written={model.written ?? null} actions={actions} /> : null}
+      {model.tab === 'overview' && look ? <RequestOverview frame={frame} look={look} href={model.href} prefix={model.prefix} page={model.page ?? null} actions={actions} /> : null}
       {model.tab === 'lines'
         ? (model.lines ?? (
             <Card padded>

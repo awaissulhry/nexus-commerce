@@ -260,7 +260,7 @@ describe('M-47 — at the share level Status the design draws neither PROGRESS B
 
 // ── step 5 · C-P3 "The order as it was written" + a Sent order has no promise yet (P/ui.js orderTextCard, P/rec.js:84 + datesRows) ──────
 describe('C-P3 — the order page draws what the customer wrote, and a Sent order says "No promised date yet."', () => {
-  const WRITTEN = { subject: 'Look test order', text: 'Four race suits, sizes 50 to 54, black kangaroo.', lines: [{ seq: 1, words: 'Race suit as in the photo' }], files: [{ id: 'f-1', name: 'team-logo.pdf' }] }
+  const WRITTEN = { subject: 'Look test order', text: 'Four race suits, sizes 50 to 54, black kangaroo.', lines: [{ seq: 1, words: 'Race suit as in the photo' }] }
   const draw = (record: ReturnType<typeof orderRecord>, over: Partial<OrderRecordViewModel> = {}, locale: 'en' | 'it' = 'en') => textOf(render(createElement(OverviewTab, { model: modelOf(record, { production: { state: 'hidden', read: null }, ...over }), record, actions: {} }), locale))
 
   it('Sent (REQUESTED) with a promise in the read: Next dates "No promised date yet." · "Set when the order is confirmed"; NEXT STEP "—"', () => {
@@ -278,29 +278,21 @@ describe('C-P3 — the order page draws what the customer wrote, and a Sent orde
     expect(linesAnswerOf(orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, promiseDate: '2031-03-17' }), orderWords('en')).promised).toBe(orderWords('en').day('2031-03-17'))
   })
 
-  it('the written card after the two columns: its text, the lines in the customer’s words, the files (names only); none without a request', () => {
+  // N32 (owner round 2026-12-17, Session 3; pin moved): the ONE message card, right under "Where your order is", from the read's own `message`.
+  it('"Your message" under "Where your order is", before the facts; no message: no card', () => {
     const record = orderRecord({ status: 'REQUESTED', words: CUSTOMER_STATUS_WORDS.REQUESTED })
-    const text = draw(record, { written: WRITTEN })
-    expect(text).toContain('The order as it was written')
-    for (const words of [WRITTEN.text, 'Race suit as in the photo', 'team-logo.pdf']) expect(text, words).toContain(words)
-    expect(text.indexOf('The order as it was written')).toBeGreaterThan(text.indexOf('Order facts'))
-    expect(text.indexOf('The order as it was written')).toBeGreaterThan(text.indexOf('Next dates'))
-    expect(draw(record, { written: null })).not.toContain('The order as it was written')
-    expect(draw(record, { written: WRITTEN }, 'it')).toContain("L'ordine come è stato scritto")
-    // A remake with nothing written still draws it, with "Remake of …" in its head (P/ui.js orderTextCard).
-    const remake = orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, remakeOf: { id: 'o-old', yourNumber: { seq: 13, words: { en: 'Your order 13', it: 'Il vostro ordine 13' } } } })
-    const again = draw(remake, { written: null })
-    expect(again).toContain('The order as it was written')
-    expect(again).toContain('No text. Only a subject.')
+    const message = { subject: WRITTEN.subject, text: WRITTEN.text, lines: WRITTEN.lines, sentAt: '2026-12-02T09:00:00Z', sentBy: { side: 'CUSTOMER' as const, name: 'Bea Esempio' }, files: [] }
+    const page = (model: unknown) => ({ page: { message: { model, actions: {} }, mark: null, unread: false, waits: { rows: null, open: false } } }) as unknown as Partial<OrderRecordViewModel>
+    const text = draw(record, page({ door: 'portal', customer: null, factory: null, you: true, message, files: [], previews: {}, viewer: null, problem: false }))
+    for (const words of ['Your message', WRITTEN.text, 'Race suit as in the photo']) expect(text, words).toContain(words)
+    expect(text.indexOf('Your message')).toBeLessThan(text.indexOf('Order facts'))
+    expect(text.indexOf('Your message')).toBeLessThan(text.indexOf('Next dates'))
+    expect(draw(record, page(null))).not.toContain('Your message')
+    expect(draw(record)).not.toContain('Your message')
   })
 
-  it('the page reads it from the request the order was confirmed from (the read’s requestId), by the ONE model of both doors', () => {
-    const page = read('./OrderPage.tsx')
-    expect(page).toContain('const requestId = record?.order.requestId ?? null')
-    expect(page).toContain('fetchRequestRecord(api, requestId, controller.signal)')
-    expect(page).toContain('.then((answer) => setWritten(textCardOf(answer?.request)))')
-    expect(page).toContain('written, // owr-s2-28 step 5 (look C-P3)')
-    // The read keeps the field; an older answer without it parses (absent).
+  it('the page asks no second read for it (the order’s own read carries the message); the request’s id still parses', () => {
+    expect(read('./OrderPage.tsx')).not.toContain('fetchRequestRecord(')
     const base = orderRecord()
     expect(orderRecordSchema.parse({ ...base, order: { ...base.order, requestId: 'r-1' } }).order.requestId).toBe('r-1')
     expect(orderRecordSchema.parse(base).order.requestId).toBeUndefined()

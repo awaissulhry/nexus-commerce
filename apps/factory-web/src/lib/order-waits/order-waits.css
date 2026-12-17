@@ -1,0 +1,68 @@
+/*
+ * N14 (owner round 2026-12-17, Session 3; pictures 01, 03–09) — "N things wait for you" in an order's header and the window "Things that
+ * wait", the same on both doors. Layout on the DS tokens only (light and dark come from them).
+ */
+
+/* ── the header: the amber button, the quiet words of the other side ── */
+.fw-ow-head { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-8); min-width: 0; }
+.nds-btn.fw-ow-btn { border-color: var(--nds-warning-border); background: var(--nds-warning-soft); color: var(--nds-warning-text); font-weight: var(--nds-font-weight-semibold); }
+.nds-btn.fw-ow-btn:hover { border-color: var(--nds-warning); }
+.fw-ow-other { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+/* the thin line between what waits and the order's own buttons (picture 01), in both doors' bands */
+:is(.fw-rcf-lead, .fw-pband-actions) > .fw-ow-head { padding-inline-end: var(--nds-space-10); border-inline-end: 1px solid var(--nds-border); }
+@media (max-width: 760px) {
+  .fw-ow-head,
+  :is(.fw-rcf-lead, .fw-pband-actions) > .fw-ow-head { display: flex; flex: 1 1 100%; width: 100%; padding-inline-end: 0; border-inline-end: 0; }
+  .fw-ow-head .nds-btn.fw-ow-btn,
+  .fw-rcf-dband .fw-ow-head .nds-btn.fw-ow-btn { flex: 1 1 100%; min-height: 44px; }
+  /* The customer's phone (picture 05): one full-width button; what waits on us is in its window. */
+  .fw-pband-actions > .fw-ow-head > .fw-ow-btn + .fw-ow-other { display: none; }
+}
+/* the office's band folds by its own width (record-frame.css `fw-band`), beside an open chat too */
+@container fw-band (max-width: 653px) {
+  .fw-rcf-lead > .fw-ow-head { display: flex; flex: 1 1 100%; width: 100%; padding-inline-end: 0; border-inline-end: 0; }
+  .fw-rcf-dband .fw-ow-head .nds-btn.fw-ow-btn { flex: 1 1 100%; min-height: 44px; }
+}
+
+/* ── the window ── */
+.fw-ow { display: flex; flex-direction: column; gap: var(--nds-space-16); min-width: 0; }
+.fw-ow-group { display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; }
+.fw-ow-h { display: flex; align-items: center; gap: var(--nds-space-8); margin: 0; color: var(--nds-text-strong); font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-semibold); }
+.fw-ow-n { min-width: 20px; padding: 0 var(--nds-space-6); border-radius: var(--nds-radius-pill); background: var(--nds-surface-sunken); color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); line-height: 19px; text-align: center; font-variant-numeric: tabular-nums; }
+.fw-ow-n.is-mine { background: var(--nds-warning-soft); color: var(--nds-warning-text); }
+.fw-ow-quiet { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.fw-ow-list,
+.fw-ow-theirs { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.fw-ow-list { gap: var(--nds-space-8); }
+
+/* a thing that waits for you: its mark, its words, since when, its ONE button */
+.fw-ow-row { display: flex; align-items: center; gap: var(--nds-space-12); min-width: 0; padding: var(--nds-space-12); border: 1px solid var(--nds-border); border-left: 3px solid var(--nds-warning); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
+.fw-ow-t { flex: 1 1 0; display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; overflow-wrap: anywhere; }
+.fw-ow-t strong { color: var(--nds-text-strong); font-weight: var(--nds-font-weight-semibold); }
+.fw-ow-sub { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.fw-ow-go { flex: none; max-width: 100%; }
+
+/* what waits on the other side: quiet lines, folded on a phone */
+.fw-ow-fold { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); width: 100%; min-height: 32px; padding: 0; border: 0; border-radius: var(--nds-radius-sm); background: none; color: var(--nds-text-2); font: inherit; font-size: var(--nds-font-size-sm); text-align: start; cursor: pointer; }
+.fw-ow-fold-t { display: inline-flex; align-items: center; gap: var(--nds-space-8); min-width: 0; font-weight: var(--nds-font-weight-semibold); overflow-wrap: anywhere; }
+.fw-ow-fold-d { display: inline-flex; align-items: center; flex: none; gap: var(--nds-space-4); }
+.fw-ow-theirs { border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); overflow: hidden; }
+.fw-ow-theirs > li + li { border-top: 1px solid var(--nds-border-subtle); }
+.fw-ow-q { display: flex; align-items: center; gap: var(--nds-space-10); width: 100%; min-width: 0; padding: var(--nds-space-10) var(--nds-space-12); border: 0; background: none; color: var(--nds-text); font: inherit; font-size: var(--nds-font-size-sm); text-align: start; text-decoration: none; }
+:is(a, button).fw-ow-q { cursor: pointer; }
+:is(a, button).fw-ow-q:hover { background: var(--nds-surface-hover); }
+:is(.fw-ow-fold, .fw-ow-q):focus-visible { outline: 2px solid var(--nds-text-strong); outline-offset: -2px; }
+.fw-ow-i { display: inline-flex; flex: none; color: var(--nds-text-2); }
+.fw-ow-i svg { width: 15px; height: 15px; }
+.fw-ow-q .fw-ow-sub { flex: none; }
+.fw-ow-chev { flex: none; color: var(--nds-text-2); }
+
+/* a phone (picture 09): the button the full width under the words; a line's day under its words */
+@media (max-width: 760px) {
+  .fw-ow-row { flex-wrap: wrap; }
+  .fw-ow-go { flex: 1 1 100%; min-height: 44px; }
+  .fw-ow-fold,
+  .fw-ow-q { min-height: 44px; }
+  .fw-ow-q { flex-wrap: wrap; row-gap: 0; }
+  .fw-ow-q .fw-ow-t { flex: 1 1 60%; }
+}

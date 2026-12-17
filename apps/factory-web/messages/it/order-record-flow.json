@@ -76,13 +76,7 @@
     "failed": "Non è stato possibile salvare l’impostazione del reparto. Riprova."
   },
   "text": {
-    "title": "L’ordine come è stato scritto",
-    "lines": "Le righe con le parole del cliente",
-    "line": "Riga {seq}",
-    "files": "I file inviati con l’ordine",
-    "notice": "Questo ordine è arrivato come testo. Leggilo e scegli il prodotto di ogni riga. Poi puoi confermare.",
-    "none": "Nessun testo. Solo un oggetto.",
-    "remakeTip": "Apri l’ordine di cui è il rifacimento"
+    "notice": "Questo ordine è arrivato come testo. Leggilo e scegli il prodotto di ogni riga. Poi puoi confermare."
   },
   "linked": {
     "customer": "Cliente",

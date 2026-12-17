@@ -7,7 +7,7 @@ import type { BrandStage } from '@nexus/factory-domain/production-brand/stages'
 import { officeStripStateOf } from '@nexus/factory-domain/production-brand/stages' // B-CW-020
 // B-CW-002 / B-CW-003: the phase rule (its statuses, its counts).
 import { PHASE_STATUSES, phaseCountsOf, type OrderPhase } from '@nexus/factory-domain/production-brand/stages'
-import { OPEN_STATUSES } from '@nexus/factory-domain/sales/orders/orders' // B-CW-021
+import { OPEN_STATUSES, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders' // B-CW-021
 import type { SupervisorMark } from '@nexus/factory-domain/production-brand/supervisor'
 import type { WaitingOn } from '@nexus/factory-domain/production-brand/waiting'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'

@@ -21,7 +21,7 @@ import { romeToday } from '../../model'
 import { officeDraftPort } from '../../draft/api'
 import type { Order } from '../../api'
 import { answerPaymentNotice, downloadOrderZip, giveToCustomersDesigner, readPaymentNotices, readWarehouseLegs, restrictOrder, type PaymentNotice } from './api'
-import { designApprovedOf, designAskBodyOf, designStateOf, designWithHelpOf, flowProblemOf, maySendDesign, mayRestrict, readsDesignState, textCardOf, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
+import { designApprovedOf, designAskBodyOf, designStateOf, designWithHelpOf, flowProblemOf, maySendDesign, mayRestrict, readsDesignState, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
 import { peopleChanged } from '../../../../../lib/chat-panel/profile/bus' // gh-s1-reread (A11)
 import { useOrderMembers } from './use-order-members' // owr-s2-41 step 3: the people on the order = the chat's members (S1's ONE read)
 import { askRecipientOf } from '../revised-order-ask' // gh-s1-ask-links: the design ask goes to the confirmation's recipient
@@ -70,7 +70,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   const status = order?.status ?? null
   const requestId = order?.chain.portalOrder?.id ?? null
   const [legs, setLegs] = useState<LegFacts[] | null>(null)
-  const [request, setRequest] = useState<{ subject: string | null; text: OrderFlowModel['text'] } | null>(null)
+  const [request, setRequest] = useState<{ subject: string | null } | null>(null)
   const [departments, setDepartments] = useState<OrderFlowModel['departments']>(null)
   const [baskets, setBaskets] = useState<OrderFlowModel['baskets']>(null) // owb-of6
   // owr-ord-fin1 (P/office.js:173-179 the office basket window on the order page): who a basket may be given to (the board read's
@@ -112,13 +112,13 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     return () => abort.abort()
   }, [api, orderId, status, seesShipping, legsRead])
 
-  // The request the order came from: its subject and, for an order that came as text, the words it was written with.
+  // The request the order came from: its subject (its words and files are the order read's own message: N32, owner round 2026-12-17).
   useEffect(() => {
     if (!requestId) return setRequest(null)
     const abort = new AbortController()
     officeDraftPort(api)
       .read(requestId, abort.signal)
-      .then((record) => setRequest({ subject: record.request.subject?.trim() || null, text: textCardOf(record.request) }))
+      .then((record) => setRequest({ subject: record.request.subject?.trim() || null }))
       .catch(() => setRequest(null))
     return () => abort.abort()
   }, [api, requestId])
@@ -373,8 +373,6 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       picture: { read, save, fileId: order.pictureFileId ?? null, choices, upload },
       restrict: { may: mayRestrict(permissions), now: order.restricted ?? null, busy: restrict.busy, problem: restrict.problem },
       subject: request?.subject ?? null,
-      text: request?.text ?? null,
-      textRead: !requestId || request !== null, // owr-buildc-f5f6s (row 13)
       departments,
       baskets,
       basketPeople, // owr-ord-fin1
