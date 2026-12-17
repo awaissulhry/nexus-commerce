@@ -387,7 +387,8 @@ enum PortalDraftPart {
 
 /// One person on a by-person line of an order request (a rider, a team member; design 12 §2, part 4): a name, maybe a
 /// number, and one way to be measured — a size, a measurement sheet the customer uploaded, or "sending later". Written by
-/// the customer or the office (OD s.1) while the request is a DRAFT (the …_customer_page_guards trigger), frozen once sent; removed with its line
+/// the customer or the office (OD s.1) while the request is a DRAFT (the …_s2_sent_lines_guards trigger); once sent the office alone adds and
+/// takes away people nobody filled in yet, the others are frozen; removed with its line
 /// or the discarded draft (cascade). Personal data of the person named (GDPR art. 6(1)(b): what the order needs); the
 /// office reads it, the floor never. Its party is its request's (the reference holds it).
 model PortalOrderRequestPerson {
@@ -400,7 +401,8 @@ model PortalOrderRequestPerson {
   lineId            String               @db.Uuid
   /// The person's place on the line: 1, 2, 3 … (rows never jump).
   seq               Int
-  /// The name as the customer wrote it, 1 to 120 trimmed characters.
+  /// The name as the customer wrote it, 1 to 120 trimmed characters. s2-sent-lines: empty while nobody named the person yet (a
+  /// made-to-measure row typed 3), only with no number, note, size or sheet and measured LATER; the screens say its place.
   name              String
   /// Their number (a race or shirt number), up to 10 trimmed characters.
   number            String?

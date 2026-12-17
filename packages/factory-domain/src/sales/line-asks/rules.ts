@@ -153,13 +153,15 @@ export const askPieces = (ask: Pick<LineAskCells, 'kind' | 'quantity'>): number 
 // ---- a row's verdict ---------------------------------------------------------------------------------------------------
 
 /** Why a row of the portal's batch was not asked: the grid's own reasons, and an ask's. */
-export const LINE_ASK_ROW_CODES = [...GRID_ROW_CODES, 'ASK_ANSWERED', 'CHANGED_MEANWHILE', 'NOTHING_ASKED'] as const
+export const LINE_ASK_ROW_CODES = [...GRID_ROW_CODES, 'ASK_ANSWERED', 'CHANGED_MEANWHILE', 'NOTHING_ASKED', 'MTM_ONE_PERSON'] as const
 export type LineAskRowCode = (typeof LINE_ASK_ROW_CODES)[number]
 
 const ROW_WORDS: Readonly<Record<Exclude<LineAskRowCode, GridRowCode>, Words>> = Object.freeze({
   ASK_ANSWERED: { it: 'La fabbrica ha già risposto a questa riga: chiedetela di nuovo come nuova riga.', en: 'The factory already answered this line: ask for it again as a new line.' },
   CHANGED_MEANWHILE: { it: 'Un collega ha cambiato questa riga nel frattempo: rileggetela.', en: 'A colleague changed this line meanwhile: read it again.' },
   NOTHING_ASKED: { it: 'Questa riga è vuota: non è stata chiesta.', en: 'This row is empty: it was not asked.' },
+  // Session 2 PR 4: the number of people is typed on a draft's row only; after Confirm one ask is one piece.
+  MTM_ONE_PERSON: { it: 'Su misura, una riga per ogni persona: scrivete 1 e aggiungete una riga per ciascuna delle altre.', en: 'Made to measure, one row for each person: type 1 and add a row for each of the others.' },
 })
 
 export const askRowWords = (code: LineAskRowCode, size = ''): Words => (Object.hasOwn(ROW_WORDS, code) ? ROW_WORDS[code as Exclude<LineAskRowCode, GridRowCode>] : gridRowWords(code as GridRowCode, size))

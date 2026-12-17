@@ -8,7 +8,8 @@ import { I18nProvider } from '../../../../lib/i18n/provider'
 import { productRowsOf } from '../../../../lib/order-draft/model'
 import { DRAFT_NS, draftWordsFor } from '../../../../lib/order-draft/words'
 import { kindsRecord } from '../../../../portal/customer/neworder/design-data'
-import { confirmAsOf, confirmBodyOf, confirmHeldOf, confirmRowsOf, sizesOf } from './confirm-model'
+import { linesStartOf } from '../confirm-row/model'
+import { confirmAsOf, confirmBodyOf, confirmHeldOf, linesAskedOf } from './confirm-model'
 import { designScreen } from './fixtures'
 
 /**
@@ -34,6 +35,10 @@ describe('the route: ?party= the typed order, ?draft= the draft, nothing the sta
 })
 
 describe('the start and the draft, drawn (it, en)', () => {
+  it('the customer\'s own designs are told apart from everybody\'s in the product list: a product with a brand is theirs', () => {
+    expect(src('./OfficeDraftPage.tsx')).toContain('ownLabel: !!style.brand')
+  })
+
   it('the start: the customer first; every field waits for it ("Pick the customer first."); the message and the attachments stand on top', () => {
     for (const locale of ['it', 'en'] as const) {
       const html = draw('start', locale)
@@ -53,8 +58,8 @@ describe('the start and the draft, drawn (it, en)', () => {
 
   it('the money wall in the office: the grid\u2019s price columns and the window\u2019s price fields only with the grain', () => {
     for (const locale of ['it', 'en'] as const) expect(draw('draft-sales', locale), locale).not.toMatch(/€|EUR/)
-    // The Confirm window (a DS Modal: drawn only once hydrated, so pinned in its source): its price fields only with the grain.
-    expect(src('./view/ConfirmOrderWindowView.tsx') /* owb-of5 step 4: the window moved to its own view */.match(/record\.seesPrices \? \(\s*<Field label=\{[^}]*t\('cf\.unit'\)/g)).toHaveLength(2)
+    // The Confirm window (a DS Modal: drawn only once hydrated): its price field only with the grain (confirm-row/lines draws it).
+    expect(src('./view/ConfirmOrderWindowView.tsx')).toContain('seesPrices: record.seesPrices,')
     // The columns (AG Grid draws no cell on the server): the price data is there only for a read that carries the prices; nothing is typed.
     // Session 2 PR 2 (pin moved on purpose): once a draft is read its own answer decides, alone; only the start (no draft yet, no amount to
     // draw) reads the session's same right (`money.price`), so the columns stand from the first moment as in design 1.
@@ -77,21 +82,23 @@ describe('the Confirm window maps only what the rows left open', () => {
   it('a row with its style, colour and size run is a line as it is; any other row waits until it is typed', () => {
     const record = kindsRecord()
     const rows = productRowsOf(record.request)
-    const entries = Object.fromEntries(confirmRowsOf(rows).map((entry) => [entry.rowId, entry]))
     const catalogue = rows.find((row) => row.catalogue)!
-    expect(entries[catalogue.id]!.needs).toBe(false)
-    expect(confirmHeldOf(rows, entries)).not.toBeNull()
-    expect(confirmAsOf(rows)).toBe('QUOTE')
-    expect(sizesOf('48:2 50 × 3 · 52x0 bad')).toEqual([{ size: '48', quantity: 2 }])
-    const typed = Object.fromEntries(Object.values(entries).map((entry) => [entry.rowId, entry.needs ? { ...entry, styleId: 's1', colourwayId: 'c1', sizesText: '48:2' } : entry]))
-    expect(confirmHeldOf(rows, typed)).toBeNull()
-    const body = confirmBodyOf(rows, typed, false)
+    const asks = linesAskedOf(rows, { mayMake: false, rows: [] })
+    const facts = { mayMake: false, details: {}, kinds: [] }
+    const entries = linesStartOf(asks, false)
+    expect(entries.lines[catalogue.id]!.open).toBe(false)
+    expect(confirmHeldOf(asks, entries, facts)).not.toBeNull()
+    expect(confirmAsOf(asks)).toBe('QUOTE')
+    const typed = { ...entries, lines: Object.fromEntries(Object.entries(entries.lines).map(([id, entry]) => [id, entry.open ? { ...entry, styleId: 's1', colour: { by: 'ID' as const, id: 'c1' }, size: '48', pieces: '2', sizesText: '48:2' } : entry])) }
+    expect(confirmHeldOf(asks, typed, facts)).toBeNull()
+    const { body } = confirmBodyOf(asks, typed, facts, false)
     expect(body.as).toBe('QUOTE')
     expect(body.map?.every((entry) => entry.into.length === 1 && entry.into[0]!.styleId === 's1')).toBe(true)
     expect(body.map?.some((entry) => entry.lineId === catalogue.id)).toBe(false)
     // No price key travels without the grain.
-    expect(JSON.stringify(confirmBodyOf(rows, { ...typed, [catalogue.id]: { ...typed[catalogue.id]!, unitPrice: '18,50' } }, false))).not.toContain('unitPrice')
-    expect(confirmBodyOf(rows, { ...typed, [catalogue.id]: { ...typed[catalogue.id]!, unitPrice: '18,50' } }, true).lines).toEqual([{ lineId: catalogue.id, unitPrice: '18.50' }])
+    const priced = { ...typed, lines: { ...typed.lines, [catalogue.id]: { ...typed.lines[catalogue.id]!, unitPrice: '18,50' } } }
+    expect(JSON.stringify(confirmBodyOf(asks, priced, facts, false).body)).not.toContain('unitPrice')
+    expect(confirmBodyOf(asks, priced, facts, true).body.lines).toEqual([{ lineId: catalogue.id, unitPrice: '18.50' }])
   })
 })
 

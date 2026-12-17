@@ -26,6 +26,7 @@ import {
 } from '@nexus/factory-domain/sales/portal-documents/library'
 import { PORTAL_CUSTOMER_DOCUMENTS_CONFORMITY, PORTAL_CUSTOMER_DOCUMENTS_FINANCE, PORTAL_CUSTOMER_DOCUMENTS_VIEW } from '@nexus/factory-domain/sales/portal-documents/permissions'
 import { contentWalledFor } from '../../../platform/files/content-wall' // fix-pr-4
+import { withoutDraftFiles } from '../../../platform/files/draft-read' // s2-draft-files
 // fix-portal-numbers-1 (B-TH-303): the customer's own order and quote numbers, never the office's series.
 import { customerNumberOf, customerRefOf, type CustomerNumber } from '@nexus/factory-domain/sales/customer-numbers'
 import { shippingPapersHeld } from '../../brand-privacy/papers' // N22 (session 6)
@@ -183,7 +184,8 @@ export async function readLibrary(app: FastifyInstance, request: FastifyRequest,
 
   // 1. The partner's own.
   const own = await request.withClient(async (client) => {
-    const files = await readSharedFiles(client, companyId, access.price) // of-fx6s (B-OF-005): no priced file without prices
+    // of-fx6s (B-OF-005): no priced file without prices; s2-draft-files: a draft's only for who reads that draft.
+    const files = await withoutDraftFiles(client, reader.actor, await readSharedFiles(client, companyId, access.price))
     const invoices = await readInvoices(client, companyId)
     const shipments = await readShipments(client, uniq(files.filter((file) => file.recordType === 'Shipment').map((file) => file.recordId)))
     const quotes = await readQuotes(client, uniq(files.filter((file) => file.recordType === 'Quote').map((file) => file.recordId)))

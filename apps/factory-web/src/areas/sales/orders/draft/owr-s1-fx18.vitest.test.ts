@@ -35,10 +35,8 @@ describe('owr-s1-fx18 (3): "Open the sheet" for an order with no number yet', ()
     expect(sheetLineHrefOf('/w/SCA', { number: null, status: 'DRAFT' }, null)).toBe('/w/SCA/sales/orders?life=drafts')
     expect(sheetLineHrefOf('/w/SCA', { number: null, status: 'SENT' }, 'l-1')).toBeNull()
   })
-  it('the page\'s notice, its Asks row and the Confirm window build it the ONE way', () => {
+  it('the page\'s notice and its Asks row build it the ONE way', () => {
     expect(read('./view/OfficeDraftView.tsx')).toContain('const sheetHref = record ? sheetLineHrefOf(model.prefix, { number: headNumber, status: record.request.status }, firstText) : null')
-    expect(read('./view/ConfirmOrderWindowView.tsx')).toContain('const href = model.prefix !== undefined ? sheetLineHrefOf(model.prefix, { number, status: record.request.status }, firstLineId) : null')
-    expect(read('./view/ConfirmOrderWindowView.tsx')).not.toContain('sheetLineHref(')
   })
 })
 

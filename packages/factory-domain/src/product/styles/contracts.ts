@@ -531,7 +531,10 @@ export const duplicateOfferView = output({
   /** The revision the parts come from; null: the style has none yet. */
   revision: output({ id: id(), revision: z.number().int(), status: z.enum(REVISION_STATUSES) }).nullable(),
   parts: z.array(partOffer),
+  /** The colourways a copy takes. */
   colourways: z.number().int(),
+  /** Colourways made for one customer: a copy leaves them out. */
+  customerColourways: z.number().int(),
   /** Range sizes archived in the scale since: the copy's range leaves them out. */
   droppedSizes: z.array(z.string()),
 })

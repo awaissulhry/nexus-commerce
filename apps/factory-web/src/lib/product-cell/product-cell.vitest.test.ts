@@ -1,8 +1,12 @@
 import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { catalogueFor, createTranslator } from '../i18n/messages'
+import { catalogueFor, createTranslator, messagesFor } from '../i18n/messages'
+import { I18nProvider } from '../i18n/provider'
 import type { Locale } from '../i18n/locales'
 import { faceWords, kindKeyOf, newProductHeld, productFaceOf, productOptionsOf, productsSummaryOf, PRODUCT_TYPES, type ProductChoice, type ProductType } from './model'
+import { ProductCell } from './view/ProductCell'
 
 const words = (locale: Locale, reader: 'office' | 'outside') => createTranslator(locale, catalogueFor(locale, 'product-cell', reader))
 const kinds = (locale: Locale) => {
@@ -55,6 +59,12 @@ describe('the cell: picture + name + kind, else Other + the words', () => {
   })
   it('the "Other" tag keeps its word in a narrow column: the name beside it gives way', () => {
     expect(readFileSync(new URL('./product-cell.css', import.meta.url), 'utf8')).toMatch(/\.fw-pc-name > \.nds-tag \{\n {2}flex: none;\n\}/)
+  })
+  it('G9: the picture is a button only where the host opens it large; it says whose picture it is', () => {
+    const face = productFaceOf({ product: { name: 'Race suit No. 27', type: 'SUIT', own: true } })
+    const drawn = (onPicture?: () => void) => renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['product-cell', 'products']) }, createElement(ProductCell, { face, onPicture })))
+    expect(drawn(() => undefined)).toContain('aria-label="The picture of Race suit No. 27, large"')
+    expect(drawn()).not.toContain('<button')
   })
   it('nothing yet', () => {
     expect(productFaceOf({ words: '  ' })).toEqual({ kind: 'none' })

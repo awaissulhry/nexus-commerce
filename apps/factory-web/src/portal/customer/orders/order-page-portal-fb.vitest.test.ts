@@ -195,7 +195,7 @@ describe('H8 — the Files tab of a Draft / Sent order: Waiting for files and th
     expect(page).toContain('const filesActs = useFilesTabActs({ api, orderId: id, side, held, reload: reloadFiles, port: filesPort })')
     expect(page).toContain("ask: (body, key) => askOnRequest(api, id, body, key),")
     // owr-s1-p4 (FINISH PORTAL H6): a file of the request is a REFERENCE; "Attach a mockup" on a line files its LOGO (the line's mockup).
-    expect(page).toContain("draftPort.announceFile(id, { part: place.mockup && place.lineId ? 'LOGO' : 'REFERENCE'")
+    expect(page).toContain("putDraftFile(draftPort, id, file, { part: place.mockup && place.lineId ? 'LOGO' : 'REFERENCE', lineId: place.lineId, name })")
     expect(page).toContain('zip: () => downloadRequestFilesZip(api, id),')
   })
 })

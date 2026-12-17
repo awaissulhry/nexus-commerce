@@ -15,12 +15,11 @@ import { OrderTop, type OrderTopModel } from './view/OrderTop' // N22 (session 6
 import { StillOpen, stillRowsOf } from './view/StillOpen'
 import { DraftPage, type DraftPageModel } from './view/DraftPage'
 import { PiecesBody, piecesOpenOf } from './view/RowWindows'
-// owb-po3: the window, the ONE lines table's rows, Review and send, the window frame's keys.
+// owb-po3: the window, Review and send, the window frame's keys.
 import { render, textOf } from '../record-thread/parts/testing'
 import { windowKeyOf } from '../window-shell/model'
-import { lineRowsOfDraft } from '../order-lines/model'
 import { DraftWindowBody, drawnWindowModel, type DraftWindowModel } from './view/DraftWindow'
-import { heldHold, heldModel, heldRelease, heldStart } from '../order-lines/redraw'
+import { heldHold, heldModel, heldRelease, heldStart } from './held-model'
 import { ReviewSendBody, type ReviewSendModel } from './view/ReviewSendWindow'
 import { joinedNoteOf, reviewDraftOf, reviewPointsOf, sendResultsOf } from './review-send'
 
@@ -267,7 +266,7 @@ describe('od-fx12 — the Owner’s look: nothing required, the mail saves as yo
 })
 
 
-// ---- owb-po3.1 + po3.4: THE NEW ORDER WINDOW, the office host on the ONE lines table, Review and send ---------------------------------
+// ---- owb-po3.1 + po3.4: THE NEW ORDER WINDOW, the office host on the lines grid, Review and send ---------------------------------
 describe('owb-po3: the New order window', () => {
   const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
   const record = kindsRecord({ request: { subject: 'Race team kit for 2027' } })
@@ -283,7 +282,7 @@ describe('owb-po3: the New order window', () => {
     headerErrors: {},
     shipTo: [],
     today: TODAY,
-    lines: { rows: lineRowsOfDraft(record.request), mode: 'draft', columns: [], styles: [], kinds: [], prices: null, pending: false, removed: [], writeHeld: null, saving: [], columnsDoor: true, room: 'wide' },
+    lines: { mode: 'draft', columns: [], styles: [], prices: null, removed: [], writeHeld: null, door: 'portal' },
     files: { files: [], logos: [], sheets: [], uploading: [], open: true, addHeld: null, removeHeld: null, draftName: 'Race team kit for 2027' },
     side: { lines: 3, draft: true, stillOpen: [{ id: 'row-x', label: 'Team gloves · row 3', what: 'Sizes', rowId: 'x' }], openCount: 1 },
     sendHeld: null,
@@ -497,7 +496,7 @@ describe('owb-po-lm2d: the New order window', () => {
     headerErrors: {},
     shipTo: [],
     today: TODAY,
-    lines: { rows: lineRowsOfDraft(record.request), mode: 'draft', columns: [], styles: [], kinds: [], prices: null, pending: false, removed: [], writeHeld: null, saving: [], columnsDoor: true, room: 'wide' },
+    lines: { mode: 'draft', columns: [], styles: [], prices: null, removed: [], writeHeld: null, door: 'portal' },
     files: { files: [], logos: [], sheets: [], uploading: [], open: true, addHeld: null, removeHeld: null, draftName: 'Race team kit for 2027' },
     side: { lines: 3, draft: true, stillOpen: [{ id: 'row-x', label: 'Team gloves · row 3', what: 'Sizing · Colour · Pieces', rowId: 'x' }, { id: 'date', label: 'Requested delivery date', what: null, rowId: null }], openCount: 2 },
     sendHeld: null,

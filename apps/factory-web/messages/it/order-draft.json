@@ -19,7 +19,7 @@
       "failed": "Non caricato: {reason}",
       "full": "Questa bozza ha già 50 file: toglietene uno o scriveteci nei messaggi per il resto.",
       "scanning": "in attesa del controllo antivirus: arriva alla fabbrica quando è pulito",
-      "sheetsPrivacy": "Le schede misure sono dati personali: in fabbrica le aprono solo le persone che gestiscono le misure.",
+      "sentSheets": "Questo ordine è inviato: qui aggiungi solo le schede misure di una riga su misura. Manda ogni altro file nei messaggi.",
       "uploading": "Caricamento…",
       "kind": {
         "vector": "vettoriale",
@@ -125,7 +125,6 @@
     "colour": "Colore",
     "empty": "Ancora nessuna riga.",
     "emptyBody": "Aggiungete un modello, riordinate un ordine passato o caricate un foglio.",
-    "gridCaption": "Pezzi per taglia di {title}, {colour}",
     "held": {
       "empty": "Una riga chiede almeno un pezzo: scrivete le taglie o togliete la riga."
     },
@@ -142,6 +141,7 @@
     "COLOUR_DISCONTINUED": "{colour} è fuori produzione — scegliete un altro colore",
     "MADE_TO_MEASURE": "Un capo su misura non si riordina da qui: chiedetecelo",
     "NO_SIZES_LEFT": "Nessuna delle sue taglie è ancora offerta",
+    "NO_SIZES_RECORDED": "Su quell'ordine le taglie non sono indicate: aggiungete il prodotto e scrivete le taglie",
     "PRICE_ANY": "Il prezzo è cambiato da quell'ordine",
     "PRICE_CHANGED": "Prezzo ora {now} (era {was})",
     "REVISION_CHANGED": "Ora prodotto a una revisione più recente del modello",
@@ -187,8 +187,7 @@
   "state": {
     "saving": "Salvataggio…",
     "OPEN": "Non ancora deciso",
-    "DECIDED": "Deciso",
-    "MISSING": "Manca"
+    "DECIDED": "Deciso"
   },
   "cell": {
     "catalogue": "Catalogo",
@@ -292,6 +291,7 @@
     "how": "Quanti",
     "mtmLocked": "Il su misura si fa per ogni persona: una riga per persona.",
     "save": "Salva",
+    "sentPeople": "Questo ordine è inviato: le sue persone restano come le ha date il cliente. Chiedi una modifica nei messaggi.",
     "sizesCaption": "Pezzi per taglia",
     "sizesOf": "Taglie di {style}",
     "title": "Pezzi · riga {seq} · {product}",
@@ -300,7 +300,6 @@
     "totalHint": "Le taglie possono seguire."
   },
   "price": {
-    "frozen": "Si blocca quando inviate. La fabbrica lo confronta con il proprio prezzo (Verifica prezzi sull’ordine).",
     "title": "Il vostro prezzo",
     "col": "IVA esclusa"
   },
@@ -324,7 +323,6 @@
   },
   "siz": {
     "MADE_TO_MEASURE": "Su misura",
-    "STANDARD": "Taglie standard",
     "peopleFirst": "Questa riga ha delle persone: toglietele prima, poi scegliete Taglie standard."
   },
   "start": {
@@ -361,25 +359,17 @@
     "done": "Confermata come ordine {number}.",
     "doneQuote": "Confermata come preventivo {number}.",
     "fromDraft": "Come nella bozza",
-    "fromPeople": "Dalle {count} persone",
-    "sizesLater": "I {count} pezzi richiesti: le taglie possono arrivare dopo.",
     "go": "Conferma ordine…",
     "goQuote": "Conferma come preventivo",
-    "heldRow": "Alla riga {seq} mancano ancora {list}: scrivili qui o chiedili al cliente nella conversazione.",
-    "listPrice": "prezzo di listino",
     "noRows": "Un ordine ha bisogno di almeno un prodotto: aggiungine prima uno.",
     "nothingAsked": "Niente: ogni riga è pronta.",
     "open": "Apri l’ordine",
     "openQuote": "Apri il preventivo",
-    "pickColour": "Scegli un colore",
-    "pickStyle": "Scegli un modello",
     "quote": "La riga {seq} è su misura: confermala come preventivo, o come ordine con un motivo.",
     "quoteNext": "Quando accettate il preventivo, diventa l’ordine.",
-    "sizesAfterStyle": "Scegli prima il modello: qui compaiono le sue taglie.",
     "title": "Conferma ordine",
     "travel": "Sulla riga d’ordine come parole: {words}",
     "travelQuote": "Sulla riga del preventivo come parole: {words}",
-    "unit": "Prezzo unitario",
     "window": "Conferma {title} come ordine",
     "windowQuote": "Conferma {title} come preventivo"
   },
@@ -394,16 +384,10 @@
     "styleDraft": "Bozza di modello {code} · {name} · {status}"
   },
   "need": {
-    "colour": "colore",
-    "pieces": "pezzi per taglia",
-    "style": "modello",
     "shipTo": "un indirizzo di consegna in uso"
   },
   "thread": {
     "title": "Messaggi · questa bozza"
-  },
-  "rf": {
-    "title": "File · riga {seq} · {product}"
   },
   "window": {
     "newOrder": "Nuovo ordine",

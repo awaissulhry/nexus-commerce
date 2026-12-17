@@ -181,6 +181,7 @@ export function planRow(facts: WriteFacts, asked: AskRowBody, index: number, loc
   if (!laid.ok) return refusal(asked.key, askId, laid.refusal, [], laid.size)
   const line = laid.line
   if (line.kind === 'MADE_TO_MEASURE' && now?.kind !== 'MADE_TO_MEASURE' && !facts.mtm.open) return refusal(asked.key, askId, 'MTM_CLOSED')
+  if ((laid.people ?? 1) > 1) return refusal(asked.key, askId, 'MTM_ONE_PERSON') // made to measure: one ask is one person (never 3 read as 1)
 
   // The draft's own checks: the catalogue's shape for a catalogue row, the custom line's for the others (only what the row changes is held
   // against today's catalogue), the choices' always.

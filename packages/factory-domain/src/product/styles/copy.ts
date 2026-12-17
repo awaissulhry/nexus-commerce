@@ -125,11 +125,12 @@ export function offerReasonWords(part: CopyPart, reason: OfferReason): string {
  *
  *   SIZES_ARCHIVED       sizes of the range archived in the scale since (`sizes`)
  *   COLOURWAYS_ARCHIVED  archived colourways, not copied (`count`)
+ *   COLOURWAYS_CUSTOMER  colourways made for one customer, not copied: another customer's copy never shows them (`count`)
  *   COLOUR_LEFT_OUT      a colourway whose library colour is archived or another company's: the copy's has none (`colourway`)
- *   BOM_LINES_LEFT_OUT   BOM lines of archived colourways, not copied (`count`)
- *   PICTURES_LEFT_OUT    pictures of another revision or of an archived colourway, not copied (`count`; B-W2b-236)
+ *   BOM_LINES_LEFT_OUT   BOM lines of colourways that are not copied (`count`)
+ *   PICTURES_LEFT_OUT    pictures of another revision or of a colourway that is not copied (`count`; B-W2b-236)
  */
-export const COPY_NOTES = ['SIZES_ARCHIVED', 'COLOURWAYS_ARCHIVED', 'COLOUR_LEFT_OUT', 'BOM_LINES_LEFT_OUT', 'PICTURES_LEFT_OUT'] as const
+export const COPY_NOTES = ['SIZES_ARCHIVED', 'COLOURWAYS_ARCHIVED', 'COLOURWAYS_CUSTOMER', 'COLOUR_LEFT_OUT', 'BOM_LINES_LEFT_OUT', 'PICTURES_LEFT_OUT'] as const
 export type CopyNoteCode = (typeof COPY_NOTES)[number]
 
 export interface CopyNote {
@@ -148,12 +149,14 @@ export function copyNoteWords(note: CopyNote): string {
       return `Size(s) ${note.sizes.join(', ')} are archived in the scale: the copy's range leaves them out.`
     case 'COLOURWAYS_ARCHIVED':
       return `${note.count} archived colourway(s) are not copied.`
+    case 'COLOURWAYS_CUSTOMER':
+      return `${note.count} colourway(s) made for one customer are not copied.`
     case 'COLOUR_LEFT_OUT':
       return `Colourway ${note.colourway}: its library colour is archived or another company's; the copy has none.`
     case 'BOM_LINES_LEFT_OUT':
-      return `${note.count} BOM line(s) of archived colourways are not copied.`
+      return `${note.count} BOM line(s) of colourways left out are not copied.`
     case 'PICTURES_LEFT_OUT':
-      return `${note.count} picture(s) of another revision or of an archived colourway are not copied.`
+      return `${note.count} picture(s) of another revision or of a colourway left out are not copied.`
   }
 }
 

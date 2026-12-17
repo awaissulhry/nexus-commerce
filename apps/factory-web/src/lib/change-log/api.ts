@@ -47,9 +47,9 @@ export function orderLogPath(door: 'office' | 'portal', record: 'order' | 'reque
   return record === 'order' ? `/portal/sales-orders/${key}/log` : `/portal/order-requests/${key}/log`
 }
 
-/** One page of the log (the host's own client and door); `cursor` null: the first page. */
-export async function readOrderLog(api: ApiClient, path: string, cursor: string | null, signal?: AbortSignal, limit = LOG_PAGE): Promise<LogPage> {
-  const answer = await api.get(path, { query: { cursor: cursor ?? undefined, limit }, schema: orderLogAnswerSchema, signal })
+/** One page of the log (the host's own client and door); `cursor` null: the first page. `lineId`: one line of it (the office's request log). */
+export async function readOrderLog(api: ApiClient, path: string, cursor: string | null, signal?: AbortSignal, limit = LOG_PAGE, lineId?: string): Promise<LogPage> {
+  const answer = await api.get(path, { query: { cursor: cursor ?? undefined, limit, ...(lineId ? { lineId } : {}) }, schema: orderLogAnswerSchema, signal })
   return { rows: answer.rows as LogRow[], nextCursor: answer.nextCursor }
 }
 
@@ -58,9 +58,9 @@ export type ReadOrderLog = (cursor: string | null, signal: AbortSignal) => Promi
 
 /** The read port over the host's client and door: `orderLogReader(api, orderLogPath('office', 'order', id))`. */
 export const orderLogReader =
-  (api: ApiClient, path: string): ReadOrderLog =>
+  (api: ApiClient, path: string, lineId?: string): ReadOrderLog =>
   (cursor, signal) =>
-    readOrderLog(api, path, cursor, signal)
+    readOrderLog(api, path, cursor, signal, LOG_PAGE, lineId)
 
 // ---- owr-s2-5 step 1 (O5 b; server owr-s2-1 `apps/factory-api/src/modules/sales/orders/log-contract.ts` latestChangesContract) ------------
 

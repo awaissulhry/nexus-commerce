@@ -1962,7 +1962,7 @@
     "production_scan": "Dichiarare i cesti fatti in una fase",
     "production_scan_correct": "Decidere le correzioni delle scansioni del reparto",
     "production_scan_override": "Sbloccare una scansione trattenuta con il proprio PIN (caposquadra)",
-    "production_scan_behalf": "Registrare un rapporto per chi non ha potuto scansionare (caposquadra)",
+    "production_scan_behalf": "Registrare un rapporto per chi non ha potuto scansionare (caposquadra, responsabile di produzione)",
     "production_extraops_add": "Aggiungere un'operazione non prevista a un ordine di produzione",
     "production_serials": "Stampare le etichette dei capi all'ultima fase",
     "quality_inspections_view": "Vedere le ispezioni finali e i controlli di rilascio",

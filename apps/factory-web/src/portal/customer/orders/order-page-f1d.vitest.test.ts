@@ -1,23 +1,17 @@
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { QUIET_LINE_KEYS } from '@nexus/factory-domain/threads/quiet-lines'
-import type { ApiClient } from '../../../lib/api/client'
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
-import type { OrderDraftPort } from '../../../lib/order-draft/api-port'
-import type { DraftRecord } from '../../../lib/order-draft/schema'
 import { render } from '../../../lib/record-thread/parts/testing'
 import { officeQuietLineOf, quietLineOf } from '../../../lib/record-thread/partner/quiet'
 import { noticeBodyOf } from './money'
 import { designScreen as recordScreen } from './record/fixtures'
-import { draftOf } from './request/fixtures'
-import { useRequestLines, type RequestLinesInput } from './request-lines'
 
 /**
  * owb-f1d — the fix round's four extra items on the order page: (1) the order docks no conversation anywhere (its design cases too; the
  * band's Chat, "Ask a question" and an old `?tab=messages` open the top bar's panel); (2) a Draft's lines change in place on the request
- * page (A's ONE table through the draft's port; the New order window stays a door); (3) "I paid" takes the customer's own proof file;
+ * page (lines/request-lines.vitest.test.ts); (3) "I paid" takes the customer's own proof file;
  * (4) a quiet line in the OFFICE feed names the person (`event.who`), the portal never does.
  */
 
@@ -38,69 +32,6 @@ describe('owb-f1d item 1 — the order page docks no conversation; the band’s 
     expect(shell).toContain('if (record && band?.chat && band.chat.type === record.type && band.chat.id === record.id) {')
     expect(shell).toContain('if (!portalArrivalOf(window.location.search, window.location.hash).openThread) return')
     expect(shell).toContain('setChat(chatOpensAt(chatHere))')
-  })
-})
-
-describe('owb-f1d item 2 — a Draft’s lines change in place (A’s ONE table, the draft’s port)', () => {
-  const fakePort = (record: DraftRecord) => {
-    const answer = vi.fn(async () => record)
-    const port = { read: answer, header: answer, changeLine: answer, removeLine: answer, addCustomLine: answer, changeCustomLine: answer, addPeople: answer, changePerson: answer, removePerson: answer, announceFile: vi.fn(), completeFile: vi.fn(), removeFile: answer, markFile: answer, copyLine: answer, putBackLine: answer } as unknown as OrderDraftPort
-    return port
-  }
-  const hookOf = (over: Partial<RequestLinesInput> & { record: DraftRecord }) => {
-    const seen: Array<ReturnType<typeof useRequestLines>> = []
-    function Probe() {
-      seen.push(useRequestLines({ api: {} as ApiClient, port: fakePort(over.record), locale: 'en', enabled: true, held: null, onRecord: () => undefined, onRead: async () => undefined, onFailed: () => undefined, openWindow: () => undefined, ...over }))
-      return null
-    }
-    renderToStaticMarkup(createElement(Probe))
-    return seen.at(-1)!
-  }
-
-  it('a Draft this reader may change: draft mode with every door; who may not reads with the page’s words; a Sent order reads', () => {
-    const draft = hookOf({ record: draftOf() })
-    expect(draft.model).toMatchObject({ mode: 'draft', writeHeld: null, columnsDoor: true, door: 'portal' })
-    for (const door of ['onModel', 'onMaterial', 'onPieces', 'onOwnValue', 'onCopy', 'onTakeOut', 'onPutBack', 'onAdd', 'onSizes', 'onColumns'] as const) expect(draft.actions?.[door], door).toBeTypeOf('function')
-    const reader = hookOf({ record: draftOf(), enabled: false, held: 'Your role reads draft orders' })
-    expect(reader.actions).toBeUndefined()
-    expect(reader.model?.writeHeld).toBe('Your role reads draft orders')
-    const sent = hookOf({ record: draftOf({ status: 'SENT' }) })
-    expect(sent.model).toMatchObject({ mode: 'sent', writeHeld: null, removed: [] })
-    expect(sent.actions).toBeUndefined()
-  })
-
-  it('a line taken out goes through the port with the draft’s version; Sizes opens the New order window (still a door)', async () => {
-    const base = draftOf()
-    // One line in the customer's words (made-up): the fixture's draft has none.
-    const line = { id: 'line-1', seq: 1, version: 1, kind: 'DESCRIBED', description: 'Jacket for the spring team', colourText: null, style: null, colourway: null, garmentType: null, quantity: 4, sizes: [], byPerson: false, pieces: 4, people: [], peopleInSheet: false, note: null, problems: [], sizing: null, choices: null }
-    const record = { ...base, request: { ...base.request, customLines: [line] } } as unknown as DraftRecord
-    const port = fakePort(record)
-    const openWindow = vi.fn()
-    const onRecord = vi.fn()
-    const lines = hookOf({ record, port, openWindow, onRecord })
-    const rowId = lines.model!.rows[0]!.id
-    lines.actions!.onTakeOut!(rowId)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(port.removeLine).toHaveBeenCalledWith(record.request.id, rowId, record.request.version, expect.any(String))
-    expect(onRecord).toHaveBeenCalledWith(record)
-    lines.actions!.onSizes!(rowId)
-    expect(openWindow).toHaveBeenCalledTimes(1)
-    // Held (a preview, offline): nothing is written.
-    const heldPort = fakePort(record)
-    const held = hookOf({ record, port: heldPort, held: 'Offline' })
-    held.actions!.onTakeOut!(rowId)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(held.model?.writeHeld).toBe('Offline')
-    expect(heldPort.removeLine).not.toHaveBeenCalled()
-  })
-
-  it('the request page mounts it with the portal’s draft port, and keeps "Open the order" as a door', () => {
-    const page = read('./RequestOrderPage.tsx')
-    expect(page).toContain('const draftPort = useMemo(() => portalDraftPort(api), [api])')
-    expect(page).toContain('<OrderLinesTable model={requestLines.model} {...(requestLines.actions ? { actions: requestLines.actions } : {})} />')
-    expect(page).toContain("<a href={windowHref}>{t('request.lines.open')}</a>")
-    const host = read('./request-lines.ts')
-    for (const rule of ['modelFields(choice)', 'nextLineFields(rows[rows.length - 1])', "kind: 'REQUEST_LINE'"]) expect(host, rule).toContain(rule)
   })
 })
 

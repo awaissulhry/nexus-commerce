@@ -1,5 +1,6 @@
 {
   "other": "Altro",
+  "openPicture": "L'immagine di {name}, in grande",
   "sub": {
     "yourDesign": "Modello del cliente",
     "range": "Gamma della fabbrica",
@@ -31,6 +32,7 @@
     "needKind": "Scegli prima il tipo.",
     "failed": "Il prodotto non è stato creato: riprova.",
     "kindsLoading": "Lettura dei tipi della fabbrica…",
-    "kindsNone": "I tipi della fabbrica non si leggono ora: chiudi la finestra e riprova."
+    "kindsNone": "I tipi della fabbrica non si leggono ora: chiudi la finestra e riprova.",
+    "pictureLater": "Bastano un nome e un tipo. È un modello del cliente: lo vedono solo il cliente e la fabbrica. Un’immagine va nei file della riga."
   }
 }

@@ -4,11 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { order } from '../_demo/fixtures'
-import type { DesignScreen } from '../../../../lib/design/design-screen'
-import { EMPTY_HISTORY } from './lines-draft'
-import { base, designScreen } from './fixtures'
+import { base } from './fixtures'
 import { requestedBodyOf, requestedProblem, type OrderRecordModel } from './record-model'
-import { ConfirmedAddLine } from './view/LinesTab' // owr-s2-f2b · owr-s2-addline (pin moved): the confirmed order's host of THE window
 import { CustomerRefDialog, ShipToDialog } from './view/OrderFactsDialogs'
 
 // The DS Modal draws into a portal once hydrated, never on the server: here it draws in place.
@@ -21,54 +18,12 @@ vi.mock('@nexus/ui/components', async (original) => {
 /**
  * F-OL-04 (Order LINES lane; 11-design-dialogs §1.1–§1.5, D-a; 18-lead-settles F1, F24, F26): the row ⋯ opens TODAY's windows (the
  * options window by its door, the promise dialog on the line, close / reopen with the line ticked and the reason optional, the split
- * with the line's pieces), Add a style lists only the order's own search (Sales: an unpriced colour held in the dialog), and the doors
- * land in place — the band's "Change the lines", Money's "Change our price ›", Order facts' Customer PO and Ship to windows, the
+ * with the line's pieces), and the doors land in place — the band's "Change the lines", Money's "Change our price ›", Order facts' Customer PO and Ship to windows, the
  * requested date's Why optional. Every name and number is made up.
  */
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const value = order('CONFIRMED')
-const caseOf = (id: string): OrderRecordModel => {
-  const item = (designScreen as DesignScreen<unknown>).cases.find((entry) => entry.id === id)
-  expect(item, id).toBeDefined()
-  return (item!.model as { record: OrderRecordModel }).record
-}
-
-describe('owr-s2-f2b (finish row 6): Add a line — the prototype\'s window (P oplus.js:112-118); Sales held on a colour no list prices', () => {
-  const owner = caseOf('lines-add-line')
-  const sales = caseOf('lines-add-line-sales')
-  const draw = (record: OrderRecordModel, seesPrices: boolean, locale: (typeof LOCALES)[number] = 'en') => {
-    const order = (record.order as { value: typeof value }).value
-    return render(createElement(ConfirmedAddLine, { order, subject: record.flow?.subject ?? null, draft: EMPTY_HISTORY.draft, state: record.linesTab!.addLine!, seesPrices }), locale)
-  }
-
-  it('the window: Add a line · the model with Your designs and The factory\'s range · Colour · Material | Pieces · Sizes — they can come later', () => {
-    const html = draw(owner, true)
-    const text = textOf(html)
-    expect(text).toContain('Add a line')
-    expect(text).toContain('SO-2026-0088')
-    for (const words of ['The model', 'Colour', 'Material', 'Pieces', 'Sizes — they can come later', 'Not decided yet', 'Kangaroo (made up)', 'Add the line']) expect(text, words).toContain(words)
-    expect(html).toContain('label="Your designs"')
-    expect(html).toContain('label="The factory’s range"')
-    // Left out, named (no write makes a style-less confirmed line): no "A new design", no "As in my message".
-    expect(text).not.toMatch(/A new design|As in my message/)
-    // The Owner: 4 pieces as 2 × 50, 2 × 52 in brown — nothing holds "Add the line".
-    expect(html).not.toMatch(/aria-description="(Choose|Type|Write|Size|The sizes|The model|This|No list)/)
-    expect(textOf(draw(owner, true, 'it'))).toContain('Taglie — possono arrivare dopo')
-  })
-
-  it('Sales: brown has no list price for the customer — "Add the line" held in words (someone who sees prices adds it)', () => {
-    expect(draw(sales, false)).toMatch(/aria-description="No list price for [^"]+: someone who sees prices adds it\."/)
-  })
-
-  it('the container reads the order\'s ACTIVE styles once (forOrder) and the model\'s leathers; ONE draft row, written by Review and save', () => {
-    const hook = read('./use-lines-draft.ts')
-    expect(hook).toContain('listStylesForOrder(api, orderId)')
-    expect(hook).toContain('Promise.all([getStyle(api, styleId), getLeathers(api, styleId)])')
-    expect(hook).toContain('addRows(open.style, [row])')
-    expect(read('../api.ts')).toContain("query: { forOrder: orderId, status: 'ACTIVE', limit: 200 }")
-  })
-})
 
 describe('F-OL-04: Order facts\' small windows and the requested date — the amendment with no lines, Why optional', () => {
   const sales = base('sales', order('IN_PRODUCTION')).record

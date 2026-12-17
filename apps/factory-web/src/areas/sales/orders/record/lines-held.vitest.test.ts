@@ -6,8 +6,7 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { render, renderView, textOf } from '../../../../lib/record-thread/parts/testing'
 import { forRole, LINE_BLK, LINE_RED, order } from '../_demo/fixtures'
 import type { Order } from '../api'
-import { closedShort, designScreen } from './fixtures'
-import { bodyLinesOf, EMPTY_HISTORY, setCell } from './lines-draft'
+import { closedShort, designScreen, oneMore50, tabWith } from './fixtures'
 import { LinesTab } from './view/LinesTab'
 // ---- F-OO-124: the Close / Reopen dialogs drawn with one line asked ----
 import { dialogLinesOf, type OrderRecordModel, type RecordDialog } from './record-model'
@@ -38,9 +37,9 @@ vi.mock('@nexus/ui/components', async (original) => {
 // ---- end F-OO-124
 
 /**
- * F-CP-149 → F-OL-05 (the money wall on the Lines tab changed in place; Order LINES lane): Sales (no price grain since B-CP-011) sees no
- * price column, no total, no amount in Review and save — not even which way the total moved — and one line why; its draft and its save
- * carry no price key (the API refuses one: the grain filter). Then the dialogs the line ⋯ opens, the doors that land on a box, and the
+ * F-CP-149 → F-OL-05 (the money wall on the Lines tab; Order LINES lane, session 2 PR 4): Sales (no price grain since B-CP-011) sees no
+ * price column, no total, no amount in Review and save — not even which way the total moved — and no word that says a price is there; what
+ * it types holds no price key (the API refuses one: the grain filter). Then the dialogs the line ⋯ opens, the doors that land on a box, and the
  * requested date's small window (no lines, Why optional). Every name and number is made up.
  */
 
@@ -53,21 +52,22 @@ const drawCase = (id: string, locale: (typeof LOCALES)[number] = 'en') => {
 }
 
 describe('F-CP-149 → F-OL-05: the money wall on the Lines tab', () => {
-  it('Sales\' draft and save carry no price key (only the cells typed): the grain filter has nothing to refuse', () => {
-    const value = forRole(order('CONFIRMED'), 'sales')
-    const body = JSON.stringify(bodyLinesOf(setCell(EMPTY_HISTORY, value, LINE_BLK, '50', 3).draft, value))
-    expect(body).not.toMatch(/unitPrice|netAmount|fee|amount/i)
+  it('what Sales types holds no price key (the body itself: lines/office-model.vitest.test.ts)', () => {
+    expect(JSON.stringify(tabWith(forRole(order('CONFIRMED'), 'sales'), oneMore50))).not.toMatch(/unitPrice|netAmount|fee|amount/i)
   })
 
-  it('drawn as Sales (en, it): no Unit price, no Line total, no currency; the one line why prices are hidden', () => {
+  // Session 2 PR 4 (the brief's money wall): no column, no word, no empty place that tells something — the line "prices are set by someone
+  // who sees them" is gone.
+  it('drawn as Sales (en, it): no amount and no word of a price, also while changing; the Owner reads the sums', () => {
     for (const locale of LOCALES) {
-      const text = textOf(drawCase('lines-sales', locale))
-      expect(text).toContain(locale === 'en' ? 'You change pieces, sizes and notes; prices are set by someone who sees them.' : 'Cambi capi, taglie e note; i prezzi li imposta chi li vede.')
-      expect(text).not.toMatch(locale === 'en' ? /Unit price|Line total|Order total/ : /Prezzo unitario|Totale riga|Totale ordine/)
-      expect(text).not.toMatch(/€|EUR/)
+      for (const id of ['lines-sales', 'lines-sales-changing']) {
+        const text = textOf(drawCase(id, locale))
+        expect(text, id).toContain(locale === 'en' ? '14 pieces' : '14 pezzi')
+        expect(text, id).not.toMatch(locale === 'en' ? /price|amount/i : /prezz|importo/i)
+        expect(text, id).not.toMatch(/€|EUR/)
+      }
     }
-    // The Owner reads them.
-    expect(textOf(drawCase('lines-view'))).toContain('Unit price')
+    expect(textOf(drawCase('lines-view'))).toContain('€ 6,240.00')
   })
 
   // owr-s2-42 item 4 (pin moved; prototype rec.js:397 the money block `money && !portal` only): Sales reads the design's table and no money
@@ -151,11 +151,10 @@ describe('F-OO-124: Close this line short… / Reopen this line… — only that
 
 // ---- F-OO-125 → F-OL-05: a line's door lands on the Lines tab's box (no edit mode, no style-group anchor) ----
 describe('F-OL-05: the doors land on a box of the Lines table — the old "Change quantity or sizes…" hop and its anchor went', () => {
-  it('the container lands on the line\'s first box (or its price box), else the row; the band and Money ask it', () => {
-    const hook = readFileSync(new URL('./use-lines-draft.ts', import.meta.url), 'utf8')
-    expect(hook).toContain('if (typeable && box === \'price\' && can.price) focus(priceCellId(line.id))')
-    expect(hook).toContain('else if (typeable && firstSize) focus(cellId(line.id, firstSize))')
-    expect(hook).toContain("else focus(rowAnchor('SalesOrderLine', line.id))")
+  it('a door lands on the line\'s pieces, or on its price for who reads prices; the grid goes there once it is drawn', () => {
+    const hook = readFileSync(new URL('./lines/use-office-lines.ts', import.meta.url), 'utf8')
+    expect(hook).toContain("if (row) goTo(row.lineId, box === 'price' && can.price ? 'price:factory' : 'pieces')")
+    expect(readFileSync(new URL('./view/LinesTab.tsx', import.meta.url), 'utf8')).toContain('if (row) door.current.goTo(row.id, place.cell)')
     expect(readFileSync(new URL('./use-overview-acts.ts', import.meta.url), 'utf8')).not.toContain('onLineChange')
   })
 

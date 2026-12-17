@@ -3,183 +3,74 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { LOCALES, type Locale } from '../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../lib/i18n/messages'
-import { lineRowsOfDraft } from '../../../../lib/order-lines'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { kindsRecord } from '../../../../portal/customer/neworder/design-data'
 import { ORDER_FLOW_NS } from '../record/flow-words'
-import { sentGroupsOf, sentPricesOf, sentTotalsOf } from './sent-lines'
-import { SentLines, type SentLinesModel } from './view/SentLines'
 import { DraftOverview } from './view/DraftOverview'
 import { BandDoorsContext } from '../record/band/view/BandDoors'
 import { designScreen } from './fixtures'
 import type { OfficeDraftModel } from './view/OfficeDraftView'
 
 /**
- * owr-s2-27b step 2 — the SENT office order's Lines tab as the design (the lead's decision (a), 2026-11-30; prototype rec.js linesTab): the
- * answer line, ONE card per kind + material holding the ONE lines table (owb-of-wf3 / wf5's writes kept: Add a line, the cells, take-out),
- * Unit price · Line total for who sees prices (no Your price, no "agreed" the read cannot know), Charges ("No extra charge.") | Totals. No
- * draft form on it: no Subject, no message, no Attachments, no Date and delivery, no Still open, no Confirm / Design work / Price card.
+ * The SENT office order's page. Its Lines tab (Session 2 PR 4): THE lines grid of the draft, full width, without the mail's fields over it
+ * (they read on Overview, step 3) — the price columns only with the price grain, the files a sent order still takes, the words a sent order
+ * has of its own. Steps 3 and 4 (owr-s2-27b): what Overview shows of it, and Make style draft in the band's More actions.
  */
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const sent = (seesPrices = true) => kindsRecord({ seesPrices, request: { status: 'SENT', number: 'SEED-RQ-0001', subject: 'Made-up race kit 2027', note: 'Made-up: two more for the mechanics' } })
-const model = (over: Partial<SentLinesModel> = {}): SentLinesModel => ({ record: sent(), styles: [], writeHeld: null, sentAdds: true, saving: [], sheetHref: '/w/SCA/sales/orders?q=SEED-RQ-0001', problem: null, stale: false, ...over })
-const html = (over: Partial<SentLinesModel> = {}, locale: 'en' | 'it' = 'en') => render(createElement(SentLines, { model: model(over), table: { onAdd: () => undefined, onRemove: () => undefined } }), locale)
+const drawSent = (over: Partial<OfficeDraftModel> = {}, locale: 'en' | 'it' = 'en') => {
+  const entry = designScreen.cases.find((item) => item.id === 'sent-lines')!
+  return render(createElement(designScreen.view, { model: (at: Locale): OfficeDraftModel => ({ ...entry.model(at), record: sent(), ...over }) }), locale)
+}
 
-describe('the cards: ONE per kind + material, in the order of their first line (pure)', () => {
-  const record = sent()
-  const rows = lineRowsOfDraft(record.request)
-  it('the catalogue line (its style + its colour), the line in the customer’s words, the new design (its kind in the page’s language)', () => {
-    const groups = sentGroupsOf(rows, (code) => (code === 'SUIT-1PC' ? 'Tuta intera da corsa' : null))
-    expect(groups.map((group) => [group.kind, group.title, group.material, group.materialOpen, group.pieces])).toEqual([
-      ['MODEL', 'Giacca Corsa Esempio', 'Nero Esempio', false, 18],
-      ['TEXT', null, null, false, 30],
-      ['MODEL', 'Tuta intera da corsa', null, true, 4],
-    ])
-    expect(groups.map((group) => group.rowIds.length)).toEqual([1, 1, 1])
-    expect(groups.map((group) => group.n)).toEqual([1, 2, 3]) // each card's own address (line-group-n), never a lookup
+describe('the Lines tab of a SENT order: THE lines grid', () => {
+  it('its bar: the lines, the pieces, the sum for who sees prices; no table of the old kind, no Charges and no Totals card', () => {
+    const out = drawSent()
+    expect(textOf(out)).toMatch(/3 lines · 52 pieces · € ?[\d,.]+/)
+    expect(out).toContain('fw-lg')
+    for (const gone of ['fw-ol-', 'line-group-', 'fw-lt-cards']) expect(out, gone).not.toContain(gone)
+    expect(textOf(out)).toContain('each change is saved at once and the customer sees it')
   })
-  it('two lines of the same model and material share ONE card; another material makes another card', () => {
-    const one = rows[0]!
-    const same = { ...one, id: 'x-2', seq: 9 }
-    const other = { ...one, id: 'x-3', seq: 10, material: { ...one.material, words: 'Rosso Esempio' } }
-    const groups = sentGroupsOf([one, same, other])
-    expect(groups.map((group) => group.rowIds)).toEqual([[one.id, 'x-2'], ['x-3']])
-    expect(groups[0]!.pieces).toBe(36)
+  it('MONEY WALL: without the price grain no amount, no count of prices, no word about them', () => {
+    const text = textOf(drawSent({ record: sent(false) }))
+    expect(text).toContain('3 lines · 52 pieces')
+    expect(text).not.toMatch(/€|EUR|price|differ/i)
   })
-  it('a line with no model yet: its own card, no material flag', () => {
-    const none = { ...rows[1]!, model: { ...rows[1]!.model, kind: null, value: '', words: null } }
-    expect(sentGroupsOf([none])[0]).toMatchObject({ kind: 'NONE', title: null, materialOpen: false })
-  })
-})
-
-describe('the money (pure): the line’s price now, no customer price, no "agreed"; none without the price grain', () => {
-  it('Unit price from priceNow (a catalogue line and a line in the customer’s words alike), the office’s flags', () => {
-    const prices = sentPricesOf(sent())!
-    expect(prices).toMatchObject({ currency: 'EUR', edit: false, factory: true, ownPrice: false, agreedTag: false })
-    expect(Object.values(prices.byLine).every((price) => price.own === null)).toBe(true)
-    const jacket = sent().request.lines[0]!
-    expect(prices.byLine[jacket.id]!.list).toBe('410.00')
-    const custom = sent().request.customLines![0]!
-    const withPrice = sentPricesOf({ ...sent(), request: { ...sent().request, customLines: [{ ...custom, priceNow: '22.50' }] } })!
-    expect(withPrice.byLine[custom.id]!.list).toBe('22.50')
-    expect(sentPricesOf(sent(false))).toBeNull()
-  })
-  it('the Totals: the pieces, the lines’ sum in cents (lines with a price), no charge on a request; null without money or without a price', () => {
-    const record = sent()
-    const rows = lineRowsOfDraft(record.request)
-    expect(sentTotalsOf(rows, sentPricesOf(record))).toEqual({ pieces: 52, lines: 7380, charges: 0, total: 7380 })
-    expect(sentTotalsOf(rows, null)).toEqual({ pieces: 52, lines: null, charges: 0, total: null })
-    const none = { ...sentPricesOf(record)!, byLine: {} }
-    expect(sentTotalsOf(rows, none).total).toBeNull()
-  })
-})
-
-describe('the Lines tab of a SENT order (the order page’s face)', () => {
-  it('the answer line: "52 pieces · 3 lines · 0 charges · total € 7,380." and Add a line', () => {
-    const text = textOf(html())
-    expect(text).toContain('52 pieces · 3 lines · 0 charges · total € 7,380 .')
-    expect(text).toContain('Add a line')
-  })
-  it('ONE card per kind + material: its shirt mark, its title, the material tag or "Material: not decided", its pieces', () => {
-    const out = html()
-    expect(out.match(/id="line-group-\d"/g)).toEqual(['id="line-group-1"', 'id="line-group-2"', 'id="line-group-3"'])
-    const text = textOf(out)
-    expect(text).toContain('Giacca Corsa Esempio Nero Esempio 18 pieces')
-    expect(text).toContain('As in the message 30 pieces')
-    expect(text).toContain('One-piece race suit Material: not decided 4 pieces')
-    expect(out).toContain('<span class="fw-lt-szb">Nero Esempio</span>')
-    expect(out.match(/role="grid"/g)?.length).toBe(3)
-  })
-  it('the card of lines in the customer’s words: "Pick the product in the sheet" and Open the sheet (the sheet at this order)', () => {
-    const out = html()
-    expect(textOf(out)).toContain('Pick the product in the sheet')
-    expect(out).toContain('href="/w/SCA/sales/orders?q=SEED-RQ-0001"')
-    expect(textOf(html({ sheetHref: null }))).not.toContain('Open the sheet')
-  })
-  it('the table: Line · Sizes · Pieces · Material · Unit price · Line total; no Your price; take-out on each line (more than one)', () => {
-    const out = html()
-    const text = textOf(out)
-    for (const head of ['Line', 'Sizes', 'Pieces', 'Material', 'Unit price', 'Line total']) expect(text, head).toContain(head)
-    expect(text).not.toContain('Your price')
-    expect(text).not.toContain('agreed')
-    for (const seq of [1, 2, 3]) expect(out).toContain(`aria-label="Take line ${seq} out"`)
-    expect(out).not.toContain('Copy line 1')
-  })
-  it('Charges "No extra charge." | Totals: Pieces · Lines · Charges · Total (two by two)', () => {
-    const out = html()
-    const text = textOf(out)
-    expect(text).toContain('Charges No extra charge.')
-    expect(out).toContain('class="fw-flow-kv fw-lt-tot2"')
-    expect(text).toContain('Pieces 52 Lines € 7,380 Charges € 0 Total € 7,380')
-    expect(out).toContain('fw-pt-pairs fw-lt-cards')
-  })
-  it('no draft form on it: no Subject, no message, no Attachments, no Date and delivery, no Still open, no Confirm / Design work / Price card', () => {
-    const out = html()
-    const text = textOf(out)
+  it('no field of the mail over it: no Subject, no message, no reference (Overview reads them)', () => {
+    const out = drawSent()
     expect(out).not.toContain('<textarea')
     expect(out).not.toContain('value="Made-up race kit 2027"')
-    expect(text).not.toContain('Made-up: two more for the mechanics')
-    expect(text).not.toContain('BA-PO-4521')
-    for (const words of ['Attachments', 'Still open', 'Design work', 'Make style draft', 'Confirm order']) expect(text, words).not.toContain(words)
+    expect(textOf(out)).not.toContain('Made-up: two more for the mechanics')
+    expect(textOf(out)).not.toContain('BA-PO-4521')
   })
-  it('Sales (no price grain): no amount anywhere; the Totals say the pieces and who sets prices', () => {
-    const text = textOf(html({ record: sent(false) }))
-    expect(text).not.toMatch(/€|EUR|Unit price|Line total/)
-    expect(text).toContain('Totals 52 pieces . You change pieces, sizes and notes; prices are set by someone who sees them.')
-    expect(text).toContain('52 pieces · 3 lines · 0 charges.')
+  it('who may not change it reads the lines and is told why; nothing to add', () => {
+    const text = textOf(drawSent({ sentAdds: false }))
+    expect(text).toContain('You can read, not change: your role does not manage orders.')
+    expect(text).not.toContain('Add lines')
+    expect(textOf(drawSent())).toContain('Add lines')
   })
-  it('a reader who may not change it: no Add a line, no take-out, the table says why; the Totals say "You read the lines."', () => {
-    const out = html({ sentAdds: false, record: sent(false) })
-    const text = textOf(out)
-    expect(text).not.toContain('Add a line')
-    expect(out).not.toContain('Take line 1 out')
-    expect(text).toContain('Sent by the customer: it reads until you confirm it or the customer takes it back.')
-    expect(text).toContain('You read the lines. Prices are not part of your access.')
-  })
-  // owr-s2-addline (pin moved, was "the new line waits in the last card; Add a line is held while it waits"): Add a line opens the page's
-  // window (P core.js:705) — no empty row in any card, the button held only for a reader.
-  it('Add a line draws no empty row; the button is held only for a reader', () => {
-    const out = html()
-    expect(out).not.toContain('id="line-new"')
-    expect(out).not.toContain('Choose the model of the new line first.')
-    expect(html({ writeHeld: 'You read orders only.' })).toContain('aria-description="You read orders only."')
-  })
-  it('a refused write (a cell, a take-out) is said in ONE banner on top; a change made elsewhere says "Read it again" first', () => {
-    const refused = html({ problem: 'Made-up: the factory refused this change.' })
-    expect(refused).toContain('Made-up: the factory refused this change.')
-    const stale = textOf(html({ problem: 'Made-up: refused.', stale: true, staleBy: { who: 'COLLEAGUE', name: 'Bea Esempio' } }))
-    expect(stale).toContain('This draft changed elsewhere')
+  it('a refused write is ONE banner on top; a change made elsewhere says "Read it again" first', () => {
+    expect(textOf(drawSent({ problem: 'Made-up: the factory refused this change.' }))).toContain('Made-up: the factory refused this change.')
+    const stale = textOf(drawSent({ problem: 'Made-up: refused.', stale: true, staleBy: { who: 'COLLEAGUE', name: 'Bea Esempio' } }))
     expect(stale).toContain('Read it again')
     expect(stale).toContain('Changed by Bea Esempio a moment ago.')
     expect(stale).not.toContain('Made-up: refused.')
-    expect(textOf(html())).not.toContain('Read it again')
   })
-  it('⌘↵ opens the band’s Confirm the order… from the Lines tab, as the draft form did', () => {
-    expect(read('./view/SentLines.tsx')).toContain("if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && onSendKey) {")
-    expect(read('./view/OfficeDraftView.tsx')).toContain('onSendKey={() => (model.mayConfirm ? actions?.confirm?.onOpen?.() : undefined)}')
+  it('a sent order’s own rules stand in words: size sheets only, its people, its last line, no copy of a line by person', () => {
+    for (const locale of LOCALES) {
+      for (const key of ['draftPage.files.sentSheets', 'pc.sentPeople']) expect(CATALOGUE[locale]['order-draft']?.[key], `${locale} ${key}`).toBeTruthy()
+      for (const key of ['row.lastLine', 'row.copyPeople', 'row.options', 'draft.priceNeedsLine']) expect(CATALOGUE[locale]['lines-grid']?.[key], `${locale} ${key}`).toBeTruthy()
+    }
+    const page = read('./OfficeDraftPage.tsx')
+    expect(page).toContain("sheetsOnly: record?.request.status === 'SENT' ? t('draftPage.files.sentSheets') : null")
+    expect(read('./view/OfficeDraftView.tsx')).toContain("(record.request.status === 'SENT' ? t('pc.sentPeople') : null)")
   })
-  it('Italian: the words of the face', () => {
-    const text = textOf(html({}, 'it'))
-    for (const words of ['Come nel messaggio', 'Scegli il prodotto nel foglio', 'Apri il foglio', 'Prezzo unitario', 'Nessun costo extra.']) expect(text, words).toContain(words)
-  })
-  it('every new word in English and Italian, no "⋯"', () => {
-    const keys = ['asWritten', 'noModel', 'pickInSheet', 'openSheet', 'totalsInfo'].map((key) => `owr.sentLines.${key}`) // owr-s2-addline: `pending` went with the empty row
-    for (const locale of LOCALES)
-      for (const key of keys) {
-        const words = CATALOGUE[locale][ORDER_FLOW_NS]?.[key]
-        expect(words, `${locale} ${key}`).toBeTruthy()
-        expect(words).not.toContain('⋯')
-      }
-  })
-  it('the view mounts the ONE table grouped (never a copy) with the office’s money and the record’s columns order', () => {
-    const view = read('./view/SentLines.tsx')
-    expect(view).toContain("import { lineRowsOfDraft, ownColumnsOfRecord, OrderLinesTable, useLinesWords")
-    expect(view).toContain("layout: 'record', // the order page's columns: Line · Sizes · Pieces · Material")
-    // owr-s2-30 (pin moved): + the opt-in countedOpensSizes (counted Pieces as the design's field) after the groups.
-    expect(view).toContain("groups,\n          countedOpensSizes: true, // owr-s2-30 (prototype rec.js linesTab: Pieces is a field): the counted pieces in the field face; a press opens Sizes\n        }}\n        actions={actions}\n        card={card}")
-    // owr-s2-fl2 (pin moved; full list row 9): the products-table actions, + the customer's own columns beside them
-    expect(view).toContain('const fromTable = linesFromTable(table, rows, kinds)')
+  it('the factory’s price is typed with the Prices sheet’s own right only, at the LINE’s version, and the lines are read again', () => {
+    const page = read('./OfficeDraftPage.tsx')
+    expect(page).toContain("const mayTypePrice = manages && may('money.price') && may('pricelists.view')")
+    expect(page).toContain('...(mayTypePrice ? { saveFactoryPrice } : {})')
+    expect(page).toContain('const at = { orderId: current.request.id, version: line.version }')
   })
 })
 
@@ -244,8 +135,7 @@ describe('step 4 — "Make style draft": a working act with no design and no oth
     const text = textOf(drawCase('sent-lines'))
     expect(text).not.toContain('Design work')
     expect(text).not.toContain('Make style draft')
-    expect(text).toContain('As in the message')
-    expect(text).toContain('No extra charge.')
+    expect(text).toContain('Add lines')
   })
   it('BandDoorsRow draws More ▾ only with an act; the menu’s words in English and Italian', () => {
     const row = (more: { id: string; label: string }[]) => render(createElement(BandDoorsContext.Provider, { value: { more, moreLabel: 'More for this order' } }, createElement(DraftOverview, { record: sent(), life: 'SENT' as const, number: 'SEED-RQ-0001', customer: null, prefix: '/w/SCA', picture: null, confirm: null, linesHref: '#' })))

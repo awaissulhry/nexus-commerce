@@ -60,7 +60,7 @@ describe('D6: the Confirm window’s refusals in its own words', () => {
     expect(read('../orders/draft/use-confirm-order.ts')).toContain("if (failed === 'cf.changed') latest.current.onReread?.()")
     expect(read('../orders/draft/ConfirmOrderWindow.tsx')).toContain('onReread: () => void port.read(requestId).then(setRecord).catch(() => undefined)')
     expect(read('../orders/draft/OfficeDraftPage.tsx')).toContain('    onReread: () => {\n      const id = recordRef.current?.request.id')
-    expect(read('../orders/draft/view/ConfirmOrderWindowView.tsx')).toContain("title={confirm.failed.startsWith('cf.') ? f(confirm.failed) : confirm.failed}")
+    expect(read('../orders/draft/view/ConfirmOrderWindowView.tsx')).toContain("f('cr.notYet', { count: why.length }) : f(confirm.failed)}")
     for (const language of ['en', 'it']) {
       const words = read(`../../../../messages/${language}/order-record-flow.json`)
       for (const key of ['changed', 'forbidden', 'gone', 'invalid']) expect(words, `${language} cf.${key}`).toContain(`    "${key}": "`)

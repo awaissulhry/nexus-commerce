@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 import type { ApiClient } from '../../api/client'
 import { findCustomerStyles, readStyle } from '../../../areas/sales/inquiries/api'
-import { linesLeftBy } from '../../../areas/sales/orders/draft/leave-lines'
+import { linesLeftBy } from './leave-lines'
 
 /** Session 2 PR 2 — the hosts of the draft's grid: nothing is sent, confirmed, closed or left while a typed cell waits or is refused. */
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -81,11 +81,19 @@ describe('the office’s product list (the lead’s e): this customer’s and th
     ])
   })
   it('the draft page and the Confirm window both read it; the brand wall stands behind it', () => {
-    for (const path of ['../../../areas/sales/orders/draft/OfficeDraftPage.tsx', '../../../areas/sales/orders/draft/ConfirmOrderWindow.tsx']) {
+    for (const path of ['../../../areas/sales/orders/draft/OfficeDraftPage.tsx', '../../../areas/sales/orders/confirm-row/api.ts']) {
       expect(source(path), path).toContain('findCustomerStyles(api, ')
       expect(source(path), path).toContain('mapStylesOf(all, ')
-      expect(source(path), path).not.toContain('findStyles(api, ')
     }
+    expect(source('../../../areas/sales/orders/draft/ConfirmOrderWindow.tsx')).toContain('readStyleChoices(api, office.request.party.id, ')
+  })
+  it('no office list of products is cut at its first 200 (PR 4, list point 18): the requests, the new request, the order made from a request, the orders sheet', () => {
+    const sales = '../../../areas/sales/'
+    for (const path of ['inquiries/use-catalogue-order.tsx', 'inquiries/use-inquiry.tsx', 'inquiries/use-new-request.ts', 'orders/list/office-sheet/use-office-sheet.ts'].map((file) => sales + file)) {
+      expect(source(path), path).toMatch(/findCustomerStyles\(api, |findEveryStyle\(api/)
+      expect(source(path), path).not.toContain('findStyles(')
+    }
+    expect(source(`${sales}inquiries/api.ts`)).not.toContain('export function findStyles(')
   })
   it('the colours of a product are asked for this customer (none made for another), for the list, a pasted word and the Confirm window', async () => {
     const asked: Record<string, unknown>[] = []
@@ -101,7 +109,11 @@ describe('the office’s product list (the lead’s e): this customer’s and th
     const draft = source('../../../areas/sales/orders/draft/OfficeDraftPage.tsx')
     expect(draft).toContain('await readStyle(api, styleId, signal, partyId)')
     expect(draft).toContain('customerId: partyId,')
-    expect(source('../../../areas/sales/orders/draft/use-confirm-order.ts')).toContain('readStyle(api, styleId, undefined, customerId)')
+    expect(source('../../../areas/sales/orders/confirm-row/use-lines.ts')).toContain('readStyle(api, styleId, undefined, customerId)')
     expect(source('../../../areas/sales/orders/draft/ConfirmOrderWindow.tsx')).toContain('setCustomerId(office.request.party.id)')
+    // Incoming's request and its Confirm, New request, the order typed by hand: one read, never without the customer.
+    expect(source('../../../areas/sales/inquiries/use-style-details.ts')).toContain('readStyle(api, styleId, undefined, forCustomer)')
+    for (const hook of ['use-inquiry.tsx', 'use-catalogue-order.tsx', 'use-new-request.ts']) expect(source(`../../../areas/sales/inquiries/${hook}`), hook).toContain('useStyleDetails(api, can.styles, ')
+    expect(source('../../../areas/sales/orders/new/NewOrderEditor.tsx').match(/getStyle\(api, styleId, undefined, customerId\)/g)).toHaveLength(2)
   })
 })

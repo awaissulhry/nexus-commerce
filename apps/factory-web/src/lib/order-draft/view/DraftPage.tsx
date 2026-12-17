@@ -12,9 +12,8 @@ import type { SavedBy } from '../schema'
 import { DraftDoorProvider, useDraftWords } from '../words'
 import type { FilesBoxActions, UploadRow } from './files'
 import { OrderTop } from './OrderTop'
-// The lines' model (lib/order-lines), drawn by THE lines grid (Session 2 PR 2).
-import { lineRowsOfDraft, ownColumnsOfRecord, type LinePrices, type ModelStyle, type NewDesignKind } from '../../order-lines/model'
-import type { OrderLinesActions, OrderLinesModel } from '../../order-lines/view/OrderLinesTable'
+import { ownColumnsOfRecord, type LinePrices, type ModelStyle } from '../../order-lines/model'
+import type { DraftLinesActions, DraftLinesModel } from '../../lines-grid/draft/model'
 import { DraftLinesGrid, type DraftGridHost } from '../../lines-grid/draft/DraftLinesGrid'
 import '../order-draft.css'
 
@@ -24,6 +23,8 @@ import '../order-draft.css'
  * the start and on a draft the customer wrote nothing to (`letter`), the message and the attachments stand there too; a customer's own
  * message is on Overview and its files on Files. Nothing is required: the first input makes the draft. The host draws its frame around
  * it, gives its commands through `actions` and its windows through `dialogs`; what is still open is a list on Overview.
+ *
+ * A SENT order (PR 4): the same page without the mail's fields, which read on its Overview ("The order as it was written", Order facts).
  */
 
 export interface DraftPageModel {
@@ -47,8 +48,6 @@ export interface DraftPageModel {
   offlineSince: string | null
   /** The styles the Model cell offers (the customer's catalogue; `ownLabel` false = Your designs); null while not read. */
   styles: readonly ModelStyle[] | null
-  /** owb-po3: "A new design: …" kinds (absent: the draft's made-to-measure garment types). */
-  kinds?: readonly NewDesignKind[]
   /** owb-po3: money for the Your price column (a host with the price grain); absent or null: no column, no price key. */
   prices?: LinePrices | null
   /** The files going up now, or that did not go (their words). */
@@ -57,6 +56,8 @@ export interface DraftPageModel {
   keys: readonly { keys: string[]; words: string }[]
   /** The customer's name (read only here: a draft keeps its customer). */
   customer?: string | null
+  /** A SENT order: this reader changes its lines (the confirmed order's right); each cell saves at once. Absent: a sent order only shows. */
+  sentAdds?: boolean
   /** The message and the attachments stand under the fields (the start; a draft whose customer wrote no message of their own). */
   letter?: boolean
 }
@@ -71,7 +72,7 @@ export interface DraftPageActions {
   /** The mail's Attachments (the draft's own files). */
   files?: FilesBoxActions
   /** The grid's ⋯ and windows (Copy row, Take out, Put it back, a line by person's window, Add a column…). */
-  lines?: OrderLinesActions
+  lines?: DraftLinesActions
 }
 
 export interface DraftPageSlots {
@@ -102,6 +103,7 @@ function DraftBody({ model, grid, actions, slots, onSendKey }: { model: DraftPag
   const { t } = words
   const ds = useDsWords()
   const request = model.draft?.request ?? null
+  const sent = request !== null && request.status !== 'DRAFT'
   const banner = draftBannerOf({ offline: model.offlineSince !== null, stale: model.stale, refused: model.problem !== null, notice: model.notice !== null, problems: 0 })
   const files = request ? draftFilesOf(request) : null
   const capKey = request ? filesAddHeld(request, { preview: false, offline: false, busy: false }) : null
@@ -164,7 +166,7 @@ function DraftBody({ model, grid, actions, slots, onSendKey }: { model: DraftPag
       {/* A field that was not saved says so, with Try again; what is saved the grid's bar says ("Autosave on"). */}
       {model.save.kind === 'failed' ? <SaveStatus state={model.save} formatTime={words.time} labels={ds.saveStatus} onRetry={actions?.onRetrySave} retryHeld={model.writeHeld} /> : null}
       {slots?.above}
-      <OrderTop
+      {sent ? null : <OrderTop
         model={{
           header: model.header,
           headerErrors: model.headerErrors,
@@ -193,7 +195,7 @@ function DraftBody({ model, grid, actions, slots, onSendKey }: { model: DraftPag
             </Field>
           )
         }
-      />
+      />}
       {headerProblems.length > 0 ? (
         <ul className="fw-od-notes">
           {headerProblems.map((problem, index) => (
@@ -209,23 +211,17 @@ function DraftBody({ model, grid, actions, slots, onSendKey }: { model: DraftPag
   )
 }
 
-/** The draft's lines on THE grid. */
-function Lines({ model, grid, request, actions }: { model: DraftPageModel; grid: DraftGridHost; request: DraftView['request'] | null; actions?: OrderLinesActions }) {
-  const { t, locale } = useDraftWords()
-  const styles: readonly ModelStyle[] = model.styles ?? []
-  const kinds: NewDesignKind[] = model.kinds ? [...model.kinds] : (request?.madeToMeasure?.garmentTypes ?? []).map((type) => ({ code: type.code, words: type.words[locale] }))
-  const lines: OrderLinesModel = {
-    rows: request ? lineRowsOfDraft(request, { styles, kinds, toMessage: true /* owr-s1-f4 */ }) : [],
+/** The order's lines on THE grid. */
+function Lines({ model, grid, request, actions }: { model: DraftPageModel; grid: DraftGridHost; request: DraftView['request'] | null; actions?: DraftLinesActions }) {
+  const { t } = useDraftWords()
+  const lines: DraftLinesModel = {
     mode: !request || request.status === 'DRAFT' ? 'draft' : 'sent',
     columns: ownColumnsOfRecord(request?.ownColumns),
-    styles,
-    kinds,
+    styles: model.styles ?? [],
     prices: model.prices ?? null,
-    pending: false,
+    sentAdds: model.sentAdds === true,
     removed: request?.removedLines ?? [],
     writeHeld: model.writeHeld,
-    saving: [],
-    columnsDoor: false,
     door: 'office',
   }
   return (

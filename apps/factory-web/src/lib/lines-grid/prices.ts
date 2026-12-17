@@ -70,13 +70,20 @@ export function priceCheckCounts(checks: readonly PriceCheck[]): { readonly same
 }
 
 // ---- the Status column (O1) --------------------------------------------------------------------------------------------------------
-export const LINE_STATES = ['CONFIRMED', 'NEW', 'CHANGE', 'COUNTER', 'NOT_ASKED', 'REFUSED', 'TAKEN_OUT'] as const
+/**
+ * CHANGE_REFUSED is a line that stays on the order as it was (a change of it was refused); REFUSED a new line the factory does not make.
+ * TAKEN_BACK is a new line asked no more: by the customer, or because the order ended (its words never say by whom).
+ */
+export const LINE_STATES = ['CONFIRMED', 'NEW', 'CHANGE', 'COUNTER', 'NOT_ASKED', 'NOT_SAVED', 'REFUSED', 'CHANGE_REFUSED', 'TAKEN_OUT', 'TAKEN_BACK'] as const
 export type LineState = (typeof LINE_STATES)[number]
 export type StateTone = 'success' | 'warning' | 'info' | 'neutral'
 
-/** A state as the cell draws it: its words' key, its tone, and the office's verb on a waiting row (Confirm… / Answer…). */
-export function stateFaceOf(state: LineState, door: 'office' | 'portal'): { readonly words: string; readonly tone: StateTone; readonly verb: 'confirm' | 'answer' | null } {
-  const tone: StateTone = state === 'CONFIRMED' ? 'success' : state === 'NOT_ASKED' ? 'info' : state === 'REFUSED' || state === 'TAKEN_OUT' ? 'neutral' : 'warning'
-  const verb = door === 'office' ? (state === 'NEW' ? 'confirm' : state === 'CHANGE' || state === 'COUNTER' ? 'answer' : null) : null
-  return { words: `state.${state}`, tone, verb }
+export type StateVerb = 'confirm' | 'answer' | 'see' | 'again'
+const TONES: Readonly<Record<LineState, StateTone>> = Object.freeze({ CONFIRMED: 'success', NEW: 'warning', CHANGE: 'warning', COUNTER: 'warning', NOT_ASKED: 'info', NOT_SAVED: 'info', REFUSED: 'neutral', CHANGE_REFUSED: 'neutral', TAKEN_OUT: 'neutral', TAKEN_BACK: 'neutral' })
+/** Whose turn it is has the verb: the office confirms a new line and answers a change (a counter-offer it only sees); the customer answers that one, and asks a refused line again. */
+const VERBS: Readonly<Record<'office' | 'portal', Partial<Readonly<Record<LineState, StateVerb>>>>> = Object.freeze({ office: { NEW: 'confirm', CHANGE: 'answer', COUNTER: 'see' }, portal: { COUNTER: 'answer', REFUSED: 'again' } })
+
+/** A state as the cell draws it: its words' key, its tone, and the reader's verb on the row (Confirm… / Answer…). */
+export function stateFaceOf(state: LineState, door: 'office' | 'portal'): { readonly words: string; readonly tone: StateTone; readonly verb: StateVerb | null } {
+  return { words: `state.${state}`, tone: TONES[state], verb: VERBS[door][state] ?? null }
 }

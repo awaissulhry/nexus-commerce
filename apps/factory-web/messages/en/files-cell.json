@@ -43,7 +43,8 @@
     "cancel": "Cancel",
     "scanning": "Being checked for viruses…",
     "uploading": "Going up…",
-    "failed": "Did not go up: try again."
+    "failed": "Did not go up: try again.",
+    "openFailed": "“{name}” could not be opened. Try again."
   },
   "refused": {
     "full_one": "Not added: an order holds {count} file at most.",

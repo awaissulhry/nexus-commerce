@@ -35,6 +35,8 @@ import { officeSaveRows } from './rows'
  *   - CARRIED AT CONFIRM: the draft's layout onto the order, a line's own address onto its order line; the next draft starts with the
  *     last layout; either door changes the order's layout afterwards
  *   - MONEY WALL: a Designer's answer has no price (unchanged), and a Designer sends none (403)
+ *   - PEOPLE BY NUMBER (session 2 PR 4): a made-to-measure row typed 3 has 3 people nobody named; fewer takes away only those, else the row
+ *     is refused and says who is filled in; a size typed takes them off with it; after the send the customer's portal changes none (409)
  */
 
 let h: Harness
@@ -223,6 +225,78 @@ describe('s2-grid: many rows in one write', { timeout: SLOW_TEST_TIMEOUT_MS }, (
     // the record answers it on the line
     const typed = (answer.request.customLines as Json[]).find((line) => line.key === 'to-typed')!
     expect(typed.shipTo).toEqual(ROAD)
+  })
+})
+
+describe('s2-sent-lines: the number typed on a made-to-measure row is its people', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const peopleOf = (lineId: string) => admin(`SELECT id, seq, name, number, "measureBy"::text AS "measureBy", size, note FROM "PortalOrderRequestPerson" WHERE "lineId" = $1 ORDER BY seq`, [lineId])
+  const rows = (id: string, version: number, ...asked: Json[]) => ok(browsers.buyer, 'PUT', rowsUrl(id), { version, rows: asked })
+  const custom = (answer: Json, lineId: string) => (answer.request.customLines as Json[]).find((line) => line.id === lineId)!
+
+  it('3 makes three people with no name yet, measured later; the same number changes nothing; more adds, fewer takes the last away', async () => {
+    const made = await draft(browsers.buyer, 'Made-up grid order, three made to measure')
+    const three = await rows(made.id, made.version, { key: 'mtm', styleId: jkt02, colourwayId: blk02, madeToMeasure: true, pieces: 3 })
+    expect(three.rows[0]).toMatchObject({ ok: true, lineId: expect.any(String) })
+    const lineId = three.rows[0].lineId as string
+    const open = { name: '', number: null, measureBy: 'LATER', size: null, note: null }
+    expect(await peopleOf(lineId)).toEqual([1, 2, 3].map((seq) => expect.objectContaining({ seq, ...open })))
+    expect(custom(three, lineId)).toMatchObject({ kind: 'MADE_TO_MEASURE', pieces: 3, quantity: null, people: [{ name: '' }, { name: '' }, { name: '' }] })
+    const ids = async () => (await peopleOf(lineId)).map((person) => person.id)
+    const first = await ids()
+    const same = await rows(made.id, three.request.version, { key: 'mtm', pieces: 3 })
+    expect(await ids()).toEqual(first)
+    const five = await rows(made.id, same.request.version, { key: 'mtm', pieces: 5 })
+    expect((await ids()).slice(0, 3)).toEqual(first)
+    expect(custom(five, lineId).pieces).toBe(5)
+    const two = await rows(made.id, five.request.version, { key: 'mtm', pieces: 2 })
+    expect(await ids()).toEqual(first.slice(0, 2))
+    // another cell of the row, or "made to measure" picked again with no number: its people stay
+    const note = await rows(made.id, two.request.version, { key: 'mtm', note: 'Made-up note' })
+    await rows(made.id, note.request.version, { key: 'mtm', madeToMeasure: true, size: null, pieces: null })
+    expect(await ids()).toEqual(first.slice(0, 2))
+    // the audit row keeps how many, never who
+    const audit = await one(`SELECT before, after FROM "AuditLog" WHERE "tenantId" = $1 AND "recordId" = $2 AND after ->> 'people' = '5' LIMIT 1`, [T, made.id])
+    expect(audit).toMatchObject({ before: { people: 3 }, after: { people: 5 } })
+  })
+
+  it('fewer than the people already filled in: the row is refused and says who, the other rows are saved; a named person goes by the people window', async () => {
+    const made = await draft(browsers.buyer, 'Made-up grid order, two people named')
+    const three = await rows(made.id, made.version, { key: 'mtm', styleId: jkt02, colourwayId: blk02, madeToMeasure: true, pieces: 3 })
+    const lineId = three.rows[0].lineId as string
+    const people = custom(three, lineId).people as Json[]
+    const url = `/portal/order-requests/${made.id}/lines/${lineId}/people`
+    // naming one: the people window (a size with no name is still refused there)
+    expect((await browsers.buyer.send('PUT', `${url}/${people[0]!.id}`, { version: three.request.version, measureBy: 'SIZE', size: '50' })).status).toBe(400)
+    const named = await ok(browsers.buyer, 'PUT', `${url}/${people[0]!.id}`, { version: three.request.version, name: 'Made-up Mario Rossi' })
+    const both = await ok(browsers.buyer, 'PUT', `${url}/${people[2]!.id}`, { version: named.request.version, name: 'Made-up Sara Blu', measureBy: 'SIZE', size: '48' })
+    const refused = await rows(made.id, both.request.version, { key: 'mtm', pieces: 1 }, { key: 'other', description: 'Made-up tags', pieces: 10 })
+    expect(refused.rows).toEqual([expect.objectContaining({ key: 'mtm', ok: false, lineId, code: 'PEOPLE_NAMED', words: expect.objectContaining({ en: expect.stringContaining('Made-up Mario Rossi, Made-up Sara Blu') }) }), expect.objectContaining({ key: 'other', ok: true })])
+    expect(await peopleOf(lineId)).toHaveLength(3)
+    // two: only the person nobody filled in goes, though it stands between the named ones
+    const two = await rows(made.id, refused.request.version, { key: 'mtm', pieces: 2 })
+    expect((await peopleOf(lineId)).map((person) => person.name)).toEqual(['Made-up Mario Rossi', 'Made-up Sara Blu'])
+    // a size typed would take the row off made to measure: its named people hold it
+    const off = await rows(made.id, two.request.version, { key: 'mtm', size: '50', pieces: 2 })
+    expect(off.rows[0]).toMatchObject({ ok: false, code: 'KIND_CHANGE' })
+    // customer B reads and writes nothing of it
+    expect((await browsers.other.send('PUT', rowsUrl(made.id), { version: off.request.version, rows: [{ key: 'mtm', lineId, pieces: 9 }] })).status).toBe(404)
+  })
+
+  it('a size typed takes the row off made to measure with the people nobody filled in; too many people is refused in words; sent, the portal changes none', async () => {
+    const made = await draft(browsers.buyer, 'Made-up grid order, off made to measure')
+    const three = await rows(made.id, made.version, { key: 'mtm', description: 'Made-up suits', madeToMeasure: true, pieces: 3 }, { key: 'full', description: 'Made-up team', madeToMeasure: true, pieces: 501 })
+    expect(three.rows[1]).toMatchObject({ ok: false, code: 'PEOPLE_FULL' })
+    const lineId = three.rows[0].lineId as string
+    const off = await rows(made.id, three.request.version, { key: 'mtm', size: '50', pieces: 4 })
+    expect(off.rows[0]).toMatchObject({ ok: true, lineId })
+    expect(await storedLine(lineId)).toMatchObject({ kind: 'DESCRIBED' })
+    expect(await storedSizes(lineId)).toEqual([['50', 4]])
+    expect(await peopleOf(lineId)).toEqual([])
+    const back = await rows(made.id, off.request.version, { key: 'mtm', size: null, madeToMeasure: true, pieces: 2 })
+    expect(await peopleOf(lineId)).toHaveLength(2)
+    const sent = await ok(browsers.buyer, 'POST', `/portal/order-requests/${made.id}/send`, { version: back.request.version })
+    expect((await browsers.buyer.send('PUT', rowsUrl(made.id), { version: sent.request.version, rows: [{ key: 'mtm', lineId, pieces: 3 }] })).status).toBe(409)
+    expect(await peopleOf(lineId)).toHaveLength(2)
   })
 })
 

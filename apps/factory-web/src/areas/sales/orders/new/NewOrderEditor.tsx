@@ -141,12 +141,13 @@ function Editor({ prefix, header, frame, onDiscarded, onMade, onOpen, onClose }:
   }
   // ---- end B-TH-231
 
+  const customerId = header?.partyId ?? null // the brand wall: no colour made for another customer is offered
   const readStyle = useCallback(
     (styleId: string) =>
-      getStyle(api, styleId)
+      getStyle(api, styleId, undefined, customerId)
         .then((style) => setStyles((known) => ({ ...known, [styleId]: style })))
         .catch(() => setStyles((known) => ({ ...known, [styleId]: null }))),
-    [api],
+    [api, customerId],
   )
 
   const loadHeader = useCallback(() => {
@@ -300,7 +301,7 @@ function Editor({ prefix, header, frame, onDiscarded, onMade, onOpen, onClose }:
             setComposer((current) => ({ ...current, chosen: null, picked: [] }))
             return
           }
-          getStyle(api, styleId)
+          getStyle(api, styleId, undefined, customerId)
             .then((style) => {
               setStyles((known) => ({ ...known, [styleId]: style }))
               setComposer((current) => ({ ...current, chosen: style, picked: [] }))

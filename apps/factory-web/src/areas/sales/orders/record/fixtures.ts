@@ -66,9 +66,11 @@ import { DETAIL_1043 } from '../../../finance/margins/demo/fixtures'
 import { TERMS } from '../../../finance/settings/terms/demo/fixtures' // F-OM-fx3 (W-27): Change payment terms… picks from the library
 // ---- end F-OM T.1
 // ---- F-OL-05 (Order LINES lane): the new Lines tab's cases — the draft of my changes, Review and save, two people, Add a style ----
-import { addLines, EMPTY_HISTORY, newLineKey, removeLine, setCell, setNewLine, type DraftHistory, type NewLine } from './lines-draft'
-import type { LinesTabModel, ReviewState } from './lines-tab-model'
-import { ADD_LINE_EMPTY, type AddLineState } from './add-line' // owr-s2-f2b (finish row 6)
+import type { RowCells } from '../../../../lib/lines-grid/model'
+import { orderGridLinesOf, sizeKey } from '../../../../lib/lines-grid/order/model'
+import { stepOf, typedCellsOf, typedCount } from '../../../../lib/lines-grid/order/typed'
+import { keepsALine, lostOf, officeLinesIn, officeSameOf, saveBodyOf, type ProductLeather } from './lines/office-model'
+import { NO_LINES_READS, type LinesTabModel, type ReviewState } from './lines-tab-model'
 import { serverFiguresOf } from './lines-table' // F-OL-09
 // ---- end F-OL-05
 import { OrderRecordView } from './view/OrderRecordView'
@@ -289,10 +291,6 @@ const PRICED_LOCKED: typeof ORDER_FILES = { ...ORDER_FILES, groups: ORDER_FILES.
 // ---- end F-CP-148
 // ---- F-SA-231b: the order read names each line's artwork files (the chip opens them in the thread's viewer) and, with
 // sales.measurements.view, a made-to-measure line's rider (name, garment, revision — never a measurement) ----
-const ARTWORK_FILES = [
-  { fileId: '0190f0e2-5353-7000-8000-000000000001', name: 'Logo ricamo petto.pdf', contentType: 'application/pdf', sizeBytes: 182_000 },
-  { fileId: '0190f0e2-5353-7000-8000-000000000002', name: 'Toppa manica.png', contentType: 'image/png', sizeBytes: 96_000 },
-]
 const DEMO_RIDER = { profileId: '0190f0e2-5454-7000-8000-000000000001', name: 'Demo Rider Uno', garmentType: 'JACKET', revision: 2 }
 const withUnit = (value: Order, rider: OrderLine['rider']): Order => {
   const red = value.lines[value.lines.length - 1]!
@@ -300,7 +298,6 @@ const withUnit = (value: Order, rider: OrderLine['rider']): Order => {
   const unit: OrderLine = { ...red, id: '0190f0e2-7171-7000-8000-000000000030', seq: 30, kind: 'MADE_TO_MEASURE', measurementProfileId: DEMO_RIDER.profileId, baseSize: '52', quantity: 1, netAmount: 61_000, vatAmount: 13_420, sizes: [{ size: null, quantity: 1, unitPrice: null, progress: one }], progress: one, closedShort: null, artwork: [], artworkCount: 0, rider }
   return { ...value, lines: [...value.lines, unit] }
 }
-const withArtwork = (value: Order): Order => ({ ...value, lines: value.lines.map((line, index) => (index === 0 ? { ...line, artwork: ARTWORK_FILES, artworkCount: ARTWORK_FILES.length } : line)) })
 // ---- end F-SA-231b
 const shipped = order('SHIPPED')
 const settled = order('SHIPPED', { settled: true })
@@ -344,47 +341,42 @@ const RECORDED = {
 export const amended = (value: Order): Order => ({ ...value, amendments: AMENDED_SUMMARY, reapprovalNeededAt: at(30, 11, 5), customerRef: 'PO-ESEMPIO-88B' })
 
 
-// ---- F-OL-05 (Order LINES lane): the Lines tab's state for a case — the draft of MY changes, Review and save, Add a style ----
+// ---- F-OL-05, session 2 PR 4: the Lines tab's state for a case — what I typed in the grid, Review and save ----
+/** The leathers of the style: the main one first. */
+export const LEATHERS: readonly ProductLeather[] = [
+  { id: '0190f0e2-1a00-7000-8000-0000000000a1', name: 'Pelle bovina esempio 1,2 mm', code: 'PEL-BOV-12' },
+  { id: '0190f0e2-1a00-7000-8000-0000000000a2', name: 'Canguro esempio', code: 'PEL-CAN-10' },
+]
 /** The tab's model with nothing typed yet (the style read), changed by `over`. */
 export function tabOf(over: Partial<LinesTabModel> = {}): LinesTabModel {
-  return { draft: EMPTY_HISTORY.draft, canUndo: false, clashes: [], moved: null, styles: { [STYLE_ID]: STYLE }, unlisted: new Set<string>(), review: null, addLine: null, addColour: null, askFailed: false, options: null, saving: false, leaving: false, figures: null, ...over }
+  return { typed: [], count: 0, lost: [], clashes: [], moved: null, styles: { [STYLE_ID]: STYLE }, leathers: { [STYLE_ID]: LEATHERS }, review: null, askFailed: false, options: null, saving: false, leaving: false, figures: null, sent: null, place: null, reads: NO_LINES_READS, ...over }
 }
-/** owr-s2-f2b (finish row 6): the "Add a line" window filled — the demo jacket (the customer's own design) in brown, a leather, 4 pieces as 2 × 50, 2 × 52. */
-function addLineCase(order: Order): AddLineState {
-  const styles = [
-    { ...STYLE_ROWS[0]!, brand: { id: order.partyId }, colourways: STYLE.colourways.map((colourway) => ({ id: colourway.id, code: colourway.code, name: colourway.name, listPriced: colourway.id !== BRN.id })) },
-    { ...STYLE_ROWS[1]!, brand: null },
-  ]
-  const leathers = [
-    { valueId: '0190f0e2-7a7a-7000-8000-000000000001', name: 'Kangaroo (made up)' },
-    { valueId: '0190f0e2-7a7a-7000-8000-000000000002', name: 'Vacchetta (made up)' },
-  ]
-  return { ...ADD_LINE_EMPTY, styles, model: `style:${STYLE_ID}` /* owr-s2-addline: the Model select's value */, style: STYLE, leathers, leatherId: leathers[0]!.valueId, colourwayId: BRN.id, pieces: '4', sizes: '2 × 50, 2 × 52' }
-}
-/** Brown of the demo style as a new row (Add a line / + Add a colour), its pieces typed in the table. */
-const BROWN_ROW: NewLine = { key: newLineKey(STYLE_ID, BRN.id), styleId: STYLE_ID, colourwayId: BRN.id, colour: `${BRN.code} · ${BRN.name}`, style: { code: STYLE.code, name: STYLE.name }, sizes: {}, price: '', description: '', note: '' }
-/** Three changes: black 50 and 52 one more, red removed, brown new with 50: 2 · 52: 2. */
-const threeChanges = (value: Order): DraftHistory => removeLine(blackAndBrown(value), value, LINE_RED)
-/** F-OL-09: black 50 and 52 one more, brown new with 50: 2 · 52: 2 — the draft AMEND_PREVIEW answers (its figures). */
-const blackAndBrown = (value: Order): DraftHistory => {
-  let history = setCell(EMPTY_HISTORY, value, LINE_BLK, '50', 3)
-  history = setCell(history, value, LINE_BLK, '52', 3)
-  history = addLines(history, value, [BROWN_ROW])
-  history = setNewLine(history, BROWN_ROW.key, { size: '50', pieces: 2 })
-  return setNewLine(history, BROWN_ROW.key, { size: '52', pieces: 2 })
-}
+/** What is typed in a case, by row: a size of an order line (`sizeKey`), or a new row (`r-…`). */
+export type TypedRows = Readonly<Record<string, RowCells>>
+const pieces = (value: number): RowCells => ({ pieces: { kind: 'number', value } })
+const brown = (size: string, count: number): RowCells => ({ product: { kind: 'pick', value: STYLE_ID, label: STYLE.name }, colour: { kind: 'pick', value: BRN.id, label: BRN.name }, size: { kind: 'words', text: size }, ...pieces(count) })
+/** F-OL-09: black 50 and 52 one more, brown new with 50: 2 · 52: 2 — what AMEND_PREVIEW answers (its figures). */
+const blackAndBrown: TypedRows = { [sizeKey(LINE_BLK, '50')]: pieces(3), [sizeKey(LINE_BLK, '52')]: pieces(3), 'r-brown-50': brown('50', 2), 'r-brown-52': brown('52', 2) }
+/** The same, and the red line taken out. */
+export const manyChanges = (value: Order): TypedRows => ({ ...blackAndBrown, ...Object.fromEntries((value.lines.find((line) => line.id === LINE_RED)?.sizes ?? []).map((size) => [sizeKey(LINE_RED, size.size!), pieces(0)])) })
 /** Black 50 one more (a cut size: a company rule may freeze it). */
-const oneMore50 = (value: Order): DraftHistory => setCell(EMPTY_HISTORY, value, LINE_BLK, '50', 3)
+export const oneMore50: TypedRows = { [sizeKey(LINE_BLK, '50')]: pieces(3) }
 /** Red 52 and 54 one fewer each (6 → 4 pieces). */
-const fewerRed = (value: Order): DraftHistory => setCell(setCell(EMPTY_HISTORY, value, LINE_RED, '52', 1), value, LINE_RED, '54', 1)
+const fewerRed: TypedRows = { [sizeKey(LINE_RED, '52')]: pieces(1), [sizeKey(LINE_RED, '54')]: pieces(1) }
 /** Black 50 one fewer under cut. */
-const fewerBlack50 = (value: Order): DraftHistory => setCell(EMPTY_HISTORY, value, LINE_BLK, '50', 1)
+const fewerBlack50: TypedRows = { [sizeKey(LINE_BLK, '50')]: pieces(1) }
 /** The Review window with the server's preview of the draft. */
 const reviewOf = (preview: AmendPreview | null, over: Partial<ReviewState> = {}): ReviewState => ({ phase: preview ? 'ready' : 'reading', key: 'design', preview, problem: null, words: '', ask: null, tell: { words: '' }, extraOutcome: null, fee: '', changedMeanwhile: false, ...over })
 /** The same preview as the API answers it to Sales (no price grain): no prices, no amounts — only "The amount changes". */
 const SALES_PREVIEW: AmendPreview = { ...AMEND_PREVIEW, amountChanges: true, diff: AMEND_PREVIEW.diff ? { lines: AMEND_PREVIEW.diff.lines, header: AMEND_PREVIEW.diff.header, prices: [], reacceptanceNeeded: AMEND_PREVIEW.diff.reacceptanceNeeded } : null }
-/** A case's tab holding `history` (Undo offered once something was typed). */
-const tabWith = (history: DraftHistory, over: Partial<LinesTabModel> = {}): LinesTabModel => tabOf({ draft: history.draft, canUndo: history.undo.length > 0, ...over })
+/** A case's tab with `rows` typed and not saved, as its container works them out. */
+export function tabWith(value: Order, rows: TypedRows, over: Partial<LinesTabModel> = {}): LinesTabModel {
+  const read = orderGridLinesOf({ lines: officeLinesIn(value, () => null), asks: [] }).rows
+  const typed = [stepOf(Object.entries(rows).map(([key, cells]) => ({ key, cells })), read)]
+  const cells = typedCellsOf(typed, read, officeSameOf(value))
+  const body = saveBodyOf(value, read, cells, () => STYLE, true, () => LEATHERS)
+  return tabOf({ typed, count: typedCount(cells, read), lost: lostOf(read, cells), sent: { of: body.of, keepsALine: keepsALine(body, value) }, ...over })
+}
 // ---- end F-OL-05
 
 /** A partly shipped order whose red line was closed short (2 pieces of 54 will not be made). */
@@ -480,11 +472,11 @@ const W2B_323 = [
   { id: 'w2b-323-materials-loading', label: 'W2b · Sales · Customer materials reading', model: d323('sales', production, {}, { materials: { value: null, problem: null } }) },
   { id: 'w2b-323-manager-lines', label: 'W2b · Production manager · Lines: frozen sizes and materials read-only (Plan held)', model: d323('manager', production) },
   // ---- F-OL-05 (Order LINES lane): the company's lock said on the cell before typing; a frozen change is the SAME Review window ----
-  { id: 'lines-locked', label: 'Lines · Sales · Black 48 · 50 locked by the company\'s rule (the lock line, the 🔒 on the cell, said before typing)', model: d323('sales', asSales(production), { linesTab: tabOf() }) }, // B-CP-011
-  { id: 'lines-review-locked', label: 'Lines · Owner · Review and save: locked by the company\'s rule — the customer is asked (the rule), the change fee optional (0 allowed)', model: d323('owner', production, { linesTab: tabWith(oneMore50(production), { review: reviewOf(frozenPreview as unknown as AmendPreview) }) }) },
-  { id: 'lines-review-locked-sales', label: 'Lines · Sales · Review and save, locked: no money anywhere — no fee, the customer is asked (no charge)', model: noPrice(d323('sales', asSales(production), { linesTab: tabWith(oneMore50(asSales(production)), { review: reviewOf(frozenPreview as unknown as AmendPreview) }) })) },
-  { id: 'lines-changing', label: 'Lines · Owner · Three changes in place: "was 2" on black 50 and 52, red struck with Put back, brown New — the bar "3 changes not saved"', model: d323('owner', confirmed, { linesTab: tabWith(threeChanges(confirmed)) }) },
-  { id: 'lines-review-blocked', label: 'Lines · Sales · Review and save: locked for good (finished pieces) — Save changes held', model: d323('sales', asSales(production), { linesTab: tabWith(oneMore50(asSales(production)), { review: reviewOf(frozenPreview as unknown as AmendPreview) }) }, { freeze: { value: FREEZE_FINISHED, problem: null } }) },
+  { id: 'lines-locked', label: 'Lines · Sales · Black 48 · 50 locked by the company\'s rule (said on the cell before it is typed in)', model: d323('sales', asSales(production), { linesTab: tabOf() }) }, // B-CP-011
+  { id: 'lines-review-locked', label: 'Lines · Owner · Review and save: locked by the company\'s rule — the customer is asked (the rule), the change fee optional (0 allowed)', model: d323('owner', production, { linesTab: tabWith(production, oneMore50, { review: reviewOf(frozenPreview as unknown as AmendPreview) }) }) },
+  { id: 'lines-review-locked-sales', label: 'Lines · Sales · Review and save, locked: no money anywhere — no fee, the customer is asked (no charge)', model: noPrice(d323('sales', asSales(production), { linesTab: tabWith(asSales(production), oneMore50, { review: reviewOf(frozenPreview as unknown as AmendPreview) }) })) },
+  { id: 'lines-changing', label: 'Lines · Owner · Changing: black 50 and 52 one more (blue, "was 2"), red taken out, brown new — the dark bar counts them', model: d323('owner', confirmed, { linesTab: tabWith(confirmed, manyChanges(confirmed)) }) },
+  { id: 'lines-review-blocked', label: 'Lines · Sales · Review and save: locked for good (finished pieces) — Save changes held', model: d323('sales', asSales(production), { linesTab: tabWith(asSales(production), oneMore50, { review: reviewOf(frozenPreview as unknown as AmendPreview) }) }, { freeze: { value: FREEZE_FINISHED, problem: null } }) },
   { id: 'w2b-323-changes', label: 'W2b · Sales · Changes on the depth read (F-OC T.1): Can it still change? (black 48 · 50 need the customer’s yes) and What changed — revision 3 waits for their yes, revision 2 refused by our approval (Restore as before…)', model: d323('sales', amended(production), { tab: 'changes' }) },
   { id: 'w2b-323-changes-yes', label: 'W2b · Sales · Changes: our approval of revision 3 waits — Can it still change? holds Change the lines › ("See it ↑")', model: d323('sales', amended(production), { tab: 'changes' }, { changes: { value: CHANGES_WAITING_YES, problem: null } }) },
   { id: 'w2b-323-changes-no-rules', label: 'W2b · Sales · Changes: the company keeps no freeze rule and nothing is on the floor yet; one revision (the customer PO)', model: d323('sales', production, { tab: 'changes' }, { freeze: { value: FREEZE_NONE, problem: null }, changes: { value: CHANGES_NONE, problem: null } }) },
@@ -782,10 +774,10 @@ const ELSEWHERE_ROW: ShipmentRow = {
 const withShipments = (rows: ShipmentRow[]): Order => ({ ...shipped, chain: { ...shipped.chain, shipments: rows } })
 const F_OP_129: DesignCase<RecordCase>[] = [
   // ---- F-OL-05: the Review window's production part (was the edit strip): each work order follows now or waits for production ----
-  { id: 'lines-review-wo-sales', label: 'Lines · Sales · Review and save: WO-00023 (a draft) follows now; WO-00022 is released — it waits for production, decided on this page', model: base('sales', asSales(production), { linesTab: tabWith(fewerRed(asSales(production)), { review: reviewOf(redPreview(false)) }) }) }, // B-CP-011
-  { id: 'lines-review-wo-owner', label: 'Lines · Owner · Review and save: both work orders follow in the click (R-4); WO-00022\'s work sheet is printed again', model: base('owner', production, { linesTab: tabWith(fewerRed(production), { review: reviewOf(redPreview(true)) }) }) },
-  { id: 'lines-review-outcome', label: 'Lines · Owner · Review and save under cut: 1 piece of 50 is already cut — "Leave the cut pieces to production" picked for you', model: base('owner', production, { linesTab: tabWith(fewerBlack50(production), { review: reviewOf(OUTCOME_PREVIEW, { extraOutcome: 'LEFTOVER' }) }) }) },
-  { id: 'lines-review-outcome-none', label: 'Lines · Owner · Review and save under cut, nothing picked yet: Save changes held until its outcome is picked', model: base('owner', production, { linesTab: tabWith(fewerBlack50(production), { review: reviewOf(OUTCOME_PREVIEW) }) }) },
+  { id: 'lines-review-wo-sales', label: 'Lines · Sales · Review and save: WO-00023 (a draft) follows now; WO-00022 is released — it waits for production, decided on this page', model: base('sales', asSales(production), { linesTab: tabWith(asSales(production), fewerRed, { review: reviewOf(redPreview(false)) }) }) }, // B-CP-011
+  { id: 'lines-review-wo-owner', label: 'Lines · Owner · Review and save: both work orders follow in the click (R-4); WO-00022\'s work sheet is printed again', model: base('owner', production, { linesTab: tabWith(production, fewerRed, { review: reviewOf(redPreview(true)) }) }) },
+  { id: 'lines-review-outcome', label: 'Lines · Owner · Review and save under cut: 1 piece of 50 is already cut — "Leave the cut pieces to production" picked for you', model: base('owner', production, { linesTab: tabWith(production, fewerBlack50, { review: reviewOf(OUTCOME_PREVIEW, { extraOutcome: 'LEFTOVER' }) }) }) },
+  { id: 'lines-review-outcome-none', label: 'Lines · Owner · Review and save under cut, nothing picked yet: Save changes held until its outcome is picked', model: base('owner', production, { linesTab: tabWith(production, fewerBlack50, { review: reviewOf(OUTCOME_PREVIEW) }) }) },
   { id: 'f-op-129-ship-tracking', label: 'F-OP-129 · Owner · Shipments: "BRT, booked by hand" with its typed number, No live tracking and Track ›; GLS labels with their parcel numbers (typing held: labels bought)', model: base('owner', withShipments([TYPED_ROW, LABELLED_ROW]), { tab: 'shipments' }) },
   { id: 'f-op-129-ship-tracking-sales', label: 'F-OP-129 → F-OS-101 · Sales · Shipments: the typed number read only, no door (D2: hidden without the right, never held)', model: base('sales', withShipments([{ ...TYPED_ROW, mayTypeTracking: { allowed: false, code: 'NO_RIGHT', why: null } }]), { tab: 'shipments' }) },
   { id: 'f-op-129-ship-shared', label: 'F-OP-129 · Owner · Shipments: a shared shipment — "Also carries SO-2026-0151" (its link)', model: base('owner', withShipments([SHARED_ROW, TYPED_ROW]), { tab: 'shipments' }) },
@@ -1224,12 +1216,11 @@ export const designScreen = defineDesignScreen<RecordCase>({
     {
       id: 'lines-cost-changed',
       label: 'Owner · Lines: cost changed since priced (B-W2b-380)',
-      model: base('owner', confirmed, { lineCost: (line) => createElement(CostChangedMark, { change: line.seq === 10 ? 4.2 : line.seq === 20 ? -1.5 : 0, currency: confirmed.currency }) }),
+      model: base('owner', confirmed, { lineCost: (line) => (line.seq === 10 || line.seq === 20 ? createElement(CostChangedMark, { change: line.seq === 10 ? 4.2 : -1.5, currency: confirmed.currency }) : null) }),
       note: 'The mark beside a line whose revision costs more or less today than when it was priced; nothing where it did not move or without the cost grain.',
     },
     { id: 'manager-lines', label: 'Production manager · Lines: no money; read-only', model: base('manager', paidNotSent) },
     // ---- F-SA-231b ----
-    { id: 'lines-artwork-viewer', label: 'F-SA-231b · Sales · Lines: "Artwork (2)" opens both files in the thread’s viewer (the read names them; ← / → walk them)', model: base('sales', withArtwork(production)) },
     { id: 'lines-mtm-rider', label: 'F-SA-231b · Sales · Lines: a made-to-measure unit names its rider (name, garment, revision) — never a measurement', model: base('sales', withUnit(production, DEMO_RIDER)) },
     { id: 'lines-mtm-no-right', label: 'F-SA-231b · Finance · Lines: without the measurements right the unit says only "Made to measure"', model: base('finance', withUnit(production, null)) },
     // ---- end F-SA-231b
@@ -1358,27 +1349,24 @@ export const designScreen = defineDesignScreen<RecordCase>({
     { id: 'no-permission', label: 'No permission (orders.view over its company and customer)', model: { ...base('sales', confirmed), record: { ...base('sales', confirmed).record, order: { status: 'forbidden' } } } },
     // ---- B-W2a-50: the order every day ------------------------------------------------------------------------------------
     // ---- F-OL-05 (Order LINES lane, plan v2): the Lines tab changed in place — no edit mode (look at 375 / 1440 / 1920, light + dark) ----
-    { id: 'lines-view', label: 'Lines · Owner · The tab: "14 pieces · 2 lines · Ready by …", one table per style, thin boxes, Unit price and Line total, the totals', model: base('owner', production, { linesTab: tabOf() }), note: 'Keyboard: Tab walks the boxes, Enter goes down, Esc puts a box back, ⌘Z takes the last edit back, ⌘S opens Review and save.' },
-    { id: 'lines-sales', label: 'Lines · Sales · No money anywhere: no price column, no totals; one line why; boxes for sizes and notes', model: base('sales', asSales(production), { linesTab: tabOf() }) }, // B-CP-011
-    { id: 'lines-sales-changing', label: 'Lines · Sales · Changing: "was 2", the bar — and still no money (the draft holds no price)', model: base('sales', asSales(confirmed), { linesTab: tabWith(threeChanges(asSales(confirmed))) }) }, // B-CP-011
-    { id: 'lines-read-only', label: 'Lines · Read-only · Plain numbers, no box, no Add a style, no ⋯, no bar', model: readOnlyCase(base('sales', asSales(production), { linesTab: tabOf() })) },
-    { id: 'lines-undo', label: 'Lines · Owner · One change: "1 change not saved · Undo last edit"', model: base('owner', confirmed, { linesTab: tabWith(oneMore50(confirmed)) }) },
-    { id: 'lines-review', label: 'Lines · Owner · Review and save: what changes per line, the total before → after, Why (optional), the tick "Ask … to accept the new order" (the total goes up)', model: base('owner', confirmed, { linesTab: tabWith(threeChanges(confirmed), { review: reviewOf({ ...AMEND_PREVIEW, totalUp: true, amountChanges: true }) }) }) },
+    { id: 'lines-view', label: 'Lines · Owner · The grid: one row per size, Factory price beside the customer\'s own, Same?, Line total; Charges and Totals under it', model: base('owner', production, { linesTab: tabOf() }), note: 'Keyboard: the arrows walk the cells, a letter types over, ⌘Z takes the last change back, ⌘S opens Review and save, n goes to the next new line.' },
+    { id: 'lines-sales', label: 'Lines · Sales · No money anywhere: no price column, no word of one, no totals', model: base('sales', asSales(production), { linesTab: tabOf() }) }, // B-CP-011
+    { id: 'lines-sales-changing', label: 'Lines · Sales · Changing, the bar — and still no money (what is typed holds no price)', model: base('sales', asSales(confirmed), { linesTab: tabWith(asSales(confirmed), manyChanges(asSales(confirmed))) }) }, // B-CP-011
+    { id: 'lines-read-only', label: 'Lines · Read-only · The same grid, read: no empty row, no ⋯ act, no bar', model: readOnlyCase(base('sales', asSales(production), { linesTab: tabOf() })) },
+    { id: 'lines-undo', label: 'Lines · Owner · One change: "1 change not saved · Undo · Discard · Review and save…"', model: base('owner', confirmed, { linesTab: tabWith(confirmed, oneMore50) }) },
+    { id: 'lines-review', label: 'Lines · Owner · Review and save: what changes per line, the total before → after, Why (optional), the tick "Ask … to accept the new order" (the total goes up)', model: base('owner', confirmed, { linesTab: tabWith(confirmed, manyChanges(confirmed), { review: reviewOf({ ...AMEND_PREVIEW, totalUp: true, amountChanges: true }) }) }) },
     // ---- F-OL-10 (Order LINES lane): the tick off, and the tab at 375 ----
-    { id: 'lines-review-tick-off', label: 'Lines · Owner · Review and save with the tick taken off: "Not ticked: they are not asked." — Save changes asks the customer nothing', model: base('owner', confirmed, { linesTab: tabWith(threeChanges(confirmed), { review: reviewOf({ ...AMEND_PREVIEW, totalUp: true, amountChanges: true }, { ask: false }) }) }) },
-    { id: 'lines-phone', label: 'Lines · Owner · Changing at 375 px: each colour row a card (its sizes five to a row, each named by its size, "was 2" under the box), the save bar wraps — sentence + Undo, then Discard + Review and save…', model: base('owner', confirmed, { linesTab: tabWith(threeChanges(confirmed)) }), note: 'Look at it at 375 px (and 1440 / 1920), light and dark: no sideways scroll.' },
+    { id: 'lines-review-tick-off', label: 'Lines · Owner · Review and save with the tick taken off: "Not ticked: they are not asked." — Save changes asks the customer nothing', model: base('owner', confirmed, { linesTab: tabWith(confirmed, manyChanges(confirmed), { review: reviewOf({ ...AMEND_PREVIEW, totalUp: true, amountChanges: true }, { ask: false }) }) }) },
+    { id: 'lines-phone', label: 'Lines · Owner · Changing at 390 px: each row a card, the dark bar above the page\'s foot', model: base('owner', confirmed, { linesTab: tabWith(confirmed, manyChanges(confirmed)) }), note: 'Look at it at 375 px (and 1440 / 1920), light and dark: no sideways scroll.' },
     // ---- end F-OL-10
-    { id: 'lines-review-sales', label: 'Lines · Sales · Review and save: the pieces only, "The amount changes" — never which way; the tick on', model: base('sales', asSales(confirmed), { linesTab: tabWith(threeChanges(asSales(confirmed)), { review: reviewOf(SALES_PREVIEW) }) }) }, // B-CP-011
-    { id: 'lines-review-reading', label: 'Lines · Owner · Review and save: working out what changes (Save changes held)', model: base('owner', confirmed, { linesTab: tabWith(threeChanges(confirmed), { review: reviewOf(null) }) }) },
-    { id: 'lines-review-problems', label: 'Lines · Owner · Review and save: refused by place, in words (Save changes held)', model: base('owner', production, { linesTab: tabWith(threeChanges(production), { review: reviewOf(AMEND_PREVIEW_PROBLEMS) }) }) },
-    { id: 'lines-review-moved', label: 'Lines · Owner · Review and save: someone saved meanwhile — said at the top, the preview asked again', model: base('owner', confirmed, { linesTab: tabWith(threeChanges(confirmed), { review: reviewOf({ ...AMEND_PREVIEW, totalUp: true, amountChanges: true }, { changedMeanwhile: true }) }) }) },
-    { id: 'lines-moved', label: 'Lines · Owner · Someone saved meanwhile: "Bea Esempio saved a change at 10:42: line 10 (BLK · Nero) moved. Your changes are kept." · a cell both changed: Keep mine / Take theirs', model: base('owner', confirmed, { linesTab: tabWith(oneMore50(confirmed), { moved: { by: 'Bea Esempio', at: at(29, 10, 42), lineIds: [LINE_BLK], gone: [] }, clashes: [{ lineId: LINE_BLK, field: { kind: 'size', size: '50' }, mine: '3', theirs: '4' }] }) }) },
+    { id: 'lines-review-sales', label: 'Lines · Sales · Review and save: the pieces only, "The amount changes" — never which way; the tick on', model: base('sales', asSales(confirmed), { linesTab: tabWith(asSales(confirmed), manyChanges(asSales(confirmed)), { review: reviewOf(SALES_PREVIEW) }) }) }, // B-CP-011
+    { id: 'lines-review-reading', label: 'Lines · Owner · Review and save: working out what changes (Save changes held)', model: base('owner', confirmed, { linesTab: tabWith(confirmed, manyChanges(confirmed), { review: reviewOf(null) }) }) },
+    { id: 'lines-review-problems', label: 'Lines · Owner · Review and save: refused by place, in words (Save changes held)', model: base('owner', production, { linesTab: tabWith(production, manyChanges(production), { review: reviewOf(AMEND_PREVIEW_PROBLEMS) }) }) },
+    { id: 'lines-review-moved', label: 'Lines · Owner · Review and save: someone saved meanwhile — said at the top, the preview asked again', model: base('owner', confirmed, { linesTab: tabWith(confirmed, manyChanges(confirmed), { review: reviewOf({ ...AMEND_PREVIEW, totalUp: true, amountChanges: true }, { changedMeanwhile: true }) }) }) },
+    { id: 'lines-moved', label: 'Lines · Owner · Someone saved meanwhile: "Bea Esempio saved a change at 10:42: line 10 (BLK · Nero) moved. Your changes are kept." · a cell both changed: Keep mine / Take theirs', model: base('owner', confirmed, { linesTab: tabWith(confirmed, oneMore50, { moved: { by: 'Bea Esempio', at: at(29, 10, 42), lineIds: [LINE_BLK], gone: 0 }, clashes: [{ rowId: sizeKey(LINE_BLK, '50'), cell: 'pieces' }] }) }) },
     { id: 'lines-ask-failed', label: 'Lines · Owner · Saved, but the ask could not be sent: "Ask again" (the save stands)', model: base('owner', confirmed, { linesTab: tabOf({ askFailed: true }), notice: { tone: 'success', words: { key: 'save.done.plain' } } }) }, // F-OC-304: the ask did not go — the save alone
-    { id: 'lines-add-line', label: 'Lines · Owner · Add a line (owr-s2-f2b, P oplus.js:112): the model (Your designs · The factory\'s range), Material, Colour (this model has three), Pieces, "Sizes — they can come later" as pieces × size', model: base('owner', confirmed, { linesTab: tabOf({ addLine: addLineCase(confirmed) }) }) },
-    { id: 'lines-add-line-sales', label: 'Lines · Sales · Add a line: brown has no list price for this customer — "Add the line" held (someone who sees prices adds it)', model: base('sales', asSales(confirmed), { linesTab: tabOf({ addLine: addLineCase(asSales(confirmed)) }) }) }, // B-CP-011
-    { id: 'lines-add-colour', label: 'Lines · Owner · + Add a colour: brown (not on the order yet), "Copy the sizes of: BLK · Nero"', model: base('owner', confirmed, { linesTab: tabOf({ addColour: { styleId: STYLE_ID } }) }) },
-    { id: 'lines-figures', label: 'Lines · Owner · Changing, the preview back: each line total and the totals are the SERVER\'s figures ("was" beside them); before it answers the table shows its own estimate', model: base('owner', confirmed, { linesTab: tabWith(blackAndBrown(confirmed), { figures: serverFiguresOf(AMEND_PREVIEW, confirmed) }) }) }, // F-OL-09
-    { id: 'lines-leave', label: 'Lines · Owner · An in-app link away from the order with 3 changes not saved: "Leave with 3 changes not saved?" — Stay / Leave and discard (asked on any tab; another tab of the order asks nothing)', model: base('owner', confirmed, { tab: 'overview', linesTab: tabWith(threeChanges(confirmed), { leaving: true }) }) }, // F-OL-07
+    { id: 'lines-figures', label: 'Lines · Owner · Changing, the preview back: the totals are the SERVER\'s figures; before it answers they are the saved ones', model: base('owner', confirmed, { linesTab: tabWith(confirmed, blackAndBrown, { figures: serverFiguresOf(AMEND_PREVIEW) }) }) }, // F-OL-09
+    { id: 'lines-leave', label: 'Lines · Owner · An in-app link away from the order with changes not saved: Stay / Leave and discard (asked on any tab; another tab of the order asks nothing)', model: base('owner', confirmed, { tab: 'overview', linesTab: tabWith(confirmed, manyChanges(confirmed), { leaving: true }) }) }, // F-OL-07
     { id: 'lines-partly-shipped', label: 'Lines · Sales · Partly shipped: plain numbers and today\'s held words (changes on a partly shipped order come later)', model: base('sales', order('PARTLY_SHIPPED'), { linesTab: tabOf() }) },
     { id: 'amended-band', label: 'W2a · Sales · An amended order: “Amended · rev 2”, waiting for the customer to accept again', model: base('sales', amended(production)) },
     { id: 'close-lines-dialog', label: 'W2a · Sales · Close remaining lines: what will not be made or shipped, the reason, the reversal', model: base('sales', order('PARTLY_SHIPPED'), { dialog: { kind: 'closeLines' }, draft: { reason: 'Il cliente non vuole il resto.' } }) },

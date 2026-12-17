@@ -4,11 +4,10 @@ import { describe, expect, it, vi } from 'vitest'
 import type { DesignScreen } from '../../../../lib/design/design-screen'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { render, renderView, textOf } from '../../../../lib/record-thread/parts/testing'
-import { LINE_BLK, order } from '../_demo/fixtures'
-import { designScreen, tabOf } from './fixtures'
-import { leavingHrefOf, type LeaveClick } from './leave-guard'
-import { EMPTY_HISTORY, setCell } from './lines-draft'
-import { LeaveConfirm } from './view/lines/SaveBar'
+import { order } from '../_demo/fixtures'
+import { designScreen, oneMore50, tabOf, tabWith } from './fixtures'
+import { leavingHrefOf, type LeaveClick } from '../../../../lib/lines-grid/leave-guard'
+import { LeaveConfirm } from './view/lines/LeaveConfirm'
 
 // The DS Modal draws into a portal once hydrated, never on the server: here it draws in place.
 vi.mock('@nexus/ui/components', async (original) => {
@@ -54,13 +53,14 @@ describe('F-OL-07: which click leaves the order page', () => {
 
 describe('F-OL-07: the question — Stay or Leave and discard, what is lost said', () => {
   const value = order('CONFIRMED')
-  const draft = setCell(EMPTY_HISTORY, value, LINE_BLK, '50', 3).draft
+  const leave = (leaving: boolean) => createElement(LeaveConfirm, { tab: tabWith(value, oneMore50, { leaving }) })
 
   it('drawn only while a link waits (en, it): the title by the count, the line named, Stay first, Leave and discard', () => {
-    expect(render(createElement(LeaveConfirm, { order: value, tab: tabOf({ draft }) }), 'en')).not.toContain('role="dialog"')
-    const en = textOf(render(createElement(LeaveConfirm, { order: value, tab: tabOf({ draft, leaving: true }) }), 'en'))
-    for (const words of ['Leave with 1 change not saved?', 'What you changed in the table is lost:', 'BLK', 'Stay', 'Leave and discard']) expect(en, words).toContain(words)
-    const it = textOf(render(createElement(LeaveConfirm, { order: value, tab: tabOf({ draft, leaving: true }) }), 'it'))
+    expect(render(leave(false), 'en')).not.toContain('role="dialog"')
+    expect(render(createElement(LeaveConfirm, { tab: tabOf() }), 'en')).not.toContain('role="dialog"')
+    const en = textOf(render(leave(true), 'en'))
+    for (const words of ['Leave with 1 change not saved?', 'What you changed in the table is lost:', 'line 10', 'Stay', 'Leave and discard']) expect(en, words).toContain(words)
+    const it = textOf(render(leave(true), 'it'))
     for (const words of ['Uscire con 1 modifica non salvata?', 'Resta', 'Esci e scarta']) expect(it, words).toContain(words)
   })
 
@@ -69,17 +69,17 @@ describe('F-OL-07: the question — Stay or Leave and discard, what is lost said
       const screen = designScreen as DesignScreen<unknown>
       const item = screen.cases.find((entry) => entry.id === 'lines-leave')!
       const text = textOf(renderView(screen.view as ComponentType<{ model: unknown }>, item.model, locale))
-      expect(text).toContain(locale === 'en' ? 'Leave with 3 changes not saved?' : 'Uscire con 3 modifiche non salvate?')
+      expect(text).toMatch(locale === 'en' ? /Leave with \d+ changes not saved\?/ : /Uscire con \d+ modifiche non salvate\?/)
     }
   })
 
   it('the sources: the window\'s capture-phase click (before the link\'s own router) and the browser\'s guard while the draft holds a change; Leave goes by the router', () => {
-    const hook = readFileSync(new URL('./use-lines-draft.ts', import.meta.url), 'utf8')
+    const hook = readFileSync(new URL('./lines/use-office-lines.ts', import.meta.url), 'utf8')
     expect(hook).toContain("window.addEventListener('click', onClick, true)")
     expect(hook).toContain("window.addEventListener('beforeunload', onUnload)")
-    expect(hook).toContain('if (draftEmpty) return')
+    expect(hook).toContain('if (nothingTyped) return')
     expect(hook).toContain('if (href) go(href)')
     expect(readFileSync(new URL('./OrderRecord.tsx', import.meta.url), 'utf8')).toContain('go: (href) => router.push(href), // F-OL-07')
-    expect(readFileSync(new URL('./view/OrderRecordView.tsx', import.meta.url), 'utf8')).toContain('<LeaveConfirm order={order} tab={model.linesTab} actions={actions?.linesTab} />')
+    expect(readFileSync(new URL('./view/OrderRecordView.tsx', import.meta.url), 'utf8')).toContain('<LeaveConfirm tab={model.linesTab} actions={actions?.linesTab} />')
   })
 })

@@ -19,6 +19,7 @@ import type { OrderPageModel } from '../../record/page/use-order-page'
 import type { DraftRecord } from '../../../../../lib/order-draft/schema'
 import { useDraftWords } from '../../../../../lib/order-draft/words'
 import { useFlowWords } from '../../record/flow-words'
+import { linesLeftOut } from '../../../../../lib/mockup-view/where-lines'
 import { CardInfo, LinesWhere, PeopleDoors, RestrictDoor, WhereHero } from '../../record/view/overview/FlowParts' // owr-s2-16b: + the card's ⓘ; owr-s2-38: + People's "+ Add people"
 import { NoCustomFieldCard } from '../../record/view/overview/FlowParts' // owr-buildc-f6 (row 18): the ONE empty Custom fields card, both pages
 import { remakeLinkOf, remakeOfWordsOf } from '../../record/view/overview/FlowParts' // owr-buildc-f5f6s (row 13): the remade order (only with its number)
@@ -215,7 +216,7 @@ export function DraftOverview({ record, page = null, life, number, customer, pre
               life={life}
               onAll={
                 <Button size="sm" variant="secondary" asChild>
-                  <Link href={linesHref}>{f('lm.where.allLines')}</Link>
+                  <Link href={linesHref}>{linesLeftOut(lines.length) ? f('lm.where.allLinesCount', { count: lines.length }) : f('lm.where.allLines')}</Link>
                 </Button>
               }
             />

@@ -10,7 +10,6 @@ import { actHeldOf, windowKeyOf } from '../../../lib/window-shell/model'
 import { shownGridOf } from '../../../lib/lines-grid/draft/model'
 import { DraftWindowBody, type DraftWindowModel } from '../../../lib/order-draft/view/DraftWindow'
 import { ReviewSendBody, type ReviewSendModel } from '../../../lib/order-draft/view/ReviewSendWindow'
-import { lineRowsOfDraft } from '../../../lib/order-lines/model'
 import { kindsRecord, TODAY } from '../neworder/design-data'
 import { draftListWords } from '../neworder/model'
 import { orderRowSchema, type OrderRow } from './api'
@@ -216,7 +215,7 @@ const windowModel = (over: Partial<DraftWindowModel> = {}): DraftWindowModel => 
     headerErrors: {},
     shipTo: [],
     today: TODAY,
-    lines: { rows: lineRowsOfDraft(record.request), mode: 'draft', columns: [], styles: [], kinds: [], prices: null, pending: false, removed: [], writeHeld: null, saving: [], columnsDoor: true, room: 'wide' },
+    lines: { mode: 'draft', columns: [], styles: [], prices: null, removed: [], writeHeld: null, door: 'portal' },
     files: { files: [], logos: [], sheets: [], uploading: [], open: true, addHeld: null, removeHeld: null, draftName: 'Remake of order 13' },
     side: { lines: 2, draft: true, stillOpen: [], openCount: 0 },
     sendHeld: null,

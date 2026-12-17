@@ -7,7 +7,8 @@ import { orderLogAnswerSchema, orderLogQuery, orderLogRowSchema, pictureSetAnswe
  * each (factory-domain sales/order-log/contract: the Shapes the web builders code against).
  */
 export const officeOrderLogContract = defineContract({ params: input({ orderId: id() }), querystring: orderLogQuery, response: { 200: orderLogAnswerSchema } })
-export const officeRequestLogContract = defineContract({ params: input({ requestId: id() }), querystring: orderLogQuery, response: { 200: orderLogAnswerSchema } })
+/** `lineId` (session 2 PR 4): the history of ONE line of the request — every row that names it, a row that names several lines too. */
+export const officeRequestLogContract = defineContract({ params: input({ requestId: id() }), querystring: orderLogQuery.extend({ lineId: id().optional() }), response: { 200: orderLogAnswerSchema } })
 export const portalOrderLogContract = defineContract({ params: input({ orderId: id() }), querystring: orderLogQuery, response: { 200: orderLogAnswerSchema } })
 export const portalRequestLogContract = defineContract({ params: input({ requestId: id() }), querystring: orderLogQuery, response: { 200: orderLogAnswerSchema } })
 

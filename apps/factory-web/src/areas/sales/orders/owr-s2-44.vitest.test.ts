@@ -2,9 +2,8 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
-import { AMEND_PREVIEW, LINE_BLK, order as demoOrder } from './_demo/fixtures'
+import { AMEND_PREVIEW, order as demoOrder } from './_demo/fixtures'
 import type { AmendPreview } from './api'
-import { EMPTY_HISTORY, setCell } from './record/lines-draft'
 import type { ReviewState } from './record/lines-tab-model'
 import { ReviewSave } from './record/view/lines/ReviewSave'
 import { addPeopleOf, requestChatOf } from './draft/view/DraftOverview'
@@ -108,10 +107,10 @@ describe('owr-s2-44 item 4a — S2-17: "+ Add people" on the Sent page opens the
 
 describe('owr-s2-44 item 4b — W-14e: the tick a grey card, Discard the design\'s ghost (the link colour), the phone change a card', () => {
   const production = demoOrder('IN_PRODUCTION')
-  const draft = setCell(EMPTY_HISTORY, production, LINE_BLK, '50', 3).draft
+  const rows = [{ key: 'a', what: 'Line 10 · Demo jacket', field: 'Sizes', before: '50: 2', after: '50: 3' }]
   const preview: AmendPreview = { ...AMEND_PREVIEW, ok: true, problems: [], amountChanges: true, totalUp: true }
   const review: ReviewState = { phase: 'ready', key: 'k', preview, problem: null, words: '', ask: null, tell: { words: '' }, extraOutcome: null, fee: '', changedMeanwhile: false }
-  const html = render(createElement(ReviewSave, { order: production, draft, review, seesPrices: true, freeze: null, floors: {}, saving: false }), 'en')
+  const html = render(createElement(ReviewSave, { order: production, rows, labelOf: () => null, review, seesPrices: true, freeze: null, saving: false }), 'en')
   const css = read('./record/view/lines/review-save.css')
 
   it('the ask\'s card: ticked (a rise), yet no DS "on" wash — the design\'s `.tick` is the same grey card ticked or not', () => {

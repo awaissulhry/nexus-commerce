@@ -12,7 +12,7 @@ import { newProductHeld, NEW_PRODUCT_NAME_MAX, PRODUCT_CELL_NS, type NewProduct,
  * product types, null while they are read); a picture if the person wants one. "Add to the line" hands it to the host, which makes the
  * customer's own design (only this customer and the factory see it) and puts it on the row at once.
  */
-export function NewProductWindow({ startName, kinds, busy, refusal, onCancel, onAdd }: { readonly startName: string; readonly kinds: readonly NewProductKind[] | null; readonly busy: boolean; readonly refusal: string | null; readonly onCancel: () => void; readonly onAdd: (product: NewProduct) => void }): ReactElement {
+export function NewProductWindow({ startName, kinds, busy, refusal, picture: takesPicture = true, onCancel, onAdd }: { readonly startName: string; readonly kinds: readonly NewProductKind[] | null; readonly busy: boolean; readonly refusal: string | null; /** false: no picture can go with it here (a confirmed order: it goes to the files of the line). */ readonly picture?: boolean; readonly onCancel: () => void; readonly onAdd: (product: NewProduct) => void }): ReactElement {
   const t = useT(PRODUCT_CELL_NS)
   const [name, setName] = useState(startName.slice(0, NEW_PRODUCT_NAME_MAX))
   const [kind, setKind] = useState('')
@@ -57,10 +57,12 @@ export function NewProductWindow({ startName, kinds, busy, refusal, onCancel, on
             ))}
           </Select>
         </Field>
-        <Field label={t('new.picture')}>
-          <FileDropzone accept=".png,.jpg,.jpeg,.webp" multiple={false} maxBytes={15 * 1024 * 1024} onFiles={(files) => setPicture(files[0] ?? null)} hint={picture ? picture.name : undefined} />
-        </Field>
-        <p className="fw-pc-quiet">{t('new.enough')}</p>
+        {takesPicture ? (
+          <Field label={t('new.picture')}>
+            <FileDropzone accept=".png,.jpg,.jpeg,.webp" multiple={false} maxBytes={15 * 1024 * 1024} onFiles={(files) => setPicture(files[0] ?? null)} hint={picture ? picture.name : undefined} />
+          </Field>
+        ) : null}
+        <p className="fw-pc-quiet">{t(takesPicture ? 'new.enough' : 'new.pictureLater')}</p>
         {refusal ? <Banner tone="danger" title={refusal} /> : null}
         {tried && held ? (
           <span id={`${nameId}-held`} className="fw-pc-quiet" role="status">

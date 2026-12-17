@@ -175,7 +175,8 @@ export async function lockRequest(tx: CommandTx, requestId: string, expected: nu
 
 /** What a draft's file shows (partner-readable columns: never who uploaded it, never a hold or a scan finding). */
 // s3-files (N11): + seriesId, sha256 (who sent it, what the reader may change: file-acts requestFileActsOf).
-export const DRAFT_FILE_COLUMNS = { id: true, recordType: true, recordId: true, category: true, kind: true, originalName: true, contentType: true, sizeBytes: true, status: true, version: true, createdAt: true, seriesId: true, sha256: true } as const satisfies Prisma.StoredFileSelect
+// s2-request-files: + priced, visibility (who is told of it: shown-files.ts), versionNo (its small picture).
+export const DRAFT_FILE_COLUMNS = { id: true, recordType: true, recordId: true, category: true, kind: true, originalName: true, contentType: true, sizeBytes: true, status: true, version: true, createdAt: true, seriesId: true, sha256: true, priced: true, visibility: true, versionNo: true } as const satisfies Prisma.StoredFileSelect
 export type DraftFileRow = Prisma.StoredFileGetPayload<{ select: typeof DRAFT_FILE_COLUMNS }>
 
 /**

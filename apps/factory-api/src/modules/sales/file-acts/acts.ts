@@ -25,6 +25,7 @@ import { portalUploadWords } from '@nexus/factory-domain/threads/partner/uploads
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import type { FileView } from '../../../platform/files/contract'
 import { contentWalledFor } from '../../../platform/files/content-wall'
+import { isRequestRecord, opensRequestFile } from '../../../platform/files/draft-read' // s2-draft-files
 import { completeUpload, contextOf, mayWrite, readOfficeReached, SELECT_FOR, systemCallerOf, tenantOf, viewOf, type OfficeRow } from '../../../platform/files/files'
 import { MADE_WORDS, madePapersOf } from '../../../platform/files/made'
 import { fileLivePartyId } from '../../../platform/files/record-scope'
@@ -444,9 +445,9 @@ interface PortalFile {
 
 /**
  * The customer's OWN file of the family as the person may change it now: found only through its record (another company's or
- * customer's, not shared with the party, priced without the price grain, walled: "File not found."), never a preview, portal.upload
- * over the order, the customer's own document (else 403 in words), on an order still going (not closed, withdrawn or refused), never a
- * request's measurement sheet (409 in words: ./rules.ts).
+ * customer's, not shared with the party, priced without the price grain, walled, a draft's for a person who keeps no drafts: "File not
+ * found."), never a preview, portal.upload over the order, the customer's own document (else 403 in words), on an order still going (not
+ * closed, withdrawn or refused), never a request's measurement sheet (409 in words: ./rules.ts).
  */
 async function portalOwnFile(app: FastifyInstance, request: FastifyRequest, fileId: string, status: 'AVAILABLE' | 'REMOVED' | 'PENDING_UPLOAD' | 'ANY_LIVE'): Promise<PortalFile> {
   const reader = portalReader(app, request)
@@ -458,6 +459,8 @@ async function portalOwnFile(app: FastifyInstance, request: FastifyRequest, file
   if (!file || file.partyId !== partyId || file.companyId !== reader.session.company.id || !file.visibility.includes('PARTNER') || !statusFits(file.status) || !mayOpenPriced(file, reader.seesPrices)) throw new NotFoundError('File not found.')
   const place = await system.withClient((client) => familyPlaceOf(client, file))
   if (!place || place.partyId !== partyId || place.companyId !== file.companyId) throw new NotFoundError('File not found.')
+  // s2-draft-files: a draft's file is changed only by who reads that draft (the same 404 as its read by id).
+  if (isRequestRecord(file.recordType) && !opensRequestFile(reader.actor, place.requestStatus === null ? null : { status: place.requestStatus, companyId: place.companyId, partyId })) throw new NotFoundError('File not found.')
   if ((await reader.inTenant((client) => contentWalledFor(client, partyId, [file.id]))).has(file.id)) throw new NotFoundError('File not found.')
   if (reader.session.preview) throw new ForbiddenError(FILE_ACT_WORDS.preview[partnerLocaleOf(reader.session.person.locale)])
   // s4 (N30): a case's photos are changed by who asks for returns and sends files, as they are added (portal-returns assertMayUpload).

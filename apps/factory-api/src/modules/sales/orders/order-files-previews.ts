@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { FastifyRequest } from 'fastify'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
+import type { CommandCaller } from '../../../core/command'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { isPicture, isStrippable } from '@nexus/factory-domain/files/thumbs/strip'
 import { systemCallerOf } from '../../../platform/files/files'
@@ -32,6 +33,9 @@ import { readOfficeOrderFiles, type OrderFile } from './order-files'
  * At most 8 presigns per call in all, in the order asked (each writes its gateway ledger row): a file whose address this call could
  * not make any more says `later` (ask for it again) — never a missing preview. The addresses live 60 seconds. The generic
  * `/files/:id/preview` is never what a card links to. A read: no command, no event, no audit row.
+ *
+ * s2-request-files: the files of a Draft / Sent order answer the same way at both doors (../portal-ordering/request-previews.ts): its own
+ * walled list, then the ONE `previewsOf` here.
  */
 
 /** The most ids one call takes (the cards in view). */
@@ -44,8 +48,11 @@ export const PDF_DRAWABLE_MAX_BYTES = 3 * 1024 * 1024
 export const PREVIEW_KINDS = ['PICTURE', 'PDF', 'OTHER', 'LOCKED'] as const
 export type PreviewKind = (typeof PREVIEW_KINDS)[number]
 
+/** A file a preview is made of: one the reader may open, by the walled read of its record. */
+export type PreviewedFile = Pick<OrderFile, 'id' | 'versionNo' | 'contentType' | 'sizeBytes' | 'bodyData'>
+
 /** The card's kind of preview: body data is LOCKED whatever it is; a picture; a PDF; anything else. */
-export const previewKindOf = (file: Pick<OrderFile, 'contentType' | 'bodyData'>): PreviewKind => {
+export const previewKindOf = (file: Pick<PreviewedFile, 'contentType' | 'bodyData'>): PreviewKind => {
   if (file.bodyData) return 'LOCKED'
   if (isPicture(file.contentType)) return 'PICTURE'
   return file.contentType.split(';')[0]!.trim().toLowerCase() === 'application/pdf' ? 'PDF' : 'OTHER'
@@ -53,45 +60,54 @@ export const previewKindOf = (file: Pick<OrderFile, 'contentType' | 'bodyData'>)
 
 const address = output({ url: z.string(), expiresAt: instant() })
 
-export const orderFilePreviewsContract = defineContract({
-  params: input({ orderId: id() }),
-  body: input({ fileIds: z.array(id()).min(1).max(PREVIEW_IDS_MAX) }),
-  response: {
-    200: output({
-      previews: z.array(
-        output({
-          fileId: id(),
-          versionNo: z.number().int(),
-          kind: z.enum(PREVIEW_KINDS),
-          /** PICTURE: a presigned GET of the ~320 px small preview (60 seconds); null until it is made. */
-          small: address.nullable(),
-          /** PDF: at most 3 MiB, page 1 drawn in the browser from `inline`. */
-          pdfDrawable: z.boolean(),
-          /** PDF drawable: a presigned inline GET of it (60 seconds), in this answer (no open call per PDF). Never for body data. */
-          inline: address.nullable(),
-          /** This call's addresses are spent (at most 8): ask for this file again. */
-          later: z.boolean(),
-          /** B-OF-006 (order files tab; F7-B4): a picture whose type never gets a small preview (HEIC, GIF, TIFF …): do not ask again. */
-          never: z.boolean(),
-        }),
-      ),
-      asOf: instant(),
+export const previewsBody = input({ fileIds: z.array(id()).min(1).max(PREVIEW_IDS_MAX) })
+export const previewsAnswer = output({
+  previews: z.array(
+    output({
+      fileId: id(),
+      versionNo: z.number().int(),
+      kind: z.enum(PREVIEW_KINDS),
+      /** PICTURE: a presigned GET of the ~320 px small preview (60 seconds); null until it is made. */
+      small: address.nullable(),
+      /** PDF: at most 3 MiB, page 1 drawn in the browser from `inline`. */
+      pdfDrawable: z.boolean(),
+      /** PDF drawable: a presigned inline GET of it (60 seconds), in this answer (no open call per PDF). Never for body data. */
+      inline: address.nullable(),
+      /** This call's addresses are spent (at most 8): ask for this file again. */
+      later: z.boolean(),
+      /** B-OF-006 (order files tab; F7-B4): a picture whose type never gets a small preview (HEIC, GIF, TIFF …): do not ask again. */
+      never: z.boolean(),
     }),
-  },
+  ),
+  asOf: instant(),
 })
 
+export const orderFilePreviewsContract = defineContract({ params: input({ orderId: id() }), body: previewsBody, response: { 200: previewsAnswer } })
+
 interface Asked {
-  readonly file: OrderFile
+  readonly file: PreviewedFile
   readonly kind: PreviewKind
   readonly pdfDrawable: boolean
 }
 
 /** POST /sales/orders/:orderId/files/previews (see the file's head). */
 export async function orderFilePreviews(request: FastifyRequest, orderId: string, body: { readonly fileIds: readonly string[] }) {
-  if (new Set(body.fileIds).size !== body.fileIds.length) throw new ValidationError('Each file once: the same file was asked twice.', [{ path: 'body/fileIds', message: 'Each file once.' }])
-  const read = await readOfficeOrderFiles(request, orderId)
-  const asked: Asked[] = body.fileIds.flatMap((fileId) => {
-    const file = read.openable.get(fileId)
+  eachFileOnce(body.fileIds)
+  return previewsOf(request, (await readOfficeOrderFiles(request, orderId)).openable, body.fileIds)
+}
+
+/** 400 in words: the same file asked twice in one call. */
+export function eachFileOnce(fileIds: readonly string[]): void {
+  if (new Set(fileIds).size !== fileIds.length) throw new ValidationError('Each file once: the same file was asked twice.', [{ path: 'body/fileIds', message: 'Each file once.' }])
+}
+
+/**
+ * The previews of the asked files that are in `openable` (the walled read of their record). `store`: who reads the pictures' store columns
+ * and presigns them — the office person itself; for a portal its tenant's system, as every picture of the portal.
+ */
+export async function previewsOf(request: FastifyRequest, openable: ReadonlyMap<string, PreviewedFile>, fileIds: readonly string[], store: CommandCaller = request) {
+  const asked: Asked[] = fileIds.flatMap((fileId) => {
+    const file = openable.get(fileId)
     if (!file) return []
     const kind = previewKindOf(file)
     return [{ file, kind, pdfDrawable: kind === 'PDF' && file.sizeBytes <= PDF_DRAWABLE_MAX_BYTES }]
@@ -101,7 +117,7 @@ export async function orderFilePreviews(request: FastifyRequest, orderId: string
   const stored = new Map(
     pictureIds.length === 0
       ? []
-      : (await request.withClient((client) => client.storedFile.findMany({ where: { id: { in: pictureIds } }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true } }))).map((row) => [row.id, row]),
+      : (await store.withClient((client) => client.storedFile.findMany({ where: { id: { in: pictureIds } }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true } }))).map((row) => [row.id, row]),
   )
   // Which files need an address, in the order asked, and the call's budget of presigns.
   let budget = PREVIEW_PRESIGNS_MAX
@@ -118,7 +134,7 @@ export async function orderFilePreviews(request: FastifyRequest, orderId: string
     plan.map(async (entry) => {
       if (!entry.now) return { small: null, inline: null }
       if (entry.picture) {
-        const small = await smallPreviewAddress(files, request, { storeAccountId: entry.picture.storeAccountId, thumbnailKey: entry.picture.thumbnailKey!, contentType: entry.picture.contentType, originalName: entry.picture.originalName })
+        const small = await smallPreviewAddress(files, store, { storeAccountId: entry.picture.storeAccountId, thumbnailKey: entry.picture.thumbnailKey!, contentType: entry.picture.contentType, originalName: entry.picture.originalName })
         return { small: { url: small.url, expiresAt: small.expiresAt }, inline: null }
       }
       // A PDF that is not body data (LOCKED never comes here): its inline link, as its open would answer it.

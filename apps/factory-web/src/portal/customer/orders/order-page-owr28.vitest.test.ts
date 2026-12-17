@@ -16,7 +16,6 @@ import { orderRecord, orderWords, PREFIX, productionReadOf, requestsOf, withoutP
 import { withGroupWords } from './files-tab'
 import { orderBandOf } from './band'
 import { overviewOf } from './overview/model'
-import { linesAnswerOf } from './overview/look'
 import { waitingHrefOf } from '../production/model'
 import { askStoriesOf, AsksChangesBody } from './view/AsksChangesWindow'
 import { ChangeLog } from '../../../lib/change-log/view/ChangeLog'
@@ -262,9 +261,6 @@ describe('C-P3 — the order page draws what the customer wrote, and a Sent orde
     expect(draw(sent, {}, 'it')).toContain('Ancora nessuna data promessa.')
     // Once confirmed the promise is the factory's: drawn as before.
     expect(draw(orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, promiseDate: '2031-03-17' }))).toContain(`Promised for ${orderWords('en').day('2031-03-17')}`)
-    // The Lines tab's answer says no "promised" either while Sent.
-    expect(linesAnswerOf(sent, orderWords('en')).promised).toBeNull()
-    expect(linesAnswerOf(orderRecord({ status: 'CONFIRMED', words: CUSTOMER_STATUS_WORDS.CONFIRMED, promiseDate: '2031-03-17' }), orderWords('en')).promised).toBe(orderWords('en').day('2031-03-17'))
   })
 
   // N32 (owner round 2026-12-17, Session 3; pin moved): the ONE message card, right under "Where your order is", from the read's own `message`.

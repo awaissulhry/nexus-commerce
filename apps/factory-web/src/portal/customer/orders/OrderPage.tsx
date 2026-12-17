@@ -113,10 +113,13 @@ import { pictureKindOf, type PictureChoice } from '../../../lib/record-picture/o
 import { ORDER_PAGE_NS, usePageWords } from './page-words'
 import { pictureChoicesOf } from './picture'
 // ---- end owb-po5
-// ---- owb-po6.1: the ONE lines table (web A's lib/order-lines) and the asks after Confirm
-import { OwnColumnsWindow, ownColumnsPort, type OwnColumn, type OwnColumnKind, type OwnValue } from '../../../lib/order-lines'
-import { askMaterialPicked, askNoteOf, asksInOrder, askSizesTyped, askTyped, NO_ASKS, orderLineRowsOf, undoAsk, type LineAsks } from './order-lines'
-import { askCellsOf, sizesFromText } from '../../../lib/orders-sheet/rows' // owr-s2-31: a size run asked → the change's cells
+// ---- owb-po6.1: the customer's own columns (lib/order-lines) and the asks after Confirm
+import { ownColumnsPort } from '../../../lib/order-lines/api'
+import { OwnColumnsWindow } from '../../../lib/order-lines/own-columns/OwnColumnsWindow'
+import type { OwnColumn, OwnColumnKind } from '../../../lib/order-lines/schema'
+// Session 2 PR 4: the Lines tab on THE grid; what is typed there is the page's, so another tab does not lose it.
+import type { Typed } from '../../../lib/lines-grid/order/typed'
+import { PortalLines } from './lines/PortalLines'
 // ---- end owb-po6.1
 // ---- owr-s2-19 step 2 ("Open big"): a line's design file in the ONE file viewer (S1's: called, never copied)
 import { FileViewer } from '../../../lib/record-thread/popups/view/FileViewer'
@@ -191,7 +194,7 @@ function OrderRoute({ id }: { id: string }) {
 
 // F-PR-13: the impact read before Send (change, cancel and the production asks), and the Ask dialog's own state.
 type ImpactPart = { state: 'loading' | 'error' | 'ready'; view: ImpactView | null }
-type ChangeState = { kind: 'change'; draft: ChangeDraft; busy: boolean; problem: string | null; discard: boolean; impact?: ImpactPart | null; /** pp-fx4 (W-05): Discard goes back to step 1, not out. */ discardTo?: 'what'; /** owr-s2-12 step 6 (walk 49): the Lines' asks in ONE window "Review and ask the factory" (no steps). */ review?: boolean; /** owr-s2-12: "Why (if you want)", under the asks in the change's note. */ why?: string }
+type ChangeState = { kind: 'change'; draft: ChangeDraft; busy: boolean; problem: string | null; discard: boolean; impact?: ImpactPart | null; /** pp-fx4 (W-05): Discard goes back to step 1, not out. */ discardTo?: 'what' }
 type CancelState = { kind: 'cancel'; draft: CancelDraft; busy: boolean; problem: string | null; impact?: ImpactPart | null }
 type AskState = {
   kind: 'ask'
@@ -240,8 +243,9 @@ function OrderContainer({ id }: { id: string }) {
   const seesPrices = frame.access?.role?.seesPrices ?? false // F-PR-13: a cancel's fee in the impact, only with prices
 
   const [record, setRecord] = useState<OrderRecord | null>(null)
-  // owb-po6.1: the lines' asks typed after Confirm (kept until the change request is sent).
-  const [lineAsks, setLineAsks] = useState<LineAsks>(NO_ASKS)
+  // Session 2 PR 4: what is typed on the Lines tab and not asked yet, and how many changes that is.
+  const [typedLines, setTypedLines] = useState<Typed>([])
+  const [notAsked, setNotAsked] = useState(0)
   // owb-po5.2: Money only for a person who sees prices (the record's own grain); the customer's Designer lands on Overview.
   const tab = askedTab === 'money' && record && !record.seesPrices ? 'overview' : askedTab
   const [state, setState] = useState<OrderRecordViewModel['state'] | 'forbidden'>('loading')
@@ -607,9 +611,9 @@ function OrderContainer({ id }: { id: string }) {
     setDialog({ kind: 'change', draft: { ...EMPTY_CHANGE, focusLine }, busy: false, problem: null, discard: false })
     void loadRules()
   }
-  const openCancel = () => {
+  const openCancel = (lineIds: readonly string[] = []) => {
     writeKey.current = null
-    setDialog({ kind: 'cancel', draft: { ...EMPTY_CANCEL, scope: rules.read && !rules.read.cancel.possible && cancellableLines(rules.read).length > 0 ? 'LINES' : 'ORDER' }, busy: false, problem: null })
+    setDialog({ kind: 'cancel', draft: { ...EMPTY_CANCEL, lineIds: [...lineIds], scope: lineIds.length > 0 || (rules.read && !rules.read.cancel.possible && cancellableLines(rules.read).length > 0) ? 'LINES' : 'ORDER' }, busy: false, problem: null })
     void loadRules()
   }
 
@@ -828,15 +832,12 @@ function OrderContainer({ id }: { id: string }) {
 
   const sendChange = () => {
     if (dialog?.kind !== 'change' || !rules.read || dialog.busy) return
-    const draft = changeDraftOf(dialog) // owr-s2-12 step 6: the why goes with the asks
+    const draft = dialog.draft
     if (changeHeld(rules.read, draft, { ...facts, busy: dialog.busy }) || impactHeld(dialog.impact ?? null)) return // F-PR-13
     const body = changeBodyOf(rules.read, draft)
     setDialog({ ...dialog, busy: true, problem: null })
     askRequest(api, id, body, keyFor(body))
-      .then(() => {
-        setLineAsks(NO_ASKS) // owb-po6.1: the asks went with it
-        sent('notice.changeSent')
-      })
+      .then(() => sent('notice.changeSent'))
       .catch((error: unknown) => {
         const refusal = productionAskRefusal(error) // F-PR-13: a part frozen since is said too
         setDialog((current) => (current?.kind === 'change' ? { ...current, busy: false, problem: refusal.key, draft: refusal.reread ? { ...current.draft, step: 'edit' } : current.draft } : current))
@@ -1051,63 +1052,15 @@ function OrderContainer({ id }: { id: string }) {
       .catch((error: unknown) => setNotice({ tone: 'danger', key: isApiError(error) && error.kind === 'conflict' ? 'shipments.copyLinkTooMany' : isApiError(error) && error.kind === 'forbidden' ? 'shipments.copyLinkHidden' : 'shipments.copyLinkFailed' }))
   }
 
-  // ── owb-po6.1: the ONE lines table — asks after Confirm (through today's change request) and own values (at once) ─────────
+  // ── the Lines tab's own (Session 2 PR 4): lines/PortalLines.tsx ────────────────────────────────────────────────────────
   const pageT = usePageWords()
   const claimT = useClaimWords() // owr-s2-33 (W-14f): the ONE claim window's words
-  // owr-s2-31 (look M-109): + the change rules' read: a confirmed line's Material choices (the other colourways of its style).
-  const lineRows = useMemo(() => (record ? orderLineRowsOf(record, rules.read) : []), [record, rules.read])
   // owr-s2-31 (look M-40; P/rec.js waitingOf): the frame's open tasks of THIS order (its own link, or its own number in the label) — one row
   // each in Asks & changes, in place of the generic "We are waiting for you on this order".
   const frameTasks = usePortalTasks()
   const orderTasks = useMemo(() => (record ? orderTasksOf(frameTasks.model.groups, { id: record.order.id, seq: record.order.yourNumber?.seq ?? null }, locale) : []), [record, frameTasks.model.groups, locale])
   const ownPort = useMemo(() => ownColumnsPort(api, 'portal'), [api])
-  usePortalUnsaved('order-line-asks', { dirty: lineAsks.order.length > 0, what: pageT('lines.unsaved', { count: lineAsks.order.length }) })
-  const reviewAsks = () => {
-    if (!record || lineAsks.order.length === 0) return
-    // A line of one named size takes the asked pieces as its cell; every ask is in the note (the factory reads it whole).
-    const cells = Object.fromEntries(
-      lineAsks.order.flatMap((lineId) => {
-        const line = record.lines.find((entry) => entry.id === lineId)
-        const pieces = lineAsks.pieces[lineId]
-        const size = line && line.sizes.length === 1 ? line.sizes[0]!.size : null
-        return size !== null && pieces !== undefined ? [[lineId, { [size]: pieces }]] : []
-      }),
-    ) as ChangeDraft['cells']
-    // owr-s2-31 (look M-109; P/rec.js leReviewModal "Pieces, sizes and material change when the factory says yes"): a size run asked on a
-    // line whose sizes are all named becomes its cells (a size left out at 0: the sheet's ONE rule, askCellsOf); another material its
-    // colourway (F-PR-23b). Every ask is in the note too.
-    const sized: Record<string, Record<string, number>> = {}
-    for (const [lineId, typed] of Object.entries(lineAsks.sizes ?? {})) {
-      const line = record.lines.find((entry) => entry.id === lineId)
-      const run = sizesFromText(typed)
-      const now = line && line.sizes.every((size) => size.size !== null) ? line.sizes.map((size) => `${size.size} × ${size.ordered}`).join(' · ') : null
-      const wanted = run && now !== null ? askCellsOf(now, run) : null
-      if (wanted) sized[lineId] = Object.fromEntries(wanted.map((cell) => [cell.size, cell.quantity]))
-    }
-    const colourways = Object.fromEntries(Object.entries(lineAsks.materials ?? {}).map(([lineId, material]) => [lineId, material.id]))
-    const note = askNoteOf(lineAsks, lineRows, (ask) => pageT('lines.askLine', ask), { sizes: (ask) => pageT('lines.askSizes', ask), material: (ask) => pageT('lines.askMaterial', ask) })
-    writeKey.current = null
-    // owr-s2-12 step 6 (walk 49; moved on purpose: the Ask window at its change step): ONE window, the same change request; Send still
-    // waits for what it means (the impact read below, once the rules are read).
-    const first = asksInOrder(lineAsks)[0]?.lineId ?? null
-    setDialog({ kind: 'change', review: true, why: '', draft: { ...EMPTY_CHANGE, cells: { ...cells, ...sized }, ...(Object.keys(colourways).length > 0 ? { colourways } : {}), note, step: 'review', focusLine: first }, busy: false, problem: null, discard: false })
-    void loadRules()
-  }
-  const reviewing = dialog?.kind === 'change' && dialog.review === true
-  useEffect(() => {
-    if (dialog?.kind !== 'change' || !dialog.review || dialog.impact || !rules.read) return
-    const body = changeBodyOf(rules.read, dialog.draft)
-    readImpact('CHANGE', body, body.cells.length > 0)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reviewing, rules.read])
-  /** owr-s2-12 step 6: the change as it goes — the asks' note, then the why (if any). */
-  const changeDraftOf = (state: ChangeState): ChangeDraft => (state.review && state.why && state.why.trim() !== '' ? { ...state.draft, note: `${state.draft.note}\n${state.why.trim()}` } : state.draft)
-  const saveOwnValue = (lineId: string, columnId: string, value: OwnValue['value'], version: number | null) => {
-    ownPort
-      .putValue({ line: { kind: 'ORDER_LINE', id: lineId }, columnId, value, ...(version !== null ? { version } : {}) })
-      .then(() => void load())
-      .catch(() => setNotice({ tone: 'danger', key: 'lines.ownFailed' }))
-  }
+  usePortalUnsaved('order-line-asks', { dirty: notAsked > 0, what: pageT('lines.unsaved', { count: notAsked }) })
   // owb-po-lm3 (design: "Add a column…" in the Lines answer): the order's own columns, in the ONE window (lib/order-lines).
   const [ownWin, setOwnWin] = useState<{ columns: OwnColumn[] | null; busy: boolean; refused: string | null } | null>(null)
   const mayColumns = !preview && (can('portal.orderDrafts.edit') || can('portal.orderRequests.manage'))
@@ -1387,30 +1340,6 @@ function OrderContainer({ id }: { id: string }) {
     ? { kind: 'design', model: designModel }
     : !record || !dialog
     ? null
-    : dialog.kind === 'change' && dialog.review
-      ? {
-          // owr-s2-12 step 6 (walk 49): "Your order 14 · Race suits 2027 · 1 change", Before → After, Why, Cancel · Discard · Ask the factory.
-          kind: 'review',
-          model: {
-            open: true,
-            subtitle: `${orderTitleOf(record.order, locale, t)} · ${pageT('review.changes', { count: lineAsks.order.length })}`, // owr-s2-36 step 2
-            // owr-s2-31 (look M-109): + a size run (Sizes) and another material (Material), each its own row, in the typing order.
-            rows: asksInOrder(lineAsks).flatMap((ask) => {
-              const row = lineRows.find((entry) => entry.id === ask.lineId)
-              if (!row) return []
-              const name = { name: row.model.words ?? pageT('review.line', { seq: row.seq }), seq: row.seq }
-              if (ask.field === 'sizes') return [{ id: `sizes:${ask.lineId}`, what: pageT('review.whatSizes', name), before: row.sizes.run ?? '—', after: ask.sizes }]
-              if (ask.field === 'material') return [{ id: `material:${ask.lineId}`, what: pageT('review.whatMaterial', name), before: row.material.words ?? '—', after: ask.material.words }]
-              return [{ id: ask.lineId, what: pageT('review.what', name), before: String(row.pieces.count ?? 0), after: String(ask.pieces) }]
-            }),
-            why: dialog.why ?? '',
-            held: rules.read
-              ? ((key: string | null) => (key ? t(key, { words: rules.read?.change.words[locale] ?? '' }) : null))(changeHeld(rules.read, changeDraftOf(dialog), { ...facts, busy: dialog.busy }) ?? impactHeld(dialog.impact ?? null))
-              : pageT(rules.state === 'error' ? 'review.rulesFailed' : 'review.reading'),
-            busy: dialog.busy,
-            problem: dialog.problem ? t(dialog.problem) : null,
-          },
-        }
     : dialog.kind === 'change'
       ? {
           kind: 'change',
@@ -1533,6 +1462,31 @@ function OrderContainer({ id }: { id: string }) {
         sheets, // owr-s2-where
         filesActs: filesActs.model, // owb-po-lm4
         fileHeld,
+        // Session 2 PR 4 (N10, O1): the order's lines on THE grid.
+        lines: record
+          ? createElement(PortalLines, {
+              api,
+              orderId: id,
+              record,
+              rules,
+              typed: typedLines,
+              setTyped: setTypedLines,
+              onCount: setNotAsked,
+              priceCheck,
+              may: { ask: mayAsk, own: can('portal.orderDrafts.edit') },
+              stopped: preview ? t('held.preview') : offline ? t('held.offline') : null,
+              customer: frame.me.party.name,
+              ownPort,
+              refreshKey: loadedAt ?? '',
+              reread: () => Promise.all([load(), loadRules()]),
+              onAsked: sent,
+              onTakeOutLines: openCancel,
+              ...(mayColumns && record.order.status !== 'CANCELLED' ? { onColumns: openColumns } : {}), // Add a column…
+              onFiles: () => router.push(recordHref(frame.prefix, id, 'files')),
+              onWaiting: () => router.push(waitingHrefOf(frame.prefix)),
+              onMockup: mockupBig.open,
+            })
+          : null,
         // B-W2b-374 (XF3:04): the lines' options and the artwork the office shows here.
         options: record ? createElement(PortalLineOptions, { api, orderId: id, fileHeld, refreshKey: loadedAt ?? '' }) : null,
         openLine,
@@ -1558,8 +1512,6 @@ function OrderContainer({ id }: { id: string }) {
         page, // owner round 2026-12-17 (Session 3 PR 2): the message card
         agreedHref: moneyPages ? `${frame.prefix}/agreed-prices` : null, // owr-s2-7 step 2: Linked records "Agreed prices <year>"
         pricesHref: moneyPages ? `${frame.prefix}/prices` : null, // owr-s2-7 step 2: Price check "Open Prices"
-        lineAsks, // owb-po6.1
-        lineRules: rules.read, // owr-s2-31 (look M-109): a confirmed line's Material choices
         waitingTasks: orderTasks, // owr-s2-31 (look M-40): the frame's open tasks of this order, one row each
         money: seesMoney ? money : { state: 'hidden', read: null }, // owb-po6.2
         noticeWindow,
@@ -1625,16 +1577,6 @@ function OrderContainer({ id }: { id: string }) {
         onDownload: download,
         onDismissNotice: () => setNotice(null),
         onChanges: () => setChangesOpen(true), // owb-po5.3: Asks & changes › All changes
-        // ---- owb-po6.1
-        onLineAsk: (lineId, text) => setLineAsks((current) => askTyped(current, lineRows, lineId, text)),
-        // owr-s2-31 (look M-109): a size run typed, another material picked — asks too; the customer's own price — saved at once.
-        onLineSizesAsk: (lineId, text) => setLineAsks((current) => askSizesTyped(current, lineRows, lineId, text)),
-        onLineMaterialAsk: (lineId, value) => setLineAsks((current) => askMaterialPicked(current, lineRows, lineId, value)),
-        onLinePrice: (lineId, text) => priceCheck.actions.onLinePrice?.(lineId, text),
-        onUndoAsk: () => setLineAsks((current) => undoAsk(current)),
-        onDiscardAsks: () => setLineAsks(NO_ASKS),
-        onReviewAsks: reviewAsks,
-        onOwnValue: saveOwnValue,
         // ---- owb-po6.2
         onRetryMoney: () => void loadMoney(),
         onNotify: openNotice,
@@ -1653,7 +1595,6 @@ function OrderContainer({ id }: { id: string }) {
         ...(mayPicture ? { onOpenPicture: () => setPictureOpen(true) } : {}),
         ...filesActs.actions,
         ...(mayPicture ? { onPicture: () => setPictureOpen(true) } : {}), // owb-po-lm3: the Overview's design without a picture
-        ...(mayColumns && record && record.order.status !== 'CANCELLED' ? { onColumns: openColumns } : {}), // owb-po-lm3: Add a column…
         // ---- F-PR-12a
         onRetryProduction: () => {
           setProduction({ state: 'loading', read: null })
@@ -1706,16 +1647,6 @@ function OrderContainer({ id }: { id: string }) {
         report: problemDialog.actions,
         // ---- end F-PR-24
         dialog: {
-          // owr-s2-12 step 6 (walk 49): Cancel keeps the asks in the table; Discard drops them; Ask the factory sends the change.
-          review: {
-            onWhy: (text) => setDialog((current) => (current?.kind === 'change' && current.review ? { ...current, why: text, problem: null } : current)),
-            onSend: sendChange,
-            onClose: () => setDialog((current) => (current?.kind === 'change' && current.busy ? current : null)),
-            onDiscard: () => {
-              setLineAsks(NO_ASKS)
-              setDialog(null)
-            },
-          },
           change: {
             onCells: (lineId, sizes) => setDialog((current) => (current?.kind === 'change' ? { ...current, problem: null, draft: { ...current.draft, cells: { ...current.draft.cells, [lineId]: sizes } } } : current)),
             onDate: (day) => setDialog((current) => (current?.kind === 'change' ? { ...current, draft: { ...current.draft, requestedDate: day } } : current)),

@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
+import { closeProductSchema, otherKindSchema } from '../confirm-row/api'
+import type { LineTarget, NewProductBody } from '../confirm-row/model'
 import type { MarkablePart, OrderDraftPort } from '../../../../lib/order-draft/api-port'
 import { draftFileSchema, presignedSchema, recordSchema, rowsAnswerSchema, type CustomLineFields, type CustomLineKind, type DraftFile, type DraftFileAnnounce, type DraftRecord, type HeaderBody, type PersonFields } from '../../../../lib/order-draft/schema'
 
@@ -53,10 +55,9 @@ export type OfficeRead = z.infer<typeof officeReadSchema>
 
 export const readOfficeRequest = (api: ApiClient, id: string, signal?: AbortSignal): Promise<OfficeRead> => api.get(path(id), { schema: officeReadSchema, signal })
 
-/** One row of the Confirm window's map: a row of the draft into a style line (its style, colourway, pieces by size, price). */
-export interface ConfirmInto {
-  styleId: string
-  colourwayId: string
+/** One row of the Confirm window's map: the line it becomes — its product and colour (there already, or made by the Confirm: confirm-row/model
+ * `targetOf`), and what the office types over its sizes and its price. */
+export interface ConfirmInto extends LineTarget {
   sizes?: { size: string; quantity: number }[]
   unitPrice?: string
 }
@@ -68,11 +69,23 @@ export interface ConfirmBody {
   promiseDate?: string | null
   lines?: { lineId: string; unitPrice: string }[]
   map?: { lineId: string; into: ConfirmInto[] }[]
+  /** Session 2 PR 4 (D3): the new products of this customer the rows name by `newProductKey`. */
+  newProducts?: NewProductBody[]
   /** owr-s2-ov2a (BLOCKS A8, A12; the override kit): "Do it anyway…" — the reason and every code the Confirm's ONE 409 named. */
   override?: OverrideInput
 }
 
-const confirmAnswer = z.object({ made: z.object({ as: z.enum(['ORDER', 'QUOTE']), salesOrderId: z.string().nullable(), quoteId: z.string().nullable(), number: z.string() }) })
+const confirmAnswer = z.object({
+  made: z.object({
+    as: z.enum(['ORDER', 'QUOTE']),
+    salesOrderId: z.string().nullable(),
+    quoteId: z.string().nullable(),
+    number: z.string(),
+    /** Session 2 PR 4: what the office reads beside what was made, in both languages; what a quote left out of the lines asked. */
+    warnings: z.array(z.object({ it: z.string(), en: z.string() })),
+    dropped: z.array(z.object({ seq: z.number().int(), size: z.string().nullable() })),
+  }),
+})
 export type ConfirmAnswer = z.infer<typeof confirmAnswer>
 
 /** owr-s2-fl4 (full list row 10): POST /sales/order-requests/:id/restrict — Restrict on the floor (or open it again) before Confirm. */
@@ -81,6 +94,14 @@ export const restrictRequest = (api: ApiClient, id: string, body: { readonly ver
 
 export const confirmDraft = (api: ApiClient, id: string, body: ConfirmBody, idempotencyKey: string = newIdempotencyKey()): Promise<ConfirmAnswer> =>
   api.post(`${path(id)}/confirm`, { body, schema: confirmAnswer, idempotencyKey })
+
+/** The small pictures of the request's files, many in one call (lib/files-cell). */
+export const requestPreviewsRoute = (id: string): string => `${path(id)}/files/previews`
+
+const otherRowsSchema = z.object({ mayMake: z.boolean(), rows: z.array(z.object({ lineId: z.string(), words: z.string().nullable(), kind: otherKindSchema, close: z.array(closeProductSchema) })) })
+export type OtherRows = z.infer<typeof otherRowsSchema>
+/** Session 2 PR 4 (D3, N13): the rows that name no product yet — their words, their kind, "Did you mean …?", and whether this reader may make one. */
+export const readOtherRows = (api: ApiClient, id: string, signal?: AbortSignal): Promise<OtherRows> => api.get(`/sales/order-requests/${encodeURIComponent(id)}/other-rows`, { schema: otherRowsSchema, signal })
 
 /** Make style draft on the open draft: the Inquiry's body; the brand is the DRAFT's customer (never one the body names). */
 export const makeDraftStyle = (api: ApiClient, id: string, body: { version: number; code: string; name?: string; productType: string; sizeScaleId?: string; season?: string; fileIds: string[] }, idempotencyKey: string = newIdempotencyKey()) =>

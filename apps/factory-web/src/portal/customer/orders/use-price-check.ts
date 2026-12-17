@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import { fetchPriceCheck, priceBodyOf, priceCheckAccessOf, priceDraftOf, priceDraftProblems, priceHeldKeyOf, pricesClosed, saveBrandPrices, type PortalPriceCheck, type PriceDraft } from './price-check'
+import { ownPriceOf } from '../neworder/model'
 import type { PriceCheckActions, PriceCheckModel } from './view/PriceCheck'
 
 /**
@@ -28,7 +29,7 @@ export function usePortalPriceCheck(input: {
   readonly refreshKey: string
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string
   readonly locale: 'it' | 'en'
-}): { model: PriceCheckModel | null; actions: PriceCheckActions } {
+}): { model: PriceCheckModel | null; actions: PriceCheckActions; /** Session 2 PR 4: a line's own price, saved at once; why not, in words (null: saved). */ saveLine: (lineId: string, typed: string) => Promise<string | null> } {
   const { api, orderId, seesPrices, status, mayAsk, preview, offline, refreshKey, t, locale } = input
   const [state, setState] = useState<PriceCheckModel['state']>('loading')
   const [check, setCheck] = useState<PortalPriceCheck | null>(null)
@@ -108,18 +109,24 @@ export function usePortalPriceCheck(input: {
    * owr-s2-31 (look M-109; P/rec.js linesTab `yprice` + leReviewModal "Your own price … saved now"): a line's own price typed in the
    * Lines tab — the same ONE command as "Save your prices", for that line alone, at the version read (a factory row replaced, an emptied
    * own price taken away); a 409 reads the check again (the cell shows it as it is now); nothing typed differently: no call.
+   * Session 2 PR 4: its answer goes back to the cell it was typed in (null: saved).
    */
-  const saveLine = async (lineId: string, typed: string) => {
-    if (!check || heldKey) return
-    const body = priceBodyOf(check, { prices: { [lineId]: typed }, note: '' })
-    if (!body) return
-    setNotice(null)
+  const latest = useRef(check)
+  latest.current = check
+  const saveLine = async (lineId: string, typed: string): Promise<string | null> => {
+    if (!latest.current || heldKey) return t(heldKey ?? 'priceCheck.notSaved')
+    if ('problem' in ownPriceOf(typed)) return t('priceCheck.problem')
+    const body = priceBodyOf(latest.current, { prices: { [lineId]: typed }, note: '' })
+    if (!body) return null
     try {
-      setCheck(await saveBrandPrices(api, orderId, body, keyFor({ orderId, body })))
-      setNotice('priceCheck.saved')
+      const next = await saveBrandPrices(api, orderId, body, keyFor({ orderId, body }))
+      latest.current = next // a paste's next price goes with the versions of this answer
+      setCheck(next)
+      return null
     } catch (error) {
-      if (isApiError(error) && error.kind === 'conflict') await load()
-      setNotice(isApiError(error) && error.kind === 'conflict' ? 'priceCheck.stale' : 'priceCheck.notSaved')
+      const stale = isApiError(error) && error.kind === 'conflict'
+      if (stale) await load()
+      return t(stale ? 'priceCheck.stale' : 'priceCheck.notSaved')
     }
   }
 
@@ -137,6 +144,7 @@ export function usePortalPriceCheck(input: {
 
   return {
     model,
+    saveLine,
     actions: {
       onOpen: () => {
         if (!check || heldKey) return
@@ -147,7 +155,6 @@ export function usePortalPriceCheck(input: {
         setState('loading')
         void load()
       },
-      onLinePrice: (lineId, text) => void saveLine(lineId, text), // owr-s2-31
       dialog: {
         onPrice: (lineId, text) => setDialog((now) => (now ? { ...now, draft: { ...now.draft, prices: { ...now.draft.prices, [lineId]: text } }, failed: null } : now)),
         onNote: (text) => setDialog((now) => (now ? { ...now, draft: { ...now.draft, note: text }, failed: null } : now)),

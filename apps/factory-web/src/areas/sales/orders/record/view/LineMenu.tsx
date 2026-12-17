@@ -6,9 +6,11 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { useRecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import type { Order } from '../../api'
+import { cellFloorsOf } from '../../daily-model'
 import { dayInstant, type Phrase } from '../../model'
 import { discussAboutOf } from '../dock/discuss'
-import { lineMovesOf, lineTargetOf, type LineMove, type LineMoveGroup, type LineMoveId, type LineMovesInput } from '../line-moves'
+import { lineMovesOf, lineTargetOf, type LineMove, type LineMoveGroup, type LineMoveId } from '../line-moves'
+import { takeOutWayOf } from '../lines/office-model'
 import { readOf } from '../overview/model'
 import type { OrderRecordActions, OrderRecordModel } from '../record-model'
 
@@ -16,7 +18,7 @@ import type { OrderRecordActions, OrderRecordModel } from '../record-model'
  * F-OL-01 (c) / F-OL-04 (Order LINES lane; 11-design-dialogs §1.1–§1.3) — the ONE line ⋯ of both doors: the Lines table's row and
  * Overview › Progress by line call `lineMovesOf` (line-moves.ts) with the same target, and run its moves through this one router into
  * TODAY's windows — Options (OrderLineOptions), the promise dialog on this line, close / reopen with this line ticked, the split with
- * this line's pieces, Make work orders (as Overview does), the thread at the line, Remove (into the Lines draft) and Put back. The DS
+ * this line's pieces, Make work orders (as Overview does), the thread at the line, Remove (0 pieces typed in the Lines tab). The DS
  * Menu with its group headings; a held move is a held item with its words (keyboard reachable, never run). Fetches nothing.
  */
 
@@ -29,12 +31,11 @@ const LABEL: Readonly<Record<LineMoveId, string>> = Object.freeze({
   make: 'lineMenu.make',
   discuss: 'lineMenu.discuss',
   remove: 'lineMenu.remove',
-  putBack: 'lineMenu.putBack',
 })
 
 export interface LineMenu {
-  /** The moves of a row (its line ids; the Lines table adds its draft state). */
-  readonly movesOf: (lineIds: readonly string[], draft?: LineMovesInput['draft']) => LineMove[]
+  /** The moves of a row, by its line ids. */
+  readonly movesOf: (lineIds: readonly string[]) => LineMove[]
   /** The menu's items; `first` runs before the move (a window closes first: one dialog at a time). */
   readonly itemsOf: (moves: readonly LineMove[], row: { readonly seq: number; readonly name: string }, first?: () => void) => MenuItemDef[]
 }
@@ -68,13 +69,12 @@ export function useLineMenu(order: Order, model: OrderRecordModel, actions?: Ord
       case 'discuss':
         return discuss(move, row)
       case 'remove':
-        return actions?.linesTab?.onRemove?.(move.lineId)
-      case 'putBack':
-        return actions?.linesTab?.onPutBack?.(move.lineId)
+        // Pieces of it are gone already: it closes with the pieces it has; else it is typed out, for "Review and save".
+        return takeOutWayOf(order, move.lineId, cellFloorsOf(lines), model.can).way === 'close' ? actions?.onDialog?.({ kind: 'closeLines', lineIds: move.lineIds }) : actions?.linesTab?.onTakeOut?.(move.lineIds)
     }
   }
   return {
-    movesOf: (lineIds, draft) => lineMovesOf(lineTargetOf(lineIds, order), order, model.can, { lines, thread: !!frame?.discuss, draft, busy: model.busy || !!model.linesTab?.saving }),
+    movesOf: (lineIds) => lineMovesOf(lineTargetOf(lineIds, order), order, model.can, { lines, thread: !!frame?.discuss, busy: model.busy || !!model.linesTab?.saving }),
     itemsOf: (moves, row, first) => {
       const items: MenuItemDef[] = []
       let group: LineMoveGroup | null = null

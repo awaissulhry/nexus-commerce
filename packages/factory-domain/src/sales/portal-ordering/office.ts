@@ -11,6 +11,9 @@ import { withChoicesWords, type DraftChoice } from './choices'
 // owr-s2-ov2a (BLOCKS A8, A9, A12): the office Confirm's checks a person passes with a reason (the override kit).
 import type { CheckResult } from '../../core/overrides'
 import type { ProblemCode } from './rules'
+// s2-lines-tabs: what the office reads beside the order made, in both languages.
+import type { BusinessDate } from '../../core/time'
+import { dayWords, type Words } from '../change-requests/rules'
 
 /**
  * The office's side of a portal order request (B-W2b-190, SAL-074 "portal orders arrive as requests"; design
@@ -123,7 +126,10 @@ export const ACCEPT_WORDS = Object.freeze({
   sizesOfPeople: (seq: number, without: number, people: number) => `Name the sizes for line ${seq}: ${without} of its ${people} people have no size yet (a measurement sheet, or sending later).`,
   sizesInSheet: (seq: number) => `Name the sizes for line ${seq}: its people are in the measurement sheet on the request.`,
   sizesOfTotal: (seq: number, total: number) => `Name the sizes for line ${seq}: it asks ${total} pieces in all, not yet by size.`,
-  pieces: (seq: number, asked: number, made: number, as: AcceptAs) => `Line ${seq} asked ${asked} pieces; the ${as === 'ORDER' ? 'order' : 'quote'} makes ${made}.`,
+  pieces: (seq: number, asked: number, made: number, as: AcceptAs): Words => ({
+    it: `La riga ${seq} chiedeva ${asked} pezzi; ${as === 'ORDER' ? 'l’ordine' : 'il preventivo'} ne fa ${made}.`,
+    en: `Line ${seq} asked ${asked} pieces; the ${as === 'ORDER' ? 'order' : 'quote'} makes ${made}.`,
+  }),
 })
 
 interface SizeRowLike {
@@ -213,7 +219,7 @@ export interface PlannedLine {
 }
 
 export type AcceptPlan =
-  | { readonly kind: 'PLAN'; readonly lines: readonly PlannedLine[]; readonly warnings: readonly string[] }
+  | { readonly kind: 'PLAN'; readonly lines: readonly PlannedLine[]; readonly warnings: readonly Words[] }
   | { readonly kind: 'HELD' | 'INVALID'; readonly words: string; readonly issues: readonly Issue[] }
 
 const trimmedOrNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
@@ -345,7 +351,7 @@ export function acceptPlanOf(input: {
 
   const prices = new Map(input.prices.map((entry) => [entry.lineId, entry.unitPrice]))
   const planned: PlannedLine[] = []
-  const warnings: string[] = []
+  const warnings: Words[] = []
   for (const line of ordered) {
     // od-s s.4: a complete row not mapped is a line as it is (a catalogue one with its note; a custom one with where it came from),
     // its open choices as words.
@@ -468,7 +474,10 @@ export const CONFIRM_WORDS: Readonly<Record<ConfirmSendCode | typeof MTM_AS_ORDE
 })
 
 /** A9: the answer's words for a wanted day that had passed, cleared by the Confirm. */
-export const dateClearedWords = (day: string): string => `The wanted day ${day} had passed: it was cleared.`
+export const dateClearedWords = (day: BusinessDate): Words => ({
+  it: `Il giorno richiesto, ${dayWords(day, 'it')}, era già passato: è stato tolto.`,
+  en: `The wanted day, ${dayWords(day, 'en')}, had passed: it was cleared.`,
+})
 
 /** A Send problem of the draft as the Confirm reads it: its code, its line's place (null: the request's), its line's style archived. */
 export interface ConfirmProblem {

@@ -4,12 +4,12 @@ import { useCallback, useEffect, useState, type DragEvent, type ReactNode } from
 import { Check, ChevronRight, CircleCheck, Image as ImageIcon, Mail, Maximize2, Plus, Send, Trash2, Undo2, X } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
-import { useHeldModel } from '../../order-lines/redraw'
-import type { OrderLinesActions, OrderLinesModel } from '../../order-lines/view/OrderLinesTable'
 import { WindowShell } from '../../window-shell/view/WindowShell'
 import { DraftLinesGrid, type DraftGridDoor, type DraftGridHost } from '../../lines-grid/draft/DraftLinesGrid'
+import type { DraftLinesActions, DraftLinesModel } from '../../lines-grid/draft/model'
 import type { ReadPictures } from '../../record-picture/cache'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
+import { useHeldModel } from '../held-model'
 import type { HeaderDraft, HeaderField, SendHold, ShipToOption, StillOpenEntry } from '../model'
 import type { DraftFile, DraftFilePart } from '../schema'
 import { DraftDoorProvider, useDraftWords } from '../words'
@@ -63,7 +63,7 @@ export interface DraftWindowModel {
   /** N22 (session 6): the addresses are hidden from this reader. */
   readonly shipToHidden?: boolean
   readonly today: string
-  readonly lines: OrderLinesModel
+  readonly lines: DraftLinesModel
   /** The order's files (its own: mockups, size files, other files) and the ones going up. */
   readonly files: OrderLetterModel & { readonly sheets: readonly DraftFile[] }
   /** The lines there are, whether there is a draft yet (one to delete), and what is still open. */
@@ -110,7 +110,7 @@ export interface DraftWindowActions {
   readonly onLogo?: (file: DraftFile, on: boolean) => void
   /** owr-s2-11 (walk 108): "Use <name> as the picture of the order" on a file of the mail (saved at once). */
   readonly onUsePicture?: (file: DraftFile) => void
-  readonly lines?: OrderLinesActions
+  readonly lines?: DraftLinesActions
   /** The grid leaves the screen ("Make it small"): its typed cells get their answers first; false: the person stays. */
   readonly onLeaveLines?: () => Promise<boolean>
   /** Session 2 PR 2: the lines on THE grid (lib/lines-grid) — its write door and the draft. */
