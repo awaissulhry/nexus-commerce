@@ -88,6 +88,8 @@ export interface DepthQuery {
   /** The rows of a W1 page (B-W2b-320's read: the W2b facts of the lots a W1 view shows). */
   ids?: readonly string[] | null
   q?: string | null
+  /** N33: the filter bar. */
+  f?: string | null
   cursor?: string | null
   limit?: number
 }
@@ -107,6 +109,7 @@ export const listLotsDepth = (api: ApiClient, query: DepthQuery, signal?: AbortS
       parentLotId: query.parentLotId,
       ids: query.ids && query.ids.length > 0 ? query.ids.join(',') : undefined,
       q: query.q?.trim(),
+      f: query.f,
       cursor: query.cursor,
       limit: query.limit,
     }),

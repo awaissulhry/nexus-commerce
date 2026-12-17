@@ -137,6 +137,18 @@ describe('every list exports (the W1 and W2a lists)', { timeout: SLOW_TEST_TIMEO
     }
   })
 
+  it('N33: the places file keeps what its filter bar asks; the parts of a field add up to the whole tree; a wrong word is refused', async () => {
+    const listKey = 'warehouse.locations'
+    const count = async (term: string): Promise<number> => (await exported('owner', { listKey, format: 'CSV', columns: columnsOf(listKey), query: term ? `f=${encodeURIComponent(term)}` : '' })).rowCount
+    const whole = await count('')
+    expect((await count('stock:some')) + (await count('stock:empty'))).toBe(whole)
+    expect((await count('label:yes')) + (await count('label:none')) + (await count('label:never'))).toBe(whole)
+    expect((await count('status:ACTIVE')) + (await count('status:BLOCKED'))).toBe(whole)
+    expect(await count('status:ACTIVE,BLOCKED;stock:some,empty')).toBe(whole)
+    const wrong = await call('owner', 'POST', '/exports', { listKey, format: 'CSV', query: `f=${encodeURIComponent('status:NOPE')}`, columns: columnsOf(listKey), title: listKey, locale: 'en' })
+    expect(wrong.status).toBe(400)
+  })
+
   it('for the planner, without the money they lack: the columns are named, never written', async () => {
     const planner = templateOf('planner')!
     for (const source of EXPORT_SOURCES) {

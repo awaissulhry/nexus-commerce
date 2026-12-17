@@ -4,14 +4,14 @@ import { useMemo, useRef, useState } from 'react'
 import { Lock } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Select } from '@nexus/ui/primitives'
-import { LINE_DAY_STATES, type LineDayState } from '@nexus/factory-domain/production/labour/rules'
-import { DateField } from '../../../../lib/i18n/ds-parts'
+import { Button } from '@nexus/ui/primitives'
+import { LINE_DAY_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { siteColumn } from '../../../../shell/scope/scope-context'
 import type { LineDay } from '../api'
-import { blockerPhrase, closeDayHeld, codedPhrase, dayKey, daySelectable, dayTarget, reopenDayHeld } from '../model'
+import { blockerPhrase, closeDayHeld, codedPhrase, dayKey, DAYS_BAR, daySelectable, dayTarget, lineHidden, reopenDayHeld } from '../model'
 import type { LabourActions, LabourModel } from './LabourView'
 import { dayText, DayPill, say, useLabourT } from './parts'
 
@@ -101,10 +101,17 @@ export function DaysList({ model, actions }: { model: LabourModel; actions?: Lab
     ]
   }, [t, locale, model.timeZone, model.scope])
 
+  // N33: without a day in the bar the list is the last week's (the API says which days it read).
+  const bar = listFilter(LINE_DAY_FILTERS, {
+    term: DAYS_BAR.term(model.address),
+    onTerm: (term) => actions?.onAddress?.(DAYS_BAR.change(model.address, term)),
+    words: { state: (value) => t(`dayState.${value}`) },
+    hide: lineHidden(model),
+  })
   const picked = (rows ?? []).filter((row) => selected.includes(dayKey(row)))
   const state = model.days.problem ? (
     <EmptyState title={t('days.failed')} description={t(model.days.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : rows && rows.length === 0 ? (
+  ) : rows && rows.length === 0 && !bar.term /* N33: the frame says it */ ? (
     <EmptyState title={t('days.empty.title')} description={t('days.empty.body')} />
   ) : undefined
 
@@ -119,26 +126,8 @@ export function DaysList({ model, actions }: { model: LabourModel; actions?: Lab
         rowId={dayKey}
         columns={columns}
         count={rows ? t('days.count', { count: rows.length }) : '—'}
-        tools={
-          <span className="fw-lb-filters">
-            <Select size="sm" aria-label={t('days.stateLabel')} value={model.address.state ?? ''} onChange={(event) => actions?.onAddress?.({ state: (event.target.value || null) as LineDayState | null })}>
-              <option value="">{t('days.stateAll')}</option>
-              {LINE_DAY_STATES.map((state) => (
-                <option key={state} value={state}>
-                  {t(`dayState.${state}`)}
-                </option>
-              ))}
-            </Select>
-            <span className="fw-lb-date">
-              <span className="fw-lb-sub">{t('common.from')}</span>
-              <DateField ariaLabel={t('common.from')} value={model.address.from ?? model.days.from ?? ''} onChange={(value) => actions?.onAddress?.({ from: value || null })} />
-            </span>
-            <span className="fw-lb-date">
-              <span className="fw-lb-sub">{t('common.to')}</span>
-              <DateField ariaLabel={t('common.to')} value={model.address.to ?? model.days.to ?? ''} onChange={(value) => actions?.onAddress?.({ to: value || null })} />
-            </span>
-          </span>
-        }
+        filter={bar /* N33 */}
+        tools={model.days.from && model.days.to ? <span className="fw-lb-sub">{t('common.window', { from: dayText(model.days.from, locale, model.timeZone), to: dayText(model.days.to, locale, model.timeZone) })}</span> : undefined}
         selection={
           model.can.close
             ? {

@@ -22,6 +22,7 @@ import { linkProofView, shownProofsField } from '../quote-proofs/contract'
 import { INQUIRY_STATUSES } from '@nexus/factory-domain/sales/inquiries/rules'
 import { pictureIds, smallPicturesView } from '../../product/images/small-pictures' // B-SA-011
 import { QUOTE_GROUP_TERMS, QUOTE_SORTS } from '@nexus/factory-domain/sales/before-order/groups' // B-CQ-010, B-CQ-011
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 
 // B-OC-015 (order changes tab R11): the signed PDF's check, in words (quotes/versions.ts documentCheckOf).
 export const DOCUMENT_CHECKS = ['MATCHES', 'PDF_MISSING', 'DIFFERS'] as const
@@ -269,6 +270,10 @@ export const listQuotesContract = defineContract({
     group: z.enum(QUOTE_GROUP_TERMS).optional(),
     /** B-CQ-011: newest first (the default) or most urgent first (at most 2,000 quotes in the list: else 400 in words). */
     sort: z.enum(QUOTE_SORTS).optional(),
+    /** N33: only SENT quotes whose offer ends within 7 days, not past (the tile "Expiring"; before, the screen dropped the other rows of each page). */
+    expiring: z.enum(['true', 'false']).optional(),
+    /** N33: the filter bar's term (factory-domain views/filters/lists/sales QUOTE_FILTERS). */
+    f: filterTerm(),
   }),
   response: {
     200: output({

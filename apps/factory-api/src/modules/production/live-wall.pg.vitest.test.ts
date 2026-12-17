@@ -308,14 +308,16 @@ describe('live updates name their brand (PW-04)', { timeout: 120_000 }, () => {
 describe('exports follow their walled lists (PW-04)', { timeout: 120_000 }, () => {
 
   const numbersOf = (rows: Json[]) => rows.map((row) => row.number as string)
+  /** N33: the Cutting file holds the work orders' cuts after the cut orders: the two parts apart. */
+  const ordersOf = (rows: Json[]) => rows.filter((row) => row.order)
 
   it('cut orders: office.p2 gets B’s only (never A’s, both brands’ or the mixed one’s); the customer filter follows the screen', async () => {
-    const all = numbersOf(await exportRows(cutOrderExport, 'office.all', 'view=all'))
+    const all = numbersOf(ordersOf(await exportRows(cutOrderExport, 'office.all', 'view=all')))
     expect(all).toEqual(expect.arrayContaining(['T-PR09-CO-B', 'T-PR09-CO-AB', 'T-PR09-CO-MIX']))
-    expect(numbersOf(await exportRows(cutOrderExport, 'office.p2', 'view=all'))).toEqual(['T-PR09-CO-B'])
+    expect(numbersOf(ordersOf(await exportRows(cutOrderExport, 'office.p2', 'view=all')))).toEqual(['T-PR09-CO-B'])
     expect(await exportRows(cutOrderExport, 'office.p2', `view=all&party=${w.a.partyId}`)).toEqual([])
     // The production unit's filter of B: the cut orders that cut for B (both brands' one too: it cuts a cell of B's).
-    expect(numbersOf(await exportRows(cutOrderExport, 'office.all', `view=all&party=${w.b.partyId}`)).sort()).toEqual(['T-PR09-CO-AB', 'T-PR09-CO-B'])
+    expect(numbersOf(ordersOf(await exportRows(cutOrderExport, 'office.all', `view=all&party=${w.b.partyId}`))).sort()).toEqual(['T-PR09-CO-AB', 'T-PR09-CO-B'])
     expect(() => cutOrderExport.query(new URLSearchParams('party=not-an-id'))).toThrow(/Not a customer/)
   })
 

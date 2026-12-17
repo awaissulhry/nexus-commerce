@@ -25,12 +25,6 @@
     "noMatchBody": "Clear the filters to see every transfer.",
     "empty": "No transfers yet",
     "emptyBody": "A transfer moves stock to another site with its DDT.",
-    "statusLabel": "Status",
-    "allStatuses": "Every status",
-    "fromLabel": "From site",
-    "allFrom": "From every site",
-    "toLabel": "To site",
-    "allTo": "To every site",
     "tableLabel": "Transfers",
     "count_one": "{count} transfer",
     "count_other": "{count} transfers",
@@ -41,7 +35,7 @@
     "copyMany_other": "Copy {count} numbers",
     "copied_one": "{count} number copied",
     "copied_other": "{count} numbers copied",
-    "foot": "The tiles count every transfer you can see.",
+    "foot": "The tiles count the transfers that match the search and the filters.",
     "footMore": "More transfers match than are shown: narrow the filters."
   },
   "tile": {
@@ -100,13 +94,6 @@
     "new": "New transfer",
     "add": "Add from stock",
     "receive": "Receive"
-  },
-  "status": {
-    "DRAFT": "Draft",
-    "SHIPPED": "Shipped",
-    "PARTLY_RECEIVED": "Partly received",
-    "RECEIVED": "Received",
-    "CANCELLED": "Cancelled"
   },
   "lifecycle": {
     "DRAFT": "Draft",

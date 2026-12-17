@@ -7,7 +7,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useT } from '../../../../lib/i18n/provider'
 import { downloadText, useLive } from '../../../parties/_shared/hooks'
 import { createPriceList, listPriceLists, moveList, type PriceListRow } from '../api'
-import { abilitiesOf, emptyNewList, filtersOf, listsCsv, newListBody, romeToday, searchOf, stateOfRows, type ListFilters } from '../model'
+import { abilitiesOf, barAsked, emptyNewList, filtersOf, listsCsv, newListBody, romeToday, searchOf, stateOfRows, type ListFilters } from '../model'
 import { PriceListsMessages } from '../parts'
 import { createProblem, readProblem } from '../problems'
 import type { NewListModel, PriceListsViewModel } from './list-model'
@@ -19,7 +19,7 @@ import { PriceListImport } from '../import/PriceListImport'
  * `/w/<company>/sales/price-lists` (SCR-106): reads the lists the company may use (its own and every company's;
  * pricelists.view) with the tiles' counts as the API answers them, keeps live changes behind "N updates · Show"
  * (`price_list.*`), and makes a new list (its version 1 a draft) that then opens on its Prices tab. Filters live in the
- * address (`?rows=&soon=&kind=&q=`, `?new=1` opens New price list).
+ * address (`?rows=&soon=&q=&f=`, `?new=1` opens New price list); N33: `?f=` is the filter bar's, an older `?kind=` reads into it.
  */
 export function PriceListsPage() {
   return (
@@ -60,7 +60,7 @@ function PriceListsContainer() {
     if (!can.view) return
     const wanted = filtersRef.current
     try {
-      const answer = await listPriceLists(api, { companyId, state: stateOfRows(wanted.rows), kind: wanted.kind, q: wanted.q })
+      const answer = await listPriceLists(api, { companyId, state: stateOfRows(wanted.rows), q: wanted.q, f: barAsked(wanted) })
       if (wanted !== filtersRef.current) return
       setRows({ items: answer.lists, problem: null })
       setTiles(answer.tiles)
@@ -98,12 +98,12 @@ function PriceListsContainer() {
     // Only on arrival with ?new=1.
   }, [])
 
-  const go = (next: ListFilters) => router.replace(`${pathname}${searchOf(next)}`)
+  const go = (next: ListFilters) => router.replace(`${pathname}${searchOf(next)}`, { scroll: false })
 
   const openNew = (open: boolean) => {
     if (!open) {
       setNewList(null)
-      if (params?.get('new')) router.replace(`${pathname}${searchOf(filters)}`)
+      if (params?.get('new')) router.replace(`${pathname}${searchOf(filters)}`, { scroll: false })
       return
     }
     setNewList({ draft: emptyNewList(companyId ?? companies[0]?.id ?? ''), companies, lists: allLists, busy: false, problem: null })

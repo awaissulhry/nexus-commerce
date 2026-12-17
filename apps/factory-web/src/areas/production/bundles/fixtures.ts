@@ -159,6 +159,7 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'live-updates', label: 'Live: 3 changes wait behind Show (rows never move under the cursor)', model: base('manager', { updates: 3 }) },
     { id: 'more', label: 'More pages: Show 50 more in the footer', model: base('manager', { rows: { items: ROWS.slice(0, 6), more: true, problem: null } }) },
     { id: 'no-match', label: 'A scan that matches nothing: Clear filters', model: base('manager', { q: 'BN-999999', rows: { items: [], more: false, problem: null } }) },
+    { id: 'none-yet', label: 'N33: no match among the newest bundles: the older ones can be looked at', model: base('manager', { view: 'onHold', rows: { items: [], more: true, problem: null } }) },
     { id: 'empty', label: 'No bundles yet', model: base('manager', { rows: { items: [], more: false, problem: null }, tiles: { ...TILES, active: 0, stuck: 0, ticketsReplacedToday: 0, onHold: 0, atSubcontractor: 0 }, summary: { value: { ...SUMMARY, rows: [] }, problem: null } }) },
     { id: 'loading', label: 'Loading', model: base('manager', { rows: { items: null, more: false, problem: null }, tiles: null, asOf: null, live: 'connecting', summary: { value: null, problem: null } }) },
     { id: 'error', label: 'The read failed: in words, with Try again (never drawn as empty)', model: base('manager', { rows: { items: null, more: false, problem: 'error.offline' }, tiles: null, live: 'offline', summary: { value: null, problem: 'error.offline' } }) },

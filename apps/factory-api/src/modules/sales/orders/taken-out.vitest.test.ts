@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { taxable } from '@nexus/factory-domain/tax/vat-treatment'
 import { waitsForMeasures } from '../mtm/order-gate'
 import { waitsOfOrders } from '../orders-depth/approval'
-import { whereOf } from './orders'
+import { barWhere, whereOf } from './orders'
 import { moneyWithLinesBack, priceLines, type LineDraft } from './pricing'
 import type { LineRecord } from './store'
 
@@ -66,8 +66,20 @@ describe('a line taken out no longer finds nor holds its order', () => {
   const context = { audience: 'office', tenantId: 'tenant-1', actorId: 'person-1', requestId: 'r', grants: [{ permissions: ['orders.view'], companies: 'all', sites: 'all', parties: 'all' }] } as never
   const termsOf = (filters: Parameters<typeof whereOf>[1]) => (whereOf(context, filters, '2026-12-17' as never).AND as Record<string, unknown>[]).filter((term) => 'lines' in term)
 
+  /** Every `lines: { some: … }` of a where, at any depth. */
+  const lineTermsOf = (where: unknown): Record<string, unknown>[] =>
+    where === null || typeof where !== 'object' ? [] : Object.entries(where).flatMap(([key, value]) => (key === 'lines' ? [(value as { some: Record<string, unknown> }).some] : lineTermsOf(value)))
+  const ID = '0190f0e2-6666-7000-8000-000000000001'
+
+  it('the filter bar by label, product and site asks the lines still on the order (a work order of a line taken out is no site of it)', () => {
+    for (const [term, lines] of [[`brand:${ID}`, 2], ['brand:own', 1], [`product:${ID}`, 1], [`site:${ID}`, 1]] as const) {
+      const asked = lineTermsOf(barWhere(context, term, '2026-12-17' as never))
+      expect(asked.map((line) => line.takenOut), term).toEqual(Array.from({ length: lines }, () => false))
+    }
+  })
+
   it('the list by brand and by made to measure asks the lines still on the order', () => {
-    expect(termsOf({ brand: 'brand-1' } as never)).toEqual([{ lines: { some: { takenOut: false, style: { brandPartyId: 'brand-1' } } } }])
+    expect(lineTermsOf(whereOf(context, { brand: ID } as never, '2026-12-17' as never)).map((line) => line.takenOut)).toEqual([false, false])
     expect(termsOf({ brand: 'own' } as never)).toEqual([{ lines: { some: { takenOut: false, style: { brandPartyId: null } } } }])
     expect(termsOf({ kind: 'mtm' } as never)).toEqual([{ lines: { some: { takenOut: false, kind: 'MADE_TO_MEASURE' } } }])
   })

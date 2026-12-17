@@ -117,18 +117,21 @@ export interface ListAsk {
   readonly limit?: number
   /** F-PR-02: the customer filter (`?party=`): the calls on that customer's work orders. */
   readonly partyId?: string | undefined
+  /** N33: the filter bar's term, and what a person types (the API searches every call, not only the rows on the screen). */
+  readonly f?: string | undefined
+  readonly q?: string | undefined
 }
 
 /** The inbox: the open calls oldest first (`view=open`), or the closed / every call newest first; 50 a page. */
 export const listCalls = (api: ApiClient, ask: ListAsk, signal?: AbortSignal) =>
   api.get('/production/calls', {
-    query: { siteId: ask.siteId ?? undefined, view: ask.view, tile: ask.tile ?? undefined, kind: ask.kind ?? undefined, cursor: ask.cursor ?? undefined, limit: ask.limit ?? 50, partyId: ask.partyId },
+    query: { siteId: ask.siteId ?? undefined, view: ask.view, tile: ask.tile ?? undefined, kind: ask.kind ?? undefined, cursor: ask.cursor ?? undefined, limit: ask.limit ?? 50, partyId: ask.partyId, f: ask.f, q: ask.q?.trim().slice(0, 60) || undefined },
     schema: z.object({ calls: z.array(callSchema), nextCursor: z.string().nullable() }),
     signal,
   })
 
 /** The tiles: open, waiting over 5 minutes, answered today, and today's median response time (per site; never per person). */
-export const callCounts = (api: ApiClient, siteId: string | null, signal?: AbortSignal, partyId?: string) => api.get('/production/calls/counts', { query: { siteId: siteId ?? undefined, partyId }, schema: countsSchema, signal })
+export const callCounts = (api: ApiClient, siteId: string | null, signal?: AbortSignal, partyId?: string, /* N33: the filter bar's term and the search */ f?: string, q?: string) => api.get('/production/calls/counts', { query: { siteId: siteId ?? undefined, partyId, f, q: q?.trim().slice(0, 60) || undefined }, schema: countsSchema, signal })
 
 /** One site's day: calls per hour by kind and line, each kind's median response time. */
 export const callsByHour = (api: ApiClient, siteId: string, date?: string, signal?: AbortSignal) => api.get('/production/calls/by-hour', { query: { siteId, date: date ?? undefined }, schema: byHourSchema, signal })

@@ -50,7 +50,7 @@ describe('?party= drives every read and the export', () => {
     expect(partyFromAddress(new URL(address, 'http://x').searchParams)).toBe(A)
   })
 
-  it('the switcher reads the customers (search, company) from GET /sales/orders/customers', async () => {
+  it('the card of a customer’s name reads its counts (search, company) from GET /sales/orders/customers', async () => {
     const { api, calls } = recorder()
     await listOrderCustomers(api, { q: ' alp ', companyId: B, limit: 50 }).catch(() => undefined)
     expect(calls[0]).toEqual({ path: '/sales/orders/customers', query: { q: 'alp', companyId: B, limit: 50 } })
@@ -137,19 +137,17 @@ describe('one customer filter: the switcher moved to areas/sales/_shared, a trai
     expect(lines.every((line) => line.open === undefined && line.late === undefined)).toBe(true)
   })
 
-  it('only Orders says "open · late" (its trailing slot); the sheet keeps no switcher of its own', () => {
+  it('N33: the customer is in the filter bar of every Sales list; no list draws a switcher of its own', () => {
     const view = readFileSync(new URL('./view/OrdersListView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain("from '../../../_shared/customer-switcher/view/CustomerSwitcher'")
-    expect(view).toContain("trailing={(customer) => (")
+    expect(view).toContain('listFilter(SALES_ORDER_FILTERS')
+    expect(view).not.toContain('<CustomerSwitcher')
     const parts = readFileSync(new URL('./sheet/parts.tsx', import.meta.url), 'utf8')
     expect(parts).not.toContain('export function CustomerSwitcher')
-    for (const file of ['../../quotes/list/view/QuotesListView.tsx', '../../inquiries/view/InquiriesView.tsx', '../../mtm/view/MtmListView.tsx']) {
-      const source = readFileSync(new URL(file, import.meta.url), 'utf8')
-      expect(source, file).toContain('<CustomerSwitcher')
-      expect(source, file).not.toContain('trailing=')
-    }
+    // N33: the riders' customer is in their filter bar.
+    expect(readFileSync(new URL('../../mtm/view/MtmListView.tsx', import.meta.url), 'utf8')).toContain('listFilter(RIDER_FILTERS')
     expect(readFileSync(new URL('../../quotes/list/use-quotes-list.ts', import.meta.url), 'utf8')).toContain("search.set('party', filters.party)") // F-SA-277: moved to the hook
-    expect(readFileSync(new URL('../../inquiries/view/InquiriesView.tsx', import.meta.url), 'utf8')).toContain("extra={[{ value: PROSPECTS, label: t('list.prospectsOnly') }]}")
+    // N33: Incoming's customer (and "Prospects only") is in its filter bar.
+    expect(readFileSync(new URL('../../inquiries/view/InquiriesView.tsx', import.meta.url), 'utf8')).toContain("prospect: () => t('list.prospectsOnly')")
   })
 
   it('the list words of the switcher in both languages', () => {

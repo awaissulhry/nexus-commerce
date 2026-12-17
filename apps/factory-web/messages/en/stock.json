@@ -164,5 +164,20 @@
   "money": {
     "value": "Value",
     "unitCost": "Unit cost"
+  },
+  "materialKind": {
+    "LEATHER": "Leather",
+    "TEXTILE": "Textile",
+    "LINING": "Lining",
+    "MEMBRANE": "Membrane",
+    "PADDING": "Padding",
+    "THREAD": "Thread",
+    "TRIM": "Trim",
+    "HARDWARE": "Hardware",
+    "PROTECTOR": "Protector",
+    "LABEL": "Label",
+    "PACKAGING": "Packaging",
+    "COMPONENT": "Component",
+    "FINISHED": "Finished garments"
   }
 }

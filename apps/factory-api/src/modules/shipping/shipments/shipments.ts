@@ -23,6 +23,7 @@ import { assertMay, assertMayPlan, mayOn, mayPlanShipments, officeContextOf } fr
 import { lockCells, mayShipUnreleased, releaseCap, tenantOf, type ReleaseCap } from '../cells'
 import { contentsView, headerView, lockedStatus, readShipment, shipmentFacts, type ShipmentHeader } from '../store'
 import { assertOrderCaps, capRequestsOf } from './backorder'
+import { shipmentBarWhere } from './filters' // N33
 import { freightView } from './freight'
 // owb- (order workflow, S3 ss1 step 1.2): our warehouse first.
 import { legOf, planLegInCommand, refusedLeg, warehouseDestinationOf } from '../warehouse-leg/store'
@@ -112,6 +113,11 @@ export interface ListShipmentsQuery {
   readonly partyId?: string | undefined
   /** B-W2a-48 (LOG-090): the transport evidence's state; `open` = AWAITED or PARTIAL (what is still to collect). */
   readonly evidence?: 'NOT_NEEDED' | 'AWAITED' | 'PARTIAL' | 'COMPLETE' | 'open' | undefined
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
+  /** N33, the Export file: the shipments with an open tracking problem; the shipments of a queue worked out in code. */
+  readonly problem?: boolean | undefined
+  readonly ids?: readonly string[] | undefined
   readonly cursor?: string | undefined
   readonly limit: number
 }
@@ -122,6 +128,9 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
   const where: Prisma.ShipmentWhereInput = {
     AND: [
       scopeWhere(actorOf(context), SHIPPING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.ShipmentWhereInput,
+      await shipmentBarWhere(caller, query.f),
+      query.problem ? { trackingExceptions: { some: { resolvedAt: null } } } : {},
+      query.ids ? { id: { in: [...query.ids] } } : {},
       query.status ? { status: query.status } : {},
       query.open === 'true' ? { status: { in: ['DRAFT', 'PACKED'] } } : query.open === 'false' ? { status: { notIn: ['DRAFT', 'PACKED'] } } : {},
       query.q

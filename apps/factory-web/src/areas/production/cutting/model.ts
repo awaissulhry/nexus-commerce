@@ -6,6 +6,9 @@ import type { CutEntry, CutLog } from '../_shared/api'
 import { CUT_VIEWS, type CutRow, type CutState, type CutTiles, type CutView, type Replacement, type YieldFigures, type YieldHide } from './api'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
+// N33: the filter bar above the list.
+import { CUTTING_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 
 /**
  * Production › Cutting room › Cutting (SCR-238; design production.cutting): the rules without a screen. What a person may
@@ -90,7 +93,15 @@ export interface CutAddress {
   readonly alloc: string | null
   /** F-PR-02: the customer filter (`?party=`, the production pages' one filter); absent or null: every customer. */
   readonly party?: string | null
+  /** N33: the filter bar's term (`?f=`). */
+  readonly f: string
 }
+
+/** N33: the bar beside the older terms: ONE customer stays `?party=` (the Production pages carry it to each other), ONE state its view. */
+export const CUT_BAR = addressBar<typeof CUTTING_FILTERS, CutAddress>(CUTTING_FILTERS, {
+  single: { customer: 'party' },
+  views: { key: 'view', field: 'state', states: { waiting: 'WAITING', cutting: 'CUTTING', cut: 'CUT', held: 'HELD' }, all: 'all', base: 'open' },
+})
 
 export function addressOf(params: { get(name: string): string | null } | null): CutAddress {
   const view = params?.get('view') ?? ''
@@ -101,6 +112,7 @@ export function addressOf(params: { get(name: string): string | null } | null): 
     newCut: params?.get('new') === '1',
     alloc: UUID.test(alloc) ? alloc : null,
     ...partyTerm(params),
+    f: termOfAddress(params), // N33
   }
 }
 
@@ -111,6 +123,7 @@ export function addressText(address: CutAddress): string {
   if (address.newCut) query.set('new', '1')
   if (address.alloc) query.set('alloc', address.alloc)
   if (address.party) query.set(PARTY_KEY, address.party)
+  if (address.f) query.set('f', address.f) // N33
   const text = query.toString()
   return text ? `?${text}` : ''
 }

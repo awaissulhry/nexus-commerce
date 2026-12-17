@@ -1,4 +1,7 @@
 import { WHO_PURPOSES, type ScanPatternKind, type WhoPurpose } from '@nexus/factory-domain/production/bundles/patterns'
+// N33: the filter bar above the list.
+import { BUNDLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 // F-PR-02: the production pages' one customer filter.
 import { PARTY_KEY, partyTerm } from '../_shared/customer/model'
 import type { BundleTicket } from '@nexus/factory-domain/production/bundles/ticket'
@@ -88,7 +91,17 @@ export interface BundlesAddress {
   ask: FindingsAsk | null
   /** F-PR-02: the customer filter (`?party=`); absent or null: every customer. */
   party?: string | null
+  /** N33: the filter bar's term (`?f=`). */
+  f: string
 }
+
+/** N33: the bar beside the API's own words of the address: ONE customer stays `?party=`, ONE place its view (Floor now's links too). */
+export const BUNDLE_BAR = addressBar<typeof BUNDLE_FILTERS, BundlesAddress>(BUNDLE_FILTERS, {
+  single: { customer: 'party' },
+  views: { key: 'view', field: 'place', states: { cutting: 'CUTTING', line: 'LINE', quality: 'QUALITY', subcontractor: 'SUBCONTRACTOR', finished: 'FINISHED', void: 'VOID' }, all: 'all', base: 'active', excludes: { stuck: ['WAITING', 'SUBCONTRACTOR', 'QUALITY', 'FINISHED', 'VOID'] satisfies BundlePlace[], onHold: ['CUTTING', 'WAITING', 'LINE', 'SUBCONTRACTOR', 'FINISHED', 'VOID'] satisfies BundlePlace[] } },
+})
+/** A place of the bar in the words of Rows ▾ (keys of this page). */
+export const PLACE_WORD: Readonly<Record<BundlePlace, string>> = { CUTTING: 'view.cutting', WAITING: 'place.waiting', LINE: 'view.line', SUBCONTRACTOR: 'view.subcontractor', QUALITY: 'view.quality', FINISHED: 'view.finished', VOID: 'view.void' }
 
 interface Params {
   get(name: string): string | null
@@ -120,6 +133,7 @@ export function addressOf(params: Params | null | undefined): BundlesAddress {
     q: params?.get('q') ?? '',
     ask: KINDS.includes(kind) ? { kind: kind as ScanPatternKind, lineId: params?.get('checkLine') || null, operationCode: params?.get('checkOp') || null } : null,
     ...partyTerm(params),
+    f: termOfAddress(params), // N33
   }
 }
 
@@ -141,25 +155,21 @@ export function addressText(address: BundlesAddress): string {
     if (address.ask.operationCode) query.set('checkOp', address.ask.operationCode)
   }
   if (address.party) query.set(PARTY_KEY, address.party)
+  if (address.f) query.set('f', address.f) // N33
   const text = query.toString()
   return text ? `?${text}` : ''
 }
 
-/** The API's query of a view. A view of places is ACTIVE bundles; "On hold" reads the quality place, `rowsOfView` keeps the holds. */
-export function viewQuery(view: BundleView, q: string, siteId: string | null, cursor: string | null = null, partyId?: string): BundlesQuery {
-  const base: BundlesQuery = { siteId, q: q.trim() || undefined, cursor, limit: BUNDLES_PAGE, ...(partyId ? { partyId } : {}) }
+/** The API's query of a view. A view of places is ACTIVE bundles; "On hold" reads the held ones of the quality place (N33: the API leaves the reworks out, so a page is never short). */
+export function viewQuery(view: BundleView, q: string, siteId: string | null, cursor: string | null = null, partyId?: string, f?: string): BundlesQuery {
+  const base: BundlesQuery = { siteId, q: q.trim() || undefined, cursor, limit: BUNDLES_PAGE, ...(partyId ? { partyId } : {}), ...(f ? { f } : {}) }
   if (view === 'all') return base
   if (view === 'void') return { ...base, status: 'VOID' }
   if (view === 'stuck') return { ...base, status: 'ACTIVE', stuck: true }
   // owb-fl2: a basket made at print that waits for its first step (WAITING) is active too.
   if (view === 'active') return { ...base, status: 'ACTIVE', place: ['CUTTING', 'WAITING', 'LINE', 'QUALITY', 'SUBCONTRACTOR'] }
-  if (view === 'onHold') return { ...base, status: 'ACTIVE', place: ['QUALITY'] }
+  if (view === 'onHold') return { ...base, status: 'ACTIVE', place: ['QUALITY'], held: true }
   return { ...base, status: 'ACTIVE', place: [PLACE_OF_VIEW[view]!] }
-}
-
-/** What a view shows of the rows read: the API has one place for holds and rework, so On hold keeps the holds. */
-export function rowsOfView(view: BundleView, rows: readonly TrackedBundle[]): TrackedBundle[] {
-  return view === 'onHold' ? rows.filter((row) => row.qualityReason === 'HOLD') : [...rows]
 }
 
 // ---- the tiles -----------------------------------------------------------------------------------------------------------------

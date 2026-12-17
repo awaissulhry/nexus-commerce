@@ -31,6 +31,10 @@ export type ReplacementKind = (typeof REPLACEMENT_KINDS)[number]
 export const REPLACEMENT_STATUSES = ['OPEN', 'APPROVED', 'REFUSED', 'DONE', 'CANCELLED'] as const
 export type ReplacementStatus = (typeof REPLACEMENT_STATUSES)[number]
 
+/** N33: the saved rows of Scrap & rework (its tiles): today's scrap, the open rework, lower quantities to approve, recuts to cut. */
+export const SCRAP_ROW_VIEWS = ['today', 'rework', 'approve', 'recuts'] as const
+export type ScrapRowView = (typeof SCRAP_ROW_VIEWS)[number]
+
 /** The statuses a work order's scrap is replaced in. */
 export const REPLACE_STATUSES: readonly WorkOrderStatus[] = Object.freeze(['RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED'])
 

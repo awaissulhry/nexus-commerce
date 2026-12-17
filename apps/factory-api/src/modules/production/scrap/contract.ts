@@ -3,8 +3,9 @@ import { amountMinor, currency, defineContract, id, input, instant, output, quan
 import { money } from '@nexus/factory-domain/money/marked'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { REWORK_STATUSES } from '@nexus/factory-domain/production/rework/rules'
-import { REPLACEMENT_KINDS, REPLACEMENT_STATUSES } from '@nexus/factory-domain/production/scrap/rules'
+import { REPLACEMENT_KINDS, REPLACEMENT_STATUSES, SCRAP_ROW_VIEWS } from '@nexus/factory-domain/production/scrap/rules'
 import { WORK_ORDER_STATUSES } from '@nexus/factory-domain/production/work-orders/machine'
+import { FILTER_LIMITS, filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 // B-W2b-53 (MES-128): scrap above a site's limit waits for the team leader's approval.
 import { DECIDED_ON, NOTE_MAX, SCRAP_APPROVAL_STATES, SCRAP_REFUSAL_REASONS } from '@nexus/factory-domain/production/scrap/approval'
 
@@ -162,6 +163,10 @@ export const scrapListContract = defineContract({
     approval: z.enum(['WAITING']).optional(),
     /** B-PR-05: one customer's rows (inside the caller's reach: another customer's gives none). */
     partyId: id().optional(),
+    /** N33: the filter bar's term, a tile's saved rows and what a person types: each asked of every row, before the cut. */
+    f: filterTerm(),
+    view: z.enum(SCRAP_ROW_VIEWS).optional(),
+    q: z.string().trim().min(1).max(FILTER_LIMITS.search).optional(),
     limit: z.coerce.number().int().min(1).max(500).default(100),
   }),
   response: {
@@ -194,6 +199,8 @@ export const scrapListContract = defineContract({
           currency: money.cost(currency().nullable()),
           /** B-W2b-53 (MES-128): a scan's scrap above the site's limit (null: no approval needed, or not a scan's scrap). */
           approval: approvalView.nullable(),
+          /** N33: garments of this scrap that went to second quality already (withdrawn ones left out). */
+          downgraded: z.number().int(),
           /** F-PR-02: its work order's one customer (null: none), or one made before the one-customer rule with several. */
           customer: output({ id: id(), code: z.string(), name: z.string() }).nullable(),
           mixedCustomers: z.boolean(),

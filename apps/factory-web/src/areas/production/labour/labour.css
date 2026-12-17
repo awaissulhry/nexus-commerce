@@ -42,8 +42,7 @@
 }
 
 .fw-lb-actions,
-.fw-lb-inline,
-.fw-lb-filters {
+.fw-lb-inline {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -52,12 +51,6 @@
 }
 
 .fw-lb-inline {
-  gap: var(--nds-space-4);
-}
-
-.fw-lb-date {
-  display: inline-flex;
-  align-items: center;
   gap: var(--nds-space-4);
 }
 

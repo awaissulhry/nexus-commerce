@@ -756,8 +756,6 @@
     "onlyMine": "Solo i miei",
     "activeFilters": "Filtri attivi",
     "chip": {
-      "status": "Stato: {status}",
-      "expiring": "In scadenza entro 7 giorni",
       "search": "Ricerca: {q}"
     },
     "removeFilter": "Togli questo filtro",
@@ -841,7 +839,7 @@
       "urgent": "Prima i più urgenti",
       "valid": "Validità, prima la più vicina",
       "ruleUrgent": "Prima i più urgenti: ordine che aspetta, in attesa di approvazione, tocca a noi, in scadenza, in attesa da più tempo.",
-      "tooMany": "Più di 2.000 preventivi: restringi la lista (un cliente, uno stato) per ordinarli per urgenza.",
+      "tooMany": "Più di 2.000 preventivi: restringi la lista (un cliente, uno stato) per ordinarli così.",
       "tooManyTitle": "Troppi preventivi per questo ordine"
     },
     "state": {

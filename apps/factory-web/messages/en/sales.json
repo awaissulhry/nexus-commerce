@@ -756,8 +756,6 @@
     "onlyMine": "Only mine",
     "activeFilters": "Filters in use",
     "chip": {
-      "status": "State: {status}",
-      "expiring": "Expiring in 7 days",
       "search": "Search: {q}"
     },
     "removeFilter": "Remove this filter",
@@ -841,7 +839,7 @@
       "urgent": "Most urgent first",
       "valid": "Valid until, soonest first",
       "ruleUrgent": "Most urgent first: order waits, waiting for approval, our move, ending soon, waiting longest.",
-      "tooMany": "More than 2,000 quotes: narrow the list (a customer, a state) to sort them by urgency.",
+      "tooMany": "More than 2,000 quotes: narrow the list (a customer, a state) to sort them this way.",
       "tooManyTitle": "Too many quotes for this order"
     },
     "state": {

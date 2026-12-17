@@ -5,6 +5,7 @@ import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 import { ACK_DUE, INSTRUCTION_ICONS, INSTRUCTION_LIMITS, MEDIA_KINDS, VERSION_STATUSES } from '@nexus/factory-domain/production/instructions/rules'
 import { STEP_CODE } from '@nexus/factory-domain/production/checklists/rules'
 import { fileView, presignedView } from '../../../platform/files/contract'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 
 /**
  * Work instructions (B-W2b-214; PRD-117, PRD-258, MES-110, MES-119). No field carries money. A person is named only where
@@ -56,8 +57,9 @@ const listRow = output({
 
 export const listContract = defineContract({
   // F-PR-02: partyId = one customer's private-label instructions (inside the caller's reach).
-  querystring: input({ companyId: id().optional(), operationId: id().optional(), styleRevisionId: id().optional(), status: z.enum(['ACTIVE', 'ARCHIVED']).optional(), q: z.string().max(80).optional(), partyId: id().optional() }),
-  response: { 200: output({ instructions: z.array(listRow), truncated: z.boolean(), counts: output({ active: z.number().int(), archived: z.number().int(), drafts: z.number().int() }), canManage: z.boolean() }) },
+  querystring: input({ companyId: id().optional(), operationId: id().optional(), styleRevisionId: id().optional(), status: z.enum(['ACTIVE', 'ARCHIVED']).optional(), q: z.string().max(80).optional(), partyId: id().optional(), /** N33: the filter bar's term; `view`: the active ones with a floor language missing, or never published. */ f: filterTerm(), view: z.enum(['missing', 'unpublished']).optional() }),
+  // N33: the counts are the whole list's under the same bar (but its status), never the rows this answer holds.
+  response: { 200: output({ instructions: z.array(listRow), truncated: z.boolean(), counts: output({ active: z.number().int(), archived: z.number().int(), drafts: z.number().int(), missing: z.number().int(), unpublished: z.number().int() }), canManage: z.boolean() }) },
 })
 
 const versionView = output({

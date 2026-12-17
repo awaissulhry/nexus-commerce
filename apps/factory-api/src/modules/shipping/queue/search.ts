@@ -13,6 +13,7 @@ import { officeContextOf } from '../access'
 import { factsOf, holdsInForceBy } from '../holds/store'
 // B-OP-041 (order page N6, lines-derived): the orders a shipment carries.
 import { orderRefsOfShipments } from '../shipments/orders-of'
+import { shipmentBarWhere } from '../shipments/filters' // N33
 
 /**
  * Shipment search and its history (B-W2b-386; LOG-120; rules factory-domain shipping/queue/search). Office, shipping.view:
@@ -29,6 +30,8 @@ export interface SearchQuery {
   /** The days it left (Europe/Rome), both included. */
   readonly shippedFrom?: BusinessDate | undefined
   readonly shippedTo?: BusinessDate | undefined
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit: number
 }
@@ -68,6 +71,7 @@ export async function searchShipments(caller: CommandCaller, query: SearchQuery)
     AND: [
       scopeWhere(actorOf(context), SHIPPING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.ShipmentWhereInput,
       term ? matchWhere(term) : {},
+      await shipmentBarWhere(caller, query.f),
       query.siteId ? { siteId: query.siteId } : {},
       query.status ? { status: query.status } : {},
       shipped ? { shippedAt: shipped } : {},

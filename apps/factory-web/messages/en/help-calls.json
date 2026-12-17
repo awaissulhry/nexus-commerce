@@ -136,8 +136,6 @@
     "count_other": "{count} calls",
     "search": "Search station, line, work order…",
     "viewLabel": "Which calls",
-    "kindLabel": "Type of call",
-    "kindAll": "Every type",
     "noLine": "—",
     "notYet": "not yet",
     "failed": "The calls could not be read",

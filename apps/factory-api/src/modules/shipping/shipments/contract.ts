@@ -9,6 +9,7 @@ import { FREIGHT_RULES, MAX_FREIGHT } from '@nexus/factory-domain/shipping/shipm
 import { CARRIER_RETURN_STATES } from '@nexus/factory-domain/shipping/shipments/stock'
 import { TRANSPORT_MODES } from '@nexus/factory-domain/shipping/shipments/transport'
 import { LEG_STATES } from '@nexus/factory-domain/shipping/warehouse-leg/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { freightSchema, oneShipment, shipmentOrdersSchema, shipmentSchema, statusSchema, transportBySchema } from '../views'
 // B-W2b-386: the ready list's ship-by day, cut-off and risk.
@@ -55,6 +56,8 @@ export const readyContract = defineContract({
     limit: z.coerce.number().int().min(1).max(200).default(100),
     // B-W2b-386: minutes before the cut-off from which garments due today and on no shipment are at risk (default 120).
     warnMinutes: z.coerce.number().int().min(AT_RISK_MINUTES_RANGE.min).max(AT_RISK_MINUTES_RANGE.max).optional(),
+    /** N33: the filter bar of Ready to ship. */
+    f: filterTerm(),
   }),
   response: {
     200: output({
@@ -132,6 +135,8 @@ export const listShipmentsContract = defineContract({
     partyId: id().optional(),
     /** B-W2a-48 (LOG-090): the transport evidence's state; `open` = AWAITED or PARTIAL. */
     evidence: z.enum([...TRANSPORT_EVIDENCE_STATUSES, 'open']).optional(),
+    /** N33: the filter bar. */
+    f: filterTerm(),
     cursor: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),

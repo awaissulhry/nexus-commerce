@@ -5,6 +5,7 @@ import { VALUATION_METHODS } from '@nexus/factory-domain/inventory/ledger/valuat
 import { LOT_QUALITY_STATUSES } from '@nexus/factory-domain/inventory/stock/overview'
 import { money } from '@nexus/factory-domain/money/marked'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { reservationView } from '../reservations/contract'
 
 /**
@@ -105,6 +106,7 @@ export const listHidesContract = defineContract({
     shade: z.string().trim().min(1).max(60).optional(),
     /** A tag, a tannery number or a lot code (a scanned tag finds its hide). */
     q: z.string().trim().min(1).max(80).optional(),
+    f: filterTerm(), // N33: the filter bar
     cursor: id().optional(),
     limit: limit(200, 50),
   }),
@@ -113,8 +115,8 @@ export const listHidesContract = defineContract({
       hides: z.array(hideRow),
       nextCursor: id().nullable(),
       /**
-       * The tiles (SCM-258: hides and area side by side), over the caller's hides at the site asked (no other filter): the
-       * area is what is left (`left`), but for consumed hides their measured area.
+       * The tiles (SCM-258: hides and area side by side), over the caller's hides at the site asked, under the filter
+       * bar but its state, which each tile picks itself (N33): the area is what is left (`left`), but for consumed hides their measured area.
        */
       counts: output({
         full: stateCount,
@@ -233,6 +235,7 @@ export const listStockLotsContract = defineContract({
     receivedTo: instant().optional(),
     /** A lot code, the supplier's lot or a dye batch (a scanned lot label finds it). */
     q: z.string().trim().min(1).max(80).optional(),
+    f: filterTerm(), // N33: the filter bar
     cursor: id().optional(),
     limit: limit(200, 50),
   }),
@@ -240,7 +243,7 @@ export const listStockLotsContract = defineContract({
     200: output({
       lots: z.array(lotRow),
       nextCursor: id().nullable(),
-      /** The tiles, over the caller's lots at the site asked (no other filter). */
+      /** The tiles, over the caller's lots at the site asked, under the filter bar but its quality, which each tile picks itself (N33). */
       counts: output({
         quarantine: z.number().int(),
         waitingCrVi: z.number().int(),
@@ -395,6 +398,8 @@ export const ledgerContract = defineContract({
     q: z.string().trim().min(1).max(80).optional(),
     /** Only write-offs (true) or none of them (false). */
     writeOffs: flag().optional(),
+    /** N33: the filter bar. One material, lot, place or site in it is the stock key itself (its running balance holds). */
+    f: filterTerm(),
     cursor: id().optional(),
     limit: limit(1000, 200),
   }),
@@ -414,7 +419,8 @@ export const ledgerContract = defineContract({
 })
 
 export const ledgerCountsContract = defineContract({
-  querystring: input({ siteId: id().optional() }),
+  // N33: the stock the list shows; of the bar everything but what the tiles pick themselves (reason, date, note, reversed).
+  querystring: input({ siteId: id().optional(), itemColourId: id().optional(), hideId: id().optional(), f: filterTerm() }),
   response: {
     200: output({
       adjustments7d: z.number().int(),

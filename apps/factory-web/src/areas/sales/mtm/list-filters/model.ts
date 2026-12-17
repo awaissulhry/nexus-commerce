@@ -1,9 +1,9 @@
-import type { PartyOption, ProfileRow } from '../api'
+import type { ProfileRow } from '../api'
 import type { Phrase } from '../model'
 
 /**
  * Sales › Made-to-measure's list filters (B-W2b-371, XF2:03; design mtm.tiles "Outside the certified range", "Fittings this week",
- * mtm.grid savedRows "Outside range", "By customer", Export ▾), pure: a row's certified range in words, the customer chosen by name.
+ * mtm.grid savedRows "Outside range", Export ▾), pure: a row's certified range in words.
  * Keys of `sales-mtm-office-extras` (under `list.`), never the API's English.
  */
 
@@ -16,11 +16,3 @@ export function rangeWords(range: ProfileRow['range']): Phrase {
 
 export type RangeTone = 'success' | 'danger' | 'neutral'
 export const rangeTone = (range: ProfileRow['range']): RangeTone => (range.inside === null ? 'neutral' : range.inside ? 'success' : 'danger')
-
-/** The chosen customer's name, when the picker knows it. */
-export function customerName(customers: readonly PartyOption[] | null | undefined, rows: readonly ProfileRow[] | null, partyId: string | null): string | null {
-  if (!partyId) return null
-  const party = customers?.find((entry) => entry.id === partyId)
-  if (party) return party.legalName
-  return rows?.find((row) => row.partyId === partyId)?.customer.name ?? null
-}

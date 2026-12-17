@@ -162,6 +162,8 @@ export interface WorkCandidate {
 /** The work terms of one read. */
 export interface WorkAsk {
   readonly work: PartyWorkGroup | undefined
+  /** N33: the filter bar's groups (any of them), beside `work`; the band leaves both aside. */
+  readonly groups?: readonly PartyWorkGroup[] | undefined
   readonly sort: PartySort
   readonly band: boolean
 }
@@ -181,8 +183,8 @@ export interface ArrangedParties<C extends WorkCandidate> {
  */
 export function arrangeParties<C extends WorkCandidate>(candidates: readonly C[], facts: PartyWorkFacts | null, ask: WorkAsk): ArrangedParties<C> {
   const band = ask.band && facts ? workBandOf(candidates.map((row) => row.id), facts) : null
-  const group = ask.work
-  const kept: readonly C[] = group === undefined ? candidates : facts ? candidates.filter((row) => inWorkGroup(facts.byParty.get(row.id), group)) : []
+  const asked = [...(ask.work === undefined ? [] : [[ask.work]]), ...(ask.groups ? [ask.groups] : [])]
+  const kept: readonly C[] = asked.length === 0 ? candidates : facts ? candidates.filter((row) => asked.every((groups) => groups.some((group) => inWorkGroup(facts.byParty.get(row.id), group)))) : []
   const wanted: PartySort = ask.sort === 'needs' && !facts ? 'code' : ask.sort
   const sortedBy: PartySort = wanted !== 'code' && kept.length > PARTY_SORT_CAP ? 'code' : wanted
   const keyOf = (row: C): readonly KeyPart[] =>

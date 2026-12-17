@@ -325,6 +325,38 @@ describe('the list, its tiles, its scope; search and the export source', { timeo
     expect(limited.cases.map((row: Json) => row.number)).toEqual(['SVC-SEED-0002'])
     expect((await browsers.limited.get(`/sales/service/cases/${businessCase.id}`)).status).toBe(404)
     expect((await ok(browsers.desk, `/sales/service/cases/people?companyId=${companyA}`)).owners.map((owner: Json) => owner.name)).toEqual(expect.arrayContaining(['desk service 345', 'quality service 345']))
+    // N33: the filter bar. The cover (worked out from each case's days) is the Cover column's; list, tiles and older `cover` agree.
+    const f = (term: string) => `f=${encodeURIComponent(term)}`
+    const everyRow = (await ok(browsers.desk, '/sales/service/cases?view=all&limit=200')).cases as Json[]
+    const numbersOf = (rows: Json[]) => rows.map((row) => row.number)
+    for (const state of ['LEGAL_GUARANTEE', 'FACTORY_GUARANTEE', 'OUT_OF_COVER', 'UNKNOWN']) {
+      const told = numbersOf(everyRow.filter((row) => row.cover.state === state))
+      expect(numbersOf((await ok(browsers.desk, `/sales/service/cases?view=all&${f(`cover:${state}`)}`)).cases), state).toEqual(told)
+      expect((await ok(browsers.desk, `/sales/service/cases/counts?${f(`cover:${state}`)}`)).rows.all, state).toBe(told.length)
+      // A page is never cut short by the cover: the pages of one give them all.
+      const paged: string[] = []
+      for (let cursor = ''; ; ) {
+        const step = await ok(browsers.desk, `/sales/service/cases?view=all&limit=1&${f(`cover:${state}`)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)
+        paged.push(...numbersOf(step.cases))
+        if (!step.nextCursor) break
+        expect(step.cases).toHaveLength(1)
+        cursor = step.nextCursor
+      }
+      expect(paged, state).toEqual(told)
+    }
+    // The tiles count under the search and the serial as the rows do.
+    const one = everyRow[0]!
+    expect((await ok(browsers.desk, `/sales/service/cases/counts?q=${encodeURIComponent(one.number)}`)).rows.all).toBe((await ok(browsers.desk, `/sales/service/cases?view=all&limit=200&q=${encodeURIComponent(one.number)}`)).cases.length)
+    expect((await ok(browsers.desk, '/sales/service/cases/counts?serial=NO-SUCH-SERIAL')).rows.all).toBe(0)
+    const picked = everyRow.filter((row) => row.status !== 'CLOSED' && ['NORMAL', 'HIGH'].includes(row.priority))
+    expect(numbersOf((await ok(browsers.desk, `/sales/service/cases?view=open&${f('priority:NORMAL,HIGH')}`)).cases)).toEqual(numbersOf(picked))
+    // The choices are the rows' own: a desk limited to P2 reads no other customer, and no term opens another's case.
+    const choicesOf = async (browser: typeof browsers.desk, field: string) => ((await ok(browser, `/list-filters/sales.service/${field}`)).choices as Json[]).map((choice) => choice.value)
+    expect((await choicesOf(browsers.desk, 'customer')).sort()).toEqual([...new Set(everyRow.flatMap((row) => (row.party ? [row.party.id] : [])))].sort())
+    expect(await choicesOf(browsers.limited, 'customer')).toEqual([...new Set(limited.cases.flatMap((row: Json) => (row.party ? [row.party.id] : [])))])
+    expect((await ok(browsers.limited, `/sales/service/cases?view=all&${f(`customer:${P1}`)}`)).cases).toEqual([])
+    expect((await choicesOf(browsers.desk, 'owner')).sort()).toEqual([...new Set(everyRow.flatMap((row) => (row.ownerId ? [row.ownerId] : [])))].sort())
+    expect((await browsers.desk.get(`/sales/service/cases?${f('cover:LOST')}`)).status).toBe(400)
     // REFUSED: a bad filter.
     expect((await browsers.desk.get('/sales/service/cases?status=LOST')).status).toBe(400)
   })

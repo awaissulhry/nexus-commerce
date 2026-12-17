@@ -77,8 +77,6 @@
     "sendLink": "Invia un link per le misure…",
     "templates": "Modelli di misure (Prodotti › Taglie e misure)",
     "rows": "Righe",
-    "garmentLabel": "Tipo di capo",
-    "allGarments": "Tutti i tipi di capo",
     "search": "Cerca pilota o cliente",
     "tableLabel": "Schede misure dei piloti",
     "count_one": "{count} scheda misure",
@@ -128,9 +126,7 @@
     "clear": "Togli il filtro {what}",
     "clearAll": "Togli tutti",
     "garment": "Tipo di capo {garment}",
-    "search": "Ricerca «{q}»",
-    "customer": "Cliente {customer}",
-    "customerUnnamed": "Un cliente"
+    "search": "Ricerca «{q}»"
   },
   "tile": {
     "waiting": "Da controllare in fabbrica",

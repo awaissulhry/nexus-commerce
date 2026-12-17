@@ -121,6 +121,9 @@ export async function viewInCommand(tools: CommandTools, inquiryId: string) {
 
 // ---- the list ----------------------------------------------------------------------------------------------------------
 
+/** The requests a reader may see (N33: the filter bar's choices are read through it too). */
+export const requestWall = (actor: Actor): Prisma.InquiryWhereInput => scopeWhere(actor, SALES_INQUIRIES_VIEW, { company: 'companyId', party: { field: 'partyId', nullable: true } }) as Prisma.InquiryWhereInput
+
 // B-TH-039: Sales › Incoming's one read (modules/sales/incoming) filters its requests with the same words.
 export function baseWhere(context: OfficeContext, query: Omit<InquiryListQuery, 'tile' | 'limit'>): Prisma.InquiryWhereInput {
   const q = query.q?.trim()
@@ -129,7 +132,7 @@ export function baseWhere(context: OfficeContext, query: Omit<InquiryListQuery, 
   const keeps = holds(actorOf(context), SALES_INQUIRIES_MANAGE)
   return {
     AND: [
-      scopeWhere(actorOf(context), SALES_INQUIRIES_VIEW, { company: 'companyId', party: { field: 'partyId', nullable: true } }) as Prisma.InquiryWhereInput,
+      requestWall(actorOf(context)),
       query.status ? { status: query.status } : {},
       query.source ? { source: query.source } : {},
       query.partyId ? { partyId: query.partyId } : {},

@@ -245,6 +245,8 @@ describe('cut orders over several work orders (MES-034)', () => {
     await refused('otherTenant', 'GET', `/production/cut-orders/${made.cutOrder.id}`, undefined, 404)
     const list = await ok('viewer', 'GET', `/production/cut-orders?siteId=${A.siteA1}&q=MK-T1`)
     expect(list.rows.map((row: Json) => row.id)).toEqual([made.cutOrder.id])
+    // N33: the tiles count under the search too.
+    expect(list.tiles).toEqual({ planned: 1, released: 0, cutting: 0, cut: 0, cancelled: 0 })
     expect((await ok('viewer', 'GET', '/production/cut-orders?view=all&kind=LEATHER')).rows.every((row: Json) => row.kind === 'LEATHER')).toBe(true)
     expect((await ok('viewer', 'GET', '/production/cut-orders')).tiles.planned).toBeGreaterThanOrEqual(2)
   })
