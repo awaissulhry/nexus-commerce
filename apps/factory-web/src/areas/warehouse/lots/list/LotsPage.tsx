@@ -220,10 +220,10 @@ function LotsContainer() {
     <LotsListView
       model={model}
       actions={{
-        onAddress: (next) => router.replace(address(next)),
+        onAddress: (next) => router.replace(address(next), { scroll: false }),
         onSearch: (next) => {
           searched.current = next.trim() !== ''
-          router.replace(address({ q: next }))
+          router.replace(address({ q: next }), { scroll: false })
         },
         onMore: () => void more(),
         onRetry: () => void load(),

@@ -66,7 +66,7 @@ function Container() {
   const scanned = useRef<string | null>(null)
   const dialogKeys = useRef(new Map<string, string>())
 
-  const go = useCallback((next: Partial<BundlesAddress>) => router.replace(`${pathname}${addressText({ ...address, ...next })}`), [router, pathname, address])
+  const go = useCallback((next: Partial<BundlesAddress>) => router.replace(`${pathname}${addressText({ ...address, ...next })}`, { scroll: false }), [router, pathname, address])
 
   const load = useCallback(async () => {
     if (!can.view) return

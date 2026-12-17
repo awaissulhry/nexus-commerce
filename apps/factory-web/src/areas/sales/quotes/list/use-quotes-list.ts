@@ -336,7 +336,7 @@ export function useQuotesList(host: QuotesListHost): { model: QuotesListViewMode
   })
 
   // F-SA-277: the page writes its address; a list in memory keeps its terms (the lock stays the host's).
-  const go = (next: ListFilters) => (memory ? setKept(quotesFiltersFor(lockHost, next)) : router.replace(quotesAddress(base, next)))
+  const go = (next: ListFilters) => (memory ? setKept(quotesFiltersFor(lockHost, next)) : router.replace(quotesAddress(base, next), { scroll: false }))
 
   // ---- New quote ------------------------------------------------------------------------------------------------------
   const searchSeq = useRef(0)
@@ -363,7 +363,7 @@ export function useQuotesList(host: QuotesListHost): { model: QuotesListViewMode
     newFrom.reset()
     if (!open) {
       setNewQuote(null)
-      if (!memory && params?.get('new')) router.replace(quotesAddress(base, filters)) // F-SA-277: the page's own term
+      if (!memory && params?.get('new')) router.replace(quotesAddress(base, filters), { scroll: false }) // F-SA-277: the page's own term
       return
     }
     setNewQuote(emptyNew(session.companies, companyId))

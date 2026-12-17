@@ -72,7 +72,7 @@ function Container() {
   const createKey = useRef<string | null>(null)
   const readId = useRef(0)
 
-  const go = useCallback((next: Partial<CutAddress>) => router.replace(`${pathname}${addressText({ ...address, ...next })}`), [router, pathname, address])
+  const go = useCallback((next: Partial<CutAddress>) => router.replace(`${pathname}${addressText({ ...address, ...next })}`, { scroll: false }), [router, pathname, address])
 
   const loadYield = useCallback(() => {
     if (!can.view) return

@@ -94,7 +94,7 @@ function StockContainer() {
   const go = useCallback(
     (next: Partial<StockAddress>) => {
       const qs = stockQueryString({ ...address, ...next })
-      router.replace(`${pathname}${qs ? `?${qs}` : ''}`)
+      router.replace(`${pathname}${qs ? `?${qs}` : ''}`, { scroll: false })
     },
     [address, pathname, router],
   )

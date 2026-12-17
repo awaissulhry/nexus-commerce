@@ -91,7 +91,7 @@ function Container() {
   const readId = useRef(0)
   const dialogKey = useRef<string>(newIdempotencyKey())
 
-  const go = useCallback((next: Partial<CallsAddress>) => router.replace(`${pathname}${addressText({ ...address, ...next })}`), [router, pathname, address])
+  const go = useCallback((next: Partial<CallsAddress>) => router.replace(`${pathname}${addressText({ ...address, ...next })}`, { scroll: false }), [router, pathname, address])
 
   const load = useCallback(async () => {
     if (!can.view) return

@@ -57,7 +57,7 @@ function Container(): ReactElement {
   const search = useSearchParams()?.toString() ?? ''
   const address = useMemo(() => addressOf(new URLSearchParams(search)), [search])
   const { chip, f } = address
-  const go = (next: Partial<ReadyAddress>) => router.replace(addressText(pathname, { ...address, ...next }))
+  const go = (next: Partial<ReadyAddress>) => router.replace(addressText(pathname, { ...address, ...next }), { scroll: false })
   // owb-ss-lm1a (ship.js: every chip counts): each chip's first page, read once together; a chip shows its own page.
   const [pages, setPages] = useState<Part<Readonly<Record<ShipmentChip, { readonly rows: readonly ShipmentLine[]; readonly count: ChipCount }>>>>({ state: 'reading' })
   const [busy, setBusy] = useState(false)

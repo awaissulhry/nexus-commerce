@@ -98,12 +98,12 @@ function PriceListsContainer() {
     // Only on arrival with ?new=1.
   }, [])
 
-  const go = (next: ListFilters) => router.replace(`${pathname}${searchOf(next)}`)
+  const go = (next: ListFilters) => router.replace(`${pathname}${searchOf(next)}`, { scroll: false })
 
   const openNew = (open: boolean) => {
     if (!open) {
       setNewList(null)
-      if (params?.get('new')) router.replace(`${pathname}${searchOf(filters)}`)
+      if (params?.get('new')) router.replace(`${pathname}${searchOf(filters)}`, { scroll: false })
       return
     }
     setNewList({ draft: emptyNewList(companyId ?? companies[0]?.id ?? ''), companies, lists: allLists, busy: false, problem: null })

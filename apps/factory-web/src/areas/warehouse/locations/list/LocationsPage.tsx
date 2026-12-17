@@ -57,7 +57,7 @@ function Container() {
   const [parties, setParties] = useState<LocationsListModel['parties']>(null)
   const readId = useRef(0)
 
-  const go = useCallback((next: Partial<ListAddress>) => router.replace(`${pathname}${listQuery({ ...address, ...next })}`), [router, pathname, address])
+  const go = useCallback((next: Partial<ListAddress>) => router.replace(`${pathname}${listQuery({ ...address, ...next })}`, { scroll: false }), [router, pathname, address])
 
   const loadStock = useCallback(
     async (siteId: string | null) => {

@@ -112,7 +112,7 @@ function WorkOrdersContainer() {
   // F-PR-03: the list's address with some terms changed (the sort always written: the export reads it).
   const termsRef = useRef(terms)
   termsRef.current = terms
-  const go = useCallback((next: Partial<ListTerms>, extra: { new?: boolean } = {}) => router.replace(listAddress(pathname, { ...termsRef.current, ...next }, extra)), [router, pathname])
+  const go = useCallback((next: Partial<ListTerms>, extra: { new?: boolean } = {}) => router.replace(listAddress(pathname, { ...termsRef.current, ...next }, extra), { scroll: false }), [router, pathname])
 
   const load = useCallback(async () => {
     const id = ++readId.current

@@ -71,7 +71,7 @@ function Container() {
   const createKey = useRef<string | null>(null)
   const typedKey = useRef<string | null>(null)
 
-  const go = useCallback((next: ListAddress) => router.replace(`${pathname}${listQueryText(next)}`), [pathname, router])
+  const go = useCallback((next: ListAddress) => router.replace(`${pathname}${listQueryText(next)}`, { scroll: false }), [pathname, router])
 
   const load = useCallback(async () => {
     if (!can.view) return

@@ -152,7 +152,7 @@ function Container() {
   const addressRef = useRef(address)
   addressRef.current = address
 
-  const go = useCallback((next: Partial<LabourAddress>) => router.replace(`${pathname}${addressText({ ...addressRef.current, ...next })}`), [router, pathname])
+  const go = useCallback((next: Partial<LabourAddress>) => router.replace(`${pathname}${addressText({ ...addressRef.current, ...next })}`, { scroll: false }), [router, pathname])
 
   // ---- reads ----------------------------------------------------------------------------------------------------------------
 

@@ -55,7 +55,7 @@ function PickingContainer() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const readId = useRef(0)
 
-  const go = useCallback((next: Partial<PickingAddress>) => router.replace(`${pathname}${addressText({ ...address, ...next })}`), [router, pathname, address])
+  const go = useCallback((next: Partial<PickingAddress>) => router.replace(`${pathname}${addressText({ ...address, ...next })}`, { scroll: false }), [router, pathname, address])
 
   const load = useCallback(async () => {
     if (!can.view) return

@@ -64,7 +64,7 @@ function ReceiptsContainer() {
   const countsId = useRef(0)
   const expectedId = useRef(0)
 
-  const go = (next: Partial<ReceiptsAddress>) => router.replace(addressText(pathname, { ...address, ...next }))
+  const go = (next: Partial<ReceiptsAddress>) => router.replace(addressText(pathname, { ...address, ...next }), { scroll: false })
 
   const loadCounts = useCallback(() => {
     const id = ++countsId.current

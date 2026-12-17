@@ -494,7 +494,7 @@ describe('F-SA-277: the Quotes list lifted — the locked container, the page un
   })
 
   it('a list in memory writes no address (the page\'s own terms stay); its frame\'s tools take its own terms and its lock', () => {
-    expect(hook).toContain('memory ? setKept(quotesFiltersFor(lockHost, next)) : router.replace(quotesAddress(base, next))')
+    expect(hook).toContain('memory ? setKept(quotesFiltersFor(lockHost, next)) : router.replace(quotesAddress(base, next), { scroll: false })')
     expect(hook).toContain("const [newQuote, setNewQuote] = useState<NewQuoteModel | null>(!memory && params?.get('new') === '1'")
     const parent = { pageKey: null, query: 'q=incoming-words&tab=quotes', linked: { view: 'view-1', export: 'job-1' }, goTo: () => undefined } as unknown as ListToolsTransport
     const written: string[] = []

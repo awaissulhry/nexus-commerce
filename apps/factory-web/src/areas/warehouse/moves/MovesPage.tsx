@@ -88,7 +88,7 @@ function MovesContainer() {
   const go = useCallback(
     (next: Partial<MovesAddress>) => {
       const qs = movesQueryString({ ...address, ...next })
-      router.replace(`${pathname}${qs ? `?${qs}` : ''}`)
+      router.replace(`${pathname}${qs ? `?${qs}` : ''}`, { scroll: false })
     },
     [address, pathname, router],
   )

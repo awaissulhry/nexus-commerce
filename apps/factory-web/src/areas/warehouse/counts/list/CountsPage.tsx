@@ -64,7 +64,7 @@ function CountsContainer() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const readId = useRef(0)
 
-  const go = useCallback((next: Partial<CountsAddress>) => router.replace(`${pathname}${addressText({ ...address, ...next })}`), [router, pathname, address])
+  const go = useCallback((next: Partial<CountsAddress>) => router.replace(`${pathname}${addressText({ ...address, ...next })}`, { scroll: false }), [router, pathname, address])
 
   useEffect(() => {
     if (!can.locations) return

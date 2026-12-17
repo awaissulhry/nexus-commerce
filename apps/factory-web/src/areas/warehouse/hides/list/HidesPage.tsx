@@ -352,10 +352,10 @@ function HidesContainer() {
     <HidesListView
       model={model}
       actions={{
-        onAddress: (next) => router.replace(address(next)),
+        onAddress: (next) => router.replace(address(next), { scroll: false }),
         onSearch: (next) => {
           searched.current = next.trim() !== ''
-          router.replace(address({ q: next }))
+          router.replace(address({ q: next }), { scroll: false })
         },
         onMore: () => void more(),
         onRetry: () => void load(),
@@ -371,13 +371,13 @@ function HidesContainer() {
           ...dashboard.actions,
           onArticle: (key) => {
             const { itemId, colourId } = articleOfKey(key)
-            router.replace(address({ view: gridView, ...(pressed.article === key ? articlePicked(shown, null, null) : articlePicked(shown, itemId, colourId)) }))
+            router.replace(address({ view: gridView, ...(pressed.article === key ? articlePicked(shown, null, null) : articlePicked(shown, itemId, colourId)) }), { scroll: false })
           },
-          onLot: (lotId) => router.replace(address({ view: gridView, ...lotPicked(shown, pressed.lot === lotId ? null : lotId) })),
-          onRemnants: () => router.replace(address({ ...HIDE_BAR.view(shown, 'remnants'), q: '' })),
+          onLot: (lotId) => router.replace(address({ view: gridView, ...lotPicked(shown, pressed.lot === lotId ? null : lotId) }), { scroll: false }),
+          onRemnants: () => router.replace(address({ ...HIDE_BAR.view(shown, 'remnants'), q: '' }), { scroll: false }),
           onOnHold: (key) => {
             const { itemId, colourId } = articleOfKey(key)
-            router.replace(address({ ...HIDE_BAR.view(shown, 'quarantine'), ...articlePicked({ ...shown, ...HIDE_BAR.view(shown, 'quarantine') }, itemId, colourId) }))
+            router.replace(address({ ...HIDE_BAR.view(shown, 'quarantine'), ...articlePicked({ ...shown, ...HIDE_BAR.view(shown, 'quarantine') }, itemId, colourId) }), { scroll: false })
           },
         },
         onFind: () => find.open(siteId),
@@ -387,7 +387,7 @@ function HidesContainer() {
         remnants: {
           onMore: () => void loadRemnants(remnantCursor),
           onRetry: () => void loadRemnants(null),
-          onOpen: (id) => router.replace(address({ remnant: id })),
+          onOpen: (id) => router.replace(address({ remnant: id }), { scroll: false }),
         },
         onPhoto: (hideId, hideCode) => photos.open(hideId, hideCode, 0),
         lightbox: { onIndex: photos.step, onClose: photos.close },

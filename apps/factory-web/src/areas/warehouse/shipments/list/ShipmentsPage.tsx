@@ -95,7 +95,7 @@ function ShipmentsContainer() {
   const printKeys = useRef<Record<string, string>>({})
   const readId = useRef(0)
 
-  const go = useCallback((next: Partial<ShipmentsAddress>) => router.replace(listAddress(pathname, { ...address, ...next })), [router, pathname, address])
+  const go = useCallback((next: Partial<ShipmentsAddress>) => router.replace(listAddress(pathname, { ...address, ...next }), { scroll: false }), [router, pathname, address])
   const onCarrier = (next: string | null) => go(cardPress(address, next))
 
   const load = useCallback(async () => {
@@ -193,7 +193,7 @@ function ShipmentsContainer() {
     onClosed: () => {
       if (!wantsNew) return
       opened.current = false
-      router.replace(listAddress(pathname, address))
+      router.replace(listAddress(pathname, address), { scroll: false })
     },
   })
   const create = newShipment.model

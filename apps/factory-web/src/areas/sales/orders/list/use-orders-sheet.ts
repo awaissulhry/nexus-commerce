@@ -303,6 +303,7 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
           next.drop, // F-CP-102: Clear all drops the page terms it names
           next.put, // F-CP-105: a host's own kept term set by a person's pick (Work · Money)
         ),
+        { scroll: false }, // N33: a pick in the filter bar keeps the page where it is
       ),
     [router, base, host, params, rows, q, layout, party, brand, company, sort, cf, group, extra, kind, profile, waiting, f],
   )
