@@ -593,7 +593,7 @@ describe('B-PR-26: what the office may answer, the counter-offer as the customer
     expect(officeAnswerProblem('COUNTERED', { kind: 'CHANGE', status: 'COUNTERED' }, 'AGREED')?.path).toBe('request/COUNTER_AGREED')
     expect(officeAnswerProblem('COUNTERED', { kind: 'CHANGE', status: 'COUNTERED' }, 'LAPSED')?.message).toMatch(/^A request is countered once/)
     expect(officeAnswerProblem('ACCEPTED', { kind: 'CHANGE', status: 'COUNTERED' }, 'LAPSED')?.path).toBe('request/COUNTER_LAPSED')
-    expect(officeAnswerProblem('REFUSED', { kind: 'CHANGE', status: 'WITHDRAWN' }, null)).toEqual({ path: 'request/WITHDRAWN', message: 'The customer withdrew this request.' })
+    expect(officeAnswerProblem('REFUSED', { kind: 'CHANGE', status: 'WITHDRAWN' }, null)).toEqual({ path: 'request/WITHDRAWN', message: 'This request is withdrawn.' })
     expect(officeAnswerProblem('ACCEPTED', { kind: 'CHANGE', status: 'ACCEPTED' }, null)?.path).toBe('request/ACCEPTED')
     expect(officeAnswerProblem('ACCEPTED', { kind: 'CHANGE', status: 'OPEN' }, null)).toBeNull()
     expect(officeAnswerProblem('ACCEPTED', { kind: 'CHANGE', status: 'COUNTERED' }, 'AGREED')).toBeNull()

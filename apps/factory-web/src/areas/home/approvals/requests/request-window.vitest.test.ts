@@ -196,7 +196,7 @@ describe('a customer’s batch: one window, Accept all re-checked, or each order
     expect(review).toContain('Accept 5 · Cancel')
     expect(review.match(/Waiting → Accepted/g)?.length).toBe(5)
     expect(review).toContain('Left out (1)')
-    expect(review).toContain('The customer withdrew this request.')
+    expect(review).toContain('This request is withdrawn.')
     const done = windowOf(draw('f-pr-08-batch-done'), 'data-review=""')
     expect(done).toContain('Cancelled: nothing more is made or shipped.')
     expect(done).toContain('A shipment is being prepared for the order’s address')
