@@ -18,7 +18,10 @@
     "changeSent": "Your change request was sent. We answer here and by e-mail.",
     "cancelSent": "Your cancel request was sent. We answer here and by e-mail.",
     "withdrawn": "Your request was withdrawn.",
-    "claimSent": "Sent: the factory has it. It answers here and in the order's chat."
+    "claimSent": "Sent: the factory has it. It answers here and in the order's chat.",
+    "asked": "Asked: the factory has it. It answers here and by e-mail.",
+    "askedAgain": "Asked again: the factory has it.",
+    "lineTakenBack": "Taken back. It stands under “Taken out”, where you can ask again."
   },
   "noAccess": {
     "title": "This page is not part of your access",
@@ -167,6 +170,13 @@
     "lines": "Lines {lines}",
     "fee": "Fee {fee}",
     "cell": "Line {seq} · {size}: {old} → {new}",
+    "part": {
+      "COLOUR": "Line {seq} · colour: {old} → {new}",
+      "NOTE": "Line {seq} · note: {old} → {new}",
+      "MATERIAL": "Line {seq} · material: {old} → {new}",
+      "DELIVER": "Line {seq} · deliver to: {old} → {new}",
+      "asOrder": "as the order"
+    },
     "date": "Wanted by {date}",
     "shipTo": "Deliver to {address}",
     "note": "Your note: {note}",
@@ -315,8 +325,7 @@
     "sizesTitle": "Sizes of each line",
     "sizesOf": "Line {seq} · {style} {colour}",
     "reorder": "Reorder this line",
-    "ownFailed": "Your value was not saved. Try again in a moment.",
-    "sizesRefused": "Sizes: type each size and its pieces, like 50 × 2 · 52 × 3."
+    "ownFailed": "Your value was not saved. Try again in a moment."
   },
   "sizes": {
     "size": "Size",
@@ -988,22 +997,13 @@
       "deliverDirectly": "The factory delivers directly: {line}"
     },
     "lines": {
-      "madeToMeasure": "Made to measure",
       "inWords": "In your own words",
       "lineName": "Line {seq} · {product}",
       "noMaterial": "Material not decided",
-      "materialOpen": "Material: not decided",
       "pieces_one": "{count} piece",
       "pieces_other": "{count} pieces",
       "lines_one": "{count} line",
-      "lines_other": "{count} lines",
-      "charges_one": "{count} charge",
-      "charges_other": "{count} charges",
-      "promised": "promised",
-      "total": "total",
-      "addColumn": "Add a column…",
-      "columnsN": "Columns · {count}…",
-      "afterConfirm": "After Confirm a change is an ask"
+      "lines_other": "{count} lines"
     },
     "mock": {
       "of": "{at} of {count}",
@@ -1140,7 +1140,6 @@
     "totals": {
       "title": "Totals",
       "info": "The sum of the lines and the charges.",
-      "noPrices": "Prices are not part of your access.",
       "pieces": "Pieces",
       "lines": "Lines",
       "charges": "Charges",

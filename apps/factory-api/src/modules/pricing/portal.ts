@@ -2,7 +2,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { listPriceText, type ChainLevel } from '@nexus/factory-domain/sales/pricelists/pricelists'
-import { yearOfDay } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
+import { yearOfDay, type RequestPriceSource } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../core/command'
 import { priceChainOf, type PriceChain } from '../sales/pricelists/store'
@@ -24,6 +24,7 @@ import { agreedOrListPrices } from './agreed-or-list'
  *                        the pieces of ALL its lines of that product + leather (R19 a) — drafts and SENT requests read it live (R16 a).
  *                        owb-of-wf4: OUR price typed by hand on the line (`handUnitPrice`, the office's Prices sheet) comes first:
  *                        the line's price is then that one, not the live one (the design's priceBy 'hand', core.js repriceLine).
+ *   requestLineUnitPricesOf  the same, with WHERE each price comes from (HAND · AGREED · OFFER · LIST; s2-lines-tabs).
  *
  * Reads only, in the caller's scope (the tenant's office scope as the portal person, as the catalogue reads it). Only the asking
  * customer's agreed rows are read: customer B's never price customer A.
@@ -68,14 +69,31 @@ export async function ownAgreedOf(db: Reader, input: { readonly companyId: strin
   return out
 }
 
-/** The ONE price of each catalogue line of one request (its leather, the pieces of its key over the request), by line id. */
-export async function requestLinePricesOf(
+/** A Draft / Sent line's unit price and where it comes from (s2-lines-tabs). */
+export interface LinePrice {
+  /** Decimal text. */
+  readonly unitPrice: string
+  readonly source: RequestPriceSource
+}
+
+/** A request's line as it is priced: its product, colour, leather, pieces, and our price typed by hand on it (a line of any kind). */
+export interface RequestLineAsk {
+  readonly id: string
+  readonly styleId: string
+  readonly colourwayId: string
+  readonly materialValueId: string | null
+  readonly sizes: readonly { readonly quantity: number }[]
+  readonly handUnitPrice?: { toString(): string } | null | undefined
+}
+
+/** The ONE price of each line of one request that names a product and its colour, with where it comes from, by line id (null: none). */
+export async function requestLineUnitPricesOf(
   db: Reader,
   request: { readonly companyId: string; readonly partyId: string },
   day: BusinessDate,
   chain: readonly ChainLevel[],
-  lines: readonly { readonly id: string; readonly styleId: string; readonly colourwayId: string; readonly materialValueId: string | null; readonly sizes: readonly { readonly quantity: number }[]; readonly handUnitPrice?: { toString(): string } | null }[],
-): Promise<Map<string, string | null>> {
+  lines: readonly RequestLineAsk[],
+): Promise<Map<string, LinePrice | null>> {
   const prices = await agreedOrListPrices(db, {
     companyId: request.companyId,
     partyId: request.partyId,
@@ -85,5 +103,23 @@ export async function requestLinePricesOf(
   })
   // owb-of-wf4: a price of ours typed by hand on the line is the line's price (the live one stays behind it, for "Back").
   const hand = new Map(lines.flatMap((line) => (line.handUnitPrice === null || line.handUnitPrice === undefined ? [] : [[line.id, line.handUnitPrice.toString()] as const])))
-  return new Map([...prices.entries()].map(([id, price]) => [id, hand.get(id) ?? price?.unitPrice ?? null]))
+  return new Map(
+    [...prices.entries()].map(([id, price]): [string, LinePrice | null] => {
+      const typed = hand.get(id)
+      if (typed !== undefined) return [id, { unitPrice: typed, source: 'HAND' }]
+      return [id, price === null ? null : { unitPrice: price.unitPrice, source: price.source }]
+    }),
+  )
+}
+
+/** The ONE price of each catalogue line of one request (its leather, the pieces of its key over the request), by line id. */
+export async function requestLinePricesOf(
+  db: Reader,
+  request: { readonly companyId: string; readonly partyId: string },
+  day: BusinessDate,
+  chain: readonly ChainLevel[],
+  lines: readonly RequestLineAsk[],
+): Promise<Map<string, string | null>> {
+  const prices = await requestLineUnitPricesOf(db, request, day, chain, lines)
+  return new Map([...prices.entries()].map(([id, price]) => [id, price?.unitPrice ?? null]))
 }

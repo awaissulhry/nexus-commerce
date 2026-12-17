@@ -18,9 +18,10 @@ import {
   type LineLayout,
   type LineShipTo,
 } from '@nexus/factory-domain/sales/portal-ordering/grid'
+import { BLANK_PERSON, isBlankPerson, rosterChange } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { lineShapeProblems, ORDERING_LIMITS, type LineKind, type SizeAsk, type Words } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { isUseOn, ownValueFields, OWN_COLUMN_WORDS, type OwnColumnKind, type ValueFields } from '@nexus/factory-domain/sales/own-columns/rules'
-import { SENT_HEADER_CHANGED_ACTION, SENT_LINE_ADDED_ACTION, SENT_LINE_CHANGED_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
+import { SENT_HEADER_CHANGED_ACTION, SENT_LINE_ADDED_ACTION, SENT_LINE_CHANGED_ACTION, SENT_PEOPLE_CHANGED_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
 import type { CommandTools } from '../../../core/command'
 import { appClock } from '../../../platform/portal/tasks/clock'
 import { requestLinePricesOf } from '../../pricing/portal'
@@ -30,7 +31,7 @@ import { factsOf, factsOfLine, readCatalogue, type CustomerCatalogue } from './c
 import { choiceLeatherOf } from './choice-leather'
 import { checkCustomLine, choicesData, customLineData, madeToMeasureOf, writeChoices, type MadeToMeasure } from './people'
 import { editableRequest, onEdit, ownRequest, requestView, staleDraftError } from './requests'
-import { nextLineSeq, priceOrNull, readLines, type LineRow, type RequestRow } from './store'
+import { nextLineSeq, priceOrNull, readLines, readPeople, type LineRow, type PersonRow, type RequestRow } from './store'
 import { officeAddLineWriter, portalWriter, refuseOwnPrice, type DraftWriter } from './writer'
 
 /**
@@ -53,6 +54,10 @@ import { officeAddLineWriter, portalWriter, refuseOwnPrice, type DraftWriter } f
  *              line's key) are laid over each other in their order: each row over what the row before it left (factory-domain grid
  *              gridLineAfter), a cell asked twice takes the later row's. The line is written ONCE, as they all leave it, with one audit
  *              row (as stored → as written). A refused row leaves the line as the rows before it made it.
+ *   people     on a made-to-measure row the number typed is how many people it is for (session 2 PR 4; factory-domain people rosterChange):
+ *              more adds people with no name yet, measured later ("Person 2" by its place); fewer takes away only people nobody filled in,
+ *              and the row is refused, naming them, when others would have to go. No number (or null) keeps its people. On a SENT request
+ *              the office does the same, and the customer reads "from → to" in the history (SENT_PEOPLE_CHANGED_ACTION, never a name).
  *   one step   the whole write is ONE command at the version read (onEdit: a draft's "saved by", or the office's SENT branch): the
  *              request's version moves by one, whatever the rows; the Idempotency-Key replays the same answer.
  *   verdicts   every row is checked BEFORE the command; a row that fails gets its verdict (code, words, issues) and is not written —
@@ -113,9 +118,18 @@ interface LinePlan {
   /** The line's own address (undefined: untouched; null: cleared). */
   readonly shipTo: { readonly copy: LineShipTo; readonly addressId: string | null } | null | undefined
   readonly ownValues: readonly { readonly column: { readonly id: string; readonly name: string; readonly kind: string }; readonly fields: ValueFields }[]
+  /** The number of people typed on it (made to measure; undefined: none typed), and what it does to the line's people: `was` of them now. */
+  readonly peopleWanted: number | undefined
+  readonly people: PeopleMove
+}
+interface PeopleMove {
+  readonly was: number
+  readonly lastSeq: number
+  readonly add: number
+  readonly remove: readonly string[]
 }
 
-const refusal = (key: string, lineId: string | null, code: GridRowCode, issues: Issue[] = [], size?: string): RowVerdict => ({ key, lineId, ok: false, code, words: gridRowWords(code, size), issues })
+const refusal = (key: string, lineId: string | null, code: GridRowCode, issues: Issue[] = [], size?: string, who?: Words): RowVerdict => ({ key, lineId, ok: false, code, words: gridRowWords(code, size, who), issues })
 const keep = <T>(asked: T | undefined, now: T): T => (asked === undefined ? now : asked)
 const sizeRowsOf = (sizes: readonly SizeAsk[]): SizeAsk[] => sizes.map((entry) => ({ size: entry.size, quantity: entry.quantity }))
 
@@ -140,7 +154,9 @@ interface WriteFacts {
   readonly liveByKey: ReadonlyMap<string, LineRow>
   readonly takenOut: ReadonlySet<string>
   readonly takenOutKeys: ReadonlySet<string>
-  readonly people: ReadonlyMap<string, number>
+  /** The people of each line, in their order. */
+  readonly people: ReadonlyMap<string, readonly PersonRow[]>
+  readonly sent: boolean
   readonly catalogue: CustomerCatalogue
   readonly mtm: MadeToMeasure
   readonly addresses: ReadonlyMap<string, Prisma.PartyAddressGetPayload<{ select: typeof ADDRESS_SELECT }>>
@@ -153,7 +169,8 @@ const ADDRESS_SELECT = { id: true, name: true, line1: true, line2: true, postalC
 async function writeFactsOf(writer: DraftWriter, row: RequestRow, body: RowsBody): Promise<WriteFacts> {
   const lines = await writer.scoped((client) => readLines(client, [row.id]))
   const removed = await writer.scoped((client) => client.portalOrderRequestLine.findMany({ where: { requestId: row.id, removedAt: { not: null } }, select: { id: true, clientKey: true } }))
-  const people = await writer.scoped((client) => client.portalOrderRequestPerson.groupBy({ by: ['lineId'], where: { lineId: { in: lines.map((line) => line.id) } }, _count: { _all: true } }))
+  const people = new Map<string, PersonRow[]>()
+  for (const person of await writer.scoped((client) => readPeople(client, [row.id]))) people.set(person.lineId, [...(people.get(person.lineId) ?? []), person])
   const styleIds = [...new Set([...lines.map((line) => line.styleId), ...body.rows.map((asked) => asked.styleId)].filter((id): id is string => typeof id === 'string'))]
   const day = businessDate(appClock(writer.app).now())
   const { catalogue, mtm } = await writer.inTenant(async (db) => ({ catalogue: await readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day, styleIds }), mtm: await madeToMeasureOf(db, row.companyId, row.partyId) }))
@@ -168,7 +185,8 @@ async function writeFactsOf(writer: DraftWriter, row: RequestRow, body: RowsBody
     liveByKey: new Map(lines.filter((line) => line.clientKey !== null).map((line) => [line.clientKey!, line])),
     takenOut: new Set(removed.map((line) => line.id)),
     takenOutKeys: new Set(removed.map((line) => line.clientKey).filter((key): key is string => key !== null)),
-    people: new Map(people.map((entry) => [entry.lineId, entry._count._all])),
+    people,
+    sent: row.status === 'SENT',
     catalogue,
     mtm,
     addresses: new Map(addresses.map((address) => [address.id, address])),
@@ -205,7 +223,16 @@ async function planRow(writer: DraftWriter, facts: WriteFacts, plans: ReadonlyMa
   const cells = laid.line
   const { kind, styleId, colourwayId } = cells
   if (kind === 'MADE_TO_MEASURE' && now?.kind !== 'MADE_TO_MEASURE' && !facts.mtm.open) return refusal(asked.key, lineId, 'MTM_CLOSED')
-  if (line && now?.byPerson && !cells.byPerson && (facts.people.get(line.id) ?? 0) > 0) return refusal(asked.key, lineId, 'KIND_CHANGE', [{ path: `${at}/size`, message: `Line ${line.seq} has its people: take them off before it stops being by person.` }])
+  // A line that stops being by person loses the people nobody filled in; one somebody filled in holds it.
+  const roster = (line && facts.people.get(line.id)) ?? []
+  if (line && now?.byPerson && !cells.byPerson && roster.some((person) => !isBlankPerson(person))) return refusal(asked.key, lineId, 'KIND_CHANGE', [{ path: `${at}/size`, message: `Line ${line.seq} has its people: take them off before it stops being by person.` }])
+  // The number typed on a made-to-measure row: how many people it is for.
+  const peopleWanted = kind === 'MADE_TO_MEASURE' ? keep(laid.people, before?.peopleWanted) : undefined
+  const counted = rosterChange(roster, cells.byPerson ? (peopleWanted ?? roster.length) : 0)
+  if (!counted.ok) {
+    const named = counted.refusal === 'PEOPLE_NAMED'
+    return refusal(asked.key, lineId, named && facts.sent ? 'PEOPLE_NAMED_SENT' : counted.refusal, [], undefined, named ? counted.who : undefined)
+  }
 
   // Today's single-row checks: the catalogue's for a catalogue row, the custom line's for the others, the choices' always.
   const choices = asked.choices
@@ -259,6 +286,8 @@ async function planRow(writer: DraftWriter, facts: WriteFacts, plans: ReadonlyMa
     brandUnitPrice: keep(asked.brandUnitPrice, before?.brandUnitPrice),
     shipTo: keep(shipTo, before?.shipTo),
     ownValues: [...(before?.ownValues ?? []).filter((value) => !ownValues.some((later) => later.column.id === value.column.id)), ...ownValues],
+    peopleWanted,
+    people: { was: roster.length, lastSeq: roster.reduce((last, person) => Math.max(last, person.seq), 0), add: counted.add, remove: counted.remove },
   }
 }
 
@@ -358,6 +387,10 @@ export async function saveRows(writer: DraftWriter, requestId: string, body: Row
 const auditCellsOf = (cells: GridLineCells) => ({ ...cells, sizes: sizeRowsOf(cells.sizes) })
 const sameSizes = (a: readonly SizeAsk[], b: readonly SizeAsk[]): boolean => a.length === b.length && a.every((entry) => b.some((other) => other.size === entry.size && other.quantity === entry.quantity))
 
+/** Whether the write changes nothing of the line but how many people it is for. */
+const onlyPeople = (plan: LinePlan, was: LineRow): boolean =>
+  plan.choices === undefined && plan.leather === undefined && plan.brandUnitPrice === undefined && plan.shipTo === undefined && plan.ownValues.length === 0 && JSON.stringify(auditCellsOf(plan.cells)) === JSON.stringify(auditCellsOf(cellsOf(was)))
+
 /** Inside the write's command: one line's plan written — the line made or changed, its sizes, choices and own values, its audit row. */
 async function writePlan(tools: CommandTools, writer: DraftWriter, row: RequestRow, plan: LinePlan, seq: number | null, price: string | null | undefined, sent: boolean): Promise<string> {
   const { tx, now } = tools
@@ -396,6 +429,8 @@ async function writePlan(tools: CommandTools, writer: DraftWriter, row: RequestR
     const own = plan.brandUnitPrice !== undefined ? { brandUnitPrice: plan.brandUnitPrice } : {}
     // A line that stops coming from a past order line when its product changes (as changeLine).
     const source = styleId !== plan.line.styleId ? { sourceOrderLineId: null } : {}
+    // People go before the line changes (one that has people stays by person), and come after it is by person (below).
+    if (plan.people.remove.length > 0) await tx.portalOrderRequestPerson.deleteMany({ where: { id: { in: [...plan.people.remove] }, lineId } })
     await tx.portalOrderRequestLine.update({ where: { id: lineId }, data: { ...fields, ...shown, ...own, ...source, version: { increment: 1 } }, select: { id: true } })
     await writeChoices(tx, lineId, plan.choices)
     if (plan.shipTo === null && (plan.line.shipTo !== null || plan.line.shipToAddressId !== null)) await tx.$executeRaw`UPDATE "PortalOrderRequestLine" SET "shipTo" = NULL, "shipToAddressId" = NULL WHERE "id" = ${lineId}::uuid`
@@ -404,6 +439,9 @@ async function writePlan(tools: CommandTools, writer: DraftWriter, row: RequestR
     if (plan.line !== null) await tx.portalOrderRequestSize.deleteMany({ where: { lineId } })
     if (cells.sizes.length > 0) await tx.portalOrderRequestSize.createMany({ data: cells.sizes.map((ask) => ({ id: newId(), partyId: row.partyId, lineId, size: ask.size.trim(), quantity: ask.quantity, createdById: writer.userId, createdAt: now, updatedAt: now })) })
   }
+  const { was: peopleWas, lastSeq, add, remove } = plan.people
+  const peopleNow = peopleWas + add - remove.length
+  if (add > 0) await tx.portalOrderRequestPerson.createMany({ data: Array.from({ length: add }, (_, place) => ({ id: newId(), partyId: row.partyId, requestId: row.id, lineId, seq: lastSeq + place + 1, ...BLANK_PERSON, createdById: writer.userId, createdAt: now, updatedAt: now })) })
   if (plan.ownValues.length > 0) {
     await lockParty(tx, row.partyId)
     const on = new Set((await readRecordUses(tx, { requestId: row.id })).filter((use) => isUseOn(use.seq)).map((use) => use.columnId))
@@ -413,9 +451,14 @@ async function writePlan(tools: CommandTools, writer: DraftWriter, row: RequestR
     }
   }
   // Its ONE audit row, whatever the rows of it in this write: as stored → as written, under today's action of the same single-row write (the
-  // order log reads it as ever).
+  // order log reads it as ever). On a SENT line a new number of people is the customer's news by itself ("People changed", 2 → 5): its own
+  // row, and the only one when nothing else of the line changed.
   const action = sent ? (plan.line === null ? SENT_LINE_ADDED_ACTION : SENT_LINE_CHANGED_ACTION) : plan.line === null ? (kind === 'CATALOGUE' ? 'portalOrdering.addLines' : 'portalOrdering.addCustomLine') : isCustomKind(kind) ? 'portalOrdering.changeCustomLine' : 'portalOrdering.changeLine'
   const was = plan.line
+  if (sent && was !== null && peopleNow !== peopleWas) {
+    tools.audit({ action: SENT_PEOPLE_CHANGED_ACTION, recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { lineId, seq: was.seq, people: peopleWas }, after: { lineId, seq: was.seq, people: peopleNow, byGrid: true, afterSend: true } })
+    if (onlyPeople(plan, was)) return lineId
+  }
   const shownWas = priceOrNull(was?.unitPriceShown ?? null)
   const ownWas = priceOrNull(was?.brandUnitPrice ?? null)
   const after = {
@@ -426,6 +469,7 @@ async function writePlan(tools: CommandTools, writer: DraftWriter, row: RequestR
     ...(plan.shipTo !== undefined ? { shipTo: plan.shipTo === null ? null : plan.shipTo.copy } : {}),
     unitPriceShown: markMoney('price', sent ? shownWas : keep(price, shownWas)),
     brandUnitPrice: markMoney('price', sent && was === null ? null : keep(plan.brandUnitPrice, ownWas)),
+    ...(cells.byPerson ? { people: peopleNow } : {}), // how many, never who
     byGrid: true,
     ...(sent ? { afterSend: true } : {}),
   }
@@ -439,6 +483,7 @@ async function writePlan(tools: CommandTools, writer: DraftWriter, row: RequestR
           before: {
             lineId,
             ...auditCellsOf(cellsOf(was)),
+            ...(was.byPerson ? { people: peopleWas } : {}),
             ...(plan.choices !== undefined ? { choices: was.choices } : {}),
             ...(plan.shipTo !== undefined ? { shipTo: was.shipTo } : {}),
             unitPriceShown: markMoney('price', shownWas),

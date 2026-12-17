@@ -42,8 +42,8 @@ export type CellInput =
   | { readonly kind: 'words'; readonly text: string }
   /** `data`: what a host's own window made for this pick (an address typed for one line). */
   | { readonly kind: 'pick'; readonly value: string; readonly label: string; readonly data?: unknown }
-  /** `text`: what was typed where it is no number (its value NaN: the host says what it wants). */
-  | { readonly kind: 'number'; readonly value: number | null; readonly text?: string }
+  /** `text`: what was typed where it is no number (its value NaN: the host says what it wants). `keep`: its cell's tick was on (`KeepPrice`). */
+  | { readonly kind: 'number'; readonly value: number | null; readonly text?: string; readonly keep?: true }
   /**
    * What was typed can be read two ways ("1.200", a name two products have): the grid refuses it in its cell and says what to write or
    * do (`say`: a key of the grid's catalogue). The host never gets one.
@@ -64,7 +64,7 @@ export interface RowWrite {
  * The host's answer per row: saved, or refused — the reason in words and the cell it is about (null: the whole call failed, no cell is
  * wrong). One bad row never stops the others.
  */
-export type RowResult = { readonly key: string; readonly ok: true } | { readonly key: string; readonly ok: false; readonly cell: string | null; readonly words: string }
+export type RowResult = { readonly key: string; readonly ok: true } | { readonly key: string; readonly ok: false; readonly cell: string | null; readonly words: string; /** It only waits for another cell of the row (a size for its pieces): quiet until the row is left. */ readonly waits?: boolean }
 
 /** ONE seam for every write of the grid: a typed cell is a batch of one row, a paste a batch of many (one call per paste). */
 export type WriteRows = (writes: readonly RowWrite[]) => Promise<readonly RowResult[]>
@@ -72,9 +72,16 @@ export type WriteRows = (writes: readonly RowWrite[]) => Promise<readonly RowRes
 /** What is typed in a row and not saved yet, and why its last write was refused (the grid keeps both until a good write of the row). */
 export interface UnsavedRow {
   readonly cells: Readonly<Record<string, CellInput>>
-  readonly refusal: { readonly cell: string | null; readonly words: string } | null
+  readonly refusal: { readonly cell: string | null; readonly words: string; readonly waits?: boolean } | null
 }
 export type Unsaved = ReadonlyMap<string, UnsavedRow>
+
+/** A saved cell the host still has something to say about (a price that is no longer today's holds Send): red, its words on it, until the host's rows say otherwise. */
+export interface CellMark {
+  readonly key: string
+  readonly cell: string
+  readonly words: string
+}
 
 /** Typed cells stand in their rows at once (over the saved line), until their write is answered. */
 export function typedInto(unsaved: Unsaved, writes: readonly RowWrite[]): Unsaved {
@@ -93,7 +100,7 @@ export function afterAnswers(unsaved: Unsaved, writes: readonly RowWrite[], resu
     const now = next.get(result.key)
     const sent = writes.find((write) => write.key === result.key)?.cells ?? {}
     if (!result.ok) {
-      next.set(result.key, { cells: now?.cells ?? sent, refusal: { cell: result.cell, words: result.words } })
+      next.set(result.key, { cells: now?.cells ?? sent, refusal: { cell: result.cell, words: result.words, ...(result.waits ? { waits: true } : {}) } })
       continue
     }
     const left = Object.entries(now?.cells ?? {}).filter(([id, cell]) => sent[id] !== cell)
@@ -170,8 +177,24 @@ export interface GridListEdit<R> {
     readonly foot: string
   }
 }
-export type GridEdit<R> = { readonly kind: 'text' } | { readonly kind: 'number'; /** Whole numbers only (pieces). */ readonly whole?: boolean } | GridListEdit<R>
-
+/** A price cell with one tick (design 4, the Factory price): the same price is kept as the customer's agreed price, with the same save. */
+export interface KeepPrice {
+  /** "Factory price · line 1". */
+  readonly title: string
+  /** The currency's sign before the number. */
+  readonly sign: string
+  readonly tick: string
+  /** What it becomes and what stands today ("Race suit No. 27 · 2027 · from 1 piece · agreed today: € 560.00"). */
+  readonly facts: string
+  readonly foot: string
+  /** On a phone's sheet. */
+  readonly done: string
+  readonly on: boolean
+}
+export type GridEdit<R> =
+  | { readonly kind: 'text' }
+  | { readonly kind: 'number'; /** Whole numbers only (pieces). */ readonly whole?: boolean; /** The tick beside this line's number; null: none here, it is typed in its cell. */ readonly keep?: (line: R | null) => KeepPrice | null }
+  | GridListEdit<R>
 
 /** What a host cell renderer gets: the row, the column and the grid's words. */
 export interface GridCellProps<R> {
@@ -214,10 +237,14 @@ export interface LinesGridColumn<R> {
   readonly typedNumber?: (value: number) => string
   /** A second line under the words (a product's kind). */
   readonly sub?: (line: R | null) => string | null
+  /** What else there is to say of this cell (who refused it, and why): on hover, on keyboard focus, for a screen reader and on a phone's card. */
+  readonly hint?: (line: R) => string | null
+  /** What is asked or typed on this cell and is not the line's yet, drawn over the line's own value ("3 ⧗ 5", "was € 560.00"); null: nothing. */
+  readonly change?: (line: R) => CellChange | null
   /** The cell holds words of the person's own (drawn in italics: "Other", own size words). */
   readonly ownWords?: (line: R | null) => boolean
   /** What stands for "nothing here" on a line ("—", "As the order"), in quiet words; an empty row never says it. */
-  readonly nothing?: string
+  readonly nothing?: string | ((line: R) => string)
   readonly editable?: (line: R | null) => boolean
   /** Why the cell is held (a tooltip), when it is not editable. */
   readonly heldWhy?: (line: R | null) => string | null
@@ -248,24 +275,51 @@ export interface GridOwnWords {
   readonly columnsKept?: string
 }
 
-/** The ⋯ of a row: Copy row · Take out · History · Ask for a price (the host gives those it offers). */
+/** The ⋯ of a row: Copy row · Take out · History (the host gives those it offers), then the host's own. */
 export interface GridRowActions<R> {
   readonly onCopy?: (row: GridRow<R>) => void
+  /** The ticked rows copied as new ones, all in one step ("Copy 6": every size of a colour at once). */
+  readonly onCopyMany?: (rows: readonly GridRow<R>[]) => void
   readonly onTakeOut?: (row: GridRow<R>) => void
   /** The ticked rows at once ("Take out 3"); `takeOutCount`: how many rows go with them (a line by person goes with all its people). */
   readonly onTakeOutMany?: (rows: readonly GridRow<R>[]) => void
   readonly takeOutCount?: (rows: readonly GridRow<R>[]) => number
   /** Take out's own words where it takes out more than the row (a line by person: all its people); null: "Take out". */
   readonly takeOutWords?: (row: GridRow<R>) => string | null
+  /** Why this row cannot be taken out, under the name; null: it can. */
+  readonly takeOutHeld?: (row: GridRow<R>) => string | null
+  /** The rows taken out here and not sent yet: "Put it back" stands in their ⋯ in place of Take out, and in the bar of the ticked ones. */
+  readonly out?: { readonly is: (row: GridRow<R>) => boolean; readonly putBack: (rows: readonly GridRow<R>[]) => void }
   readonly onHistory?: (row: GridRow<R>) => void
-  readonly onAskPrice?: (row: GridRow<R>) => void
+  /** What only this host offers on the row ("Options…"), after the grid's own. */
+  readonly more?: (row: GridRow<R>) => readonly RowAct[]
 }
+/** An act of the host in a row's ⋯. `held`: why it cannot be done now, under its name. */
+export interface RowAct {
+  readonly id: string
+  readonly label: string
+  readonly held?: string | null
+  readonly onSelect: () => void
+}
+
+/** A cell whose value is not the line's yet: the customer asks for it (amber, the old value struck), or the reader typed it and did not save (blue, "was …"). */
+export interface CellChange {
+  readonly tone: 'asked' | 'mine'
+  /** What the line says now; '': nothing. */
+  readonly before: string
+  /** What is asked or typed; '': nothing any more. */
+  readonly after: string
+}
+/** A whole row that is not a line of the order: asked and waiting (amber), typed here and not sent (blue), refused or taken out (struck). */
+export type RowTone = 'asked' | 'mine' | 'struck'
 
 // ---- the cell's value through AG: one string (AG's editors report strings) ----------------------------------------------------------
 /** A list pick as the editor reports it. */
 export const pickValue = (value: string): string => `pick:${value}`
 /** The person's own words as the editor reports them. */
 export const wordsValue = (text: string): string => `words:${text}`
+/** A price whose tick is on, as the editor reports it. */
+export const keepValue = (price: string): string => `keep:${price}`
 /** New… as the editor reports it (the typed search goes with it: it starts the new product's name). */
 export const newValue = (typed: string): string => `new:${typed}`
 
@@ -283,7 +337,11 @@ export function inputOfEdit<R>(raw: unknown, edit: GridEdit<R> | undefined, opti
   }
   const own = text.startsWith('words:')
   const words = own ? text.slice(6) : text
-  if (edit?.kind === 'number') return numberInput(words, edit.whole)
+  if (edit?.kind === 'number') {
+    const keeps = text.startsWith('keep:')
+    const input = numberInput(keeps ? text.slice(5) : words, edit.whole)
+    return keeps && input.kind === 'number' && input.value !== null ? { ...input, keep: true } : input
+  }
   if (words.trim() === '') return { kind: 'clear' }
   return (own || edit?.kind !== 'list' ? null : choiceInput(words, options)) ?? { kind: 'words', text: words.trim() }
 }

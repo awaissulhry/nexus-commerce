@@ -52,6 +52,8 @@ export { fetchColleagues } from '../../shared/account/api'
 
 
 const path = (id: string) => `/portal/order-requests/${encodeURIComponent(id)}`
+/** The small pictures of the request's files, many in one call (lib/files-cell). */
+export const requestPreviewsRoute = (id: string): string => `${path(id)}/files/previews`
 
 /** od- R2: the draft starts as a mail — what was typed first (`subject`, `note` = the message) comes with the create; nothing is required. */
 export const createDraft = (api: ApiClient, body: { source: RequestSource } & HeaderBody, idempotencyKey: string = newIdempotencyKey()): Promise<DraftRecord> =>

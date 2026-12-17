@@ -110,12 +110,14 @@ export function noteWords(note: string): Words {
   if (sizes) return { key: 'duplicate.note.sizes', params: { sizes: sizes[1]! } }
   const colourways = /^(\d+) archived colourway\(s\) are not copied/.exec(note)
   if (colourways) return { key: 'duplicate.note.colourways', params: { count: Number(colourways[1]) } }
+  const ofCustomers = /^(\d+) colourway\(s\) made for one customer/.exec(note)
+  if (ofCustomers) return { key: 'duplicate.note.customerColourways', params: { count: Number(ofCustomers[1]) } }
   const colour = /^Colourway (\S+): its library colour/.exec(note)
-  // B-W2b-236: pictures of another revision or of an archived colourway stay behind.
+  // B-W2b-236: pictures of another revision or of a colourway that is not copied stay behind.
   const pictures = /^(\d+) picture\(s\) of another revision/.exec(note)
   if (pictures) return { key: 'duplicate.note.pictures', params: { count: Number(pictures[1]) } }
   if (colour) return { key: 'duplicate.note.colour', params: { code: colour[1]! } }
-  const lines = /^(\d+) BOM line\(s\) of archived colourways/.exec(note)
+  const lines = /^(\d+) BOM line\(s\) of colourways left out/.exec(note)
   if (lines) return { key: 'duplicate.note.lines', params: { count: Number(lines[1]) } }
   return { key: 'duplicate.note.other' }
 }

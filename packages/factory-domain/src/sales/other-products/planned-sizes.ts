@@ -1,3 +1,4 @@
+import type { Words } from '../change-requests/rules'
 import type { AcceptAs, PlannedLine } from '../portal-ordering/office'
 import { noteWithSizeAsked } from './custom-size'
 import { sizeInWordsWarning, sizesOnLine, type SizeFacts } from './rules'
@@ -7,7 +8,7 @@ import type { SizeNotNamed } from './size-not-named'
 export interface LineOnScale {
   readonly line: PlannedLine
   /** Words that name a size ("54 long" is made as 54): said, never asked. */
-  readonly warnings: readonly string[]
+  readonly warnings: readonly Words[]
   /** Words that name none ("as the sample"): the Confirm asks first (./size-not-named.ts). */
   readonly notNamed: readonly SizeNotNamed[]
 }
@@ -25,7 +26,7 @@ export function plannedOnScale(line: PlannedLine, facts: SizeFacts | undefined, 
   const name = `Line ${line.requestSeq}`
   return {
     line: { ...line, sizes: made.sizes, note: noteWithSizeAsked(line.note, made.words), ...(as === 'ORDER' ? { sizeText: made.words } : {}) },
-    warnings: made.said.flatMap((said) => (said.guessed === undefined ? [sizeInWordsWarning(name, said.words, said.size).en] : [])),
+    warnings: made.said.flatMap((said) => (said.guessed === undefined ? [sizeInWordsWarning(name, said.words, said.size)] : [])),
     notNamed: made.said.flatMap(({ words, size, guessed }) => (guessed === undefined ? [] : [{ line: name, words, size, guessed }])),
   }
 }

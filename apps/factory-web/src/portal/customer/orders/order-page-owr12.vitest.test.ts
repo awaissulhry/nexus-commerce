@@ -2,16 +2,13 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
-import { designScreen as linesScreen } from '../../../lib/order-lines/fixtures'
-import { OrderLinesTable } from '../../../lib/order-lines/view/OrderLinesTable'
 import { askProblemOf, ASK_WHAT_MAX } from './files-tab'
 import { designScreen as recordScreen } from './record/fixtures'
-import { AskBar, ReviewAskBody, WHY_MAX, type ReviewAskModel } from './view/ReviewAskWindow'
+import { ReviewAskBody, WHY_MAX, type ReviewAskModel } from './view/ReviewAskWindow'
 
 /**
  * owr-s2-12 step 6 (S1's walk 49, shots LF2/look/S1/m49-*) and P10 (the server's owr-s2-2 contract) on the portal order page:
- * "Review and ask the factory" in ONE window (Before → After, an ask, Why, the confirmed-order note), the dark bar, the asked cell in
- * orange; "Ask the factory for a file…" and "Cancel this ask" in Waiting for files. Written, not run (the Owner's rule). Made-up data.
+ * "Review and ask the factory" in ONE window (Before → After, an ask, Why, the confirmed-order note); "Ask the factory for a file…" and "Cancel this ask" in Waiting for files. Written, not run (the Owner's rule). Made-up data.
  */
 
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
@@ -27,6 +24,8 @@ const REVIEW: ReviewAskModel = {
   subtitle: 'Your order 14 · Race suits 2027 · 1 change',
   rows: [{ id: 'l-1', what: 'Race suit 1 · Pieces', before: '1', after: '4' }],
   why: '',
+  adds: null,
+  note: 'Nothing changes before the factory says yes.',
   held: null,
   busy: false,
   problem: null,
@@ -36,7 +35,7 @@ describe('walk 49 — "Review and ask the factory": ONE window', () => {
   it('Before → After with "an ask", "Why (if you want)", the confirmed-order note (en + it)', () => {
     const html = render(withWords(createElement(ReviewAskBody, { model: REVIEW, actions: { onWhy: () => undefined } })))
     const text = textOf(html)
-    for (const words of ['Line · what', 'Before', 'After', 'Race suit 1 · Pieces', 'an ask', 'Why (if you want)', 'The factory confirmed this order.', 'Your own price, your notes and your own columns are saved now.']) expect(text, words).toContain(words)
+    for (const words of ['Line · what', 'Before', 'After', 'Race suit 1 · Pieces', 'an ask', 'Why (if you want)', 'The factory confirmed this order.', 'Nothing changes before the factory says yes.']) expect(text, words).toContain(words)
     expect(html).toContain('placeholder="For example: the customer added a rider"')
     expect(html).toContain(`maxLength="${WHY_MAX}"`)
     expect(text).not.toMatch(/Step \d of \d|Colourway|Deliver to/)
@@ -60,27 +59,11 @@ describe('walk 49 — "Review and ask the factory": ONE window', () => {
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,6}\b/)
   })
 
-  it('the SAME ask command: the asked pieces as cells, the asks then the why in the note; Send waits for what it means', () => {
-    const page = read('./OrderPage.tsx')
-    expect(page).toContain("const changeDraftOf = (state: ChangeState): ChangeDraft => (state.review && state.why && state.why.trim() !== '' ? { ...state.draft, note: `${state.draft.note}\\n${state.why.trim()}` } : state.draft)")
-    expect(page).toContain('const draft = changeDraftOf(dialog) // owr-s2-12 step 6: the why goes with the asks')
-    expect(page).toContain('askRequest(api, id, body, keyFor(body))')
-    expect(page).toContain("readImpact('CHANGE', body, body.cells.length > 0)")
-    // Cancel keeps the asks in the table; Discard drops them.
-    expect(page).toContain('setLineAsks(NO_ASKS)\n              setDialog(null)')
-    expect(read('./view/OrderRecordView.tsx')).toContain("{dialog?.kind === 'review' && actions?.dialog?.review ? <ReviewAskWindow model={dialog.model} actions={actions.dialog.review} /> : null}")
-  })
-
-  it('the dark bar: "1 change not saved", Undo last edit, Discard, Review and ask…; the asked cell keeps its number, in orange', () => {
-    const bar = textOf(render(withWords(createElement(AskBar, { count: 1, held: null, onUndo: () => undefined, onDiscard: () => undefined, onReview: () => undefined }))))
-    for (const words of ['1 change not saved', 'Undo last edit', 'Discard', 'Review and ask…']) expect(bar, words).toContain(words)
-    expect(bar).not.toContain('Save with')
-    const base = linesScreen.cases[0]!.model
-    const cell = render(createElement(OrderLinesTable, { model: { ...base, mode: 'confirmed', asked: { 'l-2': 4 } }, actions: { onAsk: () => undefined } }))
-    expect(cell).toContain('fw-ol-cell fw-ol-num is-asked')
-    expect(cell).toContain('value="4"')
-    expect(read('../../../lib/order-lines/order-lines.css')).toContain('.fw-ol-cell.is-asked input {')
-    expect(read('./view/LinesTab.tsx')).toContain('asked: asks.pieces,')
+  it('a change that joins a waiting one says so; new lines only take no "Why"', () => {
+    const joins = textOf(render(createElement(ReviewAskBody, { model: { ...REVIEW, adds: 'This joins the change you asked for on 17/12.' }, actions: { onWhy: () => undefined } })))
+    expect(joins).toContain('This joins the change you asked for on 17/12.')
+    const only = render(createElement(ReviewAskBody, { model: { ...REVIEW, why: null }, actions: { onWhy: () => undefined } }))
+    expect(textOf(only)).not.toContain('Why (if you want)')
   })
 })
 

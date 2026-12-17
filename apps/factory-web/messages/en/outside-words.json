@@ -213,15 +213,23 @@
     "row": {
       "copy": "Copy row",
       "takeOut": "Take out",
-      "askPrice": "Ask for a price",
+      "putBack": "Put it back",
       "takeOutPeople_one": "Take out the line ({count} person)",
-      "takeOutPeople_other": "Take out the line ({count} people)"
+      "takeOutPeople_other": "Take out the line ({count} people)",
+      "askOut": "Ask to take it out…",
+      "askPrice": "Ask for a price",
+      "refusedStays": "The factory refused it. It stays here, struck, until you ask again.",
+      "openDesign": "Open the design"
     },
     "bar": {
       "addLines": "Add lines",
       "none": "No line yet: type in a row, or paste rows from Excel",
+      "copy_one": "Copy {count}",
+      "copy_other": "Copy {count}",
       "takeOut_one": "Take out {count}",
       "takeOut_other": "Take out {count}",
+      "putBack_one": "Put back {count}",
+      "putBack_other": "Put back {count}",
       "untick": "Untick"
     },
     "columns": {
@@ -232,13 +240,27 @@
       "keptHere": "Kept on this order. Your next order starts with these columns. The factory sees your names."
     },
     "state": {
-      "COUNTER": "Counter-offer · your turn"
+      "COUNTER": "Counter-offer · your turn",
+      "verb": {
+        "answer": "Answer…",
+        "again": "Ask again"
+      }
     },
     "band": {
       "yours": "Yours"
     },
+    "order": {
+      "sizeStays": "A line has its size: pick another one, or take the line out.",
+      "sizeNotMade": "This product is not made in size {size}. Add a new line for it, in your own words.",
+      "piecesStay": "Write how many pieces. To have none of them, take the line out in the menu at the end of its row.",
+      "colourFromList": "Pick one of this product’s colours. For another colour, add a new line.",
+      "materialStays": "Write the material you want instead.",
+      "mtmStays": "This line is made for one person: its size and its pieces stay. For another person, add a line.",
+      "refusedStays": "The factory refused this line. Ask again (in Status), or add a new line."
+    },
     "removed": {
-      "putBack": "{line} · put it back"
+      "putBack": "{line} · put it back",
+      "askAgain": "{line} · ask again"
     },
     "size": {
       "own": "Your own words"
@@ -266,9 +288,15 @@
         "send": "Send without them",
         "confirm": "Confirm without them",
         "close": "Close without them",
-        "leave": "Leave without them"
+        "leave": "Leave without them",
+        "ask": "Ask without them"
       },
       "back": "Go back"
+    },
+    "changes": {
+      "undo": "Undo",
+      "discard": "Discard",
+      "reviewAsk": "Review and ask…"
     }
   },
   "product-cell": {
@@ -287,7 +315,8 @@
       "needName": "Write a name first.",
       "needKind": "Choose the kind first.",
       "failed": "The product was not made: try again.",
-      "kindsNone": "The factory’s kinds cannot be read now: close this window and try again."
+      "kindsNone": "The factory’s kinds cannot be read now: close this window and try again.",
+      "pictureLater": "A name and a kind are enough. It is your own design: only you and the factory see it. A picture goes into the files of the line, once you have asked for it."
     }
   },
   "files-cell": {
@@ -300,7 +329,8 @@
     },
     "file": {
       "renameSame": "Type a new name first.",
-      "failed": "Did not go up: try again."
+      "failed": "Did not go up: try again.",
+      "openFailed": "“{name}” could not be opened. Try again."
     },
     "refused": {
       "oldOffice": "Not added: old Excel (.xls) and Word (.doc) files are refused. Save it as .xlsx or .docx, or as a PDF."

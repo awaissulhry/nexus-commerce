@@ -26,11 +26,11 @@ describe('owr-s2-fl1 row 1 — the draft pages\' add=1 door', () => {
     expect(withoutAddTerm('/p/x/orders/new?add=1&draft=r-2')).toBe('/p/x/orders/new?draft=r-2')
   })
 
-  it('the office page: "Add a line" once — a DRAFT for orders.manage, a SENT order for the confirm right (as sentAdds)', () => {
+  it('the office page: the next line once — a DRAFT for orders.manage, a SENT order for the confirm right (as sentAdds)', () => {
     const page = read('areas/sales/orders/draft/OfficeDraftPage.tsx')
     expect(page).toContain("status === 'DRAFT' ? manages : status === 'SENT' ? (office?.may.confirm ?? manages) : false")
-    expect(page).toContain("if (door === 'open') addLine.open()") // owr-s2-addline (pin moved): THE Add a line window, was the empty row
-    expect(page).toContain('router.replace(withoutAddTerm(window.location.href), { scroll: false })')
+    expect(page).toContain("if (door === 'open') goToNew()") // Session 2 PR 4: the grid's first empty row
+    expect(page).toContain('&tab=lines` : withoutAddTerm(window.location.href), { scroll: false })') // on Lines, where the grid stands
     // the same right as the SENT lines' own Add (never a wider one)
     expect(page).toContain("sentAdds: record?.request.status === 'SENT' && (office?.may.confirm ?? manages)")
   })

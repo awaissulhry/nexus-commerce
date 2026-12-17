@@ -47,7 +47,7 @@ interface CancelAsk {
  * dialog opens, then the cancel with the typed number; F-OP-111: Split into new orders (the customer's delivery addresses read as it
  * opens, parties.view; a refusal said at its place); F-OO-144 / F-OL-04: the order fields' small windows (Requested by customer,
  * Customer PO, Ship to) — each ONE amendment with no lines. F-OL-05: the old amendment draft ("Amend order") went: the Lines tab's
- * table changes in place (use-lines-draft.ts). Mounted by the container (OrderRecord.tsx), which hands what it returns to the view as
+ * table changes in place (lines/use-office-lines.ts). Mounted by the container (OrderRecord.tsx), which hands what it returns to the view as
  * plain props; a view never imports it.
  */
 export function useLinesActs(

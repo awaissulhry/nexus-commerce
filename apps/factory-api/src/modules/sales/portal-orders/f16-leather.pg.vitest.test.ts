@@ -31,7 +31,8 @@ import { addUser, Browser, enrolTotp, startHarness, type Answer, type Harness, t
  *              bare name, "Kangaroo")
  *   - S5       the portal sheet's ORDER and DRAFT rows: the same leathers; no leather id anywhere in the answer
  *   - S6       the portal order page's lines: `material: { name }` or null — the name only
- *   - S7       the request reads (portal, the office's draft page, the office's request page): `leather: { name }` or null, the name only;
+ *   - S7       the request reads (portal, the office's draft page: `leather: { name, valueId }` — s2-lines-tabs; the office's request page: the
+ *              name) or null;
  *              `material` stays as it was (settle 4: the choice, else the colourway)
  *   - Confirm  an OLDER Sent line with only a choice (no leather written): every read shows its choice's leather, and Confirm takes it
  *   - BRAND    customer B's order line and draft line carry a leather of B's own: the office reads them; P1's portal sheet, order page
@@ -262,12 +263,13 @@ describe('owr-b-83 F16: every Material shows the LEATHER', { timeout: SLOW_TEST_
     for (const valueId of [seeded.leather.cow, seeded.leather.kangaroo]) expect(JSON.stringify(record)).not.toContain(valueId)
   })
 
-  it('S7: the request reads say `leather: { name }` or null (portal, the office\'s draft page, the office\'s request page); `material` as it was', async () => {
+  it('S7: the request reads say the leather or null (portal and the office\'s draft page: its name and value id; the office\'s request page: the name); `material` as it was', async () => {
     const portal = await ok('buyer', 'GET', base(A.draftId))
     const office = await ok('owner', 'GET', `${door(A.draftId)}/draft`)
     for (const answer of [portal, office]) {
       const lines = A.draftLines.map((lineId) => (answer.request.lines as Json[]).find((line) => line.id === lineId)!)
-      expect(lines.map((line) => line.leather)).toEqual([{ name: 'Kangaroo' }, null, null])
+      // s2-lines-tabs (PR 4; pin moved from the name alone): + the value's id, which the agreed prices' "Ask for a price" names it by.
+      expect(lines.map((line) => line.leather)).toEqual([{ name: 'Kangaroo', valueId: seeded.leather.kangaroo }, null, null])
       // settle 4 unchanged: the material choice, else the colourway's name.
       expect(lines.map((line) => line.material)).toEqual(['Kangaroo', lines[1]!.colourway.name, 'Suede'])
       const custom = (answer.request.customLines as Json[]).find((line) => line.id === A.customLineId)!
@@ -276,14 +278,15 @@ describe('owr-b-83 F16: every Material shows the LEATHER', { timeout: SLOW_TEST_
     // The office's request page (GET /sales/order-requests/:id): the same leathers.
     const page = await ok('owner', 'GET', door(A.draftId))
     expect(A.draftLines.map((lineId) => (page.request.lines as Json[]).find((line) => line.id === lineId)!.leather)).toEqual([{ name: 'Kangaroo' }, null, null])
-    // The portal's leather is a name only (the draft's own leathers to pick are the picker's, by their own rule).
-    for (const line of portal.request.lines as Json[]) if (line.leather) expect(Object.keys(line.leather)).toEqual(['name'])
+    // The portal's leather: its own line's name and value id (one of the draft's leathers to pick), nothing more.
+    for (const line of portal.request.lines as Json[]) if (line.leather) expect(Object.keys(line.leather).sort()).toEqual(['name', 'valueId'])
+    expect((portal.request.materials as Json[]).map((material) => material.id)).toContain(seeded.leather.kangaroo)
   })
 
   it('Confirm: an OLDER Sent line with only its choice shows its choice\'s leather everywhere, and Confirm takes that same leather', async () => {
     expect((await one<{ leather: string | null }>('SELECT "materialValueId" AS leather FROM "PortalOrderRequestLine" WHERE id = $1', [A.olderLineId])).leather).toBeNull()
     const portal = await ok('buyer', 'GET', base(A.olderId))
-    expect((portal.request.lines as Json[]).find((line) => line.id === A.olderLineId)!.leather).toEqual({ name: 'Cowhide' })
+    expect((portal.request.lines as Json[]).find((line) => line.id === A.olderLineId)!.leather).toEqual({ name: 'Cowhide', valueId: seeded.leather.cow })
     const page = await ok('owner', 'GET', door(A.olderId))
     expect((page.request.lines as Json[]).find((line) => line.id === A.olderLineId)!.leather).toEqual({ name: 'Cowhide' })
     expect(materialsOf(await officeRow('incoming', P1, A.olderId), [A.olderLineId])).toEqual(['Cowhide'])
@@ -316,6 +319,6 @@ describe('owr-b-83 F16: every Material shows the LEATHER', { timeout: SLOW_TEST_
     expect((await call('buyer', 'GET', base(B.draftId))).status).toBe(404)
     // P1's own lines keep P1's leathers.
     expect(A.orderLines.map((lineId) => (record.lines as Json[]).find((line) => line.id === lineId)!.material)).toEqual([{ name: 'Cowhide' }, null])
-    expect(A.draftLines.map((lineId) => (request.request.lines as Json[]).find((line) => line.id === lineId)!.leather)).toEqual([{ name: 'Kangaroo' }, null, null])
+    expect(A.draftLines.map((lineId) => (request.request.lines as Json[]).find((line) => line.id === lineId)!.leather)).toEqual([{ name: 'Kangaroo', valueId: seeded.leather.kangaroo }, null, null])
   })
 })

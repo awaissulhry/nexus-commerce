@@ -2,6 +2,7 @@ import { shares } from '@nexus/factory-domain/production-brand/levels'
 import { holdView, mostSerious, type PiecesColourway } from '../../../../lib/production/model'
 import { wordsFor } from '../../../../lib/production/words'
 import type { OrderRecord } from '../api'
+import { askPartsOf } from '../ask-parts'
 import { APPROVAL_STATE_TONE, GATE_STATE_TONE, gatesEmpty, holdsOf, piecesOf, productionOwnsProgress, stageNoteOf } from '../../production/model'
 import type { ProductionOrder } from '../../production/api'
 import { milestoneSteps, movesOf, openDeposits, orderRefOf, promiseMoves, promiseOf, requestTone, shipToLines, stateLineKey, type Tone } from '../model'
@@ -348,7 +349,12 @@ function whatOf(request: OverviewInput['requests']['items'][number], words: Orde
     if (files > 0) parts.push(t('ask.design.review.files', { count: files }))
     if (request.impact?.appliesTo) parts.push(t(`ask.design.appliesTo.${request.impact.appliesTo}`))
   } else {
-    for (const cell of request.cells) parts.push(t('requests.cell', { seq: cell.seq, size: cell.size ?? '—', old: cell.before, new: cell.asked }))
+    for (const part of askPartsOf(request))
+      parts.push(
+        part.kind === 'PIECES'
+          ? t('requests.cell', { seq: part.seq, size: part.size ?? '—', old: part.from, new: part.to })
+          : t(`requests.part.${part.kind}`, { seq: part.seq, old: part.from ?? (part.kind === 'DELIVER' ? t('requests.part.asOrder') : '—'), new: part.to ?? (part.kind === 'DELIVER' ? t('requests.part.asOrder') : '—') }),
+      )
     if (request.requestedDate) parts.push(t('requests.date', { date: day(request.requestedDate) }))
     if (request.shipTo) parts.push(t('requests.shipTo', { address: request.shipTo.label }))
   }

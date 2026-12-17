@@ -3,6 +3,8 @@ import type { ApiClient } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { browserAddress } from '../../../lib/api/browser-address' // F-OP-317: a line picture's local-store path through /api
 import { recordOwnColumnsSchema } from '../../../lib/order-lines/schema' // owr-s2-f2a (finish row 5): the order's own columns
+import { gridLineShape } from '../../../lib/lines-grid/order/schema' // session 2 PR 4: what the Lines grid reads of a line
+import { lineLayoutSchema, type LineShipTo } from '../../../lib/order-draft/schema'
 // B-W2b-374: a typed line's options.
 import type { PickBody } from '../quotes/record/configurator/api'
 // F-OP-107 (B2): the three outcomes of pieces already cut beyond the new figures.
@@ -12,7 +14,6 @@ import { APPLY_ROUTES } from '@nexus/factory-domain/order-apply/plan'
 import { EXTRA_OUTCOMES, WORK_ORDER_CHANGE_KINDS, type ApplyRoute } from '@nexus/factory-domain/order-apply/rules'
 import { OUTCOME_NEEDS } from '@nexus/factory-domain/sales/change-requests/apply-plan' // owr-s1-s7-2
 import type { PromiseReasonCode } from '@nexus/factory-domain/sales/portal-orders/promise' // F-OO-142
-import { styleRowSchema } from '../quotes/api' // F-OL-01: the style search of one order (Add a style)
 import type { AcceptShortWhy } from '@nexus/factory-domain/sales/orders/money-plan' // F-OM-201 (S2 #1855)
 import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // owr-a-f15b (W10): a line's kind
 import { messageFields } from '../../../lib/order-message/schema' // N32, N9 (owner round 2026-12-17, Session 3)
@@ -579,6 +580,7 @@ export const orderLineSchema = z.object({
   priceSource: z.enum(['AGREED', 'HAND']).nullable().optional(),
   // owr-s4-ov4c (BLOCKS A19): saved with its price to follow (unit price 0 until a price holder sets it; not invoiced before); absent: no.
   priceToFollow: z.boolean().optional(),
+  ...gridLineShape, // session 2 PR 4: the line's state, the customer's note, its material, size and address in words
 })
 export type OrderLine = z.infer<typeof orderLineSchema>
 
@@ -808,6 +810,8 @@ export const orderSchema = z.object({
   // owr-s2-f2a (finish row 5; prototype rec.js:372): the customer's own columns on the order and their values by line. Optional:
   // absent in an older answer (no column then).
   ownColumns: recordOwnColumnsSchema.optional(),
+  /** Session 2 PR 4: the Lines grid's columns as they were left on this order (null: as they start; absent: an older answer). */
+  lineLayout: lineLayoutSchema.nullable().optional().catch(undefined),
   // ---- end owb-of5
   // ---- owr-buildc-f5f6s (OFFICE-ORDERS row 13; the server's orders/contract.ts `remakeOf`): the past order of the same customer this order
   // remakes, by its office number — only when this reader may see that order; null: none, or not seen (no door then). Absent: an older answer.
@@ -1137,7 +1141,13 @@ export async function createManualOrder(api: ApiClient, body: ManualOrderBody, i
  * An existing line as an amendment keeps it (its whole size grid; none: unchanged), or a new line. F-OP-109: its description and note
  * for production (none: unchanged; empty: cleared).
  */
-export type AmendLineInput = ({ id: string; sizes?: SizeInput[]; unitPrice?: string | null } | NewLineInput) & { description?: string | null; note?: string | null }
+export type AmendLineInput = ({ id: string; sizes?: SizeInput[]; unitPrice?: string | null; /** session 2 PR 4: another colour in place (409 `override/LINE_OTHER_COLOURWAY` first) */ colourwayId?: string } | NewLineInput) & { description?: string | null; note?: string | null }
+
+/**
+ * Session 2 PR 4 — what a line says as a whole, saved with a change or alone: the customer's note, its material in words, its own address
+ * (one of the address book, or typed; null: as the order). The line by its id, or a new one by its place in `lines`.
+ */
+export type LineDetailsInput = ({ lineId: string } | { newLine: number }) & { customerNote?: string | null; materialText?: string | null; shipToAddressId?: string | null; shipTo?: LineShipTo | null }
 
 export interface AmendBody {
   reason?: string
@@ -1156,6 +1166,8 @@ export interface AmendBody {
   shipToAddressId?: string
   /** owr-ov-b2 (BLOCKS B45; the override kit): "Change anyway" — a freeze rule's lock for good passed with a reason (FROZEN). */
   override?: OverrideInput
+  /** Session 2 PR 4: the customer's note, the material in words and the own address of lines (they may go alone: no amendment then). */
+  lineDetails?: LineDetailsInput[]
 }
 
 // ---- F-OP-106 (order page N2; 13-backend §1.2–1.3, B-OP-012 / B-OP-013): what an office change does to the work orders ----
@@ -1612,8 +1624,10 @@ const shipToAddressSchema = z.object({
   kinds: z.array(z.string()),
   name: z.string().nullable(),
   line1: z.string(),
+  line2: z.string().nullish(),
   postalCode: z.string(),
   city: z.string(),
+  province: z.string().nullish(),
   country: z.string(),
   status: z.string(),
   isDefaultShipTo: z.boolean(),
@@ -1637,24 +1651,3 @@ export async function doneStillToDoTask(api: ApiClient, orderId: string, taskId:
   return (await api.post(`${orderPath(orderId)}/still-to-do/tasks/${encodeURIComponent(taskId)}/done`, { body: { version }, schema: z.object({ task: z.object({ id: z.string(), status: z.string(), version: z.number() }) }), idempotencyKey })).task
 }
 // ---- end F-OP-116
-
-// ---- F-OL-01 (Order LINES lane; ol-s1, B-OL-033): the style search of ONE order — our collection and this customer's own styles only
-// (another customer's style answers as an unknown one: the brand wall), each active colourway saying whether the customer's price
-// list prices it (`listPriced`; absent in an older answer: not known — never claimed either way). Add a style reads only this.
-export const orderStyleRowSchema = styleRowSchema.extend({
-  colourways: z.array(z.object({ id: z.string(), code: z.string().optional(), name: z.string().optional(), listPriced: z.boolean().optional() })).optional(),
-  // owr-s2-f2b (finish row 6; prototype oplus.js:45 modelOptions): the brand the style is made for — set: "Your designs" (only the
-  // order's customer or its team can appear, style-search.ts); null: "The factory's range". Absent in an older answer.
-  brand: z.object({ id: z.string() }).nullable().optional(),
-})
-export type OrderStyleRow = z.infer<typeof orderStyleRowSchema>
-
-/**
- * owr-s2-f2b (finish row 6; prototype oplus.js:44 `p.status === 'active'`): every ACTIVE style the order may take — the "Add a line"
- * window's model list, read once when it opens (the same forOrder search: our range and THIS customer's own styles; ≤ 200).
- */
-export async function listStylesForOrder(api: ApiClient, orderId: string, signal?: AbortSignal): Promise<OrderStyleRow[]> {
-  const answer = await api.get('/product/styles', { query: { forOrder: orderId, status: 'ACTIVE', limit: 200 }, schema: z.object({ styles: z.array(orderStyleRowSchema) }), signal })
-  return answer.styles
-}
-// ---- end F-OL-01

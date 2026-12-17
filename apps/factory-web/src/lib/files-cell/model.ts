@@ -24,6 +24,8 @@ export interface CellFile {
   readonly url?: string | null
   /** A small picture (pictures only); null: the file's sign. */
   readonly thumbUrl?: string | null
+  /** Personal data (a measurement sheet): no small picture of it is ever drawn by itself; it opens by a press. */
+  readonly personal?: boolean
   /** The host's line about the file, under its name (who removed it, why it stays as it is). */
   readonly say?: string | null
 }
@@ -58,7 +60,7 @@ export function cellFacesOf(files: readonly CellFile[], room = 2): { readonly sh
 
 export type FileAct = 'view' | 'download' | 'rename' | 'replace' | 'remove' | 'putBack'
 /**
- * The buttons a file shows: View (a picture or a PDF with an address), Download (an address), and the four changes only where the
+ * The buttons a file shows: View (a picture or a PDF) and Download where its bytes can be read (its address, or the host's own door), and the four changes only where the
  * server's flag is true — Put back is Remove's flag on a file taken out. A held file (the scan) offers nothing to open yet.
  */
 export function fileActsOf(file: CellFile, door: { /** The host opens it, or saves it, itself: no address needed. */ readonly view?: boolean; readonly download?: boolean; readonly rename?: boolean; readonly replace?: boolean; readonly remove?: boolean; readonly putBack?: boolean } = {}): FileAct[] {
@@ -78,6 +80,12 @@ export function fileActsOf(file: CellFile, door: { /** The host opens it, or sav
   if (may.remove === true && door.remove) acts.push('remove')
   return acts
 }
+
+/**
+ * Which address the files window may let go of when its big view closes: only one it made itself (a file read through the host's
+ * `onView`). A host's own address (a draft's preview, a `blob:` the host keeps for its cells) is never on that list.
+ */
+export const madeByWindow = (made: ReadonlySet<string>, url: string | null | undefined): url is string => !!url && made.has(url)
 
 // ---- the honest words: what may go up (the server's KIND_RULES; it checks again) -------------------------------------------------
 export const PICTURE_MAX_BYTES = 15 * 1024 * 1024

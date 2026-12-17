@@ -18,6 +18,8 @@ export interface GridWriter {
   readonly flush: () => void
   /** Ends when every typed cell has its answer; what is not saved then. */
   readonly settle: () => Promise<Unsaved>
+  /** What was refused is let go (the host's Discard): its cells read as saved again. */
+  readonly forget: () => void
   /** Every row not saved goes again. */
   readonly retry: () => void
   readonly unsaved: () => Unsaved
@@ -109,6 +111,10 @@ export function createGridWriter(door: GridWriterDoor): GridWriter {
         await tail
         if (chain === tail && pending.size === 0) return unsaved
       }
+    },
+    forget: () => {
+      pending.clear()
+      if (unsaved.size > 0) keep(new Map())
     },
     retry: () => send([...unsaved].map(([key, row]) => ({ key, cells: row.cells }))),
     unsaved: () => unsaved,

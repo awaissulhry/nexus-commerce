@@ -14,12 +14,13 @@ import { priceShown, samePrice } from './rules'
  *   STYLE_NOT_SOLD       the style is no longer in the customer's catalogue: the line cannot be copied
  *   MADE_TO_MEASURE      a made-to-measure unit is not reordered here (it comes with the rider's measurements, Later)
  *   NO_SIZES_LEFT        none of its sizes is offered any more
+ *   NO_SIZES_RECORDED    the order line names no size at all: there is nothing to copy, the customer adds the product with its sizes
  *
  * A line is `addable` when it can go into the draft as it is (perhaps with sizes dropped); one with a discontinued colour
  * is addable once another colour is chosen (`needsColour`).
  */
 
-export const REORDER_NOTICES = ['PRICE_CHANGED', 'REVISION_CHANGED', 'SIZES_DROPPED', 'COLOUR_DISCONTINUED', 'STYLE_NOT_SOLD', 'MADE_TO_MEASURE', 'NO_SIZES_LEFT'] as const
+export const REORDER_NOTICES = ['PRICE_CHANGED', 'REVISION_CHANGED', 'SIZES_DROPPED', 'COLOUR_DISCONTINUED', 'STYLE_NOT_SOLD', 'MADE_TO_MEASURE', 'NO_SIZES_LEFT', 'NO_SIZES_RECORDED'] as const
 export type ReorderNoticeCode = (typeof REORDER_NOTICES)[number]
 
 export interface ReorderNotice {
@@ -58,11 +59,12 @@ export interface ReorderPlan {
 export function ownDesignPlan(past: PastLine, colour: { readonly name: string; readonly active: boolean }): ReorderPlan {
   if (past.kind === 'MADE_TO_MEASURE') return reorderPlan(past, null, false)
   if (!colour.active) return { addable: false, needsColour: true, sizes: past.sizes, notices: [colourGone(colour.name)] }
-  return { addable: past.sizes.length > 0, needsColour: false, sizes: past.sizes, notices: past.sizes.length > 0 ? [] : [NO_SIZES_LEFT] }
+  return { addable: past.sizes.length > 0, needsColour: false, sizes: past.sizes, notices: past.sizes.length > 0 ? [] : [NO_SIZES_RECORDED] }
 }
 
 const colourGone = (name: string): ReorderNotice => ({ code: 'COLOUR_DISCONTINUED', words: { it: `${name} non è più disponibile: scegliete un altro colore`, en: `${name} is discontinued: choose another colour` } })
 const NO_SIZES_LEFT: ReorderNotice = { code: 'NO_SIZES_LEFT', words: { it: 'Nessuna delle sue taglie è ancora offerta.', en: 'None of its sizes is offered any more.' } }
+const NO_SIZES_RECORDED: ReorderNotice = { code: 'NO_SIZES_RECORDED', words: { it: "Su quell'ordine le taglie non sono indicate: aggiungete il prodotto e scrivete le taglie.", en: 'That order does not say its sizes: add the product and type the sizes.' } }
 
 export function reorderPlan(past: PastLine, facts: ReorderFacts | null, seesPrices: boolean): ReorderPlan {
   const notices: ReorderNotice[] = []
@@ -89,7 +91,7 @@ export function reorderPlan(past: PastLine, facts: ReorderFacts | null, seesPric
     notices.push({ code: 'SIZES_DROPPED', words: { it: `Taglie non più offerte, lasciate fuori: ${dropped.join(', ')}`, en: `Sizes no longer offered, left out: ${dropped.join(', ')}` } })
   }
   if (kept.length === 0) {
-    notices.push(NO_SIZES_LEFT)
+    notices.push(past.sizes.length === 0 ? NO_SIZES_RECORDED : NO_SIZES_LEFT)
     return { addable: false, needsColour: false, sizes: [], notices }
   }
   return { addable: true, needsColour: false, sizes: kept, notices }

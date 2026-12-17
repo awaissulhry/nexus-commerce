@@ -4,15 +4,11 @@ import { describe, expect, it } from 'vitest'
 import { CATALOGUE, createTranslator } from '../i18n/messages'
 import { render, textOf } from '../record-thread/parts/testing'
 import { kindsRecord, TODAY } from '../../portal/customer/neworder/design-data'
-import { designScreen as linesScreen, ROWS } from '../order-lines/fixtures'
-import { orderMaterialsOf, priceHintOf, type LineRow } from '../order-lines/model'
 import { OwnColumnsBody, type OwnColumnsWindowModel } from '../order-lines/own-columns/OwnColumnsWindow'
-import { currencyMarkOf, OrderLinesTable, type OrderLinesModel } from '../order-lines/view/OrderLinesTable'
 import { headerDraftOf, remakeNumberOf, stillOpenFieldsOf } from './model'
 import type { StillOpen } from './schema'
 import { DraftWindowBody, type DraftWindowModel } from './view/DraftWindow'
 import { DRAFT_NS } from './words'
-import { lineRowsOfDraft } from '../order-lines/model'
 import { CELL_OF_FIELD, shownGridOf } from '../lines-grid/draft/model'
 
 /**
@@ -23,8 +19,6 @@ import { CELL_OF_FIELD, shownGridOf } from '../lines-grid/draft/model'
 
 const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
 const td = (locale: 'en' | 'it') => createTranslator(locale, CATALOGUE[locale][DRAFT_NS] ?? {})
-const linesModel = (over: Partial<OrderLinesModel> = {}): OrderLinesModel => ({ ...linesScreen.cases[0]!.model, ...over })
-const table = (over: Partial<OrderLinesModel> = {}, actions: object = {}) => render(createElement(OrderLinesTable, { model: linesModel(over), actions }))
 
 const item = (kind: string, lineId: string | null, topic: string | null = null): StillOpen['items'][number] => ({ kind, lineId, seq: null, topic, state: 'NOT_DECIDED', confirmNeeds: false })
 const ROWS_OF = [
@@ -67,64 +61,12 @@ describe('walk 107 — Still open: ONE row per field, a press puts the cursor in
   })
 })
 
-describe('walk 106 — a New line\'s Material select, "choose the material", 1 piece, "about € …"', () => {
-  it('a line with no Material has a select: Not decided yet, the materials the order names, Add the material…', () => {
-    const material: LineRow['material'] = { how: 'CHOICE', words: null, value: '', options: [{ value: 'Kangaroo', words: 'Kangaroo' }, { value: 'Cowhide', words: 'Cowhide' }], topic: 'Material' }
-    const rows = [{ ...ROWS[0]!, material }, ROWS[1]!]
-    expect(orderMaterialsOf(rows)).toEqual({ topic: 'Material', options: ['Kangaroo', 'Cowhide'] })
-    expect(orderMaterialsOf([ROWS[1]!])).toBeNull()
-    const html = table({ rows })
-    expect(html).toContain('aria-label="The material of line 2"')
-    expect(html).toContain('<option value="Kangaroo">Kangaroo</option>')
-    expect(html).toContain('<option value="fw:add-material">Add the material…</option>')
-  })
-
-  it('a product whose own Material option is open says "choose the material"; a new design with no price says "no agreed price yet"', () => {
-    const open = { ...ROWS[0]!, material: { how: 'CHOICE' as const, words: null, value: '', options: [{ value: 'Kangaroo', words: 'Kangaroo' }], topic: 'Material' } }
-    expect(priceHintOf(open, { list: null })).toEqual({ kind: 'MATERIAL' })
-    expect(priceHintOf(open, { list: '520.00' })).toEqual({ kind: 'AGREED', amount: '520.00' })
-    expect(priceHintOf(ROWS[1]!, { list: null })).toEqual({ kind: 'FACTORY' })
-    expect(textOf(table())).toContain('no agreed price yet')
-  })
-
-  it('the foot: "5 pieces · about € 225 (1 line with no price yet)" with money; the pieces alone without', () => {
-    const text = textOf(table({ sum: { words: '€ 225.00', noPrice: 1 } }))
-    expect(text).toContain('9 pieces · about € 225.00 (1 line with no price yet)') // 3 + 6 + none
-    expect(textOf(table({ sum: null }))).not.toContain('about')
-    // owr-s2-17 (look M-49 / M-109, moved on purpose; P/rec.js linesTab): the order page's table has no foot total — its card head says the pieces
-    const record = textOf(table({ layout: 'record' }))
-    expect(record).not.toContain('pieces in all')
-    expect(record).not.toContain('about')
-  })
-
-  it('the window draws the order\'s picture; an order with a made line by people starts it at 1 piece', () => {
+describe('walk 106 — the order\'s picture in the window', () => {
+  it('the window draws the order\'s picture', () => {
     const page = source('../../portal/customer/neworder/NewOrderPage.tsx')
     expect(page).toContain('pictureRecord: request ? { recordId: request.id, read: pictures } : sent ? { recordId: sent.requestId, read: pictures } : null,')
     expect(source('./view/DraftWindow.tsx')).toContain('<RecordPicture source="customerRequest" recordId={picture.recordId} number={words} size="board" read={picture.read} />')
   })
-})
-
-describe('walk 112 — the phone line card and Your price', () => {
-  it('a card: the line\'s picture (its name for a screen reader), the model and the buttons on one row, fields two by two', () => {
-    const phone = table({ room: 'narrow' })
-    expect(phone).toContain('class="fw-ol-cardhead" aria-label="Line 1"')
-    expect(phone).not.toMatch(/<strong>Line 1<\/strong>/)
-    const css = source('../order-lines/order-lines.css')
-    expect(css).toContain('.fw-ol-card { grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 1fr) auto;')
-    expect(css).toContain('.fw-ol-card .fw-ol-cell:nth-child(even of .fw-ol-cell) { grid-column: 1 / 3; }')
-  })
-
-  it('Your price: the currency\'s mark, a green "✓ agreed € 45" pill, a dashed "no agreed price yet"; none on the order page', () => {
-    const html = table()
-    expect(html).toContain('class="fw-ol-cur"')
-    expect(html).toContain('fw-ol-hint is-pill is-ok')
-    expect(html).toContain('fw-ol-hint is-pill is-ask')
-    expect(html).toContain('title="No agreed price yet. The factory answers with a price."')
-    expect(currencyMarkOf({ money: () => '€ 0.00' }, 'EUR')).toBe('€')
-    expect(currencyMarkOf({ money: () => null }, 'CHF')).toBe('CHF')
-    expect(table({ layout: 'record', prices: { ...linesModel().prices!, factory: true } })).not.toContain('is-pill')
-  })
-
 })
 
 describe('P4 — "Remake of order N" in the Subject; no "Add from" row', () => {
@@ -152,7 +94,7 @@ describe('P4 — "Remake of order N" in the Subject; no "Add from" row', () => {
       headerErrors: {},
       shipTo: [],
       today: TODAY,
-      lines: { rows: lineRowsOfDraft(record.request), mode: 'draft', columns: [], styles: [], kinds: [], prices: null, pending: false, removed: [], writeHeld: null, saving: [], columnsDoor: true, room: 'wide' },
+      lines: { mode: 'draft', columns: [], styles: [], prices: null, removed: [], writeHeld: null, door: 'portal' },
       files: { files: [], logos: [], sheets: [], uploading: [], open: true, addHeld: null, removeHeld: null, draftName: 'Remake of order 13' },
       side: { lines: 0, draft: true, stillOpen: [], openCount: 0 },
       sendHeld: null,

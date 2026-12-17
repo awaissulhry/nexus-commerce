@@ -40,7 +40,8 @@ import { OrderPictureWindow } from '../../../lib/record-picture/OrderPictureWind
 import { orderPicturePath, orderPictureSaver } from '../../../lib/record-picture/api'
 import { pictureKindOf, type PictureChoice } from '../../../lib/record-picture/order-picture'
 import { bulkDelete, bulkSend, discardDraft, fetchColleagues, fetchDraft, sendDraft, takeBack, withdrawSent } from '../neworder/api'
-import { whoMayOrder } from '../neworder/model' // owr-portal-fa (H2): who sends a Designer's drafts (as the New order window names them)
+import { ORDERING_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/rules'
+import { draftsFull, whoMayOrder } from '../neworder/model' // owr-portal-fa (H2): who sends a Designer's drafts (as the New order window names them)
 import { askRequest, fetchOrder } from './api'
 // owr-s2-13 (step 3; P/oplus.js coverModal): "Choose an image or a PDF…" on the sheet's picture window too — the order's file route (as the
 // order page), a draft's reference (the draft's own upload).
@@ -575,7 +576,7 @@ function ListContainer() {
         await addCustomLine(api, made.request.id, { version: made.request.version, line: { kind: 'DESCRIBED', ...(seed.column === 'pieces' && total ? { quantity: total } : { description: value }) } }, newIdempotencyKey())
       }
     } catch (error) {
-      setNotice(refusalWords(error))
+      setNotice(draftsFull(error) ? ts('refusal.draftsFull', { max: ORDERING_LIMITS.drafts }) : refusalWords(error))
     }
     void load()
   }

@@ -15,6 +15,7 @@ import { readThreadPage } from '../../_shared/record-thread/api'
 // B-TH-286 (B-TH-091): the Request note moved into the thread as a pinned office note.
 import { pinRequestNote } from '../../_shared/record-thread/api'
 import { useLiveBus } from '../../../shell/live/use-live'
+import { stylesFor } from './new-request'
 // B-TH-252: "Start a project…" from the request.
 import { useStartProject } from './use-start-project'
 // B-TH-290: production's answer on the request.
@@ -24,7 +25,8 @@ import {
   assignInquiry,
   declineInquiry,
   fileAddress,
-  findStyles,
+  findCustomerStyles,
+  findEveryStyle,
   listAssignees,
   listContacts,
   loseInquiry,
@@ -39,7 +41,6 @@ import {
   orderInquiry,
   styleDraftInquiry,
   readInquiry,
-  readStyle,
   resumeInquiry,
   updateInquiry,
   type ContactOption,
@@ -76,7 +77,7 @@ import {
   type RequestDraft,
 } from './model'
 import type { InquiryRecordActions, InquiryRecordModel, RecordDialog, RecordVerb } from './record-model'
-import type { StyleRead } from './view/LinesEditor'
+import { useStyleDetails } from './use-style-details'
 import { endOfDay } from '../../admin/users/partners/model' // B-TH-234: a task's due day ends at the site's midnight
 // B-TH-217 / B-TH-218: the request's thread (RecordThread v1) with Ask for info.
 import { RequestThread, type AskInfo, type AskSend } from './pane/RequestThread'
@@ -218,25 +219,14 @@ export function useInquiry(options: UseInquiryOptions): { model: InquiryRecordMo
     if (!editable || !can.styles) return setStyles(null)
     const controller = new AbortController()
     setStyles({ items: null, problem: null })
-    findStyles(api, '', controller.signal)
-      .then((items) => setStyles({ items, problem: null }))
+    const read = contactParty && can.parties ? findCustomerStyles(api, contactParty, controller.signal) : findEveryStyle(api, controller.signal)
+    read // BRAND WALL: the range and this customer's own; a prospect's request: the range (one rule with New request)
+      .then((items) => setStyles({ items: stylesFor(items, contactParty ? 'customer' : 'prospect', contactParty), problem: null }))
       .catch((error: unknown) => !controller.signal.aborted && setStyles({ items: [], problem: readProblem(error) }))
     return () => controller.abort()
-  }, [api, editable, can.styles])
+  }, [api, editable, can.styles, can.parties, contactParty])
 
-  const [details, setDetails] = useState<Record<string, StyleRead>>({})
-  const detailsRef = useRef(details)
-  detailsRef.current = details
-  const readDetail = useCallback(
-    (styleId: string) => {
-      if (!can.styles || detailsRef.current[styleId]?.status === 'ready' || detailsRef.current[styleId]?.status === 'loading') return
-      setDetails((now) => ({ ...now, [styleId]: { status: 'loading' } }))
-      readStyle(api, styleId)
-        .then((value) => setDetails((now) => ({ ...now, [styleId]: { status: 'ready', value } })))
-        .catch(() => setDetails((now) => ({ ...now, [styleId]: { status: 'error' } })))
-    },
-    [api, can.styles],
-  )
+  const { details, readDetail } = useStyleDetails(api, can.styles, can.parties ? contactParty : null)
   const styleIds = view && editable ? [...new Set(view.lines.map((line) => line.style?.id).filter((id): id is string => !!id))].join(',') : ''
   useEffect(() => {
     for (const styleId of styleIds.split(',').filter(Boolean)) readDetail(styleId)

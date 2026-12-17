@@ -1,7 +1,7 @@
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { z } from 'zod'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
-import { orderSchema, type Order } from '../api'
+import { orderSchema, type LineDetailsInput, type Order } from '../api'
 import { followedSchema, NOTHING_FOLLOWED, type Followed } from '../api' // F-OP-108: the work orders that followed
 import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules' // F-OP-108
 
@@ -288,6 +288,8 @@ export interface PricedBody {
   askCustomer?: boolean
   /** s2-lines-tabs: "Save anyway" with its reason (the kit's window): a line the customer's change waits on (LINE_HAS_OPEN_ASK). */
   override?: OverrideInput
+  /** Session 2 PR 4: what lines say as a whole, saved with this change. */
+  lineDetails?: readonly LineDetailsInput[]
 }
 
 // F-OC-304: the priced change's own preview read went with its window (the Lines tab's Review and save previews the amendment).

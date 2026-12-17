@@ -81,6 +81,7 @@ import { ordersReader } from '../orders/access' // owb- po2.4
 import { addCustomLine, addPeople, changeCustomLine, changePerson, removePerson } from './requests' // B-CP-075
 // B-CP-072: the draft's files; a discarded draft and a line taken out take theirs with them.
 import { announceDraftFile, completeDraftFile, discardDraftWithFiles, moveDraftFile, removeDraftFile } from './draft-files'
+import { officeRequestPreviews, portalRequestPreviews, requestFilePreviewsContract } from './request-previews' // s2-request-files
 import { orderTemplate, uploadSheet } from './upload'
 // B-W2b-374 (XF3:04): an option's artwork in the portal.
 import { processFiles } from '../../../platform/files/service'
@@ -122,6 +123,7 @@ export default defineRoutes('portal-ordering', manifest, async (app) => {
   app.post('/portal/order-requests/:requestId/files', { schema: announceDraftFileContract }, async (request, reply) => reply.code(201).send(await announceDraftFile(processFiles(), portalWriter(app, request), request.params.requestId, request.body, idempotencyKeyFrom(request))))
   app.post('/portal/order-requests/:requestId/files/:fileId/complete', { schema: completeDraftFileContract }, async (request) => completeDraftFile(processFiles(), portalWriter(app, request), request.params.requestId, request.params.fileId, idempotencyKeyFrom(request)))
   app.delete('/portal/order-requests/:requestId/files/:fileId', { schema: removeDraftFileContract }, async (request) => removeDraftFile(processFiles(), portalWriter(app, request), request.params.requestId, request.params.fileId, request.query.version, idempotencyKeyFrom(request)))
+  app.post('/portal/order-requests/:requestId/files/previews', { schema: requestFilePreviewsContract }, async (request) => portalRequestPreviews(app, request, request.params.requestId, request.body)) // s2-request-files
   // od-ts t.6: the "Logo" toggle — a file moved between the draft's logos and references.
   app.patch('/portal/order-requests/:requestId/files/:fileId', { schema: moveDraftFileContract }, async (request) => moveDraftFile(portalWriter(app, request), request.params.requestId, request.params.fileId, request.body, idempotencyKeyFrom(request)))
   // B-CP-075: described and made-to-measure lines (a line out: DELETE …/lines/:lineId), and the people of a by-person line.
@@ -194,6 +196,7 @@ export default defineRoutes('portal-ordering', manifest, async (app) => {
   app.post('/sales/order-requests/:requestId/files', { schema: announceDraftFileContract }, async (request, reply) => reply.code(201).send(await officeAnnounceFile(processFiles(), app, request, request.params.requestId, request.body, idempotencyKeyFrom(request))))
   app.post('/sales/order-requests/:requestId/files/:fileId/complete', { schema: completeDraftFileContract }, async (request) => officeCompleteFile(processFiles(), app, request, request.params.requestId, request.params.fileId, idempotencyKeyFrom(request)))
   app.delete('/sales/order-requests/:requestId/files/:fileId', { schema: removeDraftFileContract }, async (request) => officeRemoveFile(processFiles(), app, request, request.params.requestId, request.params.fileId, request.query.version, idempotencyKeyFrom(request)))
+  app.post('/sales/order-requests/:requestId/files/previews', { schema: requestFilePreviewsContract }, async (request) => officeRequestPreviews(app, ordersReader(request), request.params.requestId, request.body)) // s2-request-files
   app.patch('/sales/order-requests/:requestId/files/:fileId', { schema: moveDraftFileContract }, async (request) => officeMoveFile(app, request, request.params.requestId, request.params.fileId, request.body, idempotencyKeyFrom(request))) // od-ts t.6
   app.post('/sales/order-requests/:requestId/style-draft', { schema: styleDraftContract }, async (request) => styleDraftOfRequest(app, request, request.params.requestId, request.body, idempotencyKeyFrom(request)))
   // od-s s.4: Confirm — send (if still a draft) + accept, in one command (13-backend § 5).

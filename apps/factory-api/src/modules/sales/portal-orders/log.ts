@@ -22,7 +22,8 @@ import { partnerOrder, portalReader } from './access'
  * (the precedent: ./store orderHistory), the same records as the office's (../orders/log). What the customer reads: only the
  * actions of the ALLOW-list (factory-domain sales/order-log/faces CUSTOMER_ALLOWED_ACTIONS; own-rows-only actions written by
  * its own people), only its records' types (never a basket), a file only when it is shared with this customer and passes the
- * content wall; every factory person is "The factory", never a name; never a reason, an office note, a worker or a cost.
+ * content wall, and a priced one only with the price right (../orders/log); every factory person is "The factory", never a name;
+ * never a reason, an office note, a worker or a cost.
  */
 
 /** The records' files the customer may see: shared with its party (PARTNER), available, and not walled by their content. */
@@ -80,7 +81,7 @@ async function portalAnswer(db: Reader, records: LogRecords, partyId: string, qu
 export async function portalOrderLog(app: FastifyInstance, request: FastifyRequest, orderId: string, query: { readonly cursor?: string | undefined; readonly limit: number }): Promise<OrderLogAnswerView> {
   const reader = portalReader(app, request)
   const order = await partnerOrder(request, reader, orderId)
-  return reader.inTenant(async (client) => portalAnswer(client, await orderRecordsOf(client, order.id), reader.session.partyId, query))
+  return reader.inTenant(async (client) => portalAnswer(client, await orderRecordsOf(client, order.id, reader.seesPrices), reader.session.partyId, query))
 }
 
 /** GET /portal/order-requests/:requestId/log (see the file's head). */
@@ -88,5 +89,5 @@ export async function portalRequestLog(app: FastifyInstance, request: FastifyReq
   const reader = portalReader(app, request)
   const row = await request.withClient((client) => readRequest(client, requestId))
   if (!row || row.companyId !== reader.session.company.id || row.partyId !== reader.session.partyId) throw new NotFoundError('Order request not found.')
-  return reader.inTenant(async (client) => portalAnswer(client, await requestRecordsOf(client, row.id), reader.session.partyId, query))
+  return reader.inTenant(async (client) => portalAnswer(client, await requestRecordsOf(client, row.id, reader.seesPrices), reader.session.partyId, query))
 }

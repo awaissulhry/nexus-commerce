@@ -10,15 +10,14 @@ import { INTL_LOCALE } from '../../i18n/locales'
 import { CHOICE_LIMITS, piecesOfCells, rowProductOf, type Cells, type ProductRow } from '../model'
 import type { DraftChoice } from '../schema'
 import { useDraftWords } from '../words'
-import { FilesBox, type FilesBoxActions, type FilesBoxModel } from './files'
 import { LineRoster, type PeopleRosterActions } from './PeopleRoster'
 
 /**
  * A row's details in a CENTRED window (od-w1.2, R3; 10-design-r1 § 3.5–§ 3.6; the Owner's rule "details in a centred modal, never a
  * drawer"; a bottom sheet on a phone): its Pieces (A total · By size · By person · Not decided yet — ONE save of the row at the
  * draft's version, so a half-typed size run never reaches the server; a custom size is made for each person), its Options (each one's
- * choices + "Not decided yet", a pick saves at once; "Add an option" — names only) and its Files (on a custom-size row a file is a
- * measurement sheet, with the privacy line). Esc closes; the focus goes back to the cell that opened it.
+ * choices + "Not decided yet", a pick saves at once; "Add an option" — names only). Its files have the grid's
+ * own window (lib/files-cell). Esc closes; the focus goes back to the cell that opened it.
  */
 
 /** The DS size grid's words in the page's language (the part's `size.*`, the stacked layout's from ds-words; the portal's picker too). */
@@ -288,41 +287,6 @@ export function OptionsWindow({ model, actions }: { model: OptionsWindowModel; a
             </Button>
           </span>
         </div>}
-      </div>
-    </Modal>
-  )
-}
-
-export interface RowFilesWindowModel {
-  row: ProductRow
-  files: FilesBoxModel
-}
-
-export function RowFilesWindow({ model, actions, onClose }: { model: RowFilesWindowModel; actions?: FilesBoxActions; onClose?: () => void }) {
-  const { t } = useDraftWords()
-  const row = model.row
-  const custom = row.sizing === 'MADE_TO_MEASURE'
-  return (
-    <Modal
-      open
-      sheet
-      size="md"
-      onClose={() => onClose?.()}
-      title={t('rf.title', { seq: row.seq, product: rowProductOf(row) ?? t('state.OPEN') })}
-      footer={
-        <Button variant="secondary" onClick={() => onClose?.()}>
-          {t('opt.close')}
-        </Button>
-      }
-    >
-      <div className="fw-od-dialog">
-        {/* On a custom-size row a file is a measurement sheet: personal data, said where it goes up (review G6). */}
-        {custom ? (
-          <p className="fw-od-quiet fw-od-privacy">
-            <ShieldCheck size={14} aria-hidden /> {t('draftPage.files.sheetsPrivacy')}
-          </p>
-        ) : null}
-        <FilesBox model={model.files} actions={actions} />
       </div>
     </Modal>
   )

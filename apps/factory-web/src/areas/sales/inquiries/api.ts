@@ -213,25 +213,26 @@ export function listContacts(api: ApiClient, partyId: string, signal?: AbortSign
 const styleOption = z.object({ id: z.string(), code: z.string(), name: z.string(), sizes: z.array(z.string()), status: z.string(), brand: z.object({ id: z.string() }).nullable().optional(), productType: z.string().optional(), typeName: z.string().nullable().optional(), thumbnail: z.object({ fileId: z.string() }).nullable().optional() })
 export type StyleOption = z.infer<typeof styleOption>
 
-export function findStyles(api: ApiClient, q: string, signal?: AbortSignal): Promise<StyleOption[]> {
-  return api.get('/product/styles', { query: { q: q.trim() || undefined, status: 'OPEN', limit: 200 }, schema: z.object({ styles: z.array(styleOption) }), signal }).then((result) => result.styles)
-}
-
-/**
- * Session 2 PR 2: every open style ONE customer's order may take — the factory's range and that customer's own, as the server keeps them
- * apart (`forCustomer`: never another brand's; a customer this person may not see: 404). Page by page to the end, so a long range is
- * never cut at its first 200.
- */
-export async function findCustomerStyles(api: ApiClient, partyId: string, signal?: AbortSignal): Promise<StyleOption[]> {
+/** Every open style the asked list has, page by page to its end: a long range is never cut at its first 200. */
+async function everyStyle(api: ApiClient, query: { readonly forCustomer?: string }, signal?: AbortSignal): Promise<StyleOption[]> {
   const found: StyleOption[] = []
   let cursor: string | null = null
   do {
-    const page: { styles: StyleOption[]; nextCursor?: string | null } = await api.get('/product/styles', { query: { forCustomer: partyId, status: 'OPEN', limit: 200, cursor: cursor ?? undefined }, schema: z.object({ styles: z.array(styleOption), nextCursor: z.string().nullable().optional() }), signal })
+    const page: { styles: StyleOption[]; nextCursor?: string | null } = await api.get('/product/styles', { query: { ...query, status: 'OPEN', limit: 200, cursor: cursor ?? undefined }, schema: z.object({ styles: z.array(styleOption), nextCursor: z.string().nullable().optional() }), signal })
     found.push(...page.styles)
     cursor = page.nextCursor ?? null
   } while (cursor)
   return found
 }
+
+/**
+ * Session 2 PR 2: the styles ONE customer's order may take — the factory's range and that customer's own, as the server keeps them apart
+ * (`forCustomer`: never another brand's; a customer this person may not see: 404).
+ */
+export const findCustomerStyles = (api: ApiClient, partyId: string, signal?: AbortSignal): Promise<StyleOption[]> => everyStyle(api, { forCustomer: partyId }, signal)
+
+/** Session 2 PR 4: the same where no customer is named yet, or many are (the orders sheet): each customer's are taken from it (`mapStylesOf`). */
+export const findEveryStyle = (api: ApiClient, signal?: AbortSignal): Promise<StyleOption[]> => everyStyle(api, {}, signal)
 
 const styleDetail = z.object({
   style: styleOption.extend({
@@ -514,7 +515,7 @@ const acceptAnswer = catalogueRecord.extend({
     quoteId: z.string().nullable(),
     number: z.string(),
     dropped: z.array(z.object({ seq: z.number().int(), size: z.string().nullable(), reason: z.string() })),
-    warnings: z.array(z.string()),
+    warnings: z.array(z.object({ it: z.string(), en: z.string() })),
     // ── F-CP-157 (the API's B-CP-077 / B-CP-076): the accept's ONE line map, the customer's logos carried (and not), and how many of
     // the customer's prices the order took (the price grain: absent without it) ──
     lines: z.array(z.object({ requestLineId: z.string(), requestSeq: z.number().int(), into: z.array(z.object({ lineId: z.string(), seq: z.number().int() })) })).optional(),

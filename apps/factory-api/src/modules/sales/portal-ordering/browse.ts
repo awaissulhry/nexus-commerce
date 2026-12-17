@@ -89,6 +89,9 @@ function ownDesignCardOf(style: OwnDesign) {
   }
 }
 
+/** Session 2 PR 4: in the list it says its own size range too, so the lines grid offers it ("offered" stays the catalogue's word: no colour, no Order). */
+export const ownDesignInListOf = (style: OwnDesign) => ({ ...ownDesignCardOf(style), sizes: [...style.sizes] })
+
 export interface CatalogueQuery {
   readonly q?: string | undefined
   readonly category?: string | undefined
@@ -130,7 +133,7 @@ export async function browseCatalogue(app: FastifyInstance, request: FastifyRequ
     return query.range !== 'OPEN_RANGE'
   })
   return {
-    styles: [...matches.map((style) => withTexts(cardOf(style, extras), texts.get(style.id))), ...own.map(ownDesignCardOf)],
+    styles: [...matches.map((style) => withTexts(cardOf(style, extras), texts.get(style.id))), ...own.map(ownDesignInListOf)],
     count: matches.length + own.length,
     total: all.length,
     facets: {

@@ -581,8 +581,14 @@ export function moneyChange(diff: Pick<AmendmentDiff, 'netAmountBefore' | 'netAm
   return { before: diff.netAmountBefore, after: diff.netAmountAfter, delta: diff.netAmountAfter - diff.netAmountBefore }
 }
 
+/** What an order's change says of a product: its code and its colours' codes (whichever read gave them). */
+export interface ChangedStyle {
+  readonly code: string
+  readonly colourways: readonly { readonly id: string; readonly code: string }[]
+}
+
 /** A line of an amendment as people call it: its style and colour from the order (or a style read), else its number. */
-export function changeLabel(row: { lineId: string; seq: number; styleId: string; colourwayId: string }, order: Pick<Order, 'lines'>, styles: Readonly<Record<string, StyleDetail | null | undefined>>): { line: string; what: string | null } {
+export function changeLabel(row: { lineId: string; seq: number; styleId: string; colourwayId: string }, order: Pick<Order, 'lines'>, styles: Readonly<Record<string, ChangedStyle | null | undefined>>): { line: string; what: string | null } {
   const own = order.lines.find((line) => line.id === row.lineId)
   if (own) return { line: String(own.seq), what: `${own.style?.code ?? '—'} · ${own.colourway?.code ?? '—'}` }
   const style = styles[row.styleId]

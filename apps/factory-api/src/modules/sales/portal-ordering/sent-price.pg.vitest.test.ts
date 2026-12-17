@@ -201,6 +201,27 @@ describe('owb-of-wf4: the office types OUR price on a SENT order', { timeout: SL
     expect((await call(browsers.other, 'GET', `/portal/order-requests/${sent.id}`)).status).toBe(404)
   })
 
+  it('s2-lines-tabs (PR 4): our price on a DESCRIBED line — with a product and colour or with none — is its price now in the read, and each line says where its price comes from', async () => {
+    const made = await ok(browsers.buyer, 'POST', '/portal/order-requests', { source: 'PICKER', subject: 'Made-up order, where the prices come from' }, 201)
+    const id = made.request.id as string
+    const listed = await ok(browsers.buyer, 'POST', `/portal/order-requests/${id}/lines`, { version: made.request.version, lines: [{ styleId: jkt02, colourwayId: blk02, sizes: [{ size: '50', quantity: 2 }] }] })
+    const named = await ok(browsers.buyer, 'POST', `/portal/order-requests/${id}/custom-lines`, { version: listed.request.version, line: { kind: 'DESCRIBED', description: 'Made-up club jacket', styleId: jkt02, colourwayId: blk02, quantity: 3 } })
+    const plain = await ok(browsers.buyer, 'POST', `/portal/order-requests/${id}/custom-lines`, { version: named.request.version, line: { kind: 'DESCRIBED', description: 'Made-up caps', quantity: 20 } })
+    const [club, caps] = plain.request.customLines as Json[]
+    const sourceOf = (record: Json, lineId: string) => {
+      const line = [...(record.request.lines as Json[]), ...(record.request.customLines as Json[])].find((entry) => entry.id === lineId)!
+      return [line.priceNow === null ? null : Number(line.priceNow), line.priceSource]
+    }
+    const listPrice = Number(plain.request.lines[0].priceNow)
+    expect([sourceOf(plain, plain.request.lines[0].id), sourceOf(plain, club!.id), sourceOf(plain, caps!.id)]).toEqual([[listPrice, 'LIST'], [listPrice, 'LIST'], [null, null]])
+    await setOfficeLinePrice(priced(), club!.id, { orderId: id, price: money('333'), version: (await lineRow(club!.id)).version })
+    await setOfficeLinePrice(priced(), caps!.id, { orderId: id, price: money('12.5'), version: (await lineRow(caps!.id)).version })
+    const draft = await ok(browsers.buyer, 'GET', `/portal/order-requests/${id}`)
+    expect([sourceOf(draft, draft.request.lines[0].id), sourceOf(draft, club!.id), sourceOf(draft, caps!.id)]).toEqual([[listPrice, 'LIST'], [333, 'HAND'], [12.5, 'HAND']])
+    const sent = await ok(browsers.buyer, 'POST', `/portal/order-requests/${id}/send`, { version: draft.request.version })
+    expect([sourceOf(sent, club!.id), sourceOf(sent, caps!.id)]).toEqual([[333, 'HAND'], [12.5, 'HAND']])
+  })
+
   it('refused without the right: no price grain 403, orders.view only 403, limited to customer B 404 (as a wrong id); nothing written', async () => {
     const sent = await sentOrder('Made-up sent order out of reach')
     const { version } = await lineRow(sent.lineId)

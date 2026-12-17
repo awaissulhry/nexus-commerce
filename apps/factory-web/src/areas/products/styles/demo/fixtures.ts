@@ -1016,7 +1016,7 @@ export function demoCompare(): CostDiffView {
 // ---- W2a: copy a style, list prices, subcontracted steps, sheet imports (made-up) ------------------------------------------
 
 /** The Duplicate offer of DEMO-JKT-01 (parts from its released revision 2), as `GET …/duplicate` answers it. */
-export function demoOffer(options: { held?: boolean; noRevision?: boolean; dropped?: string[] } = {}): DuplicateOfferView {
+export function demoOffer(options: { held?: boolean; noRevision?: boolean; dropped?: string[]; ofCustomers?: number } = {}): DuplicateOfferView {
   const revision = options.noRevision ? null : { id: REV.r2, revision: 2, status: 'RELEASED' as const }
   const no = (reason: string, reasonCode: DuplicateOfferView['parts'][number]['reasonCode'], facts: { revision?: number; label?: string; labelRevision?: number } = {}) => ({
     available: false,
@@ -1041,6 +1041,7 @@ export function demoOffer(options: { held?: boolean; noRevision?: boolean; dropp
       { part: 'OPTIONS', ...no('Style options are copied once option groups arrive (W2b).', 'NOT_YET') },
     ],
     colourways: 3,
+    customerColourways: options.ofCustomers ?? 0,
     droppedSizes: options.dropped ?? [],
   }
 }
@@ -1052,7 +1053,7 @@ export function demoDuplicated(): DuplicatedView {
     style: copy,
     revision: { ...REVISIONS[2]!, id: uid('7777', 902), revision: 1, status: 'DRAFT', changeNote: 'Copied from DEMO-JKT-01 revision 2.' },
     copied: { from: { styleId: STYLE_ID, code: 'DEMO-JKT-01', revisionId: REV.r2, revision: 2 }, parts: ['BOM', 'ROUTING'], colourways: 3, bomLines: 7, routingSteps: 9, label: false, skus: 0 },
-    notes: ['Size(s) 58 are archived in the scale: the copy\'s range leaves them out.', '1 BOM line(s) of archived colourways are not copied.'],
+    notes: ['Size(s) 58 are archived in the scale: the copy\'s range leaves them out.', '1 BOM line(s) of colourways left out are not copied.'],
     noteCodes: [
       { code: 'SIZES_ARCHIVED', sizes: ['58'], count: null, colourway: null },
       { code: 'BOM_LINES_LEFT_OUT', sizes: [], count: 1, colourway: null },

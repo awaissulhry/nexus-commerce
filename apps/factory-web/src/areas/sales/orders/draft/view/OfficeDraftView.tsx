@@ -23,16 +23,15 @@ import { useDraftWords } from '../../../../../lib/order-draft/words'
 import { DraftPage } from '../../../../../lib/order-draft/view/DraftPage'
 import { ContinueDrafts, useContinueLine } from '../../../../../lib/order-draft/view/ContinueDrafts'
 import { ACCEPT, FilesBox, type FilesBoxActions, type UploadRow } from '../../../../../lib/order-draft/view/files'
-import type { ProductsTableActions } from '../../../../../lib/order-draft/view/ProductsTable'
-import type { OrderLinesActions } from '../../../../../lib/order-lines/view/OrderLinesTable' // owr-s2-fl2 row 9
+import type { DraftLinesActions } from '../../../../../lib/lines-grid/draft/model'
 import type { LinePrices, ModelStyle } from '../../../../../lib/order-lines/model'
-import { OptionsWindow, PiecesWindow, RowFilesWindow, type OptionsWindowActions, type PiecesMode, type PiecesWindowActions } from '../../../../../lib/order-draft/view/RowWindows'
+import { OptionsWindow, PiecesWindow, type OptionsWindowActions, type PiecesMode, type PiecesWindowActions } from '../../../../../lib/order-draft/view/RowWindows'
 import { PersonDialog, type PersonDialogActions } from '../../../../../lib/order-draft/view/PeopleRoster'
-import { personProblems, draftFilesOf, customLinesOf, uploadsOpenOf, draftMailName, filesAddHeld, type PersonDraft } from '../../../../../lib/order-draft/model'
+import { personCalled, personProblems, draftFilesOf, customLinesOf, uploadsOpenOf, draftMailName, filesAddHeld, type PersonDraft } from '../../../../../lib/order-draft/model'
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { WithSalesPage } from '../../record/view/WithSalesPage' // owr-s2-39a step 4: the ONE With-sales face
 import { StyleDraftDialog } from '../../../inquiries/view/Dialogs'
-import type { ScaleOption, StyleDetail } from '../../../inquiries/api'
+import type { ScaleOption } from '../../../inquiries/api'
 import type { StyleDraftDraft } from '../../../inquiries/model'
 import type { DraftRow } from '../../../customers/record/drafts/api'
 import type { ConfirmAnswer, OfficeRead } from '../api'
@@ -60,14 +59,14 @@ import { bandTagsOf } from '../../record/band/model'
 import { designerSendsOf } from '../../record/band/model' // owr-s1-r5-3: the designer's ONE main act (P office.js:62)
 import type { RequestDesign } from '../use-request-design' // owr-s1-r5-3
 import { LinkOnce } from '../../../../../lib/link-once/LinkOnce' // owr-s1-r5-3: the design ask's link, once (gh-s1-ask-links)
-import type { ConfirmActions, ConfirmState } from '../use-confirm-order'
+import type { ConfirmActions, ConfirmOrderLines, ConfirmState } from '../use-confirm-order'
 import { ConfirmOrderWindowView } from './ConfirmOrderWindowView'
+import { MadeNotes } from './MadeNotes'
 import { useFlowWords } from '../../record/flow-words'
 // ---- end owb-of5
 import { useSearchParams } from 'next/navigation' // owb-of-lm14
 import { TabLink } from '../../../../../lib/tab-link/TabLink' // owb-of-lm14
 import { DraftOverview } from './DraftOverview' // owb-of-lm14: the order page's Overview for a Draft/Sent order
-import { SentLines } from './SentLines' // owr-s2-27b: a SENT order's Lines tab as the design
 import './office-draft.css'
 
 /**
@@ -98,22 +97,21 @@ export interface OfficeDraftModel {
   staleBy: SavedBy | null
   notice: string | null
   styles: readonly ModelStyle[] | null
-  saving: readonly string[]
   uploads: readonly UploadRow[]
   /** The message and the attachments stand over the lines (the start, a draft without a message of the customer's). */
   letter?: boolean
   piecesWin: { row: ProductRow; mode: PiecesMode; total: string; cells: Record<string, number>; busy: boolean; failed: string | null } | null
   optionsWin: { row: ProductRow; topic: string; typed: string; addHeld: string | null; busy: boolean; failed: string | null } | null
-  filesRow: ProductRow | null
   person: { lineId: string; personId: string | null; draft: PersonDraft; showProblems: boolean; busy: boolean; failed: string | null } | null
   confirm: ConfirmState | null
-  details: Readonly<Record<string, StyleDetail>>
+  /** Session 2 PR 4: the Confirm window's lines as it asks them; null: the window is closed. */
+  confirmLines: ConfirmOrderLines | null
   styleWin: { draft: StyleDraftDraft; scales: { status: 'loading' } | { status: 'ready'; value: readonly ScaleOption[] } | { status: 'error'; problem: string }; busy: boolean; failed: string | null; held: string | null } | null
   done: ConfirmAnswer['made'] | null
   mayStyles: boolean
   mayConfirm: boolean
   /** owb-of-wf3 (the design's canEditOrder): a SENT order this reader may add a line to (orders.manage over it: the server's right);
-   * owb-of-wf5: and whose lines it changes and takes out (owr-s2-27b: on its Lines tab, the order page's face — SentLines). */
+   * owb-of-wf5: and whose lines it changes and takes out, on THE grid. */
   sentAdds?: boolean
   /** owr-s2-fl4 (full list row 10): Restrict on the floor of the Draft / Sent order (DraftOverview's `restrict`); null: not read. */
   restrict?: { readonly now: { readonly by: string; readonly at: string } | null; readonly may: boolean; readonly busy: boolean; readonly onRestrict: (restricted: boolean) => void } | null
@@ -155,16 +153,12 @@ export interface OfficeDraftActions {
   /** owr-s2-38 step 1: the thread's followers moved (Add people): the band (its people) is read again. */
   onPeopleChanged?: () => void
   files?: FilesBoxActions
-  table?: ProductsTableActions
-  /** owr-s2-fl2 (full list row 9; rec.js:385): the customer's own columns on the Sent lines ("Add a column…" and a line's value). */
-  ownColumns?: Pick<OrderLinesActions, 'onOwnValue' | 'onColumns'>
-  /** Session 2 PR 2: the draft's lines on THE grid (lib/lines-grid) — the page's write door; absent: the lines only show (a design case). */
+  /** Session 2 PR 2 / PR 4: the draft's and the sent order's lines on THE grid (lib/lines-grid) — the page's write door; absent: the lines only show (a design case). */
   grid?: DraftGridHost
   /** Session 2 PR 2: the grid's ⋯ and windows (Copy row, Take out, Put it back, a line by person's window, Add a column…). */
-  lines?: OrderLinesActions
+  lines?: DraftLinesActions
   pieces?: PiecesWindowActions
   options?: OptionsWindowActions
-  rowFiles?: FilesBoxActions & { onClose?: () => void }
   person?: PersonDialogActions
   confirm?: ConfirmActions
   style?: { onOpen?: () => void; onDraft?: (patch: Partial<StyleDraftDraft>) => void; onSubmit?: () => void; onClose?: () => void }
@@ -200,7 +194,10 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   }
   const back = <Link href={backPlace?.href ?? `${model.prefix}/sales/orders`}>{backWords(backPlace, to('record.back'))}</Link>
   const title = record ? draftTitleOf(record.request, t, words.locale, words.day) : null
-  const writeHeld = model.writeHeld ?? (record || model.start?.partyId ? null : t('start.customerHeld'))
+  const writeHeld =
+    model.writeHeld ??
+    (record || model.start?.partyId ? null : t('start.customerHeld')) ??
+    (record?.request.status === 'SENT' && model.sentAdds !== true ? t('save.readonly') : null)
   const start = model.start
   const customerName = model.customer?.name ?? start?.customers.rows.find((row) => row.id === start.partyId)?.label ?? ''
 
@@ -214,7 +211,9 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         next={quote ? [t('cf.quoteNext')] : []}
         actions={href ? [{ label: t(quote ? 'cf.openQuote' : 'cf.open'), href, variant: 'primary' as const }] : []}
         labels={ds.endState}
-      />
+      >
+        <MadeNotes made={model.done} />
+      </EndState>
     )
   }
 
@@ -273,6 +272,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         customer: customerName,
         letter: model.letter ?? record === null,
         prices,
+        sentAdds: model.sentAdds === true,
       }}
       actions={{
         onHeader: actions?.onHeader,
@@ -342,33 +342,6 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   const confirmable = !!record && (record.request.status === 'DRAFT' || record.request.status === 'SENT') && mayConfirmRight
   const confirmHeld = model.writeHeld ?? (rowCount === 0 ? t('cf.noRows') : null)
   // ---- end owb-of5
-  // owr-s2-27b (the lead's decision (a): follow the design; prototype rec.js linesTab): a SENT order's Lines tab is the order page's face —
-  // the answer line, ONE card per kind + material with the ONE lines table (owb-of-wf3 / wf5's writes), Charges | Totals; no draft form
-  // (its header reads on Overview: "The order as it was written", Next dates, Order facts), no Still open card (Overview's Asks & changes),
-  // no Confirm card (the band). A Draft keeps the draft form (every write, L2/L3).
-  const linesBody =
-    record && record.request.status === 'SENT' ? (
-      <SentLines
-        model={{
-          record,
-          styles: model.styles,
-          writeHeld,
-          sentAdds: model.sentAdds === true,
-          saving: model.saving,
-          sheetHref, // owr-s1-f4b: the cursor on the first line without a product
-          problem: model.problem,
-          stale: model.stale,
-          staleBy: model.staleBy,
-        }}
-        table={actions?.table}
-        ownColumns={actions?.ownColumns /* owr-s2-fl2 row 9 */}
-        dialogs={<Windows model={model} actions={actions} record={record} />}
-        onReload={actions?.onReload}
-        onSendKey={() => (model.mayConfirm ? actions?.confirm?.onOpen?.() : undefined)}
-      />
-    ) : (
-      page
-    )
   // od-fx8 W-20: the start has its own band, "‹ Orders · New order" (no thread before the first save).
   if (!record)
     return (
@@ -423,7 +396,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         />
       </div>
       {tab === 'lines' ? (
-        linesBody
+        page
       ) : tab !== 'overview' ? (
         <DraftTab
           tab={tab}
@@ -468,7 +441,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
       )}
     </BandDoorsContext.Provider>
   ) : (
-    linesBody
+    page
   )
   // ---- end owb-of-lm14
   // owr-s2-f1 (finish row 1; prototype rec.js:81): the Draft / Sent band's flags as the confirmed band's — Customer on hold, the design
@@ -573,37 +546,32 @@ function ConfirmButton({ model, actions, rows }: { model: OfficeDraftModel; acti
 
 /** The centred windows: a row's Pieces, Options, Files; a person; the Confirm window; Make style draft. */
 function Windows({ model, actions, record }: { model: OfficeDraftModel; actions?: OfficeDraftActions; record: DraftRecord | null }) {
-  const { t } = useDraftWords()
+  const { t, locale } = useDraftWords()
   if (!record) return null
   const view = draftViewOf(record)
   const fileCap = filesAddHeld(record.request, { preview: false, offline: false, busy: false })
   const rosterLine = model.piecesWin ? (view.request.customLines?.find((line) => line.id === model.piecesWin!.row.id && line.byPerson) ?? null) : null
   const line = model.person ? customLinesOf(record.request).find((entry) => entry.id === model.person!.lineId) : undefined
   const sheets = draftFilesOf(record.request).sheets
+  // A sent order's people stay as the customer gave them (the server's rule); the window reads, and says so.
+  const peopleHeld = model.writeHeld ?? (record.request.status === 'SENT' ? t('pc.sentPeople') : null)
   return (
     <>
       {model.piecesWin ? (
         <PiecesWindow
-          model={{ ...model.piecesWin, roster: { draft: view, writeHeld: model.writeHeld, uploadsOpen: uploadsOpenOf(record.request), addHeld: fileCap ? t(fileCap) : null, draftName: draftMailName(record.request, t) }, rosterLine, writeHeld: model.writeHeld }}
+          model={{ ...model.piecesWin, roster: { draft: view, writeHeld: peopleHeld, uploadsOpen: uploadsOpenOf(record.request), addHeld: fileCap ? t(fileCap) : null, draftName: draftMailName(record.request, t) }, rosterLine, writeHeld: peopleHeld }}
           actions={actions?.pieces}
         />
       ) : null}
       {model.optionsWin ? <OptionsWindow model={{ ...model.optionsWin, writeHeld: model.writeHeld }} actions={actions?.options} /> : null}
-      {model.filesRow ? (
-        <RowFilesWindow
-          model={{ row: model.filesRow, files: { files: model.filesRow.files, uploading: model.uploads.filter((row) => row.lineId === model.filesRow!.id), open: uploadsOpenOf(record.request), addHeld: model.writeHeld ?? (fileCap ? t(fileCap) : null), removeHeld: model.writeHeld, draftName: draftMailName(record.request, t), dropKey: 'mail.drop', accept: model.filesRow.sizing === 'MADE_TO_MEASURE' ? ACCEPT.SHEET : ACCEPT.REFERENCE } }}
-          actions={actions?.rowFiles}
-          onClose={actions?.rowFiles?.onClose}
-        />
-      ) : null}
       {model.person && line ? (
         <PersonDialog
-          model={{ mode: model.person.personId ? 'change' : 'add', seq: line.seq, name: model.person.personId ? (line.people.find((entry) => entry.id === model.person!.personId)?.name ?? null) : null, draft: model.person.draft, problems: personProblems(model.person.draft, sheets), showProblems: model.person.showProblems, sheets, busy: model.person.busy, failed: model.person.failed }}
+          model={{ mode: model.person.personId ? 'change' : 'add', seq: line.seq, name: model.person.personId ? personCalled(line.people, model.person.personId, locale) : null, draft: model.person.draft, problems: personProblems(model.person.draft, sheets), showProblems: model.person.showProblems, sheets, busy: model.person.busy, failed: model.person.failed }}
           actions={actions?.person}
         />
       ) : null}
       {/* owb-of5 step 4: THE Confirm window (the same one the sheet and Incoming open through ConfirmOrderWindow). */}
-      {model.confirm ? <ConfirmOrderWindowView model={{ record, confirm: model.confirm, details: model.details, styles: model.styles, writeHeld: model.writeHeld, today: model.today, picture: model.picture ? { read: model.picture.read } : null /* owr-s2-4 step 5 (O13) */, customer: model.customer?.name ?? null /* owr-s2-30 (M-2) */, prefix: model.prefix /* owr-s1-f4c */ }} actions={actions?.confirm} /> : null}
+      {model.confirm && model.confirmLines ? <ConfirmOrderWindowView model={{ record, confirm: model.confirm, lines: model.confirmLines, styles: model.styles?.map((style) => ({ id: style.id, code: style.code, name: style.name, own: style.ownLabel })) ?? null, writeHeld: model.writeHeld, today: model.today, picture: model.picture ? { read: model.picture.read } : null /* owr-s2-4 step 5 (O13) */, customer: model.customer?.name ?? null /* owr-s2-30 (M-2) */ }} actions={actions?.confirm} /> : null}
       {model.styleWin ? (
         <StyleDraftDialog
           model={{

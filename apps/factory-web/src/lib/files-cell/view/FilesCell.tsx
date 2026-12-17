@@ -15,16 +15,17 @@ export const signIconOf = (file: Pick<CellFile, 'name' | 'contentType'>): Lucide
  * preview), then the count of the live files the reader may see; "＋ Add" in an empty one where files may go up. A click (or F2 /
  * Enter in the grid) opens the files window — the host's `onOpen`. Needs the `files-cell` catalogue (the host's WithMessages).
  */
-export function FilesCell({ files, onOpen, mayAdd, label }: { readonly files: readonly CellFile[]; readonly onOpen?: () => void; readonly mayAdd: boolean; readonly label: string }): ReactElement {
+export function FilesCell({ files, total, onOpen, mayAdd, label }: { readonly files: readonly CellFile[]; /** How many there are, where the read gives no list. */ readonly total?: number; readonly onOpen?: () => void; readonly mayAdd: boolean; readonly label: string }): ReactElement {
   const t = useT(FILES_CELL_NS)
-  const { shown, count } = cellFacesOf(files)
+  const { shown, ...live } = cellFacesOf(files)
+  const count = total ?? live.count
   const words = count === 0 ? (mayAdd ? t('cell.add') : '') : t('cell.count', { count })
   const body = (
     <>
       {shown.map((file) => (
         <Thumbnail key={file.id} src={file.thumbUrl ?? null} alt="" icon={signIconOf(file)} />
       ))}
-      {count === 0 && mayAdd ? <Paperclip size={14} aria-hidden /> : null}
+      {(count === 0 && mayAdd) || (count > 0 && shown.length === 0) ? <Paperclip size={14} aria-hidden /> : null}
       {words ? (
         <span className={count === 0 ? 'fw-fc-add' : 'fw-fc-count'} aria-hidden={count > 0 || undefined}>
           {count === 0 ? words : count}

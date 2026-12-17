@@ -2,6 +2,7 @@ import { designFactsOfType, NEW_DESIGN_FACTS, NEW_DESIGN_KINDS, type NewDesignFa
 import type { PPE_CATEGORIES, PRODUCT_TYPES } from '../../product/styles/rules'
 import type { Words } from '../change-requests/rules'
 import { SIZE_WORDS_MAX } from './custom-size'
+import { lineNameIn } from './size-not-named'
 
 /**
  * s2-lines-tabs (session 2 PR 3, the Owner's plan of 2026-12-17: D3, D7, N13) — an "Other" row at Confirm, the pure rules:
@@ -211,7 +212,7 @@ export function sizesOnLine(asked: readonly { readonly size: string; readonly qu
 }
 
 export const sizeInWordsWarning = (line: string, words: string, size: string): Words => ({
-  it: `${line}: la taglia “${words}” non è nella scala del prodotto. La riga si fa come taglia ${size} e tiene le parole “${words}”.`,
+  it: `${lineNameIn(line, 'it')}: la taglia “${words}” non è nella scala del prodotto. La riga si fa come taglia ${size} e tiene le parole “${words}”.`,
   en: `${line}: the size “${words}” is not in the product’s scale. The line is made as size ${size} and keeps the words “${words}”.`,
 })
 

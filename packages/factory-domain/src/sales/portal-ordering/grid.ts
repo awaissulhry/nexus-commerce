@@ -1,4 +1,5 @@
 import { shipToSnapshot, type AddressFacts, type ShipToSnapshot } from '../quotes/send'
+import { PEOPLE_LIMITS } from './people'
 import type { CustomLineKind, LineKind, SizeAsk, Words } from './rules'
 
 /**
@@ -71,7 +72,8 @@ export type GridRowKind = { readonly ok: true; readonly kind: LineKind } | { rea
 
 /**
  * The kind of a row's line, from what it holds (a kind asked must fit it):
- *   MADE_TO_MEASURE  the Size cell says "Made to measure" (always by person: its pieces are its people, never a number);
+ *   MADE_TO_MEASURE  the Size cell says "Made to measure" (always by person: its pieces are its people; a number typed counts them —
+ *                    gridLineAfter `people`; it has no size of its own);
  *   CATALOGUE        a product AND its colour of the customer's catalogue, in a size of that colour's scale, with its pieces, and no
  *                    words of its own;
  *   DESCRIBED        anything else: words ("Other"), a product in the customer's own size words, pieces with no size yet, a product
@@ -81,7 +83,7 @@ export type GridRowKind = { readonly ok: true; readonly kind: LineKind } | { rea
  */
 export function gridRowKind(facts: GridRowFacts): GridRowKind {
   if (facts.asked === 'MADE_TO_MEASURE' || (facts.asked === undefined && facts.madeToMeasure)) {
-    if (facts.pieces !== null || facts.size !== null) return { ok: false, refusal: 'MTM_PIECES' }
+    if (facts.size !== null) return { ok: false, refusal: 'MTM_PIECES' }
     return { ok: true, kind: 'MADE_TO_MEASURE' }
   }
   if (facts.madeToMeasure) return { ok: false, refusal: 'NOT_MTM' }
@@ -133,8 +135,11 @@ export interface GridRowCells {
   readonly note?: string | null | undefined
 }
 
-/** The line after the row; `kept`: the row changed none of its product, words, size, pieces or kind. Or why not (`size`: of SIZE_TWICE). */
-export type GridLineAfter = { readonly ok: true; readonly line: GridLineCells; readonly kept: boolean } | { readonly ok: false; readonly refusal: GridRowRefusal; readonly size?: string }
+/**
+ * The line after the row; `kept`: the row changed none of its product, words, size, pieces or kind; `people`: the number typed on a
+ * made-to-measure row, how many people it is for (absent: none typed, its people stay). Or why not (`size`: of SIZE_TWICE).
+ */
+export type GridLineAfter = { readonly ok: true; readonly line: GridLineCells; readonly kept: boolean; readonly people?: number } | { readonly ok: false; readonly refusal: GridRowRefusal; readonly size?: string }
 
 const keep = <T>(asked: T | undefined, now: T): T => (asked === undefined ? now : asked)
 const blank = (value: string | null): string | null => (value === null || value.trim() === '' ? null : value.trim())
@@ -167,9 +172,13 @@ export function gridLineAfter(line: GridLineCells | null, asked: GridRowCells, o
   const was = { size: named?.size ?? null, pieces: total ?? named?.quantity ?? null }
   const size = blank(keep(asked.size, was.size))
   const pieces = keep(asked.pieces, was.pieces)
-  const resized = size !== was.size || pieces !== was.pieces
-  // A size or pieces typed takes the row off "Made to measure" unless the row says it still is.
-  const madeToMeasure = asked.madeToMeasure ?? (!resized && line?.kind === 'MADE_TO_MEASURE')
+  // A size typed takes the row off "Made to measure" unless the row says it still is. Pieces alone do not: they count its people (a
+  // customer who orders 3 made to measure types 3), unless the row names another kind with them.
+  const typedOff = size !== was.size || (pieces !== was.pieces && asked.kind !== undefined && asked.kind !== 'MADE_TO_MEASURE')
+  const madeToMeasure = asked.madeToMeasure ?? (!typedOff && line?.kind === 'MADE_TO_MEASURE')
+  const people = (madeToMeasure || asked.kind === 'MADE_TO_MEASURE') && pieces !== null ? { people: pieces } : {}
+  // A made-to-measure line's pieces are never its own cell: laid over it they change nothing of the line itself.
+  const resized = size !== was.size || (pieces !== was.pieces && !(madeToMeasure && line?.kind === 'MADE_TO_MEASURE'))
 
   if (
     line !== null &&
@@ -182,7 +191,7 @@ export function gridLineAfter(line: GridLineCells | null, asked: GridRowCells, o
     garmentType === blank(line.garmentType) &&
     colourText === blank(line.colourText)
   )
-    return { ok: true, kept: true, line: { ...line, note } }
+    return { ok: true, kept: true, line: { ...line, note }, ...people }
 
   if (!named && (lineSize !== null || (sizes.length > 1 && resized))) return { ok: false, refusal: 'NAME_THE_SIZE' }
   const others = sizes.filter((entry) => entry !== named)
@@ -194,10 +203,11 @@ export function gridLineAfter(line: GridLineCells | null, asked: GridRowCells, o
   const decided = gridRowKind({ asked: asked.kind, styleId, colourwayId, size, pieces, madeToMeasure, offered, words: description !== null || garmentType !== null || colourText !== null, byPerson, others: others.map((entry) => entry.size) })
   if (!decided.ok) return decided
   const kind = decided.kind
-  if (kind === 'MADE_TO_MEASURE' && others.length > 0) return { ok: false, refusal: 'KIND_CHANGE' }
+  const mtm = kind === 'MADE_TO_MEASURE'
+  if (mtm && others.length > 0) return { ok: false, refusal: 'KIND_CHANGE' }
 
   const sizesNow: readonly GridLineSize[] =
-    size === null || pieces === null ? others : named ? sizes.map((entry) => (entry === named ? { size, quantity: pieces, was: entry.was ?? entry.size } : entry)) : [...others, { size, quantity: pieces }]
+    mtm || size === null || pieces === null ? others : named ? sizes.map((entry) => (entry === named ? { size, quantity: pieces, was: entry.was ?? entry.size } : entry)) : [...others, { size, quantity: pieces }]
   const inWords = kind !== 'CATALOGUE' // a catalogue line has no words of its own
   return {
     ok: true,
@@ -217,6 +227,7 @@ export function gridLineAfter(line: GridLineCells | null, asked: GridRowCells, o
       sizes: sizesNow,
       note,
     },
+    ...people,
   }
 }
 
@@ -321,15 +332,15 @@ export function lineShipToOf(address: { readonly [K in 'name' | 'line2' | 'provi
 // ---- the verdict of a row ----------------------------------------------------------------------------------------------
 
 /** Why a row was not saved (its words: gridRowWords). */
-export const GRID_ROW_CODES = ['SIZE_NEEDS_PIECES', 'PIECES_NEED_SIZE', 'NOT_FROM_CATALOGUE', 'MTM_PIECES', 'NOT_MTM', 'NAME_THE_SIZE', 'LINE_NOT_FOUND', 'LINE_TAKEN_OUT', 'KEY_REPEATED', 'INVALID', 'MTM_CLOSED', 'LINES_FULL', 'ADDRESS_NOT_FOUND', 'COLUMN_NOT_FOUND', 'KIND_CHANGE', 'SIZE_TWICE'] as const
+export const GRID_ROW_CODES = ['SIZE_NEEDS_PIECES', 'PIECES_NEED_SIZE', 'NOT_FROM_CATALOGUE', 'MTM_PIECES', 'NOT_MTM', 'NAME_THE_SIZE', 'LINE_NOT_FOUND', 'LINE_TAKEN_OUT', 'KEY_REPEATED', 'INVALID', 'MTM_CLOSED', 'LINES_FULL', 'ADDRESS_NOT_FOUND', 'COLUMN_NOT_FOUND', 'KIND_CHANGE', 'SIZE_TWICE', 'PEOPLE_NAMED', 'PEOPLE_NAMED_SENT', 'PEOPLE_FULL'] as const
 export type GridRowCode = (typeof GRID_ROW_CODES)[number]
 
-/** The words of a row the write did not save (the others were saved); `{size}`: the size asked. */
+/** The words of a row the write did not save (the others were saved); `{size}`: the size asked; `{who}`: the people it names. */
 const GRID_ROW_WORDS: Readonly<Record<GridRowCode, Words>> = Object.freeze({
   SIZE_NEEDS_PIECES: { it: 'Scrivete quanti pezzi di questa taglia.', en: 'Type how many pieces of this size.' },
   PIECES_NEED_SIZE: { it: 'Una riga del catalogo ha la sua taglia: sceglietela, o scrivete la vostra.', en: 'A catalogue row has its size: pick it, or type your own.' },
   NOT_FROM_CATALOGUE: { it: 'Non è un prodotto, un colore o una taglia del vostro catalogo: scrivetelo con parole vostre.', en: 'Not a product, colour or size of your catalogue: write it in your own words.' },
-  MTM_PIECES: { it: 'Una riga su misura conta le sue persone: aggiungetele, senza taglia né pezzi.', en: 'A made-to-measure row counts its people: add them, with no size or pieces.' },
+  MTM_PIECES: { it: 'Una riga su misura non ha una taglia: ogni persona ha le sue misure.', en: 'A made-to-measure row has no size: each person has their own measures.' },
   NOT_MTM: { it: 'Una riga è su misura esattamente quando la sua taglia dice "Su misura".', en: 'A row is made to measure exactly when its size says "Made to measure".' },
   NAME_THE_SIZE: { it: 'Questa riga ha più taglie: dite quale taglia cambia.', en: 'This line has several sizes: say which size changes.' },
   LINE_NOT_FOUND: { it: 'Riga non trovata.', en: 'Line not found.' },
@@ -342,12 +353,16 @@ const GRID_ROW_WORDS: Readonly<Record<GridRowCode, Words>> = Object.freeze({
   COLUMN_NOT_FOUND: { it: 'Colonna non trovata in questo ordine.', en: 'Column not found on this order.' },
   KIND_CHANGE: { it: 'Questa riga non cambia così: toglietela e aggiungetene una nuova.', en: 'This row does not change that way: take it out and add a new one.' },
   SIZE_TWICE: { it: 'Questa riga ha già la taglia {size}: cambiate lì i suoi pezzi.', en: 'This line already has size {size}: change its pieces there.' },
+  // Session 2 PR 4: the number typed on a made-to-measure row (./people rosterChange).
+  PEOPLE_NAMED: { it: 'Queste persone sono già compilate: {who}. Togliete quelle che non servono nella finestra delle persone, poi scrivete il numero.', en: 'These people are already filled in: {who}. Take off the ones you do not need in the people window, then type the number.' },
+  PEOPLE_NAMED_SENT: { it: 'Queste persone sono già compilate e restano su un ordine inviato: {who}. Il cliente può riprendere l’ordine e cambiarle.', en: 'These people are already filled in and stay on a sent order: {who}. The customer can take the order back and change them.' },
+  PEOPLE_FULL: { it: `Al massimo ${PEOPLE_LIMITS.perLine} persone su una riga: aggiungete un’altra riga per le altre.`, en: `At most ${PEOPLE_LIMITS.perLine} people on a row: add another row for the others.` },
 })
 
-/** Why a row was not saved, in words (SIZE_TWICE names its size). */
-export function gridRowWords(code: GridRowCode, size = ''): Words {
+/** Why a row was not saved, in words (SIZE_TWICE names its size, PEOPLE_NAMED the people: `who`). */
+export function gridRowWords(code: GridRowCode, size = '', who: Words = { it: '', en: '' }): Words {
   const words = GRID_ROW_WORDS[code]
-  return { it: words.it.replace('{size}', () => size), en: words.en.replace('{size}', () => size) }
+  return { it: words.it.replace('{size}', () => size).replace('{who}', () => who.it), en: words.en.replace('{size}', () => size).replace('{who}', () => who.en) }
 }
 
 /** Whether a line of that kind is one of the custom kinds (described, made to measure). */

@@ -512,8 +512,9 @@ export async function findStyles(api: ApiClient, query: string, companyId: strin
   return answer.styles
 }
 
-export async function getStyle(api: ApiClient, id: string, signal?: AbortSignal): Promise<StyleDetail> {
-  return (await api.get(`/product/styles/${enc(id)}`, { schema: z.object({ style: styleDetailSchema }), signal })).style
+/** One style. `forCustomer` (the brand wall, D7): as that customer's order may take it — without the colours made for another customer. */
+export async function getStyle(api: ApiClient, id: string, signal?: AbortSignal, forCustomer?: string | null): Promise<StyleDetail> {
+  return (await api.get(`/product/styles/${enc(id)}`, { query: { forCustomer: forCustomer ?? undefined }, schema: z.object({ style: styleDetailSchema }), signal })).style
 }
 
 // ---- writes (each with the quote's version as read) ------------------------------------------------------------------

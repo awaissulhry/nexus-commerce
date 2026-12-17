@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { SENT_HEADER_CHANGED_ACTION, SENT_LINE_CHANGED_ACTION, SENT_LINE_REMOVED_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
+import { SENT_HEADER_CHANGED_ACTION, SENT_LINE_CHANGED_ACTION, SENT_LINE_PUT_BACK_ACTION, SENT_LINE_REMOVED_ACTION, SENT_PEOPLE_CHANGED_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
 import { OFFICE_DRAFT_WORDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
@@ -14,7 +14,8 @@ import { freshGuard, mailedCode, portalBrowser, portalWorld, type PortalWorld } 
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Answer, type Browser, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { acceptRequest } from './office'
-import { officeAddCustomLine, officeChangeCustomLine, officeChangeHeader, officeChangeLine, officeRemoveLine } from './office-drafts'
+import { officeSaveRows } from './rows'
+import { officeAddCustomLine, officeChangeCustomLine, officeChangeHeader, officeChangeLine, officePutBackLine, officeRemoveLine } from './office-drafts'
 
 /**
  * owb-of-wf5 — WALK FIX: cell edits + take-out on a SENT office order, as the design (the Owner 2026-11-30, "Follow the design";
@@ -42,6 +43,11 @@ import { officeAddCustomLine, officeChangeCustomLine, officeChangeHeader, office
  *     (409); the customer's portal still changes no sent line; the database lets the office change a live sent line's cells, its size
  *     rows, the subject and the day — never a price, the line's place, a line taken out, a DELETE, another head column; once confirmed,
  *     nothing (409)
+ *   - PUT IT BACK (session 2 PR 4; …_s2_sent_lines_guards): the office puts a line it took out of a SENT order back, as it was; the
+ *     office's read lists it (`removedLines`), the customer's never; the customer's log says "Line put back" by "The factory"; the
+ *     customer's portal puts none back on a SENT order (409; the database by the role's name), and nothing else changes with it
+ *   - PEOPLE BY NUMBER (session 2 PR 4): the office types another number on a SENT made-to-measure row; people nobody named come and go, a
+ *     named one never (the row is refused and says who); the customer's log says "People changed", 3 → 5, by "The factory", with no name
  */
 
 let h: Harness
@@ -279,18 +285,104 @@ describe('owb-of-wf5: the office edits a SENT order’s cells and takes a line o
     // the database (…_owb_wf5_sent_edit_guards): the office runtime changes a live sent line's cells and its size rows, the subject and
     // the day — never a price, the line's place, a line taken out, a DELETE, another column of the head; the customer's portal nothing
     const asOffice = <R>(work: (client: any) => Promise<R>) => h.database.withScope({ audience: 'office', tenantId: T, actorId: officeId }, work)
+    const asPartner = <R>(work: (client: any) => Promise<R>) => h.database.withScope({ audience: 'partner', tenantId: T, actorId: newId(), partyId: P1 }, work)
     await asOffice((client) => client.portalOrderRequestLine.update({ where: { id: sent.catalogue }, data: { note: 'Made-up office note', version: { increment: 1 } }, select: { id: true } }))
     await asOffice((client) => client.portalOrderRequestSize.create({ data: { id: newId(), partyId: P1, lineId: sent.catalogue, size: '52', quantity: 1, createdById: officeId, createdAt: new Date(), updatedAt: new Date() }, select: { id: true } }))
     for (const data of [{ unitPriceShown: '1' }, { brandUnitPrice: '1' }, { seq: 9 }, { handUnitPrice: '1', note: 'Made-up both' }]) {
       await expect(asOffice((client) => client.portalOrderRequestLine.update({ where: { id: sent.catalogue }, data: { ...data, version: { increment: 1 } }, select: { id: true } })), JSON.stringify(data)).rejects.toThrow(/change only while it is a DRAFT/)
     }
-    await expect(asOffice((client) => client.portalOrderRequestLine.update({ where: { id: sent.extra }, data: { removedAt: null, removedById: null, version: { increment: 1 } }, select: { id: true } }))).rejects.toThrow(/change only while it is a DRAFT/)
+    // s2-sent-lines: put back with another cell in the same write is refused, for the office too; the portal's role puts none back at all
+    await expect(asOffice((client) => client.portalOrderRequestLine.update({ where: { id: sent.extra }, data: { removedAt: null, removedById: null, note: 'Made-up with a note', version: { increment: 1 } }, select: { id: true } }))).rejects.toThrow(/change only while it is a DRAFT/)
+    await expect(asOffice((client) => client.portalOrderRequestLine.update({ where: { id: sent.extra }, data: { removedAt: null, version: { increment: 1 } }, select: { id: true } }))).rejects.toThrow(/change only while it is a DRAFT/)
+    await expect(asPartner((client) => client.portalOrderRequestLine.update({ where: { id: sent.extra }, data: { removedAt: null, removedById: null, version: { increment: 1 } }, select: { id: true } }))).rejects.toThrow(/which is SENT, is put back by the factory only/)
     await expect(asOffice((client) => client.portalOrderRequestLine.update({ where: { id: sent.extra }, data: { note: 'Made-up on a line taken out', version: { increment: 1 } }, select: { id: true } }))).rejects.toThrow(/change only while it is a DRAFT/)
     await expect(asOffice((client) => client.portalOrderRequestLine.delete({ where: { id: sent.catalogue }, select: { id: true } }))).rejects.toThrow(/change only while it is a DRAFT/)
     await asOffice((client) => client.portalOrderRequest.update({ where: { id: sent.id }, data: { subject: 'Made-up subject by the database', version: { increment: 1 } }, select: { id: true } }))
     await expect(asOffice((client) => client.portalOrderRequest.update({ where: { id: sent.id }, data: { note: 'Made-up later words', version: { increment: 1 } }, select: { id: true } }))).rejects.toThrow(/\(SENT → SENT\) changes only styleIds, pictureFileId, pictureSetAt, pictureSetById, version, updatedAt, subject, requestedDate/)
     expect(await one(`SELECT note, "unitPriceShown" IS NOT NULL AS shown FROM "PortalOrderRequestLine" WHERE id = $1`, [sent.catalogue])).toEqual({ note: 'Made-up office note', shown: true })
     expect(await admin(`SELECT size, quantity FROM "PortalOrderRequestSize" WHERE "lineId" = $1 ORDER BY size`, [sent.catalogue])).toEqual([{ size: '50', quantity: 2 }, { size: '52', quantity: 1 }])
+  })
+
+  it('s2-sent-lines: the office puts a line it took out of a sent order back as it was; the customer reads it on its order and in its log, and puts none back itself', async () => {
+    const sent = await sentWithTwoLines('Made-up sent order, a line put back')
+    const line = () => one(`SELECT quantity, description, seq, "removedAt" IS NULL AS live, "removedById" AS by FROM "PortalOrderRequestLine" WHERE id = $1`, [sent.extra])
+    const before = await line()
+    const out = (await officeRemoveLine(h.app, manager(), sent.id, sent.extra, sent.version)) as Json
+    // the office reads it, to put back; the customer's read of its sent order never lists it, and its own put back is refused
+    expect(out.request.removedLines).toEqual([expect.objectContaining({ id: sent.extra, words: EXTRA.description })])
+    expect((await ok(browsers.buyer, 'GET', `/portal/order-requests/${sent.id}`)).request.removedLines).toEqual([])
+    expect((await call(browsers.buyer, 'POST', `/portal/order-requests/${sent.id}/lines/${sent.extra}/put-back`, { version: out.request.version })).status).toBe(409)
+    // the same walls as the take-out: view only 403, limited to customer B not found, a stale version 409
+    expect(await thrown(officePutBackLine(h.app, officeAs(['orders.view']), sent.id, sent.extra, out.request.version))).toMatchObject({ kind: 'forbidden' })
+    expect((await thrown(officePutBackLine(h.app, officeAs(['orders.view', 'orders.manage'], [world.partyId]), sent.id, sent.extra, out.request.version)))?.message).toMatch(/not found/)
+    expect(await thrown(officePutBackLine(h.app, manager(), sent.id, sent.extra, sent.version))).toMatchObject({ kind: 'conflict' })
+    const back = (await officePutBackLine(h.app, manager(), sent.id, sent.extra, out.request.version)) as Json
+    expect(back.request).toMatchObject({ status: 'SENT', version: out.request.version + 1, removedLines: [] })
+    expect(await line()).toEqual(before)
+    expect((await ok(browsers.buyer, 'GET', `/portal/order-requests/${sent.id}`)).request.customLines).toEqual([expect.objectContaining({ id: sent.extra, quantity: EXTRA.quantity })])
+    // once on the order there is nothing to put back (409)
+    expect(await thrown(officePutBackLine(h.app, manager(), sent.id, sent.extra, back.request.version))).toMatchObject({ kind: 'invalid_state' })
+    const audit = await admin(`SELECT audience::text AS audience, "actorId" AS actor, after FROM "AuditLog" WHERE "tenantId" = $1 AND "recordId" = $2 AND action = $3`, [T, sent.id, SENT_LINE_PUT_BACK_ACTION])
+    expect(audit).toEqual([{ audience: 'OFFICE', actor: officeId, after: expect.objectContaining({ lineId: sent.extra, line: EXTRA.description }) }])
+    const log = (await ok(browsers.buyer, 'GET', `/portal/order-requests/${sent.id}/log?limit=100`)).rows as Json[]
+    expect(log.find((entry) => entry.action === 'LINE_PUT_BACK')).toMatchObject({ who: { face: 'THE_FACTORY', name: null }, subject: { kind: 'LINE', label: String(before.seq) }, to: { kind: 'TEXT', text: EXTRA.description } })
+  })
+
+  it('s2-sent-lines: a line the customer took out of its own draft before the send is not the office’s to put back: not listed, and not found by its address; nor an empty row the send dropped', async () => {
+    const made = await ok(browsers.buyer, 'POST', '/portal/order-requests', { source: 'PICKER', subject: 'Made-up order, a line out before the send' }, 201)
+    const url = `/portal/order-requests/${made.request.id}`
+    const added = await ok(browsers.buyer, 'POST', `${url}/lines`, { version: made.request.version, lines: [{ styleId: jkt02, colourwayId: blk02, sizes: [{ size: '50', quantity: 2 }] }] })
+    const described = await ok(browsers.buyer, 'POST', `${url}/custom-lines`, { version: added.request.version, line: EXTRA })
+    const outId = (described.request.customLines as Json[])[0]!.id as string
+    const out = await browsers.buyer.send('DELETE', `${url}/lines/${outId}?version=${described.request.version}`)
+    expect((out.body as Json).request.removedLines).toHaveLength(1)
+    const empty = await ok(browsers.buyer, 'PUT', `${url}/rows`, { version: (out.body as Json).request.version, rows: [{ key: 'empty' }] })
+    const emptyId = empty.rows[0].lineId as string
+    const sent = await ok(browsers.buyer, 'POST', `${url}/send`, { version: empty.request.version })
+    const read = (await officeChangeLine(h.app, manager(), sent.request.id, (sent.request.lines as Json[])[0]!.id, { version: sent.request.version, note: 'Made-up office note' })) as Json
+    expect(read.request.removedLines).toEqual([])
+    for (const lineId of [outId, emptyId]) {
+      expect(await one(`SELECT "removedAt" IS NULL AS live FROM "PortalOrderRequestLine" WHERE id = $1`, [lineId])).toEqual({ live: false })
+      expect(await thrown(officePutBackLine(h.app, manager(), sent.request.id, lineId, read.request.version))).toMatchObject({ kind: 'not_found', message: 'Line not found.' })
+      expect(await one(`SELECT "removedAt" IS NULL AS live FROM "PortalOrderRequestLine" WHERE id = $1`, [lineId])).toEqual({ live: false })
+    }
+    expect((await one(`SELECT version FROM "PortalOrderRequest" WHERE id = $1`, [sent.request.id])).version).toBe(read.request.version)
+  })
+
+  it('s2-sent-lines: the office changes how many people a sent made-to-measure row is for; the customer reads from → to; a named person never goes', async () => {
+    const made = await ok(browsers.buyer, 'POST', '/portal/order-requests', { source: 'PICKER', subject: 'Made-up sent order, made to measure' }, 201)
+    const url = `/portal/order-requests/${made.request.id}`
+    const typed = await ok(browsers.buyer, 'PUT', `${url}/rows`, { version: made.request.version, rows: [{ key: 'mtm', description: 'Made-up race suits', madeToMeasure: true, pieces: 3 }] })
+    const lineId = typed.rows[0].lineId as string
+    const people = (typed.request.customLines as Json[])[0]!.people as Json[]
+    const named = await ok(browsers.buyer, 'PUT', `${url}/lines/${lineId}/people/${people[0]!.id}`, { version: typed.request.version, name: 'Made-up Mario Rossi' })
+    const sent = (await ok(browsers.buyer, 'POST', `${url}/send`, { version: named.request.version })).request as Json
+    const names = async () => (await admin(`SELECT name FROM "PortalOrderRequestPerson" WHERE "lineId" = $1 ORDER BY seq`, [lineId])).map((row) => row.name)
+    const write = (version: number, pieces: number, as = manager()) => officeSaveRows(h.app, as, sent.id, { version, rows: [{ key: 'mtm', lineId, pieces }] }) as Promise<Json>
+    const five = await write(sent.version, 5)
+    expect(five.rows).toEqual([{ key: 'mtm', ok: true, lineId }])
+    expect(five.request).toMatchObject({ status: 'SENT', version: sent.version + 1 })
+    expect(await names()).toEqual(['Made-up Mario Rossi', '', '', '', ''])
+    const fewer = await write(five.request.version, 1)
+    expect(await names()).toEqual(['Made-up Mario Rossi'])
+    // two named people (the second one by the database: nobody names a person after the send) and 1 typed: refused, saying who
+    const again = await write(fewer.request.version, 2)
+    await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "PortalOrderRequestPerson" SET name = 'Made-up Luca Neri' WHERE "lineId" = '${lineId}' AND name = ''; COMMIT;`)
+    const refused = await write(again.request.version, 1)
+    expect(refused.rows[0]).toMatchObject({ ok: false, code: 'PEOPLE_NAMED_SENT', words: { en: expect.stringContaining('Made-up Mario Rossi, Made-up Luca Neri') } })
+    expect(refused.request.version).toBe(again.request.version)
+    expect(await names()).toHaveLength(2)
+    // the walls of every office write on a sent order
+    expect(await thrown(write(refused.request.version, 4, officeAs(['orders.view'])))).toMatchObject({ kind: 'forbidden' })
+    expect((await thrown(write(refused.request.version, 4, officeAs(['orders.view', 'orders.manage'], [world.partyId]))))?.kind).toBe('not_found')
+    // one audit row each, counts only; the customer's log: from → to by "The factory", and customer B's none of it
+    const audit = await admin(`SELECT before, after FROM "AuditLog" WHERE "tenantId" = $1 AND "recordId" = $2 AND action = $3 ORDER BY before ->> 'people'`, [T, sent.id, SENT_PEOPLE_CHANGED_ACTION])
+    expect(audit.map((row) => [row.before.people, row.after.people])).toEqual([[1, 2], [3, 5], [5, 1]])
+    expect(JSON.stringify(audit)).not.toContain('Mario')
+    expect(await admin(`SELECT 1 FROM "AuditLog" WHERE "tenantId" = $1 AND "recordId" = $2 AND action = $3`, [T, sent.id, SENT_LINE_CHANGED_ACTION])).toEqual([])
+    const log = (await ok(browsers.buyer, 'GET', `${url}/log?limit=100`)).rows as Json[]
+    expect(log.find((entry) => entry.action === 'PEOPLE_CHANGED' && entry.to?.n === 5)).toMatchObject({ who: { face: 'THE_FACTORY', name: null }, subject: { kind: 'LINE' }, from: { kind: 'COUNT', n: 3 }, to: { kind: 'COUNT', n: 5 } })
+    expect((await call(browsers.other, 'GET', `${url}/log?limit=100`)).status).toBe(404)
   })
 
   it('once confirmed the order is the amendment’s: the request takes no change, no take-out, no new subject (409)', async () => {

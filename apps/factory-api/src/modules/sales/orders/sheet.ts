@@ -2,6 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' // s2-request-files
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
@@ -626,14 +627,15 @@ async function requestFactsOf(client: Reader, actor: Actor, rows: readonly Reque
     const head = mine.find((line) => line.styleId !== null)
     if (head?.styleId) firstStyle.set(row.id, head.styleId)
     const open = draftStillOpen(mine, roster, row, shipToInUseOf(row, addresses.filter((address) => address.partyId === row.partyId)), today, undefined, sheetLines)
-    // A size sheet is body data: named only to a reader of measurements over the customer.
+    // A size sheet is body data: named only to a reader of measurements over the customer. s2-request-files: a priced one only with prices.
+    const sees = seesPrices(actor)
     const seesSheets = can(actor, SALES_MEASUREMENTS_VIEW, { companyId: row.companyId, partyId: row.partyId })
     const columns = ownColumns.get(row.id)
     const lines: SheetLineView[] = mine.flatMap((line) => {
       const kind = sheetLineKindOf(line.kind)
       if (!kind) return []
       const style = line.styleId ? styles.get(line.styleId) : undefined
-      const sheet = seesSheets ? files.find((file) => file.recordType === 'PortalOrderRequestLine' && file.recordId === line.id && file.category === 'MEASUREMENTS') : undefined
+      const sheet = seesSheets ? files.find((file) => file.recordType === 'PortalOrderRequestLine' && file.recordId === line.id && file.category === 'MEASUREMENTS' && mayOpenPriced(file, sees)) : undefined
       return [{
         id: line.id,
         seq: line.seq,
