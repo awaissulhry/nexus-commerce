@@ -43,7 +43,7 @@ import { gridFieldsOf } from './store' // s2-grid
 import { layoutView } from './grid-schemas' // s2-grid
 // B-CP-077: the accept's line map (a described or made-to-measure line made into style lines), its checks, the logos' carry.
 import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
-import { ACCEPT_MAP_LIMITS, ACCEPT_WORDS, acceptPlanOf, completeLine, lineMapOf, type AcceptLineFacts, type AcceptLineMapEntry, type AcceptMapEntry, type AcceptPlan, type PlannedLine } from '@nexus/factory-domain/sales/portal-ordering/office'
+import { ACCEPT_WORDS, acceptPlanOf, completeLine, lineMapOf, type AcceptLineFacts, type AcceptLineMapEntry, type AcceptMapEntry, type AcceptPlan, type PlannedLine } from '@nexus/factory-domain/sales/portal-ordering/office'
 import type { CommandTx } from '../../../core/command'
 import { processFiles, type FilesRuntime } from '../../../platform/files/service'
 import { lineTarget } from '../quotes/lines'
@@ -79,7 +79,8 @@ import { SIZES_TO_FOLLOW, SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sa
 
 // s2-lines-tabs (session 2 PR 3, the Owner's plan D3, D7, N8, N13): an Other row made a new product, a colour added, a size in words.
 import type { SentAcceptMapEntry } from '@nexus/factory-domain/sales/portal-ordering/office'
-import { COLOUR_NAME_MAX, OTHER_PRODUCT_WORDS, sizeInWordsWarning, sizesOnLine } from '@nexus/factory-domain/sales/other-products/rules'
+import { plannedOnScale } from '@nexus/factory-domain/sales/other-products/planned-sizes'
+import { COLOUR_NAME_MAX, OTHER_PRODUCT_WORDS } from '@nexus/factory-domain/sales/other-products/rules'
 import { assertBrandWall, makeOtherProductsInCommand, makesOther, type MadeFor, type MadeTarget, type NewProductInput, type WantedTarget } from '../other-products/make'
 import { completeDesignsInCommand, designsToComplete, type DesignRow } from '../other-products/own-design'
 import { sizeFactsOf } from '../other-products/sizes'
@@ -792,25 +793,14 @@ async function acceptPlanIn(db: Reader, current: RequestRow, body: AcceptBody, a
 }
 
 /**
- * s2-lines-tabs (D3, "a size outside the scale = one size + the words + a warning"): each planned line's sizes as its product makes them.
- * Words the scale does not have ("54 long") are made as one size; they stay on the line (its note for the floor; an order line's
- * `sizeText`, which the customer reads) and are said beside the order made. A size of the scale outside the product's range stays itself:
- * the Confirm's ONE 409 asks to add it — or, of a person who may not manage the styles, to keep it on the line as a custom size
- * (line-checks/target-overrides).
+ * s2-lines-tabs (D3): each planned line in the sizes of its product (factory-domain sales/other-products plannedOnScale: "54 long" is made as 54,
+ * its words stay on the line and are said beside the order made). A size of the scale outside the product's range: the Confirm's ONE 409 asks
+ * to add it — or, of a person who may not manage the styles, to keep it on the line as a custom size (line-checks/target-overrides).
  */
 async function onItsScale(db: Reader, plan: Extract<AcceptPlan, { kind: 'PLAN' }>, as: AcceptAs): Promise<Extract<AcceptPlan, { kind: 'PLAN' }>> {
   const facts = await sizeFactsOf(db, plan.lines.map((line) => line.styleId))
-  const warnings: string[] = []
-  const lines = plan.lines.map((line): PlannedLine => {
-    const sizes = facts.get(line.styleId)
-    const made = sizes ? sizesOnLine(line.sizes, sizes) : null
-    if (made === null) return line
-    if (made.words === null) return { ...line, sizes: made.sizes }
-    for (const said of made.said) warnings.push(sizeInWordsWarning(`Line ${line.requestSeq}`, said.words, said.size).en)
-    const note = [line.note, `Size asked: ${made.words}`].filter(Boolean).join(' · ').slice(0, ACCEPT_MAP_LIMITS.note) // for the floor
-    return { ...line, sizes: made.sizes, note, ...(as === 'ORDER' ? { sizeText: made.words } : {}) }
-  })
-  return { ...plan, lines, warnings: [...plan.warnings, ...warnings] }
+  const made = plan.lines.map((line) => plannedOnScale(line, facts.get(line.styleId), as))
+  return { ...plan, lines: made.map((entry) => entry.line), warnings: [...plan.warnings, ...made.flatMap((entry) => entry.warnings)] }
 }
 
 /** Each planned line's leather of its product (null: none), in the plan's order: its row's own, else its row's material choice. */

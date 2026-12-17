@@ -48,9 +48,10 @@ export interface CustomSizes<Row extends CustomSizeRow> {
 
 /**
  * A line's sizes with the custom ones made in their nearest size (two that become one size are added). Null: one of them would join a size
- * sold at another price on the same line — that size goes on a line of its own.
+ * sold at another price on the same line — that size goes on a line of its own. `more`: the line has more pieces than these (the rest of its
+ * sizes follow), so the words say the pieces too.
  */
-export function withCustomSizes<Row extends CustomSizeRow>(rows: readonly Row[], made: readonly SizeMadeAs[]): CustomSizes<Row> | null {
+export function withCustomSizes<Row extends CustomSizeRow>(rows: readonly Row[], made: readonly SizeMadeAs[], more = false): CustomSizes<Row> | null {
   const asOf = new Map(made.map((entry) => [entry.asked, entry.madeAs]))
   const out = new Map<string, Row>()
   for (const row of rows) {
@@ -60,7 +61,7 @@ export function withCustomSizes<Row extends CustomSizeRow>(rows: readonly Row[],
     out.set(size, { ...(seen ?? row), size, quantity: (seen?.quantity ?? 0) + row.quantity })
   }
   const asked = rows.filter((row) => row.quantity > 0)
-  return { sizes: [...out.values()], words: (asked.length === 1 ? asked[0]!.size : asked.map((row) => `${row.size} × ${row.quantity}`).join(', ')).slice(0, SIZE_WORDS_MAX) }
+  return { sizes: [...out.values()], words: (asked.length === 1 && !more ? asked[0]!.size : asked.map((row) => `${row.size} × ${row.quantity}`).join(', ')).slice(0, SIZE_WORDS_MAX) }
 }
 
 // ---- the warning ------------------------------------------------------------------------------------------------------------------
@@ -105,9 +106,13 @@ export const sizeAskedIn = (note: string | null | undefined): string | null => (
 /** The note once the line is made in another size than the one those words were said of. */
 export const noteWithoutSizeAsked = (note: string | null): string | null => (note ?? '').split(PARTS).filter((part) => part.trim() !== '' && !part.startsWith(ASKED)).join(PARTS) || null
 
-/** The words of a size stay true of a line while its sizes do (and its pieces, when the words say pieces). */
-export function sizeWordsStay(words: string, before: readonly SizePieces[], after: readonly SizePieces[]): boolean {
+/**
+ * The words of a size stay true of a line while its sizes do (and its pieces, when the words say pieces). `more`: the line had more pieces than
+ * its sizes (the rest followed): filling the others in leaves what was said of these true, as long as none of them got fewer pieces.
+ */
+export function sizeWordsStay(words: string, before: readonly SizePieces[], after: readonly SizePieces[], more = false): boolean {
   const pieces = words.includes(' × ')
+  if (more && pieces) return before.every((row) => row.quantity <= after.filter((now) => now.size === row.size).reduce((sum, now) => sum + now.quantity, 0))
   const face = (rows: readonly SizePieces[]): string => JSON.stringify(rows.filter((row) => row.quantity > 0).map((row) => (pieces ? [row.size, row.quantity] : [row.size])).sort())
   return face(before) === face(after)
 }

@@ -189,8 +189,11 @@ export interface SizesOnLine {
   readonly said: readonly { readonly words: string; readonly size: string }[]
 }
 
-/** A line's sizes as its product makes them (sizeOnLine for each; two that become one size are added). */
-export function sizesOnLine(asked: readonly { readonly size: string; readonly quantity: number }[], facts: SizeFacts): SizesOnLine {
+/**
+ * A line's sizes as its product makes them (sizeOnLine for each; two that become one size are added). `more`: the line has more pieces than
+ * these sizes (the rest follow), so a size in words says its pieces too.
+ */
+export function sizesOnLine(asked: readonly { readonly size: string; readonly quantity: number }[], facts: SizeFacts, more = false): SizesOnLine {
   const pieces = new Map<string, number>()
   const said: { words: string; size: string }[] = []
   const words: string[] = []
@@ -199,7 +202,7 @@ export function sizesOnLine(asked: readonly { readonly size: string; readonly qu
     const size = made?.size ?? row.size
     pieces.set(size, (pieces.get(size) ?? 0) + row.quantity)
     if (made?.words != null) said.push({ words: made.words, size })
-    words.push(asked.length === 1 ? row.size.trim() : `${row.size.trim()} × ${row.quantity}`)
+    words.push(asked.length === 1 && !more ? row.size.trim() : `${row.size.trim()} × ${row.quantity}`)
   }
   return { sizes: [...pieces].map(([size, quantity]) => ({ size, quantity })), words: said.length === 0 ? null : words.join(', ').slice(0, SIZE_WORDS_MAX), said }
 }

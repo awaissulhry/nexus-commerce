@@ -1,5 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { asksToChangeStyles, customSizesFor, type OrderLineSizes } from '../line-checks/target-overrides' // owr-s4-ov4b (A20), s2-lines-tabs
+import { piecesToFollow } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
 import { noteWithoutSizeAsked, noteWithSizeAsked, sizeAskedIn, sizeWordsStay, type CustomSizeRow } from '@nexus/factory-domain/sales/other-products/custom-size' // s2-lines-tabs
 import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors' // B-CP-024: + ConflictError; B-OL-033: NotFoundError moved to ./pricing.ts
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -731,7 +732,7 @@ export async function applyAmendment(caller: CommandCaller, orderId: string, bod
 /** s2-lines-tabs: a kept line's note. "Size asked: 58" is true of the sizes it was said of: gone with them, unless the change writes the note itself. */
 function noteOfKept(input: AmendLineInput, line: LineRecord, sizes: readonly { readonly size: string; readonly quantity: number }[]): string | null {
   if (input.note !== undefined) return blankToNull(input.note)
-  return line.sizeText === null || sizeWordsStay(line.sizeText, line.sizes, sizes) ? line.note : noteWithoutSizeAsked(line.note)
+  return line.sizeText === null || sizeWordsStay(line.sizeText, line.sizes, sizes, piecesToFollow(line) > 0) ? line.note : noteWithoutSizeAsked(line.note)
 }
 
 /** The product a line of the change is made of with its sizes: a new line, or one that changes its product or colour in place; null: as it was. */
@@ -861,7 +862,7 @@ export async function amendInCommand(
       // put-back brings the note back as it was, and the words with it.
       const stored = facts.lines.find((entry) => entry.id === line.id)
       const customNow = custom.has((body.lines ?? []).findIndex((entry) => entry.id === line.id))
-      const words = customNow ? { sizeText: sizeAskedIn(line.note) } : sizeWordsStay(stored?.sizeText ?? '', was.sizes, line.sizes) ? {} : { sizeText: options.putBack === true ? sizeAskedIn(line.note) : null }
+      const words = customNow ? { sizeText: sizeAskedIn(line.note) } : sizeWordsStay(stored?.sizeText ?? '', was.sizes, line.sizes, stored !== undefined && piecesToFollow(stored) > 0) ? {} : { sizeText: options.putBack === true ? sizeAskedIn(line.note) : null }
       await tx.salesOrderLine.update({
         where: { id: line.id },
         data: { quantity: line.quantity, unitPrice: line.unitPrice, netAmount: line.netAmount, vatAmount: line.vatAmount, vatRatePct: line.vatRatePct, vatNature: line.vatNature, costAmount: line.costAmount, description: line.description, note: line.note, ...words, ...(priceFrom ? { priceSource: priceFrom.priceSource, agreedUnitPrice: priceFrom.agreedUnitPrice } : typedSource), ...(restyled ? { styleId: line.styleId, styleRevisionId: line.styleRevisionId, colourwayId: line.colourwayId, unitCost: line.unitCost, ...(priceFrom ? {} : { priceSource: line.priceSource ?? null, agreedUnitPrice: line.agreedUnitPrice ?? null }) } : {}), updatedAt: now, version: { increment: 1 } },

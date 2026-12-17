@@ -36,6 +36,7 @@ import { otherRows } from './rows'
  *   - the same words again: the product that is there, said in words, no second one; "Did you mean …?" offers this customer's own only
  *   - NO RIGHT to manage products: 403 in words, nothing written; an existing product still confirms
  *   - A SIZE IN WORDS is one size of the product, the words kept on the line (customer-readable) and said; never a stop
+ *   - THE SAME on a line of our product ("54 long", "as the sample", a person of a team list), for who manages the products and for Sales
  *   - THE CUSTOMER'S NOTE stands where the customer reads it (customerNote), never in the line's internal note
  *   - THE FILES MOVE: the same file rows name the order line, their category kept (a measurement sheet stays one)
  *   - D7: a colour added to a product of our range is this customer's alone; a refused Confirm leaves no product behind
@@ -353,6 +354,77 @@ describe('a size the product does not have', { timeout: SLOW_TEST_TIMEOUT_MS }, 
     expect(await linesOf(done.made.salesOrderId!)).toMatchObject([{ sizeText: null, sizes: [{ size: '56', quantity: 1 }] }])
     expect((await product()).sizes).toEqual([...jacket.sizes, '56'])
     expect(await admin(`SELECT status::text AS status FROM "Variant" WHERE "styleId" = $1 AND "colourwayId" = $2 AND size = '56'`, [jacket.id, jacket.black])).toEqual([{ status: 'ACTIVE' }])
+  })
+})
+
+// The lead's question of 2026-12-17: a customer sends a row of our product with a size in its own words; the Confirm never answers 400.
+describe('a size in own words on a line of our product', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const reason = 'Made-up: agreed on the phone.'
+  const product = async () => one<{ id: string; black: string; sizes: string[]; base: string | null; skus: number }>(`SELECT s.id, c.id AS black, s.sizes, s."baseSize" AS base, (SELECT count(*)::int FROM "Variant" v WHERE v."styleId" = s.id) AS skus FROM "Style" s JOIN "Colourway" c ON c."styleId" = s.id AND c.code = 'BLK' WHERE s."tenantId" = $1 AND s.code = 'SEED-JKT-02'`, [T])
+  /** One press: what the Confirm asks at all is passable, with one reason; the order is made. */
+  const onePress = async (caller: CommandCaller, id: string) => {
+    const sent: SentAcceptBody = { version: await versionOf(id), as: 'ORDER' }
+    let asked: string[] = []
+    const done = await confirmRequest(caller, id, sent).catch((error: Json) => {
+      asked = ((error.issues ?? []) as Json[]).map((issue) => issue.path as string)
+      expect(asked.length > 0 && asked.every((path) => path.startsWith('override/')), `${error.message} ${asked.join(', ')}`).toBe(true)
+      return confirmRequest(caller, id, { ...sent, override: { codes: asked.map((path) => path.slice('override/'.length)), reason } })
+    })
+    return { asked, done }
+  }
+  /** A draft of the customer: each size one row of the black jacket, two pieces; `catalogue`: the row is a line of the catalogue itself. */
+  const sizesAsked = async (sizes: { size: string; catalogue: boolean }[]) => {
+    const jacket = await product()
+    const made = (await ok('aBuyer', 'POST', '/portal/order-requests', { customerRef: `PO-S2-${newId().slice(-6)}` }, 201)).request
+    const answer = await ok('aBuyer', 'PUT', `${base(made.id)}/rows`, { version: made.version, rows: sizes.map(({ size, catalogue }, index) => ({ key: `row-${index}`, styleId: jacket.id, colourwayId: jacket.black, size: catalogue ? '50' : size, pieces: 2 })) })
+    for (const [index, { size, catalogue }] of sizes.entries()) {
+      if (!catalogue) continue
+      // As an older row of the catalogue keeps it: the size is another row of the line, its words as typed.
+      const lineId = (answer.rows as Json[]).find((row) => row.key === `row-${index}`)!.lineId as string
+      await admin(`INSERT INTO "PortalOrderRequestSize" SELECT (jsonb_populate_record(s, jsonb_build_object('id', $2::uuid, 'size', $3::text))).* FROM "PortalOrderRequestSize" s WHERE s."lineId" = $1`, [lineId, newId(), size])
+      await admin(`DELETE FROM "PortalOrderRequestSize" WHERE "lineId" = $1 AND size <> $2`, [lineId, size])
+    }
+    return made.id as string
+  }
+
+  for (const [who, permissions] of [['who manages the products', MAKES], ['Sales', SELLS]] as const) {
+    it(`${who}: "54 long" is made as 54, "as the sample" in the base size, the words kept and said; the product stays as it was`, async () => {
+      const before = await product()
+      const id = await sizesAsked([{ size: '54 long', catalogue: true }, { size: 'as the sample', catalogue: true }, { size: '54 long', catalogue: false }, { size: 'as the sample', catalogue: false }])
+      expect((await admin('SELECT kind::text AS kind FROM "PortalOrderRequestLine" WHERE "requestId" = $1 ORDER BY seq', [id])).map((row) => row.kind)).toEqual(['CATALOGUE', 'CATALOGUE', 'DESCRIBED', 'DESCRIBED'])
+      const { asked, done } = await onePress(office([...permissions]), id)
+      expect(asked.join(' ')).not.toMatch(/SIZE/)
+      const sample = before.base !== null && before.sizes.includes(before.base) ? before.base : before.sizes[0]!
+      const long = { sizeText: '54 long', note: expect.stringContaining('Size asked: 54 long'), sizes: [{ size: '54', quantity: 2 }] }
+      const words = { sizeText: 'as the sample', note: expect.stringContaining('Size asked: as the sample'), sizes: [{ size: sample, quantity: 2 }] }
+      expect(await linesOf(done.made.salesOrderId!)).toMatchObject([long, words, long, words])
+      expect(done.made.warnings).toEqual(expect.arrayContaining([expect.stringMatching(/^Line 1: the size “54 long”.+made as size 54/), expect.stringMatching(new RegExp(`^Line 2: the size “as the sample”.+made as size ${sample}`))]))
+      expect(await product()).toEqual(before)
+    })
+  }
+
+  it('a person of a team list with such a size: the line says each size with its pieces; the sizes that come later leave it there', async () => {
+    const jacket = await product()
+    const made = (await ok('aBuyer', 'POST', '/portal/order-requests', { customerRef: `PO-S2-${newId().slice(-6)}` }, 201)).request
+    const team = async (version: number, people: Json[]) => {
+      const added = await ok('aBuyer', 'POST', `${base(made.id)}/custom-lines`, { version, line: { kind: 'DESCRIBED', description: 'Made-up team jackets', byPerson: true, styleId: jacket.id, colourwayId: jacket.black } })
+      const line = [...added.request.customLines].sort((a: Json, b: Json) => b.seq - a.seq)[0]!.id as string
+      return (await ok('aBuyer', 'POST', `${base(made.id)}/lines/${line}/people`, { version: added.request.version, people })).request.version as number
+    }
+    const bySize = (name: string, size: string) => ({ name, measureBy: 'SIZE', size })
+    const next = await team(made.version, [bySize('Made-up Rider Uno', '50'), bySize('Made-up Rider Due', '54 long')])
+    await team(next, [bySize('Made-up Rider Tre', '54 long'), { name: 'Made-up Rider Quattro', measureBy: 'LATER' }])
+    const { asked, done } = await onePress(office(SELLS), made.id)
+    expect(asked).toContain('override/SIZES_TO_FOLLOW')
+    const orderId = done.made.salesOrderId!
+    const [whole, part] = await linesOf(orderId)
+    expect(whole).toMatchObject({ sizeText: '50 × 1, 54 long × 1', sizes: expect.arrayContaining([{ size: '50', quantity: 1 }, { size: '54', quantity: 1 }]) })
+    expect(part).toMatchObject({ sizeText: '54 long × 1', sizes: [{ size: '54', quantity: 1 }] })
+    expect(`${whole!.note} ${part!.note} ${done.made.warnings.join(' ')}`).not.toContain('Rider')
+    // The fourth person's size comes: the words of the third stay on the line.
+    const version = (await one<{ version: number }>('SELECT version FROM "SalesOrder" WHERE id = $1', [orderId])).version
+    await applyAmendment(office(SELLS), orderId, { version, lines: [{ id: whole!.id }, { id: part!.id, sizes: [{ size: '54', quantity: 1 }, { size: '50', quantity: 1 }] }] } as never)
+    expect((await linesOf(orderId))[1]).toMatchObject({ sizeText: '54 long × 1', note: expect.stringContaining('Size asked: 54 long × 1'), sizes: expect.arrayContaining([{ size: '54', quantity: 1 }, { size: '50', quantity: 1 }]) })
   })
 })
 

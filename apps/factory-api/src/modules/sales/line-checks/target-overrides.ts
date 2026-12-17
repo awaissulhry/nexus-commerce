@@ -168,6 +168,8 @@ export interface OrderLineSizes<Row extends CustomSizeRow> {
   readonly styleId: string
   readonly colourwayId: string
   readonly sizes: readonly Row[]
+  /** Its count, when it has more pieces than its sizes (the rest follow). */
+  readonly pieces?: number | null | undefined
 }
 
 /**
@@ -193,7 +195,7 @@ export async function customSizesFor<Row extends CustomSizeRow>(
     const stops = facts ? orderStopsOf(facts).filter((stop) => stop.code === SIZE_ON_LINE_ONLY) : []
     if (!line || !facts || stops.length === 0) continue
     await passChecks(tools, stops, override)
-    const custom = withCustomSizes(line.sizes, customSizesOf(facts).made)
+    const custom = withCustomSizes(line.sizes, customSizesOf(facts).made, (line.pieces ?? 0) > line.sizes.reduce((sum, row) => sum + row.quantity, 0))
     if (!custom) throw new ValidationError('A custom size is sold at another price than the size it is made in.', [{ path: `body/lines/${place}/sizes`, message: 'A custom size is sold at another price than the size it is made in: give it a line of its own.' }])
     out.set(place, custom)
   }

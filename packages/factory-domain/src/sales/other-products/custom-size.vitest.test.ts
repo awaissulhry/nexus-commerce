@@ -13,6 +13,7 @@ describe('a size the product does not have, on a line of a person who may not ch
   })
 
   it('keeps the pieces and the price; the words are the size asked, of several sizes each with its pieces', () => {
+    expect(withCustomSizes([{ size: '58', quantity: 1 }], [{ asked: '58', madeAs: '56' }], true)).toEqual({ sizes: [{ size: '56', quantity: 1 }], words: '58 × 1' }) // more sizes follow
     expect(withCustomSizes([{ size: '58', quantity: 1, unitPrice: '210' }], [{ asked: '58', madeAs: '56' }])).toEqual({ sizes: [{ size: '56', quantity: 1, unitPrice: '210' }], words: '58' })
     expect(withCustomSizes([{ size: '56', quantity: 2 }, { size: '58', quantity: 1 }], [{ asked: '58', madeAs: '56' }])).toEqual({ sizes: [{ size: '56', quantity: 3 }], words: '56 × 2, 58 × 1' })
     // Never one size at two prices: the custom one goes on a line of its own.
@@ -47,5 +48,12 @@ describe('the size asked in the note for the floor', () => {
     expect(sizeWordsStay('58', line('56', 2), line('56', 5))).toBe(true)
     expect(sizeWordsStay('58', line('56', 2), line('52', 2))).toBe(false)
     expect(sizeWordsStay('56 × 2, 58 × 1', line('56', 3), line('56', 4))).toBe(false)
+  })
+
+  it('stays true when the sizes that were still to come are filled in, as long as none said before gets fewer pieces', () => {
+    const before = [{ size: '54', quantity: 1 }]
+    expect(sizeWordsStay('54 long × 1', before, [{ size: '54', quantity: 2 }, { size: '50', quantity: 1 }], true)).toBe(true)
+    expect(sizeWordsStay('54 long × 1', before, [{ size: '50', quantity: 3 }], true)).toBe(false)
+    expect(sizeWordsStay('54 long × 1', before, [{ size: '54', quantity: 2 }, { size: '50', quantity: 1 }])).toBe(false)
   })
 })
