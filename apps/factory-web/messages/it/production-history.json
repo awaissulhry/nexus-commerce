@@ -14,14 +14,14 @@
     "count_other": "{count} righe · prima le più recenti",
     "countMore": "{count} righe · prima le più recenti, ce ne sono altre",
     "search": "Cerca un ordine, un cesto, una persona…",
-    "since": "La cronologia parte dal giorno in cui questa pagina va in funzione.",
+    "since": "La cronologia non ha azioni precedenti a questa pagina.",
     "more": "Mostra altre 50",
     "cut": "Troppi ordini o persone corrispondono. Si vedono solo i più recenti. Scrivi di più per trovare gli altri.",
     "failed": "Non è stato possibile leggere la cronologia",
     "retry": "Riprova",
     "empty": {
       "title": "Ancora niente",
-      "body": "Ogni assegnazione, ripresa, avvio, fine e spostamento sta qui dal giorno in cui questa pagina va in funzione."
+      "body": "Qui compariranno ogni assegnazione, ripresa, avvio, fine e spostamento."
     },
     "noMatch": {
       "title": "Nessuna riga corrisponde alla ricerca",

@@ -124,7 +124,7 @@ describe('the page', () => {
 
   it('the head, the search, the day it starts, the rows counted, the banner of the site without names', () => {
     const text = textOf(draw())
-    for (const said of ['Who had what', 'Every give, take back, start, finish and move, per basket and per order.', 'History starts on the day this goes live.', '4 rows · newest first', 'Show 50 more', 'Quiet Site:']) expect(text).toContain(said)
+    for (const said of ['Who had what', 'Every give, take back, start, finish and move, per basket and per order.', 'The history has no acts from before this page.', '4 rows · newest first', 'Show 50 more', 'Quiet Site:']) expect(text).toContain(said)
     expect(draw()).toContain('Search an order, a basket, a person…')
   })
 

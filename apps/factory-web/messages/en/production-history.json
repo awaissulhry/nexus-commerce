@@ -14,14 +14,14 @@
     "count_other": "{count} rows · newest first",
     "countMore": "{count} rows · newest first, there are more",
     "search": "Search an order, a basket, a person…",
-    "since": "History starts on the day this goes live.",
+    "since": "The history has no acts from before this page.",
     "more": "Show 50 more",
     "cut": "Too many orders or people match. Only the newest are shown. Type more to find the rest.",
     "failed": "The history could not be read",
     "retry": "Try again",
     "empty": {
       "title": "Nothing here yet",
-      "body": "Every give, take back, start, finish and move stands here from the day this goes live."
+      "body": "Every give, take back, start, finish and move will stand here."
     },
     "noMatch": {
       "title": "No row matches your search",

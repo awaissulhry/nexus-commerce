@@ -20,8 +20,8 @@
     "loading": "Lettura di ciò che ha…",
     "failed": "Non è stato possibile leggere ciò che ha.",
     "retry": "Riprova",
-    "noNames": "Questo sito non nomina gli operai: qui un cesto non si dà a una persona.",
-    "noAccount": "Questa persona non ha un accesso al reparto di questo sito: non le si può dare un cesto.",
+    "noNames": "Questa sede non nomina gli operai: qui un cesto non si dà a una persona.",
+    "noAccount": "Questa persona non ha un accesso al reparto di questa sede: non le si può dare un cesto.",
     "lend": "Presta…"
   },
   "pick": {
