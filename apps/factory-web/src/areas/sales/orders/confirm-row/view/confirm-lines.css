@@ -1,0 +1,22 @@
+/* Session 2 PR 4 (design 4w) — the lines a Confirm asks, in both windows. Layout only, DS tokens only; a narrow room or screen: two columns. */
+.fw-cr { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.fw-cr-line { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
+.fw-cr-line + .fw-cr-line { padding-top: var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); }
+.fw-cr-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); min-width: 0; overflow-wrap: anywhere; }
+.fw-cr-act { margin-inline-start: auto; }
+.fw-cr-quiet { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
+.fw-cr-label { color: var(--nds-text-strong); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); }
+.fw-cr-radios { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-8); }
+.fw-cr-said { display: flex; flex-direction: column; gap: var(--nds-space-4); margin: 0; padding: 0; list-style: none; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.fw-cr-said > li { display: flex; align-items: flex-start; gap: var(--nds-space-6); min-width: 0; overflow-wrap: anywhere; }
+.fw-cr-said > li > svg { flex: none; margin-top: 2px; }
+.fw-cr-why { display: flex; flex-direction: column; gap: var(--nds-space-4); margin: 0; padding: 0; list-style: none; color: var(--nds-danger-text); font-size: var(--nds-font-size-sm); }
+.fw-cr-fields { display: grid; align-items: start; gap: var(--nds-space-10); min-width: 0; }
+.fw-cr-fields.is-product { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+.fw-cr-fields.is-size { grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); }
+.fw-cr-fields > .fw-cr-wide { grid-column: 1 / -1; }
+@media (max-width: 719px) {
+  .fw-cr-fields.is-product { grid-template-columns: minmax(0, 1fr); }
+  .fw-cr-fields.is-size { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fw-cr-radios .nds-radio { min-height: 44px; }
+}

@@ -4,7 +4,8 @@ import type { ProductRow } from '../../../lib/order-draft/model'
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
 import { canOf, MANUAL_PREVIEW, TODAY } from './_demo/fixtures'
 import { manualLines, piecesOf, type DraftLine } from './daily-model'
-import { confirmBodyOf, confirmHeldOf, missingOf, type ConfirmEntry } from './draft/confirm-model'
+import { linesStartOf, needsOf } from './confirm-row/model'
+import { confirmBodyOf, confirmHeldOf, linesAskedOf } from './draft/confirm-model'
 import { confirmHeld, parseDraft, previewStopsOf, sentLines } from './new/new-model'
 import { EMPTY_DRAFT, piecesOfLine } from './record/lines-draft'
 
@@ -32,7 +33,13 @@ const row = (over: Partial<ProductRow> & Pick<ProductRow, 'id' | 'seq' | 'pieces
   problems: [],
   ...over,
 })
-const entry = (rowId: string, over: Partial<ConfirmEntry> = {}): ConfirmEntry => ({ rowId, needs: true, styleId: 's1', colourwayId: 'c1', sizesText: '', unitPrice: '', ...over })
+const FACTS = { mayMake: false, details: {}, kinds: [] }
+const opened = (...rows: ProductRow[]) => {
+  const asks = linesAskedOf(rows, { mayMake: false, rows: [] })
+  return { asks, entries: linesStartOf(asks, false) }
+}
+const needs = (one: ProductRow) => needsOf(opened(one).asks[0]!, opened(one).entries, FACTS)
+const held = (...rows: ProductRow[]) => confirmHeldOf(opened(...rows).asks, opened(...rows).entries, FACTS)
 
 describe('the Confirm window: a row with its count is never held for its pieces by size', () => {
   const total = row({ id: 't', seq: 1, pieces: { mode: 'TOTAL', total: 6 } })
@@ -40,18 +47,18 @@ describe('the Confirm window: a row with its count is never held for its pieces 
   const people = row({ id: 'p', seq: 3, pieces: { mode: 'PEOPLE', people: 3, inSheet: false } })
 
   it('a total or people need no sizes here; a row with no count still needs its pieces', () => {
-    expect(missingOf(total, entry('t'))).toEqual([])
-    expect(missingOf(people, entry('p'))).toEqual([])
-    expect(missingOf(none, entry('n'))).toEqual(['need.pieces'])
-    expect(missingOf(row({ id: 'z', seq: 4, pieces: { mode: 'TOTAL', total: 0 } }), entry('z'))).toEqual(['need.pieces'])
-    expect(confirmHeldOf([total, people], { t: entry('t'), p: entry('p') })).toBeNull()
-    expect(confirmHeldOf([total, none], { t: entry('t'), n: entry('n') })).toEqual({ seq: 2, needs: ['need.pieces'] })
+    expect(needs(total)).toEqual([])
+    expect(needs(people)).toEqual([])
+    expect(needs(none)).toEqual(['size', 'pieces'])
+    expect(needs(row({ id: 'z', seq: 4, pieces: { mode: 'TOTAL', total: 0 } }))).toEqual(['size', 'pieces'])
+    expect(held(total, people)).toBeNull()
+    expect(held(total, none)).toEqual({ seq: 2, needs: ['size', 'pieces'] })
   })
 
   it('the body maps the row without sizes (the server makes its line of the count); the field says the sizes may come later', () => {
-    expect(confirmBodyOf([total], { t: entry('t') }, false)).toEqual({ as: 'ORDER', map: [{ lineId: 't', into: [{ styleId: 's1', colourwayId: 'c1' }] }] })
-    expect(read('./draft/view/ConfirmOrderWindowView.tsx')).toContain("row.pieces.mode === 'TOTAL' ? t('cf.sizesLater', { count: row.pieces.total })")
-    for (const locale of ['en', 'it'] as const) expect(createTranslator(locale, CATALOGUE[locale]['order-draft'] ?? {})('cf.sizesLater', { count: 6 }), locale).toMatch(/6/)
+    expect(confirmBodyOf(opened(total).asks, opened(total).entries, FACTS, false).body).toEqual({ as: 'ORDER', map: [{ lineId: 't', into: [{ styleId: 's1', colourwayId: 'c1' }] }] })
+    expect(read('./confirm-row/view/ConfirmLines.tsx')).toContain("f('cr.sizesLater', { count: ask.pieces })")
+    for (const locale of ['en', 'it'] as const) expect(createTranslator(locale, CATALOGUE[locale]['order-record-flow'] ?? {})('cr.sizesLater', { count: 6 }), locale).toMatch(/6/)
   })
 })
 

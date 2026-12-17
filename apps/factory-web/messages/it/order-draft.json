@@ -187,8 +187,7 @@
   "state": {
     "saving": "Salvataggio…",
     "OPEN": "Non ancora deciso",
-    "DECIDED": "Deciso",
-    "MISSING": "Manca"
+    "DECIDED": "Deciso"
   },
   "cell": {
     "catalogue": "Catalogo",
@@ -359,25 +358,17 @@
     "done": "Confermata come ordine {number}.",
     "doneQuote": "Confermata come preventivo {number}.",
     "fromDraft": "Come nella bozza",
-    "fromPeople": "Dalle {count} persone",
-    "sizesLater": "I {count} pezzi richiesti: le taglie possono arrivare dopo.",
     "go": "Conferma ordine…",
     "goQuote": "Conferma come preventivo",
-    "heldRow": "Alla riga {seq} mancano ancora {list}: scrivili qui o chiedili al cliente nella conversazione.",
-    "listPrice": "prezzo di listino",
     "noRows": "Un ordine ha bisogno di almeno un prodotto: aggiungine prima uno.",
     "nothingAsked": "Niente: ogni riga è pronta.",
     "open": "Apri l’ordine",
     "openQuote": "Apri il preventivo",
-    "pickColour": "Scegli un colore",
-    "pickStyle": "Scegli un modello",
     "quote": "La riga {seq} è su misura: confermala come preventivo, o come ordine con un motivo.",
     "quoteNext": "Quando accettate il preventivo, diventa l’ordine.",
-    "sizesAfterStyle": "Scegli prima il modello: qui compaiono le sue taglie.",
     "title": "Conferma ordine",
     "travel": "Sulla riga d’ordine come parole: {words}",
     "travelQuote": "Sulla riga del preventivo come parole: {words}",
-    "unit": "Prezzo unitario",
     "window": "Conferma {title} come ordine",
     "windowQuote": "Conferma {title} come preventivo"
   },
@@ -392,9 +383,6 @@
     "styleDraft": "Bozza di modello {code} · {name} · {status}"
   },
   "need": {
-    "colour": "colore",
-    "pieces": "pezzi per taglia",
-    "style": "modello",
     "shipTo": "un indirizzo di consegna in uso"
   },
   "thread": {

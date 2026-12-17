@@ -9,7 +9,11 @@ import { DRAFT_NS, DraftDoorProvider, draftWordsFor } from '../../../../lib/orde
 import { WithMessages } from '../../../../record-panels/i18n'
 import { describedLine, kindsRecord, mtmLine, TODAY } from '../../../../portal/customer/neworder/design-data'
 import type { DraftRow } from '../../customers/record/drafts/api'
-import { confirmRowsOf } from './confirm-model'
+import { kindOptionsOf, linesStartOf } from '../confirm-row/model'
+import { flowWordsFor } from '../record/flow-words'
+import type { OtherRows } from './api'
+import { linesAskedOf } from './confirm-model'
+import type { ConfirmOrderLines, ConfirmState } from './use-confirm-order'
 import { OfficeDraftView, type OfficeDraftModel } from './view/OfficeDraftView'
 
 /**
@@ -53,6 +57,14 @@ const sentOf = (): DraftRecord => {
 
 const DRAFTS: DraftRow[] = []
 
+/** Session 2 PR 4: the Confirm window as it opens on this order, with what the server says of the line that names no product. */
+function confirmOf(record: DraftRecord, locale: Locale, mayMake: boolean, over: Partial<ConfirmState> = {}): Pick<OfficeDraftModel, 'record' | 'confirm' | 'confirmLines'> {
+  const others: OtherRows = { mayMake, rows: [{ lineId: gloves.id, words: gloves.description, kind: 'gloves', close: [{ styleId: '0194f0e2-1940-7000-8000-00000000c502', code: 'ALPHA-GLV-01', name: 'Alpha race gloves', same: false }] }] }
+  const asks = linesAskedOf(productRowsOf(record.request, locale), others)
+  const confirmLines: ConfirmOrderLines = { asks, entries: linesStartOf(asks, mayMake), facts: { mayMake, details: {}, kinds: kindOptionsOf([], (kind) => flowWordsFor(locale, 'office')(`cr.kinds.${kind}`), locale) }, unread: [], ready: true }
+  return { record, confirm: { promise: '2026-12-22', noDate: false, busy: false, failed: null, anyway: null, ...over }, confirmLines }
+}
+
 function model(over: Partial<OfficeDraftModel> = {}): OfficeDraftModel {
   const record = over.record === undefined ? recordOf() : over.record
   return {
@@ -77,7 +89,7 @@ function model(over: Partial<OfficeDraftModel> = {}): OfficeDraftModel {
     optionsWin: null,
     person: null,
     confirm: null,
-    details: {},
+    confirmLines: null,
     styleWin: null,
     done: null,
     mayStyles: true,
@@ -109,25 +121,26 @@ export const designScreen = defineDesignScreen<Builder>({
     { id: 'draft-order', label: 'A draft with no custom size: Confirm makes an order', model: () => model({ record: recordOf({ custom: false }) }) },
     {
       id: 'confirm-window',
-      label: 'The Confirm window: each row, what the order still needs (Missing only here)',
-      model: () => {
-        const record = recordOf()
-        return model({ record, confirm: { entries: Object.fromEntries(confirmRowsOf(productRowsOf(record.request)).map((entry) => [entry.rowId, entry])), promise: '2026-12-22', noDate: false, busy: false, failed: null, anyway: null } })
-      },
+      label: 'The Confirm window: each line, what the order still needs; one without a product becomes a new one for the customer',
+      model: (locale) => model(confirmOf(recordOf(), locale, true)),
+    },
+    { id: 'confirm-window-sales', label: 'The same without the products right: only products that are there, no price', model: (locale) => model({ ...confirmOf(recordOf({ seesPrices: false }), locale, false), mayStyles: false }) },
+    {
+      id: 'confirm-refused',
+      label: 'The Confirm was refused: why, at the line it is about',
+      model: (locale) => model(confirmOf(recordOf(), locale, true, { failed: 'cf.invalid', why: [{ lineId: gloves.id, why: { key: 'cr.why.kind' } }, { lineId: null, why: { key: 'cr.why.address' } }] })),
     },
     // owr-s2-ov2a (BLOCKS A8, A12; the override kit): "Confirm as order" on a custom-size row — the ONE 409 of warnings opens the ONE
     // "Do it anyway…" window over the Confirm window (made-up words, as the server says them).
     {
       id: 'confirm-anyway',
       label: 'Confirm anyway: the Confirm stopped on warnings only — one window asks why for every one, then confirms',
-      model: () => {
-        const record = recordOf()
-        const entries = Object.fromEntries(confirmRowsOf(productRowsOf(record.request)).map((entry) => [entry.rowId, entry]))
+      model: (locale) => {
         const warnings = [
           { code: 'SIZES_NOT_TOTAL', words: 'Line 3: the sizes do not add up to the total asked.' },
           { code: 'MTM_AS_ORDER', words: "Line 2 is made to measure: as an order, it becomes a line by the people's base sizes; the people and their measures stay on the request." },
         ]
-        return model({ record, confirm: { entries, promise: '2026-12-22', noDate: false, busy: false, failed: null, anyway: { warnings, body: { as: 'ORDER' } } } })
+        return model(confirmOf(recordOf(), locale, true, { anyway: { warnings, body: { as: 'ORDER' }, sent: { lines: [], newProducts: [] } } }))
       },
     },
     { id: 'read-only', label: 'A reader who may not change it (orders.view only)', model: (locale) => model({ writeHeld: words(locale).t('save.readonly'), mayConfirm: false, mayStyles: false }) },

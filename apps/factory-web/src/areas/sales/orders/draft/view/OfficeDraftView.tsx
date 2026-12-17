@@ -31,7 +31,7 @@ import { personProblems, draftFilesOf, customLinesOf, uploadsOpenOf, draftMailNa
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { WithSalesPage } from '../../record/view/WithSalesPage' // owr-s2-39a step 4: the ONE With-sales face
 import { StyleDraftDialog } from '../../../inquiries/view/Dialogs'
-import type { ScaleOption, StyleDetail } from '../../../inquiries/api'
+import type { ScaleOption } from '../../../inquiries/api'
 import type { StyleDraftDraft } from '../../../inquiries/model'
 import type { DraftRow } from '../../../customers/record/drafts/api'
 import type { ConfirmAnswer, OfficeRead } from '../api'
@@ -54,7 +54,7 @@ import { bandTagsOf } from '../../record/band/model'
 import { designerSendsOf } from '../../record/band/model' // owr-s1-r5-3: the designer's ONE main act (P office.js:62)
 import type { RequestDesign } from '../use-request-design' // owr-s1-r5-3
 import { LinkOnce } from '../../../../../lib/link-once/LinkOnce' // owr-s1-r5-3: the design ask's link, once (gh-s1-ask-links)
-import type { ConfirmActions, ConfirmState } from '../use-confirm-order'
+import type { ConfirmActions, ConfirmOrderLines, ConfirmState } from '../use-confirm-order'
 import { ConfirmOrderWindowView } from './ConfirmOrderWindowView'
 import { useFlowWords } from '../../record/flow-words'
 // ---- end owb-of5
@@ -98,7 +98,8 @@ export interface OfficeDraftModel {
   optionsWin: { row: ProductRow; topic: string; typed: string; addHeld: string | null; busy: boolean; failed: string | null } | null
   person: { lineId: string; personId: string | null; draft: PersonDraft; showProblems: boolean; busy: boolean; failed: string | null } | null
   confirm: ConfirmState | null
-  details: Readonly<Record<string, StyleDetail>>
+  /** Session 2 PR 4: the Confirm window's lines as it asks them; null: the window is closed. */
+  confirmLines: ConfirmOrderLines | null
   styleWin: { draft: StyleDraftDraft; scales: { status: 'loading' } | { status: 'ready'; value: readonly ScaleOption[] } | { status: 'error'; problem: string }; busy: boolean; failed: string | null; held: string | null } | null
   done: ConfirmAnswer['made'] | null
   mayStyles: boolean
@@ -544,7 +545,7 @@ function Windows({ model, actions, record }: { model: OfficeDraftModel; actions?
         />
       ) : null}
       {/* owb-of5 step 4: THE Confirm window (the same one the sheet and Incoming open through ConfirmOrderWindow). */}
-      {model.confirm ? <ConfirmOrderWindowView model={{ record, confirm: model.confirm, details: model.details, styles: model.styles, writeHeld: model.writeHeld, today: model.today, picture: model.picture ? { read: model.picture.read } : null /* owr-s2-4 step 5 (O13) */, customer: model.customer?.name ?? null /* owr-s2-30 (M-2) */, prefix: model.prefix /* owr-s1-f4c */ }} actions={actions?.confirm} /> : null}
+      {model.confirm && model.confirmLines ? <ConfirmOrderWindowView model={{ record, confirm: model.confirm, lines: model.confirmLines, styles: model.styles?.map((style) => ({ id: style.id, code: style.code, name: style.name, own: style.ownLabel })) ?? null, writeHeld: model.writeHeld, today: model.today, picture: model.picture ? { read: model.picture.read } : null /* owr-s2-4 step 5 (O13) */, customer: model.customer?.name ?? null /* owr-s2-30 (M-2) */ }} actions={actions?.confirm} /> : null}
       {model.styleWin ? (
         <StyleDraftDialog
           model={{

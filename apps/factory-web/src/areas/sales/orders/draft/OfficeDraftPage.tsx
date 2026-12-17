@@ -647,7 +647,9 @@ function OfficeDraftContainer() {
   const confirmOrder = useConfirmOrder({
     api,
     record,
+    companyId,
     customerId: partyId,
+    mayMake: may('product.styles.manage'),
     locale,
     today,
     send: (body) => {
@@ -869,7 +871,7 @@ function OfficeDraftContainer() {
         optionsWin: optionsWin && optionsRow ? { ...optionsWin, row: optionsRow, addHeld: optionHeld(optionsRow.choices, optionsWin.topic, optionsWin.typed) } : null,
         person,
         confirm,
-        details: confirmOrder.details,
+        confirmLines: confirm ? confirmOrder.lines : null,
         styleWin: styleWin ? { ...styleWin, held: styleHeld(styleWin.draft) } : null,
         done,
         band, // owb-of5
