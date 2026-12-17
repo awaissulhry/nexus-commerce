@@ -14,6 +14,7 @@ import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard, mailedCode, portalBrowser, portalWorld, type PortalWorld } from '../../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Browser, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+import { cancelOrder } from '../orders/moves'
 import { confirmAsks, officeAsks, refuseAsk } from './office'
 
 /**
@@ -276,5 +277,21 @@ describe('the database holds the move of a file', { timeout: SLOW_TEST_TIMEOUT_M
     if (foreign) await expect(move('SalesOrderLine', foreign.id)).rejects.toThrow(/never changes/)
     await move('SalesOrderLine', line)
     await expect(move('OrderLineAsk', mine.id)).rejects.toThrow(/never changes/)
+  })
+})
+
+// Last: it cancels the order the other tests ask on.
+describe('a Confirm and the order\'s cancel at once', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('wait for each other (the lines\' locks first in both), never a deadlock: the ask ends confirmed or refused, once', async () => {
+    const mine = await ask('cancelled')
+    const answers = await Promise.allSettled([
+      confirmAsks(office(), orderId, { askCustomer: false, asks: [{ askId: mine.id, version: mine.version }] }, newId(), h.clock),
+      cancelOrder(office(), orderId, { reason: 'Made-up: the event was called off.' }, newId()),
+    ])
+    // P2034 (a deadlock) and P2028 (a wait given up) are what a person reads as "busy".
+    for (const answer of answers) if (answer.status === 'rejected') expect(['P2034', 'P2028'], String((answer.reason as Json).message)).not.toContain((answer.reason as Json).code)
+    expect(answers.some((answer) => answer.status === 'fulfilled')).toBe(true)
+    const after = await one<{ status: string }>(`SELECT status::text AS status FROM "OrderLineAsk" WHERE id = $1`, [mine.id])
+    expect(after.status).toBe(answers[0]!.status === 'fulfilled' ? 'CONFIRMED' : 'REFUSED')
   })
 })

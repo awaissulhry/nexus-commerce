@@ -21,6 +21,7 @@ import type { Clock } from '../../../core/time'
 import { moveFilesInCommand } from '../../../platform/files/move-record'
 import { writeQuietLine } from '../../../platform/threads/quiet-lines'
 import { withAutoApply } from '../../production/work-order-changes/auto'
+import { lockOrderLines } from '../../production/work-orders/store'
 import { officeContextOf } from '../orders/access'
 import { amendInCommand } from '../orders/amend'
 import { officeOrder } from '../orders/moves'
@@ -218,6 +219,9 @@ export async function confirmAsks(caller: CommandCaller, orderId: string, sent: 
       { name: 'orders.confirmLineAsks', idempotencyKey, input: { orderId, ...sent } },
       async (tools) => {
         const { tx, now } = tools
+        // The lines' locks first, as the order's cancel and its amendment take them: a cancel holds the order and then refuses its asks
+        // (./refuse.ts), so a Confirm that held the asks and then waited for the order would be its deadlock.
+        await lockOrderLines(tx, context.tenantId, (await tx.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true } })).map((line) => line.id))
         const { rows, all } = await lockedAsks(tools, order.id, sent.asks)
         const { body, warnings: madeWarnings } = await madeAsksIn(tools, order, rows, sent)
         const plans = await plannedAsks(tx, rows, body)
