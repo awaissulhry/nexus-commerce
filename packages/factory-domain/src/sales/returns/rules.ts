@@ -56,6 +56,51 @@ export type FreightPayer = (typeof FREIGHT_PAYERS)[number]
 /** The reason list the customer's reasons come from (B-W2a-18). */
 export const RETURN_REASON_LIST = 'RETURN' as const
 
+/** Words in the two languages of the portal and the office. */
+export interface Words {
+  readonly en: string
+  readonly it: string
+}
+
+// ---- s4 (N28, N29): free rows, taken-out rows, rows that expect no goods ---------------------------------------------
+
+/**
+ * What a return line is (factory-db ReturnLineKind): SOLD names what was sold (an invoice line, or an order line and size);
+ * FREE is a row in the customer's own words (a description, no sold link, no price), credited only once the office links
+ * it to a delivered line (FREE → SOLD, once, before it is decided).
+ */
+export const RETURN_LINE_KINDS = ['SOLD', 'FREE'] as const
+export type ReturnLineKind = (typeof RETURN_LINE_KINDS)[number]
+
+/**
+ * Whether goods are expected back for a row (review #10): not for a row whose wish is NOTICE_ONLY ("Only tell us": a
+ * complaint, no goods back). Such a row is never late, never in the dock's expected list, never on the packing paper or the
+ * label's pieces; the dock still takes it if goods come anyway (with NO_GOODS_EXPECTED_WORDS), and money for it goes through
+ * "credit without the goods" (Decide needs received pieces).
+ */
+export const expectsGoods = (row: { readonly outcomeWanted?: string | null | undefined }): boolean => row.outcomeWanted !== 'NOTICE_ONLY'
+
+/** The pieces the dock waits for on a row: its pieces, or 0 when it expects no goods (review #10). */
+export const expectedPieces = (row: { readonly quantity: number; readonly outcomeWanted?: string | null | undefined }): number => (expectsGoods(row) ? row.quantity : 0)
+
+/** The dock's warning when goods come for a row that expected none (review #10): received all the same, never refused. */
+export const NO_GOODS_EXPECTED_WORDS: Words = Object.freeze({
+  en: 'No goods were expected for this row (the customer only told us): it is received all the same.',
+  it: 'Per questa riga non era attesa merce (il cliente ci ha solo informato): viene ricevuta comunque.',
+})
+
+/** A row is never deleted: it is taken out and can be put back. The last live row of a return is never taken out (review #4). */
+export const LAST_LIVE_ROW_WORDS: Words = Object.freeze({
+  en: 'The last row of a return is never taken out: cancel the return instead.',
+  it: "L'ultima riga di un reso non si toglie mai: annullare invece il reso.",
+})
+
+/** A row asked again while its twin was taken out (review #4): the taken-out one is put back, not added twice. */
+export const takenOutTwinWords = (seq: number): Words => ({
+  en: `Line ${seq} was taken out: put it back.`,
+  it: `La riga ${seq} è stata tolta: rimetterla.`,
+})
+
 export const RETURN_LIMITS = Object.freeze({
   lines: 100,
   description: 300,
@@ -273,10 +318,51 @@ export interface DecisionFacts extends Partial<GradedLine> {
   readonly received: number
   /** What the received pieces are worth (net, minor units); null: no price known. */
   readonly value: number | null
+  /** s4 (N28): the amount both sides agreed for the received pieces (agreedForReceived), minor units; null/undefined: none. */
+  readonly agreed?: number | null | undefined
 }
 
-/** The credit a disposition starts from: the value of what came back for CREDIT_ONLY, else none. */
-export const defaultCredit = (disposition: ReturnDisposition, value: number | null): number => (disposition === 'CREDIT_ONLY' ? (value ?? 0) : 0)
+/**
+ * The credit a disposition starts from: for CREDIT_ONLY the amount both sides agreed (s4, N28) when it is not above the
+ * value of what came back, else that value; none for the others. The legal cap stays: a credit note never goes above the
+ * value (an agreed amount above it starts from the value, AGREED_ABOVE_VALUE_WORDS says why); no value known, no credit.
+ */
+export function defaultCredit(disposition: ReturnDisposition, value: number | null, agreed?: number | null): number {
+  if (disposition !== 'CREDIT_ONLY') return 0
+  if (value === null) return 0
+  return agreed !== null && agreed !== undefined && Number.isInteger(agreed) && agreed >= 0 && agreed <= value ? agreed : value
+}
+
+/** Decide's preview when the agreed amount is above what came back is worth (s4, N28): a warning, the credit starts from the value. */
+export const AGREED_ABOVE_VALUE_WORDS: Words = Object.freeze({
+  en: 'The agreed amount is above what came back is worth: the credit starts from that value (a credit note never goes above it).',
+  it: "L'importo concordato supera il valore di quanto è tornato: il credito parte da quel valore (una nota di credito non lo supera mai).",
+})
+
+/**
+ * The agreed amount for the pieces that came back (review #15): agreed for all `quantity` pieces, cut in proportion to the
+ * `received` ones, rounded down to the minor unit (agreed × received ÷ quantity). Every piece back: the whole amount; none
+ * back (or no pieces): 0. The proposals stay on the line that was asked; a line split from it after a partial receipt has none.
+ */
+export function agreedForReceived(agreed: number, received: number, quantity: number): number {
+  if (!Number.isInteger(agreed) || agreed <= 0 || !Number.isInteger(quantity) || quantity <= 0 || !Number.isInteger(received) || received <= 0) return 0
+  if (received >= quantity) return agreed
+  const whole = agreed * received
+  let cut = Math.floor(whole / quantity)
+  // Exact integer division even where the float quotient rounds across a whole number.
+  if (cut * quantity > whole) cut -= 1
+  else if ((cut + 1) * quantity <= whole) cut += 1
+  return cut
+}
+
+/** Decide's preview words when the agreed amount was cut to the pieces that came back (review #15); null when nothing was cut. */
+export function agreedCutWords(received: number, quantity: number): Words | null {
+  if (received >= quantity || quantity <= 0) return null
+  return {
+    en: `Only ${received} of ${quantity} pieces came back: the agreed amount is cut in proportion (rounded down).`,
+    it: `Sono tornati solo ${received} pezzi su ${quantity}: l'importo concordato è ridotto in proporzione (arrotondato per difetto).`,
+  }
+}
 
 /** The problems of a decision, each at its field (`disposition`, `goodsOutcome`, `creditAmount`). */
 export function decisionProblems(draft: DecisionDraft, facts: DecisionFacts): Issue[] {
@@ -299,7 +385,7 @@ export function decisionProblems(draft: DecisionDraft, facts: DecisionFacts): Is
     else if (facts.value === null && draft.creditAmount > 0) problems.push({ path: 'creditAmount', message: 'No price is known for this line: it cannot be credited here.' })
     else if (facts.value !== null && draft.creditAmount > facts.value) problems.push({ path: 'creditAmount', message: 'Never more than what came back is worth.' })
   }
-  const credit = draft.creditAmount ?? defaultCredit(draft.disposition, facts.value)
+  const credit = draft.creditAmount ?? defaultCredit(draft.disposition, facts.value, facts.agreed)
   if (draft.disposition === 'CREDIT_ONLY' && credit <= 0) problems.push({ path: 'creditAmount', message: facts.value === null ? 'No price is known for this line: decide another way.' : 'A credit only needs a credit above 0.' })
   return problems
 }

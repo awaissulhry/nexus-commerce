@@ -36,6 +36,14 @@ import { getPolicy, savePolicy } from './policy'
 import { makeReplacementOrder } from './replacement'
 import { listReturnable } from './returnable'
 import { addLines, cancelReturn, changeHeader, changeLine, closeReturn, createReturn, getReturn, previewReturn, removeLine } from './rma'
+// s4 (C1): a taken-out line put back, a free row linked
+import { linkLineContract, putBackLineContract } from './contract'
+import { linkLine } from './link'
+import { putBackLine } from './rma'
+// s4 (C2): the grid, a row's factory amount, a row's photo order
+import { acceptBrandAmountContract, factoryAmountContract, gridContract, linePhotoOrderContract, picturesContract, takeBackFactoryContract } from './contract'
+import { acceptBrandAmount, setFactoryAmount, takeBackFactoryAccept } from './amounts'
+import { orderLinePhotos, returnPictures, returnsGrid } from './grid'
 
 /**
  * Customer returns of B-W2a-43: the list and its tiles (./list.ts), the return policy (./policy.ts), what may come back
@@ -80,4 +88,17 @@ export default defineRoutes('sales.returns', manifest, async (app) => {
   app.post('/sales/returns/:returnId/decisions/preview', { schema: previewDecisionsContract }, async (request) => previewDecisions(request, request.params.returnId, request.body))
   app.post('/sales/returns/:returnId/decisions', { schema: decideContract }, async (request) => decideReturn(request, request.params.returnId, request.body, idempotencyKeyFrom(request)))
   app.post('/sales/returns/:returnId/replacement-order', { schema: replacementContract }, async (request, reply) => reply.code(201).send(await makeReplacementOrder(request, request.params.returnId, request.body, idempotencyKeyFrom(request))))
+
+  // s4 (C1; N28, N29): a taken-out line put back, a free row linked to what was sold
+  app.post('/sales/returns/:returnId/lines/:lineId/put-back', { schema: putBackLineContract }, async (request) => putBackLine(request, request.params.returnId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
+  app.post('/sales/returns/:returnId/lines/:lineId/link', { schema: linkLineContract }, async (request) => linkLine(request, request.params.returnId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
+
+  // s4 (C2; N28-N30): the grid and its pictures (static paths: Fastify matches them before /:returnId), a row's factory amount,
+  // a row's photo order
+  app.get('/sales/returns/grid', { schema: gridContract }, async (request) => returnsGrid(request, request.query))
+  app.post('/sales/returns/pictures', { schema: picturesContract }, async (request) => returnPictures(request, request.body.returnIds))
+  app.put('/sales/returns/:returnId/lines/:lineId/amount', { schema: factoryAmountContract }, async (request) => setFactoryAmount(request, request.params.returnId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
+  app.post('/sales/returns/:returnId/lines/:lineId/amount/accept', { schema: acceptBrandAmountContract }, async (request) => acceptBrandAmount(request, request.params.returnId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
+  app.post('/sales/returns/:returnId/lines/:lineId/amount/take-back', { schema: takeBackFactoryContract }, async (request) => takeBackFactoryAccept(request, request.params.returnId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
+  app.put('/sales/returns/:returnId/lines/:lineId/photos/order', { schema: linePhotoOrderContract }, async (request) => orderLinePhotos(request, request.params.returnId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
 })

@@ -8,7 +8,7 @@ import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
 import { linkTerms } from '@nexus/factory-domain/links/purposes'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
 import { SALES_RETURNS_MANAGE } from '@nexus/factory-domain/sales/returns/permissions'
-import { goodsDueByOf, RETURN_LIMITS } from '@nexus/factory-domain/sales/returns/rules'
+import { expectsGoods, goodsDueByOf, RETURN_LIMITS } from '@nexus/factory-domain/sales/returns/rules'
 import { command, idempotencyKeyFrom, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
@@ -54,9 +54,11 @@ export async function authoriseReturn(caller: CommandCaller, returnId: string, b
       const rma = await lockReturn(tools, seen.id, body.version, ['REQUESTED'], 'it is authorised')
       const today = businessDate(tools.now)
       if (body.goodsDueBy && body.goodsDueBy < today) throw new ValidationError('The deadline for the goods is today or later.', [{ path: 'body/goodsDueBy', message: 'The deadline for the goods is today or later.' }])
-      const goodsDueBy = body.goodsDueBy === undefined ? goodsDueByOf(today, await policyOf(tools.tx, rma.companyId)) : body.goodsDueBy
+      // s4 (review #3): the LIVE rows only (a taken-out row is not authorised, nor its PPE entry opened).
+      const lines = await tools.tx.returnLine.findMany({ where: { returnId: rma.id, removedAt: null }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
+      // s4 (review #10): no deadline for the goods when no live row expects goods back (every row "Only tell us").
+      const goodsDueBy = body.goodsDueBy === undefined ? (lines.length > 0 && !lines.some((line) => expectsGoods(line)) ? null : goodsDueByOf(today, await policyOf(tools.tx, rma.companyId))) : body.goodsDueBy
       const after = await touchReturn(tools, rma, { status: 'AUTHORISED', authorisedAt: tools.now, authorisedById: context.actorId, goodsDueBy: goodsDueBy ? asDay(goodsDueBy) : null, ownerId: rma.ownerId ?? context.actorId })
-      const lines = await tools.tx.returnLine.findMany({ where: { returnId: rma.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
       tools.audit({ action: 'portalReturns.authorise', recordType: 'ReturnAuthorisation', recordId: rma.id, companyId: rma.companyId, siteId: rma.siteId, before: { status: 'REQUESTED' }, after: { status: 'AUTHORISED', goodsDueBy, ownerId: after.ownerId } })
       tools.emit({ type: 'return.authorised', subject: rma.id, companyId: rma.companyId, siteId: rma.siteId, payload: { returnId: rma.id, number: rma.number, partyId: rma.partyId, salesOrderId: rma.salesOrderId, lineIds: lines.map((line) => line.id), goodsDueBy } })
       tools.emit({ type: 'return.status_changed', subject: rma.id, companyId: rma.companyId, siteId: rma.siteId, payload: { returnId: rma.id, number: rma.number, from: 'REQUESTED', to: 'AUTHORISED', partyId: rma.partyId /* B-SA-004b */ } })

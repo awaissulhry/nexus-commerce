@@ -1,17 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import {
   aboveSoldWords,
+  AGREED_ABOVE_VALUE_WORDS,
+  agreedCutWords,
+  agreedForReceived,
   closeWarningsOf,
   canMove,
   decisionProblems,
   defaultCredit,
   effectWithAmount,
   effectWords,
+  expectedPieces,
+  expectsGoods,
   followUpOf,
   freightPayerOf,
   goodsDueByOf,
   isSafetyReturn,
+  LAST_LIVE_ROW_WORDS,
   leftOf,
+  NO_GOODS_EXPECTED_WORDS,
   OUTCOMES_BY_DISPOSITION,
   policyInForce,
   policyProblems,
@@ -21,6 +28,7 @@ import {
   RETURN_STATUSES,
   statusWords,
   suggestedOutcome,
+  takenOutTwinWords,
   trackingOf,
   valueOf,
   windowWarning,
@@ -111,6 +119,30 @@ describe('the decision (SAL-341)', () => {
     expect(defaultCredit('CREDIT_ONLY', 42_000)).toBe(42_000)
     expect(defaultCredit('REPAIR', 42_000)).toBe(0)
   })
+  // s4 (N28): Accept only fills Decide's starting credit; the law's cap stays.
+  it('starts a credit only from the agreed amount when it is not above the value, else from the value', () => {
+    expect(defaultCredit('CREDIT_ONLY', 42_000, 40_000)).toBe(40_000)
+    expect(defaultCredit('CREDIT_ONLY', 42_000, 42_000)).toBe(42_000)
+    expect(defaultCredit('CREDIT_ONLY', 42_000, 45_000)).toBe(42_000)
+    expect(defaultCredit('CREDIT_ONLY', 42_000, null)).toBe(42_000)
+    expect(defaultCredit('CREDIT_ONLY', null, 40_000)).toBe(0)
+    expect(defaultCredit('REPAIR', 42_000, 40_000)).toBe(0)
+    // The decision's own check uses the same start: an agreed 0 is no credit.
+    expect(decisionProblems({ disposition: 'CREDIT_ONLY', goodsOutcome: 'RESTOCK' }, { ...facts, agreed: 40_000 })).toEqual([])
+    expect(decisionProblems({ disposition: 'CREDIT_ONLY', goodsOutcome: 'RESTOCK' }, { ...facts, agreed: 0 }).map((problem) => problem.message)).toEqual(['A credit only needs a credit above 0.'])
+    expect(AGREED_ABOVE_VALUE_WORDS.en).toMatch(/never goes above/)
+  })
+  it('cuts the agreed amount to the pieces that came back, rounded down, and says so (review #15)', () => {
+    expect(agreedForReceived(48_000, 3, 3)).toBe(48_000)
+    expect(agreedForReceived(48_000, 1, 3)).toBe(16_000)
+    expect(agreedForReceived(10_000, 2, 3)).toBe(6_666)
+    expect(agreedForReceived(999_999_999, 999, 1000)).toBe(998_999_999)
+    expect(agreedForReceived(48_000, 0, 3)).toBe(0)
+    expect(agreedForReceived(48_000, 4, 3)).toBe(48_000)
+    expect(agreedForReceived(48_000, 1, 0)).toBe(0)
+    expect(agreedCutWords(1, 3)?.en).toBe('Only 1 of 3 pieces came back: the agreed amount is cut in proportion (rounded down).')
+    expect(agreedCutWords(3, 3)).toBeNull()
+  })
   it('refuses to restock a used protective garment and sends a safety return only to repair, quarantine or scrap', () => {
     expect(decisionProblems({ disposition: 'CREDIT_ONLY', goodsOutcome: 'RESTOCK' }, { ...facts, ppe: true, grade: 'GOOD' })[0]!.message).toMatch(/never restocked as new/)
     const safety = { ...facts, ppe: true, reasonCode: 'DEFECT', cause: 'OUR_DEFECT' } as const
@@ -181,5 +213,23 @@ describe('closeWarningsOf (B-W2b-16: what a close leaves behind)', () => {
     expect(closeWarningsOf(lines, false).map((warning) => [warning.code, warning.seqs])).toEqual([['REPLACE_WITHOUT_ORDER', [10]], ['BACK_WITHOUT_DDT', [20]], ['REPAIR_WITHOUT_ORDER', [30]]])
     expect(closeWarningsOf(lines, true).map((warning) => warning.code)).toEqual(['REPLACE_WITHOUT_ORDER', 'REPAIR_WITHOUT_ORDER'])
     expect(closeWarningsOf([line({ id: 'a', seq: 10, disposition: 'REPLACE' }), line({ id: 'b', seq: 20, disposition: 'REPLACE' })], true)[0]!.message).toBe('Lines 10, 20 are decided Replace and no replacement order was made.')
+  })
+})
+
+// s4 (N28, N29): free rows, taken-out rows and rows that expect no goods.
+describe('rows of a return (s4)', () => {
+  it('expects no goods for a row that only tells us (review #10), and the dock warns when they come anyway', () => {
+    expect(expectsGoods({ outcomeWanted: 'NOTICE_ONLY' })).toBe(false)
+    expect(expectsGoods({ outcomeWanted: 'REPLACE' })).toBe(true)
+    expect(expectsGoods({ outcomeWanted: null })).toBe(true)
+    expect(expectsGoods({})).toBe(true)
+    expect(expectedPieces({ quantity: 2, outcomeWanted: 'NOTICE_ONLY' })).toBe(0)
+    expect(expectedPieces({ quantity: 2, outcomeWanted: null })).toBe(2)
+    expect(NO_GOODS_EXPECTED_WORDS.en).toMatch(/^No goods were expected for this row/)
+    expect(NO_GOODS_EXPECTED_WORDS.it.length).toBeGreaterThan(10)
+  })
+  it('never takes out the last live row, and puts a taken-out twin back instead of adding it again (review #4)', () => {
+    expect(LAST_LIVE_ROW_WORDS.en).toMatch(/never taken out/)
+    expect(takenOutTwinWords(20)).toEqual({ en: 'Line 20 was taken out: put it back.', it: 'La riga 20 è stata tolta: rimetterla.' })
   })
 })

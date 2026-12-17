@@ -218,7 +218,7 @@ describe('an RMA from what the customer was invoiced or shipped (SAL-333, SAL-33
     expect(changed.return.lines[0]).toMatchObject({ reasonCode: 'WRONG_SIZE', serial: 'S-0042' })
     expect(changed.return.version).toBe(rma2.version + 1)
     expect((await refused('sales', 'PATCH', `/sales/returns/${rma2.id}/lines/${line.id}`, { version: rma2.version, reasonCode: 'DEFECT' }, 409)).code).toBe('conflict')
-    expect((await refused('sales', 'DELETE', `/sales/returns/${rma2.id}/lines/${line.id}?version=${changed.return.version}`, undefined, 409)).message).toBe("Line 10 is the return's only line: cancel the return instead.")
+    expect((await refused('sales', 'DELETE', `/sales/returns/${rma2.id}/lines/${line.id}?version=${changed.return.version}`, undefined, 409)).message).toBe('The last row of a return is never taken out: cancel the return instead.') // s4 (C1): LAST_LIVE_ROW_WORDS
     rma2 = changed.return
   })
 })
