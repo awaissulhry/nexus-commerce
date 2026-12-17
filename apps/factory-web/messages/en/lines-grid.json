@@ -66,6 +66,11 @@
     "history": "History",
     "people": "People and measures…",
     "options": "Options…",
+    "askPrice": "Ask for a price",
+    "priceAsk": {
+      "asked": "Price asked: {product}, {material}. The factory answers in Agreed prices.",
+      "before": "This price was asked already: {product}, {material}. The factory answers in Agreed prices."
+    },
     "lastLine": "An order keeps one line. Add the other line first, then take this one out.",
     "copyPeople": "This line is made by person. Type the new line in an empty row.",
     "more": "More for this row",

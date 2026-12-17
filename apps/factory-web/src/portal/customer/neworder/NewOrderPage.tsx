@@ -11,6 +11,7 @@ import { addAddress } from '../account/api'
 import { addressBody, addressProblems, addressTyped, EMPTY_ADDRESS, type AddressDraft } from '../account/model'
 import { fetchCatalogue, fetchStyle } from '../catalogue/api'
 import { useModelStyles } from '../catalogue/use-model-styles'
+import { usePriceAsk } from '../prices/agreed/use-price-ask'
 import { saveText, useOffline } from '../orders/hooks'
 import { useDraftBook } from '../orders/book-doors' // owr-s2-7 step 1: For your customer
 import { fetchOrder, portalFileRoutes } from '../orders/api' // owr-portal-fa (L3): the remade order's subject
@@ -1102,6 +1103,9 @@ function NewOrderContainer() {
   const title = record ? draftTitleOf(record.request, dw.t, locale, words.day) : null // od-w1.2 (R2): the subject first
   // owb-po3.1: no band of its own — the orders page behind the window keeps the band.
 
+  // "Ask for a price" on a line of this draft: a person with the price right who may ask.
+  const draftHasLines = record?.request.status === 'DRAFT' && record.request.lines.length + customLinesOf(record.request).length > 0
+  const priceAsk = usePriceAsk(api, allowed && !preview && !offline && draftHasLines && record.seesPrices && can('portal.salesOrders.ask'))
   if (!allowed) return <NotInAccess admins={admins} homeHref={frame.prefix} />
 
   const addAddressHeld = !can('portal.addresses.manage') ? (admins.length > 0 ? t('head.addAddressAdmin', { names: admins.join(', ') }) : t('head.addAddressAdminNone')) : heldWords
@@ -1438,6 +1442,7 @@ function NewOrderContainer() {
               addHeld: heldWords ?? (record && !uploadsOpenOf(record.request) ? dw.t('draftPage.files.closed', { draft: draftName }) : fileCap ? dw.t(fileCap) : null),
             },
             newProduct,
+            priceAsk,
           },
           lines: {
             onSizes: openPieces,

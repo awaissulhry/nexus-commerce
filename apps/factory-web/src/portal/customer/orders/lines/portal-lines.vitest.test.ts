@@ -1,5 +1,5 @@
 import { createElement } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { GRID_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import type { ApiClient } from '../../../../lib/api/client'
 import { ApiError } from '../../../../lib/api/errors'
@@ -22,6 +22,9 @@ import { knownOf } from '../../../../lib/lines-grid/order/schema'
 import { askRulesOf, heldOfCell, OWN_COLOUR, portalAsksIn, portalLinesIn, portalPricesOf, refusedAsk, type HeldContext } from './model'
 import { PortalLines, type PortalLinesHost } from './PortalLines'
 import { sendAsks } from './send-asks'
+
+const asksPrices = vi.hoisted(() => ({ on: false }))
+vi.mock('../../prices/agreed/use-price-ask', () => ({ usePriceAsk: (_api: unknown, on: boolean) => ((asksPrices.on = on), null) }))
 
 /** Session 2 PR 4 (N10, O1; design 3 and 7) — the customer's Lines tab of a confirmed order: its rows, what may be asked, the walls, the two
  * requests of "Ask the factory". Made-up data only. */
@@ -242,6 +245,15 @@ describe('the tab itself', () => {
     expect(text).toMatch(/\d+ confirmed · \d+ pieces/)
     expect(text).not.toContain('Review and ask…')
     expect(draw(orderRecord(), {}, 'it')).toContain('Ogni riga nuova e ogni modifica è una richiesta (ambra)')
+  })
+  it('"Ask for a price" is for a person with the price right who may ask, while the order is open', () => {
+    const on = (record: OrderRecord, over: Partial<PortalLinesHost> = {}) => (draw(record, over), asksPrices.on)
+    const open = orderRecord()
+    expect(on(open)).toBe(true)
+    expect(on(withoutPrices(open))).toBe(false)
+    expect(on(open, { may: { ask: false, own: true } })).toBe(false)
+    expect(on(open, { stopped: 'Offline.' })).toBe(false)
+    expect(on({ ...open, order: { ...open.order, status: 'SHIPPED' } })).toBe(false)
   })
   it('what is typed waits in the bar', () => {
     const text = draw(orderRecord(), { typed: typedPieces(orderRecord()) })

@@ -22,6 +22,8 @@ interface Given {
   readonly grid: DraftGridHost
 }
 const given = vi.hoisted(() => ({ last: null as unknown }))
+const priceAsk = vi.hoisted(() => ({ offers: () => true, ask: async () => 'asked' }))
+vi.mock('../../prices/agreed/use-price-ask', () => ({ usePriceAsk: (_api: unknown, on: boolean) => (on ? priceAsk : null) }))
 vi.mock('../../../../lib/lines-grid/draft/DraftLinesGrid', () => ({ DraftLinesGrid: (props: unknown) => ((given.last = props), null) }))
 
 const recordOf = (over: Partial<DraftRecord['request']> = {}, seesPrices = true): DraftRecord => {
@@ -59,6 +61,12 @@ describe('a Draft', () => {
 
   it('MONEY WALL: without the price right the grid is given no price at all', () => {
     expect(draw({ record: recordOf({}, false) }).to.model.prices).toBeNull()
+  })
+
+  it('"Ask for a price" is for a person with the price right who may ask, on a Draft that takes changes', () => {
+    const askOf = (over: Partial<RequestLinesHost> & { readonly record: DraftRecord }) => draw(over).to.grid.priceAsk
+    expect(askOf({ record: recordOf() })).toBe(priceAsk)
+    for (const without of [{ record: recordOf({}, false) }, { record: recordOf(), mayAsk: false }, { record: recordOf(), stopped: 'Offline.' }, { record: recordOf({ status: 'SENT' }) }]) expect(askOf(without)).toBeNull()
   })
 
   it('every write goes out at the version the one before was answered with, one after the other', async () => {

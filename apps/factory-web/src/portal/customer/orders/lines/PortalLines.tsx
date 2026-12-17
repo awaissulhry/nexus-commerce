@@ -22,6 +22,7 @@ import { OrderLinesGrid } from '../../../../lib/lines-grid/order/OrderLinesGrid'
 import { askCellFilesOf, knownOf } from '../../../../lib/lines-grid/order/schema'
 import { isNewKey, type Typed, type TypedLine } from '../../../../lib/lines-grid/order/typed'
 import { useTypedLines } from '../../../../lib/lines-grid/order/use-typed-lines'
+import { askPriceActs } from '../../../../lib/lines-grid/price-ask'
 import { ChangesBar } from '../../../../lib/lines-grid/view/ChangesBar'
 import type { LinesGridDoor } from '../../../../lib/lines-grid/view/LinesGrid'
 import { ownColumnsOfRecord } from '../../../../lib/order-lines/model'
@@ -33,6 +34,7 @@ import { uploadFailureOf } from '../ask-model'
 import { countedLinesOf, orderTitleOf } from '../model'
 import { linesModeOf } from '../order-lines'
 import { usePageWords } from '../page-words'
+import { usePriceAsk } from '../../prices/agreed/use-price-ask'
 import type { PriceCheckModel } from '../view/PriceCheck'
 import { ReviewAskWindow } from '../view/ReviewAskWindow'
 import { useOrderWords } from '../words'
@@ -322,9 +324,13 @@ function Lines(host: PortalLinesHost): ReactElement {
   }
   const mayNew = may.ask && writes && newHeld === null
   const mockupOf = (row: TypedLine) => record.lines.find((line) => line.id === row.lineId)?.mockup ?? null
+  const priceAsk = usePriceAsk(api, may.ask && writes && !shipped && record.seesPrices)
   const more: GridRowActions<TypedLine>['more'] = ({ line }) => {
     const mockup = line ? mockupOf(line) : null
-    return mockup?.fileId ? [{ id: 'design', label: t('row.openDesign'), onSelect: () => now.current.onMockup({ fileId: mockup.fileId!, name: mockup.name }, null) }] : []
+    return [
+      ...(mockup?.fileId ? [{ id: 'design', label: t('row.openDesign'), onSelect: () => now.current.onMockup({ fileId: mockup.fileId!, name: mockup.name }, null) }] : []),
+      ...askPriceActs(line, priceAsk, t, say),
+    ]
   }
   const actions: GridRowActions<TypedLine> =
     may.ask && writes && !shipped

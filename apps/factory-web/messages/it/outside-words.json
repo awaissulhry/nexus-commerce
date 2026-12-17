@@ -216,6 +216,7 @@
       "takeOutPeople_one": "Togliete la riga ({count} persona)",
       "takeOutPeople_other": "Togliete la riga ({count} persone)",
       "askOut": "Chiedete di toglierla…",
+      "askPrice": "Chiedete un prezzo",
       "refusedStays": "La fabbrica l’ha rifiutata. Resta qui, barrata, finché non la chiedete di nuovo.",
       "openDesign": "Aprite il disegno"
     },

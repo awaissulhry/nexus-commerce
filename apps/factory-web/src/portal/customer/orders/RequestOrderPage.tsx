@@ -381,6 +381,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
             port={draftPort}
             record={record}
             mayDraft={mayDraft}
+            mayAsk={can('portal.salesOrders.ask')}
             stopped={held}
             onRecord={onRecord}
             onRead={onRead}

@@ -66,6 +66,11 @@
     "history": "Storia",
     "people": "Persone e misure…",
     "options": "Opzioni…",
+    "askPrice": "Chiedi un prezzo",
+    "priceAsk": {
+      "asked": "Prezzo chiesto: {product}, {material}. La fabbrica risponde in Prezzi concordati.",
+      "before": "Questo prezzo era già stato chiesto: {product}, {material}. La fabbrica risponde in Prezzi concordati."
+    },
     "lastLine": "Un ordine tiene una riga. Aggiungi prima l’altra riga, poi togli questa.",
     "copyPeople": "Questa riga è per persona. Scrivi la nuova riga in una riga vuota.",
     "more": "Altro per questa riga",

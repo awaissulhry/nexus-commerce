@@ -20,6 +20,7 @@ import { COMPOSE_NS } from '../../../../lib/request-compose/model'
 import { useModelStyles } from '../../catalogue/use-model-styles'
 import { requestPreviewsRoute } from '../../neworder/api'
 import { draftSendHeld, priceText } from '../../neworder/model'
+import { usePriceAsk } from '../../prices/agreed/use-price-ask'
 import { portalFileRoutes } from '../api'
 import { uploadFailureOf } from '../ask-model'
 import { usePageWords } from '../page-words'
@@ -32,6 +33,8 @@ export interface RequestLinesHost {
   readonly record: DraftRecord
   /** This person keeps drafts (portal.orderDrafts.edit). */
   readonly mayDraft: boolean
+  /** This person may ask the factory (portal.salesOrders.ask). */
+  readonly mayAsk: boolean
   /** Why nothing may be written now (a preview, offline), in words; null: it may. */
   readonly stopped: string | null
   /** The draft as a write answered it. */
@@ -60,7 +63,7 @@ export function RequestLines(host: RequestLinesHost): ReactElement {
 }
 
 function Lines(host: RequestLinesHost): ReactElement {
-  const { api, port, record, mayDraft, stopped, onRecord, onRead, onSaid, openWindow, onDoor } = host
+  const { api, port, record, mayDraft, mayAsk, stopped, onRecord, onRead, onSaid, openWindow, onDoor } = host
   const request = record.request
   const t = usePageWords()
   const tc = useT(COMPOSE_NS)
@@ -151,6 +154,7 @@ function Lines(host: RequestLinesHost): ReactElement {
     writeHeld: draft ? (stopped ?? (mayDraft ? null : t('lines.draftHeld'))) : null,
     door: 'portal',
   }
+  const priceAsk = usePriceAsk(api, draft && stopped === null && mayAsk && record.seesPrices)
   const holding = writes && draftSendHeld(request, { preview: false, offline: false, busy: false })?.key === 'held.problems'
   const strip = !draft ? t('request.lines.sent') : mayDraft ? null : t('lines.draftHeld')
 
@@ -176,6 +180,7 @@ function Lines(host: RequestLinesHost): ReactElement {
               addHeld: !uploadsOpenOf(request) ? dw.t('draftPage.files.closed', { draft: draftMailName(request, dw.t) }) : cap ? dw.t(cap) : null,
             },
             ...(writes ? { newProduct } : {}),
+            priceAsk,
           }}
         />
       </div>

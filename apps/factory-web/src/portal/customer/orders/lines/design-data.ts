@@ -45,6 +45,7 @@ export function requestLinesHostOf(record: DraftRecord, over: Partial<RequestLin
     port: {} as OrderDraftPort,
     record,
     mayDraft: true,
+    mayAsk: true,
     stopped: null,
     onRecord: () => undefined,
     onRead: async () => undefined,

@@ -21,6 +21,7 @@ import { createRowProducts } from './row-product'
 import type { DraftFiles } from './use-draft-files'
 import { LineHistoryWindow } from './LineHistoryWindow'
 import { type GridLayout } from '../labels'
+import { askPriceActs, type PriceAsk } from '../price-ask'
 import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf } from '../prices'
 import { LinesGrid, type LinesGridDoor } from '../view/LinesGrid'
 import { deliverOptionsOf, useCellWindows, useProductOptions, type NewProductDoor } from '../view/cell-windows'
@@ -49,6 +50,8 @@ export interface DraftGridHost {
   readonly saveFactoryPrice?: SaveFactoryPrice
   /** A row's options that are no column of the grid (its choices beside the material), behind the ⋯. */
   readonly onOptions?: (lineId: string) => void
+  /** "Ask for a price" in the ⋯ of a row (the customer's door, a person with the price right); absent: no entry. */
+  readonly priceAsk?: PriceAsk | null
   /** The history of one line (the office: the server gives it there only); absent: no History. Give it a stable function. */
   readonly history?: (lineId: string) => ReadOrderLog
   /** What holds Send, line by line (the portal): each said on its own cell; absent: nothing does. */
@@ -396,11 +399,12 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
         }
       : {}),
     ...(grid.history ? { onHistory: ({ line }: GridRow<DraftGridLine>) => line && setHistoryFor({ lineId: line.lineId, line: [line.seq, line.product?.name ?? line.words].filter(Boolean).join(' · ') }) } : {}),
-    ...(grid.onOptions || (opensPeople && lines.some((line) => line.byPerson))
+    ...(grid.onOptions || grid.priceAsk || (opensPeople && lines.some((line) => line.byPerson))
       ? {
           more: ({ line }: GridRow<DraftGridLine>) => [
             ...(line && opensPeople && line.byPerson ? [{ id: 'people', label: t('row.people'), onSelect: () => now.current.actions?.onSizes?.(line.lineId) }] : []),
             ...(line && grid.onOptions ? [{ id: 'options', label: t('row.options'), onSelect: () => now.current.grid.onOptions?.(line.lineId) }] : []),
+            ...askPriceActs(line, grid.priceAsk, t, (words) => gridDoor.current?.say(words)),
           ],
         }
       : {}),
