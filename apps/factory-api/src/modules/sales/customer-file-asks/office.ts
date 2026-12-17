@@ -8,6 +8,7 @@ import { command, type CommandCaller, type CommandTx } from '../../../core/comma
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { readOfficeReached, withRecordParty } from '../../../platform/files/files'
+import { isLiveFile } from '../../../platform/files/live' // owr-s3-asks
 import { fileLivePartyId, fileRecordScope, reachesFileRecord } from '../../../platform/files/record-scope'
 import { normaliseVisibility } from '../../../platform/files/rules' // owr-s2-9b
 import { writeQuietLine } from '../../../platform/threads/quiet-lines' // owr-s2-9b: a file the customer can open now says so in the chat
@@ -74,6 +75,8 @@ export const FILE_OTHER_CUSTOMER = 'This file is shared with another customer: u
 /** owr-s2-9b: an earlier version is never shared more widely (the platform's rule). */
 export const FILE_EARLIER_VERSION = 'This is an earlier version of a file: answer with the current version.'
 export const FILE_NOT_READY = 'The file is still being checked. Answer the ask when it is ready.'
+/** owr-s3-asks: a file taken out of the order (s3-files, N11) answers no ask. */
+export const FILE_REMOVED = 'This file is removed: put it back first, or send another one.'
 
 /** POST /sales/customer-file-asks/:askId/answer { fileId, version } (see the file's head). */
 export async function answerCustomerAsk(caller: CommandCaller, askId: string, body: { readonly fileId: string; readonly version: number }, idempotencyKey?: string): Promise<{ ask: OfficeFileAskView }> {
@@ -99,6 +102,7 @@ export async function answerCustomerAsk(caller: CommandCaller, askId: string, bo
   if (file.partyId !== null && file.partyId !== ask.partyId) throw new ValidationError(FILE_OTHER_CUSTOMER, [{ path: 'body/fileId', message: FILE_OTHER_CUSTOMER }])
   const shared = file.visibility.includes('PARTNER') && file.partyId === ask.partyId
   if (file.scanStatus === 'INFECTED') throw new InvalidStateError('This file was found infected: upload another one.')
+  if (!isLiveFile(file.status)) throw new InvalidStateError(FILE_REMOVED) // owr-s3-asks
   if (file.status !== 'AVAILABLE') throw new InvalidStateError(FILE_NOT_READY)
   if (!shared && file.supersededAt !== null) throw new InvalidStateError(FILE_EARLIER_VERSION)
   // The party a share reaches is the record's own (the brand wall, B-TH-003): the ask's customer, else refused in words.

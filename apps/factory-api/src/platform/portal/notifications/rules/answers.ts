@@ -64,8 +64,11 @@ export const ANSWER_RULES: readonly PartnerRule[] = Object.freeze([
     events: ['customer_file_ask.answered'],
     async drafts(context, raw): Promise<PartnerDraft[]> {
       const event = payloadOf<{ askId: string }>('customer_file_ask.answered', raw)
-      const ask = await context.tx.customerFileAsk.findUnique({ where: { id: event.askId }, select: { id: true, recordType: true, recordId: true, partyId: true, answeredAt: true, withdrawnAt: true } })
-      if (!ask || ask.answeredAt === null || ask.withdrawnAt !== null) return []
+      const ask = await context.tx.customerFileAsk.findUnique({ where: { id: event.askId }, select: { id: true, recordType: true, recordId: true, partyId: true, answeredAt: true, answeredFileId: true, withdrawnAt: true } })
+      if (!ask || ask.answeredAt === null || ask.answeredFileId === null || ask.withdrawnAt !== null) return []
+      // Still there for the customer: not removed from the order since (s3-files, N11), nor no longer shared with it.
+      const file = await context.tx.storedFile.findFirst({ where: { id: ask.answeredFileId, partyId: ask.partyId, status: 'AVAILABLE', visibility: { has: 'PARTNER' } }, select: { id: true } })
+      if (!file) return []
       const tell = (place: Place, record: PartnerDraft['record'], params: PartnerDraft['params']): PartnerDraft[] => [
         { ...place, record, messageKey: 'portal.file.sent', params, anchor: null, forReader: (reader) => seesOrders(reader, place) && can(reader.actor, PORTAL_UPLOAD, place) },
       ]
