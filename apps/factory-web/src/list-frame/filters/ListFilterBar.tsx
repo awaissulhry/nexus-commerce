@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Banner, EmptyState } from '@nexus/ui/components'
 import { useCardList } from '@nexus/ui/grid/card-list/index'
 import { FilterBar, type FilterBarLabels, type FilterDimension } from '@nexus/ui/patterns'
@@ -315,6 +315,16 @@ function Bar({ filter, host }: { filter: ListFilter; host: ListFilterHost }) {
       )}
     </div>
   )
+}
+
+/**
+ * For a page that draws the bar itself over its own cards or board: what stands in place of the rows — its filters find none, or the link
+ * asks a filter this person cannot use. Null: the rows. `found`: how many rows there are (undefined: not read yet).
+ */
+export function useNoRows(filter: ListFilter, found: number | undefined): { readonly refused: boolean; readonly instead: ReactElement | null } {
+  const host = useListFilterHost()
+  const refused = !!host && unusable(readFilter(filter, host.can)) > 0
+  return { refused, instead: refused || (host && filter.term !== '' && found === 0) ? <NoRowsWithFilters filter={filter} refused={refused} /> : null }
 }
 
 /** In place of the rows: nothing matches the filters (or a filter of the link is not available), and the way out. */

@@ -13,5 +13,5 @@ export default defineRoutes('production.order-teams', manifest, async (app) => {
     const { replayed, ...answer } = await askForTeam(request, request.params.orderId, request.body, idempotencyKeyFrom(request))
     return reply.code(replayed ? 200 : 201).send(answer)
   })
-  app.get('/production/teams/board', { schema: teamsBoardContract }, async (request) => teamsBoard(request, request.query.siteId))
+  app.get('/production/teams/board', { schema: teamsBoardContract }, async (request) => teamsBoard(request, request.query.siteId, new Date(), request.query.f))
 })

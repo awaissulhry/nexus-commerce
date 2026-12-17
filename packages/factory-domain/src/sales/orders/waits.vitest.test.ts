@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CUSTOMER_TURN_KINDS, FACTORY_TURN_KINDS, isMoneyWait, ORDER_WAIT_KINDS, taskWaitOf, turnOf, WAIT_WORDS, waitCountsOf, waitRowsOf, type WaitFact } from './waits'
+import { CUSTOMER_TURN_KINDS, FACTORY_TURN_KINDS, isMoneyWait, ORDER_WAIT_KINDS, taskWaitOf, turnOf, WAIT_WORDS, waitsForAny, waitCountsOf, waitRowsOf, type WaitFact } from './waits'
 
 const now = new Date('2026-12-17T10:00:00Z')
 const day = (text: string): Date => new Date(`${text}T00:00:00Z`)
@@ -12,6 +12,12 @@ describe('N14: the ONE count', () => {
       expect(waitCountsOf(waits)).toEqual({ forYou: waits.forYou.length, onOther: waits.onOther.length })
       expect(waits.forYou.length + waits.onOther.length).toBe(ORDER_WAIT_KINDS.length)
     }
+  })
+
+  it('N33: the filter "waits for" keeps an order by the same rows: one side, the other, or both; an order that waits for nobody under none', () => {
+    const office = waitRowsOf('OFFICE', [{ kind: 'CHANGE_REQUEST', since: now, door: { to: 'APPROVAL', id: 'a' } }], now)
+    expect([waitsForAny(office, ['you']), waitsForAny(office, ['other']), waitsForAny(office, ['you', 'other'])]).toEqual([true, false, true])
+    expect(waitsForAny(waitRowsOf('OFFICE', [], now), ['you', 'other'])).toBe(false)
   })
 
   it('what is "for you" on one side is "on the other side" on the other', () => {

@@ -37,6 +37,10 @@ import { SheetPictureWindow } from './windows/SheetPictureWindow'
 import { GiveDesignerWindow } from './windows/GiveDesignerWindow' // owb-of4
 import { LineMockupWindow } from './windows/LineMockupWindow' // owr-s5-f1011 (row 41): a piece's picture opens its mockup
 import { ConfirmOrderWindow } from '../../draft/ConfirmOrderWindow' // owb-of4 (lead): THE Confirm window for bulk Confirm
+import { ORDER_SHEET_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
+import { fixedDepartments } from '../../../../../lib/department/model'
+import { ListFilterBar, useNoRows } from '../../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import './office-sheet.css'
 
 /** The tiles that are the filter they set (pressed while it is shown): Incoming, Waiting for the print, In production, Ready to ship. */
@@ -51,7 +55,7 @@ const PRESSES: ReadonlySet<string> = new Set(['incoming', 'waitingForPrint', 'in
  */
 export function OfficeSheetPage() {
   return (
-    <WithMessages namespaces={['orders', NS, 'order-life']}>
+    <WithMessages namespaces={['orders', NS, 'order-life', 'department']}>
       <Page />
     </WithMessages>
   )
@@ -63,6 +67,7 @@ function Page() {
   // owr-s2-7 step 2 (prototype sheet.js:165): "Prices ›" → Finance › Prices by customer, for pricelists.view WITH the price grain only.
   const session = useOfficeSession()
   const pricesHref = session.permissions.includes('money.price') && session.permissions.includes('pricelists.view') ? `${model.prefix}/finance/prices-by-customer` : null
+  const say = useT('department') // N33: the departments' names, as the sheet's cells say them
   const locale = useLocale()
   const [q, setQ] = useState(model.q)
   const sent = useRef(model.q)
@@ -120,6 +125,18 @@ function Page() {
     />
   )
 
+  // N33 (the Owner, 2026-12-17: "Wherever there is a grid … a collapsible filter bar"): ONE bar above the Sheet and the List.
+  const bar = listFilter(ORDER_SHEET_FILTERS, {
+    drawn: true,
+    term: model.bar,
+    onTerm: actions.onBar,
+    words: { status: (state) => t(`office.filter.${state}`), waits: (side) => t(`office.bar.waits.${side}`), kind: (kind) => t(`office.bar.kind.${kind}`) },
+    labels: { person: t('office.bar.person') },
+    says: { department: (no) => fixedDepartments(say).find((department) => String(department.no) === no)?.name },
+  })
+  const { refused, instead: empty } = useNoRows(bar, model.rows?.length)
+  const problem = refused ? null : model.problem
+
   return (
     <div className="fw-osp">
       {/* owb-of-lm1 (LOOK MATCH, prototype office.js officeOrders): the six counter tiles first (a press filters), then the sheet's
@@ -150,11 +167,13 @@ function Page() {
         />
       )}
 
+      <ListFilterBar filter={bar} />
+
       <SheetPicturesProvider value={model.pictures}>
         {model.view === 'list' ? (
           <>
-            {model.problem && <Banner tone="danger" title={model.problem} />}
-            <OfficeListView rows={model.rows ?? []} orders={model.orders} filters={filters} filtersEnd={viewSwitch} bulk={actions.bulk} loading={model.loading} onOpen={actions.onOpen} />
+            {problem && <Banner tone="danger" title={problem} />}
+            <OfficeListView rows={model.rows ?? []} orders={model.orders} filters={filters} filtersEnd={viewSwitch} bulk={actions.bulk} loading={model.loading} empty={empty} onOpen={actions.onOpen} />
           </>
         ) : (
           <OrdersSheet
@@ -217,7 +236,8 @@ function Page() {
             bulk={actions.bulk}
             live={{ lastChange: model.lastChange, flashKeys: model.flashKeys }}
             loading={model.loading}
-            error={model.problem}
+            error={problem}
+            empty={empty} // N33
           />
         )}
       </SheetPicturesProvider>

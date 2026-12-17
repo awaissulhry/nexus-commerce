@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { notMoney } from '@nexus/factory-domain/money/marked'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { LATE_REASONS, LATE_STATES } from '@nexus/factory-domain/production/baskets/signals'
 import { TEAM_ASK_KINDS } from '@nexus/factory-domain/production/baskets/team-day'
 import { HANDOVER_TOPICS } from '@nexus/factory-domain/production/dispatch/handover'
@@ -123,6 +124,8 @@ export const boardContract = defineContract({
     teamId: id().optional(),
     departmentId: id().optional(),
     salesOrderId: id().optional(),
+    /** N33: the office's filter bar (factory-domain views/filters, BASKET_BOARD_FILTERS). The floor has none. */
+    f: filterTerm(),
   }),
   response: {
     200: output({

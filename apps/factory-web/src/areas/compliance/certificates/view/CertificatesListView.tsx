@@ -120,7 +120,7 @@ function CertificatesList({ model, actions }: { model: CertificatesListModel; ac
           <Link className="fw-q-name fw-q-code" href={certificateHref(model.prefix, data.id)} tabIndex={-1}>
             {data.number}
           </Link>
-          <span className="fw-q-hint">{data.modelReference ?? '—'}</span>
+          <span className="fw-q-hint">{data.modelHidden ? t('field.modelHidden') : (data.modelReference ?? '—')}</span>
         </span>
       ) : null
     const StandardCell = ({ data }: ICellRendererParams<Certificate>) =>

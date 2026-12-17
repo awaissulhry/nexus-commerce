@@ -123,6 +123,25 @@ afterAll(async () => {
   await h?.close()
 }, 60_000)
 
+describe('N33: the filter bar of the office board', () => {
+  const board = (who: string, f: string) => ok(who, 'GET', `/production/baskets/board?f=${encodeURIComponent(f)}`)
+  const idsOf = (answer: Json) => cardsOf(answer).map((card) => card.bundleId as string).sort()
+
+  it('keeps exactly the cards that say it: a customer, a state, a mark; and 400 for a field the board does not know', async () => {
+    const all = cardsOf(await ok('everyCustomer', 'GET', '/production/baskets/board'))
+    const customerOf = new Map((await admin<{ id: string; party: string }>(`SELECT b.id, o."partyId" AS party FROM "Bundle" b JOIN "WorkOrderSize" s ON s.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = s."salesOrderLineId" JOIN "SalesOrder" o ON o.id = l."orderId"`)).map((row) => [row.id, row.party]))
+    expect(idsOf(await board('everyCustomer', `customer:${A.p1}`))).toEqual(all.filter((card) => customerOf.get(card.bundleId) === A.p1).map((card) => card.bundleId).sort())
+    expect(idsOf(await board('everyCustomer', 'state:READY')).length).toBeLessThanOrEqual(all.length)
+    expect(idsOf(await board('everyCustomer', 'mark:PROBLEM'))).toEqual(all.filter((card) => card.problem).map((card) => card.bundleId).sort())
+    expect((await call('everyCustomer', 'GET', '/production/baskets/board?f=worker:X')).statusCode).toBe(400)
+  })
+
+  it('BRAND WALL: a person limited to P2 that asks for P1 finds nothing; the floor’s board takes no filter (403)', async () => {
+    expect(idsOf(await board('onlyP2', `customer:${A.p1}`))).toEqual([])
+    expect((await call('lead', 'GET', '/production/baskets/board?f=mark:LATE')).statusCode).toBe(403)
+  })
+})
+
 describe('the brand wall on the office board (workorders.view)', () => {
   it('a person limited to P1 sees P1’s baskets with the customer’s name; one limited to P2 sees none of them', async () => {
     const p1 = await ok('onlyP1', 'GET', '/production/baskets/board')

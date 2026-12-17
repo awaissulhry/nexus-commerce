@@ -139,5 +139,11 @@
     "ofMax": "of {max}",
     "people_one": "person",
     "people_other": "people"
+  },
+  "bar": {
+    "state": {
+      "NOT_STARTED": "Not started",
+      "STARTED": "In work"
+    }
   }
 }

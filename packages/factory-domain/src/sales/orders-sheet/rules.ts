@@ -13,6 +13,8 @@ import type { RequestStatus } from '../portal-ordering/rules'
 /** The sheet's filters (the design's O_FILTERS, + withdrawn on ask). `all` keeps every order but drafts and withdrawn ones. */
 export const SHEET_LIVES = ['all', 'drafts', 'incoming', 'confirmed', 'production', 'ready', 'shipped', 'delivered', 'withdrawn'] as const
 export type SheetLife = (typeof SHEET_LIVES)[number]
+/** N33: the filters that are ONE state each (every one but `all`), for the filter bar, where several may be picked at once. */
+export const SHEET_STATES = ['drafts', 'incoming', 'confirmed', 'production', 'ready', 'shipped', 'delivered', 'withdrawn'] as const satisfies readonly Exclude<SheetLife, 'all'>[]
 
 /**
  * What each filter keeps of the two records, by their status codes. `shipped` and `delivered` split SHIPPED and CLOSED orders by

@@ -140,12 +140,14 @@ export interface SheetQuery {
   readonly limit?: number
   /** owb-of-wf2 (W1): under All, the withdrawn orders too (the Sheet's Withdrawn chip; the List always). */
   readonly withdrawn?: boolean
+  /** N33: the filter bar's term. */
+  readonly f?: string
 }
 
 /** One page of the sheet (at most 100); the withdrawn orders only on ask, under All (hidden by default). */
 export function readSheet(api: ApiClient, query: SheetQuery, signal?: AbortSignal): Promise<SheetAnswer> {
   return api.get('/sales/orders/sheet', {
-    query: { life: query.life === 'all' ? undefined : query.life, q: query.q.trim() || undefined, partyId: query.partyId ?? undefined, cursor: query.cursor ?? undefined, limit: query.limit ?? 50, withdrawn: query.withdrawn && query.life === 'all' ? 'true' : undefined },
+    query: { life: query.life === 'all' ? undefined : query.life, q: query.q.trim() || undefined, partyId: query.partyId ?? undefined, cursor: query.cursor ?? undefined, limit: query.limit ?? 50, withdrawn: query.withdrawn && query.life === 'all' ? 'true' : undefined, f: query.f || undefined },
     schema: sheetAnswerSchema,
     signal,
   })

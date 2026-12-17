@@ -115,16 +115,18 @@ export const styleChoices =
       (row) => `${row.code} · ${row.name}`,
     )
 
-/** The sales orders of the list's rows, newest first. */
+/** The sales orders of the list's rows, newest first. `ref`: who reads the customer's own reference beside the number (everybody who reads the list, unless it keeps it back). */
 export const orderChoices =
-  (wall: (actor: Actor) => Prisma.SalesOrderWhereInput): ChoicesRead =>
-  ({ db, actor }, ask) =>
-    choicesOf(
+  (wall: (actor: Actor) => Prisma.SalesOrderWhereInput, ref: (actor: Actor) => boolean = () => true): ChoicesRead =>
+  ({ db, actor }, ask) => {
+    const refs = ref(actor)
+    return choicesOf(
       ask,
       ({ search, ids }, take) =>
-        db.salesOrder.findMany({ where: { AND: [wall(actor), ids ? { id: { in: [...ids] } } : {}, search ? { OR: [{ number: has(search) }, { customerRef: has(search) }] } : {}] }, orderBy: { id: 'desc' }, take, select: { id: true, number: true, customerRef: true } }),
-      (row) => (row.customerRef ? `${row.number} · ${row.customerRef}` : row.number),
+        db.salesOrder.findMany({ where: { AND: [wall(actor), ids ? { id: { in: [...ids] } } : {}, search ? { OR: [{ number: has(search) }, ...(refs ? [{ customerRef: has(search) }] : [])] } : {}] }, orderBy: { id: 'desc' }, take, select: { id: true, number: true, customerRef: true } }),
+      (row) => (refs && row.customerRef ? `${row.number} · ${row.customerRef}` : row.number),
     )
+  }
 
 /** The work orders of the list's rows, newest first. */
 export const workOrderChoices =

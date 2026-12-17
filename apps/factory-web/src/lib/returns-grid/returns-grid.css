@@ -33,7 +33,7 @@
   overflow: visible;
 }
 
-/* L10: the one free row above the grid (session 7's filter bar); empty, it takes no room */
+/* N33: the page's filter bar over the sheet; empty, it takes no room */
 .fw-rgr-filterslot:empty {
   display: none;
 }

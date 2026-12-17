@@ -209,6 +209,8 @@ export interface OrdersSheetProps {
   live?: { lastChange: string | null; flashKeys: readonly string[] }
   loading: boolean
   error: string | null
+  /** N33: what an empty sheet says in place of its own words ("No rows with these filters", with Clear); no "New order" row stands over it. */
+  empty?: ReactNode
   // ---- owb-of-lm1 (LOOK MATCH, lead S2 for S1's portal; additive, every one optional): the door's own controls in the sheet's card ----
   /** In the toolbar row, after "n orders · n piece lines" (the portal: Find an order…, + New row, Customise, Export; the office: the search). */
   toolbar?: ReactNode

@@ -139,5 +139,11 @@
     "ofMax": "di {max}",
     "people_one": "persona",
     "people_other": "persone"
+  },
+  "bar": {
+    "state": {
+      "NOT_STARTED": "Non iniziato",
+      "STARTED": "In lavorazione"
+    }
   }
 }

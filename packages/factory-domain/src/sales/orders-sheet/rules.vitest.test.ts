@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asksOfLines, decodeSheetCursor, encodeSheetCursor, linePlaceOf, materialWords, SHEET_LIFE_KEEPS, sheetLeatherOf, sheetLineKindOf, sheetMaterialWords, sheetOrder, sizesWords, type AskedLine } from './rules'
+import { asksOfLines, decodeSheetCursor, encodeSheetCursor, linePlaceOf, materialWords, SHEET_LIFE_KEEPS, SHEET_LIVES, SHEET_STATES, sheetLeatherOf, sheetLineKindOf, sheetMaterialWords, sheetOrder, sizesWords, type AskedLine } from './rules'
 
 /** owb-of1 (order workflow, plan.md § 5b, § 5c): the orders sheet's pure rules. */
 
@@ -8,6 +8,10 @@ const B = '0190f0e2-5151-7000-8000-0000000000b2'
 const line = (over: Partial<AskedLine> = {}): AskedLine => ({ id: A, styleId: 's-1', styleCode: 'MADEUP-JKT', colourwayId: 'c-1', colourName: 'Black', pieces: 5, ...over })
 
 describe('SHEET_LIFE_KEEPS', () => {
+  it('N33: the filter bar offers every state the tabs have, in their order; "all" is no state', () => {
+    expect([...SHEET_STATES]).toEqual(SHEET_LIVES.filter((life) => life !== 'all'))
+  })
+
   it('all keeps the Sent requests and every order but a withdrawn one; drafts and withdrawn only on ask', () => {
     expect(SHEET_LIFE_KEEPS.all.requests).toEqual(['SENT'])
     expect(SHEET_LIFE_KEEPS.all.orders).not.toContain('CANCELLED')

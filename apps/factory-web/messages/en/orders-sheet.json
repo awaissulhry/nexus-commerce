@@ -794,7 +794,8 @@
       "production": "In production",
       "ready": "Ready to ship",
       "shipped": "Shipped",
-      "delivered": "Delivered"
+      "delivered": "Delivered",
+      "withdrawn": "Withdrawn"
     },
     "tile": {
       "incoming": "Incoming",
@@ -946,7 +947,19 @@
       "hint": "Here you pick the columns you want to see.",
       "act": "Next step"
     },
-    "prices": "Prices"
+    "prices": "Prices",
+    "bar": {
+      "waits": {
+        "you": "Us",
+        "other": "The customer"
+      },
+      "kind": {
+        "CATALOGUE": "Catalogue product",
+        "DESCRIBED": "Described in words",
+        "CUSTOM": "Made to measure"
+      },
+      "person": "Person on the order"
+    }
   },
   "incoming": {
     "sentAsText": "Sent as text · product not picked",

@@ -183,8 +183,9 @@ const Q_MAX = 80
 /** The rows taken out are always asked for (`removed=1`): the fold at the case's foot shows them, each with its "Put it back". */
 export const readPortalGrid = (api: ApiClient, terms: GridTerms, signal?: AbortSignal): Promise<PortalGrid> =>
   api.get('/portal/returns/grid', { query: { tab: terms.tab, q: terms.q.trim().slice(0, Q_MAX) || undefined, removed: '1' }, schema: portalGridSchema, signal })
-export const readOfficeGrid = (api: ApiClient, terms: GridTerms & { readonly partyId: string | null }, signal?: AbortSignal): Promise<OfficeGrid> =>
-  api.get('/sales/returns/grid', { query: { tab: terms.tab, q: terms.q.trim().slice(0, Q_MAX) || undefined, partyId: terms.partyId ?? undefined, removed: '1' }, schema: officeGridSchema, signal })
+/** `f`: the office's filter bar (N33). */
+export const readOfficeGrid = (api: ApiClient, terms: GridTerms & { readonly f: string }, signal?: AbortSignal): Promise<OfficeGrid> =>
+  api.get('/sales/returns/grid', { query: { tab: terms.tab, q: terms.q.trim().slice(0, Q_MAX) || undefined, f: terms.f || undefined, removed: '1' }, schema: officeGridSchema, signal })
 
 /** A row of the read by its place, or null (its case left the tab, or the row is gone). */
 export function rowIn(grid: Grid | null, at: RowAt): GridRow | null {

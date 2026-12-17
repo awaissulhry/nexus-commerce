@@ -70,7 +70,7 @@ import '../returns-grid.css'
 /**
  * s4 (N28) — THE RETURNS SHEET, one part for both doors: the customer's Returns & claims (portal) and the office's Returns (Sales). On the
  * design system's NexusGrid with the Prices sheet's look (prices-sheet.css): tabs with counts, the toolbar "n cases · n rows", Find, Autosave,
- * Customise, Export, ONE free row for session 7's filter bar, the strip's bands, P rows (a case) and C rows (its rows), the totals row, the
+ * Customise, Export, the page's filter bar over it (N33), the strip's bands, P rows (a case) and C rows (its rows), the totals row, the
  * foot "n rows · Taken out (n) · Live". The money band only with the price right; without it it is not drawn and one sentence says why.
  * Under 640 px of its own room: cards. It types as the Prices sheet does: Enter or a key opens the cell, Enter saves it as ONE write, Esc
  * leaves; a refused text stays typed, with its words. No fetch: the page gives the read and carries out the acts (`ReturnsActs`).
@@ -112,8 +112,10 @@ export interface ReturnsGridViewProps {
   readonly onCustomise?: (column: ColumnId, shown: boolean) => void
   /** A small picture did not load (its address lives 60 seconds): the page asks for the ended ones again. */
   readonly onPictureFailed?: () => void
-  /** L10: the ONE free row over the grid, for session 7's filter bar. */
+  /** N33: the page's filter bar, over the sheet (drawn once, whatever the read: a filter that finds nothing or is refused is cleared there). */
   readonly filterSlot?: ReactNode
+  /** N33: what stands in place of the rows when the page's filters find none (useNoRows); else the sheet's own words. */
+  readonly noRows?: ReactNode
   /** No connection: the foot says "Offline", never the green "Live". */
   readonly offline?: boolean
   /** Drawn open from the start (a design case): the two amounts of a row, the big view of its photos, the fold "Taken out (n)". */
@@ -584,7 +586,7 @@ function Sheet(props: ReturnsGridViewProps) {
       <Input size="sm" touch={room === 'cards'} leadingIcon={<Search size={14} aria-hidden />} value={q} placeholder={t(`toolbar.find.${door}`)} aria-label={t(`toolbar.find.${door}`)} onChange={(event) => props.onQ(event.target.value)} />
     </span>
   )
-  const none = empty ? (
+  const nothing = (
     <p className="fw-rgr-none" role="status">
       {q.trim() ? t('none.search', { query: q.trim() }) : t('none.tab')}
       {q.trim() ? (
@@ -593,7 +595,8 @@ function Sheet(props: ReturnsGridViewProps) {
         </Button>
       ) : null}
     </p>
-  ) : null
+  )
+  const none = empty ? (props.noRows ?? nothing) : null
   const fold = taken.length > 0 ? <TakenOutFold taken={taken} open={outOpen} onOpen={setOutOpen} hands={hands} /> : null
   const foldList = taken.length > 0 && outOpen ? <TakenOutList taken={taken} hands={hands} /> : null
   const keys = useMemo<ListKey[]>(
@@ -638,9 +641,6 @@ function Sheet(props: ReturnsGridViewProps) {
           >
             {find}
           </GridToolbar>
-          <div className="fw-rgr-filterslot" data-slot="filters">
-            {props.filterSlot}
-          </div>
           {none}
         </>
       }
@@ -709,9 +709,6 @@ function Sheet(props: ReturnsGridViewProps) {
         <span className="fw-prs-foot">{counts}</span>
         {find}
       </div>
-      <div className="fw-rgr-filterslot" data-slot="filters">
-        {props.filterSlot}
-      </div>
       {none}
       <ReturnsCards cases={cases} door={door} t={t} locale={locale} hands={hands} caseMark={caseMark} onPhotos={onPhotos} onEdit={(item, line, column) => setWin({ kind: 'edit', caseKey: item.key, lineId: line.id, column })} />
       {fold && (
@@ -770,8 +767,12 @@ function Sheet(props: ReturnsGridViewProps) {
           }
         />
       )}
+      <div className="fw-rgr-filterslot" data-slot="filters">
+        {props.filterSlot}
+      </div>
+      {read === null && props.noRows}
       {/* Before the first read: that it reads, or only the failed read's banner — never an empty sheet as if it were the data. */}
-      {read === null && !props.error && (
+      {read === null && !props.error && !props.noRows && (
         <p className="fw-prs-loading" role="status">
           <Spinner size={14} />
           {t('page.reading')}

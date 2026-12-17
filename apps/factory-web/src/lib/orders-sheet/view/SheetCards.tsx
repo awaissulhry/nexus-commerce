@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { Pill, Skeleton } from '@nexus/ui/primitives'
 import type { Translate } from '../../i18n/messages'
 import type { Locale } from '../../i18n/locales'
@@ -28,7 +29,7 @@ import { dayWords, OrderPictureButton, UnreadDot, WhereChip } from './SheetCells
  * loading rows — never "No order here" before the answer. The state chip is the design's full chip (prototype v2.css `.chip` in the
  * card: 13 px, 26 px high; orders-sheet.css `.fw-osh-card-facts`).
  */
-export function SheetCards({ orders, kind, t, locale, onOpen, department, loading = false }: { orders: readonly OrdersSheetOrder[]; kind: SheetKind; t: Translate; locale: Locale; onOpen: (target: string) => void; department?: (no: number) => Department | null; loading?: boolean }) {
+export function SheetCards({ orders, kind, t, locale, onOpen, department, loading = false, empty }: { orders: readonly OrdersSheetOrder[]; kind: SheetKind; t: Translate; locale: Locale; onOpen: (target: string) => void; department?: (no: number) => Department | null; loading?: boolean; /** N33: in place of the part's own words. */ empty?: ReactNode }) {
   const say = useDepartmentWords()
   const lookup = department ?? ((no: number) => departmentByNo(fixedDepartments(say), no))
   if (orders.length === 0 && loading) {
@@ -47,7 +48,7 @@ export function SheetCards({ orders, kind, t, locale, onOpen, department, loadin
       </div>
     )
   }
-  if (orders.length === 0) return <p className="fw-osh-muted fw-osh-cards-empty">{t('part.empty')}</p>
+  if (orders.length === 0) return empty ? <>{empty}</> : <p className="fw-osh-muted fw-osh-cards-empty">{t('part.empty')}</p>
   return (
     <ul className="fw-osh-cards" aria-label={t('part.cards.label')}>
       {orders.map((order) => {

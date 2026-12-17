@@ -27,6 +27,8 @@ import { keysIn, MONEY_KEY, officeWorld, type Json, type OfficeWorld } from './t
  *         sales.measurements.view over the customer; a typed Draft / Sent line's `leather` (its Material choice, else its product's
  *         leathers, else a "New" line's order leathers; a text line none) only with orders.manage; a custom line's leather by its bare
  *         name (Q1b); a reader limited to another customer reads NONE of P1's lines — no place, no problem, no size file
+ *   SH-11 N33: the filter bar (`f`) only narrows — its rows are rows of the same list without it, the counts follow it, a customer the
+ *         reader does not reach finds nothing (no refusal that would name it), and a field the list does not know is 400
  */
 
 vi.setConfig({ testTimeout: 180_000 })
@@ -369,5 +371,41 @@ describe('SH-10 owr-s5-f1011: a line\'s place, size file and leather, each behin
       expect(text).not.toContain(SHEET_NAME)
       expect(text).not.toContain('"problem":true')
     }
+  })
+})
+
+describe('SH-11 the filter bar (N33)', () => {
+  const asked = (f: string, more = '') => `?limit=100${more}&f=${encodeURIComponent(f)}`
+  const idsOf = (page: { rows: Json[] }) => page.rows.map((row) => row.id as string)
+
+  it('one customer\'s orders and requests are the rows of that customer; the counts are their rows', async () => {
+    const all = await sheet('sales', '?limit=100')
+    const found = await sheet('sales', asked(`customer:${w.ids.p1}`))
+    expect(idsOf(found)).toEqual(idsOf({ rows: all.rows.filter((row) => row.party.id === w.ids.p1) }))
+    expect(found.rows.length).toBeGreaterThan(0)
+    expect(found.counts.all).toBe(found.rows.length)
+  })
+
+  it('several states at once are the rows of their tabs together, and never move the tabs\' counts', async () => {
+    const [plain, drafts, confirmed] = [await sheet('sales', '?limit=100'), await sheet('sales', '?limit=100&life=drafts'), await sheet('sales', '?limit=100&life=confirmed')]
+    const found = await sheet('sales', asked('status:drafts,confirmed'))
+    expect(idsOf(found).sort()).toEqual([...idsOf(drafts), ...idsOf(confirmed)].sort())
+    expect(found.counts).toEqual(plain.counts)
+  })
+
+  it('"waits for you" and "something new" keep exactly the rows that say it', async () => {
+    const all = await sheet('sales', '?limit=100')
+    expect(idsOf(await sheet('sales', asked('waits:you')))).toEqual(idsOf({ rows: all.rows.filter((row) => row.waitCounts.forYou > 0) }))
+    expect(idsOf(await sheet('sales', asked('unread:yes')))).toEqual(idsOf({ rows: all.rows.filter((row) => row.unread) }))
+  })
+
+  it('BRAND WALL: a role limited to another customer that asks for P1 finds no row and no count', async () => {
+    const found = await sheet('onlyP4', asked(`customer:${w.ids.p1}`))
+    expect(found.rows).toEqual([])
+    expect(Object.values(found.counts).every((count) => count === 0)).toBe(true)
+  })
+
+  it('a field this list does not know is refused in words', async () => {
+    expect((await w.get('sales', `/sales/orders/sheet${asked('price:1')}`)).statusCode).toBe(400)
   })
 })

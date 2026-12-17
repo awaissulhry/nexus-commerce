@@ -426,7 +426,8 @@
   },
   "kind": {
     "ALTERATION": "Alteration",
-    "REPAIR": "Repair"
+    "REPAIR": "Repair",
+    "RETURN": "Return or claim"
   },
   "line": {
     "changeReason": "Change the reason of line {seq}",
@@ -456,8 +457,6 @@
     "activeFilters": "Active filters",
     "bulkCopy_one": "Copy {count} number",
     "bulkCopy_other": "Copy {count} numbers",
-    "customerChip": "Customer: {name}",
-    "customerHidden": "A customer you cannot open",
     "failed": "Couldn’t load returns and repairs",
     "policy": "Return policy (Sales settings)",
     "policyHint": "Window, freight and reasons",
@@ -941,13 +940,8 @@
     }
   },
   "view": {
-    "inRepair": "Repairs in progress",
-    "late": "Goods late",
-    "openRepairs": "Open repairs",
-    "openReturns": "Open returns",
     "replacement": "Replacement to send",
-    "toInspect": "To inspect",
-    "waiting": "Waiting for goods"
+    "toInspect": "To inspect"
   },
   "woStatus": {
     "CANCELLED": "cancelled",
@@ -1027,5 +1021,14 @@
     "body": "The return closes as rejected. The customer reads your reason.",
     "reason": "Why (the customer reads it)",
     "submit": "Reject the return"
+  },
+  "bar": {
+    "due": "Goods due by",
+    "undecided": "Not decided yet",
+    "source": {
+      "OFFICE": "The office",
+      "PORTAL": "The customer’s portal",
+      "LINK": "A claim link"
+    }
   }
 }

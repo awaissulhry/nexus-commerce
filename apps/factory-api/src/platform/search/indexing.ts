@@ -156,12 +156,15 @@ export const WALL_REREAD = Object.freeze({
   recordTypes: Object.freeze(['WorkOrder', 'CutOrder', 'Inspection', 'QualityHold', 'Nonconformance', 'SubcontractOrder', 'Message']),
 })
 
-async function rereadForTheWall(database: FactoryDatabase, indexers: readonly SearchIndexer[], tenantId: string, requestId: string): Promise<boolean> {
+/** Session 7, 2026-12: the certificates that name their model are marked too (indexers/certificate.ts). */
+export const CERTIFICATE_REREAD = Object.freeze({ key: 'search-wall-certificates', recordTypes: Object.freeze(['Certificate']) })
+
+async function rereadForTheWall(database: FactoryDatabase, indexers: readonly SearchIndexer[], tenantId: string, requestId: string, reread: { readonly key: string; readonly recordTypes: readonly string[] }): Promise<boolean> {
   const done = await asSystem(database, tenantId, requestId, (client) =>
-    client.auditLog.findFirst({ where: { recordType: 'Tenant', recordId: tenantId, action: 'search.rebuild', idempotencyKey: { startsWith: `${WALL_REREAD.key}-` } }, select: { id: true } }),
+    client.auditLog.findFirst({ where: { recordType: 'Tenant', recordId: tenantId, action: 'search.rebuild', idempotencyKey: { startsWith: `${reread.key}-` } }, select: { id: true } }),
   )
   if (done) return false
-  await rebuildIndex(callerFor(database, systemContext(tenantId, requestId)), indexers, { recordTypes: WALL_REREAD.recordTypes, key: WALL_REREAD.key })
+  await rebuildIndex(callerFor(database, systemContext(tenantId, requestId)), indexers, { recordTypes: reread.recordTypes, key: reread.key })
   return true
 }
 // ---- end B-PR-08a
@@ -182,7 +185,7 @@ export async function indexNewTenants(options: { readonly database: FactoryDatab
       // Built once: a tenant whose index was ever rebuilt (its `search.rebuild` audit rows) is kept current by the events.
       const built = await asSystem(options.database, tenantId, requestId, (client) => client.auditLog.findFirst({ where: { recordType: 'Tenant', recordId: tenantId, action: 'search.rebuild' }, select: { id: true } }))
       if (built) {
-        if (await rereadForTheWall(options.database, options.indexers, tenantId, requestId)) rereads++ // B-PR-08a part 2
+        for (const reread of [WALL_REREAD, CERTIFICATE_REREAD]) if (await rereadForTheWall(options.database, options.indexers, tenantId, requestId, reread)) rereads++ // B-PR-08a part 2
         continue
       }
       const outcome = await rebuildIndex(callerFor(options.database, systemContext(tenantId, requestId)), options.indexers, { recordTypes: null, key: requestId })

@@ -4,6 +4,7 @@ import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { SALES_ORDER_STATUSES } from '@nexus/factory-domain/sales/orders/orders' // N16
 import { SHEET_ASK_COLUMNS, SHEET_LINE_KINDS, SHEET_LIVES } from '@nexus/factory-domain/sales/orders-sheet/rules'
 import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // owr-a-f15b (W10): a line's kind
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { newsCounts, waitCounts } from './page-contract' // s3-page (N14, N15)
 
 /**
@@ -186,6 +187,7 @@ export const orderSheetContract = defineContract({
     limit: z.coerce.number().int().min(1).max(SHEET_LIMIT).default(50),
     /** owb-of-wf2 (W1): `true` under `life=all` adds the withdrawn rows (the toolbar's Withdrawn chip, prototype sheet.js showGone). */
     withdrawn: z.enum(['true', 'false']).optional(),
+    f: filterTerm(), // N33: the filter bar
   }),
   response: {
     200: output({

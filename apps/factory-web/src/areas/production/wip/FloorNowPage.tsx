@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import { termOfAddress } from '../../../list-frame/filters/model' // N33
 import { countWorkOrders, getSiteWip, listWorkOrders, type SiteWip, type WorkOrderCounts, type WorkOrderRow } from '../_shared/api'
 import { downloadText, useCoalesced, useLive } from '../_shared/hooks'
 import { abilitiesOf, liveTouches, readProblem } from '../_shared/model'
 import { getLines, type LinesOverview } from '../reports/api'
 import { lineScopeOf, stepLine } from '../reports/model'
 import type { LineHours } from './api'
-import { bundleHref, floorBoardsCan, lineTvHref, mixedSectionsCan, stuckCsv, targetDraft, tvLine, withNextPage } from './model'
+import { bundleHref, floorBoardsCan, lineTvHref, mixedSectionsCan, stuckCsv, targetDraft, tvLine, withNextPage, withTerms } from './model'
 import { useFloorBoards } from './use-floor-boards'
 import type { HeatCellPick, HeatPanelModel } from './view/HeatPanel'
 import { FloorNowView, type FloorNowModel } from './view/FloorNowView'
@@ -19,7 +20,6 @@ import { cuttingPageHref, cuttingRoomCan } from './cutting/model'
 import { useCuttingRoom } from './cutting/use-cutting-room'
 // F-PR-17: Floor now's customer filter (the Production pages' one filter).
 import { useProductionCustomers } from '../_shared/customer/use-customers'
-import { withParty } from '../_shared/customer/model'
 
 /**
  * `/w/<company>/production/floor` (SCR-073): reads the open work orders' WIP at the person's sites (GET
@@ -39,6 +39,7 @@ export function FloorNowPage() {
   const prefix = pathname.replace(/\/production\/floor\/?$/, '')
   const can = useMemo(() => abilitiesOf(session.permissions), [session.permissions])
   const lineScope = useMemo(() => lineScopeOf(params), [params])
+  const query = params?.toString() ?? ''
   // F-PR-17: the customer filter narrows the work in progress, the tiles, the late work orders and the stuck bundles; the
   // sections that add up every customer (line totals) open only for a person who reaches every customer.
   const customers = useProductionCustomers('floor')
@@ -52,7 +53,8 @@ export function FloorNowPage() {
   const [asOf, setAsOf] = useState<string | null>(null)
   // B-W2b-66.
   const boardsCan = useMemo(() => mixedSectionsCan(floorBoardsCan(session.permissions), everyCustomer), [session.permissions, everyCustomer])
-  const boards = useFloorBoards(api, boardsCan, partyId)
+  const f = termOfAddress(params) // N33: the stuck list's filter bar
+  const boards = useFloorBoards(api, boardsCan, partyId, f)
   const [cell, setCell] = useState<HeatPanelModel['cell']>(null)
   const [targets, setTargets] = useState<(TargetsDialogModel & { lineId: string; day: string }) | null>(null)
   // B-W2b-130.
@@ -113,10 +115,11 @@ export function FloorNowPage() {
   )
 
   const setScope = useCallback(
-    // F-PR-17: a line picked keeps the customer filter.
-    (lineId: string | null) => router.replace(withParty(`${prefix}/production/floor${lineId ? `?line=${encodeURIComponent(lineId)}` : ''}`, partyId ?? null), { scroll: false }),
-    [router, prefix, partyId],
+    // F-PR-17: a line picked keeps the customer filter. N33: and the stuck list's bar.
+    (lineId: string | null) => router.replace(`${prefix}/production/floor${withTerms(query, { line: lineId })}`, { scroll: false }),
+    [router, prefix, query],
   )
+  const setTerm = useCallback((term: string) => router.replace(`${prefix}/production/floor${withTerms(query, { f: term })}`, { scroll: false }), [router, prefix, query])
 
   // [ and ] (design production.floor keyboard): the previous / next line; t (B-W2b-66) the line TV; not while typing.
   const cards = lines.value?.lines ?? null
@@ -175,7 +178,7 @@ export function FloorNowPage() {
     customers: customers.state,
     moreWip,
     lineScope,
-    boards: { ...boards.state, can: boardsCan, cell, targets },
+    boards: { ...boards.state, can: boardsCan, cell, targets, f },
     ...(cuttingCan.view ? { cutting: { prefix, read: cutting.state, cuttingHref: cuttingPageHref(prefix) } } : {}),
   }
   return (
@@ -194,6 +197,7 @@ export function FloorNowPage() {
         onSaveTargets: (changes) => (targets ? boards.saveTargets({ lineId: targets.lineId, date: targets.day, hours: changes }) : Promise.resolve(null)),
         onCell: openCell,
         onCloseCell: () => setCell(null),
+        onStuckFilter: setTerm,
         onOpenBundle: (row) => router.push(bundleHref(prefix, row)),
         onExportStuck: (rows, head) => downloadText('stuck-bundles.csv', stuckCsv(rows, head)),
         onRetryCutting: cutting.load,
