@@ -6,6 +6,7 @@ import { byOpenThenNewest, isOpen, priceListOpen, WHERE_USED_KINDS, WHERE_USED_P
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { CERTIFICATE_SCOPE } from '../../compliance/certificates/certificates'
 import { contextOf, readStyle } from '../styles/store'
 import { workOrderWhere } from '../../production/work-orders/scope' // B-PR-37
 
@@ -201,7 +202,7 @@ async function certificates(db: Reader, actor: Actor, styleId: string): Promise<
   if (coverage.length === 0) return groupOf('CERTIFICATES', [])
   const rows = await db.certificate.findMany({
     where: {
-      AND: [{ id: { in: [...new Set(coverage.map((row) => row.certificateId))] } }, scopeWhere(actor, WHERE_USED_PERMISSION.CERTIFICATES, { company: { field: 'companyId', nullable: true } }) as Prisma.CertificateWhereInput],
+      AND: [{ id: { in: [...new Set(coverage.map((row) => row.certificateId))] } }, scopeWhere(actor, WHERE_USED_PERMISSION.CERTIFICATES, CERTIFICATE_SCOPE) as Prisma.CertificateWhereInput],
     },
     select: { id: true, number: true, status: true, companyId: true, validTo: true, notifiedBodyName: true, standard: true },
   })

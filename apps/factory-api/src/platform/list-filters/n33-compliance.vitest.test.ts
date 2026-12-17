@@ -13,6 +13,9 @@ import { listRequests } from '../../modules/compliance/declarations-asked/read'
 import { listProfiles } from '../../modules/compliance/material-profiles/profiles'
 import { claimCounts, listClaims } from '../../modules/compliance/claims/reads'
 import { gateFeed } from '../../modules/compliance/gates/events'
+import { comingUp } from '../../modules/insights/coming-up'
+import { whereUsed } from '../../modules/product/where-used/where-used'
+import { datedFor } from '../alerts/evaluators'
 import { statusActions, statusBoard, statusExpiries } from '../../modules/compliance/status/board'
 import { countEntries, listEntries } from '../../modules/compliance/register/register'
 import { listFiles } from '../../modules/compliance/techfiles/files'
@@ -71,24 +74,24 @@ describe('N33 — the compliance lists', () => {
     expect(seen[1]).toContain(brand)
   })
 
-  it('the brand wall on a certificate’s own page, its parts, its renewal, a change of a standard and "What expires next"', async () => {
+  it('the brand wall on every read of a certificate: its page, its parts, its renewal, a change of a standard, "What expires next", Home, "Where used" and its alert', async () => {
     const brand = '0190f0e2-7777-7000-8000-000000000001'
     const id = '0190f0e2-7777-7000-8000-000000000002'
     const day = new Date('2026-01-01')
     const row = { id, companyId: null, holderPartyId: null, standard: 'EN 17092-3:2020', number: 'C-1', status: 'VALID', validFrom: day, validTo: day, createdAt: day, updatedAt: day, statusChangedAt: null, notifiedBodyId: null, notifiedBodyNumber: '0000', performanceLevels: null, baseCertificateId: null, successorId: id, successor: { id, number: 'C-2', validFrom: day, validTo: day, status: 'VALID' }, renews: null }
-    const asked = async (parties: 'all' | string[], read: (db: never, actor: never, context: never) => Promise<unknown>) => {
-      const seen: Record<string, string[]> = { certificate: [], certificateCoverage: [], sustainabilityClaim: [], supplierDeclarationRequest: [] }
+    const asked = async (parties: 'all' | string[], read: (db: never, actor: never, context: never, caller: never) => Promise<unknown>, rows: Readonly<Record<string, unknown[]>> = {}) => {
+      const seen: Record<string, string[]> = { certificate: [], certificateCoverage: [], sustainabilityClaim: [], supplierDeclarationRequest: [], style: [] }
       const spied = Object.fromEntries(Object.keys(seen).map((model) => [model, new Proxy({}, {
         get: (_, method: string) => async (args: { where?: unknown }) => {
           if (method === 'findMany' || method === 'count') seen[model]!.push(JSON.stringify(args.where))
           if (method === 'count') return 3
-          return model === 'certificate' && method.startsWith('findUnique') ? row : []
+          return method.startsWith('findUnique') || method === 'findFirst' ? (model === 'certificate' ? row : { id, companyId: null, brandPartyId: null, sizeScaleId: null, measurementTemplateId: null, copiedFromStyleId: null, copiedFromRevisionId: null }) : (rows[model] ?? [])
         },
       })]))
-      const caller = askOnlyCaller({ ...spied } as never, ['compliance.certificates.view']) as unknown as { factoryContext: { grants: { parties: unknown }[] } }
-      caller.factoryContext.grants[0]!.parties = parties
       const db = new Proxy(client as object, { get: (target, key: string) => spied[key] ?? (target as Record<string, unknown>)[key] })
-      const answer = await read(db as never, actorOf(caller.factoryContext as never) as never, caller.factoryContext as never)
+      const caller = askOnlyCaller(db as never, ['compliance.certificates.view', 'compliance.certificates.manage', 'product.styles.view']) as unknown as { factoryContext: { grants: { parties: unknown }[] } }
+      caller.factoryContext.grants[0]!.parties = parties
+      const answer = await read(db as never, actorOf(caller.factoryContext as never) as never, caller.factoryContext as never, caller as never)
       return { answer, seen }
     }
     // Its page: the names of the customers the person works with; the count as it is, as the list says it.
@@ -111,6 +114,15 @@ describe('N33 — the compliance lists', () => {
     expect(calendar.seen.supplierDeclarationRequest!.join()).toContain('partyId')
     const board = await asked([brand], (db, _actor, context) => statusExpiries({ factoryContext: context, withClient: (work: (client: never) => unknown) => work(db) } as never, {}))
     expect(board.seen.sustainabilityClaim!.join()).toContain('brandPartyId')
+    // Home "Coming up", "Where used" of a style, and the alert of a certificate that expires.
+    const tomorrow = new Date(Date.now() + 2 * 86_400_000)
+    const others = { certificate: [{ id, number: 'C-1', companyId: id, holderPartyId: '0190f0e2-7777-7000-8000-000000000003', validTo: tomorrow }] }
+    const coming = await asked([brand], (_db, _actor, _context, caller) => comingUp(caller, {}), others)
+    expect(coming.seen.certificate!.join()).toContain('holderPartyId')
+    expect(JSON.stringify(coming.answer)).not.toContain('C-1')
+    expect((await asked([brand], (_db, _actor, _context, caller) => whereUsed(caller, id), { certificateCoverage: [{ certificateId: id, sizes: [], status: 'ACTIVE' }] })).seen.certificate!.join()).toContain('holderPartyId')
+    const alert = await asked('all', (db) => datedFor('CERTIFICATE_EXPIRING', db, { companyId: null, siteId: null, threshold: { daysBefore: 90, workingDays: false } } as never, new Date()), others)
+    expect(alert.answer).toMatchObject([{ label: 'C-1', scope: { partyId: others.certificate[0]!.holderPartyId } }])
   })
 
   it('the accident log: "to tell" and the order are decided over every accident, not over the page', () => {
