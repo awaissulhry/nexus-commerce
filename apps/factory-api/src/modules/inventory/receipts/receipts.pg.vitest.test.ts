@@ -601,3 +601,57 @@ describe('the walls: office only, the caller\'s companies and sites, its tenant'
     expect((await ok('limitedOwn', 'GET', '/inventory/receipts')).receipts.map((row: Json) => row.id)).not.toContain(own.id)
   })
 })
+
+describe('N33: the filter bars of the receipts (`?f=`) and of the expected lines, and their choices', () => {
+  let cotton: Awaited<ReturnType<typeof makeOrder>>
+  let mixed: Awaited<ReturnType<typeof makeOrder>>
+  const lining = (): LineSpec => ({ itemId: A.lining, colourId: A.liningGRY, quantity: '30', uom: 'M', unitPrice: '3.000000' })
+  const enc = encodeURIComponent
+  beforeAll(async () => {
+    cotton = await makeOrder('SENT', [lining()])
+    mixed = await makeOrder('CONFIRMED', [leatherLine('100'), lining()])
+    await ok('manager', 'POST', '/inventory/receipts', { purchaseOrderId: cotton.id, lines: [{ purchaseOrderLineId: cotton.lines[0], lots: [{ quantity: '10' }] }] }, 201)
+  })
+
+  it('the bar and the search ask every open order, not the first ones read; a line the bar leaves out is not listed with its order', async () => {
+    const lines = async (query: string) => (await ok('manager', 'GET', `/inventory/receipts/expected?${query}`)).lines.map((line: Json) => line.purchaseOrderLineId)
+    // One order at a time: the newest order is still found.
+    expect(await lines(`limit=1&q=${enc(mixed.number)}`)).toEqual(mixed.lines)
+    expect(await lines(`f=${enc(`purchaseOrder:${mixed.id};material:${A.lining}`)}`)).toEqual([mixed.lines[1]])
+    expect(await lines(`f=${enc(`purchaseOrder:${mixed.id},${cotton.id};status:PARTLY_RECEIVED`)}`)).toEqual([cotton.lines[0]])
+    expect(await lines(`f=${enc(`purchaseOrder:${mixed.id};due:late`)}`)).toEqual([])
+    expect(await lines(`f=${enc(`purchaseOrder:${mixed.id};due:next-30-days`)}`)).toEqual(mixed.lines)
+    // Every page together is every line, once.
+    const seen: string[] = []
+    let cursor: string | null = null
+    do {
+      const page: Json = await ok('manager', 'GET', `/inventory/receipts/expected?limit=1&f=${enc(`supplier:${A.supplier}`)}${cursor ? `&cursor=${cursor}` : ''}`)
+      seen.push(...page.lines.map((line: Json) => line.purchaseOrderLineId))
+      cursor = page.nextCursor
+    } while (cursor)
+    expect(new Set(seen).size).toBe(seen.length)
+    expect(seen).toEqual(expect.arrayContaining([...cotton.lines, ...mixed.lines]))
+  })
+
+  it('the list and the tiles answer the same receipts; a bar never opens the wall', async () => {
+    const f = enc(`purchaseOrder:${cotton.id};material:${A.lining};received:today`)
+    expect((await ok('manager', 'GET', `/inventory/receipts?f=${f}`)).receipts).toHaveLength(1)
+    expect((await ok('manager', 'GET', `/inventory/receipts/counts?f=${f}`)).counts).toMatchObject({ posted: 1, reversed: 0 })
+    for (const session of ['companyB', 'otherTenant', 'limitedOther']) {
+      expect((await ok(session, 'GET', `/inventory/receipts?f=${f}`)).receipts).toEqual([])
+      expect((await ok(session, 'GET', `/inventory/receipts/counts?f=${f}`)).counts.posted).toBe(0)
+      expect((await ok(session, 'GET', `/inventory/receipts/expected?f=${enc(`purchaseOrder:${mixed.id}`)}`)).lines).toEqual([])
+    }
+  })
+
+  it('offers only the suppliers, orders and materials of the receipts and the lines the person reads', async () => {
+    const choices = async (session: string, list: string, field: string) => (await ok(session, 'GET', `/list-filters/${list}/${field}`)).choices.map((choice: Json) => choice.value)
+    for (const list of ['warehouse.receipts', 'warehouse.receipts.2']) {
+      expect(await choices('limitedOwn', list, 'supplier')).toEqual([A.supplier])
+      expect(await choices('limitedOwn', list, 'purchaseOrder')).toContain(cotton.id)
+      expect(await choices('limitedOther', list, 'purchaseOrder')).toEqual([])
+      expect(await choices('limitedOther', list, 'supplier')).not.toContain(A.supplier)
+    }
+    expect((await call('viewer', 'GET', '/list-filters/warehouse.receipts.2/supplier')).statusCode).toBe(403)
+  })
+})

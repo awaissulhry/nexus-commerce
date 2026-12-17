@@ -24,6 +24,10 @@ import { colourRowsOf, gridLinesOf } from './record/lines/key'
 import { REQUEST_STATE_WORDS, requestStateOf, type PortalRequestState } from '@nexus/factory-domain/sales/portal-requests/state'
 // F-CQ-102: the quotes list's group term and the "ends soon" days — the before-order rule's own (B-CQ-001).
 import { ENDS_SOON_DAYS, QUOTE_GROUP_TERMS, type QuoteGroupTerm } from '@nexus/factory-domain/sales/before-order/groups'
+// N33: the filter bar above the list.
+import { addDays } from '@nexus/factory-domain/sales/quotes/quotes'
+import { QUOTE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import { addressBar, olderWindow, valuesIn, withoutField } from '../../../list-frame/filters/model'
 
 /**
  * The quotes screens' pure rules (SCR-034 list, SCR-035 record; B-W1-21, B-W1-24): what a person may see of the money
@@ -160,7 +164,7 @@ export type QuoteTile = (typeof QUOTE_TILES)[number]
 export interface ListFilters {
   status: QuoteStatus | null
   mine: boolean
-  /** Sent quotes whose offer ends within 7 days (filtered here: the API filters by status). */
+  /** Sent quotes whose offer ends within 7 days (N33: the server's filter). */
   expiring: boolean
   q: string
   /** F-SA-224: one customer's quotes (`?party=`, the Sales lists' one customer filter); none: every customer. */
@@ -171,12 +175,40 @@ export interface ListFilters {
    * purpose (a host's default no longer applies); absent: the host's default (Sales › Quotes: every state).
    */
   group?: QuoteGroupTerm | null
-  /** The order (`?sort=`): Most urgent first, Newest first (the server's default), Valid until soonest (the loaded rows). */
+  /** The order (`?sort=`): Most urgent first, Newest first (the server's default), Valid until soonest (N33: the server's, over the whole list). */
   sort?: QuoteListSort | null
   // ---- end F-CQ-102
+  /** N33: the filter bar's term (`?f=`): what it holds beside the older single terms above (QUOTES_BAR.term is the whole bar). */
+  f: string
 }
 
-export const NO_FILTERS: ListFilters = { status: null, mine: false, expiring: false, q: '', party: null }
+export const NO_FILTERS: ListFilters = { status: null, mine: false, expiring: false, q: '', party: null, f: '' }
+
+// ---- N33: the filter bar. ONE customer stays `?party=` and ONE state `?status=` (the tiles, the saved views and the rest of the page
+// read them); `?expiring=1` shows as its days (today to 7 days on) and the server keeps those quotes over the whole list.
+export const QUOTES_BAR = addressBar<typeof QUOTE_FILTERS, ListFilters>(QUOTE_FILTERS, {
+  single: { customer: 'party', status: 'status' },
+  older: { validUntil: (filters) => (filters.expiring ? olderWindow(romeToday(), addDays(romeToday(), ENDS_SOON_DAYS)) : null) },
+  cleared: { expiring: false },
+})
+
+/** The bar changed. A state picked in it looks in every quote, not inside a group ("Not closed"); none any more: the group the list opens with. */
+export function barChange(filters: ListFilters, term: string): ListFilters {
+  const next: ListFilters = { ...filters, ...QUOTES_BAR.change(filters, term) }
+  if (valuesIn(QUOTE_FILTERS, term, 'status').length > 0) return { ...next, group: null }
+  if (valuesIn(QUOTE_FILTERS, QUOTES_BAR.term(filters), 'status').length > 0) delete next.group
+  return next
+}
+
+/** What the bar adds to a tile's own terms: everything but the state (and, for "Expiring", the last day), which the tile says itself. */
+export function tileBarTerm(tile: QuoteTile, f: string): string {
+  const open = withoutField(f, 'status')
+  return tile === 'expiring' ? withoutField(open, 'validUntil') : open
+}
+
+/** A tile is pressed: its own terms; the customer and the rest of the bar stay. */
+export const tileFilters = (tile: QuoteTile, filters: ListFilters): ListFilters => ({ ...filtersOfTile(tile), party: filters.party ?? null /* F-SA-224 */, f: tileBarTerm(tile, filters.f) })
+// ---- end N33
 
 export function filtersOfTile(tile: QuoteTile): ListFilters {
   switch (tile) {
@@ -201,8 +233,9 @@ export function tileOfFilters(filters: ListFilters): QuoteTile | null {
   }) ?? null
 }
 
+/** What narrows the list beside its filter bar (N33: the customer, the state and the days are in the bar, which says and clears its own). */
 export function activeFilterCount(filters: ListFilters): number {
-  return (filters.status ? 1 : 0) + (filters.mine ? 1 : 0) + (filters.expiring ? 1 : 0) + (filters.q.trim() ? 1 : 0) + (filters.party ? 1 : 0) /* F-SA-224 */
+  return (filters.mine ? 1 : 0) + (filters.q.trim() ? 1 : 0)
 }
 
 /** Rows the expiring filter keeps: sent, valid until today + 7 days at most, not past. */
@@ -251,7 +284,7 @@ function sumsByCurrency(rows: readonly QuoteListRow[]): { readonly currency: str
 
 // ---- F-CQ-102 (customer page › Quotes & incoming, 10-design §3.3, §4.2–4.4; settles C4, C5, C6, C32, C33, C34): the Quotes list's
 // terms and its row in words — the group (`group`: the band's doors, "Not closed" = LIVE), the order (`sort`: Most urgent first on the
-// server, Newest first, Valid until soonest on the loaded rows), the ONE chips cell "Where it is" (≤ 3 chips: the state and who it
+// server, Newest first, Valid until soonest), the ONE chips cell "Where it is" (≤ 3 chips: the state and who it
 // waits on, the one fact that matters now, what the customer sees in its portal; then a quiet line) and the date cell. Shared by
 // Sales › Quotes and the customer's tab (one list, two hosts). Pure: the view says the words. No amount in any chip (money wall);
 // no person and no approver role (C4, C32); a quote's age in calendar days (C33).
@@ -266,19 +299,8 @@ export const isQuoteListSort = (value: string | null | undefined): value is Quot
 /** The urgent read refused above 2,000 quotes (B-CQ-011, `querystring/sort`): its own words; the view offers Newest first. */
 export const URGENT_TOO_MANY = 'list.sort.tooMany'
 
-/** The server's order term of a sort: only Most urgent first is one (newest is its default; Valid until sorts the loaded rows). */
-export const serverSortOf = (sort: QuoteListSort | null | undefined): 'urgent' | undefined => (sort === 'urgent' ? 'urgent' : undefined)
-
-/** The rows in the order the list draws them: "Valid until, soonest first" sorts the loaded rows (none last); else the server's order. */
-export function sortedQuotes<T extends Pick<QuoteListRow, 'id' | 'validUntil'>>(rows: readonly T[], sort: QuoteListSort | null | undefined): T[] {
-  if (sort !== 'valid') return [...rows]
-  return [...rows].sort((a, b) => {
-    if (a.validUntil === b.validUntil) return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
-    if (a.validUntil === null) return 1
-    if (b.validUntil === null) return -1
-    return a.validUntil < b.validUntil ? -1 : 1
-  })
-}
+/** The server's order term of a sort (newest is its default; N33: Valid until is the server's too). */
+export const serverSortOf = (sort: QuoteListSort | null | undefined): 'urgent' | 'valid' | undefined => (sort === 'urgent' || sort === 'valid' ? sort : undefined)
 
 /** Whole calendar days in Rome from an instant to `today` (0: today; never negative). */
 export const daysSince = (instant: string, today: string): number => Math.max(0, daysUntil(today, romeToday(new Date(instant))))

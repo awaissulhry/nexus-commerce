@@ -1,18 +1,23 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
 import { listCodeOf, listFieldProblems, validityProblems, type PriceListKind, type PriceListState } from '@nexus/factory-domain/sales/pricelists/pricelists'
 import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+// N33: the filter bar.
+import { PRICE_LIST_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import { rowTest } from '@nexus/factory-domain/views/filters/spec'
+import { asksOf, choiceOf, filterWhere } from '../../../platform/list-filters/where'
+import { PARTY_SCOPE } from '../../parties/store'
 import { serverClock } from '../../../core/time'
 import { mayWrite as mayWriteParty } from '../../parties/store'
 import { officeContextOf, type Reader } from '../quotes/store'
 import { assignmentStartsOf, givePriceListInCommand } from './assignments'
-import { assertMayChangeList, dayValue, LIST_COLUMNS, LIST_SCOPE, listRowsOf, lockList, readListFor, versionsOf, versionViewOf, type ListRow } from './store'
+import { assertMayChangeList, dayValue, LIST_COLUMNS, LIST_SCOPE, listRowsOf, lockList, readListFor, versionsOf, versionViewOf, type ListRow, type ListRowView } from './store'
 
 /**
  * Price lists (B-W2a-19; SAL-165; design sales.pricelists: the list with its tiles, "New price list", the record's
@@ -61,20 +66,37 @@ export interface ListListsQuery {
   readonly kind?: PriceListKind | undefined
   readonly state?: PriceListState | undefined
   readonly q?: string | undefined
+  readonly f?: string | undefined
 }
+
+/** N33: the lists this reader may see (the wall of the list and of its bar's choices). */
+export const priceListWall = (actor: Actor): Prisma.PriceListWhereInput => scopeWhere(actor, PRICE_LISTS_VIEW, LIST_SCOPE) as Prisma.PriceListWhereInput
+/** N33: the customers of those lists the reader's own right reaches: a person limited to one customer never asks for another. */
+export const priceListCustomers = (actor: Actor): Prisma.PartyWhereInput => ({ AND: [scopeWhere(actor, PRICE_LISTS_VIEW, PARTY_SCOPE) as Prisma.PartyWhereInput, { priceListId: { not: null } }] })
 
 /**
  * GET /sales/price-lists: the lists the caller may see (archived ones only with state=ARCHIVED), by code, each with its
  * state today, the version shown, its customers and styles priced; and the tiles (in force, starting and ending within
- * 30 days) over the lists before the state filter.
+ * 30 days) over the lists before the state filter. N33: the filter bar beside them; the state and the last day are worked out per row
+ * (the whole list is read), the tiles count under the bar's other fields and never an archived list.
  */
 export async function listLists(caller: CommandCaller, query: ListListsQuery) {
   const context = officeContextOf(caller)
+  const actor = actorOf(context)
   const search = query.q?.trim()
+  const asks = asksOf(actor, PRICE_LIST_FILTERS, query.f) // N33
+  const archived = query.state === 'ARCHIVED' || (choiceOf(asks, 'state') ?? []).includes('ARCHIVED')
   const where: Prisma.PriceListWhereInput = {
     AND: [
-      scopeWhere(actorOf(context), PRICE_LISTS_VIEW, LIST_SCOPE) as Prisma.PriceListWhereInput,
-      { status: query.state === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE' },
+      priceListWall(actor),
+      archived ? {} : { status: 'ACTIVE' },
+      filterWhere<typeof PRICE_LIST_FILTERS, Prisma.PriceListWhereInput>(PRICE_LIST_FILTERS, asks, {
+        customer: ({ values }) => ({ parties: { some: { AND: [priceListCustomers(actor), { id: { in: [...values] } }] } } }),
+        state: null,
+        kind: ({ values }) => ({ kind: { in: values as PriceListKind[] } }),
+        currency: ({ values }) => ({ currency: { in: [...values] } }),
+        validUntil: null,
+      }),
       query.companyId ? { OR: [{ companyId: query.companyId }, { companyId: null }] } : {},
       query.kind ? { kind: query.kind } : {},
       search ? { OR: [{ code: { contains: search, mode: 'insensitive' } }, { name: { contains: search, mode: 'insensitive' } }] } : {},
@@ -82,12 +104,17 @@ export async function listLists(caller: CommandCaller, query: ListListsQuery) {
   }
   const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
-    const lists = await client.priceList.findMany({ where, select: LIST_COLUMNS, orderBy: [{ code: 'asc' }, { id: 'asc' }], take: 500 })
-    const rows = await listRowsOf(client, lists, today)
+    const lists = await client.priceList.findMany({ where, select: LIST_COLUMNS, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
+    const every = await listRowsOf(client, lists, today)
+    const values = { customer: () => null, state: (row: ListRowView) => row.state, kind: (row: ListRowView) => row.kind, currency: (row: ListRowView) => row.currency, validUntil: (row: ListRowView) => row.shownVersion?.validTo ?? null }
+    const only = (key: string) => new Map([...asks].filter(([field]) => field === key))
+    const rows = every.filter(rowTest<typeof PRICE_LIST_FILTERS, ListRowView>(PRICE_LIST_FILTERS, only('validUntil'), values, today))
+    const counted = rows.filter((row) => row.status === 'ACTIVE')
+    const inState = rowTest<typeof PRICE_LIST_FILTERS, ListRowView>(PRICE_LIST_FILTERS, only('state'), values, today)
     return {
       asOf: today,
-      lists: query.state && query.state !== 'ARCHIVED' ? rows.filter((row) => row.state === query.state) : rows,
-      tiles: { inForce: rows.filter((row) => row.state === 'IN_FORCE').length, startingIn30Days: rows.filter((row) => row.startsSoon).length, endingIn30Days: rows.filter((row) => row.endsSoon).length },
+      lists: rows.filter((row) => (query.state === undefined || row.state === query.state) && inState(row)),
+      tiles: { inForce: counted.filter((row) => row.state === 'IN_FORCE').length, startingIn30Days: counted.filter((row) => row.startsSoon).length, endingIn30Days: counted.filter((row) => row.endsSoon).length },
     }
   })
 }

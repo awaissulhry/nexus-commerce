@@ -1,0 +1,125 @@
+import { PARTY_WORK_GROUPS } from '../../../parties/contracts'
+import { PARTY_KINDS, PARTY_STATUSES } from '../../../parties/rules'
+import { PARTY_TAX_MODES } from '../../../parties/tax'
+import { INCOMING_KINDS, INCOMING_STATES } from '../../../sales/incoming/rules'
+import { INQUIRY_SOURCES } from '../../../sales/inquiries/rules'
+import { REVIEW_STATUSES } from '../../../sales/mtm/rules'
+import { PRICE_LIST_KINDS, PRICE_LIST_STATES } from '../../../sales/pricelists/pricelists'
+import { SALES_ORDER_PRIORITY_LEVELS } from '../../../sales/orders-depth/rules'
+import { SALES_ORDER_STATUSES } from '../../../sales/orders/orders'
+import { APPROVAL_STATUSES, QUOTE_STATUSES } from '../../../sales/quotes/quotes'
+import { CASE_KINDS, CASE_PRIORITIES, CASE_STATUSES, COVER_STATES } from '../../../sales/service/rules'
+import { DEADLINE, listFilters, PAST } from '../spec'
+
+/**
+ * N33 — the filter bars of Sales. A person here is the one who OWNS the request, the quote or the case, as its row names them: never
+ * a person's hours, pay or speed (Owner rule W1).
+ */
+
+/**
+ * Incoming: requests, portal orders and change requests in one list. A field one of the three does not have (a source, an owner)
+ * gives no row of that kind. `prospect`: requests of people who are no customer yet.
+ */
+export const INCOMING_FILTERS = listFilters({
+  list: 'sales.inquiries',
+  fields: [
+    { key: 'customer', kind: 'choice' },
+    { key: 'kind', kind: 'choice', values: INCOMING_KINDS },
+    { key: 'state', kind: 'choice', values: INCOMING_STATES },
+    { key: 'source', kind: 'choice', values: INQUIRY_SOURCES },
+    { key: 'owner', kind: 'choice' },
+    { key: 'received', kind: 'day', words: PAST },
+    { key: 'wanted', kind: 'day', words: DEADLINE },
+    { key: 'prospect', kind: 'choice', values: ['true'] },
+  ],
+})
+
+/** Quotes (Sales › Quotes and a customer's Quotes & incoming): the approval, the last day and the value are the CURRENT version's, as the row says them. */
+export const QUOTE_FILTERS = listFilters({
+  list: 'sales.quotes',
+  fields: [
+    { key: 'customer', kind: 'choice' },
+    { key: 'status', kind: 'choice', values: QUOTE_STATUSES },
+    { key: 'approval', kind: 'choice', values: APPROVAL_STATUSES },
+    { key: 'madeBy', kind: 'choice' },
+    { key: 'validUntil', kind: 'day', words: DEADLINE },
+    { key: 'updated', kind: 'day', words: PAST },
+    { key: 'net', kind: 'amount', needs: ['money.price'] },
+  ],
+})
+
+/**
+ * Customers. `taxMode`: the tax identity in force today (the Tax mode column). `work`: where the customer's orders stand, the groups of
+ * the band (orders.view, as the band). `overdue`: who owes late today, as the Overdue column says it (who reads what customers owe,
+ * and prices).
+ */
+export const CUSTOMER_FILTERS = listFilters({
+  list: 'sales.customers',
+  fields: [
+    { key: 'status', kind: 'choice', values: PARTY_STATUSES },
+    { key: 'kind', kind: 'choice', values: PARTY_KINDS },
+    { key: 'country', kind: 'choice', codes: true },
+    { key: 'taxMode', kind: 'choice', values: PARTY_TAX_MODES },
+    { key: 'language', kind: 'choice', codes: true },
+    { key: 'work', kind: 'choice', values: PARTY_WORK_GROUPS, needs: ['orders.view'] },
+    { key: 'overdue', kind: 'choice', values: ['true'], needs: ['receivables.view', 'money.price'] },
+  ],
+})
+
+/** Price lists. `customer`: whose list it is today. The state and the last day are the shown version's, as the row says them. */
+export const PRICE_LIST_FILTERS = listFilters({
+  list: 'sales.price-lists',
+  fields: [
+    { key: 'customer', kind: 'choice' },
+    { key: 'state', kind: 'choice', values: PRICE_LIST_STATES },
+    { key: 'kind', kind: 'choice', values: PRICE_LIST_KINDS },
+    { key: 'currency', kind: 'choice', codes: true },
+    { key: 'validUntil', kind: 'day', words: DEADLINE },
+  ],
+})
+
+/** Made to measure › Riders: what each rider's row says (its newest measures). The next fitting is always still to come: never late. */
+export const RIDER_FILTERS = listFilters({
+  list: 'sales.made-to-measure',
+  fields: [
+    { key: 'customer', kind: 'choice' },
+    { key: 'garment', kind: 'choice', codes: true },
+    { key: 'review', kind: 'choice', values: REVIEW_STATUSES },
+    { key: 'taken', kind: 'day', words: PAST },
+    { key: 'nextFitting', kind: 'day', words: ['today', 'this-week', 'next-week', 'next-30-days', 'none'] },
+  ],
+})
+
+/**
+ * Sales orders as Made to measure › Orders and a customer's Work tab show them (the Orders sheet of Sales › Orders has its own list).
+ * `brand` is the label on the garment: a brand's id, or `own` (our own collection). `promised` late: the order is not shipped yet.
+ */
+export const SALES_ORDER_FILTERS = listFilters({
+  list: 'sales.orders',
+  fields: [
+    { key: 'customer', kind: 'choice' },
+    { key: 'status', kind: 'choice', values: SALES_ORDER_STATUSES },
+    { key: 'brand', kind: 'choice', codes: true },
+    { key: 'product', kind: 'choice' },
+    { key: 'promised', kind: 'day', words: DEADLINE },
+    { key: 'ordered', kind: 'day', words: PAST },
+    { key: 'site', kind: 'choice' },
+    { key: 'priority', kind: 'choice', values: SALES_ORDER_PRIORITY_LEVELS },
+    { key: 'net', kind: 'amount', needs: ['money.price'] },
+  ],
+})
+
+/** Service cases. `cover`: what the Cover column says (decided, else what the guarantee check points to today). */
+export const SERVICE_FILTERS = listFilters({
+  list: 'sales.service',
+  fields: [
+    { key: 'customer', kind: 'choice' },
+    { key: 'status', kind: 'choice', values: CASE_STATUSES },
+    { key: 'kind', kind: 'choice', values: CASE_KINDS },
+    { key: 'owner', kind: 'choice' },
+    { key: 'priority', kind: 'choice', values: CASE_PRIORITIES },
+    { key: 'product', kind: 'choice' },
+    { key: 'opened', kind: 'day', words: PAST },
+    { key: 'cover', kind: 'choice', values: COVER_STATES },
+  ],
+})

@@ -18,6 +18,12 @@ import { scanSubjectFor } from '../../production/settings/subject'
 import { mayAt, officeContextOf, seesCost, assertWholeWarehouse } from '../ledger/access'
 import { fixed, SCOPE } from './read-kit'
 import type { LedgerRow } from './reads-contract'
+// N33: the filter bar.
+import { BUSINESS_TIME_ZONE } from '@nexus/factory-domain/core/time'
+import { MOVE_FILTERS, MOVE_TILE_FIELDS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import type { Ask } from '@nexus/factory-domain/views/filters/spec'
+import { serverClock } from '../../../core/time'
+import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 
 /**
  * Warehouse › Movements (A2 SCR-064; design warehouse.moves, Owner answer W2 B: one long fast grid): the append-only
@@ -211,6 +217,8 @@ export interface LedgerQuery {
   /** Text or a scanned code (SCM-195). */
   readonly q?: string | undefined
   readonly writeOffs?: boolean | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit: number
 }
@@ -253,6 +261,31 @@ function keyWhere(query: Pick<LedgerQuery, 'siteId' | 'itemId' | 'itemColourId' 
   ]
 }
 
+/** N33: the bar as a where of the moves, for the rows, the tiles and the file alike. */
+const moveBar = (asks: ReadonlyMap<string, Ask>): Prisma.StockMoveWhereInput =>
+  filterWhere<typeof MOVE_FILTERS, Prisma.StockMoveWhereInput>(MOVE_FILTERS, asks, {
+    material: ({ values }) => ({ itemId: { in: [...values] } }),
+    lot: ({ values }) => ({ lotId: { in: [...values] } }),
+    place: ({ values }) => ({ OR: [{ fromLocationId: { in: [...values] } }, { toLocationId: { in: [...values] } }] }),
+    reason: ({ values }) => ({ reason: { in: [...values] as StockMoveReason[] } }),
+    date: (ask) => dayWhere<Prisma.StockMoveWhereInput>(ask, { today: businessDate(serverClock.now()), column: (occurredAt) => (occurredAt ? { occurredAt } : { id: { in: [] } }), zone: BUSINESS_TIME_ZONE }),
+    note: ({ values }) => ({ OR: values.map((value) => (value === 'with' ? { note: { not: null } } : { note: null })) }),
+    reversed: ({ values }) => ({ OR: values.map((value) => (value === 'yes' ? { OR: [{ reversalOfId: { not: null } }, { reversals: { some: {} } }] } : { reversalOfId: null, reversals: { none: {} } })) }),
+    dated: ({ values }) => ({ OR: values.map((value) => (value === 'back' ? { postingDate: { not: null } } : { postingDate: null })) }),
+    site: ({ values }) => ({ siteId: { in: [...values] } }),
+  })
+
+/** N33: the bar's fields that name the stock itself. One value of them is the stock key: its changes and its running balance hold. */
+const BAR_KEY = { site: 'siteId', material: 'itemId', lot: 'lotId', place: 'locationId' } as const
+
+function withBarKey(query: LedgerQuery, asks: ReadonlyMap<string, Ask>): LedgerQuery {
+  const named = Object.entries(BAR_KEY).flatMap(([field, name]) => {
+    const values = choiceOf(asks, field)
+    return values?.length === 1 && !query[name] ? [[name, values[0]!] as const] : []
+  })
+  return { ...query, ...Object.fromEntries(named) }
+}
+
 /** The balance of the moves matching `where` now: the location's, else the site's (Σ in − Σ out). */
 async function balanceOf(client: FactoryClient, where: Prisma.StockMoveWhereInput, locationId: string | null): Promise<Decimal> {
   const [into, outOf] = await Promise.all([
@@ -263,15 +296,19 @@ async function balanceOf(client: FactoryClient, where: Prisma.StockMoveWhereInpu
 }
 
 /** The ledger the caller may see, newest first (UUIDv7 ids: the posting order), up to `limit` a page. */
-export async function readLedger(caller: CommandCaller, query: LedgerQuery) {
+export async function readLedger(caller: CommandCaller, asked: LedgerQuery) {
   const context = officeContextOf(caller)
   assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
+  const asks = asksOf(actorOf(context), MOVE_FILTERS, asked.f) // N33
+  const query = withBarKey(asked, asks)
+  const bar = moveBar(asks)
   const scope = scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.StockMoveWhereInput
   const key = keyWhere(query)
   const where: Prisma.StockMoveWhereInput = {
     AND: [
       scope,
       ...key,
+      bar,
       query.reasons && query.reasons.length > 0 ? { reason: { in: [...query.reasons] } } : {},
       query.createdById ? { createdById: query.createdById, deviceId: null } : {},
       query.deviceId ? { deviceId: query.deviceId } : {},
@@ -298,17 +335,23 @@ export async function readLedger(caller: CommandCaller, query: LedgerQuery) {
     const oneKey =
       Boolean(query.siteId && query.itemId) && !query.reasons?.length && !query.createdById && !query.deviceId && !query.documentId && query.hasNote === undefined && query.reversed === undefined && !query.to && !query.q && query.writeOffs === undefined &&
       // B-W2b-314: a posting-day filter takes rows out of the posting order: no running balance.
-      !query.postedFrom && !query.postedTo && query.backDated === undefined
-    const closing = oneKey ? fixed(await balanceOf(client, { AND: [scope, ...key] }, query.locationId ?? null)) : null
+      !query.postedFrom && !query.postedTo && query.backDated === undefined &&
+      // N33: the same for the bar, unless it only names the stock.
+      [...asks.keys()].every((field) => field in BAR_KEY && choiceOf(asks, field)?.length === 1)
+    const closing = oneKey ? fixed(await balanceOf(client, { AND: [scope, ...key, bar] }, query.locationId ?? null)) : null
     return { moves: page.map((row) => rowOf(row, extras)), nextCursor: rows.length > query.limit ? page[page.length - 1]!.id : null, rowCount, closing }
   })
 }
 
-/** The tiles of the Movements page: adjustments of 7 days, scraps, count differences and reversals of 30 days; moves not valued yet (cost grain). */
-export async function ledgerCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined }, now: Date = new Date()) {
+/**
+ * The tiles of the Movements page: adjustments of 7 days, scraps, count differences and reversals of 30 days; moves not valued yet
+ * (cost grain). N33: they count the stock the list shows, under the bar without the fields a tile picks itself.
+ */
+export async function ledgerCounts(caller: CommandCaller, query: Pick<LedgerQuery, 'siteId' | 'itemColourId' | 'hideId' | 'f'>, now: Date = new Date()) {
   const context = officeContextOf(caller)
   assertWholeWarehouse(context) // B-PR-10: the warehouse needs every customer
-  const scope: Prisma.StockMoveWhereInput = { AND: [scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.StockMoveWhereInput, query.siteId ? { siteId: query.siteId } : {}] }
+  const asks = new Map([...asksOf(actorOf(context), MOVE_FILTERS, query.f)].filter(([field]) => !(MOVE_TILE_FIELDS as readonly string[]).includes(field)))
+  const scope: Prisma.StockMoveWhereInput = { AND: [scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.StockMoveWhereInput, ...keyWhere(query), moveBar(asks)] }
   const since = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
   const withCost = seesCost(context)
   return caller.withClient(async (client) => {

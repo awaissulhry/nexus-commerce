@@ -19,7 +19,7 @@ import { LotsMessages, useWords } from '../../lots/shared/parts'
 import { useLeatherDashboard } from '../dashboard/use-dashboard'
 import { articleOfKey } from '../dashboard/dashboard-model'
 import { useFindHides } from '../find/use-find'
-import { exactHide, FILTER_PARAM, filtersOf, HIDE_CSV_COLUMNS, hideQuery, hideViewOf, type HideFilters, type HidesListModel, type HideView } from '../model'
+import { articlePicked, dashboardPressed, exactHide, filtersOf, HIDE_BAR, HIDE_CSV_COLUMNS, hideQuery, hidesAddressOf, hidesQueryString, lotPicked, type HidesAddress, type HidesListModel } from '../model'
 import { useMoveHides } from '../move/use-move'
 import { useHidePhotos } from '../photos/use-hide-photos'
 import { usePrintTags } from '../print/usePrintTags'
@@ -29,8 +29,8 @@ import { HidesListView } from './view/HidesListView'
 
 /**
  * `/w/<company>/warehouse/hides` (SCR-200): the view (`?view=`, or the API's own `?state=` `?quality=` `?inStock=`), the
- * search (`?q=`: a typed or scanned tag; one exact hit opens the hide), the site (`?site=`) and the narrowing filters
- * (`?lot=` `?grade=` `?shade=` `?location=`) in the address; the hides 50 a page with "Show more", the tiles and the
+ * search (`?q=`: a typed or scanned tag; one exact hit opens the hide), the site (`?site=`), the filter bar (`?f=`, N33)
+ * and the older narrowing filters (`?lot=` `?grade=` `?shade=` `?location=`) in the address; the hides 50 a page with "Show more", the tiles and the
  * filter's two numbers; live inventory.* and production.cut_* events behind "N updates · Show"; Print N tags. B-W2a-64:
  * the site's ACTIVE quality holds and the HOLD reasons (quality.holds.view: a held hide says why), Reserve N hides to a
  * work order and Scrap N hides (the shared every-day dialogs; with the cost grain the value leaving stock from the stock
@@ -58,10 +58,11 @@ function HidesContainer() {
   const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => stockCan(session.permissions), [session.permissions])
   const daily = useMemo(() => dailyCan(session.permissions), [session.permissions])
-  const view = hideViewOf(params)
-  const q = params?.get('q') ?? ''
-  const siteId = params?.get('site') ?? null
-  const filters = useMemo(() => filtersOf(params), [params])
+  const shown = useMemo(() => hidesAddressOf(params), [params])
+  const { view, q, siteId } = shown
+  // N33: the filter bar with the older single terms; the tiles count under all of it but the state.
+  const f = HIDE_BAR.term(shown)
+  const underTiles = HIDE_BAR.counts(shown)
 
   const [rows, setRows] = useState<HidesListModel['rows']>({ items: null, more: false, problem: null })
   const [cursor, setCursor] = useState<string | null>(null)
@@ -77,22 +78,7 @@ function HidesContainer() {
   const rowsRef = useRef<readonly HideRow[]>([])
   rowsRef.current = rows.items ?? []
 
-  const address = useCallback(
-    (next: { view?: HideView; q?: string; site?: string | null; drop?: keyof HideFilters; set?: Partial<HideFilters>; remnant?: string | null }) => {
-      const query = new URLSearchParams()
-      query.set('view', next.view ?? view)
-      const nextQ = next.q ?? q
-      if (nextQ.trim()) query.set('q', nextQ.trim())
-      const nextSite = next.site === undefined ? siteId : next.site
-      if (nextSite) query.set('site', nextSite)
-      const nextFilters = { ...filters, ...next.set }
-      for (const [name, value] of Object.entries(nextFilters) as [keyof HideFilters, string | null][]) if (value && name !== next.drop && !(next.drop === 'itemId' && name === 'itemColourId')) query.set(FILTER_PARAM[name], value)
-      const remnant = next.remnant === undefined ? (params?.get('remnant') ?? null) : next.remnant
-      if (remnant && (next.view ?? view) === 'remnants') query.set('remnant', remnant)
-      return `${pathname}?${query.toString()}`
-    },
-    [pathname, view, q, siteId, filters, params],
-  )
+  const address = useCallback((next: Partial<HidesAddress>) => `${pathname}?${hidesQueryString({ ...shown, ...next })}`, [pathname, shown])
 
   useEffect(() => {
     if (!can.locationsView) return
@@ -121,16 +107,16 @@ function HidesContainer() {
   const [remnantCursor, setRemnantCursor] = useState<string | null>(null)
   const [remnantMinimum, setRemnantMinimum] = useState<RemnantsPage['minimum'] | null>(null)
   const [remnantOpen, setRemnantOpen] = useState<RemnantsListModel['open']>(null)
-  const openRemnantId = view === 'remnants' ? (params?.get('remnant') ?? null) : null
+  const openRemnantId = view === 'remnants' ? shown.remnant : null
   const remnantsId = useRef(0)
   const [remnantViewTotals, setRemnantViewTotals] = useState<RemnantsPage['totals'] | null>(null)
   const loadRemnants = useCallback(
     async (after: string | null = null) => {
       if (!can.stockView) return
       const id = ++remnantsId.current
-      // The tile counts every piece of the site, as the other tiles count every hide (never the search or the filters).
+      // The tile counts every piece of the site under the filter bar, as the other tiles count the hides (never the search; N33).
       if (!after)
-        listRemnants(api, { siteId, limit: 1 })
+        listRemnants(api, { siteId, f: underTiles, limit: 1 })
           .then((page) => {
             if (id !== remnantsId.current) return
             setRemnantTotals(page.totals)
@@ -139,7 +125,7 @@ function HidesContainer() {
           .catch(() => id === remnantsId.current && setRemnantTotals(null))
       if (view !== 'remnants') return
       try {
-        const page = await listRemnants(api, { siteId, itemId: filters.itemId, lotId: filters.lotId, q, cursor: after, limit: 50 })
+        const page = await listRemnants(api, { siteId, f, q, cursor: after, limit: 50 })
         if (id !== remnantsId.current) return
         setRemnantViewTotals(page.totals)
         setRemnantRows((current) => ({ items: after && current.items ? [...current.items, ...page.rows.filter((row) => !current.items!.some((seen) => seen.id === row.id))] : page.rows, more: page.nextCursor !== null, problem: null }))
@@ -150,7 +136,7 @@ function HidesContainer() {
         setRemnantViewTotals(null)
       }
     },
-    [api, can.stockView, siteId, filters.itemId, filters.lotId, q, view],
+    [api, can.stockView, siteId, f, underTiles, q, view],
   )
   useEffect(() => {
     setRemnantRows({ items: null, more: false, problem: null })
@@ -172,7 +158,7 @@ function HidesContainer() {
     const id = ++readId.current
     loadHolds()
     try {
-      const page = await listHides(api, hideQuery(view, q, siteId, filters))
+      const page = await listHides(api, hideQuery(view, q, siteId, f))
       if (id !== readId.current) return
       setRows({ items: page.hides, more: page.nextCursor !== null, problem: null })
       setCursor(page.nextCursor)
@@ -191,7 +177,7 @@ function HidesContainer() {
       setCounts(null)
       setMatching(null)
     }
-  }, [api, can.stockView, view, q, siteId, filters, prefix, router, loadHolds])
+  }, [api, can.stockView, view, q, siteId, f, prefix, router, loadHolds])
 
   useEffect(() => {
     setRows({ items: null, more: false, problem: null })
@@ -200,28 +186,32 @@ function HidesContainer() {
 
   const more = useCallback(async () => {
     if (!cursor) return
+    const id = readId.current // N33: a page of the old filter never comes under the new one
     try {
-      const page = await listHides(api, hideQuery(view, q, siteId, filters, cursor))
+      const page = await listHides(api, hideQuery(view, q, siteId, f, cursor))
+      if (id !== readId.current) return
       setRows((current) => ({ items: [...(current.items ?? []), ...page.hides.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
+      if (id !== readId.current) return
       setRows((current) => ({ ...current, more: false, problem: current.items ? null : readProblem(error) }))
     }
-  }, [api, cursor, view, q, siteId, filters])
+  }, [api, cursor, view, q, siteId, f])
 
   // Live: a move or a cut → the tiles follow (coalesced), the rows wait behind "N updates · Show".
   const refreshCounts = useCoalesced(() => {
-    listHides(api, { ...hideQuery(view, q, siteId, filters), limit: 1 })
+    listHides(api, { ...hideQuery(view, q, siteId, f), limit: 1 })
       .then((page) => {
         setCounts(page.counts)
         setMatching(page.matching)
       })
       .catch(() => undefined)
   }, 1000)
+  const pressed = dashboardPressed(shown)
   const dashboard = useLeatherDashboard(
     api,
     { siteId, stockView: can.stockView, cost: daily.cost, cuttingView: session.permissions.includes('production.cutting.view') },
-    { article: filters.itemId ? `${filters.itemId}|${filters.itemColourId ?? ''}` : null, lot: filters.lotId },
+    pressed,
   )
   const refreshDashboard = useCoalesced(() => {
     dashboard.refresh()
@@ -327,12 +317,15 @@ function HidesContainer() {
     [rows.items, t],
   )
 
+  // A bar of the dashboard filters the hides, never the pieces.
+  const gridView = view === 'remnants' ? 'inStock' : view
   const model: HidesListModel = {
     prefix,
     can,
     view,
     q,
-    filters,
+    filters: filtersOf(params),
+    f: shown.f,
     sites,
     siteId,
     rows,
@@ -362,13 +355,11 @@ function HidesContainer() {
     <HidesListView
       model={model}
       actions={{
-        onView: (next) => router.replace(address({ view: next })),
+        onAddress: (next) => router.replace(address(next), { scroll: false }),
         onSearch: (next) => {
           searched.current = next.trim() !== ''
-          router.replace(address({ q: next }))
+          router.replace(address({ q: next }), { scroll: false })
         },
-        onSite: (next) => router.replace(address({ site: next })),
-        onClearFilter: (name) => router.replace(address({ drop: name })),
         onMore: () => void more(),
         onRetry: () => void load(),
         onShowUpdates: () => void load(),
@@ -383,14 +374,13 @@ function HidesContainer() {
           ...dashboard.actions,
           onArticle: (key) => {
             const { itemId, colourId } = articleOfKey(key)
-            const same = filters.itemId === itemId && filters.itemColourId === colourId
-            router.replace(address({ view: view === 'remnants' ? 'inStock' : view, set: { itemId: same ? null : itemId, itemColourId: same ? null : colourId } }))
+            router.replace(address({ view: gridView, ...(pressed.article === key ? articlePicked(shown, null, null) : articlePicked(shown, itemId, colourId)) }), { scroll: false })
           },
-          onLot: (lotId) => router.replace(address({ view: view === 'remnants' ? 'inStock' : view, set: { lotId: filters.lotId === lotId ? null : lotId } })),
-          onRemnants: () => router.replace(address({ view: 'remnants' })),
+          onLot: (lotId) => router.replace(address({ view: gridView, ...lotPicked(shown, pressed.lot === lotId ? null : lotId) }), { scroll: false }),
+          onRemnants: () => router.replace(address({ ...HIDE_BAR.view(shown, 'remnants'), q: '' }), { scroll: false }),
           onOnHold: (key) => {
             const { itemId, colourId } = articleOfKey(key)
-            router.replace(address({ view: 'quarantine', set: { itemId, itemColourId: colourId } }))
+            router.replace(address({ ...HIDE_BAR.view(shown, 'quarantine'), ...articlePicked({ ...shown, ...HIDE_BAR.view(shown, 'quarantine') }, itemId, colourId) }), { scroll: false })
           },
         },
         onFind: () => find.open(siteId),
@@ -400,7 +390,7 @@ function HidesContainer() {
         remnants: {
           onMore: () => void loadRemnants(remnantCursor),
           onRetry: () => void loadRemnants(null),
-          onOpen: (id) => router.replace(address({ remnant: id })),
+          onOpen: (id) => router.replace(address({ remnant: id }), { scroll: false }),
         },
         onPhoto: (hideId, hideCode) => photos.open(hideId, hideCode, 0),
         lightbox: { onIndex: photos.step, onClose: photos.close },

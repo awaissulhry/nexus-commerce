@@ -5,12 +5,14 @@ import Link from 'next/link'
 import { Copy, Plus } from 'lucide-react'
 import { EmptyState, MetricStrip } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
+import { Button, Input, Tag } from '@nexus/ui/primitives'
+import { TRANSFER_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
 import type { LiveState } from '../../../../../shell/live/use-live'
 import type { TransferList } from '../../api'
-import { isFiltered, recordHref, rowLifecycle, TRANSFER_STATUSES, TRANSFER_TILES, type ListAddress, type Notice, type OptionSite, type TransferRow, type TransferStatus, type TransferTile, type TransfersCan } from '../../model'
+import { isNarrowed, recordHref, rowLifecycle, TRANSFER_BAR, TRANSFER_TILES, type ListAddress, type Notice, type TransferRow, type TransferTile, type TransfersCan } from '../../model'
 import { Freshness, isPageKey, LifecyclePill, NoAccess, NoticeLine, PageHead, SiteText, TransfersMessages, useWords } from '../../parts'
 import { NewTransferDialog, type NewTransferActions, type NewTransferModel } from './NewTransferDialog'
 
@@ -22,8 +24,6 @@ export interface TransfersListModel {
   /** The read: null while it is read; `problem` when it failed (never drawn as an empty list). */
   list: TransferList | null
   problem: string | null
-  /** The sites of the filters and New transfer (null: not read yet). */
-  sites: readonly OptionSite[] | null
   asOf: string | null
   live: LiveState
   updates: number
@@ -36,6 +36,8 @@ export interface TransfersListModel {
 
 export interface TransfersListActions {
   onAddress?: (patch: Partial<ListAddress>) => void
+  /** N33: the filter bar changed. */
+  onFilter?: (term: string) => void
   onClearFilters?: () => void
   onRetry?: () => void
   onShowUpdates?: () => void
@@ -143,7 +145,8 @@ function List({ model, actions }: { model: TransfersListModel; actions?: Transfe
   if (!model.can.view) return <NoAccess />
 
   const picked = (rows ?? []).filter((row) => selected.includes(row.id))
-  const filtered = isFiltered(model.address)
+  const filtered = isNarrowed(model.address)
+  const term = TRANSFER_BAR.term(model.address)
   const ownKeys: ListKey[] = [{ keys: ['c'], does: t('keys.new') }]
   const newButton = (
     <Button size="sm" variant="primary" heldReason={model.can.manage ? (offline ? t('held.offline') : null) : t('held.noManage')} onClick={() => actions?.onNew?.()} aria-keyshortcuts="c">
@@ -160,7 +163,7 @@ function List({ model, actions }: { model: TransfersListModel; actions?: Transfe
         </Button>
       }
     />
-  ) : rows !== null && rows.length === 0 ? (
+  ) : rows !== null && rows.length === 0 && !(term && !filtered) /* N33: the frame says it */ ? (
     filtered ? (
       <EmptyState
         title={t('list.noMatch')}
@@ -176,35 +179,11 @@ function List({ model, actions }: { model: TransfersListModel; actions?: Transfe
     )
   ) : undefined
 
-  const sites = model.sites ?? []
-  const tools = (
-    <>
-      <Select size="sm" aria-label={t('list.statusLabel')} value={model.address.status ?? ''} onChange={(event) => actions?.onAddress?.({ status: (event.target.value || null) as TransferStatus | null })}>
-        <option value="">{t('list.allStatuses')}</option>
-        {TRANSFER_STATUSES.map((status) => (
-          <option key={status} value={status}>
-            {t(`status.${status}`)}
-          </option>
-        ))}
-      </Select>
-      <Select size="sm" aria-label={t('list.fromLabel')} value={model.address.from ?? ''} onChange={(event) => actions?.onAddress?.({ from: event.target.value || null })}>
-        <option value="">{t('list.allFrom')}</option>
-        {sites.map((site) => (
-          <option key={site.id} value={site.id}>
-            {site.code} · {site.name}
-          </option>
-        ))}
-      </Select>
-      <Select size="sm" aria-label={t('list.toLabel')} value={model.address.to ?? ''} onChange={(event) => actions?.onAddress?.({ to: event.target.value || null })}>
-        <option value="">{t('list.allTo')}</option>
-        {sites.map((site) => (
-          <option key={site.id} value={site.id}>
-            {site.code} · {site.name}
-          </option>
-        ))}
-      </Select>
-    </>
-  )
+  const bar = listFilter(TRANSFER_FILTERS, {
+    term,
+    onTerm: (next) => actions?.onFilter?.(next),
+    words: { status: (value) => t(`lifecycle.${value}`), differences: () => t('tile.WITH_DIFFERENCES') },
+  })
 
   const tile = (id: TransferTile) => ({
     label: t(`tile.${id}`),
@@ -240,7 +219,7 @@ function List({ model, actions }: { model: TransfersListModel; actions?: Transfe
             onBlur={() => search !== model.address.q && actions?.onAddress?.({ q: search })}
           />
         }
-        tools={tools}
+        filter={bar /* N33 */}
         selection={{
           selected,
           onChange: setSelected,

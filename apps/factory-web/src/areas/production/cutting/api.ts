@@ -59,9 +59,9 @@ export type CutTiles = z.infer<typeof cutTilesSchema>
 const cutsSchema = z.object({ cuts: z.array(cutRowSchema), more: z.boolean(), tiles: cutTilesSchema, asOf: z.string() })
 export type CutsPage = z.infer<typeof cutsSchema>
 
-export function listCuts(api: ApiClient, query: { view: CutView; q: string; limit: number; partyId?: string | undefined }, signal?: AbortSignal): Promise<CutsPage> {
+export function listCuts(api: ApiClient, query: { view: CutView; q: string; limit: number; partyId?: string | undefined; /* N33: the filter bar's term */ f?: string | undefined }, signal?: AbortSignal): Promise<CutsPage> {
   // F-PR-02: partyId = the customer filter (`?party=`).
-  return api.get('/production/cutting/cuts', { query: { view: query.view, q: query.q.trim() || undefined, limit: query.limit, partyId: query.partyId }, schema: cutsSchema, signal })
+  return api.get('/production/cutting/cuts', { query: { view: query.view, q: query.q.trim() || undefined, limit: query.limit, partyId: query.partyId, f: query.f }, schema: cutsSchema, signal })
 }
 
 // ---- yield ------------------------------------------------------------------------------------------------------------------

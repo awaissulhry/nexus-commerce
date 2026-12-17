@@ -14,6 +14,12 @@ import type { Phrase } from './model'
 export function listFloorQuestions(api: ApiClient, query: { companyId?: string | null }, options: { signal?: AbortSignal } = {}): Promise<FloorQuestions> {
   return api.get('/threads/floor-questions', { query: { companyId: query.companyId ?? undefined, limit: 100 }, schema: floorQuestionsSchema, signal: options.signal })
 }
+/**
+ * Do the floor's questions stand in this list? Only where nothing narrows it: not on a customer's own tab (`locked`), not with a customer
+ * asked (one or several), not with any other term of the filter bar (`bar`) — a question has no customer, so a narrowed list never shows one.
+ */
+export const floorQuestionsIn = (ask: { readonly partyId?: string | null; readonly partyIds?: readonly string[]; readonly bar: string }, locked: boolean): boolean => !locked && !ask.partyId && !ask.partyIds?.length && ask.bar === ''
+
 export interface FloorQuestions {
   readonly rows: readonly FloorQuestion[]
   readonly count: number

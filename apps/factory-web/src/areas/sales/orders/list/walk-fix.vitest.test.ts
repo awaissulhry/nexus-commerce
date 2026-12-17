@@ -86,8 +86,7 @@ describe('cl-walk W-14: a failed read never reads like a wall', () => {
     expect(hook).toContain("setLooked(customerRefused(error) ? { id: party, name: null } : null)")
     expect(hook).toContain('const hostNames = !!host.locked?.party && !!host.customerName')
     expect(hook).toMatch(/if \(!party \|\| hostNames \|\| nameInRows/)
-    // The requests on entry: no switcher list on a page locked to one customer; the host's own board is not read a second time.
-    expect(hook).toContain('const switcherShown = !host.locked?.party')
+    // The requests on entry: no list of customers is read (N33: the filter bar reads its choices when it opens); the host's own board is not read a second time.
     expect(hook).toMatch(/const boardFromHost = host\.board !== undefined && !!host\.locked\?\.party && q === ''/)
     expect(hook).toContain('if (boardFromHost) return')
     const tab = read('../../customers/record/view/WorkTab.tsx')
@@ -320,7 +319,7 @@ describe('walk W-8: one customer, one name', () => {
     expect(view).toContain("oneStop(s('urgency.held.off', { customer: lockedNameNow() ?? data.partyName }))")
     expect(view).toContain('<WaitingOnCell row={lockedNameNow() ? { ...data, partyName: lockedNameNow()! } : data')
     const hook = read('./use-orders-sheet.ts')
-    expect(hook).toContain('(hostNames ? host.customerName : null) ?? nameInSwitcher ?? nameInRows')
+    expect(hook).toContain('(hostNames ? host.customerName : null) ?? nameInRows')
   })
 })
 

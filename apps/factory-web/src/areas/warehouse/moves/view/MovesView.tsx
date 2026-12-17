@@ -13,7 +13,7 @@ import { formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/for
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
-import { MOVE_REASONS, type LedgerRow, type MoveReason } from '../../../_shared/stock/api'
+import type { LedgerRow, MoveReason } from '../../../_shared/stock/api'
 import { money, quantity, reverseHeldKey, signed } from '../../../_shared/stock/model'
 import { NoAccess, Qty, ReadFailed, ReasonTag, StockMessages } from '../../../_shared/stock/parts'
 import { AdjustDialog } from '../../stock/adjust/AdjustDialog'
@@ -21,7 +21,7 @@ import type { AdjustActions } from '../../stock/adjust/model'
 import type { WriteOffActions } from '../../stock/daily/dialog-model'
 import { DAILY_NAMESPACE, reasonLabel } from '../../stock/daily/model'
 import { WriteOffDialog } from '../../stock/daily/WriteOffDialog'
-import { explainsFigure, hasKey, MOVE_TILES, PERIODS, runningBalances, sideKey, tileActive, tileCount, tileFilter, writeOffHeldKey, type MovesAddress, type MovesPageActions, type MovesPageModel, type Period } from '../model'
+import { explainsFigure, hasKey, MOVE_BAR, MOVE_TILES, openPeriod, PERIODS, runningBalances, sideKey, tileActive, tileCount, tileFilter, writeOffHeldKey, type MovesPageActions, type MovesPageModel, type Period } from '../model'
 import { MoveDetailModal, ReverseDialog } from './MoveDialogs'
 // B-W2b-327: the balance bridge, posting days, adjustments waiting for a yes.
 import { DEPTH_NAMESPACE } from '../../stock/depth/model'
@@ -29,6 +29,9 @@ import { BalanceBridge } from '../../stock/depth/view/BalanceBridge'
 import { WaitingBanner, waitingWords } from '../../stock/depth/view/AdjustParts'
 import { requestHref } from '../../stock/depth/model'
 import type { MoveRow } from '../model'
+// N33: the filter bar.
+import { MOVE_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { listFilter } from '../../../../list-frame/filters/model'
 import '../../stock/depth/depth.css'
 import '../../../_shared/stock/stock.css'
 import '../../stock/stock-pages.css'
@@ -45,6 +48,8 @@ export type { MovesPageActions, MovesPageModel } from '../model'
  * B-W2a-64: Write off… (the shared dialog: reason, photo, an NCR, the value leaving stock), the Write-offs tile and the
  * count differences tile (30 days), the text search across the whole ledger, the filter's whole count, and a write-off's
  * reason in words on its row.
+ * N33: material, lot, place, reason, day, note, reversals, posting date and site are in the bar above the list; the period and
+ * what it counts by stay beside the search, and a colour or a hide a link names stays a chip.
  */
 export function MovesView({ model, actions, adjustActions, writeOffActions }: { model: MovesPageModel; actions?: MovesPageActions; adjustActions?: AdjustActions; writeOffActions?: WriteOffActions }) {
   return (
@@ -259,22 +264,33 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
   }
 
   const explain = model.explain?.status === 'ready' ? model.explain.value : null
-  const chips: { name: keyof MovesAddress; label: string; reason?: MoveReason }[] = []
+  const chips: { name: 'colour' | 'hide'; label: string }[] = []
   const firstRow = model.rows?.[0]
-  if (address.item) chips.push({ name: 'item', label: t('mv.chip.item', { code: explain?.item.code ?? firstRow?.item.code ?? '…' }) })
   if (address.colour) chips.push({ name: 'colour', label: t('mv.chip.colour', { code: explain?.colour?.code ?? firstRow?.colour?.code ?? '…' }) })
-  if (address.lot) chips.push({ name: 'lot', label: t('mv.chip.lot', { code: explain?.lot?.code ?? firstRow?.lot?.code ?? '…' }) })
   if (address.hide) chips.push({ name: 'hide', label: t('mv.chip.hide', { code: explain?.hide?.code ?? firstRow?.hide?.code ?? '…' }) })
-  if (address.location) chips.push({ name: 'location', label: t('mv.chip.location', { code: explain?.location?.code ?? (firstRow?.to.location?.id === address.location ? firstRow.to.location.code : firstRow?.from.location?.code) ?? '…' }) })
-  for (const reason of address.reasons) chips.push({ name: 'reasons', reason, label: t('mv.chip.reason', { reason: s(`reason.${reason}`) }) })
 
-  const filtered = chips.length > 0 || address.note !== null || address.reversed !== null || address.writeOffs !== null || address.dated !== null || address.q.trim() !== '' || address.period !== (hasKey(address) ? 'all' : '30d')
+  const term = MOVE_BAR.term(address)
+  const filter = listFilter(MOVE_FILTERS, {
+    term,
+    onTerm: (next) => actions?.onAddress?.(MOVE_BAR.change(address, next)),
+    hide: model.sites.length === 1 ? ['site'] : [],
+    labels: { date: w('wd.posting.byEntry') },
+    words: {
+      reason: (value) => s(`reason.${value}`),
+      note: (value) => t(`mv.note.${value}`),
+      reversed: (value) => t(`mv.reversed.${value}`),
+      dated: (value) => w(value === 'back' ? 'wd.posting.datedBack' : 'wd.posting.datedSame'),
+    },
+  })
+  // What filters beside the bar; with the bar alone the frame itself says that no row has these filters.
+  const beside = chips.length > 0 || address.writeOffs !== null || address.q.trim() !== '' || address.period !== openPeriod(address)
   const clearFilters = (
     <Button
       size="sm"
       onClick={() => {
+        typed.current = false
         setQuery('')
-        actions?.onAddress?.({ item: null, colour: null, lot: null, hide: null, location: null, reasons: [], note: null, reversed: null, writeOffs: null, dated: null, by: 'entry', q: '', period: '30d' })
+        actions?.onAddress?.({ site: null, item: null, colour: null, lot: null, hide: null, location: null, reasons: [], note: null, reversed: null, writeOffs: null, dated: null, by: 'entry', q: '', period: '30d', f: '' })
       }}
     >
       {s('common.clearFilters')}
@@ -283,9 +299,9 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
   const state = model.problem ? (
     <ReadFailed problem={model.problem} onRetry={() => actions?.onRetry?.()} />
   ) : model.rows && model.rows.length === 0 ? (
-    filtered ? (
+    beside ? (
       <EmptyState title={s('common.noMatch')} action={clearFilters} />
-    ) : (
+    ) : term !== '' ? undefined : (
       <EmptyState
         title={t('mv.empty.title')}
         description={t('mv.empty.body')}
@@ -330,33 +346,10 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
           </option>
         ))}
       </Select>
-      <Select size="sm" aria-label={t('mv.reasonLabel')} value={address.reasons.length === 1 ? address.reasons[0] : ''} onChange={(event) => actions?.onAddress?.({ reasons: event.target.value ? [event.target.value as MoveReason] : [] })}>
-        <option value="">{t('mv.allReasons')}</option>
-        {MOVE_REASONS.map((reason) => (
-          <option key={reason} value={reason}>
-            {s(`reason.${reason}`)}
-          </option>
-        ))}
-      </Select>
-      <Select size="sm" aria-label={t('mv.note.label')} value={address.note ?? ''} onChange={(event) => actions?.onAddress?.({ note: (event.target.value || null) as MovesAddress['note'] })}>
-        <option value="">{t('mv.note.any')}</option>
-        <option value="with">{t('mv.note.with')}</option>
-        <option value="without">{t('mv.note.without')}</option>
-      </Select>
-      <Select size="sm" aria-label={t('mv.reversed.label')} value={address.reversed ?? ''} onChange={(event) => actions?.onAddress?.({ reversed: (event.target.value || null) as MovesAddress['reversed'] })}>
-        <option value="">{t('mv.reversed.any')}</option>
-        <option value="yes">{t('mv.reversed.yes')}</option>
-        <option value="no">{t('mv.reversed.no')}</option>
-      </Select>
-      {/* B-W2b-327 (SCM-196): the period by the day it happened or the day it counts on in the books; moves dated apart. */}
+      {/* B-W2b-327 (SCM-196): the period by the day it happened or the day it counts on in the books. */}
       <Select size="sm" aria-label={w('wd.posting.byLabel')} value={address.by} onChange={(event) => actions?.onAddress?.({ by: event.target.value === 'posting' ? 'posting' : 'entry' })}>
         <option value="entry">{w('wd.posting.byEntry')}</option>
         <option value="posting">{w('wd.posting.byPosting')}</option>
-      </Select>
-      <Select size="sm" aria-label={w('wd.posting.datedLabel')} value={address.dated ?? ''} onChange={(event) => actions?.onAddress?.({ dated: (event.target.value || null) as MovesAddress['dated'] })}>
-        <option value="">{w('wd.posting.datedAny')}</option>
-        <option value="back">{w('wd.posting.datedBack')}</option>
-        <option value="same">{w('wd.posting.datedSame')}</option>
       </Select>
     </span>
   )
@@ -389,16 +382,6 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
             {' · '}
             {t(`mv.period.${address.period}`)}
           </span>
-          {model.sites.length > 1 && (
-            <Select size="sm" aria-label={s('common.site')} value={address.site ?? ''} onChange={(event) => actions?.onAddress?.({ site: event.target.value || null })}>
-              <option value="">{s('common.allSites')}</option>
-              {model.sites.map((site) => (
-                <option key={site.id} value={site.id}>
-                  {site.code} · {site.name}
-                </option>
-              ))}
-            </Select>
-          )}
           <WaitingPopover model={model} actions={actions} />
         </span>
         <span className="fw-st-actions">
@@ -428,12 +411,11 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
       <MetricStrip
         metrics={tiles.map((tile) => {
           const value = tileCount(tile, model.counts)
-          const filter = tileFilter(tile)
           return {
             label: t(`mv.tile.${tile}`),
             value: value === null ? '—' : String(value),
             hint: t(`mv.tileHint.${tile}`),
-            ...(filter ? { active: tileActive(tile, address), onClick: () => actions?.onAddress?.(tileActive(tile, address) ? { reasons: [], reversed: null, writeOffs: null, period: hasKey(address) ? 'all' : '30d' } : filter) } : {}),
+            ...(tileFilter(tile) ? { active: tileActive(tile, address), onClick: () => actions?.onAddress?.(MOVE_BAR.tile(address, tile)) } : {}),
           }
         })}
       />
@@ -448,13 +430,13 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
 
       {chips.length > 0 && (
         <div className="fw-stk-chips" aria-label={t('mv.chips')}>
-          {chips.map((chip, index) => (
+          {chips.map((chip) => (
             <Button
-              key={`${chip.name}-${index}`}
+              key={chip.name}
               size="sm"
               variant="tonal"
               aria-label={t('st.removeChip', { chip: chip.label })}
-              onClick={() => actions?.onAddress?.(chip.name === 'reasons' ? { reasons: address.reasons.filter((reason) => reason !== chip.reason) } : chip.name === 'item' ? { item: null, colour: null } : { [chip.name]: null })}
+              onClick={() => actions?.onAddress?.({ [chip.name]: null })}
             >
               {chip.label} <X size={12} aria-hidden />
             </Button>
@@ -475,6 +457,7 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
         }
         search={search}
         tools={tools}
+        filter={filter}
         selection={{
           selected,
           onChange: setSelected,

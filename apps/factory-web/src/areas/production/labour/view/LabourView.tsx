@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { CheckCheck, MoreHorizontal, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
@@ -11,7 +11,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import type { OfficeScope } from '../../../../shell/scope/scope-model'
 import type { LiveState } from '../../_shared/hooks'
 import type { BlockCounts, DailySheet, FigureAccess, InboxItem, LabourCounts, LabourEdit, LineDay, OffStandardCode, PersonHit, Place } from '../api'
-import { decidesOneCorrection, findHeld, itemKey, LABOUR_NAMESPACES, normalHeld, normalTargets, openOf, rowApproveHeld, rowRejectHeld, searchItems, tileKind, TILES, codeWords, type AnswerDraft, type DayTarget, type ItemRecord, type LabourAddress, type LabourCan, type LegalRow, type OpenReason, type Phrase } from '../model'
+import { decidesOneCorrection, findHeld, itemKey, LABOUR_NAMESPACES, narrowsBlocks, normalHeld, normalTargets, openOf, rowApproveHeld, rowRejectHeld, tileAddress, TILES, type AnswerDraft, type DayTarget, type ItemRecord, type LabourAddress, type LabourCan, type LegalRow, type OpenReason, type Phrase } from '../model'
 import { DaysList } from './DaysList'
 import { EditsTimeline } from './EditsTimeline'
 import { ItemDetail } from './ItemDetail'
@@ -122,19 +122,8 @@ function Page({ model, actions }: { model: LabourModel; actions?: LabourActions 
   const lists = useT('lists')
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
   useEffect(() => setSelected(model.selected ?? []), [model.selected])
-  const all = model.rows.items
-  const filtered = useMemo(
-    () =>
-      all
-        ? searchItems(
-            all,
-            model.address.q,
-            (kind) => t(`kind.${kind}`),
-            (item) => codeWords(item.code, model.codes, locale),
-          )
-        : null,
-    [all, model.address.q, model.codes, locale, t],
-  )
+  // N33: the API searches and filters every item that waits (the page looked only at the ones it had read).
+  const filtered = model.rows.items
   const shownKey = filtered?.map(itemKey).join('|') ?? ''
   useEffect(() => setSelected((current) => current.filter((key) => shownKey.split('|').includes(key))), [shownKey])
 
@@ -183,7 +172,9 @@ function Page({ model, actions }: { model: LabourModel; actions?: LabourActions 
   const place = { locale, timeZone: model.timeZone }
   const picked = (filtered ?? []).filter((item) => selected.includes(itemKey(item)))
   const normalPicked = normalTargets(picked)
-  const normalCount = picked.length > 0 ? normalPicked.length : (model.blocks?.normal ?? (model.can.blocks ? null : 0))
+  // N33: with the list narrowed, "Approve N normal blocks" is the blocks it shows, never one the filter hides.
+  const normalShown = picked.length > 0 ? normalPicked : narrowsBlocks(model.address) ? normalTargets(filtered ?? []) : null
+  const normalCount = normalShown ? normalShown.length : (model.blocks?.normal ?? (model.can.blocks ? null : 0))
   const held = normalHeld(normalCount, model.can, model.busy)
   const find = findHeld(model.can)
   const more = [
@@ -212,7 +203,7 @@ function Page({ model, actions }: { model: LabourModel; actions?: LabourActions 
               </option>
             ))}
           </Select>
-          <Button size="sm" variant="primary" heldReason={held ? t(held) : null} onClick={() => actions?.onApproveNormal?.(picked.length > 0 ? normalPicked : null)}>
+          <Button size="sm" variant="primary" heldReason={held ? t(held) : null} onClick={() => actions?.onApproveNormal?.(normalShown)}>
             <CheckCheck size={14} aria-hidden /> {normalCount === null || normalCount === 0 ? t('page.approveNormal') : t('bulk.approve', { count: normalCount })}
           </Button>
           <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('page.more') }} items={more} />
@@ -247,7 +238,7 @@ function Page({ model, actions }: { model: LabourModel; actions?: LabourActions 
           metrics={TILES.map((tile) => ({
             label: t(`tile.${tile.kind}`),
             value: model.counts ? model.counts[tile.count] : '—',
-            onClick: () => actions?.onAddress?.({ kind: tileKind(model.address, tile.kind), open: null }),
+            onClick: () => actions?.onAddress?.(tileAddress(model.address, tile.kind)),
             active: model.address.kind === tile.kind,
             ...(tile.kind === 'LINE_DAY' && model.counts && model.counts.heldDays > 0 ? { hint: t('tile.held', { count: model.counts.heldDays }) } : {}),
           }))}

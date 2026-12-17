@@ -4,19 +4,22 @@ import {
   TRANSFER_DDT_REASONS,
   TRANSFER_REFUSALS,
   TRANSFER_RESOLUTIONS,
-  TRANSFER_STATUSES,
+  TRANSFER_LIFECYCLES,
   TRANSFER_TILES,
   TRANSFER_TRANSPORT,
+  transferLifecycle,
   typedQuantity,
   type LineState,
   type TransferDdtReason,
+  type TransferLifecycle,
   type TransferRefusal,
   type TransferResolution,
-  type TransferStatus,
   type TransferTile,
   type TransferTransport,
 } from '@nexus/factory-domain/inventory/transfers/rules'
+import { TRANSFER_FILTERS, withTransferStatus } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { addressBar, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
 
 /**
  * Warehouse › In the warehouse › Transfers (SCR-360 the list, SCR-361 a transfer; design warehouse.transfers, SCR-133;
@@ -28,8 +31,8 @@ import { isApiError, issuePath } from '../../../lib/api/errors'
 export const NS = 'warehouse-transfers'
 export const NAMESPACES = [NS, 'lists', 'stock'] as const
 
-export { LINE_STATES, TRANSFER_DDT_REASONS, TRANSFER_REFUSALS, TRANSFER_RESOLUTIONS, TRANSFER_STATUSES, TRANSFER_TILES, TRANSFER_TRANSPORT }
-export type { LineState, TransferDdtReason, TransferRefusal, TransferResolution, TransferStatus, TransferTile, TransferTransport }
+export { LINE_STATES, TRANSFER_DDT_REASONS, TRANSFER_REFUSALS, TRANSFER_RESOLUTIONS, TRANSFER_LIFECYCLES, TRANSFER_TILES, TRANSFER_TRANSPORT, transferLifecycle as lifecycleOf }
+export type { LineState, TransferDdtReason, TransferRefusal, TransferResolution, TransferLifecycle as Lifecycle, TransferTile, TransferTransport }
 export type { LineView, OptionSite, StockRow, TransferRow, TransferView }
 
 export interface Phrase {
@@ -61,15 +64,16 @@ export function transfersCan(permissions: readonly string[]): TransfersCan {
 
 export interface ListAddress {
   readonly tile: TransferTile | null
-  readonly status: TransferStatus | null
   readonly from: string | null
   readonly to: string | null
   readonly q: string
+  /** N33: the filter bar's other terms (one sending and one receiving site stay the keys above; an older link's `?status=` is read into it). */
+  readonly f: string
   /** New transfer (`?new=1`, key c). */
   readonly isNew: boolean
 }
 
-export const HOME_ADDRESS: ListAddress = { tile: null, status: null, from: null, to: null, q: '', isNew: false }
+export const HOME_ADDRESS: ListAddress = { tile: null, from: null, to: null, q: '', f: '', isNew: false }
 
 const oneOf = <T extends string>(values: readonly T[], value: string | null): T | null => (value !== null && (values as readonly string[]).includes(value) ? (value as T) : null)
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -78,10 +82,10 @@ const idOf = (value: string | null): string | null => (value && UUID.test(value)
 export function addressOf(params: { get(name: string): string | null }): ListAddress {
   return {
     tile: oneOf(TRANSFER_TILES, params.get('tile')),
-    status: oneOf(TRANSFER_STATUSES, params.get('status')),
     from: idOf(params.get('from')),
     to: idOf(params.get('to')),
     q: (params.get('q') ?? '').slice(0, 100),
+    f: withTransferStatus(termOfAddress(params), params.get('status')),
     isNew: params.get('new') === '1',
   }
 }
@@ -89,16 +93,33 @@ export function addressOf(params: { get(name: string): string | null }): ListAdd
 export function addressText(address: ListAddress): string {
   const params = new URLSearchParams()
   if (address.tile) params.set('tile', address.tile)
-  if (address.status) params.set('status', address.status)
   if (address.from) params.set('from', address.from)
   if (address.to) params.set('to', address.to)
   if (address.q.trim()) params.set('q', address.q.trim())
+  if (address.f) params.set('f', address.f)
   if (address.isNew) params.set('new', '1')
   const text = params.toString()
   return text ? `?${text}` : ''
 }
 
-export const isFiltered = (address: ListAddress): boolean => !!(address.tile || address.status || address.from || address.to || address.q.trim())
+/** N33: the bar above the list, with the older `?from=` and `?to=` read into it. */
+export const TRANSFER_BAR = addressBar<typeof TRANSFER_FILTERS, ListAddress>(TRANSFER_FILTERS, { single: { from: 'from', to: 'to' } })
+
+/** The states a tile can never show: one of them picked in the bar takes the tile away (both at once would show no row). */
+const TILE_EXCLUDES: Readonly<Record<TransferTile, readonly TransferLifecycle[]>> = {
+  IN_TRANSIT: ['DRAFT', 'RECEIVED', 'CLOSED', 'CANCELLED'],
+  ARRIVING_TODAY: ['DRAFT', 'RECEIVED', 'CLOSED', 'CANCELLED'],
+  WITH_DIFFERENCES: ['DRAFT', 'CLOSED', 'CANCELLED'],
+}
+
+/** The bar changed: the address terms that say the same. */
+export function barAddress(address: ListAddress, term: string): Partial<ListAddress> {
+  const hidden: readonly string[] = address.tile ? TILE_EXCLUDES[address.tile] : []
+  return { ...TRANSFER_BAR.change(address, term), ...(valuesIn(TRANSFER_FILTERS, term, 'status').some((state) => hidden.includes(state)) ? { tile: null } : {}) }
+}
+
+/** Narrowed beside the bar (a tile, the search); the bar says its own empty list. */
+export const isNarrowed = (address: ListAddress): boolean => !!(address.tile || address.q.trim())
 
 export const listHref = (prefix: string, address: Partial<ListAddress> = {}): string => `${prefix}/warehouse/transfers${addressText({ ...HOME_ADDRESS, ...address })}`
 
@@ -111,16 +132,7 @@ export const recordTabOf = (params: { get(name: string): string | null }): Recor
 
 export const recordHref = (prefix: string, transferId: string, tab?: RecordTab): string => `${prefix}/warehouse/transfers/${encodeURIComponent(transferId)}${tab && tab !== 'lines' ? `?tab=${tab}` : ''}`
 
-/** The design's lifecycle words: Draft / In transit / Partly received / Received / Closed (every difference settled) / Cancelled. */
-export type Lifecycle = 'DRAFT' | 'IN_TRANSIT' | 'PARTLY_RECEIVED' | 'RECEIVED' | 'CLOSED' | 'CANCELLED'
-
-export function lifecycleOf(status: TransferStatus, openDifferences: number): Lifecycle {
-  if (status === 'SHIPPED') return 'IN_TRANSIT'
-  if (status === 'RECEIVED') return openDifferences > 0 ? 'RECEIVED' : 'CLOSED'
-  return status
-}
-
-export const LIFECYCLE_TONE: Readonly<Record<Lifecycle, Tone>> = {
+export const LIFECYCLE_TONE: Readonly<Record<TransferLifecycle, Tone>> = {
   DRAFT: 'neutral',
   IN_TRANSIT: 'info',
   PARTLY_RECEIVED: 'warning',
@@ -131,7 +143,7 @@ export const LIFECYCLE_TONE: Readonly<Record<Lifecycle, Tone>> = {
 
 export const LINE_STATE_TONE: Readonly<Record<LineState, Tone>> = { DRAFT: 'neutral', IN_TRANSIT: 'info', RECEIVED: 'success', SHORT: 'danger', SETTLED: 'neutral' }
 
-export const rowLifecycle = (row: Pick<TransferRow, 'status' | 'differences'>): Lifecycle => lifecycleOf(row.status, row.differences)
+export const rowLifecycle = (row: Pick<TransferRow, 'status' | 'differences'>): TransferLifecycle => transferLifecycle(row.status, row.differences)
 
 // ---- held with the reason -----------------------------------------------------------------------------------------------
 

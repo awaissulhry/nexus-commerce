@@ -75,7 +75,7 @@
       "crVi_other": "{count} lotti attendono il risultato Cr VI: la loro giacenza non si può prelevare.",
       "quarantine_one": "{count} lotto è in quarantena e attende il rilascio della qualità.",
       "quarantine_other": "{count} lotti sono in quarantena e attendono il rilascio della qualità.",
-      "truncated": "Troppe righe per una sola risposta: sono mostrate solo le prime 5.000, e viste, riquadri e ricerca guardano solo dentro quelle.",
+      "truncated": "Troppe righe per una sola risposta: sono mostrate solo le prime 5.000, e viste, riquadri e ricerca guardano solo dentro quelle. Scegli un sito o un materiale nei filtri per vedere tutte le sue righe.",
       "unvalued_one": "{count} movimento non è ancora valorizzato: i valori qui non lo comprendono.",
       "unvalued_other": "{count} movimenti non sono ancora valorizzati: i valori qui non li comprendono.",
       "overReserved_one": "{count} materiale ha più riservato di quanto ce n'è: libera o sposta una riserva.",
@@ -121,7 +121,9 @@
       "backToNow": "Torna ad adesso",
       "notKept": "Non conservato per i giorni passati",
       "empty": "Nessuna giacenza al {day}"
-    }
+    },
+    "reservedYes": "Riservata",
+    "reservedNo": "Niente di riservato"
   },
   "adj": {
     "title": "Rettifica giacenza",
@@ -183,28 +185,18 @@
       "365d": "Ultimi 12 mesi",
       "all": "Tutto il libro"
     },
-    "reasonLabel": "Causale",
-    "allReasons": "Tutte le causali",
     "note": {
-      "label": "Nota",
-      "any": "Con o senza nota",
       "with": "Con una nota",
       "without": "Senza nota"
     },
     "reversed": {
-      "label": "Storni",
-      "any": "Stornati o no",
       "yes": "Stornati o di storno",
       "no": "Né l’uno né l’altro"
     },
     "chips": "La giacenza che questo libro mostra",
     "chip": {
-      "item": "Materiale {code}",
       "colour": "Colore {code}",
-      "lot": "Lotto {code}",
       "hide": "Pelle {code}",
-      "location": "Ubicazione {code}",
-      "reason": "Causale: {reason}",
       "writeOffs": "Solo le perdite"
     },
     "tile": {

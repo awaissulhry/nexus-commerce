@@ -12,7 +12,6 @@ import type { QuotesPageLinksModel } from '../new-from/view/PageLinks'
 import type { UnreadMap } from '../../../../lib/last-message-cell/model'
 // F-SA-212: the Picture column is the ONE picture part (its batch read).
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
-import type { SwitcherState } from '../../_shared/customer-switcher/model' // F-SA-224
 // ---- F-CQ-201 / 202 / 204: the bar's rights, the many-acts window, Add task to N, the quote's own windows on a row
 import type { QuoteBarRights, QuoteActKind } from './bar'
 import type { QuoteRowAct } from './use-quotes-list'
@@ -93,8 +92,10 @@ export interface QuotesListViewModel {
   // ---- end B-TH-257
   // ---- TH-6 part B (B-TH-257 follow-up; grid-F01): design cases give each row's small preview here (no request is made).
   demoPictures?: Readonly<Record<string, string>>
-  /** F-SA-224: the one customer filter — the customers found (names only: Quotes has no count read per customer), the search typed, the chosen one's name. */
-  switcher?: { readonly state: SwitcherState; readonly query: string; readonly searching: boolean; readonly partyName: string | null | undefined } | null
+  /** F-SA-277: the host's one customer (its tab): the filter bar draws no customer field (N33). */
+  lockedCustomer?: boolean
+  /** N33: that customer: the bar's choices are of their quotes only. */
+  lockedParty?: string | undefined
   /** F-SA-277: embedded in a host page (the customer's Quotes & incoming): no own head (intro, as of, New quote) and no tiles. */
   embedded?: boolean
   /** F-SA-279: the quote the host's dock shows (its row marked; null: none); absent: the list drives no dock. */
@@ -144,8 +145,6 @@ export interface QuotesListActions extends DuplicateActions, NewFromActions {
   onPastPick?: (quoteId: string) => void
   onPastOpen?: (quoteId: string) => void
   onFilters?: (filters: ListFilters) => void
-  /** F-SA-224: the switcher's search (the customers that match). */
-  onCustomerSearch?: (query: string) => void
   onTile?: (tile: QuoteTile) => void
   onMore?: () => void
   onRetry?: () => void

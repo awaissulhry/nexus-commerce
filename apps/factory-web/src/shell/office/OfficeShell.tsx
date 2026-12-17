@@ -12,6 +12,7 @@ import { OfficeSessionProvider } from '../../lib/session/context'
 import { recallScope, rememberScope, SCOPE_COOKIE } from '../../lib/session/scope-memory'
 import { permissionCheck, splitOfficePath, type OfficeSession } from '../../lib/session/session'
 import { ListToolsProvider } from '../../areas/_shared/list-tools/ListToolsProvider'
+import { ListFilterProvider } from '../../areas/_shared/list-filters/ListFilterProvider' // N33
 import { liveBus } from '../live/bus'
 import { useLiveStale, useLiveState } from '../live/use-live'
 import { useBrowserNetwork } from './use-network' // owr-b-86 (G528)
@@ -185,7 +186,10 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
         {/* The pages see the company session (`useOfficeSession`, `useOfficeApi` with its x-factory-company): the provider around the shell. */}
         <OfficeScopeProvider value={scope}>
           {/* B-W2a-23: every list frame's saved views and export. */}
-          <ListToolsProvider>{children}</ListToolsProvider>
+          <ListToolsProvider>
+            {/* N33: every list's filter bar. */}
+            <ListFilterProvider>{children}</ListFilterProvider>
+          </ListToolsProvider>
         </OfficeScopeProvider>
       </OfficeShellView>
     </OfficeSessionProvider>

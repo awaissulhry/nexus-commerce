@@ -7,6 +7,7 @@ import { NEW_PARTY_STATUSES, PARTY_CODE, PARTY_CODE_RULE, PARTY_KINDS, PARTY_ROL
 import { PARTY_TAX_MODES } from './tax'
 import { VIES_RESULTS, VIES_STATES } from './vies'
 import { PARTY_WARNINGS } from './warnings'
+import { filterTerm } from '../views/filters/term' // N33
 
 /**
  * The parties module's contracts (plan A1 D2; A2 SCR-032 "Customers", SCR-033 "Customer record", SCR-056 "Suppliers",
@@ -208,6 +209,8 @@ export const listPartiesQuery = input({
   /** `true`: the answer carries the band over every row the other terms keep (`work` aside). */
   band: z.enum(['true', 'false']).optional(),
   // ── end B-CL-002 ──
+  /** N33: the filter bar of Customers (views/filters/lists/sales CUSTOMER_FILTERS); the band leaves its `work` aside too. */
+  f: filterTerm(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   // B-CL-002: a cursor of the name order carries the last row's name (up to 200 characters): room for it.
   cursor: z.string().max(1000).optional(),

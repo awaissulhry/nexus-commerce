@@ -17,6 +17,9 @@ import type { HidePhotosState, PhotoLightboxActions, PhotoLightboxModel, RecordP
 import type { GradingActions, GradingModel } from './record/grading/grading-model'
 import type { RemnantsPage } from './remnants/api'
 import type { RemnantsListActions, RemnantsListModel } from './remnants/view/RemnantsList'
+// N33: the filter bar.
+import { HIDE_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { addressBar, termOfAddress, valuesIn, withoutField } from '../../../list-frame/filters/model'
 
 /**
  * Warehouse › Hides (SCR-200 the list, SCR-200-record a hide), pure: the saved views and tiles ⇄ the address and the
@@ -40,7 +43,7 @@ export function hideViewOf(params: { get(name: string): string | null } | null):
   return DEFAULT_HIDE_VIEW
 }
 
-/** The filters beside the view that the address carries (`?lot=` `?grade=` `?shade=` `?location=`; B-W2b-131 `?item=` `?colour=`). */
+/** The older single filters of the address (`?lot=` `?grade=` `?shade=` `?location=`; B-W2b-131 `?item=` `?colour=`): links from a lot, a place and the leather dashboard set them, the filter bar shows them (N33). */
 export interface HideFilters {
   lotId: string | null
   grade: string | null
@@ -62,9 +65,65 @@ export const filtersOf = (params: { get(name: string): string | null } | null): 
 /** The address term of each filter. */
 export const FILTER_PARAM: Readonly<Record<keyof HideFilters, string>> = { lotId: 'lot', grade: 'grade', shade: 'shade', locationId: 'location', itemId: 'item', itemColourId: 'colour' }
 
-/** A view and the filters as the API's query. */
-export function hideQuery(view: HideView, q: string, siteId: string | null, filters: HideFilters, cursor: string | null = null): HideQuery {
-  const base: HideQuery = { siteId, q: q.trim() || null, cursor, limit: 50, ...filters }
+// ---- N33: the filter bar ----
+
+/** What the page's address keeps. */
+export interface HidesAddress extends HideFilters {
+  view: HideView
+  q: string
+  siteId: string | null
+  /** The piece opened on the Remnants view. */
+  remnant: string | null
+  /** The filter bar's term. */
+  f: string
+}
+export const hidesAddressOf = (params: { get(name: string): string | null } | null): HidesAddress => ({
+  ...filtersOf(params),
+  view: hideViewOf(params),
+  q: params?.get('q') ?? '',
+  siteId: params?.get('site') || null,
+  remnant: params?.get('remnant') || null,
+  f: termOfAddress(params),
+})
+export function hidesQueryString(address: HidesAddress): string {
+  const query = new URLSearchParams({ view: address.view })
+  if (address.q.trim()) query.set('q', address.q.trim())
+  if (address.siteId) query.set('site', address.siteId)
+  for (const [name, param] of Object.entries(FILTER_PARAM) as [keyof HideFilters, string][]) if (address[name]) query.set(param, address[name])
+  if (address.f) query.set('f', address.f)
+  if (address.remnant && address.view === 'remnants') query.set('remnant', address.remnant)
+  return query.toString()
+}
+
+/** The views that are one state of a hide show in the bar; Remnants is the tagged pieces (a list of its own), quarantine and reserved filter beside it. */
+const STATE_VIEWS = { full: 'FULL', partlyCut: 'PARTLY_CUT', consumed: 'CONSUMED' } as const satisfies Partial<Record<HideView, string>>
+const NO_OLDER = { grade: null, shade: null, locationId: null, itemColourId: null } as const
+export const HIDE_BAR = addressBar<typeof HIDE_FILTERS, HidesAddress>(HIDE_FILTERS, {
+  single: { site: 'siteId', lot: 'lotId', material: 'itemId' },
+  views: { key: 'view', field: 'state', states: STATE_VIEWS, all: 'all', base: DEFAULT_HIDE_VIEW },
+  older: { grade: (address) => address.grade, shade: (address) => address.shade, place: (address) => address.locationId, colour: (address) => address.itemColourId },
+  cleared: NO_OLDER,
+})
+/** Every filter gone, every hide shown. */
+export const ALL_HIDES: HidesAddress = { view: 'all', q: '', siteId: null, remnant: null, f: '', lotId: null, itemId: null, ...NO_OLDER }
+/** Filtered by what is not in the bar: the search, or a view that is no state. The view the list opens with says nothing once the bar is on. */
+export const hidesBesideBar = (address: Pick<HidesAddress, 'q' | 'view'>, term: string): boolean =>
+  address.q.trim() !== '' || (address.view !== 'all' && !(address.view in STATE_VIEWS) && !(address.view === DEFAULT_HIDE_VIEW && term !== ''))
+
+/** The bar of the leather dashboard an address presses: the article and its colour (`articleOfKey`'s key), the lot. */
+export function dashboardPressed(address: HidesAddress): { article: string | null; lot: string | null } {
+  const term = HIDE_BAR.term(address)
+  const one = (key: string) => (([value, more]) => (value && !more ? value : null))(valuesIn(HIDE_FILTERS, term, key))
+  const material = one('material')
+  return { article: material ? `${material}|${one('colour') ?? ''}` : null, lot: one('lot') }
+}
+/** A bar of the dashboard pressed (or put off: null): its article and colour take the place of the filter bar's. */
+export const articlePicked = (address: HidesAddress, itemId: string | null, itemColourId: string | null): Partial<HidesAddress> => ({ itemId, itemColourId, f: withoutField(withoutField(address.f, 'material'), 'colour') })
+export const lotPicked = (address: HidesAddress, lotId: string | null): Partial<HidesAddress> => ({ lotId, f: withoutField(address.f, 'lot') })
+
+/** A view and the filter bar (`f`: HIDE_BAR.term, N33) as the API's query. */
+export function hideQuery(view: HideView, q: string, siteId: string | null, f: string, cursor: string | null = null): HideQuery {
+  const base: HideQuery = { siteId, q: q.trim() || null, cursor, limit: 50, ...(f ? { f } : {}) }
   switch (view) {
     case 'inStock':
       return { ...base, inStock: true }
@@ -215,6 +274,8 @@ export interface HidesListModel {
   view: HideView
   q: string
   filters: HideFilters
+  /** N33: the filter bar's term. */
+  f: string
   sites: readonly SiteChoice[]
   siteId: string | null
   rows: { items: readonly HideRow[] | null; more: boolean; problem: string | null }
@@ -255,10 +316,9 @@ export interface HidesListModel {
 }
 
 export interface HidesListActions {
-  onView?: (view: HideView) => void
   onSearch?: (q: string) => void
-  onSite?: (siteId: string | null) => void
-  onClearFilter?: (filter: keyof HideFilters) => void
+  /** A view, the filter bar (N33), or everything cleared: the address's terms that change. */
+  onAddress?: (next: Partial<HidesAddress>) => void
   onMore?: () => void
   onRetry?: () => void
   onShowUpdates?: () => void

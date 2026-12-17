@@ -78,8 +78,6 @@
     "count_other": "{count} listini",
     "rows": "Righe: {rows}",
     "rowsHeading": "Righe salvate",
-    "kindAll": "Tipo: tutti",
-    "kindIs": "Tipo: {kind}",
     "activeFilters": "Filtri attivi",
     "removeFilter": "Togli il filtro {name}",
     "clearAll": "Togli tutti",

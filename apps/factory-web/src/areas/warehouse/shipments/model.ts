@@ -10,6 +10,9 @@ import type { NewShipmentModel } from './list/list-model'
 import { JOIN_PROBLEM_CODES } from '@nexus/factory-domain/shipping/shipments'
 import { SHIPMENT_STATUSES } from './api'
 import type { BackPlace } from '../../../lib/record-frame/back'
+// N33: the filter bar above every grid of the list.
+import { SHIPMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
+import { addressBar, termOfAddress, withoutField } from '../../../list-frame/filters/model'
 
 /**
  * The shipping office screens' pure rules (SCR-066 the shipments list, SCR-067 a shipment; B-W1-46 … 49 part 2): what a
@@ -148,28 +151,65 @@ export type RowView = (typeof ROW_VIEWS)[number]
 
 const isRowView = (value: string | null | undefined): value is RowView => !!value && (ROW_VIEWS as readonly string[]).includes(value)
 
-/** `?rows=` (default the ship-today queue), `?q=`, `?carrier=` (a cut-off card's carrier, today's rows only). */
+/** The list's address: the rows view, the search, one carrier (a cut-off card's) and one site as terms of their own, and (N33) the filter bar's term. */
+export interface ShipmentsAddress {
+  readonly rows: RowView
+  readonly q: string
+  readonly carrier: string | null
+  readonly site: string | null
+  /** N33: the filter bar's term (`?f=`). */
+  readonly f: string
+}
+
+export const addressOf = (params: { get(name: string): string | null } | null): ShipmentsAddress => ({
+  rows: rowsFromAddress(params),
+  q: params?.get('q') ?? '',
+  carrier: params?.get('carrier') || null,
+  site: params?.get('site') || null,
+  f: termOfAddress(params),
+})
+
+/** N33: the states a view beside the bar never holds (Open and At risk: not left yet; the other two: what travelled). */
+const GONE = ['SHIPPED', 'DELIVERED', 'RETURNED', 'CANCELLED'] as const satisfies readonly ShipmentStatus[]
+const NOT_GONE = ['DRAFT', 'PACKED', 'CANCELLED'] as const satisfies readonly ShipmentStatus[]
+
+/** N33: the bar beside the older terms: ONE carrier stays `?carrier=` (its cut-off card is pressed), ONE site `?site=` (its cards are read), ONE state its rows view. */
+export const SHIPMENT_BAR = addressBar<typeof SHIPMENT_FILTERS, ShipmentsAddress>(SHIPMENT_FILTERS, {
+  single: { carrier: 'carrier', site: 'site' },
+  views: { key: 'rows', field: 'status', states: Object.fromEntries(SHIPMENT_STATUSES.map((status) => [status, status])), all: 'all', base: 'today', excludes: { open: GONE, atRisk: GONE, evidence: NOT_GONE, exceptions: NOT_GONE } },
+})
+
+/** N33: Ship today under the bar, as a cut-off card's press asks it (another view's state goes): the cards and the day's tiles count under this. */
+export const todayAddress = (address: ShipmentsAddress): ShipmentsAddress => (address.rows === 'today' ? address : { ...address, ...SHIPMENT_BAR.view(address, 'today') })
+/** A cut-off card pressed: today's rows of that carrier in place of the bar's own carriers and of a search (null, pressed again: every carrier). */
+export function cardPress(address: ShipmentsAddress, carrier: string | null): ShipmentsAddress {
+  const today = todayAddress(address)
+  return { ...today, q: carrier ? '' : address.q, carrier, f: withoutField(today.f, 'carrier') }
+}
+
+/** `?rows=` (default the ship-today queue). */
 export function rowsFromAddress(params: { get(name: string): string | null } | null): RowView {
   const value = params?.get('rows') ?? null
   return isRowView(value) ? value : 'today'
 }
 
 /** The API's query of a saved rows view: today = what has not left yet (DRAFT and PACKED); a state; all. */
-export function rowsQuery(rows: RowView, q: string, cursor: string | null = null): ShipmentQuery {
-  const base = { q, cursor, limit: 50 }
+export function rowsQuery(rows: RowView, q: string, cursor: string | null = null, f?: string): ShipmentQuery {
+  const base = { q, cursor, limit: 50, ...(f ? { f } : {}) }
   if (rows === 'today' || rows === 'open' || rows === 'atRisk' || rows === 'exceptions') return { ...base, open: true }
   if (rows === 'all') return base
   if (rows === 'evidence') return { ...base, evidence: 'open' }
   return { ...base, status: rows }
 }
 
-export function listAddress(path: string, next: { rows: RowView; q: string; carrier: string | null; site?: string | null }): string {
+export function listAddress(path: string, next: ShipmentsAddress): string {
   const query = new URLSearchParams()
   if (next.rows !== 'today') query.set('rows', next.rows)
   if (next.q.trim()) query.set('q', next.q.trim())
-  if (next.carrier && next.rows === 'today') query.set('carrier', next.carrier)
+  if (next.carrier) query.set('carrier', next.carrier)
   // B-W2b-410: the site Ship today reads.
   if (next.site) query.set('site', next.site)
+  if (next.f) query.set('f', next.f) // N33
   const qs = query.toString()
   return `${path}${qs ? `?${qs}` : ''}`
 }

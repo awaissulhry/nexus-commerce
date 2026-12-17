@@ -1,8 +1,8 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { addArea, isAreaUom, noArea, twoNumbersWords, withOtherUnit, type AreaUom, type TwoNumbers } from '@nexus/factory-domain/inventory/hides/area'
 import { INVENTORY_ISSUE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { MINIMUM_REMNANT, minimumRemnantIn, type RemnantState } from '@nexus/factory-domain/inventory/remnants/rules'
@@ -11,6 +11,11 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { mayAt, officeContextOf, stockContextOf, assertWholeWarehouse } from '../ledger/access'
 import { REMNANT_SELECT, type RemnantRow } from './lifecycle'
+// N33: the filter bar (the Hides page's, on its Remnants view).
+import { HIDE_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { serverClock } from '../../../core/time'
+import { asksOf, dayWhere, filterWhere, numberRange } from '../../../platform/list-filters/where'
+import { pickedColours } from '../stock/read-kit'
 
 /**
  * The remnants' reads (B-W2b-100; SCM-254; design warehouse.hides "Remnants" view and tile, floor.scan "remnant"): the list
@@ -77,9 +82,30 @@ export interface RemnantsQuery {
   readonly state?: RemnantState | 'all' | undefined
   /** A tag, or its start. */
   readonly q?: string | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
   readonly limit: number
   readonly cursor?: string | undefined
 }
+
+const sameWord = (value: string) => ({ equals: value, mode: 'insensitive' as const })
+
+/** N33: the bar of the Hides page as a where of the pieces, each field as a piece's row says it. */
+const pieceBar = (actor: Actor, term: string | undefined): Prisma.RemnantWhereInput =>
+  filterWhere<typeof HIDE_FILTERS, Prisma.RemnantWhereInput>(HIDE_FILTERS, asksOf(actor, HIDE_FILTERS, term), {
+    material: ({ values }) => ({ hide: { itemId: { in: [...values] } } }),
+    colour: ({ values }) => ({ hide: { lot: { itemColour: pickedColours(values) } } }),
+    lot: ({ values }) => ({ lotId: { in: [...values] } }),
+    // Its own grade when it has one, else the hide's.
+    grade: ({ values }) => ({ OR: values.flatMap((grade) => [{ grade: { code: sameWord(grade) } }, { gradeId: null, hide: { grade: sameWord(grade) } }]) }),
+    shade: ({ values }) => ({ OR: values.flatMap((shade) => [{ hide: { shadeGroup: { label: sameWord(shade) } } }, { hide: { shadeGroupId: null, shade: sameWord(shade) } }]) }),
+    place: ({ values }) => ({ locationId: { in: [...values] } }),
+    // A piece is a remnant: it has no state of a hide (full, partly cut …), so no piece answers it.
+    state: () => ({ id: { in: [] } }),
+    received: (ask) => dayWhere<Prisma.RemnantWhereInput>(ask, { today: businessDate(serverClock.now()), column: (receivedAt) => ({ hide: { lot: { receivedAt } } }), zone: BUSINESS_TIME_ZONE }),
+    thickness: (ask) => ({ hide: { thicknessMm: numberRange(ask) } }),
+    site: ({ values }) => ({ siteId: { in: [...values] } }),
+  })
 
 /** GET /inventory/remnants: the site's tagged pieces, newest first, with the two numbers of the whole selection. */
 export async function listRemnants(caller: CommandCaller, query: RemnantsQuery) {
@@ -90,6 +116,7 @@ export async function listRemnants(caller: CommandCaller, query: RemnantsQuery) 
     AND: [
       scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, SCOPE) as Prisma.RemnantWhereInput,
       query.siteId ? { siteId: query.siteId } : {},
+      pieceBar(actorOf(context), query.f), // N33
       state === 'all' ? {} : { state },
       query.lotId ? { lotId: query.lotId } : {},
       query.hideId ? { hideId: query.hideId } : {},

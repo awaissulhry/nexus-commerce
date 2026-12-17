@@ -4,7 +4,8 @@ import { SALES_INQUIRIES_VIEW } from '@nexus/factory-domain/sales/inquiries/perm
 import { DECLINE_WORDS, INQUIRY_SOURCES, INQUIRY_STATUSES, type InquirySource, type InquiryStatus } from '@nexus/factory-domain/sales/inquiries/rules'
 // B-TH-235: what a request became (Sales › Reports' request figure opens the list with it).
 import { REQUEST_OUTCOMES, type RequestOutcome } from '@nexus/factory-domain/sales/inquiries/rules'
-import { defineExportSource } from '../../../platform/exports/source'
+import { barTerm, defineExportSource } from '../../../platform/exports/source'
+import { INCOMING_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
 // B-TH-039 (threads plan L2-G07, PR-11): the list key stays `sales.inquiries`; the file reads Sales › Incoming's one read.
 import { listIncoming } from '../incoming/incoming'
 // B-TH-094: the Production column's words.
@@ -81,6 +82,7 @@ export const inquiries = defineExportSource<IncomingListQuery, IncomingRow>({
     const to = dayOf(address.get('to'))
     const outcome = address.get('outcome') ?? ''
     const kinds = kindsOf(address) // B-CQ-021
+    const f = barTerm(address, INCOMING_FILTERS) // N33
     return {
       ...((INCOMING_TILES as readonly string[]).includes(tile) ? { tile: tile as IncomingTile } : {}),
       ...((INCOMING_KINDS as readonly string[]).includes(kind) ? { kind: kind as IncomingKind } : {}),
@@ -94,6 +96,7 @@ export const inquiries = defineExportSource<IncomingListQuery, IncomingRow>({
       ...(from ? { receivedFrom: from } : {}),
       ...(to ? { receivedTo: to } : {}),
       ...((REQUEST_OUTCOMES as readonly string[]).includes(outcome) ? { outcome: outcome as RequestOutcome } : {}),
+      ...(f ? { f } : {}), // N33
     }
   },
   // B-TH-039: every page of the one read, by its cursor, to the end (the tiles are not counted for a file).

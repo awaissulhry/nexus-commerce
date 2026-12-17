@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowRightLeft, Bookmark, Download, MoreHorizontal, PackageSearch, Printer, Search, Trash2, X } from 'lucide-react'
+import { ArrowRightLeft, Bookmark, Download, MoreHorizontal, PackageSearch, Printer, Search, Trash2 } from 'lucide-react'
 import { EmptyState, Menu, MetricStrip, Thumbnail } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, FilterChip, Input, Select } from '@nexus/ui/primitives'
+import { Button, Input, Select } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
@@ -20,7 +20,12 @@ import { holdOfHide, holdReasonWords, reserveSelectionHeld, scrapSelectionHeld }
 import { demandLabel, demandRecord } from '../../../stock/daily/model'
 import { ReserveDialog } from '../../../stock/daily/ReserveDialog'
 import { WriteOffDialog } from '../../../stock/daily/WriteOffDialog'
-import { HIDE_TILES, HIDE_VIEWS, tagHeldKey, type HideFilters, type HidesListActions, type HidesListModel, type HideView } from '../../model'
+// N33: the filter bar.
+import { HIDE_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { parseTerm } from '@nexus/factory-domain/views/filters/term'
+import { ListFilterBar } from '../../../../../list-frame/filters/ListFilterBar' // N33
+import { listFilter } from '../../../../../list-frame/filters/model'
+import { ALL_HIDES, HIDE_BAR, HIDE_TILES, HIDE_VIEWS, hidesBesideBar, tagHeldKey, type HidesAddress, type HidesListActions, type HidesListModel, type HideView } from '../../model'
 import { PrintTagsDialog } from '../../print/PrintTagsDialog'
 import { LeatherDashboard } from '../../dashboard/view/LeatherDashboard'
 import { areaWords } from '../../dashboard/dashboard-model'
@@ -227,17 +232,27 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
     (uom) => t(`stock:uom.${uom}`),
     locale,
   )
-  const activeFilters = (Object.entries(model.filters) as [keyof HideFilters, string | null][]).filter(([, value]) => value !== null)
-  const filtered = model.q.trim() !== '' || model.view !== 'all' || activeFilters.length > 0
+  // N33: the filter bar, with the older single terms of the address in it.
+  const address: HidesAddress = { ...model.filters, view: model.view, q: model.q, siteId: model.siteId, remnant: null, f: model.f }
+  const term = HIDE_BAR.term(address)
+  const filtered = hidesBesideBar(address, term)
+  // The search box is not on the pieces: it would filter them unseen.
+  const onView = (view: HideView) => actions?.onAddress?.({ ...HIDE_BAR.view(address, view), ...(view === 'remnants' ? { q: '' } : {}) })
+  const filter = listFilter(HIDE_FILTERS, {
+    term,
+    onTerm: (next) => actions?.onAddress?.(HIDE_BAR.change(address, next)),
+    drawn: true,
+    // A piece's row says no state of a hide, no day and no thickness: those fields show there only when an address asks them.
+    hide: [...(model.sites.length === 1 ? ['site'] : []), ...(model.view === 'remnants' ? ['state', 'received', 'thickness'].filter((key) => !parseTerm(term).clauses.some((clause) => clause.key === key)) : [])],
+    words: { state: (state) => t(`stock:hideState.${state}`) },
+  })
   const ownKeys: ListKey[] = []
   const clearFilters = (
     <Button
       size="sm"
       onClick={() => {
         setQuery('')
-        actions?.onSearch?.('')
-        for (const [name] of activeFilters) actions?.onClearFilter?.(name)
-        actions?.onView?.('all')
+        actions?.onAddress?.(ALL_HIDES)
       }}
     >
       {t('stock:common.clearFilters')}
@@ -245,7 +260,7 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
   )
   const state = model.rows.problem ? (
     <EmptyState title={t('hd.list.failed')} description={t(`stock:${model.rows.problem}`)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('rec.retry')}</Button>} />
-  ) : model.rows.items && model.rows.items.length === 0 ? (
+  ) : model.rows.items && model.rows.items.length === 0 && (filtered || !term) /* N33: only the bar on: the frame says it, with its Clear */ ? (
     filtered ? (
       <EmptyState title={t('hd.list.noMatch')} description={t('stock:common.noMatch')} action={clearFilters} />
     ) : (
@@ -282,35 +297,13 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
     />
   )
   const tools = (
-    <>
-      <Select size="sm" aria-label={t('hd.list.viewLabel')} value={model.view} onChange={(event) => actions?.onView?.(event.target.value as HideView)}>
-        {HIDE_VIEWS.map((view) => (
-          <option key={view} value={view}>
-            {t(`hd.view.${view}`)}
-          </option>
-        ))}
-      </Select>
-      {model.sites.length > 1 && (
-        <Select size="sm" aria-label={t('stock:common.site')} value={model.siteId ?? ''} onChange={(event) => actions?.onSite?.(event.target.value || null)}>
-          <option value="">{t('stock:common.allSites')}</option>
-          {model.sites.map((site) => (
-            <option key={site.id} value={site.id}>
-              {`${site.code} · ${site.name}`}
-            </option>
-          ))}
-        </Select>
-      )}
-      {activeFilters
-        .filter(([name]) => name !== 'itemColourId')
-        .map(([name, value]) => {
-          const label = name === 'itemId' ? h(model.filters.itemColourId ? 'filter.articleColour' : 'filter.article') : t(`hd.filter.${name}`)
-          return (
-            <FilterChip key={name} pressed aria-label={t('hd.filter.remove', { filter: label })} onClick={() => actions?.onClearFilter?.(name)}>
-              {label}: {name === 'lotId' || name === 'locationId' || name === 'itemId' ? t('hd.filter.one') : value} <X size={11} aria-hidden />
-            </FilterChip>
-          )
-        })}
-    </>
+    <Select size="sm" aria-label={t('hd.list.viewLabel')} value={model.view} onChange={(event) => onView(event.target.value as HideView)}>
+      {HIDE_VIEWS.map((view) => (
+        <option key={view} value={view}>
+          {t(`hd.view.${view}`)}
+        </option>
+      ))}
+    </Select>
   )
   const printing = model.print ? (model.rows.items ?? []).filter((row) => model.print!.hideIds.includes(row.id)) : []
 
@@ -351,7 +344,7 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
               label: t(`hd.tile.${tile.id}`),
               value: pieces === null ? '—' : h('dash.pieces', { count: pieces }),
               hint: totals === null ? t('hd.tileHint.unknown') : totals.length === 0 ? h('tile.noRemnants') : totals.map((total) => areaWords(total.area, total.uom, (uom) => t(`stock:uom.${uom}`), locale)).join(' · '),
-              onClick: () => actions?.onView?.(model.view === tile.view ? 'inStock' : tile.view),
+              onClick: () => onView(model.view === tile.view ? 'inStock' : tile.view),
               active: tileView === tile.view,
             }
           }
@@ -362,7 +355,7 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
             // Two numbers (design hd-metrics): the hides big, their area per unit under them (never adding units).
             value: tile.count(model.counts) ? t('stock:hides', { count: tile.count(model.counts)!.hides }) : '—',
             hint: area === null ? t('hd.tileHint.unknown') : area === '—' ? t(`hd.tileHintNone.${tile.id}`) : t(`hd.tileHint.${tile.id}`, { area }),
-            onClick: () => actions?.onView?.(model.view === tile.view ? 'inStock' : tile.view),
+            onClick: () => onView(model.view === tile.view ? 'inStock' : tile.view),
             active: tileView === tile.view,
           }
         })}
@@ -370,10 +363,12 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
 
       {model.dashboard && <LeatherDashboard model={model.dashboard} actions={actions?.dashboard} />}
 
+      {/* N33: one bar above the hides and the remnants: a state picked in it changes between the two. */}
+      <ListFilterBar filter={filter} />
       {model.view === 'remnants' && model.remnants ? (
         <>
           <div className="fw-st-head">{tools}</div>
-          <RemnantsList model={model.remnants} actions={actions?.remnants} />
+          <RemnantsList model={model.remnants} actions={actions?.remnants} filter={filter} />
         </>
       ) : (
       <ListFrame<HideRow>
@@ -384,6 +379,7 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
         count={model.rows.items ? t(model.rows.more ? 'hd.list.countMore' : 'hd.list.count', { count: model.rows.items.length }) : '—'}
         search={search}
         tools={tools}
+        filter={filter}
         isRowSelectable={(row) => {
           const held = tagHeldKey(row)
           return held ? t(held) : null

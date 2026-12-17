@@ -103,8 +103,6 @@
     "tableLabel": "Scrap and rework",
     "search": "Search work order, bundle, reason or lot",
     "viewLabel": "Rows",
-    "kindLabel": "Kind",
-    "kindAll": "Scrap and rework",
     "periodLabel": "Period",
     "sizePart": "{size} · {part}",
     "whole": "whole garment",
@@ -120,7 +118,7 @@
       "body": "Scrap and rework reported at the operations, and every rework order, appear here."
     },
     "loadingSlow": "Still loading…",
-    "hint": "{period}: the latest 500 rows; filters and the pareto work on them. Per work order, bundle, operation and station, never per person."
+    "hint": "{period}: the newest 500 rows that match; the pareto counts these rows. Per work order, bundle, operation and station, never per person."
   },
   "replacement": {
     "chip": "{kind} {quantity} · {status}",

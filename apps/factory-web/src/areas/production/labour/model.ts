@@ -1,16 +1,19 @@
 import { OPEN_REASONS, type OpenReason } from '@nexus/factory-domain/people/privacy/figures'
 import { EDIT_KINDS, INBOX_KINDS, LABOUR_LIMITS, LINE_DAY_STATES, type DisputeOutcome, type EditKind, type InboxKind, type LineDayState } from '@nexus/factory-domain/production/labour/rules'
 import { OFF_STANDARD_LIMITS, UNUSUAL_REASONS } from '@nexus/factory-domain/production/offstandard/rules'
+import { LABOUR_CHANGE_FILTERS, LABOUR_QUEUE_FILTERS, LINE_DAY_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { FILTER_LIMITS } from '@nexus/factory-domain/views/filters/term'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
+import { addressBar, olderWindow, termOfAddress, withoutField } from '../../../list-frame/filters/model'
 // F-PR-02: the refusal of a view that adds up every customer.
 import { isEveryCustomerRefusal } from '../_shared/customer/model'
 import type { BlockRecord, Change, CorrectionRequest, DayRecord, Dispute, FigureAccess, InboxItem, LabourCounts, LabourRecord, LineDay, OffStandardCode } from './api'
 
 /**
  * Production › Floor control › Labour & corrections (B-W2b-57; SCR-139, SCR-143; design production.labour), pure: what this
- * person may do, the address (`?kind=&line=&q=&open=&state=&from=&to=&editFrom=&editTo=&editKind=`, the tiles are the API's
- * own `kind` filter), the legal band's state per site, why each step is held, the bulk targets ("Approve N normal blocks",
+ * person may do, the address (`?kind=&line=&q=&open=&f=&f2=&f3=`; the tiles are the API's own `kind` filter; N33: a
+ * filter bar per list, older `state`, `from`, `to`, `editKind`, `editFrom`, `editTo` links read into it), the legal band's state per site, why each step is held, the bulk targets ("Approve N normal blocks",
  * "Close N days"), the words of an age, a change and a blocker, and the API's refusals in this page's words. Keys of
  * `production-labour`.
  *
@@ -91,6 +94,10 @@ export interface LabourAddress {
   editKind: EditKind | null
   editFrom: string | null
   editTo: string | null
+  /** N33: the filter bars: the queue's, the changes', the line days'. */
+  f: string
+  f2: string
+  f3: string
 }
 
 const pick = <T extends string>(values: readonly T[], value: string | null | undefined): T | null => (value && (values as readonly string[]).includes(value) ? (value as T) : null)
@@ -101,7 +108,7 @@ export function addressOf(params: { get(name: string): string | null } | null): 
   return {
     kind: pick(INBOX_KINDS, params?.get('kind')),
     line: params?.get('line') || null,
-    q: params?.get('q') ?? '',
+    q: (params?.get('q') ?? '').slice(0, FILTER_LIMITS.search),
     open: params?.get('open') || null,
     state: pick(LINE_DAY_STATES, params?.get('state')),
     from: dayOf(params?.get('from')),
@@ -109,6 +116,9 @@ export function addressOf(params: { get(name: string): string | null } | null): 
     editKind: pick(EDIT_KINDS, params?.get('editKind')),
     editFrom: dayOf(params?.get('editFrom')),
     editTo: dayOf(params?.get('editTo')),
+    f: termOfAddress(params),
+    f2: termOfAddress(params, 'f2'),
+    f3: termOfAddress(params, 'f3'),
   }
 }
 
@@ -123,10 +133,40 @@ export function addressText(address: LabourAddress): string {
   if (address.editKind) query.set('editKind', address.editKind)
   if (address.editFrom) query.set('editFrom', address.editFrom)
   if (address.editTo) query.set('editTo', address.editTo)
+  if (address.f) query.set('f', address.f)
+  if (address.f2) query.set('f2', address.f2)
+  if (address.f3) query.set('f3', address.f3)
   if (address.open) query.set('open', address.open)
   const text = query.toString()
   return text ? `?${text}` : ''
 }
+
+// ---- N33: the filter bars -------------------------------------------------------------------------------------------------
+
+/** The queue's bar. ONE kind stays `?kind=`: its tile is pressed, and the links to this page say it so. */
+export const QUEUE_BAR = addressBar<typeof LABOUR_QUEUE_FILTERS, LabourAddress>(LABOUR_QUEUE_FILTERS, { single: { kind: 'kind' } })
+
+/** A bar whose term is the page's second or third (`f2`, `f3`), as the API and the address say it. */
+const barAt = (name: 'f2' | 'f3', bar: { term(address: LabourAddress): string; change(address: LabourAddress, next: string): Partial<LabourAddress> }) => ({
+  term: (address: LabourAddress): string => bar.term({ ...address, f: address[name] }),
+  change: (address: LabourAddress, next: string): Partial<LabourAddress> => {
+    const { f, ...rest } = bar.change({ ...address, f: address[name] }, next)
+    return { ...rest, [name]: f ?? '' }
+  },
+})
+/** The changes' bar, with the older `?editKind=&editFrom=&editTo=` read into it. */
+export const CHANGES_BAR = barAt('f2', addressBar<typeof LABOUR_CHANGE_FILTERS, LabourAddress>(LABOUR_CHANGE_FILTERS, { single: { kind: 'editKind' }, older: { changed: (address) => olderWindow(address.editFrom, address.editTo) }, cleared: { editFrom: null, editTo: null } }))
+/** The line days' bar, with the older `?state=&from=&to=` read into it. */
+export const DAYS_BAR = barAt('f3', addressBar<typeof LINE_DAY_FILTERS, LabourAddress>(LINE_DAY_FILTERS, { single: { state: 'state' }, older: { date: (address) => olderWindow(address.from, address.to) }, cleared: { from: null, to: null } }))
+
+/** The page's own line (its head) already says which line: the bars do not ask it a second time. */
+export const lineHidden = (model: { readonly address: Pick<LabourAddress, 'line'> }): readonly string[] => (model.address.line ? ['line'] : [])
+
+/** What the tiles count under: the queue's bar without its kind (each tile is one). */
+export const tilesUnder = (address: LabourAddress): string => withoutField(QUEUE_BAR.term(address), 'kind')
+
+/** The queue shows fewer blocks than wait: "Approve N normal blocks" then means the ones on the screen, never one the filter hides. */
+export const narrowsBlocks = (address: LabourAddress): boolean => address.q.trim() !== '' || tilesUnder(address) !== ''
 
 /** An item's key in the address and the list. */
 export const itemKey = (item: Pick<InboxItem, 'kind' | 'id'>): string => `${item.kind}:${item.id}`
@@ -169,6 +209,8 @@ export const TILES = [
 
 /** A tile pressed: its kind; pressed again: the whole queue. */
 export const tileKind = (address: Pick<LabourAddress, 'kind'>, kind: InboxKind): InboxKind | null => (address.kind === kind ? null : kind)
+/** N33: the kinds picked in the bar go with it (a tile is one kind). */
+export const tileAddress = (address: Pick<LabourAddress, 'kind' | 'f'>, kind: InboxKind): Partial<LabourAddress> => ({ kind: tileKind(address, kind), f: withoutField(address.f, 'kind'), open: null })
 
 // ---- the legal band -----------------------------------------------------------------------------------------------------------
 
@@ -304,17 +346,6 @@ export const blockerPhrase = (blocker: { kind: string; count: number }): Phrase 
 
 /** "Off-standard coded (yes / 3 blocks left)". */
 export const codedPhrase = (day: Pick<LineDay, 'offStandard'>): Phrase => (day.offStandard.coded ? phrase('days.coded') : phrase('days.left', { count: day.offStandard.left }))
-
-/** The rows the search keeps (line, work order, bundle, operation, code, the kind's word). */
-export function searchItems(items: readonly InboxItem[], q: string, kindWord: (kind: InboxKind) => string, code: (item: InboxItem) => string | null): InboxItem[] {
-  const needle = q.trim().toLowerCase()
-  if (!needle) return [...items]
-  return items.filter((item) =>
-    [kindWord(item.kind), item.line?.code, item.line?.name, item.workOrder?.number, item.bundle?.code, item.operation?.code, item.operation?.name, item.code, code(item)]
-      .filter((text): text is string => typeof text === 'string')
-      .some((text) => text.toLowerCase().includes(needle)),
-  )
-}
 
 // ---- bulk ---------------------------------------------------------------------------------------------------------------------
 
@@ -592,6 +623,8 @@ export function readProblem(error: unknown): string {
   if (error.kind === 'forbidden' || error.kind === 'step_up') return 'problem.forbidden'
   if (error.kind === 'unavailable') return 'problem.offline'
   if (error.kind === 'not_found') return 'problem.gone'
+  // N33: the only question of this page the API refuses: more days than one list reads.
+  if (error.kind === 'invalid') return 'problem.days'
   return 'problem.read'
 }
 

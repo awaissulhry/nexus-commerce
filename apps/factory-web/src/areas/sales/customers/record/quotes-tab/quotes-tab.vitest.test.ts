@@ -585,13 +585,12 @@ describe('cq fx2: the walk\'s gaps', () => {
     for (const locale of LOCALES) expect(createTranslator(locale, messagesFor(locale, ['before-order'])['before-order']!)('sec.countAll', { count: 7 }), locale).toContain('7')
   })
 
-  it('W-09: the Kind option is short (the why in its title); one customer\'s search names no customer', () => {
-    expect(incomingView).toContain("<option value=\"\" disabled title={t('list.kindNotHereHint')}>")
+  it('W-09: the Kind choice says what is not here, shortly; one customer\'s search names no customer', () => {
+    expect(incomingView).toContain("t('list.kindNotHere')") // N33: in the filter bar
     expect(incomingView).toContain("placeholder={model.locked ? t('list.searchHost') : t('list.search')")
     for (const locale of LOCALES) {
       const inq = createTranslator(locale, messagesFor(locale, ['sales-inquiries'])['sales-inquiries']!)
       expect(inq('list.kindNotHere').length, locale).toBeLessThanOrEqual(32)
-      expect(inq('list.kindNotHereHint'), locale).not.toBe('list.kindNotHereHint')
     }
   })
 
@@ -735,11 +734,10 @@ describe('cq fx5: the last look\'s gaps', () => {
     expect(src('../../../inquiries/view/InquiriesView.tsx')).toContain("replyPortalHeld(m.replyPortal, 'Inquiry',")
   })
 
-  it('W-09: on a phone Kind and How it came fold into More ▾ (a popover, no packages/ui change); its words in both languages', () => {
+  it('W-09: on a phone Kind and How it came take no line of their own: they are in the filter bar (N33: one "Filters (n)" button there)', () => {
     const incoming = src('../../../inquiries/view/InquiriesView.tsx')
-    expect(incoming).toContain('{!repliesView && (phone ? (')
-    expect(incoming).toContain("triggerLabel={t('list.moreTools')} label={t('list.moreTools')} hoverDelay={0}")
-    for (const locale of LOCALES) expect(createTranslator(locale, messagesFor(locale, ['sales-inquiries'])['sales-inquiries']!)('list.moreTools'), locale).not.toBe('list.moreTools')
+    expect(incoming).toContain('filter={bar /* N33 */}')
+    expect(incoming).not.toContain("t('list.moreTools')")
   })
 })
 // ---- end cq fx5

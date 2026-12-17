@@ -8,6 +8,7 @@ import { ABC_CLASSES } from '@nexus/factory-domain/inventory/counts-depth/schedu
 import { ITEM_TRACKINGS } from '@nexus/factory-domain/inventory/ledger/moves'
 import { money } from '@nexus/factory-domain/money/marked'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 
 /**
  * Stock counts and the year-end physical inventory (B-W2a-15; SCM-224, SCM-230; design warehouse.counts, SCR-132):
@@ -176,6 +177,8 @@ export const listCountsContract = defineContract({
     view: z.enum(COUNT_LIST_VIEWS).optional(),
     /** In the number, the team or the note. */
     q: z.string().trim().min(1).max(80).optional(),
+    /** N33: the filter bar's term (factory-domain views/filters, COUNT_FILTERS). */
+    f: filterTerm(),
     cursor: id().optional(),
     limit: z.coerce.number().int().min(1).max(100).default(50),
   }),
@@ -183,7 +186,7 @@ export const listCountsContract = defineContract({
 })
 
 export const countTilesContract = defineContract({
-  querystring: input({ siteId: id().optional() }),
+  querystring: input({ siteId: id().optional(), /* N33: the search and the filter bar's term */ q: z.string().trim().min(1).max(80).optional(), f: filterTerm() }),
   response: {
     200: output({
       drafts: z.number().int(),

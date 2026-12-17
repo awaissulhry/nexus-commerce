@@ -363,6 +363,26 @@ describe('a repeat order from the saved profile (SAL-300) and the worksheet (SAL
     expect((await ok('sales', 'GET', `/sales/mtm/profiles?partyId=${S.r1}&old=true`)).rows.map((row: Json) => row.riderName)).toEqual([OLD_RIDER])
   })
 
+  it('N33: the filter bar reads each rider’s newest measures (review, day taken, the next fitting), before the page', async () => {
+    const riders = async (term: string, more = ''): Promise<string[]> => (await ok('sales', 'GET', `/sales/mtm/profiles?partyId=${S.r1}&limit=200${more}&f=${encodeURIComponent(term)}`)).rows.map((row: Json) => row.riderName).filter((name: string) => [RIDER, OLD_RIDER].includes(name)).sort()
+    expect(await riders('review:CONFIRMED')).toEqual([RIDER]) // its first revision waited and asked for more: only the newest counts
+    expect(await riders(`taken<=${ago(300).slice(0, 10)}`)).toEqual([OLD_RIDER])
+    expect(await riders('garment:JACKET;review:WAITING,CONFIRMED')).toEqual([OLD_RIDER, RIDER].sort())
+    expect(await riders('garment:SUIT')).toEqual([])
+    // The next fitting is the rider's, whichever revision it was booked for.
+    await force(`INSERT INTO "Appointment" (id, "tenantId", "companyId", "partyId", "measurementProfileId", place, kind, status, "startsAt", "endsAt", "updatedAt") SELECT gen_random_uuid(), $1, $2, $3, $4, 'Made-up N33 room', 'FITTING', 'BOOKED', now() + interval '20 days', now() + interval '20 days 1 hour', now()`, [T, companyA, S.r1, rev1])
+    expect(await riders('nextFitting:next-30-days')).toEqual([RIDER])
+    expect(await riders('nextFitting:none')).toEqual([OLD_RIDER])
+    // The tiles count under the bar, its review aside.
+    const tiles = (await ok('sales', 'GET', `/sales/mtm/profiles?f=${encodeURIComponent('nextFitting:next-30-days;review:WAITING')}`)).tiles
+    expect(tiles.waitingReview).toBe(0)
+    await force(`DELETE FROM "Appointment" WHERE place = 'Made-up N33 room'`)
+    const choices = (await ok('sales', 'GET', '/list-filters/sales.made-to-measure/garment')).choices.map((choice: Json) => choice.value)
+    expect(choices).toContain('JACKET')
+    expect((await ok('sales', 'GET', '/list-filters/sales.made-to-measure/customer')).choices.map((choice: Json) => choice.value)).toContain(S.r1)
+    await no('reader', 'GET', '/list-filters/sales.made-to-measure/customer', undefined, 403)
+  })
+
   it('keeps a worksheet version of the revision (an office PDF of the profile); the same contents give it back; opening it is recorded', async () => {
     const made = await ok('sales', 'POST', `/sales/mtm/profiles/${rev2}/worksheets`, { companyId: companyA, language: 'en' })
     expect(made.worksheet).toMatchObject({ version: 1, made: true })

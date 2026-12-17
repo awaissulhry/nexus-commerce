@@ -11,7 +11,8 @@
     "from": "Dal",
     "to": "Al",
     "yes": "Sì",
-    "no": "No"
+    "no": "No",
+    "window": "{from} – {to}"
   },
   "live": {
     "connecting": "Si aggiorna ogni 30 s",
@@ -203,8 +204,6 @@
   "days": {
     "title": "Giorni di linea",
     "hint": "Chiudi il giorno di ogni linea quando il tempo fuori standard è codificato e le anomalie sono risolte; i giorni chiusi vanno in paga.",
-    "stateLabel": "Stato",
-    "stateAll": "Ogni stato",
     "failed": "Non è stato possibile leggere i giorni di linea",
     "count_one": "{count} giorno",
     "count_other": "{count} giorni",
@@ -247,9 +246,7 @@
     "empty": {
       "title": "Nessuna modifica in queste date",
       "body": "Qui arriva ogni modifica a un dato di lavoro."
-    },
-    "kindLabel": "Tipo di modifica",
-    "kindAll": "Ogni tipo"
+    }
   },
   "editKind": {
     "LABOUR_EDIT": "Modifica di un dato di lavoro",
@@ -531,7 +528,8 @@
     "gone": "Non c'è più, o è di una sede che non puoi raggiungere.",
     "invalid": "Qualcosa non è valido: controlla e riprova.",
     "offline": "Nessuna connessione: non è stato inviato nulla.",
-    "everyCustomer": "Questa vista somma tutti i clienti: serve l'accesso a tutti i clienti."
+    "everyCustomer": "Questa vista somma tutti i clienti: serve l'accesso a tutti i clienti.",
+    "days": "Un elenco mostra al massimo 62 giorni. Scegli un periodo più breve."
   },
   "notice": {
     "corrected": "Rettifica approvata: è stata aggiunta una riga di rettifica, niente è stato sovrascritto.",

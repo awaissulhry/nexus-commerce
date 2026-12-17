@@ -16,6 +16,9 @@ import { dayAt, money, quantity } from '../../../../_shared/buying/model'
 import type { ExpectedLine, ReceiptRow } from '../../api'
 import { DAILY_VIEWS, RECEIPT_TILES, RECEIPT_TONE, RECEIPT_VIEWS, receiveSelection, type ReceiptsListActions, type ReceiptsListModel, type ReceiptView } from '../../model'
 import { NAMESPACE as DAILY } from '../../daily-model'
+// N33: one filter bar above the list on screen.
+import { EXPECTED_FILTERS, RECEIPT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
+import { listFilter } from '../../../../../list-frame/filters/model'
 import { HideListImport, HideListTotals } from './HideList'
 import '../../../../_shared/buying/buying.css'
 
@@ -224,19 +227,21 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
 
   const tiles = RECEIPT_TILES.filter((tile) => !tile.needs || model.can[tile.needs])
   const tileView = tiles.find((tile) => tile.view === model.view)?.view ?? null
-  const expectedCount = model.expected.items ? model.expected.items.length : null
+  const expectedCount = model.expected.items ? (model.expected.more ? `${model.expected.items.length}+` : model.expected.items.length) : null
   const pickedLines = (model.expected.items ?? []).filter((line) => selected.includes(line.purchaseOrderLineId))
   const pickedReceipts = (model.rows.items ?? []).filter((row) => selected.includes(row.id))
   const selection = receiveSelection(pickedLines)
 
-  const filtered = model.q.trim() !== '' || (model.view !== 'all' && model.view !== 'expected')
+  const term = model.term ?? ''
+  const onTerm = (next: string) => actions?.onFilter?.(next)
+  const bar = expectedView ? listFilter(EXPECTED_FILTERS, { term, onTerm, words: { status: (value) => t(`poStatus.${value}`) } }) : listFilter(RECEIPT_FILTERS, { term, onTerm, words: { status: (value) => t(`rcStatus.${value}`) } })
+  const filtered = model.q.trim() !== '' || (model.view !== 'all' && model.view !== 'expected' && !((model.view === 'posted' || model.view === 'reversed') && term))
   const clearFilters = (
     <Button
       size="sm"
       onClick={() => {
         setQuery('')
-        actions?.onSearch?.('')
-        actions?.onView?.('all')
+        actions?.onClear?.()
       }}
     >
       {t('common.clearFilters')}
@@ -244,7 +249,7 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
   )
   const receiptState = model.rows.problem ? (
     <EmptyState title={t('rc.list.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : model.rows.items && model.rows.items.length === 0 ? (
+  ) : model.rows.items && model.rows.items.length === 0 && !(term && !filtered) /* N33: the frame says it */ ? (
     filtered ? (
       <EmptyState title={t('rc.list.noMatch.title')} description={t('rc.list.noMatch.body')} action={clearFilters} />
     ) : (
@@ -263,7 +268,9 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
   ) : undefined
   const expectedState = model.expected.problem ? (
     <EmptyState title={t('rc.expected.failed')} description={t(model.expected.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : model.expected.items && model.expected.items.length === 0 ? (
+  ) : model.expected.items && model.expected.items.length === 0 && model.q.trim() ? (
+    <EmptyState title={t('rc.list.noMatch.title')} description={t('rc.list.noMatch.body')} action={clearFilters} />
+  ) : model.expected.items && model.expected.items.length === 0 && !term /* N33: the frame says it */ ? (
     <EmptyState title={t('rc.expected.empty.title')} description={t('rc.expected.empty.body')} />
   ) : undefined
 
@@ -290,10 +297,6 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
       ))}
     </Select>
   )
-  const expectedRows = (model.expected.items ?? []).filter((line) => {
-    const needle = model.q.trim().toLowerCase()
-    return !needle || [line.number, line.supplier.name, line.item.code, line.item.name, line.colour?.name].filter(Boolean).some((text) => text!.toLowerCase().includes(needle))
-  })
 
   return (
     <div className="fw-by">
@@ -343,11 +346,12 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
         <ListFrame<ExpectedLine>
           key="expected"
           label={t('rc.expected.tableLabel')}
-          rows={expectedState ? [] : model.expected.items === null ? null : expectedRows}
+          rows={expectedState ? [] : model.expected.items}
           rowId={(line) => line.purchaseOrderLineId}
           columns={expectedColumns}
-          count={model.expected.items ? t('rc.expected.count', { count: expectedRows.length }) : '—'}
+          count={model.expected.items ? t(model.expected.more ? 'common.countMore' : 'rc.expected.count', { count: model.expected.items.length }) : '—'}
           search={search}
+          filter={model.can.receive ? bar : null /* N33: no bar over lines this person may not read */}
           tools={tools}
           selection={{
             selected,
@@ -367,7 +371,8 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
           keys={ownKeys}
           onHelp={() => setHelp(true)}
           onOpen={(line) => actions?.onReceive?.(line.purchaseOrderId, [line.purchaseOrderLineId])}
-          state={expectedState ?? (expectedRows.length === 0 && model.expected.items ? <EmptyState title={t('rc.list.noMatch.title')} description={t('rc.list.noMatch.body')} action={clearFilters} /> : undefined)}
+          more={model.expected.more && model.expected.items && model.expected.items.length > 0 ? { label: t('common.more'), onMore: () => actions?.onMore?.() } : null}
+          state={expectedState}
           focusRow={model.focusRow}
         />
       ) : (
@@ -379,6 +384,7 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
           columns={receiptColumns}
           count={model.rows.items ? t(model.rows.more ? 'common.countMore' : 'common.count', { count: model.rows.items.length }) : '—'}
           search={search}
+          filter={bar /* N33 */}
           tools={tools}
           selection={{
             selected,

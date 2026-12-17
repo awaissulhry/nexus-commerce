@@ -19,7 +19,7 @@ import {
   type UpdateBody,
   type UpdateLineBody,
 } from '@nexus/factory-domain/inventory/transfers/contracts'
-import type { TransferStatus, TransferTile } from '@nexus/factory-domain/inventory/transfers/rules'
+import type { TransferTile } from '@nexus/factory-domain/inventory/transfers/rules'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { presignedSchema } from '../../../record-panels/api'
 import { storeUrl } from '../../../record-panels/store'
@@ -41,15 +41,14 @@ const answer = (value: { transfer: TransferView }) => value.transfer
 
 export interface TransferQuery {
   tile?: TransferTile | null
-  status?: TransferStatus | null
-  fromSiteId?: string | null
-  toSiteId?: string | null
   q?: string
+  /** N33: the filter bar (its status and its sites too). */
+  f?: string
 }
 
 export function listTransfers(api: ApiClient, query: TransferQuery, signal?: AbortSignal): Promise<TransferList> {
   return api.get(base, {
-    query: { tile: query.tile ?? undefined, status: query.status ?? undefined, fromSiteId: query.fromSiteId ?? undefined, toSiteId: query.toSiteId ?? undefined, q: query.q?.trim() || undefined, limit: 200 },
+    query: { tile: query.tile ?? undefined, q: query.q?.trim() || undefined, f: query.f || undefined, limit: 200 },
     schema: transferList,
     signal,
   })

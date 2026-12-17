@@ -104,14 +104,6 @@
       "quarantine": "Their lot waits for quality",
       "reserved": "Held whole for work orders"
     },
-    "filter": {
-      "lotId": "Lot",
-      "grade": "Grade",
-      "shade": "Shade",
-      "locationId": "Place",
-      "one": "this one",
-      "remove": "Remove the filter: {filter}"
-    },
     "col": {
       "tag": "Tag",
       "article": "Article",

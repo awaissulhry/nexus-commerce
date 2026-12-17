@@ -4,6 +4,8 @@ import { defineContract, id, input, instant, output } from '@nexus/factory-domai
 import { DOWNGRADE_REASONS, DOWNGRADE_REFUSALS, DOWNGRADE_TARGETS, REPAIR_STATES, REPAIR_STEPS } from '@nexus/factory-domain/production/repair/rules'
 import { REWORK_STATUSES } from '@nexus/factory-domain/production/rework/rules'
 import { WORK_ORDER_STATUSES } from '@nexus/factory-domain/production/work-orders/machine'
+import { SCRAP_ROW_VIEWS } from '@nexus/factory-domain/production/scrap/rules' // N33
+import { FILTER_LIMITS, filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 
 /**
  * The repair station and second quality (B-W2b-126; MES-132, MES-133; design floor.mywork "repair queue", production.scrap
@@ -191,6 +193,10 @@ export const listDowngradesContract = defineContract({
     to: instant().optional(),
     /** B-PR-05: one customer's downgrades (inside the caller's reach: another customer's gives none). */
     partyId: id().optional(),
+    /** N33: Scrap & rework's filter bar, its saved rows and its search (these are its Second quality rows). */
+    f: filterTerm(),
+    view: z.enum(SCRAP_ROW_VIEWS).optional(),
+    q: z.string().trim().min(1).max(FILTER_LIMITS.search).optional(),
     limit: z.coerce.number().int().min(1).max(500).default(200),
   }),
   response: { 200: output({ downgrades: z.array(downgradeView), /** Garments sent to second quality, withdrawn ones left out. */ garments: output({ today: z.number().int(), period: z.number().int() }) }) },

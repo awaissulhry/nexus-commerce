@@ -1,12 +1,11 @@
 import type { Prisma } from '@nexus/factory-db'
 import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { fitsDecimal } from '@nexus/factory-domain/core/money'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { addressUseProblem } from '@nexus/factory-domain/parties/address-approval'
-import { QUOTES_MANAGE, QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
+import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
 import { addDays, OPEN_BEFORE_SEND, STATUS_WORDS, validityProblem, versionTaxModeOf, type DepositKind, type QuoteStatus } from '@nexus/factory-domain/sales/quotes/quotes'
 import { parseDecimal } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -27,7 +26,7 @@ import { quoteRowExtras } from './row-picture'
 import { withCompanyTerms } from '../../parties/company-terms/in-force'
 // B-CQ-010 … 012 (customer page › Quotes & incoming): the `group` and `sort` terms and the row's new facts.
 import type { QuoteGroupTerm, QuoteSort } from '@nexus/factory-domain/sales/before-order/groups'
-import { customerHoldsOf, quoteGroupWhere, urgentQuotePage } from './list-terms'
+import { customerHoldsOf, quoteBarWhere, quoteGroupWhere, quoteWall, urgentQuotePage, validQuotePage /* N33: + the bar, the wall, the last day's order */ } from './list-terms'
 
 /**
  * Quotes (B-W1-21; SAL-143, SAL-157; A2 SCR-030, SCR-034): the list, the record, a new quote, its header and its draft
@@ -387,13 +386,16 @@ export interface ListQuotesQuery {
   // B-CQ-010, B-CQ-011
   readonly group?: QuoteGroupTerm | undefined
   readonly sort?: QuoteSort | undefined
+  // N33: the filter bar's term; the tile "Expiring".
+  readonly f?: string | undefined
+  readonly expiring?: 'true' | 'false' | undefined
 }
 
 /** The quotes the caller may see (its companies and customers), newest first, with their current version's figures. */
 export async function listQuotes(caller: CommandCaller, query: ListQuotesQuery) {
   const context = officeContextOf(caller)
   const filters: Prisma.QuoteWhereInput[] = [
-    scopeWhere(actorOf(context), QUOTES_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.QuoteWhereInput,
+    quoteWall(actorOf(context)),
     query.status ? { status: query.status } : {},
     query.companyId ? { companyId: query.companyId } : {},
     query.partyId ? { partyId: query.partyId } : {},
@@ -402,8 +404,9 @@ export async function listQuotes(caller: CommandCaller, query: ListQuotesQuery) 
     quoteGroupWhere(query.group), // B-CQ-010
   ]
   return caller.withClient(async (client) => {
-    // B-CQ-011: "Most urgent first" picks the page's ids (./list-terms.ts); newest first pages by id as before.
-    const urgent = query.sort === 'urgent' ? await urgentQuotePage(client, { AND: filters }, query.cursor, query.limit, serverClock.now()) : null
+    filters.push(await quoteBarWhere(client, actorOf(context), { f: query.f, expiring: query.expiring === 'true' }, { AND: [...filters] }, businessDate(serverClock.now()))) // N33
+    // B-CQ-011: "Most urgent first" picks the page's ids (./list-terms.ts); newest first pages by id as before. N33: the last day too.
+    const urgent = query.sort === 'urgent' ? await urgentQuotePage(client, { AND: filters }, query.cursor, query.limit, serverClock.now()) : query.sort === 'valid' ? await validQuotePage(client, { AND: filters }, query.cursor, query.limit) : null
     const where: Prisma.QuoteWhereInput = { AND: [...filters, urgent ? { id: { in: urgent.ids } } : query.cursor ? { id: { lt: query.cursor } } : {}] }
     const found = await client.quote.findMany({ where, orderBy: { id: 'desc' }, ...(urgent ? {} : { take: query.limit + 1 }), select: { id: true, number: true, companyId: true, partyId: true, contactId: true, customerRef: true, customerSeq: true /* B-CQ-012 */, status: true, currentRevision: true, createdById: true, updatedAt: true, version: true } })
     const rows = urgent ? urgent.ids.flatMap((id) => found.filter((row) => row.id === id)) : found

@@ -8,7 +8,7 @@ import type { SheetRowRead } from '../../orders/list/office-sheet/api'
 export const sentFactsOf = (row: Pick<SheetRowRead, 'news'>): { readonly text: boolean; readonly open: number } => ({ text: row.news.sentAsText, open: row.news.openDetails })
 
 /** Today's list of every request opens with any of its own terms in the address (deep links keep working), or `?all=1`. */
-export const TODAY_LIST_TERMS = ['all', 'open', 'new', 'mail', 'tile', 'catalogue', 'kind', 'source', 'party', 'prospect', 'q'] as const
+export const TODAY_LIST_TERMS = ['all', 'open', 'new', 'mail', 'tile', 'catalogue', 'kind', 'source', 'party', 'prospect', 'q', 'f' /* N33 */] as const
 export const showsTodayList = (search: { get(name: string): string | null }): boolean => TODAY_LIST_TERMS.some((term) => search.get(term) !== null)
 
 /**

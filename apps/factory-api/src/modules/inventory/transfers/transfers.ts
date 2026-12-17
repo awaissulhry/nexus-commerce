@@ -48,6 +48,8 @@ import {
   type TransferRowData,
 } from './store'
 import { placeWall } from '../locations-depth/places'
+import { transferBarWhere } from './filters' // N33
+import { actorOf } from '../../../core/context' // N33
 
 /**
  * Transfers between sites, the draft and the reads (B-W2b-326; SCM-219; design warehouse.transfers): the list with its
@@ -96,8 +98,11 @@ export async function transferRecord(caller: CommandCaller, transferId: string):
 
 const LIST_LINES = { select: { shippedQuantity: true, receivedQuantity: true, differenceReasonCode: true, resolvedAt: true } } as const
 
-/** The transfers the caller sees (either end), newest first, with the tiles' counts over all of them. */
-export async function listTransfers(caller: CommandCaller, query: ListQuery): Promise<TransferList> {
+/**
+ * The transfers the caller sees (either end), newest first, with the tiles' counts. N33: the counts are under the search and the filter
+ * bar, so a tile says how many rows it shows; `after`: the last transfer read (the Export file reads past the screen's 200).
+ */
+export async function listTransfers(caller: CommandCaller, query: ListQuery, after?: string): Promise<TransferList> {
   const context = wholeWarehouseContextOf(caller)
   const day = today()
   return caller.withClient(async (client) => {
@@ -111,17 +116,12 @@ export async function listTransfers(caller: CommandCaller, query: ListQuery): Pr
     const withDifferences = candidates.filter((row) => row.lines.some((line) => openDifference({ shippedQuantity: line.shippedQuantity?.toString() ?? null, receivedQuantity: line.receivedQuantity.toString(), inTransit: '0', differenceReasonCode: line.differenceReasonCode, resolvedAt: line.resolvedAt ? toUtcIso(line.resolvedAt) : null }))).map((row) => row.id)
     const inTransit: Prisma.TransferOrderWhereInput = { status: { in: [...IN_TRANSIT_STATUSES] } }
     const arriving: Prisma.TransferOrderWhereInput = { status: { in: [...IN_TRANSIT_STATUSES] }, expectedOn: toDay(day) }
-    const counts = {
-      IN_TRANSIT: await client.transferOrder.count({ where: { AND: [scope, inTransit] } }),
-      ARRIVING_TODAY: await client.transferOrder.count({ where: { AND: [scope, arriving] } }),
-      WITH_DIFFERENCES: withDifferences.length,
-      ALL: await client.transferOrder.count({ where: scope }),
-    }
+    const open: Prisma.TransferOrderWhereInput = { id: { in: withDifferences } }
     const q = query.q?.trim()
-    const where: Prisma.TransferOrderWhereInput = {
+    const asked: Prisma.TransferOrderWhereInput = {
       AND: [
         scope,
-        query.tile === 'IN_TRANSIT' ? inTransit : query.tile === 'ARRIVING_TODAY' ? arriving : query.tile === 'WITH_DIFFERENCES' ? { id: { in: withDifferences } } : {},
+        transferBarWhere(actorOf(context), query.f, withDifferences),
         query.status ? { status: query.status } : {},
         query.fromSiteId ? { fromSiteId: query.fromSiteId } : {},
         query.toSiteId ? { toSiteId: query.toSiteId } : {},
@@ -138,8 +138,15 @@ export async function listTransfers(caller: CommandCaller, query: ListQuery): Pr
           : {},
       ],
     }
+    const counts = {
+      IN_TRANSIT: await client.transferOrder.count({ where: { AND: [asked, inTransit] } }),
+      ARRIVING_TODAY: await client.transferOrder.count({ where: { AND: [asked, arriving] } }),
+      WITH_DIFFERENCES: await client.transferOrder.count({ where: { AND: [asked, open] } }),
+      ALL: await client.transferOrder.count({ where: asked }),
+    }
+    const where: Prisma.TransferOrderWhereInput = { AND: [asked, query.tile === 'IN_TRANSIT' ? inTransit : query.tile === 'ARRIVING_TODAY' ? arriving : query.tile === 'WITH_DIFFERENCES' ? open : {}] }
     const limit = query.limit ?? TRANSFER_LIMITS.list
-    const rows = await client.transferOrder.findMany({ where, select: { ...TRANSFER_SELECT, lines: LIST_LINES }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
+    const rows = await client.transferOrder.findMany({ where, select: { ...TRANSFER_SELECT, lines: LIST_LINES }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit + 1, ...(after ? { cursor: { id: after }, skip: 1 } : {}) })
     return {
       rows: rows.slice(0, limit).map((row) => rowView(row, row.lines, day)),
       counts,
