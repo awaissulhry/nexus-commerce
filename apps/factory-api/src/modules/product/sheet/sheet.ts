@@ -14,6 +14,7 @@ import { shownPictures } from '../../sales/portal-ordering/catalogue-pictures'
 import { portalReader } from '../../sales/portal-orders/access'
 import { contextOf } from '../bom/store'
 import { mainMaterialOf } from '../leathers/leathers'
+import { withoutOthersPictures } from '../styles/colours-of-others'
 import { readStyle } from '../styles/store'
 import { catalogueTextsOf } from '../style-texts/texts'
 import { pictureBytes } from '../techpack/documents'
@@ -71,13 +72,14 @@ export interface SheetRead {
  * = the files the customer's catalogue shows (sales/portal-ordering catalogue-pictures shownPictures, the ONE filter: SKETCH / PHOTO of a
  * released revision or none, of an offered colourway or none, AVAILABLE, never priced, never a size / body file, past the content wall);
  * the portal door picks its Front / Back only among them. The office door passes none (every picture of the style, as before).
+ * s2-lines-tabs (the brand wall, D7): the office's paper names no customer, so a picture of a colour made for one customer is not on it.
  */
 export async function pictureFilesOf(db: Reader, styleId: string, revisionId: string | null, shown: ReadonlySet<string> | null = null): Promise<{ front: string | null; back: string | null }> {
   const all = await db.styleImage.findMany({
     where: { styleId, OR: [{ revisionId: null }, ...(revisionId === null ? [] : [{ revisionId }])] },
-    select: { fileId: true, view: true, revisionId: true, isMain: true, seq: true, createdAt: true, id: true },
+    select: { fileId: true, view: true, revisionId: true, colourwayId: true, isMain: true, seq: true, createdAt: true, id: true },
   })
-  const rows = shown === null ? all : all.filter((row) => shown.has(row.fileId))
+  const rows = shown === null ? await withoutOthersPictures(db, all, null) : all.filter((row) => shown.has(row.fileId))
   const ordered = [...rows].sort((a, b) => Number(b.revisionId !== null) - Number(a.revisionId !== null) || a.seq - b.seq || a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1))
   const { front, back } = sheetPicturesOf(ordered)
   return { front: front?.fileId ?? null, back: back?.fileId ?? null }

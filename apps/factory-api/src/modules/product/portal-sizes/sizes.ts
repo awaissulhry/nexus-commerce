@@ -107,7 +107,7 @@ export function protectorZones(productType: string, placements: readonly { reado
 
 /** The style's main picture, as the presign needs it, when this customer may see it (the content wall); else null. */
 async function pictureFileOf(db: FactoryClient, partyId: string, styleId: string): Promise<PresignFile | null> {
-  const main = (await mainPictures(db, [styleId])).get(styleId)
+  const main = (await mainPictures(db, [styleId], partyId)).get(styleId)
   if (!main) return null
   const file = await db.storedFile.findUnique({ where: { id: main.fileId }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true } })
   if (!file) return null
