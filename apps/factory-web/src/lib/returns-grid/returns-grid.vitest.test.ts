@@ -133,6 +133,17 @@ describe('s4 N28 — Same? in session 2’s words, on both doors', () => {
     expect(cell(ctx('portal'), row(PORTAL_READ, 'l2'), 'same')).not.toContain('<button')
   })
 
+  it('the totals count the pieces of the same rows as the money: a claim, shown only, is in neither', () => {
+    const total: SheetRow = { key: 'totals', kind: 'T', item: null, line: null }
+    const claims = PORTAL_READ.cases.filter((item) => item.readOnly)
+    const returns = PORTAL_READ.cases.filter((item) => !item.readOnly)
+    expect(claims.flatMap((item) => item.lines).length).toBeGreaterThan(0)
+    const pieces = (cases: readonly SheetCase[]) => textOf(cell(ctx('portal', { totals: { cases, selected: false } }), total, 'pieces'))
+    expect(pieces(PORTAL_READ.cases)).toBe(pieces(returns))
+    expect(pieces(returns)).toBe('5')
+    expect(pieces(claims)).toBe('')
+  })
+
   it('rows in two currencies are never added up: no sum, and "≠ 1 of 2" in place of a difference', () => {
     const first = withMoney(row(PORTAL_READ, 'l1').line, money(48_000, 44_000))
     const second = withMoney(first, money(10_000, 10_000, { currency: 'USD' }))

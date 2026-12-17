@@ -493,12 +493,13 @@ export function SameValue({ same, ctx, onOpen }: { same: Same; ctx: Say; onOpen?
 
 function TotalsCell({ column, ctx }: { column: ColumnId; ctx: CellContext }) {
   const { t, locale, totals } = ctx
+  // A claim and a repair are looked at here, never counted: the pieces, the money and Same? are of the same rows.
   const lines = totals.cases.filter((item) => !item.readOnly).flatMap((item) => item.lines)
   switch (column) {
     case 'item':
       return <span className="fw-prs-strong">{t(totals.selected ? 'totals.selected' : 'totals.all', { count: totals.cases.length })}</span>
     case 'pieces':
-      return <b className="fw-prs-num">{piecesOf(totals.cases.flatMap((item) => item.lines))}</b>
+      return piecesOf(lines) === 0 ? null : <b className="fw-prs-num">{piecesOf(lines)}</b>
     case 'brand':
     case 'factory':
       return <SumValue lines={lines} side={column} locale={locale} empty={null} />
