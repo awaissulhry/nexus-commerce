@@ -13,6 +13,8 @@ import {
   officeMayOf,
   officeNextOf,
   officeSheetOf,
+  photoIdsIn,
+  photoOrderRequest,
   PICTURES_MAX,
   picturesWanted,
   portalGridSchema,
@@ -24,12 +26,13 @@ import {
   readReasons,
   rowRequest,
   withMoney,
+  withPhotoOrder,
   type Grid,
   type MoneyCell,
   type OfficeCan,
   type PortalGrid,
 } from './api'
-import type { RowAt } from './model'
+import { movedPhoto, type RowAt } from './model'
 import { CHANGED_MEANWHILE, CHANGED_NOT_READ, FINAL_HELD, HELD, PORTAL_HELD, refusalWordsOf } from './refusals'
 import { changedKeysOf, returnsActsOf, touchesReturns } from './use-returns-grid'
 
@@ -450,6 +453,9 @@ function writer(answers: readonly unknown[], reads: readonly (Grid | null)[], fi
     putMoney: (at, cell) => {
       screen.grid = withMoney(screen.grid!, at, cell)
     },
+    putPhotos: (at, ids) => {
+      screen.grid = withPhotoOrder(screen.grid!, at, ids)
+    },
   })
   return { acts, sent, screen }
 }
@@ -543,6 +549,15 @@ describe('the writer', () => {
     expect(sent[2]!.key).not.toBe(sent[1]!.key)
   })
 
+  it('never takes an old answer for a new write: another amount in between makes the kept key void', async () => {
+    const done = (amount: number) => ({ lineId: 'l10', money: money(amount, 44_000), changed: true, warnings: [] })
+    const { acts, sent } = writer([networkError(new Error('gone')), done(50_000), done(60_000)], [])
+    await acts.setAmount(AT, 60_000)
+    await acts.setAmount(AT, 50_000)
+    await acts.setAmount(AT, 60_000)
+    expect(new Set(sent.map((call) => call.key)).size).toBe(3)
+  })
+
   it('goes on after a refused write, and answers null for a history nobody may read', async () => {
     const above = refused('conflict', 409, 'conflict', 'Above what was sold.', [{ path: 'body/quantity', message: 'At most 1 can come back: 2 sold, 1 already on other returns.' }])
     const { acts, sent } = writer([above, version(5), refused('forbidden', 403, 'forbidden', 'No.')], [])
@@ -551,6 +566,47 @@ describe('the writer', () => {
     expect(second.ok).toBe(true)
     expect(versions(sent)).toEqual([4, 4])
     expect(await acts.history(AT)).toBeNull()
+  })
+})
+
+describe('the photos', () => {
+  const THREE = portalGridSchema.parse(portalAnswer({}, { version: 4, rows: [portalRow('l10', 10, { photos: [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }] })] }))
+  const ordered = (...ids: string[]) => ({ photos: ids.map((id) => ({ id })), unchanged: false })
+
+  it('"Make main" puts the photo at place 1 at once, before the answer, and asks each door’s own route', async () => {
+    const { acts, sent, screen } = writer([ordered('p3', 'p1', 'p2')], [], THREE)
+    const asked = acts.orderPhotos(AT, movedPhoto(photoIdsIn(screen.grid, AT), 'p3', 'main')!)
+    expect(photoIdsIn(screen.grid, AT)).toEqual(['p3', 'p1', 'p2'])
+    expect((await asked).ok).toBe(true)
+    expect(sent).toEqual([expect.objectContaining({ method: 'PUT', path: '/portal/returns/r7/photos/order', body: { lineId: 'l10', ids: ['p3', 'p1', 'p2'] } })])
+    expect(screen.rereads).toBe(1)
+    expect(photoOrderRequest('office', AT, ['p2', 'p1'])).toEqual({ method: 'PUT', path: '/sales/returns/r7/lines/l10/photos/order', body: { ids: ['p2', 'p1'] } })
+  })
+
+  it('a refused order goes back to the one the server holds, also when two were on their way', async () => {
+    const { acts, screen } = writer([ordered('p2', 'p1', 'p3'), networkError(new Error('gone'))], [], THREE)
+    const first = acts.orderPhotos(AT, ['p2', 'p1', 'p3'])
+    const second = acts.orderPhotos(AT, ['p2', 'p3', 'p1'])
+    expect((await first).ok).toBe(true)
+    expect(photoIdsIn(screen.grid, AT)).toEqual(['p2', 'p3', 'p1'])
+    expect((await second).ok).toBe(false)
+    expect(photoIdsIn(screen.grid, AT)).toEqual(['p2', 'p1', 'p3'])
+  })
+
+  it('a photo that is gone meanwhile: said in words, and the sheet is read again', async () => {
+    const { acts, screen } = writer([refused('not_found', 404, 'not_found', 'File not found.')], [THREE], THREE)
+    expect(await acts.orderPhotos(AT, ['p2', 'p1', 'p3'])).toEqual({ ok: false, words: { en: 'These photos changed meanwhile. Look at them, then try again.', it: 'Nel frattempo queste foto sono cambiate. Guardatele e riprovate.' } })
+    expect(screen.rereads).toBe(1)
+  })
+
+  it('opens one full size once while its address lives; what the store answers as a download does not open', async () => {
+    const opens = (mode: string) => ({ file: { id: 'p1', name: 'a.jpg', contentType: 'image/jpeg' }, download: { method: 'GET', url: '/local-files?token=a', headers: {}, expiresAt: new Date(Date.now() + 60_000).toISOString(), mode } })
+    const { acts, sent } = writer([opens('inline'), opens('download'), networkError(new Error('gone'))], [], THREE)
+    expect(await acts.openPhoto('p1')).toBe('/api/local-files?token=a')
+    expect(await acts.openPhoto('p1')).toBe('/api/local-files?token=a')
+    expect(sent).toHaveLength(1)
+    expect(await acts.openPhoto('p2')).toBeNull()
+    expect(await acts.openPhoto('p3')).toBeNull()
   })
 })
 

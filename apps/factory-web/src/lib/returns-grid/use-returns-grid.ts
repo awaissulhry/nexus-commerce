@@ -7,11 +7,14 @@ import {
   amountRequest,
   NO_PICTURES,
   officeSheetOf,
+  photoIdsIn,
+  photoOrderRequest,
   PICTURES_MAX,
   picturesWanted,
   portalSheetOf,
   readHistory,
   readOfficeGrid,
+  readPhoto,
   readPictures,
   readPortalGrid,
   readReasons,
@@ -19,9 +22,11 @@ import {
   rowIn,
   rowRequest,
   sendAmount,
+  sendPhotoOrder,
   sendRow,
   versionIn,
   withMoney,
+  withPhotoOrder,
   type AmountAct,
   type Grid,
   type GridRow,
@@ -32,9 +37,10 @@ import {
   type Pictures,
   type PortalGrid,
   type RowAct,
+  type Small,
   type WriteRequest,
 } from './api'
-import { lineKey, type ActAnswer, type Door, type ReasonOption, type ReturnsActs, type RowAt, type RowChange, type SheetCase, type SheetLine, type SheetRead, type Tab } from './model'
+import { lineKey, type ActAnswer, type Door, type PhotosAt, type ReasonOption, type ReturnsActs, type RowAt, type RowChange, type SheetCase, type SheetLine, type SheetRead, type Tab } from './model'
 import { CHANGED_MEANWHILE, CHANGED_NOT_READ, isStaleVersion, needsReading, refusalWordsOf, type WriteKind } from './refusals'
 
 /**
@@ -48,7 +54,8 @@ import { CHANGED_MEANWHILE, CHANGED_NOT_READ, isStaleVersion, needsReading, refu
  * THE WRITER (`returnsActsOf`, no React): the writes of one case stand in line, never two at once, each with the version after the one
  * before; a write the case had moved away from is read again and tried ONCE more, only while the cell it changes still holds what the
  * person saw; everything else is refused in words (./refusals.ts). After a row write the case is read again before the answer, so the
- * cell never falls back to its old value for a moment; an amount write puts the answer's money in the row at once.
+ * cell never falls back to its old value for a moment; an amount write puts the answer's money in the row at once; a new order of the photos
+ * stands on the screen before the answer and goes back when it is refused.
  */
 
 // ---- the writer -----------------------------------------------------------------------------------------------------------------------
@@ -61,6 +68,7 @@ export interface WriterDeps {
   /** Reads the sheet again and puts it on the screen; null: the read failed (the page says so). */
   readonly reread: () => Promise<Grid | null>
   readonly putMoney: (at: RowAt, money: MoneyCell | null) => void
+  readonly putPhotos: (at: PhotosAt, ids: readonly string[]) => void
 }
 
 const OK: ActAnswer = Object.freeze({ ok: true, warnings: [] })
@@ -96,8 +104,13 @@ export function returnsActsOf(deps: WriterDeps): ReturnsActs {
   const versions = new Map<string, number>()
   /** This person's own changes of a row still on their way: not somebody else's change. */
   const onTheWay = new Map<string, readonly RowChange[]>()
-  /** One body, one Idempotency-Key: the same body sent again after a lost answer is the same write to the server. */
-  const keys = new Map<string, string>()
+  /** One body, one Idempotency-Key, by what it writes: the same body sent again after a lost answer is the same write to the server. Another
+   *  body for the same place makes the old key void: an answer kept for it would say "done" and write nothing. */
+  const keys = new Map<string, { readonly text: string; readonly key: string }>()
+  /** The newest order of photos still on its way, by place, and the order the server holds. */
+  const orders = new Map<string, { readonly asked: readonly string[]; readonly saved: readonly string[] }>()
+  /** The photos opened full size, while their address lives. */
+  const opened = new Map<string, Promise<Small | null>>()
   let reasons: Promise<readonly ReasonOption[]> | null = null
 
   function inLine<T>(caseId: string, work: () => Promise<T>): Promise<T> {
@@ -113,17 +126,18 @@ export function returnsActsOf(deps: WriterDeps): ReturnsActs {
     return turn
   }
 
-  async function sendOnce<T>(request: WriteRequest, send: (api: ApiClient, request: WriteRequest, key: string) => Promise<T>): Promise<T> {
+  async function sendOnce<T>(place: string, request: WriteRequest, send: (api: ApiClient, request: WriteRequest, key: string) => Promise<T>): Promise<T> {
     const text = requestText(request)
-    const key = keys.get(text) ?? newIdempotencyKey()
-    keys.set(text, key)
+    const kept = keys.get(place)
+    const key = kept?.text === text ? kept.key : newIdempotencyKey()
+    keys.set(place, { text, key })
     try {
       const answer = await send(deps.api(), request, key)
-      keys.delete(text)
+      keys.delete(place)
       return answer
     } catch (error) {
       // Only an answer that never came may have been a write: then the same body keeps its key.
-      if (!isApiError(error) || error.kind !== 'unavailable') keys.delete(text)
+      if (!isApiError(error) || error.kind !== 'unavailable') keys.delete(place)
       throw error
     }
   }
@@ -159,7 +173,7 @@ export function returnsActsOf(deps: WriterDeps): ReturnsActs {
       const now = rowIn(grid, at)
       return now === null || seen.length === 0 ? null : seen.includes(cellOf(now, act))
     }
-    const write = async (): Promise<void> => void versions.set(at.caseId, await sendOnce(rowRequest(deps.door(), at, act, versionOf(at.caseId)), sendRow))
+    const write = async (): Promise<void> => void versions.set(at.caseId, await sendOnce(`${at.caseId}/${at.lineId}/row`, rowRequest(deps.door(), at, act, versionOf(at.caseId)), sendRow))
 
     const outcome = await inLine(at.caseId, async (): Promise<{ answer: ActAnswer; reread: boolean }> => {
       try {
@@ -187,7 +201,7 @@ export function returnsActsOf(deps: WriterDeps): ReturnsActs {
   async function amountWrite(at: RowAt, act: AmountAct): Promise<ActAnswer> {
     const { answer, reread } = await inLine(at.caseId, async (): Promise<{ answer: ActAnswer; reread: 'after' | 'first' | null }> => {
       try {
-        const done = await sendOnce(amountRequest(deps.door(), at, act), sendAmount)
+        const done = await sendOnce(`${at.caseId}/${at.lineId}/amount`, amountRequest(deps.door(), at, act), sendAmount)
         if (done.money !== undefined) deps.putMoney(at, done.money)
         return { answer: { ok: true, warnings: (done.warnings ?? []).map((warning) => warning.words) }, reread: 'after' }
       } catch (error) {
@@ -200,7 +214,43 @@ export function returnsActsOf(deps: WriterDeps): ReturnsActs {
     return answer
   }
 
+  async function orderWrite(at: PhotosAt, ids: readonly string[]): Promise<ActAnswer> {
+    const place = `${at.caseId}/${at.lineId ?? ''}/photos`
+    const asked = { asked: ids, saved: orders.get(place)?.saved ?? photoIdsIn(deps.grid(), at) }
+    orders.set(place, asked)
+    deps.putPhotos(at, ids)
+    const { answer, reread } = await inLine(at.caseId, async (): Promise<{ answer: ActAnswer; reread: boolean }> => {
+      try {
+        await sendOnce(place, photoOrderRequest(deps.door(), at, ids), sendPhotoOrder)
+        const now = orders.get(place)
+        if (now !== undefined) orders.set(place, now === asked ? { asked: ids, saved: ids } : { ...now, saved: ids })
+        return { answer: OK, reread: false }
+      } catch (error) {
+        return { answer: refused(error, 'photos'), reread: needsReading(error) }
+      }
+    })
+    // A newer order of the same photos is on its way: its answer says how they stand.
+    if (orders.get(place)?.asked !== ids) return answer
+    const saved = orders.get(place)!.saved
+    orders.delete(place)
+    if (!answer.ok) deps.putPhotos(at, saved)
+    // The case's own picture follows its first photo: the read says it. A refusal that says the photos changed waits for the new read.
+    if (answer.ok) void deps.reread()
+    else if (reread) await deps.reread()
+    return answer
+  }
+
+  async function openPhoto(id: string): Promise<string | null> {
+    const known = await opened.get(id)
+    if (known && known.until > Date.now()) return known.url
+    const asked = readPhoto(deps.api(), deps.door(), id).catch(() => null)
+    opened.set(id, asked)
+    return (await asked)?.url ?? null
+  }
+
   return {
+    orderPhotos: orderWrite,
+    openPhoto,
     changeRow: (at, change) => rowWrite(at, { kind: 'change', change }),
     takeOut: (at, reason) => rowWrite(at, { kind: 'takeOut', reason }),
     putBack: (at) => rowWrite(at, { kind: 'putBack' }),
@@ -468,6 +518,11 @@ export function useReturnsGrid(door: ReturnsGridDoor, tab: Tab, q: string): Retu
         putMoney: (at, money) => {
           if (gridRef.current === null) return
           gridRef.current = withMoney(gridRef.current, at, money)
+          setGrid(gridRef.current)
+        },
+        putPhotos: (at, ids) => {
+          if (gridRef.current === null) return
+          gridRef.current = withPhotoOrder(gridRef.current, at, ids)
           setGrid(gridRef.current)
         },
       }),

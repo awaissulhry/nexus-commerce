@@ -91,7 +91,13 @@ const KIND_WORDS = Object.freeze({
 const NOT_A_PRICE_HOLDER: ByDoor = Object.freeze({ office: HELD.price, portal: { en: 'Shown to people who see prices.', it: 'Mostrato a chi vede i prezzi.' } })
 
 /** Which right a refused call needed: the amounts are the deciders', the rest is who changes returns. */
-export type WriteKind = 'row' | 'amount'
+export type WriteKind = 'row' | 'amount' | 'photos'
+
+/** A photo that is not there any more (404), or that the person does not see any more. */
+const PHOTOS_CHANGED: ByDoor = Object.freeze({
+  office: { en: 'These photos changed meanwhile. Look at them, then try again.', it: 'Nel frattempo queste foto sono cambiate. Guardarle e riprovare.' },
+  portal: { en: 'These photos changed meanwhile. Look at them, then try again.', it: 'Nel frattempo queste foto sono cambiate. Guardatele e riprovate.' },
+})
 
 /** A field the server refused, by its path. */
 const FIELD_WORDS: Readonly<Record<string, ByDoor>> = Object.freeze({
@@ -129,6 +135,7 @@ const SAID: ReadonlyArray<readonly [RegExp, Words]> = [
   [/^Return \S+ is rejected: /, FINAL_HELD.REJECTED],
   [/^Return \S+ is cancelled: /, FINAL_HELD.CANCELLED],
   [/ is decided already: it stays/, HELD.decided],
+  [/ is decided or closed: /, { en: 'This case is decided or closed: write to us in its messages instead.', it: 'Questa pratica è decisa o chiusa: scriveteci invece nei suoi messaggi.' }],
   [/^Pieces of line \d+ arrived/, HELD.arrived],
   [/ was credited without the goods/, { en: 'This row was credited without the goods: it stays on the return.', it: 'Questa riga è stata accreditata senza la merce: resta nel reso.' }],
   [/ waits for a yes to be credited/, { en: 'This row waits for a yes to be credited without the goods: it is not taken out while it waits.', it: 'Questa riga attende un sì per essere accreditata senza la merce: finché attende non si toglie.' }],
@@ -195,10 +202,10 @@ export function refusalWordsOf(error: unknown, door: Door, kind: WriteKind = 'ro
     case 'step_up':
     case 'rate_limited':
     case 'not_found':
-      return KIND_WORDS[error.kind][door]
+      return error.kind === 'not_found' && kind === 'photos' ? PHOTOS_CHANGED[door] : KIND_WORDS[error.kind][door]
     case 'forbidden':
       if (error.message === NOT_A_PRICE_HOLDER.portal.en) return NOT_A_PRICE_HOLDER[door]
-      return door === 'office' && kind === 'amount' ? HELD.decide : KIND_WORDS.forbidden[door]
+      return door === 'office' && kind !== 'row' ? (kind === 'amount' ? HELD.decide : HELD.inspect) : KIND_WORDS.forbidden[door]
     case 'conflict':
     case 'invalid': {
       for (const issue of error.issues) {

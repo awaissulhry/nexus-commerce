@@ -15,6 +15,7 @@ import {
   amountDraft,
   amountTyped,
   bandsOf,
+  movedPhoto,
   rowsOf,
   sameOf,
   sumOf,
@@ -438,6 +439,19 @@ describe('s4 N28 — the page and its states', () => {
     expect(read.cases[0]!.out.map((line) => line.id)).toEqual(['l4', 'l1'])
     await acts.putBack(at)
     expect(read.cases[0]!.lines).toHaveLength(3)
+  })
+})
+
+describe('s4 N30 — the order of the photos', () => {
+  it('Make main moves the photo to place 1; a place earlier or later is one step; the ends move nothing', () => {
+    const ids = ['a', 'b', 'c', 'd']
+    expect(movedPhoto(ids, 'c', 'main')).toEqual(['c', 'a', 'b', 'd'])
+    expect(movedPhoto(ids, 'c', 'earlier')).toEqual(['a', 'c', 'b', 'd'])
+    expect(movedPhoto(ids, 'c', 'later')).toEqual(['a', 'b', 'd', 'c'])
+    expect(movedPhoto(ids, 'a', 'main')).toBeNull()
+    expect(movedPhoto(ids, 'a', 'earlier')).toBeNull()
+    expect(movedPhoto(ids, 'd', 'later')).toBeNull()
+    expect(movedPhoto(ids, 'x', 'main')).toBeNull()
   })
 })
 

@@ -131,7 +131,30 @@
   "photos": {
     "name": "Riga {place}",
     "none": "Ancora nessuna foto",
-    "open": "Vista grande delle foto della riga {place}"
+    "open": "Vista grande delle foto della riga {place}",
+    "big": "Foto {at} di {count}",
+    "main": "Principale",
+    "alt": "Foto {at} di {count}: {what}",
+    "makeMain": "Rendere principale",
+    "earlier": "Spostare prima",
+    "later": "Spostare dopo",
+    "isMain": "Questa è già la foto principale.",
+    "isFirst": "Questa è la prima foto.",
+    "isLast": "Questa è l’ultima foto.",
+    "hint": {
+      "row": "La prima foto è l’immagine principale della riga.",
+      "case": "La prima foto è l’immagine principale della pratica."
+    },
+    "officeOnly": "Questa foto la vede solo l’ufficio.",
+    "reading": "La foto si sta aprendo…",
+    "notShown": {
+      "office": "Ora questa foto non si apre. Chiudere questa finestra e riaprirla.",
+      "portal": "Ora questa foto non si apre. Chiudete questa finestra e riapritela."
+    },
+    "keys": {
+      "move": "Foto precedente, foto successiva",
+      "close": "Chiudere"
+    }
   },
   "received": "{received} di {pieces}",
   "wish": {

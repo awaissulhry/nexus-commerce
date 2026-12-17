@@ -280,6 +280,22 @@ export interface RowAt {
   readonly lineId: string
 }
 
+/** Whose photos: a row's, or the whole case's (`lineId` null). */
+export interface PhotosAt {
+  readonly caseId: string
+  readonly lineId: string | null
+}
+/** Where a photo goes among its row's: to the front (the main one), or one place. */
+export type PhotoMove = 'main' | 'earlier' | 'later'
+/** The photos' ids once `id` moved; null: nothing moves (it is there already, or it is not among them). */
+export function movedPhoto(ids: readonly string[], id: string, move: PhotoMove): string[] | null {
+  const at = ids.indexOf(id)
+  const to = move === 'main' ? 0 : move === 'earlier' ? at - 1 : at + 1
+  if (at < 0 || to === at || to < 0 || to >= ids.length) return null
+  const rest = ids.filter((entry) => entry !== id)
+  return [...rest.slice(0, to), id, ...rest.slice(to)]
+}
+
 /** One typed cell = ONE write of one row. */
 export interface RowChange {
   readonly pieces?: number
@@ -322,6 +338,10 @@ export interface ReturnsActs {
   /** Take the other side's amount as read (`seen`); the office says why (3 to 500), the portal needs no words. */
   readonly takeTheirs: (at: RowAt, seen: number, why: string | null) => Promise<ActAnswer>
   readonly takeBack: (at: RowAt, why: string | null) => Promise<ActAnswer>
+  /** The photos in a new order, each once; the first is the main one (the row's picture on both doors). */
+  readonly orderPhotos: (at: PhotosAt, ids: readonly string[]) => Promise<ActAnswer>
+  /** A photo full size: its address, for a minute; null: it does not open now. */
+  readonly openPhoto: (id: string) => Promise<string | null>
   readonly history: (at: RowAt) => Promise<readonly AmountStep[] | null>
   readonly reasons: () => Promise<readonly ReasonOption[]>
 }

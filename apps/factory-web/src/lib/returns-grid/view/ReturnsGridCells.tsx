@@ -12,7 +12,7 @@ import { formatLegalMoney } from '../../i18n/format'
 import type { Locale } from '../../i18n/locales'
 import { MediaStrip } from '../../i18n/ds-parts'
 import type { Translate } from '../../i18n/messages'
-import type { GridLine as DesignLine, Wish as DesignWish } from '../design-model'
+import type { Wish as DesignWish } from '../design-model'
 import {
   AMOUNT_MAX,
   OPTIONAL_COLUMNS,
@@ -616,7 +616,7 @@ export const columnChangesOf = (next: Pick<PreferencesValue, 'visibleColumns'>, 
     return OPTIONAL_COLUMNS.includes(column) && shown === hidden.has(column) ? [{ column, shown }] : []
   })
 
-// ---- design only: the two windows still on `design-model.ts` (NewReturnWindow, PhotosBigView) read these until they are built ---------
+// ---- design only: the window still on `design-model.ts` (NewReturnWindow) reads these until it is built -----------------------------------
 
 export const WISH_WORDS: Readonly<Record<DesignWish, string>> = {
   DECIDE: 'Let us decide',
@@ -627,5 +627,3 @@ export const WISH_WORDS: Readonly<Record<DesignWish, string>> = {
   TELL: 'Only tell us',
 }
 export const amountWords = (value: string | null | undefined, locale: Locale): string => (value === null || value === undefined ? '—' : formatLegalMoney(Number(value), 'EUR', locale))
-/** "Your order 13 · Touring jacket · 52" — the parts that exist. */
-export const itemWords = (line: DesignLine): string => [line.order, line.product, line.size].filter(Boolean).join(' · ')

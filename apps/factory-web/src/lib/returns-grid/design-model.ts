@@ -123,13 +123,6 @@ export interface NewWindowModel {
   readonly customer?: string | null
 }
 
-/** The big view of a row's photos (N30): the photo shown and the row it belongs to. */
-export interface BigViewModel {
-  readonly caseKey: string
-  readonly lineId: string
-  readonly index: number
-}
-
 export interface ReturnsGridModel {
   readonly door: GridDoor
   /** The price right (grain `money.price`): without it the money bands are not drawn at all. */
@@ -142,7 +135,6 @@ export interface ReturnsGridModel {
   readonly takenOut?: readonly { readonly caseNumber: string; readonly words: string }[]
   readonly lastChange: string
   readonly window?: NewWindowModel | null
-  readonly bigView?: BigViewModel | null
   /** Design only: the "≠" window drawn open on this row. */
   readonly amounts?: { readonly caseKey: string; readonly lineId: string } | null
 }

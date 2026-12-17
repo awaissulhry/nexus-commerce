@@ -5,9 +5,10 @@ import type { ApiClient } from '../api/client'
 import { browserAddress } from '../api/browser-address'
 import { formatDate } from '../i18n/format'
 import { returnHref, type ReturnsCan } from '../../areas/sales/returns/model'
-import { caseItemSchema, type CaseItem } from '../../portal/customer/returns/api'
+import { caseItemSchema, openCaseFile, type CaseItem } from '../../portal/customer/returns/api'
+import { previewLink } from '../../record-panels/files/api'
 import { caseHref, stateTone } from '../../portal/customer/returns/model'
-import { amountText, linePicture, TABS, WISHES, type AmountStep, type Door, type Held, type ReasonOption, type RowAt, type RowChange, type RowMoney, type SheetCase, type SheetLine, type SheetPhoto, type SheetRead, type Tab, type Tone, type Words } from './model'
+import { amountText, linePicture, TABS, WISHES, type AmountStep, type Door, type Held, type PhotosAt, type ReasonOption, type RowAt, type RowChange, type RowMoney, type SheetCase, type SheetLine, type SheetPhoto, type SheetRead, type Tab, type Tone, type Words } from './model'
 import { FINAL_HELD, HELD, PORTAL_HELD } from './refusals'
 
 /**
@@ -194,6 +195,25 @@ export const versionIn = (grid: Grid | null, caseId: string): number | null => (
 export function withMoney<G extends Grid>(grid: G, at: RowAt, money: MoneyCell | null): G {
   if (rowIn(grid, at) === null) return grid
   const cases = (grid.cases as readonly (PortalCase | OfficeCase)[]).map((item) => (item.id !== at.caseId ? item : { ...item, rows: (item.rows as readonly GridRow[]).map((row) => (row.id === at.lineId ? { ...row, money } : row)) }))
+  return { ...grid, cases } as G
+}
+
+/** The photos of a row, or of the whole case, as read; none when the read does not hold them. */
+export function photoIdsIn(grid: Grid | null, { caseId, lineId }: PhotosAt): string[] {
+  const item = (grid?.cases as readonly (PortalCase | OfficeCase)[] | undefined)?.find((entry) => entry.id === caseId)
+  const photos: ReadonlyArray<{ readonly id: string }> | undefined = lineId === null ? item?.photos : (item?.rows as readonly GridRow[] | undefined)?.find((row) => row.id === lineId)?.photos
+  return (photos ?? []).map((photo) => photo.id)
+}
+
+/** The read with those photos in the order of `ids`; one that `ids` does not name stays after them. */
+export function withPhotoOrder<G extends Grid>(grid: G, { caseId, lineId }: PhotosAt, ids: readonly string[]): G {
+  const place = new Map(ids.map((id, index) => [id, index]))
+  const inOrder = <P extends { readonly id: string }>(photos: readonly P[]): P[] => [...photos].sort((a, b) => (place.get(a.id) ?? ids.length) - (place.get(b.id) ?? ids.length))
+  const cases = (grid.cases as readonly (PortalCase | OfficeCase)[]).map((item) => {
+    if (item.id !== caseId) return item
+    if (lineId === null) return { ...item, photos: inOrder<{ readonly id: string }>(item.photos) }
+    return { ...item, rows: (item.rows as readonly GridRow[]).map((row) => (row.id === lineId ? { ...row, photos: inOrder<{ readonly id: string }>(row.photos) } : row)) }
+  })
   return { ...grid, cases } as G
 }
 
@@ -653,6 +673,12 @@ export function amountRequest(door: Door, at: RowAt, act: AmountAct): WriteReque
   }
 }
 
+/** The photos of a row (the portal: of the whole case too) in a new order. No version: the server takes the order as the newest word. */
+export function photoOrderRequest(door: Door, { caseId, lineId }: PhotosAt, ids: readonly string[]): WriteRequest {
+  if (door === 'portal') return { method: 'PUT', path: `/portal/returns/${seg(caseId)}/photos/order`, body: { lineId, ids } }
+  return { method: 'PUT', path: `/sales/returns/${seg(caseId)}/lines/${seg(lineId ?? '')}/photos/order`, body: { ids } }
+}
+
 const rowAnswer = z.object({ return: z.object({ version: z.number() }) })
 export const amountAnswerSchema = z.object({ lineId: z.string(), money: moneyCell, changed: z.boolean(), warnings: z.array(z.object({ code: z.string(), words })).optional() })
 export type AmountAnswer = z.infer<typeof amountAnswerSchema>
@@ -661,6 +687,15 @@ const send = <T>(api: ApiClient, { method, path, body, query }: WriteRequest, sc
 /** The case's version after the write (every row write bumps it by one). */
 export const sendRow = (api: ApiClient, request: WriteRequest, idempotencyKey: string): Promise<number> => send(api, request, rowAnswer, idempotencyKey).then((answer) => answer.return.version)
 export const sendAmount = (api: ApiClient, request: WriteRequest, idempotencyKey: string): Promise<AmountAnswer> => send(api, request, amountAnswerSchema, idempotencyKey)
+
+const photoOrderAnswer = z.object({ photos: z.array(z.object({ id: z.string() })), unchanged: z.boolean() })
+export const sendPhotoOrder = (api: ApiClient, request: WriteRequest, idempotencyKey: string): Promise<unknown> => send(api, request, photoOrderAnswer, idempotencyKey)
+
+/** A photo full size (a logged open; the portal's is the copy without its place); null: the store answers it as a download only. */
+export async function readPhoto(api: ApiClient, door: Door, id: string): Promise<Small | null> {
+  const { mode, url, expiresAt } = door === 'portal' ? (await openCaseFile(api, id, 'preview')).download : (await previewLink(api, id)).preview
+  return mode === 'inline' ? { url: browserAddress(url), until: Date.parse(expiresAt) - PICTURE_MARGIN_MS } : null
+}
 
 // ---- the reasons ------------------------------------------------------------------------------------------------------------------------------------
 

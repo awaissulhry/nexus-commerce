@@ -131,7 +131,30 @@
   "photos": {
     "name": "Row {place}",
     "none": "No photo yet",
-    "open": "Big view of the photos of row {place}"
+    "open": "Big view of the photos of row {place}",
+    "big": "Photo {at} of {count}",
+    "main": "Main",
+    "alt": "Photo {at} of {count}: {what}",
+    "makeMain": "Make main",
+    "earlier": "Move earlier",
+    "later": "Move later",
+    "isMain": "This is the main photo already.",
+    "isFirst": "This is the first photo.",
+    "isLast": "This is the last photo.",
+    "hint": {
+      "row": "The first photo is the row’s main picture.",
+      "case": "The first photo is the case’s main picture."
+    },
+    "officeOnly": "Only the office sees this photo.",
+    "reading": "Opening the photo…",
+    "notShown": {
+      "office": "This photo does not open now. Close this window and open it again.",
+      "portal": "This photo does not open now. Close this window and open it again."
+    },
+    "keys": {
+      "move": "Photo before, photo after",
+      "close": "Close"
+    }
   },
   "received": "{received} of {pieces}",
   "wish": {

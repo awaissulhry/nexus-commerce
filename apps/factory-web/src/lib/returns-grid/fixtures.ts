@@ -1,4 +1,4 @@
-import { createElement, Fragment, useMemo, useState, type ReactNode } from 'react'
+import { createElement, useMemo, useState, type ReactNode } from 'react'
 import { Clock, Inbox, Plus, SearchCheck, TriangleAlert, Truck } from 'lucide-react'
 import { amountHeld, putBackHeld, rowHeld, rowWishWords } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { inShell } from '../../areas/sales/returns/demo/fixtures'
@@ -9,18 +9,16 @@ import { defineDesignScreen } from '../design/design-screen'
 import { ReaderProvider, useLocale } from '../i18n/provider'
 import { useRoomWidth } from '../order-cells/use-room-width'
 import type { OfficeTile } from '../orders-sheet'
-import type { BigViewModel, GridCase, GridLine, GridPhoto, NewWindowModel } from './design-model'
+import type { GridPhoto, NewWindowModel } from './design-model'
 import { say, type ActAnswer, type AmountStep, type ColumnId, type Door, type Held, type ReasonOption, type ReturnsActs, type RowAt, type RowMoney, type SheetCase, type SheetLine, type SheetPhoto, type SheetRead, type Tab, type Wish, type Words } from './model'
 import { NewReturnWindow } from './view/NewReturnWindow'
-import { PhotosBigView } from './view/PhotosBigView'
-import { ReturnsGridView, roomOf } from './view/ReturnsGridView'
+import { ReturnsGridView, roomOf, type ReturnsGridViewProps } from './view/ReturnsGridView'
 
 /**
  * s4 (N28 · N29 · N30) — the RETURNS SHEET's design cases, both doors, with made-up data only (Brand Alpha's race wear; example names): the
  * customer's page with the price right (a free row, a row "≠ −40.00", an agreed row, photos with "+N", a claim read-only), the same without
  * it (no money band, one sentence why), the office's face, the two amounts' window, a held case, the opened fold. The acts answer HERE: what
- * a person types changes the made-up read, nothing is sent. "New return or claim" and the photos' big view still draw `design-model.ts`
- * (their own build step). The frames are the live ones (the portal frame, the Office shell).
+ * a person types changes the made-up read, nothing is sent. "New return or claim" still draws `design-model.ts` (its own build step). The frames are the live ones (the portal frame, the Office shell).
  */
 
 // ---- made-up photos: a plain garment in one colour, a dashed ring where the damage is (inline SVG) -------------------------------
@@ -273,7 +271,7 @@ const DONE: ActAnswer = { ok: true, warnings: [] }
 const numbered = (lines: readonly SheetLine[]): SheetLine[] => lines.map((line, index) => ({ ...line, place: index + 1 }))
 
 /** One case of the read changed; every other stays the same object. */
-const withCase = (read: SheetRead, at: RowAt, change: (item: SheetCase) => SheetCase): SheetRead => ({ ...read, cases: read.cases.map((item) => (item.id === at.caseId ? change(item) : item)) })
+const withCase = (read: SheetRead, at: Pick<RowAt, 'caseId'>, change: (item: SheetCase) => SheetCase): SheetRead => ({ ...read, cases: read.cases.map((item) => (item.id === at.caseId ? change(item) : item)) })
 const withLine = (read: SheetRead, at: RowAt, change: (line: SheetLine) => SheetLine): SheetRead => withCase(read, at, (item) => ({ ...item, lines: item.lines.map((line) => (line.id === at.lineId ? change(line) : line)) }))
 
 /** The made-up read's acts: what is typed changes it on the page, as the server's answer would. */
@@ -315,6 +313,13 @@ export function localActs(read: () => SheetRead, put: (change: (read: SheetRead)
     setAmount: (at, amount) => done((now) => withLine(now, at, (line) => amounts(line, amount, false))),
     takeTheirs: (at, seen) => done((now) => withLine(now, at, (line) => amounts(line, seen, true))),
     takeBack: (at) => done((now) => withLine(now, at, (line) => amounts(line, null, false))),
+    orderPhotos: (at, ids) =>
+      done((now) => {
+        const inOrder = (photos: readonly SheetPhoto[]) => ids.flatMap((id) => photos.filter((entry) => entry.id === id))
+        return at.lineId === null ? withCase(now, at, (item) => ({ ...item, photos: inOrder(item.photos) })) : withLine(now, { caseId: at.caseId, lineId: at.lineId }, (line) => ({ ...line, photos: inOrder(line.photos) }))
+      }),
+    // The made-up pictures are whole already.
+    openPhoto: (id) => Promise.resolve(read().cases.flatMap((item) => [...item.photos, ...item.lines.flatMap((line) => line.photos)]).find((entry) => entry.id === id)?.url ?? null),
     history: (at) => Promise.resolve(historyOf(door, read().cases.find((item) => item.id === at.caseId)?.lines.find((line) => line.id === at.lineId) ?? null)),
     reasons: () => Promise.resolve(REASONS),
   }
@@ -330,7 +335,7 @@ function historyOf(door: Door, line: SheetLine | null): AmountStep[] {
   return [...step('BRAND', held.brand, '2026-12-16T15:20:00Z', agreed && door === 'portal'), ...step('FACTORY', held.factory, '2026-12-17T08:05:00Z', agreed && door === 'office')]
 }
 
-// ---- "New return or claim" and the photos' big view (still on design-model.ts) ---------------------------------------------------------
+// ---- "New return or claim" (still on design-model.ts) ----------------------------------------------------------------------------------
 
 const NEW_WINDOW: NewWindowModel = {
   yourRef: 'BA-RET-08',
@@ -346,8 +351,6 @@ const NEW_WINDOW: NewWindowModel = {
   ],
 }
 
-const BIG_LINE: GridLine = { id: 'l1', seq: 1, free: false, order: 'Your order 13', product: 'Touring jacket', size: '52', text: null, pieces: 1, reason: 'Defect', wish: 'REPLACE', photos: JACKET_PHOTOS, photosOut: [photo('p6', 'jacket', '#1f1f1f', 'A blurred photo of the sleeve')], money: null }
-const BIG_CASE: GridCase = { key: 'c7', kind: 'RETURN', number: 'Case #7', yourRef: 'BA-RET-07', status: { label: 'Asked', tone: 'info' }, next: null, readOnly: false, lines: [BIG_LINE, { ...BIG_LINE, id: 'l2', seq: 2 }, { ...BIG_LINE, id: 'l3', seq: 3 }] }
 
 // ---- the frames around the page --------------------------------------------------------------------------------------------------
 
@@ -367,11 +370,10 @@ const PORTAL_BAND: PortalBand = {
 
 interface DesignModel {
   readonly read: SheetRead
-  readonly start?: { readonly amounts?: { readonly caseKey: string; readonly lineId: string }; readonly outOpen?: boolean }
+  readonly start?: ReturnsGridViewProps['start']
   /** Drawn instead of the sheet. */
   readonly window?: NewWindowModel
   /** Drawn over the sheet. */
-  readonly big?: BigViewModel
 }
 
 const inTab = (tab: Tab, item: SheetCase): boolean =>
@@ -430,15 +432,9 @@ function NewWindowDesign({ model }: { model: NewWindowModel }) {
   return createElement('div', { className: 'fw-prs fw-rgr fw-rgr-portal', ref }, createElement(NewReturnWindow, { model, door: 'portal', seesPrices: true, narrow: value === 'cards', locale }))
 }
 
-function BigViewDesign({ view }: { view: BigViewModel }) {
-  const [index, setIndex] = useState(view.index)
-  const [open, setOpen] = useState(true)
-  return open ? createElement(PhotosBigView, { cases: [BIG_CASE], view: { ...view, index }, door: 'portal', onIndex: setIndex, onClose: () => setOpen(false) }) : null
-}
-
 function ReturnsGridDesign({ model }: { model: DesignModel }) {
   const locale = useLocale()
-  const page: ReactNode = model.window ? createElement(NewWindowDesign, { model: model.window }) : createElement(Fragment, null, createElement(SheetDesign, { model }), model.big ? createElement(BigViewDesign, { view: model.big }) : null)
+  const page: ReactNode = model.window ? createElement(NewWindowDesign, { model: model.window }) : createElement(SheetDesign, { model })
   if (model.read.door === 'office') return inShell('/sales/returns', page, 'owner')
   // The new window takes the page (session 2's New order frame): the band keeps its title, without its button.
   const band = model.window ? { ...PORTAL_BAND, actions: [] } : PORTAL_BAND
@@ -474,6 +470,6 @@ export const designScreen = defineDesignScreen<DesignModel>({
     },
     { id: 'office-not-equal', label: 'The office’s window of the two amounts: the reason, Accept, the history with the person’s name on its own side', model: { read: OFFICE_READ, start: { amounts: { caseKey: 'RETURN:r41', lineId: 'l1' } } } },
     { id: 'new-window', label: 'New return or claim in session 2’s New order frame: your reference, message, attach, 6 rows (one from an order, one free row), photos per row, Add from orders…', model: { read: PORTAL_READ, window: NEW_WINDOW }, note: 'Bands WHAT · HOW MANY · PHOTOS · MONEY. Row 3’s Item is drawn open: the delivered lines (one already asked, greyed) and "Free row — use your own words". Empty rows are never sent.' },
-    { id: 'photos-big-view', label: 'The big view of a row’s photos: ★ Main on photo 1, Make main · Move earlier · Move later · Take out', model: { read: PORTAL_READ, big: { caseKey: 'c7', lineId: 'l1', index: 0 } }, note: 'Held buttons say why (the first photo is already main and first). ← → move between photos; the buttons are the keyboard’s and the phone’s way.' },
+    { id: 'photos-big-view', label: 'The big view of a row’s photos: ★ Main on photo 1, Make main · Move earlier · Move later', model: { read: PORTAL_READ, start: { photos: { caseKey: CASE_7.key, lineId: 'l1', index: 0 } } }, note: 'Press → and then Make main: the photo takes place 1 in the cell too (on this page only, nothing is sent). Held buttons say why. The keys stand in the ONE ⓘ. Take out and Put it back come with session 3’s file routes.' },
   ],
 })
