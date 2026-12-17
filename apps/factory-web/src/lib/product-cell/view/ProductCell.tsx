@@ -32,15 +32,22 @@ export function useKindWord(): (type: ProductType) => string {
  * the customer's own words wears "Other" before them ("Other  Cardboard tags" over "Your words"). Needs the `product-cell` and
  * `products` catalogues (the host's WithMessages). The picture comes from the host's walled read (a small preview address).
  */
-export function ProductCell({ face, compact, detail, whose = true, owner = null }: { readonly face: ProductFace; readonly compact?: boolean; readonly detail?: ReactNode; readonly whose?: boolean; readonly owner?: string | null }): ReactElement | null {
+export function ProductCell({ face, compact, detail, whose = true, owner = null, onPicture }: { /** Opens the picture large (the picture is a button then; it gets the focus back). */ readonly onPicture?: ((from: HTMLElement) => void) | undefined; readonly face: ProductFace; readonly compact?: boolean; readonly detail?: ReactNode; readonly whose?: boolean; readonly owner?: string | null }): ReactElement | null {
   const t = useT(PRODUCT_CELL_NS)
   const kindWord = useKindWord()
   if (face.kind === 'none') return null
   const words = faceWords(whose || face.kind === 'other' ? face : { ...face, own: null }, t, kindWord, owner)
   const type = face.type
+  const picture = <Thumbnail src={face.picture} alt="" icon={kindIconOf(type, face.kind === 'product' ? `${face.kindName ?? ''} ${face.name}` : null)} />
   return (
     <span className={`fw-pc${compact ? ' is-compact' : ''}`}>
-      <Thumbnail src={face.picture} alt="" icon={kindIconOf(type, face.kind === 'product' ? `${face.kindName ?? ''} ${face.name}` : null)} />
+      {onPicture ? (
+        <button type="button" className="fw-pc-open" tabIndex={-1} aria-label={t('openPicture', { name: words.name })} title={t('openPicture', { name: words.name })} onClick={(event) => onPicture(event.currentTarget)}>
+          {picture}
+        </button>
+      ) : (
+        picture
+      )}
       <span className="fw-pc-words">
         <span className="fw-pc-name">
           {face.kind === 'other' ? <Tag tone="neutral">{t('other')}</Tag> : null}

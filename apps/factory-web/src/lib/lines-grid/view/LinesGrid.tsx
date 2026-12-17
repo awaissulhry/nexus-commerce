@@ -1,19 +1,17 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react'
-import { Check, Columns3, Hourglass, Plus, Trash2, TriangleAlert } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type ReactElement, type ReactNode } from 'react'
+import { Check, Columns3, Hourglass, Plus, TriangleAlert } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { EmptyState } from '@nexus/ui/components'
 import {
   GridFooterSpacer,
   GridFooterStrip,
-  GridSelectionActions,
   GridSheet,
   GridToolbar,
   LoadedRowsSelectionHeader,
   NexusGrid,
   SHEET_GRID_OPTIONS,
-  SelectionLabel,
   actionsColumn,
   gridGeometry,
   groupToneClasses,
@@ -40,11 +38,13 @@ import {
   notSavedRowsOf,
   notSavedWords,
   startEmpties,
+  type CellMark,
   type GridBand,
   type GridOwnWords,
   type GridRow,
   type GridRowActions,
   type LinesGridColumn,
+  type RowTone,
   type Unsaved,
   type WriteRows,
 } from '../model'
@@ -53,11 +53,13 @@ import { choicesOf } from '../choices'
 import { plainNumber } from '../numbers'
 import { pastePlan, writesOfPaste, type PasteColumn } from '../paste'
 import { createGridWriter } from '../writer'
-import { GridCell, refusalOf, typedNumberOf, typedText, type GridCellContext } from './cells'
+import { GridCell, markOf, refusalOf, typedNumberOf, typedText, type GridCellContext } from './cells'
 import { ListCellEditor, type ListEditorWords } from './ListCellEditor'
 import { ChipsCellEditor } from './ChipsCellEditor'
+import { PriceCellEditor } from './PriceCellEditor'
 import { LineCards, rowMenuOf } from './LineCards'
 import { ColumnsWindow } from './ColumnsWindow'
+import { TickedBar } from './TickedBar'
 import '../lines-grid.css'
 
 export interface LinesGridProps<R> {
@@ -73,6 +75,10 @@ export interface LinesGridProps<R> {
   /** Why nothing may be typed now (offline, a preview), else null. */
   readonly heldWhy?: string | null
   readonly actions?: GridRowActions<R>
+  /** What the host says of saved cells (what holds Send), in words on the cell. Give the same list while nothing of it changes. */
+  readonly marks?: readonly CellMark[]
+  /** A whole row that is not a line yet, or no more: its colour (asked · typed here · struck). */
+  readonly rowTone?: (line: R) => RowTone | null
   readonly layout: GridLayout
   readonly onLayout?: (next: GridLayout) => void
   /** "Add a column…" in the Columns window (the customer's own columns). */
@@ -83,6 +89,8 @@ export interface LinesGridProps<R> {
   readonly title?: ReactNode
   readonly count?: ReactNode
   readonly barAside?: ReactNode
+  /** The host's own acts of the bar, before Columns ("Confirm all new lines (2)…"). */
+  readonly barActs?: ReactNode
   /** The bar's words while everything is saved ("Saved 14:02"); null: nothing to say yet; absent: "Autosave on". */
   readonly saved?: string | null
   /** The foot's words, or how to say them of the rows there are (absent: how many rows, and that empty rows are never sent); `footAside`: what stands after them. */
@@ -103,6 +111,8 @@ export interface LinesGridProps<R> {
 export interface LinesGridDoor {
   readonly addLines: (() => void) | null
   readonly goTo: (rowKey: string, columnId: string) => void
+  /** To the first empty row, where the next line is typed. */
+  readonly goToNew: () => void
   /**
    * Before the host sends, confirms or leaves: the cell being typed ends, every typed cell gets its answer, then what is NOT saved
    * ("2 cells are not saved: line 3 Size · line 5 Pieces"; `show` goes to the first one). null: everything is saved.
@@ -110,15 +120,19 @@ export interface LinesGridDoor {
   readonly settle: () => Promise<NotSavedCells | null>
   /** A cell is being typed, on its way, or not saved. */
   readonly busy: () => boolean
-  /** What a row's own act was refused for, in words, where the grid says its refusals. */
+  /** The cells that were refused are let go (the host's Discard). */
+  readonly forget: () => void
+  /** What a row's own act was refused for, in words, where the grid says its refusals (⚠). */
   readonly say: (words: string) => void
+  /** What a row's own act did, in words, in the same place as a note (✓): an answer that is not a refusal ("Price asked: …"). */
+  readonly note: (words: string) => void
 }
 export interface NotSavedCells {
   readonly words: string
   readonly show: () => void
 }
 
-type SaveState = { readonly kind: 'idle' | 'saving' } | { readonly kind: 'refused' | 'note'; readonly words: string }
+type SaveState = { readonly kind: 'idle' | 'saving' } | { readonly kind: 'refused' | 'waits' | 'note'; readonly words: string }
 
 /**
  * Session 2 PR 2 — THE lines grid (plan "The grid"; design 1 portal New order, 2 office draft, 6 phone). The orders sheet's look on
@@ -179,10 +193,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       words: (key, params) => tRef.current(key, params),
       onUnsaved: setUnsaved,
       onSaving: () => setSave({ kind: 'saving' }),
-      onAnswers: (results) => {
-        const failed = results.flatMap((result) => (result.ok ? [] : [result.words]))
-        setSave(failed.length === 0 ? { kind: 'idle' } : { kind: 'refused', words: failed.length === 1 ? failed[0]! : tRef.current('save.refusedRows', { count: failed.length }) })
-      },
+      onAnswers: () => setSave({ kind: 'idle' }), // the rows refused are in `unsaved`: the bar says them (SaveWords)
     }),
   )
   // The grid leaves the page with a cell typed just now: it goes, as every other one (a refusal then has no grid to say it: the host asks
@@ -227,7 +238,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       const write = ({ writes: batch, leftOut }: Pick<typeof first, 'writes' | 'leftOut'>) => {
         writer.send(batch)
         const names = [...plan.leftOut, ...new Set(leftOut.map((entry) => { const column = byIdRef.current.get(entry.column); return column ? labelOf(column, current.layout) : entry.column }))]
-        if (names.length > 0) writer.after(() => setSave((now) => (now.kind === 'refused' ? now : { kind: 'note', words: t('paste.leftOut', { columns: names.join(', ') }) })))
+        if (names.length > 0) writer.after(() => setSave({ kind: 'note', words: t('paste.leftOut', { columns: names.join(', ') }) }))
       }
       if (first.waits.length === 0) write(first)
       else {
@@ -277,22 +288,38 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
     [t],
   )
 
+  // ---- the row the person is in: a size typed before its pieces is no fault yet, only once the row is left -------------------------
+  const [here, setHere] = useState<string | null>(null)
+  const leaves = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => void (leaves.current && clearTimeout(leaves.current)), [])
+  const onFocus = useCallback((event: FocusEvent<HTMLElement>) => {
+    if (leaves.current) clearTimeout(leaves.current)
+    // A list of the row opens over the page (its focus still comes here): the person is in that row.
+    if (event.currentTarget.contains(event.target)) setHere(rowKeyAt(event.target))
+  }, [])
+  const onBlur = useCallback(() => {
+    if (leaves.current) clearTimeout(leaves.current)
+    leaves.current = setTimeout(() => (document.hasFocus() ? setHere(null) : undefined), 0) // another window in front: the row is not left
+  }, [])
+  const waitsHere = here !== null && unsaved.get(here)?.refusal?.waits ? here : null
+
   const firstChoice = shown.find((column) => column.edit?.kind === 'list')?.colId ?? null
   const shownIds = useMemo(() => new Set(shown.map((column) => column.colId)), [shown])
-  const context = useMemo<GridCellContext>(() => ({ firstChoice, placeholder: t('cell.choose'), notSaved: (words: string) => t('cell.notSaved', { words }), unsaved, shown: shownIds, writes }), [firstChoice, t, unsaved, shownIds, writes])
+  const changed = useMemo<GridCellContext['changed']>(() => ({ was: (before) => t('cell.was', { before }), spoken: ({ tone, before, after }) => t(tone === 'asked' ? 'cell.askedSpoken' : 'cell.typedSpoken', { before: before || t('cell.nothing'), after: after || t('cell.nothing') }) }), [t])
+  const context = useMemo<GridCellContext>(() => ({ firstChoice, placeholder: t('cell.choose'), notSaved: (words: string) => t('cell.notSaved', { words }), changed, unsaved, waitsHere, marks: props.marks, shown: shownIds, writes }), [firstChoice, t, changed, unsaved, waitsHere, props.marks, shownIds, writes])
   useEffect(() => {
     const api = apiRef.current
     if (!api || api.isDestroyed()) return
     api.setGridOption('context', context)
     api.refreshCells({ force: true, suppressFlash: true })
-  }, [context, byId])
+  }, [context, byId, rows]) // rows: what is asked of a cell may change where its value does not
 
   const bandWords = props.ownWords?.bands
   // The grid's columns are made again only when what they ARE changes (which, in what order, their names, widths and editors), never with a
   // save's answer: new column definitions draw every row anew, and an editor open in one is gone with what is typed in it. What a column
   // reads (its lists, the prices) comes from the newest one each time it is asked (`now`); the cells are drawn again above.
-  const shape = JSON.stringify([bandWords, ...shown.map((column) => [column.colId, labelOf(column, layout), column.band, column.width, column.pinned, column.number, column.money, column.edit?.kind, column.edit?.kind === 'list' && !!column.edit.chips, !!column.renderer])])
-  const hasRowActs = !!(props.actions && (props.actions.onCopy || props.actions.onTakeOut || props.actions.onHistory || props.actions.onAskPrice))
+  const shape = JSON.stringify([bandWords, ...shown.map((column) => [column.colId, labelOf(column, layout), column.band, column.width, column.pinned, column.number, column.money, column.edit?.kind, column.edit?.kind === 'list' && !!column.edit.chips, column.edit?.kind === 'number' && !!column.edit.keep, !!column.renderer])])
+  const hasRowActs = !!(props.actions && (props.actions.onCopy || props.actions.onTakeOut || props.actions.onHistory || props.actions.more))
   const columnDefs = useMemo(() => {
     const cellOf = (column: LinesGridColumn<R>, startsBand: boolean): ColDef<GridRow<R>> => {
       const now = () => byIdRef.current.get(column.colId) ?? column
@@ -331,14 +358,24 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
                   : { component: ListCellEditor, params: { options: edit.options(line, cells), words: !!edit.words, offersNew: !!edit.onNew, labels: listWordsOf(editorWords, edit), label }, popup: true, popupPosition: 'under' as const }
               },
             }
-          : { cellEditor: 'agTextCellEditor' }),
+          : edit?.kind === 'number' && edit.keep
+            ? {
+                cellEditorSelector: (params: { data?: GridRow<R> }) => {
+                  const newest = now().edit
+                  const keep = newest?.kind === 'number' ? (newest.keep?.(params.data?.line ?? null) ?? null) : null
+                  return keep ? { component: PriceCellEditor, params: { keep, label: labelOf(column, layout) }, popup: true, popupPosition: 'under' as const } : { component: 'agTextCellEditor' }
+                },
+              }
+            : { cellEditor: 'agTextCellEditor' }),
         cellRenderer: GridCell,
         cellRendererParams: () => ({ gridColumn: now() }),
         // Why a cell is refused or held is said by the cell itself (GridCell: the design system's tooltip and words for a screen reader).
         cellClass: ['fw-lg-td', ...(column.number ? ['is-num'] : []), ...(startsBand ? ['is-bandstart'] : [])],
         ...(startsBand ? { headerClass: 'is-bandstart' } : {}),
         cellClassRules: {
-          'nds-cell-is-invalid': (params) => refusalOf(params.data, column.colId, params.context as GridCellContext | undefined) !== null,
+          'is-asked': (params) => changeToneOf(now(), params.data) === 'asked',
+          'is-mine': (params) => changeToneOf(now(), params.data) === 'mine',
+          'nds-cell-is-invalid': (params) => [refusalOf, markOf].some((of) => of(params.data, column.colId, params.context as GridCellContext | undefined) !== null),
           // A cell where a price is typed (Brand price, Factory price): its editor opens in this cell (the money eye, N18).
           'fw-money-input': (params) => !!column.money && !!params.data && !!edit && writes && (now().editable?.(params.data.line) ?? true),
         },
@@ -385,8 +422,17 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, suppressSpanHeaderHeight: true, headerComponent: LoadedRowsSelectionHeader, headerName: lists('selectAll'), pinned: 'left' as const }), [lists])
   const getRowId = useCallback((params: { data: GridRow<R> }) => params.data.key, [])
   const getRowClass = useCallback((params: { data?: GridRow<R> }) => (params.data && params.data.line === null ? 'fw-lg-row is-empty' : 'fw-lg-row'), [])
+  // A row's colour follows its line (a new row is asked, an ask is answered), so it is a rule: the grid reads it again with the row's data.
+  const rowClassRules = useMemo(() => {
+    const toneOf = (tone: RowTone) => (params: { data?: GridRow<R> }) => !!params.data?.line && propsRef.current.rowTone?.(params.data.line) === tone
+    return { 'is-asked': toneOf('asked'), 'is-mine': toneOf('mine'), 'is-struck': toneOf('struck') }
+  }, [])
+  // A link may ask for the new row before the grid is drawn: it goes there once it is.
+  const wantsNew = useRef<(() => void) | null>(null)
   const onGridReady = useCallback((event: GridReadyEvent<GridRow<R>>) => {
     apiRef.current = event.api
+    wantsNew.current?.()
+    wantsNew.current = null
   }, [])
 
   const { ref, value: phone } = useRoomWidth(isPhoneWidth, false)
@@ -408,6 +454,14 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
     card?.scrollIntoView({ block: 'center' })
     card?.querySelector<HTMLElement>(`[data-col="${CSS.escape(columnId)}"] :is(input, button)`)?.focus({ preventScroll: true })
   }, [ref])
+  const goToNew = useCallback(() => {
+    const go = () => {
+      const empty = rowsRef.current.find((row) => row.line === null)
+      if (empty && firstChoice) goTo(empty.key, firstChoice)
+    }
+    if (apiRef.current || ref.current?.querySelector('.fw-lg-cards')) go()
+    else wantsNew.current = go
+  }, [ref, goTo, firstChoice])
   const settle = useCallback(async (): Promise<NotSavedCells | null> => {
     const api = apiRef.current
     if (api && !api.isDestroyed()) api.stopEditing()
@@ -428,40 +482,25 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
     return writer.busy() || (!!api && !api.isDestroyed() && api.getEditingCells().length > 0)
   }, [writer])
   const say = useCallback((words: string) => setSave({ kind: 'refused', words }), [])
+  const note = useCallback((words: string) => setSave({ kind: 'note', words }), [])
   const { onDoor } = props
   useEffect(() => {
-    onDoor?.({ addLines: writes && withEmpties ? addLines : null, goTo, settle, busy, say })
+    onDoor?.({ addLines: writes && withEmpties ? addLines : null, goTo, goToNew, settle, busy, forget: writer.forget, say, note })
     return () => onDoor?.(null)
-  }, [onDoor, writes, withEmpties, addLines, goTo, settle, busy, say])
+  }, [onDoor, writes, withEmpties, addLines, goTo, goToNew, settle, busy, writer, say, note])
 
-  // ---- the ticked rows: "Take out 3" ------------------------------------------------------------------------------------------------
+  // ---- the ticked rows: "Take out 3", "Put back 2" ------------------------------------------------------------------------------------
   const [ticked, setTicked] = useState<readonly string[]>([])
   const onSelectionChanged = useCallback((event: { api: GridApi<GridRow<R>> }) => setTicked(event.api.getSelectedNodes().flatMap((node) => (node.data ? [node.data.key] : []))), [])
   const tickedRows = useMemo(() => rows.filter((row) => row.line !== null && ticked.includes(row.key)), [rows, ticked])
   const untick = useCallback(() => {
+    setTicked([])
     const api = apiRef.current
     if (api && !api.isDestroyed()) api.deselectAll()
   }, [])
+  const ticks = useMemo(() => ({ ticked, onTick: (key: string, on: boolean) => setTicked((before) => (on ? [...before, key] : before.filter((entry) => entry !== key))) }), [ticked])
   const takesOut = writes ? props.actions?.onTakeOutMany : undefined
-  const tickedBar =
-    takesOut && tickedRows.length > 0 ? (
-      <GridSelectionActions>
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => {
-            untick()
-            takesOut(tickedRows)
-          }}
-        >
-          <Trash2 size={14} aria-hidden />
-          <SelectionLabel>{t('bar.takeOut', { count: props.actions?.takeOutCount?.(tickedRows) ?? tickedRows.length })}</SelectionLabel>
-        </Button>
-        <Button size="sm" variant="link" onClick={untick}>
-          {t('bar.untick')}
-        </Button>
-      </GridSelectionActions>
-    ) : null
+  const tickedBar = takesOut && tickedRows.length > 0 ? <TickedBar rows={tickedRows} actions={props.actions!} untick={untick} /> : null
   const foot = (
     <>
       <span className="fw-lg-foot">{typeof props.foot === 'function' ? props.foot({ rows: rows.length, empty: rows.filter((row) => row.line === null).length }) : (props.foot ?? (withEmpties ? t('foot.rowsEmpty', { count: rows.length }) : t('foot.rows', { count: rows.length })))}</span>
@@ -473,12 +512,13 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   const said = (
     <>
       {props.heldWhy ? <span className="fw-lg-quiet">{props.heldWhy}</span> : null}
-      {props.onWrite ? <SaveWords save={save} unsaved={unsaved} saved={props.saved === undefined ? t('save.idle') : props.saved} onRetry={writes ? writer.retry : undefined} t={t} /> : null}
+      {props.onWrite ? <SaveWords save={save} unsaved={unsaved} waitsHere={waitsHere} saved={props.saved === undefined ? t('save.idle') : props.saved} onRetry={writes ? writer.retry : undefined} t={t} /> : null}
     </>
   )
   const toolbarRight = (
     <>
       {said}
+      {props.barActs}
       {props.onLayout ? (
         <Button size="sm" variant="secondary" onClick={() => setColumnsOpen(true)}>
           <Columns3 size={14} aria-hidden />
@@ -507,12 +547,12 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
 
   return (
     // As high as its rows, and no higher than the room it is given (lines-grid.css): its foot stands right under the last row.
-    <div className="fw-lg" ref={ref} role="region" aria-label={props.name} style={{ '--fw-lg-rows': Math.max(rows.length, 3) } as CSSProperties}>
+    <div className="fw-lg" ref={ref} role="region" aria-label={props.name} onFocus={onFocus} onBlur={onBlur} style={{ '--fw-lg-rows': Math.max(rows.length, 3) } as CSSProperties}>
       {phone ? (
         <>
           <LineCards rows={rows} columns={shown} labels={Object.fromEntries(shown.map((column) => [column.colId, labelOf(column, layout)]))} writes={writes} onInput={(row, columnId, input) => writer.queue(row.key, columnId, input)} onNew={(row, column, typedWords) => {
             if (column.edit?.kind === 'list') void column.edit.onNew?.(row, typedWords).then((made) => made && writer.queue(row.key, column.colId, made))
-          }} actions={props.actions} context={context} wordsOfList={(column) => listWordsOf(editorWords, column.edit?.kind === 'list' ? column.edit : {})} title={props.title} count={props.count} barAside={props.barAside} toolbarRight={cardsRight} foot={foot} />
+          }} actions={props.actions} {...(takesOut ? { ticks } : {})} context={context} wordsOfList={(column) => listWordsOf(editorWords, column.edit?.kind === 'list' ? column.edit : {})} title={props.title} count={tickedBar ? t('bar.ticked', { count: tickedRows.length }) : props.count} barAside={tickedBar ?? (props.barActs ? <>{props.barAside}{props.barActs}</> : props.barAside)} toolbarRight={cardsRight} foot={foot} rowTone={props.rowTone} />
           {writes && withEmpties && !props.ownAddLines ? (
             <Button size="sm" variant="secondary" onClick={addLines}>
               <Plus size={14} aria-hidden />
@@ -557,6 +597,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
             defaultColDef={DEFAULT_COLUMN as ColDef<GridRow<R>>}
             getRowId={getRowId}
             getRowClass={getRowClass}
+            rowClassRules={rowClassRules}
             rowSelection={rowSelection}
             selectionColumnDef={selectionColumnDef}
             context={context}
@@ -588,6 +629,12 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   )
 }
 
+/** The tone of a cell that is not the line's value yet; null: it is. */
+const changeToneOf = <R,>(column: LinesGridColumn<R>, row: GridRow<R> | undefined) => (row?.line ? (column.change?.(row.line)?.tone ?? null) : null)
+
+/** The row an element stands in: the grid's own row, or a phone's card; null: none (the bar, the foot). */
+const rowKeyAt = (at: Element): string | null => at.closest('.ag-row[row-id]')?.getAttribute('row-id') ?? at.closest('[data-row]')?.getAttribute('data-row') ?? null
+
 /** A list's own words: its New… and Other may have another name ("New address…", "Free row"), and so may what it says when it is empty. */
 function listWordsOf(words: ListEditorWords, edit: { readonly newLabel?: string; readonly newHint?: string; readonly otherLabel?: string; readonly noneLabel?: string }): ListEditorWords {
   return { ...words, newLabel: edit.newLabel ?? words.newLabel, newHint: edit.newHint ?? words.newHint, other: edit.otherLabel ?? words.other, none: edit.noneLabel ?? words.none }
@@ -595,14 +642,21 @@ function listWordsOf(words: ListEditorWords, edit: { readonly newLabel?: string;
 
 /**
  * The autosave's words: "Autosave on" or "Saved 14:02" · "Saving…" · a refusal or a note in words (said to a screen reader too). While a
- * row is not saved it never says "Saved"; a row the connection lost goes again with "Try again" (no cell of it is wrong).
+ * row is not saved it never says "Saved"; a row the connection lost goes again with "Try again" (no cell of it is wrong). The row the
+ * person is still in, waiting for its next cell, is said quietly ("Type how many pieces of this size.").
  */
-function SaveWords({ save, unsaved, saved, onRetry, t }: { readonly save: SaveState; readonly unsaved: Unsaved; readonly saved: string | null; readonly onRetry?: () => void; readonly t: (key: string, params?: Record<string, string | number>) => string }): ReactElement | null {
-  const refusals = [...unsaved.values()].flatMap((row) => (row.refusal ? [row.refusal] : []))
-  const now: SaveState = save.kind === 'idle' && refusals.length > 0 ? { kind: 'refused', words: refusals.length === 1 ? refusals[0]!.words : t('save.refusedRows', { count: refusals.length }) } : save
-  const words = now.kind === 'refused' || now.kind === 'note' ? now.words : now.kind === 'saving' ? t('save.saving') : saved
+export function SaveWords({ save, unsaved, waitsHere, saved, onRetry, t }: { readonly save: SaveState; readonly unsaved: Unsaved; readonly waitsHere: string | null; readonly saved: string | null; readonly onRetry?: () => void; readonly t: (key: string, params?: Record<string, string | number>) => string }): ReactElement | null {
+  const refusals = [...unsaved].flatMap(([key, row]) => (row.refusal && key !== waitsHere ? [row.refusal] : []))
+  const waits = waitsHere === null ? null : (unsaved.get(waitsHere)?.refusal?.words ?? null)
+  const now: SaveState =
+    (save.kind === 'idle' || save.kind === 'note') && refusals.length > 0
+      ? { kind: 'refused', words: refusals.length === 1 ? refusals[0]!.words : t('save.refusedRows', { count: refusals.length }) }
+      : save.kind === 'idle' && waits !== null
+        ? { kind: 'waits', words: waits }
+        : save
+  const words = now.kind === 'refused' || now.kind === 'waits' || now.kind === 'note' ? now.words : now.kind === 'saving' ? t('save.saving') : saved
   if (words === null) return null
-  const icon = now.kind === 'saving' ? <Hourglass size={12} aria-hidden /> : now.kind === 'refused' ? <TriangleAlert size={12} aria-hidden /> : <Check size={12} aria-hidden />
+  const icon = now.kind === 'saving' || now.kind === 'waits' ? <Hourglass size={12} aria-hidden /> : now.kind === 'refused' ? <TriangleAlert size={12} aria-hidden /> : <Check size={12} aria-hidden />
   return (
     <>
       <span className={`fw-lg-save is-${now.kind}`} role="status" aria-live="polite">

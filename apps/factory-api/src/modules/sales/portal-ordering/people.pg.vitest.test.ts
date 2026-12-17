@@ -290,6 +290,16 @@ describe('B-CP-075: every kind of draft line and the people on it', { timeout: S
     G.sent = { id: draft.id, version: sent.request.version, sheet: again.id }
   })
 
+  it('s2-lines-tabs (PR 4): our price typed on a made-to-measure line is its price now (HAND); the Designer, with no price right, gets neither the price nor where it comes from', async () => {
+    const draft = await mtmDraft()
+    expect(customOf(await ok('aBuyer', 'GET', base(draft.id)), draft.lineId)).toMatchObject({ priceNow: null, priceSource: null })
+    await h.database.withScope({ audience: 'office', tenantId: T, actorId: ADA }, (client) => client.portalOrderRequestLine.update({ where: { id: draft.lineId }, data: { handUnitPrice: '890', version: { increment: 1 } }, select: { id: true } }))
+    expect(customOf(await ok('aBuyer', 'GET', base(draft.id)), draft.lineId)).toMatchObject({ priceNow: '890.00', priceSource: 'HAND' })
+    const designer = customOf(await ok('aDesigner', 'GET', base(draft.id)), draft.lineId)
+    expect(designer).not.toHaveProperty('priceNow')
+    expect(designer).not.toHaveProperty('priceSource')
+  })
+
   it('made to measure switched off for the customer: no new made-to-measure line; an existing one holds the send in its words', async () => {
     await admin('UPDATE "PortalSettings" SET "mtmDraftsOn" = false WHERE id = $1', [partyA])
     try {

@@ -1,20 +1,17 @@
 import { useMemo } from 'react'
-import { formatNumber } from '../i18n/format'
 import type { Locale } from '../i18n/locales'
 import { catalogueFor, createTranslator, type Reader, type Translate } from '../i18n/messages'
 import { useLocale, useReader } from '../i18n/provider'
 
 /**
- * owb-po3 — the ONE lines table's own words (`messages/<locale>/order-lines.json`), read straight from the catalogue as the window
- * frame reads its own (lib/window-shell/words.ts): a host mounts the table without loading a namespace (the portal's New order, the
- * portal Lines tab, S2's office Lines tab), and each door reads its own register (the portal: `outside-words.json` wins key by key;
- * the catalogue itself is written in the portal's "voi", the office keys say "the customer" in `office.<key>`).
+ * owb-po3 — the words of "Columns of your own" (`messages/<locale>/order-lines.json`), read straight from the catalogue as the window frame
+ * reads its own (lib/window-shell/words.ts): a host mounts the window or the chips without loading a namespace.
  */
 export const ORDER_LINES_NS = 'order-lines'
 
 const CACHE = new Map<string, Translate>()
 
-export function linesWordsFor(locale: Locale, reader: Reader): Translate {
+function linesWordsFor(locale: Locale, reader: Reader): Translate {
   const key = `${locale}:${reader}`
   let words = CACHE.get(key)
   if (!words) {
@@ -24,29 +21,8 @@ export function linesWordsFor(locale: Locale, reader: Reader): Translate {
   return words
 }
 
-export interface LinesWords {
-  readonly t: Translate
-  readonly locale: Locale
-  /** A decimal price with its currency ("€ 45,00"); null without a value. */
-  readonly money: (value: string | null | undefined, currency: string) => string | null
-  readonly count: (n: number) => string
-}
-
-export function linesKitFor(t: Translate, locale: Locale): LinesWords {
-  return {
-    t,
-    locale,
-    money: (value, currency) => {
-      if (value === null || value === undefined) return null
-      const number = Number(value)
-      return Number.isFinite(number) ? formatNumber(number, locale, { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }) : null
-    },
-    count: (n) => formatNumber(n, locale, { maximumFractionDigits: 0 }),
-  }
-}
-
-export function useLinesWords(): LinesWords {
+export function useLinesWords(): { readonly t: Translate; readonly locale: Locale } {
   const locale = useLocale()
   const reader = useReader()
-  return useMemo(() => linesKitFor(linesWordsFor(locale, reader), locale), [locale, reader])
+  return useMemo(() => ({ t: linesWordsFor(locale, reader), locale }), [locale, reader])
 }

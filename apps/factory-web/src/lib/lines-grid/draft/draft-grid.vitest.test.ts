@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { GRID_LIMITS, GRID_ROW_CODES } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import { lineLayoutSchema, rowsAnswerSchema, type GridRowInput, type RowVerdict } from '../../order-draft/schema'
-import { lineRowsOfDraft, type ModelStyle } from '../../order-lines/model'
+import type { ModelStyle } from '../../order-lines/model'
 import { catalogueFor, createTranslator } from '../../i18n/messages'
 import { describedLine, kindsRecord, mtmLine } from '../../../portal/customer/neworder/design-data'
+import { lineHoldsOf, personCalled } from '../../order-draft/model'
 import { attachPartOf } from '../../order-draft/view/files'
 import { attach } from '../../order-draft/view/OrderTop'
 import { START_LAYOUT, type GridLayout } from '../labels'
 import { gridRowsOf, type CellInput, type LinesGridColumn, type RowWrite } from '../model'
 import { parseTsv, pastePlan, writesOfPaste } from '../paste'
 import { lineAddressOf, missingPartOf } from './DeliverWindow'
-import { AS_ORDER, CELL_OF_CODE, cellFilesOf, cellOfVerdict, choicesWithMaterial, copyOfRow, draftGridLinesOf, inputOfWrite, layoutForDraft, layoutOfDraft, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, takeOutOf, TYPED_ADDRESS, writeDraftRows, type DraftGridLine, type RowInputContext } from './model'
+import { liveFiles, removedFiles } from '../../files-cell/model'
+import { AS_ORDER, CELL_OF_CODE, cellFilesOf, cellOfVerdict, choicesWithMaterial, copyOfRow, draftGridLinesOf, gridFilesOf, takenOutBy, inputOfWrite, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, sizesOutOf, takeOutOf, TYPED_ADDRESS, writeDraftRows, writeWithFactoryPrices, type DraftGridLine, type RowInputContext } from './model'
 import { createRowProducts } from './row-product'
 
 const record = kindsRecord()
@@ -18,7 +20,7 @@ const request = record.request
 const STYLES: ModelStyle[] = request.lines.map((line) => ({ id: line.style.id, code: line.style.code, name: line.style.name, ownLabel: true, productType: 'SUIT', sizes: line.offered }))
 const linesOf = (over: Partial<typeof request> = {}) => {
   const now = { ...request, ...over }
-  return draftGridLinesOf(now, lineRowsOfDraft(now, { styles: STYLES, kinds: [] }), STYLES)
+  return draftGridLinesOf(now, STYLES, 'en')
 }
 const context = (over: Partial<RowInputContext> = {}): RowInputContext => ({ door: 'portal', own: [], materials: [], otherMaterial: 'Another material', ...over })
 const write = (cells: Readonly<Record<string, CellInput>>, key = 'r-1'): RowWrite => ({ key, cells })
@@ -60,11 +62,32 @@ describe('the draft’s rows: one product in ONE size per row (O3)', () => {
     const [row] = linesOf({ lines: [], customLines: [describedLine({ style: null, description: 'Cardboard tags 5 × 9 cm' })] })
     expect(productFaceOfLine(row!)).toMatchObject({ kind: 'other', words: 'Cardboard tags 5 × 9 cm' })
   })
+  it('a line with a kind and no words says the kind in the page’s language; its small picture and the customer’s own values come with it', () => {
+    const line = mtmLine({ style: null, description: null, people: [], picture: { small: { url: 'https://files.example.com/l-1.webp', expiresAt: '2026-12-17T10:01:00Z' } } })
+    const now = { ...request, lines: [], customLines: [line], ownColumns: { used: [], values: { [line.id]: { 'c-team': { columnId: 'c-team', value: 'Home', version: 1 } } } } }
+    const said = (locale: 'en' | 'it') => draftGridLinesOf(now, STYLES, locale)[0]!
+    expect([said('en').words, said('it').words]).toEqual([line.garmentType!.words.en, line.garmentType!.words.it])
+    expect(said('en')).toMatchObject({ picture: 'https://files.example.com/l-1.webp', ownValues: { 'c-team': 'Home' } })
+  })
   it('a line by person: a row per person, one piece each', () => {
     const line = mtmLine()
     const rows = linesOf({ lines: [], customLines: [line] })
     expect(rows.map((row) => row.person?.name ?? null)).toEqual(line.people.length > 0 ? line.people.map((person) => person.name) : [null])
     for (const row of rows) if (row.person) expect(row.pieces).toBe(1)
+  })
+  it('"3" typed on a made-to-measure row is ONE row of 3 until somebody is filled in; then each has a row, who has no name by the place', () => {
+    const [rider] = mtmLine().people
+    const open = (seq: number) => ({ ...rider!, id: `p-${seq}`, seq, name: '', number: null, measureBy: 'LATER' as const, size: null, sheet: null, note: null })
+    const three = mtmLine({ key: 'r-3', sizing: 'MADE_TO_MEASURE', people: [open(1), open(2), open(3)] })
+    const [row, ...more] = linesOf({ lines: [], customLines: [three] })
+    expect(more).toEqual([])
+    expect(row).toMatchObject({ id: 'r-3', rowsOfLine: 1, person: null, size: null, pieces: 3, peopleOpen: true })
+    expect(rowOf(inputOfWrite(write({ pieces: number(5) }, 'r-3'), row!, context()))).toEqual({ key: 'r-3', lineId: three.id, pieces: 5 })
+    expect(copyOfRow(row!, 'r-copy', { door: 'office', price: null })).toMatchObject({ madeToMeasure: true, pieces: 3 })
+    const named = linesOf({ lines: [], customLines: [{ ...three, people: [open(1), { ...open(2), name: 'Anna Esempio' }, open(3)] }] })
+    expect(named.map((entry) => [entry.person?.name, entry.person?.place, entry.pieces, entry.peopleOpen])).toEqual([['', 1, 1, false], ['Anna Esempio', 2, 1, false], ['', 3, 1, false]])
+    expect(personCalled([open(1), open(2)], 'p-2', 'en')).toBe('Person 2')
+    expect(personCalled([open(1), open(2)], 'p-2', 'it')).toBe('Persona 2')
   })
 })
 
@@ -77,7 +100,9 @@ describe('a typed cell as the batch route’s row', () => {
     expect(rowOf(inputOfWrite(write({ size: words('5 × 9 cm'), pieces: number(500) }), null, context()))).toEqual({ key: 'r-1', size: '5 × 9 cm', pieces: 500 })
   })
   it('Made to measure in the Size list', () => {
-    expect(rowOf(inputOfWrite(write({ size: pick(MTM_VALUE, 'Made to measure') }), null, context()))).toEqual({ key: 'r-1', madeToMeasure: true, size: null, pieces: null })
+    expect(rowOf(inputOfWrite(write({ size: pick(MTM_VALUE, 'Made to measure') }), null, context()))).toEqual({ key: 'r-1', madeToMeasure: true, size: null })
+    // The number typed with it is how many people it is for; none typed, the people stay.
+    expect(rowOf(inputOfWrite(write({ size: pick(MTM_VALUE, 'Made to measure'), pieces: number(3) }), null, context()))).toEqual({ key: 'r-1', madeToMeasure: true, size: null, pieces: 3 })
   })
   it('a material: picked on the line’s own Material choice, else a new choice of two options at least', () => {
     const line = { choices: [{ topic: 'Leather', options: ['Cowhide', 'Kangaroo'], picked: null }, { topic: 'Lining', options: ['Mesh'], picked: 'Mesh' }] } as unknown as DraftGridLine
@@ -195,6 +220,14 @@ describe('Take out n: the ticked rows in as few writes as the routes allow (the 
     expect(out.lines).toEqual(['B', 'C'])
     expect(out.rows).toBe(5)
   })
+  it('a size taken out comes back as a row of its own, with all it said (the server keeps no row of it); one the server refused does not', () => {
+    const line = { ...request.lines[0]!, sizes: [{ size: '48', quantity: 1, offered: true }, { size: '50', quantity: 2, offered: true }, { size: '52', quantity: 3, offered: true }] }
+    const rows = linesOf({ lines: [line], customLines: [] })
+    const back = sizesOutOf(rows.slice(0, 2), [rows[1]!.id], () => 'r-back', { door: 'portal', priceOf: () => '545.00' })
+    expect(back).toHaveLength(1)
+    expect(back[0]).toMatchObject({ lineId: line.id, words: `${rows[1]!.product!.name} · 50`, row: { key: 'r-back', styleId: line.style.id, size: '50', pieces: 2, brandUnitPrice: '545.00' } })
+    expect(back[0]!.row).not.toHaveProperty('lineId')
+  })
   it('one row of a line by person takes the line with all its people, and the count says so', () => {
     const person = { id: 'P1', lineId: 'A', lineSize: null, rowsOfLine: 4 } as unknown as DraftGridLine
     expect(takeOutOf([person])).toEqual({ sizes: [], lines: ['A'], rows: 4 })
@@ -252,13 +285,73 @@ describe('writeDraftRows — THE seam: one call, one result per row', () => {
     const results = await writeDraftRows(writes, seam(save, 'it'))
     expect(results).toEqual([
       { key: 'r-a', ok: true },
-      { key: 'r-bad', ok: false, cell: 'pieces', words: 'Scrivete quanti pezzi.' },
+      { key: 'r-bad', ok: false, cell: 'pieces', words: 'Scrivete quanti pezzi.', waits: true }, // for its pieces: quiet until the row is left
       { key: 'r-local', ok: false, cell: 'pieces', words: 'draft.pieces' },
       { key: 'r-z', ok: true },
     ])
   })
   it('the whole call failed: no row is saved, no cell is wrong', async () => {
     expect(await writeDraftRows([write({ note: words('x') })], seam(async () => null))).toEqual([{ key: 'r-1', ok: false, cell: null, words: 'draft.notSaved' }])
+  })
+})
+
+describe('writeWithFactoryPrices — the office types the factory’s price (O2: a draft and a sent order save at once)', () => {
+  const seam = (over: Partial<Parameters<typeof writeWithFactoryPrices>[1]> = {}) => {
+    const calls: unknown[] = []
+    const lineOf = new Map([['L1', 'L1']])
+    return {
+      calls,
+      door: {
+        save: async (rows: readonly RowWrite[]) => {
+          calls.push(['rows', rows])
+          for (const row of rows) lineOf.set(row.key, `line-of-${row.key}`)
+          return rows.map((row) => ({ key: row.key, ok: true as const }))
+        },
+        lineOf: (key: string) => lineOf.get(key) ?? null,
+        price: async (lineId: string, price: string | null) => {
+          calls.push(['price', lineId, price])
+          return null
+        },
+        words: (key: string) => key,
+        ...over,
+      },
+    }
+  }
+  it('a price alone never touches the row; a price and other cells: the row first, then its line’s price', async () => {
+    const only = seam()
+    expect(await writeWithFactoryPrices([write({ 'price:factory': number(560) }, 'L1')], only.door)).toEqual([{ key: 'L1', ok: true }])
+    expect(only.calls).toEqual([['price', 'L1', '560']])
+    const both = seam()
+    await writeWithFactoryPrices([write({ product: pick('s-1'), 'price:factory': number(559.5) }, 'r-new')], both.door)
+    expect(both.calls).toEqual([['rows', [{ key: 'r-new', cells: { product: pick('s-1') } }]], ['price', 'line-of-r-new', '559.5']])
+  })
+  it('cleared: none of ours, the customer’s agreed price counts again', async () => {
+    const one = seam()
+    await writeWithFactoryPrices([write({ 'price:factory': { kind: 'clear' } }, 'L1')], one.door)
+    expect(one.calls).toEqual([['price', 'L1', null]])
+  })
+  it('never silent: an empty row, a price that is none, and a refusal of the route stand in the price cell; a refused row sends no price', async () => {
+    expect(await writeWithFactoryPrices([write({ 'price:factory': number(10) }, 'r-empty')], seam().door)).toEqual([{ key: 'r-empty', ok: false, cell: 'price:factory', words: 'draft.priceNeedsLine', waits: true }])
+    expect(await writeWithFactoryPrices([write({ 'price:factory': number(-1) }, 'L1')], seam().door)).toMatchObject([{ ok: false, cell: 'price:factory', words: 'draft.price' }])
+    expect(await writeWithFactoryPrices([write({ 'price:factory': number(10) }, 'L1')], seam({ price: async () => 'Made-up: changed just now.' }).door)).toEqual([{ key: 'L1', ok: false, cell: 'price:factory', words: 'Made-up: changed just now.' }])
+    const refused = seam({ save: async (rows) => rows.map((row) => ({ key: row.key, ok: false as const, cell: 'size', words: 'Made-up.' })) })
+    expect(await writeWithFactoryPrices([write({ size: words('48'), 'price:factory': number(10) }, 'L1')], refused.door)).toEqual([{ key: 'L1', ok: false, cell: 'size', words: 'Made-up.' }])
+    expect(refused.calls).toEqual([])
+  })
+})
+
+describe('what holds Send stands on the line’s own cells', () => {
+  const [line] = request.lines
+  const kit = { t: (key: string) => key, price: () => null }
+  const two = { ...line!, sizes: [{ size: '48', quantity: 1, offered: true }, { size: '50', quantity: 2, offered: true }] }
+  const rows = linesOf({ lines: [two], customLines: [] })
+  const holds = lineHoldsOf({ lines: [two], customLines: [], problems: [{ code: 'COLOUR_DISCONTINUED', lineId: two.id, size: null }, { code: 'PRICE_CHANGED', lineId: two.id, size: null }, { code: 'SIZE_NOT_OFFERED', lineId: two.id, size: '54 long' }, { code: 'DATE_PAST', lineId: null, size: null }] }, kit)
+
+  it('each problem of a line on its cell, in every row of the line; what does not hold Send, or is not a line’s, on none', () => {
+    expect(marksOf(holds, rows, true).map((mark) => [mark.key, mark.cell])).toEqual([...rows.map((row) => [row.id, 'colour']), ...rows.map((row) => [row.id, 'price:factory'])])
+  })
+  it('MONEY WALL: without the price right no cell says that a price changed', () => {
+    expect(marksOf(holds, rows, false).map((mark) => mark.cell)).toEqual(['colour', 'colour'])
   })
 })
 
@@ -283,12 +376,27 @@ describe('a row’s files with session 3’s answers (s3-files)', () => {
   it('a file this reader may not remove (the factory’s, on the portal) has no Remove; its own has; a sheet goes by the draft’s own route', () => {
     const [row] = linesOf({ lines: [line], customLines: [], files: { logos: [], references: [file('mine', { canChange: { rename: true, replace: true, remove: true } }), file('theirs', { canChange: no }), file('older')], sheets: [file('sheet', { canChange: no })] } })
     expect(cellFilesOf(row!, true).map((entry) => [entry.id, entry.canChange?.remove])).toEqual([['mine', true], ['theirs', false], ['older', true], ['sheet', true]])
-    expect(cellFilesOf(row!, false).every((entry) => entry.canChange?.remove === false)).toBe(true)
+    // Where the draft's own route is closed (a sent order's line by size), only the file's own right is left.
+    expect(cellFilesOf(row!, false).map((entry) => [entry.id, entry.canChange?.remove])).toEqual([['mine', true], ['theirs', false], ['older', false], ['sheet', false]])
   })
-  it('a removed file is never a file of the row: it is not shown and not counted', () => {
+  it('each act is the server’s word for that file; a sheet is drawn by a press only and is changed in no other way', () => {
+    const [row] = linesOf({ lines: [line], customLines: [], files: { logos: [file('logo', { canChange: { rename: true, replace: false, remove: false } })], references: [], sheets: [file('sheet', { canChange: { rename: true, replace: true, remove: true } })] } })
+    expect(cellFilesOf(row!, true).map((entry) => [entry.id, entry.personal, entry.canChange])).toEqual([
+      ['logo', false, { rename: true, replace: false, remove: false }],
+      ['sheet', true, { rename: false, replace: false, remove: true }],
+    ])
+  })
+  it('Remove on a draft is the draft’s own route (the file is kept, its saver is noted); on a sent order the file’s, its sheets still the draft’s', () => {
+    const [mine] = gridFilesOf({ files: { logos: [], references: [file('mine', { canChange: { rename: true, replace: true, remove: true } })], sheets: [] } })
+    const [sheet] = gridFilesOf({ files: { logos: [], references: [], sheets: [file('sheet', { canChange: no })] } })
+    expect([takenOutBy(mine!, 'DRAFT'), takenOutBy(mine!, 'SENT'), takenOutBy(sheet!, 'SENT')]).toEqual(['draft', 'file', 'draft'])
+  })
+  it('a file taken out is not counted; its window shows it under Removed, with Put back where the server says so', () => {
     const removed = { id: 'gone', lineId: line.id, name: 'gone.pdf', kind: 'DOCUMENT', category: null, contentType: 'application/pdf', sizeBytes: 10, status: 'REMOVED', removedAt: '2026-12-17T10:00:00Z' }
-    const [row] = linesOf({ lines: [line], customLines: [], files: { logos: [], references: [file('here')], sheets: [] }, removedFiles: [removed] })
-    expect(cellFilesOf(row!, true).map((entry) => entry.id)).toEqual(['here'])
+    const [row] = linesOf({ lines: [line], customLines: [], files: { logos: [], references: [file('here')], sheets: [] }, removedFiles: [{ ...removed, canPutBack: true }, { ...removed, id: 'factorys' }, { ...removed, id: 'sheet', category: 'MEASUREMENTS' }, { ...removed, id: 'other-line', lineId: 'x' }] })
+    const files = cellFilesOf(row!, true)
+    expect(liveFiles(files).map((entry) => entry.id)).toEqual(['here'])
+    expect(removedFiles(files).map((entry) => [entry.id, entry.canChange])).toEqual([['gone', { remove: true }], ['factorys', { remove: false }]])
   })
 })
 

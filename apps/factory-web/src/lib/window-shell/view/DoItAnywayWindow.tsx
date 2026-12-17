@@ -24,17 +24,19 @@ export interface DoItAnywayWindowProps {
   readonly warnings: readonly OverrideWarning[]
   /** The act's own words, and what it does with the override (sends the act again). */
   readonly act: { readonly words: string; readonly run: (override: OverrideInput) => void; readonly busy?: boolean }
+  /** Session 2 PR 4: a reason the page knows already (a made-to-measure row made an order): it stands in the box, to send or to change. */
+  readonly reason?: string
   /** gh-s1-desk (E9): the act sent anyway was refused — said IN the window (the reason typed stays), not behind it. */
   readonly problem?: string | null
 }
 
-export function DoItAnywayWindow({ open, onClose, warnings, act, problem = null }: DoItAnywayWindowProps) {
+export function DoItAnywayWindow({ open, onClose, warnings, act, reason: known = '', problem = null }: DoItAnywayWindowProps) {
   const t = useWindowWords()
   const locale = useLocale()
-  const [reason, setReason] = useState('')
+  const [reason, setReason] = useState(known)
   useEffect(() => {
-    if (open) setReason('')
-  }, [open])
+    if (open) setReason(known)
+  }, [open, known])
   const ready = reasonReady(reason)
   return (
     <WindowShell

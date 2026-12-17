@@ -121,7 +121,7 @@ export function outsidePartyOf(context: RequestContext | null): string | null {
 }
 
 /** The request as its tenant's system context (as files.ts systemCallerOf), or null for a caller that is no request. */
-function tenantSystemOf(caller: CommandCaller, tenantId: string): CommandCaller | null {
+export function tenantSystemOf(caller: CommandCaller, tenantId: string): CommandCaller | null {
   if (!('server' in (caller as object))) return null
   const view = Object.create(caller) as CommandCaller & { factoryContext: RequestContext | null }
   view.factoryContext = systemContext(tenantId, String((caller as { id?: unknown }).id ?? 'content-wall'))

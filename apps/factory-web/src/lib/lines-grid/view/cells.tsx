@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { Check, ChevronDown, Hourglass } from 'lucide-react'
 import { Button, Tag, Tooltip } from '@nexus/ui/primitives'
 import type { ICellRendererParams } from '@nexus/ui/grid'
-import { type CellInput, type GridRow, type LinesGridColumn, type Unsaved } from '../model'
+import { type CellChange, type CellInput, type CellMark, type GridRow, type LinesGridColumn, type Unsaved } from '../model'
 import { stateFaceOf, type LineState, type PriceCheck } from '../prices'
 
 /** What every cell of the grid reads from the grid's context. */
@@ -17,6 +17,12 @@ export interface GridCellContext {
   readonly notSaved: (words: string) => string
   /** What is typed and not saved yet, by row, and why the row's last write was refused. */
   readonly unsaved: Unsaved
+  /** The row the person is in, while its refusal only waits for its next cell (null: none): not red yet. */
+  readonly waitsHere?: string | null
+  /** What the host says of saved cells. */
+  readonly marks?: readonly CellMark[]
+  /** How a changed cell is said: "was 3" under a typed value, "3 now, 5 asked" to a screen reader. */
+  readonly changed: { readonly was: (before: string) => string; readonly spoken: (change: CellChange) => string }
   /** The columns on screen (a refusal about a hidden one stands in the Product cell). */
   readonly shown: ReadonlySet<string>
   /** The writes the grid may make now (false: read only, or held). */
@@ -27,12 +33,19 @@ export interface GridCellContext {
  * Why this cell was not saved, in words (null: it was, or the row's refusal is about another cell). A refusal stands in the cell it is
  * about, else in the row's first choice (Product); when the whole call failed (the connection), in every cell typed since.
  */
-export function refusalOf(row: Pick<GridRow<unknown>, 'key'> | null | undefined, colId: string, context: Pick<GridCellContext, 'unsaved' | 'shown' | 'firstChoice'> | undefined): string | null {
+export function refusalOf(row: Pick<GridRow<unknown>, 'key'> | null | undefined, colId: string, context: Pick<GridCellContext, 'unsaved' | 'shown' | 'firstChoice' | 'waitsHere'> | undefined): string | null {
   const unsaved = row ? context?.unsaved.get(row.key) : undefined
   const refusal = unsaved?.refusal
-  if (!context || !unsaved || !refusal) return null
+  if (!context || !unsaved || !refusal || row!.key === context.waitsHere) return null
   if (refusal.cell === null) return colId in unsaved.cells ? refusal.words : null
   return (context.shown.has(refusal.cell) ? refusal.cell : context.firstChoice) === colId ? refusal.words : null
+}
+
+/** What the host says of this saved cell (null: nothing, or it is being typed anew); a hidden column's words stand in the first choice, as a refusal's. */
+export function markOf(row: Pick<GridRow<unknown>, 'key'> | null | undefined, colId: string, context: Pick<GridCellContext, 'unsaved' | 'shown' | 'firstChoice' | 'marks'> | undefined): string | null {
+  if (!row || !context?.marks || colId in (context.unsaved.get(row.key)?.cells ?? {})) return null
+  const said = context.marks.filter((mark) => mark.key === row.key && (context.shown.has(mark.cell) ? mark.cell : context.firstChoice) === colId)
+  return said.length > 0 ? said.map((mark) => mark.words).join(' ') : null
 }
 
 /** A typed cell's words, until its write is answered. */
@@ -46,7 +59,8 @@ type Params<R> = ICellRendererParams<GridRow<R>, unknown, GridCellContext> & { r
 /**
  * The grid's ONE cell: the host's own cell (`renderer`: the product cell, the files cell) or its words — a second line under them
  * (a kind), the person's own words in italics ("Other", "54 long"), and the ▾ a list cell wears at rest where it may be typed. What is
- * typed shows at once. A refused row's words are on the cell they are about: on hover, on keyboard focus and for a screen reader.
+ * typed shows at once. A refused row's words, and the host's own about a saved cell (`marks`), are on the cell they are about: on hover, on
+ * keyboard focus and for a screen reader.
  */
 export function GridCell<R>(params: Params<R>): ReactElement | null {
   const row = params.data
@@ -54,35 +68,41 @@ export function GridCell<R>(params: Params<R>): ReactElement | null {
   if (!row || !column) return null
   const context = params.context
   const refused = refusalOf(row, column.colId, context)
+  const marked = refused === null ? markOf(row, column.colId, context) : null
   const editable = context.writes && column.edit !== undefined && (column.editable?.(row.line) ?? true)
-  const held = refused === null && context.writes && column.edit !== undefined && !editable ? (column.heldWhy?.(row.line) ?? null) : null
+  const held = refused === null && marked === null && context.writes && column.edit !== undefined && !editable ? (column.heldWhy?.(row.line) ?? null) : null
   const body = <CellBody row={row} column={column} context={context} editable={editable} />
-  if (refused === null && held === null) return body
+  const reason = refused ?? marked ?? held ?? (row.line === null ? null : (column.hint?.(row.line) ?? null))
+  if (reason === null) return body
   return (
-    <CellReason words={refused ?? held!} spoken={refused !== null ? context.notSaved(refused) : held!} cell={params.eGridCell}>
+    <CellReason words={reason} spoken={refused !== null ? context.notSaved(refused) : reason} cell={params.eGridCell}>
       {body}
     </CellReason>
   )
 }
 
+/** What stands for "nothing here" on a line; an empty row says none. */
+export const nothingOf = <R,>(column: LinesGridColumn<R>, line: R | null): string => (line === null ? '' : typeof column.nothing === 'function' ? column.nothing(line) : (column.nothing ?? ''))
+
 function CellBody<R>({ row, column, context, editable }: { readonly row: GridRow<R>; readonly column: LinesGridColumn<R>; readonly context: GridCellContext; readonly editable: boolean }): ReactElement {
   const typed = context.unsaved.get(row.key)?.cells[column.colId]
+  const change = typed || row.line === null ? null : (column.change?.(row.line) ?? null)
   // The first choice still to be made says so, in an empty row and in a line without a product.
   if (!typed && editable && context.firstChoice === column.colId && column.text(row.line) === '') {
     return <span className="fw-lg-cell is-placeholder">{context.placeholder}</span>
   }
-  if (column.renderer && row.line !== null && !typed) return <>{column.renderer({ row, column })}</>
+  if (column.renderer && row.line !== null && !typed && !change) return <>{column.renderer({ row, column })}</>
   const number = typedNumberOf(typed)
   const text = typed ? (number !== null && column.typedNumber ? column.typedNumber(number) : typedText(typed)) : column.text(row.line)
   const sub = typed || row.line === null ? null : (column.sub?.(row.line) ?? null)
   const list = editable && column.edit?.kind === 'list'
   const own = typed ? typed.kind === 'words' && column.edit?.kind === 'list' : (column.ownWords?.(row.line) ?? false)
-  const nothing = text === '' && row.line !== null ? (column.nothing ?? '') : ''
+  const nothing = text === '' ? nothingOf(column, row.line) : ''
   const body = (
     <>
       <span className="fw-lg-cellwords">
-        {nothing ? <span className="fw-lg-celltext is-nothing">{nothing}</span> : <span className="fw-lg-celltext">{text}</span>}
-        {sub ? <small className="fw-lg-cellsub">{sub}</small> : null}
+        {change ? <ChangeWords change={change} words={context.changed} /> : nothing ? <span className="fw-lg-celltext is-nothing">{nothing}</span> : <span className="fw-lg-celltext">{text}</span>}
+        {sub && !change ? <small className="fw-lg-cellsub">{sub}</small> : null}
       </span>
       {list && row.line !== null ? <ChevronDown size={14} className="fw-lg-chevron" aria-hidden /> : null}
     </>
@@ -98,6 +118,33 @@ function CellBody<R>({ row, column, context, editable }: { readonly row: GridRow
     )
   }
   return <span className={className}>{body}</span>
+}
+
+/**
+ * A value that is not the line's yet: asked — the line's own, struck, then ⧗ and the value asked ("3 ⧗ 5"); typed and not saved — the typed
+ * value over "was € 560.00". A screen reader hears both values in words.
+ */
+export function ChangeWords({ change, words }: { readonly change: CellChange; readonly words: GridCellContext['changed'] }): ReactElement {
+  return (
+    <>
+      <span className="fw-lg-celltext" aria-hidden>
+        {change.tone === 'asked' ? (
+          <>
+            {change.before ? <s className="fw-lg-was">{change.before}</s> : null}
+            <Hourglass size={11} className="fw-lg-waits" /> {change.after || '—'}
+          </>
+        ) : (
+          change.after || '—'
+        )}
+      </span>
+      {change.tone === 'mine' && change.before ? (
+        <small className="fw-lg-cellsub" aria-hidden>
+          {words.was(change.before)}
+        </small>
+      ) : null}
+      <span className="fw-sr-only">{words.spoken(change)}</span>
+    </>
+  )
 }
 
 /**

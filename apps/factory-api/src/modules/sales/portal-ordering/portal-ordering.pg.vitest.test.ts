@@ -150,10 +150,10 @@ describe('the catalogue (SAL-071)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     // SEED-JKT-01 is still a DRAFT style: not sold. SEED-JKT-02 (P1's own label) is priced by the base list P1's list falls back to.
     // owr-s4-f8pins (pin moved by #2637 owr-s4-f8, PRODUCTS row 3 / PORTAL L32; prototype prod.js:43, :64, :147-151): P1's OWN designs
     // the catalogue does not offer follow the offered ones in "Your designs" — the draft SEED-JKT-01 and SEED-JKT-03 (priced by no
-    // list) — with worksOnIt: no colour, no size, no price. Only SEED-JKT-02 is offered.
+    // list) — with worksOnIt: no colour, no price. Only SEED-JKT-02 is offered.
     expect(first.styles.map((style: Json) => style.code)).toEqual(['SEED-JKT-02', 'SEED-JKT-01', 'SEED-JKT-03'])
     expect(first.styles.filter((style: Json) => !style.worksOnIt).map((style: Json) => style.code)).toEqual(['SEED-JKT-02'])
-    for (const code of ['SEED-JKT-01', 'SEED-JKT-03']) expect(first.styles.find((style: Json) => style.code === code)).toMatchObject({ ownLabel: true, worksOnIt: true, colours: [], sizes: [], agreed: null })
+    for (const code of ['SEED-JKT-01', 'SEED-JKT-03']) expect(first.styles.find((style: Json) => style.code === code)).toMatchObject({ ownLabel: true, worksOnIt: true, colours: [], sizes: expect.arrayContaining(['50']), agreed: null }) // Session 2 PR 4 (pin moved): its own size range goes to the lines grid
     expect(first.styles[0]).toMatchObject({ ownLabel: true, range: '50–54' })
     expect(first.styles[0].worksOnIt ?? false).toBe(false)
     // owr-s2-fl7 (pin moved; the Owner's 4A): the card sends no list price "from" any more — the key is ABSENT (its price grain is the

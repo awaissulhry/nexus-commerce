@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowRight, Check, Info, List, Send, Undo2, X } from 'lucide-react'
+import { ArrowRight, Info, List, Send, X } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Pill } from '@nexus/ui/primitives'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
@@ -8,17 +8,14 @@ import { usePageWords } from '../page-words'
 import './review-ask.css'
 
 /**
- * owr-s2-12 step 6 (S1's walk 49, shots LF2/look/S1/m49-*; prototype rec.js "Review and ask the factory" — moved on purpose: the 3-step
- * "Ask for a change · Step 2 of 3" wizard, 660 × 708, that still showed the OLD pieces): on a confirmed order's Lines, the asks typed in
- * the table go to the factory through ONE window, 760 px — a table "Line · what | Before → After | an ask", "Why (if you want)", the
- * confirmed-order note, and the foot Cancel · Discard · Ask the factory. The SAME ask command as before (today's change request: the
- * asked pieces as cells, every ask in its note, the why under them); Send still waits for what it means (the impact read). Draws its
- * model only.
+ * owr-s2-12 step 6 (prototype rec.js "Review and ask the factory") + Session 2 PR 4 (N10; design 3) — what was typed on a confirmed order's
+ * Lines goes to the factory through ONE window, 760 px: a table "Line · what | Before → After | an ask", "Why (if you want)" for a change of
+ * the order's own lines, the confirmed-order note, and the foot Cancel · Discard · Ask the factory. Draws its model only.
  */
 
 export interface ReviewAskRow {
   readonly id: string
-  /** "Race suit 1 · Pieces". */
+  /** "Race suit No. 27 · line 2 · Pieces". */
   readonly what: string
   readonly before: string
   readonly after: string
@@ -26,11 +23,15 @@ export interface ReviewAskRow {
 
 export interface ReviewAskModel {
   readonly open: boolean
-  /** "Your order 14 · Race suits 2027 · 1 change". */
+  /** "2 changes". */
   readonly subtitle: string
   readonly rows: readonly ReviewAskRow[]
-  readonly why: string
-  /** Why "Ask the factory" waits (words: the rules or what it means are read, a preview, offline), or null. */
+  /** The why's words; null: nothing here takes one (new lines only, each with its own note). */
+  readonly why: string | null
+  /** The customer has a change waiting already: this one joins it, in the server's words. */
+  readonly adds: string | null
+  readonly note: string
+  /** Why "Ask the factory" waits (words: a preview, offline), or null. */
   readonly held: string | null
   readonly busy: boolean
   /** A refusal in words, or null. */
@@ -111,40 +112,18 @@ export function ReviewAskBody({ model, actions }: { model: ReviewAskModel; actio
           ))}
         </tbody>
       </table>
-      <Field label={page('review.why')}>
-        <Input value={model.why} maxLength={WHY_MAX} placeholder={page('review.whyPh')} disabled={model.busy} onChange={(event) => actions.onWhy(event.target.value)} />
-      </Field>
+      {model.adds ? <Banner tone="info">{model.adds}</Banner> : null}
+      {model.why !== null ? (
+        <Field label={page('review.why')}>
+          <Input value={model.why} maxLength={WHY_MAX} placeholder={page('review.whyPh')} disabled={model.busy} onChange={(event) => actions.onWhy(event.target.value)} />
+        </Field>
+      ) : null}
       <p className="fw-prv-note" role="note">
         <Info size={16} aria-hidden />
         <span>
-          <b>{page('review.noteLead')}</b> {page('review.note')}
+          <b>{page('review.noteLead')}</b> {model.note}
         </span>
       </p>
-    </div>
-  )
-}
-
-/**
- * owr-s2-12 step 6 (walk 49; prototype rec.js savebar — moved on purpose: a light bar in the page "1 change not asked yet · Undo · Save
- * with ⌘S"): the dark bar floating at the foot of the Lines — "1 change not saved", Undo last edit, Discard, Review and ask….
- */
-export function AskBar({ count, held, onUndo, onDiscard, onReview }: { count: number; held: string | null; onUndo: () => void; onDiscard: () => void; onReview: () => void }) {
-  const page = usePageWords()
-  return (
-    <div className="fw-prv-bar" role="region" aria-label={page('review.barLabel')}>
-      <strong className="fw-prv-bar-n" aria-live="polite">
-        {page('review.notSaved', { count })}
-      </strong>
-      <span className="fw-prv-bar-grow" />
-      <Button size="sm" variant="secondary" className="fw-prv-bar-btn" onClick={onUndo}>
-        <Undo2 size={14} aria-hidden /> {page('review.undo')}
-      </Button>
-      <Button size="sm" variant="secondary" className="fw-prv-bar-btn" onClick={onDiscard}>
-        <X size={14} aria-hidden /> {page('review.discard')}
-      </Button>
-      <Button size="sm" variant="primary" heldReason={held} onClick={onReview}>
-        <Check size={14} aria-hidden /> {page('lines.review')}
-      </Button>
     </div>
   )
 }

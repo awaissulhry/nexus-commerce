@@ -10,8 +10,6 @@ import type {
   ExtraDepositKind,
   Freeze,
   FreezeField,
-  FreezeStage,
-  FreezeState,
   PricedBody,
   PrioritiesAnswer,
   PriorityLevel,
@@ -161,21 +159,6 @@ export function withdrawHeld(approval: Pick<Approval, 'may'>, can: Pick<DepthCan
 }
 
 // ---- what is frozen ---------------------------------------------------------------------------------------------------------
-
-/** A frozen size cell: the line, the size, the stage it reached and what a change needs. */
-export interface FrozenCell {
-  lineId: string
-  seq: number
-  size: string
-  stage: FreezeStage | null
-  state: FreezeState
-}
-
-/** The size cells locked by a rule (a company with no rule locks none). */
-export function frozenCells(freeze: Freeze | null): FrozenCell[] {
-  if (!freeze) return []
-  return freeze.lines.flatMap((line) => line.sizes.filter((size) => size.locked && size.state !== 'OPEN').map((size) => ({ lineId: line.lineId, seq: line.seq, size: size.size, stage: size.stage, state: size.state })))
-}
 
 // F-OC-202: the freeze panel's rows (freezeRows) went with it — Changes › Can it still change? reads each part (record/changes/freeze.ts).
 

@@ -1,3 +1,4 @@
+import { createElement } from 'react'
 import { failureWords } from '@nexus/factory-domain/payments/online/rules'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import type { Locale } from '../../../../lib/i18n/locales'
@@ -28,6 +29,8 @@ import { cancelHeld, changeHeld, EMPTY_CANCEL, EMPTY_CHANGE, shipToLines, type C
 // B-TH-275: the customer's own reference in the pop-ups; what the order was made from.
 import { orderNameOf, orderRefOf } from '../model'
 import { CUSTOMER_STATUS_WORDS } from '@nexus/factory-domain/sales/portal-orders/status'
+import { linesHostOf, typedPieces } from '../lines/design-data'
+import { PortalLines } from '../lines/PortalLines'
 import { CustomerCase, type CustomerCaseBuilder } from '../view/CustomerCase'
 import type { PortalFileAsk } from '../api' // owb-po-lm4
 import type { FilesActsModel } from '../files-tab' // owb-po-lm4
@@ -103,7 +106,7 @@ function recordCase(input: CaseInput = {}): CustomerCaseBuilder {
   return (locale) => {
     const record = input.record ?? orderRecord()
     const tab = input.tab ?? 'overview'
-    const built = recordModel(record, { tab, ...(input.model?.(locale) ?? {}) })
+    const built = recordModel(record, { tab, ...(tab === 'lines' ? { lines: createElement(PortalLines, linesHostOf(record)) } : {}), ...(input.model?.(locale) ?? {}) })
     // pp-fx4 (walk W-17): every pop-up names the order as the band does ("Your order 11"), in the case's language.
     const model = built.dialog && 'number' in built.dialog.model ? { ...built, dialog: { ...built.dialog, model: { ...built.dialog.model, number: orderNameOf(record.order, locale, orderWords(locale).t) } } as OrderDialog } : built
     const facts: OrderBandFacts = {
@@ -326,7 +329,7 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
     { id: 'lines', label: 'Lines', model: recordCase({ tab: 'lines' }), note: 'Each line with pieces ordered / shipped / open, unit price and line amount, the line’s own date; the size run of each line below; the totals with the deposit paid and what is left to pay on the invoice.' },
     { id: 'lines-sizes', label: 'A line’s sizes open', model: recordCase({ tab: 'lines', model: () => ({ openLine: RECORD.lines[0]!.id }) }) },
     { id: 'lines-mtm', label: 'A made-to-measure line', model: recordCase({ record: MTM, tab: 'lines', model: () => ({ requests: NO_REQUESTS }) }), note: 'The rider and the measurement revision (“Marco B. · rev. 3”).' },
-    { id: 'lines-no-prices', label: 'Lines without prices', model: recordCase({ record: withoutPrices(RECORD), tab: 'lines' }) },
+    { id: 'lines-no-prices', label: 'Lines without prices (a reader)', model: recordCase({ record: withoutPrices(RECORD), tab: 'lines', model: () => ({ lines: createElement(PortalLines, linesHostOf(withoutPrices(RECORD), { may: { ask: false, own: false } })) }) }) },
     // ---- F-CP-148 (the money wall, Owner O4): the Lines tab seen as each of Brand Alpha's people — its Buyer (and Admin) gives its own
     // price and reads the check; its Finance reads them; its Designer, Production and Viewer read no price at all (lines-no-prices).
     { id: 'cp-148-lines-buyer', label: 'F-CP-148 · Seen as Brand Alpha Buyer · Lines: Your price · Your amount · Check · Difference beside ours; Price check "differ on 1 line"; Your prices…', model: recordCase({ tab: 'lines', model: () => ({ priceCheck: priceCheckOf() }) }), note: 'Never cost or margin; a factory row reads "From your PO, typed by the factory" — never the office note or a name.' },
@@ -448,9 +451,9 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
     // ---- owb-po6 (order page, part 2)
     {
       id: 'po6-lines-asked',
-      label: 'owb-po6 · Lines on the ONE table: two asks typed after Confirm — the save bar (Undo · Discard · Review and ask…)',
-      model: recordCase({ tab: 'lines', model: () => ({ lineAsks: { pieces: { [RECORD.lines[0]!.id]: 12 }, order: [RECORD.lines[0]!.id] } }) }),
-      note: 'Nothing changes before the factory answers; Review opens the Ask window at its change step with the asks in its note.',
+      label: 'Lines on the grid: a change typed after Confirm — the bar (Undo · Discard · Review and ask…)',
+      model: recordCase({ tab: 'lines', model: () => ({ lines: createElement(PortalLines, linesHostOf(RECORD, { typed: typedPieces(RECORD) })) }) }),
+      note: 'Nothing changes before the factory answers.',
     },
     { id: 'po6-money', label: 'owb-po6 · Money: totals, the plan with "I paid: tell the factory…" on the due step, invoices', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: PO6_MONEY } }) }) },
     { id: 'po6-money-told', label: 'owb-po6 · Money: the deposit says "You told the factory on …" (a notice waits; nothing owed changed)', model: recordCase({ tab: 'money', model: () => ({ money: { state: 'ready', read: { ...PO6_MONEY, plan: PO6_MONEY.plan.map((step) => (step.id === 'deposit' ? { ...step, noticeOpen: true } : step)), notices: [{ id: 'n1', stepId: 'deposit', amount: 32400, paidOn: dayAt(-1), state: 'OPEN' }] } } }) }) },

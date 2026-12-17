@@ -19,7 +19,7 @@
       "failed": "Not uploaded: {reason}",
       "full": "This draft already holds 50 files: remove one, or write to us in the messages for the rest.",
       "scanning": "held for the virus scan: it reaches the factory once it is clean",
-      "sheetsPrivacy": "Measurement sheets are personal data: at the factory only the people who handle measurements open them.",
+      "sentSheets": "This order is sent: here you add only the size sheets of a made-to-measure line. Send any other file in the messages.",
       "uploading": "Uploading…",
       "kind": {
         "vector": "vector",
@@ -124,7 +124,6 @@
     "colour": "Colour",
     "empty": "No lines yet.",
     "emptyBody": "Add a style, reorder a past order or upload a sheet.",
-    "gridCaption": "Pieces by size for {title}, {colour}",
     "held": {
       "empty": "A line asks at least one piece: type the sizes, or remove the line."
     },
@@ -141,6 +140,7 @@
     "COLOUR_DISCONTINUED": "{colour} is discontinued — choose another colour",
     "MADE_TO_MEASURE": "A made-to-measure unit is not reordered here: ask us",
     "NO_SIZES_LEFT": "None of its sizes is offered any more",
+    "NO_SIZES_RECORDED": "That order does not say its sizes: add the product and type the sizes",
     "PRICE_ANY": "The price changed since that order",
     "PRICE_CHANGED": "Price now {now} (was {was})",
     "REVISION_CHANGED": "Now made to a newer revision of the style",
@@ -186,8 +186,7 @@
   "state": {
     "saving": "Saving…",
     "OPEN": "Not decided yet",
-    "DECIDED": "Decided",
-    "MISSING": "Missing"
+    "DECIDED": "Decided"
   },
   "cell": {
     "catalogue": "Catalogue",
@@ -288,6 +287,7 @@
     "how": "How many",
     "mtmLocked": "Custom size is made for each person: one row per person.",
     "save": "Save",
+    "sentPeople": "This order is sent: its people stay as the customer gave them. Ask for a change in the messages.",
     "sizesCaption": "Pieces by size",
     "sizesOf": "Sizes of {style}",
     "title": "Pieces · row {seq} · {product}",
@@ -296,7 +296,6 @@
     "totalHint": "Sizes may follow."
   },
   "price": {
-    "frozen": "Frozen when you send. The factory checks it against its own price (Price check on the order).",
     "title": "Your price",
     "col": "Without VAT"
   },
@@ -320,7 +319,6 @@
   },
   "siz": {
     "MADE_TO_MEASURE": "Custom size",
-    "STANDARD": "Standard sizes",
     "peopleFirst": "This row has people: remove them first, then pick Standard sizes."
   },
   "start": {
@@ -357,25 +355,17 @@
     "done": "Confirmed as order {number}.",
     "doneQuote": "Confirmed as quote {number}.",
     "fromDraft": "As in the draft",
-    "fromPeople": "From the {count} people",
-    "sizesLater": "The {count} pieces asked: their sizes may come later.",
     "go": "Confirm order…",
     "goQuote": "Confirm as a quote",
-    "heldRow": "Row {seq} still needs {list}: type it here, or ask the customer in the thread.",
-    "listPrice": "list price",
     "noRows": "An order needs at least one product: add one first.",
     "nothingAsked": "Nothing: every row is ready.",
     "open": "Open the order",
     "openQuote": "Open the quote",
-    "pickColour": "Choose a colour",
-    "pickStyle": "Choose a style",
     "quote": "Row {seq} is a custom size: confirm it as a quote, or as an order with a reason.",
     "quoteNext": "When you accept the quote, it becomes the order.",
-    "sizesAfterStyle": "Choose the style first: its sizes show here.",
     "title": "Confirm order",
     "travel": "On the order line as words: {words}",
     "travelQuote": "On the quote line as words: {words}",
-    "unit": "Unit price",
     "window": "Confirm {title} as an order",
     "windowQuote": "Confirm {title} as a quote"
   },
@@ -390,16 +380,10 @@
     "styleDraft": "Style draft {code} · {name} · {status}"
   },
   "need": {
-    "colour": "colour",
-    "pieces": "pieces by size",
-    "style": "style",
     "shipTo": "a delivery address in use"
   },
   "thread": {
     "title": "Messages · this draft"
-  },
-  "rf": {
-    "title": "Files · row {seq} · {product}"
   },
   "window": {
     "newOrder": "New order",

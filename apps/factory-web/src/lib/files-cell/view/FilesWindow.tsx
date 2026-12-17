@@ -1,13 +1,13 @@
 'use client'
 
-import { useMemo, useRef, useState, type ClipboardEvent, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactElement, type ReactNode } from 'react'
 import { Download, Eye, Pencil, RefreshCcw, RotateCcw, Trash2 } from 'lucide-react'
 import { Button, Input } from '@nexus/ui/primitives'
-import { Thumbnail } from '@nexus/ui/components'
+import { Banner, Thumbnail } from '@nexus/ui/components'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { FileDropzone, FileRow, Lightbox, Modal } from '../../i18n/ds-parts'
 import { useT } from '../../i18n/provider'
-import { FILES_ACCEPT, FILES_CELL_NS, FILES_PER_ORDER, fileActsOf, fileRefusalOf, fileSignOf, liveFiles, removedFiles, renamedOf, type CellFile, type FileAct } from '../model'
+import { FILES_ACCEPT, FILES_CELL_NS, FILES_PER_ORDER, fileActsOf, fileRefusalOf, fileSignOf, liveFiles, madeByWindow, removedFiles, renamedOf, type CellFile, type FileAct } from '../model'
 import { signIconOf } from './FilesCell'
 
 /** A file going up now, or one that did not go (its words). */
@@ -21,9 +21,12 @@ export interface FileUpload {
 /** What the host can do with the row's files; an absent act is never offered. */
 export interface FilesDoor {
   readonly onFiles?: (files: File[]) => void
-  /** The host's own big view and download (each open is logged there); absent: the file's `url`. */
-  readonly onView?: (file: CellFile) => void
-  readonly onDownload?: (file: CellFile) => void
+  /**
+   * The host's own view and download (each open is logged there); absent: the file's `url`. View answers nothing when the host draws the file
+   * itself, or its address in this browser (then the window draws it). A read that fails is said in the window.
+   */
+  readonly onView?: (file: CellFile) => void | Promise<string>
+  readonly onDownload?: (file: CellFile) => void | Promise<void>
   readonly onRename?: (file: CellFile, name: string) => void
   readonly onReplace?: (file: CellFile, next: File) => void
   readonly onRemove?: (file: CellFile) => void
@@ -87,8 +90,42 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
     event.preventDefault()
     take(pasted)
   }
+  const [unread, setUnread] = useState<string | null>(null)
+  /** The file could not be read: said here, the window stays. */
+  const failed = (file: CellFile) => () => setUnread(t('file.openFailed', { name: file.name ?? '' }))
+  /** The addresses this window made (a read through `onView`): only these are let go of; a host's own stay as they are. */
+  const made = useRef(new Set<string>())
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true // again after React's second mount (strict mode)
+    return () => {
+      open.current = false
+      for (const url of made.current) URL.revokeObjectURL(url)
+      made.current.clear()
+    }
+  }, [])
+  const view = (file: CellFile) => {
+    setUnread(null)
+    if (!door.onView) return setBig(file)
+    Promise.resolve(door.onView(file))
+      .then((url) => {
+        if (!url) return
+        if (!open.current) return URL.revokeObjectURL(url) // the window closed while it was read
+        made.current.add(url)
+        setBig({ ...file, url })
+      })
+      .catch(failed(file))
+  }
+  const closeBig = () => {
+    if (madeByWindow(made.current, big?.url)) {
+      made.current.delete(big!.url!)
+      URL.revokeObjectURL(big!.url!)
+    }
+    setBig(null)
+  }
   const download = (file: CellFile) => {
-    if (door.onDownload) return door.onDownload(file)
+    setUnread(null)
+    if (door.onDownload) return void Promise.resolve(door.onDownload(file)).catch(failed(file))
     if (!file.url) return
     const link = document.createElement('a')
     link.href = file.url
@@ -100,7 +137,7 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
   }
   const downloadable = live.filter((file) => (file.url || door.onDownload) && file.status === 'AVAILABLE')
   const act = (file: CellFile, which: FileAct) => {
-    if (which === 'view') (door.onView ?? setBig)(file)
+    if (which === 'view') view(file)
     else if (which === 'download') download(file)
     else if (which === 'rename') setRenaming({ id: file.id, typed: file.name ?? '' })
     else if (which === 'replace') {
@@ -208,6 +245,7 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
             ))}
           </ul>
         ) : null}
+        {unread ? <Banner tone="danger" title={unread} /> : null}
         {live.length === 0 && uploads.length === 0 ? <p className="fw-fw-quiet">{rules?.none ?? t('window.none')}</p> : null}
         {lead}
         {live.length > 0 ? (
@@ -244,10 +282,10 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
         />
       </div>
       {big && fileSignOf(big) === 'picture' ? (
-        <Lightbox open onClose={() => setBig(null)} items={pictures.map((file) => ({ url: file.url!, alt: file.name ?? '' }))} index={Math.max(0, pictures.findIndex((file) => file.id === big.id))} onIndex={(index) => setBig(pictures[index] ?? null)} />
+        <Lightbox open onClose={closeBig} items={(pictures.some((file) => file.id === big.id) ? pictures : [big]).map((file) => ({ url: file.url!, alt: file.name ?? '' }))} index={Math.max(0, pictures.findIndex((file) => file.id === big.id))} onIndex={(index) => setBig((now) => pictures[index] ?? now)} />
       ) : null}
       {big && fileSignOf(big) === 'pdf' && big.url ? (
-        <Modal open onClose={() => setBig(null)} title={big.name ?? ''} size="xl">
+        <Modal open onClose={closeBig} title={big.name ?? ''} size="xl">
           <PdfViewer src={big.url} title={big.name ?? ''} fileName={big.name ?? undefined} />
         </Modal>
       ) : null}

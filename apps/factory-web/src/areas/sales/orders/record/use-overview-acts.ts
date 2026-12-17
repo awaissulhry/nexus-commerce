@@ -33,7 +33,7 @@ export type OverviewActsActions = Pick<OrderRecordActions, 'onOpenLine' | 'onReq
  * dialog slot (`{ kind: 'requested' }`; its write is Lines' amendment, use-lines-acts) — the F-OP-104 hop to Lines went.
  * F-OL-04 (Order LINES lane, pick D7): Order facts' Customer PO "Change…" opens its own small window (the amendment with no lines);
  * Ship to keeps the band's own door (use-lines-acts onChangeShipTo). F-OL-05: the old "Change quantity or sizes…" hop to the Lines edit
- * mode went — a line's ⋯ is the ONE list (line-moves.ts), its table acts are the Lines tab's (use-lines-draft.ts).
+ * mode went — a line's ⋯ is the ONE list (line-moves.ts), its table acts are the Lines tab's (lines/use-office-lines.ts).
  * F-OO-210 (order overview 11-design §7.3; Owner D4): the office note's Save note — the Orders sheet's own write (`applyBulk`, list
  * `sales.orders`: the command sales.orders.editCells, which checks the version, refuses a closed or cancelled order and moves the
  * version), through the page's one write; the order is read again after it.

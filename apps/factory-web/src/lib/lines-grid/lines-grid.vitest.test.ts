@@ -2,15 +2,20 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { catalogueFor, createTranslator } from '../i18n/messages'
+import { catalogueFor, createTranslator, messagesFor } from '../i18n/messages'
 import type { Locale } from '../i18n/locales'
-import { ADD_ROWS, START_ROWS, addEmpties, afterAnswers, emptiesAfterUse, gridRowsOf, inputOfEdit, newRowKey, newValue, pickValue, startEmpties, typedInto, withRefused, wordsValue, writesSomething, type LinesGridColumn, type RowWrite, type Unsaved } from './model'
+import { ADD_ROWS, START_ROWS, addEmpties, afterAnswers, emptiesAfterUse, gridRowsOf, inputOfEdit, keepValue, newRowKey, newValue, pickValue, startEmpties, typedInto, withRefused, wordsValue, writesSomething, type GridRow, type GridRowActions, type LinesGridColumn, type RowWrite, type Unsaved } from './model'
 import { filterChoices, matchChoice } from './choices'
 import { parseTsv, pastePlan, writesOfPaste, type PasteColumn } from './paste'
 import { hiddenCount, isHidden, labelOf, layoutOfPreferences, preferencesOfLayout, shownColumns, START_LAYOUT, type GridLayout } from './labels'
 import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf, priceCheckWords, stateFaceOf, LINE_STATES } from './prices'
 import { MONEY_DOTS, maskText } from '../money-privacy/mask'
-import { GridCell, refusalOf } from './view/cells'
+import { GridCell, markOf, refusalOf } from './view/cells'
+import { ChangesBar } from './view/ChangesBar'
+import { LineCards, rowMenuOf } from './view/LineCards'
+import { TickedBar } from './view/TickedBar'
+import { SaveWords } from './view/LinesGrid'
+import { I18nProvider } from '../i18n/provider'
 
 const words = (locale: Locale, reader: 'office' | 'outside' = 'office') => createTranslator(locale, catalogueFor(locale, 'lines-grid', reader))
 
@@ -90,6 +95,31 @@ describe('a refused row (the words stand in the row; the typed value stays; the 
   it('a row without a refusal sends only what was typed', () => {
     expect(withRefused([size], typedInto(none, [size]))).toEqual([size])
   })
+  it('a size before its pieces: quiet while the person is in the row, red once the row is left; it is never said to be saved', () => {
+    const unsaved = afterAnswers(typedInto(none, [size]), [size], [{ ...refused, waits: true }])
+    expect(refusalOf({ key: 'r-1' }, 'pieces', { ...context(unsaved), waitsHere: 'r-1' })).toBeNull()
+    expect(refusalOf({ key: 'r-1' }, 'pieces', { ...context(unsaved), waitsHere: null })).toBe(refused.words)
+    const bar = (waitsHere: string | null) => renderToStaticMarkup(createElement(SaveWords, { save: { kind: 'idle' }, unsaved, waitsHere, saved: 'Saved 14:02', t: words('en') }))
+    for (const [here, look] of [['r-1', 'is-waits'], [null, 'is-refused']] as const) {
+      expect(bar(here)).toContain(look)
+      expect(bar(here)).toContain(refused.words)
+      expect(bar(here)).not.toContain('Saved')
+    }
+  })
+  it('the bar says the refused rows over a note of a paste, and counts them', () => {
+    const two = afterAnswers(none, [size], [refused, { ...refused, key: 'r-2' }])
+    const bar = renderToStaticMarkup(createElement(SaveWords, { save: { kind: 'note', words: 'Pasted, without: Files' }, unsaved: two, waitsHere: null, saved: null, t: words('en') }))
+    expect(bar).toContain('2 rows not saved')
+  })
+  it('the host’s words on a saved cell (what holds Send): in that cell, in Product when its column is hidden, away while it is typed anew', () => {
+    const marks = [{ key: 'r-1', cell: 'colour', words: 'Red is no longer made.' }]
+    const at = (unsaved: Unsaved, shown?: string[]) => ({ ...context(unsaved, shown), marks })
+    expect(markOf({ key: 'r-1' }, 'colour', at(none, ['product', 'colour']))).toBe('Red is no longer made.')
+    expect(markOf({ key: 'r-1' }, 'product', at(none, ['product', 'colour']))).toBeNull()
+    expect(markOf({ key: 'r-2' }, 'colour', at(none, ['product', 'colour']))).toBeNull()
+    expect(markOf({ key: 'r-1' }, 'product', at(none))).toBe('Red is no longer made.')
+    expect(markOf({ key: 'r-1' }, 'colour', at(typedInto(none, [{ key: 'r-1', cells: { colour: { kind: 'words', text: 'Blue' } } }]), ['product', 'colour']))).toBeNull()
+  })
 })
 
 describe("what an editor reports becomes the write's input", () => {
@@ -100,6 +130,9 @@ describe("what an editor reports becomes the write's input", () => {
     expect(inputOfEdit(newValue('suit t'), { kind: 'list', options: () => options }, options)).toEqual({ kind: 'new', typed: 'suit t' })
     expect(inputOfEdit('12', { kind: 'number' }, [])).toEqual({ kind: 'number', value: 12 })
     expect(inputOfEdit('', { kind: 'text' }, [])).toEqual({ kind: 'clear' })
+    // The Factory price with its tick (design 4): the number, and that it is kept as the agreed price. No price: nothing to keep.
+    expect(inputOfEdit(keepValue('575,00'), { kind: 'number' }, [])).toEqual({ kind: 'number', value: 575, keep: true })
+    expect(inputOfEdit(keepValue(''), { kind: 'number' }, [])).not.toHaveProperty('keep')
   })
   it('a typed number: a comma or a point; words are not a number', () => {
     const typed = (text: string) => inputOfEdit(text, { kind: 'number' }, [])
@@ -283,10 +316,16 @@ describe('the Status words (O1)', () => {
     expect(words('en')('state.NEW')).toBe('New · waits')
     expect(words('en', 'outside')('state.COUNTER')).toBe('Counter-offer · your turn')
   })
-  it('the office adds Confirm… on a new line and Answer… on a change; the portal adds none', () => {
+  it('the one whose turn it is has the verb: Confirm… and Answer… in the office, Answer… to a counter-offer and Ask again on the portal', () => {
     expect(stateFaceOf('NEW', 'office')).toEqual({ words: 'state.NEW', tone: 'warning', verb: 'confirm' })
     expect(stateFaceOf('CHANGE', 'office').verb).toBe('answer')
+    expect(stateFaceOf('COUNTER', 'office').verb).toBe('see')
     expect(stateFaceOf('NEW', 'portal').verb).toBeNull()
+    expect(stateFaceOf('CHANGE', 'portal').verb).toBeNull()
+    expect(stateFaceOf('COUNTER', 'portal').verb).toBe('answer')
+    expect(stateFaceOf('REFUSED', 'portal').verb).toBe('again')
+    for (const locale of ['en', 'it'] as const) for (const verb of ['confirm', 'answer', 'see', 'again']) expect(words(locale)(`state.verb.${verb}`)).not.toContain('state.')
+    expect(words('it', 'outside')('state.verb.answer')).toBe('Rispondete…')
     expect(stateFaceOf('CONFIRMED', 'portal').tone).toBe('success')
     expect(words('it')('state.verb.confirm')).toBe('Conferma…')
   })
@@ -315,6 +354,51 @@ describe('typing goes on while a row is saved (the last look: letters were lost,
 
   it('the reason’s floating bubble keeps its own size: the full-height rule is for the cell only', () => {
     expect(read('./lines-grid.css')).toContain('.fw-lg-reason:not(.nds-tooltip--portal) {')
+  })
+})
+
+describe('the phone’s ticks (PR 4, list point 16)', () => {
+  const cards = (ticks: boolean) =>
+    renderToStaticMarkup(
+      createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['lines-grid', 'ds-words']) }, createElement(LineCards<{ readonly words: string }>, {
+        rows: [{ key: 'L1', line: { words: 'Race suit' } }, { key: 'r-1', line: null }], columns: [{ colId: 'product', band: 'what', label: 'Product', text: (line) => line?.words ?? '' }], labels: {}, writes: true,
+        context: { firstChoice: 'product', placeholder: '', notSaved: (said) => said, changed: { was: (before) => before, spoken: () => '' }, unsaved: new Map(), shown: new Set(['product']), writes: true }, onInput: () => undefined, onNew: () => undefined, wordsOfList: () => ({}) as never, ...(ticks ? { ticks: { ticked: ['L1'], onTick: () => undefined } } : {}),
+      })),
+    )
+  it('a line has a tick, an empty row has none; nothing to do with them: no ticks', () => {
+    expect(cards(true).match(/type="checkbox"/g)).toHaveLength(1)
+    expect(cards(true)).toContain('aria-label="Tick row 1"')
+    expect(cards(false)).not.toContain('checkbox')
+  })
+})
+
+describe('a row taken out here and not sent yet (PR 4, G1 and G2)', () => {
+  type Line = { readonly gone: boolean }
+  const row = (key: string, gone: boolean): GridRow<Line> => ({ key, line: { gone } })
+  const actions: GridRowActions<Line> = { onTakeOut: () => undefined, onTakeOutMany: () => undefined, takeOutCount: (rows) => rows.length, out: { is: ({ line }) => line?.gone === true, putBack: () => undefined } }
+  const drawn = (node: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['lines-grid', 'ds-words']) }, node)).replace(/<[^>]*>/g, '|')
+  it('its ⋯ offers "Put it back" in place of Take out', () => {
+    const menu = (gone: boolean) => rowMenuOf(row('L1', gone), actions, (key) => key).map((item) => item.label)
+    expect(menu(false)).toEqual(['row.takeOut'])
+    expect(menu(true)).toEqual(['row.putBack'])
+  })
+  it('the ticked rows: each button counts only the rows it does something to', () => {
+    const bar = (...rows: GridRow<Line>[]) => drawn(createElement(TickedBar<Line>, { rows, actions, untick: () => undefined }))
+    expect(bar(row('L1', false), row('L2', false))).toMatch(/Take out 2/)
+    expect(bar(row('L1', false), row('L2', false))).not.toMatch(/Put back/)
+    expect(bar(row('L1', true), row('L2', false), row('L3', true))).toMatch(/Take out 1.*Put back 2/)
+    expect(bar(row('L1', true))).not.toMatch(/Take out/)
+  })
+  it('G11: "Copy 6" beside them, where the host copies rows; a row taken out here is not copied', () => {
+    const bar = (over: Partial<GridRowActions<Line>>, ...rows: GridRow<Line>[]) => drawn(createElement(TickedBar<Line>, { rows, actions: { ...actions, ...over }, untick: () => undefined }))
+    expect(bar({ onCopyMany: () => undefined }, row('L1', false), row('L2', false), row('L3', true))).toMatch(/Copy 2.*Take out 2.*Put back 1/)
+    expect(bar({}, row('L1', false))).not.toContain('Copy')
+  })
+  it('the bar with nothing to send any more still offers Undo, and no Review', () => {
+    const bar = (act: string | null) => drawn(createElement(ChangesBar, { words: '1 new row taken out', act, held: null, onUndo: () => undefined, onDiscard: () => undefined, onReview: () => undefined }))
+    expect(bar(null)).toMatch(/1 new row taken out.*Undo.*Discard/)
+    expect(bar(null)).not.toContain('Review')
+    expect(bar('Review and save…')).toContain('Review and save…')
   })
 })
 

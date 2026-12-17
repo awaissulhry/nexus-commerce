@@ -43,7 +43,8 @@
     "cancel": "Annulla",
     "scanning": "Controllo antivirus in corso…",
     "uploading": "In caricamento…",
-    "failed": "Non caricato: riprova."
+    "failed": "Non caricato: riprova.",
+    "openFailed": "Non si può aprire “{name}”. Riprova."
   },
   "refused": {
     "full_one": "Non aggiunto: un ordine contiene al massimo {count} file.",

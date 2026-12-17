@@ -94,6 +94,9 @@ const STYLE_OF_TENANT = /which is not a style of the tenant, as a style draft ma
 const STYLE_OF_COMPANY = /of another company as a style draft made for it/
 const STYLE_PRIVATE_LABEL = /names another customer's private-label style as a style draft made for it; a private-label style is made only for its own customer/
 const PEOPLE_DRAFT = /the people of order request .* change only while it is a DRAFT/
+// s2-sent-lines (…_s2_sent_lines_guards): what still changes of the people of a SENT request, and by whom.
+const PEOPLE_FACTORY = /\(it is SENT\); while it is SENT the number of people is changed by the factory only/
+const PEOPLE_OPEN = /while it is SENT the office only adds or takes away people nobody filled in yet/
 const BY_PERSON_LINE = /is on a by-person line of its own request/
 const PERSON_SHAPE = /has its place \(1 or more\), a name of 1 to 120 trimmed characters, a number of up to 10, a note of up to 1000/
 const MEASURE = /is measured by a size \(1 to 40 trimmed characters\), a measurement sheet or later, exactly one way/
@@ -801,7 +804,8 @@ describe('the people of a by-person line (PortalOrderRequestPerson)', () => {
     ]) {
       expect(await refusalOf(insert(p1(), 'PortalOrderRequestPerson', person(draft, line, 9, extra))), JSON.stringify(extra)).toMatch(MEASURE)
     }
-    for (const extra of [{ name: '' }, { name: ' Rider' }, { name: 'x'.repeat(121) }, { number: '12345678901' }, { note: ' ' }]) {
+    // s2-sent-lines: no name yet only while nothing else is filled in and the measures come later (the case below)
+    for (const extra of [{ name: '', number: '7' }, { name: '', note: 'Made-up note' }, { name: '', measureBy: 'SIZE', size: '52' }, { name: '', measureBy: 'SHEET', measurementFileId: ownSheet }, { name: ' Rider' }, { name: 'x'.repeat(121) }, { number: '12345678901' }, { note: ' ' }]) {
       expect(await refusalOf(insert(p1(), 'PortalOrderRequestPerson', person(draft, line, 9, extra))), JSON.stringify(extra)).toMatch(PERSON_SHAPE)
     }
     expect(await refusalOf(insert(p1(), 'PortalOrderRequestPerson', person(draft, line, 0)))).toMatch(PERSON_SHAPE)
@@ -849,6 +853,45 @@ describe('the people of a by-person line (PortalOrderRequestPerson)', () => {
     expect(await refusalOf(update(p1(), 'PortalOrderRequestPerson', sentRider.id as string, `size = '54', version = version + 1`))).toMatch(PEOPLE_DRAFT)
     expect(await refusalOf(remove(p1(), 'PortalOrderRequestPerson', sentRider.id as string))).toMatch(PEOPLE_DRAFT)
     expect(await refusalOf(insert(p1(), 'PortalOrderRequestPerson', person(sent, sentLine, 2)))).toMatch(PEOPLE_DRAFT)
+  })
+
+  // Session 2 PR 4 of 2026-12-17 (…_s2_sent_lines_guards): a made-to-measure row typed "3" has three people before they are named.
+  it('s2-sent-lines: a person may have no name yet; on a SENT request the office alone adds and takes away such people, and changes none', async () => {
+    const draft = await newDraft()
+    const line = await mtmLine(draft)
+    const blank = person(draft, line, 1, { name: '' })
+    const second = person(draft, line, 2, { name: '' })
+    const named = person(draft, line, 3, { measureBy: 'SIZE', size: '52' })
+    const numbered = person(draft, line, 4, { name: 'Test Rider', number: '7' })
+    for (const row of [blank, second, named, numbered]) expect(await insert(p1(), 'PortalOrderRequestPerson', row)).toBe(1)
+    // the customer names one on its draft, and takes one away
+    expect(await update(p1(), 'PortalOrderRequestPerson', second.id as string, `name = 'Test Rider Two', version = version + 1`)).toBe(1)
+    expect(await send(draft)).toBe(1)
+    // the customer's portal, by its role's name: adds none, takes none away
+    expect(await refusalOf(insert(p1(), 'PortalOrderRequestPerson', person(draft, line, 5, { name: '' })))).toMatch(PEOPLE_FACTORY)
+    expect(await refusalOf(remove(p1(), 'PortalOrderRequestPerson', blank.id as string))).toMatch(PEOPLE_FACTORY)
+    // the office: one more nobody filled in, and one such away; never one with a name, a number or a size, and no change at all
+    expect(await insert(office(), 'PortalOrderRequestPerson', person(draft, line, 5, { name: '', createdById: a.actorId }))).toBe(1)
+    expect(await remove(office(), 'PortalOrderRequestPerson', blank.id as string)).toBe(1)
+    for (const extra of [{}, { name: '', number: '9' }, { name: '', measureBy: 'SIZE', size: '50' }]) expect(await refusalOf(insert(office(), 'PortalOrderRequestPerson', person(draft, line, 6, extra))), JSON.stringify(extra)).toMatch(PEOPLE_OPEN)
+    for (const row of [second, named, numbered]) expect(await refusalOf(remove(office(), 'PortalOrderRequestPerson', row.id as string))).toMatch(PEOPLE_OPEN)
+    const added = (await admin(`SELECT id::text AS id FROM "PortalOrderRequestPerson" WHERE "lineId" = $1::uuid AND seq = 5`, [line]))[0]!.id as string
+    for (const id of [added, named.id as string]) expect(await refusalOf(update(office(), 'PortalOrderRequestPerson', id, `name = 'Made-up office name', version = version + 1`))).toMatch(PEOPLE_OPEN)
+    expect(await admin(`SELECT seq, name FROM "PortalOrderRequestPerson" WHERE "lineId" = $1::uuid ORDER BY seq`, [line])).toEqual([{ seq: 2, name: 'Test Rider Two' }, { seq: 3, name: 'Test Rider' }, { seq: 4, name: 'Test Rider' }, { seq: 5, name: '' }])
+  })
+
+  it('s2-sent-lines: a line taken out of a SENT request is put back by the office alone, with nothing else of it changed', async () => {
+    const draft = await newDraft()
+    const [keeps, out] = [draftLine(draft, 1), draftLine(draft, 2, { note: 'Made-up note' })]
+    for (const row of [keeps, out]) expect(await insert(p1(), 'PortalOrderRequestLine', row)).toBe(1)
+    expect(await send(draft)).toBe(1)
+    const id = out.id as string
+    expect(await update(office(), 'PortalOrderRequestLine', id, `"removedAt" = now(), "removedById" = $2::uuid, version = version + 1`, a.actorId)).toBe(1)
+    const back = `"removedAt" = NULL, "removedById" = NULL, version = version + 1`
+    expect(await refusalOf(update(p1(), 'PortalOrderRequestLine', id, back))).toMatch(/which is SENT, is put back by the factory only/)
+    for (const more of [`, note = 'Made-up other note'`, `, "handUnitPrice" = 10`, `, seq = 9`]) expect(await refusalOf(update(office(), 'PortalOrderRequestLine', id, `${back}${more}`)), more).toMatch(LINES_DRAFT)
+    expect(await update(office(), 'PortalOrderRequestLine', id, back)).toBe(1)
+    expect(await admin(`SELECT "removedAt", "removedById", note, seq FROM "PortalOrderRequestLine" WHERE id = $1::uuid`, [id])).toEqual([{ removedAt: null, removedById: null, note: 'Made-up note', seq: 2 }])
   })
 
   // OD s.1 (Owner's yes 1a): the office writes them too (orders.manage, checked by the API); was "the office … writes none".

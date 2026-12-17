@@ -254,27 +254,14 @@ describe('owr-s2-39a step 5b — Margin (the S2 lead after owr-s4-27; P/rec.js:6
   })
 })
 
-describe('owr-s2-39a step 6 — S2-13 Lines: the answer line without the pencil and the "⋯", no pattern chip in the card head (P/rec.js linesTab, :376)', () => {
-  it('the promised day is words ("promised <b>dd/mm/yyyy</b>"), never a pencil door; "More ▾" only for a reader on the read table (owr-s4-f7c-more: no act without a door)', () => {
-    const look = read('./record/view/lines/LinesLook.tsx')
-    expect(look).toContain("{f('lm.lines.promised')} <b>{date}</b>")
-    expect(look).not.toMatch(/PencilLine|onPromise|mayPromise|readyByChange/)
-    const head = read('./record/view/lines/LinesHead.tsx')
-    const flowFace = head.slice(head.indexOf('if (model.flow) {'), head.indexOf('if (model.flow) {') + 1600)
-    // owr-s4-f7c → owr-s4-f7c-more (pin moved; the lead's rule: keep it only if its acts live nowhere else; pick A: no function lost): the
-    // design face's answer line draws "More ▾" only for a reader on the read table (the planner's Make work orders…), never for who changes lines.
-    expect(flowFace).toContain('more={showMore && headMoreShown(reader) ?')
-    expect(flowFace).toContain('Who changes lines gets no More: each line\'s ⋯ has')
-    expect(flowFace).not.toMatch(/MoreHorizontal|onPromise|mayPromise/)
-    // The promise keeps its doors: the band's More, Production › Dates, Overview › Next dates (one window).
+describe('owr-s2-39a step 6 — S2-13 Lines: the promised day and the pattern are read and changed in their own places', () => {
+  it('the promise keeps its doors: the band\'s More, Production › Dates (one window)', () => {
     expect(read('./record/view/OrderRecordView.tsx')).toContain("onSelect: () => actions?.onDialog?.({ kind: 'promise' })")
     expect(read('./record/view/production/DatesSection.tsx')).toContain("onOpen={() => actions?.onDialog?.({ kind: 'promise' })}")
   })
-
-  it('the card head on the design face: name · material · pieces — the pattern version is Production\'s ("What we make it to")', () => {
-    const table = read('./record/view/lines/StyleTable.tsx')
-    expect(table).toContain("{model.flow ? null : pattern.kind === 'none' ? <Tag tone=\"neutral\">{t('lines.pattern.none')}</Tag>")
+  it('the pattern version is Production\'s ("What we make it to"), never the Lines tab\'s', () => {
     expect(read('./record/view/production/MakeToSection.tsx')).toContain("return t('lines.pattern.none')")
+    expect(read('./record/view/LinesTab.tsx')).not.toContain('lines.pattern')
   })
 })
 
@@ -347,7 +334,7 @@ describe('owr-s2-39a step 8 — W-14f the design\'s claim rows on Shipments (P/s
   })
 })
 
-describe('owr-s2-39a step 9 — S1\'s look asks L9 / L10 on the office ORDER page (LF2/shared-asks.md 2026-12-01 09:19)', () => {
+describe('owr-s2-39a step 9 — S1\'s look ask L9 on the office ORDER page (LF2/shared-asks.md 2026-12-01 09:19)', () => {
   it('L9: the design face draws no waiting banner over a tab (P/rec.js orderBody "ONE notice, and only on Overview"); the band chip is the design\'s', () => {
     const page = read('./record/view/OrderRecordView.tsx')
     expect(page).toContain('{model.depth && notOverview /* F-OO-111 */ && !model.flow && <WaitingBanner')
@@ -360,20 +347,6 @@ describe('owr-s2-39a step 9 — S1\'s look asks L9 / L10 on the office ORDER pag
     expect(f('tag.DESIGN_CHANGE')).toBe('The customer asks a change')
     expect(f('tag.DESIGN_APPROVED')).toBe('Design approved')
     expect(flow('it')('tag.DESIGN_WAITS')).toBe('Attende l’approvazione del cliente')
-  })
-
-  it('L10: the Lines table turns into cards whenever its box is narrower than the table needs (P/app.js fitTables), not only on a phone', async () => {
-    const { stackOf } = await import('./record/view/lines/StyleTable')
-    expect(stackOf(580, 910)).toBe(true) // a 614 px page with the chat docked: cards
-    expect(stackOf(343, 652)).toBe(true) // a phone: cards
-    expect(stackOf(1100, 910)).toBe(false) // room enough: the table
-    expect(stackOf(0, 910)).toBe(false) // not measured yet: the table
-    const css = read('./record/view/lines/lines.css')
-    expect(css).not.toContain('@media (max-width: 639px) {\n  .fw-lt-scroll')
-    expect(css).toContain('.fw-lt-scroll.is-stack .fw-lt-table colgroup,\n.fw-lt-scroll.is-stack .fw-lt-table thead {')
-    const table = read('./record/view/lines/StyleTable.tsx')
-    expect(table).toContain('<StackBox min={tableMinWidth(columns)}>')
-    expect(table).toContain("<div ref={ref} className={`fw-lt-scroll${stack ? ' is-stack' : ''}`}>")
   })
 })
 

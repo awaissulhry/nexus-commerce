@@ -185,7 +185,8 @@ export function AsksLook({ requests, items, you, factory, waits = null, actions,
       ))}
     </Row>
   )
-  // N14: a counted row — the card's own where it has one, else the header's words and door (in the window no door to the window itself).
+  // N14: a counted row — the card's own where it has one, else the header's words and door (in the window no door to the window itself; the
+  // new lines asked have the grid's).
   const counted = ({ wait: one, ask }: CountedAsk, isMine: boolean) =>
     ask?.is === 'request' ? (
       <RequestRow key={ask.row.id} row={ask.row} request={request(ask.row.id)} mine={isMine} actions={actions} />
@@ -199,7 +200,7 @@ export function AsksLook({ requests, items, you, factory, waits = null, actions,
         end={
           <>
             {isMine ? <Pill tone="info" className="fw-pord-flag-blue">{t('look.asks.yourTurn')}</Pill> : null}
-            {waits && (isMine || !inWindow) ? <WaitDoorButton wait={one} side="portal" doors={waits.doors} {...(waits.onGo ? { onGo: waits.onGo } : {})} /> : null}
+            {waits && (isMine || !inWindow || one.door.to === 'LINES') ? <WaitDoorButton wait={one} side="portal" doors={waits.doors} {...(waits.onGo ? { onGo: waits.onGo } : {})} /> : null}
           </>
         }
       >

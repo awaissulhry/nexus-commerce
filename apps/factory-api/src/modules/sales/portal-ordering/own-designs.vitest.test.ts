@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { ownDesignInListOf } from './browse'
 import { factsOf, namedStyleOf, type CustomerCatalogue } from './catalogue'
-import { ownDesignsOf } from './own-designs'
+import { ownDesignsOf, type OwnDesign } from './own-designs'
 import { checkCustomLine, customLineFactsOf } from './people'
 
 /**
@@ -41,6 +42,10 @@ describe('a row of the customer’s own design', () => {
   })
   it('is never sold from the catalogue: no offered size, no price, so never a CATALOGUE line', () => {
     expect(factsOf(catalogue, OWN, RED)).toMatchObject({ sold: false, offered: [], priceNow: null })
+  })
+  it('says its size range in the list (the grid’s Size chips), and still that the factory works on it', () => {
+    const design = { id: OWN, code: 'ST-0011', name: 'Race suit No. 27', nameI18n: null, productType: 'SUIT', season: null, ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null, description: null, baseSize: null, sizes: ['50', '52'], colourways: [] } as unknown as OwnDesign
+    expect(ownDesignInListOf(design)).toMatchObject({ sizes: ['50', '52'], range: '', colours: [], worksOnIt: true })
   })
   it('has no "no longer sold" in the draft’s problems (Send, the office’s draft)', () => {
     const line = { id: 'l1', kind: 'DESCRIBED', quantity: 2, sizes: [], byPerson: false, styleId: OWN, colourwayId: RED, garmentType: null } as unknown as Parameters<typeof customLineFactsOf>[0]

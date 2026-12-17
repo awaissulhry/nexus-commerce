@@ -1,3 +1,4 @@
+import { isApiError, issuePath } from '../../../lib/api/errors'
 import { formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { DraftRecord, DraftRequest, DraftRow, PastLine, RequestSource, RequestStatus, Verdict } from './api'
@@ -156,6 +157,9 @@ export function mergeWords(answer: { added?: number; merged?: readonly { lineId:
   for (const row of answer.kept ?? []) out.push(t('done.kept', { size: row.size, style: style(row.lineId) }))
   return out
 }
+
+/** The customer keeps as many drafts as it may (a 409 of its own: nobody changed anything meanwhile). */
+export const draftsFull = (error: unknown): boolean => isApiError(error) && error.issues.some((issue) => issuePath(issue).replace(/\./g, '/') === 'refusal/DRAFTS_FULL')
 
 /** The refusal of a write in our words (a key), by the API's kind. */
 export function refusalOf(kind: string | null): string {

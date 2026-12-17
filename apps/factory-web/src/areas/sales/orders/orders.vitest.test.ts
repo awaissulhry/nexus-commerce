@@ -97,7 +97,6 @@ import {
   writeProblem,
 } from './model'
 import { designScreen as recordScreen } from './record/fixtures'
-import { artworkOfGroup } from './record/production' // F-SA-231b
 import { textOf } from '../../../lib/record-thread/parts/testing' // F-SA-231b
 // ---- F-OO-112 (B-OO-002, Owner D1): Mark ready after quality released every piece ----
 import { orderActions, READY_QUALITY_WORDS, releasedPiecesOf } from '@nexus/factory-domain/sales/orders/orders'
@@ -110,7 +109,7 @@ import { isPromiseReasonCode, promiseBodyOf, promiseReasonChoices, promiseReason
 // ---- F-OO-206 (Owner D8): one count at both ends ----
 import { orderLinkCountsOf } from '@nexus/factory-domain/sales/orders/linked-counts'
 import { linkedRowsOf } from './record/overview/linked'
-import { orderSchema } from './api'
+import { orderSchema, type Order } from './api'
 // ---- end F-OO-206
 
 // ---- F-OO-142 (end check fix wave): the DS Modal draws into a portal once hydrated, never on the server, so the promise dialog's
@@ -521,7 +520,7 @@ describe('the typed New order\'s grid; the cells\' floors from the production re
     expect(cellFloorsOf(read([{ size: '48', cut: 2, shipped: 2 }]))).toEqual({ [black.id]: { '48': { cut: 2, shipped: 2 } } })
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, ['orders']).orders!)
-      for (const key of ['edit.floor.shipped', 'lines.cell.min', 'lines.cell.minCut', 'lines.cell.cutBeyond']) expect(t(key, { count: 2, shipped: 2 }), `${locale}: ${key}`).not.toBe(key)
+      for (const key of ['lines.cell.minCut', 'lines.cell.minShipped']) expect(t(key, { count: 2, shipped: 2 }), `${locale}: ${key}`).not.toBe(key)
     }
   })
   it('the grid: the style’s sizes; a colour’s offered sizes plus what the line holds', () => {
@@ -922,16 +921,13 @@ describe('F-SA-236: Changes — waiting on us, waiting on the customer, the hist
 // ---- end F-SA-236
 
 // ---- F-SA-231: Lines = the commercial truth — the totals strip, no layer switch, pictures and artwork ----------------------------
-describe('F-SA-231: Lines — totals by grain instead of the rail, no layer switch, the picture part and the artwork', () => {
+describe('F-SA-231: Lines — totals by grain instead of the rail, no layer switch', () => {
   it('no layer switch: Lines draws the ordered pieces only; its rail and record chain left (Money, Overview)', () => {
     const source = readFileSync(new URL('./record/view/LinesTab.tsx', import.meta.url), 'utf8')
     expect(source).not.toContain('SegmentedControl')
     expect(source).not.toContain('SummaryRail')
-    // F-OL-02: one table per style (StyleTable), the style's picture on its card. owr-s2-16b (pin moved): a card per style AND material on
-    // the design face (prototype rec.js linesTab), so each card has its own key.
-    const table = readFileSync(new URL('./record/view/lines/StyleTable.tsx', import.meta.url), 'utf8')
-    expect(source).toContain('<StyleTable key={card.key}')
-    expect(table).toContain('<RecordPicture')
+    // Session 2 PR 4 (pin moved): the ONE lines grid of both doors, a row per line and size.
+    expect(source).toContain('<OrderLinesGrid')
     const model = readFileSync(new URL('./model.ts', import.meta.url), 'utf8')
     expect(model).not.toContain('SIZE_LAYERS')
   })
@@ -939,46 +935,23 @@ describe('F-SA-231: Lines — totals by grain instead of the rail, no layer swit
   it('the totals by grain and the words in both languages', () => {
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, ['orders']).orders!)
-      for (const key of ['lines.totals', 'lines.gridCaption', 'lines.head.pieces', 'lines.col.colour', 'lines.sum.total']) expect(t(key, { name: 'x', day: 'y', note: 'z', style: 's', count: 2 }), `${locale}: ${key}`).not.toBe(key)
-      expect(t('lines.artwork', { count: 2 })).toMatch(/2/)
+      for (const key of ['lines.totals', 'lines.head.pieces', 'lines.col.colour']) expect(t(key, { name: 'x', day: 'y', note: 'z', style: 's', count: 2 }), `${locale}: ${key}`).not.toBe(key)
     }
   })
 })
 // ---- end F-SA-231
 
-// ---- B-SA-035b + F-SA-231b (sa-7's follow-ups): the artwork chip opens the thread's ONE viewer; a made-to-measure line names its rider
-// only with sales.measurements.view (the order read adds it under that right) — never a measurement -----------------------------------
-describe('F-SA-231b: Lines — the artwork in the thread’s viewer, the rider only with the measurements right', () => {
-  const file = (n: number) => ({ fileId: `f-${n}`, name: `Logo ${n}.pdf`, contentType: 'application/pdf', sizeBytes: 1000 * n })
-  const caseOf = (id: string) => recordScreen.cases.find((item) => item.id === id)!.model
+// ---- B-SA-035b (sa-7's follow-up): a made-to-measure line names its rider only with sales.measurements.view (the order read adds it under
+// that right) — never a measurement -----------------------------------------------------------------------------------------------------
+describe('F-SA-231b: Lines — the rider only with the measurements right', () => {
 
-  it('a style card’s artwork: the files the read names, each once in the lines’ order; the read’s count where it names none', () => {
-    expect(artworkOfGroup([{ artwork: [file(1), file(2)], artworkCount: 2 }, { artwork: [file(2), file(3)], artworkCount: 2 }])).toEqual({ files: [file(1), file(2), file(3)], count: 3 })
-    expect(artworkOfGroup([{ artworkCount: 2 }, { artworkCount: 1 }])).toEqual({ files: [], count: 3 })
-    expect(artworkOfGroup([{ artwork: [], artworkCount: 0 }])).toEqual({ files: [], count: 0 })
+  it('a made-to-measure row says its rider (name · garment, revision) when the read gives it; without the right only "Made to measure"', () => {
+    const tab = readFileSync(new URL('./record/view/LinesTab.tsx', import.meta.url), 'utf8')
+    expect(tab).toMatch(/unit\.rider \? t\('lines\.rider'/)
+    const lineOf = (id: string) => (recordScreen.cases.find((item) => item.id === id)!.model as unknown as { record: { order: { value: Order } } }).record.order.value.lines.find((line) => line.kind === 'MADE_TO_MEASURE')!
+    expect(lineOf('lines-mtm-rider').rider).toBeTruthy()
+    expect(lineOf('lines-mtm-no-right').rider ?? null).toBeNull()
   })
-
-  it('"Artwork (2)" is a button that opens the files in the docked thread’s viewer (no trip to the Files tab)', () => {
-    for (const locale of LOCALES) {
-      const html = render(recordScreen as unknown as DesignScreen<unknown>, caseOf('lines-artwork-viewer'), locale)
-      expect(html).toContain(locale === 'en' ? 'title="Open the artwork in the viewer"' : 'title="Apri le grafiche nel visualizzatore"')
-      expect(html).toContain(locale === 'en' ? 'Artwork (2)' : 'Grafiche (2)')
-    }
-    const source = readFileSync(new URL('./record/view/lines/StyleTable.tsx', import.meta.url), 'utf8') // F-OL-02: the card head
-    expect(source).toContain('frame.openFiles?.({ files: artwork.files.map((file) => ({ id: file.fileId, name: file.name, contentType: file.contentType, sizeBytes: file.sizeBytes })), fileId: artwork.files[0]!.fileId, returnTo: event.currentTarget })')
-  })
-
-  it('a made-to-measure unit names its rider (name · garment, revision) when the read gives it; without the right only "Made to measure"', () => {
-    const named = textOf(render(recordScreen as unknown as DesignScreen<unknown>, caseOf('lines-mtm-rider'), 'en'))
-    expect(named).toContain('Made to measure')
-    expect(named).toContain('Rider: Demo Rider Uno · JACKET, revision 2')
-    expect(textOf(render(recordScreen as unknown as DesignScreen<unknown>, caseOf('lines-mtm-rider'), 'it'))).toContain('Pilota: Demo Rider Uno · JACKET, revisione 2')
-    const held = textOf(render(recordScreen as unknown as DesignScreen<unknown>, caseOf('lines-mtm-no-right'), 'en'))
-    expect(held).toContain('Made to measure')
-    expect(held).not.toContain('Rider:')
-    expect(held).not.toContain('Demo Rider Uno')
-  })
-
 })
 // ---- end F-SA-231b
 
@@ -1013,10 +986,10 @@ describe('F-SA-266: what a row discusses — the chip per audience, the office-o
   })
   it('each tab gives its rows their door and anchor; the office-only ones say so (the sources)', () => {
     const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
-    // F-OL-02: a line's Discuss is an item of its ONE ⋯ (LineMenu, by the line's reference); the row keeps its anchor.
-    const lines = read('./record/view/lines/StyleTable.tsx')
+    // F-OL-02: a line's Discuss is an item of its ONE ⋯ (LineMenu, by the line's reference); a card about a line lands on its row of the
+    // grid (the grid draws only the rows in view, so it goes there itself).
     expect(read('./record/view/LineMenu.tsx')).toContain("target: move.lineIds.length === 1 ? { kind: 'SalesOrderLine'")
-    expect(lines).toContain("id={line ? rowAnchor('SalesOrderLine', line.id) : undefined}")
+    expect(read('./record/OrderRecord.tsx')).toContain("if (about.kind === 'SalesOrderLine') return landRef.current?.({ lineId: about.id, box: 'first' })")
     // F-PT-301 / 302: a hold note and a final check are discussed in an office note only, on Problems & holds (the old card went).
     const problems = read('./record/view/production/ProblemsSection.tsx')
     for (const door of ["target={{ kind: 'WorkOrder', id: note.workOrderId }} officeOnly", "target={{ kind: 'WorkOrder', id: check.workOrderId }} officeOnly"]) expect(problems).toContain(door)
@@ -1063,11 +1036,8 @@ describe('F-SA-266: what a row discusses — the chip per audience, the office-o
   })
   it('the doors drawn on the page with its conversation, in both languages', () => {
     const caseOf = (id: string) => recordScreen.cases.find((item) => item.id === id)!.model
-    // F-OL-02: each line's ⋯ names its line (Discuss this line is one of its items).
-    const en = render(recordScreen as unknown as DesignScreen<unknown>, caseOf('thread-lines'), 'en')
-    expect(en).toMatch(/aria-label="Actions for line \d+ · [^"]*"/)
-    const it = render(recordScreen as unknown as DesignScreen<unknown>, caseOf('thread-lines'), 'it')
-    expect(it).toMatch(/aria-label="Azioni per la riga \d+ · [^"]*"/)
+    // The Lines tab stands (its rows are the grid's: drawn in the browser; each row's menu has Discuss this line).
+    for (const locale of LOCALES) expect(render(recordScreen as unknown as DesignScreen<unknown>, caseOf('thread-lines'), locale), locale).toContain('class="fw-lt-sheet"')
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, ['orders']).orders!)
       for (const key of ['yourOrder', 'firstLine', 'line', 'shipment', 'invoice', 'deposit', 'request', 'hold', 'quality', 'revision' /* F-OM-fx5w (N6): 'step' left — a step is discussed by its own name */]) expect(t(`discuss.${key}`, { thing: 'x', seq: 1, name: 'n', number: 'N', kind: 'k', revision: 2 }), `${locale} ${key}`).not.toBe(`discuss.${key}`)
@@ -1310,12 +1280,13 @@ describe('F-OP-106 → F-OL-05: Review and save\'s production part — the work 
   })
 
   it('the page: the preview of THIS draft while Review is open (a stale answer read again), ONE save — the amendment, or the priced change when locked', () => {
-    const hook = readFileSync(new URL('./record/use-lines-draft.ts', import.meta.url), 'utf8')
-    expect(hook).toContain('previewAmendment(api, orderId, { version: order.version, lines: bodyLinesOf(historyRef.current.draft, order) })')
+    const hook = readFileSync(new URL('./record/lines/use-office-lines.ts', import.meta.url), 'utf8')
+    expect(hook).toContain('previewAmendment(api, orderId, { version: order.version, ...bodyOf(latest.current.body!) })')
     // owr-ov-b2 (BLOCKS B45; pin moved by owr-s2-f2b — main changed the line): a lock for good the preview says is passable is the plain change.
     expect(hook).toContain("const priced = frozen.length > 0 && open.preview.frozenPassable !== true && frozenOffer(frozen, freeze) === 'priced'")
-    expect(hook).toContain('await applyAmendment(api, orderId, { version: value.version, lines, ...(reason ? { reason } : {}), ...extra, askCustomer: ask, ...(override ? { override } : {}) }, idempotency)')
-    expect(hook).toContain("await applyPricedChange(api, orderId, { ...pricedBodyOf({ ...PRICED_EMPTY, fee: can.price ? open.fee : '' }, { lines }, can.price), version: value.version, ...(reason ? { reason } : {}), ...extra, askCustomer: true, ...(override ? { override } : {}) /* s2-lines-tabs */ }, idempotency)")
+    expect(hook).toContain('const rest = { version: value.version, ...bodyOf(sent), ...(reason ? { reason } : {}), ...extra, ...(override ? { override } : {}) }')
+    expect(hook).toContain('await applyAmendment(api, orderId, { ...rest, askCustomer: ask }, idempotency)')
+    expect(hook).toContain("await applyPricedChange(api, orderId, { ...pricedBodyOf({ ...PRICED_EMPTY, fee: can.price ? open.fee : '' }, { lines: sent.lines }, can.price), ...rest, askCustomer: true }, idempotency)")
     // The old strip and its acts left: no Apply, no review dialog, no amend draft.
     const acts = readFileSync(new URL('./record/use-lines-acts.ts', import.meta.url), 'utf8')
     for (const gone of ['PREVIEW_AFTER_MS', 'tookPreview', 'onAmendApply', 'amendBodyOf', 'previewAmendment(']) expect(acts, gone).not.toContain(gone)
@@ -1374,8 +1345,8 @@ describe('F-OP-107 → F-OL-05: under the cut Review and save asks what happens 
   })
 
   it('the page: "Leave the cut pieces to production" picked for you when the preview names extra pieces, sent only then; Close and Cancel ask their own preview', () => {
-    const hook = readFileSync(new URL('./record/use-lines-draft.ts', import.meta.url), 'utf8')
-    expect(hook).toContain("const extraOutcome: ExtraOutcome | null = open.extraOutcome ?? ((preview.workOrders?.extra.length ?? 0) > 0 ? 'LEFTOVER' : null)")
+    const hook = readFileSync(new URL('./record/lines/use-office-lines.ts', import.meta.url), 'utf8')
+    expect(hook).toContain("extraOutcome: open.extraOutcome ?? ((preview.workOrders?.extra.length ?? 0) > 0 ? ('LEFTOVER' as ExtraOutcome) : null)")
     expect(hook).toContain('const extra = (open.preview?.workOrders?.extra.length ?? 0) > 0 && open.extraOutcome ? { extraOutcome: open.extraOutcome } : {}')
     const acts = readFileSync(new URL('./record/use-lines-acts.ts', import.meta.url), 'utf8')
     expect(acts).toContain('previewCloseLines(api, orderId, lineIds)')

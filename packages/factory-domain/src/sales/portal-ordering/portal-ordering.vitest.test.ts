@@ -290,6 +290,10 @@ describe('reorder (SAL-072)', () => {
     expect(reorderPlan(past, null, true).addable).toBe(false)
     expect(reorderPlan({ ...past, kind: 'MADE_TO_MEASURE' }, now(), true).notices.map((entry) => entry.code)).toEqual(['MADE_TO_MEASURE'])
     expect(reorderPlan(past, now({ offered: ['48'] }), true)).toMatchObject({ addable: false, sizes: [] })
+    // An order line that names no size says so: never that its sizes are gone.
+    const codes = (sizes: typeof past.sizes) => reorderPlan({ ...past, sizes }, now({ offered: ['48'] }), false).notices.map((entry) => entry.code)
+    expect(codes(past.sizes)).toContain('NO_SIZES_LEFT')
+    expect(codes([]).filter((code) => code.startsWith('NO_SIZES'))).toEqual(['NO_SIZES_RECORDED'])
   })
 
   it('copies the customer’s own design that is not offered today with the sizes it had: never "no longer sold", never a price', () => {
@@ -298,7 +302,7 @@ describe('reorder (SAL-072)', () => {
     expect(gone).toMatchObject({ addable: false, needsColour: true, sizes: past.sizes })
     expect(gone.notices[0]!.words.en).toBe('Red is discontinued: choose another colour')
     expect(ownDesignPlan({ ...past, kind: 'MADE_TO_MEASURE' }, { name: 'Red', active: true }).notices.map((entry) => entry.code)).toEqual(['MADE_TO_MEASURE'])
-    expect(ownDesignPlan({ ...past, sizes: [] }, { name: 'Red', active: true })).toMatchObject({ addable: false, notices: [{ code: 'NO_SIZES_LEFT' }] })
+    expect(ownDesignPlan({ ...past, sizes: [] }, { name: 'Red', active: true })).toMatchObject({ addable: false, notices: [{ code: 'NO_SIZES_RECORDED' }] })
   })
 })
 
@@ -394,6 +398,7 @@ describe('B-CP-077: accept a described or made-to-measure request by its line ma
     expect(planned.lines[2]!.note).toBe('Made-up red half')
     expect(planned.lines[3]!.note).toBe('Request RQ-0001, line 3 (made to measure): JACKET · People: 3 on the request (their names stay there)')
     expect(planned.warnings).toEqual([ACCEPT_WORDS.pieces(2, 6, 5, 'QUOTE')])
+    expect(planned.warnings[0]).toEqual({ it: 'La riga 2 chiedeva 6 pezzi; il preventivo ne fa 5.', en: 'Line 2 asked 6 pieces; the quote makes 5.' })
     expect(mappedLineNote(null, line({ id: 'z', seq: 9, kind: 'DESCRIBED', ownWords: 'x'.repeat(2000) })).length).toBe(ACCEPT_MAP_LIMITS.note)
   })
 
@@ -469,7 +474,7 @@ describe('owr-s2-ov2a: the office Confirm passes the Send checks and a made-to-m
   })
 
   it('A9: the answer says the wanted day that had passed was cleared', () => {
-    expect(dateClearedWords('2026-11-20')).toBe('The wanted day 2026-11-20 had passed: it was cleared.')
+    expect(dateClearedWords('2026-11-20')).toEqual({ it: 'Il giorno richiesto, 20 nov, era già passato: è stato tolto.', en: 'The wanted day, 20 Nov, had passed: it was cleared.' })
   })
 })
 // ---- end owr-s2-ov2a

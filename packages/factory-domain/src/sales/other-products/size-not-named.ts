@@ -27,11 +27,14 @@ const WHY = Object.freeze({
 /** A name or words between quotes: their own quotes never end them. */
 const plain = (text: string): string => text.replace(/[“”]/g, "'")
 
+/** A line's name in the reader's language: "Line 2" and "New line 2" are ours; the words of a line are its own. */
+export const lineNameIn = (line: string, locale: 'it' | 'en'): string => (locale === 'it' ? line.replace(/^Line (\d+)$/, 'Riga $1').replace(/^New line (\d+)$/, 'Nuova riga $1') : line)
+
 const numberOf = (line: string): string | null => /^Line (\d+)$/.exec(line)?.[1] ?? null
 /** "Line 2", "Lines 2, 5"; a line that has a name: its name. */
 function linesSaid(lines: readonly string[], locale: 'it' | 'en'): string {
   const numbers = lines.flatMap((line) => numberOf(line) ?? [])
-  if (numbers.length === 0) return locale === 'it' ? lines[0]!.replace(/^New line (\d+)$/, 'Nuova riga $1') : lines[0]!
+  if (numbers.length === 0) return lineNameIn(lines[0]!, locale)
   const word = locale === 'it' ? (numbers.length === 1 ? 'Riga' : 'Righe') : numbers.length === 1 ? 'Line' : 'Lines'
   return `${word} ${numbers.join(', ')}`
 }

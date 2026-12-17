@@ -167,12 +167,14 @@ describe('owr-ord-fin1 row 9: the Baskets head has no "Make work orders" on the 
   })
   // owr-buildc-f6 (row 19, pin moved): the real page's Linked records draw no door — the make door is the band's ⋯ and each line's ⋯
   // (owr-s4-f7c-more: on the real page the Lines' More ▾ only for a reader on the read table — the planner; owr-s4-f7c-more.vitest).
-  it('the same dialog stays in the band\'s ⋯ (in production) and each line\'s ⋯ (the older face: the Lines\' ⋯ too)', () => {
+  it('the same dialog stays in the band\'s ⋯ (in production) and each line\'s ⋯ (the planner: the Lines tab\'s button)', () => {
     expect(read('areas/sales/orders/record/view/production/WorkOrdersSection.tsx')).toContain('const showMake = !model.flow && mayMake && model.can.makeWorkOrders')
     expect(read('areas/sales/orders/record/line-moves.ts')).toContain("push('make', 'pieces', held, target.lineIds, short?.lineId ?? open[0]?.id ?? first)")
     // owr-buildc-lk1 (pin moved): the real page draws the ONE Linked row (no door cell); only the older face's list has the builder's doors.
     expect(read('areas/sales/orders/record/view/overview/LinkedCard.tsx')).toContain('doors={row.door ? <DoorView door={row.door} model={model} actions={actions} /> : null}')
     expect(read('areas/sales/orders/record/view/OrderRecordView.tsx')).toContain("...(makeInMenu(order, linesNotInProduction(order)) ? [{ id: 'make', label: t('bandMenu.makeWorkOrders')")
-    expect(read('areas/sales/orders/record/view/lines/LinesHead.tsx')).toContain("items.push({ id: 'make', label: t('bandMenu.makeWorkOrders')")
+    // The Lines tab: the planner (no line to change) has it as a button of its own under the grid; who changes lines in each line's ⋯.
+    expect(read('areas/sales/orders/record/view/LinesTab.tsx')).toContain('!can.manage && can.makeWorkOrders && MAKE_STATUSES.includes(order.status)')
+    expect(read('areas/sales/orders/record/view/LinesTab.tsx')).toContain('onClick={() => actions?.makeWorkOrders?.onOpen?.()}')
   })
 })

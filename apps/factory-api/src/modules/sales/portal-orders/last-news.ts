@@ -2,7 +2,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { buildOrderLog, type LogAuditRow } from '@nexus/factory-domain/sales/order-log/build'
 import { CUSTOMER_ALLOWED_ACTIONS, type LogAudience, type OrderLogAction } from '@nexus/factory-domain/sales/order-log/faces'
 import type { SheetRowKind } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
-import { peopleOf } from '../orders/log'
+import { peopleOf, rowsNamingPriced } from '../orders/log'
 import type { PortalReader } from './access'
 
 /**
@@ -65,7 +65,8 @@ export async function lastNewsOf(reader: PortalReader, items: readonly { readonl
       select: { id: true, at: true, audience: true, actorId: true, action: true, recordType: true, recordId: true, before: true, after: true, reason: true, siteId: true },
     })
     if (found.length === 0) return out
-    const rows = found.map((row): AuditRead => ({ id: row.id, at: toUtcIso(row.at), audience: row.audience as LogAudience, actorId: row.actorId, action: row.action, recordType: row.recordType, recordId: row.recordId, before: row.before, after: row.after, reason: row.reason, siteId: row.siteId }))
+    const priced = reader.seesPrices ? new Set<string>() : await rowsNamingPriced(client, found) // the news follow the price right, as the history
+    const rows = found.filter((row) => !priced.has(row.id)).map((row): AuditRead => ({ id: row.id, at: toUtcIso(row.at), audience: row.audience as LogAudience, actorId: row.actorId, action: row.action, recordType: row.recordType, recordId: row.recordId, before: row.before, after: row.after, reason: row.reason, siteId: row.siteId }))
     // The portal's names: its own people and the parties of the actors; never a worker's name (peopleOf reads none for the portal).
     const people = await peopleOf(client, rows, 'portal')
     const byRow = new Map<string, AuditRead[]>()

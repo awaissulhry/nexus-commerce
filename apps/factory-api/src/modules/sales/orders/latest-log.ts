@@ -4,7 +4,9 @@ import { BASKET_MOVE_ACTION, buildOrderLog, type LogAuditRow } from '@nexus/fact
 import { ACTION_FACES, type FaceGate, type LogAudience } from '@nexus/factory-domain/sales/order-log/faces'
 import type { CommandCaller } from '../../../core/command'
 import { officeContextOf, seenOrdersWhere, seenRequestsWhere } from './access'
-import { peopleOf } from './log'
+import { peopleOf, rowsNamingPriced } from './log'
+import { seesPrices } from '@nexus/factory-domain/files/priced'
+import { actorOf } from '../../../core/context'
 import { LATEST_CHANGES_MAX } from './log-contract'
 import { ownOrdersOf } from './on-the-order'
 import { departmentLooks, operationsOf, stepDepartmentsOf } from '../../production/baskets/store' // owr-s2-32 step 2: S5's ONE step → department rule
@@ -23,6 +25,7 @@ import { departmentLooks, operationsOf, stepDepartmentsOf } from '../../producti
  *   faces    the ONE order log's builder, the office's face (an office person or a customer's person by name; SYSTEM) — and on
  *            Today a floor worker NEVER by name, whatever the site's gate: the department (the brief's wall: "never a worker name")
  *   values   typed only (a life word, a date, a count, a picture): no price, cost or note reaches a value, whatever the grains
+ *   files    a row that names a priced file only for a reader who sees prices (./log rowsNamingPriced), as in the order's own log
  *   order    each row's `order`: ORDER (its SO- number) or REQUEST (its RQ- number, null while never sent) and its id
  *   baskets  owr-s2-32 step 2 (prototype office.js:51 "Basket B-0408" · "6 Packing → Ready to ship"): a floor row on an order (a basket
  *            moved, a move taken back, its route changed or set back) says its basket's code as the subject's label; a basket moved by
@@ -56,6 +59,7 @@ const unique = <T>(values: readonly T[]): T[] => [...new Set(values)]
 export async function latestChanges(caller: CommandCaller, query: { readonly limit: number }) {
   const context = officeContextOf(caller)
   const limit = Math.max(1, Math.min(LATEST_CHANGES_MAX, query.limit))
+  const sees = seesPrices(actorOf(context))
   return caller.withClient(async (client) => {
     const own = await ownOrdersOf(client, context)
     const kept: { row: AuditRead; order: OrderOfRow; label: string | null }[] = []
@@ -70,7 +74,8 @@ export async function latestChanges(caller: CommandCaller, query: { readonly lim
       })
       if (batch.length === 0) break
       before = batch[batch.length - 1]!.id
-      const rows = batch.map((row): AuditRead => ({ id: row.id, at: toUtcIso(row.at), audience: row.audience as LogAudience, actorId: row.actorId, action: row.action, recordType: row.recordType, recordId: row.recordId, before: row.before, after: row.after, reason: row.reason, siteId: row.siteId }))
+      const priced = sees ? new Set<string>() : await rowsNamingPriced(client, batch)
+      const rows = batch.filter((row) => !priced.has(row.id)).map((row): AuditRead => ({ id: row.id, at: toUtcIso(row.at), audience: row.audience as LogAudience, actorId: row.actorId, action: row.action, recordType: row.recordType, recordId: row.recordId, before: row.before, after: row.after, reason: row.reason, siteId: row.siteId }))
       const found = await ordersOfRows(client, rows)
       // Only the orders and requests the reader may see (the designer scope through on-the-order.ts), in SQL.
       const orderIds = unique([...found.values()].flatMap((entry) => (entry.kind === 'ORDER' ? [entry.id] : [])))

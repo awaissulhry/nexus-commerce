@@ -22,9 +22,10 @@ describe('s2-grid: one row = one product in ONE size (the Owner, O3)', () => {
   it('a size needs its pieces (a line keeps a size only with 1 piece or more)', () => {
     expect(gridRowKind(facts({ pieces: null }))).toEqual({ ok: false, refusal: 'SIZE_NEEDS_PIECES' })
   })
-  it('"Made to measure" in the Size cell is a made-to-measure line: its pieces are its people', () => {
+  it('"Made to measure" in the Size cell is a made-to-measure line: its pieces are its people, and it has no size of its own', () => {
     expect(gridRowKind(facts({ madeToMeasure: true, size: null, pieces: null }))).toEqual({ ok: true, kind: 'MADE_TO_MEASURE' })
-    expect(gridRowKind(facts({ madeToMeasure: true, size: null, pieces: 3 }))).toEqual({ ok: false, refusal: 'MTM_PIECES' })
+    expect(gridRowKind(facts({ madeToMeasure: true, size: null, pieces: 3 }))).toEqual({ ok: true, kind: 'MADE_TO_MEASURE' })
+    expect(gridRowKind(facts({ madeToMeasure: true, size: '48', pieces: 3 }))).toEqual({ ok: false, refusal: 'MTM_PIECES' })
   })
   it('the kind follows the row both ways as its cells fill (product, colour, then size and pieces)', () => {
     expect(gridRowKind(facts({ colourwayId: null, size: null, pieces: null }))).toEqual({ ok: true, kind: 'DESCRIBED' })
@@ -113,7 +114,28 @@ describe('s2-grid: a row laid over its line', () => {
     const people: GridLineCells = { ...old, kind: 'DESCRIBED', sizing: null, byPerson: true, sizes: [] }
     for (const line of [mtm, people]) expect(gridLineAfter(line, { note: 'x' }, offeredOf)).toEqual({ ok: true, kept: true, line: { ...line, note: 'x' } })
   })
-  it('why a row was refused is said in both languages; SIZE_TWICE names its size', () => {
+  it('session 2 PR 4: the number typed on a made-to-measure row counts its people; the line itself holds no number', () => {
+    const mtm: GridLineCells = { ...old, kind: 'MADE_TO_MEASURE', sizing: 'MADE_TO_MEASURE', byPerson: true, sizes: [] }
+    expect(gridLineAfter(null, { styleId: STYLE, colourwayId: COLOUR, madeToMeasure: true, pieces: 3 }, offeredOf)).toMatchObject({ ok: true, people: 3, line: { kind: 'MADE_TO_MEASURE', byPerson: true, quantity: null, sizes: [] } })
+    expect(gridLineAfter(mtm, { pieces: 5 }, offeredOf)).toEqual({ ok: true, kept: true, people: 5, line: mtm })
+    expect(gridLineAfter(mtm, { pieces: 5, colourwayId: null }, offeredOf)).toMatchObject({ ok: true, kept: false, people: 5, line: { kind: 'MADE_TO_MEASURE', colourwayId: null, quantity: null } })
+    // no number, or the cell the web sends with "Made to measure": its people stay
+    for (const row of [{ note: 'x' }, { madeToMeasure: true, size: null, pieces: null }]) expect(gridLineAfter(mtm, row, offeredOf)).not.toHaveProperty('people')
+  })
+  it('session 2 PR 4: a described row of 3 pieces made to measure is for 3 people; a size typed takes a row off made to measure, pieces alone do not', () => {
+    const tags = gridLineAfter(null, { description: 'Suits', pieces: 3 }, offeredOf)
+    const turned = tags.ok ? gridLineAfter(tags.line, { madeToMeasure: true }, offeredOf) : tags
+    expect(turned).toMatchObject({ ok: true, people: 3, line: { kind: 'MADE_TO_MEASURE', quantity: null } })
+    const off = turned.ok ? gridLineAfter(turned.line, { size: '48', pieces: 2 }, offeredOf) : turned
+    expect(off).toMatchObject({ ok: true, line: { kind: 'DESCRIBED', byPerson: false, sizes: [{ size: '48', quantity: 2 }] } })
+    expect(off).not.toHaveProperty('people')
+    expect(turned.ok && gridLineAfter(turned.line, { size: '48', madeToMeasure: true }, offeredOf)).toEqual({ ok: false, refusal: 'MTM_PIECES' })
+  })
+  it('why a row was refused is said in both languages; SIZE_TWICE names its size, PEOPLE_NAMED the people', () => {
+    expect(gridRowWords('PEOPLE_NAMED', '', { it: 'Anna, Persona 2', en: 'Anna, Person 2' })).toEqual({
+      it: 'Queste persone sono già compilate: Anna, Persona 2. Togliete quelle che non servono nella finestra delle persone, poi scrivete il numero.',
+      en: 'These people are already filled in: Anna, Person 2. Take off the ones you do not need in the people window, then type the number.',
+    })
     expect(gridRowWords('SIZE_TWICE', '48')).toEqual({ it: 'Questa riga ha già la taglia 48: cambiate lì i suoi pezzi.', en: 'This line already has size 48: change its pieces there.' })
     for (const code of GRID_ROW_CODES) expect(gridRowWords(code, 'x').en).not.toMatch(/[{}]/)
   })

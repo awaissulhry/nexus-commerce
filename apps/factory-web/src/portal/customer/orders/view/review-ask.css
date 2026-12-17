@@ -1,7 +1,7 @@
 /*
- * owr-s2-12 step 6 (S1's walk 49; prototype rec.js "Review and ask the factory" and its savebar) — the ONE window (760 px from a tablet up;
+ * owr-s2-12 step 6 (S1's walk 49; prototype rec.js "Review and ask the factory") — the ONE window (760 px from a tablet up;
  * a sheet below: the shell; its foot Cancel · Discard · Ask the factory, all at the right), its Before → After table, the confirmed-order
- * note; the dark bar floating at the foot of the Lines. DS tokens only: light and dark come from the tokens.
+ * note. DS tokens only: light and dark come from the tokens.
  * owr-s2-24: the window's 760 is its `width={760}` and Discard stands right beside the act through `beside` (owr-b-18) — no width or
  * foot-order rule here.
  */
@@ -18,10 +18,3 @@
 .fw-prv-note svg { flex: none; margin-top: var(--nds-space-2); }
 .fw-prv-note b { color: var(--nds-text-strong); }
 .nds-btn.fw-prv-discard { color: var(--nds-text-link); }
-
-/* the dark bar: floating at the foot of the Lines while asks wait */
-.fw-prv-bar { position: sticky; bottom: var(--nds-space-12); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-14); border-radius: var(--nds-radius-xl); background: var(--nds-tip-bg); color: var(--nds-tip-fg); box-shadow: var(--nds-shadow-pop); }
-.fw-prv-bar-n { font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-semibold); }
-.fw-prv-bar-grow { flex: 1; }
-.nds-btn.fw-prv-bar-btn { background: transparent; color: var(--nds-tip-fg); border-color: var(--nds-tip-fg); }
-.nds-btn.fw-prv-bar-btn:hover { opacity: 0.85; }

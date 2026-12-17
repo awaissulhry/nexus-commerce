@@ -69,7 +69,6 @@ describe('owr-s4-ns-take: no red bin on a window that takes something back (the 
       said('en', 'compliance-register-depth', 'public.withdrawTitle'), // Take the public notice down
       said('en', 'purchasing-orders-depth', 'withdraw.overrideTitle'), // Take the request back?
       said('en', 'sales-orders-depth', 'wait.withdrawTitle'), // Take back the request on {number}?
-      said('en', 'order-lines', 'removed.title'), // Lines taken out
       said('en', 'piecerates', 'publication.withdrawTitle'), // Withdraw this publication
       said('it', 'piecerates', 'publication.withdrawTitle'), // Ritira questa pubblicazione
       said('it', 'purchasing-orders-depth', 'withdraw.overrideTitle'), // Ritirare la richiesta?

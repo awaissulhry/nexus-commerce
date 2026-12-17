@@ -62,6 +62,8 @@ const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]
 const one = async <R = Json>(sql: string, values: unknown[] = []): Promise<R> => (await admin<R>(sql, values))[0]!
 
 const base = (id: string) => `/portal/order-requests/${id}`
+/** What the order made says beside it, in English. */
+const saidOf = (done: { readonly made: { readonly warnings: readonly { readonly en: string }[] } }): string => done.made.warnings.map((words) => words.en).join(' ')
 async function ok(who: Who, method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown, status = 200): Promise<Json> {
   const answer = await browsers[who].send(method, url, method === 'GET' ? undefined : (body ?? {}))
   expect(answer.status, `${who} ${method} ${url}: ${JSON.stringify(answer.body)}`).toBe(status)
@@ -190,7 +192,7 @@ describe('an Other row made a new product at Confirm (D3)', { timeout: SLOW_TEST
     expect(lines[0]).toMatchObject({ colour: 'Petrol blue', sizeText: '54 long', sizes: [{ size: '54', quantity: 1 }], customerNote: 'Made-up: name on the belt.' })
     expect(lines[0]!.note).not.toContain('name on the belt')
     expect(lines[1]).toMatchObject({ sizeText: null, sizes: [{ size: '50', quantity: 2 }] })
-    expect(done.made.warnings.join(' ')).toContain('54 long')
+    expect(saidOf(done)).toContain('54 long')
     // Every size of its lines has its SKU.
     expect((await admin('SELECT size FROM "Variant" WHERE "styleId" = $1 AND status = $2 ORDER BY size', [suits[0]!.id, 'ACTIVE'])).map((row) => row.size)).toEqual(['50', '54'])
     // The SAME files, on the order line, as they were filed.
@@ -208,7 +210,7 @@ describe('an Other row made a new product at Confirm (D3)', { timeout: SLOW_TEST
     const own = offered.rows[0]!.close[0]!
     const done = await confirm(office(), again.id, { newProducts: [{ key: 'a', name: 'Made-up Paddock suit', kind: 'suit' }], map: [{ lineId: again.lines[0]!, into: [{ newProductKey: 'a' }] }, { lineId: again.lines[1]!, into: [{ styleId: own.styleId, newColour: { name: 'petrol blue' } }] }] })
     expect(await stylesNamed(partyA, 'Made-up paddock suit')).toHaveLength(1)
-    expect(done.made.warnings.join(' ')).toContain(own.code)
+    expect(saidOf(done)).toContain(own.code)
 
     const theirs = await draft('bBuyer', [{ description: 'Made-up paddock suit', colourText: 'Red', sizes: [{ size: '50', quantity: 1 }] }])
     expect((await otherRows(office(), theirs.id)).rows[0]!.close).toEqual([])
@@ -402,8 +404,8 @@ describe('a size in own words on a line of our product', { timeout: SLOW_TEST_TI
       const long = { sizeText: '54 long', note: expect.stringContaining('Size asked: 54 long'), sizes: [{ size: '54', quantity: 2 }] }
       const words = { sizeText: 'as the sample', note: expect.stringContaining('Size asked: as the sample'), sizes: [{ size: sample, quantity: 2 }] }
       expect(await linesOf(done.made.salesOrderId!)).toMatchObject([long, words, long, words])
-      expect(done.made.warnings).toEqual(expect.arrayContaining([expect.stringMatching(/^Line 1: the size “54 long”.+made as size 54/), expect.stringMatching(/^Line 3: the size “54 long”.+made as size 54/)]))
-      expect(done.made.warnings.join(' ')).not.toContain('as the sample')
+      for (const line of [1, 3]) expect(done.made.warnings).toContainEqual({ it: expect.stringMatching(new RegExp(`^Riga ${line}: la taglia “54 long”.+come taglia 54`)), en: expect.stringMatching(new RegExp(`^Line ${line}: the size “54 long”.+made as size 54`)) })
+      expect(saidOf(done)).not.toContain('as the sample')
       expect(await product()).toEqual(before)
     })
   }
@@ -437,7 +439,7 @@ describe('a size in own words on a line of our product', { timeout: SLOW_TEST_TI
     expect(whole).toMatchObject({ sizeText: '50 × 1, 54 long × 1, as the sample × 1' })
     expect((whole!.sizes as Json[]).reduce((sum, row) => sum + (row.quantity as number), 0)).toBe(3)
     expect(part).toMatchObject({ sizeText: '54 long × 1', sizes: [{ size: '54', quantity: 1 }] })
-    expect(`${whole!.note} ${part!.note} ${done.made.warnings.join(' ')}`).not.toContain('Rider')
+    expect(`${whole!.note} ${part!.note} ${saidOf(done)}`).not.toContain('Rider')
     // The fourth person's size comes: the words of the third stay on the line.
     const version = (await one<{ version: number }>('SELECT version FROM "SalesOrder" WHERE id = $1', [orderId])).version
     await applyAmendment(office(SELLS), orderId, { version, lines: [{ id: whole!.id }, { id: part!.id, sizes: [{ size: '54', quantity: 1 }, { size: '50', quantity: 1 }] }] } as never)

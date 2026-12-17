@@ -8,6 +8,9 @@ import type { Words } from './rules'
  *   a person    a name (1 to 120), maybe a number (a race or shirt number, up to 10), a note (up to 1000), and ONE way to be
  *               measured: SIZE (a size of the range, 1 to 40), SHEET (a measurement sheet the customer uploaded to this draft:
  *               a MEASUREMENTS file of this request or one of its lines) or LATER (the customer sends it later)
+ *   no name yet (session 2 PR 4) a made-to-measure row typed "3" has 3 people before anyone names them: such a person is stored with an
+ *               EMPTY name, measured LATER and nothing else; its words come from its place in the list (personPlaceWords: "Person 2").
+ *               The number typed on the row adds and takes away only those (rosterChange); who is filled in goes by the people window
  *   a roster    at most PEOPLE_LIMITS.perLine people on one line, each in its place (seq: rows never jump); a measurement sheet on
  *               the line stands for a roster not typed ("People: in the attached sheet", review A5)
  *
@@ -33,7 +36,7 @@ export interface PersonInput {
 
 const blank = (value: string | null | undefined): boolean => value === undefined || value === null || value.trim() === ''
 
-/** The problems of a person's own shape (before it is written), in words for 400 issues. */
+/** The problems of a person's own shape (before it is written), in words for 400 issues: a person somebody fills in has a name. */
 export function personShapeProblems(person: PersonInput): string[] {
   const out: string[] = []
   const name = person.name.trim()
@@ -80,3 +83,51 @@ export const PEOPLE_WORDS = Object.freeze({
   TOO_MANY: { it: `Al massimo ${PEOPLE_LIMITS.perLine} persone su una riga: allegate una scheda misure per le altre.`, en: `At most ${PEOPLE_LIMITS.perLine} people on a line: attach a measurement sheet for the others.` },
   NOT_A_SHEET: { it: 'Scegliete una scheda misure caricata su questa bozza.', en: 'Choose a measurement sheet uploaded to this draft.' },
 } satisfies Record<string, Words>)
+
+// ---- session 2 PR 4: the number typed on a made-to-measure row ----------------------------------------------------------------------
+
+/** The words of a person with no name yet, by its place in the list (from 1). */
+export const personPlaceWords = (place: number): Words => ({ it: `Persona ${place}`, en: `Person ${place}` })
+
+/** A person as the number's rule reads it. */
+export interface RosterPerson {
+  readonly id: string
+  readonly name: string
+  readonly number: string | null
+  readonly measureBy: MeasureBy
+  readonly size: string | null
+  readonly measurementFileId: string | null
+  readonly note: string | null
+}
+
+/** A person nobody filled in yet: no name, number, note, size or sheet, measured later (the database's own rule on a SENT request). */
+export const isBlankPerson = (person: Omit<RosterPerson, 'id'>): boolean =>
+  blank(person.name) && blank(person.number) && blank(person.note) && blank(person.size) && person.measurementFileId === null && person.measureBy === 'LATER'
+
+/** How such a person is written. */
+export const BLANK_PERSON = Object.freeze({ name: '', number: null, measureBy: 'LATER', size: null, measurementFileId: null, note: null } as const satisfies Omit<RosterPerson, 'id'>)
+
+/** What the number typed does to the row's people; or why it does nothing. */
+export type RosterChange =
+  | { readonly ok: true; readonly add: number; readonly remove: readonly string[] }
+  | { readonly ok: false; readonly refusal: 'PEOPLE_FULL' }
+  /** People already filled in would have to go: who they are, in words ("Anna Rossi, Person 2"). */
+  | { readonly ok: false; readonly refusal: 'PEOPLE_NAMED'; readonly who: Words }
+
+/** At most this many names in a refusal; the others as "+ 4". */
+const NAMED_IN_WORDS = 5
+
+/**
+ * The roster (in its order) made `wanted` people long: more adds people with no name yet; fewer takes away only people nobody filled in, the
+ * last ones first; when people already filled in would have to go, nothing happens and the refusal says who they are.
+ */
+export function rosterChange(roster: readonly RosterPerson[], wanted: number): RosterChange {
+  if (wanted > PEOPLE_LIMITS.perLine) return { ok: false, refusal: 'PEOPLE_FULL' }
+  if (wanted >= roster.length) return { ok: true, add: wanted - roster.length, remove: [] }
+  const open = roster.filter(isBlankPerson)
+  const fewer = roster.length - wanted
+  if (open.length >= fewer) return { ok: true, add: 0, remove: open.slice(open.length - fewer).map((person) => person.id) }
+  const filled = roster.flatMap((person, index) => (isBlankPerson(person) ? [] : [blank(person.name) ? personPlaceWords(index + 1) : { it: person.name, en: person.name }]))
+  const say = (locale: 'it' | 'en'): string => [...filled.slice(0, NAMED_IN_WORDS).map((words) => words[locale]), ...(filled.length > NAMED_IN_WORDS ? [`+ ${filled.length - NAMED_IN_WORDS}`] : [])].join(', ')
+  return { ok: false, refusal: 'PEOPLE_NAMED', who: { it: say('it'), en: say('en') } }
+}

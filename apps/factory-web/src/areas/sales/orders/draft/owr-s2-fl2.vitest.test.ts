@@ -25,19 +25,16 @@ describe('owr-s2-fl2 row 7 — "Give the graphics to the designer" on a Draft or
 describe('owr-s2-fl2 row 9 — "Add a column…" on a Sent order\'s lines (prototype rec.js:385, oplus.js:100-119)', () => {
   const page = read('areas/sales/orders/draft/OfficeDraftPage.tsx')
 
-  it('the door: the Sent lines for who may change it (sentAdds); the handlers join the products-table actions there', () => {
-    const lines = read('areas/sales/orders/draft/view/SentLines.tsx')
-    expect(lines).toContain('columnsDoor: model.sentAdds,')
-    expect(lines).toContain('const actions = fromTable ? { ...fromTable, ...(ownColumns ?? {}) } : undefined')
-    expect(read('areas/sales/orders/draft/view/OfficeDraftView.tsx')).toContain('ownColumns={actions?.ownColumns')
+  it('the door is the grid\'s Columns window, on a Sent order as on a draft (the same handler)', () => {
+    expect(page.match(/onColumns: \(\) =>/g)).toHaveLength(1)
+    expect(read('lib/lines-grid/draft/DraftLinesGrid.tsx')).toMatch(/onAddColumn[=:][^\n]*actions\??\.onColumns/)
   })
 
-  it('the portal page\'s ONE window and port, the office door naming the customer; a value saves with its own version', () => {
+  it('the portal page\'s ONE window and port, the office door naming the customer; a value goes with its row (the grid\'s batch write)', () => {
     expect(page).toContain("ownColumnsPort(api, 'office', partyId)")
     expect(page).toContain("door: 'office', columns: ownWin.columns")
     expect(page).toContain("ownPort.useOnRequest(current.request.id, { version, columnIds: ids, ...(dropValues ? { dropValues: true } : {}) }, recordSchema, key)")
-    expect(page).toContain("ownPort.putValue({ line: { kind: 'REQUEST_LINE', id: lineId }, columnId, value, ...(version !== null ? { version } : {}) }")
-    expect(page).toContain('onOwnValue: (rowId, columnId, value, version) => saveOwnValue(rowId, columnId, value, version)')
+    expect(page).not.toContain('putValue')
   })
 })
 

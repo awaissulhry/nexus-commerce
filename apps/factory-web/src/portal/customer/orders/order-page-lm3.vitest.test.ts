@@ -6,14 +6,14 @@ import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import type { OrderLine } from './api'
 import { bandChipsOf, orderBandOf, orderTabsOf } from './band'
 import { orderRecord, orderWords, PREFIX } from './design-data'
-import { chargesOf, LIFE_STEPS, lifeOf, lifeSteps, lineGroupsOf, linesAnswerOf, nextStepOf, whereAnswerOf } from './overview/look'
+import { chargesOf, LIFE_STEPS, lifeOf, lifeSteps, nextStepOf, whereAnswerOf } from './overview/look'
 import { designScreen as recordScreen } from './record/fixtures'
 
 /**
  * owb-po-lm3 — the order page matches the prototype (LM.md; look/S1.md row 4; design `rec.js orderBand / orderBody('portal') /
  * linesTab`, `ui.js lifeLine / mockViewer`): the band (Orders, the subject, Late only), the tab row (a dot, a tinted count, no zero),
  * Overview in the design's order (the five steps, NEXT STEP, PROGRESS BY LINE, the flowing sections with an icon tile each) and Lines
- * (the answer band, one card per product + material, Charges, Totals). Run through heavy.sh.
+ * (the grid, Charges, Totals). Run through heavy.sh.
  */
 
 const draw = (id: string, locale: 'en' | 'it' = 'en') => render(createElement(recordScreen.view, { model: recordScreen.cases.find((item) => item.id === id)!.model }), locale)
@@ -121,30 +121,16 @@ describe('Overview in the design’s order (orderBody portal › overview)', () 
 describe('Lines in the design’s look (linesTab)', () => {
   const line = (over: Partial<OrderLine>): OrderLine => ({ ...orderRecord().lines[0]!, ...over })
 
-  // owr-b-83 (F16, W3): the card's material is the line's LEATHER (`material`), never its colourway (a Black and a Red Kangaroo line: one card).
-  it('one card per product + material, a charge is no line; the answer counts pieces, lines and charges', () => {
-    const style = { code: 'RS', name: 'Race suit' }
-    const lines = [line({ id: 'a', seq: 1, style, colourway: { code: 'BLK', name: 'Black' }, material: { name: 'Kangaroo' }, quantity: 1 }), line({ id: 'b', seq: 2, style, colourway: { code: 'RED', name: 'Red' }, material: { name: 'Kangaroo' }, quantity: 2 }), line({ id: 'c', seq: 3, style, colourway: { code: 'BLK', name: 'Black' }, material: null, quantity: 1 }), line({ id: 'f', seq: 4, kind: 'FEE', description: 'Rush fee', netAmount: 5000 } as never)]
-    const groups = lineGroupsOf(lines, en)
-    expect(groups.map((group) => [group.product, group.material, group.pieces])).toEqual([
-      ['Race suit', 'Kangaroo', 3],
-      ['Race suit', null, 1],
-    ])
+  it('a charge is no line: it stands under Charges with its amount', () => {
+    const lines = [line({ id: 'a' }), line({ id: 'f', seq: 4, kind: 'FEE', description: 'Rush fee', netAmount: 5000 } as never)]
     expect(chargesOf(lines)).toEqual([{ id: 'f', label: 'Rush fee', amount: 5000 }])
-    const answer = linesAnswerOf({ ...orderRecord(), lines }, en)
-    expect(answer.pieces).toBe('4 pieces')
-    expect(answer.rest).toBe('3 lines · 1 charge')
   })
 
-  it('the tab: the answer band, "After Confirm a change is an ask", a card per product with its material, Charges and Totals', () => {
+  it('the tab: the lines on the grid, then Charges and Totals (en + it)', () => {
     const text = textOf(draw('lines'))
-    expect(text).toMatch(/\d+ pieces? · \d+ lines? · \d+ charges?/)
-    expect(text).toContain('After Confirm a change is an ask')
-    expect(text).toContain('Charges')
-    expect(text).toContain('No extra charge.')
-    expect(text).toContain('Totals')
-    expect(draw('lines')).toContain('id="line-group-1"')
-    expect(textOf(draw('lines', 'it'))).toContain('Dopo la conferma una modifica è una richiesta')
+    expect(text).toMatch(/\d+ confirmed · \d+ pieces?/)
+    for (const words of ['Charges', 'No extra charge.', 'Totals', 'each change is an ask']) expect(text, words).toContain(words)
+    expect(textOf(draw('lines', 'it'))).toContain('ogni modifica è una richiesta')
   })
 })
 
