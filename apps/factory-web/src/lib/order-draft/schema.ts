@@ -29,7 +29,7 @@ export type RequestSource = (typeof SOURCES)[number]
 // SIZES_NOT_TOTAL, NO_PEOPLE, MTM_CLOSED, GARMENT_TYPE_GONE) parse too, so a draft with such a line never fails to read.
 export { PROBLEM_CODES }
 export type ProblemCode = (typeof PROBLEM_CODES)[number]
-export const NOTICE_CODES = ['PRICE_CHANGED', 'REVISION_CHANGED', 'SIZES_DROPPED', 'COLOUR_DISCONTINUED', 'STYLE_NOT_SOLD', 'MADE_TO_MEASURE', 'NO_SIZES_LEFT'] as const
+export const NOTICE_CODES = ['PRICE_CHANGED', 'REVISION_CHANGED', 'SIZES_DROPPED', 'COLOUR_DISCONTINUED', 'STYLE_NOT_SOLD', 'MADE_TO_MEASURE', 'NO_SIZES_LEFT', 'NO_SIZES_RECORDED'] as const
 export type NoticeCode = (typeof NOTICE_CODES)[number]
 export const APPROVALS = ['WAITING', 'APPROVED', 'REFUSED'] as const
 

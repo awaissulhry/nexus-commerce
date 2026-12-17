@@ -18,6 +18,7 @@ import type { CustomLineFields, DraftChoice, DraftFile, DraftFilePart, DraftReco
 import type { ModelStyle } from '../../../../lib/order-lines/model'
 import type { SaveFactoryPrice, SaveGridRows } from '../../../../lib/lines-grid/draft/model'
 import { NotSavedWindow } from '../../../../lib/lines-grid/draft/NotSavedWindow'
+import { useDraftFiles } from '../../../../lib/lines-grid/draft/use-draft-files'
 import { useLeaveLines, useSettledLines } from '../../../../lib/lines-grid/draft/use-settled-lines'
 import { DRAFT_NS, DraftDoorProvider, useDraftWords } from '../../../../lib/order-draft/words'
 import type { UploadRow } from '../../../../lib/order-draft/view/files'
@@ -31,10 +32,11 @@ import type { StyleDraftDraft } from '../../inquiries/model'
 import { DRAFT_AGAIN_TERM, DRAFT_FROM_TERM } from '../../inquiries/model' // owr-s2-ov1c (BLOCKS A3): Make order's landing
 import { listCustomerDrafts, type DraftRow } from '../../customers/record/drafts/api'
 import { officeDraftHref } from '../../customers/record/drafts/model'
-import { confirmDraft, createOfficeDraft, makeDraftStyle, officeDraftPort, readOfficeRequest, restrictRequest, type ConfirmAnswer, type OfficeRead } from './api'
+import { confirmDraft, createOfficeDraft, makeDraftStyle, officeDraftPort, readOfficeRequest, requestPreviewsRoute, restrictRequest, type ConfirmAnswer, type OfficeRead } from './api'
 import { useConfirmOrder } from './use-confirm-order' // owb-of5 step 4: the ONE Confirm window's state and send (the promised day)
 import { OfficeDraftView } from './view/OfficeDraftView'
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
+import { officeFileRoutes } from '../../../_shared/record-thread/file-acts-api'
 // ---- owb-of5 step 1 (L3: Draft and Sent keep this page; of5 puts the order band on it): the band's read (owb-of1 Shape) and the picture's ports
 import { giveToCustomersDesigner, readRequestBand, type RequestBand } from '../record/band/api'
 import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../../lib/record-picture/api'
@@ -602,6 +604,19 @@ function OfficeDraftContainer() {
     const id = recordRef.current?.request.id
     if (id) void write(`removeFile:${file.id}:${file.version}`, (_version, key) => port.removeFile(id, file.id, file.version, key))
   }
+  const gridFiles = useDraftFiles({
+    api,
+    route: record ? requestPreviewsRoute(record.request.id) : null,
+    request: record?.request ?? null,
+    held: held !== null,
+    routes: officeFileRoutes(api),
+    onTakeOut: removeFile,
+    again: () => {
+      const id = recordRef.current?.request.id
+      return id ? write('files:read', () => port.read(id)) : Promise.resolve()
+    },
+    failure: failureOf,
+  })
   const markLogo = (file: DraftFile, on: boolean) => {
     const id = recordRef.current?.request.id
     if (id) void write(`logo:${file.id}:${on}`, (version, key) => port.markFile(id, file.id, { version, part: on ? 'LOGO' : 'REFERENCE' }, key))
@@ -941,7 +956,7 @@ function OfficeDraftContainer() {
           onDoor: linesDoor.onDoor,
           files: {
             onAdd: (rowId, sheets, list) => void addFiles(sheets ? 'SHEET' : 'REFERENCE', list, rowId),
-            onRemove: removeFile,
+            each: gridFiles,
             uploads,
             sheetsOnly: record?.request.status === 'SENT' ? t('draftPage.files.sentSheets') : null,
             addHeld: held ?? (record && !uploadsOpenOf(record.request) ? t('draftPage.files.closed', { draft: draftMailName(record.request, t) }) : fileCap ? t(fileCap) : null),

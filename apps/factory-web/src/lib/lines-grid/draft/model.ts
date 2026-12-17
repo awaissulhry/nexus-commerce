@@ -59,17 +59,30 @@ export interface DraftGridLine {
   readonly shipTo: LineShipTo | null | undefined
   readonly shipToAddressId: string | null
   readonly choices: readonly DraftChoice[]
-  readonly files: readonly DraftFile[]
+  readonly files: readonly GridFile[]
+  /** Its files taken out: in its window under "Removed", never counted. */
+  readonly removedFiles: readonly RemovedGridFile[]
   readonly picture: string | null
 }
 
+/** A file of the draft; `sheet`: a measurement sheet (body data: never a small picture by itself, its own ways in and out). */
+export type GridFile = DraftFile & { readonly sheet?: boolean }
+export type RemovedGridFile = NonNullable<DraftViewRequest['removedFiles']>[number]
+
 /** The draft as the grid reads it: the price-free view (the money wall: prices come only from the host's `LinePrices`). */
-export type DraftGridRequest = Pick<DraftViewRequest, 'lines' | 'customLines' | 'files' | 'materials' | 'lineLayout'>
+export type DraftGridRequest = Pick<DraftViewRequest, 'lines' | 'customLines' | 'files' | 'removedFiles' | 'materials' | 'lineLayout'>
+
+/** The draft's live files, its sheets told apart. */
+export function gridFilesOf(request: Pick<DraftGridRequest, 'files'>): GridFile[] {
+  const files = draftFilesOf(request)
+  return [...files.logos, ...files.references, ...files.sheets.map((file): GridFile => ({ ...file, sheet: true }))]
+}
+/** Its files taken out (a measurement sheet is never one: it goes for good). */
+export const removedGridFilesOf = (request: Pick<DraftGridRequest, 'removedFiles'>): RemovedGridFile[] => (request.removedFiles ?? []).filter((file) => file.category !== 'MEASUREMENTS')
 
 export function draftGridLinesOf(request: DraftGridRequest, rows: readonly LineRow[], styles: readonly ModelStyle[]): DraftGridLine[] {
-  const files = draftFilesOf(request)
-  // A measurement sheet is never changed by the files' own routes (its `canChange` says no); the draft's own route takes it out.
-  const all = [...files.logos, ...files.references, ...files.sheets.map((file): DraftFile => ({ ...file, canChange: undefined }))]
+  const all = gridFilesOf(request)
+  const removed = removedGridFilesOf(request)
   const rowOf = new Map(rows.map((row) => [row.id, row]))
   const styleOf = new Map(styles.map((style) => [style.id, style]))
   type Base = Omit<DraftGridLine, 'id' | 'lineSize' | 'rowsOfLine' | 'person' | 'size' | 'pieces'>
@@ -107,6 +120,7 @@ export function draftGridLinesOf(request: DraftGridRequest, rows: readonly LineR
       shipToAddressId: line.shipToAddressId ?? null,
       choices: line.choices ?? [],
       files: all.filter((file) => file.lineId === line.id),
+      removedFiles: removed.filter((file) => file.lineId === line.id),
       picture: row.picture?.url ?? null,
     }
     perSize(base, line.key, line.sizes.filter((entry) => entry.quantity > 0), line.pieces > 0 ? line.pieces : null)
@@ -138,6 +152,7 @@ export function draftGridLinesOf(request: DraftGridRequest, rows: readonly LineR
       shipToAddressId: line.shipToAddressId ?? null,
       choices: line.choices ?? [],
       files: all.filter((file) => file.lineId === line.id),
+      removedFiles: removed.filter((file) => file.lineId === line.id),
       picture: row.picture?.url ?? null,
     }
     if (line.byPerson && line.people.length > 0 && !base.peopleOpen)
@@ -160,13 +175,28 @@ export function productFaceOfLine(line: DraftGridLine | null): ProductFace {
 }
 
 /**
- * The draft's files of a line as the files cell reads them: the live ones only (a removed file is in the draft's own `removedFiles`, so it
- * is never counted here). The draft's own route takes a file out, where the server's word allows it (`canChange.remove`: the customer, its
- * own files only; absent: as before). Rename · Replace · Put back come with the files' own routes (PR 4).
+ * The draft's files of a line as the files cell and its window read them: the live ones, then the ones taken out (Put back where the
+ * server says so). What may be done with each is the server's word, `canChange`. A measurement sheet, and a file whose read says
+ * nothing (an older answer), go by the draft's own route only: `own`, whether this reader may take such a one out now.
  */
-export function cellFilesOf(line: DraftGridLine | null, mayRemove: boolean): CellFile[] {
-  return (line?.files ?? []).map((file) => ({ id: file.id, name: file.locked ? null : file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes, status: file.status, canChange: { rename: false, replace: false, remove: mayRemove && file.canChange?.remove !== false } }))
+export function cellFilesOf(line: Pick<DraftGridLine, 'files' | 'removedFiles'> | null, own: boolean): CellFile[] {
+  return [
+    ...(line?.files ?? []).map((file): CellFile => ({
+      id: file.id,
+      name: file.locked ? null : file.originalName,
+      contentType: file.contentType,
+      sizeBytes: file.sizeBytes,
+      status: file.status,
+      personal: file.sheet === true,
+      canChange: byOwnRoute(file) ? { rename: false, replace: false, remove: own } : (file.canChange ?? null),
+    })),
+    ...(line?.removedFiles ?? []).map((file): CellFile => ({ id: file.id, name: file.name, contentType: file.contentType, sizeBytes: file.sizeBytes, status: file.status, removed: true, canChange: { remove: file.canPutBack === true } })),
+  ]
 }
+/** A file only the draft's own route takes out: a measurement sheet, or one whose read says nothing of what may be done. */
+const byOwnRoute = (file: GridFile): boolean => file.sheet === true || !file.canChange
+/** Which route takes a file out: on a draft always its own (who saved it last moves with it); on a sent one the file's. */
+export const takenOutBy = (file: GridFile, status: string): 'draft' | 'file' => (status === 'DRAFT' || byOwnRoute(file) ? 'draft' : 'file')
 
 /** The materials a row may pick: its own choice's options, the ones the customer may have, the ones this order's other rows name. */
 export function materialOptionsOf(line: DraftGridLine | null, offered: readonly string[], lines: readonly DraftGridLine[]): string[] {

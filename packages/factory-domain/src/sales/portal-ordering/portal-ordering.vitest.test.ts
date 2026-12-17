@@ -290,6 +290,10 @@ describe('reorder (SAL-072)', () => {
     expect(reorderPlan(past, null, true).addable).toBe(false)
     expect(reorderPlan({ ...past, kind: 'MADE_TO_MEASURE' }, now(), true).notices.map((entry) => entry.code)).toEqual(['MADE_TO_MEASURE'])
     expect(reorderPlan(past, now({ offered: ['48'] }), true)).toMatchObject({ addable: false, sizes: [] })
+    // An order line that names no size says so: never that its sizes are gone.
+    const codes = (sizes: typeof past.sizes) => reorderPlan({ ...past, sizes }, now({ offered: ['48'] }), false).notices.map((entry) => entry.code)
+    expect(codes(past.sizes)).toContain('NO_SIZES_LEFT')
+    expect(codes([]).filter((code) => code.startsWith('NO_SIZES'))).toEqual(['NO_SIZES_RECORDED'])
   })
 
   it('copies the customer’s own design that is not offered today with the sizes it had: never "no longer sold", never a price', () => {
@@ -298,7 +302,7 @@ describe('reorder (SAL-072)', () => {
     expect(gone).toMatchObject({ addable: false, needsColour: true, sizes: past.sizes })
     expect(gone.notices[0]!.words.en).toBe('Red is discontinued: choose another colour')
     expect(ownDesignPlan({ ...past, kind: 'MADE_TO_MEASURE' }, { name: 'Red', active: true }).notices.map((entry) => entry.code)).toEqual(['MADE_TO_MEASURE'])
-    expect(ownDesignPlan({ ...past, sizes: [] }, { name: 'Red', active: true })).toMatchObject({ addable: false, notices: [{ code: 'NO_SIZES_LEFT' }] })
+    expect(ownDesignPlan({ ...past, sizes: [] }, { name: 'Red', active: true })).toMatchObject({ addable: false, notices: [{ code: 'NO_SIZES_RECORDED' }] })
   })
 })
 

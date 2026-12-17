@@ -142,6 +142,7 @@
     "COLOUR_DISCONTINUED": "{colour} è fuori produzione — scegliete un altro colore",
     "MADE_TO_MEASURE": "Un capo su misura non si riordina da qui: chiedetecelo",
     "NO_SIZES_LEFT": "Nessuna delle sue taglie è ancora offerta",
+    "NO_SIZES_RECORDED": "Su quell'ordine le taglie non sono indicate: aggiungete il prodotto e scrivete le taglie",
     "PRICE_ANY": "Il prezzo è cambiato da quell'ordine",
     "PRICE_CHANGED": "Prezzo ora {now} (era {was})",
     "REVISION_CHANGED": "Ora prodotto a una revisione più recente del modello",

@@ -233,10 +233,12 @@ export function noticeWords(code: NoticeCode, facts: NoticeFacts, kit: WordsKit)
       return t('notice.MADE_TO_MEASURE')
     case 'NO_SIZES_LEFT':
       return t('notice.NO_SIZES_LEFT')
+    case 'NO_SIZES_RECORDED':
+      return t('notice.NO_SIZES_RECORDED')
   }
 }
 
-export const noticeTone = (code: NoticeCode): 'info' | 'warning' | 'danger' => (code === 'PRICE_CHANGED' || code === 'REVISION_CHANGED' ? 'info' : code === 'STYLE_NOT_SOLD' || code === 'MADE_TO_MEASURE' || code === 'NO_SIZES_LEFT' ? 'danger' : 'warning')
+export const noticeTone = (code: NoticeCode): 'info' | 'warning' | 'danger' => (code === 'PRICE_CHANGED' || code === 'REVISION_CHANGED' ? 'info' : code === 'STYLE_NOT_SOLD' || code === 'MADE_TO_MEASURE' || code === 'NO_SIZES_LEFT' || code === 'NO_SIZES_RECORDED' ? 'danger' : 'warning')
 
 // ── the send ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 export interface WriteFacts {

@@ -11,7 +11,8 @@ import { START_LAYOUT, type GridLayout } from '../labels'
 import { gridRowsOf, type CellInput, type LinesGridColumn, type RowWrite } from '../model'
 import { parseTsv, pastePlan, writesOfPaste } from '../paste'
 import { lineAddressOf, missingPartOf } from './DeliverWindow'
-import { AS_ORDER, CELL_OF_CODE, cellFilesOf, cellOfVerdict, choicesWithMaterial, copyOfRow, draftGridLinesOf, inputOfWrite, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, sizesOutOf, takeOutOf, TYPED_ADDRESS, writeDraftRows, writeWithFactoryPrices, type DraftGridLine, type RowInputContext } from './model'
+import { liveFiles, removedFiles } from '../../files-cell/model'
+import { AS_ORDER, CELL_OF_CODE, cellFilesOf, cellOfVerdict, choicesWithMaterial, copyOfRow, draftGridLinesOf, gridFilesOf, takenOutBy, inputOfWrite, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, sizesOutOf, takeOutOf, TYPED_ADDRESS, writeDraftRows, writeWithFactoryPrices, type DraftGridLine, type RowInputContext } from './model'
 import { createRowProducts } from './row-product'
 
 const record = kindsRecord()
@@ -368,12 +369,27 @@ describe('a row’s files with session 3’s answers (s3-files)', () => {
   it('a file this reader may not remove (the factory’s, on the portal) has no Remove; its own has; a sheet goes by the draft’s own route', () => {
     const [row] = linesOf({ lines: [line], customLines: [], files: { logos: [], references: [file('mine', { canChange: { rename: true, replace: true, remove: true } }), file('theirs', { canChange: no }), file('older')], sheets: [file('sheet', { canChange: no })] } })
     expect(cellFilesOf(row!, true).map((entry) => [entry.id, entry.canChange?.remove])).toEqual([['mine', true], ['theirs', false], ['older', true], ['sheet', true]])
-    expect(cellFilesOf(row!, false).every((entry) => entry.canChange?.remove === false)).toBe(true)
+    // Where the draft's own route is closed (a sent order's line by size), only the file's own right is left.
+    expect(cellFilesOf(row!, false).map((entry) => [entry.id, entry.canChange?.remove])).toEqual([['mine', true], ['theirs', false], ['older', false], ['sheet', false]])
   })
-  it('a removed file is never a file of the row: it is not shown and not counted', () => {
+  it('each act is the server’s word for that file; a sheet is drawn by a press only and is changed in no other way', () => {
+    const [row] = linesOf({ lines: [line], customLines: [], files: { logos: [file('logo', { canChange: { rename: true, replace: false, remove: false } })], references: [], sheets: [file('sheet', { canChange: { rename: true, replace: true, remove: true } })] } })
+    expect(cellFilesOf(row!, true).map((entry) => [entry.id, entry.personal, entry.canChange])).toEqual([
+      ['logo', false, { rename: true, replace: false, remove: false }],
+      ['sheet', true, { rename: false, replace: false, remove: true }],
+    ])
+  })
+  it('Remove on a draft is the draft’s own route (the file is kept, its saver is noted); on a sent order the file’s, its sheets still the draft’s', () => {
+    const [mine] = gridFilesOf({ files: { logos: [], references: [file('mine', { canChange: { rename: true, replace: true, remove: true } })], sheets: [] } })
+    const [sheet] = gridFilesOf({ files: { logos: [], references: [], sheets: [file('sheet', { canChange: no })] } })
+    expect([takenOutBy(mine!, 'DRAFT'), takenOutBy(mine!, 'SENT'), takenOutBy(sheet!, 'SENT')]).toEqual(['draft', 'file', 'draft'])
+  })
+  it('a file taken out is not counted; its window shows it under Removed, with Put back where the server says so', () => {
     const removed = { id: 'gone', lineId: line.id, name: 'gone.pdf', kind: 'DOCUMENT', category: null, contentType: 'application/pdf', sizeBytes: 10, status: 'REMOVED', removedAt: '2026-12-17T10:00:00Z' }
-    const [row] = linesOf({ lines: [line], customLines: [], files: { logos: [], references: [file('here')], sheets: [] }, removedFiles: [removed] })
-    expect(cellFilesOf(row!, true).map((entry) => entry.id)).toEqual(['here'])
+    const [row] = linesOf({ lines: [line], customLines: [], files: { logos: [], references: [file('here')], sheets: [] }, removedFiles: [{ ...removed, canPutBack: true }, { ...removed, id: 'factorys' }, { ...removed, id: 'sheet', category: 'MEASUREMENTS' }, { ...removed, id: 'other-line', lineId: 'x' }] })
+    const files = cellFilesOf(row!, true)
+    expect(liveFiles(files).map((entry) => entry.id)).toEqual(['here'])
+    expect(removedFiles(files).map((entry) => [entry.id, entry.canChange])).toEqual([['gone', { remove: true }], ['factorys', { remove: false }]])
   })
 })
 

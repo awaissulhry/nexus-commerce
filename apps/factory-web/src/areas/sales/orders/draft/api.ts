@@ -95,6 +95,9 @@ export const restrictRequest = (api: ApiClient, id: string, body: { readonly ver
 export const confirmDraft = (api: ApiClient, id: string, body: ConfirmBody, idempotencyKey: string = newIdempotencyKey()): Promise<ConfirmAnswer> =>
   api.post(`${path(id)}/confirm`, { body, schema: confirmAnswer, idempotencyKey })
 
+/** The small pictures of the request's files, many in one call (lib/files-cell). */
+export const requestPreviewsRoute = (id: string): string => `${path(id)}/files/previews`
+
 const otherRowsSchema = z.object({ mayMake: z.boolean(), rows: z.array(z.object({ lineId: z.string(), words: z.string().nullable(), kind: otherKindSchema, close: z.array(closeProductSchema) })) })
 export type OtherRows = z.infer<typeof otherRowsSchema>
 /** Session 2 PR 4 (D3, N13): the rows that name no product yet — their words, their kind, "Did you mean …?", and whether this reader may make one. */

@@ -13,7 +13,7 @@ import { fetchCatalogue, fetchStyle } from '../catalogue/api'
 import { useModelStyles } from '../catalogue/use-model-styles'
 import { saveText, useOffline } from '../orders/hooks'
 import { useDraftBook } from '../orders/book-doors' // owr-s2-7 step 1: For your customer
-import { fetchOrder } from '../orders/api' // owr-portal-fa (L3): the remade order's subject
+import { fetchOrder, portalFileRoutes } from '../orders/api' // owr-portal-fa (L3): the remade order's subject
 import { SENT_TERM } from '../orders/sheet/model' // owr-portal-fa (H1): Orders' green line after Send
 import {
   addLines,
@@ -25,6 +25,7 @@ import {
   fileContent,
   portalDraftPort,
   reorderInto,
+  requestPreviewsRoute,
   sendDraft,
   SHEET_MAX_BYTES,
   templateHref,
@@ -87,6 +88,7 @@ import { TYPING_PAUSE_MS, changedByOf, headerOnDraft, draftMailName, draftViewOf
 import type { RowVerdict, SavedBy } from '../../../lib/order-draft/schema'
 import type { SaveGridRows } from '../../../lib/lines-grid/draft/model'
 import { NotSavedWindow } from '../../../lib/lines-grid/draft/NotSavedWindow'
+import { useDraftFiles } from '../../../lib/lines-grid/draft/use-draft-files'
 import { useSettledLines } from '../../../lib/lines-grid/draft/use-settled-lines'
 import { piecesOpenOf, type PiecesMode } from '../../../lib/order-draft/view/RowWindows'
 import { CUSTOM_LINE_LIMITS, ORDERING_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/rules'
@@ -1081,6 +1083,16 @@ function NewOrderContainer() {
     const id = recordRef.current?.request.id
     if (id) void write(`removeFile:${file.id}:${file.version}`, (_version, key) => port.removeFile(id, file.id, file.version, key))
   }
+  const gridFiles = useDraftFiles({
+    api,
+    route: record ? requestPreviewsRoute(record.request.id) : null,
+    request: record?.request ?? null,
+    held: heldWords !== null,
+    routes: portalFileRoutes(api),
+    onTakeOut: removeFile,
+    again: refreshFiles,
+    failure: failureOf,
+  })
   // ---- end F-CP-151
 
   // ── the band ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1433,7 +1445,7 @@ function NewOrderContainer() {
             saved: request ? savedWhenOf(request, dw.t, { time: words.time, day: words.day, today }) : null,
             files: {
               onAdd: (rowId, sheets, list) => void addFiles(sheets ? 'SHEET' : 'REFERENCE', list, rowId),
-              onRemove: removeFile,
+              each: gridFiles,
               uploads,
               // D14: while uploads from outside are closed, the e-mail way naming the draft (the mail's own words).
               addHeld: heldWords ?? (record && !uploadsOpenOf(record.request) ? dw.t('draftPage.files.closed', { draft: draftName }) : fileCap ? dw.t(fileCap) : null),

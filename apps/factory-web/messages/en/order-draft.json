@@ -142,6 +142,7 @@
     "COLOUR_DISCONTINUED": "{colour} is discontinued — choose another colour",
     "MADE_TO_MEASURE": "A made-to-measure unit is not reordered here: ask us",
     "NO_SIZES_LEFT": "None of its sizes is offered any more",
+    "NO_SIZES_RECORDED": "That order does not say its sizes: add the product and type the sizes",
     "PRICE_ANY": "The price changed since that order",
     "PRICE_CHANGED": "Price now {now} (was {was})",
     "REVISION_CHANGED": "Now made to a newer revision of the style",
