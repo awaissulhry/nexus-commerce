@@ -308,7 +308,7 @@ export const BRAND_PRODUCTION_RULES: readonly FanOutRule[] = Object.freeze([
       if (!customer) return []
       const orders = await ownOrders(context, customer.id, [event.orderId])
       const notice = askOfficeNotice('CHANGE', false)
-      return orderDrafts(context, customer, orders, () => notice, { batchId: null })
+      return orderDrafts(context, customer, orders, () => notice, { batchId: null, answerers: true })
     },
   },
   {

@@ -48,7 +48,8 @@ export const LINE_ASK_WORDS: Readonly<Record<LineAskStatus, Words>> = Object.fre
 const ANSWERED: Readonly<Record<Exclude<LineAskStatus, 'ASKED'>, Words>> = Object.freeze({
   CONFIRMED: { it: 'La fabbrica ha già confermato questa riga.', en: 'The factory already confirmed this line.' },
   REFUSED: { it: 'La fabbrica ha già rifiutato questa riga.', en: 'The factory already refused this line.' },
-  WITHDRAWN: { it: 'Il cliente ha ritirato questa riga.', en: 'The customer took this line back.' },
+  // By the customer, or with its order when that ended.
+  WITHDRAWN: { it: 'Questa riga è stata ritirata.', en: 'This line was taken back.' },
 })
 const STILL_WAITS: Words = Object.freeze({ it: 'Questa riga attende ancora la fabbrica: cambiatela, non chiedetela di nuovo.', en: 'This line still waits for the factory: change it, do not ask again.' })
 const IS_A_LINE: Words = Object.freeze({ it: "Questa riga è già nell'ordine.", en: 'This line is already on the order.' })

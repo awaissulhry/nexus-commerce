@@ -98,7 +98,7 @@ async function thrown(work: Promise<unknown>): Promise<Json> {
 
 let orderId: string, style: string, colour: string, address: string
 const asksUrl = () => `/portal/sales-orders/${orderId}/line-asks`
-const rowOf = (key: string, over: Json = {}) => ({ key, kind: 'CATALOGUE', styleId: style, colourwayId: colour, size: '52', quantity: 2, ...over })
+const rowOf = (key: string, over: Json = {}) => ({ key, kind: 'CATALOGUE', styleId: style, colourwayId: colour, size: '52', pieces: 2, ...over })
 const ask = async (key: string, over: Json = {}): Promise<Json> => {
   const answer = await ok('buyer', 'PUT', `${asksUrl()}/rows`, { rows: [rowOf(key, over)] })
   expect(answer.rows, JSON.stringify(answer.rows)).toMatchObject([{ key, ok: true }])
@@ -165,7 +165,7 @@ describe('the customer asks (O1, N10)', { timeout: SLOW_TEST_TIMEOUT_MS }, () =>
     const answer = await ok('buyer', 'PUT', `${asksUrl()}/rows`, { rows: [rowOf('r1', { note: 'The logo on the hump' }), { key: 'r2', kind: 'DESCRIBED', description: 'A made-up bag' }, { key: 'r3', kind: 'CATALOGUE' }] })
     expect(answer.rows.map((row: Json) => [row.key, row.ok])).toEqual([['r1', true], ['r2', true], ['r3', false]])
     expect(JSON.stringify(answer)).not.toMatch(/price/i)
-    const again = await ok('buyer', 'PUT', `${asksUrl()}/rows`, { rows: [rowOf('r1', { quantity: 5, note: 'The logo on the hump' })] })
+    const again = await ok('buyer', 'PUT', `${asksUrl()}/rows`, { rows: [rowOf('r1', { pieces: 5, note: 'The logo on the hump' })] })
     expect(again.rows[0].askId).toBe(answer.rows[0].askId)
     expect(again.asks.filter((entry: Json) => entry.clientKey === 'r1')).toMatchObject([{ pieces: 5, version: 2, status: 'ASKED' }])
     expect(await lineCount()).toBe(before)
@@ -174,7 +174,7 @@ describe('the customer asks (O1, N10)', { timeout: SLOW_TEST_TIMEOUT_MS }, () =>
   it('a write with every row refused answers each row in words and writes nothing', async () => {
     const written = async () => (await admin<{ asks: number; audits: number }>(`SELECT (SELECT count(*)::int FROM "OrderLineAsk") AS asks, (SELECT count(*)::int FROM "AuditLog") AS audits`))[0]
     const before = await written()
-    const refused = await ok('buyer', 'PUT', `${asksUrl()}/rows`, { rows: [{ key: 'none-1', kind: 'CATALOGUE' }, { key: 'none-2', askId: newId(), quantity: 3 }, { key: 'none-3', kind: 'DESCRIBED' }] })
+    const refused = await ok('buyer', 'PUT', `${asksUrl()}/rows`, { rows: [{ key: 'none-1', kind: 'CATALOGUE' }, { key: 'none-2', askId: newId(), pieces: 3 }, { key: 'none-3', kind: 'DESCRIBED' }] })
     expect(refused.rows.map((row: Json) => [row.key, row.ok])).toEqual([['none-1', false], ['none-2', false], ['none-3', false]])
     expect(refused.rows[1]).toMatchObject({ code: 'LINE_NOT_FOUND' })
     for (const row of refused.rows) expect(row.words.en.length + row.words.it.length).toBeGreaterThan(0)
@@ -318,7 +318,7 @@ describe('the factory answers', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   })
 
   it('names every gap of a row in words, and takes what the office picks; a size in words is one size, the words kept and said', async () => {
-    const answer = await ok('buyer', 'PUT', `${asksUrl()}/rows`, { rows: [{ key: 'other', kind: 'DESCRIBED', description: 'A made-up jacket for the kart team', size: 'between M and L', quantity: 1 }] })
+    const answer = await ok('buyer', 'PUT', `${asksUrl()}/rows`, { rows: [{ key: 'other', kind: 'DESCRIBED', description: 'A made-up jacket for the kart team', size: 'between M and L', pieces: 1 }] })
     const mine = answer.asks.find((entry: Json) => entry.id === answer.rows[0].askId) as Json
     expect(mine.missing.map((gap: Json) => gap.code)).toEqual(['PRODUCT', 'COLOUR'])
     const gaps = await thrown(confirmAsks(office(), orderId, { askCustomer: false, asks: [{ askId: mine.id, version: mine.version }] }, undefined, h.clock))
@@ -345,7 +345,7 @@ describe('the factory answers', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('the customer\'s own draft design: its colour and size are added by the Confirm of two asks, once, by a person who may not manage products', async () => {
     const design = (await ok('buyer', 'POST', '/portal/catalogue/designs', { name: 'Made-up dusk suit', kind: 'suit' }, 201)).styleId as string
     const size = (await one<{ code: string }>(`SELECT z.code FROM "Size" z JOIN "Style" s ON s."sizeScaleId" = z."scaleId" WHERE s.id = $1 AND z.status = 'ACTIVE' ORDER BY z.seq, z.code LIMIT 1`, [design])).code
-    const rows = ['design-1', 'design-2'].map((key) => ({ key, kind: 'DESCRIBED', description: 'Made-up dusk suit', colourText: 'Petrol blue', size, quantity: 1 }))
+    const rows = ['design-1', 'design-2'].map((key) => ({ key, kind: 'DESCRIBED', description: 'Made-up dusk suit', colourText: 'Petrol blue', size, pieces: 1 }))
     const answer = await ok('buyer', 'PUT', `${asksUrl()}/rows`, { rows })
     const mine = answer.rows.map((row: Json) => answer.asks.find((entry: Json) => entry.id === row.askId)) as Json[]
     const state = () => one(`SELECT status::text AS status, sizes, (SELECT coalesce(json_agg(c.name), '[]') FROM "Colourway" c WHERE c."styleId" = s.id) AS colours FROM "Style" s WHERE s.id = $1`, [design])
@@ -359,7 +359,7 @@ describe('the factory answers', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(done.confirmed.lines).toHaveLength(2)
     expect(await state()).toEqual({ status: 'DRAFT', sizes: [size], colours: ['Petrol blue'] })
     // The next ask names no colour, and the design has one now: the person picks it.
-    const next = (await ok('buyer', 'PUT', `${asksUrl()}/rows`, { rows: [{ key: 'design-3', kind: 'DESCRIBED', description: 'Made-up dusk suit', size, quantity: 1 }] }))
+    const next = (await ok('buyer', 'PUT', `${asksUrl()}/rows`, { rows: [{ key: 'design-3', kind: 'DESCRIBED', description: 'Made-up dusk suit', size, pieces: 1 }] }))
     const third = next.asks.find((entry: Json) => entry.id === next.rows[0].askId) as Json
     const gap = await thrown(confirmAsks(office(), orderId, { askCustomer: false, asks: [{ askId: third.id, version: third.version, styleId: design }] }, undefined, h.clock))
     expect(gap.issues.map((issue: Json) => issue.path)).toEqual(['body/asks/0/colourwayId'])

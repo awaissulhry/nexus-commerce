@@ -44,7 +44,7 @@ import { BATCH_ASK_KINDS } from '../production-brand/bulk'
  * write (ids and the answer only: never the line's words, its address, the refusal's reason or a price):
  *
  *   order_line_ask.asked      new lines asked, or waiting ones changed
- *   order_line_ask.withdrawn  one taken back by the customer while it waited
+ *   order_line_ask.withdrawn  one taken back by the customer while it waited, or those that waited when their order ended
  *   order_line_ask.answered   confirmed (the order lines they became, the amendment) or refused
  */
 
@@ -135,7 +135,7 @@ export const events = [
   defineEvent({
     type: 'order_line_ask.withdrawn',
     context: 'sales-change-requests',
-    description: 'The customer took back a new line it had asked for, before the factory answered.',
+    description: 'The customer took back a new line it had asked for, before the factory answered; or its order ended (closed, cancelled by the system) while it waited.',
     payload: z.strictObject({ orderId: z.uuid(), partyId: z.uuid(), askIds: z.array(z.uuid()).min(1).max(200) }),
     live: live(['orderId']),
   }),
