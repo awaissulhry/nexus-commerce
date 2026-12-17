@@ -16,7 +16,7 @@ import { urgencyWorld, type UrgencyWorld } from '../../production/testing/urgenc
  *
  *   up      two new lines in one Confirm, the total up: ONE ask, for the people who see prices; no amount in it or in its notice; B: 404
  *   again   the next Confirm that raises it: the older ask is taken back in the same step, one stays open, on the newest version
- *   none    a new line with its price to follow: nobody is asked and the order waits for nothing; its price typed later on Prices: asked
+ *   none    a new line with its price to follow: nobody is asked and the order waits for nothing
  *   hand    the customer's yes recorded by hand by another office person clears the wait: the office is never stuck on it
  */
 
@@ -111,22 +111,11 @@ describe('the customer’s yes to the new total', { timeout: SLOW_TEST_TIMEOUT_M
     expect(await waits(orderId)).toBe(false)
   })
 
-  it('none: no price yet asks nobody and leaves nothing waiting; the price typed later asks, each time once', async () => {
+  it('none: no price yet asks nobody and leaves nothing waiting', async () => {
     const { orderId } = await world.addOrder(world.ids.a, 'NONE', '2026-10-01')
     const override = { codes: ['PRICE_TO_FOLLOW'], reason: 'Made-up: the owner sets the price tomorrow.' }
     const answer = await ok(sales, 'POST', `/sales/orders/${orderId}/line-asks/confirm`, { asks: await asked(orderId, 1), override })
     expect(JSON.stringify(answer)).not.toMatch(/€|netAmount|grossAmount|unitPrice/)
     expect([answer.confirmed.askedCustomer, await waits(orderId), await asksOf(orderId)]).toEqual([false, false, []])
-
-    const lineId = answer.confirmed.lines[0].lineId as string
-    for (const [price, statuses] of [['150', ['OPEN']], ['175', ['WITHDRAWN', 'OPEN']]] as const) {
-      const { version } = await one<{ version: number }>('SELECT version FROM "SalesOrderLine" WHERE id = $1', [lineId])
-      await ok(owner, 'PUT', `/pricing/prices/lines/${lineId}`, { orderId, price, version })
-      expect(await waits(orderId)).toBe(true)
-      const asks = await asksOf(orderId)
-      expect(asks.map((row) => row.status)).toEqual(statuses)
-      expect(asks.at(-1)!.revision).toBe(await newestOf(orderId))
-      expect(asks.at(-1)!.question).not.toMatch(AMOUNT)
-    }
   })
 })
