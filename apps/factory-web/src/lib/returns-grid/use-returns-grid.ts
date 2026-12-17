@@ -11,6 +11,7 @@ import {
   photoIdsIn,
   photoOrderRequest,
   PICTURES_MAX,
+  picturesLacking,
   picturesWanted,
   portalSheetOf,
   readHistory,
@@ -55,7 +56,8 @@ import { CHANGED_MEANWHILE, CHANGED_NOT_READ, isStaleVersion, needsReading, refu
  * THE READ: at once on the first view, on a tab and on the door's own key (the office's customer); a search 300 ms after the last key; a
  * burst of live changes once, 400 ms after its last, and the rows it changed flash. A failed read ALWAYS says so (`state` 'failed': the
  * page's words with Try again); what was read for the same terms stays under them, a read of other terms is dropped. The rows first, then
- * their small pictures (they live 60 seconds: `renewPictures` asks for the ended ones again).
+ * their small pictures (they live 60 seconds: `renewPictures` asks for the ended ones again; a photo just sent has none for some seconds: it
+ * is asked for again, PICTURE_AGAIN_MS).
  *
  * THE WRITER (`returnsActsOf`, no React): the writes of one case stand in line, never two at once, each with the version after the one
  * before; a write the case had moved away from is read again and tried ONCE more, only while the cell it changes still holds what the
@@ -384,6 +386,8 @@ export interface ReturnsGridState {
 
 const SEARCH_MS = 300
 const LIVE_MS = 400
+/** A photo with no small picture yet is asked for again after these waits, then no more (a HEIC never gets one). */
+const PICTURE_AGAIN_MS = [2_000, 6_000, 15_000] as const
 /** How long a changed row flashes (as the Prices sheet's). */
 const FLASH_MS = 1600
 
@@ -416,12 +420,17 @@ export function useReturnsGrid(door: ReturnsGridDoor, tab: Tab, q: string): Retu
   /** The case just made here, until a read holds it. */
   const made = useRef<string | null>(null)
   const liveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** The photos with no small picture yet, with how often they were asked for again (picturesLacking's keys). */
+  const pictureTries = useRef(new Map<string, number>())
+  const pictureTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const loadPictures = useCallback(async (value: Grid, signal: AbortSignal): Promise<void> => {
+  const loadPictures = useCallback(async (value: Grid, signal: AbortSignal, again?: readonly string[]): Promise<void> => {
     const { door: side, api } = doorRef.current
-    const wanted = picturesWanted(value, picturesRef.current, Date.now())
-    if (wanted.length > 0) setPictureState('loading')
+    if (pictureTimer.current) clearTimeout(pictureTimer.current)
+    const wanted = again ?? picturesWanted(value, picturesRef.current, Date.now())
+    // Asked for again: the rows stand as they are, nothing says "loading".
+    if (wanted.length > 0 && !again) setPictureState('loading')
     try {
       for (let from = 0; from < wanted.length; from += PICTURES_MAX) {
         const have = await readPictures(api, side, value, wanted.slice(from, from + PICTURES_MAX), picturesRef.current, signal)
@@ -430,6 +439,17 @@ export function useReturnsGrid(door: ReturnsGridDoor, tab: Tab, q: string): Retu
         setPictures(have)
       }
       setPictureState('ready')
+      const tries = (key: string): number => pictureTries.current.get(key) ?? 0
+      const lacking = picturesLacking(value, picturesRef.current).filter(({ key }) => tries(key) < PICTURE_AGAIN_MS.length)
+      if (lacking.length === 0) return
+      pictureTimer.current = setTimeout(
+        () => {
+          if (signal.aborted) return
+          for (const { key } of lacking) pictureTries.current.set(key, tries(key) + 1)
+          void loadPictures(value, signal, lacking.map(({ id }) => id))
+        },
+        PICTURE_AGAIN_MS[Math.min(...lacking.map(({ key }) => tries(key)))],
+      )
     } catch {
       if (!signal.aborted) setPictureState('failed')
     }
@@ -506,6 +526,7 @@ export function useReturnsGrid(door: ReturnsGridDoor, tab: Tab, q: string): Retu
       control.current?.abort()
       if (liveTimer.current) clearTimeout(liveTimer.current)
       if (flashTimer.current) clearTimeout(flashTimer.current)
+      if (pictureTimer.current) clearTimeout(pictureTimer.current)
     }
   }, [])
 

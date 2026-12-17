@@ -47,6 +47,13 @@
   object-fit: contain;
 }
 
+/* a number longer than its column ends in …, its tip says it whole */
+.fw-rgr-id > .fw-prs-door {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* no chevron where there is nothing to open: the number stays in line with the others */
 .fw-rgr-nochev {
   flex: none;
@@ -133,6 +140,12 @@
   font-weight: var(--nds-font-weight-bold);
   line-height: 17px;
   white-space: nowrap;
+}
+
+/* in a two-line cell the tag stands on the words' own line and makes it no taller */
+.fw-rgr-clamp > .fw-rgr-free {
+  line-height: 13px;
+  vertical-align: text-bottom;
 }
 
 /* ---- the photos cell: DS MediaStrip (first = main) and the camera that adds ---- */
@@ -457,6 +470,11 @@
   margin: 0;
   font-weight: var(--nds-font-weight-semibold);
   overflow-wrap: anywhere;
+}
+/* the words of a reason, under it and its lock */
+.fw-rgr-card-fields dd > .fw-rgr-card-sub {
+  display: block;
+  font-weight: var(--nds-font-weight-normal);
 }
 .fw-rgr-card-same {
   display: flex;

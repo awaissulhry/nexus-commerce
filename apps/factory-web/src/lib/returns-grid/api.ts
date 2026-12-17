@@ -259,6 +259,18 @@ export function picturesWanted(grid: Grid, have: Pictures, now: number): string[
     .map((item) => item.id)
 }
 
+/**
+ * The returns with a photo that was asked for and has no small picture: the worker makes it some seconds after the upload (and never for a
+ * HEIC). `key` names the photos it lacks: the same key asked again is one more try, another photo is a new one.
+ */
+export function picturesLacking(grid: Grid, have: Pictures): { readonly id: string; readonly key: string }[] {
+  return (grid.cases as readonly (PortalCase | OfficeCase)[]).flatMap((item) => {
+    const photos = [...item.photos, ...(item.rows as readonly GridRow[]).flatMap((row) => (row.removed === null ? row.photos : []))]
+    const lacks = photos.filter((photo) => have.photos.get(photo.id) === null).map((photo) => photo.id)
+    return lacks.length > 0 ? [{ id: item.id, key: `${item.id}:${lacks.join(',')}` }] : []
+  })
+}
+
 /** The small pictures of at most PICTURES_MAX returns, put with those known already. */
 export async function readPictures(api: ApiClient, door: Door, grid: Grid, returnIds: readonly string[], have: Pictures, signal?: AbortSignal): Promise<Pictures> {
   const answer =

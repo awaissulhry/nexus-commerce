@@ -144,7 +144,7 @@ export const roomOf = (width: number): Room => (width <= 0 ? 'wide' : width < 64
  */
 const WIDTH: Readonly<Record<Door, Readonly<Record<ColumnId, number>>>> = {
   portal: { case: 184, customer: 148, item: 204, pieces: 68, reason: 116, wish: 108, photos: 92, status: 188, next: 216, received: 96, decision: 132, owner: 112, brand: 112, same: 124, factory: 112 },
-  office: { case: 224, customer: 148, item: 204, pieces: 68, reason: 116, wish: 108, photos: 92, status: 168, next: 188, received: 96, decision: 132, owner: 112, brand: 112, same: 124, factory: 112 },
+  office: { case: 256, customer: 148, item: 204, pieces: 68, reason: 116, wish: 108, photos: 92, status: 168, next: 188, received: 96, decision: 132, owner: 112, brand: 112, same: 124, factory: 112 },
 }
 
 /**

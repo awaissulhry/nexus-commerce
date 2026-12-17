@@ -17,6 +17,7 @@ import {
   photoActRequest,
   photoOrderRequest,
   PICTURES_MAX,
+  picturesLacking,
   picturesWanted,
   portalGridSchema,
   portalSheetOf,
@@ -353,6 +354,16 @@ describe('the small pictures', () => {
     const added = portalGridSchema.parse(portalAnswer({}, { photos: [{ id: 'new' }] }))
     expect(picturesWanted(added, have, NOW)).toEqual(['r7'])
     expect(PICTURES_MAX).toBe(200)
+  })
+
+  it('a photo just sent has no small picture yet: its return is asked for again, under a key of its own', async () => {
+    expect(picturesLacking(grid, NO_PICTURES)).toEqual([])
+    const none = await readPictures(fakeApi([{ ...answer, photos: [] }]).api, 'portal', grid, ['r7'], NO_PICTURES)
+    const [lacks] = picturesLacking(grid, none)
+    expect(lacks).toMatchObject({ id: 'r7' })
+    expect(lacks!.key).toContain('l10-p1')
+    const some = await readPictures(fakeApi([answer]).api, 'portal', grid, ['r7'], none)
+    expect(picturesLacking(grid, some)[0]?.key ?? '').not.toContain('l10-p1')
   })
 })
 

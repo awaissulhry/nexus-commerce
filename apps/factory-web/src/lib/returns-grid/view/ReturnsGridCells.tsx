@@ -220,7 +220,7 @@ export const CaseCell = memo(function CaseCell(params: CellParams) {
         )}
         <span className="fw-prs-badge">P</span>
         <Thumbnail key={item.pictureUrl} src={item.pictureUrl} alt="" hoverPreview={false} icon={item.kind === 'REPAIR' ? Wrench : undefined} />
-        <Link href={item.href} className="fw-prs-door fw-prs-strong" data-case={item.key} title={t(item.readOnly ? 'id.openPage' : 'id.open')}>
+        <Link href={item.href} className="fw-prs-door fw-prs-strong" data-case={item.key} title={`${caseNameOf(item, ctx.t)} · ${t(item.readOnly ? 'id.openPage' : 'id.open')}`}>
           {caseNameOf(item, ctx.t)}
         </Link>
         {ctx.caseMark?.(item)}
