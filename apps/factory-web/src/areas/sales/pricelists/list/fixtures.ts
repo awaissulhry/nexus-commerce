@@ -36,12 +36,12 @@ export const designScreen = defineDesignScreen<ListCase>({
     // B-CP-011 (the money wall, Owner O1; follow-up 20): Sales reads the lists; keeping them (New, Archive, Import) is a price holder's.
     { id: 'sales', label: 'Seen as Sales: every list the company may use, read only (no price grain, no pricelists.manage since B-CP-011)', model: listCase('sales'), note: 'Name → the list record; row ⋯ Open, new tab, Versions, Export. No price column: prices are on the record.' },
     { id: 'owner', label: 'Owner: the same lists', model: listCase('owner') },
-    { id: 'tile-active', label: 'Tile pressed: Active (its chip in the toolbar)', model: listCase('sales', { filters: { rows: 'active', soon: null, kind: null, q: '' }, rows: rows((row) => row.state === 'IN_FORCE') }) },
-    { id: 'tile-ending', label: 'Tile pressed: Expiring in 30 days', model: listCase('sales', { filters: { rows: 'all', soon: 'ending', kind: null, q: '' } }) },
-    { id: 'tile-starting', label: 'Tile pressed: Starting in 30 days', model: listCase('sales', { filters: { rows: 'all', soon: 'starting', kind: null, q: '' } }) },
-    { id: 'drafts', label: 'Rows ▾ Drafts', model: listCase('sales', { filters: { rows: 'drafts', soon: null, kind: null, q: '' }, rows: rows((row) => row.state === 'DRAFT') }) },
-    { id: 'kind-group', label: 'Kind ▾ Group + a search', model: listCase('sales', { filters: { rows: 'all', soon: null, kind: 'GROUP', q: 'Esempio' }, rows: rows((row) => row.kind === 'GROUP') }) },
-    { id: 'archived', label: 'Rows ▾ Archived', model: listCase('owner', { filters: { rows: 'archived', soon: null, kind: null, q: '' }, rows: { items: [ARCHIVED_ROW], problem: null } }) },
+    { id: 'tile-active', label: 'Tile pressed: Active (its chip in the toolbar)', model: listCase('sales', { filters: { rows: 'active', soon: null, kind: null, q: '', f: '' }, rows: rows((row) => row.state === 'IN_FORCE') }) },
+    { id: 'tile-ending', label: 'Tile pressed: Expiring in 30 days', model: listCase('sales', { filters: { rows: 'all', soon: 'ending', kind: null, q: '', f: '' } }) },
+    { id: 'tile-starting', label: 'Tile pressed: Starting in 30 days', model: listCase('sales', { filters: { rows: 'all', soon: 'starting', kind: null, q: '', f: '' } }) },
+    { id: 'drafts', label: 'Rows ▾ Drafts', model: listCase('sales', { filters: { rows: 'drafts', soon: null, kind: null, q: '', f: '' }, rows: rows((row) => row.state === 'DRAFT') }) },
+    { id: 'kind-group', label: 'Kind ▾ Group + a search', model: listCase('sales', { filters: { rows: 'all', soon: null, kind: 'GROUP', q: 'Esempio', f: '' }, rows: rows((row) => row.kind === 'GROUP') }) },
+    { id: 'archived', label: 'Rows ▾ Archived', model: listCase('owner', { filters: { rows: 'archived', soon: null, kind: null, q: '', f: '' }, rows: { items: [ARCHIVED_ROW], problem: null } }) },
     {
       id: 'selected',
       label: 'Three lists selected: Export 3, Archive 1 (the others price customers)',
@@ -64,7 +64,7 @@ export const designScreen = defineDesignScreen<ListCase>({
     { id: 'loading', label: 'Loading', model: listCase('sales', { rows: { items: null, problem: null }, tiles: null, asOf: null, live: 'connecting' }) },
     { id: 'error', label: "The lists couldn't be read (tiles say —)", model: listCase('sales', { rows: { items: null, problem: 'problem.read.unavailable' }, tiles: null }) },
     { id: 'empty', label: 'No price lists yet', model: listCase('sales', { rows: { items: [], problem: null }, tiles: { inForce: 0, startingIn30Days: 0, endingIn30Days: 0 } }) },
-    { id: 'no-match', label: 'Nothing matches the search', model: listCase('sales', { filters: { rows: 'all', soon: null, kind: null, q: 'ZZZ' }, rows: { items: [], problem: null } }) },
+    { id: 'no-match', label: 'Nothing matches the search', model: listCase('sales', { filters: { rows: 'all', soon: null, kind: null, q: 'ZZZ', f: '' }, rows: { items: [], problem: null } }) },
     { id: 'no-permission', label: 'Planner: no pricelists.view (the page says so)', model: listCase('planner') },
     { id: 'import', label: 'B-W2b-343 · The band: Import prices beside New price list', model: listCase('owner', { importer: createElement(PriceListImportView, { model: { held: null, sheet: null, button: true } }) }), note: 'Opens Import prices (SCR-419): the rows land in each list\'s draft.' }, // B-CP-011
     { id: 'import-held', label: 'B-W2b-343 · Finance: Import prices held with the reason', model: listCase('finance', { importer: createElement(PriceListImportView, { model: { held: 'import.held.manage', sheet: null, button: true } }) }) },
