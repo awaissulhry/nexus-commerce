@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Ban, CheckCircle2, Copy, Layers, MoreHorizontal, Pencil, Plus, Scissors, Split, Trash2, XCircle } from 'lucide-react'
-import { Card, KeyValue, Menu, ProgressBar } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { AlertTriangle, Ban, CheckCircle2, Copy, Layers, Pencil, Plus, Scissors, Split, Trash2, XCircle } from 'lucide-react'
+import { Card, KeyValue, ProgressBar } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -156,8 +156,8 @@ export function LinesTab({ order, model, actions }: { order: PurchaseOrder; mode
         ) : null
       ) : null
     const BlocksCell = ({ data }: ICellRendererParams<PoLine>) => (data && depth ? <BlocksWords model={depth} line={data} prefix={model.prefix} /> : null)
-    const MoreCell = ({ data }: ICellRendererParams<PoLine>) => {
-      if (!data || (!editable && !ending && !reorder)) return null
+    const lineItems = (data: PoLine) => {
+      if (!editable && !ending && !reorder) return []
       // A draft of revision 2+ cancels the lines an earlier revision sent; a sent order cancels or closes its open lines short.
       const cancel = !data.ended && (ending || (editable && order.revision > 1 && !added.has(data.id))) ? cancelHeldOf(data) : undefined
       const close = ending && order.status === 'PARTLY_RECEIVED' && !data.ended ? closeHeldOf(data) : undefined
@@ -175,8 +175,7 @@ export function LinesTab({ order, model, actions }: { order: PurchaseOrder; mode
         ...(close === null ? [{ id: 'closeShort', label: td('line.closeShort'), icon: <Scissors size={14} aria-hidden />, onSelect: () => actions?.daily?.onEndLines?.('CLOSE_SHORT', [data.id]) }] : []),
         ...(editable && !data.ended ? [{ id: 'remove', label: t('po.line.remove'), icon: <Trash2 size={14} aria-hidden />, tone: 'danger' as const, onSelect: () => actions?.onDialog?.({ kind: 'removeLines', lineIds: [data.id] }) }] : []),
       ]
-      if (items.length === 0) return null
-      return <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('po.line.menu', { seq: data.seq }) }} items={items} />
+      return items
     }
     return [
       { colId: 'seq', headerName: t('po.col.seq'), field: 'seq', minWidth: 58, maxWidth: 70, type: 'rightAligned' },
@@ -191,7 +190,7 @@ export function LinesTab({ order, model, actions }: { order: PurchaseOrder; mode
       // B-W2b-333 (design rec lines "For orders (W2b: what it blocks if late)"): the work and customer orders it supplies.
       ...(depth ? [{ colId: 'blocks', headerName: tw('blocks.col'), minWidth: 180, flex: 1.1, cellRenderer: BlocksCell } satisfies ColDef<PoLine>] : []),
       { colId: 'plan', headerName: t('po.col.plan'), minWidth: 124, flex: 0.6, cellRenderer: PlanCell },
-      ...(selectable ? [{ colId: 'more', headerName: t('po.col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell } satisfies ColDef<PoLine>] : []),
+      ...(selectable ? [actionsColumn<PoLine>({ items: lineItems, menuLabel: (data) => t('po.line.menu', { seq: data.seq }) })] : []),
     ]
     // B-W2b-333: the depth parts' reads (state; the model object around them is new each render).
   }, [t, td, tw, locale, order.status, order.currency, order.revision, model.can.cost, model.prefix, editable, ending, reorder, added, depth?.kinds.value, depth?.demand.value, depth?.compliance.value, depth?.depth.value, depth?.can])

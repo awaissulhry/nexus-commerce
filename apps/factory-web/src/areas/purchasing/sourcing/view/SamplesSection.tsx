@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
-import { ExternalLink, FileText, MoreHorizontal, PackageSearch } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { ExternalLink, FileText, PackageSearch } from 'lucide-react'
+import { EmptyState } from '@nexus/ui/components'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import type { PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { KIND_WORDS } from '@nexus/factory-domain/sales/samples/rules'
@@ -63,21 +63,6 @@ export function SamplesSection({ model, actions, onHelp }: { model: SourcingPage
         </span>
       ) : null
     const StatusCell = ({ data }: ICellRendererParams<SampleRow>) => (data ? <StatusPill status={data.status} /> : null)
-    const MoreCell = ({ data }: ICellRendererParams<SampleRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('row.menu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('row.open'), href: recordHref(live.current.prefix, data.id) },
-            { id: 'tab', label: t('row.openNewTab'), icon: <ExternalLink size={14} aria-hidden />, href: recordHref(live.current.prefix, data.id), target: '_blank' },
-            live.current.can.cost
-              ? { id: 'pdf', label: t('row.pdf'), description: data.sentAt ? t('row.pdfSent') : t('row.pdfDraft'), icon: <FileText size={14} aria-hidden />, href: pdfHref(data.id), target: '_blank' }
-              : { id: 'pdf', label: t('row.pdf'), icon: <FileText size={14} aria-hidden />, disabled: true, description: t('held.pdfCost') },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'number', headerName: t('col.number'), field: 'number', minWidth: 140, flex: 0.9, cellRenderer: NumberCell },
       { colId: 'supplier', headerName: t('col.supplier'), field: 'supplierName', minWidth: 170, flex: 1.3 },
@@ -87,7 +72,16 @@ export function SamplesSection({ model, actions, onHelp }: { model: SourcingPage
       ...(can.cost
         ? ([{ colId: 'value', headerName: t('col.value'), field: 'netAmount', minWidth: 120, flex: 0.8, type: 'rightAligned', valueFormatter: (params) => (params.data ? money(params.data.netAmount ?? null, params.data.currency, locale) : '') }] satisfies ColDef<SampleRow>[])
         : []),
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<SampleRow>({
+        items: (data) => [
+          { id: 'open', label: t('row.open'), href: recordHref(live.current.prefix, data.id) },
+          { id: 'tab', label: t('row.openNewTab'), icon: <ExternalLink size={14} aria-hidden />, href: recordHref(live.current.prefix, data.id), target: '_blank' },
+          live.current.can.cost
+            ? { id: 'pdf', label: t('row.pdf'), description: data.sentAt ? t('row.pdfSent') : t('row.pdfDraft'), icon: <FileText size={14} aria-hidden />, href: pdfHref(data.id), target: '_blank' }
+            : { id: 'pdf', label: t('row.pdf'), icon: <FileText size={14} aria-hidden />, disabled: true, description: t('held.pdfCost') },
+        ],
+        menuLabel: (data) => t('row.menu', { number: data.number }),
+      }),
     ]
   }, [t, day, locale, can.cost])
 

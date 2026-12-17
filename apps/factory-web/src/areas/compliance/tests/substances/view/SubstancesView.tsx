@@ -4,7 +4,7 @@ import { useMemo, useRef } from 'react'
 import { Download, FlaskConical, MoreHorizontal, Plus, Power, Search, X } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Pill, SegmentedControl, Tag } from '@nexus/ui/primitives'
 import { SUBSTANCE_LISTS } from '@nexus/factory-domain/compliance/substances/rules'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
@@ -276,14 +276,13 @@ function RulesPartView({ model, actions, ownKeys }: PartProps) {
           ) : null}
         </span>
       ) : null
-    const ActionsCell = ({ data }: ICellRendererParams<SubstanceRule>) => {
-      if (!data) return null
+    const ruleItems = (data: SubstanceRule): MenuItemDef[] => {
       const { model: now, actions: act } = live.current
       const held = said(t, ruleSwitchHeld(data, now.can, now.online))
       const items: MenuItemDef[] = [held ? { id: 'switch', label: t(data.switchedOn ? 'switch.turnOff' : 'switch.turnOn'), disabled: true, description: held } : { id: 'switch', label: t(data.switchedOn ? 'switch.turnOff' : 'switch.turnOn'), onSelect: () => act?.onAddress?.({ switchId: data.id }) }]
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('rules.menu', { key: data.key }) }} items={items} />
+      return items
     }
-    const column = (colId: string, header: string, cellRenderer: ColDef<SubstanceRule>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }): ColDef<SubstanceRule> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
+    const column = (colId: string, header: string, cellRenderer: ColDef<SubstanceRule>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<SubstanceRule> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       column('rule', t('rules.col.rule'), RuleCell, { flex: 1.1, minWidth: 140 }),
       column('what', t('rules.col.what'), WhatCell, { flex: 1.6, minWidth: 180 }),
@@ -292,7 +291,7 @@ function RulesPartView({ model, actions, ownKeys }: PartProps) {
       { colId: 'proof', headerName: t('rules.col.proof'), sortable: false, flex: 1.1, minWidth: 140, valueGetter: (params) => (params.data ? t(`evidence.${params.data.evidence}`, { test: params.data.test ? t(`test.${params.data.test}`) : '—', kind: t(`kindShort.${params.data.declaration}`) }) : '') },
       column('law', t('rules.col.law'), LawCell, { flex: 1.3, minWidth: 170 }),
       column('switch', t('rules.col.switch'), SwitchCell, { flex: 1.6, minWidth: 180 }),
-      { ...column('actions', t('decl.col.actions'), ActionsCell, { width: 72, minWidth: 72 }), suppressHeaderMenuButton: true },
+      actionsColumn<SubstanceRule>({ items: ruleItems, menuLabel: (data) => t('rules.menu', { key: data.key }) }),
     ]
   }, [t, locale, ds.lawRef])
   const choose = (change: Partial<SubstancesAddress>) => actions?.onAddress?.(change)
@@ -369,8 +368,7 @@ function PlansPartView({ model, actions, ownKeys }: PartProps) {
           {!data.switchedOn && data.offReason && <span className="fw-q-hint" title={data.offReason}>{data.offReason}</span>}
         </span>
       ) : null
-    const ActionsCell = ({ data }: ICellRendererParams<TestPlan>) => {
-      if (!data) return null
+    const planItems = (data: TestPlan): MenuItemDef[] => {
       const { model: now, actions: act } = live.current
       const held = said(t, ruleSwitchHeld({ status: 'ACTIVE' }, now.can, now.online))
       const archivedHeld = data.status !== 'ACTIVE' ? t('held.archived') : null
@@ -380,9 +378,9 @@ function PlansPartView({ model, actions, ownKeys }: PartProps) {
         verb('switch', t(data.switchedOn ? 'switch.turnOff' : 'switch.turnOn'), held ?? archivedHeld, () => act?.onAddress?.({ switchId: data.id })),
         verb('archive', t(data.status === 'ACTIVE' ? 'plan.archive' : 'plan.restore'), held, () => act?.onArchivePlan?.(data)),
       ]
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('plan.menu', { test: t(`test.${data.test}`) }) }} items={items} />
+      return items
     }
-    const column = (colId: string, header: string, cellRenderer: ColDef<TestPlan>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }): ColDef<TestPlan> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
+    const column = (colId: string, header: string, cellRenderer: ColDef<TestPlan>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<TestPlan> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       column('test', t('plan.col.test'), TestCell, { flex: 1.2, minWidth: 150 }),
       column('what', t('plan.col.what'), WhatCell, { flex: 1.6, minWidth: 180 }),
@@ -391,7 +389,7 @@ function PlansPartView({ model, actions, ownKeys }: PartProps) {
       column('rule', t('plan.col.rule'), RuleCell, { flex: 1, minWidth: 130 }),
       column('switch', t('rules.col.switch'), SwitchCell, { flex: 1.5, minWidth: 170 }),
       { colId: 'note', headerName: t('plan.col.note'), sortable: false, flex: 1.2, minWidth: 140, valueGetter: (params) => params.data?.note ?? '—' },
-      { ...column('actions', t('decl.col.actions'), ActionsCell, { width: 72, minWidth: 72 }), suppressHeaderMenuButton: true },
+      actionsColumn<TestPlan>({ items: planItems, menuLabel: (data) => t('plan.menu', { test: t(`test.${data.test}`) }) }),
     ]
   }, [t])
   const choose = (change: Partial<SubstancesAddress>) => actions?.onAddress?.(change)

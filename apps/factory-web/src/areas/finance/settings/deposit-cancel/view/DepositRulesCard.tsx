@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Archive, MoreHorizontal, Plus } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Archive, Plus } from 'lucide-react'
+import { Banner, Card, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -90,31 +90,23 @@ function RulesCard({ model, actions }: { model: DepositRulesModel; actions?: Dep
       )
     }
     const StateCell = ({ data }: ICellRendererParams<DepositRule>) => (data ? <Pill tone={data.status === 'ACTIVE' ? 'success' : 'neutral'}>{w(`rule.status.${data.status}`)}</Pill> : null)
-    const MoreCell = ({ data }: ICellRendererParams<DepositRule>) => {
-      if (!data) return null
+    const rowMenu = (data: DepositRule): MenuItemDef[] => {
       const now = latest.current
       const change = manageHeld(now.model.can) ?? (data.status === 'ARCHIVED' ? { key: 'rule.held.archived' } : null)
       const archive = archiveHeld(data, now.model.can)
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': w('rule.rowMenu', { kind: w(`rule.kind.${data.depositKind}`) }) }}
-          items={[
-            { id: 'edit', label: w('rule.edit'), disabled: !!change, description: change ? w(change.key) : undefined, onSelect: () => now.actions?.onDialog?.({ kind: 'edit', rule: data }) },
-            { id: 'archive', label: w('rule.archive'), tone: 'danger' as const, disabled: !!archive, description: archive ? w(archive.key) : undefined, onSelect: () => now.actions?.onDialog?.({ kind: 'archive', rules: [data] }) },
-          ]}
-        />
-      )
+      return [
+        { id: 'edit', label: w('rule.edit'), disabled: !!change, description: change ? w(change.key) : undefined, onSelect: () => now.actions?.onDialog?.({ kind: 'edit', rule: data }) },
+        { id: 'archive', label: w('rule.archive'), tone: 'danger' as const, disabled: !!archive, description: archive ? w(archive.key) : undefined, onSelect: () => now.actions?.onDialog?.({ kind: 'archive', rules: [data] }) },
+      ]
     }
     return [
       { colId: 'deposit', headerName: w('rule.col.deposit'), minWidth: 190, flex: 1.1, cellRenderer: DepositCell },
       { colId: 'by', headerName: w('rule.col.by'), minWidth: 150, flex: 0.8, cellRenderer: ByCell },
       { colId: 'words', headerName: w('rule.col.what'), minWidth: 260, flex: 2, cellRenderer: WordsCell },
       { colId: 'state', headerName: w('rule.col.state'), minWidth: 110, flex: 0.6, cellRenderer: StateCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<DepositRule>({ items: rowMenu, menuLabel: (data) => w('rule.rowMenu', { kind: w(`rule.kind.${data.depositKind}`) }) }),
     ]
-  }, [t, w])
+  }, [w])
 
   const picked = (items ?? []).filter((row) => selected.includes(row.id))
   const toArchive = picked.filter((row) => row.status === 'ACTIVE')

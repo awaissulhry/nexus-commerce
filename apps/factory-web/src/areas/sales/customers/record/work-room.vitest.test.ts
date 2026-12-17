@@ -42,7 +42,7 @@ const SHEET: ColDef<OrderRow>[] = [
   { colId: 'priority', headerName: 'Priority', hide: true },
   later('supervisor', 'Supervisor'),
   later('customerUrgency', 'Customer urgency'),
-  { colId: 'more', headerName: 'More', pinned: 'right' },
+  { colId: 'actions', headerName: '', pinned: 'right' }, // N12: the ⋯ as the design system's actionsColumn draws it (blank header, pinned right)
 ]
 const sheetFor = (money = false, wide = false): ColDef<OrderRow>[] => {
   const preset = workPreset(money)
@@ -54,7 +54,7 @@ const labels = (columns: readonly ColDef<OrderRow>[]) => Object.fromEntries(pref
 
 describe('owr-s2-34 (F-CW-103 moved): the design\'s six columns in every room; the room decides only the Money set\'s wide columns', () => {
   it('beside the thread or not, at 1440 or 1920: Picture · order, Subject, Where it is, Promised, Urgency, New messages (prototype rec.js ordersGrid)', () => {
-    expect(onScreen(sheetFor())).toEqual(['number', 'subject', 'whereItIs', 'promised', 'urgency', 'newMessages', 'more'])
+    expect(onScreen(sheetFor())).toEqual(['number', 'subject', 'whereItIs', 'promised', 'urgency', 'newMessages', 'actions'])
     expect([...WORK_SET]).toEqual(['number', 'subject', 'whereItIs', 'promised', 'urgency', 'newMessages'])
     // The room the tab measures: `wide` from 1179 px of its own width (where the old wide room began) — the Money set's three return there.
     expect(MONEY_WIDE_FROM).toBe(1179)
@@ -92,7 +92,7 @@ describe('owr-s2-34 (F-CW-103 moved): the design\'s six columns in every room; t
 describe('F-CW-103: Customise tells the truth for the Work tab\'s set (S12; A1-B1) — owr-s2-34: nothing waits for a wider sheet', () => {
   it('what is on screen is ticked; every other column is offered unticked; no column says "from a wider sheet"', () => {
     const base = sheetFor()
-    expect(ticked(base)).toEqual(['number', 'subject', 'whereItIs', 'promised', 'urgency', 'newMessages', 'more'])
+    expect(ticked(base)).toEqual(['number', 'subject', 'whereItIs', 'promised', 'urgency', 'newMessages', 'actions'])
     for (const id of ['picture', 'brand', 'status', 'waitingOn', 'deposit', 'shipped', 'priority', 'units', 'orderDate', 'supervisor', 'customerUrgency']) expect(ticked(base), id).not.toContain(id)
     // The sheet's picture LEADS (context.leading): after the six it is no longer the frame's always-shown leading column (WORK_ORDER).
     const leading = orderedByPreset(SHEET.map((column) => (column.colId === 'picture' ? { ...column, context: { leading: true } } : column)).map((column) => withPreset(column, workPreset(), false, label)), workPreset())
@@ -118,7 +118,7 @@ describe('F-CW-103: Customise tells the truth for the Work tab\'s set (S12; A1-B
     const kept = withPreset({ colId: 'number', headerName: 'Number', context: { exportWith: [{ key: 'customerRef', label: 'Customer PO' }] } }, preset, false)
     expect(kept.context).toMatchObject({ optIn: false, exportWith: [{ key: 'customerRef', label: 'Customer PO' }] })
     // ⋯ is never governed; without a preset (Sales › Orders, Made to measure) a column is returned as it is.
-    expect(withPreset({ colId: 'more', context: { x: 1 } }, preset, false).context).toEqual({ x: 1 })
+    expect(withPreset({ colId: 'actions', context: { x: 1 } }, preset, false).context).toEqual({ x: 1 })
     const own = { colId: 'whereItIs', hide: true, context: { optIn: true } }
     expect(withPreset(own, null, false)).toBe(own)
     expect(MONEY_PRESET.later).toEqual({ picture: 'wider', promised: 'wider', paid: 'wider' }) // F-CW-104: they return from the `wide` room
@@ -132,7 +132,7 @@ describe('F-CW-103: Customise tells the truth for the Work tab\'s set (S12; A1-B
     const now = preferencesOf(tools, undefined)
     // Untick Promised.
     const without = layoutOfPreferences(tools, { ...now, visibleColumns: now.visibleColumns.filter((id) => id !== 'promised') })
-    expect(onScreen(applyLayout(base, without))).toEqual(['number', 'subject', 'whereItIs', 'urgency', 'newMessages', 'more'])
+    expect(onScreen(applyLayout(base, without))).toEqual(['number', 'subject', 'whereItIs', 'urgency', 'newMessages', 'actions'])
     // Tick Waiting on and Status (offered unticked): they show.
     const more = layoutOfPreferences(tools, { ...now, visibleColumns: [...now.visibleColumns, 'waitingOn', 'status'] })
     const shown = onScreen(applyLayout(base, more))

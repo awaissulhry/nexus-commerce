@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { MoreHorizontal, Plus, Send, Trash2 } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue, Menu, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Select, Skeleton, Tag, type Tone } from '@nexus/ui/primitives'
 import { CellSaveMark } from '../../../../../lib/i18n/ds-parts'
 import { formatNumber } from '../../../../../lib/i18n/format'
@@ -157,15 +157,6 @@ function EstimateBody({ model, estimate, actions, newHeld, replaces }: { model: 
         ) : null
       }
     const TotalCell = ({ data }: ICellRendererParams<EstimateLine>) => (data ? <Money minor={data.amount ?? null} currency={estimate.currency} /> : null)
-    const MoreCell = ({ data }: ICellRendererParams<EstimateLine>) =>
-      data ? (
-        <Menu
-          align="right"
-          label={<MoreHorizontal size={16} aria-hidden />}
-          triggerProps={{ 'aria-label': t('depth:estimate.lineMenu', { seq: data.seq }) }}
-          items={[{ id: 'remove', label: t('depth:estimate.remove'), onSelect: () => latest.current.actions?.onEstimateRemove?.([data.id]), disabled: !editable, description: editHeld ?? undefined }]}
-        />
-      ) : null
     const column = (colId: string, header: string, cellRenderer: ColDef<EstimateLine>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number; maxWidth?: number }): ColDef<EstimateLine> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       column('line', t('line.col.line'), ({ data }: ICellRendererParams<EstimateLine>) => (data ? <span className="fw-q-num">{data.seq}</span> : null), { width: 76, minWidth: 76, maxWidth: 90 }),
@@ -175,7 +166,10 @@ function EstimateBody({ model, estimate, actions, newHeld, replaces }: { model: 
       { ...column('minutes', t('depth:estimate.col.minutes'), NumberCell('minutes', (line) => (line.minutes === null ? '—' : t('depth:estimate.minutes', { count: line.minutes }))), { flex: 0.8, minWidth: 120 }), ...editableCell('minutes', (line) => (line.minutes === null ? '' : String(line.minutes)), (line) => line.kind === 'LABOUR') },
       ...(answer.seesPrices ? [column('total', t('depth:estimate.col.total'), TotalCell, { flex: 0.9, minWidth: 120 })] : []),
       ...(answer.seesCosts ? [{ ...column('cost', t('depth:estimate.col.cost'), NumberCell('unitCost', (line) => (line.unitCost === null || line.unitCost === undefined ? '—' : price(line.unitCost))), { flex: 0.9, minWidth: 120 }), ...editableCell('unitCost', (line) => line.unitCost ?? '') }] : []),
-      { ...column('actions', t('col.actions'), MoreCell, { width: 72, minWidth: 72, maxWidth: 72 }), pinned: 'right', suppressHeaderMenuButton: true, suppressMovable: true },
+      actionsColumn<EstimateLine>({
+        items: (data) => [{ id: 'remove', label: t('depth:estimate.remove'), onSelect: () => latest.current.actions?.onEstimateRemove?.([data.id]), disabled: !editable, description: editHeld ?? undefined }],
+        menuLabel: (data) => t('depth:estimate.lineMenu', { seq: data.seq }),
+      }),
     ]
     // The marks redraw the cells.
   }, [t, locale, editable, editHeld, answer.seesPrices, answer.seesCosts, estimate.currency, marksKey])

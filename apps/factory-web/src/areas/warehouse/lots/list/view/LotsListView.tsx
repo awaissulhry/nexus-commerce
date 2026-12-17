@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Download, GitBranch, MoreHorizontal, Search, ShieldCheck } from 'lucide-react'
-import { EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, GitBranch, Search, ShieldCheck } from 'lucide-react'
+import { EmptyState, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
@@ -164,22 +164,6 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
         </span>
       )
     }
-    const MoreCell = ({ data }: ICellRendererParams<LotRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('lt.rowMenu', { code: data.code }) }}
-          items={[
-            { id: 'open', label: t('rec.open'), href: href(data) },
-            { id: 'tab', label: t('rec.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'trace', label: t('lt.tab.trace'), href: `${href(data)}?tab=trace` },
-            ...(model.can.lotsView ? [{ id: 'decide', label: t('lt.decide'), href: `${model.prefix}/compliance/tests/${encodeURIComponent(data.id)}?tab=release` }] : []),
-            { id: 'moves', label: t('lt.openMoves'), href: movesHref(model.prefix, { siteId: data.siteId, itemId: data.item.id, lotId: data.id }) },
-            ...(data.receipt ? [{ id: 'receipt', label: t('lt.openReceipt', { number: data.receipt.number }), href: `${model.prefix}/warehouse/receipts/${encodeURIComponent(data.receipt.id)}` }] : []),
-          ]}
-        />
-      ) : null
     return [
       // owr-gh-s2-s4v-warehouse (V12-P08): at 1440 almost every text was cut and the header "Wor…". The table is wider than its card
       // (the pinned Actions and a scroll), so the room is moved, never added: the first nine columns still end where they ended (1,185
@@ -196,7 +180,17 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
       { colId: 'onHand', headerName: t('lt.col.onHand'), minWidth: 135, flex: 0.9, type: 'rightAligned', cellRenderer: OnHandCell },
       { colId: 'issued', headerName: t('lt.col.issued'), minWidth: 120, flex: 0.6, type: 'rightAligned', cellRenderer: IssuedCell },
       { colId: 'lifecycle', headerName: td('ld.list.col'), minWidth: 130, flex: 0.9, cellRenderer: LifecycleCell },
-      { colId: 'more', headerName: t('rec.actions'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<LotRow>({
+        items: (data) => [
+          { id: 'open', label: t('rec.open'), href: href(data) },
+          { id: 'tab', label: t('rec.openNewTab'), href: href(data), target: '_blank' },
+          { id: 'trace', label: t('lt.tab.trace'), href: `${href(data)}?tab=trace` },
+          ...(model.can.lotsView ? [{ id: 'decide', label: t('lt.decide'), href: `${model.prefix}/compliance/tests/${encodeURIComponent(data.id)}?tab=release` }] : []),
+          { id: 'moves', label: t('lt.openMoves'), href: movesHref(model.prefix, { siteId: data.siteId, itemId: data.item.id, lotId: data.id }) },
+          ...(data.receipt ? [{ id: 'receipt', label: t('lt.openReceipt', { number: data.receipt.number }), href: `${model.prefix}/warehouse/receipts/${encodeURIComponent(data.receipt.id)}` }] : []),
+        ],
+        menuLabel: (data) => t('lt.rowMenu', { code: data.code }),
+      }),
     ]
   }, [t, td, facts, locale, model.prefix, model.can.lotsView, model.timeZone])
 

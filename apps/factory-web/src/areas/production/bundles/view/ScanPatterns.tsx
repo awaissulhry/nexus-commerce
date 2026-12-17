@@ -2,9 +2,9 @@
 
 import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { CheckCheck, Eye, MoreHorizontal, ShieldAlert } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, Menu, SummaryTable } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { CheckCheck, Eye, ShieldAlert } from 'lucide-react'
+import { Banner, Card, EmptyState, Field, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, RadioCard, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
@@ -130,23 +130,15 @@ export function FindingsDialog({ model, dialog, actions }: { model: BundlesModel
       return <span className="fw-pr-ellipsis">{t(words.key, words.params)}</span>
     }
     const StatusCell = ({ data }: ICellRendererParams<Finding>) => (data ? <Pill tone={STATUS_TONE[data.status]}>{t(`finding.${data.status}`)}</Pill> : null)
-    const MoreCell = ({ data }: ICellRendererParams<Finding>) => {
-      if (!data) return null
+    const menu = (data: Finding): MenuItemDef[] => {
       const review = held(reviewHeld(data, model.can, dialog.busy))
       const who = held(whoHeld(data, summary, model.can))
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('finding.menu', { code: data.bundle.code }) }}
-          items={[
-            { id: 'open', label: t('finding.open'), href: `${model.prefix}/production/bundles/${data.bundle.id}` },
-            { id: 'reviewed', label: t('finding.markReviewed'), disabled: review !== null, ...(review ? { description: review } : {}), onSelect: () => latest.current?.onReviewed?.([data.id]) },
-            { id: 'dismiss', label: t('finding.dismiss'), disabled: review !== null, ...(review ? { description: review } : {}), onSelect: () => latest.current?.onDismiss?.(data) },
-            { id: 'who', label: t('finding.who'), disabled: who !== null, ...(who ? { description: who } : {}), onSelect: () => latest.current?.onWho?.(data) },
-          ]}
-        />
-      )
+      return [
+        { id: 'open', label: t('finding.open'), href: `${model.prefix}/production/bundles/${data.bundle.id}` },
+        { id: 'reviewed', label: t('finding.markReviewed'), disabled: review !== null, ...(review ? { description: review } : {}), onSelect: () => latest.current?.onReviewed?.([data.id]) },
+        { id: 'dismiss', label: t('finding.dismiss'), disabled: review !== null, ...(review ? { description: review } : {}), onSelect: () => latest.current?.onDismiss?.(data) },
+        { id: 'who', label: t('finding.who'), disabled: who !== null, ...(who ? { description: who } : {}), onSelect: () => latest.current?.onWho?.(data) },
+      ]
     }
     return [
       { colId: 'bundle', headerName: t('finding.col.bundle'), minWidth: 150, flex: 1, cellRenderer: BundleCell },
@@ -154,7 +146,7 @@ export function FindingsDialog({ model, dialog, actions }: { model: BundlesModel
       { colId: 'seen', headerName: t('finding.col.seen'), minWidth: 240, flex: 2, cellRenderer: SeenCell },
       { colId: 'when', headerName: t('finding.col.when'), minWidth: 130, flex: 0.8, valueGetter: (params) => (params.data ? formatDateTime(params.data.windowStart, { locale }) : '') },
       { colId: 'status', headerName: t('finding.col.status'), minWidth: 110, flex: 0.6, cellRenderer: StatusCell },
-      { colId: 'more', headerName: t('finding.col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<Finding>({ items: menu, menuLabel: (data) => t('finding.menu', { code: data.bundle.code }) }),
     ]
     // The menu's words follow the rows' state.
   }, [t, locale, model.prefix, model.can, summary, dialog.busy])

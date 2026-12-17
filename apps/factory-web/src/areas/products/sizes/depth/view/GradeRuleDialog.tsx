@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { Banner, Field, SummaryTable } from '@nexus/ui/components'
-import { NexusGrid, SHEET_GRID_OPTIONS, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, NexusGrid, SHEET_GRID_OPTIONS, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { sizeColumns } from '@nexus/ui/grid/size-columns/index'
 import { Button, Input, Pill, SegmentedControl, Select, Tag } from '@nexus/ui/primitives'
 import type { GradeFormat } from '@nexus/factory-domain/product/grading/rules'
@@ -129,17 +129,27 @@ function Ready({ rule, open, nav, can, actions }: { rule: RuleView; open: OpenRu
         tooltipValueGetter: (params: { data?: StepRow | null; valueFormatted?: string | null }) => (params.data ? ds.sizeColumns.cellTooltip(stepLabel(key), (params.data.steps[key] ?? null) === null ? null : (params.valueFormatted ?? null), null, false) : undefined),
       }
     })
-    const RemoveCell = ({ data }: ICellRendererParams<StepRow>) =>
-      data && latest.current.editable ? (
-        <Button size="xs" variant="quiet" aria-label={t('rules.grid.remove', { code: data.code })} onClick={() => setRows((current) => current.filter((row) => row.pointOfMeasureId !== data.pointOfMeasureId))}>
-          <Trash2 size={13} aria-hidden />
-        </Button>
-      ) : null
     return [
       { colId: 'point', headerName: t('rules.grid.point'), pinned: 'left', minWidth: 190, flex: 1.4, sortable: false, suppressHeaderMenuButton: true, valueGetter: (params) => params.data?.code ?? '', cellRenderer: PointCell },
       ...standard,
       ...steps,
-      ...(editable ? [{ colId: 'remove', headerName: '', minWidth: 56, maxWidth: 56, pinned: 'right' as const, sortable: false, suppressHeaderMenuButton: true, cellRenderer: RemoveCell }] : []),
+      ...(editable
+        ? [
+            actionsColumn<StepRow>({
+              primary: () =>
+                latest.current.editable
+                  ? ([
+                      {
+                        id: 'remove',
+                        label: <Trash2 size={13} aria-hidden />,
+                        onClick: (step: StepRow) => setRows((current) => current.filter((row) => row.pointOfMeasureId !== step.pointOfMeasureId)),
+                        ariaLabel: (step: StepRow) => t('rules.grid.remove', { code: step.code }),
+                      },
+                    ] as const)
+                  : ([] as const),
+            }),
+          ]
+        : []),
     ]
   }, [t, intl, ds.sizeColumns, keys.join(','), fields.format, editable])
 

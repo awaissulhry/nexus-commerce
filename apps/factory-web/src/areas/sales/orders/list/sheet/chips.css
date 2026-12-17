@@ -68,23 +68,6 @@
   padding-left: var(--nds-space-6);
   padding-right: var(--nds-space-6);
 }
-/* The row's ⋯: its button whole in a column that fits it (48 px for a 44 px button); the header's word is not drawn — it stays
-   the column's name for a screen reader and for Customise. */
-.fw-so .ag-cell.fw-sheet-more,
-.fw-so .ag-header-cell.fw-sheet-more {
-  padding-left: 0;
-  padding-right: 0;
-  justify-content: center;
-  text-align: center;
-}
-.fw-so .ag-header-cell.fw-sheet-more .ag-header-cell-text {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 /* A header of a host's set may stand on two lines ("Customer / urgency") — never cut. */
 .fw-so .ag-header-cell.fw-sheet-hwrap .ag-header-cell-comp-wrapper,
 .fw-so .ag-header-cell.fw-sheet-hwrap .ag-header-cell-text {

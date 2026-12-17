@@ -2,9 +2,9 @@
 
 import { useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, CheckCircle2, Download, FileX, MoreHorizontal, PackageX, ShieldOff, XCircle } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, KeyValue, Menu, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { AlertTriangle, CheckCircle2, Download, FileX, PackageX, ShieldOff, XCircle } from 'lucide-react'
+import { Banner, Card, EmptyState, Field, KeyValue, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -263,15 +263,6 @@ function LinesTab({ receipt, model, actions }: { receipt: Receipt; model: Receip
     const ValueCell = ({ data }: ICellRendererParams<ReceiptLine>) => (data ? <span className="fw-by-num">{data.value ? money(data.value.valueAmount, data.value.currency, locale) : '—'}</span> : null)
     // B-W2a-63 (design pop rc-disc-new, opened from "a line ⋯"): a discrepancy about this line.
     const daily = model.daily
-    const LineMore = ({ data }: ICellRendererParams<ReceiptLine>) =>
-      data && daily ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': td('lines.rowMenu', { seq: data.seq }) }}
-          items={[{ id: 'discrepancy', label: td('lines.newDiscrepancy'), disabled: !daily.can.manage || !takesDiscrepancies(receipt), onSelect: () => actions?.daily?.onDialog?.({ kind: 'discrepancy', draft: { ...blankDiscrepancy(data.id), uom: data.item.baseUom } }) }]}
-        />
-      ) : null
     return [
       { colId: 'seq', headerName: t('po.col.seq'), field: 'seq', minWidth: 58, maxWidth: 70, type: 'rightAligned' },
       // owr-s5-gh-visual-1 (V12-P17): the material was cut ("SEED-LIN-W39 · Seed brand's own l…") while "Against the order" and
@@ -283,7 +274,14 @@ function LinesTab({ receipt, model, actions }: { receipt: Receipt; model: Receip
       { colId: 'lots', headerName: t('rc.col.lots'), minWidth: 150, flex: 1, cellRenderer: LotsCell },
       { colId: 'note', headerName: t('rc.col.note'), field: 'note', minWidth: 150, flex: 1, tooltipField: 'note' },
       ...(model.can.cost ? [{ colId: 'value', headerName: t('rc.col.value'), minWidth: 110, flex: 0.7, type: 'rightAligned', cellRenderer: ValueCell } satisfies ColDef<ReceiptLine>] : []),
-      ...(daily ? [{ colId: 'more', headerName: td('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: LineMore } satisfies ColDef<ReceiptLine>] : []),
+      ...(daily
+        ? [
+            actionsColumn<ReceiptLine>({
+              items: (data) => [{ id: 'discrepancy', label: td('lines.newDiscrepancy'), disabled: !daily.can.manage || !takesDiscrepancies(receipt), onSelect: () => actions?.daily?.onDialog?.({ kind: 'discrepancy', draft: { ...blankDiscrepancy(data.id), uom: data.item.baseUom } }) }],
+              menuLabel: (data) => td('lines.rowMenu', { seq: data.seq }),
+            }),
+          ]
+        : []),
     ]
   }, [t, td, locale, model.can.cost, model.daily, receipt, actions])
 

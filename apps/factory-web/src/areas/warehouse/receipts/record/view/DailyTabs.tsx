@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, Camera, CheckCircle2, ExternalLink, FileText, Mail, MoreHorizontal, PencilLine, Plus, Send, Trash2 } from 'lucide-react'
-import { Banner, Card, EmptyState, KeyValue, Menu } from '@nexus/ui/components'
+import { AlertTriangle, Camera, CheckCircle2, ExternalLink, FileText, Mail, PencilLine, Plus, Send, Trash2 } from 'lucide-react'
+import { Banner, Card, EmptyState, KeyValue } from '@nexus/ui/components'
 import { PhotoCapture } from '@nexus/ui/components/PhotoCapture/index'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Spinner, Tag } from '@nexus/ui/primitives'
 import { DetailModal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -105,20 +105,6 @@ export function DiscrepanciesTab({ receipt, daily, actions, prefix, timeZone }: 
         )
       ) : null
     const SentCell = ({ data }: ICellRendererParams<Discrepancy>) => (data ? <span>{data.sentAt ? formatDateTime(data.sentAt, place) : <span className="fw-by-cell-sub">{t('disc.notSent')}</span>}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<Discrepancy>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('disc.rowMenu', { seq: data.seq }) }}
-          items={[
-            { id: 'open', label: t('disc.openDetail'), onSelect: () => open(data) },
-            { id: 'change', label: t('disc.change'), disabled: changeHeld(data, daily.can) !== null, onSelect: () => actions?.onDialog?.({ kind: 'discrepancy', draft: draftOf(data) }) },
-            ...settleMoves(data.status).map((to) => ({ id: `settle-${to}`, label: t(`settle.menu.${to}`), disabled: !daily.can.manage, onSelect: () => actions?.onDialog?.({ kind: 'settle', id: data.id, to, note: '' }) })),
-            { id: 'remove', label: t('disc.remove'), tone: 'danger' as const, disabled: removeHeld(data, daily.can) !== null, onSelect: () => actions?.onDialog?.({ kind: 'remove', id: data.id }) },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'kind', headerName: t('col.kind'), minWidth: 220, flex: 1.6, cellRenderer: KindCell },
       { colId: 'line', headerName: t('col.line'), minWidth: 200, flex: 1.4, cellRenderer: LineCell },
@@ -127,7 +113,15 @@ export function DiscrepanciesTab({ receipt, daily, actions, prefix, timeZone }: 
       { colId: 'status', headerName: t('col.status'), minWidth: 120, flex: 0.7, cellRenderer: StatusCell },
       { colId: 'claim', headerName: t('col.claim'), minWidth: 130, flex: 0.8, cellRenderer: ClaimCell },
       { colId: 'sent', headerName: t('col.sentAt'), minWidth: 150, flex: 0.9, cellRenderer: SentCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<Discrepancy>({
+        items: (data) => [
+          { id: 'open', label: t('disc.openDetail'), onSelect: () => open(data) },
+          { id: 'change', label: t('disc.change'), disabled: changeHeld(data, daily.can) !== null, onSelect: () => actions?.onDialog?.({ kind: 'discrepancy', draft: draftOf(data) }) },
+          ...settleMoves(data.status).map((to) => ({ id: `settle-${to}`, label: t(`settle.menu.${to}`), disabled: !daily.can.manage, onSelect: () => actions?.onDialog?.({ kind: 'settle', id: data.id, to, note: '' }) })),
+          { id: 'remove', label: t('disc.remove'), tone: 'danger' as const, disabled: removeHeld(data, daily.can) !== null, onSelect: () => actions?.onDialog?.({ kind: 'remove', id: data.id }) },
+        ],
+        menuLabel: (data) => t('disc.rowMenu', { seq: data.seq }),
+      }),
     ]
   }, [t, locale, daily.can, prefix, actions, timeZone])
 

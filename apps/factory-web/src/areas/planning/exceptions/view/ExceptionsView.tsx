@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CheckCheck, Download, MoreHorizontal, Play, Search, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
@@ -150,20 +150,6 @@ function ExceptionsScreen({ model, actions }: { model: ExceptionsModel; actions?
         <Pill tone={statusTone(data)}>{statusWords(data, words)}</Pill>
       </span>
     ) : null
-  const MoreCell = ({ data }: ICellRendererParams<PlanningException>) =>
-    data ? (
-      <Menu
-        label={<MoreHorizontal size={16} aria-hidden />}
-        align="right"
-        triggerProps={{ 'aria-label': t('row.menu', { what: whatOf(data, words) }) }}
-        items={[
-          { id: 'open', label: t('row.open'), onSelect: () => actions?.onOpen?.(data.id) },
-          { id: 'ack', label: t('row.acknowledge'), onSelect: () => actions?.onAcknowledge?.([data.id]), disabled: ackHeld(data, model.can) !== null },
-          { id: 'snooze', label: t('row.snooze'), onSelect: () => actions?.onSnooze?.(data.id), disabled: snoozeHeld(data, model.can) !== null },
-          { id: 'resolve', label: t('row.resolve'), onSelect: () => actions?.onResolve?.(data.id), disabled: resolveHeld(data, model.can) !== null },
-        ]}
-      />
-    ) : null
   const columns: ColDef<PlanningException>[] = [
     { colId: 'type', headerName: t('col.type'), minWidth: 200, flex: 1, cellRenderer: KindCell },
     // owr-gh-s2-s4v-planning (visual review V09-P06): the row grows with the sentence (its key fact — the need date, the safety stock — at its end)
@@ -172,7 +158,15 @@ function ExceptionsScreen({ model, actions }: { model: ExceptionsModel; actions?
     { colId: 'owner', headerName: t('col.owner'), minWidth: 130, flex: 0.8, cellRenderer: OwnerCell },
     { colId: 'age', headerName: t('col.age'), minWidth: 150, flex: 0.9, cellRenderer: AgeCell },
     { colId: 'status', headerName: t('col.status'), minWidth: 190, flex: 1.1, cellRenderer: StatusCell },
-    { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+    actionsColumn<PlanningException>({
+      items: (data: PlanningException) => [
+        { id: 'open', label: t('row.open'), onSelect: () => actions?.onOpen?.(data.id) },
+        { id: 'ack', label: t('row.acknowledge'), onSelect: () => actions?.onAcknowledge?.([data.id]), disabled: ackHeld(data, model.can) !== null },
+        { id: 'snooze', label: t('row.snooze'), onSelect: () => actions?.onSnooze?.(data.id), disabled: snoozeHeld(data, model.can) !== null },
+        { id: 'resolve', label: t('row.resolve'), onSelect: () => actions?.onResolve?.(data.id), disabled: resolveHeld(data, model.can) !== null },
+      ],
+      menuLabel: (data: PlanningException) => t('row.menu', { what: whatOf(data, words) }),
+    }),
   ]
 
   const tileView = TILES.find((tile) => tile.view === model.controls.view)?.view ?? null

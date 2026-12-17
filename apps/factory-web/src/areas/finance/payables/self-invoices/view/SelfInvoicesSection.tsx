@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { FilePlus2, MoreHorizontal, ShieldOff } from 'lucide-react'
-import { Banner, EmptyState, Field, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { FilePlus2, ShieldOff } from 'lucide-react'
+import { Banner, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, RadioCard, Select, Spinner } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -143,33 +143,25 @@ function Section({ model, actions, banner }: { model: SelfInvoicesModel; actions
         </span>
       )
     }
-    const MoreCell = ({ data }: ICellRendererParams<SelfInvoice>) => {
-      if (!data) return null
+    const rowMenu = (data: SelfInvoice): MenuItemDef[] => {
       const now = latest.current
       const draft = draftHeld(data, now.model.can, now.model.busy)
       const cancel = cancelHeld(data, now.model.can, now.model.busy)
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': w('self.rowMenu', { number: data.supplierInvoice.number }) }}
-          items={[
-            ...(data.invoice && now.model.can.cost ? [{ id: 'open', label: w('self.openInvoice'), href: `${now.model.prefix}/finance/invoices/${encodeURIComponent(data.invoice.id)}` }] : []),
-            ...(data.status === 'PENDING' && !data.invoice ? [{ id: 'draft', label: w('self.makeDraft'), disabled: !!draft, description: draft ? w(draft.key) : undefined, onSelect: () => now.actions?.onMakeDrafts?.([data]) }] : []),
-            ...(data.status === 'PENDING' ? [{ id: 'cancel', label: w('self.cancel'), tone: 'danger' as const, disabled: !!cancel, description: cancel ? w(cancel.key) : undefined, onSelect: () => now.actions?.onDialog?.({ kind: 'cancel', row: data }) }] : []),
-            { id: 'supplier', label: w('self.openSupplierInvoice'), href: `${now.model.prefix}/finance/payables/${encodeURIComponent(data.supplierInvoice.id)}` },
-          ]}
-        />
-      )
+      return [
+        ...(data.invoice && now.model.can.cost ? [{ id: 'open', label: w('self.openInvoice'), href: `${now.model.prefix}/finance/invoices/${encodeURIComponent(data.invoice.id)}` }] : []),
+        ...(data.status === 'PENDING' && !data.invoice ? [{ id: 'draft', label: w('self.makeDraft'), disabled: !!draft, description: draft ? w(draft.key) : undefined, onSelect: () => now.actions?.onMakeDrafts?.([data]) }] : []),
+        ...(data.status === 'PENDING' ? [{ id: 'cancel', label: w('self.cancel'), tone: 'danger' as const, disabled: !!cancel, description: cancel ? w(cancel.key) : undefined, onSelect: () => now.actions?.onDialog?.({ kind: 'cancel', row: data }) }] : []),
+        { id: 'supplier', label: w('self.openSupplierInvoice'), href: `${now.model.prefix}/finance/payables/${encodeURIComponent(data.supplierInvoice.id)}` },
+      ]
     }
     return [
       { colId: 'purchase', headerName: w('self.col.purchase'), minWidth: 230, flex: 1.6, cellRenderer: PurchaseCell },
       { colId: 'kind', headerName: w('self.col.kind'), minWidth: 190, flex: 1.2, cellRenderer: KindCell },
       { colId: 'deadline', headerName: w('self.col.deadline'), minWidth: 160, flex: 0.9, cellRenderer: DeadlineCell },
       { colId: 'status', headerName: w('self.col.status'), minWidth: 170, flex: 1, cellRenderer: StatusCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<SelfInvoice>({ items: rowMenu, menuLabel: (data) => w('self.rowMenu', { number: data.supplierInvoice.number }) }),
     ]
-  }, [t, w, locale])
+  }, [w, locale])
 
   const picked = (items ?? []).filter((row) => selected.includes(row.id))
   const drafts = picked.filter((row) => draftHeld(row, model.can) === null)

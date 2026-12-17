@@ -288,7 +288,8 @@
     "builtIn": "Built-in views",
     "viewsTrigger": "View: {name}",
     "saveOwn": "Changed · Save as your own",
-    "saveOwnHint": "{name} is someone else's: your changes never alter it. Save them as a view of your own."
+    "saveOwnHint": "{name} is someone else's: your changes never alter it. Save them as a view of your own.",
+    "actionsColumn": "Actions"
   },
   "quick": {
     "trigger": "Quick filters",

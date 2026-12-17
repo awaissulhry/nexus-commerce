@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { AlertCircle, Check, Download, Kanban, List, MoreHorizontal, Plus, UserPlus } from 'lucide-react'
 import { EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
 import { BoardView, type BoardCard, type BoardLane } from '@nexus/ui/grid/views/board/index'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, SegmentedControl, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
@@ -194,21 +194,6 @@ function Jobs({ model, actions }: { model: JobsListModel; actions?: JobsListActi
         </span>
       ) : null
     const SiteCell = ({ data }: ICellRendererParams<MaintenanceJob>) => <span className="fw-pl-code">{data ? (model.sites.find((site) => site.id === data.siteId)?.code ?? '—') : ''}</span>
-    const MoreCell = ({ data }: ICellRendererParams<MaintenanceJob>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('jobs.rowMenu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('jobs.open'), href: href(data) },
-            { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'handback', label: t('jobTab.handback'), href: `${href(data)}?tab=handback` },
-            { id: 'sheet', label: t('jobs.sheet'), href: `${href(data)}/sheet`, target: '_blank' },
-            { id: 'machine', label: t('list.machineRecord'), href: `${model.prefix}/plant/machines/${encodeURIComponent(data.machine.id)}`, target: '_blank' },
-          ]}
-        />
-      ) : null
     const list: ColDef<MaintenanceJob>[] = [
       { colId: 'number', headerName: t('col.number'), minWidth: 118, flex: 0.6, cellRenderer: NumberCell },
       { colId: 'machine', headerName: t('col.machine'), minWidth: 164, flex: 0.8, cellRenderer: MachineCell },
@@ -217,7 +202,16 @@ function Jobs({ model, actions }: { model: JobsListModel; actions?: JobsListActi
       { colId: 'assignee', headerName: t('col.assignee'), minWidth: canEdit ? 186 : 140, flex: 0.9, cellRenderer: AssigneeCell },
       { colId: 'due', headerName: t('col.due'), minWidth: canEdit ? 204 : 140, flex: 0.9, cellRenderer: DueCell },
       { colId: 'state', headerName: t('col.state'), minWidth: 156, flex: 0.7, cellRenderer: StateCell },
-      { colId: 'more', headerName: t('col.actions'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<MaintenanceJob>({
+        items: (data) => [
+          { id: 'open', label: t('jobs.open'), href: href(data) },
+          { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
+          { id: 'handback', label: t('jobTab.handback'), href: `${href(data)}?tab=handback` },
+          { id: 'sheet', label: t('jobs.sheet'), href: `${href(data)}/sheet`, target: '_blank' },
+          { id: 'machine', label: t('list.machineRecord'), href: `${model.prefix}/plant/machines/${encodeURIComponent(data.machine.id)}`, target: '_blank' },
+        ],
+        menuLabel: (data) => t('jobs.rowMenu', { number: data.number }),
+      }),
     ]
     if (allSites) list.splice(1, 0, { colId: 'site', headerName: t('col.site'), minWidth: 84, flex: 0.3, cellRenderer: SiteCell })
     return list

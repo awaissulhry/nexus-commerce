@@ -1,10 +1,10 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { CalendarClock, Eraser, MoreHorizontal, Split } from 'lucide-react'
+import { CalendarClock, Eraser, Split } from 'lucide-react'
 import { CalendarGrid, type CalendarDay, type CalendarKind } from '@nexus/ui/components/CalendarGrid/index'
-import { Banner, Card, EmptyState, Menu, SummaryTable } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { Banner, Card, EmptyState, SummaryTable } from '@nexus/ui/components'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { formatDateTime } from '../../../../../lib/i18n/format'
@@ -81,10 +81,10 @@ export function ScheduleTab({ order, model, actions }: { order: PurchaseOrder; m
     }
     const QuantityCell = ({ data }: ICellRendererParams<ScheduleRow>) => (data ? <span className="fw-by-num">{`${quantity(data.quantity, locale)} ${tb(`uom.${data.uom}`)}`}</span> : null)
     const NoteCell = ({ data }: ICellRendererParams<ScheduleRow>) => (data ? <span className="fw-by-ellipsis fw-by-cell-sub" title={data.note ?? undefined}>{data.note ?? ''}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<ScheduleRow>) => {
-      if (!data || !depth) return null
+    const rowItems = (data: ScheduleRow) => {
+      if (!depth) return []
       const line = depth.lines.find((entry) => entry.id === data.lineId)
-      if (!line) return null
+      if (!line) return []
       const editHeld = scheduleEditHeld(order.status, line, model.can)
       const dateHeld = supplierDateHeld(order.status, data, model.can)
       const items = [
@@ -104,8 +104,7 @@ export function ScheduleTab({ order, model, actions }: { order: PurchaseOrder; m
             ]
           : []),
       ]
-      if (items.length === 0) return null
-      return <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('schedule.menu', { seq: data.lineSeq, n: data.seq }) }} items={items} />
+      return items
     }
     return [
       { colId: 'line', headerName: t('schedule.col.line'), minWidth: 170, flex: 1.2, cellRenderer: LineCell },
@@ -114,7 +113,7 @@ export function ScheduleTab({ order, model, actions }: { order: PurchaseOrder; m
       { colId: 'theirs', headerName: t('schedule.col.theirs'), minWidth: 200, flex: 1.2, cellRenderer: TheirsCell },
       { colId: 'quantity', headerName: t('schedule.col.quantity'), minWidth: 120, flex: 0.7, type: 'rightAligned', cellRenderer: QuantityCell },
       { colId: 'note', headerName: t('schedule.col.note'), minWidth: 140, flex: 1, cellRenderer: NoteCell },
-      { colId: 'more', headerName: tb('po.col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ScheduleRow>({ items: rowItems, menuLabel: (data) => t('schedule.menu', { seq: data.lineSeq, n: data.seq }) }),
     ]
     // The cells read the depth parts and the rights; the actions are the container's (their identity changes each render).
   }, [t, tb, locale, order.status, depth, model.can, model.closures?.value])

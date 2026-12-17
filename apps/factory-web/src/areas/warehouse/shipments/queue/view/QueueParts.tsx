@@ -2,9 +2,9 @@
 
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Download, Hand, MoreHorizontal, Timer, Truck } from 'lucide-react'
-import { Banner, Card, EmptyState, Menu, SummaryTable } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, Hand, Timer, Truck } from 'lucide-react'
+import { Banner, Card, EmptyState, SummaryTable } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { Countdown } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
@@ -222,20 +222,6 @@ function useRowColumns(model: QueueDepthModel, t: T, locale: ReturnType<typeof u
       ) : null
     const HoldCell = ({ data }: ICellRendererParams<QueueRow>) =>
       data ? data.holdReasons.length > 0 ? <span className="fw-shd-chips">{data.holdReasons.map((reason) => <Tag key={reason} tone="danger">{t(`holdReason.${reason}`)}</Tag>)}</span> : <span className="fw-sh-muted">—</span> : null
-    const MoreCell = ({ data }: ICellRendererParams<QueueRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('grid.rowMenu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('grid.open'), href: href(data) },
-            { id: 'tab', label: t('grid.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'lines', label: t('grid.cartons'), href: `${href(data)}?tab=lines` },
-            { id: 'carrier', label: t('grid.carrier'), href: `${href(data)}?tab=carrier` },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'number', headerName: t('col.number'), field: 'number', minWidth: 120, flex: 0.8, cellRenderer: NumberCell },
       { colId: 'risk', headerName: t('col.risk'), field: 'risk', minWidth: 150, flex: 0.9, cellRenderer: RiskCell },
@@ -245,7 +231,15 @@ function useRowColumns(model: QueueDepthModel, t: T, locale: ReturnType<typeof u
       { colId: 'parcels', headerName: t('col.parcels'), field: 'parcels', minWidth: 100, flex: 0.6, cellRenderer: ParcelsCell },
       { colId: 'shipBy', headerName: t('col.shipBy'), field: 'shipBy', minWidth: 160, flex: 1, cellRenderer: ShipByCell },
       { colId: 'holds', headerName: t('col.holds'), minWidth: 120, flex: 0.8, cellRenderer: HoldCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<QueueRow>({
+        items: (data) => [
+          { id: 'open', label: t('grid.open'), href: href(data) },
+          { id: 'tab', label: t('grid.openNewTab'), href: href(data), target: '_blank' },
+          { id: 'lines', label: t('grid.cartons'), href: `${href(data)}?tab=lines` },
+          { id: 'carrier', label: t('grid.carrier'), href: `${href(data)}?tab=carrier` },
+        ],
+        menuLabel: (data) => t('grid.rowMenu', { number: data.number }),
+      }),
     ]
   }, [t, locale, model.prefix, model.viewOrders])
 }

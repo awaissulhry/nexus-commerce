@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Copy, MoreHorizontal, Plus } from 'lucide-react'
 import { EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, SegmentedControl, Select, Tag } from '@nexus/ui/primitives'
 import { CAPA_PRIORITIES, CAPA_TYPES, CAPA_VIEWS } from '@nexus/factory-domain/quality/capa/rules'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -118,24 +118,6 @@ function CapaList({ model, actions }: { model: CapaListModel; actions?: CapaList
       ) : null
     const PriorityCell = ({ data }: ICellRendererParams<CapaRow>) => (data ? <PriorityTag priority={data.priority} /> : null)
     const AgeCell = ({ data }: ICellRendererParams<CapaRow>) => (data ? <span className="fw-q-num">{data.ageDays === 0 ? t('age.today') : t('age.days', { count: data.ageDays })}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<CapaRow>) => {
-      if (!data) return null
-      const addHeld = say(editHeld(data, model.can))
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('row.menu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('row.open'), href: href(data) },
-            { id: 'tab', label: t('row.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'add', label: t('row.addAction'), disabled: !!addHeld, description: addHeld ?? undefined, href: recordHref(model.prefix, data.id, 'actions', 'add=1') },
-            { id: 'print', label: t('row.print8D'), href: reportHref(model.prefix, data.id), target: '_blank' },
-            { id: 'copy', label: t('row.copy'), onSelect: () => act.current?.onCopy?.([data.number]) },
-          ]}
-        />
-      )
-    }
     return [
       // The value of the number and the title: the phone card's title and the sort read them (the cell draws the link).
       { colId: 'number', headerName: t('col.number'), minWidth: 150, flex: 0.6, valueGetter: (params) => params.data?.number ?? '', cellRenderer: NumberCell },
@@ -149,10 +131,23 @@ function CapaList({ model, actions }: { model: CapaListModel; actions?: CapaList
       { colId: 'owner', headerName: t('col.owner'), minWidth: 130, flex: 0.7, cellRenderer: OwnerCell },
       { colId: 'team', headerName: t('col.team'), minWidth: 96, flex: 0.35, cellRenderer: TeamCell },
       { colId: 'nextDue', headerName: t('col.nextDue'), minWidth: 130, flex: 0.5, cellRenderer: NextDueCell },
-      { colId: 'actions', headerName: t('col.actions'), minWidth: 130, flex: 0.5, cellRenderer: ActionsCell },
+      // The CAPA's own actions (a count): not 'actions', the id of the row's ⋯ column (actionsColumn), so the two never share an id.
+      { colId: 'capaActions', headerName: t('col.actions'), minWidth: 130, flex: 0.5, cellRenderer: ActionsCell },
       { colId: 'priority', headerName: t('col.priority'), minWidth: 100, flex: 0.35, cellRenderer: PriorityCell },
       { colId: 'age', headerName: t('col.age'), minWidth: 84, flex: 0.3, cellRenderer: AgeCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<CapaRow>({
+        items: (data) => {
+          const addHeld = say(editHeld(data, model.can))
+          return [
+            { id: 'open', label: t('row.open'), href: href(data) },
+            { id: 'tab', label: t('row.openNewTab'), href: href(data), target: '_blank' },
+            { id: 'add', label: t('row.addAction'), disabled: !!addHeld, description: addHeld ?? undefined, href: recordHref(model.prefix, data.id, 'actions', 'add=1') },
+            { id: 'print', label: t('row.print8D'), href: reportHref(model.prefix, data.id), target: '_blank' },
+            { id: 'copy', label: t('row.copy'), onSelect: () => act.current?.onCopy?.([data.number]) },
+          ]
+        },
+        menuLabel: (data) => t('row.menu', { number: data.number }),
+      }),
     ]
   }, [t, say, model.prefix, model.people, model.me, model.today, model.can])
 

@@ -2,9 +2,9 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { FolderDown, MoreHorizontal, Plus } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { FolderDown, Plus } from 'lucide-react'
+import { EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Select } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -109,26 +109,6 @@ export function HistoryList({ model, actions }: { model: AccountingModel; action
         </span>
       )
     }
-    const MoreCell = ({ data }: ICellRendererParams<ExportRow>) => {
-      if (!data) return null
-      const reHeld = reExportHeld(data, model.can)
-      const cancel = cancelHeld(data, model.can)
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('history.rowMenu', { number: data.number ?? t(`status.${data.status}`), month: monthWords(data.period.month, locale) }) }}
-          items={[
-            data.files.length > 0
-              ? { id: 'files', label: t('history.openFiles'), href: filesHref(model.prefix, [data.id]), target: '_blank' as const }
-              : { id: 'files', label: t('history.openFiles'), disabled: true, description: t(rowSelectable(data)?.key ?? 'history.unselectable.noFiles') },
-            reHeld ? { id: 're', label: t('history.reExport'), disabled: true, description: t(reHeld.key, reHeld.params) } : { id: 're', label: t('history.reExport'), href: wizardHref(model.prefix, data.period.month, 'checks') },
-            cancel ? { id: 'cancel', label: t('history.cancelDraft'), disabled: true, description: t(cancel.key) } : { id: 'cancel', label: t('history.cancelDraft'), tone: 'danger' as const, onSelect: () => actions?.onCancelDraft?.(data) },
-            { id: 'lock', label: t('history.lockMonth', { month: monthWords(data.period.month, locale) }), onSelect: () => actions?.onOpenLock?.(data.period.month) },
-          ]}
-        />
-      )
-    }
     return [
       { colId: 'batch', headerName: t('history.col.batch'), minWidth: 150, flex: 0.9, cellRenderer: BatchCell },
       { colId: 'period', headerName: t('history.col.period'), minWidth: 150, flex: 0.9, cellRenderer: PeriodCell },
@@ -136,7 +116,21 @@ export function HistoryList({ model, actions }: { model: AccountingModel; action
       { colId: 'made', headerName: t('history.col.made'), minWidth: 160, flex: 1, cellRenderer: MadeCell },
       { colId: 'files', headerName: t('history.col.files'), minWidth: 170, flex: 0.8, cellRenderer: FilesCell },
       { colId: 'changed', headerName: t('history.col.changed'), minWidth: 230, flex: 1.3, cellRenderer: ChangedCell },
-      { colId: 'more', headerName: t('history.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ExportRow>({
+        items: (data) => {
+          const reHeld = reExportHeld(data, model.can)
+          const cancel = cancelHeld(data, model.can)
+          return [
+            data.files.length > 0
+              ? { id: 'files', label: t('history.openFiles'), href: filesHref(model.prefix, [data.id]), target: '_blank' as const }
+              : { id: 'files', label: t('history.openFiles'), disabled: true, description: t(rowSelectable(data)?.key ?? 'history.unselectable.noFiles') },
+            reHeld ? { id: 're', label: t('history.reExport'), disabled: true, description: t(reHeld.key, reHeld.params) } : { id: 're', label: t('history.reExport'), href: wizardHref(model.prefix, data.period.month, 'checks') },
+            cancel ? { id: 'cancel', label: t('history.cancelDraft'), disabled: true, description: t(cancel.key) } : { id: 'cancel', label: t('history.cancelDraft'), tone: 'danger' as const, onSelect: () => actions?.onCancelDraft?.(data) },
+            { id: 'lock', label: t('history.lockMonth', { month: monthWords(data.period.month, locale) }), onSelect: () => actions?.onOpenLock?.(data.period.month) },
+          ]
+        },
+        menuLabel: (data) => t('history.rowMenu', { number: data.number ?? t(`status.${data.status}`), month: monthWords(data.period.month, locale) }),
+      }),
     ]
   }, [t, locale, model.prefix, model.can, actions])
 

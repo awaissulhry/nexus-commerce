@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Download, Layers, MoreHorizontal } from 'lucide-react'
-import { CellAction, EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, Layers } from 'lucide-react'
+import { CellAction, EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Select } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
@@ -107,18 +107,6 @@ export function NeedSection({ model, actions, words }: { model: LeatherModel; ac
       </span>
     ) : null
   const ValueCell = ({ data }: ICellRendererParams<NeedRow>) => (data ? <span>{money(data.value ?? null, data.currency, locale)}</span> : null)
-  const MoreCell = ({ data }: ICellRendererParams<NeedRow>) =>
-    data ? (
-      <Menu
-        label={<MoreHorizontal size={16} aria-hidden />}
-        align="right"
-        triggerProps={{ 'aria-label': t('row.menu', { order: data.order.number }) }}
-        items={[
-          { id: 'open', label: t('row.openShadeShort'), onSelect: () => actions?.onOpen?.(data.id) },
-          { id: 'draft', label: t('row.draftPo'), onSelect: () => actions?.onDraftPo?.(data.id), disabled: draftPoHeld(data, model.can) !== null },
-        ]}
-      />
-    ) : null
 
   const columns: ColDef<NeedRow>[] = [
     // owr-gh-s2-s4v-planning (visual review V09-P07): "SEED-SO-0001 · line 10" whole — two lines of one order read the same as "… · line…";
@@ -133,7 +121,13 @@ export function NeedSection({ model, actions, words }: { model: LeatherModel; ac
     { colId: 'lot', headerName: t('col.bestLot'), minWidth: 190, flex: 1.2, cellRenderer: LotCell },
     { colId: 'feasibility', headerName: t('col.feasibility'), minWidth: 176, flex: 1, cellRenderer: FeasibilityCell },
     ...(model.seesCost ? [{ colId: 'value', headerName: t('col.value'), minWidth: 120, flex: 0.7, cellRenderer: ValueCell } satisfies ColDef<NeedRow>] : []),
-    { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+    actionsColumn<NeedRow>({
+      items: (data: NeedRow) => [
+        { id: 'open', label: t('row.openShadeShort'), onSelect: () => actions?.onOpen?.(data.id) },
+        { id: 'draft', label: t('row.draftPo'), onSelect: () => actions?.onDraftPo?.(data.id), disabled: draftPoHeld(data, model.can) !== null },
+      ],
+      menuLabel: (data: NeedRow) => t('row.menu', { order: data.order.number }),
+    }),
   ]
 
   let state: ReactNode = undefined

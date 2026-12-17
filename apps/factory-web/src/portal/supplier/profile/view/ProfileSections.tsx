@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo } from 'react'
-import { Archive, MessageCircle, MoreHorizontal, Plus, Undo2 } from 'lucide-react'
-import { Banner, EmptyState, Field, KeyValue, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Archive, MessageCircle, Plus, Undo2 } from 'lucide-react'
+import { Banner, EmptyState, Field, KeyValue } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -73,28 +73,22 @@ export function CompanyCard({ model, slow, actions }: { model: CompanyModel; slo
     // owr-gh-c-visual-p4 (V14-P21): an address with nothing waiting says so ("As we have it"), quiet, as Contact says "—" — never a blank
     // cell under "Our check" while the band says changes wait (a new address waits in "Changes for our check", not as a row here).
     const CheckCell = ({ data }: ICellRendererParams<AddressLine>) => (data ? data.state === 'CURRENT' ? <span className="fw-psprof-muted">{t('profile.line.CURRENT')}</span> : <StateCell t={t} state={data.state} /> : null)
-    const MoreCell = ({ data }: ICellRendererParams<AddressLine>) => {
-      if (!data) return null
-      const typed = data.state === 'NEW' || data.state === 'CHANGED' || data.state === 'REMOVE'
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('profile.rowMenu', { name: data.name ?? data.line }) }}
-          items={[
-            { id: 'edit', label: t('profile.edit'), disabled: data.editHeld !== null, ...(data.editHeld ? { description: heldWords(t, data.editHeld, model.admins) ?? '' } : {}), onSelect: () => actions?.onEdit?.(data) },
-            ...(typed ? [{ id: 'undo', label: data.state === 'NEW' ? t('profile.drop') : t('profile.undo'), onSelect: () => actions?.onUndo?.(data) }] : []),
-            ...(data.state !== 'NEW' && data.state !== 'REMOVE' ? [{ id: 'remove', label: t('profile.remove'), tone: 'danger' as const, disabled: data.removeHeld !== null, ...(data.removeHeld ? { description: heldWords(t, data.removeHeld, model.admins) ?? '' } : {}), onSelect: () => actions?.onRemove?.([data]) }] : []),
-          ]}
-        />
-      )
-    }
     return [
       { colId: 'address', headerName: t('profile.col.address'), minWidth: 260, flex: 2, valueGetter: (params) => (params.data ? [params.data.name, params.data.line].filter(Boolean).join(' — ') : ''), cellRenderer: AddressCell, autoHeight: true },
       { colId: 'kinds', headerName: t('profile.col.kinds'), minWidth: 180, flex: 1.1, valueGetter: (params) => (params.data ? params.data.kinds.map((kind) => t(`profile.kind.${kind}`)).join(', ') : ''), cellRenderer: KindsCell, autoHeight: true },
       { colId: 'contact', headerName: t('profile.col.contact'), minWidth: 160, flex: 1, valueGetter: (params) => params.data?.contact ?? '—' },
       { colId: 'check', headerName: t('profile.col.check'), minWidth: 230, flex: 1.1, valueGetter: (params) => (params.data ? t(`profile.line.${params.data.state}`) : ''), cellRenderer: CheckCell },
-      { colId: 'more', headerName: t('profile.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<AddressLine>({
+        items: (data) => {
+          const typed = data.state === 'NEW' || data.state === 'CHANGED' || data.state === 'REMOVE'
+          return [
+            { id: 'edit', label: t('profile.edit'), disabled: data.editHeld !== null, ...(data.editHeld ? { description: heldWords(t, data.editHeld, model.admins) ?? '' } : {}), onSelect: () => actions?.onEdit?.(data) },
+            ...(typed ? [{ id: 'undo', label: data.state === 'NEW' ? t('profile.drop') : t('profile.undo'), onSelect: () => actions?.onUndo?.(data) }] : []),
+            ...(data.state !== 'NEW' && data.state !== 'REMOVE' ? [{ id: 'remove', label: t('profile.remove'), tone: 'danger' as const, disabled: data.removeHeld !== null, ...(data.removeHeld ? { description: heldWords(t, data.removeHeld, model.admins) ?? '' } : {}), onSelect: () => actions?.onRemove?.([data]) }] : []),
+          ]
+        },
+        menuLabel: (data) => t('profile.rowMenu', { name: data.name ?? data.line }),
+      }),
     ]
   }, [t, actions, model.admins])
   const picked = model.addresses.filter((row) => model.selected.includes(row.id))
@@ -197,28 +191,22 @@ export function ContactsCard({ model, slow, actions }: { model: ContactsModel; s
         </span>
       ) : null
     const RolesCell = ({ data }: ICellRendererParams<ContactLine>) => (data ? <span className="fw-psprof-tags">{data.roles.length > 0 ? data.roles.map((role) => <Pill key={role} tone="neutral">{t(`profile.role.${role}`)}</Pill>) : <span className="fw-psprof-muted">—</span>}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<ContactLine>) => {
-      if (!data) return null
-      const typed = data.state === 'NEW' || data.state === 'CHANGED' || data.state === 'REMOVE'
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('profile.rowMenu', { name: data.name }) }}
-          items={[
-            { id: 'edit', label: t('profile.edit'), disabled: data.editHeld !== null, ...(data.editHeld ? { description: heldWords(t, data.editHeld, model.admins) ?? '' } : {}), onSelect: () => actions?.onEdit?.(data) },
-            ...(typed ? [{ id: 'undo', label: data.state === 'NEW' ? t('profile.drop') : t('profile.undo'), onSelect: () => actions?.onUndo?.(data) }] : []),
-            ...(data.state !== 'NEW' && data.state !== 'REMOVE' ? [{ id: 'remove', label: t('profile.remove'), tone: 'danger' as const, disabled: data.removeHeld !== null, ...(data.removeHeld ? { description: heldWords(t, data.removeHeld, model.admins) ?? '' } : {}), onSelect: () => actions?.onRemove?.([data]) }] : []),
-          ]}
-        />
-      )
-    }
     return [
       { colId: 'name', headerName: t('profile.col.name'), minWidth: 200, flex: 1.3, valueGetter: (params) => params.data?.name ?? '', cellRenderer: NameCell },
       { colId: 'email', headerName: t('profile.col.email'), minWidth: 200, flex: 1.3, valueGetter: (params) => params.data?.email ?? '—' },
       { colId: 'phone', headerName: t('profile.col.phone'), minWidth: 140, flex: 0.8, valueGetter: (params) => params.data?.phone ?? '—' },
       { colId: 'roles', headerName: t('profile.col.roles'), minWidth: 220, flex: 1.4, valueGetter: (params) => (params.data ? params.data.roles.map((role) => t(`profile.role.${role}`)).join(', ') : ''), cellRenderer: RolesCell, autoHeight: true },
-      { colId: 'more', headerName: t('profile.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ContactLine>({
+        items: (data) => {
+          const typed = data.state === 'NEW' || data.state === 'CHANGED' || data.state === 'REMOVE'
+          return [
+            { id: 'edit', label: t('profile.edit'), disabled: data.editHeld !== null, ...(data.editHeld ? { description: heldWords(t, data.editHeld, model.admins) ?? '' } : {}), onSelect: () => actions?.onEdit?.(data) },
+            ...(typed ? [{ id: 'undo', label: data.state === 'NEW' ? t('profile.drop') : t('profile.undo'), onSelect: () => actions?.onUndo?.(data) }] : []),
+            ...(data.state !== 'NEW' && data.state !== 'REMOVE' ? [{ id: 'remove', label: t('profile.remove'), tone: 'danger' as const, disabled: data.removeHeld !== null, ...(data.removeHeld ? { description: heldWords(t, data.removeHeld, model.admins) ?? '' } : {}), onSelect: () => actions?.onRemove?.([data]) }] : []),
+          ]
+        },
+        menuLabel: (data) => t('profile.rowMenu', { name: data.name }),
+      }),
     ]
   }, [t, actions, model.admins])
   const picked = model.rows.filter((row) => model.selected.includes(row.id))

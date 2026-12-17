@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Download, MoreHorizontal, Plus, Search, ShieldOff } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, Plus, Search, ShieldOff } from 'lucide-react'
+import { EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, TokenChip } from '@nexus/ui/primitives'
 import type { TemplatePointBody } from '@nexus/factory-domain/sales/mtm/contracts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -158,22 +158,6 @@ function List({ model, actions }: { model: TemplatesListModel; actions?: Templat
         </span>
       ) : null
     const StatusCell = ({ data }: ICellRendererParams<TemplateOption>) => (data ? <Pill tone={data.status === 'ACTIVE' ? 'success' : 'neutral'}>{t(`status.${data.status}`)}</Pill> : null)
-    const MoreCell = ({ data }: ICellRendererParams<TemplateOption>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { code: data.code }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: hrefOf(data) },
-            { id: 'tab', label: t('list.openNewTab'), href: hrefOf(data), target: '_blank' },
-            { id: 'mtm', label: t('list.openMtm'), href: recordHref(model.prefix, data.id, 'mtm') },
-            { id: 'used', label: t('list.openUsed'), href: recordHref(model.prefix, data.id, 'whereused') },
-            { id: 'riders', label: t('list.openRiders'), href: ridersHref(model.prefix, data.code) },
-            { id: 'copy', label: t('list.copyCode'), onSelect: () => void navigator.clipboard?.writeText(data.code).catch(() => undefined) },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'code', headerName: t('col.code'), field: 'code', minWidth: 200, flex: 1.4, cellRenderer: CodeCell },
       { colId: 'type', headerName: t('col.type'), minWidth: 120, flex: 0.7, valueGetter: (params) => (params.data ? t(`type.${params.data.productType}`) : '') },
@@ -181,7 +165,17 @@ function List({ model, actions }: { model: TemplatesListModel; actions?: Templat
       { colId: 'used', headerName: t('col.used'), minWidth: 200, flex: 1.1, sortable: false, cellRenderer: UsedCell },
       { colId: 'mtm', headerName: t('col.mtm'), minWidth: 220, flex: 1.1, valueGetter: (params) => (params.data ? t(params.data.rulesOn ? 'mtm.on' : 'mtm.off') : ''), cellRenderer: MtmCell },
       { colId: 'status', headerName: t('col.status'), field: 'status', minWidth: 100, maxWidth: 130, cellRenderer: StatusCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<TemplateOption>({
+        items: (data) => [
+          { id: 'open', label: t('list.open'), href: hrefOf(data) },
+          { id: 'tab', label: t('list.openNewTab'), href: hrefOf(data), target: '_blank' },
+          { id: 'mtm', label: t('list.openMtm'), href: recordHref(model.prefix, data.id, 'mtm') },
+          { id: 'used', label: t('list.openUsed'), href: recordHref(model.prefix, data.id, 'whereused') },
+          { id: 'riders', label: t('list.openRiders'), href: ridersHref(model.prefix, data.code) },
+          { id: 'copy', label: t('list.copyCode'), onSelect: () => void navigator.clipboard?.writeText(data.code).catch(() => undefined) },
+        ],
+        menuLabel: (data) => t('list.rowMenu', { code: data.code }),
+      }),
     ]
   }, [t, locale, hrefOf, model.prefix, model.facts])
 

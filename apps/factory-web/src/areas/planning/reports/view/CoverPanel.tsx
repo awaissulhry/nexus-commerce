@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
-import { Download, ExternalLink, FilePlus2, MoreHorizontal, Package } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
+import { Download, ExternalLink, FilePlus2, Package } from 'lucide-react'
+import { EmptyState, type MenuItemDef } from '@nexus/ui/components'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
-import { SelectionLabel } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel } from '@nexus/ui/grid'
 import { Button, SegmentedControl, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -94,23 +94,15 @@ export function CoverPanel({ model, actions }: Props) {
         </span>
       )
     }
-    const MoreCell = ({ data }: ICellRendererParams<CoverRow>) => {
-      if (!data) return null
+    const rowItems = (data: CoverRow): MenuItemDef[] => {
       const draft = draftOf(live.current.prefix, live.current.siteId ?? '', data, live.current.can)
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('cover.menu', { material: [data.item.code, data.colour?.name].filter(Boolean).join(' ') }) }}
-          items={[
-            draft.href ? { id: 'draft', label: t('cover.draft'), icon: <FilePlus2 size={14} aria-hidden />, href: draft.href } : { id: 'draft', label: t('cover.draft'), icon: <FilePlus2 size={14} aria-hidden />, disabled: true, description: t(draft.held!) },
-            { id: 'material', label: t('cover.openMaterial'), icon: <Package size={14} aria-hidden />, href: materialHref(live.current.prefix, data.item.id, data.item.code) },
-            data.openPurchases.next
-              ? { id: 'po', label: t('cover.openPo', { number: data.openPurchases.next.number }), icon: <ExternalLink size={14} aria-hidden />, href: purchaseOrderHref(live.current.prefix, data.openPurchases.next.purchaseOrderId, data.openPurchases.next.number) }
-              : { id: 'po', label: t('cover.openPoNone'), icon: <ExternalLink size={14} aria-hidden />, disabled: true, description: t('cover.noPurchases') },
-          ]}
-        />
-      )
+      return [
+        draft.href ? { id: 'draft', label: t('cover.draft'), icon: <FilePlus2 size={14} aria-hidden />, href: draft.href } : { id: 'draft', label: t('cover.draft'), icon: <FilePlus2 size={14} aria-hidden />, disabled: true, description: t(draft.held!) },
+        { id: 'material', label: t('cover.openMaterial'), icon: <Package size={14} aria-hidden />, href: materialHref(live.current.prefix, data.item.id, data.item.code) },
+        data.openPurchases.next
+          ? { id: 'po', label: t('cover.openPo', { number: data.openPurchases.next.number }), icon: <ExternalLink size={14} aria-hidden />, href: purchaseOrderHref(live.current.prefix, data.openPurchases.next.purchaseOrderId, data.openPurchases.next.number) }
+          : { id: 'po', label: t('cover.openPoNone'), icon: <ExternalLink size={14} aria-hidden />, disabled: true, description: t('cover.noPurchases') },
+      ]
     }
     return [
       { colId: 'material', headerName: t('cover.col.material'), minWidth: 220, flex: 1.6, valueGetter: (params) => (params.data ? `${params.data.item.code} ${params.data.item.name}` : ''), cellRenderer: MaterialCell },
@@ -118,7 +110,7 @@ export function CoverPanel({ model, actions }: Props) {
       { colId: 'when', headerName: t('cover.col.when'), minWidth: 190, flex: 1.1, valueGetter: (params) => params.data?.stockOutOn ?? '9999', cellRenderer: WhenCell },
       { colId: 'stock', headerName: t('cover.col.stock'), minWidth: 220, flex: 1.3, sortable: false, cellRenderer: StockCell },
       { colId: 'purchases', headerName: t('cover.col.purchases'), minWidth: 190, flex: 1.1, valueGetter: (params) => params.data?.openPurchases.lines ?? 0, cellRenderer: PurchasesCell },
-      { colId: 'more', headerName: t('cover.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<CoverRow>({ items: rowItems, menuLabel: (data: CoverRow) => t('cover.menu', { material: [data.item.code, data.colour?.name].filter(Boolean).join(' ') }) }),
     ]
     // The words and the day format follow the language; the rows' links and rights read `live`.
   }, [t, stock, locale, answer?.horizon.days])

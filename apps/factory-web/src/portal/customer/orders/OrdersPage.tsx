@@ -897,7 +897,7 @@ function ListContainer() {
             pickSheetColumns(pickedOfPreferences(next, PORTAL_SHEET_COLUMNS))
             setCustomising(false)
           }}
-          allColumns={PORTAL_SHEET_COLUMNS.map((id) => ({ key: id, label: id === 'act' ? tsheet('office.customise.act') : tsheet(`part.col.${id}`) }))}
+          allColumns={PORTAL_SHEET_COLUMNS.map((id) => ({ key: id, label: id === 'act' ? tsheet('office.customise.act') : tsheet(`part.col.${id}`), ...(id === 'act' ? { locked: true, lockSide: 'right' as const } : {}) }))}
           defaultVisible={PORTAL_SHEET_COLUMNS}
           pageSizeChoices={[]}
           sortFieldOptions={[]}

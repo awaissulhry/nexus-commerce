@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { CalendarClock, Check, CircleSlash, Factory, MoreHorizontal, MoveRight, Search, Truck } from 'lucide-react'
-import { Banner, Card, DetailPopover, EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { CalendarClock, Check, CircleSlash, Factory, MoveRight, Search, Truck } from 'lucide-react'
+import { Banner, Card, DetailPopover, EmptyState, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { SizeGridView } from '@nexus/ui/grid/size-grid/index'
 import { Button, InfoTip, Input, Pill, SegmentedControl } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -217,28 +217,19 @@ function PlannedList({ model, actions, prefix, timeZone, tools }: { model: Depth
         </span>
       )
     }
-    const MoreCell = ({ data }: ICellRendererParams<PlannedOrder>) => {
-      if (!data) return null
+    const rowItems = (data: PlannedOrder): MenuItemDef[] => {
       const can = latest.current.model.can
       const busy = latest.current.model.busy.includes(data.id)
-      const label = `${data.style.code} ${data.colourway.code}`
       const firmBlocked = firmHeld(data, can)
       const editBlocked = editHeld(data, can)
       const converts = convertHeld(data.kind, heldOf(data) === null ? 1 : 0, can)
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('row.menu', { label }) }}
-          items={[
-            { id: 'convert', label: t(data.kind === 'MAKE' ? 'row.convertMake' : 'row.convertSubcontract'), disabled: !!converts || busy, onSelect: () => latest.current.actions?.onConvert?.(data.kind, [data.id]) },
-            { id: 'dates', label: t('row.dates'), disabled: !!editBlocked || busy, onSelect: () => latest.current.actions?.onDates?.(data.id) },
-            ...(['startDate', 'dueDate'] as const).filter((field) => data.protectedFields.includes(field)).map((field) => ({ id: `reset-${field}`, label: t('row.reset', { field: t(`field.${field}`) }), disabled: !can.edit || busy, onSelect: () => latest.current.actions?.onReset?.(data.id, field) })),
-            ...data.protectedFields.filter((field) => field !== 'startDate' && field !== 'dueDate').map((field) => ({ id: `reset-${field}`, label: t('row.reset', { field: t(`field.${field}`) }), disabled: !can.edit || busy, onSelect: () => latest.current.actions?.onReset?.(data.id, field) })),
-            { id: 'firm', label: t(data.firm ? 'row.unfirm' : 'row.firm'), disabled: !!firmBlocked || busy, onSelect: () => latest.current.actions?.onFirm?.(data.id, !data.firm) },
-          ]}
-        />
-      )
+      return [
+        { id: 'convert', label: t(data.kind === 'MAKE' ? 'row.convertMake' : 'row.convertSubcontract'), disabled: !!converts || busy, onSelect: () => latest.current.actions?.onConvert?.(data.kind, [data.id]) },
+        { id: 'dates', label: t('row.dates'), disabled: !!editBlocked || busy, onSelect: () => latest.current.actions?.onDates?.(data.id) },
+        ...(['startDate', 'dueDate'] as const).filter((field) => data.protectedFields.includes(field)).map((field) => ({ id: `reset-${field}`, label: t('row.reset', { field: t(`field.${field}`) }), disabled: !can.edit || busy, onSelect: () => latest.current.actions?.onReset?.(data.id, field) })),
+        ...data.protectedFields.filter((field) => field !== 'startDate' && field !== 'dueDate').map((field) => ({ id: `reset-${field}`, label: t('row.reset', { field: t(`field.${field}`) }), disabled: !can.edit || busy, onSelect: () => latest.current.actions?.onReset?.(data.id, field) })),
+        { id: 'firm', label: t(data.firm ? 'row.unfirm' : 'row.firm'), disabled: !!firmBlocked || busy, onSelect: () => latest.current.actions?.onFirm?.(data.id, !data.firm) },
+      ]
     }
     return [
       { colId: 'style', headerName: t('col.style'), minWidth: 230, flex: 1.6, cellRenderer: StyleCell },
@@ -247,7 +238,7 @@ function PlannedList({ model, actions, prefix, timeZone, tools }: { model: Depth
       { colId: 'where', headerName: t('col.where'), minWidth: 210, flex: 1.4, cellRenderer: WhereCell },
       { colId: 'orders', headerName: t('col.orders'), minWidth: 170, flex: 1.1, cellRenderer: OrdersCell },
       { colId: 'state', headerName: t('col.state'), minWidth: 190, flex: 1.2, cellRenderer: StateCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<PlannedOrder>({ items: rowItems, menuLabel: (data: PlannedOrder) => t('row.menu', { label: `${data.style.code} ${data.colourway.code}` }) }),
     ]
     // The model is read through `latest`; the busy rows and the delays repaint the cells.
   }, [t, say, locale, timeZone, prefix, model.busy.join(','), model.delays])

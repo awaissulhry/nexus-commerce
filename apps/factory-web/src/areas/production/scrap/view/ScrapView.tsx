@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { BarChart3, Check, Download, MoreHorizontal, Search, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu, MetricStrip, PerformanceGraph } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, SegmentedControl, Select, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -394,21 +394,6 @@ function ScrapList({
       const reduce = data.replacements.find((replacement) => replacement.kind === 'REDUCE')
       return reduce ? <Pill tone={REPLACEMENT_TONE[reduce.status] ?? 'neutral'}>{t(`approval.${reduce.status}`)}</Pill> : <span className="fw-sc-hint">—</span>
     }
-    const MoreCell = ({ data }: ICellRendererParams<ScrapRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.workOrder.number }) }}
-          items={[
-            { id: 'open', label: t('common.open'), onSelect: () => actions?.onAddress?.({ open: data.id }) },
-            ...(data.kind === 'SCRAP' ? [{ id: 'replace', label: t('replace.open'), onSelect: () => actions?.onReplace?.(data.id) }] : []),
-            // B-W2b-126: held rows say why in the detail; the menu offers it only where it can go.
-            ...(data.kind === 'SCRAP' && !downgradeOpenHeld(data, model.rows.items ?? [], model.can) ? [{ id: 'second', label: t('second.open'), onSelect: () => actions?.onDowngrade?.(data.id) }] : []),
-            ...(model.can.workOrders ? [{ id: 'workOrder', label: t('list.workOrder'), href: `${model.prefix}/production/work-orders/${data.workOrder.id}` }] : []),
-          ]}
-        />
-      ) : null
     return [
       // owr-s5-gh-visual-2 (V11-P21): at 1440 the Pieces header shrank to "P…" and others were cut ("Bundle, siz…", "Lot / hide and…"),
       // the values too ("SEED-BN-00…", "BLK 52 · whole …", "Visible stitc…"). Pieces takes 90 (its name and its menu), from Kind
@@ -427,7 +412,16 @@ function ScrapList({
       { colId: 'approval', headerName: t('col.approval'), minWidth: 90, flex: 0.55, cellRenderer: ApprovalCell },
       { colId: 'station', headerName: t('col.station'), minWidth: 75, flex: 0.45, valueGetter: (params) => params.data?.station?.code ?? '—' },
       ...(model.can.cost ? [{ colId: 'value', headerName: t('col.value'), minWidth: 100, flex: 0.7, type: 'rightAligned', valueGetter: (params) => (params.data ? moneyText(params.data.value, params.data.currency, locale) : '') } satisfies ColDef<ScrapRow>] : []),
-      { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ScrapRow>({
+        items: (data) => [
+          { id: 'open', label: t('common.open'), onSelect: () => actions?.onAddress?.({ open: data.id }) },
+          ...(data.kind === 'SCRAP' ? [{ id: 'replace', label: t('replace.open'), onSelect: () => actions?.onReplace?.(data.id) }] : []),
+          // B-W2b-126: held rows say why in the detail; the menu offers it only where it can go.
+          ...(data.kind === 'SCRAP' && !downgradeOpenHeld(data, model.rows.items ?? [], model.can) ? [{ id: 'second', label: t('second.open'), onSelect: () => actions?.onDowngrade?.(data.id) }] : []),
+          ...(model.can.workOrders ? [{ id: 'workOrder', label: t('list.workOrder'), href: `${model.prefix}/production/work-orders/${data.workOrder.id}` }] : []),
+        ],
+        menuLabel: (data) => t('list.rowMenu', { number: data.workOrder.number }),
+      }),
     ]
   }, [t, locale, model.prefix, model.can.workOrders, model.can.cost, model.can.downgrade, model.rows.items, model.timeZone, actions, words, customerCell])
 

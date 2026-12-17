@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo, useRef, useState } from 'react'
-import { MoreHorizontal, Search } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { Search } from 'lucide-react'
+import { EmptyState } from '@nexus/ui/components'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
 import type { BulkValue } from '@nexus/factory-domain/views/bulk/rules'
 import { inRange, isRelativeDay, ME, relativeRange } from '@nexus/factory-domain/views/quick/relative'
@@ -114,8 +114,6 @@ function Demo({ model }: { model: ListToolsModel }) {
   const mode = modeOfAddress(terms, model.w2b ? MODES : ['table'])
 
   const columns = useMemo<ColDef<DemoOrder>[]>(() => {
-    const MoreCell = ({ data: row }: ICellRendererParams<DemoOrder>) =>
-      row ? <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('tools.demo.rowMenu', { number: row.number }) }} items={[{ id: 'open', label: t('tools.demo.open'), href: `#${row.id}` }]} /> : null
     return [
       { colId: 'number', headerName: t('tools.demo.col.number'), field: 'number', minWidth: 130, flex: 1, cellRenderer: ({ data: row }: ICellRendererParams<DemoOrder>) => (row ? <a href={`#${row.id}`}>{row.number}</a> : null) },
       { colId: 'customer', headerName: t('tools.demo.col.customer'), field: 'customer', minWidth: 170, flex: 1.5 },
@@ -123,7 +121,10 @@ function Demo({ model }: { model: ListToolsModel }) {
       { colId: 'promised', headerName: t('tools.demo.col.promised'), field: 'promised', minWidth: 140, flex: 0.9, valueFormatter: ({ value }: { value: string }) => formatDate(`${value}T12:00:00Z`, { locale }) },
       ...(model.w2b ? [{ colId: 'priority', headerName: t('tools.demo.col.priority'), field: 'priority' as const, minWidth: 96, flex: 0.5, type: 'rightAligned' }] : []),
       ...(model.price ? [{ colId: 'net', headerName: t('tools.demo.col.net'), field: 'net' as const, minWidth: 110, flex: 0.8, type: 'rightAligned', valueFormatter: ({ value }: { value: number }) => formatMoney(value / 100, 'EUR', locale) }] : []),
-      { colId: 'more', headerName: t('tools.demo.col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<DemoOrder>({
+        items: (row) => [{ id: 'open', label: t('tools.demo.open'), href: `#${row.id}` }],
+        menuLabel: (row) => t('tools.demo.rowMenu', { number: row.number }),
+      }),
     ]
   }, [t, locale, model.price, model.w2b])
 

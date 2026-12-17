@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Download, MoreHorizontal, Search } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, Search } from 'lucide-react'
+import { EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { LONG_OUT_DAYS } from '@nexus/factory-domain/purchasing/subcontract-depth/ageing'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -87,19 +87,6 @@ export function BalanceOpenSection({ model, actions, ownKeys, onHelp }: { model:
           </span>
         )
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<OpenBalance>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.order.number }) }}
-          items={[
-            { id: 'balance', label: depth('tab.balance'), href: `${href(data)}?tab=balance` },
-            { id: 'open', label: t('common.open'), href: href(data) },
-            { id: 'tab', label: t('common.openNewTab'), href: `${href(data)}?tab=balance`, target: '_blank' },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'number', headerName: t('col.number'), minWidth: 150, flex: 1, valueGetter: (params) => params.data?.order.number ?? '', cellRenderer: NumberCell },
       { colId: 'workshop', headerName: t('col.workshop'), minWidth: 170, flex: 1.4, valueGetter: (params) => params.data?.order.workshop.name ?? '', cellRenderer: WorkshopCell },
@@ -107,7 +94,14 @@ export function BalanceOpenSection({ model, actions, ownKeys, onHelp }: { model:
       { colId: 'open', headerName: depth('balanceView.col.open'), minWidth: 150, flex: 1.2, cellRenderer: OpenCell },
       { colId: 'lines', headerName: depth('balanceView.col.lines'), minWidth: 120, flex: 0.8, cellRenderer: LinesCell },
       { colId: 'out', headerName: depth('balanceView.col.daysOut'), minWidth: 150, flex: 1, valueGetter: (params) => params.data?.daysOut ?? -1, cellRenderer: OutCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<OpenBalance>({
+        items: (data) => [
+          { id: 'balance', label: depth('tab.balance'), href: `${href(data)}?tab=balance` },
+          { id: 'open', label: t('common.open'), href: href(data) },
+          { id: 'tab', label: t('common.openNewTab'), href: `${href(data)}?tab=balance`, target: '_blank' },
+        ],
+        menuLabel: (data) => t('list.rowMenu', { number: data.order.number }),
+      }),
     ]
   }, [t, depth, locale, model.prefix, model.can.workOrders, model.timeZone])
 

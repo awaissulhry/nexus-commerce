@@ -1,10 +1,10 @@
 'use client'
 
 import { useMemo, useRef, type MouseEvent, type ReactNode } from 'react'
-import { Download, MoreHorizontal, Truck } from 'lucide-react'
-import { Banner, EmptyState, Menu, type MenuItemDef } from '@nexus/ui/components'
+import { Download, Truck } from 'lucide-react'
+import { Banner, EmptyState } from '@nexus/ui/components'
 import { RefPair } from '@nexus/ui/components/RefPair/index'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -107,19 +107,6 @@ export function DeliveriesListView({ model, actions }: { model: DeliveriesListVi
         </span>
       )
     }
-    const MoreCell = ({ data }: ICellRendererParams<NoticeRow>) => {
-      if (!data) return null
-      const now = latest.current.model
-      const held = writeHeld({ ...now.facts, mayWrite: now.read?.mayWrite ?? true, busy: now.busy })
-      const open = isOpenNotice(data.status)
-      const items: MenuItemDef[] = [
-        { id: 'open', label: data.status === 'DRAFT' ? t('row.continue') : t('row.open'), href: rowHref(now.prefix, data) },
-        ...(data.status === 'SENT' ? [{ id: 'change', label: t('row.change'), href: noticeHref(now.prefix, data.id, 'lines'), disabled: held !== null, description: held ? t(held) : undefined }] : []),
-        ...(open ? [{ id: 'cancel', label: data.status === 'DRAFT' ? t('row.discard') : t('row.cancel'), disabled: held !== null, description: held ? t(held) : undefined, onSelect: () => latest.current.actions?.onCancel?.(data) }] : []),
-        { id: 'order', label: t('row.order', { number: data.purchaseOrder.number }), href: orderHref(now.prefix, data.purchaseOrder.id) },
-      ]
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { number: data.number ?? t('row.draft') }) }} items={items} />
-    }
     const column = (colId: string, header: string, cellRenderer: ColDef<NoticeRow>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number; maxWidth?: number }): ColDef<NoticeRow> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       // The phone card's title is the column's text: their reference first, our number.
@@ -130,7 +117,20 @@ export function DeliveriesListView({ model, actions }: { model: DeliveriesListVi
       { ...column('ddt', t('col.ddt'), undefined, { flex: 0.8, minWidth: 110 }), valueGetter: ({ data }) => data?.ddtNumber ?? '—' },
       column('lines', t('col.lines'), LinesCell, { flex: 1, minWidth: 150 }),
       column('status', t('col.status'), StatusCell, { flex: 1.1, minWidth: 170 }),
-      { ...column('actions', t('col.actions'), MoreCell, { width: 72, minWidth: 72, maxWidth: 72 }), pinned: 'right', suppressHeaderMenuButton: true },
+      actionsColumn<NoticeRow>({
+        items: (data) => {
+          const now = latest.current.model
+          const held = writeHeld({ ...now.facts, mayWrite: now.read?.mayWrite ?? true, busy: now.busy })
+          const open = isOpenNotice(data.status)
+          return [
+            { id: 'open', label: data.status === 'DRAFT' ? t('row.continue') : t('row.open'), href: rowHref(now.prefix, data) },
+            ...(data.status === 'SENT' ? [{ id: 'change', label: t('row.change'), href: noticeHref(now.prefix, data.id, 'lines'), disabled: held !== null, description: held ? t(held) : undefined }] : []),
+            ...(open ? [{ id: 'cancel', label: data.status === 'DRAFT' ? t('row.discard') : t('row.cancel'), disabled: held !== null, description: held ? t(held) : undefined, onSelect: () => latest.current.actions?.onCancel?.(data) }] : []),
+            { id: 'order', label: t('row.order', { number: data.purchaseOrder.number }), href: orderHref(now.prefix, data.purchaseOrder.id) },
+          ]
+        },
+        menuLabel: (data) => t('row.menu', { number: data.number ?? t('row.draft') }),
+      }),
     ]
   }, [t, day, ds.refPair])
 

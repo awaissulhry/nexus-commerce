@@ -3,8 +3,8 @@
 import { useMemo, type ReactNode } from 'react'
 import { Check, X } from 'lucide-react'
 import { EmptyState, Sparkline } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Pill } from '@nexus/ui/primitives'
+import { actionsColumn, type ColDef, type ICellRendererParams, type RowVerbs } from '@nexus/ui/grid'
+import { Button } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { formatDate } from '../../../../lib/i18n/format'
 import { money, quantity } from '../../../_shared/buying/model'
@@ -77,22 +77,41 @@ export function YieldSection({ model, actions, words }: { model: LeatherModel; a
       </span>
     ) : null
   const ValueCell = ({ data }: ICellRendererParams<YieldRow>) => (data ? <span>{data.currency ? money(data.extraLossValue ?? null, data.currency, locale) : '—'}</span> : null)
-  const ActionsCell = ({ data }: ICellRendererParams<YieldRow>) => {
-    if (!data) return null
-    const accept = acceptHeld(data, model.can)
-    const dismiss = dismissHeld(data, model.can)
-    if (data.proposal.state === 'TOO_FEW' || data.proposal.state === 'IN_LINE') return <Pill tone="neutral">{t(`yield.state.${data.proposal.state}`)}</Pill>
-    return (
-      <span className="fw-lp-inline">
-        <Button size="sm" variant="primary" heldReason={accept ? t(accept) : null} onClick={() => actions?.onAccept?.(data.style.id)} aria-label={t('yield.acceptOf', { style: data.style.code })}>
-          <Check size={13} aria-hidden /> {t('yield.accept')}
-        </Button>
-        <Button size="sm" variant="quiet" heldReason={dismiss ? t(dismiss) : null} onClick={() => actions?.onDismiss?.(data.style.id)} aria-label={t('yield.dismissOf', { style: data.style.code })}>
-          <X size={13} aria-hidden /> {t('yield.dismiss')}
-        </Button>
-      </span>
-    )
-  }
+  /* Too few cuts or in line: no verb (the Proposal column says which, in words). */
+  const verbsOf = (data: YieldRow): RowVerbs<YieldRow> =>
+    data.proposal.state === 'TOO_FEW' || data.proposal.state === 'IN_LINE'
+      ? []
+      : [
+          {
+            id: 'accept',
+            label: (
+              <>
+                <Check size={13} aria-hidden /> {t('yield.accept')}
+              </>
+            ),
+            tone: 'primary',
+            onClick: (row: YieldRow) => actions?.onAccept?.(row.style.id),
+            disabled: (row: YieldRow) => {
+              const held = acceptHeld(row, model.can)
+              return held ? t(held) : null
+            },
+            ariaLabel: (row: YieldRow) => t('yield.acceptOf', { style: row.style.code }),
+          },
+          {
+            id: 'dismiss',
+            label: (
+              <>
+                <X size={13} aria-hidden /> {t('yield.dismiss')}
+              </>
+            ),
+            onClick: (row: YieldRow) => actions?.onDismiss?.(row.style.id),
+            disabled: (row: YieldRow) => {
+              const held = dismissHeld(row, model.can)
+              return held ? t(held) : null
+            },
+            ariaLabel: (row: YieldRow) => t('yield.dismissOf', { style: row.style.code }),
+          },
+        ]
 
   const columns: ColDef<YieldRow>[] = [
     { colId: 'style', headerName: t('col.style'), minWidth: 170, flex: 1, cellRenderer: StyleCell },
@@ -102,7 +121,7 @@ export function YieldSection({ model, actions, words }: { model: LeatherModel; a
     { colId: 'trend', headerName: t('col.trend'), minWidth: 120, flex: 0.6, cellRenderer: TrendCell },
     { colId: 'proposal', headerName: t('col.proposal'), minWidth: 240, flex: 1.4, cellRenderer: ProposalCell },
     ...(model.seesCost ? [{ colId: 'value', headerName: t('col.extraValue'), minWidth: 130, flex: 0.7, cellRenderer: ValueCell } satisfies ColDef<YieldRow>] : []),
-    { colId: 'actions', headerName: t('col.actions'), minWidth: 210, flex: 1, sortable: false, cellRenderer: ActionsCell },
+    actionsColumn<YieldRow>({ primary: verbsOf }),
   ]
 
   let state: ReactNode = undefined

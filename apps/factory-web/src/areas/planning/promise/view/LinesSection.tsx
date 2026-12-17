@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Download, ExternalLink, MoreHorizontal, Search, X } from 'lucide-react'
-import { DetailPopover, EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, ExternalLink, Search, X } from 'lucide-react'
+import { DetailPopover, EmptyState, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { RISK_STATES } from '@nexus/factory-domain/planning/promise-keep/risk'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -149,21 +149,13 @@ export function LinesSection({ model, actions, words }: { model: PromiseModel; a
       </DetailPopover>
     )
   }
-  const MoreCell = ({ data: line }: ICellRendererParams<PromiseLine>) => {
-    if (!line) return null
+  const rowItems = (line: PromiseLine): MenuItemDef[] => {
     const verb = rowVerbOf(line, model.can)
-    return (
-      <Menu
-        label={<MoreHorizontal size={16} aria-hidden />}
-        align="right"
-        triggerProps={{ 'aria-label': t('row.menu', { order: t('line.order', { order: line.order.number, line: line.seq }) }) }}
-        items={[
-          { id: 'repromise', label: verb.held ? `${t(verb.label)} — ${t(verb.held)}` : t(verb.label), onSelect: () => actions?.onRepromise?.(line.id), disabled: verb.held !== null },
-          { id: 'history', label: t('row.history'), onSelect: () => actions?.onHistory?.(line.id) },
-          { id: 'order', label: t('row.order'), href: orderHref(model.prefix, model.built, line.order) },
-        ]}
-      />
-    )
+    return [
+      { id: 'repromise', label: verb.held ? `${t(verb.label)} — ${t(verb.held)}` : t(verb.label), onSelect: () => actions?.onRepromise?.(line.id), disabled: verb.held !== null },
+      { id: 'history', label: t('row.history'), onSelect: () => actions?.onHistory?.(line.id) },
+      { id: 'order', label: t('row.order'), href: orderHref(model.prefix, model.built, line.order) },
+    ]
   }
   const plain = { sortable: false, suppressHeaderMenuButton: true } as const
   const columns: ColDef<PromiseLine>[] = useMemo(
@@ -180,7 +172,7 @@ export function LinesSection({ model, actions, words }: { model: PromiseModel; a
       { ...plain, colId: 'risk', headerName: t('col.risk'), minWidth: 120, flex: 0.6, cellRenderer: RiskCell },
       { ...plain, colId: 'certificate', headerName: t('col.certificate'), headerTooltip: t('col.certificateHint'), minWidth: 160, flex: 1, cellRenderer: CertificateCell },
       { ...plain, colId: 'changes', headerName: t('col.changes'), minWidth: 95, flex: 0.8, cellRenderer: ChangesCell },
-      { ...plain, colId: 'more', headerName: t('col.more'), minWidth: 56, maxWidth: 56, pinned: 'right', suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<PromiseLine>({ items: rowItems, menuLabel: (line: PromiseLine) => t('row.menu', { order: t('line.order', { order: line.order.number, line: line.seq }) }) }),
     ],
     // The renderers read the model through the closure; a new model draws them again.
     [model, words],

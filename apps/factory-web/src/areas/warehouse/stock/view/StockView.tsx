@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import Link from 'next/link'
 import { ArrowRightLeft, CalendarClock, Download, FileText, MoreHorizontal, PackageCheck, PauseCircle, Search, SlidersHorizontal, Upload, X } from 'lucide-react'
 import { Banner, DetailPopover, EmptyState, Field, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
 import { DateField, Modal } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -294,28 +294,6 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
     }
     const UnitCostCell = ({ data }: ICellRendererParams<StockLine>) => (data ? <span className="fw-st-num">{unitCost(data.unitCost, currency(data), locale)}</span> : null)
     const ValueCell = ({ data }: ICellRendererParams<StockLine>) => (data ? <span className="fw-st-num">{money(data.value, currency(data), locale)}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<StockLine>) => {
-      if (!data) return null
-      const held = adjustHeldKey(data, can, pastDate)
-      const holdHeld = holdHeldKey([data], daily, pastDate)
-      const moveHeld = moveStartHeldKey([data], can, pastDate)
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('st.rowMenu', { material: data.item.code, place: data.location.code }) }}
-          items={[
-            ...(data.lot ? [{ id: 'lot', label: t('st.openLot', { code: data.lot.code }), href: lotHref(data.lot.id) }] : []),
-            ...(data.hide ? [{ id: 'hide', label: t('st.openHide', { code: data.hide.code }), href: hideHref(data.hide.id) }] : []),
-            { id: 'moves', label: t('st.showMoves'), href: movesHref(model.prefix, keyOf(data)) },
-            { id: 'adjust', label: t('st.adjustRow'), disabled: !!held, ...(held ? { description: t(held) } : {}), onSelect: () => !held && actions?.onAdjust?.(data) },
-            { id: 'hold', label: t('st.holdRow'), disabled: !!holdHeld, ...(holdHeld ? { description: d(holdHeld) } : {}), onSelect: () => !holdHeld && actions?.onHold?.([data]) },
-            // B-W2b-327: Move… to another place of the site.
-            { id: 'move', label: w('wd.move.row'), disabled: !!moveHeld, ...(moveHeld ? { description: w(moveHeld) } : {}), onSelect: () => !moveHeld && actions?.onMove?.([data]) },
-          ]}
-        />
-      )
-    }
     return [
       // owr-gh-s2-s4v-warehouse (V12-P01/P28): the table has no room to give at 1440 (its least widths already pass the card), so a
       // long material name ("SEED-LIN-W36 · Seed …" four times: which one?), a hold's reason ("On hold: Quality che…") and a place's
@@ -335,7 +313,23 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
             { colId: 'value', headerName: s('money.value'), minWidth: 105, flex: 0.7, type: 'rightAligned', cellRenderer: ValueCell },
           ] satisfies ColDef<StockLine>[])
         : []),
-      { colId: 'more', headerName: t('st.col.actions'), minWidth: 80, maxWidth: 80, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<StockLine>({
+        items: (data) => {
+          const held = adjustHeldKey(data, can, pastDate)
+          const holdHeld = holdHeldKey([data], daily, pastDate)
+          const moveHeld = moveStartHeldKey([data], can, pastDate)
+          return [
+            ...(data.lot ? [{ id: 'lot', label: t('st.openLot', { code: data.lot.code }), href: lotHref(data.lot.id) }] : []),
+            ...(data.hide ? [{ id: 'hide', label: t('st.openHide', { code: data.hide.code }), href: hideHref(data.hide.id) }] : []),
+            { id: 'moves', label: t('st.showMoves'), href: movesHref(model.prefix, keyOf(data)) },
+            { id: 'adjust', label: t('st.adjustRow'), disabled: !!held, ...(held ? { description: t(held) } : {}), onSelect: () => !held && actions?.onAdjust?.(data) },
+            { id: 'hold', label: t('st.holdRow'), disabled: !!holdHeld, ...(holdHeld ? { description: d(holdHeld) } : {}), onSelect: () => !holdHeld && actions?.onHold?.([data]) },
+            // B-W2b-327: Move… to another place of the site.
+            { id: 'move', label: w('wd.move.row'), disabled: !!moveHeld, ...(moveHeld ? { description: w(moveHeld) } : {}), onSelect: () => !moveHeld && actions?.onMove?.([data]) },
+          ]
+        },
+        menuLabel: (data) => t('st.rowMenu', { material: data.item.code, place: data.location.code }),
+      }),
     ]
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t, s, d, w, locale, model.prefix, can, crViLots, several, model.currencies, model.reservations, holdReasons, pastDate, daily, places])

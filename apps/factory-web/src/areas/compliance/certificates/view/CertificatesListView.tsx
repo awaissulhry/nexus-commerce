@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { BadgeCheck, Download, MoreHorizontal, Plus, Search, X } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -162,8 +162,6 @@ function CertificatesList({ model, actions }: { model: CertificatesListModel; ac
         </Link>
       )
     }
-    const ActionsCell = ({ data }: ICellRendererParams<Certificate>) =>
-      data ? <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { number: data.number }) }} items={rowItems(data)} /> : null
     const rowItems = (certificate: Certificate): MenuItemDef[] => {
       const href = certificateHref(model.prefix, certificate.id)
       return [
@@ -181,7 +179,7 @@ function CertificatesList({ model, actions }: { model: CertificatesListModel; ac
         { id: 'copy', label: t('row.copy'), onSelect: () => live.current.actions?.onCopy?.(certificate.number) },
       ]
     }
-    const column = (colId: string, header: string, cellRenderer: ColDef<Certificate>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }): ColDef<Certificate> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
+    const column = (colId: string, header: string, cellRenderer: ColDef<Certificate>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<Certificate> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       column('number', t('list.col.number'), NumberCell, { flex: 1.4, minWidth: 180 }),
       // owr-gh-s2-nl-compliance (V04-P02): 212 fits "EN 17092 garment · class AAA" (≈181 px of words + 2 × 14 px padding): at 190
@@ -193,7 +191,7 @@ function CertificatesList({ model, actions }: { model: CertificatesListModel; ac
       column('valid', t('list.col.valid'), ValidCell, { flex: 1.6, minWidth: 210 }),
       column('status', t('list.col.status'), StatusCell, { flex: 0.9, minWidth: 120 }),
       column('changes', t('list.col.changes'), ChangesCell, { flex: 1, minWidth: 150 }),
-      { ...column('actions', t('list.col.actions'), ActionsCell, { width: 72, minWidth: 72 }), suppressHeaderMenuButton: true },
+      actionsColumn<Certificate>({ items: rowItems, menuLabel: (data) => t('row.menu', { number: data.number }) }),
     ]
     // The cells close over the words, the people's names and today: a change of these rebuilds them.
   }, [t, day, model.prefix, model.companies, model.brands, model.today, model.waiting, model.can.manage])

@@ -71,7 +71,9 @@ describe('owr-gh-s2-s4v-planning — the agreed grid (office Finance and portal 
 describe('owr-gh-s2-s4v-planning — Planning tables at 1440', () => {
   it('What to buy & make: "order by 28/11/2026 · 14 days lead time" whole; Why keeps its head; the names carry their words on hover', () => {
     const view = source('./mrp/view/PlanView.tsx')
-    const widths = minWidths(view, "{ colId: 'material'", "cellRenderer: MoreCell }")
+    const widths = minWidths(view, "{ colId: 'material'", 'actionsColumn<PlanLine>(')
+    // N12 (Owner 2026-12-17): the row's ⋯ is the design system's actionsColumn, last, pinned right and sized by itself
+    expect(view).toContain("actionsColumn<PlanLine>({ items: rowItems, menuLabel: (data: PlanLine) => t('plan.rowMenu', { material: data.item.code }) }),\n    ]")
     expect(widths.dates).toBeGreaterThanOrEqual(205 + 28)
     expect(widths.why).toBe(240)
     expect(widths.buy).toBe(120)
@@ -81,11 +83,13 @@ describe('owr-gh-s2-s4v-planning — Planning tables at 1440', () => {
 
   it('Promise dates: an order line and 5 of 6 finish reasons whole, and the ten columns still fit the card', () => {
     const view = source('./promise/view/LinesSection.tsx')
-    const widths = minWidths(view, "colId: 'order'", "cellRenderer: MoreCell }")
-    expect(Object.keys(widths)).toEqual(['order', 'style', 'first', 'current', 'finish', 'slack', 'risk', 'certificate', 'changes', 'more'])
+    const widths = minWidths(view, "colId: 'order'", 'actionsColumn<PromiseLine>(')
+    expect(Object.keys(widths)).toEqual(['order', 'style', 'first', 'current', 'finish', 'slack', 'risk', 'certificate', 'changes'])
+    // N12 (Owner 2026-12-17): the tenth column is the design system's ⋯ (actionsColumn, last, pinned right): 56 px for a ⋯ alone
+    expect(view).toContain('actionsColumn<PromiseLine>({ items: rowItems,')
     expect(widths.order).toBe(206)
     expect(widths.finish).toBe(150)
-    expect(sum(widths)).toBeLessThanOrEqual(ROOM_1440)
+    expect(sum(widths) + 56).toBeLessThanOrEqual(ROOM_1440)
   })
 
   it('Capacity: a week head "Wk 53 · 28 Dec–3 Jan" whole with its ⋮; four weeks still fit the card', () => {
@@ -113,7 +117,7 @@ describe('owr-gh-s2-s4v-planning — Planning tables at 1440', () => {
   })
 
   it('Leather: "SEED-SO-0001 · line 10" whole in both tables; the heads "Area needed (with loss)" and "Still needed" whole', () => {
-    const need = minWidths(source('./leather/view/NeedSection.tsx'), "{ colId: 'order'", "cellRenderer: MoreCell }")
+    const need = minWidths(source('./leather/view/NeedSection.tsx'), "{ colId: 'order'", 'actionsColumn<NeedRow>(')
     expect(need.order).toBe(196)
     expect(need.area).toBe(192)
     const protectors = minWidths(source('./leather/view/ProtectorsSection.tsx'), "{ colId: 'order'", "cellRenderer: SubstituteCell }")

@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Download, MoreHorizontal, Plus, Printer, Search, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Banner, Card, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -381,41 +381,26 @@ function CutsList({
         <span className="fw-ct-hint">—</span>
       )
     }
-    const MoreCell = ({ data }: ICellRendererParams<ListRow>) => {
-      if (!data) return null
+    const menu = (data: ListRow): MenuItemDef[] => {
       if (data.order) {
         const order = data.order
-        return (
-          <Menu
-            label={<MoreHorizontal size={16} aria-hidden />}
-            align="right"
-            triggerProps={{ 'aria-label': t('list.rowMenu', { number: order.number }) }}
-            items={[
-              { id: 'open', label: t('common.open'), href: orderHref(model.prefix, order.id) },
-              { id: 'tab', label: t('common.openNewTab'), href: orderHref(model.prefix, order.id), target: '_blank' as const },
-              { id: 'sheet', label: o('record.sheet'), href: sheetHref(model.prefix, order.id), target: '_blank' as const },
-              { id: 'tickets', label: o('tab.tickets'), href: orderHref(model.prefix, order.id, 'tickets') },
-            ]}
-          />
-        )
+        return [
+          { id: 'open', label: t('common.open'), href: orderHref(model.prefix, order.id) },
+          { id: 'tab', label: t('common.openNewTab'), href: orderHref(model.prefix, order.id), target: '_blank' as const },
+          { id: 'sheet', label: o('record.sheet'), href: sheetHref(model.prefix, order.id), target: '_blank' as const },
+          { id: 'tickets', label: o('tab.tickets'), href: orderHref(model.prefix, order.id, 'tickets') },
+        ]
       }
       const cut = data.cut
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: cut.workOrder.number }) }}
-          items={[
-            ...(model.can.workOrders
-              ? [
-                  { id: 'open', label: t('common.open'), href: cutHref(cut.workOrder.id) },
-                  { id: 'tab', label: t('common.openNewTab'), href: cutHref(cut.workOrder.id), target: '_blank' as const },
-                ]
-              : []),
-            { id: 'alloc', label: t('alloc.open'), onSelect: () => actions?.onAllocate?.(cut.workOrder.id) },
-          ]}
-        />
-      )
+      return [
+        ...(model.can.workOrders
+          ? [
+              { id: 'open', label: t('common.open'), href: cutHref(cut.workOrder.id) },
+              { id: 'tab', label: t('common.openNewTab'), href: cutHref(cut.workOrder.id), target: '_blank' as const },
+            ]
+          : []),
+        { id: 'alloc', label: t('alloc.open'), onSelect: () => actions?.onAllocate?.(cut.workOrder.id) },
+      ]
     }
     // owr-s5-gh-visual-2 (V11-P07): at 1440 a header shrank to "T…" and the others were cut ("Material and co…", "Hides or …"),
     // the values too ("on the rec…", "3 lays · 2 pli…", "0 of 7 garme…", "SEED-LIN-200 · …"). Long headers wrap; the texts wrap and
@@ -435,7 +420,7 @@ function CutsList({
       { colId: 'yield', headerName: t('col.yield'), minWidth: 100, flex: 0.7, wrapHeaderText: true, autoHeaderHeight: true, autoHeight: true, cellRenderer: YieldCell },
       { colId: 'table', headerName: t('col.table'), minWidth: 90, flex: 0.5, valueGetter: (params) => (params.data ? (params.data.order ? (params.data.order.station?.code ?? '—') : params.data.cut!.stations.map((station) => station.code).join(', ') || '—') : '') },
       { colId: 'date', headerName: o('col.date'), minWidth: 100, flex: 0.7, cellRenderer: WhenCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ListRow>({ items: menu, menuLabel: (data) => t('list.rowMenu', { number: data.order ? data.order.number : data.cut.workOrder.number }) }),
     ]
   }, [t, o, locale, model.prefix, model.can.workOrders, model.timeZone, actions, words, names, customerCell])
 

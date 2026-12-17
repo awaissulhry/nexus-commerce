@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Download, MoreHorizontal, Search, Undo2 } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type Metric, type MetricLinkComponent } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -298,15 +298,6 @@ function Costing({ model, actions, ppv, mass, variances }: { model: CostingModel
         )
       return <span className="fw-fco-muted">—</span>
     }
-    const ActionCell = ({ data }: ICellRendererParams<LedgerEntry>) => {
-      if (!data) return null
-      const held = reverseHeld(data, can)
-      return (
-        <Button size="sm" variant="quiet" heldReason={held ? t(held.key, held.params) : null} onClick={() => actions?.onReverse?.(data)} aria-label={t('ledger.reverseLabel', { number: data.workOrder.number, event: t(`event.${data.event}`) })}>
-          <Undo2 size={13} aria-hidden /> {t('ledger.reverse')}
-        </Button>
-      )
-    }
     return [
       { colId: 'date', headerName: t('ledger.col.date'), minWidth: 110, flex: 0.6, cellRenderer: DateCell },
       { colId: 'workOrder', headerName: t('ledger.col.workOrder'), minWidth: 120, flex: 0.7, cellRenderer: WorkOrderCell },
@@ -315,7 +306,22 @@ function Costing({ model, actions, ppv, mass, variances }: { model: CostingModel
       { colId: 'quantity', headerName: t('ledger.col.quantity'), minWidth: 120, flex: 0.7, type: 'rightAligned', cellRenderer: QuantityCell },
       ...(can.cost ? [{ colId: 'value', headerName: t('ledger.col.value'), minWidth: 120, flex: 0.7, type: 'rightAligned', cellRenderer: ValueCell } satisfies ColDef<LedgerEntry>] : []),
       { colId: 'reversal', headerName: t('ledger.col.reversal'), minWidth: 150, flex: 1, cellRenderer: ReversalCell },
-      { colId: 'action', headerName: t('ledger.col.action'), minWidth: 120, flex: 0.6, cellRenderer: ActionCell, sortable: false },
+      actionsColumn<LedgerEntry>({
+        primary: {
+          id: 'reverse',
+          label: (
+            <>
+              <Undo2 size={13} aria-hidden /> {t('ledger.reverse')}
+            </>
+          ),
+          onClick: (data: LedgerEntry) => actions?.onReverse?.(data),
+          disabled: (data: LedgerEntry) => {
+            const held = reverseHeld(data, can)
+            return held ? t(held.key, held.params) : null
+          },
+          ariaLabel: (data: LedgerEntry) => t('ledger.reverseLabel', { number: data.workOrder.number, event: t(`event.${data.event}`) }),
+        },
+      }),
     ]
   }, [t, locale, model.prefix, can, actions])
 

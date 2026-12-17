@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { MailCheck, MailX } from 'lucide-react'
 import { Banner, EmptyState, Field, MetricStrip } from '@nexus/ui/components'
-import { IdentityCell, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, IdentityCell, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, SegmentedControl, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
@@ -274,19 +274,20 @@ function useBlockedColumns(model: Pick<DeliveryModel, 'blockedView' | 'canUnbloc
       { colId: 'mail', headerName: t('conn.blocked.col.mail'), flex: 1.3, minWidth: 160, cellRenderer: ({ data }: ICellRendererParams<BlockedAddress>) => (data ? <BlockedMailCell row={data} prefix={prefix} built={built} /> : null) },
       unblocked
         ? { colId: 'unblocked', headerName: t('conn.blocked.col.unblocked'), flex: 1.4, minWidth: 180, cellRenderer: ({ data }: ICellRendererParams<BlockedAddress>) => (data ? <UnblockedCell row={data} /> : null) }
-        : {
-            colId: 'actions',
-            headerName: t('conn.blocked.col.actions'),
-            flex: 0.8,
-            minWidth: 130,
-            sortable: false,
-            cellRenderer: ({ data }: ICellRendererParams<BlockedAddress>) =>
-              data && !data.unblocked ? (
-                <Button size="sm" variant="quiet" heldReason={held} aria-label={t('conn.blocked.unblockOne', { address: data.address })} onClick={() => latest.current?.onConfirm?.([data.id])}>
-                  {t('conn.blocked.unblock')}
-                </Button>
-              ) : null,
-          },
+        : actionsColumn<BlockedAddress>({
+            primary: (row) =>
+              row.unblocked
+                ? []
+                : [
+                    {
+                      id: 'unblock',
+                      label: t('conn.blocked.unblock'),
+                      onClick: (data: BlockedAddress) => latest.current?.onConfirm?.([data.id]),
+                      disabled: () => held,
+                      ariaLabel: (data: BlockedAddress) => t('conn.blocked.unblockOne', { address: data.address }),
+                    },
+                  ],
+          }),
     ],
     [t, locale, prefix, built, unblocked, held, latest],
   )

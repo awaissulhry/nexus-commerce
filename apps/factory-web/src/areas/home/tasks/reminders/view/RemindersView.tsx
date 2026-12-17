@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AlarmClock, Check, ExternalLink, MessageSquare, MoreHorizontal, RefreshCw, RotateCcw, Trash2 } from 'lucide-react'
-import { Banner, EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { AlarmClock, Check, ExternalLink, MessageSquare, RefreshCw, RotateCcw, Trash2 } from 'lucide-react'
+import { Banner, EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, SegmentedControl, Tag } from '@nexus/ui/primitives'
 import { inView, REMINDER_LIMITS, type ReminderView } from '@nexus/factory-domain/reminders/rules'
 import { UpdatedAsOf } from '../../../../../lib/i18n/ds-parts'
@@ -98,8 +98,7 @@ function Reminders({ model, actions }: { model: RemindersModel; actions?: Remind
       )
     }
     const StateCell = ({ data }: ICellRendererParams<ReminderRow>) => (data ? <Tag tone={STATE_TONE[data.state]}>{t(`reminders.state.${data.state}`)}</Tag> : null)
-    const ActionsCell = ({ data }: ICellRendererParams<ReminderRow>) => {
-      if (!data) return null
+    const menuOf = (data: ReminderRow) => {
       const hold = heldRef.current
       const item = (id: string, label: string, icon: ReactNode, run: () => void) => (hold ? { id, label, icon, disabled: true, description: hold } : { id, label, icon, onSelect: run })
       const items =
@@ -110,14 +109,14 @@ function Reminders({ model, actions }: { model: RemindersModel; actions?: Remind
               item('putoff', t('reminders.putOff'), <AlarmClock size={14} aria-hidden />, () => putOffRef.current(data)),
               item('remove', t('reminders.remove'), <Trash2 size={14} aria-hidden />, () => actionsRef.current?.onRemove?.(data)),
             ]
-      return <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('reminders.menu', { record: data.record.label }) }} items={items} />
+      return items
     }
     return [
       { colId: 'record', headerName: t('reminders.col.record'), flex: 1, minWidth: 150, valueGetter: (params) => params.data?.record.label ?? '', cellRenderer: RecordCell },
       { colId: 'note', headerName: t('reminders.col.note'), flex: 2, minWidth: 220, valueGetter: (params) => params.data?.note ?? '', cellRenderer: NoteCell },
       { colId: 'when', headerName: t('reminders.col.when'), flex: 1, minWidth: 200, valueGetter: (params) => params.data?.cameBackAt ?? params.data?.remindAt ?? '', cellRenderer: WhenCell },
       { colId: 'state', headerName: t('reminders.col.state'), width: 130, valueGetter: (params) => (params.data ? t(`reminders.state.${params.data.state}`) : ''), cellRenderer: StateCell },
-      { colId: 'actions', headerName: '', width: 64, maxWidth: 72, pinned: 'right', sortable: false, cellRenderer: ActionsCell },
+      actionsColumn<ReminderRow>({ items: menuOf, menuLabel: (data) => t('reminders.menu', { record: data.record.label }) }),
     ]
     // The cells read the words and the language through the closure; the actions, the hold and Snooze through refs.
   }, [t, locale])

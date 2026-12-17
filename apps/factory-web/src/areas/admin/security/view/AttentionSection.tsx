@@ -1,9 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import Link from 'next/link'
 import { Card, EmptyState } from '@nexus/ui/components'
-import type { ColDef } from '@nexus/ui/grid'
+import { actionsColumn, type ColDef } from '@nexus/ui/grid'
 import { Button, Pill, Skeleton } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import type { Locale } from '../../../../lib/i18n/locales'
@@ -59,20 +58,14 @@ export function attentionColumns(ctx: { t: Translate; locale: Locale; prefix: st
       valueGetter: ({ data }) => (data?.since ? (data.since.length === 10 ? formatDate(data.since, { locale, timeZone: 'UTC' }) : formatDateTime(data.since, { locale })) : '—'),
       width: 170,
     },
-    {
-      colId: 'fix',
-      headerName: '',
-      width: 120,
-      sortable: false,
-      cellRenderer: cellOf<AttentionItem>((item) => (
-        <Button size="sm" variant="quiet" asChild>
-          <Link href={`${prefix}${item.href}`}>
-            {t('sec.attention.fix')}
-            <span className="fw-adm-sr"> {attentionWords(item, t, locale)}</span>
-          </Link>
-        </Button>
-      )),
-    },
+    actionsColumn<AttentionItem>({
+      primary: {
+        id: 'fix',
+        label: t('sec.attention.fix'),
+        href: (item: AttentionItem) => `${prefix}${item.href}`,
+        ariaLabel: (item: AttentionItem) => `${t('sec.attention.fix')} ${attentionWords(item, t, locale)}`,
+      },
+    }),
   ]
 }
 

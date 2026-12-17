@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { MoreHorizontal, Pause, Play, Search } from 'lucide-react'
-import { Banner, EmptyState, Field, Menu, MetricStrip } from '@nexus/ui/components'
-import { IdentityCell, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Pause, Play, Search } from 'lucide-react'
+import { Banner, EmptyState, Field, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, IdentityCell, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Tag } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime, formatNumber, formatTime } from '../../../../lib/i18n/format'
@@ -198,45 +198,30 @@ export function useServiceColumns(model: Pick<ConnectionsViewModel, 'prefix' | '
           return typeof region === 'string' && region ? <span className="fw-adm-code">{region}</span> : '—'
         },
       },
-      {
-        colId: 'actions',
-        headerName: tAdmin('common.actions'),
-        flex: 0.6,
-        minWidth: 150,
-        sortable: false,
-        cellRenderer: ({ data }: ICellRendererParams<ServiceRow>) => {
-          if (!data) return null
-          if (data.kind === 'missing')
-            return (
-              <Button size="sm" variant="quiet" onClick={() => onConnect(true)}>
-                {t('conn.connect.row')}
-              </Button>
-            )
-          const account = data.account
-          return (
-            <Menu
-              align="right"
-              label={<MoreHorizontal size={16} aria-hidden />}
-              triggerProps={{ 'aria-label': tAdmin('common.moreFor', { name: account.label }) }}
-              items={[
-                { id: 'open', label: t('conn.open'), href: href(`/connections/${account.id}`) },
-                { id: 'calls', label: t('conn.tab.calls'), href: `${href(`/connections/${account.id}`)}?tab=calls` },
-                ...(account.status === 'ACTIVE' || account.status === 'PAUSED'
-                  ? [
-                      {
-                        id: 'switch',
-                        label: account.status === 'ACTIVE' ? t('conn.pause.action') : t('conn.resume.action'),
-                        disabled: !can.manage,
-                        description: manageHeld ?? undefined,
-                        onSelect: () => onConfirm({ accountId: account.id, pause: account.status === 'ACTIVE' }),
-                      },
-                    ]
-                  : []),
-              ]}
-            />
-          )
+      // A "Not connected" row offers Connect; a connected one its ⋯ (open, calls, pause or resume).
+      actionsColumn<ServiceRow>({
+        primary: (row) => (row.kind === 'missing' ? [{ id: 'connect', label: t('conn.connect.row'), onClick: () => onConnect(true) }] : []),
+        items: (row) => {
+          if (row.kind === 'missing') return []
+          const account = row.account
+          return [
+            { id: 'open', label: t('conn.open'), href: href(`/connections/${account.id}`) },
+            { id: 'calls', label: t('conn.tab.calls'), href: `${href(`/connections/${account.id}`)}?tab=calls` },
+            ...(account.status === 'ACTIVE' || account.status === 'PAUSED'
+              ? [
+                  {
+                    id: 'switch',
+                    label: account.status === 'ACTIVE' ? t('conn.pause.action') : t('conn.resume.action'),
+                    disabled: !can.manage,
+                    description: manageHeld ?? undefined,
+                    onSelect: () => onConfirm({ accountId: account.id, pause: account.status === 'ACTIVE' }),
+                  },
+                ]
+              : []),
+          ]
         },
-      },
+        menuLabel: (row) => (row.kind === 'account' ? tAdmin('common.moreFor', { name: row.account.label }) : ''),
+      }),
     ]
   }, [t, tAdmin, prefix, now, companies, can.manage, latest])
 }

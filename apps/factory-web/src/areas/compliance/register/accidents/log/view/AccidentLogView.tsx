@@ -2,11 +2,11 @@
 
 import { useMemo, useRef } from 'react'
 import Link from 'next/link'
-import { Copy, Download, MoreHorizontal, ScrollText, X } from 'lucide-react'
+import { Copy, Download, ScrollText, X } from 'lucide-react'
 import { ACCIDENT_OUTCOMES, type AccidentOutcome } from '@nexus/factory-domain/sales/safety-reports/rules'
 import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Skeleton } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../../list-frame/ListFrame'
@@ -109,25 +109,17 @@ function LogBody({ model, actions }: { model: AccidentLogModel; actions?: Accide
     const OutcomeCell = ({ data }: ICellRendererParams<LogEntry>) => (data ? <OutcomeTag outcome={data.outcome} /> : null)
     const AuthorityColumn = ({ data }: ICellRendererParams<LogEntry>) => (data ? <AuthorityCell told={data.authority !== null} toldAt={data.authority?.toldAt ?? null} reference={data.authority?.reference ?? null} mustTell={data.mustTell} outcome={data.outcome} /> : null)
     const RevisionCell = ({ data }: ICellRendererParams<LogEntry>) => (data ? <span className="fw-acc-hint">{t('log.revisions', { count: data.revisions })}</span> : null)
-    const ActionsCell = ({ data }: ICellRendererParams<LogEntry>) => {
-      if (!data) return null
+    const rowItems = (data: LogEntry): MenuItemDef[] => {
       const logHeld = live.current.model.can.log ? null : t('held.NO_LOG')
-      return (
-        <Menu
-          align="right"
-          label={<MoreHorizontal size={16} aria-hidden />}
-          triggerProps={{ 'aria-label': t('row.menu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('row.open'), href: href(data) },
-            { id: 'tab', label: t('row.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'revise', label: t('row.revise'), ...(logHeld ? { disabled: true, description: logHeld } : { href: href(data, 'revise') }) },
-            { id: 'told', label: t('row.told'), ...(logHeld || data.authority ? { disabled: true, description: logHeld ?? t('held.TOLD') } : { href: href(data, 'told') }) },
-            { id: 'copy', label: t('row.copy'), onSelect: () => live.current.actions?.onCopy?.([data.number]) },
-          ]}
-        />
-      )
+      return [
+        { id: 'open', label: t('row.open'), href: href(data) },
+        { id: 'tab', label: t('row.openNewTab'), href: href(data), target: '_blank' },
+        { id: 'revise', label: t('row.revise'), ...(logHeld ? { disabled: true, description: logHeld } : { href: href(data, 'revise') }) },
+        { id: 'told', label: t('row.told'), ...(logHeld || data.authority ? { disabled: true, description: logHeld ?? t('held.TOLD') } : { href: href(data, 'told') }) },
+        { id: 'copy', label: t('row.copy'), onSelect: () => live.current.actions?.onCopy?.([data.number]) },
+      ]
     }
-    const column = (colId: string, header: string, cellRenderer: ColDef<LogEntry>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }): ColDef<LogEntry> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
+    const column = (colId: string, header: string, cellRenderer: ColDef<LogEntry>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<LogEntry> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       column('report', t('log.col.report'), ReportCell, { flex: 1, minWidth: 150 }),
       { colId: 'day', headerName: t('log.col.day'), sortable: false, flex: 0.8, minWidth: 110, valueGetter: (params) => (params.data ? day(params.data.occurredOn) : '') },
@@ -136,7 +128,7 @@ function LogBody({ model, actions }: { model: AccidentLogModel; actions?: Accide
       column('outcome', t('log.col.outcome'), OutcomeCell, { flex: 1, minWidth: 140 }),
       column('authority', t('log.col.authority'), AuthorityColumn, { flex: 1.2, minWidth: 160 }),
       column('revisions', t('log.col.revisions'), RevisionCell, { flex: 0.7, minWidth: 110 }),
-      { ...column('actions', t('log.col.actions'), ActionsCell, { width: 72, minWidth: 72 }), suppressHeaderMenuButton: true },
+      actionsColumn<LogEntry>({ items: rowItems, menuLabel: (data) => t('row.menu', { number: data.number }) }),
     ]
   }, [t, day])
 

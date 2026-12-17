@@ -4,7 +4,7 @@ import { useMemo, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ExternalLink, FilePlus2, FileText, Send, Trash2, Undo2 } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, type ColDef, type ICellRendererParams, type RowVerb } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { ActionConfirm } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
@@ -135,35 +135,43 @@ function DocTemplates({ model, actions }: { model: DocTemplatesModel; actions?: 
       { colId: 'versions', headerName: t('tpl.list.col.versions'), flex: 0.6, minWidth: 95, valueGetter: ({ data }) => (data ? String(data.slot.versions) : '') },
       { colId: 'layout', headerName: t('tpl.list.col.layout'), flex: 0.9, minWidth: 140, cellRenderer: ({ data }: ICellRendererParams<DocRow>) => (data ? <code className="fw-adm-code">{data.slot.layout}</code> : null) },
       { colId: 'changed', headerName: t('tpl.list.col.changed'), flex: 1, minWidth: 145, valueGetter: ({ data }) => (data ? (data.slot.lastChangedAt ? formatDateTime(data.slot.lastChangedAt, { locale }) : t('tpl.list.never')) : '') },
-      {
-        colId: 'actions',
-        headerName: t('tpl.list.col.actions'),
-        flex: 1.3,
-        // B-W2b-F60: Preview and "Write a template" side by side need 256 px in Italian (230 cut the button at 1440).
-        minWidth: 260,
-        sortable: false,
-        cellRenderer: ({ data }: ICellRendererParams<DocRow>) => {
-          if (!data) return null
-          const { model: now, actions: act } = latest.current
-          const manage = now.read.status === 'ready' && now.read.answer.mayManage
-          const held = startHeld(manage, !!now.busy)
-          return (
-            <span className="fw-tpl-row-actions" onClick={stop}>
-              {now.companyId && (
-                <a className="fw-adm-docs-link" href={printsNowHref(now.companyId, data.kind, data.language)} target="_blank" rel="noopener noreferrer">
-                  {t('tpl.list.preview')} <ExternalLink size={12} aria-hidden />
-                  <span className="fw-adm-sr">{t('tpl.newTab')}</span>
-                </a>
-              )}
-              {!data.slot.active && !data.slot.draft && (
-                <Button size="sm" heldReason={held ? t(held) : null} onClick={() => act?.onStart?.(data)}>
-                  <FilePlus2 size={13} aria-hidden /> {t('tpl.list.start')}
-                </Button>
-              )}
-            </span>
-          )
+      actionsColumn<DocRow>({
+        primary: (row) => {
+          const { model: now } = latest.current
+          const companyId = now.companyId
+          // Preview opens what prints now in a new tab (a PDF), as the link did.
+          const preview: RowVerb<DocRow> | null = companyId
+            ? {
+                id: 'preview',
+                label: (
+                  <>
+                    {t('tpl.list.preview')} <ExternalLink size={12} aria-hidden />
+                    <span className="fw-adm-sr">{t('tpl.newTab')}</span>
+                  </>
+                ),
+                onClick: (data: DocRow) => void window.open(printsNowHref(companyId, data.kind, data.language), '_blank', 'noopener'),
+              }
+            : null
+          const start: RowVerb<DocRow> | null =
+            !row.slot.active && !row.slot.draft
+              ? {
+                  id: 'start',
+                  label: (
+                    <>
+                      <FilePlus2 size={13} aria-hidden /> {t('tpl.list.start')}
+                    </>
+                  ),
+                  onClick: (data: DocRow) => latest.current.actions?.onStart?.(data),
+                  disabled: () => {
+                    const at = latest.current.model
+                    const held = startHeld(at.read.status === 'ready' && at.read.answer.mayManage, !!at.busy)
+                    return held ? t(held) : null
+                  },
+                }
+              : null
+          return preview && start ? [preview, start] : preview ? [preview] : start ? [start] : []
         },
-      },
+      }),
     ]
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t, locale, words])

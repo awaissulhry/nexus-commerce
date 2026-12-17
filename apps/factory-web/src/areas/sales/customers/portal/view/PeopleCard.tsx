@@ -1,9 +1,9 @@
 'use client'
 
 import { Fragment, useMemo, type ReactElement } from 'react'
-import { MoreHorizontal, PauseCircle, PlayCircle, Send, UserPlus, UserX, Users } from 'lucide-react'
-import { Card, EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { PauseCircle, PlayCircle, Send, UserPlus, UserX, Users } from 'lucide-react'
+import { Card, EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Checkbox, Pill, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
@@ -78,33 +78,6 @@ export function PeopleCard({ model, actions }: { model: PortalAccessModel; actio
           {data.status === 'INVITED' && data.heldBy ? <Tag tone="warning">{t(`people.heldBy.${data.heldBy}`)}</Tag> : null}
         </span>
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<PartnerPerson>) => {
-      if (!data) return null
-      const reach = (action: RowAction) => personReach(action, [data], model.can)
-      const item = (id: RowAction, tone?: 'danger') => {
-        const held = heldWords(t, reach(id).held)
-        return { id, label: t(`row.${id}`), ...(tone ? { tone } : {}), disabled: held !== null, ...(held ? { description: held } : {}), onSelect: () => open(id, [data]) }
-      }
-      const changeHeld = !model.can.manage ? heldWords(t, 'right.manage') : data.status === 'DEACTIVATED' ? t('held.left') : null
-      // Glitch hunt C1: while no mail can go, a person who joined gets a sign-in link by hand (a fresh code; the link once).
-      const linkHeld = model.can.invite ? null : heldWords(t, 'right.invite')
-      const signInLink = { id: 'signInLink', label: t('row.signInLink'), disabled: linkHeld !== null, ...(linkHeld ? { description: linkHeld } : {}), onSelect: () => void actions?.onSignInLink?.(data) }
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('people.rowMenu', { name: data.displayName }) }}
-          items={[
-            { id: 'change', label: t('row.change'), disabled: changeHeld !== null, ...(changeHeld ? { description: changeHeld } : {}), onSelect: () => actions?.onDialog?.({ kind: 'person', userId: data.id }) },
-            ...(data.status === 'INVITED' ? [item('resend'), item('revoke', 'danger')] : []),
-            ...(data.status === 'ACTIVE' && access.mailReady === false ? [signInLink] : []),
-            ...(data.status === 'ACTIVE' ? [item('suspend')] : []),
-            ...(data.status === 'SUSPENDED' ? [item('reactivate')] : []),
-            ...(data.status === 'ACTIVE' || data.status === 'SUSPENDED' ? [item('deactivate', 'danger')] : []),
-          ]}
-        />
-      )
-    }
     const list: ColDef<PartnerPerson>[] = [
       { colId: 'name', headerName: t('people.col.name'), minWidth: 190, flex: 1.3, valueGetter: (params) => params.data?.displayName ?? '', cellRenderer: NameCell },
       { colId: 'email', headerName: t('people.col.email'), minWidth: 200, flex: 1.3, valueGetter: (params) => params.data?.email ?? '' },
@@ -115,7 +88,28 @@ export function PeopleCard({ model, actions }: { model: PortalAccessModel; actio
       { colId: 'until', headerName: t('people.col.until'), minWidth: 150, flex: 0.9, valueGetter: (params) => params.data?.accessUntil ?? '', cellRenderer: EndCell },
       { colId: 'lastSignIn', headerName: t('people.col.lastSignIn'), minWidth: 150, flex: 0.9, valueGetter: (params) => (params.data?.lastSignInAt ? formatDateTime(params.data.lastSignInAt, { locale }) : t('people.never')) },
       { colId: 'status', headerName: t('people.col.status'), minWidth: 170, flex: 1, valueGetter: (params) => (params.data ? t(`status.${params.data.status}`) : ''), cellRenderer: StatusCell },
-      { colId: 'more', headerName: t('people.col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<PartnerPerson>({
+        items: (data) => {
+          const reach = (action: RowAction) => personReach(action, [data], model.can)
+          const item = (id: RowAction, tone?: 'danger') => {
+            const held = heldWords(t, reach(id).held)
+            return { id, label: t(`row.${id}`), ...(tone ? { tone } : {}), disabled: held !== null, ...(held ? { description: held } : {}), onSelect: () => open(id, [data]) }
+          }
+          const changeHeld = !model.can.manage ? heldWords(t, 'right.manage') : data.status === 'DEACTIVATED' ? t('held.left') : null
+          // Glitch hunt C1: while no mail can go, a person who joined gets a sign-in link by hand (a fresh code; the link once).
+          const linkHeld = model.can.invite ? null : heldWords(t, 'right.invite')
+          const signInLink = { id: 'signInLink', label: t('row.signInLink'), disabled: linkHeld !== null, ...(linkHeld ? { description: linkHeld } : {}), onSelect: () => void actions?.onSignInLink?.(data) }
+          return [
+            { id: 'change', label: t('row.change'), disabled: changeHeld !== null, ...(changeHeld ? { description: changeHeld } : {}), onSelect: () => actions?.onDialog?.({ kind: 'person', userId: data.id }) },
+            ...(data.status === 'INVITED' ? [item('resend'), item('revoke', 'danger')] : []),
+            ...(data.status === 'ACTIVE' && access.mailReady === false ? [signInLink] : []),
+            ...(data.status === 'ACTIVE' ? [item('suspend')] : []),
+            ...(data.status === 'SUSPENDED' ? [item('reactivate')] : []),
+            ...(data.status === 'ACTIVE' || data.status === 'SUSPENDED' ? [item('deactivate', 'danger')] : []),
+          ]
+        },
+        menuLabel: (data) => t('people.rowMenu', { name: data.displayName }),
+      }),
     )
     return list
     // roleOf and open read only `t` and `actions`.

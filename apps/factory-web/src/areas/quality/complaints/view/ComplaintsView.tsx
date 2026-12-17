@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Copy, Download, MessageSquareWarning, MoreHorizontal, Play, Plus, Search, X } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Skeleton } from '@nexus/ui/primitives'
 import { formatDate, formatNumber } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
@@ -171,23 +171,7 @@ function Complaints({ model, actions }: { model: ComplaintsListModel; actions?: 
       ) : null
     const ValueCell = ({ data }: ICellRendererParams<ComplaintRow>) =>
       data ? <span className="fw-q-num">{data.order?.netAmount !== undefined && data.order ? formatNumber(data.order.netAmount / 100, locale, { style: 'currency', currency: data.order.currency }) : '—'}</span> : null
-    const MoreCell = ({ data }: ICellRendererParams<ComplaintRow>) => {
-      if (!data) return null
-      const now = latest.current
-      const triage = rowStep(data, 'triage', now.can)
-      const register = rowStep(data, 'register', now.can)
-      const ncr = rowStep(data, 'createNcr', now.can)
-      const items: MenuItemDef[] = [
-        { id: 'open', label: t('row.open'), href: recordHref(model.prefix, data.id) },
-        { id: 'tab', label: t('row.openNewTab'), href: recordHref(model.prefix, data.id), target: '_blank' },
-        { id: 'triage', label: t('row.triage'), onSelect: () => now.actions?.onStartTriage?.([data.id]), disabled: !triage.allowed, description: triage.held ? t(triage.held) : undefined },
-        { id: 'ncr', label: t('row.createNcr'), href: ncr.allowed ? `${recordHref(model.prefix, data.id)}?do=ncr` : undefined, disabled: !ncr.allowed, description: ncr.held ? t(ncr.held) : undefined },
-        { id: 'register', label: t('row.register'), href: register.allowed ? `${recordHref(model.prefix, data.id)}?do=register` : undefined, disabled: !register.allowed, description: register.held ? t(register.held) : undefined },
-        { id: 'copy', label: t('row.copy'), onSelect: () => now.actions?.onCopy?.(data.number) },
-      ]
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { number: data.number }) }} items={items} />
-    }
-    const column = (colId: string, header: string, cellRenderer: ColDef<ComplaintRow>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number; maxWidth?: number }): ColDef<ComplaintRow> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
+    const column = (colId: string, header: string, cellRenderer: ColDef<ComplaintRow>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<ComplaintRow> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     const list: ColDef<ComplaintRow>[] = [
       column('complaint', t('col.complaint'), ComplaintCell, { flex: 1.5, minWidth: 190 }),
       column('received', t('col.received'), ReceivedCell, { flex: 0.8, minWidth: 110 }),
@@ -207,7 +191,23 @@ function Complaints({ model, actions }: { model: ComplaintsListModel; actions?: 
         ...column('value', t('col.value'), ValueCell, { flex: 0.8, minWidth: 120 }),
         headerTooltip: can.price ? t('col.valueHint') : t('col.valueNoGrain'),
       },
-      { ...column('actions', t('col.actions'), MoreCell, { width: 72, minWidth: 72, maxWidth: 72 }), pinned: 'right', suppressHeaderMenuButton: true, suppressMovable: true },
+      actionsColumn<ComplaintRow>({
+        items: (data) => {
+          const now = latest.current
+          const triage = rowStep(data, 'triage', now.can)
+          const register = rowStep(data, 'register', now.can)
+          const ncr = rowStep(data, 'createNcr', now.can)
+          return [
+            { id: 'open', label: t('row.open'), href: recordHref(model.prefix, data.id) },
+            { id: 'tab', label: t('row.openNewTab'), href: recordHref(model.prefix, data.id), target: '_blank' },
+            { id: 'triage', label: t('row.triage'), onSelect: () => now.actions?.onStartTriage?.([data.id]), disabled: !triage.allowed, description: triage.held ? t(triage.held) : undefined },
+            { id: 'ncr', label: t('row.createNcr'), href: ncr.allowed ? `${recordHref(model.prefix, data.id)}?do=ncr` : undefined, disabled: !ncr.allowed, description: ncr.held ? t(ncr.held) : undefined },
+            { id: 'register', label: t('row.register'), href: register.allowed ? `${recordHref(model.prefix, data.id)}?do=register` : undefined, disabled: !register.allowed, description: register.held ? t(register.held) : undefined },
+            { id: 'copy', label: t('row.copy'), onSelect: () => now.actions?.onCopy?.(data.number) },
+          ]
+        },
+        menuLabel: (data) => t('row.menu', { number: data.number }),
+      }),
     ]
     return list
     // The cells close over the words, the prefix and the day: a change of language rebuilds them.

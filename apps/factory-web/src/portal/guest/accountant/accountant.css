@@ -121,17 +121,6 @@
   font-size: var(--nds-font-size-sm);
 }
 
-.fw-pacc-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-4);
-  min-height: 100%;
-}
-
-.fw-pacc-nofile {
-  padding: 0 var(--nds-space-8);
-}
-
 @media (max-width: 719px) {
   .fw-pacc-picker {
     flex-direction: column;

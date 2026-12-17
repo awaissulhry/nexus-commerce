@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
-import { createElement } from 'react'
+import { createElement, Fragment } from 'react'
 import { describe, expect, it } from 'vitest'
+import type { RowVerb } from '@nexus/ui/grid'
 import { OFFICE_DRAFT_WORDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { ApiError } from '../api/errors'
 import { CATALOGUE, catalogueFor, createTranslator } from '../i18n/messages'
@@ -13,6 +14,7 @@ import { euroWords } from './decimal-sum'
 import {
   ADD_PIECE_STATUS,
   ADD_PIECE_TERMS,
+  COLUMN_WIDTH,
   GROUP_TONE,
   NS,
   NUMBER_COLUMNS,
@@ -69,7 +71,7 @@ import { fixedDepartments } from '../department/model'
 import { PriceCards } from './view/PriceCards'
 import { PriceKpis } from './view/PriceKpis'
 import { PricesNote } from './view/PricesNote'
-import { IdentityCell, OrderPicture, ValueCell, type GridRow, type PricesContext } from './view/PriceCells'
+import { IdentityCell, OrderPicture, ValueCell, actColumnOf, type GridRow, type PricesContext } from './view/PriceCells'
 
 /**
  * owr-s4-4 step 4.1 — THE PRICES SHEET (one part, two doors): a typed price in Decimal and its three refusals, the factory price's tag per
@@ -163,9 +165,10 @@ describe('owr-s4-4 4.1 — the totals row (the server’s order totals, summed i
 
 describe('owr-s4-4 4.1 — columns, strip, who types where', () => {
   it('the office adds "Customer"; the strip: Order · Production · the customer’s prices · = · the factory’s; the lock on the side one cannot change', () => {
-    expect(columnsOf('portal')).toEqual(['what', 'pieces', 'where', 'ownPrice', 'ownTotal', 'equal', 'factoryPrice', 'factoryTotal', 'act'])
+    // N12: no 'act' data column or band — the act column is the design system's actionsColumn after the bands (view/PriceCells actColumnOf)
+    expect(columnsOf('portal')).toEqual(['what', 'pieces', 'where', 'ownPrice', 'ownTotal', 'equal', 'factoryPrice', 'factoryTotal'])
     expect(columnsOf('office')).toContain('customer')
-    expect(groupsOf(columnsOf('office')).map((band) => band.group)).toEqual(['order', 'production', 'yours', 'eq', 'ours', 'act'])
+    expect(groupsOf(columnsOf('office')).map((band) => band.group)).toEqual(['order', 'production', 'yours', 'eq', 'ours'])
     expect(lockedGroupOf('portal')).toBe('ours')
     expect(lockedGroupOf('office')).toBe('yours')
     expect(en('strip.yours.portal')).toBe('Your prices — you calculate')
@@ -288,7 +291,7 @@ describe('owr-s4-4 4.1 — Take the factory price and every toast (prototype app
       for (const match of source.matchAll(/\bt\('([a-zA-Z.]+)'/g)) expect(has(match[1]!), `${file}: ${match[1]}`).toBe(true)
       for (const match of source.matchAll(/\bt\(`([a-zA-Z.]+)\.\$\{door\}`/g)) for (const door of ['office', 'portal']) expect(has(`${match[1]}.${door}`), `${file}: ${match[1]}.${door}`).toBe(true)
     }
-    for (const column of [...columnsOf('office')].filter((id) => id !== 'act')) for (const door of ['office', 'portal']) expect(has(`col.${column}.${door}`), `col.${column}.${door}`).toBe(true)
+    for (const column of columnsOf('office')) for (const door of ['office', 'portal']) expect(has(`col.${column}.${door}`), `col.${column}.${door}`).toBe(true)
     expect(it_('win.title')).toBe('I due prezzi non sono uguali')
   })
 })
@@ -376,33 +379,71 @@ describe('owr-s4-4 — the cells and the phone cards', () => {
     expect(sheet).toContain("querySelector<HTMLAnchorElement>('a.fw-prs-door'))?.click()")
   })
 
-  it('the act cell: portal "Send…" on a draft, Open + Ask to cancel on an order; office "Confirm" on a draft (links to today’s pages)', () => {
-    const portalDraft = cell(ctx('portal'), rowOf(orderKey(draft)), 'act')
-    expect(textOf(portalDraft)).toBe('Send…')
-    expect(portalDraft).toContain('href="/x/req-21?send"')
-    expect(portalDraft).not.toContain('Withdraw this order')
-    const portalOrder = cell(ctx('portal'), rowOf(orderKey(order14)), 'act')
-    expect(textOf(portalOrder)).toBe('Open')
-    expect(portalOrder).toContain('aria-label="Ask the factory to cancel this order"')
-    const officeDraft = cell(ctx('office'), rowOf(orderKey(draft)), 'act')
-    expect(textOf(officeDraft)).toBe('Confirm')
-    expect(officeDraft).toContain('href="/x/req-21?confirm"')
+  // N12 (the Owner 2026-12-17: "the buttons are cropped … pinned to the right, with proper width"): the act column is the design system's
+  // actionsColumn — was a data column of 84 px, not pinned. Per row the verbs the old cell drew: links to today's pages, or the page's acts.
+  const verbsOf = (context: PricesContext, row: GridRow) => (actColumnOf(() => context).cellRendererParams as { primary: (data: GridRow) => readonly RowVerb<GridRow>[] }).primary(row)
+  const label = (verb: RowVerb<GridRow>) => textOf(render(createElement(Fragment, null, verb.label)))
+
+  it('N12: the act column is the design system’s actionsColumn, after the bands and pinned right; no width, band or class of the old column', () => {
+    const column = actColumnOf(() => ctx('portal'))
+    expect(column.colId).toBe('actions')
+    expect(column.pinned).toBe('right')
+    expect(column.lockPinned).toBe(true)
+    expect(column.resizable).toBe(false)
+    expect(column.headerName).toBe('')
+    const sheet = readFileSync(new URL('./view/PricesSheet.tsx', import.meta.url), 'utf8')
+    expect(sheet).toContain('return [...bands, actColumnOf(() => ({ t, door, acts: propsRef.current.acts, hrefOf: propsRef.current.hrefOf, onRowAct: propsRef.current.onRowAct }))]')
+    expect(sheet).not.toContain("=== 'act'")
+    expect(COLUMN_WIDTH).not.toHaveProperty('act')
+    expect(GROUP_TONE).not.toHaveProperty('act')
+    expect(readFileSync(new URL('./prices-sheet.css', import.meta.url), 'utf8')).not.toContain('fw-prs-acts')
+  })
+
+  it('the act column: portal "Send…" on a draft, Open + Ask to cancel on an order; office "Confirm" on a draft (links to today’s pages)', () => {
+    const draftRow = rowOf(orderKey(draft))
+    const portalDraft = verbsOf(ctx('portal'), draftRow)
+    expect(portalDraft.map((verb) => [verb.id, verb.tone, label(verb)])).toEqual([['send', 'primary', 'Send…']])
+    expect(portalDraft[0]!.href?.(draftRow)).toBe('/x/req-21?send')
+    const orderRow = rowOf(orderKey(order14))
+    const portalOrder = verbsOf(ctx('portal'), orderRow)
+    expect(portalOrder.map((verb) => [verb.id, verb.tone ?? 'default'])).toEqual([['open', 'default'], ['askCancel', 'default']])
+    expect(label(portalOrder[0]!)).toBe('Open')
+    expect(portalOrder[0]!.href?.(orderRow)).toBe(`/x/${order14.id}`)
+    expect(portalOrder[1]!.ariaLabel?.(orderRow)).toBe('Ask the factory to cancel this order')
+    expect(render(createElement(Fragment, null, portalOrder[1]!.label))).toContain('lucide-x')
+    expect(portalOrder[1]!.href?.(orderRow)).toBe(`/x/${order14.id}?askCancel`)
+    const officeDraft = verbsOf(ctx('office'), draftRow)
+    expect(officeDraft.map((verb) => [verb.id, verb.tone, label(verb)])).toEqual([['confirm', 'primary', 'Confirm']])
+    expect(officeDraft[0]!.href?.(draftRow)).toBe('/x/req-21?confirm')
+    expect(verbsOf(ctx('office'), orderRow).map((verb) => verb.id)).toEqual(['open']) // the office: never the customer's "x"
+    // a piece and the totals: no button
+    expect(verbsOf(ctx('portal'), rowOf(lineKey(order14, equalLine!)))).toEqual([])
+    expect(verbsOf(ctx('office'), { key: 'totals', kind: 'T', order: null, line: null })).toEqual([])
   })
 
   // owr-s4-f7 (PORTAL H11; prototype sheet.js:91-92): where the page acts in place, Send… and the "×" are buttons that call it — no link.
-  it('owr-s4-f7 the act cell acts in place: Send…, Withdraw and Ask to cancel are buttons that call the page; Open stays a link', () => {
+  it('owr-s4-f7 the act column acts in place: Send…, Withdraw and Ask to cancel are buttons that call the page; Open stays a link', () => {
     const asked: string[] = []
     const inPlace = ctx('portal', { onRowAct: (order, act) => void asked.push(`${order.id}:${act}`) })
-    const portalDraft = cell(inPlace, rowOf(orderKey(draft)), 'act')
-    expect(textOf(portalDraft)).toBe('Send…')
-    expect(portalDraft).not.toContain('href=')
-    const portalOrder = cell(inPlace, rowOf(orderKey(order14)), 'act')
-    expect(portalOrder).toContain('aria-label="Ask the factory to cancel this order"')
-    expect(portalOrder).not.toContain('?askCancel')
-    expect(portalOrder).toContain(`href="/x/${order14.id}"`)
+    const draftRow = rowOf(orderKey(draft))
+    const [send] = verbsOf(inPlace, draftRow)
+    expect(label(send!)).toBe('Send…')
+    expect(send!.href).toBeUndefined()
+    send!.onClick?.(draftRow)
+    const orderRow = rowOf(orderKey(order14))
+    const [open, cancel] = verbsOf(inPlace, orderRow)
+    expect(open!.href?.(orderRow)).toBe(`/x/${order14.id}`)
+    expect(cancel!.ariaLabel?.(orderRow)).toBe('Ask the factory to cancel this order')
+    expect(cancel!.href).toBeUndefined()
+    cancel!.onClick?.(orderRow)
     const sent = { ...draft, kind: 'SENT' as const, life: 'SENT' }
     expect(sideActOf(sent, 'portal', inPlace.acts)).toBe('withdraw')
     expect(mainActOf(sent, 'portal', inPlace.acts)).toBe('open')
+    const sentRow: GridRow = { key: orderKey(sent), kind: 'P', order: sent, line: null }
+    const withdraw = verbsOf(inPlace, sentRow)[1]!
+    expect(withdraw.ariaLabel?.(sentRow)).toBe('Withdraw this order. It is kept under “Withdrawn”.')
+    withdraw.onClick?.(sentRow)
+    expect(asked).toEqual([`${draft.id}:send`, `${order14.id}:askCancel`, `${draft.id}:withdraw`])
   })
 
   it('the phone: one card per order — number, subject, the equal state, the own total, the lock + the official total; no order, no card (P7, P15)', () => {
@@ -865,7 +906,8 @@ describe('owr-s4-20a — look round 4 (K13 edge + heads + shadow, K18 state chip
   })
 
   it('K13 b: the heads row wears no tone — the DS head on --nds-surface-raised (v2.css:437), never the slate strip tint; only the strip’s bands are tinted', () => {
-    expect(source).toMatch(/children: ids\.map\(dataColumn\),\n\s+\}\)\),\n\s+\]\n\s+return bands\n/)
+    // N12: the bands as they are, then the act column (the design system's actionsColumn) after them
+    expect(source).toMatch(/children: ids\.map\(dataColumn\),\n\s+\}\)\),\n\s+\]\n(\s+\/\/ .*\n)*\s+return \[\.\.\.bands, actColumnOf\(/)
     expect(source).not.toContain('const groupOf')
     expect(source).not.toContain('groupToneHeaderClasses')
     expect(css).not.toContain('.fw-prs .nds-ag-nexus .ag-header-cell.nds-ag-head-tone--start {')

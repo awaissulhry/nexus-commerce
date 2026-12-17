@@ -2,10 +2,10 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { FileText, Layers, MoreHorizontal, Printer } from 'lucide-react'
-import { Banner, Card, EmptyState, KeyValue, Menu, SummaryTable } from '@nexus/ui/components'
+import { FileText, Layers, Printer } from 'lucide-react'
+import { Banner, Card, EmptyState, KeyValue, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
 import { LabelPreview } from '@nexus/ui/components/LabelPreview/index'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
@@ -112,27 +112,19 @@ export function LaysTab({ record, model, actions }: { record: CutOrderRecord; mo
           </span>
         )
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<LayView>) => {
-      if (!data) return null
+    const layMenu = (data: LayView): MenuItemDef[] => {
       const held = say(allocateHeld(record, data, model.can))
       const ticketHeld = say(newLayTicketHeld(record, data, model.can, model.busy))
       const cancelHeldWhy = say(cancelLayHeld(record, data, model.can, model.busy))
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('lays.rowMenu', { seq: data.seq }) }}
-          items={[
-            // owr-s5-gh-plies (glitch hunt S5-05): the plies this lay plans, while it is planned or being spread (the table asks for it).
-            { id: 'plies', label: t('lays.changePlies'), disabled: !!say(pliesHeld(record, data, model.can, model.busy)), description: say(pliesHeld(record, data, model.can, model.busy)) ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'plies', layId: data.id }) },
-            { id: 'rolls', label: t('lays.allocate'), disabled: !!held && data.rolls.length === 0, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'rolls', layId: data.id }) },
-            { id: 'sheet', label: t('lays.sheet'), href: sheetHref(model.prefix, order.id, data.id), target: '_blank' as const },
-            // owr-s5-gh-lay (glitch hunt S5-04): a lay left without a ticket takes a new one; a lay that will not be cut is cancelled.
-            { id: 'newTicket', label: t('lays.newTicket'), disabled: !!ticketHeld, description: ticketHeld ?? undefined, onSelect: () => actions?.onNewTicket?.(data.id) },
-            { id: 'cancelLay', label: t('lays.cancel'), tone: 'danger' as const, disabled: !!cancelHeldWhy, description: cancelHeldWhy ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'cancelLay', layId: data.id }) },
-          ]}
-        />
-      )
+      return [
+        // owr-s5-gh-plies (glitch hunt S5-05): the plies this lay plans, while it is planned or being spread (the table asks for it).
+        { id: 'plies', label: t('lays.changePlies'), disabled: !!say(pliesHeld(record, data, model.can, model.busy)), description: say(pliesHeld(record, data, model.can, model.busy)) ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'plies', layId: data.id }) },
+        { id: 'rolls', label: t('lays.allocate'), disabled: !!held && data.rolls.length === 0, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'rolls', layId: data.id }) },
+        { id: 'sheet', label: t('lays.sheet'), href: sheetHref(model.prefix, order.id, data.id), target: '_blank' as const },
+        // owr-s5-gh-lay (glitch hunt S5-04): a lay left without a ticket takes a new one; a lay that will not be cut is cancelled.
+        { id: 'newTicket', label: t('lays.newTicket'), disabled: !!ticketHeld, description: ticketHeld ?? undefined, onSelect: () => actions?.onNewTicket?.(data.id) },
+        { id: 'cancelLay', label: t('lays.cancel'), tone: 'danger' as const, disabled: !!cancelHeldWhy, description: cancelHeldWhy ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'cancelLay', layId: data.id }) },
+      ]
     }
     return [
       // owr-s5-gh-visual-2 (V11-P08): the ticket line was cut so its state was hidden ("Ticket SEED-CTA-2026-00003 · Star…") while
@@ -144,7 +136,7 @@ export function LaysTab({ record, model, actions }: { record: CutOrderRecord; mo
       { colId: 'plies', headerName: t('lays.col.plies'), minWidth: 120, flex: 0.8, cellRenderer: PliesCell },
       { colId: 'length', headerName: t('lays.col.length'), minWidth: 90, flex: 0.6, type: 'rightAligned', valueGetter: (params) => (params.data ? metres(layLength(params.data, marker), locale) : '') },
       { colId: 'rolls', headerName: t('lays.col.rolls'), minWidth: 180, flex: 1.4, cellRenderer: RollsCell },
-      { colId: 'more', headerName: t('lays.col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<LayView>({ items: layMenu, menuLabel: (data) => t('lays.rowMenu', { seq: data.seq }) }),
     ]
   }, [t, say, locale, marker, lays.length, record, model.can, model.prefix, order.id, actions])
 
@@ -404,29 +396,21 @@ export function TicketsTab({ record, model, actions }: { record: CutOrderRecord;
           {data.status === 'VOID' && data.voidReason ? <span className="fw-ct-sub" title={data.voidReason}>{data.voidReason}</span> : <span className="fw-ct-sub">{data.printedAt ? t('tickets.printedAt', { at: at(data.printedAt) }) : t('tickets.notPrinted')}</span>}
         </span>
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<CutTicket>) => {
-      if (!data) return null
+    const ticketMenu = (data: CutTicket): MenuItemDef[] => {
       const print = say(printHeld(data, model.can, model.busy))
       const voided = say(voidHeld(data, model.can, model.busy))
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('tickets.rowMenu', { number: data.number }) }}
-          items={[
-            { id: 'print', label: t('tickets.print'), disabled: !!print, description: print ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'print', ticketIds: [data.id] }) },
-            { id: 'sheet', label: t('lays.sheet'), href: sheetHref(model.prefix, record.cutOrder.id, data.layId), target: '_blank' as const },
-            { id: 'void', label: t('tickets.void'), tone: 'danger' as const, disabled: !!voided, description: voided ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'void', ticketId: data.id }) },
-          ]}
-        />
-      )
+      return [
+        { id: 'print', label: t('tickets.print'), disabled: !!print, description: print ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'print', ticketIds: [data.id] }) },
+        { id: 'sheet', label: t('lays.sheet'), href: sheetHref(model.prefix, record.cutOrder.id, data.layId), target: '_blank' as const },
+        { id: 'void', label: t('tickets.void'), tone: 'danger' as const, disabled: !!voided, description: voided ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'void', ticketId: data.id }) },
+      ]
     }
     return [
       { colId: 'number', headerName: t('tickets.col.number'), minWidth: 160, flex: 1.1, cellRenderer: NumberCell, valueGetter: (params) => params.data?.number ?? '' },
       { colId: 'status', headerName: t('tickets.col.status'), minWidth: 170, flex: 1.2, cellRenderer: StatusCell },
       { colId: 'started', headerName: t('tickets.col.started'), minWidth: 130, flex: 0.9, valueGetter: (params) => (params.data ? at(params.data.startedAt) : '') },
       { colId: 'done', headerName: t('tickets.col.done'), minWidth: 130, flex: 0.9, valueGetter: (params) => (params.data ? at(params.data.doneAt) : '') },
-      { colId: 'more', headerName: t('lays.col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<CutTicket>({ items: ticketMenu, menuLabel: (data) => t('tickets.rowMenu', { number: data.number }) }),
     ]
   }, [t, say, place.locale, place.timeZone, model.can, model.busy, model.prefix, record.cutOrder.id, actions])
   const shown = model.shown

@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { CalendarClock, FilePlus2, Megaphone, Send } from 'lucide-react'
-import { EmptyState } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { EmptyState, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, rowVerbHeld, SelectionLabel, type ColDef, type ICellRendererParams, type RowVerb, type RowVerbs } from '@nexus/ui/grid'
 import { Button, Pill, Spinner } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { formatDate } from '../../../../lib/i18n/format'
@@ -90,63 +90,90 @@ export function ShortList({ model, actions, tools, search }: { model: PlanModel;
         )}
       </span>
     ) : null
-  const AskFix = ({ data }: { data: Shortage }) => {
-    if (!model.canAsk) return null
-    const asked = (model.asked ?? []).includes(shortageAskKey({ workOrderId: data.workOrder.id, itemId: data.material.itemId, itemColourId: data.material.itemColourId }))
-    return (
-      <Button size="sm" variant="quiet" heldReason={asked ? w('short.fix.asked') : null} onClick={() => actions?.onAskToBuy?.(data)} aria-label={w('short.fix.askLabel', { material: data.material.label, workOrder: data.workOrder.number })}>
-        <Send size={13} aria-hidden /> {w('short.fix.ASK')}
-      </Button>
-    )
+  /* The fixes of a row, in the order they always stood: Ask to buy, then each fix. The first two are buttons; the rest sit in
+     the ⋯, a held one with its reason. */
+  const fixesOf = (data: Shortage): RowVerb<Shortage>[] => {
+    const verbs: RowVerb<Shortage>[] = []
+    if (model.canAsk) {
+      const asked = (model.asked ?? []).includes(shortageAskKey({ workOrderId: data.workOrder.id, itemId: data.material.itemId, itemColourId: data.material.itemColourId }))
+      verbs.push({
+        id: 'ask',
+        label: (
+          <>
+            <Send size={13} aria-hidden /> {w('short.fix.ASK')}
+          </>
+        ),
+        onClick: (row: Shortage) => actions?.onAskToBuy?.(row),
+        disabled: () => (asked ? w('short.fix.asked') : null),
+        ariaLabel: (row: Shortage) => w('short.fix.askLabel', { material: row.material.label, workOrder: row.workOrder.number }),
+      })
+    }
+    for (const fix of data.fixes) {
+      const held = fixHeld(fix, lines, can)
+      const order = fix.purchaseOrder
+      const requirementId = fix.requirementId
+      if (fix.kind === 'EXPEDITE' && order) {
+        verbs.push({
+          id: `e-${order.lineId}`,
+          label: (
+            <>
+              <Megaphone size={13} aria-hidden /> {w('short.fix.EXPEDITE', { number: order.number })}
+            </>
+          ),
+          href: () => `${model.prefix}/purchasing/orders/${encodeURIComponent(order.id)}`,
+          disabled: () => (held ? w(held) : null),
+          ...(held ? {} : { ariaLabel: (row: Shortage) => w('short.fix.expediteLabel', { number: order.number, workOrder: row.workOrder.number }) }),
+        })
+      } else if (fix.kind === 'BUY' && requirementId) {
+        const busy = model.drafting.includes(requirementId)
+        verbs.push({
+          id: `b-${requirementId}`,
+          label: (
+            <>
+              {busy ? <Spinner size={12} /> : <FilePlus2 size={13} aria-hidden />} {w('short.fix.BUY')}
+            </>
+          ),
+          onClick: () => actions?.onDraftOne?.(requirementId),
+          disabled: () => (held ? w(held) : busy ? t('held.busy') : null),
+          ariaLabel: (row: Shortage) => w('short.fix.buyLabel', { material: row.material.label, workOrder: row.workOrder.number }),
+        })
+      } else if (fix.kind === 'MOVE_FIRM' && requirementId) {
+        verbs.push({
+          id: `m-${requirementId}`,
+          label: (
+            <>
+              <CalendarClock size={13} aria-hidden /> {w('short.fix.MOVE_FIRM')}
+            </>
+          ),
+          onClick: () => actions?.onMoveFirm?.(requirementId),
+          disabled: () => (held ? w(held) : null),
+        })
+      }
+    }
+    return verbs
   }
-  const FixCell = ({ data }: ICellRendererParams<Shortage>) => {
-    if (!data) return null
-    if (data.fixes.length === 0 && !model.canAsk) return <span className="fw-by-cell-sub">{w('short.noFix')}</span>
-    return (
-      <span className="fw-by-inline">
-        <AskFix data={data} />
-        {data.fixes.map((fix) => {
-          const held = fixHeld(fix, lines, can)
-          if (fix.kind === 'EXPEDITE' && fix.purchaseOrder) {
-            return held ? (
-              <Button key={`e-${fix.purchaseOrder.lineId}`} size="sm" variant="quiet" heldReason={w(held)}>
-                <Megaphone size={13} aria-hidden /> {w('short.fix.EXPEDITE', { number: fix.purchaseOrder.number })}
-              </Button>
-            ) : (
-              <Button key={`e-${fix.purchaseOrder.lineId}`} size="sm" asChild>
-                <Link href={`${model.prefix}/purchasing/orders/${encodeURIComponent(fix.purchaseOrder.id)}`} aria-label={w('short.fix.expediteLabel', { number: fix.purchaseOrder.number, workOrder: data.workOrder.number })}>
-                  <Megaphone size={13} aria-hidden /> {w('short.fix.EXPEDITE', { number: fix.purchaseOrder.number })}
-                </Link>
-              </Button>
-            )
-          }
-          if (fix.kind === 'BUY' && fix.requirementId) {
-            const busy = model.drafting.includes(fix.requirementId)
-            return (
-              <Button key={`b-${fix.requirementId}`} size="sm" variant={held ? 'quiet' : 'secondary'} heldReason={held ? w(held) : busy ? t('held.busy') : null} onClick={() => actions?.onDraftOne?.(fix.requirementId!)} aria-label={w('short.fix.buyLabel', { material: data.material.label, workOrder: data.workOrder.number })}>
-                {busy ? <Spinner size={12} /> : <FilePlus2 size={13} aria-hidden />} {w('short.fix.BUY')}
-              </Button>
-            )
-          }
-          if (fix.kind === 'MOVE_FIRM' && fix.requirementId) {
-            return (
-              <Button key={`m-${fix.requirementId}`} size="sm" variant="quiet" heldReason={held ? w(held) : null} onClick={() => actions?.onMoveFirm?.(fix.requirementId!)}>
-                <CalendarClock size={13} aria-hidden /> {w('short.fix.MOVE_FIRM')}
-              </Button>
-            )
-          }
-          return null
-        })}
-      </span>
-    )
+  const shownFixes = (data: Shortage): RowVerbs<Shortage> => {
+    const [first, second] = fixesOf(data)
+    return first && second ? [first, second] : first ? [first] : []
   }
+  const moreFixes = (data: Shortage): MenuItemDef[] =>
+    fixesOf(data)
+      .slice(2)
+      .map((verb, index) => {
+        const held = rowVerbHeld(verb, data)
+        return {
+          id: verb.id ?? String(index),
+          label: verb.label,
+          ...(held ? { disabled: true, description: held } : verb.href ? { href: verb.href(data) } : { onSelect: () => verb.onClick?.(data) }),
+        }
+      })
   const columns: ColDef<Shortage>[] = [
     { colId: 'workOrder', headerName: w('short.col.workOrder'), minWidth: 190, flex: 1.2, cellRenderer: WorkOrderCell },
     { colId: 'dates', headerName: w('short.col.dates'), minWidth: 150, flex: 0.9, cellRenderer: DatesCell },
     { colId: 'material', headerName: w('short.col.material'), minWidth: 190, flex: 1.2, cellRenderer: MaterialCell },
     { colId: 'short', headerName: w('short.col.short'), minWidth: 150, flex: 0.9, cellRenderer: ShortCell },
     { colId: 'expected', headerName: w('short.col.expected'), minWidth: 160, flex: 1, cellRenderer: ExpectedCell },
-    { colId: 'fix', headerName: w('short.col.fix'), minWidth: 280, flex: 1.8, sortable: false, cellRenderer: FixCell },
+    actionsColumn<Shortage>({ primary: shownFixes, items: moreFixes, menuLabel: (data: Shortage) => t('plan.rowMenu', { material: data.material.label }) }),
   ]
 
   let state: ReactNode = undefined

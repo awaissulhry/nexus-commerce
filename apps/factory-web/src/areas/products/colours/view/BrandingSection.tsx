@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState, type RefObject } from 'react'
 import Link from 'next/link'
-import { Archive, MoreHorizontal, Stamp } from 'lucide-react'
-import { Field, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Archive, Stamp } from 'lucide-react'
+import { Field } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Select, TokenChip } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
@@ -71,18 +71,6 @@ export function BrandingSection({ model, actions, sectionRef }: { model: Colours
     const StylesCell = ({ data }: ICellRendererParams<BrandingSetRow>) =>
       data ? data.stylesLinked === null ? <span className="fw-lib-hint">{t('sets.notInUse')}</span> : <span>{t('sets.styles', { count: data.stylesLinked })}</span> : null
     const StatusCell = ({ data }: ICellRendererParams<BrandingSetRow>) => (data ? <Pill tone={STATUS_TONE[data.status]}>{t(`setStatus.${data.status}`)}</Pill> : null)
-    const MoreCell = ({ data }: ICellRendererParams<BrandingSetRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('sets.rowMenu', { code: data.code }) }}
-          items={[
-            { id: 'open', label: t('sets.open'), onSelect: () => actions?.onOpenSet?.(data.id) },
-            { id: 'tab', label: tl('list.openNewTab'), href: openHref(data), target: '_blank' },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'customer', headerName: t('sets.col.customer'), minWidth: 170, flex: 1.3, cellRenderer: CustomerCell },
       { colId: 'set', headerName: t('sets.col.set'), field: 'code', minWidth: 170, flex: 1.3, cellRenderer: SetCell },
@@ -91,7 +79,13 @@ export function BrandingSection({ model, actions, sectionRef }: { model: Colours
       { colId: 'colours', headerName: t('sets.col.colours'), minWidth: 150, flex: 1, cellRenderer: ColoursCell },
       { colId: 'styles', headerName: t('sets.col.styles'), minWidth: 120, flex: 0.8, cellRenderer: StylesCell },
       { colId: 'status', headerName: t('sets.col.status'), field: 'status', minWidth: 110, flex: 0.6, cellRenderer: StatusCell },
-      { colId: 'more', headerName: tl('list.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<BrandingSetRow>({
+        items: (data) => [
+          { id: 'open', label: t('sets.open'), onSelect: () => actions?.onOpenSet?.(data.id) },
+          { id: 'tab', label: tl('list.openNewTab'), href: openHref(data), target: '_blank' },
+        ],
+        menuLabel: (data) => t('sets.rowMenu', { code: data.code }),
+      }),
     ]
   }, [t, tl, model.prefix, model.filters, actions])
 

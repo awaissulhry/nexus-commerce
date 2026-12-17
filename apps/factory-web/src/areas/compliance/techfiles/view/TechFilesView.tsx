@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Archive, Download, FolderCheck, MoreHorizontal, PackagePlus, Plus } from 'lucide-react'
 import { Banner, EmptyState, Field, Menu, MetricStrip, ProgressBar, type Metric, type MenuItemDef } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Skeleton } from '@nexus/ui/primitives'
 import { ANNEX_III_LAW, TECHNICAL_FILE_STATUSES, type TechnicalFileStatus } from '@nexus/factory-domain/compliance/techfiles/rules'
 import { Combobox, Modal, Textarea, useDsWords, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
@@ -296,8 +296,7 @@ function FilesGrid({ model, actions, onHelp }: { model: TechFilesModel; actions?
           {data.retention === 'ENDS_WITHIN_YEAR' || data.retention === 'MAY_GO' ? <StatePill group="retention" state={data.retention} tone={RETENTION_TONE[data.retention]} dot={false} /> : null}
         </span>
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<FileSummary>) => {
-      if (!data) return null
+    const rowItems = (data: FileSummary): MenuItemDef[] => {
       const trail = data.latestBatch?.batchNumber ? evidenceAddress(prefix, { batch: data.latestBatch.batchNumber }) : null
       const items: MenuItemDef[] = [
         { id: 'open', label: t('row.open'), href: recordAddress(prefix, data.id) },
@@ -314,7 +313,7 @@ function FilesGrid({ model, actions, onHelp }: { model: TechFilesModel; actions?
           : { id: 'trail', label: t('row.trailNone'), disabled: true, description: t('held.noBatch') },
         { id: 'copy', label: t('row.copy'), onSelect: () => void navigator.clipboard?.writeText(data.number).catch(() => undefined) },
       ]
-      return <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('row.menu', { number: data.number }) }} items={items} />
+      return items
     }
     return [
       { colId: 'style', headerName: t('col.style'), minWidth: 220, flex: 2, wrapText: true, autoHeight: true, valueGetter: (params) => (params.data ? `${params.data.style.code} ${params.data.style.name}` : ''), cellRenderer: FileCell },
@@ -327,7 +326,7 @@ function FilesGrid({ model, actions, onHelp }: { model: TechFilesModel; actions?
       { colId: 'lastChange', headerName: t('col.lastChange'), minWidth: 120, flex: 0.8, valueGetter: (params) => (params.data ? day(params.data.lastChangeAt) : '') },
       { colId: 'keeper', headerName: t('col.keeper'), minWidth: 130, flex: 0.9, valueGetter: (params) => (params.data ? (params.data.keeper?.name ?? t('cell.noKeeper')) : '') },
       { colId: 'keptUntil', headerName: t('col.keptUntil'), minWidth: 140, flex: 0.9, valueGetter: (params) => params.data?.retainUntil ?? '', cellRenderer: KeptCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<FileSummary>({ items: rowItems, menuLabel: (data) => t('row.menu', { number: data.number }) }),
     ]
   }, [t, day, prefix, model.can.manage, model.online, actions])
 

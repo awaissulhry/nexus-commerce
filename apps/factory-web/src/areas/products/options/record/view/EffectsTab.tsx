@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo } from 'react'
-import { MoreHorizontal, Plus } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, Menu } from '@nexus/ui/components'
-import { NexusGrid, SHEET_GRID_OPTIONS, type ColDef, type ColGroupDef, type ICellRendererParams, type ValueSetterParams } from '@nexus/ui/grid'
+import { Plus } from 'lucide-react'
+import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
+import { actionsColumn, NexusGrid, SHEET_GRID_OPTIONS, type ColDef, type ColGroupDef, type ICellRendererParams, type ValueSetterParams } from '@nexus/ui/grid'
 import { sizeColumnGroup } from '@nexus/ui/grid/size-columns/index'
 import { Button, Select, Tag } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
@@ -136,44 +136,6 @@ export function EffectsTab({ group, model, actions }: { group: GroupRecord; mode
       tooltipValueGetter: (params) => cellTip(model.cells, params.data?.id, 'note', tl, t) ?? rowHeld(params.data as OptionEffect | undefined) ?? undefined,
     }
     const PriceCell = ({ data }: ICellRendererParams<OptionEffect>) => (data ? <span className={data.kind === 'PRICE' ? 'fw-opt-num' : 'fw-lib-hint'}>{data.kind === 'PRICE' ? surchargeText(surchargeOf(group.effects, data.valueId), model.locale) : '—'}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<OptionEffect>) => {
-      if (!data) return null
-      const hold = data.kind === 'PRICE' ? priceHeld : rowHeld(data)
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('effects.rowMenu', { code: valueOf.get(data.valueId)?.code ?? '' }) }}
-          items={[
-            ...(data.kind === 'PRICE'
-              ? []
-              : [
-                  {
-                    id: 'edit',
-                    label: t('effects.edit'),
-                    disabled: !!hold,
-                    description: hold ?? undefined,
-                    onSelect: () =>
-                      actions?.onDialog?.({
-                        kind: 'effect',
-                        mode: 'edit',
-                        effectId: data.id,
-                        draft: effectDraftFrom(data),
-                        material: { q: '', results: null },
-                        target: { q: '', results: null },
-                        operation: { q: '', results: null },
-                        busy: false,
-                        problem: null,
-                        refused: [],
-                        messages: [],
-                      }),
-                  },
-                ]),
-            { id: 'remove', label: t('effects.remove'), tone: 'danger' as const, disabled: !!hold, description: hold ?? undefined, onSelect: () => (data.kind === 'PRICE' ? actions?.onPrice?.(data.valueId, '') : actions?.onDialog?.({ kind: 'removeEffect', effectId: data.id })) },
-          ]}
-        />
-      )
-    }
     const price: ColDef<OptionEffect> = {
       colId: 'price',
       headerName: t('effects.col.price'),
@@ -231,7 +193,39 @@ export function EffectsTab({ group, model, actions }: { group: GroupRecord; mode
       ...(model.can.seesPrice ? [price] : []),
       ...(model.can.seesCost ? [cost] : []),
       ...sizes,
-      { colId: 'more', headerName: tl('list.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<OptionEffect>({
+        items: (data) => {
+          const hold = data.kind === 'PRICE' ? priceHeld : rowHeld(data)
+          return [
+            ...(data.kind === 'PRICE'
+              ? []
+              : [
+                  {
+                    id: 'edit',
+                    label: t('effects.edit'),
+                    disabled: !!hold,
+                    description: hold ?? undefined,
+                    onSelect: () =>
+                      actions?.onDialog?.({
+                        kind: 'effect',
+                        mode: 'edit',
+                        effectId: data.id,
+                        draft: effectDraftFrom(data),
+                        material: { q: '', results: null },
+                        target: { q: '', results: null },
+                        operation: { q: '', results: null },
+                        busy: false,
+                        problem: null,
+                        refused: [],
+                        messages: [],
+                      }),
+                  },
+                ]),
+            { id: 'remove', label: t('effects.remove'), tone: 'danger' as const, disabled: !!hold, description: hold ?? undefined, onSelect: () => (data.kind === 'PRICE' ? actions?.onPrice?.(data.valueId, '') : actions?.onDialog?.({ kind: 'removeEffect', effectId: data.id })) },
+          ]
+        },
+        menuLabel: (data) => t('effects.rowMenu', { code: valueOf.get(data.valueId)?.code ?? '' }),
+      }),
     ]
   }, [group, model.cells, model.can.seesPrice, model.can.seesCost, model.locale, held, priceHeld, valueOf, scale, anyBySize, actions, t, tl, ds.sizeColumns])
 

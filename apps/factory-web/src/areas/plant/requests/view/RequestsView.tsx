@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Camera, CheckCheck, Download, Mic, MoreHorizontal, Play, Printer, TriangleAlert } from 'lucide-react'
 import { EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Select, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
@@ -148,19 +148,6 @@ function Requests({ model, actions, thread, threadEmpty }: { model: RequestsList
       )
     }
     const SiteCell = ({ data }: ICellRendererParams<DeepRequest>) => <span className="fw-pl-code">{data ? (model.sites.find((site) => site.id === data.siteId)?.code ?? '—') : ''}</span>
-    const MoreCell = ({ data }: ICellRendererParams<DeepRequest>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { machine: data.machine.assetNumber }) }}
-          items={[
-            { id: 'open', label: t('list.openRequest'), onSelect: () => act.current?.onOpen?.(data.id) },
-            { id: 'machine', label: t('list.machineRecord'), href: machineHref(data), target: '_blank' },
-            ...(data.job ? [{ id: 'job', label: t('list.jobRecord', { number: data.job.number }), href: `${model.prefix}/plant/jobs/${encodeURIComponent(data.job.id)}`, target: '_blank' as const }] : []),
-          ]}
-        />
-      ) : null
     const list: ColDef<DeepRequest>[] = [
       { colId: 'age', headerName: t('col.age'), minWidth: 96, flex: 0.5, cellRenderer: AgeCell },
       { colId: 'machine', headerName: t('col.machine'), minWidth: 156, flex: 0.8, cellRenderer: MachineCell },
@@ -171,7 +158,14 @@ function Requests({ model, actions, thread, threadEmpty }: { model: RequestsList
       { colId: 'evidence', headerName: t('col.evidence'), minWidth: 124, flex: 0.5, cellRenderer: EvidenceCell },
       { colId: 'routed', headerName: t('routing.column'), minWidth: 150, flex: 0.8, cellRenderer: RoutedCell },
       { colId: 'state', headerName: t('col.state'), minWidth: 160, flex: 0.8, cellRenderer: StateCell },
-      { colId: 'more', headerName: t('col.actions'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<DeepRequest>({
+        items: (data) => [
+          { id: 'open', label: t('list.openRequest'), onSelect: () => act.current?.onOpen?.(data.id) },
+          { id: 'machine', label: t('list.machineRecord'), href: machineHref(data), target: '_blank' },
+          ...(data.job ? [{ id: 'job', label: t('list.jobRecord', { number: data.job.number }), href: `${model.prefix}/plant/jobs/${encodeURIComponent(data.job.id)}`, target: '_blank' as const }] : []),
+        ],
+        menuLabel: (data) => t('list.rowMenu', { machine: data.machine.assetNumber }),
+      }),
     ]
     if (allSites) list.splice(1, 0, { colId: 'site', headerName: t('col.site'), minWidth: 88, flex: 0.3, cellRenderer: SiteCell })
     return list

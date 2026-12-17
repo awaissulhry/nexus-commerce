@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { BellOff, MoreHorizontal, Pause, Play, Plus, UserPlus, X, XCircle } from 'lucide-react'
-import { Banner, EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { BellOff, Pause, Play, Plus, UserPlus, X, XCircle } from 'lucide-react'
+import { Banner, EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Kbd, SegmentedControl, Select, Tag } from '@nexus/ui/primitives'
 import { formatTime } from '../../../../lib/i18n/format'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -212,26 +212,6 @@ function List({ model, actions }: { model: ProjectsListModel; actions?: Projects
           {data.linked}
         </Link>
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<ProjectRow>) => {
-      if (!data) return null
-      const held = say(bulkHeld('status', model.can, offline, model.bulkBusy))
-      const move: BulkStatus | null = data.status === 'ACTIVE' ? 'ON_HOLD' : data.status === 'ON_HOLD' ? 'ACTIVE' : null
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('row.menu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('common.open'), href: doorsOf(model.prefix, data).project },
-            { id: 'tab', label: t('common.openNewTab'), href: doorsOf(model.prefix, data).project, target: '_blank' },
-            ...(move
-              ? [{ id: 'move', label: t(move === 'ON_HOLD' ? 'row.hold' : 'row.resume'), disabled: !!held, description: held ?? undefined, onSelect: () => act.current?.onBulkStatus?.([data.id], move) }]
-              : []),
-            { id: 'copy', label: t('row.copy'), onSelect: () => act.current?.onCopy?.([data.number]) },
-          ]}
-        />
-      )
-    }
     return [
       { colId: 'number', headerName: t('col.number'), minWidth: 130, flex: 0.5, valueGetter: (params) => params.data?.number ?? '', cellRenderer: NumberCell },
       { colId: 'name', headerName: t('col.name'), minWidth: 200, flex: 1.4, valueGetter: (params) => params.data?.name ?? '', cellRenderer: NameCell },
@@ -242,7 +222,21 @@ function List({ model, actions }: { model: ProjectsListModel; actions?: Projects
       { colId: 'last', headerName: t('col.last'), minWidth: 140, flex: 0.6, valueGetter: (params) => params.data?.lastMessageAt ?? '', cellRenderer: LastCell },
       { colId: 'new', headerName: t('col.new'), minWidth: 100, flex: 0.4, valueGetter: (params) => (params.data ? (params.data.muted ? -1 : params.data.newForMe) : 0), cellRenderer: NewCell },
       { colId: 'linked', headerName: t('col.linked'), minWidth: 84, flex: 0.3, type: 'rightAligned', valueGetter: (params) => params.data?.linked ?? 0, cellRenderer: LinkedCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ProjectRow>({
+        items: (data) => {
+          const held = say(bulkHeld('status', model.can, offline, model.bulkBusy))
+          const move: BulkStatus | null = data.status === 'ACTIVE' ? 'ON_HOLD' : data.status === 'ON_HOLD' ? 'ACTIVE' : null
+          return [
+            { id: 'open', label: t('common.open'), href: doorsOf(model.prefix, data).project },
+            { id: 'tab', label: t('common.openNewTab'), href: doorsOf(model.prefix, data).project, target: '_blank' },
+            ...(move
+              ? [{ id: 'move', label: t(move === 'ON_HOLD' ? 'row.hold' : 'row.resume'), disabled: !!held, description: held ?? undefined, onSelect: () => act.current?.onBulkStatus?.([data.id], move) }]
+              : []),
+            { id: 'copy', label: t('row.copy'), onSelect: () => act.current?.onCopy?.([data.number]) },
+          ]
+        },
+        menuLabel: (data) => t('row.menu', { number: data.number }),
+      }),
     ]
     // The cells read the model through these values only.
   }, [t, say, when, model.prefix, model.me, model.today, model.can, model.address, model.bulkBusy, offline])

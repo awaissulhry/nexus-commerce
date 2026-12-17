@@ -2,9 +2,9 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Download, Hand, MoreHorizontal, PackagePlus, Printer, Search, Timer, Truck } from 'lucide-react'
-import { Banner, Card, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, Hand, PackagePlus, Printer, Search, Timer, Truck } from 'lucide-react'
+import { Banner, Card, EmptyState, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { Countdown, Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -250,21 +250,6 @@ function ShipmentsList({ model, actions }: { model: ShipmentsListModel; actions?
       if (data.freightCharge === null) return <span className="fw-sh-muted">{data.status === 'CANCELLED' ? '—' : t('list.freightOpen')}</span>
       return <span>{money(data.freightCharge, data.currency, locale)}</span>
     }
-    const MoreCell = ({ data }: ICellRendererParams<ShipmentRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: href(data) },
-            { id: 'tab', label: t('list.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'documents', label: t('tab.documents'), href: `${href(data)}?tab=documents` },
-            // B-TH-264: Carrier & label and Tracking & delivery are one tab now (Carrier & tracking): one door.
-            ...(data.transportBy === 'CARRIER' || data.labelled > 0 ? [{ id: 'carrier', label: t('tab.carrier'), href: `${href(data)}?tab=carrier` }] : []),
-          ]}
-        />
-      ) : null
     return [
       { colId: 'number', headerName: t('col.number'), field: 'number', minWidth: 130, flex: 0.9, cellRenderer: NumberCell },
       { colId: 'status', headerName: t('col.status'), field: 'status', minWidth: 140, flex: 0.9, cellRenderer: StatusCell },
@@ -278,7 +263,16 @@ function ShipmentsList({ model, actions }: { model: ShipmentsListModel; actions?
       { colId: 'when', headerName: t('col.when'), minWidth: 150, flex: 0.9, cellRenderer: WhenCell },
       { colId: 'export', headerName: x('list.export.col'), minWidth: 110, flex: 0.6, cellRenderer: ExportCell },
       ...(model.can.price ? [{ colId: 'freight', headerName: t('col.freight'), field: 'freightCharge' as const, minWidth: 150, flex: 0.8, type: 'rightAligned', cellRenderer: FreightCell }] : []),
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ShipmentRow>({
+        items: (data) => [
+          { id: 'open', label: t('list.open'), href: href(data) },
+          { id: 'tab', label: t('list.openNewTab'), href: href(data), target: '_blank' },
+          { id: 'documents', label: t('tab.documents'), href: `${href(data)}?tab=documents` },
+          // B-TH-264: Carrier & label and Tracking & delivery are one tab now (Carrier & tracking): one door.
+          ...(data.transportBy === 'CARRIER' || data.labelled > 0 ? [{ id: 'carrier', label: t('tab.carrier'), href: `${href(data)}?tab=carrier` }] : []),
+        ],
+        menuLabel: (data) => t('list.rowMenu', { number: data.number }),
+      }),
     ]
   }, [t, x, locale, model.prefix, model.cards, model.can.viewOrders, model.can.price])
 

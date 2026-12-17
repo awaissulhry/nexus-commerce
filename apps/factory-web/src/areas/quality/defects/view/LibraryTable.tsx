@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo, useRef, type ReactNode } from 'react'
-import { Download, ImageOff, MoreHorizontal, RotateCcw, Search, XCircle } from 'lucide-react'
+import { Download, ImageOff, RotateCcw, Search, XCircle } from 'lucide-react'
 import { EmptyState, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, TagGlyph, Toggle } from '@nexus/ui/primitives'
 import { DEFECT_CLASSES } from '@nexus/factory-domain/quality/defects/rules'
 import { REASON_ICONS } from '@nexus/factory-domain/reasons/rules'
@@ -179,28 +179,6 @@ export function LibraryTable({
         </span>
       )
     }
-    const ActionsCell = ({ data }: ICellRendererParams<LibraryRow>) => {
-      if (!data) return null
-      const held = deleteHeld(data, can)
-      const under = data.kind === 'category' ? addUnderHeld(data.code, can) : null
-      const items: MenuItemDef[] = [
-        { id: 'open', label: t('row.open'), onSelect: () => latest.current.actions?.onOpen?.(data.id) },
-        {
-          id: 'active',
-          label: t(data.code.active ? 'row.retire' : 'row.restore'),
-          disabled: !can,
-          description: can ? undefined : t('held.noManage'),
-          onSelect: () => latest.current.actions?.onCell?.(data, 'active', !data.code.active),
-        },
-        ...(data.kind === 'category'
-          ? [{ id: 'under', label: t('row.addUnder'), disabled: under !== null, description: under ? t(under) : undefined, onSelect: () => latest.current.actions?.onAddUnder?.(data) }]
-          : []),
-        { id: 'delete', label: t('row.delete'), disabled: held !== null, description: held ? t(held.key, held.params) : undefined, onSelect: () => latest.current.actions?.onDelete?.(data) },
-        { id: 'sep', separator: true },
-        { id: 'copy', label: t('row.copyCode'), onSelect: () => void navigator.clipboard?.writeText(data.code.code) },
-      ]
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { code: data.code.code }) }} items={items} />
-    }
     const editable = (field: 'labelIt' | 'labelEn'): ColDef<LibraryRow> => ({
       colId: field,
       headerName: t(field === 'labelIt' ? 'col.it' : 'col.en'),
@@ -234,7 +212,29 @@ export function LibraryTable({
           ? (params: { event: KeyboardEvent; editing: boolean; data?: LibraryRow }) => cellKeys(() => params.data && latest.current.actions?.onCell?.(params.data, 'active', !params.data.code.active))(params)
           : cellKeys(),
       },
-      { colId: 'actions', headerName: t('col.actions'), width: 72, minWidth: 72, cellRenderer: ActionsCell, suppressHeaderMenuButton: true, sortable: false },
+      actionsColumn<LibraryRow>({
+        items: (data) => {
+          const held = deleteHeld(data, can)
+          const under = data.kind === 'category' ? addUnderHeld(data.code, can) : null
+          return [
+            { id: 'open', label: t('row.open'), onSelect: () => latest.current.actions?.onOpen?.(data.id) },
+            {
+              id: 'active',
+              label: t(data.code.active ? 'row.retire' : 'row.restore'),
+              disabled: !can,
+              description: can ? undefined : t('held.noManage'),
+              onSelect: () => latest.current.actions?.onCell?.(data, 'active', !data.code.active),
+            },
+            ...(data.kind === 'category'
+              ? [{ id: 'under', label: t('row.addUnder'), disabled: under !== null, description: under ? t(under) : undefined, onSelect: () => latest.current.actions?.onAddUnder?.(data) }]
+              : []),
+            { id: 'delete', label: t('row.delete'), disabled: held !== null, description: held ? t(held.key, held.params) : undefined, onSelect: () => latest.current.actions?.onDelete?.(data) },
+            { id: 'sep', separator: true },
+            { id: 'copy', label: t('row.copyCode'), onSelect: () => void navigator.clipboard?.writeText(data.code.code) },
+          ]
+        },
+        menuLabel: (data) => t('row.menu', { code: data.code.code }),
+      }),
     ]
     // The cells read the marks and pictures through `latest`; a change of either redraws them.
   }, [t, tr, locale, canManage, marksKey, thumbsKey])

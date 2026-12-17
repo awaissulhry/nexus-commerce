@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Copy, Download, MoreHorizontal, Plus, Search, Undo2, Wrench, X } from 'lucide-react'
 import { Banner, Disclosure, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Skeleton } from '@nexus/ui/primitives'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -154,26 +154,6 @@ function ReturnsList({ model, actions }: { model: ReturnsListModel; actions?: Re
       const name = ownerName(latest.current.people, data.ownerId, latest.current.me)
       return <span className="fw-rr-ellipsis">{name ? ('key' in name ? t(name.key) : name.name) : '—'}</span>
     }
-    const MoreCell = ({ data }: ICellRendererParams<AfterSalesRow>) => {
-      if (!data) return null
-      const now = latest.current
-      const href = rowHref(model.prefix, data)
-      const open = isOpenRow(data)
-      const receiveRight = data.kind === 'RETURN' ? now.can.receive : now.can.repairsReceive
-      const awaiting = data.status.kind === 'RETURN' ? data.status.status === 'AUTHORISED' : data.status.stage === 'AWAITING_GOODS'
-      const receiveHeld = !receiveRight ? t(data.kind === 'RETURN' ? 'held.right.receive' : 'held.right.repairsReceive') : !awaiting ? t('held.notWaiting') : null
-      const closeHeld = data.kind !== 'RETURN' ? t('held.repairsNoClose') : !now.can.manage ? t('held.right.manage') : !open ? t('held.notOpen') : null
-      const repairHeld = data.kind !== 'RETURN' ? t('held.isRepair') : !now.can.repairsManage ? t('held.right.repairsManage') : null
-      const items: MenuItemDef[] = [
-        { id: 'open', label: t('row.open'), href },
-        { id: 'tab', label: t('row.openNewTab'), href, target: '_blank' },
-        { id: 'receive', label: t('row.markReceived'), href: receiveHeld ? undefined : `${href}?do=receive`, disabled: !!receiveHeld, description: receiveHeld ?? undefined },
-        { id: 'repair', label: t('row.makeRepair'), href: repairHeld ? undefined : `${href}?tab=inspection`, disabled: !!repairHeld, description: repairHeld ?? t('row.makeRepairHint') },
-        { id: 'close', label: t('row.close'), onSelect: () => now.actions?.onClose?.(data), disabled: !!closeHeld, description: closeHeld ?? undefined },
-        { id: 'copy', label: t('row.copy'), onSelect: () => now.actions?.onCopy?.(data.number) },
-      ]
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { number: data.number }) }} items={items} />
-    }
     const column = (colId: string, header: string, cellRenderer: ColDef<AfterSalesRow>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number; maxWidth?: number }): ColDef<AfterSalesRow> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       column('number', t('col.number'), NumberCell, { flex: 1, minWidth: 150 }),
@@ -189,7 +169,27 @@ function ReturnsList({ model, actions }: { model: ReturnsListModel; actions?: Re
       column('deadline', t('col.deadline'), DeadlineCell, { flex: 0.7, minWidth: 110 }),
       { ...column('credit', t('col.credit'), CreditCell, { flex: 0.8, minWidth: 110 }), headerTooltip: can.price ? t('col.creditHint') : t('col.creditNoGrain') },
       column('owner', t('col.owner'), OwnerCell, { flex: 0.8, minWidth: 110 }),
-      { ...column('actions', t('col.actions'), MoreCell, { width: 72, minWidth: 72, maxWidth: 72 }), pinned: 'right', suppressHeaderMenuButton: true, suppressMovable: true },
+      actionsColumn<AfterSalesRow>({
+        items: (data) => {
+          const now = latest.current
+          const href = rowHref(model.prefix, data)
+          const open = isOpenRow(data)
+          const receiveRight = data.kind === 'RETURN' ? now.can.receive : now.can.repairsReceive
+          const awaiting = data.status.kind === 'RETURN' ? data.status.status === 'AUTHORISED' : data.status.stage === 'AWAITING_GOODS'
+          const receiveHeld = !receiveRight ? t(data.kind === 'RETURN' ? 'held.right.receive' : 'held.right.repairsReceive') : !awaiting ? t('held.notWaiting') : null
+          const closeHeld = data.kind !== 'RETURN' ? t('held.repairsNoClose') : !now.can.manage ? t('held.right.manage') : !open ? t('held.notOpen') : null
+          const repairHeld = data.kind !== 'RETURN' ? t('held.isRepair') : !now.can.repairsManage ? t('held.right.repairsManage') : null
+          return [
+            { id: 'open', label: t('row.open'), href },
+            { id: 'tab', label: t('row.openNewTab'), href, target: '_blank' },
+            { id: 'receive', label: t('row.markReceived'), href: receiveHeld ? undefined : `${href}?do=receive`, disabled: !!receiveHeld, description: receiveHeld ?? undefined },
+            { id: 'repair', label: t('row.makeRepair'), href: repairHeld ? undefined : `${href}?tab=inspection`, disabled: !!repairHeld, description: repairHeld ?? t('row.makeRepairHint') },
+            { id: 'close', label: t('row.close'), onSelect: () => now.actions?.onClose?.(data), disabled: !!closeHeld, description: closeHeld ?? undefined },
+            { id: 'copy', label: t('row.copy'), onSelect: () => now.actions?.onCopy?.(data.number) },
+          ]
+        },
+        menuLabel: (data) => t('row.menu', { number: data.number }),
+      }),
     ]
     // The cells close over the words and the prefix: a change of language rebuilds them.
   }, [t, locale, model.prefix, can.price])

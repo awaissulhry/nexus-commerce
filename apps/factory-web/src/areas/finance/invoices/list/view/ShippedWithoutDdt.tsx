@@ -1,10 +1,9 @@
 'use client'
 
 import { useMemo } from 'react'
-import Link from 'next/link'
 import { FilePlus2 } from 'lucide-react'
-import { type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Pill, Tag } from '@nexus/ui/primitives'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Pill, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -69,20 +68,6 @@ export function ShippedWithoutDdt({ model, actions }: { model: InvoicesListModel
         </span>
       )
     }
-    const ActionCell = ({ data }: ICellRendererParams<ShipmentRow>) => {
-      if (!data) return null
-      if (data.drafts.length > 0)
-        return (
-          <Link className="fw-fin-link" href={`${model.prefix}/finance/invoices/${data.drafts[0]}`}>
-            {t('shipped.openDraft')}
-          </Link>
-        )
-      return (
-        <Button size="sm" heldReason={!model.can.manageInvoices ? t('held.noManage') : model.busy ? t('held.busy') : null} onClick={() => actions?.onCreateFromShipment?.(data.shipmentId)} aria-label={`${t('shipped.noDdt.go')} · ${data.number}`}>
-          <FilePlus2 size={13} aria-hidden /> {t('shipped.noDdt.invoice')}
-        </Button>
-      )
-    }
     return [
       { colId: 'shipment', headerName: t('shipped.noDdt.shipment'), minWidth: 130, flex: 0.9, cellRenderer: ShipmentCell },
       { colId: 'customer', headerName: t('shipped.noDdt.customer'), minWidth: 170, flex: 1.4, cellRenderer: CustomerCell },
@@ -90,7 +75,24 @@ export function ShippedWithoutDdt({ model, actions }: { model: InvoicesListModel
       { colId: 'pieces', headerName: t('shipped.noDdt.pieces'), minWidth: 120, flex: 0.8, cellRenderer: PiecesCell },
       ...(model.can.price ? [{ colId: 'value', headerName: t('shipped.noDdt.value'), minWidth: 120, flex: 0.8, type: 'rightAligned', cellRenderer: ValueCell }] : []),
       { colId: 'deadline', headerName: t('shipped.noDdt.deadline'), minWidth: 160, flex: 1, cellRenderer: DeadlineCell },
-      { colId: 'action', headerName: t('shipped.noDdt.invoice'), minWidth: 140, flex: 0.8, sortable: false, cellRenderer: ActionCell },
+      actionsColumn<ShipmentRow>({
+        primary: (row) =>
+          row.drafts.length > 0
+            ? [{ id: 'draft', label: t('shipped.openDraft'), href: (data: ShipmentRow) => `${model.prefix}/finance/invoices/${data.drafts[0]}` }]
+            : [
+                {
+                  id: 'invoice',
+                  label: (
+                    <>
+                      <FilePlus2 size={13} aria-hidden /> {t('shipped.noDdt.invoice')}
+                    </>
+                  ),
+                  onClick: (data: ShipmentRow) => actions?.onCreateFromShipment?.(data.shipmentId),
+                  disabled: () => (!model.can.manageInvoices ? t('held.noManage') : model.busy ? t('held.busy') : null),
+                  ariaLabel: (data: ShipmentRow) => `${t('shipped.noDdt.go')} · ${data.number}`,
+                },
+              ],
+      }),
     ]
   }, [t, locale, model.prefix, model.can.price, model.can.manageInvoices, model.busy, actions])
   if (rows.length === 0) return null
