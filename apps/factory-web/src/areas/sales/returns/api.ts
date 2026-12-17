@@ -143,13 +143,14 @@ export type ReturnList = z.infer<typeof returnListSchema>
 
 export interface ReturnQuery {
   view?: ReturnListView | null
-  partyId?: string | null
   salesOrderId?: string | null
   q?: string | null
+  /** N33: the filter bar's term. */
+  f?: string | null
 }
 
 export const listReturns = (api: ApiClient, query: ReturnQuery, signal?: AbortSignal): Promise<ReturnList> =>
-  api.get('/sales/returns', { query: clean({ view: query.view, partyId: query.partyId, salesOrderId: query.salesOrderId, q: query.q?.trim() }), schema: returnListSchema, signal })
+  api.get('/sales/returns', { query: clean({ view: query.view, salesOrderId: query.salesOrderId, q: query.q?.trim(), f: query.f || undefined }), schema: returnListSchema, signal })
 
 const returnCountsSchema = z.object({
   counts: z.object({ waiting: z.number(), late: z.number(), toInspect: z.number(), toDecide: z.number(), replacement: z.number(), open: z.number(), asked: z.number() /* s4 (N28): asked by the customer, not authorised yet */ }),
@@ -157,7 +158,8 @@ const returnCountsSchema = z.object({
 })
 export type ReturnCounts = z.infer<typeof returnCountsSchema>['counts']
 
-export const returnCounts = (api: ApiClient, signal?: AbortSignal, partyId?: string | null) => api.get('/sales/returns/counts', { query: clean({ partyId: partyId ?? undefined }) /* B-TH-201 */, schema: returnCountsSchema, signal })
+/** `f`: the filter bar's term, without its states (N33; its one customer is B-TH-201's). */
+export const returnCounts = (api: ApiClient, signal?: AbortSignal, f?: string) => api.get('/sales/returns/counts', { query: clean({ f: f || undefined }), schema: returnCountsSchema, signal })
 
 // ---- returns: the record ------------------------------------------------------------------------------------------------
 
@@ -502,12 +504,13 @@ export type RepairList = z.infer<typeof repairListSchema>
 export interface RepairQuery {
   view?: RepairListView | null
   returnId?: string | null
-  partyId?: string | null
   q?: string | null
+  /** N33: the filter bar of Sales › Returns. */
+  f?: string | null
 }
 
 export const listRepairs = (api: ApiClient, query: RepairQuery, signal?: AbortSignal): Promise<RepairList> =>
-  api.get('/sales/repairs', { query: clean({ view: query.view, returnId: query.returnId, partyId: query.partyId, q: query.q?.trim() }), schema: repairListSchema, signal })
+  api.get('/sales/repairs', { query: clean({ view: query.view, returnId: query.returnId, q: query.q?.trim(), f: query.f || undefined }), schema: repairListSchema, signal })
 
 const repairCountsSchema = z.object({
   counts: z.object({ awaiting: z.number(), received: z.number(), inRepair: z.number(), toCheck: z.number(), toShip: z.number(), open: z.number() }),
@@ -515,7 +518,8 @@ const repairCountsSchema = z.object({
 })
 export type RepairCounts = z.infer<typeof repairCountsSchema>['counts']
 
-export const repairCounts = (api: ApiClient, signal?: AbortSignal, partyId?: string | null) => api.get('/sales/repairs/counts', { query: clean({ partyId: partyId ?? undefined }) /* B-TH-201 */, schema: repairCountsSchema, signal })
+/** `f`: the filter bar's term, without its states (N33). */
+export const repairCounts = (api: ApiClient, signal?: AbortSignal, f?: string) => api.get('/sales/repairs/counts', { query: clean({ f: f || undefined }), schema: repairCountsSchema, signal })
 
 // ---- repairs: the record ------------------------------------------------------------------------------------------------
 

@@ -9,7 +9,11 @@ import { SALES_ORDER_PRIORITY_LEVELS } from '../../../sales/orders-depth/rules'
 import { SALES_ORDER_STATUSES } from '../../../sales/orders/orders'
 import { ORDER_WAITS_FOR } from '../../../sales/orders/waits'
 import { SHEET_LINE_KINDS, SHEET_STATES } from '../../../sales/orders-sheet/rules'
+import { ROW_WISHES } from '../../../sales/portal-returns/rules'
 import { APPROVAL_STATUSES, QUOTE_STATUSES } from '../../../sales/quotes/quotes'
+import { REPAIR_KINDS, type RepairStage } from '../../../sales/repairs/rules'
+import { REQUEST_CHANNELS } from '../../../sales/repairs-depth/rules'
+import { RETURN_DISPOSITIONS, RETURN_STATUSES, type ReturnStatus } from '../../../sales/returns/rules'
 import { CASE_KINDS, CASE_PRIORITIES, CASE_STATUSES, COVER_STATES } from '../../../sales/service/rules'
 import { DEADLINE, listFilters, PAST } from '../spec'
 
@@ -131,6 +135,34 @@ export const ORDER_SHEET_FILTERS = listFilters({
     { key: 'wanted', kind: 'day', words: ['today', 'this-week', 'next-week', 'next-30-days', 'none'] },
     { key: 'ordered', kind: 'day', words: PAST },
     { key: 'problem', kind: 'choice', values: ['yes'], needs: ['workorders.view'] },
+  ],
+})
+
+/** The states of the Returns sheet's one Status column: a return's own, and the stages only a repair has (Received and Cancelled are both's). */
+export const RETURN_SHEET_STATES = [...RETURN_STATUSES, 'AWAITING_GOODS', 'ESTIMATED', 'APPROVED', 'IN_REPAIR', 'REPAIRED', 'SHIPPED'] as const satisfies readonly (ReturnStatus | RepairStage)[]
+
+/**
+ * Sales › Returns: the returns and claims, and the repairs as lines of the same sheet (who reads repairs). A field a repair does not have
+ * (an order, a reason, a wish, a decision, a way it was asked) keeps no repair. The rows taken out of a return never count. `wish` and
+ * `decision` NONE: the customer left it to us; nothing is decided yet. `due`: the last day the goods may arrive; late while they are
+ * awaited. The amounts have their own tab ("Amounts differ", only with the price right): no price here.
+ */
+export const RETURNS_FILTERS = listFilters({
+  list: 'sales.returns',
+  fields: [
+    { key: 'customer', kind: 'choice' },
+    { key: 'status', kind: 'choice', values: RETURN_SHEET_STATES },
+    { key: 'kind', kind: 'choice', values: ['RETURN', ...REPAIR_KINDS], needs: ['sales.repairs.view'] },
+    { key: 'due', kind: 'day', words: DEADLINE },
+    { key: 'order', kind: 'choice' },
+    { key: 'product', kind: 'choice' },
+    { key: 'reason', kind: 'choice', codes: true },
+    { key: 'wish', kind: 'choice', values: [...ROW_WISHES, 'NONE'] },
+    { key: 'decision', kind: 'choice', values: [...RETURN_DISPOSITIONS, 'NONE'] },
+    { key: 'opened', kind: 'day', words: PAST },
+    { key: 'received', kind: 'day', words: [...PAST, 'none'] },
+    { key: 'owner', kind: 'choice' },
+    { key: 'source', kind: 'choice', values: REQUEST_CHANNELS },
   ],
 })
 

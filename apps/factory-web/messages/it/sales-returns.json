@@ -426,7 +426,8 @@
   },
   "kind": {
     "ALTERATION": "Modifica",
-    "REPAIR": "Riparazione"
+    "REPAIR": "Riparazione",
+    "RETURN": "Reso o reclamo"
   },
   "line": {
     "changeReason": "Cambia il motivo della riga {seq}",
@@ -456,8 +457,6 @@
     "activeFilters": "Filtri attivi",
     "bulkCopy_one": "Copia {count} numero",
     "bulkCopy_other": "Copia {count} numeri",
-    "customerChip": "Cliente: {name}",
-    "customerHidden": "Un cliente che non puoi aprire",
     "failed": "Impossibile caricare resi e riparazioni",
     "policy": "Politica dei resi (Impostazioni vendite)",
     "policyHint": "Finestra, trasporto e motivi",
@@ -941,13 +940,8 @@
     }
   },
   "view": {
-    "inRepair": "Riparazioni in corso",
-    "late": "Merce in ritardo",
-    "openRepairs": "Riparazioni aperte",
-    "openReturns": "Resi aperti",
     "replacement": "Sostituzione da spedire",
-    "toInspect": "Da controllare",
-    "waiting": "In attesa della merce"
+    "toInspect": "Da controllare"
   },
   "woStatus": {
     "CANCELLED": "annullato",
@@ -1027,5 +1021,14 @@
     "body": "Il reso si chiude come rifiutato. Il cliente legge il tuo motivo.",
     "reason": "Perché (il cliente lo legge)",
     "submit": "Rifiuta il reso"
+  },
+  "bar": {
+    "due": "Merce attesa entro",
+    "undecided": "Non ancora deciso",
+    "source": {
+      "OFFICE": "L’ufficio",
+      "PORTAL": "Il portale del cliente",
+      "LINK": "Un link di reclamo"
+    }
   }
 }

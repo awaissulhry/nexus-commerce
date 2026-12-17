@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { DDT_REASONS } from '@nexus/factory-domain/documents/model'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import {
   HAND_MOVES,
   POINT_RESULTS,
@@ -135,6 +136,7 @@ export const listContract = defineContract({
     complaintId: id().optional(),
     owner: z.string().max(40).optional(),
     q: z.string().max(100).optional(),
+    f: filterTerm(), // N33: the filter bar of Sales › Returns
   }),
   response: {
     200: output({
@@ -174,7 +176,7 @@ export const listContract = defineContract({
 
 export const countsContract = defineContract({
   // B-TH-201: one customer's tiles (the list's `?party=` on Sales › Returns).
-  querystring: input({ partyId: id().optional() }),
+  querystring: input({ partyId: id().optional(), f: filterTerm() }),
   response: {
     200: output({
       counts: output({ awaiting: z.number().int(), received: z.number().int(), inRepair: z.number().int(), toCheck: z.number().int(), toShip: z.number().int(), open: z.number().int() }),

@@ -1,6 +1,5 @@
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { SALES_RETURNS_VIEW } from '@nexus/factory-domain/sales/returns/permissions'
@@ -11,6 +10,7 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { CREDIT_WITHOUT_RETURN_RECORD } from '../../../platform/approvals/kinds/credit-without-return'
 import { officeOf, officeReturn } from '../returns/access'
+import { returnsBarWhere, returnWall } from '../returns/bar'
 import { currencyOf, dayOrNull, lineKeyOf, lineValue, readLines, readRma, soldFactsOf, type Reader, type RmaRow } from '../returns/store'
 import { checkPolicy } from './policy-check'
 import { FEE_RULE_COLUMNS, feeRuleLike, livePolicyOf, POLICY_COLUMNS, policyUse, policyView, type FeeRuleRow } from './store'
@@ -130,17 +130,18 @@ export async function depthOfId(caller: CommandCaller, returnId: string): Promis
 }
 
 /** GET /sales/returns/arrived-late */
-export async function arrivedLate(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly view?: 'open' | 'all' | undefined }) {
+export async function arrivedLate(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly view?: 'open' | 'all' | undefined; /** N33: the filter bar of Sales › Returns. */ readonly f?: string | undefined }) {
   const context = officeOf(caller)
+  const bar = returnsBarWhere(actorOf(context), query.f)
   const now = serverClock.now()
   const today = businessDate(now)
   if (query.companyId !== undefined && !isUuid(query.companyId)) throw new NotFoundError('Company not found.')
   return caller.withClient(async (client) => {
-    const scope = scopeWhere(actorOf(context), SALES_RETURNS_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' })
+    const scope = returnWall(actorOf(context))
     const statuses = query.view === 'all' ? ['RECEIVED', 'INSPECTED', 'CLOSED'] : ['RECEIVED', 'INSPECTED']
     // The candidates (a deadline, goods received), newest receipt first; the Rome day of the receipt decides.
     const candidates = await client.returnAuthorisation.findMany({
-      where: { AND: [scope, query.companyId ? { companyId: query.companyId } : {}, { status: { in: statuses as ReturnStatus[] } }, { goodsDueBy: { not: null } }, { receivedAt: { not: null } }] },
+      where: { AND: [scope, bar, query.companyId ? { companyId: query.companyId } : {}, { status: { in: statuses as ReturnStatus[] } }, { goodsDueBy: { not: null } }, { receivedAt: { not: null } }] },
       select: { id: true, number: true, companyId: true, siteId: true, partyId: true, status: true, goodsDueBy: true, receivedAt: true },
       orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }],
       take: 2000,

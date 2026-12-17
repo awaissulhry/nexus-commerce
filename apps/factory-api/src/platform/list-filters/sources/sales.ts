@@ -7,8 +7,10 @@ import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permis
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
 import { QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
+import { SALES_RETURNS_VIEW } from '@nexus/factory-domain/sales/returns/permissions'
+import { RETURN_REASON_LIST } from '@nexus/factory-domain/sales/returns/rules'
 import { SALES_SERVICE_VIEW } from '@nexus/factory-domain/sales/service/permissions'
-import { CUSTOMER_FILTERS, INCOMING_FILTERS, ORDER_SHEET_FILTERS, PRICE_LIST_FILTERS, QUOTE_FILTERS, RIDER_FILTERS, SALES_ORDER_FILTERS, SERVICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import { CUSTOMER_FILTERS, INCOMING_FILTERS, ORDER_SHEET_FILTERS, PRICE_LIST_FILTERS, QUOTE_FILTERS, RETURNS_FILTERS, RIDER_FILTERS, SALES_ORDER_FILTERS, SERVICE_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
 import { PARTY_SCOPE } from '../../../modules/parties/store'
 import { incomingWalls } from '../../../modules/sales/incoming/incoming'
 import { officeOf } from '../../../modules/sales/inquiries/store'
@@ -19,10 +21,12 @@ import { ORDER_RECORD, ordersUserIsOn, REQUEST_RECORD, seesOwnOrdersOnly } from 
 import { priceListCustomers, priceListWall } from '../../../modules/sales/pricelists/lists'
 import { quoteWall } from '../../../modules/sales/quotes/list-terms'
 import { officeContextOf as quotesDoor } from '../../../modules/sales/quotes/store'
+import { officeOf as returnsOfficeOf } from '../../../modules/sales/returns/access'
+import { repairWall, returnedIn, returnWall } from '../../../modules/sales/returns/bar'
 import { officeOf as serviceOfficeOf } from '../../../modules/sales/service/access'
 import { caseWall } from '../../../modules/sales/service/list'
 import { departmentNumbers } from '../departments'
-import { choicesOf, filterSource, namedCodes, partyChoices, peopleOf, siteChoices, styleChoices, userChoices, type ChoicesCaller, type ChoicesRead, type FilterChoice, type FilterSource } from '../source'
+import { choicesOf, filterSource, namedCodes, orderChoices, partyChoices, peopleOf, reasonChoices, siteChoices, styleChoices, userChoices, type ChoicesCaller, type ChoicesRead, type FilterChoice, type FilterSource } from '../source'
 
 /** N33 — the choices of the filter bars of Sales, each through the list's own door and wall. s2-lines-tabs: an order's label, product and site never come from a line an order change took out (`takenOut`), as its cells and its filter read them. */
 
@@ -133,6 +137,17 @@ export const SALES_FILTERS: readonly FilterSource[] = [
     department: departmentNumbers(ORDERS_VIEW),
     product: ofSheet(({ orders, requests }) => styleChoices(() => ({ OR: [{ salesOrderLines: { some: { takenOut: false, order: orders } } }, { portalRequestLines: { some: { removedAt: null, request: requests } } }] }))),
     person: onTheOrders,
+  }),
+  // The Returns sheet: the returns, and the repairs among them for who reads repairs (the wall of the others keeps none).
+  filterSource(RETURNS_FILTERS, returnsOfficeOf, SALES_RETURNS_VIEW, {
+    customer: partyChoices((actor) => ({ OR: [{ returnAuthorisations: { some: returnWall(actor) } }, { repairOrders: { some: repairWall(actor) } }] }), 'shown'),
+    order: orderChoices((actor) => ({ OR: [{ returns: { some: returnWall(actor) } }, { lines: { some: returnedIn(returnWall(actor)) } }] }), (actor) => holds(actor, ORDERS_VIEW)),
+    product: styleChoices((actor) => ({ OR: [{ salesOrderLines: { some: returnedIn(returnWall(actor)) } }, { repairOrders: { some: repairWall(actor) } }] })),
+    reason: reasonChoices(RETURN_REASON_LIST, async ({ db, actor }) => (await db.returnLine.findMany({ where: { removedAt: null, rma: returnWall(actor) }, distinct: ['reasonCode'], select: { reasonCode: true } })).map((line) => line.reasonCode)),
+    owner: peopleOf(async ({ db, actor }) => [
+      ...(await db.returnAuthorisation.findMany({ where: returnWall(actor), distinct: ['ownerId'], select: { ownerId: true } })).map((row) => row.ownerId),
+      ...(await db.repairOrder.findMany({ where: repairWall(actor), distinct: ['ownerId'], select: { ownerId: true } })).map((row) => row.ownerId),
+    ]),
   }),
   filterSource(SERVICE_FILTERS, serviceOfficeOf, SALES_SERVICE_VIEW, {
     customer: partyChoices((actor) => ({ serviceCases: { some: caseWall(actor) } }), 'shown'),

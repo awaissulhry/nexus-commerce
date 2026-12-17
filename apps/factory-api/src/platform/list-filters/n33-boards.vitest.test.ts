@@ -3,7 +3,7 @@ import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { SHEET_LIFE_KEEPS } from '@nexus/factory-domain/sales/orders-sheet/rules'
 import { BASKET_BOARD_FILTERS, STUCK_FILTERS, TEAMS_BOARD_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
-import { ORDER_SHEET_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
+import { ORDER_SHEET_FILTERS, RETURNS_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
 import type { ListFilterSpec } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../core/command'
 import type { FloorContext, OfficeContext } from '../../core/context'
@@ -13,10 +13,15 @@ import { stuckBundles } from '../../modules/production/bundles/tracked'
 import { teamsBoardFilter } from '../../modules/production/order-teams/board-filter'
 import { orderSheet } from '../../modules/sales/orders/sheet'
 import { keepsUnder } from '../../modules/sales/orders/sheet-filter'
+import { listRepairs, repairCounts } from '../../modules/sales/repairs/list'
+import { repairsBarWhere, returnsBarWhere } from '../../modules/sales/returns/bar'
+import { returnsGrid } from '../../modules/sales/returns/grid'
+import { listReturns, returnCounts } from '../../modules/sales/returns/list'
+import { arrivedLate } from '../../modules/sales/returns-depth/depth'
 import { askOnlyCaller, askOnlyClient, everyAsk } from './testing/ask-only'
 
 /**
- * N33 — the bars of the orders list, the baskets board, the teams board and the stuck bundles, without a database: every way they can ask
+ * N33 — the bars of the orders list, the baskets board, the teams board, the stuck bundles and Sales › Returns, without a database: every way they can ask
  * is a question the database knows, and what the bar keeps of a card is what the card says. What they find, and their walls: the *.pg tests.
  */
 
@@ -30,6 +35,15 @@ const LISTS: readonly [ListFilterSpec, rights: string[], (caller: CommandCaller,
   [ORDER_SHEET_FILTERS, ['orders.view', 'workorders.view'], (caller, f) => orderSheet(caller, { f, life: 'all', limit: 10 } as never)],
   [BASKET_BOARD_FILTERS, ['workorders.view'], (caller, f) => basketsBoard(caller, { f } as never)],
   [STUCK_FILTERS, ['workorders.view'], (caller, f) => stuckBundles(caller, { f })],
+  // Sales › Returns: its rows, its tiles, the returns a view names, the late ones and the repairs all read under the one term.
+  ...([
+    (caller, f) => returnsGrid(caller, { tab: 'ALL', f } as never),
+    (caller, f) => returnCounts(caller, { f }),
+    (caller, f) => listReturns(caller, { view: 'toInspect', f } as never),
+    (caller, f) => arrivedLate(caller, { view: 'open', f }),
+    (caller, f) => listRepairs(caller, { view: 'all', f } as never),
+    (caller, f) => repairCounts(caller, { f }),
+  ] satisfies ((caller: CommandCaller, f: string) => Promise<unknown>)[]).map((ask) => [RETURNS_FILTERS, ['sales.returns.view', 'sales.repairs.view'], ask] as const),
 ]
 
 describe('N33 — the boards and the orders list', () => {
@@ -84,5 +98,30 @@ describe('N33 — the states of the orders list', () => {
     expect(keepsUnder('all', SHEET_LIFE_KEEPS.all, ['drafts', 'ready'])).toEqual([SHEET_LIFE_KEEPS.drafts, SHEET_LIFE_KEEPS.ready])
     expect(keepsUnder('ready', SHEET_LIFE_KEEPS.ready, ['drafts', 'ready'])).toEqual([SHEET_LIFE_KEEPS.ready])
     expect(keepsUnder('ready', SHEET_LIFE_KEEPS.ready, ['drafts'])).toEqual([])
+  })
+})
+
+describe('N33 — Sales › Returns: one term over the returns and the repairs', () => {
+  const actor = office('sales.returns.view', 'sales.repairs.view')
+  const json = (where: unknown) => JSON.stringify(where)
+  // Keeps no row: a list of none (`id`, `kind` or `stage` in []).
+  const NONE = /"in":\[\]/
+
+  it('a field a repair does not have keeps no repair; one both have keeps both', () => {
+    for (const f of ['kind:RETURN', `order:${ID}`, 'reason:X', 'wish:NONE', 'decision:NONE', 'source:PORTAL', 'due:late']) expect(json(repairsBarWhere(actor, f)), f).toMatch(NONE)
+    for (const f of [`customer:${ID}`, `owner:${ID}`, `product:${ID}`, 'opened:today', 'due:none']) expect(json(repairsBarWhere(actor, f)), f).not.toMatch(NONE)
+    expect(json(returnsBarWhere(actor, 'kind:REPAIR,ALTERATION'))).toMatch(NONE)
+    expect(json(returnsBarWhere(actor, 'kind:RETURN,REPAIR'))).not.toMatch(NONE)
+  })
+
+  it('a state is a return’s status or a repair’s stage: each keeps its own, the other none', () => {
+    expect(json(returnsBarWhere(actor, 'status:RECEIVED,IN_REPAIR'))).toContain('"status":{"in":["RECEIVED"]}')
+    expect(json(repairsBarWhere(actor, 'status:RECEIVED,IN_REPAIR'))).toContain('"stage":{"in":["RECEIVED","IN_REPAIR"]}')
+    expect(json(repairsBarWhere(actor, 'status:AUTHORISED'))).toContain('"stage":{"in":[]}')
+  })
+
+  it('a kind of repair is the repairs right’s: without it the bar refuses it', () => {
+    expect(() => returnsBarWhere(office('sales.returns.view'), 'kind:RETURN')).toThrow()
+    expect(json(returnsBarWhere(office('sales.returns.view'), 'status:RECEIVED'))).toContain('RECEIVED')
   })
 })

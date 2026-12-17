@@ -10,21 +10,20 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useBrowserNetwork } from '../../../shell/office/use-network'
 import { downloadText, liveMatches, useLive } from '../../quality/_shared/hooks'
 import { problemKey } from '../../quality/_shared/model'
-import { getParty } from '../quotes/api'
 import { createRepair, getReturn, listCustomers, listPeople, listRepairs, listReturns, previewRepair, repairCounts, returnCounts, type Person, type RepairRow } from './api'
 import { finishReturn, getOutcomes, listArrivedLate } from './depth/api'
 import { finishOptionsOf } from './depth/model'
 import { BLANK_REPAIR, LIVE_TYPES, newRepairBody, newRepairProblems, refusalOf, repairHref, returnsCan, romeToday, type ReturnsCan } from './model'
-import { addressOf, casesCsv, hiddenAfter, hiddenFromStore, hiddenKeyOf, movedTo, namedOf, NO_REPAIRS, queryOf, repairCaseOf, repairsIn, shownRead, type ListAddress, type NamedReturns, type SheetRepairs, type TileCounts } from './sheet'
+import { addressOf, barMoved, casesCsv, countedUnder, hiddenAfter, hiddenFromStore, hiddenKeyOf, lateOf, movedTo, NO_REPAIRS, queryOf, returnsBar, repairCaseOf, repairsIn, shownRead, type ListAddress, type NamedReturns, type SheetRepairs, type TileCounts } from './sheet'
 import type { CloseModel, NewRepairModel, Notice, ReturnsListModel } from './view-model'
 import { ReturnsMessages, useWords } from './view/parts'
 import { ReturnsShut, ReturnsView } from './view/ReturnsView'
 
 /**
- * `/w/<company>/sales/returns?tab=&view=&q=&party=` (SCR-111), on THE RETURNS SHEET since s4 (N28). The sheet's own read and writer are
+ * `/w/<company>/sales/returns?tab=&view=&q=&party=&f=` (SCR-111), on THE RETURNS SHEET since s4 (N28). The sheet's own read and writer are
  * lib/returns-grid's `useReturnsGrid` (the returns with their rows and both amounts); this page adds the repairs (`GET /sales/repairs`,
- * only with sales.repairs.view) as read-only lines, the tiles (`…/counts` of each, `…/arrived-late`), the returns a filter names, the
- * people's names, and listens to the live stream: rows change in place and flash, the tiles read again. `?new=return` and `?new=repair`
+ * only with sales.repairs.view) as read-only lines, the tiles (`…/counts` of each, `…/arrived-late`), the returns a view names, the
+ * people's names; every one of them under the filter bar (N33: its term, the tiles' without its states), and listens to the live stream: rows change in place and flash, the tiles read again. `?new=return` and `?new=repair`
  * open their windows; a new repair opens its page, a new return stays here and flashes. Close goes through `POST …/finish` with the
  * reasons the return's outcomes allow (B-W2b-352).
  */
@@ -61,8 +60,10 @@ function ReturnsContainer({ can }: { can: ReturnsCan }) {
   const prefix = companyPrefix(session.company?.code ?? '')
   const companyId = session.company?.id ?? session.companies[0]?.id ?? ''
   const me = session.user.id
-  const address = useMemo(() => addressOf(params, can.price), [params, can.price])
-  const { party } = address // B-TH-201: one customer's returns and repairs (Sales › Reports' drill)
+  const address = useMemo(() => addressOf(params, can.price, can.repairsView), [params, can.price, can.repairsView])
+  // N33: the filter bar's term (its one customer too: B-TH-201's `?party=`), and the tiles' (without its states).
+  const term = returnsBar.term(address)
+  const counted = countedUnder(address)
   const offline = useBrowserNetwork() === 'offline'
   const today = romeToday()
   const asked = params?.get('new') ?? null
@@ -92,48 +93,45 @@ function ReturnsContainer({ can }: { can: ReturnsCan }) {
   const [late, setLate] = useState<(NamedReturns & { readonly count: number }) | null | undefined>(undefined)
   const countsTurn = useRef(0)
   const loadCounts = useCallback(async () => {
-    // Only the newest read counts: another customer's answer may come late.
+    // Only the newest read counts: the answer of other filters may come late.
     const turn = ++countsTurn.current
     const newest = () => turn === countsTurn.current
-    listArrivedLate(api, 'open')
-      .then((answer) => {
-        if (!newest()) return
-        // B-TH-201: one customer's late returns (their count only when the answer holds them all).
-        const rows = party ? answer.rows.filter((row) => row.party?.id === party) : answer.rows
-        setLate({ ids: rows.map((row) => row.id), count: party ? rows.length : answer.count, truncated: answer.truncated })
-      })
+    listArrivedLate(api, 'open', counted)
+      .then((answer) => newest() && setLate({ ids: answer.rows.map((row) => row.id), count: answer.count, truncated: answer.truncated }))
       .catch(() => newest() && setLate(null))
     try {
-      const [returnsAnswer, repairsAnswer] = await Promise.all([returnCounts(api, undefined, party), can.repairsView ? repairCounts(api, undefined, party) : Promise.resolve(null)])
+      const [returnsAnswer, repairsAnswer] = await Promise.all([returnCounts(api, undefined, counted), can.repairsView ? repairCounts(api, undefined, counted) : Promise.resolve(null)])
       if (newest()) setCounts({ returns: returnsAnswer.counts, repairs: repairsAnswer?.counts ?? null })
     } catch {
       // Not counted now: "—", never an old number as if it were today's.
       if (newest()) setCounts({ returns: null, repairs: null })
     }
-  }, [api, can.repairsView, party])
+  }, [api, can.repairsView, counted])
   useEffect(() => {
     void loadCounts()
   }, [loadCounts])
 
-  const name = namedOf(address.view)
+  const name = address.view
   const listed = name === 'toInspect' || name === 'replacement' ? name : null
-  const listedOf = `${listed ?? ''}|${party ?? ''}`
-  // The returns of "to inspect" and "replacement to send", as the server's own list names them (value null: the read failed).
-  const [byName, setByName] = useState<{ readonly of: string; readonly value: NamedReturns | null } | null>(null)
+  const listedOf = `${listed ?? ''}|${term}`
+  // The returns of "to inspect" and "replacement to send", as the server's own list names them (value null: the read failed). Under the
+  // bar: a view has no states of the bar, so its term is the tiles' one.
+  const [byName, setByName] = useState<{ readonly view: string; readonly of: string; readonly value: NamedReturns | null } | null>(null)
   const loadNamed = useCallback(async () => {
     if (listed === null) return
     try {
-      const answer = await listReturns(api, { view: listed, partyId: party })
-      setByName({ of: listedOf, value: { ids: answer.returns.map((row) => row.id), truncated: answer.truncated } })
+      const answer = await listReturns(api, { view: listed, f: term })
+      setByName({ view: listed, of: listedOf, value: { ids: answer.returns.map((row) => row.id), truncated: answer.truncated } })
     } catch {
-      setByName({ of: listedOf, value: null })
+      setByName({ view: listed, of: listedOf, value: null })
     }
-  }, [api, listed, listedOf, party])
+  }, [api, listed, listedOf, term])
   useEffect(() => {
     void loadNamed()
   }, [loadNamed])
-  /** The filter's named returns: undefined while they are read, null when that failed. */
-  const named = name === null ? undefined : name === 'arrivedLate' ? late : byName?.of === listedOf ? byName.value : undefined
+  /** The view's named returns: undefined until they are first read, null when that failed. While the bar changes, the last ones stand. */
+  const named = name === null ? undefined : name === 'arrivedLate' ? late : byName?.view === listed ? byName.value : undefined
+  const namedNow = name === null || name === 'arrivedLate' || byName?.of === listedOf
 
   // ---- the repairs: both lists, so every tab and its count has them ------------------------------------------------------------------
   const [repairRows, setRepairRows] = useState<RepairsRead | null>(null)
@@ -143,19 +141,19 @@ function ReturnsContainer({ can }: { can: ReturnsCan }) {
   const loadRepairs = useCallback(async () => {
     if (!can.repairsView) return
     const turn = ++repairsTurn.current
-    const of = `${searched}|${party ?? ''}`
+    const of = `${searched}|${term}`
     try {
-      const [open, closed] = await Promise.all([listRepairs(api, { view: 'open', q: searched, partyId: party }), listRepairs(api, { view: 'closed', q: searched, partyId: party })])
+      const [open, closed] = await Promise.all([listRepairs(api, { view: 'open', q: searched, f: term }), listRepairs(api, { view: 'closed', q: searched, f: term })])
       if (turn !== repairsTurn.current) return
       setRepairRows({ of, open: open.repairs, closed: closed.repairs, truncated: open.truncated || closed.truncated, people: [...open.people, ...closed.people] })
       setRepairsFailed(false)
     } catch {
       if (turn !== repairsTurn.current) return
-      // What was read for the same search and customer stays under the words.
+      // What was read for the same search and filters stays under the words.
       setRepairRows((current) => (current?.of === of ? current : null))
       setRepairsFailed(true)
     }
-  }, [api, can.repairsView, searched, party])
+  }, [api, can.repairsView, searched, term])
   useEffect(() => {
     void loadRepairs()
   }, [loadRepairs])
@@ -179,7 +177,7 @@ function ReturnsContainer({ can }: { can: ReturnsCan }) {
   // The repairs go with the read on screen: a new tab's repairs never stand between the old tab's returns.
   const [readTab, setReadTab] = useState(address.tab)
   const more = useMemo(() => repairsIn(readTab, repairs), [readTab, repairs])
-  const sheet = useReturnsGrid({ door: 'office', api, prefix, can, people: names, partyId: party, more }, address.tab, q)
+  const sheet = useReturnsGrid({ door: 'office', api, prefix, can, people: names, f: term, more }, address.tab, q)
   if (sheet.read && sheet.read.tab !== readTab) setReadTab(sheet.read.tab)
   const read = useMemo(() => (sheet.read === null ? null : shownRead(sheet.read, { view: address.view, named: named ?? null, q: address.q, repairs })), [sheet.read, address.view, address.q, named, repairs])
   const problem = sheet.state === 'failed' || (listed !== null && named === null) ? 'list.failed' : name === 'arrivedLate' && named === null ? 'depth:late.failed' : repairsFailed ? 'list.repairsFailed' : null
@@ -237,13 +235,13 @@ function ReturnsContainer({ can }: { can: ReturnsCan }) {
   }, [])
   const notices = useMemo<Notice[]>(() => {
     const out: Notice[] = []
-    if (counts.returns && counts.returns.late > 0) out.push({ id: `late:${counts.returns.late}`, tone: 'warning', words: { key: 'notice.late', params: { count: counts.returns.late } }, href: `${prefix}/sales/returns?view=late`, linkWords: { key: 'notice.lateLink' } })
+    if (counts.returns && counts.returns.late > 0) out.push({ id: `late:${counts.returns.late}`, tone: 'warning', words: { key: 'notice.late', params: { count: counts.returns.late } }, href: `${prefix}/sales/returns${queryOf(lateOf(address))}`, linkWords: { key: 'notice.lateLink' } })
     if (counts.repairs && counts.repairs.toCheck > 0) out.push({ id: `check:${counts.repairs.toCheck}`, tone: 'warning', words: { key: 'notice.toCheck', params: { count: counts.repairs.toCheck } } })
     if (counts.returns && counts.returns.toDecide > 0) out.push({ id: `decide:${counts.returns.toDecide}`, tone: 'info', words: { key: 'notice.toDecide', params: { count: counts.returns.toDecide } } })
     if (counts.repairs && counts.repairs.toShip > 0) out.push({ id: `ship:${counts.repairs.toShip}`, tone: 'info', words: { key: 'notice.toShip', params: { count: counts.repairs.toShip } } })
     if (!can.repairsView) out.push({ id: 'noRepairs', tone: 'info', words: { key: 'notice.noRepairs' } })
     return out.filter((notice) => !dismissed.includes(notice.id))
-  }, [counts, can.repairsView, dismissed, prefix])
+  }, [counts, can.repairsView, dismissed, prefix, address])
 
   // ---- New return or claim (s4, N29: lib/returns-grid's one window) ----------------------------------------------------------
   const ask = useNewReturnWindow({ door: 'office', api, person: me, seesPrices: can.price, offline, companyId, readsCustomers: can.partiesView }, (sent) => {
@@ -381,22 +379,6 @@ function ReturnsContainer({ can }: { can: ReturnsCan }) {
     [me],
   )
 
-  // ── B-TH-201: the customer's name for the chip — from the cases read, else the customer's record (404 when the person may
-  // not open it: then the chip names no one). ──
-  const nameInRows = useMemo(() => (party ? (sheet.read?.cases.find((item) => item.customer?.id === party)?.customer?.name ?? null) : null), [party, sheet.read])
-  const [looked, setLooked] = useState<{ id: string; name: string | null } | null>(null)
-  useEffect(() => {
-    if (!party || nameInRows || looked?.id === party) return
-    let gone = false
-    getParty(api, party)
-      .then((found) => !gone && setLooked({ id: party, name: found.legalName }))
-      .catch(() => !gone && setLooked({ id: party, name: null }))
-    return () => {
-      gone = true
-    }
-  }, [api, party, nameInRows, looked?.id])
-  const customer = party ? { id: party, name: nameInRows ?? (looked?.id === party ? looked.name : undefined) } : null
-  // ── end B-TH-201 ──
 
   const model: ReturnsListModel = {
     prefix,
@@ -404,7 +386,7 @@ function ReturnsContainer({ can }: { can: ReturnsCan }) {
     address,
     sheet: {
       read,
-      loading: sheet.state === 'loading' || (name !== null && named === undefined),
+      loading: sheet.state === 'loading' || (name !== null && (named === undefined || !namedNow)),
       reloading: sheet.reloading,
       problem,
       acts: sheet.acts,
@@ -420,7 +402,6 @@ function ReturnsContainer({ can }: { can: ReturnsCan }) {
     newReturn: ask,
     newRepair,
     close,
-    customer,
   }
 
   return (
@@ -428,6 +409,7 @@ function ReturnsContainer({ can }: { can: ReturnsCan }) {
       model={model}
       actions={{
         onAddress: (patch) => go(patch),
+        onBar: (next) => router.replace(`${pathname}${queryOf(barMoved(address, next))}`, { scroll: false }),
         onQ: setQ,
         onRetry: readAgain,
         onNewReturn: openNewReturn,

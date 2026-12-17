@@ -595,7 +595,7 @@ describe('cq fx2: the walk\'s gaps', () => {
   })
 
   it('W-10 / W-11: the change request\'s door asks no engine task first; its kind is said once in its chip', () => {
-    expect(src('../../../../home/approvals/Approvals.tsx')).toContain('tasks: can.tasks && controls.kind !== REQUEST_INBOX_KIND')
+    expect(src('../../../../home/approvals/Approvals.tsx')).toContain('tasks: can.tasks && asksRequests !== REQUEST_INBOX_KIND')
     expect(incomingView).toContain("if (chip.key === 'where.kindState' && typeof chip.params?.kind === 'string' && own.state")
   })
 

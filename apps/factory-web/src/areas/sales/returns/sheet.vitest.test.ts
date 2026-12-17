@@ -8,7 +8,7 @@ import { OPTIONAL_COLUMNS } from '../../../lib/returns-grid/model'
 import type { RepairRow } from './api'
 import { canFor, PEOPLE, PREFIX, REPAIR_COUNTS, REPAIR_ROWS, RETURN_COUNTS } from './demo/fixtures'
 import { returnsCan } from './model'
-import { addressOf, caseItemsOf, casesCsv, hiddenAfter, hiddenFromStore, HOME, movedTo, namedOf, NO_REPAIRS, queryOf, repairCaseOf, repairNextOf, repairsIn, SHEET_VIEWS, shownRead, tilesOf, viewKeyOf, type SheetRepairs, type SheetView } from './sheet'
+import { addressOf, barMoved, caseItemsOf, casesCsv, countedUnder, hiddenAfter, hiddenFromStore, HOME, lateOf, movedTo, NO_REPAIRS, queryOf, returnsBar, repairCaseOf, repairNextOf, repairsIn, SHEET_VIEWS, shownRead, tilesOf, viewKeyOf, type SheetRepairs, type SheetView } from './sheet'
 
 /** s4 (N28) — Sales › Returns on THE RETURNS SHEET: the list's rules (its address, the repairs, the tiles, a case's ⋯, the CSV). */
 
@@ -30,58 +30,92 @@ const RETURNS = OFFICE_READ.cases.filter((item) => item.kind === 'RETURN')
 const readWith = (repairs: SheetRepairs = REPAIRS): SheetRead => ({ ...OFFICE_READ, cases: [...RETURNS, ...repairsIn('OPEN', repairs)] })
 const numbers = (read: SheetRead | null) => read?.cases.map((item) => item.number)
 
-describe('the address: a tab, one filter inside Open, the search, one customer', () => {
-  it('every old ?view= link opens the right tab, and its filter where it has one', () => {
-    const was: Readonly<Record<string, { tab: string; view: SheetView | null }>> = {
+describe('the address: a tab, one view inside Open, the search, the filter bar', () => {
+  it('every old ?view= link opens the right tab, and its view or its filter where it has one', () => {
+    const was: Readonly<Record<string, { tab: string; view: SheetView | null; f?: string }>> = {
       open: { tab: 'OPEN', view: null },
-      openReturns: { tab: 'OPEN', view: 'openReturns' },
-      openRepairs: { tab: 'OPEN', view: 'openRepairs' },
+      openReturns: { tab: 'OPEN', view: null, f: 'kind:RETURN' },
+      openRepairs: { tab: 'OPEN', view: null, f: 'kind:REPAIR,ALTERATION' },
       toInspect: { tab: 'OPEN', view: 'toInspect' },
       closed: { tab: 'CLOSED', view: null },
       all: { tab: 'ALL', view: null },
-      waiting: { tab: 'OPEN', view: 'waiting' },
-      inRepair: { tab: 'OPEN', view: 'inRepair' },
+      waiting: { tab: 'OPEN', view: null, f: 'status:AUTHORISED,AWAITING_GOODS' },
+      inRepair: { tab: 'OPEN', view: null, f: 'status:IN_REPAIR' },
       replacement: { tab: 'OPEN', view: 'replacement' },
-      late: { tab: 'OPEN', view: 'late' },
+      late: { tab: 'OPEN', view: null, f: 'due:late' },
       arrivedLate: { tab: 'OPEN', view: 'arrivedLate' },
     }
-    for (const [view, to] of Object.entries(was)) expect(open(`view=${view}&q=RMA`), view).toEqual({ ...to, q: 'RMA', party: null })
+    for (const [view, to] of Object.entries(was)) expect(open(`view=${view}&q=RMA`), view).toEqual({ f: '', ...to, q: 'RMA', party: null })
     expect(open('')).toEqual(HOME)
     expect(open('view=nonsense&tab=nonsense')).toEqual(HOME)
   })
 
-  it('?tab= wins; a filter is a part of Open; "Amounts differ" is nobody’s without the price right', () => {
+  it('an old view the bar says joins the bar beside what it asks already; who reads no repair opens "Open returns" as every open case', () => {
+    expect(open('view=late&f=status:AUTHORISED').f).toBe('status:AUTHORISED;due:late')
+    expect(open('view=waiting&f=status:RECEIVED').f).toBe('status:RECEIVED')
+    expect(addressOf(params('view=openReturns'), true, false).f).toBe('')
+    expect(addressOf(params('view=openRepairs'), true, false).f).toBe('kind:REPAIR,ALTERATION')
+  })
+
+  it('?tab= wins; a view is a part of Open; "Amounts differ" is nobody’s without the price right', () => {
     expect(open('tab=ASKED')).toMatchObject({ tab: 'ASKED', view: null })
-    expect(open('tab=CLOSED&view=waiting')).toMatchObject({ tab: 'CLOSED', view: null })
+    expect(open('tab=CLOSED&view=toInspect')).toMatchObject({ tab: 'CLOSED', view: null })
     expect(open('tab=WAITING').tab).toBe('OPEN') // the portal's own tab
     expect(open('tab=NOT_EQUAL').tab).toBe('NOT_EQUAL')
     expect(open('tab=NOT_EQUAL', false).tab).toBe('OPEN')
   })
 
-  // B-TH-201 (SHEET-G11): Sales › Reports' drill opens one customer's returns and repairs by `?party=<id>`.
-  it('reads ?party= (an id only), and the customer page’s ?partyId=', () => {
-    expect(open(`view=all&party=${PARTY}`)).toEqual({ tab: 'ALL', view: null, q: '', party: PARTY })
+  // B-TH-201 (SHEET-G11): Sales › Reports' drill opens one customer's returns and repairs by `?party=<id>`; N33: the bar's Customer.
+  it('reads ?party= (an id only), and the customer page’s ?partyId=; the bar shows it as its Customer', () => {
+    expect(open(`view=all&party=${PARTY}`)).toEqual({ tab: 'ALL', view: null, q: '', party: PARTY, f: '' })
     expect(open(`partyId=${PARTY.toUpperCase()}`).party).toBe(PARTY)
     expect(open('party=DEMO-C1').party).toBeNull()
+    expect(returnsBar.term(open(`party=${PARTY}&f=status:RECEIVED`))).toBe(`status:RECEIVED;customer:${PARTY}`)
   })
 
   it('writes what it read, and leaves out what is usual', () => {
     expect(queryOf(HOME)).toBe('')
-    expect(queryOf({ ...HOME, view: 'waiting', q: ' x ' }, { new: 'return', gone: null })).toBe('?view=waiting&q=x&new=return')
+    expect(queryOf({ ...HOME, view: 'toInspect', q: ' x ' }, { new: 'return', gone: null })).toBe('?view=toInspect&q=x&new=return')
     expect(queryOf({ ...HOME, tab: 'ALL', party: PARTY })).toBe(`?tab=ALL&party=${PARTY}`)
-    for (const query of ['tab=ASKED', 'view=arrivedLate&q=abc', `tab=CLOSED&party=${PARTY}`]) expect(open(queryOf(open(query)).slice(1)), query).toEqual(open(query))
+    expect(queryOf({ ...HOME, f: 'due:late' })).toBe('?f=due%3Alate')
+    for (const query of ['tab=ASKED', 'view=arrivedLate&q=abc', `tab=CLOSED&party=${PARTY}`, 'f=status:RECEIVED;owner:x']) expect(open(queryOf(open(query)).slice(1)), query).toEqual(open(query))
   })
 
-  it('a press moves it: a filter opens Open, another tab drops the filter, the search and the customer stay', () => {
-    const here = { ...HOME, tab: 'CLOSED' as const, q: 'x', party: PARTY }
-    expect(movedTo(here, { view: 'late' })).toEqual({ tab: 'OPEN', view: 'late', q: 'x', party: PARTY })
-    expect(movedTo({ ...here, tab: 'OPEN', view: 'late' }, { tab: 'ASKED' })).toEqual({ tab: 'ASKED', view: null, q: 'x', party: PARTY })
-    expect(movedTo({ ...HOME, view: 'late' }, { q: 'y' })).toEqual({ ...HOME, view: 'late', q: 'y' })
-    expect(movedTo({ ...HOME, view: 'late', party: PARTY }, { party: null })).toEqual({ ...HOME, view: 'late' })
-    expect(movedTo({ ...HOME, view: 'late' }, { view: null })).toEqual(HOME)
+  it('a press moves it: a view opens Open and takes the bar’s states, another tab drops the view, the search and the customer stay', () => {
+    const here = { ...HOME, tab: 'CLOSED' as const, q: 'x', party: PARTY, f: 'status:CLOSED;due:today' }
+    expect(movedTo(here, { view: 'toInspect' })).toEqual({ tab: 'OPEN', view: 'toInspect', q: 'x', party: PARTY, f: 'due:today' })
+    expect(movedTo({ ...here, tab: 'OPEN', view: 'toInspect', f: '' }, { tab: 'ASKED' })).toEqual({ tab: 'ASKED', view: null, q: 'x', party: PARTY, f: '' })
+    expect(movedTo({ ...HOME, view: 'toInspect' }, { q: 'y' })).toEqual({ ...HOME, view: 'toInspect', q: 'y' })
+    expect(movedTo({ ...HOME, view: 'toInspect', party: PARTY }, { party: null })).toEqual({ ...HOME, view: 'toInspect' })
+    expect(movedTo({ ...HOME, view: 'toInspect' }, { view: null })).toEqual(HOME)
   })
 
-  it('every filter has its words for the chip, in both languages', () => {
+  it('N33: a tab drops the bar’s states only when it can show none of them', () => {
+    const picked = { ...HOME, tab: 'ALL' as const, f: 'status:REQUESTED,CLOSED' }
+    expect(movedTo(picked, { tab: 'ASKED' }).f).toBe('status:REQUESTED,CLOSED')
+    expect(movedTo(picked, { tab: 'OPEN' }).f).toBe('status:REQUESTED,CLOSED')
+    expect(movedTo({ ...picked, f: 'status:CLOSED,SHIPPED;owner:x' }, { tab: 'OPEN' }).f).toBe('owner:x')
+    expect(movedTo({ ...picked, f: 'status:IN_REPAIR' }, { tab: 'NOT_EQUAL' }).f).toBe('status:IN_REPAIR')
+  })
+
+  it('N33: a state picked in the bar takes the view’s place, and looks in every case when the tab cannot show it', () => {
+    expect(barMoved({ ...HOME, view: 'toInspect' }, 'status:RECEIVED')).toEqual({ ...HOME, f: 'status:RECEIVED' })
+    expect(barMoved(HOME, 'status:CLOSED')).toEqual({ ...HOME, tab: 'ALL', f: 'status:CLOSED' })
+    expect(barMoved({ ...HOME, tab: 'CLOSED' }, 'status:SHIPPED,REJECTED')).toEqual({ ...HOME, tab: 'CLOSED', f: 'status:SHIPPED,REJECTED' })
+    expect(barMoved({ ...HOME, view: 'arrivedLate' }, 'owner:x')).toEqual({ ...HOME, view: 'arrivedLate', f: 'owner:x' })
+    // One customer is `?party=` (Sales › Reports' links), two are the bar's own.
+    expect(barMoved(HOME, `customer:${PARTY}`)).toEqual({ ...HOME, party: PARTY, f: '' })
+    expect(barMoved({ ...HOME, party: PARTY }, `customer:${PARTY},x`)).toEqual({ ...HOME, party: null, f: `customer:${PARTY},x` })
+    expect(barMoved({ ...HOME, party: PARTY, f: 'due:late' }, '')).toEqual(HOME)
+  })
+
+  it('N33: the tiles count under every field but the states; the notice’s link opens the late ones under the same filters', () => {
+    const here = { ...HOME, tab: 'ALL' as const, party: PARTY, f: 'status:CLOSED;due:today;owner:x', q: 'abc' }
+    expect(countedUnder(here)).toBe(`due:today;owner:x;customer:${PARTY}`)
+    expect(lateOf(here)).toEqual({ ...HOME, party: PARTY, f: 'due:late;owner:x' })
+  })
+
+  it('every view has its words for the chip, in both languages', () => {
     for (const view of SHEET_VIEWS) for (const locale of LOCALES) expect(wordsIn(locale)(viewKeyOf(view)), `${view} (${locale})`).not.toContain('.')
   })
 })
@@ -128,22 +162,11 @@ describe('what the sheet shows', () => {
     expect(read.cases).toHaveLength(RETURNS.length + 4)
   })
 
-  it('a filter keeps its cases by their status', () => {
-    expect(numbers(shown('waiting'))).toEqual(['R-2026-0038', 'REP-DEMO-0004'])
-    expect(numbers(shown('inRepair'))).toEqual(['REP-DEMO-0002'])
-    expect(numbers(shown('openRepairs'))).toEqual(REPAIR_ROWS.map((row) => row.number))
-    expect(numbers(shown('openReturns'))).toEqual(RETURNS.map((item) => item.number))
-    expect(numbers(shown('late'))).toEqual([])
-    expect(numbers(shownRead({ ...readWith(), cases: RETURNS.map((item) => ({ ...item, late: item.id === 'r38' })) }, { view: 'late', named: null, q: '', repairs: NO_REPAIRS }))).toEqual(['R-2026-0038'])
-  })
-
   it('the returns the server names: nothing under the chip before they are read, then only those', () => {
-    for (const view of ['toInspect', 'replacement', 'arrivedLate'] as const) {
-      expect(namedOf(view)).toBe(view)
+    for (const view of SHEET_VIEWS) {
       expect(shown(view)).toBeNull()
       expect(numbers(shown(view, { named: { ids: ['r35'], truncated: false } }))).toEqual(['R-2026-0035'])
     }
-    expect(namedOf('waiting')).toBeNull()
   })
 
   it('says it was cut when any read was, or a named return is not in the read — never because of the search', () => {
@@ -178,16 +201,22 @@ describe('the five tiles', () => {
     expect(tilesOf(COUNTS, OFFICE_READ, HOME, false).map((tile) => tile.key)).toEqual(['asked', 'waiting', 'toInspect', 'arrivedLate'])
   })
 
-  it('a press opens its tab or its filter; the pressed one goes back to every open case', () => {
+  it('a press opens its tab, its view or its states; the pressed one goes back to every open case; the bar’s other fields stay', () => {
     const at = (key: string, address = HOME) => tilesOf(COUNTS, OFFICE_READ, address, true).find((tile) => tile.key === key)!
     expect(movedTo({ ...HOME, q: 'x' }, at('asked').to)).toEqual({ ...HOME, tab: 'ASKED', q: 'x' })
     expect(movedTo(HOME, at('notEqual').to)).toEqual({ ...HOME, tab: 'NOT_EQUAL' })
-    for (const view of ['waiting', 'toInspect', 'arrivedLate'] as const) {
-      const there = movedTo({ ...HOME, tab: 'ASKED' }, at(view).to)
-      expect(there).toEqual({ ...HOME, view })
+    for (const view of ['toInspect', 'arrivedLate'] as const) {
+      const there = movedTo({ ...HOME, tab: 'ASKED', f: 'owner:x' }, at(view).to)
+      expect(there).toEqual({ ...HOME, view, f: 'owner:x' })
       expect(at(view, there)).toMatchObject({ pressed: true })
-      expect(movedTo(there, at(view, there).to)).toEqual(HOME)
+      expect(movedTo(there, at(view, there).to)).toEqual({ ...HOME, f: 'owner:x' })
     }
+    // Waiting for goods: the two states in the bar (a return authorised, a repair waiting for its garment).
+    const waiting = movedTo({ ...HOME, tab: 'ASKED', view: null, f: 'status:CLOSED;owner:x' }, at('waiting', { ...HOME, tab: 'ASKED', f: 'status:CLOSED;owner:x' }).to)
+    expect(waiting).toEqual({ ...HOME, f: 'status:AUTHORISED,AWAITING_GOODS;owner:x' })
+    expect(at('waiting', waiting)).toMatchObject({ pressed: true })
+    expect(at('waiting', { ...waiting, f: 'status:AUTHORISED' })).toMatchObject({ pressed: false })
+    expect(movedTo(waiting, at('waiting', waiting).to)).toEqual({ ...HOME, f: 'owner:x' })
     expect(tilesOf(COUNTS, OFFICE_READ, HOME, true).some((tile) => tile.pressed)).toBe(false)
   })
 })
