@@ -200,7 +200,7 @@ describe('a subcontracted routing step (PRD-120)', () => {
 describe('copying a style (PRD-011)', () => {
   it('offers each part with what it holds, and says why one cannot be picked', async () => {
     const offer = (await ok('engineer', 'GET', `/product/styles/${jacket}/duplicate`)).offer
-    expect(offer).toMatchObject({ source: { id: jacket, code: 'SEED-JKT-01', status: 'ACTIVE' }, revision: { id: revision1, revision: 1, status: 'RELEASED' }, colourways: 2, droppedSizes: [] })
+    expect(offer).toMatchObject({ source: { id: jacket, code: 'SEED-JKT-01', status: 'ACTIVE' }, revision: { id: revision1, revision: 1, status: 'RELEASED' }, colourways: 2, customerColourways: 0, droppedSizes: [] })
     // W2b (B-W2b-25): each reason also as a code with its facts.
     const facts = (more: Json = {}) => ({ style: 'SEED-JKT-01', revision: null, label: null, labelRevision: null, permission: null, everyCompany: false, ...more })
     const can = { reasonCode: null, reasonFacts: null }
@@ -324,9 +324,14 @@ describe('copying a style (PRD-011)', () => {
       await admin('SET session_replication_role = DEFAULT')
     }
     try {
-      const codesOf = async (body: Json) => (await ok('engineer', 'POST', `/product/styles/${jacket}/duplicate`, { name: 'Made-up copy', parts: ['BOM'], ...body }, 201)).style.colourways.map((colourway: Json) => colourway.code)
-      expect(await codesOf({ code: 'SEED-JKT-21' })).toEqual(['BLK', 'RED'])
-      expect(await codesOf({ code: 'SEED-JKT-22', brandPartyId: brand })).toEqual(['BLK', 'RED', 'ALPHA001'])
+      const copyOf = async (body: Json) => {
+        const copy = await ok('engineer', 'POST', `/product/styles/${jacket}/duplicate`, { name: 'Made-up copy', parts: ['BOM'], ...body }, 201)
+        return { codes: copy.style.colourways.map((colourway: Json) => colourway.code), said: copy.noteCodes.filter((note: Json) => note.code === 'COLOURWAYS_CUSTOMER').map((note: Json) => note.count) }
+      }
+      // The window says it before and after: one colour of a customer stays behind.
+      expect((await ok('engineer', 'GET', `/product/styles/${jacket}/duplicate`)).offer).toMatchObject({ colourways: 2, customerColourways: 1 })
+      expect(await copyOf({ code: 'SEED-JKT-21' })).toEqual({ codes: ['BLK', 'RED'], said: [1] })
+      expect(await copyOf({ code: 'SEED-JKT-22', brandPartyId: brand })).toEqual({ codes: ['BLK', 'RED', 'ALPHA001'], said: [] })
     } finally {
       await admin('SET session_replication_role = replica')
       await admin('DELETE FROM "Colourway" WHERE id = $1', [theirs])
