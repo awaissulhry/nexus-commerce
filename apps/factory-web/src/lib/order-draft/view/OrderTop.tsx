@@ -143,7 +143,7 @@ export function OrderTop({ model, actions, picture, customer }: { readonly model
       {model.letter ? (
         <div className="fw-ot-letter">
           <Field label={t('window.message')} error={error('note')}>
-            <Textarea value={model.header.note} rows={2} honourRows maxLength={4000} disabled={held} placeholder={t('window.messagePh')} onChange={(event) => actions?.onHeader?.('note', event.target.value)} onBlur={() => actions?.onHeaderLeave?.('note')} />
+            <Textarea value={model.header.note} rows={1} honourRows maxLength={4000} disabled={held} placeholder={t('window.messagePh')} onChange={(event) => actions?.onHeader?.('note', event.target.value)} onBlur={() => actions?.onHeaderLeave?.('note')} />
           </Field>
           <Attachments model={model.letter} actions={actions} />
         </div>

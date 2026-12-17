@@ -111,22 +111,20 @@ export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, op
   }
   return (
     <div className="fw-lg-listeditor" role="group" aria-label={label}>
-      <div className="fw-lg-listsearch">
-        <Search size={14} aria-hidden />
-        <Input
-          ref={input}
-          size="sm"
-          value={query}
-          aria-label={labels.search}
-          placeholder={labels.search}
-          onChange={(event) => {
-            setQuery(event.target.value)
-            setActive(0)
-          }}
-          onKeyDownCapture={onKeyDownCapture}
-        />
-        <span className="fw-lg-quiet">{labels.keysHint}</span>
-      </div>
+      <Input
+        ref={input}
+        size="sm"
+        leadingIcon={<Search size={14} aria-hidden />}
+        suffix={<span className="fw-lg-quiet">{labels.keysHint}</span>}
+        value={query}
+        aria-label={labels.search}
+        placeholder={labels.search}
+        onChange={(event) => {
+          setQuery(event.target.value)
+          setActive(0)
+        }}
+        onKeyDownCapture={onKeyDownCapture}
+      />
       <ListboxPanel
         options={panel}
         value={current}

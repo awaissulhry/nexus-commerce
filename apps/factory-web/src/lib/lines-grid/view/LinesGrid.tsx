@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react'
 import { Check, Columns3, Hourglass, Plus, TriangleAlert } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { EmptyState } from '@nexus/ui/components'
@@ -280,14 +280,13 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   }, [context])
 
   const columnDefs = useMemo(() => {
-    const cellOf = (column: LinesGridColumn<R>): ColDef<GridRow<R>> => {
+    const cellOf = (column: LinesGridColumn<R>, startsBand: boolean): ColDef<GridRow<R>> => {
       const edit = column.edit
       return {
         colId: column.colId,
         headerName: labelOf(column, layout),
-        width: column.width ?? 140,
-        minWidth: 64,
-        ...(column.pinned ? { pinned: column.pinned, lockPinned: true } : {}),
+        // The columns between the pinned ones share the room that is left (design 1: the grid ends at the window's edge), never narrower than theirs.
+        ...(column.pinned ? { width: column.width ?? 140, minWidth: 64, pinned: column.pinned, lockPinned: true } : { flex: column.width ?? 140, minWidth: column.width ?? 140 }),
         ...(column.number ? { type: 'rightAligned' } : {}),
         valueGetter: (params) => {
           const row = params.data
@@ -314,7 +313,8 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
         cellRenderer: GridCell,
         cellRendererParams: { gridColumn: column },
         // Why a cell is refused or held is said by the cell itself (GridCell: the design system's tooltip and words for a screen reader).
-        cellClass: column.number ? 'fw-lg-td is-num' : 'fw-lg-td',
+        cellClass: ['fw-lg-td', ...(column.number ? ['is-num'] : []), ...(startsBand ? ['is-bandstart'] : [])],
+        ...(startsBand ? { headerClass: 'is-bandstart' } : {}),
         cellClassRules: {
           'nds-cell-is-invalid': (params) => refusalOf(params.data, column.colId, params.context as GridCellContext | undefined) !== null,
           // A cell where a price is typed (Brand price, Factory price): its editor opens in this cell (the money eye, N18).
@@ -329,12 +329,17 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       if (last && last.band === column.band) last.columns.push(column)
       else runs.push({ band: column.band, columns: [column] })
     }
-    const bands: Array<ColGroupDef<GridRow<R>> | ColDef<GridRow<R>>> = runs.map((run, index) => ({
-      groupId: `${run.band}:${index}`,
-      headerName: t(`band.${run.band}`),
-      headerClass: groupToneClasses(BAND_TONE[run.band]),
-      children: run.columns.map(cellOf),
-    }))
+    // A band whose first column is pinned (What: Product) goes on over the columns that scroll, in its colour, without saying its name again.
+    const bands: Array<ColGroupDef<GridRow<R>> | ColDef<GridRow<R>>> = runs.flatMap((run, index) =>
+      [run.columns.filter((column) => column.pinned === 'left'), run.columns.filter((column) => column.pinned !== 'left')]
+        .filter((part) => part.length > 0)
+        .map((part, at) => ({
+          groupId: `${run.band}:${index}:${at}`,
+          headerName: at === 0 ? t(`band.${run.band}`) : '',
+          headerClass: groupToneClasses(BAND_TONE[run.band], at === 0),
+          children: part.map((column, place) => cellOf(column, place === 0 && at === 0 && index > 0)),
+        })),
+    )
     const acts = propsRef.current.actions
     if (acts && (acts.onCopy || acts.onTakeOut || acts.onHistory || acts.onAskPrice)) {
       const items = (row: GridRow<R>) => rowMenuOf(row, propsRef.current.actions, t)
@@ -356,7 +361,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       }) as const,
     [],
   )
-  const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, headerComponent: LoadedRowsSelectionHeader, headerName: lists('selectAll'), pinned: 'left' as const }), [lists])
+  const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, suppressSpanHeaderHeight: true, headerComponent: LoadedRowsSelectionHeader, headerName: lists('selectAll'), pinned: 'left' as const }), [lists])
   const getRowId = useCallback((params: { data: GridRow<R> }) => params.data.key, [])
   const getRowClass = useCallback((params: { data?: GridRow<R> }) => (params.data && params.data.line === null ? 'fw-lg-row is-empty' : 'fw-lg-row'), [])
   const onGridReady = useCallback((event: GridReadyEvent<GridRow<R>>) => {
@@ -431,7 +436,8 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   )
 
   return (
-    <div className="fw-lg" ref={ref} role="region" aria-label={props.name}>
+    // As high as its rows, and no higher than the room it is given (lines-grid.css): its foot stands right under the last row.
+    <div className="fw-lg" ref={ref} role="region" aria-label={props.name} style={{ '--fw-lg-rows': Math.max(rows.length, 3) } as CSSProperties}>
       {phone ? (
         <>
           <LineCards rows={rows} columns={shown} labels={Object.fromEntries(shown.map((column) => [column.colId, labelOf(column, layout)]))} writes={writes} onInput={(row, columnId, input) => queue(row, columnId, input)} onNew={(row, column, typedWords) => {

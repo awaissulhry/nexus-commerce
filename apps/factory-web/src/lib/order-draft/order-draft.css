@@ -385,15 +385,17 @@
    fields, under it the message and the attachments. Layout only, DS tokens only. */
 .fw-ot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--nds-space-10) var(--nds-space-14); align-items: start; min-width: 0; }
 .fw-ot:not(:has(> .fw-ot-pic)) { grid-template-columns: minmax(0, 1fr); }
+.fw-ot-pic { grid-row: span 2; }
 .fw-ot-fields { display: grid; gap: var(--nds-space-10); min-width: 0; }
 .fw-ot-fields > * { min-width: 0; }
 .fw-ot-fields.is-portal { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr); }
 .fw-ot-fields.is-office { grid-template-columns: minmax(0, 1.4fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr); }
-/* owr-s2-40 (prototype q-portal.css:24 `.cmp.open .cmp-in,.cmp-m .inp{min-height:40px;…}`): the fields on top are 40 px. */
+/* Session 2 PR 2 (design 1 and 2 `.inp{height:32px}`, design 6 the phone's 40 px — owr-s2-40's 40 px at every width went): one low row of fields. */
 .fw-ot-fields .nds-field-w > .nds-field:not(.sm, .xs),
 .fw-ot-fields .nds-field-w > .nds-field-row > .nds-field:not(.sm, .xs),
 .fw-ot-fields .nds-field-w > .nds-select:not(.sm, .xs) > select,
-.fw-ot-fields .nds-field-w > .nds-datefield > .nds-listbox-btn { min-height: 40px; }
+.fw-ot-fields .nds-field-w > .nds-datefield > .nds-listbox-btn { min-height: 32px; }
+.fw-ot-letter textarea { height: 44px; }
 .fw-ot-letter { grid-column: 2; display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; }
 .fw-ot:not(:has(> .fw-ot-pic)) > .fw-ot-letter { grid-column: 1; }
 .fw-ot-files { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); min-width: 0; }
@@ -409,23 +411,37 @@
   .fw-ot-fields > .nds-field-w:has(#od-subject) { grid-column: 1 / -1; }
 }
 @media (max-width: 719px) {
+  .fw-ot-fields .nds-field-w > .nds-field:not(.sm, .xs),
+  .fw-ot-fields .nds-field-w > .nds-select:not(.sm, .xs) > select,
+  .fw-ot-fields .nds-field-w > .nds-datefield > .nds-listbox-btn { min-height: 40px; }
+  .fw-ot-letter textarea { height: 72px; }
   .fw-ot, .fw-ot:has(> .fw-ot-pic) { grid-template-columns: minmax(0, 1fr); }
   .fw-ot-letter { grid-column: 1; }
   .fw-ot-fields > .fw-ot-customer, .fw-ot-fields > .nds-field-w:last-child { grid-column: 1 / -1; }
 }
 
-/* THE NEW ORDER WINDOW (DraftWindow, design 1): nearly the whole screen; the mail part, then the lines edge to edge, filling what is left.
-   The body scrolls when the room is too low. Layout only, DS tokens only. */
+/* THE NEW ORDER WINDOW (DraftWindow, design 1): nearly the whole width, from the top, as high as what it holds and no higher than the
+   screen: the mail part, then the lines edge to edge; more lines scroll in the grid. Layout only, DS tokens only. */
 .nds-modal.full.fw-wsh-full:has(.fw-odw) { width: calc(100vw - 36px); }
+@media (min-width: 720px) {
+  .nds-backdrop:has(> .nds-modal.fw-wsh-full .fw-odw) { align-items: flex-start; }
+  .nds-modal.full.fw-wsh-full:has(.fw-odw) { height: auto; }
+  .nds-modal.full.fw-wsh-full:has(.fw-odw) > .nds-modal-h { padding: 12px 18px; }
+  .nds-modal.fw-wsh:has(.fw-odw) > .nds-modal-h > .nds-modal-hl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--nds-space-10); }
+  .nds-modal.fw-wsh:has(.fw-odw) > .nds-modal-f { padding: 12px 18px; }
+  .nds-modal.fw-wsh:has(.fw-odw) > .nds-modal-f .nds-btn { min-height: var(--nds-control-h-md); padding-inline: var(--nds-space-12); border-radius: var(--nds-radius-md); }
+}
 .nds-modal.full.fw-wsh-full > .nds-modal-b:has(> .fw-wsh-body > .fw-odw) { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .nds-modal.full.fw-wsh-full > .nds-modal-b > .fw-wsh-body:has(> .fw-odw) { flex: 1 1 auto; min-height: 0; }
 .fw-wsh-body > .fw-odw { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .fw-odw { display: flex; flex-direction: column; min-width: 0; }
-.fw-odw > :not(.fw-odw-lines) { margin: var(--nds-space-12) var(--nds-space-16) 0; }
+.fw-odw > :not(.fw-odw-lines) { margin: var(--nds-space-14) 18px 0; }
 .fw-odw > .fw-ot { padding-bottom: var(--nds-space-12); }
-.fw-odw-lines { flex: 1 0 auto; display: flex; flex-direction: column; min-width: 0; min-height: 420px; border-top: 1px solid var(--nds-border-subtle); }
-.fw-odw-lines > .fw-lg { flex: 1 1 auto; }
+.fw-odw-lines { flex: 0 1 auto; display: flex; flex-direction: column; min-width: 0; min-height: 300px; border-top: 1px solid var(--nds-border-subtle); }
+.fw-odw-lines > .fw-lg { flex: 0 1 auto; min-height: 0; }
+.fw-odw-lines > .fw-lg > .nds-grid-sheet { flex: 0 1 auto; max-height: none; min-height: 0; }
 .fw-odw > .fw-odw-panels { padding-bottom: var(--nds-space-12); }
+.fw-odw > .fw-odw-panels:empty { display: none; }
 .fw-odw-drafts { display: flex; flex-direction: column; gap: var(--nds-space-4); }
 .fw-odw-draftlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--nds-space-4); }
 .fw-odw-draftlist li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
@@ -459,20 +475,19 @@
 .fw-odw-askfoot { font-size: var(--nds-font-size-md); color: var(--nds-text-strong); }
 
 /* the head: the name, then "Saves when you type" (or why a field was not saved), "Drafts n" — one line; a phone says "Saved" */
-.nds-modal.fw-wsh:has(.fw-odw) > .nds-modal-h .nds-modal-title { display: inline; }
 .fw-odw-headline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
 .fw-odw-headline .fw-odw-draftsbtn { min-height: 0; padding-block: var(--nds-space-2); }
 .fw-odw-savedtag { display: none; }
 /* the foot: "Still open n", "Only a subject is needed.", then Delete draft · Save and close · Send to the factory */
 .nds-modal-f:has(> .fw-wsh-more .fw-odw-only) > .grow { display: none; }
 .fw-wsh-more:has(.fw-odw-only) { display: flex; flex: 1 1 auto; align-items: center; gap: var(--nds-space-8); min-width: 0; }
-.fw-od-stillmenu { background: var(--nds-warning-soft); color: var(--nds-warning-text); border-radius: var(--nds-radius-full); }
+.fw-od-stillmenu > .nds-btn, .nds-modal.fw-wsh:has(.fw-odw) > .nds-modal-f .fw-od-stillmenu > .nds-btn { min-height: 24px; padding: 0 var(--nds-space-10); border-color: transparent; border-radius: var(--nds-radius-full); background: var(--nds-warning-soft); color: var(--nds-warning-text); }
 .fw-odw-addlines, .fw-odw-phoneend { display: none; }
 /* a phone (design 6): the foot is "Add lines" and "Send"; what is still open and "Delete draft" stand at the end of the page */
 @media (max-width: 719px) {
   .fw-odw-types, .fw-odw-small.nds-btn { display: none; }
   .fw-odw-savedtag { display: inline-flex; }
-  .fw-odw-lines { min-height: 0; padding: var(--nds-space-12) var(--nds-space-16); }
+  .fw-odw-lines { flex: none; min-height: 0; padding: var(--nds-space-12) var(--nds-space-16); }
   .fw-odw > .fw-odw-phoneend { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); padding-bottom: var(--nds-space-16); }
   .nds-modal.fw-wsh:has(.fw-odw):not(:has(.fw-odw-askfoot)) > .nds-modal-f { flex-direction: row; align-items: center; }
   .nds-modal.fw-wsh:has(.fw-odw):not(:has(.fw-odw-askfoot)) > .nds-modal-f > :not(.fw-odw-addlines, :last-child) { display: none; }
@@ -519,7 +534,5 @@
 /* owr-s2-17: a file over the window — its dashed edge (prototype v2.css:832 `.cmp.drop`). */
 .fw-odw.is-drop { outline: 3px dashed var(--nds-primary); outline-offset: -6px; border-radius: var(--nds-radius-lg); }
 
-/* ---- the office's draft (design 2): the mail's fields, then the lines edge to edge under them, as high as the screen leaves ---- */
-.fw-od-lines { display: flex; flex-direction: column; min-width: 0; min-height: max(420px, calc(100vh - 340px)); }
-.fw-od-lines > .fw-lg { flex: 1 1 auto; }
-@media (max-width: 719px) { .fw-od-lines { min-height: 0; } }
+/* ---- the office's draft (design 2): the mail's fields, then the lines edge to edge under them ---- */
+.fw-od-lines { min-width: 0; }
