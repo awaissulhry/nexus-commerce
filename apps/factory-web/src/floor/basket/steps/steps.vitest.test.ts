@@ -7,7 +7,7 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import type { BasketStep } from '../api'
 import { CUTTING, PACKING, PATCH, QUALITY, route, STITCHING } from '../fixtures'
 import { deptOf } from '../model'
-import { GIVE_UNDO_MS, takeBackSaid, undoGroupsOf, UndoStore } from '../undo/store'
+import { SCAN_UNDO_MS, undoGroupsOf, UndoStore } from '../undo/store'
 import { UNDO_WINDOW_MS } from '../../tasks/scans/model'
 import { UndoBar } from '../undo/view/UndoBar'
 import { chosenOf, editsOf, EMPTY_DRAFT, hereDepartmentOf, manyRowsOf, planMany, planOne, READY_KEY, routeViewOf, savedLinesOf, stepRowsOf, turnStep, type ManyBasket } from './model'
@@ -176,8 +176,8 @@ describe('ONE Undo bar', () => {
   const draw = (element: ReactElement, locale: (typeof LOCALES)[number] = 'en') => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', 'floor-basket']) }, element))
 
   // owr-s5-2 step 2 (P/fsteps.js fundoBar `l.give`, undoLast: taken back to nobody): moved to the new truth — a give nobody held has
-  // Undo too (this phone's take-back) while its Undo time lasts; after it, the bar says what was done with only the cross.
-  it('a group says how many and offers Undo; a give nobody held before offers Undo too, until its Undo time is over', () => {
+  // Undo too. S5 N25 (pin moved): at any time of the day — a take back has no two minutes any more (../undo/hand.ts).
+  it('a group says how many and offers Undo; a give nobody held before offers Undo too', () => {
     const many = draw(createElement(UndoBar, { model: { entry: { kind: 'move', groupIds: ['g1'], code: null, count: 3, from: null, to: deptOf(QUALITY, 'en'), toReady: false }, busy: false, said: null }, onUndo: () => undefined, onClose: () => undefined }))
     expect(many).toContain('3 baskets')
     expect(many).toContain('Undo')
@@ -189,62 +189,21 @@ describe('ONE Undo bar', () => {
     expect(give).toContain('>PP<')
     expect(give).toContain('>Undo<')
     expect(give).toContain('lucide-rotate-ccw')
-    const over = draw(createElement(UndoBar, { model: { entry: { ...nobody, expired: true }, busy: false, said: null }, onUndo: () => undefined, onClose: () => undefined }))
-    expect(over).toContain('<bdi>Petra</bdi>')
-    expect(over).not.toContain('>Undo<')
-    expect(over).toContain('aria-label="Close"')
   })
 
-  it('owr-s5-2: a give nobody held keeps its Undo for GIVE_UNDO_MS (before the server\'s own end), then the bar keeps it without Undo', () => {
+  it('S5 N25 (pin moved; was owr-s5-2): a give keeps its Undo on the bar as long as it is the last change — a scan\'s Undo time never ends it', () => {
     vi.useFakeTimers()
     try {
       const store = new UndoStore()
-      store.put('w1', { kind: 'give', code: 'B-0431', from: null, to: 'Person 2', assignment: { id: 'a1', version: 1 }, backTo: null })
-      expect(GIVE_UNDO_MS).toBeLessThan(UNDO_WINDOW_MS)
-      vi.advanceTimersByTime(GIVE_UNDO_MS - 1)
-      expect(store.getSnapshot().entry).toMatchObject({ kind: 'give', code: 'B-0431' })
-      expect(store.getSnapshot().entry).not.toHaveProperty('expired', true)
-      vi.advanceTimersByTime(1)
-      expect(store.getSnapshot().entry).toMatchObject({ kind: 'give', expired: true })
-      // A give that had a holder keeps today's Undo (the reassign back): no end on the bar.
-      store.put('w1', { kind: 'give', code: 'B-0405', from: 'Person 1', to: 'Person 2', assignment: { id: 'a2', version: 1 }, backTo: 'p1' })
-      vi.advanceTimersByTime(GIVE_UNDO_MS * 2)
-      expect(store.getSnapshot().entry).not.toHaveProperty('expired', true)
-      // An older give's end never touches the newer entry.
-      store.put('w1', { kind: 'give', code: 'B-0500', from: null, to: 'Person 3', assignment: { id: 'a3', version: 1 }, backTo: null })
-      vi.advanceTimersByTime(GIVE_UNDO_MS - 10)
-      store.put('w1', { kind: 'move', groupIds: ['g9'], code: 'B-0501', count: 1, from: null, to: null, toReady: true })
-      vi.advanceTimersByTime(20)
-      expect(store.getSnapshot().entry).toMatchObject({ kind: 'move', code: 'B-0501' })
+      expect(SCAN_UNDO_MS).toBeLessThan(UNDO_WINDOW_MS)
+      for (const backTo of [null, 'p1']) {
+        store.put('w1', { kind: 'give', code: 'B-0431', from: null, to: 'Person 2', assignment: { id: 'a1', version: 1 }, bundleId: 'b1', backTo })
+        vi.advanceTimersByTime(SCAN_UNDO_MS * 3)
+        expect(store.getSnapshot().entry).toMatchObject({ kind: 'give', code: 'B-0431' })
+        expect(store.getSnapshot().entry).not.toHaveProperty('expired', true)
+      }
     } finally {
       vi.useRealTimers()
-    }
-  })
-
-  it('owr-s5-2: the take-back\'s answers — too late and not this phone\'s close the bar and say so; changed says the design\'s "moved"', () => {
-    const store = new UndoStore()
-    const give = { kind: 'give' as const, code: 'B-0431', from: null, to: 'Person 2', assignment: { id: 'a1', version: 1 }, backTo: null }
-    for (const said of ['late', 'notYours'] as const) {
-      store.put('w1', give)
-      store.finish(said)
-      expect(store.getSnapshot()).toMatchObject({ entry: null, said })
-    }
-    const refused = (code: string) => ({ kind: 'refused' as const, code, message: 'English words', fix: null })
-    expect(takeBackSaid(refused('TOO_LATE'))).toBe('late')
-    expect(takeBackSaid(refused('NOT_YOURS'))).toBe('notYours')
-    expect(takeBackSaid(refused('CHANGED'))).toBe('moved')
-    expect(takeBackSaid(refused('PAST_DAY'))).toBe('failed')
-    expect(takeBackSaid({ kind: 'conflict', message: null })).toBe('moved')
-    expect(takeBackSaid({ kind: 'notFound' })).toBe('moved')
-    expect(takeBackSaid({ kind: 'offline' })).toBe('failed')
-    for (const said of ['late', 'notYours'] as const) {
-      for (const locale of LOCALES) {
-        const html = draw(createElement(UndoBar, { model: { entry: null, busy: false, said }, onUndo: () => undefined, onClose: () => undefined }), locale)
-        const words = messagesFor(locale, ['floor-basket'])['floor-basket']![`undo.${said}`]!
-        expect(words.length).toBeGreaterThan(0)
-        expect(html).toContain(words.replace(/'/g, '&#x27;'))
-        expect(html).not.toContain(`undo.${said}`)
-      }
     }
   })
 

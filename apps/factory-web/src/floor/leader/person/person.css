@@ -1,0 +1,281 @@
+/* S5 N25 (owner round 2026-12-17; pictures floor-person, floor-donefor) — the person window and its Start for / Done for sheet: the
+   floor's window (shell `fw-floor-dialog`: a sheet on a phone, 640 px on a tablet), by DS tokens only. */
+
+/* the head: the person's face (or the act's icon) beside the name and the grey line under it */
+.fw-floor-dialog.fw-ld-pw .nds-modal-hl {
+  position: relative;
+  min-height: 2.75rem;
+  padding-inline-start: calc(2.5rem + var(--nds-space-12));
+}
+.fw-ld-pw-face {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+  display: inline-flex;
+}
+.fw-ld-pw-face .fw-ppic {
+  width: 2.5rem;
+  height: 2.5rem;
+  --fw-ppic-letters: calc(2.5rem * 0.38);
+}
+.fw-ld-pw-icon {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+}
+.fw-ld-pw-icon > svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.fw-ld-pw-what {
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-md-minus);
+}
+.fw-floor-dialog-body.fw-ld-pw-body {
+  gap: var(--nds-space-12);
+}
+
+/* has now: one card, a row a basket; the one tapped stands on the primary tint with its four acts */
+.fw-ld-pw-holds {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-2xl);
+}
+.fw-ld-pw-basket + .fw-ld-pw-basket {
+  border-top: 1px solid var(--nds-border-subtle);
+}
+.fw-ld-pw-basket.is-open {
+  background: var(--nds-primary-soft);
+}
+.nds-floor-btn.fw-ld-pw-row {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 3.75rem;
+  padding: var(--nds-space-10);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: start;
+}
+.fw-ld-pw-row > .nds-floor-btn-label {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+.nds-floor-btn.fw-ld-pw-row:focus-visible {
+  outline-offset: calc(var(--nds-density-focus-w) * -1);
+}
+.fw-ld-pw-text {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 2px;
+  min-width: 0;
+}
+.fw-ld-pw-code {
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-ld-pw-sub {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-base);
+  font-weight: var(--nds-font-weight-medium);
+}
+.fw-ld-chip.fw-ld-pw-dept {
+  flex: none;
+  gap: var(--nds-space-6);
+  min-height: 1.5rem;
+  padding: 2px var(--nds-space-10) 2px 3px;
+  border: 1px solid var(--fw-dept-rule, var(--nds-border));
+  font-size: var(--nds-font-size-sm);
+}
+[dir='rtl'] .fw-ld-chip.fw-ld-pw-dept {
+  padding: 2px 3px 2px var(--nds-space-10);
+}
+.fw-ld-pw-dept .fw-ld-disc {
+  width: 1.25rem;
+  height: 1.25rem;
+  font-size: var(--nds-font-size-xs);
+}
+
+/* the four acts, 2 × 2: the icon over its words */
+.fw-ld-pw-acts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: var(--nds-space-8);
+  padding: 0 var(--nds-space-10) var(--nds-space-10);
+}
+.fw-ld-pw-acts > .nds-floor-btn {
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  min-width: 0;
+  min-height: 3.5rem;
+  padding: var(--nds-space-6) var(--nds-space-4);
+  font-size: var(--nds-font-size-md-minus);
+  text-align: center;
+}
+.fw-ld-pw-acts .nds-floor-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.fw-ld-pw-held {
+  margin: 0;
+  padding: 0 var(--nds-space-12) var(--nds-space-10);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-base);
+}
+.nds-floor-btn.fw-ld-pw-back {
+  color: var(--nds-danger-text);
+}
+.nds-floor-btn.fw-ld-pw-all {
+  align-self: flex-start;
+  padding-inline: var(--nds-space-8);
+  font-size: var(--nds-font-size-md);
+}
+
+/* what a take back does not do (the lead's line, under its buttons) */
+.fw-ld-pw-note {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-base);
+}
+
+/* give more: two equal buttons; the foot */
+.fw-ld-pw-more {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: var(--nds-space-8);
+}
+.fw-ld-pw-more > .nds-floor-btn {
+  gap: var(--nds-space-6);
+  min-width: 0;
+  padding-inline: var(--nds-space-4);
+  font-size: var(--nds-font-size-md);
+}
+.fw-ld-pw-more .nds-floor-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.fw-ld-pw-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+}
+.fw-ld-pw-foot > button {
+  flex: none;
+  white-space: nowrap;
+}
+.fw-ld-pw-kept {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-base);
+}
+.fw-ld-pw-kept > svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+/* Done for: the pieces, − n of m + in one box */
+.fw-ld-pw-field {
+  display: grid;
+  gap: var(--nds-space-6);
+}
+.fw-ld-pw-label {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-md-minus);
+  font-weight: var(--nds-font-weight-bold);
+}
+.fw-ld-pw-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-6);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-xl);
+}
+.fw-ld-pw-n {
+  font-size: 1.375rem;
+  font-weight: var(--nds-font-weight-extrabold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* why: the DS ReasonGrid with its tiles low (the icon beside the word, two a row) and the question small, as the picture */
+.fw-ld-pw-why .nds-floor-reasons {
+  gap: var(--nds-space-6);
+}
+.fw-ld-pw-why .nds-floor-reasons-label {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-md-minus);
+}
+.fw-ld-pw-why .nds-floor-reasons-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: var(--nds-space-8);
+}
+.fw-ld-pw-why .nds-floor-reason {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: 'art label';
+  grid-template-rows: 1fr;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-height: 3.5rem;
+  padding: var(--nds-space-8);
+  border-width: 1.5px;
+  border-radius: var(--nds-radius-xl);
+  box-shadow: none;
+}
+.fw-ld-pw-why .nds-floor-reason[aria-checked='true'] {
+  border-color: var(--nds-primary);
+  background: var(--nds-primary-soft);
+  box-shadow: inset 0 0 0 1px var(--nds-primary);
+}
+.fw-ld-pw-why .nds-floor-reason-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+.fw-ld-pw-why .nds-floor-reason-label {
+  align-self: center;
+  font-size: var(--nds-font-size-md-minus);
+}
+.fw-ld-pw-why .nds-floor-reason-tick {
+  display: none;
+}
+
+/* what the record says */
+.fw-ld-pw-marked {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-10);
+  margin: 0;
+  padding: var(--nds-space-10) var(--nds-space-14);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-info-soft);
+  color: var(--nds-info-text);
+  font-size: var(--nds-font-size-md-minus);
+}
+.fw-ld-pw-marked > svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-top: 2px;
+}

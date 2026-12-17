@@ -1125,6 +1125,17 @@ button.fw-bk-stepbar:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* S5 N25: an act with people (a give, a take back, Start for, Done for) on a phone: the whole first names instead of the basket's picture
+   ("Petra → Omar", never "P. → O."); the basket's name stands over them. */
+@container nds-floor-frame (max-width: 479.98px) {
+  .fw-fdock > .fw-bk-undo:has(.fw-bk-undo-way > .fw-rw-who) > .fw-bk-undo-pic {
+    display: none;
+  }
+  /* "Petra → Omar", "Omar → Taken back": the names without the letters */
+  .fw-fdock .fw-bk-undo-way:has(> svg) > .fw-rw-who > .fw-ppic {
+    display: none;
+  }
+}
 .fw-bk-undo-said {
   flex: 1 1 100%;
   font-size: var(--nds-density-font-label);

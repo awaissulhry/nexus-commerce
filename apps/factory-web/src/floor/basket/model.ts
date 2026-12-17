@@ -259,7 +259,9 @@ export const startRouteOf = (view: Pick<BasketView, 'work'>): 'start' | 'resume'
 export interface HomeLists {
   /** ONE list: what is new for this person (news not opened on this device; a leader's waiting problems and asks). */
   readonly forYou: readonly ForYouItem[]
-  /** The baskets in this department: "Do this first" on top, then a problem, then the ones being worked on. */
+  /** S5 N25 (owner round 2026-12-17): the baskets given to this person today, at any department: first on the phone. */
+  readonly given: readonly BasketRow[]
+  /** The other baskets in this department: "Do this first" on top, then a problem, then the ones being worked on. */
   readonly here: readonly BasketRow[]
   /** The baskets whose next step is here (read only). */
   readonly next: readonly BasketRow[]
@@ -269,10 +271,15 @@ const rank = (row: BasketRow): number => (row.flags.first ? 0 : row.flags.proble
 
 /** owr-s5-19 step 12: `gotIt` — this device's "Got it" marks (a changed design got here leaves For you). */
 export function homeOf(home: BasketHome, seen: readonly string[], gotIt: readonly string[] = []): HomeLists {
+  const byRank = (a: BasketRow, b: BasketRow): number => rank(a) - rank(b) || a.code.localeCompare(b.code)
+  // S5 N25: a given basket stands once, at the top (an older server sends no `given`: its rows stay where they were).
+  const given = [...(home.given ?? [])].sort(byRank)
+  const first = new Set(given.map((row) => row.bundleId))
   return {
     forYou: unseenForYou(home.forYou, seen, gotIt).sort((a, b) => b.at.localeCompare(a.at)),
-    here: [...home.here].sort((a, b) => rank(a) - rank(b) || a.code.localeCompare(b.code)),
-    next: [...home.comingNext].sort((a, b) => a.code.localeCompare(b.code)),
+    given,
+    here: home.here.filter((row) => !first.has(row.bundleId)).sort(byRank),
+    next: home.comingNext.filter((row) => !first.has(row.bundleId)).sort((a, b) => a.code.localeCompare(b.code)),
   }
 }
 

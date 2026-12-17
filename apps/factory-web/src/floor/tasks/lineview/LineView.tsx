@@ -5,11 +5,12 @@ import { useConfirmFeedback } from '@nexus/ui/floor'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useFloorListUpdates } from '@nexus/ui/floor/FloorListUpdates/index'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { useT } from '../../../lib/i18n/provider'
 import { useLiveChanges } from '../../../record-panels/live'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { useFloorKeys } from '../../keys'
 import { AsOfMemory } from '../shared/as-of'
-import { kindReasonOf, otherKindAlone } from '../shared/anyway'
+import { anywayWarningsOf, kindReasonOf, knownWords, otherKindAlone } from '../shared/anyway'
 import { queuedView } from '../shared/queued'
 import { floorStepUp, steppedUp } from '../shared/step-up'
 import type { TaskOutcome, TaskProblem } from '../shared/task-api'
@@ -76,6 +77,7 @@ import {
   rejectTiles,
   SCAN_ON_BEHALF,
   selectedCall,
+  TEAM_WARNINGS,
   toggleTopic,
   waitingItems,
   waitingKey,
@@ -136,6 +138,7 @@ const value = <T,>(answer: TaskOutcome<T>): T | null => (answer.ok ? answer.valu
 
 export function FloorLineView() {
   const store = useFloor()
+  const t = useT('floor-lineview')
   const router = useFloorRouter()
   const feedback = useConfirmFeedback()
   const { frame, onFrame } = store.frame('tile.lineview', { showHome: true })
@@ -483,12 +486,14 @@ export function FloorLineView() {
   /**
    * The entry, online first. owr-a-gh-floor-data-4: `kindReason` — sent again with the reason it is done at this station (the window's;
    * a NEW entry: the refused one wrote nothing); a first try refused OTHER_KIND alone opens that window (the refusal stays under it).
+   * S5 N25 (G8): another team's bundle or person asks the same way; its `override` goes online only (from the queue, the entry's own
+   * reason passes those two). What one window passed stays passed while the other asks.
    */
-  const sendEntry = async (kindReason?: string) => {
+  const sendEntry = async (kindReason?: string, override?: OverrideInput) => {
     const now = current.current
     if (now.kind !== 'behalf' || now.busy || behalfHeld(now.draft, now.options)) return
     // The window closes first (BASE owr-b-66), then the entry goes.
-    const shown = { ...now, kindAnyway: false }
+    const shown = { ...now, kindAnyway: false, teamAnyway: null, passed: { ...(kindReason ? { kindReason } : {}), ...(override ? { override } : {}) } }
     const body = { ...behalfPayload(shown.draft, shown.options.subject), ...(kindReason ? { kindReason } : {}) }
     // One id for this entry: saved on the tablet after a failed try it goes under the id the try used (queue/online-first.ts).
     const clientScanId = newIdempotencyKey()
@@ -499,7 +504,7 @@ export function FloorLineView() {
     }
     try {
       if (!online) return await saveOnTablet()
-      const report = { ...body, clientScanId }
+      const report = { ...body, clientScanId, ...(override ? { override } : {}) }
       setStep({ ...shown, busy: true, problem: null })
       const done = await reportOnBehalf(api, report, clientScanId)
       if (done.ok) {
@@ -511,6 +516,11 @@ export function FloorLineView() {
       if (!kindReason && otherKindAlone(done.problem)) {
         feedback('warning')
         return setStep({ ...shown, busy: false, problem: done.problem, kindAnyway: true })
+      }
+      const teamWarnings = override ? null : anywayWarningsOf(done.problem, knownWords(TEAM_WARNINGS, t))
+      if (teamWarnings) {
+        feedback('warning')
+        return setStep({ ...shown, busy: false, teamAnyway: teamWarnings })
       }
       feedback('error')
       if (done.problem.kind === 'refused' && isOverridable(done.problem.code)) return setStep({ ...shown, busy: false, stage: 'override', report, override: EMPTY_OVERRIDE, problem: done.problem })
@@ -552,7 +562,7 @@ export function FloorLineView() {
         return setStep({ ...shown, stage: shown.stage === 'pin' && shown.act?.type === 'reject' ? 'reject' : 'look', act: null, problem: null })
       case 'behalf': {
         // owr-a-gh-floor-data-4: the window open — Back closes it and sends nothing.
-        if (shown.kindAnyway) return setStep({ ...shown, kindAnyway: false })
+        if (shown.kindAnyway || shown.teamAnyway) return setStep({ ...shown, kindAnyway: false, teamAnyway: null })
         const before = { station: null, person: 'station', scan: shown.options.subject === 'WORKER' ? 'person' : 'station', operation: 'scan', counts: 'scan', reason: 'counts', override: 'reason', done: null } as const
         const to = before[shown.stage]
         return to ? setStep({ ...shown, stage: to, problem: null }) : toNow()
@@ -617,10 +627,14 @@ export function FloorLineView() {
       // owr-a-gh-floor-data-4: the scan on behalf's window — its Cancel sends nothing; its Enter it sends the entry again with the reason
       // (cut to the API's 200 characters).
       case 'behalfKindClose':
-        if (shown.kind === 'behalf' && !shown.busy) setStep({ ...shown, kindAnyway: false })
+        if (shown.kind === 'behalf' && !shown.busy) setStep({ ...shown, kindAnyway: false, teamAnyway: null })
         return
       case 'behalfKindAnyway':
-        if (shown.kind === 'behalf' && shown.kindAnyway) void sendEntry(kindReasonOf(action.override.reason))
+        if (shown.kind === 'behalf' && shown.kindAnyway) void sendEntry(kindReasonOf(action.override.reason), shown.passed?.override)
+        return
+      // S5 N25 (G8): another team's bundle or person — the entry again with the reason (the kind's reason, when one was given, goes too).
+      case 'behalfTeamAnyway':
+        if (shown.kind === 'behalf' && shown.teamAnyway) void sendEntry(shown.passed?.kindReason, action.override)
         return
       // owr-s5-ov-c4-web (C45): the sheet's Reassign — the held person again, with the reason.
       case 'reassignAnyway':

@@ -163,6 +163,6 @@ describe('owr-a-gh-floor-data-4 — OTHER_KIND: a step of other work than the st
     const container = src('./lineview/LineView.tsx')
     expect(container).toContain('const body = { ...behalfPayload(shown.draft, shown.options.subject), ...(kindReason ? { kindReason } : {}) }')
     expect(container).toContain('if (!kindReason && otherKindAlone(done.problem)) {')
-    expect(container).toContain("if (shown.kind === 'behalf' && shown.kindAnyway) void sendEntry(kindReasonOf(action.override.reason))")
+    expect(container).toContain("if (shown.kind === 'behalf' && shown.kindAnyway) void sendEntry(kindReasonOf(action.override.reason), shown.passed?.override)")
   })
 })

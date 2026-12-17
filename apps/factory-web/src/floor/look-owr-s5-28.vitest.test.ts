@@ -16,7 +16,7 @@ const ruleOf = (css: string, selector: string): string => {
   return css.slice(at + selector.length + 2, css.indexOf('}', at))
 }
 
-describe('step 1 — the leader\'s Team card: the team\'s picture 34 px, its faces 34 px with a 2 px surface ring (W-76 (t)(t2))', () => {
+describe('step 1 — the leader\'s Team card: the team\'s picture 34 px, no faces since S5 N25 (W-76 (t)(t2))', () => {
   const css = src('./leader/leader.css')
   const view = src('./leader/view/LeaderHomeView.tsx')
 
@@ -33,17 +33,10 @@ describe('step 1 — the leader\'s Team card: the team\'s picture 34 px, its fac
     expect(icon).toContain('height: calc(34px * 0.54);')
   })
 
-  it('(t2) the faces: 34 px, letters 0.38 × 34, the 2 px ring of the card\'s surface INSIDE the face (P `.tfaces .av` border), 8 px over', () => {
-    const face = ruleOf(css, '.fw-ld-team-head .fw-ld-faces > .fw-ppic')
-    expect(face).toContain('width: 34px;')
-    expect(face).toContain('height: 34px;')
-    expect(face).toContain('box-shadow: inset 0 0 0 2px var(--nds-surface);')
-    expect(face).toContain('--fw-ppic-letters: calc(34px * 0.38);')
-    // the overlap stays; the old outer ring (it lost to the shared tone rule) is gone
-    const over = ruleOf(css, '.fw-ld-faces > *')
-    expect(over).toContain('margin-inline-start: calc(var(--nds-space-8) * -1);')
-    expect(over).not.toContain('box-shadow')
-    expect(view).toContain('<PeoplePicture key={person.key} source={{ name: person.label }} size="md" nameBeside />')
+  it('(t2) S5 N25 (pin moved; the Owner\'s picture floor-team): the team card names the team and counts its orders, baskets and people — no row of faces', () => {
+    expect(css).not.toContain('fw-ld-faces')
+    expect(view).not.toContain('fw-ld-faces')
+    expect(view).toContain("tb('leader.teamPeople', { count: model.load.people })")
   })
 })
 

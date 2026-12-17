@@ -7,10 +7,11 @@ import { ApiError } from '../../lib/api/errors'
 import { FloorWordsProvider } from '../../lib/floor-words/provider'
 import { CATALOGUE, messagesFor, URDU } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
-import { giveBasket } from '../basket/api'
+import { giveBasketRequest, giveOrderRequest, widerOverride } from '../../lib/team-hand/requests'
+import { sendHand } from '../basket/api'
 import { taskProblemOf, type TaskProblem } from '../tasks/shared/task-api'
 import { floorOverrideReason, FloorDoItAnyway } from '../tasks/shared/view/FloorDoItAnyway'
-import { giveWarningsOf } from './give'
+import { giveWarningsOf, newWarningsOf } from './give'
 
 /**
  * owr-s5-ov-c4-web (design/finish-audit-2026-12-03/BLOCKS.md § 2 row C45; P/fsteps.js:149-151 ftoModal, P/fplus.js:168 fgive; main's yes of
@@ -70,12 +71,12 @@ describe('owr-s5-ov-c4-web (C45) — which answer opens the window', () => {
 describe('owr-s5-ov-c4-web (C45) — the same give again, with the reason', () => {
   it('TYPE "Other" words, THEN Give it to Petra: the first give, then the SAME body + override with the typed words', async () => {
     const tl = office([passable(['NOT_QUALIFIED']), GIVEN])
-    const first = await giveBasket(tl.api, 'wrk-petra', 'bnd-0431')
+    const first = await sendHand(tl.api, giveBasketRequest('wrk-petra', ['bnd-0431']))
     const warnings = giveWarningsOf(problemOf(first), (key) => fb('en', key))!
     const typed = '  She covers cutting this morning, I watch her  '
     const reason = floorOverrideReason('OTHER', typed)!
     expect(reason).toBe('Other (say why): She covers cutting this morning, I watch her')
-    const second = await giveBasket(tl.api, 'wrk-petra', 'bnd-0431', { reason, codes: warnings.map((warning) => warning.code) })
+    const second = await sendHand(tl.api, giveBasketRequest('wrk-petra', ['bnd-0431'], { reason, codes: warnings.map((warning) => warning.code) }))
     expect(second).toEqual({ ok: true, value: GIVEN })
     expect(tl.writes).toEqual([
       { path: '/production/dispatch/assignments', body: { workerId: 'wrk-petra', bundleIds: ['bnd-0431'] } },
@@ -85,8 +86,29 @@ describe('owr-s5-ov-c4-web (C45) — the same give again, with the reason', () =
 
   it('a tile is a reason at once: "Helping another line"', async () => {
     const tl = office([GIVEN])
-    await giveBasket(tl.api, 'wrk-petra', 'bnd-0431', { reason: floorOverrideReason('COVERING_LINE', '')!, codes: ['NOT_QUALIFIED'] })
+    await sendHand(tl.api, giveBasketRequest('wrk-petra', ['bnd-0431'], { reason: floorOverrideReason('COVERING_LINE', '')!, codes: ['NOT_QUALIFIED'] }))
     expect(tl.writes[0]!.body).toEqual({ workerId: 'wrk-petra', bundleIds: ['bnd-0431'], override: { reason: 'Helping another line', codes: ['NOT_QUALIFIED'] } })
+  })
+
+  it('S5 N25: someone works on it, another team\'s basket or person — each in the floor\'s words; a restricted order stays a refusal', () => {
+    const codes = ['TAKE_OVER_RUNNING', 'BASKET_OTHER_TEAM', 'PERSON_OTHER_TEAM']
+    expect(giveWarningsOf(taskProblemOf(passable(codes)), (key) => fb('en', key))!.map((warning) => warning.words)).toEqual(codes.map((code) => fb('en', `anyway.${code}`)))
+    const restricted = new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'refusal/RESTRICTED_OTHER_TEAM', message: 'x' }])
+    expect(giveWarningsOf(taskProblemOf(restricted), (key) => fb('en', key))).toBeNull()
+  })
+
+  it('S5 N25: a whole order asks its warnings step by step — only the new ones, the codes grow; the same one twice opens no window', async () => {
+    const DONE = { groupId: 'grp-1', gives: [{ bundleIds: ['b-1', 'b-2'] }], ready: [], already: [] }
+    const tl = office([passable(['NOT_QUALIFIED']), passable(['NOT_QUALIFIED', 'TAKE_OVER_RUNNING']), DONE])
+    const say = (key: string) => fb('en', key)
+    const first = newWarningsOf(giveWarningsOf(problemOf(await sendHand(tl.api, giveOrderRequest('so-1', 'wrk-petra'))), say)!, [])
+    const passed = widerOverride(null, first.map((one) => one.code), 'Helping another line')
+    const second = newWarningsOf(giveWarningsOf(problemOf(await sendHand(tl.api, giveOrderRequest('so-1', 'wrk-petra', passed))), say)!, passed.codes)
+    expect(second.map((one) => one.code)).toEqual(['TAKE_OVER_RUNNING'])
+    const answer = await sendHand(tl.api, giveOrderRequest('so-1', 'wrk-petra', widerOverride(passed, second.map((one) => one.code), passed.reason)))
+    expect(answer).toEqual({ ok: true, value: DONE })
+    expect(tl.writes[2]).toEqual({ path: '/production/dispatch/orders/so-1/give', body: { workerId: 'wrk-petra', override: { reason: 'Helping another line', codes: ['NOT_QUALIFIED', 'TAKE_OVER_RUNNING'] } } })
+    expect(newWarningsOf([{ code: 'NOT_QUALIFIED', words: 'x' }], ['NOT_QUALIFIED'])).toEqual([])
   })
 })
 
@@ -114,15 +136,23 @@ describe('owr-s5-ov-c4-web (C45) — the container (pins)', () => {
     expect(container).toContain('open: open && anyway === null,')
     expect(container).toContain('open={open && anyway !== null}')
     expect(container).toContain('onClose={() => setAnyway(null)}')
-    expect(container).toContain('const warnings = giveWarningsOf(answer.problem, tb)')
-    expect(container.match(/giveBasket\(api, held\.personKey, held\.bundleId, override\)/g)).toHaveLength(1)
+    // S5 N25 (pins moved): one way for a basket and a whole order; the window asks only what it did not ask yet, and keeps what it passed.
+    expect(container).toContain('const warnings = newWarningsOf(giveWarningsOf(failed, tb) ?? [], override?.codes ?? [])')
+    expect(container.match(/giveBasketRequest\(give\.personKey, \[give\.bundleId\], override\)/g)).toHaveLength(1)
+    expect(container.match(/giveOrderRequest\(give\.salesOrderId, give\.personKey, override\)/g)).toHaveLength(1)
+    expect(container).toContain('widerOverride(anyway.passed, override.codes, override.reason)')
+  })
+
+  it('S5 N25: the Undo gives it back to who had it, also to a person who took it themselves; it never pauses who started it since', () => {
+    expect(container).toContain('const backTo = answer.value.backTo ?? (holder && holder.key !== person.key ? holder.key : null)')
+    expect(container).toContain('.filter((one) => one !== TAKE_OVER_RUNNING)')
   })
 
   it('the act: online only, the window closes before the give ends as every give does (My record, Undo bar, read again, close)', () => {
-    const send = container.slice(container.indexOf('  const giveAnyway = async'), container.indexOf('  const codeOf ='))
+    const send = container.slice(container.indexOf('  const send = async'), container.indexOf('  /** The give went through'))
     expect(send).toContain("return setSaid(tb('dock.needsNetwork'))")
-    expect(send.indexOf('setAnyway(null)', send.indexOf('giveBasket('))).toBeLessThan(send.indexOf('afterGive('))
-    const given = container.slice(container.indexOf('  const afterGive = '), container.indexOf('  const giveAnyway = async'))
+    expect(send.lastIndexOf('setAnyway(null)')).toBeLessThan(send.indexOf('afterGive('))
+    const given = container.slice(container.indexOf('  const afterGive = '), container.indexOf('  const afterOrder = '))
     expect(given).toContain('addSent(sentEntryOf(FLOOR_GIVE_KIND')
     expect(given).toContain("kind: 'give',")
     expect(given).toContain('onChanged()\n    onClose()')
