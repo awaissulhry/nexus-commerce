@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import type { Typed } from '../../../lib/lines-grid/order/typed'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { ROLE_PERMISSIONS as COMPLAINTS_ROLES } from '../../quality/complaints/demo/fixtures'
 import { designScreen as CUSTOMER } from '../customers/record/fixtures'
@@ -131,9 +132,9 @@ describe('follow-ups 17 + 20: the orders’, the price lists’ and the customer
     }
   })
 
-  // F-OL-05: the Lines tab's draft holds only what the person typed — Sales types no price (no price column), so none is there.
+  // F-OL-05: what is typed in the Lines tab is only the person's own — Sales types no price (no price column), so none is there.
   it('every Sales case of the order and its changes reads no price; a Sales draft on Lines holds no price typed', () => {
-    type RecordCase = { role: string; record?: { can: { price: boolean }; order: { status: string; value?: unknown }; linesTab?: { draft: { lines: Record<string, { price?: string }>; added: { price: string }[] } } | null }; draft?: { can: { price: boolean } } }
+    type RecordCase = { role: string; record?: { can: { price: boolean }; order: { status: string; value?: unknown }; linesTab?: { typed: Typed } | null }; draft?: { can: { price: boolean } } }
     const sales = [...ORDER.cases, ...ORDER_CHANGES.cases].filter((item) => (item.model as RecordCase).role === 'sales')
     expect(sales.length).toBeGreaterThan(80)
     for (const item of sales) {
@@ -141,8 +142,7 @@ describe('follow-ups 17 + 20: the orders’, the price lists’ and the customer
       if (record) {
         expect(record.can.price, item.id).toBe(false)
         expect(JSON.stringify(record.order.value ?? null), item.id).not.toMatch(PRICED)
-        for (const edit of Object.values(record.linesTab?.draft.lines ?? {})) expect(edit.price ?? '', item.id).toBe('')
-        for (const row of record.linesTab?.draft.added ?? []) expect(row.price, item.id).toBe('')
+        for (const write of (record.linesTab?.typed ?? []).flat()) expect(Object.keys(write.cells).filter((cell) => cell.startsWith('price:')), item.id).toEqual([])
       }
       if (draft) expect(draft.can.price, item.id).toBe(false)
     }

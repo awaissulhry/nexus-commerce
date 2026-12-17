@@ -96,12 +96,10 @@ describe('item 4 — the design’s phone band (+ S1-webA’s ask: an option on 
   })
 })
 
-describe('item 5 — the Lines card head on ONE line; no "Notes on the order" line', () => {
-  it('the head: the product, its material tag and "N pieces" in the count chip; the answer line joins the head’s line', () => {
+describe('item 5 — the Lines tab is the one lines grid (session 2 PR 4, pin moved); no "Notes on the order" line', () => {
+  it('the grid stands, its foot counts the lines; the notes are the grid’s own column', () => {
     const html = drawRecord('lines')
-    expect(html).toMatch(/<p class="fw-pord-sec-answer">.*?<span class="fw-pord-sec-n">\d+ pieces?<\/span><\/p>/)
-    expect(read('../customer/orders/view/overview/look.css')).toContain(".fw-pord-tab.is-lm > .fw-pord-sec[id^='line-group-'] .fw-pord-sec-body {\n  flex-flow: row wrap;")
-    // The design's notes are the per-line 💬 column ("Notes of this line", OUT here); the order-wide sentence named nothing to do.
+    expect(html).toContain('class="fw-pord-linessheet"')
     expect(textOf(html)).not.toContain('Notes on the order')
     expect(textOf(drawRecord('lines', 'it'))).not.toContain("Note sull'ordine")
   })

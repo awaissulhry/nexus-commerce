@@ -1,8 +1,11 @@
+import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
+import type { WaitDoors } from '../../../lib/order-waits/model'
 import type { OrderWait } from '../../../lib/order-waits/schema'
+import { render } from '../../../lib/record-thread/parts/testing'
 import { asksCountOf } from './asks-count'
 import type { RequestRowModel } from './overview/model'
-import type { WaitRow } from './view/overview/LookCards'
+import { AsksLook, type WaitRow } from './view/overview/LookCards'
 
 const wait = (kind: string, id: string): OrderWait => ({ kind, label: { it: kind, en: kind }, since: '2026-12-01T10:00:00.000Z', late: false, door: { to: 'APPROVAL', id } })
 const row = (id: string, mark: WaitRow['mark'] = 'file', href?: string): WaitRow => ({ id, mark, text: id, door: href ? { kind: 'link', words: 'Open', href } : null })
@@ -29,5 +32,16 @@ describe('N14 "One number everywhere": Asks & changes on the customer\'s page co
     const told = asksCountOf({ forYou: [], onOther: [wait('PAYMENT_NOTICE', 'n1')] }, rows)
     expect([told.you, ids(told.factory), told.also]).toEqual([[], ['told'], []])
     expect(ids(asksCountOf({ forYou: [wait('DEPOSIT', 'd1')], onOther: [] }, { ...rows, factory: [] }).you)).toEqual(['deposit-d1'])
+  })
+})
+
+describe('session 2 PR 4: the new lines asked after Confirm, in "Asks & changes"', () => {
+  it('the page and the window both open the Lines tab from their row; any other wait on the factory has no button in the window', () => {
+    const lines: OrderWait = { ...wait('NEW_LINES', 'o-1'), door: { to: 'LINES', id: 'o-1' } }
+    const doors = { LINES: () => ({ href: '/p/x/orders/o-1?tab=lines' }), APPROVAL: () => ({ href: '/p/x/waiting' }) } as unknown as WaitDoors
+    const draw = (inWindow: boolean) => render(createElement(AsksLook, { requests: null, items: [], you: [], factory: [], waits: { rows: { forYou: [], onOther: [lines, wait('ELSE', 'e-1')] }, doors }, inWindow }), 'en')
+    for (const inWindow of [false, true]) expect(draw(inWindow), String(inWindow)).toContain('href="/p/x/orders/o-1?tab=lines"')
+    expect(draw(false)).toContain('href="/p/x/waiting"')
+    expect(draw(true)).not.toContain('href="/p/x/waiting"')
   })
 })
