@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { AlertCircle, Archive, Check, Download, FileWarning, MoreHorizontal, Plus, QrCode as QrIcon, Search } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -234,24 +234,6 @@ function Machines({ model, actions }: { model: MachinesListModel; actions?: Mach
       return facts.tag ? <Pill tone={words.tone}>{words.text}</Pill> : <span className="fw-pl-sub">{words.text}</span>
     }
     const SiteCell = ({ data }: ICellRendererParams<Machine>) => <span className="fw-pl-code">{data?.siteCode ?? ''}</span>
-    const MoreCell = ({ data }: ICellRendererParams<Machine>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('machines.rowMenu', { machine: data.assetNumber }) }}
-          items={[
-            { id: 'open', label: t('machines.open'), href: href(data) },
-            { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'history', label: t('machineTab.history'), href: `${href(data)}?tab=history` },
-            depth
-              ? { id: 'tag', label: t('machines.printTag'), onSelect: () => act.current?.onOpenTags?.([data]) }
-              : { id: 'tag', label: t('machines.printTag'), href: `${model.prefix}/plant/machines/tags?ids=${encodeURIComponent(data.id)}`, target: '_blank' as const },
-            ...(depth ? [{ id: 'docs', label: d('tab.docs'), href: `${href(data)}?tab=docs` }, { id: 'status', label: d('tab.status'), href: `${href(data)}?tab=status` }] : []),
-            ...(data.status !== 'RETIRED' ? [{ id: 'report', label: t('requests.report'), href: `${model.prefix}/plant/requests?report=1&machine=${encodeURIComponent(data.id)}` }] : []),
-          ]}
-        />
-      ) : null
     const list: ColDef<Machine>[] = [
       { colId: 'asset', headerName: t('col.asset'), minWidth: 150, flex: 0.8, cellRenderer: AssetCell },
       { colId: 'make', headerName: t('col.make'), minWidth: 170, flex: 1, cellRenderer: MakeCell },
@@ -267,7 +249,19 @@ function Machines({ model, actions }: { model: MachinesListModel; actions?: Mach
           ] satisfies ColDef<Machine>[])
         : []),
       ...(model.can.cost ? [{ colId: 'cost', headerName: t('col.cost'), minWidth: 110, flex: 0.5, type: 'rightAligned', cellRenderer: CostCell } satisfies ColDef<Machine>] : []),
-      { colId: 'more', headerName: t('col.actions'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<Machine>({
+        items: (data) => [
+          { id: 'open', label: t('machines.open'), href: href(data) },
+          { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
+          { id: 'history', label: t('machineTab.history'), href: `${href(data)}?tab=history` },
+          depth
+            ? { id: 'tag', label: t('machines.printTag'), onSelect: () => act.current?.onOpenTags?.([data]) }
+            : { id: 'tag', label: t('machines.printTag'), href: `${model.prefix}/plant/machines/tags?ids=${encodeURIComponent(data.id)}`, target: '_blank' as const },
+          ...(depth ? [{ id: 'docs', label: d('tab.docs'), href: `${href(data)}?tab=docs` }, { id: 'status', label: d('tab.status'), href: `${href(data)}?tab=status` }] : []),
+          ...(data.status !== 'RETIRED' ? [{ id: 'report', label: t('requests.report'), href: `${model.prefix}/plant/requests?report=1&machine=${encodeURIComponent(data.id)}` }] : []),
+        ],
+        menuLabel: (data) => t('machines.rowMenu', { machine: data.assetNumber }),
+      }),
     ]
     if (allSites) list.splice(1, 0, { colId: 'site', headerName: t('col.site'), minWidth: 84, flex: 0.3, cellRenderer: SiteCell })
     return list

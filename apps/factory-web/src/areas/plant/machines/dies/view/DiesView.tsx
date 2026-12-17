@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AlertCircle, Archive, Check, Download, MoreHorizontal, Plus, Search } from 'lucide-react'
 import { Banner, EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Spinner } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
@@ -165,23 +165,6 @@ function Dies({ model, actions }: { model: DiesModel; actions?: DiesActions }) {
     const SupplierCell = ({ data }: ICellRendererParams<Die>) => (data ? <span className="fw-pl-ellipsis" title={data.supplier?.name}>{data.supplier ? data.supplier.code : '—'}</span> : null)
     const CostCell = ({ data }: ICellRendererParams<Die>) => (data ? <Cost minor={data.purchaseCost} /> : null)
     const SiteCell = ({ data }: ICellRendererParams<Die>) => <span className="fw-pl-code">{data?.siteCode ?? ''}</span>
-    const MoreCell = ({ data }: ICellRendererParams<Die>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('dies.rowMenu', { die: data.code }) }}
-          items={[
-            {
-              id: 'retire',
-              label: t('dies.retireOne'),
-              disabled: !canEdit || data.condition === 'RETIRED',
-              ...(!canEdit ? { description: t('held.noManage') } : data.condition === 'RETIRED' ? { description: t('held.alreadyRetired') } : {}),
-              onSelect: () => act.current?.onRetire?.([data]),
-            },
-          ]}
-        />
-      ) : null
     const list: ColDef<Die>[] = [
       { colId: 'code', headerName: t('col.code'), minWidth: 140, flex: 0.7, cellRenderer: CodeCell },
       { colId: 'style', headerName: t('col.style'), minWidth: 150, flex: 0.9, cellRenderer: StyleCell },
@@ -192,7 +175,18 @@ function Dies({ model, actions }: { model: DiesModel; actions?: DiesActions }) {
       ...(model.can.parties ? [{ colId: 'supplier', headerName: t('col.supplier'), minWidth: 110, flex: 0.5, cellRenderer: SupplierCell } satisfies ColDef<Die>] : []),
       ...(model.can.cost ? [{ colId: 'cost', headerName: t('col.cost'), minWidth: 110, flex: 0.5, type: 'rightAligned', cellRenderer: CostCell } satisfies ColDef<Die>] : []),
       { colId: 'condition', headerName: t('col.condition'), minWidth: canEdit ? 170 : 130, flex: 0.7, cellRenderer: ConditionCell },
-      { colId: 'more', headerName: t('col.actions'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<Die>({
+        items: (data) => [
+          {
+            id: 'retire',
+            label: t('dies.retireOne'),
+            disabled: !canEdit || data.condition === 'RETIRED',
+            ...(!canEdit ? { description: t('held.noManage') } : data.condition === 'RETIRED' ? { description: t('held.alreadyRetired') } : {}),
+            onSelect: () => act.current?.onRetire?.([data]),
+          },
+        ],
+        menuLabel: (data) => t('dies.rowMenu', { die: data.code }),
+      }),
     ]
     if (allSites) list.splice(1, 0, { colId: 'site', headerName: t('col.site'), minWidth: 84, flex: 0.3, cellRenderer: SiteCell })
     return list

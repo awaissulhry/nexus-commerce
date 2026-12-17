@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo, useRef } from 'react'
-import { Download, MoreHorizontal, Plus, Search } from 'lucide-react'
-import { Banner, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, Plus, Search } from 'lucide-react'
+import { Banner, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Spinner } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
@@ -62,8 +62,7 @@ function Directory({ model, can, actions }: { model: BodiesModel; can: CertCan; 
     const ScopeCell = ({ data }: ICellRendererParams<NotifiedBody>) => (data ? <ScopeLine check={data.clothing} short /> : null)
     const NandoCell = ({ data }: ICellRendererParams<NotifiedBody>) => (data ? <NandoLink href={nandoHref(data)} number={data.number} short /> : null)
     const StatusCell = ({ data }: ICellRendererParams<NotifiedBody>) => (data ? <Pill tone={data.status === 'ACTIVE' ? 'success' : 'neutral'} dot>{d(`bodies.status.${data.status}`)}</Pill> : null)
-    const ActionsCell = ({ data }: ICellRendererParams<NotifiedBody>) => {
-      if (!data) return null
+    const rowMenu = (data: NotifiedBody): MenuItemDef[] => {
       const held = live.current.manageHeld
       const items: MenuItemDef[] = [
         { id: 'edit', label: d('bodies.row.edit'), onSelect: () => live.current.actions?.onEdit?.(data), ...(held ? { disabled: true, description: held } : {}) },
@@ -72,9 +71,9 @@ function Directory({ model, can, actions }: { model: BodiesModel; can: CertCan; 
           : { id: 'restore', label: d('bodies.row.restore'), onSelect: () => live.current.actions?.onArchive?.(data, 'ACTIVE'), ...(held ? { disabled: true, description: held } : {}) },
       ]
       if (data.nandoUrl) items.push({ id: 'nando', label: d('nando.open', { number: data.number }), href: nandoHref(data) ?? undefined, target: '_blank' })
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': d('bodies.row.menu', { number: data.number }) }} items={items} />
+      return items
     }
-    const column = (colId: string, header: string, cellRenderer: ColDef<NotifiedBody>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }): ColDef<NotifiedBody> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
+    const column = (colId: string, header: string, cellRenderer: ColDef<NotifiedBody>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<NotifiedBody> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       column('number', d('bodies.col.number'), NumberCell, { flex: 0.7, minWidth: 120 }),
       column('name', d('bodies.col.name'), NameCell, { flex: 1.6, minWidth: 180 }),
@@ -82,7 +81,7 @@ function Directory({ model, can, actions }: { model: BodiesModel; can: CertCan; 
       { colId: 'certificates', headerName: d('bodies.col.certificates'), sortable: false, flex: 0.8, minWidth: 120, valueGetter: (params) => (params.data ? d('bodies.certificates', { count: params.data.certificates }) : '') },
       column('nando', d('bodies.col.nando'), NandoCell, { flex: 0.6, minWidth: 96 }),
       column('status', d('bodies.col.status'), StatusCell, { flex: 0.7, minWidth: 104 }),
-      { ...column('actions', d('bodies.col.actions'), ActionsCell, { width: 72, minWidth: 72 }), suppressHeaderMenuButton: true },
+      actionsColumn<NotifiedBody>({ items: rowMenu, menuLabel: (data) => d('bodies.row.menu', { number: data.number }) }),
     ]
   }, [d])
 

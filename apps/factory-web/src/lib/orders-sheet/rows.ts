@@ -276,9 +276,16 @@ export function materialsOf(order: Pick<OrdersSheetOrder, 'lines'>): Array<strin
   return [...new Set(order.lines.map((line) => line.material))]
 }
 
-export type SheetGroup = 'order' | 'production' | 'news' | 'product' | 'act'
+export type SheetGroup = 'order' | 'production' | 'news' | 'product'
 
-export const COLUMN_GROUP: Readonly<Record<SheetColumnId, SheetGroup>> = Object.freeze({
+/**
+ * N12 (the Owner 2026-12-17: "the buttons are cropped … pinned to the right, with proper width"): the sheet's data columns — every column
+ * but `act`. The act column is no data column and no band's: the design system's actionsColumn, last, pinned right (view/SheetCells
+ * `actColumnOf`); the door's column list still names it, so Customise shows or hides it.
+ */
+export type DataColumnId = Exclude<SheetColumnId, 'act'>
+
+export const COLUMN_GROUP: Readonly<Record<DataColumnId, SheetGroup>> = Object.freeze({
   what: 'order',
   customer: 'order',
   wanted: 'order',
@@ -289,19 +296,16 @@ export const COLUMN_GROUP: Readonly<Record<SheetColumnId, SheetGroup>> = Object.
   sizes: 'product',
   pieces: 'product',
   details: 'product',
-  act: 'act',
 })
 
-/**
- * The strip's tone of each group (the grid's group tones: slate, blue, orange, pink). owr-s2-40 (BASE's ask 2026-12-01 09:36, #2478;
- * prototype sheet.js:56 `sheetGroups … act:['slate', '', '']`): the act column's band wears slate too (its 2 px slate line, no words).
- */
-export const GROUP_TONE: Readonly<Record<SheetGroup, string | null>> = Object.freeze({ order: 'slate', product: 'blue', production: 'orange', news: 'pink', act: 'slate' })
+/** The strip's tone of each group (the grid's group tones: slate, blue, orange, pink). */
+export const GROUP_TONE: Readonly<Record<SheetGroup, string | null>> = Object.freeze({ order: 'slate', product: 'blue', production: 'orange', news: 'pink' })
 
-/** The coloured strip: each run of neighbouring columns of one group is one band. */
-export function groupsOf(columns: readonly SheetColumnId[]): Array<{ readonly group: SheetGroup; readonly columns: SheetColumnId[] }> {
-  const out: Array<{ group: SheetGroup; columns: SheetColumnId[] }> = []
+/** The coloured strip: each run of neighbouring data columns of one group is one band (N12: the act column is in none). */
+export function groupsOf(columns: readonly SheetColumnId[]): Array<{ readonly group: SheetGroup; readonly columns: DataColumnId[] }> {
+  const out: Array<{ group: SheetGroup; columns: DataColumnId[] }> = []
   for (const column of columns) {
+    if (column === 'act') continue
     const group = COLUMN_GROUP[column]
     const last = out[out.length - 1]
     if (last && last.group === group) last.columns.push(column)
@@ -311,7 +315,7 @@ export function groupsOf(columns: readonly SheetColumnId[]): Array<{ readonly gr
 }
 
 /** Each column's first width (px); a person pulls the edge of its head to change it. */
-export const COLUMN_WIDTH: Readonly<Record<SheetColumnId, number>> = Object.freeze({ what: 196, customer: 150, wanted: 108, promised: 108, where: 208, news: 250, material: 184, sizes: 170, pieces: 92, details: 196, act: 124 })
+export const COLUMN_WIDTH: Readonly<Record<DataColumnId, number>> = Object.freeze({ what: 196, customer: 150, wanted: 108, promised: 108, where: 208, news: 250, material: 184, sizes: 170, pieces: 92, details: 196 })
 
 /** The pinned first column (the chevron, P / C, the picture, the number, the department, + a piece, the bin). */
 export const IDENTITY_WIDTH: Readonly<Record<SheetKind, number>> = Object.freeze({ office: 312, portal: 276 })

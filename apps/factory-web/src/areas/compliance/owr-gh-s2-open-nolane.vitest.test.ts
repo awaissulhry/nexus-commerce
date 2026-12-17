@@ -91,7 +91,8 @@ describe('owr-gh-s2-open-nolane — V06-P05: the chemicals headers stand whole o
   it('SDS library: "Superseded versions kept" wraps; the widths are those of owr-gh-s2-nl-plant', () => {
     const view = source('../plant/chemicals/view/LibrarySection.tsx')
     expect(view).toMatch(/colId: 'superseded',\n {8}headerName: t\('library\.col\.superseded'\),\n {8}minWidth: 190,\n {8}flex: 1,\n(?: {8}\/\/[^\n]*\n)+ {8}wrapHeaderText: true,\n {8}autoHeaderHeight: true,/)
-    expect(minWidths(view, "{ colId: 'chemical'", 'cellRenderer: ReplaceCell }')).toEqual({ chemical: 220, version: 140, revisedOn: 130, language: 120, superseded: 190, file: 200, replace: 180 })
+    // N12 (Owner 2026-12-17): Replace is the design system's actionsColumn now, as wide as its own button (no width by hand).
+    expect(minWidths(view, "{ colId: 'chemical'", 'actionsColumn<LibraryRow>(')).toEqual({ chemical: 220, version: 140, revisedOn: 130, language: 120, superseded: 190, file: 200 })
     expect(at(words('en', 'plant-chemicals'), 'library.col.superseded')).toBe('Superseded versions kept')
     expect(at(words('it', 'plant-chemicals'), 'library.col.superseded')).toBe('Versioni sostituite conservate')
   })

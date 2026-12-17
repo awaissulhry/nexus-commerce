@@ -1,9 +1,9 @@
 'use client'
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Check, MoreHorizontal, PackagePlus, Trash2 } from 'lucide-react'
-import { Banner, Card, EmptyState, KeyValue, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { AlertCircle, Check, PackagePlus, Trash2 } from 'lucide-react'
+import { Banner, Card, EmptyState, KeyValue } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Spinner } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
@@ -114,15 +114,6 @@ export function LinesTab({ transfer, model, actions }: { transfer: TransferView;
       data ? data.available === null ? <span className="fw-trf-hint">{draftHint(data)}</span> : <Qty value={data.available} uom={data.uom} decimals={4} strong={Number(data.available) < Number(data.quantity)} /> : null
     const draftHint = (line: LineView) => (line.shippedQuantity === null ? t('lines.noPlace') : '—')
     const State = ({ data }: ICellRendererParams<LineView>) => (data ? <LineStatePill state={data.state} /> : null)
-    const More = ({ data }: ICellRendererParams<LineView>) =>
-      data && editable ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('lines.menu', { seq: data.seq }) }}
-          items={[{ id: 'remove', label: t('lines.remove'), tone: 'danger', disabled: offline, description: offline ? t('held.offline') : undefined, onSelect: () => latest.current?.onRemoveLine?.(data.id) }]}
-        />
-      ) : null
     return [
       { colId: 'seq', headerName: t('col.seq'), minWidth: 64, maxWidth: 80, type: 'rightAligned', valueGetter: (params) => params.data?.seq ?? null },
       { colId: 'material', headerName: t('col.material'), minWidth: 180, flex: 1, valueGetter: (params) => (params.data ? `${params.data.item.code} · ${params.data.item.name}` : ''), cellRenderer: Material },
@@ -137,7 +128,10 @@ export function LinesTab({ transfer, model, actions }: { transfer: TransferView;
       { colId: 'available', headerName: t('col.available'), minWidth: 170, flex: 0.5, wrapHeaderText: true, autoHeaderHeight: true, valueGetter: (params) => params.data?.available ?? '', cellRenderer: Available },
       { colId: 'picked', headerName: t('col.picked'), minWidth: 130, flex: 0.5, valueGetter: (params) => params.data?.fromLocation?.code ?? transfer.fromLocation?.code ?? '—' },
       { colId: 'state', headerName: t('col.state'), minWidth: 120, flex: 0.5, valueGetter: (params) => (params.data ? t(`state.${params.data.state}`) : ''), cellRenderer: State },
-      { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: More },
+      actionsColumn<LineView>({
+        items: (data) => (editable ? [{ id: 'remove', label: t('lines.remove'), tone: 'danger', disabled: offline, description: offline ? t('held.offline') : undefined, onSelect: () => latest.current?.onRemoveLine?.(data.id) }] : []),
+        menuLabel: (data) => t('lines.menu', { seq: data.seq }),
+      }),
     ]
   }, [t, editable, offline, transfer.fromLocation])
 

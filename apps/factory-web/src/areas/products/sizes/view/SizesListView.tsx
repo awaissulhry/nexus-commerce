@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Archive, Download, MoreHorizontal, Plus, Search } from 'lucide-react'
-import { Banner, Field, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Archive, Download, Plus, Search } from 'lucide-react'
+import { Banner, Field } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, TokenChip } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -133,32 +133,26 @@ function SizesList({ model, actions }: { model: SizesListViewModel; actions?: Si
         </span>
       ) : null
     const StatusCell = ({ data }: ICellRendererParams<ScaleRow>) => (data ? <Pill tone={STATUS_TONE[data.status]}>{t(`status.${data.status}`)}</Pill> : null)
-    const MoreCell = ({ data }: ICellRendererParams<ScaleRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { code: data.code }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: recordHref(data) },
-            { id: 'tab', label: t('list.openNewTab'), href: recordHref(data), target: '_blank' },
-            { id: 'used', label: t('sizes.list.openUsed'), href: `${recordHref(data)}?tab=whereused` },
-            {
-              id: 'copy',
-              label: t('list.copyCode'),
-              onSelect: () => {
-                void navigator.clipboard?.writeText(data.code).catch(() => undefined)
-              },
-            },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'code', headerName: t('sizes.col.scale'), field: 'code', minWidth: 200, flex: 1.5, cellRenderer: CodeCell },
       { colId: 'sizes', headerName: t('sizes.col.sizes'), field: 'codes', cellDataType: false, minWidth: 200, flex: 2, cellRenderer: SizesCell },
       { colId: 'styles', headerName: t('sizes.col.styles'), field: 'styleCount', minWidth: 150, flex: 1, type: 'rightAligned', cellRenderer: StylesCell },
       { colId: 'status', headerName: t('sizes.col.status'), field: 'status', minWidth: 100, maxWidth: 130, cellRenderer: StatusCell },
-      { colId: 'more', headerName: t('list.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ScaleRow>({
+        items: (data) => [
+          { id: 'open', label: t('list.open'), href: recordHref(data) },
+          { id: 'tab', label: t('list.openNewTab'), href: recordHref(data), target: '_blank' },
+          { id: 'used', label: t('sizes.list.openUsed'), href: `${recordHref(data)}?tab=whereused` },
+          {
+            id: 'copy',
+            label: t('list.copyCode'),
+            onSelect: () => {
+              void navigator.clipboard?.writeText(data.code).catch(() => undefined)
+            },
+          },
+        ],
+        menuLabel: (data) => t('list.rowMenu', { code: data.code }),
+      }),
     ]
   }, [t, recordHref])
 

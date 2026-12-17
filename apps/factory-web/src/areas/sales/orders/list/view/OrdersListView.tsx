@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { ExternalLink, Filter, MoreHorizontal, Plus, Search } from 'lucide-react'
 import { Ruler } from 'lucide-react' // F-SA-221: the made-to-measure mark
 import { Banner, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, SegmentedControl, Select, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -469,7 +469,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
             ),
           },
           whereItIs: { role: 'subtitle' as const, draw: (row: OrderRow) => <QCardChips row={row} t={t} s={s} prefix={model.prefix} doorHref={latest.current.model.doorHref} /> },
-          ...Object.fromEntries(['picture', 'customer', 'subject', 'status', 'brand', 'promised', 'urgency', 'customerUrgency', 'madeToMeasure', 'newMessages', 'more'].map((id) => [id, hidden])),
+          ...Object.fromEntries(['picture', 'customer', 'subject', 'status', 'brand', 'promised', 'urgency', 'customerUrgency', 'madeToMeasure', 'newMessages', 'actions'].map((id) => [id, hidden])),
         }
       }
       const where = (row: OrderRow, half: 'chips' | 'pieces') => <WhereItIsCell row={row} t={t} s={s} half={half} mark={latest.current.model.marks?.[row.id]} prefix={model.prefix} doorHref={latest.current.model.doorHref} />
@@ -1485,8 +1485,8 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
     ...(['production', 'shipments', 'files'] as const).map((tab) => ({ id: `go-${tab}`, label: `${t(`tab.${tab}`)} ›`, href: orderHref(prefix, row, tab) })),
     { id: 'deposit', label: `${t('tab.money')} ›`, href: orderHref(prefix, row, 'money') },
   ]
-  const MoreCell = ({ data }: ICellRendererParams<OrderRow>) => {
-    if (!data) return null
+  // N12: the row's ⋯ items, drawn by the design system's actionsColumn (pinned right, its width measured).
+  const rowItems = (data: OrderRow): MenuItemDef[] => {
     // F-CP-108: the host gives the door (both hosts of the ONE sheet); without it, today's items.
     const steps = act()?.onCommand ? rowStepsOf(data, can, !!latest.current.model.commands?.decide /* cw fx5 (W-21): a decision needs its right */) : []
     // F-CW-301 (10-design §5): Create shipment… among the Next steps, before Close order… — only with shipping.manage, only in a
@@ -1527,26 +1527,19 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
       ...answerItem(data).filter((item) => !(urgencyItems.length > 0 && item.href === askedHref)), // F-CW-302: said once (the urgency group holds it)
       // ---- end F-SA-275
     ]
-    return (
-      <Menu
-        label={<MoreHorizontal size={16} aria-hidden />}
-        align="right"
-        triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.number }) }}
-        items={[
-          { id: 'open', label: t('list.open'), href: orderHref(prefix, data) },
-          { id: 'tab', label: t('list.openNewTab'), href: orderHref(prefix, data), target: '_blank' },
-          // F-CP-108: Next steps (the order page's own heading), after a rule.
-          ...(next.length > 0 ? [{ id: 'sep-next', separator: true }, { id: 'head-next', heading: true, label: t('menu.group.next') }, ...next] : []),
-          ...(urgencyItems.length > 0 ? [{ id: 'sep-urgency', separator: true }, ...urgencyItems] : []), // F-CW-302
-          ...(priority.length > 0 ? [{ id: 'sep-priority', separator: true }, ...priority] : []),
-          { id: 'sep-go', separator: true },
-          ...goToItems(data),
-          ...(rest.length > 0 ? [{ id: 'sep-rest', separator: true }, ...rest] : []),
-          // F-CP-108: Cancel order… last, after a rule (each cancel shows what it stops: one order at a time).
-          ...(cancel ? [{ id: 'sep-danger', separator: true }, stepItem(cancel, data)] : []),
-        ]}
-      />
-    )
+    return [
+      { id: 'open', label: t('list.open'), href: orderHref(prefix, data) },
+      { id: 'tab', label: t('list.openNewTab'), href: orderHref(prefix, data), target: '_blank' },
+      // F-CP-108: Next steps (the order page's own heading), after a rule.
+      ...(next.length > 0 ? [{ id: 'sep-next', separator: true }, { id: 'head-next', heading: true, label: t('menu.group.next') }, ...next] : []),
+      ...(urgencyItems.length > 0 ? [{ id: 'sep-urgency', separator: true }, ...urgencyItems] : []), // F-CW-302
+      ...(priority.length > 0 ? [{ id: 'sep-priority', separator: true }, ...priority] : []),
+      { id: 'sep-go', separator: true },
+      ...goToItems(data),
+      ...(rest.length > 0 ? [{ id: 'sep-rest', separator: true }, ...rest] : []),
+      // F-CP-108: Cancel order… last, after a rule (each cancel shows what it stops: one order at a time).
+      ...(cancel ? [{ id: 'sep-danger', separator: true }, stepItem(cancel, data)] : []),
+    ]
   }
   // ---- end F-CW-204
   // ---- F-SA-275: the production columns (opt-in on Sales › Orders, shown by the customer page's views; their reads only while shown) ----
@@ -1676,9 +1669,9 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
     // F-SA-275: Supervisor — Me / Someone else / Not set, never a name on a list (the work orders' right; held in words without it).
     later({ colId: 'supervisor', headerName: s('col.supervisor'), headerTooltip: s('col.supervisorHint'), minWidth: 104, flex: 0.6, cellRenderer: SupervisorColumn, valueGetter: ({ data }: { data?: OrderRow }) => data?.production?.supervisorMark ?? '' }),
     ...laterColumns, // B-TH-244
-    // cw fx5 (walk W-16): the ⋯ column fits its button whole (it was cut by 8 px in a 64 px column with the grid's padding) and draws
-    // no header word — "More" stays the column's name (a screen reader, Customise). On every host of the sheet.
-    { colId: 'more', headerName: t('col.more'), minWidth: 48, maxWidth: 48, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellClass: 'fw-sheet-more', headerClass: 'fw-sheet-more', cellRenderer: MoreCell },
+    // N12 (Owner 2026-12-17): the ⋯ is the design system's actionsColumn — pinned right, its width measured, its header blank. On every
+    // host of the sheet.
+    actionsColumn<OrderRow>({ items: rowItems, menuLabel: (data) => t('list.rowMenu', { number: data.number }) }),
   ] as ColDef<OrderRow>[])
     // F-SA-276; F-CP-107 (cp-fx16): + the phone card; F-CW-103: + what Customise says of a column that waits for a wider sheet
     .map((column) => withPreset(column, model.preset ?? null, wide, (name, room) => s(`customise.${room}`, { column: name })))
@@ -1696,9 +1689,9 @@ export function orderedByPreset(columns: readonly ColDef<OrderRow>[], preset: Or
     const at = order.indexOf(column.colId ?? '')
     return at < 0 ? order.length : at
   }
-  const body = columns.filter((column) => column.colId !== 'more')
+  const body = columns.filter((column) => column.colId !== 'actions')
   const sorted = body.map((column, index) => ({ column, index })).sort((a, b) => place(a.column) - place(b.column) || a.index - b.index)
-  return [...sorted.map((entry) => entry.column), ...columns.filter((column) => column.colId === 'more')]
+  return [...sorted.map((entry) => entry.column), ...columns.filter((column) => column.colId === 'actions')]
 }
 
 // ---- F-OP-315 (order page walk #24, follow-up 10): Sales › Orders reads at 1440 and 1920 ----------------------------------------------
@@ -1728,7 +1721,7 @@ export const WAIT_FIRST = ['quote', 'season', 'company', 'priority', 'orderDate'
 // cw fx5 (walk W-16): the ⋯ column is counted at what it took before — the 16 px it gave back go to the row's words (flex), never to
 // one more column (Sales › Orders keeps its own ten columns).
 export const rowWidthOf = (columns: readonly ColDef<OrderRow>[]): number =>
-  SELECT_WIDTH + columns.filter((column) => !column.hide).reduce((sum, column) => sum + (column.colId === 'more' ? Math.max(column.minWidth ?? 0, MORE_WAS) : (column.minWidth ?? 0)), 0)
+  SELECT_WIDTH + columns.filter((column) => !column.hide).reduce((sum, column) => sum + (column.colId === 'actions' ? Math.max(column.minWidth ?? 0, MORE_WAS) : (column.minWidth ?? 0)), 0)
 
 /** Sales › Orders on its screen: each column at what its words need, then WAIT_FIRST hidden in turn until the row fits. */
 export function fitToScreen(columns: readonly ColDef<OrderRow>[], wide: boolean): ColDef<OrderRow>[] {
@@ -1769,7 +1762,7 @@ export const statusShownOf = (preset: OrdersListModel['preset'] | null): boolean
 // sheet (`later`) → ticked and named so (`label`: "Waiting on · from a wider sheet"), shown when the room allows, never cut to fit;
 // any other column → offered unticked (opt-in: it shows when the person ticks it). Only a host that gives a preset is touched.
 export function withPreset(column: ColDef<OrderRow>, preset: OrdersListModel['preset'] | null, wide: boolean, label?: (column: string, room: 'wider') => string): ColDef<OrderRow> {
-  if (!preset || column.colId === 'more') return column
+  if (!preset || column.colId === 'actions') return column
   const id = column.colId ?? ''
   // F-CP-107 (cp-fx16): the host's own min width. F-CW-304: the table-wide set no host gives any more (the rooms decide: `later`) is gone.
   const first = preset.shown.includes(id)
@@ -1804,7 +1797,7 @@ export const waitingColumnsOf = (preset: OrdersListModel['preset'] | null): numb
 /** cw fx5 (walk W-23): below this room the search field says its short words ("Search orders"). */
 export const SEARCH_SHORT_BELOW = 480
 
-/** cw fx5 (walk W-16): what the ⋯ column took before (64; now 48: a 44 px button with 2 px each side). Sales › Orders' fit rule keeps counting it at this, so the same columns wait there as before. */
+/** cw fx5 (walk W-16): what the ⋯ column took before (64; N12: the design system's actionsColumn measures it now). Sales › Orders' fit rule keeps counting it at this, so the same columns wait there as before. */
 const MORE_WAS = 64
 
 /** cw fx6 (re-walk R-2): from this width a host's Deposit column holds "Extra deposit open" on one line (the Work tab gives 136). */

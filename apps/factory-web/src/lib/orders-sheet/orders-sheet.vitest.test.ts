@@ -1,14 +1,15 @@
 import { readFileSync } from 'node:fs'
-import { createElement, type ReactElement } from 'react'
+import { createElement, Fragment, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import type { ColDef, RowVerb } from '@nexus/ui/grid'
 import { createTranslator, messagesFor } from '../i18n/messages'
 import { I18nProvider, ReaderProvider } from '../i18n/provider'
 import { fixedDepartments } from '../department/model'
 import { departmentWordsFor } from '../department/words'
 import { CONFIRMED_ASKED, DRAFT, IN_PRODUCTION, SENT_TEXT, SHEET_ORDERS, line, order } from './fixtures'
 import type { OrdersSheetOrder } from './model'
-import { ActButtons, ChipButton, IdentityCell, ValueCell, type SheetContext } from './view/SheetCells'
+import { actColumnOf, ChipButton, IdentityCell, ValueCell, type SheetContext } from './view/SheetCells'
 import { shortWhenOf } from '../change-log/model'
 import { pickedColumnsOf, pickedOfPreferences, preferencesOfPicked } from './columns'
 import { SheetCards } from './view/SheetCards'
@@ -50,6 +51,10 @@ const rowOf = (rows: readonly SheetRow[], key: string): SheetRow => {
   if (!row) throw new Error(`no row ${key}`)
   return row
 }
+
+/** N12: an order's P row, and the verbs the act column (the design system's actionsColumn) offers a row. */
+const pRowOf = (of: OrdersSheetOrder): SheetRow => ({ key: of.key, kind: 'P', order: of, line: null, index: -1 })
+const verbsOf = (column: ColDef<SheetRow>, row: SheetRow): readonly RowVerb<SheetRow>[] => (column.cellRendererParams as { primary: (data: SheetRow) => readonly RowVerb<SheetRow>[] }).primary(row)
 
 describe('owb-of3 step 1 — the rows of the ONE orders sheet', () => {
   it('draws each order (P) and right under it its lines (C), in the door’s order', () => {
@@ -185,8 +190,8 @@ describe('owb-of3 step 1 — sums, days, asks, totals, groups, doors', () => {
     expect(totalsOf(SHEET_ORDERS, new Set([IN_PRODUCTION.key]))).toEqual({ orders: 1, lines: 2, pieces: 9, selected: true })
   })
 
-  it('the strip: neighbouring columns of one group are one band', () => {
-    expect(groupsOf(['what', 'customer', 'wanted', 'promised', 'where', 'news', 'material', 'sizes', 'pieces', 'details', 'act']).map((band) => `${band.group}:${band.columns.length}`)).toEqual(['order:4', 'production:1', 'news:1', 'product:4', 'act:1'])
+  it('the strip: neighbouring columns of one group are one band; the act column is in none (N12: the actionsColumn, pinned right)', () => {
+    expect(groupsOf(['what', 'customer', 'wanted', 'promised', 'where', 'news', 'material', 'sizes', 'pieces', 'details', 'act']).map((band) => `${band.group}:${band.columns.length}`)).toEqual(['order:4', 'production:1', 'news:1', 'product:4'])
   })
 
   it('Details: two chips, then the rest counted', () => {
@@ -454,11 +459,15 @@ describe('owr-s2-3 — the ONE sheet as the design, in both doors', () => {
     expect(portal).toContain('aria-label="Add a piece to Draft"')
     expect(portal).toContain('aria-label="Delete this draft (Draft): it was never sent"')
     expect(pRow(DRAFT, 'office')).toContain('aria-label="Delete this draft (Draft): it was never sent"')
-    const draftAct = cell({ ...DRAFT, may: { ...DRAFT.may, send: true } }, 'act', 'portal')
-    expect(draftAct).toContain('Send…')
-    expect(draftAct).not.toContain('Withdraw this order')
-    expect(cell({ ...SENT_TEXT, may: { ...SENT_TEXT.may, withdraw: true } }, 'act', 'portal')).toContain('aria-label="Withdraw this order. It is kept under “Withdrawn”."')
-    expect(cell({ ...SENT_TEXT, may: { ...SENT_TEXT.may, withdraw: true } }, 'act', 'office')).not.toContain('Withdraw this order')
+    // N12: the act cell is the design system's actionsColumn — the same verbs per row
+    const acts = (of: OrdersSheetOrder, kind: 'office' | 'portal') => verbsOf(actColumnOf(kind, t, noop), pRowOf(of))
+    const draftAct = acts({ ...DRAFT, may: { ...DRAFT.may, send: true } }, 'portal')
+    expect(draftAct.map((verb) => verb.id)).toEqual(['send'])
+    expect(draw(createElement(Fragment, null, draftAct[0]!.label), 'outside')).toContain('Send…')
+    const sent = { ...SENT_TEXT, may: { ...SENT_TEXT.may, withdraw: true } }
+    expect(acts(sent, 'portal').map((verb) => verb.id)).toEqual(['open', 'withdraw'])
+    expect(acts(sent, 'portal')[1]!.ariaLabel?.(pRowOf(sent))).toBe('Withdraw this order. It is kept under “Withdrawn”.')
+    expect(acts(sent, 'office').map((verb) => verb.id)).toEqual(['open'])
   })
 
   it('P5: "As text" is the office\'s word only — the customer\'s line in its own words has no chip', () => {
@@ -666,15 +675,56 @@ describe('owr-s2-15 — the ONE sheet as the design, round 2 (both doors)', () =
     expect(cards('portal', [{ ...working, promised: '2026-12-18' }])).toContain('Promised ')
   })
 
-  it('the act cell\'s main button as the design: "✈ Send…" (customer\'s draft), "✓ Confirm" (office draft), "Open ›"', () => {
-    const acts = (of: OrdersSheetOrder, kind: 'office' | 'portal') => draw(createElement(ActButtons, { order: of, kind, t, onOpen: noop }), kind)
-    const send = acts({ ...DRAFT, may: { ...DRAFT.may, send: true } }, 'portal')
-    expect(send).toContain('lucide-send')
-    expect(send).toContain('Send…')
-    expect(acts(DRAFT, 'office')).toContain('lucide-check')
-    const open = acts(IN_PRODUCTION, 'office')
-    expect(open.indexOf('Open')).toBeLessThan(open.indexOf('lucide-chevron-right'))
-    expect(acts(SENT_TEXT, 'office')).toContain('lucide-chevron-right') // a Sent order: Open (its Confirm is the chip)
+  // N12 (the Owner 2026-12-17: "the buttons are cropped … pinned to the right, with proper width"): was a data column of 124 px, not pinned.
+  it('N12: the act column is the design system\'s actionsColumn, last and pinned right; per row the verbs the old cell drew', () => {
+    const opened: string[] = []
+    const portal = actColumnOf('portal', t, (target) => void opened.push(target))
+    expect(portal.colId).toBe('actions')
+    expect(portal.pinned).toBe('right')
+    expect(portal.lockPinned).toBe(true)
+    expect(portal.resizable).toBe(false)
+    expect(portal.headerName).toBe('')
+    const label = (verb: RowVerb<SheetRow>, kind: 'office' | 'portal') => draw(createElement(Fragment, null, verb.label), kind)
+    // the customer's draft: "✈ Send…", blue, alone (a draft's "x" stays away: its bin deletes it)
+    const draft = { ...DRAFT, may: { ...DRAFT.may, send: true } }
+    const drafted = verbsOf(portal, pRowOf(draft))
+    expect(drafted.map((verb) => [verb.id, verb.tone])).toEqual([['send', 'primary']])
+    expect(label(drafted[0]!, 'portal')).toContain('lucide-send')
+    expect(label(drafted[0]!, 'portal')).toContain('Send…')
+    drafted[0]!.onClick?.(pRowOf(draft))
+    // a sent order the customer may withdraw: "Open ›", then the "x" named by its words; after Confirm: Open + Ask to cancel
+    const sent = { ...SENT_TEXT, may: { ...SENT_TEXT.may, withdraw: true } }
+    const [open, x] = verbsOf(portal, pRowOf(sent))
+    expect([open!.id, open!.tone]).toEqual(['open', 'default'])
+    expect(label(open!, 'portal').indexOf('Open')).toBeLessThan(label(open!, 'portal').indexOf('lucide-chevron-right'))
+    expect(x!.id).toBe('withdraw')
+    expect(label(x!, 'portal')).toContain('lucide-x')
+    expect(x!.ariaLabel?.(pRowOf(sent))).toBe('Withdraw this order. It is kept under “Withdrawn”.')
+    x!.onClick?.(pRowOf(sent))
+    const asked = { ...CONFIRMED_ASKED, may: { ...CONFIRMED_ASKED.may, askCancel: true } }
+    expect(verbsOf(portal, pRowOf(asked)).map((verb) => verb.id)).toEqual(['open', 'askCancel'])
+    expect(verbsOf(portal, pRowOf(asked))[1]!.ariaLabel?.(pRowOf(asked))).toBe('Ask the factory to cancel this order')
+    expect(opened).toEqual([`send:${DRAFT.key}`, `withdraw:${SENT_TEXT.key}`])
+    // the office: "✓ Confirm" (blue) on a draft it may confirm; Open on a Sent order (its Confirm is the chip) and after; never an "x"
+    const office = actColumnOf('office', t, noop)
+    const confirm = verbsOf(office, pRowOf(DRAFT))
+    expect(confirm.map((verb) => [verb.id, verb.tone])).toEqual([['confirm', 'primary']])
+    expect(label(confirm[0]!, 'office')).toContain('lucide-check')
+    expect(label(confirm[0]!, 'office')).toContain('Confirm')
+    expect(verbsOf(office, pRowOf(SENT_TEXT)).map((verb) => [verb.id, verb.tone])).toEqual([['open', 'default']])
+    expect(verbsOf(office, pRowOf(IN_PRODUCTION)).map((verb) => verb.id)).toEqual(['open'])
+    expect(verbsOf(office, pRowOf(sent)).map((verb) => verb.id)).toEqual(['open'])
+    // the rows that drew no button: a piece, the New order row, the totals
+    expect(verbsOf(portal, { key: DRAFT.lines[0]!.key, kind: 'C', order: DRAFT, line: DRAFT.lines[0]!, index: 0 })).toEqual([])
+    expect(verbsOf(office, { key: NEW_ROW_KEY, kind: 'N', order: null, line: null, index: -1 })).toEqual([])
+    expect(verbsOf(office, { key: 'totals', kind: 'T', order: null, line: null, index: -1 })).toEqual([])
+    // the sheet draws it after the bands, when the door's columns (Customise) name `act`; no width, band or class of the old column stays
+    // always drawn: a Customise pick or an old saved pick never hides the row's buttons (both doors list it locked right)
+    expect(sheetSource).toContain('return [...bands, actColumnOf(kind, t, onOpen)]')
+    expect(readFileSync(new URL('../../portal/customer/orders/OrdersPage.tsx', import.meta.url), 'utf8')).toContain("...(id === 'act' ? { locked: true, lockSide: 'right' as const } : {})")
+    expect(readFileSync(new URL('../../areas/sales/orders/list/office-sheet/OfficeSheetPage.tsx', import.meta.url), 'utf8')).toContain("...(id === 'act' ? { locked: true, lockSide: 'right' as const } : {})")
+    expect(sheetSource).not.toContain("'act:'")
+    expect(css).not.toContain('fw-osh-acts')
   })
 
   it('the look as the prototype (v2.css:436-481): P / C marks, the piece row raised, the New order row tinted, 30 px pictures, DS tokens only', () => {

@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Download, FilePlus2, Undo2 } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -98,16 +98,6 @@ function Ppv({ model, prefix, actions }: { model: PpvSectionModel; prefix: strin
         )
       return <Tag tone="success">{t('ppv.state.standing')}</Tag>
     }
-    // B-W2b-GB02 (G053): Reverse… on a standing variance, held with why on any other row (and without the right).
-    const ReverseCell = ({ data }: ICellRendererParams<PpvRow>) => {
-      if (!data) return null
-      const held = ppvReverseHeld(data, model.can)
-      return (
-        <Button size="sm" variant="quiet" heldReason={held ? t(held.key, held.params) : null} onClick={() => actions?.onReverse?.(data)} aria-label={t('ppv.reverse.label', { material: data.item.code, document: data.source.number })}>
-          <Undo2 size={13} aria-hidden /> {t('ppv.reverse.open')}
-        </Button>
-      )
-    }
     return [
       { colId: 'material', headerName: t('ppv.col.material'), minWidth: 190, flex: 1.3, cellRenderer: MaterialCell },
       { colId: 'supplier', headerName: t('ppv.col.supplier'), minWidth: 170, flex: 1.1, valueGetter: (params) => params.data?.supplier.name },
@@ -121,7 +111,23 @@ function Ppv({ model, prefix, actions }: { model: PpvSectionModel; prefix: strin
           ]
         : []),
       { colId: 'state', headerName: t('ppv.col.state'), minWidth: 150, flex: 0.8, cellRenderer: StateCell },
-      { colId: 'reverse', headerName: t('ppv.colActions'), minWidth: 130, flex: 0.6, sortable: false, cellRenderer: ReverseCell },
+      // B-W2b-GB02 (G053): Reverse… on a standing variance, held with why on any other row (and without the right).
+      actionsColumn<PpvRow>({
+        primary: {
+          id: 'reverse',
+          label: (
+            <>
+              <Undo2 size={13} aria-hidden /> {t('ppv.reverse.open')}
+            </>
+          ),
+          onClick: (data: PpvRow) => actions?.onReverse?.(data),
+          disabled: (data: PpvRow) => {
+            const held = ppvReverseHeld(data, model.can)
+            return held ? t(held.key, held.params) : null
+          },
+          ariaLabel: (data: PpvRow) => t('ppv.reverse.label', { material: data.item.code, document: data.source.number }),
+        },
+      }),
     ]
   }, [t, locale, prefix, model.cost, model.can, actions])
 

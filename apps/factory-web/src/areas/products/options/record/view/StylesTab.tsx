@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import Link from 'next/link'
 import { Plus } from 'lucide-react'
 import { Banner, Card, EmptyState } from '@nexus/ui/components'
-import { NexusGrid, SHEET_GRID_OPTIONS, type ColDef, type ICellRendererParams, type ValueSetterParams } from '@nexus/ui/grid'
+import { actionsColumn, NexusGrid, SHEET_GRID_OPTIONS, type ColDef, type ICellRendererParams, type ValueSetterParams } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { offerPicksOf, offerPicksProblemKey, type GroupOffer, type GroupRecord } from '../../model'
@@ -70,12 +70,6 @@ export function StylesTab({ group, model, actions }: { group: GroupRecord; model
     const StyleStatusCell = ({ data }: ICellRendererParams<GroupOffer>) => (data ? <span>{t(`styleStatus.${data.style.status}`)}</span> : null)
     const AsksCell = ({ data }: ICellRendererParams<GroupOffer>) => (data ? <span className="fw-opt-num">{say(data.picks)}</span> : null)
     const OfferCell = ({ data }: ICellRendererParams<GroupOffer>) => (data ? <Pill tone={data.status === 'ACTIVE' ? 'success' : 'neutral'}>{t(data.status === 'ACTIVE' ? 'styles.offered' : 'styles.withdrawn')}</Pill> : null)
-    const WithdrawCell = ({ data }: ICellRendererParams<GroupOffer>) =>
-      data && data.status === 'ACTIVE' ? (
-        <Button size="sm" variant="quiet" heldReason={offerHeld ?? (model.cells[`${data.id}/withdraw`]?.state === 'saving' ? tl('held.busy') : null)} aria-label={t('styles.withdrawOf', { code: data.style.code })} onClick={() => actions?.onDialog?.({ kind: 'withdraw', offerId: data.id })}>
-          {t('styles.withdraw')}
-        </Button>
-      ) : null
     return [
       { colId: 'style', headerName: t('styles.col.style'), minWidth: 220, flex: 1.6, sortable: false, cellRenderer: StyleCell },
       { colId: 'styleStatus', headerName: t('styles.col.styleStatus'), minWidth: 120, flex: 0.6, sortable: false, cellRenderer: StyleStatusCell },
@@ -83,7 +77,20 @@ export function StylesTab({ group, model, actions }: { group: GroupRecord; model
       picks('maxPicks', t('styles.col.max')),
       { colId: 'asks', headerName: t('styles.col.asks'), minWidth: 130, flex: 0.6, sortable: false, cellRenderer: AsksCell },
       { colId: 'offer', headerName: t('styles.col.offer'), minWidth: 130, flex: 0.6, sortable: false, cellRenderer: OfferCell },
-      { colId: 'withdraw', headerName: t('styles.col.withdraw'), minWidth: 130, maxWidth: 150, sortable: false, cellRenderer: WithdrawCell },
+      actionsColumn<GroupOffer>({
+        primary: (row) =>
+          row.status === 'ACTIVE'
+            ? ([
+                {
+                  id: 'withdraw',
+                  label: t('styles.withdraw'),
+                  onClick: (offer: GroupOffer) => actions?.onDialog?.({ kind: 'withdraw', offerId: offer.id }),
+                  disabled: (offer: GroupOffer) => offerHeld ?? (model.cells[`${offer.id}/withdraw`]?.state === 'saving' ? tl('held.busy') : null),
+                  ariaLabel: (offer: GroupOffer) => t('styles.withdrawOf', { code: offer.style.code }),
+                },
+              ] as const)
+            : ([] as const),
+      }),
     ]
   }, [group, model.cells, model.prefix, offerHeld, actions, t, tl, say])
 

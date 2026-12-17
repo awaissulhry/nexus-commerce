@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Copy, MoreHorizontal, Search } from 'lucide-react'
+import { Copy, Search } from 'lucide-react'
 import { matchedParts } from '@nexus/factory-domain/search/highlight'
 import type { SearchMatch } from '@nexus/factory-domain/search/contracts'
-import { Banner, EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Banner, EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { PageHeader } from '@nexus/ui/patterns'
 import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../list-frame/ListFrame'
@@ -150,18 +150,6 @@ function Results({ model, actions }: { model: SearchResultsViewModel; actions?: 
     }
     const CompanyCell = ({ data }: ICellRendererParams<SearchResultRow>) => <span className="fw-search-mono">{data?.companyCode ?? '—'}</span>
     const WhyCell = ({ data }: ICellRendererParams<SearchResultRow>) => (data ? <span className={data.match === 'similar' ? 'fw-search-why similar' : 'fw-search-why'}>{t(whyKey(data.match))}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<SearchResultRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('page.rowMenu', { name: data.number ?? data.title }) }}
-          items={[
-            { id: 'open', label: t('page.open'), href: data.href },
-            { id: 'tab', label: t('page.openNewTab'), href: data.href, target: '_blank' },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'type', headerName: t('col.type'), minWidth: 200, flex: 1, cellRenderer: TypeCell },
       { colId: 'number', headerName: t('col.number'), minWidth: 160, flex: 0.9, cellRenderer: NumberCell },
@@ -170,7 +158,13 @@ function Results({ model, actions }: { model: SearchResultsViewModel; actions?: 
       { colId: 'status', headerName: t('col.status'), minWidth: 150, flex: 0.8, cellRenderer: StatusCell },
       { colId: 'company', headerName: t('col.company'), minWidth: 110, flex: 0.5, cellRenderer: CompanyCell },
       { colId: 'why', headerName: t('col.why'), minWidth: 170, flex: 0.9, cellRenderer: WhyCell },
-      { colId: 'more', headerName: t('col.actions'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<SearchResultRow>({
+        items: (data) => [
+          { id: 'open', label: t('page.open'), href: data.href },
+          { id: 'tab', label: t('page.openNewTab'), href: data.href, target: '_blank' },
+        ],
+        menuLabel: (data) => t('page.rowMenu', { name: data.number ?? data.title }),
+      }),
     ]
   }, [t, scoped, model.words])
 

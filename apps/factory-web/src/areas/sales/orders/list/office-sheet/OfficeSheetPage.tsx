@@ -219,7 +219,7 @@ function Page() {
             pickColumns(columnsOfPreferences(next))
             setCustomising(false)
           }}
-          allColumns={OFFICE_COLUMNS.map((id) => ({ key: id, label: id === 'act' ? t('office.customise.act') : t(`part.col.${id}`) }))}
+          allColumns={OFFICE_COLUMNS.map((id) => ({ key: id, label: id === 'act' ? t('office.customise.act') : t(`part.col.${id}`), ...(id === 'act' ? { locked: true, lockSide: 'right' as const } : {}) }))}
           defaultVisible={OFFICE_COLUMNS}
           pageSizeChoices={[]}
           sortFieldOptions={[]}

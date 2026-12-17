@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Archive, Download, Euro, MoreHorizontal, Plus, Search } from 'lucide-react'
-import { Banner, Field, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Archive, Download, Euro, Plus, Search } from 'lucide-react'
+import { Banner, Field, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Tag, TokenChip } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -155,26 +155,6 @@ function MaterialsList({ model, actions }: { model: MaterialsListViewModel; acti
           {td('materialsList.usedIn', { count: data.usedInStyles })}
         </Link>
       )
-    const MoreCell = ({ data }: ICellRendererParams<MaterialRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { code: data.code }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: recordHref(data) },
-            { id: 'tab', label: t('list.openNewTab'), href: recordHref(data), target: '_blank' },
-            { id: 'colours', label: t('materials.list.openColours'), href: `${recordHref(data)}?tab=colours` },
-            {
-              id: 'copy',
-              label: t('list.copyCode'),
-              onSelect: () => {
-                void navigator.clipboard?.writeText(data.code).catch(() => undefined)
-              },
-            },
-          ]}
-        />
-      ) : null
     return [
       // owr-gh-s2-s4v-products (visual review V10-P06#3): "Kind · sourcing" and "Standard cost" read whole (130 → 150); the room comes
       // from Default supplier (170 → 160, "No default supplier" fits) and Evidence (150 → 140, the Cr VI chip fits): the
@@ -189,7 +169,21 @@ function MaterialsList({ model, actions }: { model: MaterialsListViewModel; acti
       { colId: 'approval', headerName: td('materialsList.col.approval'), field: 'approval', cellDataType: false, minWidth: 110, flex: 0.8, cellRenderer: ApprovalCell },
       { colId: 'usedIn', headerName: td('materialsList.col.usedIn'), field: 'usedInStyles', cellDataType: false, minWidth: 96, flex: 0.7, cellRenderer: UsedInCell },
       { colId: 'status', headerName: t('materials.col.status'), field: 'status', minWidth: 100, maxWidth: 130, cellRenderer: StatusCell },
-      { colId: 'more', headerName: t('list.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<MaterialRow>({
+        items: (data) => [
+          { id: 'open', label: t('list.open'), href: recordHref(data) },
+          { id: 'tab', label: t('list.openNewTab'), href: recordHref(data), target: '_blank' },
+          { id: 'colours', label: t('materials.list.openColours'), href: `${recordHref(data)}?tab=colours` },
+          {
+            id: 'copy',
+            label: t('list.copyCode'),
+            onSelect: () => {
+              void navigator.clipboard?.writeText(data.code).catch(() => undefined)
+            },
+          },
+        ],
+        menuLabel: (data) => t('list.rowMenu', { code: data.code }),
+      }),
     ]
   }, [t, td, locale, recordHref, seesCost])
 

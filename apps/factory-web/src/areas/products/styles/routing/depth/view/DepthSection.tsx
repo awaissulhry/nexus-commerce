@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo, useRef } from 'react'
-import { Copy, Filter, MoreHorizontal } from 'lucide-react'
-import { Banner, Card, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Copy, Filter } from 'lucide-react'
+import { Banner, Card, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { sizeColumns } from '@nexus/ui/grid/size-columns/index'
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { CellSaveMark, useDsWords } from '../../../../../../lib/i18n/ds-parts'
@@ -167,24 +167,6 @@ function Ready({ model, actions }: { model: RoutingDepthModel; actions?: Routing
       cellLabel: (row, size) => t('sizes.cell', { step: `${row.seq} · ${row.code}`, size }),
       labels: ds.sizeColumns,
     }).map((column) => ({ ...column, cellRenderer: SizeCell, headerName: sizes.find((size) => `size:${size.code}` === column.colId)?.label ?? column.headerName }))
-    const MoreCell = ({ data }: ICellRendererParams<DepthRow>) => {
-      if (!data) return null
-      const why = latest.current.held ? t(latest.current.held) : undefined
-      const items: MenuItemDef[] = [
-        { id: 'times', label: t(why ? 'menu.timesView' : 'menu.times'), onSelect: () => latest.current.actions?.onDialog?.({ kind: 'times', stepId: data.stepId }) },
-        { id: 'variants', label: t(why ? 'menu.variantsView' : 'menu.variants'), onSelect: () => latest.current.actions?.onDialog?.({ kind: 'variants', stepIds: [data.stepId] }) },
-        { id: 'checkpoint', label: t(why ? 'menu.checkpointView' : 'menu.checkpoint'), onSelect: () => latest.current.actions?.onDialog?.({ kind: 'checkpoint', stepId: data.stepId }) },
-        { id: 'settings', label: t(why ? 'menu.settingsView' : 'menu.settings'), onSelect: () => latest.current.actions?.onDialog?.({ kind: 'settings', stepId: data.stepId }) },
-        {
-          id: 'copy',
-          label: t('menu.copyLibrary', { count: data.depth?.librarySettings ?? 0 }),
-          disabled: !!why || (data.depth?.librarySettings ?? 0) === 0,
-          description: why ?? ((data.depth?.librarySettings ?? 0) === 0 ? t('bulk.held.noLibrary') : undefined),
-          onSelect: () => latest.current.actions?.onDialog?.({ kind: 'copyLibrary', stepIds: [data.stepId] }),
-        },
-      ]
-      return <Menu label={<MoreHorizontal size={16} aria-label={t('menu.more', { step: `${data.seq} · ${data.code}` })} />} items={items} align="right" triggerProps={{ 'aria-label': t('menu.more', { step: `${data.seq} · ${data.code}` }) }} />
-    }
     return [
       { colId: 'step', headerName: t('col.step'), minWidth: 190, flex: 1.4, pinned: 'left', cellRenderer: StepCell, valueGetter: (params) => (params.data ? `${params.data.seq} · ${params.data.code} · ${params.data.name}` : ''), ...plain },
       { colId: 'run', headerName: t('col.run'), minWidth: 150, flex: 1, cellRenderer: RunCell, valueGetter: (params) => params.data?.times?.run.standardMinutes ?? '', ...plain },
@@ -193,7 +175,26 @@ function Ready({ model, actions }: { model: RoutingDepthModel; actions?: Routing
       { colId: 'variants', headerName: t('col.variants'), minWidth: 170, flex: 1.1, cellRenderer: VariantsCell, valueGetter: (params) => params.data?.depth?.variants.words?.[locale] ?? t('variants.every'), ...plain },
       { colId: 'checkpoint', headerName: t('col.checkpoint'), minWidth: 170, flex: 1.1, cellRenderer: CheckpointCell, valueGetter: (params) => params.data?.depth?.checkpoint?.plan.code ?? t('checkpoint.none'), ...plain },
       { colId: 'settings', headerName: t('col.settings'), minWidth: 200, flex: 1.3, cellRenderer: SettingsCell, valueGetter: (params) => params.data?.depth?.settings[0]?.line[locale] ?? '', ...plain },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', suppressMovable: true, cellRenderer: MoreCell, ...plain },
+      actionsColumn<DepthRow>({
+        items: (data) => {
+          const why = latest.current.held ? t(latest.current.held) : undefined
+          const items: MenuItemDef[] = [
+            { id: 'times', label: t(why ? 'menu.timesView' : 'menu.times'), onSelect: () => latest.current.actions?.onDialog?.({ kind: 'times', stepId: data.stepId }) },
+            { id: 'variants', label: t(why ? 'menu.variantsView' : 'menu.variants'), onSelect: () => latest.current.actions?.onDialog?.({ kind: 'variants', stepIds: [data.stepId] }) },
+            { id: 'checkpoint', label: t(why ? 'menu.checkpointView' : 'menu.checkpoint'), onSelect: () => latest.current.actions?.onDialog?.({ kind: 'checkpoint', stepId: data.stepId }) },
+            { id: 'settings', label: t(why ? 'menu.settingsView' : 'menu.settings'), onSelect: () => latest.current.actions?.onDialog?.({ kind: 'settings', stepId: data.stepId }) },
+            {
+              id: 'copy',
+              label: t('menu.copyLibrary', { count: data.depth?.librarySettings ?? 0 }),
+              disabled: !!why || (data.depth?.librarySettings ?? 0) === 0,
+              description: why ?? ((data.depth?.librarySettings ?? 0) === 0 ? t('bulk.held.noLibrary') : undefined),
+              onSelect: () => latest.current.actions?.onDialog?.({ kind: 'copyLibrary', stepIds: [data.stepId] }),
+            },
+          ]
+          return items
+        },
+        menuLabel: (data) => t('menu.more', { step: `${data.seq} · ${data.code}` }),
+      }),
     ]
   }, [t, locale, ds.sizeColumns, sizes.map((size) => size.code).join(','), marksKey])
 

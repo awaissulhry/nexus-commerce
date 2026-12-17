@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import { BookOpen, Check, Languages } from 'lucide-react'
 import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Spinner, Tag } from '@nexus/ui/primitives'
 import { CARE_SYMBOLS } from '@nexus/factory-domain/compliance/labels/rules'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
@@ -109,12 +109,6 @@ function Grid({ detail, draft, depth, checks, phrases, prefix, dialog, actions }
           </span>
         )
       }
-    const ActionCell = ({ data }: ICellRendererParams<PhraseRow>) =>
-      data ? (
-        <Button size="sm" heldReason={!data.phrase ? d('held.notInLibrary') : null} onClick={() => actions?.onDialog?.({ kind: 'translate', key: data.spec.key, texts: {} })} aria-label={d('languages.translateRow', { phrase: nameOf(data) })}>
-          <Languages size={13} aria-hidden /> {d('languages.translate')}
-        </Button>
-      ) : null
     return [
       { colId: 'phrase', headerName: d('languages.col.phrase'), cellRenderer: PhraseCell, sortable: false, flex: 1.3, minWidth: 200, autoHeight: true, wrapText: true },
       ...columns.map(
@@ -130,7 +124,19 @@ function Grid({ detail, draft, depth, checks, phrases, prefix, dialog, actions }
           wrapText: true,
         }),
       ),
-      { colId: 'actions', headerName: d('languages.col.actions'), cellRenderer: ActionCell, sortable: false, width: 140, minWidth: 140, suppressHeaderMenuButton: true },
+      actionsColumn<PhraseRow>({
+        primary: {
+          id: 'translate',
+          label: (
+            <>
+              <Languages size={13} aria-hidden /> {d('languages.translate')}
+            </>
+          ),
+          onClick: (data: PhraseRow) => actions?.onDialog?.({ kind: 'translate', key: data.spec.key, texts: {} }),
+          disabled: (data: PhraseRow) => (!data.phrase ? d('held.notInLibrary') : null),
+          ariaLabel: (data: PhraseRow) => d('languages.translateRow', { phrase: nameOf(data) }),
+        },
+      }),
     ]
     // nameOf reads the catalogue only.
   }, [columns, d, w, prefix, depth.can.rules, actions])

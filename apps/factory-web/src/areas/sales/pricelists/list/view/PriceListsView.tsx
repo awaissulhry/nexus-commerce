@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Archive, Download, MoreHorizontal, Plus, Search, X } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -94,20 +94,6 @@ function PriceLists({ model, actions }: { model: PriceListsViewModel; actions?: 
           {data.draftVersionId && data.shownVersion?.status !== 'DRAFT' ? <Tag tone="neutral">{t('list.draftWaiting')}</Tag> : null}
         </span>
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<PriceListRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { name: data.name }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: recordHref(data) },
-            { id: 'tab', label: t('list.openNewTab'), href: recordHref(data), target: '_blank' },
-            { id: 'versions', label: t('list.openVersions'), href: `${recordHref(data)}?tab=versions` },
-            { id: 'export', label: t('list.exportOne'), onSelect: () => latest.current.actions?.onExport?.([data.id]) },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'name', headerName: t('list.col.name'), field: 'name', minWidth: 220, flex: 2, cellRenderer: NameCell },
       // gh-s1-rest (glitch hunt V03-P25#1): "Customers" with its ⋮ was cut ("Custom…") at 110: 130, the room from Kind (its tags fit
@@ -125,7 +111,15 @@ function PriceLists({ model, actions }: { model: PriceListsViewModel; actions?: 
       { colId: 'styles', headerName: t('list.col.styles'), field: 'stylesPriced', minWidth: 150, flex: 1, type: 'rightAligned' },
       { colId: 'version', headerName: t('list.col.version'), minWidth: 140, flex: 1, cellRenderer: VersionCell },
       { colId: 'state', headerName: t('list.col.state'), field: 'state', minWidth: 130, flex: 1, cellRenderer: StateCell },
-      { colId: 'more', headerName: t('list.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<PriceListRow>({
+        items: (data) => [
+          { id: 'open', label: t('list.open'), href: recordHref(data) },
+          { id: 'tab', label: t('list.openNewTab'), href: recordHref(data), target: '_blank' },
+          { id: 'versions', label: t('list.openVersions'), href: `${recordHref(data)}?tab=versions` },
+          { id: 'export', label: t('list.exportOne'), onSelect: () => latest.current.actions?.onExport?.([data.id]) },
+        ],
+        menuLabel: (data) => t('list.rowMenu', { name: data.name }),
+      }),
     ]
     // The cells read the words and the language through the closure: a change rebuilds them.
   }, [t, locale, recordHref, validity])

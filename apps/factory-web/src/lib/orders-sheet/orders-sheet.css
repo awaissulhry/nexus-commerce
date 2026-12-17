@@ -87,8 +87,7 @@
 /* ---- the cells ---- */
 .fw-osh-id,
 .fw-osh-cellrow,
-.fw-osh-chips,
-.fw-osh-acts {
+.fw-osh-chips {
   display: flex;
   align-items: center;
   gap: var(--nds-space-6);
@@ -99,9 +98,6 @@
   flex-wrap: nowrap;
   overflow: hidden;
   gap: var(--nds-space-4);
-}
-.fw-osh-acts {
-  gap: var(--nds-space-2);
 }
 .fw-osh-id-new {
   width: 100%;

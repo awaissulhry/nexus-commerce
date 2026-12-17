@@ -67,10 +67,12 @@ describe('owr-gh-s2-s4v-products — Products', () => {
     expect(source('../products/changes/changes.css')).toMatch(/\.fw-chg-fit \{\n {2}align-self: flex-start;\n\}/)
   })
 
-  it('Materials: "Kind · sourcing" and "Standard cost" have room; without the cost column the sum stays 1,288 (V10-P06#3)', () => {
-    const widths = minWidths(source('../products/materials/view/MaterialsListView.tsx'), "{ colId: 'code'", "cellRenderer: MoreCell }")
+  // N12 (Owner 2026-12-17): the ⋯ is the design system's actionsColumn now — it sizes itself, so its old 72 px left the sum (1,288 − 72).
+  it('Materials: "Kind · sourcing" and "Standard cost" have room; without the cost column the data columns sum to 1,216 beside the ⋯ (V10-P06#3)', () => {
+    const view = source('../products/materials/view/MaterialsListView.tsx')
+    const widths = minWidths(view, "{ colId: 'code'", 'actionsColumn<MaterialRow>({')
     expect(widths).toMatchObject({ kind: 150, cost: 150, supplier: 160, compliance: 140 })
-    expect(sum(widths, ['cost'])).toBe(1288)
+    expect(sum(widths, ['cost'])).toBe(1216)
   })
 
   it('an operation: a read field\'s hint wraps; the machine hint is a whole sentence, no "…" read as a cut (V10-P09#1, #2)', () => {
@@ -103,9 +105,10 @@ describe('owr-gh-s2-s4v-products — Products', () => {
 
 describe('owr-gh-s2-s4v-products — Production', () => {
   it('Work instructions: "Styles where used" has room; the sum stays 1,312 (V11-P14#2)', () => {
-    const widths = minWidths(source('./instructions/view/InstructionsListView.tsx'), "{ colId: 'operation'", "cellRenderer: MoreCell }")
+    const widths = minWidths(source('./instructions/view/InstructionsListView.tsx'), "{ colId: 'operation'", 'actionsColumn<InstructionRow>(')
     expect(widths).toMatchObject({ styles: 170, media: 105, seen: 115 })
-    expect(sum(widths)).toBe(1312)
+    // N12 (Owner 2026-12-17): the ⋯ column's 72 px is the design system's actionsColumn now (it measures its own button).
+    expect(sum(widths) + 72).toBe(1312)
   })
 
   it('Labour: the work column\'s header wraps to two lines and takes 10 px from Line (V11-P16#2)', () => {
@@ -142,7 +145,7 @@ describe('owr-gh-s2-s4v-products — Production', () => {
   })
 
   it('Work orders: the number and its batch read whole — "PROTO-WO-0103-2", "Batch PROTO-BT-0103-2" (V11-P24#3)', () => {
-    const widths = minWidths(source('./work-orders/view/WorkOrdersListView.tsx'), "{ colId: 'picture'", "cellRenderer: MoreCell }")
+    const widths = minWidths(source('./work-orders/view/WorkOrdersListView.tsx'), "{ colId: 'picture'", 'actionsColumn<WorkOrderRow>(')
     // ~8.2 px a character of the bold number, ~6.4 of the batch line, 2 × 14 px padding.
     expect(widths.number).toBe(165)
     expect(widths.number).toBeGreaterThanOrEqual(Math.ceil(21 * 6.4) + 28)

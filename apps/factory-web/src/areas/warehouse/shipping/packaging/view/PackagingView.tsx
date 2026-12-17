@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Boxes, MoreHorizontal, Plus, Power } from 'lucide-react'
-import { EmptyState, Field, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Boxes, Plus, Power } from 'lucide-react'
+import { EmptyState, Field } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Spinner } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -83,18 +83,6 @@ function TypesList({ model, actions, held }: { model: PackagingModel; actions?: 
     const PalletCell = ({ data }: ICellRendererParams<PackagingType>) => (data ? <span>{data.palletKind ? t(`packaging.pallet.${data.palletKind}`) : '—'}</span> : null)
     const CostCell = ({ data }: ICellRendererParams<PackagingType>) => (data ? <span>{data.cost ? formatMoney(Number(data.cost.perUnit), data.cost.currency, locale, { maximumFractionDigits: 4 }) : '—'}</span> : null)
     const StateCell = ({ data }: ICellRendererParams<PackagingType>) => (data ? <Pill tone={data.active ? 'success' : 'neutral'}>{t(data.active ? 'packaging.on' : 'packaging.off')}</Pill> : null)
-    const MoreCell = ({ data }: ICellRendererParams<PackagingType>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('packaging.rowMenu', { name: data.name }) }}
-          items={[
-            { id: 'edit', label: t('packaging.edit'), disabled: !!held, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'type', typeId: data.id, form: typeFormOf(data), tried: false }) },
-            { id: 'active', label: t(data.active ? 'packaging.switchOff' : 'packaging.switchOn'), disabled: !!held, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'active', target: 'types', ids: [data.id], active: !data.active }) },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'name', headerName: t('packaging.col.name'), minWidth: 170, flex: 1.3, cellRenderer: NameCell },
       { colId: 'size', headerName: t('packaging.col.size'), minWidth: 150, flex: 1, cellRenderer: SizeCell },
@@ -103,7 +91,13 @@ function TypesList({ model, actions, held }: { model: PackagingModel; actions?: 
       { colId: 'pallet', headerName: t('packaging.col.pallet'), minWidth: 110, flex: 0.6, cellRenderer: PalletCell },
       ...(model.can.cost ? [{ colId: 'cost', headerName: t('packaging.col.cost'), minWidth: 110, flex: 0.6, type: 'rightAligned', cellRenderer: CostCell }] : []),
       { colId: 'state', headerName: t('packaging.col.state'), minWidth: 110, flex: 0.6, cellRenderer: StateCell },
-      { colId: 'more', headerName: t('packaging.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<PackagingType>({
+        items: (data) => [
+          { id: 'edit', label: t('packaging.edit'), disabled: !!held, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'type', typeId: data.id, form: typeFormOf(data), tried: false }) },
+          { id: 'active', label: t(data.active ? 'packaging.switchOff' : 'packaging.switchOn'), disabled: !!held, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'active', target: 'types', ids: [data.id], active: !data.active }) },
+        ],
+        menuLabel: (data) => t('packaging.rowMenu', { name: data.name }),
+      }),
     ]
   }, [t, locale, held, actions, model.can.cost])
   const state =
@@ -159,23 +153,17 @@ function DefaultsList({ model, actions, held }: { model: PackagingModel; actions
         </span>
       ) : null
     const StateCell = ({ data }: ICellRendererParams<PackagingDefault>) => (data ? <Pill tone={data.active ? 'success' : 'neutral'}>{t(data.active ? 'packaging.on' : 'packaging.off')}</Pill> : null)
-    const MoreCell = ({ data }: ICellRendererParams<PackagingDefault>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('packaging.defaultMenu', { scope: say(scopeOf(data)) ?? '' }) }}
-          items={[
-            { id: 'type', label: t('packaging.changeType'), disabled: !!held || !data.active, description: held ?? (data.active ? undefined : t('packaging.held.defaultOff')), onSelect: () => actions?.onDialog?.({ kind: 'defaultType', defaultId: data.id, packagingTypeId: data.packagingTypeId }) },
-            { id: 'active', label: t(data.active ? 'packaging.switchOff' : 'packaging.switchOn'), disabled: !!held, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'active', target: 'defaults', ids: [data.id], active: !data.active }) },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'scope', headerName: t('packaging.col.scope'), minWidth: 220, flex: 1.6, cellRenderer: ScopeCell },
       { colId: 'type', headerName: t('packaging.col.type'), minWidth: 170, flex: 1.1, cellRenderer: TypeCell },
       { colId: 'state', headerName: t('packaging.col.state'), minWidth: 110, flex: 0.6, cellRenderer: StateCell },
-      { colId: 'more', headerName: t('packaging.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<PackagingDefault>({
+        items: (data) => [
+          { id: 'type', label: t('packaging.changeType'), disabled: !!held || !data.active, description: held ?? (data.active ? undefined : t('packaging.held.defaultOff')), onSelect: () => actions?.onDialog?.({ kind: 'defaultType', defaultId: data.id, packagingTypeId: data.packagingTypeId }) },
+          { id: 'active', label: t(data.active ? 'packaging.switchOff' : 'packaging.switchOn'), disabled: !!held, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'active', target: 'defaults', ids: [data.id], active: !data.active }) },
+        ],
+        menuLabel: (data) => t('packaging.defaultMenu', { scope: say(scopeOf(data)) ?? '' }),
+      }),
     ]
   }, [t, say, held, actions])
   const state =

@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Copy, Gavel, MoreHorizontal, Plus, X } from 'lucide-react'
-import { EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Copy, Gavel, Plus, X } from 'lucide-react'
+import { EmptyState, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
@@ -164,24 +164,6 @@ function List({ model, actions }: { model: SamplesListModel; actions?: SamplesLi
       return due ? <Tag tone={due.tone}>{say(due)}</Tag> : <span className="fw-smp-hint">—</span>
     }
     const DecisionCell = ({ data }: ICellRendererParams<RoundRow>) => (data ? data.decision ? <DecisionTag decision={data.decision} /> : <span className="fw-smp-hint">—</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<RoundRow>) => {
-      if (!data) return null
-      const decideHeld = say(decideHeldOfRow(data, model.can, offline))
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('row.menu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('row.open'), href: href(data) },
-            { id: 'tab', label: t('row.openNewTab'), href: href(data), target: '_blank' },
-            ...(isOpen(data.stage) ? moveItems(data) : []),
-            { id: 'decide', label: t('row.decide'), disabled: !!decideHeld, description: decideHeld ?? undefined, onSelect: () => act.current?.onDecide?.(data) },
-            { id: 'copy', label: t('row.copy'), onSelect: () => act.current?.onCopy?.([data.number]) },
-          ]}
-        />
-      )
-    }
     return [
       { colId: 'number', headerName: t('col.number'), minWidth: 150, flex: 0.7, valueGetter: (params) => params.data?.number ?? '', cellRenderer: NumberCell },
       { colId: 'style', headerName: t('col.style'), minWidth: 170, flex: 1, valueGetter: (params) => (params.data ? `${params.data.style.code} · ${params.data.style.name}` : ''), cellRenderer: StyleCell },
@@ -193,7 +175,19 @@ function List({ model, actions }: { model: SamplesListModel; actions?: SamplesLi
       { colId: 'due', headerName: t('col.due'), minWidth: 130, flex: 0.55, valueGetter: (params) => params.data?.dueDate ?? '', cellRenderer: DueCell },
       { colId: 'decision', headerName: t('col.decision'), minWidth: 150, flex: 0.6, valueGetter: (params) => (params.data?.decision ? t(`decision.${params.data.decision}`) : ''), cellRenderer: DecisionCell },
       { colId: 'owner', headerName: t('col.owner'), minWidth: 110, flex: 0.45, valueGetter: (params) => (params.data ? (say(ownerPhrase(params.data.createdById, model.me)) ?? '') : '') },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<RoundRow>({
+        items: (data) => {
+          const decideHeld = say(decideHeldOfRow(data, model.can, offline))
+          return [
+            { id: 'open', label: t('row.open'), href: href(data) },
+            { id: 'tab', label: t('row.openNewTab'), href: href(data), target: '_blank' },
+            ...(isOpen(data.stage) ? moveItems(data) : []),
+            { id: 'decide', label: t('row.decide'), disabled: !!decideHeld, description: decideHeld ?? undefined, onSelect: () => act.current?.onDecide?.(data) },
+            { id: 'copy', label: t('row.copy'), onSelect: () => act.current?.onCopy?.([data.number]) },
+          ]
+        },
+        menuLabel: (data) => t('row.menu', { number: data.number }),
+      }),
     ]
     // The cells read the model through these values only.
   }, [t, say, model.prefix, model.today, model.me, model.can, offline])

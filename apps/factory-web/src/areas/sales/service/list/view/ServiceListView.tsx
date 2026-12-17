@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Copy, MoreHorizontal, Plus, X } from 'lucide-react'
 import { Card, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Select } from '@nexus/ui/primitives'
 import { CASE_KINDS, COVER_STATES } from '@nexus/factory-domain/sales/service/rules'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -112,24 +112,6 @@ function List({ model, actions }: { model: ServiceListModel; actions?: ServiceLi
         </span>
       ) : null
     const KindCell = ({ data }: ICellRendererParams<CaseRow>) => (data ? <KindTag kind={data.kind} /> : null)
-    const MoreCell = ({ data }: ICellRendererParams<CaseRow>) => {
-      if (!data) return null
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('row.menu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('row.open'), href: recordHref(model.prefix, data.id) },
-            { id: 'tab', label: t('row.openNewTab'), href: recordHref(model.prefix, data.id), target: '_blank' },
-            verbItem(data, 'return', t('row.makeReturn')),
-            verbItem(data, 'repair', t('row.makeRepair')),
-            { ...verbItem(data, 'close', t('row.close')), tone: 'danger' as const },
-            { id: 'copy', label: t('row.copy'), onSelect: () => act.current?.onCopy?.([data.number]) },
-          ]}
-        />
-      )
-    }
     // The colIds are the export source's columns (apps/factory-api platform/exports/sources/service-cases.ts).
     return [
       { colId: 'case', headerName: t('col.case'), minWidth: 170, flex: 1.2, valueGetter: (params) => params.data?.number ?? '', cellRenderer: CaseCell },
@@ -141,7 +123,17 @@ function List({ model, actions }: { model: ServiceListModel; actions?: ServiceLi
       { colId: 'opened', headerName: t('col.opened'), minWidth: 104, flex: 0.5, valueGetter: (params) => (params.data ? day(params.data.openedAt) : '') },
       { colId: 'owner', headerName: t('col.owner'), minWidth: 120, flex: 0.6, valueGetter: (params) => (params.data ? (say(personPhrase(model.people, params.data.ownerId, model.me)) ?? '') : '') },
       { colId: 'kind', headerName: t('col.kind'), minWidth: 104, flex: 0.5, valueGetter: (params) => (params.data ? t(`kind.${params.data.kind}`) : ''), cellRenderer: KindCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<CaseRow>({
+        items: (data) => [
+          { id: 'open', label: t('row.open'), href: recordHref(model.prefix, data.id) },
+          { id: 'tab', label: t('row.openNewTab'), href: recordHref(model.prefix, data.id), target: '_blank' },
+          verbItem(data, 'return', t('row.makeReturn')),
+          verbItem(data, 'repair', t('row.makeRepair')),
+          { ...verbItem(data, 'close', t('row.close')), tone: 'danger' as const },
+          { id: 'copy', label: t('row.copy'), onSelect: () => act.current?.onCopy?.([data.number]) },
+        ],
+        menuLabel: (data) => t('row.menu', { number: data.number }),
+      }),
     ]
     // The cells read the model through these values only.
   }, [t, say, day, model.prefix, model.can, model.people, model.me, offline])

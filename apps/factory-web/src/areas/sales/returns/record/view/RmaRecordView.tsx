@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Check, MoreHorizontal, PackageCheck, Wrench } from 'lucide-react'
+import { Check, PackageCheck, Wrench } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue, Menu, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { CellSaveMark } from '../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../lib/i18n/provider'
@@ -330,13 +330,6 @@ function LinesTab({ model, actions }: { model: RmaModel; actions?: RmaActions })
         </span>
       ) : null
     const ReceivedCell = ({ data }: ICellRendererParams<ReturnLine>) => (data ? <span className="fw-q-num">{data.receivedQuantity}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<ReturnLine>) => {
-      if (!data) return null
-      const current = now()
-      const only = current.model.rma.lines.length <= 1
-      const reason = !editable ? say(t, editHeld) : only ? t('held.lastLine') : null
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('line.menu', { seq: data.seq }) }} items={[{ id: 'remove', label: t('line.remove'), onSelect: () => current.actions?.onRemoveLine?.(data.id), disabled: !!reason, description: reason ?? undefined }]} />
-    }
     const column = (colId: string, header: string, cellRenderer: ColDef<ReturnLine>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number; maxWidth?: number }): ColDef<ReturnLine> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       column('line', t('line.col.line'), LineCell, { flex: 0.8, minWidth: 120 }),
@@ -355,7 +348,15 @@ function LinesTab({ model, actions }: { model: RmaModel; actions?: RmaActions })
       ...(can.price ? [column('price', t('line.col.price'), PriceCell, { flex: 0.8, minWidth: 110 })] : []),
       // owr-gh-c-visual-p3 (V02-P27): the head "Received" whole beside its menu button (it read "Recei…" at 98 px).
       column('received', t('line.col.received'), ReceivedCell, { flex: 0.6, minWidth: 120 }),
-      { ...column('actions', t('col.actions'), MoreCell, { width: 72, minWidth: 72, maxWidth: 72 }), pinned: 'right', suppressHeaderMenuButton: true, suppressMovable: true },
+      actionsColumn<ReturnLine>({
+        items: (data) => {
+          const current = now()
+          const only = current.model.rma.lines.length <= 1
+          const reason = !editable ? say(t, editHeld) : only ? t('held.lastLine') : null
+          return [{ id: 'remove', label: t('line.remove'), onSelect: () => current.actions?.onRemoveLine?.(data.id), disabled: !!reason, description: reason ?? undefined }]
+        },
+        menuLabel: (data) => t('line.menu', { seq: data.seq }),
+      }),
     ]
     // The marks and the reasons redraw the cells.
   }, [t, locale, editable, can.price, marksKey, reasonsKey])

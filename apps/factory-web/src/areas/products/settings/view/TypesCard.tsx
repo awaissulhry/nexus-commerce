@@ -2,9 +2,9 @@
 
 import { useMemo, useRef, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Archive, ArchiveRestore, CornerDownRight, MoreHorizontal, Plus, Shapes } from 'lucide-react'
-import { Card, EmptyState, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Archive, ArchiveRestore, CornerDownRight, Plus, Shapes } from 'lucide-react'
+import { Card, EmptyState, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, SegmentedControl } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -103,20 +103,6 @@ export function TypesCard({ model, actions }: { model: ProductSettingsModel; act
         </span>
       )
     }
-    const ActionsCell = ({ data }: ICellRendererParams<TypeNode>) => {
-      if (!data) return null
-      const { type } = data
-      const may = mayKeepType(latest.current.model, type.companyId)
-      const held = may ? null : t(latest.current.model.live === 'offline' ? 'held.offline' : type.companyId === null ? 'held.noRightAll' : 'held.noRight')
-      const items: MenuItemDef[] = [
-        { id: 'open', label: t(may && type.status === 'ACTIVE' ? 'row.edit' : 'row.view'), onSelect: () => latest.current.actions?.onTypeOpen?.(type.id) },
-        { id: 'sep', separator: true },
-        type.status === 'ACTIVE'
-          ? { id: 'archive', label: t('row.archive'), disabled: !may, description: held ?? t('row.archiveHint'), onSelect: () => latest.current.actions?.onTypeMove?.(type, 'archive') }
-          : { id: 'restore', label: t('row.restore'), disabled: !may, description: held ?? undefined, onSelect: () => latest.current.actions?.onTypeMove?.(type, 'restore') },
-      ]
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { code: type.code }) }} items={items} />
-    }
     return [
       { colId: 'type', headerName: t('types.col.type'), minWidth: 260, flex: 2.2, valueGetter: (params) => (params.data ? `${params.data.type.code} ${params.data.type.name}` : ''), cellRenderer: TypeCell, autoHeight: true, wrapText: true },
       { colId: 'kind', headerName: t('types.col.kind'), minWidth: 120, flex: 0.8, valueGetter: (params) => (params.data ? t(`garment.${params.data.type.productType}`) : '') },
@@ -125,7 +111,22 @@ export function TypesCard({ model, actions }: { model: ProductSettingsModel; act
       { colId: 'scale', headerName: t('types.col.scale'), minWidth: 160, flex: 1.2, cellRenderer: ScaleCell, autoHeight: true, sortable: false },
       { colId: 'ppe', headerName: t('types.col.ppe'), minWidth: 170, flex: 1.2, cellRenderer: PpeCell, autoHeight: true, sortable: false },
       { colId: 'styles', headerName: t('types.col.styles'), minWidth: 120, flex: 0.6, type: 'rightAligned', valueGetter: (params) => params.data?.type.styles ?? null },
-      { colId: 'actions', headerName: t('types.col.actions'), width: 72, minWidth: 72, cellRenderer: ActionsCell, suppressHeaderMenuButton: true, sortable: false },
+      actionsColumn<TypeNode>({
+        items: (data) => {
+          const { type } = data
+          const may = mayKeepType(latest.current.model, type.companyId)
+          const held = may ? null : t(latest.current.model.live === 'offline' ? 'held.offline' : type.companyId === null ? 'held.noRightAll' : 'held.noRight')
+          const items: MenuItemDef[] = [
+            { id: 'open', label: t(may && type.status === 'ACTIVE' ? 'row.edit' : 'row.view'), onSelect: () => latest.current.actions?.onTypeOpen?.(type.id) },
+            { id: 'sep', separator: true },
+            type.status === 'ACTIVE'
+              ? { id: 'archive', label: t('row.archive'), disabled: !may, description: held ?? t('row.archiveHint'), onSelect: () => latest.current.actions?.onTypeMove?.(type, 'archive') }
+              : { id: 'restore', label: t('row.restore'), disabled: !may, description: held ?? undefined, onSelect: () => latest.current.actions?.onTypeMove?.(type, 'restore') },
+          ]
+          return items
+        },
+        menuLabel: (data) => t('row.menu', { code: data.type.code }),
+      }),
     ]
   }, [t, codeOf])
 

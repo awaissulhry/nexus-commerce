@@ -1,10 +1,10 @@
 'use client'
 
 import { useId, useMemo, useState } from 'react'
-import { Archive, MoreHorizontal, Plus, RotateCcw } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, Menu } from '@nexus/ui/components'
+import { Archive, Plus, RotateCcw } from 'lucide-react'
+import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Toggle } from '@nexus/ui/primitives'
 import { Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -61,30 +61,15 @@ export function AbsenceCard({ model, actions, onRetry }: { model: SettingsModel;
         valueGetter: (params) => (params.data ? t(`code.state.${params.data.status}`) : ''),
         cellRenderer: (params: ICellRendererParams<AbsenceCode>) => (params.data ? <Pill tone={params.data.status === 'ACTIVE' ? 'success' : 'neutral'}>{t(`code.state.${params.data.status}`)}</Pill> : null),
       },
-      {
-        colId: 'actions',
-        headerName: '',
-        width: 56,
-        pinned: 'right',
-        sortable: false,
-        cellRenderer: (params: ICellRendererParams<AbsenceCode>) => {
-          const row = params.data
-          if (!row) return null
-          return (
-            <Menu
-              label={<MoreHorizontal size={16} aria-hidden />}
-              align="right"
-              triggerProps={{ 'aria-label': t('code.rowMenu', { code: row.code }) }}
-              items={[
-                { id: 'edit', label: t('code.edit'), disabled: Boolean(held), description: held ?? undefined, onSelect: () => actions?.onEdit?.(row) },
-                row.status === 'ACTIVE'
-                  ? { id: 'archive', label: t('code.archive'), disabled: Boolean(held), description: held ?? undefined, onSelect: () => actions?.onState?.([row], 'archive') }
-                  : { id: 'restore', label: t('code.restore'), disabled: Boolean(held), description: held ?? undefined, onSelect: () => actions?.onState?.([row], 'restore') },
-              ]}
-            />
-          )
-        },
-      },
+      actionsColumn<AbsenceCode>({
+        items: (row: AbsenceCode) => [
+          { id: 'edit', label: t('code.edit'), disabled: Boolean(held), description: held ?? undefined, onSelect: () => actions?.onEdit?.(row) },
+          row.status === 'ACTIVE'
+            ? { id: 'archive', label: t('code.archive'), disabled: Boolean(held), description: held ?? undefined, onSelect: () => actions?.onState?.([row], 'archive') }
+            : { id: 'restore', label: t('code.restore'), disabled: Boolean(held), description: held ?? undefined, onSelect: () => actions?.onState?.([row], 'restore') },
+        ],
+        menuLabel: (row: AbsenceCode) => t('code.rowMenu', { code: row.code }),
+      }),
     ],
     [t, held, actions],
   )

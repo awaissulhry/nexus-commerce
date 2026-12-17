@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { CalendarClock, ClipboardCheck, Download, FileText, Hand, MoreHorizontal, Printer, Settings2, UserCheck, X } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Pill, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { CellSaveMark } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
@@ -326,60 +326,7 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
       const at = data?.kind === 'FINAL' ? data.row.decidedAt : data?.kind === 'INLINE' ? data.row.decidedAt : null
       return data ? <span>{dash(at ? formatDateTime(at, { locale }) : null)}</span> : null
     }
-    const ActionsCell = ({ data: entry }: ICellRendererParams<ListRow>) => {
-      if (!entry) return null
-      const href = rowHref(model.prefix, entry)
-      const name = say(numberOf(entry))
-      if (entry.kind !== 'FINAL')
-        return (
-          <Menu
-            align="right"
-            label={<MoreHorizontal size={16} aria-hidden />}
-            triggerProps={{ 'aria-label': t('row.menu', { name }) }}
-            items={[
-              { id: 'open', label: t('row.open'), href },
-              { id: 'tab', label: t('row.openNewTab'), href, target: '_blank' },
-              { id: 'sep-copy', separator: true },
-              { id: 'copy', label: t('row.copyNumber'), onSelect: () => void navigator.clipboard?.writeText(name) },
-            ]}
-          />
-        )
-      const data = entry.row
-      const reportReason = reportHeld(entry)
-      return (
-        <Menu
-          align="right"
-          label={<MoreHorizontal size={16} aria-hidden />}
-          triggerProps={{ 'aria-label': t('row.menu', { name: data.label }) }}
-          items={[
-            { id: 'open', label: t('row.open'), href },
-            { id: 'tab', label: t('row.openNewTab'), href, target: '_blank' },
-            ...(data.toRelease > 0 && !data.onHold ? [{ id: 'release', label: t('row.release'), href: `${href}?tab=decision` }] : []),
-            { id: 'sep-w2a', separator: true },
-            {
-              id: 'assign',
-              label: t('assign.menu'),
-              onSelect: () => live.current.actions?.onAssign?.([data]),
-              disabled: !can.inspectionsRecord || assignRowHeld(data) !== null,
-              description: !can.inspectionsRecord ? t('assign.held.noRight') : assignRowHeld(data) ? t(assignRowHeld(data)!) : undefined,
-            },
-            { id: 'hold', label: t('row.placeHold'), onSelect: () => live.current.actions?.onPlaceHold?.(data), disabled: !can.holdsPlace, description: can.holdsPlace ? undefined : t('held.noHoldPlace') },
-            { id: 'ncr', label: t('row.createNcr'), onSelect: () => live.current.actions?.onRaiseNcr?.(data), disabled: !can.ncrRaise, description: can.ncrRaise ? undefined : t('raiseNcr.held.noRight') },
-            // B-W2b-127 (design qi-grid row verbs): Report PDF and Share report link, each in the report window (a new tab).
-            { id: 'sep-report', separator: true },
-            reportReason
-              ? { id: 'report', label: td('row.report'), disabled: true, description: td(reportReason), icon: <FileText size={14} aria-hidden /> }
-              : { id: 'report', label: td('row.report'), href: reportAddress(model.prefix, data.id), target: '_blank' as const, icon: <FileText size={14} aria-hidden /> },
-            reportReason
-              ? { id: 'share', label: td('row.share'), disabled: true, description: td(reportReason) }
-              : { id: 'share', label: td('row.share'), href: reportAddress(model.prefix, data.id, { share: true }), target: '_blank' as const },
-            { id: 'sep-copy', separator: true },
-            { id: 'copy', label: t('row.copyNumber'), onSelect: () => void navigator.clipboard?.writeText(data.label) },
-          ]}
-        />
-      )
-    }
-    const column = (colId: string, header: string, cellRenderer: ColDef<ListRow>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }): ColDef<ListRow> => ({
+    const column = (colId: string, header: string, cellRenderer: ColDef<ListRow>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<ListRow> => ({
       colId,
       headerName: header,
       cellRenderer,
@@ -404,7 +351,47 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
       column('released', t('col.released'), ReleasedCell, { flex: 1.2, minWidth: 150 }),
       column('inspector', t('col.signedBy'), InspectorCell, { flex: 1, minWidth: 120 }),
       column('decided', t('col.decided'), DecidedCell, { flex: 1.1, minWidth: 140 }),
-      { ...column('actions', t('col.actions'), ActionsCell, { width: 72, minWidth: 72 }), suppressHeaderMenuButton: true },
+      actionsColumn<ListRow>({
+        items: (entry) => {
+          const href = rowHref(model.prefix, entry)
+          const name = say(numberOf(entry))
+          if (entry.kind !== 'FINAL')
+            return [
+              { id: 'open', label: t('row.open'), href },
+              { id: 'tab', label: t('row.openNewTab'), href, target: '_blank' },
+              { id: 'sep-copy', separator: true },
+              { id: 'copy', label: t('row.copyNumber'), onSelect: () => void navigator.clipboard?.writeText(name) },
+            ]
+          const data = entry.row
+          const reportReason = reportHeld(entry)
+          return [
+            { id: 'open', label: t('row.open'), href },
+            { id: 'tab', label: t('row.openNewTab'), href, target: '_blank' },
+            ...(data.toRelease > 0 && !data.onHold ? [{ id: 'release', label: t('row.release'), href: `${href}?tab=decision` }] : []),
+            { id: 'sep-w2a', separator: true },
+            {
+              id: 'assign',
+              label: t('assign.menu'),
+              onSelect: () => live.current.actions?.onAssign?.([data]),
+              disabled: !can.inspectionsRecord || assignRowHeld(data) !== null,
+              description: !can.inspectionsRecord ? t('assign.held.noRight') : assignRowHeld(data) ? t(assignRowHeld(data)!) : undefined,
+            },
+            { id: 'hold', label: t('row.placeHold'), onSelect: () => live.current.actions?.onPlaceHold?.(data), disabled: !can.holdsPlace, description: can.holdsPlace ? undefined : t('held.noHoldPlace') },
+            { id: 'ncr', label: t('row.createNcr'), onSelect: () => live.current.actions?.onRaiseNcr?.(data), disabled: !can.ncrRaise, description: can.ncrRaise ? undefined : t('raiseNcr.held.noRight') },
+            // B-W2b-127 (design qi-grid row verbs): Report PDF and Share report link, each in the report window (a new tab).
+            { id: 'sep-report', separator: true },
+            reportReason
+              ? { id: 'report', label: td('row.report'), disabled: true, description: td(reportReason), icon: <FileText size={14} aria-hidden /> }
+              : { id: 'report', label: td('row.report'), href: reportAddress(model.prefix, data.id), target: '_blank' as const, icon: <FileText size={14} aria-hidden /> },
+            reportReason
+              ? { id: 'share', label: td('row.share'), disabled: true, description: td(reportReason) }
+              : { id: 'share', label: td('row.share'), href: reportAddress(model.prefix, data.id, { share: true }), target: '_blank' as const },
+            { id: 'sep-copy', separator: true },
+            { id: 'copy', label: t('row.copyNumber'), onSelect: () => void navigator.clipboard?.writeText(data.label) },
+          ]
+        },
+        menuLabel: (entry) => t('row.menu', { name: entry.kind === 'FINAL' ? entry.row.label : say(numberOf(entry)) }),
+      }),
     ]
     // The cells close over the words, the person and their rights: a change of language rebuilds them.
   }, [t, td, say, locale, model.prefix, model.me, can.inspectionsRecord, can.holdsPlace, can.ncrRaise, model.people, model.marks])
@@ -441,20 +428,7 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
     const ByCell = ({ data }: ICellRendererParams<Release>) => (data ? <span>{t(whoKey(data.releasedBy, model.me).key)}</span> : null)
     const SecondCell = ({ data }: ICellRendererParams<Release>) =>
       data ? <span className="fw-q-hint">{data.secondPerson.reasons.length === 0 ? t('list.alone') : data.secondPerson.reasons.map((reason) => t(`secondPersonShort.${reason}`)).join(' · ')}</span> : null
-    const ActionsCell = ({ data }: ICellRendererParams<Release>) =>
-      data ? (
-        <Menu
-          align="right"
-          label={<MoreHorizontal size={16} aria-hidden />}
-          triggerProps={{ 'aria-label': t('row.menu', { name: data.releaseNumber ?? data.number }) }}
-          items={[
-            { id: 'open', label: t('row.open'), onSelect: () => live.current.actions?.onOpenRelease?.(data.id) },
-            { id: 'inspection', label: t('row.openInspection'), href: inspectionHref(data.inspectionId) },
-            { id: 'copy', label: t('row.copyNumber'), onSelect: () => void navigator.clipboard?.writeText(data.releaseNumber ?? data.number) },
-          ]}
-        />
-      ) : null
-    const column = (colId: string, header: string, cellRenderer: ColDef<Release>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }): ColDef<Release> => ({
+    const column = (colId: string, header: string, cellRenderer: ColDef<Release>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<Release> => ({
       colId,
       headerName: header,
       cellRenderer,
@@ -468,7 +442,14 @@ function Inspections({ model, actions, stepUp }: { model: InspectionsListModel; 
       column('hold', t('col.onHold'), HoldCell, { flex: 1, minWidth: 130 }),
       column('by', t('col.releasedBy'), ByCell, { flex: 1, minWidth: 120 }),
       column('second', t('col.secondPerson'), SecondCell, { flex: 1.4, minWidth: 170 }),
-      { ...column('actions', t('col.actions'), ActionsCell, { width: 72, minWidth: 72 }), suppressHeaderMenuButton: true },
+      actionsColumn<Release>({
+        items: (data) => [
+          { id: 'open', label: t('row.open'), onSelect: () => live.current.actions?.onOpenRelease?.(data.id) },
+          { id: 'inspection', label: t('row.openInspection'), href: inspectionHref(data.inspectionId) },
+          { id: 'copy', label: t('row.copyNumber'), onSelect: () => void navigator.clipboard?.writeText(data.releaseNumber ?? data.number) },
+        ],
+        menuLabel: (data) => t('row.menu', { name: data.releaseNumber ?? data.number }),
+      }),
     ]
   }, [t, locale, model.prefix, model.me])
 

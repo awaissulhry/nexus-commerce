@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Download, MoreHorizontal, Plus, Search, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, SegmentedControl, Select } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -294,22 +294,6 @@ function OrdersSection({ model, actions, ownKeys, onHelp }: { model: Subcontract
       data ? (
         <Pill tone={STATUS_TONE[data.status]}>{t(`status.${data.status}`)}</Pill>
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<OrderRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('common.open'), href: href(data) },
-            { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'kit', label: t('list.tab.kit'), href: `${href(data)}?tab=kit` },
-            { id: 'back', label: t('list.tab.back'), href: `${href(data)}?tab=back` },
-            { id: 'balance', label: depth('tab.balance'), href: `${href(data)}?tab=balance` },
-            { id: 'sheet', label: t('list.jobSheet'), href: `${href(data)}/job-sheet`, target: '_blank' },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'number', headerName: t('col.number'), field: 'number', minWidth: 120, flex: 0.9, cellRenderer: NumberCell },
       { colId: 'workshop', headerName: t('col.workshop'), minWidth: 150, flex: 1.4, valueGetter: (params) => params.data?.workshop.name ?? '', cellRenderer: WorkshopCell },
@@ -321,7 +305,17 @@ function OrdersSection({ model, actions, ownKeys, onHelp }: { model: Subcontract
       { colId: 'balance', headerName: depth('grid.balance'), minWidth: 120, flex: 0.9, cellRenderer: BalanceCell },
       ...(model.can.cost ? [{ colId: 'fee', headerName: t('col.fee'), minWidth: 100, flex: 0.7, type: 'rightAligned', cellRenderer: FeeCell } satisfies ColDef<OrderRow>] : []),
       { colId: 'status', headerName: t('col.status'), minWidth: 130, flex: 0.9, cellRenderer: StatusCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<OrderRow>({
+        items: (data) => [
+          { id: 'open', label: t('common.open'), href: href(data) },
+          { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
+          { id: 'kit', label: t('list.tab.kit'), href: `${href(data)}?tab=kit` },
+          { id: 'back', label: t('list.tab.back'), href: `${href(data)}?tab=back` },
+          { id: 'balance', label: depth('tab.balance'), href: `${href(data)}?tab=balance` },
+          { id: 'sheet', label: t('list.jobSheet'), href: `${href(data)}/job-sheet`, target: '_blank' },
+        ],
+        menuLabel: (data) => t('list.rowMenu', { number: data.number }),
+      }),
     ]
   }, [t, depth, locale, model.prefix, model.can.cost, model.can.workOrders, model.timeZone, model.balances.value, open])
 

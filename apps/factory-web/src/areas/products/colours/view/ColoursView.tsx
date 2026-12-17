@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Archive, ArchiveRestore, MoreHorizontal, Plus, Search, Stamp } from 'lucide-react'
-import { Banner, Field, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Archive, ArchiveRestore, Plus, Search, Stamp } from 'lucide-react'
+import { Banner, Field, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Tag, TokenChip } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
@@ -132,32 +132,6 @@ function Colours({ model, actions }: { model: ColoursViewModel; actions?: Colour
           {data.use.inUse && (data.use.colourways ?? 0) + (data.use.materialColours ?? 0) + (data.use.brandingSets ?? 0) === 0 && <span className="fw-lib-sub">{t('use.elsewhere')}</span>}
         </span>
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<ColourLibraryRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { code: data.code }) }}
-          items={[
-            ...(model.can.colours && data.status === 'ACTIVE' ? [{ id: 'edit', label: t('list.edit'), onSelect: () => actions?.onColourForm?.('edit', data) }] : []),
-            { id: 'panels', label: t('list.openPanels'), href: panelsHref(data) },
-            ...(model.can.colours
-              ? [
-                  data.status === 'ACTIVE'
-                    ? { id: 'archive', label: t('list.archive'), onSelect: () => (setSelected([data.id]), setDialog('archive')) }
-                    : { id: 'restore', label: t('list.restore'), onSelect: () => (setSelected([data.id]), setDialog('restore')) },
-                ]
-              : []),
-            {
-              id: 'copy',
-              label: tl('list.copyCode'),
-              onSelect: () => {
-                void navigator.clipboard?.writeText(data.code).catch(() => undefined)
-              },
-            },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'swatch', headerName: t('col.swatch'), minWidth: 112, maxWidth: 120, sortable: false, cellRenderer: SwatchCell },
       { colId: 'code', headerName: t('col.code'), field: 'code', minWidth: 140, flex: 1, cellRenderer: CodeCell },
@@ -171,7 +145,27 @@ function Colours({ model, actions }: { model: ColoursViewModel; actions?: Colour
       { colId: 'colourways', headerName: t('col.colourways'), minWidth: 156, flex: 0.6, type: 'rightAligned', cellRenderer: WaysCell },
       { colId: 'sets', headerName: t('col.sets'), minWidth: 136, flex: 0.6, type: 'rightAligned', cellRenderer: SetsCell },
       { colId: 'status', headerName: t('col.status'), field: 'status', minWidth: 136, flex: 0.7, cellRenderer: StatusCell },
-      { colId: 'more', headerName: tl('list.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ColourLibraryRow>({
+        items: (data) => [
+          ...(model.can.colours && data.status === 'ACTIVE' ? [{ id: 'edit', label: t('list.edit'), onSelect: () => actions?.onColourForm?.('edit', data) }] : []),
+          { id: 'panels', label: t('list.openPanels'), href: panelsHref(data) },
+          ...(model.can.colours
+            ? [
+                data.status === 'ACTIVE'
+                  ? { id: 'archive', label: t('list.archive'), onSelect: () => (setSelected([data.id]), setDialog('archive')) }
+                  : { id: 'restore', label: t('list.restore'), onSelect: () => (setSelected([data.id]), setDialog('restore')) },
+              ]
+            : []),
+          {
+            id: 'copy',
+            label: tl('list.copyCode'),
+            onSelect: () => {
+              void navigator.clipboard?.writeText(data.code).catch(() => undefined)
+            },
+          },
+        ],
+        menuLabel: (data) => t('list.rowMenu', { code: data.code }),
+      }),
     ]
   }, [t, tl, panelsHref, systemWord, noHex, model.can.colours, actions])
 
