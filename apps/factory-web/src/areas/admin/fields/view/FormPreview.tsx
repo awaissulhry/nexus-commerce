@@ -58,7 +58,7 @@ export function PreviewControl({ field, recordLabel }: { field: Field; recordLab
       control = <Input inputMode="decimal" value={text} suffix={field.unit ?? undefined} onChange={(event) => setText(event.target.value)} />
       break
     case 'MONEY':
-      control = <Input inputMode="decimal" value={text} prefix="€" onChange={(event) => setText(event.target.value)} />
+      control = <Input inputMode="decimal" value={text} prefix="€" className="fw-money-input" onChange={(event) => setText(event.target.value)} />
       break
     case 'DATE':
       control = <DateField value={text} clearable onChange={setText} />
