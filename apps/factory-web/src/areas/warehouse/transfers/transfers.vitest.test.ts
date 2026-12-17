@@ -30,6 +30,7 @@ import {
   settleHeld,
   shipBodyOf,
   shipHeld,
+  TRANSFER_BAR,
   transfersCan,
   writeProblem,
 } from './model'
@@ -49,11 +50,28 @@ describe('who may do what, by the role templates', () => {
 describe('the address', () => {
   it('reads and writes every term; nonsense is dropped', () => {
     const id = SITES[0]!.id
-    const address = addressOf(new URLSearchParams(`tile=IN_TRANSIT&status=SHIPPED&from=${id}&to=${SITES[2]!.id}&q=lining&new=1`))
-    expect(address).toEqual({ tile: 'IN_TRANSIT', status: 'SHIPPED', from: id, to: SITES[2]!.id, q: 'lining', isNew: true })
+    const address = addressOf(new URLSearchParams(`tile=IN_TRANSIT&status=SHIPPED&from=${id}&to=${SITES[2]!.id}&q=lining&f=expectedOn:late&new=1`))
+    expect(address).toEqual({ tile: 'IN_TRANSIT', status: 'SHIPPED', from: id, to: SITES[2]!.id, q: 'lining', f: 'expectedOn:late', isNew: true })
     expect(addressOf(new URLSearchParams(addressText(address)))).toEqual(address)
     expect(addressOf(new URLSearchParams('tile=NOPE&status=x&from=not-an-id'))).toEqual(HOME_ADDRESS)
     expect(addressText(HOME_ADDRESS)).toBe('')
+  })
+})
+
+describe('N33: the filter bar above the transfers', () => {
+  const [a, b] = [SITES[0]!.id, SITES[2]!.id]
+  const at = (query: string) => addressOf(new URLSearchParams(query))
+
+  it('an old link is read into the bar (the stock list’s "in transit from this site" too)', () => {
+    expect(TRANSFER_BAR.term(at(`from=${a}&tile=IN_TRANSIT`))).toBe(`from:${a}`)
+    expect(TRANSFER_BAR.term(at(`status=DRAFT&to=${b}&f=differences:true`))).toBe(`differences:true;status:DRAFT;to:${b}`)
+  })
+
+  it('one status or site stays its own address term, several go into the bar; the tile and the search stay', () => {
+    expect(TRANSFER_BAR.change(at('tile=IN_TRANSIT&q=x'), `from:${a};shipOn:today`)).toEqual({ status: null, from: a, to: null, f: 'shipOn:today' })
+    const two = { ...at('tile=IN_TRANSIT&q=x'), ...TRANSFER_BAR.change(at('tile=IN_TRANSIT&q=x'), `from:${a},${b};status:SHIPPED,RECEIVED`) }
+    expect(two).toMatchObject({ tile: 'IN_TRANSIT', q: 'x', status: null, from: null, f: `from:${a},${b};status:SHIPPED,RECEIVED` })
+    expect(addressOf(new URLSearchParams(addressText(two)))).toEqual(two)
   })
 })
 

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useT } from '../../../lib/i18n/provider'
@@ -10,7 +10,7 @@ import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindo
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { WithMessages } from '../../../record-panels/i18n'
-import { addLines, createShipment, getShipment, joinableShipments, listShipments, readyToShip, type ReadyOrder } from '../shipments/api'
+import { addLines, createShipment, getShipment, joinableShipments, listShipments, readyOrders, type ReadyOrder } from '../shipments/api'
 import { joinHeld, readProblem, writeProblem } from '../shipments/model'
 import { shipRightsOf } from '../../sales/orders/record/shipments/legs/model'
 // owb-ss-lm1a (look match): each order's own act opens the window "Ship the whole order…"; the order's picture.
@@ -18,7 +18,7 @@ import { ShipWholeOrderWindow } from '../../sales/orders/record/shipments/ShipWh
 import { LegActWindow } from '../../sales/orders/record/shipments/legs/LegActWindow'
 import { ShipmentWindow } from '../shipments/window/ShipmentWindow'
 import { pictureReader } from '../../../lib/record-picture/api'
-import { addLinesOf, byCustomer, CHIP_PAGE, chipCountOf, chipQuery, oneShipmentBody, oneShipmentHeld, oneShipmentWords, selectionOf, SHIPMENT_CHIPS, shipmentLinesOf, toggled, toggledCustomer, type ChipCount, type ShipmentChip, type ShipmentLine } from './model'
+import { addLinesOf, addressOf, addressText, byCustomer, CHIP_PAGE, chipCountOf, chipQuery, oneShipmentBody, oneShipmentHeld, oneShipmentWords, selectionOf, SHIPMENT_CHIPS, shipmentLinesOf, toggled, toggledCustomer, type ReadyAddress, type ChipCount, type ShipmentChip, type ShipmentLine } from './model'
 import { ReadyToShipView, type Part, type ReadyToShipViewModel } from './view/ReadyToShipView'
 
 /**
@@ -27,7 +27,7 @@ import { ReadyToShipView, type Part, type ReadyToShipViewModel } from './view/Re
  * (`GET /shipping/shipments`); with the plan right (shipping.plan OR shipping.manage) the person ticks orders of ONE customer and makes
  * ONE DRAFT for them (today's create, its own Idempotency-Key per choice) or adds them to a DRAFT of that customer they may join
  * (`GET /shipping/shipments/joinable` of the first ticked order, then the DRAFT's lines), then opens that shipment in Warehouse to pack and
- * send (weights, the DDT, the holds stay there).
+ * send (weights, the DDT, the holds stay there). N33: one filter bar (`?f=`) over both parts; the chip is `?shipments=`.
  */
 export function ReadyToShipPage(): ReactElement {
   return (
@@ -52,7 +52,12 @@ function Container(): ReactElement {
   const [orders, setOrders] = useState<Part<ReadyOrder[]>>({ state: 'reading' })
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const [drafts, setDrafts] = useState<ReadyToShipViewModel['drafts']>([])
-  const [chip, setChip] = useState<ShipmentChip>('open')
+  // N33: the filter bar over both parts and the chip are the page's address, so Back and a copied link keep them.
+  const pathname = usePathname()
+  const search = useSearchParams()?.toString() ?? ''
+  const address = useMemo(() => addressOf(new URLSearchParams(search)), [search])
+  const { chip, f } = address
+  const go = (next: Partial<ReadyAddress>) => router.replace(addressText(pathname, { ...address, ...next }))
   // owb-ss-lm1a (ship.js: every chip counts): each chip's first page, read once together; a chip shows its own page.
   const [pages, setPages] = useState<Part<Readonly<Record<ShipmentChip, { readonly rows: readonly ShipmentLine[]; readonly count: ChipCount }>>>>({ state: 'reading' })
   const [busy, setBusy] = useState(false)
@@ -64,24 +69,26 @@ function Container(): ReactElement {
   const r = useT('ready-to-ship')
   const [anyway, setAnyway] = useState<{ readonly warnings: readonly OverrideWarning[]; readonly words: string; readonly run: (override: OverrideInput) => void } | null>(null)
 
+  const orderSeq = useRef(0)
   const loadOrders = useCallback(() => {
+    const mine = ++orderSeq.current
     setOrders({ state: 'reading' })
-    readyToShip(api, {})
-      .then((rows) => setOrders({ state: 'ready', value: rows }))
-      .catch((error: unknown) => setOrders({ state: 'failed', problem: readProblem(error) }))
-  }, [api])
+    readyOrders(api, f)
+      .then((rows) => mine === orderSeq.current && setOrders({ state: 'ready', value: rows }))
+      .catch((error: unknown) => mine === orderSeq.current && setOrders({ state: 'failed', problem: readProblem(error) }))
+  }, [api, f])
   const pageSeq = useRef(0)
   const loadShipments = useCallback(() => {
     const mine = ++pageSeq.current
     setPages({ state: 'reading' })
-    Promise.all(SHIPMENT_CHIPS.map((which) => listShipments(api, { ...chipQuery(which), limit: CHIP_PAGE })))
+    Promise.all(SHIPMENT_CHIPS.map((which) => listShipments(api, { ...chipQuery(which), f, limit: CHIP_PAGE })))
       .then((answers) => {
         if (mine !== pageSeq.current) return
         const value = Object.fromEntries(SHIPMENT_CHIPS.map((which, index) => [which, { rows: shipmentLinesOf(answers[index]!.shipments), count: chipCountOf(answers[index]!) }])) as Record<ShipmentChip, { rows: ShipmentLine[]; count: ChipCount }>
         setPages({ state: 'ready', value })
       })
       .catch((error: unknown) => mine === pageSeq.current && setPages({ state: 'failed', problem: readProblem(error) }))
-  }, [api])
+  }, [api, f])
   useEffect(() => loadOrders(), [loadOrders])
   useEffect(() => loadShipments(), [loadShipments])
   const shipments: ReadyToShipViewModel['shipments'] = pages.state === 'ready' ? { state: 'ready', value: pages.value[chip].rows } : pages
@@ -177,6 +184,8 @@ function Container(): ReactElement {
     shipments,
     counts,
     pictures,
+    term: f,
+    oneSite: session.sites.length < 2,
   }
   return (
     <>
@@ -201,7 +210,8 @@ function Container(): ReactElement {
         },
         onOneShipment: () => void oneShipment(),
         onAddTo: (id) => void addTo(id),
-        onChip: setChip,
+        onChip: (next) => go({ chip: next }),
+        onFilter: (next) => go({ f: next }), // N33
         onRetry: (part) => (part === 'orders' ? loadOrders() : loadShipments()),
         onShipIt: (shipmentId) => setRowAct({ shipmentId, act: 'ship' }),
         onDelivered: (shipmentId) => setRowAct({ shipmentId, act: 'delivered' }),

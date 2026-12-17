@@ -1,9 +1,12 @@
 import { STEP_CODE } from '@nexus/factory-domain/production/checklists/rules'
+// N33: the filter bar above the list.
+import { INSTRUCTION_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { addressBar, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
 // F-PR-02: the production pages' one customer filter.
 import { PARTY_KEY, partyTerm } from '../_shared/customer/model'
 import { INSTRUCTION_ICONS, INSTRUCTION_LIMITS, MEDIA_TYPES, wordsIn, type MediaKind } from '@nexus/factory-domain/production/instructions/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
-import type { Acknowledgements, AckPerson, FileFacts, InstructionList, InstructionRecord, InstructionRow, SaveBody, StepView, VersionAnswer, VersionView } from './api'
+import type { Acknowledgements, AckPerson, FileFacts, InstructionList, InstructionRecord, InstructionRow, ListQuery, SaveBody, StepView, VersionAnswer, VersionView } from './api'
 
 /**
  * Production › Floor control › Work instructions (SCR-141, design production.instructions; B-W2b-234 on B-W2b-214's API):
@@ -74,6 +77,8 @@ export interface ListAddress {
   readonly typed: boolean
   /** F-PR-02: the customer filter (`?party=`); absent or null: every customer. */
   readonly party?: string | null
+  /** N33: the filter bar's term (`?f=`). */
+  readonly f: string
 }
 
 interface Params {
@@ -88,6 +93,7 @@ export function listAddressOf(params: Params | null | undefined): ListAddress {
     creating: params?.get('new') === '1',
     typed: params?.get('typed') === '1',
     ...partyTerm(params),
+    f: termOfAddress(params), // N33
   }
 }
 
@@ -98,41 +104,38 @@ export function listQueryText(address: ListAddress): string {
   if (address.creating) search.set('new', '1')
   if (address.typed) search.set('typed', '1')
   if (address.party) search.set(PARTY_KEY, address.party)
+  if (address.f) search.set('f', address.f) // N33
   const text = search.toString()
   return text ? `?${text}` : ''
 }
 
-export const isFiltered = (address: ListAddress): boolean => address.view !== 'active' || address.q.trim() !== '' || !!address.party
+// ── N33 ──
+/**
+ * The bar beside the older terms: ONE customer stays `?party=`; a draft waiting and the archived ones are states of the bar, each its
+ * own tile. A missing language and "never published" (with or without a draft) filter beside the bar.
+ */
+export const WI_BAR = addressBar<typeof INSTRUCTION_FILTERS, ListAddress>(INSTRUCTION_FILTERS, {
+  single: { customer: 'party' },
+  views: { key: 'view', field: 'status', states: { drafts: 'DRAFT', archived: 'ARCHIVED' }, all: 'active', base: 'active' },
+})
 
-/** The API's status a view reads (the other views are read from the ACTIVE list). */
-export const statusOfView = (view: ListView): 'ACTIVE' | 'ARCHIVED' => (view === 'archived' ? 'ARCHIVED' : 'ACTIVE')
-
-/** The rows of a view (the API sends the ACTIVE or ARCHIVED list whole, at most 500). */
-export function rowsOfView(rows: readonly InstructionRow[], view: ListView): InstructionRow[] {
-  switch (view) {
-    case 'drafts':
-      return rows.filter((row) => row.draft !== null)
-    case 'missing':
-      return rows.filter((row) => (row.current?.missingLanguages.length ?? 0) > 0)
-    case 'unpublished':
-      return rows.filter((row) => row.current === null)
-    default:
-      return [...rows]
-  }
-}
-
-/** The tiles' numbers: what the ACTIVE list holds, and the archived count the API sends with it. */
-export function tileCounts(list: InstructionList | null): Record<ListView, number | null> {
-  if (!list) return { active: null, drafts: null, missing: null, unpublished: null, archived: null }
-  const active = list.instructions.filter((row) => row.status === 'ACTIVE')
+/** What the list asks the API: no status of the bar reads the active ones. */
+export function askOf(address: ListAddress): Omit<ListQuery, 'companyId'> {
+  const f = WI_BAR.term(address)
   return {
-    active: list.counts.active,
-    drafts: list.counts.drafts,
-    missing: rowsOfView(active, 'missing').length,
-    unpublished: rowsOfView(active, 'unpublished').length,
-    archived: list.counts.archived,
+    ...(valuesIn(INSTRUCTION_FILTERS, f, 'status').length > 0 ? {} : { status: 'ACTIVE' as const }),
+    ...(address.view === 'missing' || address.view === 'unpublished' ? { view: address.view } : {}),
+    q: address.q,
+    f: f || undefined,
   }
 }
+
+/** Something beside the bar narrows the rows (the bar says its own empty list). */
+export const isFiltered = (address: ListAddress): boolean => address.view === 'missing' || address.view === 'unpublished' || address.q.trim() !== ''
+// ── end N33 ──
+
+/** The tiles' numbers: the whole list's under the bar (N33: the API counts them, also past the 500 rows it sends). */
+export const tileCounts = (list: Pick<InstructionList, 'counts'> | null): Record<ListView, number | null> => list?.counts ?? { active: null, drafts: null, missing: null, unpublished: null, archived: null }
 
 /** The list's "seen" cell: of the version in force, how many saw it (a count of people, never names). */
 export function seenPhrase(row: Pick<InstructionRow, 'current'>): Phrase {

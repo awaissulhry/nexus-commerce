@@ -1,15 +1,19 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { reasonsInForce, type ShipmentHoldReason } from '@nexus/factory-domain/shipping/holds/holds'
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { carrierKeyOf } from '@nexus/factory-domain/shipping/queue/cutoff'
 import { AT_RISK_QUEUE, earliestDay, riskOf, riskRank, willMiss, type QueueRisk } from '@nexus/factory-domain/shipping/queue/risk'
+import { SHIPMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
+import type { ChoiceAsk } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { asksOf } from '../../../platform/list-filters/where'
 import { mayOn, officeContextOf } from '../access'
+import { notPlannedTest, queueTest } from '../shipments/filters' // N33
 import { readyToShip } from '../shipments/ready'
 import { factsOf, holdsInForceBy } from '../holds/store'
 import { shipByLookup } from './promise'
@@ -134,6 +138,8 @@ const isDue = (row: QueueRow, today: BusinessDate): boolean => row.shipBy !== nu
 export interface QueueQuery {
   readonly siteId: string
   readonly warnMinutes?: number | undefined
+  /** N33: the filter bar, over the rows. */
+  readonly f?: string | undefined
 }
 
 /** The site's day the reader may see (else 404). */
@@ -154,6 +160,12 @@ export async function shipToday(caller: CommandCaller, query: QueueQuery) {
   const day = await siteDayFor(caller, query.siteId, now)
   const rows = await openRows(caller, [day.siteId], query.warnMinutes, now, new Map([[day.siteId, day]]))
   const due = rows.filter((row) => isDue(row, day.today)).sort(byUrgency)
+  // N33: the bar is over the rows; the cards and tiles stay the site's whole day. Sites picked in the bar: what is due at each of them.
+  const asks = asksOf(actorOf(officeContextOf(caller)), SHIPMENT_FILTERS, query.f)
+  const otherIds = ((asks.get('site') as ChoiceAsk | undefined)?.values ?? []).filter((id) => id !== day.siteId)
+  const others = otherIds.length > 0 ? await caller.withClient((client) => siteDaysOf(client, otherIds, now)) : new Map<string, SiteDay>()
+  const otherRows = others.size > 0 ? await openRows(caller, [...others.keys()], query.warnMinutes, now, others) : []
+  const shown = asks.size === 0 ? due : [...due, ...otherRows.filter((row) => isDue(row, others.get(row.siteId)!.today)).sort(byUrgency)].filter(queueTest(asks, day.today)).sort(byUrgency)
   const cards = new Map<string, QueueRow[]>()
   for (const row of due) cards.set(row.carrierKey, [...(cards.get(row.carrierKey) ?? []), row])
   const carriers = [...cards.entries()]
@@ -191,14 +203,16 @@ export async function shipToday(caller: CommandCaller, query: QueueQuery) {
       /** Open shipments due later or with no promise known (not in today's queue). */
       notDue: rows.length - due.length,
     },
-    shipments: due,
-    truncated: rows.length >= OPEN_LIMIT,
+    shipments: shown,
+    truncated: rows.length >= OPEN_LIMIT || otherRows.length >= OPEN_LIMIT,
   }
 }
 
 export interface AtRiskQuery {
   readonly siteId?: string | undefined
   readonly warnMinutes?: number | undefined
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
 }
 
 const MAX_SITES = 20
@@ -212,18 +226,20 @@ const READY_PAGES = 10
 export async function atRisk(caller: CommandCaller, query: AtRiskQuery) {
   const context = officeContextOf(caller)
   const now = serverClock.now()
+  const asks = asksOf(actorOf(context), SHIPMENT_FILTERS, query.f)
+  const plannable = notPlannedTest(asks, businessDate(now))
   const siteIds = query.siteId
     ? [query.siteId]
     : (await caller.withClient((client) => client.site.findMany({ select: { id: true, companyId: true }, orderBy: { code: 'asc' } }))).filter((site) => mayOn(context, SHIPPING_VIEW, { companyId: site.companyId, siteId: site.id })).slice(0, MAX_SITES).map((site) => site.id)
   if (query.siteId) await siteDayFor(caller, query.siteId, now)
   const days = await caller.withClient((client) => siteDaysOf(client, siteIds, now))
-  const rows = (await openRows(caller, [...days.keys()], query.warnMinutes, now, days)).filter((row) => AT_RISK_QUEUE.includes(row.risk)).sort(byUrgency)
+  const rows = (await openRows(caller, [...days.keys()], query.warnMinutes, now, days)).filter((row) => AT_RISK_QUEUE.includes(row.risk)).filter(queueTest(asks, businessDate(now))).sort(byUrgency)
   const orders: Awaited<ReturnType<typeof readyToShip>>['orders'] = []
   for (const siteId of days.keys()) {
     let cursor: string | undefined
     for (let page = 0; page < READY_PAGES; page++) {
       const ready = await readyToShip(caller, { siteId, cursor, warnMinutes: query.warnMinutes })
-      orders.push(...ready.orders.filter((order) => AT_RISK_QUEUE.includes(order.risk)))
+      orders.push(...ready.orders.filter((order) => AT_RISK_QUEUE.includes(order.risk) && plannable(order)))
       if (!ready.nextCursor) break
       cursor = ready.nextCursor
     }
@@ -242,6 +258,20 @@ export async function atRisk(caller: CommandCaller, query: AtRiskQuery) {
     /** Orders with released garments due and on no shipment yet: not packed by the cut-off. */
     notPlanned: orders.map((order) => ({ salesOrderId: order.salesOrderId, number: order.number, customerRef: order.customerRef, partyCode: order.party.code, partyName: order.party.legalName, siteId: order.shipBy?.siteId ?? null, shipBy: order.shipBy?.day ?? null, cutOff: order.shipBy?.cutOff ?? null, risk: order.risk, garments: order.cells.reduce((sum, cell) => sum + cell.shippable, 0) })),
   }
+}
+
+/**
+ * N33, the Export file: the shipments the page's two worked-out grids show under the bar. Ship today: what is due today or before, at
+ * every site of the reader (the screen shows one site at a time, and the file every one unless the address names a site).
+ */
+export async function queueShipmentIds(caller: CommandCaller, grid: 'today' | 'atRisk', f: string | undefined): Promise<string[]> {
+  const context = officeContextOf(caller)
+  const now = serverClock.now()
+  const asks = asksOf(actorOf(context), SHIPMENT_FILTERS, f)
+  const sites = (await caller.withClient((client) => client.site.findMany({ select: { id: true, companyId: true }, orderBy: { code: 'asc' } }))).filter((site) => mayOn(context, SHIPPING_VIEW, { companyId: site.companyId, siteId: site.id }))
+  const days = await caller.withClient((client) => siteDaysOf(client, sites.slice(0, MAX_SITES).map((site) => site.id), now))
+  const rows = await openRows(caller, [...days.keys()], undefined, now, days)
+  return rows.filter((row) => (grid === 'atRisk' ? AT_RISK_QUEUE.includes(row.risk) : isDue(row, days.get(row.siteId)!.today))).filter(queueTest(asks, businessDate(now))).map((row) => row.id)
 }
 
 /**

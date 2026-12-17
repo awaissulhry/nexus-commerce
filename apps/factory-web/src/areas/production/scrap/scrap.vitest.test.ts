@@ -10,25 +10,28 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { LIST_PAGES, recordAddress } from '../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { approveReduction, askReplacement, getScrap, refuseReduction } from './api'
-import { canAs, ME, REDUCTIONS, ROWS, TODAY_START } from './demo/fixtures'
+import { canAs, ME, REDUCTIONS, ROWS } from './demo/fixtures'
 import { designScreen } from './fixtures'
 import {
   addressOf,
   addressText,
+  askOf,
   approvable,
   csvOf,
   decideHeld,
-  filterRows,
   leftToReplace,
   materialsText,
   moneyText,
   pareto,
+  periodApplies,
   periodFrom,
   reductionOf,
   replaceBody,
   replaceHeld,
+  SCRAP_BAR,
   SCRAP_VIEWS,
   TILES,
+  viewAddress,
   tileValue,
   writeProblem,
 } from './model'
@@ -46,16 +49,17 @@ const address = (query = '') => addressOf(new URLSearchParams(query))
 
 describe('scrap & rework: address and saved views', () => {
   it('reads and writes its address', () => {
-    expect(address('view=approve&period=7&kind=SCRAP&by=style&group=STAIN&q=wo&open=rework:0190f0e2-2727-7000-8000-000000000001')).toEqual({
+    expect(address('view=approve&period=7&kind=SCRAP&by=operation&group=CQ&q=wo&open=rework:0190f0e2-2727-7000-8000-000000000001')).toEqual({
       view: 'approve',
       period: '7',
       kind: 'SCRAP',
-      by: 'style',
-      group: 'STAIN',
+      by: 'operation',
+      group: 'CQ',
       q: 'wo',
       open: 'rework:0190f0e2-2727-7000-8000-000000000001',
       replace: null,
       downgrade: null,
+      f: '',
     })
     expect(address('view=x&period=1&kind=y&by=z&open=nonsense')).toMatchObject({ view: 'all', period: '30', kind: null, by: 'reason', open: null })
     expect(addressText(address())).toBe('')
@@ -65,23 +69,48 @@ describe('scrap & rework: address and saved views', () => {
     expect(SCRAP_VIEWS).toEqual(['all', 'today', 'rework', 'approve', 'recuts', 'second'])
   })
 
-  it('the saved views pick their rows: today’s scrap, open rework, waiting approval, recuts to cut', () => {
-    const ids = (query: string) => filterRows(ROWS, address(query), TODAY_START, 'en').map((row) => ROWS.indexOf(row))
-    expect(ids('')).toEqual([0, 1, 2, 3, 4, 5, 6])
-    expect(ids('view=today')).toEqual([0, 1])
-    expect(ids('view=rework')).toEqual([5])
-    expect(ids('view=approve')).toEqual([1, 2])
-    expect(ids('view=recuts')).toEqual([0])
-    expect(ids('kind=REWORK')).toEqual([5])
-    expect(ids('group=STAIN')).toEqual([0, 2, 4])
-    expect(ids('by=operation&group=CQ')).toEqual([3, 6])
-    expect(ids('q=hole')).toEqual([3])
-    expect(ids('q=DEMO-HD-0001')).toEqual([0, 1, 2, 3, 6])
-  })
-
   it('the tiles in figures; second quality is W2b (—)', () => {
     expect(TILES.map((tile) => tileValue(tile.id, { scrapToday: 3, reworkOpen: 1, recutsToCut: 1, reductionsToApprove: 2 }))).toEqual(['3', '1', '2', '1', '—'])
     expect(tileValue('scrapToday', null)).toBe('—')
+  })
+})
+
+describe('N33: the filter bar, and every filter asked of the API', () => {
+  const NOW = Date.parse('2026-10-30T10:00:00Z')
+  const STYLE = '0195f0c0-0000-7000-8000-000000000001'
+  const PARTY = '0195f0c0-0000-7000-8000-000000000002'
+  const list = (query: string) => askOf(address(query), NOW).list
+
+  it('an older link shows in the bar, and a change of the bar leaves no older form beside it', () => {
+    const old = address(`kind=REWORK&party=${PARTY}`)
+    expect(SCRAP_BAR.term(old)).toBe(`customer:${PARTY};kind:REWORK`)
+    const next = { ...old, ...SCRAP_BAR.change(old, `customer:${PARTY};kind:SCRAP,REWORK;reason:STAIN,HOLE`) }
+    expect(addressText(next)).toBe(`?party=${PARTY}&f=${encodeURIComponent('kind:SCRAP,REWORK;reason:STAIN,HOLE')}`)
+    expect(address(addressText(next).slice(1))).toEqual(next)
+  })
+
+  it('Second quality alone is that tile; another tile drops the kind and the chart’s bar, and keeps the rest', () => {
+    expect({ ...address(), ...SCRAP_BAR.change(address(), 'kind:SECOND') }).toMatchObject({ view: 'second', f: '' })
+    expect(SCRAP_BAR.term(address('view=second'))).toBe('kind:SECOND')
+    const from = address(`group=STAIN&f=${encodeURIComponent('kind:REWORK;operation:CQ')}`)
+    expect({ ...from, ...viewAddress(from, 'approve') }).toMatchObject({ view: 'approve', f: 'operation:CQ', group: null, kind: null })
+  })
+
+  it('the view, a bar of the chart, the search and the period go to the API; the chart and the tiles read without the bar', () => {
+    expect(list('')).toEqual({ from: '2026-09-30T10:00:00.000Z', f: undefined, view: undefined, q: undefined })
+    expect(list('view=today&q=hole')).toMatchObject({ view: 'today', q: 'hole' })
+    expect(list('group=STAIN').f).toBe('reason:STAIN')
+    expect(list('by=operation&group=CQ').f).toBe('operation:CQ')
+    expect(list(`by=style&group=${STYLE}&f=kind:SCRAP`).f).toBe(`kind:SCRAP;product:${STYLE}`)
+    expect(address('by=style&group=DEMO').group).toBeNull()
+    expect(askOf(address('group=STAIN&f=kind:SCRAP'), NOW).chart.f).toBe('kind:SCRAP')
+  })
+
+  it('open work is every date’s, and a day picked in the bar says its own days', () => {
+    expect(['rework', 'approve', 'recuts', 'today', 'all'].map((view) => periodApplies(address(`view=${view}`)))).toEqual([false, false, false, true, true])
+    expect(list('view=rework').from).toBeNull()
+    expect(askOf(address('view=rework'), NOW).second.from).toBe('2026-09-30T10:00:00.000Z')
+    expect(list('f=date:last-week').from).toBeNull()
   })
 })
 

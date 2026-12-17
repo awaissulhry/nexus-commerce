@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { FIGURE_ACCESS, FIGURE_REFUSALS, OPEN_REASONS, type OpenReason } from '@nexus/factory-domain/people/privacy/figures'
-import { DAY_BLOCKERS, DISPUTE_REASONS, DISPUTE_RECORD_TYPES, EDIT_KINDS, INBOX_KINDS, LINE_DAY_STATES, RECORD_STATES, SHEET_EXCEPTIONS, type DisputeOutcome, type EditKind, type InboxKind, type LineDayState } from '@nexus/factory-domain/production/labour/rules'
+import { DAY_BLOCKERS, DISPUTE_REASONS, DISPUTE_RECORD_TYPES, EDIT_KINDS, INBOX_KINDS, LINE_DAY_STATES, RECORD_STATES, SHEET_EXCEPTIONS, type DisputeOutcome } from '@nexus/factory-domain/production/labour/rules'
 import type { ApiClient } from '../../../lib/api/client'
 
 /**
@@ -66,11 +66,11 @@ export interface Scope {
 const where = (scope: Scope) => ({ siteId: scope.siteId ?? undefined, lineId: scope.lineId ?? undefined })
 
 /** The tiles: what waits per kind; counts of records, never of people. */
-export const labourCounts = (api: ApiClient, scope: Scope) => api.get('/production/labour/counts', { query: where(scope), schema: countsSchema })
+export const labourCounts = (api: ApiClient, scope: Scope, f?: string) => api.get('/production/labour/counts', { query: { ...where(scope), f: f || undefined }, schema: countsSchema })
 
 /** ONE queue, oldest first: corrections, disputes, off-standard blocks, line days ready to close. */
-export const labourInbox = (api: ApiClient, scope: Scope, kind: InboxKind | null, limit: number) =>
-  api.get('/production/labour/inbox', { query: { ...where(scope), kind: kind ?? undefined, limit }, schema: z.object({ items: z.array(inboxItem), more: z.boolean() }) })
+export const labourInbox = (api: ApiClient, scope: Scope, ask: { q: string; f: string; limit: number }) =>
+  api.get('/production/labour/inbox', { query: { ...where(scope), q: ask.q || undefined, f: ask.f || undefined, limit: ask.limit }, schema: z.object({ items: z.array(inboxItem), more: z.boolean() }) })
 
 // ---- line days -----------------------------------------------------------------------------------------------------------
 
@@ -104,8 +104,8 @@ const dayRecord = daySchema.extend({
 })
 export type DayRecord = z.infer<typeof dayRecord>
 
-export const labourDays = (api: ApiClient, scope: Scope, ask: { from: string | null; to: string | null; state: LineDayState | null }) =>
-  api.get('/production/labour/days', { query: { ...where(scope), from: ask.from ?? undefined, to: ask.to ?? undefined, state: ask.state ?? undefined }, schema: z.object({ from: z.string(), to: z.string(), days: z.array(daySchema) }) })
+export const labourDays = (api: ApiClient, scope: Scope, f: string) =>
+  api.get('/production/labour/days', { query: { ...where(scope), f: f || undefined }, schema: z.object({ from: z.string(), to: z.string(), days: z.array(daySchema) }) })
 
 const dayAnswer = z.object({ day: dayRecord })
 
@@ -138,8 +138,8 @@ const editRow = z.object({
 })
 export type LabourEdit = z.infer<typeof editRow>
 
-export const labourEdits = (api: ApiClient, scope: Scope, ask: { from: string | null; to: string | null; kind: EditKind | null; limit: number }) =>
-  api.get('/production/labour/edits', { query: { ...where(scope), from: ask.from ?? undefined, to: ask.to ?? undefined, kind: ask.kind ?? undefined, limit: ask.limit }, schema: z.object({ from: z.string(), to: z.string(), edits: z.array(editRow), more: z.boolean() }) })
+export const labourEdits = (api: ApiClient, scope: Scope, ask: { f: string; limit: number }) =>
+  api.get('/production/labour/edits', { query: { ...where(scope), f: ask.f || undefined, limit: ask.limit }, schema: z.object({ from: z.string(), to: z.string(), edits: z.array(editRow), more: z.boolean() }) })
 
 // ---- one labour record (MES-201) ---------------------------------------------------------------------------------------------
 

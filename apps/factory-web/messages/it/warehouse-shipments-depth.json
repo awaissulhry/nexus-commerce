@@ -199,10 +199,7 @@
       "body": "Nessuna spedizione aperta è in ritardo, bloccata o vicina all'orario limite."
     },
     "carrierNone": {
-      "title": "Niente per questo vettore oggi",
-      "body": "Togli il vettore per vedere tutte le spedizioni di oggi."
     },
-    "clearCarrier": "Togli il vettore",
     "todayNone": {
       "body": "Nessuna spedizione aperta è dovuta oggi o prima in questa sede."
     },

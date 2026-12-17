@@ -15,7 +15,8 @@ import { ordersDepth } from '../../../modules/sales/orders-depth/depth' // B-TH-
 // B-TH-058 / B-TH-059: the overall view's door terms and the later columns.
 import { INVOICED_STATES, type InvoicedState } from '@nexus/factory-domain/sales/orders/invoiced'
 import { CUSTOMER_URGENCIES, type CustomerUrgency } from '../../../modules/sales/orders/customer-urgency'
-import { defineExportSource } from '../source'
+import { barTerm, defineExportSource } from '../source'
+import { SALES_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales' // N33
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions' // B-SA-020
 import { holds } from '@nexus/factory-domain/core/permissions' // B-SA-021
 import { RIDER_TERM_REFUSAL } from '../../../modules/sales/orders/orders' // B-SA-021
@@ -320,7 +321,7 @@ export const salesOrders = defineExportSource<Query, Row>({
     const q = address.get('q')?.trim().slice(0, 100) || undefined
     const status = address.get('status')
     const profile = idTerm(address, ['profile', 'profileId'], 'rider') // B-SA-021
-    const kept = { ...narrowing(address) /* B-TH-008 */, ...orderTerms(address) /* B-TH-057 */, ...doorTerms(address) /* B-TH-058 / B-TH-059 */, ...kindTerm(address) /* B-SA-020 */, ...(profile ? { profile } : {}) /* B-SA-021 */, ...waitingTerm(address) /* B-SA-070 */, ...priceMatchTerm(address) /* B-CP-018 */, ...phaseTerm(address) /* B-CW-002 */, ...priorityTerm(address) /* B-CL-005 */ }
+    const kept = { f: barTerm(address, SALES_ORDER_FILTERS) /* N33 */, ...narrowing(address) /* B-TH-008 */, ...orderTerms(address) /* B-TH-057 */, ...doorTerms(address) /* B-TH-058 / B-TH-059 */, ...kindTerm(address) /* B-SA-020 */, ...(profile ? { profile } : {}) /* B-SA-021 */, ...waitingTerm(address) /* B-SA-070 */, ...priceMatchTerm(address) /* B-CP-018 */, ...phaseTerm(address) /* B-CW-002 */, ...priorityTerm(address) /* B-CL-005 */ }
     if (address.get('late') === 'true') return { ...kept, late: 'true', q }
     if (address.get('deposit') === 'OPEN') return { ...kept, deposit: 'OPEN', q }
     if (address.get('reaccept') === 'true') return { ...kept, reaccept: 'true', q } // B-TH-008: Waiting for the customer

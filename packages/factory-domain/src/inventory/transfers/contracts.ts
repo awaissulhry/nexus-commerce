@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, id, input, instant, output } from '../../core/contracts'
 import { notMoney } from '../../money/marked'
 import { UOMS } from '../../product/units/units'
+import { filterTerm } from '../../views/filters/term' // N33
 import {
   LINE_STATES,
   TRANSFER_DDT_REASONS,
@@ -47,6 +48,8 @@ export const listQuery = input({
   fromSiteId: id().optional(),
   toSiteId: id().optional(),
   q: z.string().trim().max(TRANSFER_LIMITS.search).optional(),
+  /** N33: the filter bar. */
+  f: filterTerm(),
   limit: z.coerce.number().int().min(1).max(TRANSFER_LIMITS.list).optional(),
 })
 export type ListQuery = z.infer<typeof listQuery>
@@ -75,7 +78,7 @@ export type TransferRow = z.infer<typeof transferRow>
 
 export const transferList = output({
   rows: z.array(transferRow),
-  /** Per tile and ALL, over every transfer the caller sees (not only the filtered rows). */
+  /** Per tile and ALL, over every transfer the caller sees that the search and the filter bar ask for (N33): what the tile would show. */
   counts: output({ IN_TRANSIT: z.number().int(), ARRIVING_TODAY: z.number().int(), WITH_DIFFERENCES: z.number().int(), ALL: z.number().int() }),
   /** False: more rows match than the limit; narrow the filters. */
   complete: z.boolean(),

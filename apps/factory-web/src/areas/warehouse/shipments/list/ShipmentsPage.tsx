@@ -12,20 +12,22 @@ import { printDdtsPlan, type PrintOutcome } from '../daily-model'
 import { downloadText, useCoalesced, useLive } from '../hooks'
 import {
   abilitiesOf,
-  carrierKey,
   carrierWords,
   cutOffCards,
   cutOffsBySite,
   listAddress,
   liveTouches,
   readProblem,
-  rowsFromAddress,
+  addressOf,
+  SHIPMENT_BAR,
   rowsQuery,
   shipmentsCsv,
   tileCounts,
   zonedToday,
-  type RowView,
+  type ShipmentsAddress,
 } from '../model'
+import { SHIPMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping' // N33
+import { valuesIn, withoutField } from '../../../../list-frame/filters/model'
 import type { PrintDdtsModel, ShipmentsListModel } from './list-model'
 // F-OP-121: New shipment's one hook.
 import { useNewShipment } from '../new/use-new-shipment'
@@ -46,7 +48,7 @@ const QUEUE_LIMIT = 200
  * and PACKED, up to 200 read at once), a card per carrier with today's cut-off (the site's shipping settings) and what is
  * ready and still to pack, the tiles (to pack, to label, labelled but not handed over, in transit) — then every
  * shipment by state (`?rows=`), 50 a page with Show more; the search by number, order, customer PO, customer or tracking
- * number (`?q=`). Live: a shipment or DDT event waits behind "N updates · Show". New shipment (`?new=1`, `&order=<id>`
+ * number (`?q=`) and the filter bar (`?f=`, N33; one carrier `?carrier=`, one site `?site=`). Live: a shipment or DDT event waits behind "N updates · Show". New shipment (`?new=1`, `&order=<id>`
  * from the order studio) plans a DRAFT from what quality released and is not shipped yet, then opens it. Export N = CSV.
  * B-W2a-71: Print N DDTs — each selected shipment's live DDT on its site's document printer, one call each, the outcome
  * per shipment in words; the freight charged in the CSV with the price grain; `?rows=evidence`.
@@ -69,10 +71,13 @@ function ShipmentsContainer() {
   const params = useSearchParams()
   const prefix = pathname.replace(/\/warehouse\/shipments\/?$/, '')
   const can = useMemo(() => abilitiesOf(session.permissions), [session.permissions])
-  const rows = rowsFromAddress(params)
-  const q = params?.get('q') ?? ''
-  const carrier = rows === 'today' ? (params?.get('carrier') ?? null) : null
-  const site = params?.get('site') ?? null
+  const search = params?.toString() ?? ''
+  const address = useMemo(() => addressOf(new URLSearchParams(search)), [search])
+  const { rows, q, carrier } = address
+  // N33: what the filter bar asks; without the state for the tiles (each picks its own).
+  const term = SHIPMENT_BAR.term(address)
+  const countsTerm = SHIPMENT_BAR.counts(address)
+  const site = address.site ?? valuesIn(SHIPMENT_FILTERS, term, 'site')[0] ?? null
   const today = zonedToday()
   const d = useT(DEPTH_NS)
 
@@ -88,16 +93,15 @@ function ShipmentsContainer() {
   const printKeys = useRef<Record<string, string>>({})
   const readId = useRef(0)
 
-  const go = useCallback(
-    (next: { rows?: RowView; q?: string; carrier?: string | null; site?: string | null }) => router.replace(listAddress(pathname, { rows: next.rows ?? rows, q: next.q ?? q, carrier: next.carrier === undefined ? carrier : next.carrier, site: next.site === undefined ? site : next.site })),
-    [router, pathname, rows, q, carrier, site],
-  )
+  const go = useCallback((next: Partial<ShipmentsAddress>) => router.replace(listAddress(pathname, { ...address, ...next })), [router, pathname, address])
+  // A cut-off card: today's rows of that carrier (pressed again: every carrier), in place of the bar's own carriers.
+  const onCarrier = (next: string | null) => go({ rows: 'today', carrier: next, f: withoutField(SHIPMENT_BAR.view(address, 'today').f ?? '', 'carrier') })
 
   const load = useCallback(async () => {
     const id = ++readId.current
     setList((current) => ({ ...current, problem: null }))
     // The queue (cards, tiles, today's rows) and the in-transit count are read under the search too.
-    const queueRead = listShipments(api, { open: true, q, limit: QUEUE_LIMIT })
+    const queueRead = listShipments(api, { open: true, q, limit: QUEUE_LIMIT, f: countsTerm })
       .then((page) => {
         if (id !== readId.current) return null
         setQueue({ items: page.shipments, more: page.nextCursor !== null, problem: null })
@@ -107,7 +111,7 @@ function ShipmentsContainer() {
         if (id === readId.current) setQueue({ items: null, more: false, problem: readProblem(error) })
         throw error
       })
-    listShipments(api, { status: 'SHIPPED', q, limit: QUEUE_LIMIT })
+    listShipments(api, { status: 'SHIPPED', q, limit: QUEUE_LIMIT, f: countsTerm })
       .then((page) => id === readId.current && setInTransit(page.nextCursor === null ? page.shipments.length : null))
       .catch(() => id === readId.current && setInTransit(null))
     if (can.viewSettings && sites === null) {
@@ -128,7 +132,7 @@ function ShipmentsContainer() {
         setCursor(null)
       } else {
         queueRead.catch(() => undefined)
-        const page = await listShipments(api, rowsQuery(rows, q))
+        const page = await listShipments(api, rowsQuery(rows, q, null, term))
         if (id !== readId.current) return
         setList({ items: page.shipments, more: page.nextCursor !== null, problem: null })
         setCursor(page.nextCursor)
@@ -139,24 +143,24 @@ function ShipmentsContainer() {
       if (id !== readId.current) return
       setList({ items: null, more: false, problem: readProblem(error) })
     }
-  }, [api, rows, q, can.viewSettings, sites])
+  }, [api, rows, q, term, countsTerm, can.viewSettings, sites])
 
   useEffect(() => {
     setList({ items: null, more: false, problem: null })
     void load()
     // `sites` is read once (load reads it when it is still unread); the rows and the search read again.
-  }, [api, rows, q])
+  }, [api, rows, q, term])
 
   const more = useCallback(async () => {
     if (!cursor || rows === 'today') return
     try {
-      const page = await listShipments(api, rowsQuery(rows, q, cursor))
+      const page = await listShipments(api, rowsQuery(rows, q, cursor, term))
       setList((current) => ({ items: [...(current.items ?? []), ...page.shipments.filter((row) => !current.items?.some((seen) => seen.id === row.id))], more: page.nextCursor !== null, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
       setNotice({ tone: 'danger', words: { key: readProblem(error) } })
     }
-  }, [api, cursor, rows, q])
+  }, [api, cursor, rows, q, term])
 
   // Live: a shipment or DDT event, a release → "N updates · Show" (rows never move under the cursor).
   const reread = useCoalesced(() => void load(), 900)
@@ -188,7 +192,7 @@ function ShipmentsContainer() {
     onClosed: () => {
       if (!wantsNew) return
       opened.current = false
-      router.replace(listAddress(pathname, { rows, q, carrier }))
+      router.replace(listAddress(pathname, address))
     },
   })
   const create = newShipment.model
@@ -206,13 +210,15 @@ function ShipmentsContainer() {
   const depth = useShipmentsDepth({
     rows,
     q,
+    term,
+    countsTerm,
     carrier,
     site,
     companySites: session.sites.map((entry) => entry.id),
     prefix,
     can: depthCan,
-    onSite: (next) => go({ site: next, carrier: null }),
-    onCarrier: (next) => go({ rows: 'today', carrier: next }),
+    onSite: (next) => go({ site: next, carrier: null, f: withoutField(address.f, 'site') }),
+    onCarrier,
     onOpen: (id) => router.push(`${prefix}/warehouse/shipments/${id}`),
     onPlan: (salesOrderId) => openCreate(salesOrderId),
     onExport: (picked) =>
@@ -230,7 +236,7 @@ function ShipmentsContainer() {
 
   const cutOffs = useMemo(() => cutOffsBySite(sites), [sites])
   const cards = queue.items ? cutOffCards(queue.items, cutOffs, today) : null
-  const shown = list.items && carrier ? list.items.filter((row) => carrierKey(row) === carrier) : list.items
+  const shown = list.items
   const model: ShipmentsListModel = {
     prefix,
     can,
@@ -238,7 +244,8 @@ function ShipmentsContainer() {
     rows,
     q,
     carrier,
-    list: { ...list, items: shown },
+    term,
+    list,
     cards: queue.problem ? null : cards,
     tiles: tileCounts(queue.items, queue.more, inTransit),
     asOf,
@@ -302,9 +309,11 @@ function ShipmentsContainer() {
     <ShipmentsListView
       model={model}
       actions={{
-        onRows: (next) => go({ rows: next, carrier: null }),
+        onRows: (next) => go(SHIPMENT_BAR.view(address, next)),
+        onFilter: (next) => go(SHIPMENT_BAR.change(address, next)), // N33
+        onClear: () => go({ rows: 'all', q: '', carrier: null, site: null, f: '' }),
         onSearch: (next) => go({ q: next }),
-        onCarrier: (next) => go({ rows: 'today', carrier: next }),
+        onCarrier,
         onMore: () => void more(),
         onRetry: () => void load(),
         onShowUpdates: () => void load(),

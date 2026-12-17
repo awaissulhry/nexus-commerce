@@ -15,15 +15,18 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { siteColumn, useOfficeScope } from '../../../../shell/scope/scope-context'
 import type { TrackedBundle } from '../api'
 import type { BundlesActions, BundlesModel } from '../list-model'
-import { BUNDLE_TILES, BUNDLE_VIEWS, BUNDLES_NAMESPACE, BUNDLES_NAMESPACES, reprintHeld, rowsOfView, stuckTile, type BundleView } from '../model'
+import { BUNDLE_TILES, BUNDLE_VIEWS, BUNDLES_NAMESPACE, BUNDLES_NAMESPACES, PLACE_WORD, reprintHeld, stuckTile, type BundleView } from '../model'
+// N33: the filter bar above the list.
+import type { BundlePlace } from '@nexus/factory-domain/production/bundles/where'
+import { BUNDLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { listFilter } from '../../../../list-frame/filters/model'
 import { ReprintDialog } from './BundleDialogs'
 import { PlaceCell } from './parts'
 import { FindingsDialog, ScanPatterns } from './ScanPatterns'
 import '../../_shared/production.css'
 import '../bundles.css'
-// F-PR-02: the customer filter and the Customer column (the customer's code: a bundle is a floor object, L13).
+// F-PR-02: the Customer column (the customer's code: a bundle is a floor object, L13).
 import { useProductionWords } from '../../../../lib/production/words'
-import { CustomerFilter } from '../../_shared/customer/view/CustomerFilter'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
 
@@ -61,7 +64,7 @@ function Bundles({ model, actions }: { model: BundlesModel; actions?: BundlesAct
   }, [query])
   const [selected, setSelected] = useState<readonly string[]>(model.selected ?? [])
   const [help, setHelp] = useState(!!model.helpOpen)
-  const items = useMemo(() => (model.rows.items ? rowsOfView(model.view, model.rows.items) : null), [model.rows.items, model.view])
+  const items = model.rows.items
   const rowsKey = items?.map((row) => row.id).join(',') ?? ''
   useEffect(() => setSelected((current) => current.filter((id) => rowsKey.includes(id))), [rowsKey])
   useEffect(() => setSelected(model.selected ?? []), [model.selected])
@@ -149,10 +152,16 @@ function Bundles({ model, actions }: { model: BundlesModel; actions?: BundlesAct
     return <EmptyState title={t('noAccess.title')} description={t('noAccess.body', { right: rightRef('production.bundles.view') })} />
   }
 
-  const filtered = model.q.trim() !== '' || model.view !== 'active' || !!model.customers?.party
+  // N33: the filter bar; the view of one place (Floor now's links, a tile) is read into it.
+  const bar = listFilter(BUNDLE_FILTERS, {
+    term: model.term ?? '',
+    onTerm: (term) => actions?.onFilter?.(term),
+    words: { place: (value) => t(PLACE_WORD[value as BundlePlace]), stuck: () => t('view.stuck') },
+  })
+  const filtered = model.q.trim() !== '' || (model.view !== 'active' && !bar.term)
   const state = model.rows.problem ? (
     <EmptyState title={t('list.failed')} description={scoped(`production:${model.rows.problem}`)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : items && items.length === 0 ? (
+  ) : items && items.length === 0 && !(bar.term && !filtered) /* N33: the frame says it */ ? (
     filtered ? (
       <EmptyState
         title={t('list.noMatch.title')}
@@ -162,9 +171,7 @@ function Bundles({ model, actions }: { model: BundlesModel; actions?: BundlesAct
             size="sm"
             onClick={() => {
               setQuery('')
-              actions?.onSearch?.('')
-              actions?.onView?.('all')
-              if (model.customers?.party) actions?.onCustomer?.(null)
+              actions?.onClear?.()
             }}
           >
             {t('list.clearFilters')}
@@ -225,6 +232,7 @@ function Bundles({ model, actions }: { model: BundlesModel; actions?: BundlesAct
 
       <ListFrame<TrackedBundle>
         label={t('list.table')}
+        filter={bar /* N33 */}
         rows={state ? [] : items}
         rowId={(row) => row.id}
         columns={columns}
@@ -253,13 +261,13 @@ function Bundles({ model, actions }: { model: BundlesModel; actions?: BundlesAct
         tools={
           <>
             <Select size="sm" aria-label={t('list.viewLabel')} value={model.view} onChange={(event) => actions?.onView?.(event.target.value as BundleView)}>
-              {BUNDLE_VIEWS.map((view) => (
+              {/* N33: the places are the filter bar's; the view of one (Floor now's link, a tile) is named here while it is on. */}
+              {BUNDLE_VIEWS.filter((view) => ['active', 'stuck', 'onHold', 'all', model.view].includes(view)).map((view) => (
                 <option key={view} value={view}>
                   {t(`view.${view}`)}
                 </option>
               ))}
             </Select>
-            {model.customers && <CustomerFilter state={model.customers} onPick={actions?.onCustomer} />}
           </>
         }
         selection={{

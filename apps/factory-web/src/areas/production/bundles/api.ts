@@ -64,6 +64,10 @@ export interface BundlesQuery {
   status?: 'ACTIVE' | 'VOID'
   place?: readonly BundlePlace[]
   stuck?: boolean
+  /** N33: only the held ones of the bundles in quality. */
+  held?: boolean
+  /** N33: the filter bar's term. */
+  f?: string | undefined
   q?: string
   cursor?: string | null
   limit?: number
@@ -78,6 +82,8 @@ export function listBundles(api: ApiClient, query: BundlesQuery, signal?: AbortS
       status: query.status,
       place: query.place?.length ? query.place.join(',') : undefined,
       stuck: query.stuck ? 'true' : undefined,
+      held: query.held ? 'true' : undefined,
+      f: query.f,
       q: query.q?.trim() || undefined,
       cursor: query.cursor ?? undefined,
       limit: query.limit ?? 50,
@@ -101,8 +107,8 @@ const tilesSchema = z.object({
 export type BundleTiles = z.infer<typeof tilesSchema>
 
 // F-PR-02: the tiles follow the customer filter (`partyId`).
-export const bundleTiles = (api: ApiClient, siteId: string | null, signal?: AbortSignal, partyId?: string): Promise<BundleTiles> =>
-  api.get('/production/bundles/tiles', { query: { siteId: siteId ?? undefined, partyId }, schema: tilesSchema, signal })
+export const bundleTiles = (api: ApiClient, siteId: string | null, signal?: AbortSignal, partyId?: string, /* N33: the filter bar's term */ f?: string): Promise<BundleTiles> =>
+  api.get('/production/bundles/tiles', { query: { siteId: siteId ?? undefined, partyId, f }, schema: tilesSchema, signal })
 
 // ---- the record ---------------------------------------------------------------------------------------------------------------
 

@@ -181,7 +181,7 @@ interface CallsCase {
   model: CallsModel
 }
 
-const ADDRESS: CallsAddress = { view: 'open', tile: null, kind: null, q: '', open: null }
+const ADDRESS: CallsAddress = { view: 'open', tile: null, kind: null, q: '', open: null, f: '' }
 
 function base(role: Role, over: Partial<CallsModel> = {}, address: Partial<CallsAddress> = {}): CallsCase {
   return {

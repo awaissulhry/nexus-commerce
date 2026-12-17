@@ -1,7 +1,7 @@
 import { createElement, useEffect, useState } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { canFor, inShell, listOf, NOW, PREFIX, ROWS, SITES, type RoleCase } from '../demo/fixtures'
-import { emptyNewDraft, HOME_ADDRESS, type ListAddress, type TransferTile } from '../model'
+import { emptyNewDraft, HOME_ADDRESS, TRANSFER_BAR, type ListAddress, type TransferTile } from '../model'
 import type { NewTransferModel } from './view/NewTransferDialog'
 import { TransfersListView, type TransfersListModel } from './view/TransfersListView'
 
@@ -21,7 +21,7 @@ interface DesignModel {
 function page(over: Partial<TransfersListModel> = {}, role: RoleCase = 'owner'): DesignModel {
   return {
     role,
-    model: { prefix: PREFIX, can: canFor(role), address: HOME_ADDRESS, list: listOf(), problem: null, sites: SITES, asOf: NOW, live: 'live', updates: 0, notice: null, created: null, ...over },
+    model: { prefix: PREFIX, can: canFor(role), address: HOME_ADDRESS, list: listOf(), problem: null, asOf: NOW, live: 'live', updates: 0, notice: null, created: null, ...over },
   }
 }
 
@@ -44,6 +44,7 @@ function ListDesign({ model }: { model: DesignModel }) {
     model: state,
     actions: {
       onAddress: (patch) => setState((now) => ({ ...now, address: { ...now.address, ...patch } })),
+      onFilter: (term) => setState((now) => ({ ...now, address: { ...now.address, ...TRANSFER_BAR.change(now.address, term) } })),
       onClearFilters: () => setState((now) => ({ ...now, address: HOME_ADDRESS })),
       onNew: () => setState((now) => ({ ...now, created: { ...NEW_READY, draft: emptyNewDraft(SITES[0]!.id) } })),
       created: {

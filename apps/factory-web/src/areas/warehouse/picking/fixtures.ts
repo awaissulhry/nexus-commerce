@@ -64,7 +64,7 @@ export const designScreen = defineDesignScreen<PickingCase>({
     { id: 'read-only', label: 'Read-only: sees pick lists, Create pick lists held with the reason', model: listCase('readOnly') },
     { id: 'live', label: 'Live updates waiting (3 updates · Show)', model: listCase('warehouse', { updates: 3 }) },
     { id: 'offline', label: 'Live updates paused', model: listCase('warehouse', { live: 'offline' }) },
-    { id: 'two-sites', label: 'Two sites: the site menu', model: listCase('owner', { sites: [{ id: 's1', code: 'STAB-N', name: 'Stabilimento Demo Nord' }, { id: 's2', code: 'MAG-S', name: 'Magazzino Demo Sud' }] }) },
+    { id: 'two-sites', label: 'Two sites: the filter bar asks the site too', model: listCase('owner', { sites: [{ id: 's1', code: 'STAB-N', name: 'Stabilimento Demo Nord' }, { id: 's2', code: 'MAG-S', name: 'Magazzino Demo Sud' }] }) },
     { id: 'keys', label: 'The keys (footer icon, ?)', model: listCase('warehouse', { helpOpen: true }) },
     { id: 'loading', label: 'Loading', model: listCase('warehouse', { rows: { items: null, more: false, total: null, problem: null }, tiles: null, asOf: null }) },
     { id: 'error', label: "The pick lists couldn't be read", model: listCase('warehouse', { rows: { items: null, more: false, total: null, problem: 'problem.offline' }, tiles: null }) },

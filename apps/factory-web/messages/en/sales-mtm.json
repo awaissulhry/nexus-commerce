@@ -77,8 +77,6 @@
     "sendLink": "Send a measurement link…",
     "templates": "Measurement templates (Products › Sizes & measurements)",
     "rows": "Rows",
-    "garmentLabel": "Garment type",
-    "allGarments": "Every garment type",
     "search": "Search rider or customer",
     "tableLabel": "Rider profiles",
     "count_one": "{count} rider profile",
@@ -128,9 +126,7 @@
     "clear": "Remove the filter {what}",
     "clearAll": "Clear all",
     "garment": "Garment type {garment}",
-    "search": "Search “{q}”",
-    "customer": "Customer {customer}",
-    "customerUnnamed": "One customer"
+    "search": "Search “{q}”"
   },
   "tile": {
     "waiting": "Waiting for factory review",

@@ -1,4 +1,3 @@
-import type { ShipmentStatus } from '@nexus/factory-domain/shipping/shipments'
 import type { BulkHoldModel } from '../holds/model'
 import { words, type Read, type Words } from './shared/depth'
 import { orderNumbers, rowOrders } from '../model' // F-OP-130 (order page N6)
@@ -26,11 +25,6 @@ export function gridOf(rows: string, q: string): 'search' | DepthView | null {
   return isDepthView(rows) ? rows : null
 }
 
-/** The status a rows view narrows a search to (a state view), else every status. */
-export function searchStatusOf(rows: string): ShipmentStatus | null {
-  return ['DRAFT', 'PACKED', 'SHIPPED', 'DELIVERED', 'RETURNED', 'CANCELLED'].includes(rows) ? (rows as ShipmentStatus) : null
-}
-
 export const RISK_TONE: Record<QueueRisk, 'danger' | 'warning' | 'info' | 'neutral' | 'success'> = {
   LATE: 'danger',
   HELD: 'danger',
@@ -47,7 +41,10 @@ export interface QueueDepthModel {
   /** The sites the reader sees (from the at-risk read), the one Ship today reads. */
   readonly sites: readonly SiteDay[] | null
   readonly siteId: string | null
+  /** The chosen site's whole day (the cut-off cards), its rows under the filter bar. */
   readonly today: Read<ShipToday>
+  /** N33: the bar changed and the day's rows for it are still being read (the cards stay). */
+  readonly rowsStale?: boolean | undefined
   readonly atRisk: Read<AtRisk>
   readonly exceptions: Read<ProblemList>
   /** The search's pages so far (null: no search). */
@@ -81,9 +78,6 @@ export interface QueueDepthActions {
 
 /** The Exceptions tile's count (the open tracking problems), null while unknown. */
 export const exceptionsCount = (model: Pick<QueueDepthModel, 'exceptions'>): number | null => (model.exceptions.state === 'ready' && !model.exceptions.value.truncated ? model.exceptions.value.problems.length : null)
-
-/** The today rows of the pressed card (or all of them). */
-export const todayRows = (today: ShipToday, carrier: string | null): QueueRow[] => (carrier ? today.shipments.filter((row) => row.carrierKey === carrier) : today.shipments)
 
 /** A carrier card's name: the carrier, our own van, the customer collects, or none chosen yet. */
 export function cardName(card: Pick<CarrierCard, 'transportBy' | 'carrierName' | 'carrierCode'>): Words {

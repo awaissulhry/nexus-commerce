@@ -7,7 +7,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useLiveBus } from '../../../../shell/live/use-live'
 import { createTransfer, listTransfers, readOptions, type TransferList, type TransferOptions } from '../api'
-import { addressOf, addressText, emptyNewDraft, fieldOfPath, HOME_ADDRESS, newBodyOf, readProblem, recordHref, sendingSites, transfersCan, writeProblem, type ListAddress, type Notice } from '../model'
+import { addressOf, addressText, emptyNewDraft, fieldOfPath, HOME_ADDRESS, newBodyOf, readProblem, recordHref, sendingSites, TRANSFER_BAR, transfersCan, writeProblem, type ListAddress, type Notice } from '../model'
 import { TransfersMessages } from '../parts'
 import type { NewTransferModel } from './view/NewTransferDialog'
 import { TransfersListView } from './view/TransfersListView'
@@ -15,7 +15,7 @@ import { TransfersListView } from './view/TransfersListView'
 /**
  * `/w/<company>/warehouse/transfers` (SCR-360; design warehouse.transfers, SCR-133): the tiles (In transit, Arriving today,
  * With differences: the API's saved filters), the transfers on the shared list frame, the filters in the address (`?tile=`,
- * `?status=`, `?from=`, `?to=`, `?q=`). New transfer (`c`, `?new=1`) makes the draft and opens it. Live
+ * `?q=`, the filter bar's `?f=` with one status, `?status=`, and one site, `?from=`, `?to=`, as their own terms: N33). New transfer (`c`, `?new=1`) makes the draft and opens it. Live
  * `inventory.transfer_changed` and `inventory.moved` changes: "N updates · Show".
  */
 export function TransfersPage() {
@@ -46,7 +46,8 @@ function Container() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [options, setOptions] = useState<TransferOptions | null>(null)
   const readId = useRef(0)
-  const query = useMemo(() => ({ tile: address.tile, status: address.status, fromSiteId: address.from, toSiteId: address.to, q: address.q }), [address.tile, address.status, address.from, address.to, address.q])
+  const f = TRANSFER_BAR.term(address) // N33
+  const query = useMemo(() => ({ tile: address.tile, q: address.q, f }), [address.tile, address.q, f])
 
   const load = useCallback(async () => {
     if (!can.view) return
@@ -126,7 +127,6 @@ function Container() {
         address,
         list,
         problem,
-        sites: options?.sites ?? null,
         asOf,
         live,
         updates,
@@ -135,6 +135,7 @@ function Container() {
       }}
       actions={{
         onAddress: (patch) => go(patch),
+        onFilter: (term) => go(TRANSFER_BAR.change(address, term)), // N33
         onClearFilters: () => go(HOME_ADDRESS),
         onRetry: () => void load(),
         onShowUpdates: () => void load(),

@@ -419,6 +419,59 @@ describe('search and history (LOG-120)', () => {
   })
 })
 
+describe('N33: the filter bar above every grid of Shipments (`?f=`) and its choices', () => {
+  const term = (f: string) => encodeURIComponent(f)
+  const idsOf = (answer: Json) => (answer.shipments as Json[]).map((row) => row.id)
+
+  it('asks the worked-out ship-by day, the carrier and the order of every shipment; Ship today keeps its whole cards', async () => {
+    const late = idsOf(await ok('viewer', 'GET', `/shipping/shipments?f=${term('shipBy:late')}`))
+    expect(late).toContain(ids.s2)
+    expect(late).not.toContain(ids.s2b)
+    // What left has no ship-by day any more.
+    expect(late).not.toContain(shippingA.shipmentId)
+    expect(idsOf(await ok('viewer', 'GET', `/shipping/shipments?f=${term('carrier:SENDER')}`))).toContain(ids.s2b)
+    expect(idsOf(await ok('viewer', 'GET', `/shipping/shipments?f=${term(`order:${shippingA.quality.production.salesOrderId};status:SHIPPED`)}`))).toEqual([shippingA.shipmentId])
+    const whole = await ok('viewer', 'GET', `/shipping/queue/today?siteId=${A.siteA1}`)
+    const own = await ok('viewer', 'GET', `/shipping/queue/today?siteId=${A.siteA1}&f=${term('carrier:SENDER')}`)
+    expect(own.shipments.every((row: Json) => row.carrierKey === 'SENDER')).toBe(true)
+    expect(own.tiles).toEqual(whole.tiles)
+    expect(idsOf(await ok('viewer', 'GET', `/shipping/queue/at-risk?f=${term('shipBy:late')}`))).toContain(ids.s2)
+    expect((await ok('viewer', 'GET', `/shipping/queue/at-risk?f=${term('carrier:none')}`)).notPlanned).toEqual([])
+    expect((await refused('viewer', 'GET', `/shipping/shipments?f=${term('colour:red')}`, undefined, 400)).issues[0].path).toContain('query/f')
+  })
+
+  it('Ready to ship: the day promised, the site and the order are asked before the page is cut; a carrier finds no order on no shipment', async () => {
+    const all = (await ok('viewer', 'GET', '/shipping/ready')).orders as Json[]
+    const late = all.filter((order) => order.shipBy && order.shipBy.day < today()).map((order) => order.salesOrderId)
+    expect(late.length).toBeGreaterThan(0)
+    const asked: string[] = []
+    let cursor: string | null = null
+    // One order a page: the late ones come one after another, never an empty page before the last.
+    do {
+      const page: Json = await ok('viewer', 'GET', `/shipping/ready?limit=1&f=${term('shipBy:late')}${cursor ? `&cursor=${cursor}` : ''}`)
+      asked.push(...page.orders.map((order: Json) => order.salesOrderId))
+      cursor = page.nextCursor
+    } while (cursor)
+    expect(asked).toEqual(late)
+    expect((await ok('viewer', 'GET', `/shipping/ready?f=${term(`order:${late[0]};site:${A.siteA1}`)}`)).orders.map((order: Json) => order.salesOrderId)).toEqual([late[0]])
+    expect((await ok('viewer', 'GET', `/shipping/ready?f=${term('carrier:SENDER')}`)).orders).toEqual([])
+    const orders = ((await ok('viewer', 'GET', '/list-filters/warehouse.ready-to-ship/order')).choices as Json[]).map((choice) => choice.value)
+    expect(orders).toEqual(expect.arrayContaining(all.map((order) => order.salesOrderId)))
+    expect(((await ok('companyB', 'GET', '/list-filters/warehouse.ready-to-ship/order')).choices as Json[]).map((choice) => choice.value)).not.toContain(late[0])
+  })
+
+  it('offers only the customers, orders, carriers and sites of the shipments the person reads', async () => {
+    const choices = async (session: string, field: string) => ((await ok(session, 'GET', `/list-filters/warehouse.shipments/${field}`)).choices as Json[]).map((choice) => choice.value)
+    expect(await choices('viewer', 'order')).toContain(shippingA.quality.production.salesOrderId)
+    expect(await choices('viewer', 'carrier')).toContain('SENDER')
+    expect(await choices('viewer', 'site')).toContain(A.siteA1)
+    // Company A's order and site are no choice for company B's reader.
+    expect(await choices('companyB', 'order')).not.toContain(shippingA.quality.production.salesOrderId)
+    expect(await choices('companyB', 'site')).not.toContain(A.siteA1)
+    expect(idsOf(await ok('companyB', 'GET', `/shipping/shipments?f=${term('shipBy:late')}`))).toEqual([])
+  })
+})
+
 describe("the customer's requirements on the DDT (LQ1:02)", () => {
   it('prints the shipping checklist requirements as the remarks, unless the office types its own', async () => {
     await asOwner(() =>

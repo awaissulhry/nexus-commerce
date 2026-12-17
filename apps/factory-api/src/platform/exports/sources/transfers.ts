@@ -3,14 +3,16 @@ import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permission
 import type { ListQuery, TransferRow } from '@nexus/factory-domain/inventory/transfers/contracts'
 import { TRANSFER_LIMITS, TRANSFER_STATUSES, TRANSFER_TILES } from '@nexus/factory-domain/inventory/transfers/rules'
 import { listTransfers } from '../../../modules/inventory/transfers/transfers'
-import { defineExportSource } from '../source'
+import { TRANSFER_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
+import { barTermWith, defineExportSource } from '../source'
 
 /**
  * Warehouse › In the warehouse › Transfers (SCR-360, `/warehouse/transfers`; B-W2b-326's list, B-W2b-383 follow-up XF8:06):
  * the export of the list as the screen shows it, through the module's own listTransfers (inventory.stock.view at either end,
  * newest first). The address is the list's own (apps/factory-web areas/warehouse/transfers model.ts addressOf): `?tile=
- * IN_TRANSIT|ARRIVING_TODAY|WITH_DIFFERENCES`, `?status=`, `?from=` and `?to=` (site ids), `?q=`. The list has no pages: it
- * reads at most 200 transfers (the screen says "narrow the filters" beyond), and so does the file. Columns by the frame's
+ * IN_TRANSIT|ARRIVING_TODAY|WITH_DIFFERENCES`, the filter bar `?f=` with the older `?status=`, `?from=` and `?to=` (site ids) read
+ * into it, `?q=`. N33: the screen shows at most 200 transfers (it says "narrow the filters" beyond), the file has every one that
+ * matches (it stopped at 200 and did not say so). Columns by the frame's
  * ids; the state is the screen's (in transit for a shipped one, closed for one received with nothing left to settle). Never
  * a quantity of goods, never a person.
  */
@@ -37,17 +39,13 @@ export const transfers = defineExportSource<Query, Row>({
     const q = address.get('q')?.trim().slice(0, TRANSFER_LIMITS.search)
     return {
       ...(oneOf(TRANSFER_TILES, address.get('tile')) ? { tile: oneOf(TRANSFER_TILES, address.get('tile')) } : {}),
-      ...(oneOf(TRANSFER_STATUSES, address.get('status')) ? { status: oneOf(TRANSFER_STATUSES, address.get('status')) } : {}),
-      ...(siteOf(address.get('from')) ? { fromSiteId: siteOf(address.get('from')) } : {}),
-      ...(siteOf(address.get('to')) ? { toSiteId: siteOf(address.get('to')) } : {}),
+      f: barTermWith(address, TRANSFER_FILTERS, { status: oneOf(TRANSFER_STATUSES, address.get('status')), from: siteOf(address.get('from')), to: siteOf(address.get('to')) }),
       ...(q ? { q } : {}),
     }
   },
   async read(caller, query, cursor, limit) {
-    // One read, as the screen's: a cursor never comes back.
-    if (cursor) return { rows: [], next: null }
-    const list = await listTransfers(caller, { ...query, limit: Math.min(limit, TRANSFER_LIMITS.list) })
-    return { rows: list.rows, next: null }
+    const list = await listTransfers(caller, { ...query, limit: Math.min(limit, TRANSFER_LIMITS.list) }, cursor ?? undefined)
+    return { rows: list.rows, next: list.complete ? null : list.rows.at(-1)!.id }
   },
   columns: {
     number: { value: (row, words) => (row.interCompany ? `${row.number} · ${words('row.interCompany')}` : row.number) },

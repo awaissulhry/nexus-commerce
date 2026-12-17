@@ -237,6 +237,102 @@ describe('the rows the screens draw name their customer', { timeout: 60_000 }, (
   })
 })
 
+describe('N33: the filter bars above the lists (`?f=`) and their choices keep the wall', { timeout: 60_000 }, () => {
+  /** The choices of one field, as a person reads them. */
+  const choices = async (session: string, list: string, field: string) => (await ok(session, `/list-filters/${list}/${field}`)).choices as Json[]
+  const f = (term: string) => `f=${encodeURIComponent(term)}`
+
+  it('the customer choices: each person’s own customers, by code without Customers: view; B never learns that A exists', async () => {
+    for (const list of ['production.cutting', 'production.bundles', 'production.calls', 'production.scrap', 'production.instructions']) {
+      expect((await choices('office.all', list, 'customer')).map((row) => row.value), list).toEqual(expect.arrayContaining([w.a.partyId]))
+      expect((await choices('office.p2', list, 'customer')).filter((row) => row.value !== w.b.partyId), list).toEqual([])
+      expect((await call('office.thin', `/list-filters/${list}/customer`)).status, list).toBe(403)
+    }
+  })
+
+  it('Cutting: the state is asked of every cut, a kind or a state of the other model gives none of its rows, and a filter of A’s gives B nothing', async () => {
+    const cuts = async (session: string, term: string) => (await ok(session, `/production/cutting/cuts?view=all&limit=200&${f(term)}`)).cuts as Json[]
+    const orders = async (session: string, term: string) => (await ok(session, `/production/cut-orders?view=all&limit=200&${f(term)}`)).rows as Json[]
+    const all = (await ok('office.all', '/production/cutting/cuts?view=all&limit=200')).cuts as Json[]
+    for (const state of ['WAITING', 'CUTTING', 'CUT', 'HELD']) expect((await cuts('office.all', `state:${state}`)).map((row) => row.workOrder.id), state).toEqual(all.filter((row) => row.state === state).map((row) => row.workOrder.id))
+    expect(await cuts('office.all', 'kind:FABRIC')).toEqual([])
+    expect(await orders('office.all', 'state:HELD')).toEqual([])
+    expect((await orders('office.all', 'state:WAITING')).filter((row) => !['PLANNED', 'RELEASED'].includes(row.status))).toEqual([])
+    expect(await cuts('office.p2', `customer:${w.a.partyId}`)).toEqual([])
+    expect(await orders('office.p2', `customer:${w.a.partyId}`)).toEqual([])
+    expect((await call('office.all', `/production/cutting/cuts?${f('nothing:X')}`)).status).toBe(400)
+  })
+
+  it('Bundles: the worked-out place and "no scan past the limit" are asked of every bundle, and an order or a size of A’s gives B nothing', async () => {
+    const bundles = async (session: string, term: string) => (await ok(session, `/production/bundles?limit=200&${f(term)}`)).bundles as Json[]
+    const all = (await ok('office.all', '/production/bundles?limit=200')).bundles as Json[]
+    for (const place of new Set(all.map((row) => row.place))) expect((await bundles('office.all', `place:${place}`)).map((row) => row.id), place).toEqual(all.filter((row) => row.place === place).map((row) => row.id))
+    expect((await bundles('office.all', 'stuck:true')).map((row) => row.id)).toEqual(all.filter((row) => row.stuck.stuck).map((row) => row.id))
+    const ofA = all.find((row) => row.customerCode === party.a.code)!
+    expect((await bundles('office.all', `order:${ofA.workOrder.id}`)).every((row) => row.workOrder.id === ofA.workOrder.id)).toBe(true)
+    expect(await bundles('office.p2', `order:${ofA.workOrder.id}`)).toEqual([])
+    expect((await choices('office.p2', 'production.bundles', 'order')).map((row) => row.value)).not.toContain(ofA.workOrder.id)
+    // The tiles count the rows of the bar.
+    const tiles = await ok('office.all', `/production/bundles/tiles?${f(`order:${ofA.workOrder.id}`)}`)
+    expect(tiles.active).toBeLessThanOrEqual((await ok('office.all', '/production/bundles/tiles')).active)
+  })
+
+  it('Help calls: the search and the bar ask every call the person reaches; a call on A’s work order is never B’s', async () => {
+    const calls = async (session: string, query: string) => (await ok(session, `/production/calls?view=all&limit=200${query}`)).calls as Json[]
+    const all = await calls('office.all', '')
+    for (const row of all.slice(0, 3)) {
+      expect((await calls('office.all', `&q=${encodeURIComponent(row.station.code)}`)).map((entry) => entry.id), row.station.code).toContain(row.id)
+      expect((await calls('office.all', `&${f(`station:${row.station.id};type:${row.type.code}`)}`)).map((entry) => entry.id)).toContain(row.id)
+      expect(await calls('office.all', `&${f(`station:${newId()}`)}`)).toEqual([])
+    }
+    expect(await calls('office.p2', `&${f(`customer:${w.a.partyId}`)}`)).toEqual([])
+    const mine = new Set((await calls('office.p2', '')).map((row) => row.station.id))
+    expect((await choices('office.p2', 'production.calls', 'station')).filter((row) => !mine.has(row.value))).toEqual([])
+  })
+
+  it('Scrap & rework: the kind, the reason, a tile and the search are asked of every source before the cut, and the tiles count the same rows', async () => {
+    const rows = async (session: string, query: string, limit = 500) => (await ok(session, `/production/scrap?limit=${limit}${query}`)).rows as Json[]
+    const all = await rows('office.all', '')
+    for (const kind of ['SCRAP', 'REWORK']) expect((await rows('office.all', `&${f(`kind:${kind}`)}`)).map((row) => row.id), kind).toEqual(all.filter((row) => row.kind === kind).map((row) => row.id))
+    expect(await rows('office.all', `&${f('kind:SECOND')}`)).toEqual([])
+    for (const code of new Set(all.map((row) => row.reasonCode as string))) {
+      const of = all.filter((row) => row.reasonCode === code).map((row) => row.id)
+      expect((await rows('office.all', `&${f(`reason:${code}`)}`)).map((row) => row.id), code).toEqual(of)
+      // The oldest of them is found although the list is cut at one row.
+      expect((await rows('office.all', `&${f(`reason:${code}`)}`, 1)).map((row) => row.id), code).toEqual(of.slice(0, 1))
+    }
+    for (const row of all.slice(0, 5)) expect((await rows('office.all', `&q=${encodeURIComponent(row.workOrder.number)}`)).map((entry) => entry.id), row.workOrder.number).toContain(row.id)
+    const open = await rows('office.all', '&view=rework')
+    expect(open.every((row) => row.kind === 'REWORK' && ['OPEN', 'IN_PROGRESS'].includes(row.status))).toBe(true)
+    expect((await ok('office.all', '/production/scrap')).tiles.reworkOpen).toBe(open.length)
+    const seconds = (await ok('office.all', '/production/downgrades')).downgrades as Json[]
+    expect((await ok('office.all', `/production/downgrades?${f('kind:SECOND')}`)).downgrades).toEqual(seconds)
+    expect((await ok('office.all', `/production/downgrades?${f('kind:SCRAP')}`)).downgrades).toEqual([])
+    // The wall: A's customer, its work order's number or its reasons say nothing to B's person.
+    expect(await rows('office.p2', `&${f(`customer:${w.a.partyId}`)}`)).toEqual([])
+    const ofB = new Set((await rows('office.p2', '')).map((row) => row.reasonCode))
+    expect((await choices('office.p2', 'production.scrap', 'reason')).filter((row) => !ofB.has(row.value))).toEqual([])
+  })
+
+  it('Work instructions: one state each, the tiles count the whole list, and A’s private label is never a choice of B’s person', async () => {
+    const answer = (session: string, query = '') => ok(session, `/production/instructions${query}`)
+    const all = (await answer('office.all')).instructions as Json[]
+    const state = (row: Json) => (row.status === 'ARCHIVED' ? 'ARCHIVED' : row.draft ? 'DRAFT' : row.current ? 'IN_FORCE' : 'NONE')
+    for (const value of ['IN_FORCE', 'DRAFT', 'NONE', 'ARCHIVED']) expect(((await answer('office.all', `?${f(`status:${value}`)}`)).instructions as Json[]).map((row) => row.id), value).toEqual(all.filter((row) => state(row) === value).map((row) => row.id))
+    const active = all.filter((row) => row.status === 'ACTIVE')
+    const missing = active.filter((row) => (row.current?.missingLanguages.length ?? 0) > 0).map((row) => row.id)
+    expect(((await answer('office.all', '?view=missing')).instructions as Json[]).map((row) => row.id)).toEqual(missing)
+    // The tiles say the same whatever the rows show (the archived ones counted nothing while the active ones were read).
+    const counts = { active: active.length, archived: all.length - active.length, drafts: active.filter((row) => row.draft).length, missing: missing.length, unpublished: active.filter((row) => !row.current).length }
+    for (const query of ['', '?status=ACTIVE', '?view=missing', `?${f('status:ARCHIVED')}`, '?q=no-such-words']) expect((await answer('office.all', query)).counts, query).toEqual(counts)
+    const label = all.find((row) => row.id === instructions.instructionIds.revision)!
+    expect(((await answer('office.all', `?${f(`product:${label.style.id}`)}`)).instructions as Json[]).map((row) => row.id)).toContain(label.id)
+    expect((await answer('office.p2', `?${f(`product:${label.style.id}`)}`)).instructions).toEqual([])
+    expect((await choices('office.p2', 'production.instructions', 'product')).map((row) => row.value)).not.toContain(label.style.id)
+  })
+  // N33 (more lists)
+})
+
 describe('what B’s person was answered (T00 scan)', () => {
   it('no answer B’s person got names A: not its names, code, orders, references, work orders or ids', () => {
     expect(seenByB.length).toBeGreaterThan(15)

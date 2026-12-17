@@ -52,7 +52,7 @@ import {
   withCheck,
   withRequestCheck, checkProblemKeys } from './daily-model'
 import { LOTS } from './demo/fixtures'
-import { receiptQuery, receiptViewOf, RECEIPT_TABS, RECEIPT_TILES, receiptTabOf } from './model'
+import { addressOf, addressText, receiptQuery, receiptViewOf, RECEIPT_BAR, RECEIPT_TABS, RECEIPT_TILES, receiptTabOf } from './model'
 import { designScreen as receiptsScreen } from './list/fixtures'
 import { designScreen as lotsScreen } from './record/fixtures'
 
@@ -90,6 +90,32 @@ describe('who may do what', () => {
     expect(hideListHeld(warehouse)).toBeNull()
     expect(hideListHeld(buyer)?.key).toBe('held.noReceive')
     expect(hideListHeld({ ...warehouse, importRun: false })?.key).toBe('held.noImport')
+  })
+})
+
+describe('N33: a filter bar above the receipts and one above the expected lines', () => {
+  const A = '11111111-1111-4111-8111-111111111111'
+  const B = '22222222-2222-4222-8222-222222222222'
+  const at = (query: string) => addressOf(new URLSearchParams(query), true)
+
+  it('an old link is read into the bar; the tiles count under the bar without its status', () => {
+    expect(RECEIPT_BAR.term(at('status=POSTED'))).toBe('status:POSTED')
+    expect(RECEIPT_BAR.term(at(`view=reversed&f=supplier:${A}`))).toBe(`supplier:${A};status:REVERSED`)
+    expect(RECEIPT_BAR.term(at('view=waiting'))).toBe('')
+    expect(RECEIPT_BAR.counts(at(`view=posted&f=supplier:${A}`))).toBe(`supplier:${A}`)
+  })
+
+  it('one status with a tile is that tile, several look in every receipt; "Waiting" stays beside the bar', () => {
+    expect(RECEIPT_BAR.change(at('view=all'), `status:POSTED;supplier:${A}`)).toMatchObject({ view: 'posted', f: `supplier:${A}` })
+    expect(RECEIPT_BAR.change(at('view=posted'), 'status:POSTED,REVERSED')).toMatchObject({ view: 'all', f: 'status:POSTED,REVERSED' })
+    expect(RECEIPT_BAR.change(at('view=waiting'), `supplier:${A},${B}`)).not.toHaveProperty('view')
+    expect(RECEIPT_BAR.view(at('view=all&f=status:POSTED,REVERSED'), 'posted')).toMatchObject({ view: 'posted', f: '' })
+  })
+
+  it('the two bars never mix, and the address reads back as it was written', () => {
+    const both = { ...at('view=expected&q=LEA'), f: `site:${A}`, f2: 'due:late' }
+    expect(addressOf(new URLSearchParams(addressText('', both).slice(1)), true)).toEqual(both)
+    expect(receiptQuery('all', '', '2026-10-29T00:00:00Z', 'next', `site:${A}`)).toMatchObject({ f: `site:${A}`, cursor: 'next' })
   })
 })
 

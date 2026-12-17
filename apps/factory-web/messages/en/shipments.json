@@ -202,9 +202,7 @@
     "toPack_one": "{count} still to pack",
     "toPack_other": "{count} still to pack",
     "allPacked": "all packed",
-    "none": "Nothing to ship today.",
-    "filtered": "Only {carrier}",
-    "clear": "Show every carrier"
+    "none": "Nothing to ship today."
   },
   "new": {
     "title": "New shipment",

@@ -8,7 +8,7 @@ import { useCoalesced, useLive } from '../../../_shared/buying/hooks'
 import { listLocations } from '../../../_shared/stock/api'
 import { phrase, readProblem, writeProblem, type Phrase } from '../../../_shared/stock/model'
 import { completeKit, createPickLists, listPickLists, pickListSheets, reopenKit, stageKit, type CreateResult, type KitRecord, type PickRow, type PickSheet, type PickTiles } from '../api'
-import { addressOf, addressText, createChoices, isPickingEvent, kitProblem, pickingCan, printHref, stagingChoices, TIME_ZONE, type PickingAddress } from '../model'
+import { addressOf, addressText, createChoices, isPickingEvent, kitProblem, PICKING_BAR, pickingCan, printHref, stagingChoices, TIME_ZONE, type PickingAddress } from '../model'
 import { PickingMessages } from '../parts'
 import type { CreateModel, Notice, PickingListModel, SiteChoice } from '../view-model'
 import { PickingListView } from './view/PickingListView'
@@ -17,8 +17,8 @@ import { useSubstitute } from '../substitute/use-substitute'
 import { useSubstitutes } from '../substitute/use-substitutes'
 
 /**
- * `/w/<company>/warehouse/picking` (SCR-237): the saved row (`?view=`), the search (`?q=`) and the site (`?site=`) in the
- * address, `?open=<work order>` the pick list dialog, `?new=1` Create pick lists; rows 50 a page with "Show more"; the
+ * `/w/<company>/warehouse/picking` (SCR-237): the saved row (`?view=`), the search (`?q=`) and the filter bar (N33: `?f=`, one
+ * site as `?site=`) in the address, `?open=<work order>` the pick list dialog, `?new=1` Create pick lists; rows 50 a page with "Show more"; the
  * tiles; live issues, reservations, holds and purchase order changes behind "N updates · Show" (the tiles follow at once).
  * Print opens the paper of the selection (or of the rows shown, at most 20) in a new tab. B-W2b-15: the pick list's kit —
  * its place (the site's places, `GET /inventory/locations`), "Mark kit complete" and "Open again" (`/inventory/kits/…`),
@@ -44,6 +44,7 @@ function PickingContainer() {
   const can = useMemo(() => pickingCan(session.permissions), [session.permissions])
   const address = addressOf(params)
   const { view, q, siteId } = address
+  const f = PICKING_BAR.term(address) // N33
 
   const [rows, setRows] = useState<PickingListModel['rows']>({ items: null, more: false, total: null, problem: null })
   const [cursor, setCursor] = useState<string | null>(null)
@@ -60,7 +61,7 @@ function PickingContainer() {
     if (!can.view) return
     const id = ++readId.current
     try {
-      const page = await listPickLists(api, { siteId, view, q, limit: PAGE })
+      const page = await listPickLists(api, { view, q, f, limit: PAGE })
       if (id !== readId.current) return
       setRows({ items: page.rows, more: page.nextCursor !== null, total: page.total, problem: null })
       setCursor(page.nextCursor)
@@ -73,7 +74,7 @@ function PickingContainer() {
       setRows({ items: null, more: false, total: null, problem: readProblem(error) })
       setTiles(null)
     }
-  }, [api, can.view, siteId, view, q])
+  }, [api, can.view, view, q, f])
 
   useEffect(() => {
     setRows({ items: null, more: false, total: null, problem: null })
@@ -82,18 +83,21 @@ function PickingContainer() {
 
   const more = useCallback(async () => {
     if (!cursor) return
+    const id = readId.current
     try {
-      const page = await listPickLists(api, { siteId, view, q, cursor, limit: PAGE })
+      const page = await listPickLists(api, { view, q, f, cursor, limit: PAGE })
+      if (id !== readId.current) return
       setRows((current) => ({ items: [...(current.items ?? []), ...page.rows.filter((row) => !current.items?.some((seen) => seen.workOrder.id === row.workOrder.id))], more: page.nextCursor !== null, total: page.total, problem: null }))
       setCursor(page.nextCursor)
     } catch (error) {
       setRows((current) => ({ ...current, more: false, problem: current.items ? null : readProblem(error) }))
     }
-  }, [api, cursor, siteId, view, q])
+  }, [api, cursor, view, q, f])
 
   const refreshTiles = useCoalesced(() => {
-    listPickLists(api, { siteId, view: 'all', q, limit: 1 })
-      .then((page) => setTiles(page.tiles))
+    const id = readId.current
+    listPickLists(api, { view: 'all', q, f, limit: 1 })
+      .then((page) => id === readId.current && setTiles(page.tiles))
       .catch(() => undefined)
   }, 1500)
 
@@ -271,7 +275,8 @@ function PickingContainer() {
       actions={{
         onView: (next) => go({ view: next }),
         onSearch: (next) => go({ q: next }),
-        onSite: (next) => go({ siteId: next }),
+        onFilter: (term) => go(PICKING_BAR.change(address, term)), // N33
+        onClear: () => go({ view: 'all', q: '', siteId: null, f: '' }),
         onMore: () => void more(),
         onRetry: () => void load(),
         onShowUpdates: () => void load(),

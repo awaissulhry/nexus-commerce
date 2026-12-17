@@ -1,10 +1,17 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions' // N33
 import { BUSINESS_TIME_ZONE, businessDate, businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_CALLS_ANSWER, PRODUCTION_CALLS_VIEW } from '@nexus/factory-domain/production/calls/permissions'
 import { CALL_LIMITS, callsByHour, median, OPEN_CALL_STATUSES, secondsOpen, stationCallState, type CallKind, type CallStatus, type CallTile, type CallView } from '@nexus/factory-domain/production/calls/rules'
+// N33: the filter bar above the list.
+import { CALL_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
+import { workOrderWhere } from '../work-orders/scope'
 import { assertMay, assertMayCall, callWall, contextOf, may, mayCall, officeOf, siteScopeOf, type CallContext } from './access'
 import { answeredOf, CALL_COLUMNS, callRecord, callViews, devicePlaceOf, readCall, siteOf, type Reader } from './store'
 
@@ -51,8 +58,43 @@ export interface ListQuery {
   readonly cursor?: string | undefined
   /** B-PR-04a: only the calls on this customer's work orders (inside the caller's reach). */
   readonly partyId?: string | undefined
+  /** N33: the filter bar's term, and what a person types. */
+  readonly f?: string | undefined
+  readonly q?: string | undefined
   readonly limit: number
 }
+
+// ── N33 ──
+/** The calls a person reads in this list: at their sites, of no work order or of one they reach (as callWall): the bar's choices. */
+export const callsOf = (actor: Actor): Prisma.HelpCallWhereInput => ({
+  AND: [{ station: { is: scopeWhere(actor, PRODUCTION_CALLS_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.StationWhereInput } }, { OR: [{ workOrderId: null }, { workOrder: { is: workOrderWhere(actor, PRODUCTION_CALLS_VIEW) } }] }],
+})
+
+/** The filter bar's where, beside the sites and the brand wall. `zone`: the days a call was sent on are the site's. */
+function barWhere(asks: ReadonlyMap<string, Ask>, today: BusinessDate, zone: string): Prisma.HelpCallWhereInput {
+  return filterWhere<typeof CALL_FILTERS, Prisma.HelpCallWhereInput>(CALL_FILTERS, asks, {
+    customer: ({ values }) => ({ workOrder: { is: { partyId: { in: [...values] } } } }),
+    status: ({ values }) => ({ status: { in: [...values] as CallStatus[] } }),
+    kind: ({ values }) => ({ type: { is: { kind: { in: [...values] as CallKind[] } } } }),
+    type: ({ values }) => ({ type: { is: { code: { in: [...values] } } } }),
+    line: ({ values }) => ({ lineId: { in: [...values] } }),
+    station: ({ values }) => ({ stationId: { in: [...values] } }),
+    opened: (ask) => dayWhere<Prisma.HelpCallWhereInput>(ask, { today, zone, column: (sentAt) => (sentAt ? { sentAt } : { id: { in: [] } }) }),
+  })
+}
+
+/** What a person types: the type's words (any language) or its code, the station, the line, the work order, the bundle, the team. */
+async function searchWhere(db: Reader, q: string | undefined): Promise<Prisma.HelpCallWhereInput> {
+  const typed = q?.trim()
+  if (!typed) return {}
+  const needle = typed.toLowerCase()
+  const words = await db.reasonCode.findMany({ where: { list: 'HELP_CALL' }, select: { code: true, labelIt: true, labelEn: true, labelI18n: true } })
+  const codes = words.filter((row) => [row.labelIt, row.labelEn, ...Object.values((row.labelI18n ?? {}) as Record<string, string>)].some((text) => String(text).toLowerCase().includes(needle))).map((row) => row.code)
+  const has = { contains: typed, mode: 'insensitive' as const }
+  const named = { OR: [{ code: has }, { name: has }] }
+  return { OR: [{ type: { is: { OR: [{ code: has }, { code: { in: codes } }, { responderTeam: { is: named } }] } } }, { station: { is: named } }, { line: { is: named } }, { workOrder: { is: { number: has } } }, { bundle: { is: { code: has } } }] }
+}
+// ── end N33 ──
 
 /** A tile's rows (the same filters the counts use). */
 function tileWhere(tile: CallTile, now: Date, today: { start: Date; end: Date }): Prisma.HelpCallWhereInput {
@@ -70,11 +112,13 @@ function tileWhere(tile: CallTile, now: Date, today: { start: Date; end: Date })
 export async function listCalls(caller: CommandCaller, query: ListQuery) {
   const context = officeOf(caller)
   const now = new Date()
+  const asks = asksOf(actorOf(context), CALL_FILTERS, query.f) // N33
   return caller.withClient(async (db) => {
     const sites = await sitesInScope(db, context, PRODUCTION_CALLS_VIEW)
     const zone = await zoneOf(db, query.siteId)
     // B-PR-04a (the brand wall): a call on a work order the caller does not reach is left out.
     const filters: Prisma.HelpCallWhereInput[] = [{ siteId: { in: query.siteId ? sites.filter((id) => id === query.siteId) : sites } }, callWall(context, PRODUCTION_CALLS_VIEW, query.partyId)]
+    filters.push(barWhere(asks, businessDate(now, zone), zone), await searchWhere(db, query.q)) // N33
     if (query.lineId) filters.push({ lineId: query.lineId })
     if (query.stationId) filters.push({ stationId: query.stationId })
     if (query.typeId) filters.push({ typeId: query.typeId })
@@ -99,15 +143,16 @@ export async function listCalls(caller: CommandCaller, query: ListQuery) {
 }
 
 /** GET /production/calls/counts. */
-export async function callCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly lineId?: string | undefined; readonly partyId?: string | undefined }) {
+export async function callCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly lineId?: string | undefined; readonly partyId?: string | undefined; /* N33 */ readonly f?: string | undefined }) {
   const context = officeOf(caller)
   const now = new Date()
+  const asks = asksOf(actorOf(context), CALL_FILTERS, query.f) // N33
   return caller.withClient(async (db) => {
     const sites = await sitesInScope(db, context, PRODUCTION_CALLS_VIEW)
     const zone = await zoneOf(db, query.siteId)
     const today = businessDayRange(businessDate(now, zone), zone)
     // B-PR-04a (the brand wall): the tiles count only the calls the caller reaches.
-    const base: Prisma.HelpCallWhereInput = { AND: [{ siteId: { in: query.siteId ? sites.filter((id) => id === query.siteId) : sites }, ...(query.lineId ? { lineId: query.lineId } : {}) }, callWall(context, PRODUCTION_CALLS_VIEW, query.partyId)] }
+    const base: Prisma.HelpCallWhereInput = { AND: [{ siteId: { in: query.siteId ? sites.filter((id) => id === query.siteId) : sites }, ...(query.lineId ? { lineId: query.lineId } : {}) }, callWall(context, PRODUCTION_CALLS_VIEW, query.partyId), barWhere(asks, businessDate(now, zone), zone) /* N33 */] }
     const count = (tile: CallTile) => db.helpCall.count({ where: { AND: [base, tileWhere(tile, now, today)] } })
     const answered = await db.helpCall.findMany({ where: { AND: [base, tileWhere('ANSWERED_TODAY', now, today)] }, select: { sentAt: true, seenAt: true } })
     return {

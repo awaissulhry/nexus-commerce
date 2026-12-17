@@ -1,4 +1,7 @@
 import { CALL_KINDS, CALL_LIMITS, CALL_TILES, CALL_VIEWS, RESOLUTION_CODE, type CallKind, type CallStatus, type CallTile, type CallView } from '@nexus/factory-domain/production/calls/rules'
+// N33: the filter bar above the list.
+import { CALL_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { addressBar, termOfAddress, valuesIn, withoutField } from '../../../list-frame/filters/model'
 // F-PR-02: the production pages' one customer filter.
 import { PARTY_KEY, partyTerm } from '../_shared/customer/model'
 import { isApiError, issuePath } from '../../../lib/api/errors'
@@ -56,6 +59,19 @@ export interface CallsAddress {
   open: string | null
   /** F-PR-02: the customer filter (`?party=`); absent or null: every customer. */
   party?: string | null
+  /** N33: the filter bar's term (`?f=`). */
+  f: string
+}
+
+/** N33: the bar beside the older terms: ONE customer stays `?party=`, ONE kind `?kind=`. The inbox holds the open calls: a status picked in the bar looks in every call. */
+export const CALL_BAR = addressBar<typeof CALL_FILTERS, CallsAddress>(CALL_FILTERS, {
+  single: { customer: 'party', kind: 'kind' },
+  views: { key: 'view', field: 'status', states: {}, all: 'all', base: 'open' },
+})
+
+/** The bar changed: with a status asked, no tile beside it (a tile is a state of its own: two at once would show no row). */
+export function barAddress(address: CallsAddress, term: string): Partial<CallsAddress> {
+  return { ...CALL_BAR.change(address, term), ...(valuesIn(CALL_FILTERS, term, 'status').length > 0 ? { tile: null } : {}) }
 }
 
 const pick = <T extends string>(values: readonly T[], value: string | null | undefined): T | null => (value && (values as readonly string[]).includes(value) ? (value as T) : null)
@@ -68,6 +84,7 @@ export function addressOf(params: { get(name: string): string | null } | null): 
     q: params?.get('q') ?? '',
     open: params?.get('open') || null,
     ...partyTerm(params),
+    f: termOfAddress(params), // N33
   }
 }
 
@@ -80,6 +97,7 @@ export function addressText(address: CallsAddress): string {
   if (address.q.trim()) query.set('q', address.q.trim())
   if (address.open) query.set('open', address.open)
   if (address.party) query.set(PARTY_KEY, address.party)
+  if (address.f) query.set('f', address.f) // N33
   const text = query.toString()
   return text ? `?${text}` : ''
 }
@@ -95,7 +113,7 @@ export const TILES = [
 /** A tile pressed: its filter (open calls for the first two, every call for "answered today"); pressed again: the inbox. */
 export function tileAddress(address: CallsAddress, tile: CallTile): Partial<CallsAddress> {
   if (address.tile === tile) return { tile: null, view: 'open' }
-  return { tile, view: tile === 'ANSWERED_TODAY' ? 'all' : 'open' }
+  return { tile, view: tile === 'ANSWERED_TODAY' ? 'all' : 'open', f: withoutField(address.f, 'status') /* N33 */ }
 }
 
 export function tileValue(id: (typeof TILES)[number]['id'], counts: CallCounts | null): number | null {
@@ -151,17 +169,6 @@ export function personPhrase(person: Person | null, inRecord: boolean): Phrase |
 /** The call's title (design pop:cl-item "Machine call · Line 2 · Station 4"). */
 export function callTitleParts(call: Pick<Call, 'type' | 'line' | 'station'>, locale: string): { type: string; line: string | null; station: string } {
   return { type: typeLabel(call.type, locale), line: call.line?.code ?? null, station: call.station.code }
-}
-
-/** The rows the search keeps (type words, station, line, work order, bundle, team; any language's words). */
-export function searchRows(rows: readonly Call[], q: string, locale: string): Call[] {
-  const needle = q.trim().toLowerCase()
-  if (!needle) return [...rows]
-  return rows.filter((row) =>
-    [typeLabel(row.type, locale), row.type.code, row.station.code, row.station.name, row.line?.code, row.line?.name, row.workOrder?.number, row.bundle?.code, row.responderTeam?.name, row.responderTeam?.code]
-      .filter((text): text is string => typeof text === 'string')
-      .some((text) => text.toLowerCase().includes(needle)),
-  )
 }
 
 // ---- held steps -----------------------------------------------------------------------------------------------------------

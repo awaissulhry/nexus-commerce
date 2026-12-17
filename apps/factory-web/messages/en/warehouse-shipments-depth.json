@@ -199,10 +199,7 @@
       "body": "No open shipment is late, held or near its cut-off."
     },
     "carrierNone": {
-      "title": "Nothing for this carrier today",
-      "body": "Clear the carrier to see every shipment due today."
     },
-    "clearCarrier": "Clear the carrier",
     "todayNone": {
       "body": "No open shipment is due today or before at this site."
     },

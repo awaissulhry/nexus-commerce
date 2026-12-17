@@ -5,6 +5,7 @@ import { CUT_OFF_LIMITS, CUT_OFF_SOURCES, ISO_WEEKDAYS } from '@nexus/factory-do
 import { AT_RISK_MINUTES_RANGE, QUEUE_RISKS } from '@nexus/factory-domain/shipping/queue/risk'
 import { SEARCH_LIMITS, SEARCH_MATCHES } from '@nexus/factory-domain/shipping/queue/search'
 import { SHIPMENT_STATUSES } from '@nexus/factory-domain/shipping/shipments'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import { shipmentOrdersSchema, statusSchema, transportBySchema } from '../views'
 
 /**
@@ -79,7 +80,8 @@ const queueRowSchema = output({
 })
 
 export const shipTodayContract = defineContract({
-  querystring: input({ siteId: id(), warnMinutes }),
+  /** N33 `f`: the filter bar over the day's rows (a site picked in it: those sites' rows); the cards and tiles stay the site's whole day. */
+  querystring: input({ siteId: id(), warnMinutes, f: filterTerm() }),
   response: {
     200: output({
       site: siteDaySchema,
@@ -109,7 +111,7 @@ export const shipTodayContract = defineContract({
 })
 
 export const atRiskContract = defineContract({
-  querystring: input({ siteId: id().optional(), warnMinutes }),
+  querystring: input({ siteId: id().optional(), warnMinutes, /** N33: the filter bar. */ f: filterTerm() }),
   response: {
     200: output({
       now: instant(),
@@ -143,6 +145,8 @@ export const searchContract = defineContract({
     status: z.enum(SHIPMENT_STATUSES).optional(),
     shippedFrom: businessDate().optional(),
     shippedTo: businessDate().optional(),
+    /** N33: the filter bar. */
+    f: filterTerm(),
     cursor: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),

@@ -54,12 +54,20 @@ export function withOlder(spec: ListFilterSpec, term: string, older: Readonly<Re
     if (!value || !field || parseTerm(term).clauses.some((clause) => clause.key === key)) continue
     if (field.kind === 'choice') out = withAsk(out, key, { kind: 'choice', values: [value] })
     else if (field.kind === 'day') {
+      const days = /^(\d{4}-\d{2}-\d{2})?\.\.(\d{4}-\d{2}-\d{2})?$/.exec(value)
+      if (days) {
+        out = withAsk(out, key, { kind: 'day', words: [], from: days[1] ?? null, to: days[2] ?? null })
+        continue
+      }
       const word = value === 'overdue' ? 'late' : value
       if ((field.words as readonly string[]).includes(word)) out = withAsk(out, key, { kind: 'day', words: [word as DayWord], from: null, to: null })
     }
   }
   return out
 }
+
+/** An older pair of terms (`?from=&to=`) as one older value of a day field (`rules.older`): its two days, or null for none. */
+export const olderWindow = (from: string | null | undefined, to: string | null | undefined): string | null => (from || to ? `${from ?? ''}..${to ?? ''}` : null)
 
 /** A term without one of its fields. */
 export const withoutField = (term: string, key: string): string => withAsk(term, key, null)
@@ -71,7 +79,7 @@ export const valuesIn = (spec: ListFilterSpec, term: string, key: string): reado
 interface BarAddress {
   readonly f: string
 }
-type KeysOf<Address, Value> = { [Key in keyof Address]: Address[Key] extends Value ? Key : never }[keyof Address] & string
+type KeysOf<Address, Value> = { [Key in keyof Address]-?: Address[Key] extends Value | undefined ? Key : never }[keyof Address] & string
 
 /** The saved rows of a list (`?view=`) that are one state each ("Drafts"), its "every row", and the one it opens with. */
 export interface StateViews<Address, Field extends string> {

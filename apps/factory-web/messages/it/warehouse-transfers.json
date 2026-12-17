@@ -25,12 +25,6 @@
     "noMatchBody": "Togli i filtri per vedere tutti i trasferimenti.",
     "empty": "Ancora nessun trasferimento",
     "emptyBody": "Un trasferimento sposta merce verso un’altra sede con il suo DDT.",
-    "statusLabel": "Stato",
-    "allStatuses": "Ogni stato",
-    "fromLabel": "Sede di partenza",
-    "allFrom": "Da ogni sede",
-    "toLabel": "Sede di arrivo",
-    "allTo": "Verso ogni sede",
     "tableLabel": "Trasferimenti",
     "count_one": "{count} trasferimento",
     "count_other": "{count} trasferimenti",
@@ -41,7 +35,7 @@
     "copyMany_other": "Copia {count} numeri",
     "copied_one": "{count} numero copiato",
     "copied_other": "{count} numeri copiati",
-    "foot": "I riquadri contano tutti i trasferimenti che vedi.",
+    "foot": "I riquadri contano i trasferimenti che corrispondono alla ricerca e ai filtri.",
     "footMore": "Ci sono più trasferimenti di quelli mostrati: restringi i filtri."
   },
   "tile": {

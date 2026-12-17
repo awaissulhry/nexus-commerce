@@ -7,7 +7,7 @@ import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { DAY_WORDS, listFilters } from '@nexus/factory-domain/views/filters/spec'
 import { ListFilterBar, NoRowsWithFilters } from './ListFilterBar'
 import { ListFilterContext, type ListFilterHost } from './host'
-import { boundText, fieldsFor, listFilter, rangeTyped, readFilter, unusable, windowTyped, withOlder } from './model'
+import { boundText, fieldsFor, listFilter, olderWindow, rangeTyped, readFilter, unusable, windowTyped, withOlder } from './model'
 
 /**
  * N33 — the one filter bar: closed it says what is filtered with Clear; a field without its right is not drawn, and a link that uses
@@ -89,5 +89,9 @@ describe('N33 — what is typed', () => {
   it('an older link is read into the bar, and the bar wins when it asks the same field', () => {
     expect(withOlder(SPEC, '', { customer: ID, due: 'overdue', nothing: 'x' })).toBe(`customer:${ID};due:late`)
     expect(withOlder(SPEC, 'status:DONE', { status: 'OPEN' })).toBe('status:DONE')
+    // An older pair of days (`?from=&to=`) is one window of the day field.
+    expect(withOlder(SPEC, '', { due: olderWindow('2026-12-01', '2026-12-31') })).toBe('due>=2026-12-01;due<=2026-12-31')
+    expect(withOlder(SPEC, '', { due: olderWindow(null, '2026-12-31') })).toBe('due<=2026-12-31')
+    expect(withOlder(SPEC, '', { due: olderWindow(null, '') })).toBe('')
   })
 })

@@ -18,6 +18,7 @@ import {
 import { ASK_TO_KINDS, CALL_FILE_LIMITS, CALL_SPOTS, FLOOR_CALL_GROUPS } from '@nexus/factory-domain/production/baskets/signals'
 import { fileView, presignedView } from '../../../platform/files/contract'
 import { floorFileView } from '../../../platform/files/floor-view' // owr-f1-wall3
+import { FILTER_LIMITS, filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 
 /**
  * The help calls' routes (B-W2b-35; MES-142 … MES-145, MES-147, MES-137; design floor.help SCR-172, production.calls
@@ -244,6 +245,10 @@ export const listCallsContract = defineContract({
     to: businessDate().optional(),
     /** B-PR-04a: only the calls on one customer's work orders (inside the caller's reach: another customer's gives none). */
     partyId: id().optional(),
+    /** N33: the filter bar's term (factory-domain views/filters, CALL_FILTERS). */
+    f: filterTerm(),
+    /** N33: what a person types: the type's words, the station, the line, the work order, the bundle or the team (it searched only the rows on the screen). */
+    q: z.string().trim().min(1).max(FILTER_LIMITS.search).optional(),
     cursor: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
   }),
@@ -252,7 +257,7 @@ export const listCallsContract = defineContract({
 
 export const countsContract = defineContract({
   // B-PR-04a: partyId = the calls on one customer's work orders (inside the caller's reach).
-  querystring: input({ siteId: id().optional(), lineId: id().optional(), partyId: id().optional() }),
+  querystring: input({ siteId: id().optional(), lineId: id().optional(), partyId: id().optional(), f: filterTerm() /* N33 */ }),
   response: {
     200: output({
       tiles: output({ OPEN: z.number().int(), WAITING: z.number().int(), ANSWERED_TODAY: z.number().int() }),

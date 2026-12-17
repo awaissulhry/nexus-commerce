@@ -2,6 +2,8 @@ import type { Tone } from '@nexus/ui/primitives'
 import { kitActions, type KitAction } from '@nexus/factory-domain/inventory/kits/rules'
 import type { SiteLocations } from '../../_shared/stock/api'
 import { decimalValue, phrase, writeProblem, type Phrase } from '../../_shared/stock/model'
+import { PICKING_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
+import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 import { PICK_VIEWS, type CreateResult, type HeldEntry, type KitStatus, type KitView, type PickRow, type PickSheet, type PickTiles, type PickView, type ReadinessMaterial, type ReadinessWord, type SheetLine } from './api'
 
 /**
@@ -54,6 +56,8 @@ export interface PickingAddress {
   view: PickView
   q: string
   siteId: string | null
+  /** N33: the filter bar's other terms (one site stays `?site=`). */
+  f: string
   /** The pick list dialog (`?open=<work order id>`). */
   open: string | null
   /** The Create pick lists dialog (`?new=1`). */
@@ -64,7 +68,7 @@ export const isPickView = (value: string | null | undefined): value is PickView 
 
 export function addressOf(params: { get(name: string): string | null }): PickingAddress {
   const view = params.get('view')
-  return { view: isPickView(view) && view !== 'toCreate' ? view : 'all', q: params.get('q') ?? '', siteId: params.get('site') || null, open: params.get('open') || null, create: params.get('new') === '1' }
+  return { view: isPickView(view) && view !== 'toCreate' ? view : 'all', q: params.get('q') ?? '', siteId: params.get('site') || null, f: termOfAddress(params), open: params.get('open') || null, create: params.get('new') === '1' }
 }
 
 export function addressText(address: PickingAddress): string {
@@ -72,11 +76,15 @@ export function addressText(address: PickingAddress): string {
   if (address.view !== 'all') query.set('view', address.view)
   if (address.q.trim()) query.set('q', address.q.trim())
   if (address.siteId) query.set('site', address.siteId)
+  if (address.f) query.set('f', address.f)
   if (address.open) query.set('open', address.open)
   if (address.create) query.set('new', '1')
   const text = query.toString()
   return text ? `?${text}` : ''
 }
+
+/** N33: the bar above the list, with `?site=` read into it. */
+export const PICKING_BAR = addressBar<typeof PICKING_FILTERS, PickingAddress>(PICKING_FILTERS, { single: { site: 'siteId' } })
 
 /** The tiles (design pk-metrics): each a saved row; pressing one again clears it. Substitutes waiting (W2b) is not built. */
 export const TILES: readonly { id: 'today' | 'waiting' | 'complete'; view: PickView; count: (tiles: PickTiles) => number }[] = [

@@ -8,22 +8,24 @@ import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { ExportLocale } from '@nexus/factory-domain/views/exports'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { listStockLots } from '../../../modules/inventory/stock/lots'
 import { stockOverview } from '../../../modules/inventory/stock/stock'
 import { listHolds } from '../../../modules/quality/holds/reads'
-import { defineExportSource, /* B-PR-10 */ everyCustomerRefusal } from '../source'
+// N33: the filter bar.
+import { STOCK_FILTERS, stockLineTest } from '@nexus/factory-domain/views/filters/lists/warehouse'
+import { asksOf } from '../../list-filters/where'
+import { barTerm, defineExportSource, /* B-PR-10 */ everyCustomerRefusal } from '../source'
 
 /**
  * Warehouse › Stock (SCR-060, `/warehouse/stock`): the export of the grid as the screen shows it. The address is the
  * list's own (apps/factory-web areas/warehouse/stock model.ts stockAddressOf / visibleLines): `?site=`, `?view=material|
  * lot|location|leather|quarantine` (nothing: by material), `?tile=quarantine|crvi|blocked|reserved`, `?q=` (material,
  * colour, lot, hide or place), `?asOf=<instant>` (the stock as it was then: held, reserved and available are not kept for
- * past days). Read through the module's stockOverview (inventory.stock.view, its companies and sites; at most the
+ * past days), `?f=` the filter bar (N33). Read through the module's stockOverview (inventory.stock.view, its companies and sites; at most the
  * overview's own row limit) and shaped as the screen shapes it: a leather lot at a place is ONE row with its hides
  * counted and its area summed (the Leather view keeps one row per hide); the site's open reservations are placed on the
  * rows (a lot's first, then any lot's, in place order, never beyond a row's free stock); a row under an ACTIVE quality
- * hold says so with the hold's reason (only for a person who reads holds: quality.holds.view); the lots waiting for their
- * Cr VI result come from the module's listStockLots (the screen's first 200). One read, no pages. Unit cost and value
+ * hold says so with the hold's reason (only for a person who reads holds: quality.holds.view); whether a lot waits for
+ * its Cr VI result is on the overview's rows. One read, no pages. Unit cost and value
  * are the cost grain: absent without it. Quantities are decimals in the material's base unit.
  */
 
@@ -42,6 +44,8 @@ interface Query {
   readonly tile: Tile | null
   readonly q: string
   readonly asOf: string | undefined
+  /** N33: the filter bar's term. */
+  readonly f: string | undefined
 }
 
 interface Hold {
@@ -58,6 +62,9 @@ interface Line {
   readonly colour: StockRow['colour']
   readonly lot: StockRow['lot']
   hide: StockRow['hide']
+  readonly materialKind: StockRow['materialKind']
+  readonly supplier: StockRow['supplier']
+  readonly crViWaits: boolean
   hides: number
   onHand: Decimal
   held: Decimal | null
@@ -72,7 +79,6 @@ interface Line {
 /** A row of the file: a grid line, with what its cells say beside the numbers. */
 interface Row extends Line {
   readonly currency: string | null
-  readonly crViWaits: boolean
   /** The hold's reason in the file's language (its code when the list does not know it). */
   readonly holdReason: string | null
 }
@@ -112,6 +118,9 @@ function stockLines(rows: readonly StockRow[], perHide: boolean, byId: ReadonlyM
         colour: row.colour,
         lot: row.lot,
         hide: row.hide,
+        materialKind: row.materialKind,
+        supplier: row.supplier,
+        crViWaits: row.waitsCrVi,
         hides: leather ? 1 : 0,
         onHand: new Dec(row.onHand),
         held: decimalOrNull(row.held),
@@ -205,6 +214,7 @@ export const stock = defineExportSource<Query, Row>({
       tile: (TILES as readonly string[]).includes(tile) ? (tile as Tile) : null,
       q: (address.get('q') ?? '').trim().toLowerCase().slice(0, 80),
       asOf: asOfAt && asOfAt.getTime() <= Date.now() + 60_000 ? asOfAt.toISOString() : undefined,
+      f: barTerm(address, STOCK_FILTERS), // N33
     }
   },
   async read(caller, query, cursor, _limit, options) {
@@ -212,12 +222,11 @@ export const stock = defineExportSource<Query, Row>({
     const context = caller.factoryContext
     const actor = context ? actorOf(context) : null
     const locale: ExportLocale = options?.locale ?? 'it'
-    const overview = await stockOverview(caller, { siteId: query.siteId, ...(query.asOf ? { asOf: query.asOf } : {}) })
+    const overview = await stockOverview(caller, { siteId: query.siteId, ...(query.asOf ? { asOf: query.asOf } : {}), f: query.f })
     const readsHolds = !query.asOf && !!actor && holds(actor, QUALITY_HOLDS_VIEW)
-    const [held, reasons, waiting] = await Promise.all([
+    const [held, reasons] = await Promise.all([
       readsHolds ? listHolds(caller, { status: 'ACTIVE', ...(query.siteId ? { siteId: query.siteId } : {}) }).then((answer) => answer.holds) : Promise.resolve([]),
       readsHolds ? holdReasons(caller, locale) : Promise.resolve(new Map<string, string>()),
-      listStockLots(caller, { siteId: query.siteId, crVi: 'PENDING', limit: 200 }).then((answer) => new Set(answer.lots.map((lot) => lot.id))),
     ])
     const byId = holdsBySubject(held)
     const currencies = new Map(overview.items.flatMap((entry) => ('currency' in entry && entry.currency ? [[entry.item.id, entry.currency] as const] : [])))
@@ -231,9 +240,10 @@ export const stock = defineExportSource<Query, Row>({
     if (query.view === 'quarantine') lines = lines.filter((line) => isHeld(line.lot?.qualityStatus) || line.hold !== null)
     if (query.tile === 'quarantine') lines = lines.filter((line) => line.lot?.qualityStatus === 'QUARANTINE')
     if (query.tile === 'blocked') lines = lines.filter((line) => line.lot?.qualityStatus === 'BLOCKED' || line.lot?.qualityStatus === 'REJECTED')
-    if (query.tile === 'crvi') lines = lines.filter((line) => line.lot !== null && waiting.has(line.lot.id))
+    if (query.tile === 'crvi') lines = lines.filter((line) => line.crViWaits)
     if (query.tile === 'reserved') lines = lines.filter((line) => (line.reserved ?? ZERO).greaterThan(0))
     if (query.q) lines = lines.filter((line) => searchText(line).includes(query.q))
+    if (actor) lines = lines.filter(stockLineTest(asksOf(actor, STOCK_FILTERS, query.f), (line) => (line.reserved === null ? null : line.reserved.greaterThan(0)))) // N33
     const by = (...parts: (string | undefined | null)[]) => parts.map((part) => part ?? '').join('\u0000')
     const order: Record<View, (line: Line) => string> = {
       material: (line) => by(line.item.code, line.colour?.code, line.lot?.code, line.location.code),
@@ -246,7 +256,6 @@ export const stock = defineExportSource<Query, Row>({
     const rows: Row[] = lines.map((line) => ({
       ...line,
       currency: currencies.get(line.item.id) ?? null,
-      crViWaits: line.lot !== null && waiting.has(line.lot.id),
       holdReason: line.hold ? (reasons.get(line.hold.reasonCode) ?? line.hold.reasonCode) : null,
     }))
     return { rows, next: null }

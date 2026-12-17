@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { ScrapRowView } from '@nexus/factory-domain/production/scrap/rules' // N33
 import type { ApiClient } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { WORK_ORDER_STATUSES } from '../_shared/api'
@@ -73,6 +74,8 @@ export const scrapRowSchema = z.object({
   // F-PR-02: its work order's one customer (null: none), or one made before the one-customer rule with several.
   customer: z.object({ id: z.string(), code: z.string(), name: z.string() }).nullable().optional(),
   mixedCustomers: z.boolean().optional(),
+  /** N33: garments of this scrap sent to second quality already (the API's figure: those rows may not be on the screen). */
+  downgraded: z.number().optional(),
 })
 export type ScrapRow = z.infer<typeof scrapRowSchema>
 
@@ -82,10 +85,17 @@ export type ScrapTiles = z.infer<typeof scrapTilesSchema>
 const scrapSchema = z.object({ rows: z.array(scrapRowSchema), tiles: scrapTilesSchema })
 export type ScrapPage = z.infer<typeof scrapSchema>
 
-/** The latest rows (at most 500) since `from`, with the tiles of the same scope. */
-export function getScrap(api: ApiClient, query: { from: string | null; partyId?: string | undefined }, signal?: AbortSignal): Promise<ScrapPage> {
-  // F-PR-02: partyId = the customer filter (`?party=`): the rows and the tiles of that customer.
-  return api.get('/production/scrap', { query: { from: query.from ?? undefined, limit: 500, partyId: query.partyId }, schema: scrapSchema, signal })
+/** N33: what the list asks the API (model `askOf`): the start of the period, the filter bar's term, a tile's rows, the search. */
+export interface ScrapAsk {
+  readonly from: string | null
+  readonly f?: string | undefined
+  readonly view?: ScrapRowView | undefined
+  readonly q?: string | undefined
+}
+
+/** The newest rows (at most `limit`) that the ask keeps, with the tiles under the same bar. */
+export function getScrap(api: ApiClient, ask: ScrapAsk, limit = 500, signal?: AbortSignal): Promise<ScrapPage> {
+  return api.get('/production/scrap', { query: { from: ask.from ?? undefined, limit, f: ask.f, view: ask.view, q: ask.q }, schema: scrapSchema, signal })
 }
 
 /** The lower-quantity requests waiting for a decision (their version and who asked: never the one who decides). */
@@ -127,8 +137,8 @@ const downgradesSchema = z.object({ downgrades: z.array(downgradeSchema), garmen
 export type DowngradePage = z.infer<typeof downgradesSchema>
 
 /** production.scrap.view: the downgrades of the period, newest first, with today's and the period's garments (not withdrawn). */
-export function getDowngrades(api: ApiClient, query: { from: string | null; partyId?: string | undefined }, signal?: AbortSignal): Promise<DowngradePage> {
-  return api.get('/production/downgrades', { query: { from: query.from ?? undefined, limit: 500, partyId: query.partyId }, schema: downgradesSchema, signal })
+export function getDowngrades(api: ApiClient, ask: ScrapAsk, signal?: AbortSignal): Promise<DowngradePage> {
+  return api.get('/production/downgrades', { query: { from: ask.from ?? undefined, limit: 500, f: ask.f, view: ask.view, q: ask.q }, schema: downgradesSchema, signal })
 }
 
 export const downgradeOptionsSchema = z.object({

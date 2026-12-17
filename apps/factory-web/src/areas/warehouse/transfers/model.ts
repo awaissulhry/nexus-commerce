@@ -16,7 +16,9 @@ import {
   type TransferTile,
   type TransferTransport,
 } from '@nexus/factory-domain/inventory/transfers/rules'
+import { TRANSFER_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
 
 /**
  * Warehouse › In the warehouse › Transfers (SCR-360 the list, SCR-361 a transfer; design warehouse.transfers, SCR-133;
@@ -65,11 +67,13 @@ export interface ListAddress {
   readonly from: string | null
   readonly to: string | null
   readonly q: string
+  /** N33: the filter bar's other terms (one status, one sending and one receiving site stay the keys above). */
+  readonly f: string
   /** New transfer (`?new=1`, key c). */
   readonly isNew: boolean
 }
 
-export const HOME_ADDRESS: ListAddress = { tile: null, status: null, from: null, to: null, q: '', isNew: false }
+export const HOME_ADDRESS: ListAddress = { tile: null, status: null, from: null, to: null, q: '', f: '', isNew: false }
 
 const oneOf = <T extends string>(values: readonly T[], value: string | null): T | null => (value !== null && (values as readonly string[]).includes(value) ? (value as T) : null)
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -82,6 +86,7 @@ export function addressOf(params: { get(name: string): string | null }): ListAdd
     from: idOf(params.get('from')),
     to: idOf(params.get('to')),
     q: (params.get('q') ?? '').slice(0, 100),
+    f: termOfAddress(params),
     isNew: params.get('new') === '1',
   }
 }
@@ -93,12 +98,17 @@ export function addressText(address: ListAddress): string {
   if (address.from) params.set('from', address.from)
   if (address.to) params.set('to', address.to)
   if (address.q.trim()) params.set('q', address.q.trim())
+  if (address.f) params.set('f', address.f)
   if (address.isNew) params.set('new', '1')
   const text = params.toString()
   return text ? `?${text}` : ''
 }
 
-export const isFiltered = (address: ListAddress): boolean => !!(address.tile || address.status || address.from || address.to || address.q.trim())
+/** N33: the bar above the list, with the older `?status=`, `?from=` and `?to=` read into it. */
+export const TRANSFER_BAR = addressBar<typeof TRANSFER_FILTERS, ListAddress>(TRANSFER_FILTERS, { single: { status: 'status', from: 'from', to: 'to' } })
+
+/** Narrowed beside the bar (a tile, the search); the bar says its own empty list. */
+export const isNarrowed = (address: ListAddress): boolean => !!(address.tile || address.q.trim())
 
 export const listHref = (prefix: string, address: Partial<ListAddress> = {}): string => `${prefix}/warehouse/transfers${addressText({ ...HOME_ADDRESS, ...address })}`
 

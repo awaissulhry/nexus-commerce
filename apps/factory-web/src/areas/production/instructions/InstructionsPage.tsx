@@ -8,10 +8,10 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useLiveChanges } from '../../../record-panels/live'
 import { bringTypedSteps, createInstruction, getInstruction, listInstructions, listOperations, listStyles, setStatus, styleRevisions, typedSteps, type InstructionList } from './api'
-import { EMPTY_NEW, instructionsCan, listAddressOf, listCsv, listQueryText, NAMESPACES, NS, readProblem, rowsOfView, statusOfView, tileCounts, writeProblem, type ListAddress, type NewDraft, type Notice } from './model'
+import { EMPTY_NEW, instructionsCan, askOf, listAddressOf, listCsv, listQueryText, NAMESPACES, NS, readProblem, tileCounts, writeProblem, type ListAddress, type NewDraft, type Notice } from './model'
 import { InstructionsListView, type InstructionsListModel, type NewInstructionModel, type TypedModel } from './view/InstructionsListView'
-// F-PR-02: the customer filter.
-import { useProductionCustomers } from '../_shared/customer/use-customers'
+// F-PR-02: the customer of the address (N33: picked in the filter bar).
+import { useProductionParty } from '../_shared/customer/use-customers'
 
 function downloadCsv(name: string, text: string): void {
   const url = URL.createObjectURL(new Blob([`﻿${text}`], { type: 'text/csv;charset=utf-8' }))
@@ -25,8 +25,8 @@ function downloadCsv(name: string, text: string): void {
 }
 
 /**
- * `/w/<company>/production/instructions?view=&q=&new=1&typed=1` (SCR-141): the company's work instructions (the ACTIVE list,
- * or the ARCHIVED one for that view; the API sends each whole, at most 500), the tiles from the same read, live
+ * `/w/<company>/production/instructions?view=&q=&new=1&typed=1` (SCR-141): the company's work instructions (N33: the API
+ * filters them by the bar, the tile and the search, and counts the tiles; at most 500 rows), live
  * `production.instruction_*` changes behind "N updates · Show", New instruction (`c`, `?new=1`: makes the instruction and
  * its version 1 as a draft, then opens it), Bring in typed steps (`?typed=1`: the dry run, then once), Export N (CSV of the
  * rows), Archive N / Restore N one by one (each record read for its version first).
@@ -48,16 +48,18 @@ function Container() {
   const pathname = usePathname()
   const params = useSearchParams()
   const address = useMemo(() => listAddressOf(params), [params])
-  // F-PR-02: the customer filter (the rows and the tiles follow it).
-  const customers = useProductionCustomers('instructions')
-  const partyId = customers.partyId
+  const customers = useProductionParty()
   const can = useMemo(() => instructionsCan(session.permissions), [session.permissions])
   const prefix = pathname.replace(/\/production\/instructions\/?$/, '')
   const companyId = session.company?.id ?? null
-  const status = statusOfView(address.view)
+  // N33: what the address asks the API, in one text (New instruction and Bring in typed steps read nothing again).
+  const askKey = JSON.stringify(askOf(address))
 
   const [list, setList] = useState<InstructionList | null>(null)
-  const [active, setActive] = useState<InstructionList | null>(null)
+  /** N33: the instructions in force to copy from, whatever the list shows (read when New instruction opens). */
+  const [copies, setCopies] = useState<InstructionList['instructions']>([])
+  /** The tiles' numbers of the last answer (they stay while the rows are read again). */
+  const [tiles, setTiles] = useState(() => tileCounts(null))
   const [problem, setProblem] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
   const [updates, setUpdates] = useState(0)
@@ -77,22 +79,16 @@ function Container() {
     setList(null)
     setProblem(null)
     try {
-      const answer = await listInstructions(api, { companyId, status, q: address.q, partyId })
+      const answer = await listInstructions(api, { companyId, ...askOf(address) })
       if (mine !== readSeq.current) return
       setList(answer)
-      // The tiles count the whole ACTIVE list (a search or the archived view narrows only the rows).
-      if (status === 'ACTIVE' && !address.q.trim()) setActive(answer)
-      else {
-        listInstructions(api, { companyId, status: 'ACTIVE', partyId })
-          .then((whole) => mine === readSeq.current && setActive(whole))
-          .catch(() => undefined)
-      }
+      setTiles(tileCounts(answer))
       setAsOf(new Date().toISOString())
       setUpdates(0)
     } catch (error) {
       if (mine === readSeq.current) setProblem(readProblem(error))
     }
-  }, [api, can.view, companyId, status, address.q, partyId])
+  }, [api, can.view, companyId, askKey])
 
   useEffect(() => {
     void load()
@@ -116,6 +112,9 @@ function Container() {
       }
       if (!can.manage) return
       setCreating({ draft: EMPTY_NEW, operations: { items: null, problem: null }, styles: null, revisions: null, copies: [], busy: false, problem: null })
+      listInstructions(api, { companyId, status: 'ACTIVE' })
+        .then((whole) => setCopies(whole.instructions))
+        .catch(() => undefined)
       if (can.pickOperation) {
         listOperations(api, companyId)
           .then((items) => setCreating((current) => (current ? { ...current, operations: { items, problem: null } } : current)))
@@ -130,9 +129,8 @@ function Container() {
   }, [address.creating])
 
   useEffect(() => {
-    const rows = active?.instructions ?? list?.instructions ?? []
-    setCreating((current) => (current ? { ...current, copies: rows.filter((row) => row.current !== null) } : current))
-  }, [active, list, creating !== null])
+    setCreating((current) => (current ? { ...current, copies: copies.filter((row) => row.current !== null) } : current))
+  }, [copies, creating !== null])
 
   const setNewDraft = (draft: NewDraft) => {
     const before = creating?.draft
@@ -251,14 +249,13 @@ function Container() {
     }
   }
 
-  const items = list ? rowsOfView(list.instructions, address.view) : null
   const model: InstructionsListModel = {
     prefix,
     can,
     address,
     customers: customers.state,
-    rows: { items: problem ? null : items, truncated: list?.truncated ?? false, problem },
-    tiles: tileCounts(active ?? (status === 'ACTIVE' ? list : null)),
+    rows: { items: problem ? null : (list?.instructions ?? null), truncated: list?.truncated ?? false, problem },
+    tiles,
     asOf,
     updates,
     busy,

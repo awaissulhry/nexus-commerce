@@ -52,8 +52,10 @@ import {
   addressOf,
   addressText,
   blockCorrection,
+  CHANGES_BAR,
   chunks,
   correctionWarningsOf,
+  DAYS_BAR,
   isLabourChange,
   itemDayTarget,
   itemKey,
@@ -65,7 +67,9 @@ import {
   linesOffered,
   nextAfter,
   openOf,
+  QUEUE_BAR,
   readProblem,
+  tilesUnder,
   writeProblem,
   type DayTarget,
   type ItemRecord,
@@ -85,7 +89,8 @@ const OWN_WRITE_MS = 2500
 const dayIn = (at: Date): string => new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
 
 /**
- * `/w/<company>/production/labour?kind=&line=&q=&open=&state=&from=&to=&editKind=&editFrom=&editTo=` (SCR-139, SCR-143): the
+ * `/w/<company>/production/labour?kind=&line=&q=&open=&f=&f2=&f3=` (N33: a filter bar per list; older `state`, `from`, `editKind` …
+ * links still read; SCR-139, SCR-143): the
  * legal band first (the site's recorded basis, the API's own reading of its gate), then the tiles, the queue, the line days
  * and the changes of the top bar's site (all of the person's when none is chosen). Writes go to each kind's own route, with
  * the version read and a key per decision: a correction → the scans' approve / refuse, a dispute → this module's answer, a
@@ -113,6 +118,10 @@ function Container() {
   const address = addressOf(params)
   const siteId = scope.siteId
   const where = useMemo(() => ({ siteId, lineId: address.line }), [siteId, address.line])
+  const queueAsk = QUEUE_BAR.term(address)
+  const tilesAsk = tilesUnder(address)
+  const changesAsk = CHANGES_BAR.term(address)
+  const daysAsk = DAYS_BAR.term(address)
 
   const [legal, setLegal] = useState<readonly LegalRow[] | null>(null)
   const [counts, setCounts] = useState<LabourCounts | null>(null)
@@ -134,6 +143,8 @@ function Container() {
   // owr-s5-pr2b (C38): a correction's approval held by the site's STRICT checks — the "Do it anyway…" window asks the reason.
   const [anyway, setAnyway] = useState<{ readonly id: string; readonly open: string; readonly warnings: readonly OverrideWarning[] } | null>(null)
   const readId = useRef(0)
+  /** The last asks of the two other lists: a slower, older answer never replaces a newer one. */
+  const asked = useRef({ days: 0, edits: 0 })
   const dialogKey = useRef(newIdempotencyKey())
   const quietUntil = useRef(0)
   const rowsRef = useRef(rows.items)
@@ -162,20 +173,20 @@ function Container() {
 
   const loadTiles = useCallback(() => {
     if (!can.view) return
-    labourCounts(api, where)
+    labourCounts(api, where, tilesAsk)
       .then(setCounts)
       .catch(() => setCounts(null))
     if (can.blocks)
       offStandardCounts(api, where)
         .then(setBlocks)
         .catch(() => setBlocks(null))
-  }, [api, can.blocks, can.view, where])
+  }, [api, can.blocks, can.view, tilesAsk, where])
 
   const loadQueue = useCallback(async () => {
     if (!can.view) return
     const id = ++readId.current
     try {
-      const page = await labourInbox(api, where, address.kind, limit)
+      const page = await labourInbox(api, where, { q: address.q.trim(), f: queueAsk, limit })
       if (id !== readId.current) return
       setRows({ items: page.items, more: page.more, limitReached: limit >= LABOUR_LIMITS.rows, problem: null })
       setUpdates(0)
@@ -184,27 +195,29 @@ function Container() {
       if (id !== readId.current) return
       setRows({ items: null, more: false, limitReached: false, problem: readProblem(error) })
     }
-  }, [api, address.kind, can.view, limit, where])
+  }, [api, address.q, can.view, limit, queueAsk, where])
 
   const loadDays = useCallback(async () => {
     if (!can.view) return
+    const id = ++asked.current.days
     try {
-      const answer = await labourDays(api, where, { from: address.from, to: address.to, state: address.state })
-      setDays({ items: answer.days, from: answer.from, to: answer.to, problem: null })
+      const answer = await labourDays(api, where, daysAsk)
+      if (id === asked.current.days) setDays({ items: answer.days, from: answer.from, to: answer.to, problem: null })
     } catch (error) {
-      setDays({ items: null, from: null, to: null, problem: readProblem(error) })
+      if (id === asked.current.days) setDays({ items: null, from: null, to: null, problem: readProblem(error) })
     }
-  }, [api, address.from, address.state, address.to, can.view, where])
+  }, [api, can.view, daysAsk, where])
 
   const loadEdits = useCallback(async () => {
     if (!can.view) return
+    const id = ++asked.current.edits
     try {
-      const answer = await labourEdits(api, where, { from: address.editFrom, to: address.editTo, kind: address.editKind, limit: editLimit })
-      setEdits({ items: answer.edits, from: answer.from, to: answer.to, more: answer.more, limitReached: editLimit >= LABOUR_LIMITS.rows, problem: null })
+      const answer = await labourEdits(api, where, { f: changesAsk, limit: editLimit })
+      if (id === asked.current.edits) setEdits({ items: answer.edits, from: answer.from, to: answer.to, more: answer.more, limitReached: editLimit >= LABOUR_LIMITS.rows, problem: null })
     } catch (error) {
-      setEdits({ items: null, from: null, to: null, more: false, limitReached: false, problem: readProblem(error) })
+      if (id === asked.current.edits) setEdits({ items: null, from: null, to: null, more: false, limitReached: false, problem: readProblem(error) })
     }
-  }, [api, address.editFrom, address.editKind, address.editTo, can.view, editLimit, where])
+  }, [api, can.view, changesAsk, editLimit, where])
 
   const loadAll = useCallback(() => {
     loadTiles()

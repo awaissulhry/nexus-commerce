@@ -1,11 +1,16 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_INSTRUCTIONS_APPROVE, PRODUCTION_INSTRUCTIONS_MANAGE, PRODUCTION_INSTRUCTIONS_PEOPLE } from '@nexus/factory-domain/production/instructions/permissions'
 import { asWords, FALLBACK_LANGUAGES, languagesOf, missingLanguages, publishRefusal } from '@nexus/factory-domain/production/instructions/rules'
+// N33: the filter bar above the list.
+import { INSTRUCTION_FILTERS, type InstructionState } from '@nexus/factory-domain/views/filters/lists/production'
+import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { serverClock } from '../../../core/time'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { userNames } from '../../people/employees/employees'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { settingsOf } from './lookup'
@@ -104,24 +109,73 @@ export interface ListQuery {
   readonly q?: string | undefined
   /** F-PR-02: one customer's private-label instructions (the style's brand; inside the caller's reach). */
   readonly partyId?: string | undefined
+  /** N33: the filter bar's term; the active ones with a floor language missing, or never published. */
+  readonly f?: string | undefined
+  readonly view?: 'missing' | 'unpublished' | undefined
 }
+
+// ── N33 ──
+const PUBLISHED: Prisma.WorkInstructionWhereInput = { versions: { some: { status: 'PUBLISHED' } } }
+const DRAFTED: Prisma.WorkInstructionWhereInput = { versions: { some: { status: 'DRAFT' } } }
+/** A state as the Status column says it: one each, so two picked are the rows of both. */
+const STATE_WHERE: Readonly<Record<InstructionState, Prisma.WorkInstructionWhereInput>> = {
+  ARCHIVED: { status: 'ARCHIVED' },
+  DRAFT: { AND: [{ status: 'ACTIVE' }, DRAFTED] },
+  NONE: { AND: [{ status: 'ACTIVE' }, { NOT: DRAFTED }, { NOT: PUBLISHED }] },
+  IN_FORCE: { AND: [{ status: 'ACTIVE' }, { NOT: DRAFTED }, PUBLISHED] },
+}
+
+function barWhere(asks: ReadonlyMap<string, Ask>): Prisma.WorkInstructionWhereInput {
+  const style = (where: Prisma.StyleWhereInput): Prisma.WorkInstructionWhereInput => ({ styleRevision: { is: { style: { is: where } } } })
+  return filterWhere<typeof INSTRUCTION_FILTERS, Prisma.WorkInstructionWhereInput>(INSTRUCTION_FILTERS, asks, {
+    customer: ({ values }) => style({ brandPartyId: { in: [...values] } }),
+    status: ({ values }) => ({ OR: values.map((value) => STATE_WHERE[value as InstructionState]) }),
+    // An instruction for every style names no product.
+    product: ({ values }) => style({ id: { in: [...values] } }),
+    operation: ({ values }) => ({ operationId: { in: [...values] } }),
+    changed: (ask) => dayWhere<Prisma.WorkInstructionWhereInput>(ask, { today: businessDate(serverClock.now()), zone: BUSINESS_TIME_ZONE, column: (updatedAt) => (updatedAt ? { updatedAt } : { id: { in: [] } }) }),
+  })
+}
+
+/** The active instructions whose version in force lacks a floor language (worked out from its steps, so: their ids). */
+async function missingIds(db: Db, within: Prisma.WorkInstructionWhereInput): Promise<string[]> {
+  const rows = await db.workInstruction.findMany({ where: { AND: [within, { status: 'ACTIVE' }, PUBLISHED] }, select: { id: true, companyId: true, versions: { where: { status: 'PUBLISHED' }, select: { id: true } } } })
+  const languages = new Map<string, string[]>()
+  for (const companyId of new Set(rows.map((row) => row.companyId))) languages.set(companyId, await floorLanguagesOf(db, companyId))
+  const steps = await stepsOf(db, rows.flatMap((row) => row.versions.map((version) => version.id)))
+  const companyOf = new Map(rows.flatMap((row) => row.versions.map((version) => [version.id, row.companyId] as const)))
+  const lacking = new Set(steps.filter((step) => missingLanguages(asWords(step.textI18n), languages.get(companyOf.get(step.versionId) ?? '') ?? []).length > 0).map((step) => step.versionId))
+  return rows.filter((row) => row.versions.some((version) => lacking.has(version.id))).map((row) => row.id)
+}
+// ── end N33 ──
 
 export async function listInstructions(caller: CommandCaller, query: ListQuery) {
   const context = officeOf(caller)
+  const asks = asksOf(actorOf(context), INSTRUCTION_FILTERS, query.f) // N33
   return caller.withClient(async (client) => {
     const db = client as Db
     const q = query.q?.trim()
     const matchedOperations = q ? (await db.operation.findMany({ where: { OR: [{ code: { contains: q, mode: 'insensitive' } }, { name: { contains: q, mode: 'insensitive' } }] }, select: { id: true }, take: 200 })).map((row) => row.id) : []
-    const where: Prisma.WorkInstructionWhereInput = {
+    // N33: what the tiles count: the wall, the place and the bar, all but its status (each tile is a state of its own) and the search.
+    const within: Prisma.WorkInstructionWhereInput = {
       AND: [
         viewWhere(context) as Prisma.WorkInstructionWhereInput,
         ...(query.companyId ? [{ companyId: query.companyId }] : []),
         ...(query.operationId ? [{ operationId: query.operationId }] : []),
         ...(query.styleRevisionId ? [{ styleRevisionId: query.styleRevisionId }] : []),
-        ...(query.status ? [{ status: query.status }] : []),
-        ...(q ? [{ OR: [{ number: { contains: q, mode: 'insensitive' as const } }, { operationId: { in: matchedOperations } }] }] : []),
         // F-PR-02: the customer filter (B-PR-37's wall above keeps another customer's out either way).
         ...(query.partyId ? [{ styleRevision: { is: { style: { is: { brandPartyId: query.partyId } } } } }] : []),
+        barWhere(new Map([...asks].filter(([key]) => key !== 'status'))),
+      ],
+    }
+    const missing = await missingIds(db, within)
+    const where: Prisma.WorkInstructionWhereInput = {
+      AND: [
+        within,
+        barWhere(asks),
+        ...(query.status ? [{ status: query.status }] : []),
+        ...(query.view === 'missing' ? [{ id: { in: missing } }] : query.view === 'unpublished' ? [{ status: 'ACTIVE' as const, NOT: PUBLISHED }] : []),
+        ...(q ? [{ OR: [{ number: { contains: q, mode: 'insensitive' as const } }, { operationId: { in: matchedOperations } }] }] : []),
       ],
     }
     const rows = await db.workInstruction.findMany({ where, select: INSTRUCTION, orderBy: { id: 'asc' }, take: LIST_LIMIT + 1 })
@@ -146,8 +200,14 @@ export async function listInstructions(caller: CommandCaller, query: ListQuery) 
     const used = await revisionsUsing(db, context, context.companyId ?? null, shown.filter((row) => row.styleRevisionId === null).map((row) => row.operationId))
     const languagesByCompany = new Map<string, string[]>()
     for (const companyId of new Set(shown.map((row) => row.companyId))) languagesByCompany.set(companyId, await floorLanguagesOf(db, companyId))
-    const counts = { active: 0, archived: 0, drafts: drafts.size }
-    for (const row of shown) counts[row.status === 'ACTIVE' ? 'active' : 'archived'] += 1
+    const count = (extra: Prisma.WorkInstructionWhereInput) => db.workInstruction.count({ where: { AND: [within, extra] } })
+    const counts = {
+      active: await count({ status: 'ACTIVE' }),
+      archived: await count({ status: 'ARCHIVED' }),
+      drafts: await count(STATE_WHERE.DRAFT),
+      missing: missing.length,
+      unpublished: await count({ status: 'ACTIVE', NOT: PUBLISHED }),
+    }
     return {
       instructions: shown.map((row) => {
         const inForce = current.get(row.id)

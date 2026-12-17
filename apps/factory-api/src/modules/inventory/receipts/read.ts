@@ -1,10 +1,10 @@
 import type { Prisma, Uom } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
-import { INVENTORY_RECEIVE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
+import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import {
   expectedBaseOf,
   lineDifference,
@@ -21,7 +21,8 @@ import { actorOf, type OfficeContext, type RequestContext } from '../../../core/
 import { workerGateFor, workerGatesFor, workersAmong } from '../../people/privacy/worker-gate'
 import { mayAt, officeContextOf, seesCost, type StockContext } from '../ledger/access'
 // B-W2b-GF5 (G140): the record and what is expected show the tolerance the receipt decides with.
-import { differenceTolerance, lineTolerancesOf, receivingOrderWhere, toleranceShown, underShown } from '../../purchasing/receiving'
+import { differenceTolerance, lineTolerancesOf, toleranceShown, underShown } from '../../purchasing/receiving'
+import { expectedLineWhere, expectedOrdersOf, receiptBarWhere, receiptsOf } from './filters' // N33
 import {
   byId,
   ddtPhotosOf,
@@ -335,6 +336,8 @@ export interface ListReceiptsQuery {
   readonly waiting?: boolean | undefined
   /** B-W2a-31: `open` — only receipts with a discrepancy not closed yet. */
   readonly discrepancies?: 'open' | undefined
+  /** N33: the filter bar. */
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit: number
 }
@@ -346,7 +349,8 @@ const WAITING: Prisma.GoodsReceiptWhereInput = { status: 'POSTED', lines: { some
 function receiptsWhere(context: OfficeContext, query: Omit<ListReceiptsQuery, 'limit' | 'cursor'>): Prisma.GoodsReceiptWhereInput[] {
   return [
     // owr-s5-gh-walls (S5-01, the brand wall): the supplier is the receipt's party (visibleReceipt reads the same).
-    scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId', party: 'supplierId' }) as Prisma.GoodsReceiptWhereInput,
+    receiptsOf(actorOf(context)),
+    receiptBarWhere(actorOf(context), query.f), // N33
     query.siteId ? { siteId: query.siteId } : {},
     query.purchaseOrderId ? { purchaseOrderId: query.purchaseOrderId } : {},
     query.supplierId ? { supplierId: query.supplierId } : {},
@@ -361,11 +365,12 @@ function receiptsWhere(context: OfficeContext, query: Omit<ListReceiptsQuery, 'l
 
 /**
  * GET /inventory/receipts/counts: the Receipts tiles, in the list's walls — posted, posted since `postedFrom` (the
- * start of the site's day, which the screen knows), posted with a lot still in quarantine, reversed.
+ * start of the site's day, which the screen knows), posted with a lot still in quarantine, reversed. N33: under the search and the
+ * filter bar (without its status: each tile picks its own), so a tile says how many rows it opens.
  */
-export async function countReceipts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly postedFrom?: string | undefined }) {
+export async function countReceipts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly postedFrom?: string | undefined; readonly q?: string | undefined; readonly f?: string | undefined }) {
   const context = officeContextOf(caller)
-  const walls = receiptsWhere(context, { siteId: query.siteId })
+  const walls = receiptsWhere(context, { siteId: query.siteId, q: query.q, f: query.f })
   return caller.withClient(async (client) => {
     const count = (extra: Prisma.GoodsReceiptWhereInput) => client.goodsReceipt.count({ where: { AND: [...walls, extra] } })
     const [posted, reversed, waiting, postedSince] = await Promise.all([
@@ -501,29 +506,53 @@ export async function receiptLots(caller: CommandCaller, receiptId: string) {
 
 // ---- what is expected --------------------------------------------------------------------------------------------------------------
 
+interface ExpectedQuery {
+  readonly siteId?: string | undefined
+  readonly purchaseOrderId?: string | undefined
+  readonly q?: string | undefined
+  readonly f?: string | undefined
+  readonly cursor?: string | undefined
+  readonly limit: number
+}
+
 /**
  * GET /inventory/receipts/expected: the order lines still open at the caller's sites (SENT, CONFIRMED and PARTLY_RECEIVED
  * orders), with what every posted receipt brought: the "Expected" view and the form a new receipt starts from. No price.
+ * N33: the search and the filter bar ask every order; `limit` orders are read at a time until so many lines are found, and
+ * `nextCursor` is the last order read (it stopped after the first 200 orders and never said so).
  */
-export async function expectedLines(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly purchaseOrderId?: string | undefined; readonly limit: number }) {
+export async function expectedLines(caller: CommandCaller, query: ExpectedQuery) {
+  const lines: Awaited<ReturnType<typeof expectedOfOrders>>['lines'] = []
+  let cursor = query.cursor
+  do {
+    const page = await expectedOfOrders(caller, { ...query, cursor })
+    lines.push(...page.lines)
+    cursor = page.nextCursor ?? undefined
+  } while (cursor && lines.length < query.limit)
+  return { lines, nextCursor: cursor ?? null }
+}
+
+async function expectedOfOrders(caller: CommandCaller, query: ExpectedQuery) {
   const context = officeContextOf(caller)
+  const asked = expectedLineWhere(actorOf(context), query)
   return caller.withClient(async (client) => {
-    const orders = await client.purchaseOrder.findMany({
+    const page = await client.purchaseOrder.findMany({
       where: {
         AND: [
-          // op-fx10 (the brand wall): the supplier is the order's party, as the purchase orders' own list scopes it (purchasing/orders.ts):
-          // an order to a customer who also supplies (customer A) is that customer's — a person limited to other customers never meets it.
-          scopeWhere(actorOf(context), INVENTORY_RECEIVE, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.PurchaseOrderWhereInput,
-          // owr-ov-fmig (BLOCKS F13): a revision being changed (a draft, or waiting for its yes) takes goods too.
-          receivingOrderWhere(),
+          // op-fx10 (the brand wall), owr-ov-fmig (BLOCKS F13): ./filters.
+          expectedOrdersOf(actorOf(context)),
+          { lines: { some: asked } }, // N33
+          query.cursor ? { id: { gt: query.cursor } } : {},
           query.siteId ? { siteId: query.siteId } : {},
           query.purchaseOrderId ? { id: query.purchaseOrderId } : {},
         ],
       },
       select: { id: true, number: true, status: true, version: true, siteId: true, companyId: true, partyId: true },
       orderBy: { id: 'asc' },
-      take: query.limit,
+      take: query.limit + 1,
     })
+    const orders = page.slice(0, query.limit)
+    const wanted = new Set((await client.purchaseOrderLine.findMany({ where: { AND: [{ purchaseOrderId: { in: ids(orders.map((order) => order.id)) } }, asked] }, select: { id: true } })).map((line) => line.id))
     const parties = byId(await client.party.findMany({ where: { id: { in: ids(orders.map((order) => order.partyId)) } }, select: { id: true, legalName: true } }))
     // B-W2b-GF5 (G140): every order's lines first, then their tolerances in one read of the rules.
     const read = []
@@ -537,8 +566,8 @@ export async function expectedLines(caller: CommandCaller, query: { readonly sit
       const items = await readItems(client, lines.map((line) => line.itemId))
       const colours = await readColours(client, lines.map((line) => line.itemColourId))
       for (const line of lines) {
-        // B-W2a-31: a cancelled or closed-short line is no longer expected.
-        if (line.cancelledAt || line.closedShortAt) continue
+        // B-W2a-31: a cancelled or closed-short line is no longer expected; N33: nor one the search and the bar leave out.
+        if (!wanted.has(line.id)) continue
         const expected = expectedBaseOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null })
         const got = received.get(line.id) ?? ZERO
         if (lineDifference({ expected, receivedBefore: got, receiving: '0', ...differenceTolerance(tolerances.get(line.id), line.areaTolerancePct) }).complete && got.greaterThan(0)) continue
@@ -574,6 +603,6 @@ export async function expectedLines(caller: CommandCaller, query: { readonly sit
         })
       }
     }
-    return { lines: result }
+    return { lines: result, nextCursor: page.length > query.limit ? orders.at(-1)!.id : null }
   })
 }
