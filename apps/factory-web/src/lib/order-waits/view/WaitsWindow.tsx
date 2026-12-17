@@ -8,9 +8,10 @@ import { Button, Pill } from '@nexus/ui/primitives'
 import { useLocale } from '../../i18n/provider'
 import { SectionMark } from '../../record-sections/Kit'
 import { WindowShell } from '../../window-shell/view/WindowShell'
-import { sinceDay, waitActOf, waitDoorKeyOf, waitFaceOf, type WaitAct, type WaitDoors, type WaitIcon, type WaitsSide } from '../model'
+import { sinceDay, waitActOf, waitFaceOf, type WaitAct, type WaitDoors, type WaitIcon, type WaitsSide } from '../model'
 import type { OrderWait, OrderWaits } from '../schema'
 import { useWaitsWords } from '../words'
+import { WaitDoorButton } from './WaitDoorButton'
 import '../order-waits.css'
 
 export interface WaitsWindowModel {
@@ -103,8 +104,6 @@ export function WaitsWindow({ model, actions }: { readonly model: WaitsWindowMod
           <ul className="fw-ow-list">
             {mine.map((row) => {
               const face = waitFaceOf(row.kind)
-              const act = waitActOf(actions.doors, row)
-              const words = t(waitDoorKeyOf(side, row.kind))
               return (
                 <li key={`${row.kind}:${row.door.id}`} className="fw-ow-row" data-kind={row.kind}>
                   <SectionMark icon={ICON[face.icon]} tone={face.tone} />
@@ -114,17 +113,7 @@ export function WaitsWindow({ model, actions }: { readonly model: WaitsWindowMod
                       {since(row)} {late(row)}
                     </span>
                   </span>
-                  {act === null ? null : 'href' in act ? (
-                    <Button asChild variant="secondary" size="sm" className="fw-ow-go">
-                      <Link href={act.href} prefetch={false} onClick={actions.onClose}>
-                        {words}
-                      </Link>
-                    </Button>
-                  ) : (
-                    <Button variant="secondary" size="sm" className="fw-ow-go" onClick={go(act)}>
-                      {words}
-                    </Button>
-                  )}
+                  <WaitDoorButton wait={row} side={side} doors={actions.doors} onGo={actions.onClose} className="fw-ow-go" />
                 </li>
               )
             })}

@@ -43,7 +43,7 @@ export interface RequestOrderViewModel {
   /** owb-po6.1: the ONE lines table (the page builds it); absent: round 1's line. */
   lines?: ReactNode
   /** N32 (owner round 2026-12-17, Session 3): the order as a message, right under "Where your order is"; null or absent: no card. */
-  page?: Pick<PortalOrderPageModel, 'message'> | null
+  page?: (Pick<PortalOrderPageModel, 'message'> & Partial<Pick<PortalOrderPageModel, 'waits'>>) | null
   /** owr-portal-fb (H7 · H8 · L31): the order body's facts of the request (request-look.ts); null: not read yet. */
   look: RequestLook | null
   /** owr-s1-r5-4 (no-stops row 5): the design window, open on the request's waiting artwork; null / absent: closed. */

@@ -10,6 +10,7 @@ import { openDeposits, orderNameOf, recordHref, shownLinesOf } from '../model'
 import { lifeOf, lifeSteps, nextStepOf, whereAnswerOf, workCountsOf, type OrderLife } from '../overview/look'
 import { linesWaitRowShown, waitingLinesOf } from '../line-waits' // owr-s1-p3 (FINISH PORTAL H5)
 import { dueNowOf } from '../money' // owr-s1-p3 (FINISH PORTAL H5)
+import { openWaitsOf, waitsOf } from '../asks-count' // N14
 import { overviewOf, type RequestsModel } from '../overview/model'
 import { useOrderWords, type OrderWords } from '../words'
 import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView'
@@ -78,7 +79,8 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
   const designWaits = order.design === 'WAITING_YOU' // owb-po-lm3: the read asked of the S1 lead (absent today: nothing drawn)
   const { you, factory } = waitRowsOf(model, cards.where.strips, words) // owr-s2-6 (walk 7): the same rows in "Asks & changes"
   const requestGroups = cards.requests?.state === 'ready' ? cards.requests.groups : []
-  const open = you.length + factory.length + requestGroups.filter((group) => group.id !== 'answered').reduce((sum, group) => sum + group.rows.length, 0)
+  const waits = waitsOf(model.page) // N14: the header's own list
+  const open = openWaitsOf(waits) ?? you.length + factory.length + requestGroups.filter((group) => group.id !== 'answered').reduce((sum, group) => sum + group.rows.length, 0)
 
   // owr-s2-6 (walk 47): "In production · <stage>. 1 piece in work, 0 ready." — the figures only where the level shares the pieces.
   const answer = whereAnswerOf({ life, stage, partly, counts: !statusLevel && production?.inProduction ? workCountsOf(production.progress?.whole, record.pieces.shipped) : null }, words)
@@ -176,7 +178,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
           → Next dates → What you pay; RIGHT Quality and photos → Order facts → Linked records. On a phone one column in the same order. */}
       <Flow>
         <div className="fw-plk-col">
-        <AsksLook requests={cards.requests} items={model.requests.items} you={you} factory={factory} actions={actions} />
+        <AsksLook requests={cards.requests} items={model.requests.items} you={you} factory={factory} waits={waits} actions={actions} />
         {order.status !== 'CANCELLED' ? <DatesLook model={{ late, promised: promise ? day(promise) : null, confirmed: order.status !== 'REQUESTED' /* gh-s1-walk (E5): REQUESTED = before the factory's confirm */, wanted: order.requestedDate ? day(order.requestedDate) : null, moved: cards.where.moves, plan, gates, none: cards.dates?.none ?? null, steps: gatesLevel ? stepsOf(order.status, words) : [] }} /> : null}
         {/* owr-s2-7 step 2 (prototype rec.js:115): the head says "Not equal to your price" / "✓ Equal to your price" from the order's own
             price check (the ONE price function's answer, read by the page; price holders only). */}

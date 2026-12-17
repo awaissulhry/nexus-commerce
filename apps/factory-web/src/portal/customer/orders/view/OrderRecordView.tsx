@@ -53,6 +53,7 @@ import { AskChangeWindow, type AskChangeWindowActions, type AskChangeWindowModel
 import { ClaimWindow, type ClaimWindowActions, type ClaimWindowModel } from '../../../../lib/order-claim/view/ClaimWindow' // owr-s2-6 (P7) → owr-s2-33: ONE window, both doors
 import { AsksChangesWindow } from './AsksChangesWindow' // owr-s2-6 (walks 7 + 119)
 import type { ReadOrderLog } from '../../../../lib/change-log/api'
+import { waitsOf } from '../asks-count' // N14
 import { asksOf } from './OverviewTab'
 
 /**
@@ -155,7 +156,7 @@ export interface OrderRecordViewModel {
    * N32 (owner round 2026-12-17, Session 3; pictures 04–06; was owr-s2-28's "The order as it was written" at the page's end): the order as
    * a message — who, when, the whole text, the files — and the mark "not read"; `message.model` null or absent: no card.
    */
-  page?: Pick<PortalOrderPageModel, 'message'> | null
+  page?: (Pick<PortalOrderPageModel, 'message'> & Partial<Pick<PortalOrderPageModel, 'waits'>>) | null
   /** owr-s2-7 step 2: Orders › Agreed prices (price holders; absent: no row). */
   agreedHref?: string | null
   /** owr-s2-7 step 2: Orders › Prices (price holders; absent: no "Open Prices"). */
@@ -383,7 +384,7 @@ export function OrderRecordView({ model, actions, children }: { model: OrderReco
         {/* owr-s2-6 (walks 7 + 119): "Asks & changes" — the Overview's Waiting, Can it still change?, Your agreement, What changed */}
         {model.changes?.open ? (
           <AsksChangesWindow
-            model={{ open: true, title: orderTitleOf(record.order, locale, t) /* owr-s2-36 step 2 */, record, ...asksOf(model, record, words), items: model.requests.items, log: model.changes.log, ask: model.changes.ask }}
+            model={{ open: true, title: orderTitleOf(record.order, locale, t) /* owr-s2-36 step 2 */, record, ...asksOf(model, record, words), waits: waitsOf(model.page), items: model.requests.items, log: model.changes.log, ask: model.changes.ask }}
             actions={actions}
             onClose={() => actions?.onChangesClose?.()}
             {...(actions?.onAskChange ? { onAsk: actions.onAskChange } : {})}

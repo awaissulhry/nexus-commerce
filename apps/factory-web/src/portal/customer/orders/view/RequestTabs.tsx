@@ -5,6 +5,7 @@ import NextLink from 'next/link'
 import { ArrowLeftRight, Banknote, BarChart3, ChevronRight, Download, FileText, ImageIcon, Plus, RotateCcw, Tag as TagIcon, Truck } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import type { MockupSheets } from '../../../../lib/mockup-view/MockupView'
+import { openWaitsOf, waitsOf } from '../asks-count' // N14
 import type { PortalOrderPageModel } from '../use-order-page' // owner round 2026-12-17 (Session 3 PR 2)
 import { MessageLook } from './MessageLook' // N32
 import type { OrderFilesModel, OrderFilesRead } from '../../../../lib/record-thread/files-view/model'
@@ -111,11 +112,12 @@ export interface RequestTabActions extends Partial<FilesActs> {
 }
 
 /** Overview (H7): the design's order body for a Draft / Sent order. */
-export function RequestOverview({ frame, look, href, prefix, page: own, actions }: { frame: RequestFrame; look: RequestLook; href: string; prefix: string; /** N32: the message card; null: none. */ page: Pick<PortalOrderPageModel, 'message'> | null; actions?: RequestTabActions }): ReactNode {
+export function RequestOverview({ frame, look, href, prefix, page: own, actions }: { frame: RequestFrame; look: RequestLook; href: string; prefix: string; /** N32: the message card; null: none. */ page: (Pick<PortalOrderPageModel, 'message'> & Partial<Pick<PortalOrderPageModel, 'waits'>>) | null; actions?: RequestTabActions }): ReactNode {
   const { t, day } = useOrderWords()
   const page = usePageWords()
   const draft = frame.status === 'DRAFT'
-  const open = look.waiting.you.length + look.waiting.factory.length
+  const waits = waitsOf(own) // N14: the header's own list
+  const open = openWaitsOf(waits) ?? look.waiting.you.length + look.waiting.factory.length
   const book = look.book ?? null
   const customerHref = (customerId: string) => `${prefix}/customers/${encodeURIComponent(customerId)}`
   const where: WhereLookModel = {
@@ -160,7 +162,7 @@ export function RequestOverview({ frame, look, href, prefix, page: own, actions 
       {/* P/rec.js:120 `secFlow(reqs, dates, pay, photos, facts, linked)`: LEFT Asks & changes → Next dates → What you pay; RIGHT Order facts → Linked records. */}
       <Flow>
         <div className="fw-plk-col">
-          <AsksLook requests={null} items={[]} you={look.waiting.you} factory={look.waiting.factory} actions={actions?.onChanges || actions?.onDesign ? { ...(actions.onChanges ? { onChanges: actions.onChanges } : {}), ...(actions.onDesign ? { onDesign: actions.onDesign } : {}) /* owr-s1-r5-4: the design row's door */ } : undefined} />
+          <AsksLook requests={null} items={[]} you={look.waiting.you} factory={look.waiting.factory} waits={waits} actions={actions?.onChanges || actions?.onDesign ? { ...(actions.onChanges ? { onChanges: actions.onChanges } : {}), ...(actions.onDesign ? { onDesign: actions.onDesign } : {}) /* owr-s1-r5-4: the design row's door */ } : undefined} />
           <DatesLook model={{ late: false, promised: null, confirmed: false, wanted: frame.wanted ? day(frame.wanted) : null, moved: null, plan: null, gates: [], none: null, steps: [] }} />
           <PayLook sentence={null} waits={frame.seesPrices} moneyHref={frame.seesPrices ? `${href}?tab=money` : null} />
         </div>

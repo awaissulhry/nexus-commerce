@@ -11,6 +11,7 @@ import { ddmmOf } from '../../../../lib/record-thread/files-view/day' // owr-s2-
 import { whoViewOf } from '../../../../lib/change-log/model' // owr-portal-fb (L12): "Sent by <who>"
 import { useChangeLogWords } from '../../../../lib/change-log/words'
 import type { ChangeRequest, OrderRecord } from '../api'
+import type { AsksWaits } from '../asks-count' // N14
 import type { RequestsModel } from '../overview/model'
 import { usePageWords } from '../page-words'
 import { useOrderWords } from '../words'
@@ -115,6 +116,8 @@ export interface AsksChangesModel {
   readonly sent?: { readonly at: string; readonly who: LogRow['who'] } | null
   readonly you: readonly WaitRow[]
   readonly factory: readonly WaitRow[]
+  /** N14: what the page's header counts; absent or null: an older read. */
+  readonly waits?: AsksWaits | null
   readonly requests: RequestsModel | null
   readonly items: readonly ChangeRequest[]
   /** The ONE log's read port (the portal's route). */
@@ -138,13 +141,13 @@ export function AsksChangesWindow({ model, actions, onClose, onAsk }: { model: A
     // owr-s2-31 (look round 5 M-7; P/rec.js:603 `.mfoot` — no `.grow`: both at the right): "Ask for a change…" right BESIDE Close
     // (owr-b-23's `before`), never at the foot's left edge.
     <WindowShell open={model.open} onClose={onClose} title={page('changes.title')} subtitle={model.title} icon={ArrowLeftRight} tone="blue" size="xl" width={760} before={ask} act={{ words: t('dialog.close'), onAct: onClose }} leave={false}>
-      {model.open ? <AsksChangesBody model={model} actions={actions} /> : null}
+      {model.open ? <AsksChangesBody model={model} actions={actions} onClose={onClose} /> : null}
     </WindowShell>
   )
 }
 
 /** The window's body (exported for the tests: a server render draws no dialog). */
-export function AsksChangesBody({ model, actions }: { model: AsksChangesModel; actions?: OrderRecordActions }): ReactNode {
+export function AsksChangesBody({ model, actions, onClose }: { model: AsksChangesModel; actions?: OrderRecordActions; /** A wait's door closes the window first. */ onClose?: () => void }): ReactNode {
   const page = usePageWords()
   const { locale } = useOrderWords()
   const log = useChangeLogWords()
@@ -158,7 +161,7 @@ export function AsksChangesBody({ model, actions }: { model: AsksChangesModel; a
   const sent = model.sent && sender ? page('changes.agree.sentBy', { who: sender.kind === 'name' ? sender.name : log.t(sender.kind === 'word' ? sender.key : 'who.DEPARTMENT'), when: log.short(model.sent.at) }) : null
   return (
     <div className="fw-pord-stack">
-      <AsksLook requests={model.requests} items={model.items} you={model.you} factory={model.factory} actions={actions} inWindow />
+      <AsksLook requests={model.requests} items={model.items} you={model.you} factory={model.factory} waits={model.waits ? { ...model.waits, ...(onClose ? { onGo: onClose } : {}) } : null} actions={actions} inWindow />
       <Section id="changes-can" title={page('changes.can.title')} icon={<Lock size={16} aria-hidden />} tone="blue" info={page('changes.can.info')} answer={rich(page(can.sentence))}>
         <table className="fw-pord-cantable">
           <thead>

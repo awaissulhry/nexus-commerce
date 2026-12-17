@@ -196,7 +196,7 @@ describe('owr-s2-f3: ONE list — P\'s rows merge with today\'s; P\'s order and 
     expect(kinds(card.onCustomer)).toEqual(['LINES_WAIT', 'CUSTOMER_CHECKS_FILE', 'DEPOSIT', 'APPROVAL'])
     expect(kinds(card.todo)).toEqual(['CHOOSE_SHIP'])
     expect(card.nothing).toBe(false)
-    expect(waitingCardOf([], null)).toEqual({ onUs: [], onCustomer: [], todo: [], still: [], nothing: true })
+    expect(waitingCardOf([], null)).toEqual({ onUs: [], onCustomer: [], todo: [], still: [], also: [], nothing: true })
   })
 
   it('"your turn": the dot and its count read P\'s `mine` too; the Changes tab says the same of each row', () => {

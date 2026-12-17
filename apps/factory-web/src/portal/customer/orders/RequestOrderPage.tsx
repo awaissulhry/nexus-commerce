@@ -56,6 +56,7 @@ import { WaitsButton } from '../../../lib/order-waits/view/WaitsButton'
 import { WaitsWindow } from '../../../lib/order-waits/view/WaitsWindow'
 import { pictureSetSeen } from '../../../lib/record-picture/changed'
 import { markMenuItem } from './mark-item'
+import { waitsOf } from './asks-count' // N14
 import { portalWaitDoorsOf, usePortalOrderPage } from './use-order-page'
 // ---- end Session 3 PR 2
 
@@ -479,6 +480,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
             sent: sentNow && sentRow ? { at: sentRow.at, who: sentRow.who } : null,
             you: waiting.you,
             factory: waiting.factory,
+            waits: waitsOf(page), // N14
             requests: null,
             items: [],
             log,

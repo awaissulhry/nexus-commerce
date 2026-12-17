@@ -70,3 +70,21 @@ export function sinceDay(at: string, locale: Locale, now: Date = new Date()): st
   const year = (date: Date) => new Intl.DateTimeFormat('en', { timeZone: DEFAULT_TIME_ZONE, year: 'numeric' }).format(date)
   return new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: DEFAULT_TIME_ZONE, day: 'numeric', month: 'short', ...(year(day) === year(now) ? {} : { year: 'numeric' }) }).format(day)
 }
+
+/**
+ * ONE number: a card that has its own, richer rows ("Asks & changes") counts the waits, never its rows. Each wait takes the row that stands for
+ * it — by its record first, then (`loosely`) a row that names no record — or is drawn itself (`row: null`). The rows no wait took are
+ * `rest`: true and worth a line, but not counted, because the header does not count them.
+ */
+export function countedRows<R>(waits: readonly OrderWait[], rows: readonly R[], stands: (row: R, wait: OrderWait) => boolean, loosely: (row: R, wait: OrderWait) => boolean = () => false): { readonly counted: readonly { readonly wait: OrderWait; readonly row: R | null }[]; readonly rest: readonly R[] } {
+  const rest = [...rows]
+  const taken = new Map<OrderWait, R>()
+  for (const rule of [stands, loosely]) {
+    for (const wait of waits) {
+      if (taken.has(wait)) continue
+      const at = rest.findIndex((row) => rule(row, wait))
+      if (at >= 0) taken.set(wait, rest.splice(at, 1)[0]!)
+    }
+  }
+  return { counted: waits.map((wait) => ({ wait, row: taken.get(wait) ?? null })), rest }
+}

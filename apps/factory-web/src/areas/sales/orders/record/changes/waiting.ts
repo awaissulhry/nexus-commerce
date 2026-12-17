@@ -106,6 +106,8 @@ export function waitingItemOf(row: WaitingRow, can: { readonly manage: boolean }
   if (door.kind === 'refused') return { row, face: 'refused', mine: can.manage, who: { key: 'changesTab.who.salesDecides' }, anchor: rowAnchor('Amendment', door.amendmentId) }
   if (door.kind === 'open') return { row, face: 'counter', mine: false, who: { key: 'waiting.theirTurn' }, anchor: rowAnchor('OrderChangeRequest', door.requestId) }
   if (door.kind === 'their') return { row, face: 'asked', mine: false, who: { key: 'waiting.theirTurn' }, anchor: row.ref ? `about-${row.ref.type}-${row.ref.id}` : null }
+  // N14: a wait of the header's own list without a row of this page's: theirs, or ours (then it is this reader's side's turn).
+  if (door.kind === 'wait') return row.on === 'BRAND' ? { row, face: 'asked', mine: false, who: { key: 'waiting.theirTurn' }, anchor: null } : { row, face: 'p', mine: !!row.mine, who: null, anchor: null }
   // owr-s2-f3 (P rec.js:528 waitingGroups): P's rows — on the customer: their turn (a portal task keeps its due day); on us or still to
   // do: "your turn" when the row's door is this reader's.
   if (row.p !== undefined) return row.on === 'BRAND' ? { row, face: 'asked', mine: false, who: { key: 'waiting.theirTurn' }, anchor: row.ref ? `about-${row.ref.type}-${row.ref.id}` : null } : { row, face: 'p', mine: !!row.mine, who: null, anchor: null }

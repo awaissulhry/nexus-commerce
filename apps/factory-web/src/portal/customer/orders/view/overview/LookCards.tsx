@@ -8,6 +8,9 @@ import { CardState } from '../../../../../lib/record-overview/Overview'
 import { PiecesGrid } from '../../../../../lib/production/view/PiecesGrid'
 import { FreshnessLine } from '../../../../../lib/production/view/FreshnessLine'
 import type { ChangeRequest } from '../../api'
+import { waitFaceOf } from '../../../../../lib/order-waits/model' // N14
+import { WaitDoorButton } from '../../../../../lib/order-waits/view/WaitDoorButton'
+import { asksCountOf, type AsksWaits, type CountedAsk } from '../../asks-count'
 import type { OverviewRow, ProgressModel, RequestRowModel, RequestsModel, WhereModel, WhereStrip } from '../../overview/model'
 import { useOrderWords } from '../../words'
 import type { OrderRecordActions } from '../OrderRecordView'
@@ -63,6 +66,9 @@ const MARK: Readonly<Record<WaitRow['mark'], ReactNode>> = {
   file: <FileText size={16} aria-hidden />,
   sent: <Check size={16} aria-hidden />,
 }
+
+/** N14: the icon of a wait drawn from the header's own list (the card has no row of its own for it). */
+const FACE_MARK: Readonly<Record<string, WaitRow['mark']>> = { image: 'approval', swap: 'reconfirm', file: 'file', truck: 'file', money: 'deposit', alert: 'problem', check: 'reconfirm' }
 
 function WaitDoor({ door, actions }: { door: WaitRow['door']; actions?: OrderRecordActions }): ReactNode {
   const { t } = useOrderWords()
@@ -146,16 +152,20 @@ function RequestRow({ row, request, mine, actions }: { row: RequestRowModel; req
  * owr-s2-6 (walk 7 + 119; P/rec.js changesWindow › "Waiting"): `inWindow` — the same rows as the "Asks & changes" window's first section:
  * "Waiting" (an hourglass), its answer "N things wait for you." / "Nothing waits for you. The factory works on the rest." / "Nothing
  * waits.", the two groups only (no Answered, no All changes: the window IS all changes).
+ * N14 (Session 3): with `waits` the two groups are the header's own list, so the header, this card and its window say ONE number; what
+ * the header does not count is under "Also open", with its door, without a number and without "your turn" (../asks-count.ts).
  */
-export function AsksLook({ requests, items, you, factory, actions, inWindow = false }: { requests: RequestsModel | null; items: readonly ChangeRequest[]; you: readonly WaitRow[]; factory: readonly WaitRow[]; actions?: OrderRecordActions; inWindow?: boolean }): ReactNode {
-  const { t } = useOrderWords()
+export function AsksLook({ requests, items, you, factory, waits = null, actions, inWindow = false }: { requests: RequestsModel | null; items: readonly ChangeRequest[]; you: readonly WaitRow[]; factory: readonly WaitRow[]; /** N14; null: an older read, the card counts its own rows. */ waits?: AsksWaits | null; actions?: OrderRecordActions; inWindow?: boolean }): ReactNode {
+  const { t, locale } = useOrderWords()
   if (requests && requests.state !== 'ready') return <CardState part={t('look.asks.title')} problem={requests.failed} onRetry={actions?.onRetryRequests} />
   const group = (id: 'you' | 'us' | 'answered') => requests?.groups.find((entry) => entry.id === id)?.rows ?? []
   const youRequests = group('you')
   const usRequests = group('us')
   const answered = inWindow ? [] : group('answered')
-  const mine = you.length + youRequests.length
-  const all = mine + factory.length + usRequests.length
+  const count = waits ? asksCountOf(waits.rows, { you, factory, requests: [...youRequests, ...usRequests] }) : null
+  const also = count?.also ?? []
+  const mine = count ? count.you.length : you.length + youRequests.length
+  const all = count ? mine + count.factory.length : mine + factory.length + usRequests.length
   const request = (id: string) => items.find((item) => item.id === id) ?? null
   const wait = (row: WaitRow, isMine: boolean) => (
     <Row
@@ -175,6 +185,27 @@ export function AsksLook({ requests, items, you, factory, actions, inWindow = fa
       ))}
     </Row>
   )
+  // N14: a counted row — the card's own where it has one, else the header's words and door (in the window no door to the window itself).
+  const counted = ({ wait: one, ask }: CountedAsk, isMine: boolean) =>
+    ask?.is === 'request' ? (
+      <RequestRow key={ask.row.id} row={ask.row} request={request(ask.row.id)} mine={isMine} actions={actions} />
+    ) : ask ? (
+      wait(ask.row, isMine)
+    ) : (
+      <Row
+        key={`${one.kind}:${one.door.id}`}
+        icon={MARK[FACE_MARK[waitFaceOf(one.kind).icon] ?? 'waiting']}
+        mine={isMine}
+        end={
+          <>
+            {isMine ? <Pill tone="info" className="fw-pord-flag-blue">{t('look.asks.yourTurn')}</Pill> : null}
+            {waits && (isMine || !inWindow) ? <WaitDoorButton wait={one} side="portal" doors={waits.doors} {...(waits.onGo ? { onGo: waits.onGo } : {})} /> : null}
+          </>
+        }
+      >
+        {one.label[locale]}
+      </Row>
+    )
   return (
     <Section
       id={inWindow ? 'changes-waiting' : 'asks'}
@@ -197,23 +228,43 @@ export function AsksLook({ requests, items, you, factory, actions, inWindow = fa
         inWindow ? (
           mine ? (
             <strong>{t('look.asks.waitYou', { count: mine })}</strong>
-          ) : all ? (
+          ) : all || also.length ? (
             <>
-              <strong>{t('look.asks.waitNoneYou')}</strong> {t('look.asks.waitFactory')}
+              <strong>{t('look.asks.waitNoneYou')}</strong> {all ? t('look.asks.waitFactory') : null}
             </>
           ) : (
             <strong>{t('look.asks.nothing')}</strong>
           )
-        ) : all ? (
-          mine ? <strong>{t('look.asks.yourTurnCount', { count: mine })}</strong> : undefined
+        ) : all || also.length ? (
+          // N14: the header's own words for the same number.
+          mine ? <strong>{t(count ? 'look.asks.waitYou' : 'look.asks.yourTurnCount', { count: mine })}</strong> : count ? t('look.asks.waitNoneYou') : undefined
         ) : (
           t('look.asks.nothing')
         )
       }
     >
-      {all || answered.length ? (
+      {all || also.length || answered.length ? (
         <>
-          {mine ? (
+          {count ? (
+            <>
+              {mine ? (
+                <RowGroup title={t('look.asks.onYou')} count={mine}>
+                  {count.you.map((row) => counted(row, true))}
+                </RowGroup>
+              ) : null}
+              {count.factory.length ? (
+                <RowGroup title={t('look.asks.onFactory')} count={count.factory.length}>
+                  {count.factory.map((row) => counted(row, false))}
+                </RowGroup>
+              ) : null}
+              {also.length ? (
+                <RowGroup title={t('look.asks.also')}>
+                  {also.map((ask) => (ask.is === 'request' ? <RequestRow key={ask.row.id} row={ask.row} request={request(ask.row.id)} mine={false} actions={actions} /> : wait(ask.row, false)))}
+                </RowGroup>
+              ) : null}
+            </>
+          ) : null}
+          {!count && mine ? (
             <RowGroup title={t('look.asks.onYou')} count={mine}>
               {you.map((row) => wait(row, true))}
               {youRequests.map((row) => (
@@ -221,7 +272,7 @@ export function AsksLook({ requests, items, you, factory, actions, inWindow = fa
               ))}
             </RowGroup>
           ) : null}
-          {factory.length + usRequests.length ? (
+          {!count && factory.length + usRequests.length ? (
             <RowGroup title={t('look.asks.onFactory')} count={factory.length + usRequests.length}>
               {factory.map((row) => wait(row, false))}
               {usRequests.map((row) => (

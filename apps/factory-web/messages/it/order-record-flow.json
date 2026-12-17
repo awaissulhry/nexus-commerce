@@ -236,6 +236,8 @@
     "asks": {
       "yours_one": "{count} cosa tocca a te.",
       "yours_other": "{count} cose toccano a te.",
+      "waitYou_one": "{count} cosa aspetta te.",
+      "waitYou_other": "{count} cose aspettano te.",
       "nothing": "Niente in attesa.",
       "all": "Tutte le modifiche"
     },
@@ -688,6 +690,7 @@
       "production": "Produzione",
       "head_one": "{count} cosa in attesa:",
       "head_other": "{count} cose in attesa:",
+      "also": "Altre cose aperte",
       "partStill": "{count} ancora da fare"
     },
     "agree": {

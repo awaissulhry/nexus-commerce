@@ -1050,6 +1050,7 @@
       "nothing": "Nothing waits.",
       "onYou": "Waiting on you",
       "onFactory": "Waiting on the factory",
+      "also": "Also open",
       "answered": "Answered",
       "approval": "{what} waits for your answer",
       "design": "The design waits for your approval",

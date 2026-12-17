@@ -236,6 +236,8 @@
     "asks": {
       "yours_one": "{count} thing is your turn.",
       "yours_other": "{count} things are your turn.",
+      "waitYou_one": "{count} thing waits for you.",
+      "waitYou_other": "{count} things wait for you.",
       "nothing": "Nothing waits.",
       "all": "All changes"
     },
@@ -688,6 +690,7 @@
       "production": "Production",
       "head_one": "{count} thing waits:",
       "head_other": "{count} things wait:",
+      "also": "Also open",
       "partStill": "{count} still to do"
     },
     "agree": {
