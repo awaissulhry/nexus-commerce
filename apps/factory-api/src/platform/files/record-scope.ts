@@ -18,6 +18,7 @@ import { mayOnThread, resolveRecord, wallPartyOf, type WallScope } from '../thre
  *              request, catalogue-order or change-request line → its request, a style's revision, colourway, picture or
  *              technical file → the style, a kit line → its subcontract order, an NCR's disposition or concession → the NCR, a
  *              return line → the return, a repair estimate → the repair order
+ *              (session 6, N22: a quote line or version an order took is read as the order's, TAKEN_BY_ORDER)
  *   customer   a record of one work order (a bundle, a serial, an inspection, a scan, a rework order, an in-process check) names
  *              its work order's customer (quality's wall.ts); any other table that names its party (the database's own
  *              `factory_file_record_party`: partyId, a style's brand, an invoice's buyer, a certificate's holder, a lot's or a
@@ -62,6 +63,17 @@ export const PARENT_RECORDS: Readonly<Record<string, (client: Reader, id: string
   NcrConcession: async (client, id) => ref('Nonconformance', (await client.ncrConcession.findUnique({ where: { id }, select: { ncrId: true } }))?.ncrId),
   ReturnLine: async (client, id) => ref('ReturnAuthorisation', (await client.returnLine.findUnique({ where: { id }, select: { returnId: true } }))?.returnId),
   RepairEstimate: async (client, id) => ref('RepairOrder', (await client.repairEstimate.findUnique({ where: { id }, select: { repairId: true } }))?.repairId),
+})
+
+/**
+ * Session 6 (Owner round 2026-12-17, N22): a quote's files ask quotes.view (platform/threads/records THREAD_GATES). What an ORDER took
+ * from it without a copy — the artwork of a configured line (modules/sales/configurator artworkOf), the proofs of the accepted version
+ * (modules/sales/quote-proofs orders.ts) — is that order's too: the files of such a line or version are read as the order's (the same
+ * company and customer), by whoever works on it: the designer, production.
+ */
+const TAKEN_BY_ORDER: Readonly<Record<string, (client: Reader, id: string) => Promise<boolean>>> = Object.freeze({
+  QuoteLine: async (client, id) => (await client.salesOrderLine.findFirst({ where: { quoteLineId: id }, select: { id: true } })) !== null,
+  QuoteVersion: async (client, id) => (await client.salesOrder.findFirst({ where: { quoteVersionId: id }, select: { id: true } })) !== null,
 })
 
 /** The records of one work order: quality's wall names their work order's customer (customersOf). */
@@ -145,7 +157,9 @@ export async function fileRecordScope(client: Reader, tenantId: string, record: 
   if (parentOf) {
     const parent = await parentOf(client, record.recordId)
     const scope = parent ? await resolveRecord(client, parent.type, parent.id) : null
-    return scope && parent ? { kind: 'record', recordType: parent.type, scope } : { kind: 'unknown' }
+    if (!scope || !parent) return { kind: 'unknown' }
+    const taken = Object.hasOwn(TAKEN_BY_ORDER, record.recordType) && (await TAKEN_BY_ORDER[record.recordType]!(client, record.recordId)) // session 6 (N22)
+    return { kind: 'record', recordType: taken ? 'SalesOrder' : parent.type, scope }
   }
   if (WORK_ORDER_RECORDS.includes(record.recordType)) {
     const named = (await customersOf(client, [{ type: record.recordType, id: record.recordId }])).get(`${record.recordType}:${record.recordId}`)

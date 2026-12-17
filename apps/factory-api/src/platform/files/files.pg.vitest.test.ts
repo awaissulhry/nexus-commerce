@@ -62,14 +62,15 @@ const fakeStoreB = newId()
 let liveStore: string
 const R2_SECRET = 'made-up-r2-secret-access-key-7c1e'
 
-const ALL = ['files.read', 'files.upload', 'files.delete', 'files.manage'] as const
+// Session 6 (N22): + quotes.view for the office: the files here hang on a quote, which asks the view right of its own page.
+const ALL = ['files.read', 'files.upload', 'files.delete', 'files.manage', 'quotes.view'] as const
 const grant = (permissions: Grant['permissions'], companies: Grant['companies'] = 'all'): Grant => ({ permissions, companies, sites: 'all', parties: 'all' })
 const read = [grant(['files.read'])]
 const SESSIONS: Record<string, SessionContext> = {
   admin: { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant(ALL)] },
   'admin-one': { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant(ALL, [companyOne])] },
-  viewer: { audience: 'office', tenantId: tenantA, actorId: user, grants: read },
-  uploader: { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant(['files.read', 'files.upload'])] },
+  viewer: { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant(['files.read', 'quotes.view'])] },
+  uploader: { audience: 'office', tenantId: tenantA, actorId: user, grants: [grant(['files.read', 'files.upload', 'quotes.view'])] },
   'admin-b': { audience: 'office', tenantId: tenantB, actorId: user, grants: [grant(ALL)] },
   'floor-one': { audience: 'floor', tenantId: tenantA, actorId: user, siteId: siteOne, deviceId: newId(), grants: [grant(ALL)] },
   'floor-two': { audience: 'floor', tenantId: tenantA, actorId: user, siteId: siteTwo, deviceId: newId(), grants: read },

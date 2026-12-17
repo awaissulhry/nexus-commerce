@@ -53,7 +53,9 @@ import { minePosts } from '../partner/service'
 import { facesOf, shownFactoryAuthors, type FaceBook } from './faces'
 import { feedEventOf, isQuietLineKey, portalQuietArgs, quietActorOf, quietWhomOf, type QuietLineKey } from '@nexus/factory-domain/threads/quiet-lines' // owr-s1-c4b
 import { LINE_QUIET_KEYS, PERSON_QUIET_KEYS, quietLineIdOf, quietLineWordsOf, type QuietLineWords } from '../threads' // owr-s1-c4b
-import { deletionsOf } from './deleted' // owr-s1-2 (R18)
+import { deletionsOf, notHiddenFor } from './deleted' // owr-s1-2 (R18); session 6 (N22): notHiddenFor
+import { quietFileOf } from '@nexus/factory-domain/threads/quiet-lines' // session 6 (N22)
+import { quietLinesHeld, readableLinesOn } from '../file-sight' // session 6 (N22)
 // ---- end owr-s1-1 step 3
 
 /**
@@ -126,6 +128,10 @@ export interface ChatRowReader {
   walled(fileIds: readonly string[]): Promise<ReadonlySet<string>>
   /** owr-s1-c4b, the portal: the people of the page's quiet lines by THE face rule (a hidden face: no name), read in the tenant's scope. */
   quietPeople(userIds: readonly string[]): Promise<ReadonlyMap<string, QuietPerson>>
+  /** Session 6 (N22), the portal: which of these messages are a quiet line about a file this person may not open (../file-sight), read in the tenant's scope. */
+  quietHeld(rows: readonly Pick<LastRow, 'id' | 'eventKey' | 'eventArgs'>[]): Promise<ReadonlySet<string>>
+  /** Session 6 (N22), the portal: the messages of a conversation this person reads as far as those lines go (a part of a `where`). */
+  readableLines(threadId: string): Promise<Prisma.MessageWhereInput>
   /** owr-s1-c4b, the portal: the words of the lines its quiet lines name, by order (the office's own reader, in the tenant's scope). */
   quietLines(orders: readonly QuietLineAsk[]): Promise<ReadonlyMap<string, QuietLineWords>>
 }
@@ -531,6 +537,31 @@ const LAST_COMMON = { id: true, threadId: true, direction: true, channel: true, 
 const LAST_OFFICE = { ...LAST_COMMON, authorId: true } as const satisfies Prisma.MessageSelect
 type LastRow = Prisma.MessageGetPayload<{ select: typeof LAST_COMMON }> & { authorId?: string | null }
 
+/**
+ * Session 6 (N22): each chat's last line as its reader reads it, by the id of the chat's newest message. A quiet line about a file the
+ * reader may not open gives its place to the newest message of that chat the reader does read; a chat without one has no entry.
+ */
+async function withoutHeldLines(client: Reader, reader: ChatRowReader, newest: readonly LastRow[]): Promise<Map<string, LastRow>> {
+  const office = reader.door === 'OFFICE'
+  const lines = newest.filter((row) => quietFileOf(row) !== null)
+  const held = lines.length === 0 ? new Set<string>() : office ? await quietLinesHeld(client, { actor: reader.actor, office: true }, lines) : await reader.quietHeld(lines)
+  const out = new Map<string, LastRow>()
+  for (const row of newest) {
+    if (!held.has(row.id)) {
+      out.set(row.id, row)
+      continue
+    }
+    const linesWhere = office ? await readableLinesOn(client, { actor: reader.actor, office: true }, row.threadId) : await reader.readableLines(row.threadId)
+    const before = (await client.message.findFirst({
+      where: { AND: [{ threadId: row.threadId, ...(office ? {} : { audience: 'PARTNER' as const }) }, notHiddenFor(reader.userId), linesWhere] },
+      orderBy: [{ at: 'desc' }, { id: 'desc' }],
+      select: office ? LAST_OFFICE : LAST_COMMON,
+    })) as LastRow | null
+    if (before) out.set(row.id, before)
+  }
+  return out
+}
+
 const lifeOf = (answer: ReturnType<typeof orderLifeOf>): ConversationRow['life'] => ({ life: answer.life, note: answer.note?.kind ?? null })
 
 /**
@@ -557,9 +588,12 @@ export async function conversationRowsOf(client: Reader, reader: ChatRowReader, 
   const parties = new Map((partyIds.length === 0 ? [] : await client.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, companyId: true, legalName: true, tradeName: true } })).map((party) => [party.id, party] as const))
   // The last lines: the messages, which were deleted for everyone, their first files.
   const lastIds = unique(refs.map((ref) => ref.lastMessageId))
-  const lastRows = (lastIds.length === 0 ? [] : await client.message.findMany({ where: { id: { in: lastIds } }, select: office ? LAST_OFFICE : LAST_COMMON })) as LastRow[]
-  const lastOf = new Map(lastRows.map((row) => [row.id, row] as const))
-  const erased = (await deletionsOf(client, { userId: null }, lastIds)).erased // owr-s1-2: THE one read of the deletions
+  const newestRows = (lastIds.length === 0 ? [] : await client.message.findMany({ where: { id: { in: lastIds } }, select: office ? LAST_OFFICE : LAST_COMMON })) as LastRow[]
+  // Session 6 (N22): a quiet line about a file the reader may not open is not their last line: the newest message before it they read is
+  // (none: no last line). The chat keeps its place in the list.
+  const lastOf = await withoutHeldLines(client, reader, newestRows)
+  const lastRows = [...lastOf.values()]
+  const erased = (await deletionsOf(client, { userId: null }, lastRows.map((row) => row.id))).erased // owr-s1-2: THE one read of the deletions
   const firstFileIds = unique(lastRows.map((row) => row.attachmentFileIds[0]))
   const keptRows = firstFileIds.length === 0 ? [] : await client.storedFile.findMany({ where: { id: { in: firstFileIds } }, select: { id: true, companyId: true, recordType: true, recordId: true, kind: true, contentType: true, originalName: true, priced: true, status: true, visibility: true } })
   // Session 5 N23 (the brand wall): the portal reads a floor person's file of a chat with the brand by its plain name.
@@ -713,6 +747,8 @@ export function officeRowReader(context: OfficeContext): ChatRowReader {
     // owr-s1-c4b: the office's list reads its people and lines in its own scope (conversationRowsOf); these are the portal's.
     quietPeople: async () => new Map(),
     quietLines: async () => new Map(),
+    quietHeld: async () => new Set<string>(),
+    readableLines: async () => ({}),
   }
 }
 
@@ -949,6 +985,9 @@ export function portalRowReader(request: FastifyRequest, caller: PartnerCaller, 
         ? new Map()
         : portalQuietPeople(await reader.inTenant((db) => facesOf(db, { door: 'PORTAL', userId: caller.context.actorId, partyId: caller.context.partyId, companyName: caller.session.company.name }, userIds, serverClock.now())), userIds),
     quietLines: (orders) => (orders.length === 0 ? Promise.resolve(new Map()) : reader.inTenant((db) => quietLinesOf(db, orders))),
+    // Session 6 (N22): whoever sees prices reads them all (no read); else the files are judged in the tenant's scope.
+    quietHeld: (rows) => (rows.length === 0 || seesPrices(caller.actor) ? Promise.resolve(new Set<string>()) : reader.inTenant((db) => quietLinesHeld(db, { actor: caller.actor, office: false }, rows))),
+    readableLines: (threadId) => reader.inTenant((db) => readableLinesOn(db, { actor: caller.actor, office: false }, threadId)),
   }
 }
 

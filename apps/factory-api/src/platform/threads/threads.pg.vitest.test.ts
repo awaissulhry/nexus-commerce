@@ -57,16 +57,18 @@ const quotes = new Map<string, { companyId: string; partyId: string | null }>([
 ])
 
 const grant = (permissions: Grant['permissions'], companies: Grant['companies'] = 'all'): Grant => ({ permissions, companies, sites: 'all', parties: 'all' })
-const OFFICE_ALL = ['threads.read', 'threads.post', 'threads.manage', 'files.read', 'audit.read'] as const
+// Session 6 (N22): a quote's conversation asks quotes.view in the office and the price right on the portal (./records).
+const OFFICE_ALL = ['threads.read', 'threads.post', 'threads.manage', 'files.read', 'audit.read', 'quotes.view'] as const
 const PARTNER_READ = [grant(['threads.read', 'files.read'])]
+const PORTAL_READ = [grant(['threads.read', 'files.read', 'money.price'])]
 const SESSIONS: Record<string, SessionContext> = {
   author: { audience: 'office', tenantId: tenantA, actorId: author, grants: [grant(OFFICE_ALL)] },
-  reader: { audience: 'office', tenantId: tenantA, actorId: colleague, grants: [grant(['threads.read'])] },
+  reader: { audience: 'office', tenantId: tenantA, actorId: colleague, grants: [grant(['threads.read', 'quotes.view'])] },
   pricey: { audience: 'office', tenantId: tenantA, actorId: colleague, grants: [grant(['threads.read', 'audit.read', 'money.price'])] },
   'company-two': { audience: 'office', tenantId: tenantA, actorId: outsider, grants: [grant(['threads.read', 'threads.post', 'files.read'], [companyTwo])] },
   'author-b': { audience: 'office', tenantId: tenantB, actorId: authorB, grants: [grant(OFFICE_ALL)] },
-  'partner-one': { audience: 'partner', tenantId: tenantA, actorId: newId(), partyId: partyOne, grants: PARTNER_READ },
-  'partner-two': { audience: 'partner', tenantId: tenantA, actorId: newId(), partyId: partyTwo, grants: PARTNER_READ },
+  'partner-one': { audience: 'partner', tenantId: tenantA, actorId: newId(), partyId: partyOne, grants: PORTAL_READ },
+  'partner-two': { audience: 'partner', tenantId: tenantA, actorId: newId(), partyId: partyTwo, grants: PORTAL_READ },
   'link-one': { audience: 'link', tenantId: tenantA, linkId: newId(), partyId: partyOne, record: { type: 'Quote', id: quote }, grants: PARTNER_READ },
   floor: { audience: 'floor', tenantId: tenantA, actorId: newId(), siteId: siteOne, deviceId: newId(), grants: [grant(['threads.read'])] },
 }

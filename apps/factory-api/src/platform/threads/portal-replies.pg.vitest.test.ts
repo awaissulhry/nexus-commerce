@@ -48,7 +48,8 @@ const partyB = seedUuid(NS, 'party:P3')
 const OFFICE = { writer: newId(), reader: newId(), betaDesk: newId(), stranger: newId() } as const
 const all = { companies: 'all', sites: 'all' } as const
 const SESSIONS: Record<keyof typeof OFFICE, SessionContext> = {
-  writer: { audience: 'office', tenantId: T, actorId: OFFICE.writer, grants: [{ permissions: ['threads.read', 'threads.post', 'threads.manage', 'files.read'], ...all, parties: 'all' }] },
+  // Session 6 (N22): a return's and a complaint's conversation asks the view right of its own page (./records THREAD_GATES).
+  writer: { audience: 'office', tenantId: T, actorId: OFFICE.writer, grants: [{ permissions: ['threads.read', 'threads.post', 'threads.manage', 'files.read', 'sales.returns.view', 'quality.complaints.view'], ...all, parties: 'all' }] },
   reader: { audience: 'office', tenantId: T, actorId: OFFICE.reader, grants: [{ permissions: ['threads.read'], ...all, parties: 'all' }] },
   betaDesk: { audience: 'office', tenantId: T, actorId: OFFICE.betaDesk, grants: [{ permissions: ['threads.read', 'threads.post'], ...all, parties: [partyB] }] },
   stranger: { audience: 'office', tenantId: T, actorId: OFFICE.stranger, grants: [{ permissions: ['threads.read', 'threads.post', 'threads.manage', 'files.read'], ...all, parties: 'all' }] },

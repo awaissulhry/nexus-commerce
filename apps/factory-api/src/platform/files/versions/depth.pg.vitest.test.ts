@@ -61,13 +61,14 @@ const style = newId()
 const fakeStore = newId()
 let liveStore: string
 
-const ALL = ['files.read', 'files.upload', 'files.delete', 'files.manage'] as const
+// Session 6 (N22): + quotes.view for the office: the files here hang on a quote, which asks the view right of its own page.
+const ALL = ['files.read', 'files.upload', 'files.delete', 'files.manage', 'quotes.view'] as const
 const grant = (permissions: Grant['permissions']): Grant => ({ permissions, companies: 'all', sites: 'all', parties: 'all' })
 const read = [grant(['files.read'])]
 const SESSIONS: Record<string, SessionContext> = {
   admin: { audience: 'office', tenantId: tenant, actorId: user, grants: [grant(ALL)] },
-  uploader: { audience: 'office', tenantId: tenant, actorId: user, grants: [grant(['files.read', 'files.upload'])] },
-  viewer: { audience: 'office', tenantId: tenant, actorId: user, grants: read },
+  uploader: { audience: 'office', tenantId: tenant, actorId: user, grants: [grant(['files.read', 'files.upload', 'quotes.view'])] },
+  viewer: { audience: 'office', tenantId: tenant, actorId: user, grants: [grant(['files.read', 'quotes.view'])] },
   partner: { audience: 'partner', tenantId: tenant, actorId: user, partyId: party, grants: read },
   'other-partner': { audience: 'partner', tenantId: tenant, actorId: user, partyId: otherParty, grants: read },
   link: { audience: 'link', tenantId: tenant, linkId: newId(), partyId: party, record: { type: 'Quote', id: quote }, grants: read },
