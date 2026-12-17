@@ -16,7 +16,7 @@ import { isPhoneRoom, pickable, SHEET_NS, targetOf, type SheetRow } from '../../
 import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
 import { DeptDots } from '../../../../lib/orders-sheet/view/DeptDots'
 import { SheetCards } from '../../../../lib/orders-sheet/view/SheetCards'
-import { dayWords, OrderPictureButton, WhereChip } from '../../../../lib/orders-sheet/view/SheetCells'
+import { dayWords, ForYouChip, OrderPictureButton, SubjectLine, UnreadDot, WhereChip } from '../../../../lib/orders-sheet/view/SheetCells'
 import { SheetFilterTabs } from '../../../../lib/orders-sheet/view/OrdersSheet'
 import { BulkBand } from '../../../../lib/orders-sheet/view/BulkBand'
 import { useChangeLogWords } from '../../../../lib/change-log/words'
@@ -123,6 +123,8 @@ function List(props: PortalListViewProps) {
   const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, headerComponent: LoadedRowsSelectionHeader, headerName: lists('selectAll'), pinned: 'left' as const }), [lists])
   const getRowId = useCallback((params: { data: ListItem }) => params.data.key, [])
   const getRowClass = useCallback((params: { data?: ListItem }) => (params.data?.order.life === 'WITHDRAWN' ? 'fw-pol-row is-gone' : 'fw-pol-row'), [])
+  // N15 (Session 3 PR 2): bold on a soft tint while something is new for this person (read again at every change of the row).
+  const rowClassRules = useMemo(() => ({ 'is-unread': (params: { data?: ListItem }) => params.data?.order.unread === true }), [])
   const onGridReady = useCallback((event: GridReadyEvent<ListItem>) => {
     apiRef.current = event.api
   }, [])
@@ -170,6 +172,7 @@ function List(props: PortalListViewProps) {
             defaultColDef={DEFAULT_COLUMN}
             getRowId={getRowId}
             getRowClass={getRowClass}
+            rowClassRules={rowClassRules}
             rowSelection={rowSelection}
             selectionColumnDef={selectionColumnDef}
             context={context}
@@ -208,9 +211,10 @@ export function OrderCell(params: CellParams) {
   return (
     <span className="fw-pol-two">
       <button type="button" className="fw-osh-door fw-osh-number" onClick={() => params.context.onOpen(targetOf('open', item.key))} title={t('part.open', { number })}>
+        <UnreadDot order={item.order} t={t} />
         {number}
       </button>
-      <span className="fw-pol-sub fw-osh-ell">{item.order.subject ?? t('part.noSubject')}</span>
+      <SubjectLine order={item.order} t={t} className="fw-pol-sub" />
     </span>
   )
 }
@@ -232,6 +236,7 @@ export function WhereCell(params: CellParams) {
     <span className="fw-pol-two">
       <span className="fw-pol-line">
         <WhereChip order={order} department={department} />
+        <ForYouChip order={order} onOpen={params.context.onOpen} />
         {/* prototype ui.js lateFlag: a red flag with its clock */}
         {factsOf(item.key).late && (
           <Pill tone="danger" icon={<Clock size={11} aria-hidden />}>

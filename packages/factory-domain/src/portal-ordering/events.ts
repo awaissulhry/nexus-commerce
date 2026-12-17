@@ -16,6 +16,7 @@ import { defineEvent } from '../events/define'
  *   portal_order_request.draft_changed  B-CP-071: a customer changed one of its drafts (the office reads drafts, read-only)
  *   portal_order_request.taken_back  owb- po1.2: the customer took a sent request back to its draft (number kept) before the
  *                                    office decided it
+ *   portal_order_request.picture_set  N9: the order's picture was chosen or cleared on a Draft or Sent order, from either door
  *   payment_notice.sent              owb- po2.2: a customer said it paid for one of its orders ("I paid": a notice, nothing owed moves)
  *   delivery_address.checked        the office approved or refused an address the customer added (B-W2b-F15)
  *
@@ -78,6 +79,17 @@ export const events = [
     live: { permission: 'orders.view', fields: ['requestId'] },
   }),
   // ---- end owb- po1.2
+  // ---- N9 (owner round 2026-12-17, Session 3 PR 2): the picture of a Draft or Sent order was chosen or cleared, by the customer or the
+  // office: both doors read it again. Ids only, and whether it was sent (the customer's colleagues who do not keep drafts hear of a Sent
+  // order only: live.ts `onlyWhen`; a draft also says `draft_changed` to those who keep them). The party only ROUTES the message.
+  defineEvent({
+    type: 'portal_order_request.picture_set',
+    context: 'portal-ordering',
+    description: "The picture of a draft or sent order was chosen or cleared, by the customer or by the office: every list and page that shows it reads it again.",
+    payload: z.strictObject({ requestId: z.uuid(), sent: z.boolean(), partyId: z.uuid() }),
+    live: { permission: 'orders.view', fields: ['requestId', 'sent'] },
+  }),
+  // ---- end N9
   // ---- owb- po2.2 (order workflow, "I paid: tell the factory…"): the customer told us it paid for one of its orders (a notice; nothing
   // owed changes): the office's Waiting and Money read it (S2 answers it). Ids only, never the amount; the party only routes it.
   defineEvent({

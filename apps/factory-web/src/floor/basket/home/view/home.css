@@ -273,6 +273,14 @@ button.fw-fy {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* S5 N25 (owner round 2026-12-17): the whole line on a phone, on a second line when it is long ("SEED-C1 · Knee slider · 40 pieces") */
+.fw-bkc-sub.fw-rw-sub {
+  flex-wrap: wrap;
+}
+.fw-bkc-sub > .fw-rw-a {
+  overflow: visible;
+  white-space: normal;
+}
 .fw-bkc-chips {
   display: flex;
   flex-wrap: wrap;

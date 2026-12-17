@@ -8,7 +8,7 @@ import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 import { AskChangeBody, type AskChangeWindowModel } from './view/AskChangeWindow'
 import { ClaimWindowBody, type ClaimWindowModel } from '../../../lib/order-claim/view/ClaimWindow' // owr-s2-33: ONE window, both doors
 import { ReaderProvider } from '../../../lib/i18n/provider'
-import { WrittenLook } from './view/overview/LookCards'
+import { MessageLook } from './view/MessageLook' // N32 (owner round 2026-12-17, Session 3)
 import { textCardOf } from '../../../lib/order-draft/written'
 import { ChangeLog } from '../../../lib/change-log/view/ChangeLog'
 import { changeKindOf, CHANGE_KINDS } from '../../../lib/change-log/model'
@@ -162,12 +162,13 @@ describe('C-P3 — "The order as it was written": files alone make the card, "No
   it('a Sent order with only its files and a subject has the card, saying it has no text', () => {
     const card = textCardOf({ subject: 'Made-up: race suits', note: null, customLines: [], files: { references: [{ id: 'f-1', originalName: 'sketch.pdf' }] } } as never)
     expect(card).toEqual({ subject: 'Made-up: race suits', text: null, lines: [], files: [{ id: 'f-1', name: 'sketch.pdf' }] })
-    const text = textOf(render(createElement(WrittenLook, { card: card! })))
-    expect(text).toContain('The order as it was written')
-    expect(text).toContain('No text. Only a subject.')
-    expect(text).toContain('sketch.pdf')
-    expect(textCardOf({ note: null, customLines: [] })).toBeNull() // nothing written, no file: no card (as before)
-    expect(CATALOGUE.it['portal-orders']!['look.written.noText']).toBe('Nessun testo. Solo un oggetto.')
+    // N32 (pin moved): the ONE message card says it, from the server's `message`.
+    const message = { subject: 'Made-up: race suits', text: null, lines: [], sentAt: null, sentBy: null, files: [] }
+    const text = (locale: 'en' | 'it') => textOf(render(createElement(MessageLook, { page: { message: { model: { door: 'portal', customer: null, factory: null, message, files: [], previews: {}, viewer: null, problem: false }, actions: {} } } }), locale))
+    expect(text('en')).toContain('The order as it was written')
+    expect(text('en')).toContain('No text. Only a subject.')
+    expect(textCardOf({ note: null, customLines: [] })).toBeNull() // nothing written, no file: not "sent as text" (as before)
+    expect(text('it')).toContain('Nessun testo. Solo un oggetto.')
   })
 })
 

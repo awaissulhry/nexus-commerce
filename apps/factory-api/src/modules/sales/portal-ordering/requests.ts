@@ -97,6 +97,8 @@ import { NO_OWN_COLUMNS, ownColumnsOf } from '../own-columns/read'
 import { requestFileActsOf, requestRemovedFilesOf } from '../file-acts/acts' // s3-files (N11, N31)
 import { contentWalledFor } from '../../../platform/files/content-wall' // s3-files
 import { hiddenFilesOf } from './shown-files' // s2-request-files
+import { messageOf, pictureSetOf } from '../orders/message' // s3-page (N9, N32)
+import { orderWaitsOf, waitsView, writerWaitsReader } from '../orders/waits' // s3-page (N14)
 
 /**
  * The customer's order requests in the portal (B-W2b-190; SAL-074 "portal orders arrive as requests", the draft of
@@ -474,6 +476,12 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const may = await mayOn(writer, row) // B-CP-070; od-s s.2: the office's own rule
   // owb- po1.2: the portal reads whether the factory works on the design once (a yes/no); a SENT request is taken back only before.
   const designStarted = writer.door === 'portal' ? await designStartedOf(writer, row.id) : false
+  // s3-page (owner round 2026-12-17, Session 3 PR 2): who chose the picture (N9), what the customer wrote (N32), what waits, for whom (N14).
+  const page = await writer.inTenant(async (db) => ({
+    ...(await pictureSetOf(db, writer.door, { type: 'PortalOrderRequest', id: row.id, partyId: row.partyId })),
+    message: await messageOf(db, writer, { requestId: row.id, partyId: row.partyId }),
+    waits: waitsView((await orderWaitsOf(db, writerWaitsReader(writer), { orderIds: [], requestIds: [row.id] })).get(row.id)),
+  }))
   return {
     request: {
       id: row.id,
@@ -522,6 +530,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       productionLevel, // owr-s1-p4
       ownColumns, // owb- po1.4
       picture, // owb- po1.5
+      ...page, // s3-page (N9, N32, N14)
       // ---- B-CP-075
       customLines: customViews.map((line) => ({ ...line, picture: linePictures.get(line.id) ?? null, pictures: linePairs.get(line.id) ?? null })), // owb-po-lms2: + picture; owr-s2-1 P11 c: + pictures
       laterParts: [...row.laterParts],

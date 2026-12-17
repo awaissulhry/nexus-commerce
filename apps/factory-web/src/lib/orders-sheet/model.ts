@@ -33,6 +33,9 @@ export interface SheetChip {
    * five pill tones do not have — the chip is then drawn in it (the prototype's `flag t-<tone>`). Absent: the pill in its `tone`.
    */
   hue?: SheetTabTone
+  /** N14, N15 (owner round 2026-12-17, Session 3 PR 2; additive; pictures 10, 12, 13) — `you`: the amber "N for you", with its edge, before
+   * every other; `you` and `news` ("New order", "1 new file", "4 new"): drawn on the phone's card too, after the state. */
+  mark?: 'you' | 'news'
 }
 
 /** The customer's open ask on a line: drawn amber beside the official value. */
@@ -143,6 +146,12 @@ export interface OrdersSheetOrder {
    */
   pair?: SheetPair | null
   chips: SheetChip[]
+  /** N15 (owner round 2026-12-17, Session 3 PR 2; additive): something new since this person last opened it — the row is bold on a soft tint,
+   * with a dot before its number. Absent: not said. */
+  unread?: boolean
+  /** N32 (Session 3 PR 2; additive): the first words of the customer's message, the grey second line under the subject of the order's own
+   * row (never a piece's). Null or absent: one line, as before. */
+  snippet?: string | null
   pieces: number
   may: {
     open: boolean
@@ -159,6 +168,8 @@ export interface OrdersSheetOrder {
     pick?: boolean
     /** N16 (owner round 2026-12-17, Session 3; additive) — true: the row's ⋯ offers "Move to a step…" (the office's door; orders.step). */
     step?: boolean
+    /** N15 (Session 3 PR 2; additive) — true: the row's ⋯ offers "Mark as not read" / "Mark as read" (both doors; never a draft nobody sent). */
+    mark?: boolean
     /** owb-of-lm26 — false: the picture is shown, not the button to choose another (no camera). Absent: the button, as before. */
     picture?: boolean
   }

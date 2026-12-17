@@ -1,13 +1,14 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ChevronDown, ChevronRight, CircleAlert, Hourglass, Image as ImageIcon, Lock, Package, Pause, Pin, Play } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, CircleAlert, Hand, Hourglass, Image as ImageIcon, Lock, Package, Pause, Pin, Play } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, type Department, type DepartmentTone } from '../../../lib/department/model'
 // owr-s5-17 (look row W-82 (4)): a basket's shown name is "B-0001J1" (the paper's), never its card code.
 import { basketNameOf } from '../../basket/model'
 import { departmentIconOf } from '../../../lib/department/icons'
 import { useT } from '../../../lib/i18n/provider'
+import type { HandPersonRow } from '../../../lib/team-hand/model'
 import type { BasketPicture, WorkState } from '../../basket/api'
 import { BASKET_NS, BasketPic } from '../../basket/parts'
 import { BasketSub, subLineOf, usePiecesWord, WorkerMark } from '../../basket/row-words'
@@ -44,6 +45,10 @@ export interface RowLook {
   readonly restricted?: boolean
   /** owr-s5-6 (F5; P/fsteps.js lbRow fHold): its work is on hold — ONE "On hold" chip in the place of the state. */
   readonly onHold?: boolean
+  /** S5 N25 (picture floor-baskets): given to this person today, not started — "Given · Omar" in the place of the state. */
+  readonly given?: { readonly name: string; readonly mine: boolean } | null
+  /** S5 N25: the state and who has it in ONE chip ("Working · Petra"): the leader's home; the other lists keep the person's mark. */
+  readonly joined?: boolean
 }
 
 /** owb-fl-lm8: the row's sub-line under its number ("Race suit No. 19", "Knee slider, molded · 20 pieces"); nothing when it says nothing. */
@@ -72,13 +77,33 @@ const WORK_LOOK: Readonly<Record<WorkState | 'READY', { readonly tone: Departmen
   READY: { tone: 'emerald', icon: <Package /> },
 }
 
-/** Working · Paused · Waiting · Ready to ship. */
-export function WorkChip({ state }: { readonly state: WorkState | 'READY' }) {
+/** Working · Paused · Waiting · Ready to ship; S5 N25: with who has it ("Working · Petra"). */
+export function WorkChip({ state, who }: { readonly state: WorkState | 'READY'; readonly who?: string | null }) {
   const tb = useT(BASKET_NS)
   const look = WORK_LOOK[state]
   return (
     <ToneChip tone={look.tone} icon={look.icon}>
       {tb(`state.${state}`)}
+      {who ? <ChipWho name={who} /> : null}
+    </ToneChip>
+  )
+}
+
+/** S5 N25 — "· Petra" at the end of a chip: the first name, whole, in its own direction. */
+const ChipWho = ({ name }: { readonly name: string }) => (
+  <>
+    <span aria-hidden="true">·</span>
+    <bdi>{name}</bdi>
+  </>
+)
+
+/** S5 N25 — "Given · Omar" (violet, the hand): handed to a person today, not started. */
+export function GivenChip({ who }: { readonly who?: string | null }) {
+  const tb = useT(BASKET_NS)
+  return (
+    <ToneChip tone="violet" icon={<Hand />}>
+      {tb('flag.given')}
+      {who ? <ChipWho name={who} /> : null}
     </ToneChip>
   )
 }
@@ -89,6 +114,8 @@ export function WorkChip({ state }: { readonly state: WorkState | 'READY' }) {
  */
 function RowChips({ look }: { readonly look: RowLook }) {
   const tb = useT(BASKET_NS)
+  const short = (name: string, mine: boolean | undefined): string => (mine ? tb('leader.you') : (name.trim().split(/\s+/)[0] ?? name))
+  const joined = look.joined === true && look.worker !== null && look.state !== 'READY' && !look.onHold
   return (
     <span className="fw-ld-chips">
       {look.first ? (
@@ -100,8 +127,10 @@ function RowChips({ look }: { readonly look: RowLook }) {
         <ToneChip tone="yellow" icon={<Pause />}>
           {tb('flag.onHold')}
         </ToneChip>
+      ) : look.given && look.state !== 'READY' ? (
+        <GivenChip who={short(look.given.name, look.given.mine)} />
       ) : (
-        <WorkChip state={look.state} />
+        <WorkChip state={look.state} who={joined ? short(look.worker, look.mine) : null} />
       )}
       {look.problem ? (
         <ToneChip tone="red" icon={<CircleAlert />}>
@@ -118,8 +147,40 @@ function RowChips({ look }: { readonly look: RowLook }) {
           {tb('flag.restricted')}
         </ToneChip>
       ) : null}
-      {look.worker ? <WorkerMark name={look.worker} mine={look.mine} /> : null}
+      {look.worker && !joined ? <WorkerMark name={look.worker} mine={look.mine} /> : null}
     </span>
+  )
+}
+
+/**
+ * S5 N25 (picture floor-team) — what a person has, in chips: the baskets they work on (▶; paused: ‖), the ones given to them today (the
+ * hand on the first), another team's basket (never named), Free, or Not signed in today (dashed). Codes, never a count.
+ */
+export function PersonChips({ person }: { readonly person: Pick<HandPersonRow, 'working' | 'given' | 'elsewhere' | 'free' | 'away'> }) {
+  const tb = useT(BASKET_NS)
+  return (
+    <>
+      {person.working.map((one) => (
+        <ToneChip key={one.code} tone={one.paused ? 'yellow' : 'cyan'} icon={one.paused ? <Pause /> : <Play />}>
+          <bdi>{basketNameOf(one.code)}</bdi>
+        </ToneChip>
+      ))}
+      {person.given.map((code, index) => (
+        <ToneChip key={code} tone="violet" icon={index === 0 ? <Hand /> : undefined}>
+          <bdi>{basketNameOf(code)}</bdi>
+        </ToneChip>
+      ))}
+      {person.elsewhere ? <ToneChip tone="slate">{tb('give.elsewhere')}</ToneChip> : null}
+      {person.away ? (
+        <ToneChip tone="slate" className="is-away">
+          {tb('leader.away')}
+        </ToneChip>
+      ) : person.free ? (
+        <ToneChip tone="emerald" icon={<Check />}>
+          {tb('give.free')}
+        </ToneChip>
+      ) : null}
+    </>
   )
 }
 

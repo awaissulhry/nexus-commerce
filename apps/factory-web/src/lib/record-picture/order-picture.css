@@ -21,6 +21,27 @@
   margin: 0;
   color: var(--nds-text-2);
 }
+.fw-opic-changed {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  padding: var(--nds-space-2) 0;
+}
+.fw-opic-changed > svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--nds-text-2);
+}
+.fw-opic-changed > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-opic-changed small {
+  display: block;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
 .fw-opic-head {
   margin: 0 0 var(--nds-space-6);
   padding: 0;

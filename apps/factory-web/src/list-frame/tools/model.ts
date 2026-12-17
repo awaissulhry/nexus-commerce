@@ -216,6 +216,7 @@ export function failureKey(reason: string | null): string {
   if (/no longer have the right/i.test(text)) return 'tools.job.why.noRight'
   if (/more than [\d,.]+ rows/i.test(text)) return 'tools.job.why.tooMany'
   if (/larger than/i.test(text)) return 'tools.job.why.tooLarge'
+  if (/too many orders or people/i.test(text)) return 'tools.job.why.searchTooWide' // S5 N26: Who had what
   if (/stopped/i.test(text)) return 'tools.job.why.stopped'
   if (/selected rows/i.test(text)) return 'tools.job.why.selected'
   return 'tools.job.why.other'

@@ -352,6 +352,7 @@ describe('model ownership', () => {
       'OrderPortalPerson', // owr-b-1 DB-A: the portal people of an order (chat.json)
       'OrderPriceAcceptance', // B-OM-019: a price difference accepted by hand (sales-brand-prices.json)
       'OrderPrint', // owb-b1: a print of an order's work papers (production.json)
+      'OrderSeen', // N15 (s3-page): when a person last opened an order or a request (sales.json)
       'OrderStructure', // owb-ssw: an order structure (structures.json)
       'OrderStructureOverride', // owb-ssw: one order's structure by hand (structures.json)
       'OrderStructureRule', // owb-ssw: a rule that gives an order line its structure (structures.json)

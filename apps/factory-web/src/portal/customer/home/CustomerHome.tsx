@@ -9,8 +9,8 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { pageBuilt } from '../../shell/nav/portal-nav'
 import { usePortalTasks } from '../../shell/PortalShell'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
-import { answerApproval, approvalFileBytes, fetchApproval, fetchHomeOrders, type ApprovalRead, type HomeOrdersRead } from './api'
-import { answerProblem, answerRefusal, approvalIds, isPdf, isPicture, neighbourOf, NS, orderCountsOf, orderWaitsOf, requestHeld, taskWaitsOf, tilesOf, waitingCountOf, workCardsOf } from './model'
+import { answerApproval, approvalFileBytes, fetchApproval, fetchHomeOrders, fetchOrdersWait, type ApprovalRead, type HomeOrdersRead } from './api'
+import { answerProblem, answerRefusal, approvalIds, homeWaitsOf, isPdf, isPicture, neighbourOf, NS, orderCountsOf, requestHeld, taskWaitsOf, tilesOf, workCardsOf } from './model'
 import { homeBandOf, hourIn } from './band'
 import { CustomerHomeView } from './view/CustomerHomeView'
 import type { ApproveDialogModel } from './view/ApproveDialog'
@@ -66,6 +66,8 @@ function HomeContainer() {
 
   // ── the customer's own orders (one read: the tiles, the cards and what the orders need) ──
   const [orders, setOrders] = useState<{ state: Async; value: HomeOrdersRead | null }>({ state: seesOrders ? 'loading' : 'ready', value: null })
+  // N14: the server's own count over every order, only when there are more orders than one read holds (its rows carry theirs otherwise).
+  const [allOrders, setAllOrders] = useState<number | null>(null)
   const reading = useRef<AbortController | null>(null)
   const readOrders = useCallback(() => {
     if (!seesOrders) return
@@ -74,7 +76,13 @@ function HomeContainer() {
     reading.current = control
     fetchHomeOrders(api, { drafts: mayDraft }, control.signal).then(
       (value) => {
-        if (!control.signal.aborted) setOrders({ state: 'ready', value })
+        if (control.signal.aborted) return
+        setOrders({ state: 'ready', value })
+        if (value.items.filter((row) => row.kind !== 'DRAFT').length >= value.count) return setAllOrders(null)
+        fetchOrdersWait(api, control.signal).then(
+          (count) => (control.signal.aborted ? undefined : setAllOrders(count)),
+          () => undefined, // the number read before stays; the next news reads it again
+        )
       },
       () => {
         // A read again that fails keeps what was read (offline); a first read that fails says so (never an empty list).
@@ -191,9 +199,15 @@ function HomeContainer() {
 
   // ── the model ──
   const queue = approvalIds(tasks.model.groups)
-  const waitingRows = [...(seesOrders ? orderWaitsOf(orders.value, prefix, locale) : []), ...(tasks.model.state === 'loading' ? [] : taskWaitsOf(tasks.model.groups, seesApprovals, seesOrders ? orders.value : null))]
+  // N14 (owner round 2026-12-17, Session 3): ONE number — the orders' windows, the lists and Home count the same things.
+  const { rows: waitingRows, count: waitingCount } = homeWaitsOf({
+    orders: seesOrders ? orders.value : null,
+    tasks: tasks.model.state === 'loading' ? [] : taskWaitsOf(tasks.model.groups, seesApprovals, seesOrders ? orders.value : null),
+    prefix,
+    locale,
+    allOrders,
+  })
   const waitingState: Async = tasks.model.state === 'loading' || (seesOrders && orders.state === 'loading') ? 'loading' : tasks.model.state === 'error' || (seesOrders && orders.state === 'error') ? 'error' : 'ready'
-  const waitingCount = waitingCountOf(waitingRows)
   // New order for who may order and for who keeps drafts (the brand's Designer starts one there); nothing is sent from a preview.
   const newOrderHref = (buyer || mayDraft) && pageBuilt('orders.new') && !preview ? `${prefix}/orders/new` : null
 

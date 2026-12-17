@@ -1,3 +1,4 @@
+import { OTHER_RUNNING } from '@nexus/factory-domain/production/terminal/rules'
 import type { CommandCaller } from '../../../core/command'
 import { prefetchTrack } from '../history/track'
 import { startOperationFor, type TimingInput } from '../terminal/timing'
@@ -15,7 +16,8 @@ import { handEntry, type HandEntryInput } from './entry'
  *                give it first (the give pauses it for them).
  *   the history  STARTED_FOR, in the START's own transaction
  *
- * Online and from the offline queue (production.scan.onBehalfStart), keyed `<device>.<clientScanId>` as a START.
+ * Online and from the offline queue (production.scan.onBehalfStart), keyed `<device>.<clientScanId>` as a START. From the queue nobody
+ * can be asked, so the entry's own reason also pauses their other running work first (as ./entry.ts does for the own-team warnings).
  */
 
 export interface StartForInput extends HandEntryInput {
@@ -28,6 +30,7 @@ export async function startFor(caller: CommandCaller, input: StartForInput, opti
   const entry = await handEntry(caller, input, options)
   // What the history's row needs that the floor role cannot read, read before the command opens (none in the office).
   const track = entry.basket ? await prefetchTrack(caller, { workOrderIds: [entry.basket.workOrderId], bundleIds: [entry.basket.id] }) : undefined
+  const override = options.queued ? { codes: [...new Set([...(entry.override?.codes ?? []), OTHER_RUNNING])], reason: entry.override?.reason ?? entry.onBehalf.reason } : entry.override
   const start: TimingInput = {
     clientScanId: input.clientScanId,
     ...(input.code !== undefined ? { code: input.code } : {}),
@@ -35,7 +38,7 @@ export async function startFor(caller: CommandCaller, input: StartForInput, opti
     ...(input.workOrderOperationId !== undefined ? { workOrderOperationId: input.workOrderOperationId } : {}),
     ...(input.kindReason !== undefined ? { kindReason: input.kindReason } : {}),
     ...(input.occurredAt !== undefined ? { occurredAt: input.occurredAt } : {}),
-    ...(entry.override ? { override: entry.override } : {}),
+    ...(override ? { override } : {}),
   }
   return startOperationFor(caller, start, { ...entry.onBehalf, checks: entry.checks, track }, entry.officeSiteId ? { officeSiteId: entry.officeSiteId } : {})
 }

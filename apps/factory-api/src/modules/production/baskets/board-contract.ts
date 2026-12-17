@@ -62,9 +62,10 @@ export const basketRow = output({
 /**
  * S5 N25 (G1): a row of the team read — who it is given to today (a name only where the site names workers; `mine`: the leader), and the
  * give itself, so the row's take back knows it (POST /production/dispatch/assignments/:assignmentId/withdraw with `version`;
- * `wholeStep`: the give names no basket, it is taken back whole). null: given to nobody today.
+ * `wholeStep`: the give names no basket, it is taken back whole), `at` when (null: before the history began) and `by` the worker who gave
+ * it (null: the office). null: given to nobody today.
  */
-export const teamBasketRow = basketRow.extend({ givenTo: output({ name: z.string(), mine: z.boolean(), assignmentId: id(), version: z.number().int(), wholeStep: z.boolean() }).nullable() })
+export const teamBasketRow = basketRow.extend({ givenTo: output({ name: z.string(), mine: z.boolean(), assignmentId: id(), version: z.number().int(), wholeStep: z.boolean(), at: instant().nullable(), by: z.string().nullable() }).nullable() })
 
 /** One basket as a board card: the row and its customer, team, progress and late warning (the worker is the row's). */
 export const basketCard = basketRow.extend({
@@ -192,9 +193,10 @@ export const teamContract = defineContract({
        * P fsteps.js:145 whoHas): `elsewhere` — the person holds no basket of this team but works one of ANOTHER team now (running or
        * paused); that basket is never named (no code, no fact of it: the other team's work stays its own, the lead 12-03). S5 N25 (G7):
        * `working` and `given` — the CODES of the team's baskets they work on and were given today (never a count of a person: Statuto
-       * art. 4), `signedIn` — signed in on a device today; empty and null where the site names no worker.
+       * art. 4), `signedIn` — signed in on a device today, `signedInAt` — their first sign-in of today; empty and null where the site
+       * names no worker.
        */
-      people: z.array(output({ key: z.string(), name: z.string().nullable(), holds: output({ bundleId: id(), code: z.string() }).nullable(), elsewhere: z.boolean(), working: z.array(z.string()), given: z.array(z.string()), signedIn: z.boolean().nullable() })),
+      people: z.array(output({ key: z.string(), name: z.string().nullable(), holds: output({ bundleId: id(), code: z.string() }).nullable(), elsewhere: z.boolean(), working: z.array(z.string()), given: z.array(z.string()), signedIn: z.boolean().nullable(), signedInAt: instant().nullable() })),
       /** Team members not signed in to any device now (a count, never who); owb-fl-lm4: the leader's own number for today once set. */
       missing: z.number().int(),
       /** owb-fl-lm4: `missing` is the leader's number for today (− / + on the Team card), not the counted one. */

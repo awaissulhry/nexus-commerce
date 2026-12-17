@@ -106,6 +106,11 @@ import { filesAnswerOfDesign } from '../files-answer' // owr-s2-27: the Files ta
 import { BandPeople, BandPicture, BandTags, useBackWords } from '../band/view/BandParts'
 import { OrderActWindows } from '../band/ActWindows'
 import { useFlowWords } from '../flow-words'
+import { useMessageWords } from '../../../../../lib/order-message/words' // N15 (owner round 2026-12-17, Session 3)
+import { pictureChangeOf } from '../../../../../lib/order-message/model' // N9
+import { WaitsButton } from '../../../../../lib/order-waits/view/WaitsButton' // N14
+import { WaitsWindow } from '../../../../../lib/order-waits/view/WaitsWindow'
+import { waitCountsOf } from '../../../../../lib/order-waits/model'
 import { orderTitleWith } from '../../../../../lib/order-cells/order-title' // owr-s2-36 step 2: the ONE "<number> · <subject>" rule
 import { PeopleCard } from './overview/PeopleCard'
 import { FloorChatDoor } from '../../../../_shared/chat-panel/FloorChatDoor' // session 5 N23
@@ -219,6 +224,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   const d = useT(DEPTH) // B-W2b-323
   const locale = useLocale()
   const { toast } = useToast() // gh-s1-words (A16): Copy the number says it
+  const m = useMessageWords() // N15 (Session 3)
   const frameRef = useRef<RecordFrameState | null>(null) // F-OP-102: the frame's doors for the band's ⋯ (FrameBridge fills it)
   const [stepOpen, setStepOpen] = useState(false) // N16 (Session 3): Move to a step…
   const shellSlot = useBandSlot() // owb-of-lm20: the shell's Live, placed on the Overview by the design band's page (owr-s2-25: no Print)
@@ -320,8 +326,11 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   // F-OP-301 (walk #1): the same call Overview's card and the Changes tab make (orderWaitingOf), so the three agree.
   const waiting = orderWaitingOf(order, model, locale)
   const waitingCard = production?.headline && waiting.status === 'ready' ? waiting.card : null
-  const changesCount = waitingCard ? changesBadgeOf(waitingCard) : null
-  const changesDot = waitingCard ? changesDotOf(waitingCard) : false
+  // N14 (Session 3): the Changes tab counts the order's own waiting rows — the ones for this reader (yellow), else the ones that wait on
+  // the customer (grey) — the same rows as the band's button, its window and the list's chip. An older answer without them: as before.
+  const waitRows = model.page?.waits.rows ? waitCountsOf(model.page.waits.rows) : null
+  const changesCount = waitRows ? waitRows.forYou || waitRows.onOther : waitingCard ? changesBadgeOf(waitingCard) : null
+  const changesDot = waitRows ? waitRows.forYou > 0 : waitingCard ? changesDotOf(waitingCard) : false
   // ---- end F-OP-117
   // ---- owr-s2-27 (look round 3 r3b; prototype rec.js:54 orderTabsOf + :22 recTabs): on the real page a count that NEEDS you is a chip
   // of the design's tone after the words — the customer tabs' own part (NeedTabLabel, owr-s2-29), one way for both pages: Changes yellow
@@ -486,6 +495,8 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
         ...(firstWorkOrder && model.workOrderActs?.can.planning && !isFinal(order) ? [{ id: 'planning', label: t('wo.link.planning'), href: planningHref(model.prefix, firstWorkOrder.id) }] : []),
     ],
     copy: [
+        // N15 (owner round 2026-12-17, Session 3): the reader's own mark — the order's row is bold again until they open it.
+        ...(model.page?.mark ? [{ id: 'mark', label: m(model.page.unread ? 'mark.read' : 'mark.unread'), onSelect: () => model.page?.mark?.(!model.page.unread) }] : []),
         {
           id: 'copy',
           label: t('action.copyNumber'),
@@ -565,6 +576,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
                     choices={model.flow.picture.choices}
                     upload={model.flow.picture.upload ?? null /* owr-s2-13 (step 3) */}
                     onSaved={actions?.flow?.onPictureSaved}
+                    changed={pictureChangeOf(order) /* N9 (Session 3) */}
                   />
                 ),
               }
@@ -618,6 +630,8 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
               {isMadeToMeasure(order) && <Tag tone="neutral">{t('record.madeToMeasure')}</Tag>}
             </>
           ),
+          // N14 (Session 3): first among the acts — "2 things wait for you", then "3 wait on <customer>"; both open the ONE window.
+          ...(model.page ? { lead: <WaitsButton waits={model.page.waits.rows} side="office" other={model.page.waits.other} onOpen={model.page.waits.onShow} /> } : {}),
           // Session 5 N23 (Owner round 2026-12-17): "Chat with the floor" stands before the main button of the design's band.
           primary: model.flow ? (
             <>
@@ -797,6 +811,13 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
         />
       )}
       <FloorDoneWindow model={model.floorAsks} actions={actions?.floorAsks} />
+      {/* N14 (owner round 2026-12-17, Session 3): "Things that wait" — the ONE window, mounted once for the page. */}
+      {model.page ? (
+        <WaitsWindow
+          model={{ open: model.page.waits.open, side: 'office', order: order.number, subject, other: model.page.waits.other, waits: model.page.waits.rows }}
+          actions={{ onClose: model.page.waits.onClose, doors: model.page.waits.doors, ...(model.page.waits.onAllChanges ? { onAllChanges: model.page.waits.onAllChanges } : {}) }}
+        />
+      ) : null}
       {/* F-OM-101 / 201: the payment plan's windows (Waive…, Open for payment, every hand act, Undo this payment…), mounted ONCE for the
           page — the GateDialogs pattern. */}
       <MoneyDialogs order={order} model={model} actions={actions} />

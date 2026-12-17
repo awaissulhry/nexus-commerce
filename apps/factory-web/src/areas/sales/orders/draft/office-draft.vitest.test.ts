@@ -108,7 +108,7 @@ describe('od-fx8 — the walk of the office draft (W-02, W-05, W-06, W-08, W-10,
   })
 
   it('W-06: Make style draft… needs only the styles right — the Production manager has it while the order is read-only', () => {
-    expect(src('./view/OfficeDraftView.tsx')).toContain("const bandMore: MenuItemDef[] = model.mayStyles ? [{ id: 'style-draft'")
+    expect(src('./view/OfficeDraftView.tsx')).toContain("...(model.mayStyles ? [{ id: 'style-draft'") // N15 (Session 3; pin moved): the reader's own mark follows it in the same list
     expect(draw('reader-styles')).toContain(td('en')('save.readonly')) // Confirm still held for the reader
   })
 

@@ -51,11 +51,13 @@
     "none": "No date"
   },
   "field": {
+    "act": "What",
     "action": "Buy or make",
     "answerDue": "Answer due",
     "approval": "Approval",
     "askedBy": "Asked by",
     "back": "Expected back",
+    "basket": "Basket",
     "blocked": "Blocked",
     "blockedBy": "Blocked by",
     "brand": "Brand",
@@ -117,6 +119,7 @@
     "owner": "Person",
     "part": "Part",
     "period": "Period",
+    "person": "Person",
     "photo": "Photo",
     "place": "Place",
     "placed": "Placed on",

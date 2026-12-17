@@ -93,6 +93,14 @@ export const manifest = defineManifest({
   // "I paid" notices (read: orders.view, the amount only with the price grain; answer: payments.record over the order); Download
   // all (the Files tab's walled set as ONE zip); and "Give to the designer" for many orders at once (orders.manage over each).
   'GET /sales/orders/sheet': ORDER_READ,
+  // N15 (owner round 2026-12-17, Session 3 PR 2): not read — a person marks what THEY have opened, of the orders they see (the sheet's own
+  // rule, ids in SQL); the mark is theirs alone, nobody else reads it.
+  'POST /sales/orders/seen-many': ORDER_READ,
+  'POST /sales/orders/unread-many': ORDER_READ,
+  'POST /sales/orders/:orderId/seen': ORDER_READ,
+  'POST /sales/orders/:orderId/unread': ORDER_READ,
+  'POST /sales/order-requests/:requestId/seen': ORDER_READ,
+  'POST /sales/order-requests/:requestId/unread': ORDER_READ,
   'GET /sales/orders/requests/:requestId/band': ORDER_READ,
   'POST /sales/orders/:orderId/restrict': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   'GET /sales/orders/:orderId/payment-notices': { audiences: ['office'], permission: 'orders.view', scope: 'record' },

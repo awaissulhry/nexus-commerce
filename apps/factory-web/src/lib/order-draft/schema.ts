@@ -8,6 +8,8 @@ import { PROBLEM_CODES } from '@nexus/factory-domain/sales/portal-ordering/rules
 // owb-po3: the ONE lines table's shapes (own columns, a line taken out) — read as optional until the server's owb-po1 lands.
 import { recordOwnColumnsSchema, removedLineSchema } from '../order-lines/schema'
 import { browserAddress } from '../api/browser-address' // owb-po-lm2c: a line picture's address
+import { messageFields } from '../order-message/schema' // N32, N9 (owner round 2026-12-17, Session 3)
+import { waitsField } from '../order-waits/schema' // N14
 
 /**
  * The ONE draft order's record (THE SIMPLE ORDER START, od-w1.1): the shapes both doors read — the portal's
@@ -337,6 +339,8 @@ export const requestSchema = z.object({
   /** owr-s1-p4 (S2's yes 12-04): the customer's production share level, as on its order; absent: older (then nothing is hidden). */
   productionLevel: z.enum(PRODUCTION_SHARE_LEVELS).optional().catch(undefined),
   // ---- end F-CP-154
+  ...messageFields, // N32, N9 (Session 3 PR 2, contract § 9.1): the order as a message, who chose its picture
+  ...waitsField, // N14: what waits on a Sent order, and for whom
   /** Session 2 PR 2: the lines grid's columns on this draft (null: as they start); absent: an older answer. */
   lineLayout: lineLayoutSchema.nullable().optional().catch(undefined),
 })

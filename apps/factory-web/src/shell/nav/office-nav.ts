@@ -522,6 +522,7 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   // owb- S5 (fl9): Production › Baskets board and Chains (flipped from DECLARED_PAGES at the land).
   '/production/baskets',
   '/production/chains',
+  '/production/history', // S5 N26
   // owb- S3 (ss7, ss8): Production › Teams and Production › Settings › Order structures (flipped at the lead's end PR).
   '/production/teams',
   '/production/order-structures',

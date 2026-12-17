@@ -57,10 +57,14 @@ import { BookBulkSelect } from './view/BookBulk' // owr-s2-7 step 1
 // ---- owb-po7b (po7.1): S2's ONE sheet part, kind `portal` (no index.ts: imported from its files), through this page's adapter.
 import { OrdersSheet } from '../../../lib/orders-sheet/view/OrdersSheet'
 import { SheetPicturesProvider } from '../../../lib/orders-sheet/pictures'
-import { askCellsOf, lastChangeOf, onePieceCellOf, parseTarget, piecesOf, sizesFromText } from '../../../lib/orders-sheet/rows'
+import { askCellsOf, lastChangeOf, markPlanOf, onePieceCellOf, parseTarget, piecesOf, sizesFromText } from '../../../lib/orders-sheet/rows'
 import type { SheetColumnId, SheetCommit, SheetCommitAnswer, SheetTabTone } from '../../../lib/orders-sheet/model'
 import { inquiryIdOfKey, isInquiryKey, isPortalSheetFilter, lineIdOfKey, PORTAL_COLUMNS_KEY, PORTAL_SHEET_COLUMNS, PORTAL_SHEET_FILTERS, sheetOrdersOf, sheetOrdersOfInquiries, tabHolds, type PortalSheetFilter } from './sheet/adapter'
 import { requestHref } from '../requests/model' // owb-po-f4b: a request row's page
+import { MARK_MANY_MAX, markOrder, markOrders } from '../../../lib/order-seen/api' // N15 (Session 3 PR 2)
+import { withWaitsOpen } from '../../../lib/order-waits/model' // N14
+import { pictureSetSeen, type PictureChange } from '../../../lib/record-picture/changed' // N9
+import { pictureChangeOf } from '../../../lib/order-message/model'
 import { ViewSwitch } from './sheet/view/SheetParts'
 import { addCustomLine, changeCustomLine, changeHeader, changeLine, createDraft } from '../neworder/api'
 // ---- end owb-po7b
@@ -186,8 +190,19 @@ function ListContainer() {
     }
   }, [rows])
 
+  // N9 (owner round 2026-12-17, Session 3 PR 2; contract § 9.4): somebody chose another picture of an order — its row's pictures read again in place.
+  const rereadPictures = useCallback(() => {
+    fetchSheet(api, { chip: chipNow, q, ...(frame.me.permissions.includes('portal.orderDrafts.edit') ? { drafts: true } : {}) })
+      .then((next) => {
+        const fresh = new Map(next.items.map((row) => [row.id, row]))
+        setRows((current) => current.map((row) => (fresh.has(row.id) ? { ...row, pictures: fresh.get(row.id)!.pictures } : row)))
+      })
+      .catch(() => undefined)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, q, chipNow])
   usePortalLive({
     onChange: (change) => {
+      if (pictureSetSeen('portal', change)) rereadPictures()
       // B-TH-223: a request of this customer moved (our answer, a quote, its order): its row reads again in place.
       if (change.type.startsWith('inquiry.')) void loadRequests()
     },
@@ -291,7 +306,7 @@ function ListContainer() {
       .catch(() => setOrderers(whoMayOrder(null, frame.me.user.id, admins)))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keepsOnly, orderers, api])
-  const [picture, setPicture] = useState<{ page: RowPage; number: string; subject: string | null; version: number; fileId: string | null; choices: PictureChoice[] } | null>(null)
+  const [picture, setPicture] = useState<{ page: RowPage; number: string; subject: string | null; version: number; fileId: string | null; choices: PictureChoice[]; changed: PictureChange | null /* N9 */ } | null>(null)
   const [draftsBusy, setDraftsBusy] = useState(false)
   const drafts = draftsOf(rows)
   const heldOffline = offline ? t('held.offline') : null
@@ -406,10 +421,10 @@ function ListContainer() {
         const files = record.request.files ? [...record.request.files.logos, ...record.request.files.references] : []
         const choices = files.filter((file) => file.contentType.startsWith('image/') || file.contentType === 'application/pdf').map((file) => ({ fileId: file.id, name: file.originalName ?? '—', kind: pictureKindOf({ type: file.contentType, name: file.originalName ?? '' }), small: null }))
         // owr-s2-22: a sent order's own number ("Your order 7", the row's); a draft none (D7) — "Your order".
-        setPicture({ page, number: order.yourNumber ? order.yourNumber.words[locale === 'it' ? 'it' : 'en'] : ts('ordersSheet.yourOrder'), subject: subjectOf(record.request.subject), version: record.request.version, fileId: record.request.picture?.fileId ?? null, choices })
+        setPicture({ page, number: order.yourNumber ? order.yourNumber.words[locale === 'it' ? 'it' : 'en'] : ts('ordersSheet.yourOrder'), subject: subjectOf(record.request.subject), version: record.request.version, fileId: record.request.picture?.fileId ?? null, choices, changed: pictureChangeOf(record.request) })
       } else {
         const record = await fetchOrder(api, page.id)
-        setPicture({ page, number: order.yourNumber ? order.yourNumber.words[locale === 'it' ? 'it' : 'en'] : ts('ordersSheet.yourOrder'), subject: subjectOf(record.order.subject), version: record.order.version, fileId: null, choices: [] })
+        setPicture({ page, number: order.yourNumber ? order.yourNumber.words[locale === 'it' ? 'it' : 'en'] : ts('ordersSheet.yourOrder'), subject: subjectOf(record.order.subject), version: record.order.version, fileId: record.picture?.fileId ?? null, choices: [], changed: pictureChangeOf(record) })
       }
     } catch (error) {
       setNotice(refusalWords(error))
@@ -565,6 +580,21 @@ function ListContainer() {
     }
     void load()
   }
+  // ---- N15 (owner round 2026-12-17, Session 3 PR 2): "Mark as not read" / "Mark as read" — the rows follow at once; a refusal puts them back.
+  const mayMark = !frame.me.preview
+  const markRows = (chosen: readonly OrderRow[], unread: boolean) => {
+    const rowsToMark = chosen.filter((row) => row.kind !== 'DRAFT' && pageOf(row) !== null).slice(0, MARK_MANY_MAX)
+    if (!mayMark || rowsToMark.length === 0) return
+    const before = new Map(rowsToMark.map((row) => [row.id, row]))
+    setRows((current) => current.map((row) => (before.has(row.id) ? { ...row, unread, ...(unread || !row.news ? {} : { news: { newOrder: false, newFiles: 0, newMessages: 0 } }) } : row)))
+    const one = rowsToMark[0]!
+    void (rowsToMark.length === 1 ? markOrder(api, 'portal', one.kind === 'ORDER' ? 'ORDER' : 'REQUEST', pageOf(one)!.id, unread) : markOrders(api, 'portal', rowsToMark.map((row) => pageOf(row)!.id), unread)).catch((error: unknown) => {
+      setRows((current) => current.map((row) => (before.has(row.id) ? { ...row, unread: before.get(row.id)!.unread, news: before.get(row.id)!.news } : row)))
+      setNotice(refusalWords(error))
+    })
+    if (chosen.length > MARK_MANY_MAX) setNotice(ts('ordersSheet.markMany', { max: MARK_MANY_MAX }))
+  }
+  // ---- end N15
   /** A door of the sheet (`act:key`): the order's page, its chat, the design, the picture, a line to add, the bin, Send…. */
   const openTarget = (target: string) => {
     const { act, key } = parseTarget(target)
@@ -585,6 +615,10 @@ function ListContainer() {
     else if (act === 'send') void openReview([row.id])
     else if (act === 'addLine' && row.kind === 'DRAFT') router.push(`${frame.prefix}/orders/new?draft=${encodeURIComponent(row.id)}`)
     else if (act === 'chat' && href) router.push(`${href}?thread=open`)
+    // N14, N15 (Session 3 PR 2): "N for you" (the order with its window open) · "1 new file" (its Files) · the mark
+    else if (act === 'waits' && href) router.push(withWaitsOpen(href))
+    else if (act === 'files' && href) router.push(`${href}?tab=files`)
+    else if (act === 'mark') markRows([row], !row.unread)
     else if (href) router.push(href)
   }
   // owr-s2-3 (P12): + New row (a count the part follows) and Customise (the columns picked, this browser only; any failure: every column).
@@ -698,7 +732,7 @@ function ListContainer() {
   // portal columns and "Download (Excel)" stay (the List shows the columns; the band and Export keep the file).
   // owb-po-f4b: the requests written like an e-mail come first, as the List shows them (the group, the search, the one that needs you on
   // top); the tabs count them with the rest (ONE rule).
-  const sheetCtx = { locale: locale === 'it' ? ('it' as const) : ('en' as const), t: ts, ownColumns: read?.ownColumns ?? [], mayAsk: frame.me.permissions.includes('portal.salesOrders.ask') && !frame.me.preview, mayOrder, keepsDrafts: mayDraft }
+  const sheetCtx = { locale: locale === 'it' ? ('it' as const) : ('en' as const), t: ts, ownColumns: read?.ownColumns ?? [], mayAsk: frame.me.permissions.includes('portal.salesOrders.ask') && !frame.me.preview, mayOrder, keepsDrafts: mayDraft, mayMark }
   // owr-s2-15 (C-P2): the List shows the same rows (and the same tabs) as the Sheet.
   const allSheetOrders = [...sheetOrdersOfInquiries(group, q, requests.state === 'ready' ? requests.rows : [], sheetCtx, showWithdrawn), ...sheetOrdersOf(rows, sheetCtx, showWithdrawn)]
   const sheetOrders = allSheetOrders.filter((order) => tabHolds(sheetFilter, order.life))
@@ -711,6 +745,19 @@ function ListContainer() {
     // every draft picked; its window then says who sends them (sheet.js:143).
     ...(mayOrder || mayDraft ? [{ id: 'send', words: ts('ordersSheet.sendDrafts'), icon: 'send', primary: true, ellipsis: true, countOf: (keys: readonly string[]) => keys.filter((key) => { const draft = draftOf(key); return draft !== undefined && ((draft.may?.send ?? false) || !mayOrder) }).length, run: (keys: readonly string[]) => void openReview(keys) }] : []),
     ...(mayDraft ? [{ id: 'deleteDrafts', words: ts('ordersSheet.deleteDrafts'), icon: 'trash-2', countOf: (keys: readonly string[]) => keys.filter((key) => draftOf(key)?.may?.delete ?? false).length, run: (keys: readonly string[]) => { const ids = keys.filter((key) => draftOf(key)); if (ids.length > 0) setAskDelete(ids) } }] : []),
+    // N15 (Session 3 PR 2): the bold ones read · the others not read again (at most 100; none in the office's preview).
+    ...(mayMark
+      ? ([false, true] as const).map((unread) => ({
+          id: unread ? 'markUnread' : 'markRead',
+          words: ts(unread ? 'ordersSheet.markUnread' : 'ordersSheet.markRead'),
+          icon: unread ? 'mail' : 'mail-open',
+          countOf: (keys: readonly string[]) => markPlanOf(sheetOrders, keys, unread).length,
+          run: (keys: readonly string[]) => {
+            const plan = markPlanOf(sheetOrders, keys, unread)
+            markRows(rows.filter((row) => plan.includes(row.id)), unread)
+          },
+        }))
+      : []),
     { id: 'export', words: ts('ordersSheet.export'), icon: 'download', run: () => void downloadAll() },
   ]
   // owr-s2-7 step 1: "For your customer…" — the selected confirmed and sent orders (never a draft) to ONE customer of the book.
@@ -915,6 +962,7 @@ function ListContainer() {
           subject={picture.subject}
           record={{ source: picture.page.kind === 'request' ? 'customerRequest' : 'customerOrder', recordId: picture.page.id }}
           now={{ fileId: picture.fileId, version: picture.version }}
+          changed={picture.changed}
           choices={picture.choices}
           save={orderPictureSaver(api, orderPicturePath('portal', picture.page.kind, picture.page.id))}
           upload={pictureUpload(picture.page)}

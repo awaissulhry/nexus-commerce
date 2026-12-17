@@ -620,8 +620,11 @@ export interface UndoFacts {
   readonly scans: readonly ScanFact[]
   /** The newest scan this device wrote (by server time), or null. */
   readonly latestOnDevice: string | null
-  readonly deviceId: string
+  /** null: the office (`office` says by whom). */
+  readonly deviceId: string | null
   readonly viewer: Viewer
+  /** S5 N25: the office takes back a Done for it entered: judged by who entered it, never by a tablet. */
+  readonly office?: OfficeUndoFacts | undefined
   /** The undo's own time on the device's clock (an offline queue's), or null. */
   readonly deviceTime: Date | null
   readonly now: Date
@@ -633,7 +636,28 @@ export function undoDelay(target: Pick<ScanFact, 'deviceTime' | 'serverTime'>, d
   return now.getTime() - target.serverTime.getTime()
 }
 
-/** Why the device's undo of this report is refused, or null. */
+/** S5 N25: who undoes a Done for in the office, and whether it is still the last word on the basket. */
+export interface OfficeUndoFacts {
+  /** The office user who entered it; null: it was not entered in the office (a worker's own scan, a team leader's entry on the floor). */
+  readonly enteredById: string | null
+  readonly actorId: string
+  /** Nothing was recorded on the basket at the step after it. */
+  readonly last: boolean
+}
+
+/**
+ * S5 N25 — why the office may not undo this Done for, or null: the one who entered it, before anything was recorded after it, inside the
+ * Undo time. The same rule for a report (undoRefusal) and for a second Done, which the server kept as a move (baskets/moves.ts).
+ */
+export function officeUndoRefusal(facts: OfficeUndoFacts, delayMs: number): ScanRefusal | null {
+  if (facts.enteredById === null) return refusal('NOT_YOURS', 'This Done was not entered in the office.', 'Who did it undoes it on their own phone.')
+  if (facts.enteredById !== facts.actorId) return refusal('NOT_YOURS', 'Another person entered this Done for.', 'Ask who entered it.')
+  if (!facts.last) return refusal('NOT_LAST', 'Something was recorded on this basket after it.', 'Open the basket.')
+  if (delayMs > UNDO_WINDOW_MS) return refusal('UNDO_TOO_LATE', `More than ${UNDO_WINDOW_MS / 60_000} minutes passed since it was entered: it is undone only right after it.`, 'Ask a correction instead.')
+  return null
+}
+
+/** Why the undo of this report is refused, or null (the device's own last report; `office`: a Done for entered in the office). */
 export function undoRefusal(facts: UndoFacts): ScanRefusal | null {
   const target = facts.target
   if (!target) return unknownScanRefusal()
@@ -641,12 +665,17 @@ export function undoRefusal(facts: UndoFacts): ScanRefusal | null {
   // owr-s5-ov-c1 (C15): a work order ON_HOLD lets the undo pass (isMendable).
   if (!isMendable(facts.workOrder.status)) return workOrderNotOpen(facts.workOrder)
   if (voidedIds(facts.scans).has(target.id)) return refusal('VOIDED_ALREADY', 'This report was undone or corrected already.', 'Discard it.')
-  if (target.deviceId !== facts.deviceId || !isOwn(target, facts.viewer)) {
-    return refusal('NOT_YOURS', facts.viewer.scanSubject === 'STATION' ? 'This report was taken at another station or on another tablet.' : 'This report is not yours on this tablet.', 'Ask your team leader.')
-  }
-  if (facts.latestOnDevice !== target.id) return refusal('NOT_LAST', 'Another scan on this tablet came after it: only the last one is undone.', 'Ask a correction instead.')
-  if (undoDelay(target, facts.deviceTime, facts.now) > UNDO_WINDOW_MS) {
-    return refusal('UNDO_TOO_LATE', `More than ${UNDO_WINDOW_MS / 60_000} minutes passed since the report: it is undone only right after it.`, 'Ask a correction instead.')
+  if (facts.office) {
+    const notTheirs = officeUndoRefusal(facts.office, undoDelay(target, facts.deviceTime, facts.now))
+    if (notTheirs) return notTheirs
+  } else {
+    if (target.deviceId !== facts.deviceId || !isOwn(target, facts.viewer)) {
+      return refusal('NOT_YOURS', facts.viewer.scanSubject === 'STATION' ? 'This report was taken at another station or on another tablet.' : 'This report is not yours on this tablet.', 'Ask your team leader.')
+    }
+    if (facts.latestOnDevice !== target.id) return refusal('NOT_LAST', 'Another scan on this tablet came after it: only the last one is undone.', 'Ask a correction instead.')
+    if (undoDelay(target, facts.deviceTime, facts.now) > UNDO_WINDOW_MS) {
+      return refusal('UNDO_TOO_LATE', `More than ${UNDO_WINDOW_MS / 60_000} minutes passed since the report: it is undone only right after it.`, 'Ask a correction instead.')
+    }
   }
   const taken = takenNext(facts.operations, facts.operations.find((operation) => operation.id === target.workOrderOperationId)!, standingScans(facts.scans), target.bundleId)
   if (taken) return refusal('NEXT_REPORTED', `${operationLabel(taken.next)} took this bundle already.`, 'Ask a correction instead.')

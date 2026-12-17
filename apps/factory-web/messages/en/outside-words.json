@@ -366,5 +366,42 @@
         "byYou": "Removed by you"
       }
     }
+  },
+  "order-message": {
+    "files_one": "{count} file · open it to see it big",
+    "files_other": "{count} files · open one to see it big",
+    "open": "Open {name} big",
+    "largePdf": "Large PDF: open it to see it",
+    "showAll": "Show all {count} files",
+    "fileFailed": "The file could not be opened. Try again.",
+    "mark": {
+      "unread": "Mark as not read",
+      "read": "Mark as read"
+    }
+  },
+  "order-waits": {
+    "button_one": "{count} thing waits for you",
+    "button_other": "{count} things wait for you",
+    "chip": "{count} for you",
+    "chipHint_one": "{count} thing waits for you on this order: open it",
+    "chipHint_other": "{count} things wait for you on this order: open them",
+    "window": {
+      "forYou": "Waiting for you",
+      "nothing": "Nothing waits for you on this order.",
+      "close": "Close",
+      "fold": "Fold",
+      "show": "Show"
+    },
+    "door": {
+      "other": "Open"
+    }
+  },
+  "orders-sheet": {
+    "part": {
+      "mark": {
+        "unread": "Mark as not read",
+        "read": "Mark as read"
+      }
+    }
   }
 }

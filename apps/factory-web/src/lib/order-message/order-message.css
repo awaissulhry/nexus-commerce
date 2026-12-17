@@ -1,0 +1,47 @@
+/*
+ * N32 (owner round 2026-12-17, Session 3; pictures 01, 03–06) — the message card's inside, the same on both doors (each door draws its own
+ * card round it). Layout on the DS tokens only: light and dark come from them. The room is the card's own, not the screen's (`omc`), so a
+ * docked chat re-lays it at once; the tiles are PR 1's (files-tiles.css), 200 px wide on a PC, two across on a phone.
+ */
+.fw-omc { container: omc / inline-size; display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }
+
+/* who wrote it, to whom, when */
+.fw-omc-who { display: flex; align-items: center; gap: var(--nds-space-12); min-width: 0; }
+.fw-omc-face { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--nds-grid-tone-blue-bg); color: var(--nds-grid-tone-blue-fg); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-bold); }
+.fw-omc-face.is-customer { background: var(--nds-grid-tone-orange-bg); color: var(--nds-grid-tone-orange-fg); }
+.fw-omc-names { display: flex; flex: 1; flex-direction: column; gap: var(--nds-space-2); min-width: 0; overflow-wrap: anywhere; }
+.fw-omc-names strong { color: var(--nds-text-strong); font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-semibold); }
+.fw-omc-to,
+.fw-omc-when,
+.fw-omc-quiet { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.fw-omc-when { flex: none; font-variant-numeric: tabular-nums; }
+
+/* the letter: the subject, the whole text, the lines in the customer's own words */
+.fw-omc-letter { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; max-width: 80ch; overflow-wrap: anywhere; }
+.fw-omc-letter p { margin: 0; }
+.fw-omc-subject { color: var(--nds-text-strong); font-size: var(--nds-font-size-lg); font-weight: var(--nds-font-weight-semibold); line-height: 1.3; }
+.fw-omc-text { color: var(--nds-text); line-height: 1.55; white-space: pre-wrap; }
+.fw-omc-lines { display: flex; flex-direction: column; gap: var(--nds-space-6); margin: 0; padding: 0; list-style: none; line-height: 1.5; white-space: pre-wrap; }
+
+/* the files */
+.fw-omc-files { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-8); min-width: 0; }
+.fw-omc-files > .fw-ft { width: 100%; }
+.fw-omc-count { display: flex; align-items: center; gap: var(--nds-space-8); margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.fw-omc-count svg { flex: none; }
+.fw-ft-tiles.fw-omc-tiles { grid-template-columns: repeat(auto-fill, minmax(180px, 200px)); }
+.fw-omc-tiles .fw-ft-pv { height: 112px; }
+
+/* Reply, the mark */
+.fw-omc-foot { display: flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-8); min-width: 0; }
+.fw-omc-reply { color: var(--nds-primary); border-color: var(--nds-primary); }
+.fw-omc-hint { margin-left: var(--nds-space-6); }
+
+/* a phone (pictures 03, 05): the day under the name in place of "to …"; two tiles across; the buttons the full width */
+@container omc (max-width: 560px) {
+  .fw-omc-who { flex-wrap: wrap; }
+  .fw-omc-when { flex: 1 1 100%; margin-top: calc(-1 * var(--nds-space-8)); padding-left: calc(40px + var(--nds-space-12)); }
+  .fw-omc-to { display: none; }
+  .fw-ft-tiles.fw-omc-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fw-omc-foot > .nds-btn { flex: 1 1 auto; min-height: 44px; }
+  .fw-omc-hint { flex: 1 1 100%; margin-left: 0; }
+}

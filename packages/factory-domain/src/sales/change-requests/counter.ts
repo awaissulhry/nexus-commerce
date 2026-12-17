@@ -190,7 +190,8 @@ const WAITS_FOR_US: Words = Object.freeze({ it: 'Aspetta la nostra risposta', en
 const CLOSED_WORDS: Readonly<Record<'ACCEPTED' | 'REFUSED' | 'WITHDRAWN', Words>> = Object.freeze({
   ACCEPTED: { it: 'Accettata', en: 'Accepted' },
   REFUSED: { it: 'Rifiutata', en: 'Refused' },
-  WITHDRAWN: { it: 'Ritirata dal cliente', en: 'Withdrawn by the customer' },
+  // By the customer, or with its order (closed or cancelled): the state alone does not say which, so no name.
+  WITHDRAWN: { it: 'Ritirata', en: 'Withdrawn' },
 })
 
 /**
@@ -224,7 +225,7 @@ export type OfficeAnswer = 'ACCEPTED' | 'REFUSED' | 'COUNTERED'
 export function officeAnswerProblem(answer: OfficeAnswer, request: { readonly kind: OrderRequestKind; readonly status: RequestStatus }, counter: CounterState | null): Issue | null {
   const may = officeAnswersOf(request, counter)
   if (answer === 'ACCEPTED' ? may.accept : answer === 'REFUSED' ? may.refuse : may.counter) return null
-  if (request.status === 'WITHDRAWN') return { path: 'request/WITHDRAWN', message: 'The customer withdrew this request.' }
+  if (request.status === 'WITHDRAWN') return { path: 'request/WITHDRAWN', message: 'This request is withdrawn.' }
   if (request.status === 'ACCEPTED' || request.status === 'REFUSED') return { path: `request/${request.status}`, message: 'This request is already answered.' }
   if (request.status === 'OPEN') return { path: 'request/RESUME', message: 'A resume is accepted or refused: the pause is the customer’s to end.' }
   const state = counter ?? 'LAPSED'

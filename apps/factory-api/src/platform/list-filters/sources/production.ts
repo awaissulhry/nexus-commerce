@@ -3,16 +3,19 @@ import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundles/permissions'
 import { PRODUCTION_CALLS_VIEW } from '@nexus/factory-domain/production/calls/permissions'
 import { PRODUCTION_CUTTING_VIEW } from '@nexus/factory-domain/production/cutting/permissions'
+import { PRODUCTION_DISPATCH_VIEW } from '@nexus/factory-domain/production/dispatch/permissions'
 import { PRODUCTION_INSTRUCTIONS_VIEW } from '@nexus/factory-domain/production/instructions/permissions'
 import { PRODUCTION_LABOUR_VIEW } from '@nexus/factory-domain/production/labour/permissions'
 import { PRODUCTION_SCRAP_VIEW } from '@nexus/factory-domain/production/scrap/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
-import { BUNDLE_FILTERS, CALL_FILTERS, CUTTING_FILTERS, INSTRUCTION_FILTERS, LABOUR_CHANGE_FILTERS, LABOUR_QUEUE_FILTERS, LINE_DAY_FILTERS, SCRAP_FILTERS, WORK_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
+import { BUNDLE_FILTERS, CALL_FILTERS, CUTTING_FILTERS, HISTORY_FILTERS, INSTRUCTION_FILTERS, LABOUR_CHANGE_FILTERS, LABOUR_QUEUE_FILTERS, LINE_DAY_FILTERS, SCRAP_FILTERS, WORK_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
 import { officeOf as callsDoor } from '../../../modules/production/calls/access'
 import { callsOf } from '../../../modules/production/calls/reads'
 import { officeOf as cuttingDoor } from '../../../modules/production/cutorders/access'
 import { cutOrdersOf } from '../../../modules/production/cutorders/read'
 import { HIDE_CUT } from '../../../modules/production/cutting/office'
+import { historyBaskets, historyCustomers, historyOrders, historyPeople, historyTeams } from '../../../modules/production/history/filters'
+import { officeOfHistory } from '../../../modules/production/history/read'
 import { instructionsOf, officeOf as instructionsDoor } from '../../../modules/production/instructions/store'
 import { labourDoor, labourLines } from '../../../modules/production/labour/access'
 import { reworksOf, scrapOrdersOf, scrapReasonChoices, scrapScansOf, scrapStationsOf } from '../../../modules/production/scrap/filters'
@@ -75,4 +78,13 @@ export const PRODUCTION_FILTERS: readonly FilterSource[] = [
   filterSource(LABOUR_QUEUE_FILTERS, labourDoor, PRODUCTION_LABOUR_VIEW, { line: lineChoices(labourLines) }),
   filterSource(LABOUR_CHANGE_FILTERS, labourDoor, PRODUCTION_LABOUR_VIEW, { line: lineChoices(labourLines) }),
   filterSource(LINE_DAY_FILTERS, labourDoor, PRODUCTION_LABOUR_VIEW, { line: lineChoices(labourLines) }),
+  // S5 N26: Who had what. A person only where their site names its workers (production/history/filters).
+  filterSource(HISTORY_FILTERS, officeOfHistory, PRODUCTION_DISPATCH_VIEW, {
+    customer: historyCustomers,
+    order: historyOrders,
+    department: departmentChoices(PRODUCTION_DISPATCH_VIEW),
+    team: historyTeams,
+    person: historyPeople,
+    basket: historyBaskets,
+  }),
 ]

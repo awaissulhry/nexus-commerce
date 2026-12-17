@@ -15,8 +15,7 @@ import '../../basket.css'
 /**
  * owb-fl6 (design § 5zg "3. Undo"; round 36: also a give) — ONE bar at the foot of every floor page, above the dock: the basket (or
  * "3 baskets"), from → to (a department, Ready to ship, or who had it → who has it now), **Undo**, and a cross that closes it. owr-s5-2
- * step 2 (P/fsteps.js fundoBar `l.give`, undoLast: taken back to nobody): a give that nobody held before has Undo too (this phone takes
- * its give back), until its Undo time is over; then the bar says what was done, with only the cross. After an Undo
+ * step 2 (P/fsteps.js fundoBar `l.give`, undoLast: taken back to nobody): a give that nobody held before has Undo too. After an Undo
  * that came too late: "Somebody moved this basket after you. Your step stays as it is." owb-fl-f1c: an Undo with no network is saved on
  * the phone and says so; a move still waiting on the phone says Undo works once it has gone. owb-fl-lm2b (look match, P/fsteps.js
  * fundoBar `.fundo`): ONE low bar — the number in bold over "from → to" (the departments' pills), Undo and a square cross at the end.
@@ -31,6 +30,8 @@ import '../../basket.css'
  * owr-s5-19 step 3 (look rows W-97 (2), S5-13 (2); P/fsteps.js:113 fundoBar `l.give`: `pFace(id, 26)` + the first name in bold): a give's
  * "who had it → who has it" is the floor's person mark (row-words WorkerMark: the letters in their tone + the first name), on one line
  * — "PP Petra → OO Omar" — never a person icon with the whole name cut on a phone.
+ * S5 N25 (the team leader's hand acts, one Undo each): a whole order given ("3 baskets → Omar"), a take back ("Omar → taken back"), a
+ * Start for ("Started for Omar") and a Done for ("Done for Omar"); these two have a scan's Undo time.
  */
 export interface UndoBarModel {
   readonly entry: UndoEntry | null
@@ -45,14 +46,21 @@ export interface UndoBarModel {
  * "B-0405 → Tilde" (a give: the first name, owr-s5-19), "B-0405: moved on to Stitching" (a second Done), "B-0405: saved on this phone. …" (kept on the
  * phone); null when it names no place (a step with no department).
  */
+/** What the entry is about: the basket's name, or how many baskets (a move of many, a whole order given, all of a person taken back). */
+export const undoNameOf = (entry: UndoEntry, tb: Translate): string =>
+  entry.code ? basketNameOf(entry.code) : tb('undo.baskets', { count: entry.kind === 'give' ? (entry.group?.count ?? 1) : entry.kind === 'move' || entry.kind === 'takeBack' ? entry.count : 1 })
+
 /** owr-s5-19 step 14: a person's first name, as the prototype's toast and the bar's person mark (row-words WorkerMark) say it. */
 export const firstNameOf = (name: string): string => name.trim().split(/\s+/)[0] || name
 
 export function undoFloatWords(entry: UndoEntry, tb: Translate): string | null {
-  const name = entry.code ? basketNameOf(entry.code) : tb('undo.baskets', { count: entry.kind === 'move' ? entry.count : 1 })
+  const name = undoNameOf(entry, tb)
   // owr-s5-19 step 14 (P/fplus.js:229 `toast(\`${bid} → ${tPerson(who).name.split(' ')[0]}\`)`): a give names who has it by the FIRST name.
   if (entry.kind === 'give') return tb('homePage.flash.done', { code: name, dept: firstNameOf(entry.to) })
+  if (entry.kind === 'takeBack') return tb('undo.float.takenBack', { code: name, name: firstNameOf(entry.from) })
+  if (entry.kind === 'startFor') return entry.kept ? tb('homePage.flash.saved', { code: name }) : tb('undo.float.startedFor', { code: name, name: firstNameOf(entry.to) })
   if (entry.kind === 'move' ? (entry.kept?.length ?? 0) > 0 : Boolean(entry.kept)) return tb('homePage.flash.saved', { code: name })
+  if (entry.kind === 'done' && entry.forPerson) return tb('undo.float.doneFor', { code: name, name: firstNameOf(entry.forPerson) })
   if (entry.toReady) return tb('homePage.flash.ready', { code: name })
   if (!entry.to) return null
   if (entry.kind === 'done' && entry.groupId) return tb('homePage.flash.moved', { code: name, dept: entry.to.shortName })
@@ -62,8 +70,8 @@ export function undoFloatWords(entry: UndoEntry, tb: Translate): string | null {
 export function UndoBar({ model, onUndo, onClose }: { readonly model: UndoBarModel; readonly onUndo: () => void; readonly onClose: () => void }) {
   const tb = useT(BASKET_NS)
   const { entry } = model
-  // owr-s5-2: a give nobody held has Undo too, while its Undo time lasts (the store marks it `expired` after); owr-s5-10: a Done the same.
-  const canUndo = entry !== null && (entry.kind === 'move' || (entry.kind === 'give' && entry.backTo !== null) || entry.expired !== true)
+  // owr-s5-10: a Done (S5 N25: a Start for) has Undo while its Undo time lasts (the store marks it `expired` after); the others always.
+  const canUndo = entry !== null && !((entry.kind === 'done' || entry.kind === 'startFor') && entry.expired === true)
   // owr-s5-17: the short floating line while the change is new (P toast, 2.6 s).
   const floating = useFloatShown(entry ? (model.at ?? null) : null)
   const floatWords = floating && entry ? undoFloatWords(entry, tb) : null
@@ -78,21 +86,9 @@ export function UndoBar({ model, onUndo, onClose }: { readonly model: UndoBarMod
       {entry ? (
         <span className="fw-bk-undo-what">
           {/* owr-s5-17 (look row W-82 (4)): the basket's name "B-0001J1" (the paper's), never its card code */}
-          <bdi className="fw-bk-code">{entry.kind === 'move' ? (entry.code ? basketNameOf(entry.code) : tb('undo.baskets', { count: entry.count })) : basketNameOf(entry.code)}</bdi>
+          <bdi className="fw-bk-code">{undoNameOf(entry, tb)}</bdi>
           <span className="fw-bk-undo-way">
-            {entry.kind !== 'give' ? (
-              <>
-                {entry.from ? <DockChip dept={entry.from} /> : null}
-                <ArrowRight className="fw-bk-mirror" aria-hidden="true" />
-                {entry.toReady || entry.to ? <DockChip dept={entry.toReady ? null : entry.to} ready={tb('state.READY')} /> : null}
-              </>
-            ) : (
-              <>
-                {entry.from ? <WorkerMark name={entry.from} /> : null}
-                <ArrowRight className="fw-bk-mirror" aria-hidden="true" />
-                <WorkerMark name={entry.to} />
-              </>
-            )}
+            <UndoWay entry={entry} />
           </span>
         </span>
       ) : null}
@@ -107,4 +103,51 @@ export function UndoBar({ model, onUndo, onClose }: { readonly model: UndoBarMod
       </span>
     </div>
   )
+}
+
+/** Where it went: a department → a department (a move, a Done), a person → a person (a give), a person alone (a hand act). */
+function UndoWay({ entry }: { readonly entry: UndoEntry }) {
+  const tb = useT(BASKET_NS)
+  const arrow = <ArrowRight className="fw-bk-mirror" aria-hidden="true" />
+  switch (entry.kind) {
+    case 'give':
+      return (
+        <>
+          {entry.from ? <WorkerMark name={entry.from} /> : null}
+          {arrow}
+          <WorkerMark name={entry.to} />
+        </>
+      )
+    case 'takeBack':
+      return (
+        <>
+          <WorkerMark name={entry.from} />
+          {arrow}
+          <span>{tb('undo.way.takenBack')}</span>
+        </>
+      )
+    case 'startFor':
+      return (
+        <>
+          <span>{tb('undo.way.startedFor')}</span>
+          <WorkerMark name={entry.to} />
+        </>
+      )
+    default:
+      // Done for a person: whose work it was (the team's read names no next step: the list, read again, shows where it stands).
+      if (entry.kind === 'done' && entry.forPerson)
+        return (
+          <>
+            <span>{tb('undo.way.doneFor')}</span>
+            <WorkerMark name={entry.forPerson} />
+          </>
+        )
+      return (
+        <>
+          {entry.from ? <DockChip dept={entry.from} /> : null}
+          {arrow}
+          {entry.toReady || entry.to ? <DockChip dept={entry.toReady ? null : entry.to} ready={tb('state.READY')} /> : null}
+        </>
+      )
+  }
 }

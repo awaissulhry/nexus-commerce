@@ -122,6 +122,12 @@ export const PARTNER_LIVE_EVENTS: Readonly<Record<string, PartnerLiveRule>> = Ob
   'sales_order.step_set': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['orderId'], onlyWhen: 'customerReads' },
   'sales_order.step_undone': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['orderId'], onlyWhen: 'shown' },
   // ── end N16
+  // ── N9 (owner round 2026-12-17, Session 3 PR 2): the order's picture chosen or cleared, by the office or a colleague, reaches the SAME
+  // customer's sessions that see its orders, so the list and the order page draw it at once. The id only (never the file or who), the
+  // party from the payload, never another customer's. A draft's reaches nobody here (`sent` false): it says `draft_changed` above.
+  'sales_order.picture_set': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['orderId'] },
+  'portal_order_request.picture_set': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['requestId'], onlyWhen: 'sent' },
+  // ── end N9
   // ── owr-s3-asks (N14 items 4, 5): our answer to "I paid" (to who tells us so), the file the customer asked us for: its order page reads
   // again. Ids only, the party from the payload, never another customer's session.
   'payment_notice.answered': { permission: PORTAL_PAYMENTS_NOTIFY, party: 'partyId', partyFrom: 'payload', fields: ['noticeId', 'salesOrderId'] },

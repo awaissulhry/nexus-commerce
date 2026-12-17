@@ -64,7 +64,6 @@
     "doneToday": "Fatti oggi",
     "asks": "Richieste",
     "chains": "Catene",
-    "load": "{orders} ordini · {baskets} cesti",
     "oneLess": "Uno in meno",
     "oneMore": "Uno in più",
     "noneMissing": "Non manca nessuno.",

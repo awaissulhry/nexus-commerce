@@ -32,7 +32,8 @@ describe('S1-A14: the customer\'s new "I paid" notices are read again without a 
   const page = read('./OrderRecord.tsx')
   const flow = read('./band/use-order-flow.ts')
   it('the live payment_notice.sent naming this order reads the notices again, on any tab', () => {
-    expect(page).toContain("if (change.type === 'payment_notice.sent' && change.fields.salesOrderId === value.id) noticesRef.current()")
+    // N14 (owner round 2026-12-17, Session 3; pin moved): the same event reads what waits again too.
+    expect(page).toContain("if (change.type === 'payment_notice.sent' && change.fields.salesOrderId === value.id) {\n        noticesRef.current()\n        rereadPage()")
     expect(page).toContain('noticesRef.current = flow.rereadNotices')
   })
   it('the resync at the same version reads them too (Changes reads them in flow.again)', () => {

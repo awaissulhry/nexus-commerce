@@ -182,10 +182,12 @@ describe('step 4 — Give to: the person\'s name 17 px, the Free / basket chip 1
   })
 
   it('the Free and the basket chip are the floor\'s ONE chip (step 3: 15 px, 30 high), in Give to and in Who has what alike', () => {
-    const give = src('./leader/view/GiveWindowView.tsx')
-    expect(give).toContain('<bdi className="fw-ld-who-name">{person.label}</bdi>')
-    expect(give).toMatch(/<ToneChip tone=\{person\.holdsTone \?\? 'slate'\}>[\s\S]*?<ToneChip tone="emerald" icon=\{<Check \/>\}>\s*\{tb\('give\.free'\)\}/)
-    expect(src('./leader/view/LeaderHomeView.tsx')).toContain('<bdi className="fw-ld-who-name">{person.label}</bdi>')
+    // S5 N25 (pin moved): both lists draw the ONE part PersonChips (working · given · free · not signed in) beside the name ("You": the leader).
+    for (const view of ['./leader/view/GiveWindowView.tsx', './leader/view/LeaderHomeView.tsx']) {
+      expect(src(view)).toContain('<bdi className="fw-ld-who-name">{person.mine ? tb(\'leader.you\') : person.label}</bdi>')
+      expect(src(view)).toContain('<PersonChips person={person} />')
+    }
+    expect(src('./leader/view/parts.tsx')).toMatch(/<ToneChip tone="emerald" icon=\{<Check \/>\}>\s*\{tb\('give\.free'\)\}/)
     expect(src('./leader/view/parts.tsx')).toContain("<span className={['fw-ld-chip', departmentToneClass(tone), className ?? ''].filter(Boolean).join(' ')}>")
     expect(ruleOf(css, '.fw-ld-chip')).toContain('font-size: 15px;')
   })

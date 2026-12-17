@@ -69,6 +69,7 @@
   },
   "people": {
     "label": "People of {team}",
+    "open": "What {name} has now",
     "lend": "Lend {name}…",
     "leader": "leader",
     "onLoan": "on loan"

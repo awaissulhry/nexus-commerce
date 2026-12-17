@@ -29,6 +29,7 @@ import { ASKS_NS, AskButton, AsksBody, useAsksAnswer } from '../../../../../lib/
 import type { AsksState } from '../../../../../lib/record-thread/files-view/asks/asks'
 import type { OrderFlowActions, OrderFlowModel } from '../band/model' // owb-of6 step 4: Download all (of1's zip)
 import { useFlowWords } from '../flow-words'
+import { pictureChangeOf } from '../../../../../lib/order-message/model' // N9 (Session 3)
 import { OrderPictureWindow } from '../../../../../lib/record-picture/OrderPictureWindow' // owr-s2-13 (M-59): the head's picture door
 import { filesAnswerOfDesign } from '../files-answer' // owr-s2-27 (look round 3 M-59): the design's answer line
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // owr-s2-37a: the ONE rule
@@ -110,6 +111,7 @@ export function FilesTab({ order, model, actions }: { order: Order; model: Order
           save={picture.save}
           upload={picture.upload ?? null}
           onSaved={() => actions?.flow?.onPictureSaved?.()}
+          changed={pictureChangeOf(order) /* N9 (owner round 2026-12-17, Session 3) */}
         />
       ) : null}
     </WithMessages>

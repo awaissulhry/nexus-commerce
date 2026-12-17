@@ -27,9 +27,12 @@ import {
   type Settlement,
 } from '../api'
 import { isStepUpCancelled, useLive, useStepUp } from '../hooks'
+import { keepPageFacts, officeWaitDoorsOf, useOrderPage, withPageFacts } from './page/use-order-page' // N14, N15, N32 (owner round 2026-12-17, Session 3)
+import { pictureSetSeen } from '../../../../lib/record-picture/changed' // N9
 import { olderRead } from '../../../../lib/records/older-read' // fx-11: a read older than the record held is dropped
 import { abilitiesOf, landingOf, readProblem, romeToday, writeProblem } from '../model'
 import { readOnlyOnPage } from '../model' // F-OO-211: the custom fields' read-only reader (the view's own rule)
+import type { RecordTab } from '../model' // N14 (Session 3)
 import { recordTabs } from '../model' // owr-s2-41 step 2: "Open Money" only where the page has a Money tab
 // F-SA-239: the page live part by part (the read's own watch list, one coalesce table, stale tabs, typed work kept).
 import { changedBy, EMPTY_QUEUE, enqueue, nextDue, opened, ORDER_PARTS, partsOf, take, watchedIds, type LiveQueue, type OrderPagePart } from './live'
@@ -148,6 +151,8 @@ export function OrderRecord({ orderId }: { orderId: string }) {
 
 const part = <T,>(value: T): Part<T> => ({ value, problem: null })
 const ISSUED = (status: string) => status !== 'DRAFT'
+/** N14 (Session 3): the live parts that can move what waits on the order beside ORDER_PARTS (those read the whole order again). */
+const WAIT_PARTS: readonly OrderPagePart[] = ['quality', 'files']
 
 function RecordContainer({ orderId }: { orderId: string }) {
   const api = useOfficeApi()
@@ -159,6 +164,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const can = useMemo(() => abilitiesOf(session.permissions), [session.permissions])
   // F-SA-230: the tabs re-cut; an old address lands on its new tab and section (`?tab=margin` → Money #margin with the margin grain).
   const landing = landingOf(params?.get('tab'), can)
+  const tabsOfReader = useMemo(() => recordTabs(can), [can]) // N14 (Session 3): a waiting row opens only a tab this reader has
   const tab = landing.tab
   // F-OP-210: through tabAddress — an arrival: every term kept as it came (a scope, the narrow view, `new`, a message to open at).
   useEffect(() => {
@@ -258,10 +264,24 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // version and be refused as changed (409). Such a read is dropped: the write's own answer is newer, and its event reads it again.
   const setValue = useCallback((next: Order): boolean => {
     if (olderRead(current.current, next)) return false
+    next = keepPageFacts(current.current, next) // N14, N32: a write's own answer comes without what waits and the message
     current.current = next
     setOrder({ status: 'ready', value: next })
     return true
   }, [])
+  // N14, N9 (Session 3): what waits and who chose the picture move without the order's version (an ask sent or answered, a paid notice,
+  // a problem): the order is read again and ONLY those facts are laid on the page — safe under typed work.
+  const layPageFacts = useCallback((fresh: Order) => {
+    const known = current.current
+    if (!known || known.id !== fresh.id || olderRead(known, fresh)) return
+    current.current = withPageFacts(known, fresh)
+    setOrder({ status: 'ready', value: current.current })
+  }, [])
+  const rereadPage = useCallback(() => {
+    getOrder(api, orderId)
+      .then(layPageFacts)
+      .catch(() => undefined) // what is shown stays
+  }, [api, orderId, layPageFacts])
 
   const load = useCallback(async () => {
     try {
@@ -292,6 +312,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const runPartsRef = useRef<(parts: readonly OrderPagePart[]) => void>(() => undefined)
   const toldSoonRef = useRef<() => void>(() => undefined) // F-SA-244
   const noticesRef = useRef<() => void>(() => undefined) // gh-s1-rest (S1-A14)
+  const pictureRef = useRef<() => void>(() => undefined) // N9 (Session 3)
   const reconnectRef = useRef<() => void>(() => void load())
   // F-PT-402: the customer's tech pack hangs on the order's inquiry — its file events are the page's too (read again on Production).
   const packRef = useRef<{ readonly inquiryId: string | null; readonly again: () => void }>({ inquiryId: null, again: () => undefined })
@@ -303,7 +324,12 @@ function RecordContainer({ orderId }: { orderId: string }) {
       if (change.type === 'thread.message_posted' && change.fields.recordType === 'SalesOrder' && change.fields.recordId === value.id) toldSoonRef.current()
       // gh-s1-rest (glitch hunt S1-A14): the customer said it paid for this order — its "I paid" notices are read again now, on any tab
       // (Money's count, Overview's waiting row; a notice moves nothing owed, so no part of the order's watch list re-reads them).
-      if (change.type === 'payment_notice.sent' && change.fields.salesOrderId === value.id) noticesRef.current()
+      if (change.type === 'payment_notice.sent' && change.fields.salesOrderId === value.id) {
+        noticesRef.current()
+        rereadPage() // N14: it waits for us
+      }
+      // N9 (Session 3): somebody chose another picture — the order is read again (its picture, "Changed by …"), never under typed work.
+      if (pictureSetSeen('office', change)?.id === value.id) pictureRef.current()
       const ids = watchedIds(value, value.live)
       if (packRef.current.inquiryId) ids.add(packRef.current.inquiryId) // F-PT-402
       const parts = partsOf(change, value.live, ids)
@@ -626,6 +652,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
       readRequests()
       production.again(['changes', 'headline'])
       toldSoonRef.current() // F-SA-244: the change's line comes a moment after the answer
+      rereadPage() // N14: the answered row goes
     },
   })
   // ---- end F-SA-243
@@ -809,6 +836,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     const open = dialogRef.current
     return !!open && (open.kind !== 'depositLink' && open.kind !== 'depositPayment' && open.kind !== 'compare' && open.kind !== 'creditCheck')
   }
+  pictureRef.current = () => (typedOpen() ? rereadPage() : void load()) // N9
   runPartsRef.current = (parts) => {
     const typed = typedOpen()
     const orderParts = parts.filter((part) => ORDER_PARTS.includes(part))
@@ -819,12 +847,13 @@ function RecordContainer({ orderId }: { orderId: string }) {
         // Who changed it: the order read's own last change, read beside the typed work (never applied under it).
         getOrder(api, orderId)
           .then((fresh) => {
+            layPageFacts(fresh) // N14: what waits is safe to show under typed work
             const by = changedBy(fresh.lastChange, orderParts, locale === 'en' ? 'en' : 'it')
             setChanged((known) => (known ? { ...known, by: by.name, at: by.at ?? known.at } : known))
           })
           .catch(() => undefined)
       } else void load()
-    }
+    } else if (parts.some((part) => WAIT_PARTS.includes(part))) rereadPage() // N14: an ask, a problem, a file or a shipment moved what waits
     const productionParts = parts.filter((part): part is 'headline' | 'lines' | 'work' | 'dates' | 'quality' | 'people' => ['headline', 'lines', 'work', 'dates', 'quality', 'people'].includes(part))
     if (productionParts.length > 0) production.again(productionParts.includes('lines') || productionParts.includes('work') ? [...new Set([...productionParts, 'headline' as const])] : productionParts)
     if (parts.includes('work') && can.viewWorkOrders && current.current && !orderParts.length)
@@ -886,6 +915,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
           flow.again() // the design's state, the notices, the log
           return
         }
+        layPageFacts(fresh) // N14: what waits moves without the order's version
         const tab = tabRef.current
         production.again(tab === 'production' || turn % 4 === 0 ? ['headline', 'work', 'quality', 'dates'] : ['headline', 'work', 'quality'])
         flow.actions.onBaskets?.()
@@ -917,10 +947,33 @@ function RecordContainer({ orderId }: { orderId: string }) {
     productionActs.rereadChanges()
     flow.actions.onBaskets?.()
     flow.again()
+    rereadPage() // N14
   }
   // ---- end F-SA-239
 
+  // ---- N14, N15, N32 (Session 3): the message card, "not read" and "Things that wait" — every row opens a tab or window of this page.
+  const toTab = useCallback((to: RecordTab, anchor?: string) => router.replace(tabAddress(pathname, window.location.search, to, { narrow: narrowNow(), ...(anchor ? { anchor } : {}) }), { scroll: false }), [router, pathname])
+  const openRequest = useRef<(id: string) => void>(() => undefined)
+  openRequest.current = (id) => door.open(id)
+  const askOpen = useCallback((id: string) => openRequest.current(id), [])
+  const waitDoors = useMemo(() => officeWaitDoorsOf({ tabs: tabsOfReader, toTab, openRequest: askOpen }), [tabsOfReader, toTab, askOpen])
+  const page = useOrderPage({
+    api,
+    kind: 'ORDER',
+    id: orderId,
+    facts: order.status === 'ready' ? order.value : null,
+    seen: true,
+    customer: order.status === 'ready' && order.value.party ? customerNameOf(order.value.party) : null,
+    factory: session.company?.name ?? null,
+    permissions: session.permissions,
+    search: params,
+    doors: waitDoors,
+    onAllChanges: tabsOfReader.includes('changes') ? () => toTab('changes') : null,
+  })
+  // ---- end N14
+
   const model: OrderRecordModel = {
+    page, // N14, N15, N32 (Session 3)
     flow: flow.model, // owb-of5
     depth: depth.model, // B-W2b-323
     reviewBanner: createElement(ReviewBanner, { model: reviewBanner.model, onRetry: reviewBanner.retry }), // B-W2b-368

@@ -449,8 +449,8 @@
       "NEW_MESSAGES_other": "{count} nuovi",
       "DESIGN_APPROVAL": "Design: il vostro sì?",
       "SEND_LABEL": "Inviate l’etichetta di spedizione",
-      "ASKED_one": "{count} chiesta",
-      "ASKED_other": "{count} chieste",
+      "ASKED_one": "{count} chiesta da voi",
+      "ASKED_other": "{count} chieste da voi",
       "OPEN_DETAILS_one": "{count} aperto",
       "OPEN_DETAILS_other": "{count} aperti",
       "LATE": "In ritardo"
@@ -514,6 +514,21 @@
       "body_other": "Si eliminano solo le bozze. Non sono mai state inviate. Gli ordini inviati restano.",
       "go_one": "Eliminate la bozza",
       "go_other": "Eliminate le bozze"
-    }
+    },
+    "news": {
+      "confirmed": "Ordine confermato",
+      "confirmedTip": "La fabbrica ha confermato questo ordine",
+      "files_one": "{count} file nuovo",
+      "files_other": "{count} file nuovi",
+      "filesTip_one": "Un file nuovo dalla fabbrica: aprite i file",
+      "filesTip_other": "{count} file nuovi dalla fabbrica: aprite i file",
+      "messages_one": "{count} nuovo",
+      "messages_other": "{count} nuovi",
+      "messagesTip_one": "Un messaggio nuovo: aprite la chat",
+      "messagesTip_other": "{count} messaggi nuovi: aprite la chat"
+    },
+    "markRead": "Segnate come letti",
+    "markUnread": "Segnate come non letti",
+    "markMany": "Al massimo {max} alla volta."
   }
 }

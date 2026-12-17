@@ -310,17 +310,19 @@ export type StageChip =
   | { readonly kind: 'stage'; readonly stage: BrandStage; readonly phase: OrderPhase; readonly byHand?: { readonly old: boolean } }
   | { readonly kind: 'status'; readonly status: OrderStatus; readonly phase: OrderPhase; readonly shipped?: { readonly shipped: number; readonly units: number } }
 
-export function stageChipOf(row: Pick<OrderRow, 'status' | 'production' | 'units' | 'shippedUnits'>, today: BusinessDate = businessDate(new Date())): StageChip | null {
+export function stageChipOf(row: Pick<OrderRow, 'status' | 'production' | 'units' | 'shippedUnits'> & Partial<Pick<OrderRow, 'stepByHand'>>, today: BusinessDate = businessDate(new Date())): StageChip | null {
   const production = row.production
   if (!production) return null
-  const phase = orderPhaseOf(row.status, production.stage)
-  if (row.status === 'IN_PRODUCTION') {
+  // N16 (Session 3 PR 2; contract § 9.8): the step shown — set by hand while it stands, else the facts; the phases count the same.
+  const status = row.stepByHand?.step ?? row.status
+  const phase = orderPhaseOf(status, production.stage)
+  if (status === 'IN_PRODUCTION') {
     const hand = production.stage !== null ? production.stageByHand : null
     return { kind: 'stage', stage: production.stage ?? 'PREPARING', phase, ...(hand ? { byHand: { old: handSetOld(hand.since, today) } } : {}) }
   }
-  if (row.status === 'READY') return { kind: 'stage', stage: 'READY', phase }
-  if (row.status === 'PARTLY_SHIPPED') return { kind: 'status', status: row.status, phase, shipped: { shipped: row.shippedUnits, units: row.units } }
-  return { kind: 'status', status: row.status, phase }
+  if (status === 'READY') return { kind: 'stage', stage: 'READY', phase }
+  if (status === 'PARTLY_SHIPPED') return { kind: 'status', status, phase, shipped: { shipped: row.shippedUnits, units: row.units } }
+  return { kind: 'status', status, phase }
 }
 
 /** Chip 2 — the health, only when something is wrong: Late or At risk. Never "On track", never "No date yet" (a quiet row is fine). */

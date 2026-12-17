@@ -1051,6 +1051,7 @@
       "nothing": "Nothing waits.",
       "onYou": "Waiting on you",
       "onFactory": "Waiting on the factory",
+      "also": "Also open",
       "answered": "Answered",
       "approval": "{what} waits for your answer",
       "design": "The design waits for your approval",
@@ -1161,15 +1162,6 @@
       "quality": "Quality check",
       "packed": "Packed",
       "shipped": "Shipped"
-    },
-    "written": {
-      "title": "The order as it was written",
-      "info": "What you wrote when you sent the order: the text, the lines in your words and the files.",
-      "lines": "The lines in your words",
-      "line": "Line {seq}",
-      "files": "The files you sent",
-      "remakeTip": "Open the order it is a remake of",
-      "noText": "No text. Only a subject."
     }
   },
   "book": {

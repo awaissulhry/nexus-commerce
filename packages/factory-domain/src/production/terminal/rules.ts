@@ -485,6 +485,9 @@ export function openOperationFor<Op extends Pick<ScanOperation, 'id' | 'seq' | '
   return { ok: false, refusal: refusal('NOT_STARTED', `You have no open work on bundle ${bundleCode}: it is not started, or was handed back.`, 'Start it first.') }
 }
 
+/** The warning's code (S5 N25: a Start for kept with no network passes it with its own reason). */
+export const OTHER_RUNNING = 'OTHER_RUNNING'
+
 /**
  * Starting or resuming while the subject runs another bundle (one job at a time; MES-093 is later).
  * owr-s5-ov-c3 (BLOCKS.md C22; P/core.js:573 start() never refuses): starting or resuming while the subject runs another bundle is a
@@ -493,7 +496,7 @@ export function openOperationFor<Op extends Pick<ScanOperation, 'id' | 'seq' | '
  * OTHER_RUNNING (the floor's words for it stand).
  */
 export const otherRunningCheck = (running: WorkPlace, scanSubject: ScanSubject): CheckResult => ({
-  code: 'OTHER_RUNNING',
+  code: OTHER_RUNNING,
   words: `${scanSubject === 'STATION' ? 'This station' : 'You'} ${scanSubject === 'STATION' ? 'runs' : 'run'} ${where(running)}: pause it and start this?`,
   overridable: true,
 })

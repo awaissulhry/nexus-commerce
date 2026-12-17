@@ -366,5 +366,42 @@
         "byYou": "Rimosso da voi"
       }
     }
+  },
+  "order-message": {
+    "files_one": "{count} file · apritelo per vederlo in grande",
+    "files_other": "{count} file · apritene uno per vederlo in grande",
+    "open": "Aprite {name} in grande",
+    "largePdf": "PDF grande: apritelo per vederlo",
+    "showAll": "Mostrate tutti i {count} file",
+    "fileFailed": "Non è stato possibile aprire il file. Riprovate.",
+    "mark": {
+      "unread": "Segnate come non letto",
+      "read": "Segnate come letto"
+    }
+  },
+  "order-waits": {
+    "button_one": "{count} cosa aspetta voi",
+    "button_other": "{count} cose aspettano voi",
+    "chip": "{count} per voi",
+    "chipHint_one": "{count} cosa aspetta voi su questo ordine: apritela",
+    "chipHint_other": "{count} cose aspettano voi su questo ordine: apritele",
+    "window": {
+      "forYou": "Aspettano voi",
+      "nothing": "Su questo ordine niente aspetta voi.",
+      "close": "Chiudete",
+      "fold": "Riducete",
+      "show": "Mostrate"
+    },
+    "door": {
+      "other": "Aprite"
+    }
+  },
+  "orders-sheet": {
+    "part": {
+      "mark": {
+        "unread": "Segnate come non letto",
+        "read": "Segnate come letto"
+      }
+    }
   }
 }

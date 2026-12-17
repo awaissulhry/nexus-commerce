@@ -30,6 +30,7 @@
     "newOrder": "New order",
     "nowLabel": "The picture now",
     "who": "Everybody who works on this order sees this picture: you, the office and the floor. The customer decides it; you can set it for the customer.",
+    "changedBy": "Changed by",
     "upload": "A picture from your computer or phone",
     "uploadHint": "PNG, JPG, WebP or PDF. A file with a price is never a picture.",
     "uploading": "Uploading the file…",

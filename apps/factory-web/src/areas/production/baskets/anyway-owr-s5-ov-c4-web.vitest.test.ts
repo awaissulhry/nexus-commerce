@@ -4,7 +4,9 @@ import type { ApiClient, HttpMethod, RequestOptions } from '../../../lib/api/cli
 import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { overrideOf, overrideWarningsOf, reasonReady } from '../../../lib/window-shell/override'
-import { giveBasket, moveBasket, type MoveBody } from './api'
+import { giveBasketRequest } from '../../../lib/team-hand/requests'
+import { sendHand } from '../hand/api'
+import { moveBasket, type MoveBody } from './api'
 import { route } from './fixtures'
 import { basketAnywayWords, BASKETS_NAMESPACE, moveRow, moveTargets } from './model'
 
@@ -79,8 +81,6 @@ describe('owr-s5-ov-c4-web (C42, C45) — the window\'s lines', () => {
   it('the act\'s words: "Ready to ship anyway", "Give it to ‹person›" (en, it)', () => {
     expect(words('en', 'window.readyAnyway')).toBe('Ready to ship anyway')
     expect(words('it', 'window.readyAnyway')).toBe('Pronto da spedire comunque')
-    expect(t('en')('window.giveAnyway', { person: 'Petra Demo' })).toBe('Give it to Petra Demo')
-    expect(t('it')('window.giveAnyway', { person: 'Petra Demo' })).toBe('Dallo a Petra Demo')
   })
 })
 
@@ -103,9 +103,11 @@ describe('owr-s5-ov-c4-web (C42, C45) — the same act again, the same id', () =
   })
 
   it('TYPE the reason, THEN Give it to: the SAME give under the SAME key, with the typed words', async () => {
-    const desk = office([passable(['NOT_QUALIFIED']), { assignment: { id: 'asg-1' } }])
-    const first = await giveBasket(desk.api, 'wrk-petra', 'bnd-0431', { key: KEY }).catch((error: unknown) => error)
-    await giveBasket(desk.api, 'wrk-petra', 'bnd-0431', { key: KEY, override: overrideOf(overrideWarningsOf(first)!, 'Covering cutting today') })
+    const desk = office([passable(['NOT_QUALIFIED']), { assignment: { id: 'asg-1', version: 0, workerId: 'wrk-petra' }, backTo: null }])
+    // S5 N25: the hand acts' own request (lib/team-hand), the floor's and the office's one give.
+    const give = (override?: Parameters<typeof giveBasketRequest>[2]) => sendHand(desk.api, { ...giveBasketRequest('wrk-petra', ['bnd-0431'], override), idempotencyKey: KEY })
+    const first = await give().catch((error: unknown) => error)
+    await give(overrideOf(overrideWarningsOf(first)!, 'Covering cutting today'))
     expect(desk.writes).toEqual([
       { path: '/production/dispatch/assignments', body: { workerId: 'wrk-petra', bundleIds: ['bnd-0431'] }, key: KEY },
       { path: '/production/dispatch/assignments', body: { workerId: 'wrk-petra', bundleIds: ['bnd-0431'], override: { reason: 'Covering cutting today', codes: ['NOT_QUALIFIED'] } }, key: KEY },
@@ -118,15 +120,13 @@ describe('owr-s5-ov-c4-web (C42, C45) — the host (pins)', () => {
 
   it('a passable refusal of the move or the give opens the window (any other: the notice of today)', () => {
     expect(host).toContain('const warnings = held ? overrideWarningsOf(error) : null\n      if (held && warnings) setAnyway(held(basketAnywayWords(warnings, t)))\n      else setProblem(refusalWords(error, t(\'window.failed\')))')
-    expect(host).toContain("(warnings) => ({ act: 'move', body, clientEventId, warnings })")
-    expect(host).toContain("(warnings) => ({ act: 'give', workerId, key, warnings })")
-    expect(host).toContain('onGive: (workerId) => give(workerId),')
+    expect(host).toContain('(warnings) => ({ body, clientEventId, warnings })')
+    expect(host).toContain('hand.give({ key: person.key, label: person.label }, card)') // S5 N25: the hand acts' engine asks its own warnings
   })
 
   it('the window closes FIRST, then the same act goes again with the override; Cancel only closes it', () => {
     const send = host.slice(host.indexOf('  const sendAnyway = '), host.indexOf('  const perms = '))
-    expect(send).toContain('    setAnyway(null)\n    if (held.act === \'move\') void run(() => sendMove(held.body, { clientEventId: held.clientEventId, override }), t(\'window.moved\'))')
-    expect(send).toContain("else void run(() => giveBasket(api, held.workerId, card.bundleId, { key: held.key, override }), t('window.given'))")
+    expect(send).toContain('    setAnyway(null)\n    void run(() => sendMove(held.body, { clientEventId: held.clientEventId, override }), t(\'window.moved\'))')
     expect(host).toContain('onClose={() => setAnyway(null)}')
   })
 })

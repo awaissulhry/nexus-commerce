@@ -64,7 +64,6 @@
     "doneToday": "Done today",
     "asks": "Asks",
     "chains": "Chains",
-    "load": "{orders} orders · {baskets} baskets",
     "oneLess": "One less",
     "oneMore": "One more",
     "noneMissing": "Nobody is missing.",
