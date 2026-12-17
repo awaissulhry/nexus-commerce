@@ -1,12 +1,14 @@
 import { QUALITY_CAPA_VIEW } from '@nexus/factory-domain/quality/capa/permissions'
-import { CAPA_PRIORITIES, CAPA_TYPES, CAPA_VIEWS, type CapaPriority, type CapaType, type CapaView } from '@nexus/factory-domain/quality/capa/rules'
+import { CAPA_PRIORITIES, CAPA_TYPES, CAPA_VIEWS, type CapaView } from '@nexus/factory-domain/quality/capa/rules'
+import { CAPA_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
 import { listCapas, type ListQuery } from '../../../modules/quality/capa/reads'
-import { defineExportSource } from '../source'
+import { barTermWith, defineExportSource } from '../source'
 
 /**
  * Quality › Problems › Corrective actions (`/quality/capa`, the list mode of SCR-146; B-W2b-108): the export of the list as
  * the screen shows it. The address is the list's: `?view=open|mine|overdue|closed|cancelled|all` (nothing: open),
- * `?type=CAPA|EIGHT_D`, `?priority=LOW|NORMAL|HIGH`, `?q=` (number, title or customer, at most 80 characters). Read through
+ * `?type=CAPA|EIGHT_D`, `?priority=LOW|NORMAL|HIGH`, `?q=` (number, title or customer, at most 100 characters),
+ * N33 `?f=` (the filter bar; the type and the priority are read into it). Read through
  * the module's listCapas (quality.capa.view over its companies and customers), page by page with its cursor (200 a page).
  * No money; the owner is named as the list names them (an office person, inside the CAPA list); no figure per person.
  *
@@ -25,12 +27,12 @@ export const capas = defineExportSource<ListQuery, Row>({
     const view = address.get('view') ?? ''
     const type = address.get('type') ?? ''
     const priority = address.get('priority') ?? ''
-    const q = (address.get('q') ?? '').slice(0, 80).trim() || undefined
+    const q = (address.get('q') ?? '').slice(0, 100).trim() || undefined
+    const f = barTermWith(address, CAPA_FILTERS, { type: (CAPA_TYPES as readonly string[]).includes(type) ? type : undefined, priority: (CAPA_PRIORITIES as readonly string[]).includes(priority) ? priority : undefined })
     return {
       view: (CAPA_VIEWS as readonly string[]).includes(view) ? (view as CapaView) : 'open',
-      ...((CAPA_TYPES as readonly string[]).includes(type) ? { type: type as CapaType } : {}),
-      ...((CAPA_PRIORITIES as readonly string[]).includes(priority) ? { priority: priority as CapaPriority } : {}),
       ...(q ? { q } : {}),
+      ...(f ? { f } : {}),
     }
   },
   async read(caller, query, cursor, limit) {

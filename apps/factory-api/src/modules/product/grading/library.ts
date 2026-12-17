@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { CreateRuleBody, ListRulesQuery, RuleRow, RuleStatusBody, RuleStepsBody, RuleView, UpdateRuleBody } from '@nexus/factory-domain/product/grading/contracts'
 import { normaliseRule, normaliseStep, ruleProblems, sameStep, stepProblems, type GradeFormat, type RuleFields, type StepData } from '@nexus/factory-domain/product/grading/rules'
 import { RULE_CHANGES } from '@nexus/factory-domain/product-measures/events'
@@ -11,6 +11,9 @@ import { actorOf } from '../../../core/context'
 import { assertMayWrite, contextOf, invalid, isUniqueViolation, prefixed } from '../measures/store'
 import { afterCursor, decodeCursor, encodeCursor } from '../styles/cursor'
 import { readRuleFor, readScaleSizes, readStepPoints, readSteps, RULE_COLUMNS, ruleRowsOf, ruleViewOf, type RuleRowData } from './store'
+// N33: the filter bar above the list.
+import { GRADE_RULE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 
 /**
  * The grade rule library (B-W2b-224; PRD-051, PRD-049; design products.sizes "Grade rules": rule, scale, base size, points,
@@ -33,11 +36,23 @@ const SCOPE = { company: { field: 'companyId', nullable: true } } as const
 
 // ---- reads --------------------------------------------------------------------------------------------------------------
 
+const ruleWall = (actor: Actor): Prisma.GradeRuleWhereInput => scopeWhere(actor, PRODUCT_STYLES_VIEW, SCOPE) as Prisma.GradeRuleWhereInput
+/** N33: the size scales of the rules the person reads (the filter bar's choices). */
+export const gradedScales = (actor: Actor): Prisma.SizeScaleWhereInput => ({ gradeRules: { some: ruleWall(actor) } })
+
+/** N33: what the filter bar asks. */
+const barWhere = (actor: Actor, term: string | undefined): Prisma.GradeRuleWhereInput =>
+  filterWhere<typeof GRADE_RULE_FILTERS, Prisma.GradeRuleWhereInput>(GRADE_RULE_FILTERS, asksOf(actor, GRADE_RULE_FILTERS, term), {
+    sizeScale: ({ values }) => ({ sizeScaleId: { in: [...values] } }),
+    status: ({ values }) => ({ status: { in: [...values] as ('ACTIVE' | 'ARCHIVED')[] } }),
+  })
+
 export async function listRules(caller: CommandCaller, query: ListRulesQuery): Promise<{ rules: RuleRow[]; nextCursor: string | null; count: number }> {
   const context = contextOf(caller)
   const search = query.q?.trim()
   const filters: Prisma.GradeRuleWhereInput[] = [
-    scopeWhere(actorOf(context), PRODUCT_STYLES_VIEW, SCOPE) as Prisma.GradeRuleWhereInput,
+    ruleWall(actorOf(context)),
+    barWhere(actorOf(context), query.f),
     query.status === 'ALL' ? {} : { status: query.status },
     query.scaleId ? { sizeScaleId: query.scaleId } : {},
     search ? { OR: [{ code: { contains: search, mode: 'insensitive' } }, { name: { contains: search, mode: 'insensitive' } }] } : {},

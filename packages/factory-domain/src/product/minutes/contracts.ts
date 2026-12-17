@@ -1,3 +1,4 @@
+import { filterTerm } from '../../views/filters/term' // N33
 import { z } from 'zod'
 import { businessDate, id, input, instant, output } from '../../core/contracts'
 import { fitsDecimal } from '../../core/money'
@@ -142,6 +143,12 @@ export type OperationMinutesView = z.infer<typeof operationMinutesView>
 /** The SMV changes waiting for approval (design products.operations tile; products.changes "SMV change"). */
 export const waitingQuery = input({
   companyId: id().optional(),
+  // N33: Changes & versions reads them as one list with its own search, its saved rows and its filter bar (CHANGE_FILTERS).
+  /** A part of the operation's code or name. */
+  q: z.string().trim().min(1).max(100).optional(),
+  /** Only those the caller may decide. */
+  mine: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
+  f: filterTerm(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 })
 export type WaitingQuery = z.output<typeof waitingQuery>
@@ -156,6 +163,8 @@ export const waitingView = output({
     }),
   ),
   count: z.number().int(),
+  /** N33: of them, those the caller may decide (the tile "Waiting for me"), under the same filters. */
+  mine: z.number().int().optional(),
 })
 export type WaitingView = z.infer<typeof waitingView>
 

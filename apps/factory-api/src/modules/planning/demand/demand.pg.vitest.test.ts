@@ -266,6 +266,22 @@ describe('one demand view: the rows with their source, and what makes a number',
     expect((await rows('&q=SEED-WO-0001')).rows.map((row: Json) => row.kind).sort()).toEqual(['RECUT', 'REWORK'])
   })
 
+  it('N33: the page’s filter bar narrows the tiles, the weeks and the rows alike; its choices are the site’s own demand, whatever it asks', async () => {
+    const f = encodeURIComponent('source:REWORK,RECUT')
+    const [world, list, all] = [await demand(planner, `&f=${f}`), await rows(`&f=${f}`), await demand()]
+    expect(list.rows.map((row: Json) => row.kind).sort()).toEqual(['RECUT', 'REWORK'])
+    expect(tileOf(world, 'REMAKES').pieces).toBe(list.pieces)
+    expect(tileOf(world, 'ORDERS').pieces).toBe(0)
+    expect(world.rows.map((row: Json) => row.style.code)).toEqual(['SEED-JKT-02'])
+    expect(world.choices).toEqual(all.choices)
+    expect(all.choices.product.map((choice: Json) => choice.value)).toContain(ids.styles['SEED-JKT-02'])
+    expect(all.choices.size.map((choice: Json) => choice.value)).toContain('52')
+    const sample = (await rows('&layer=SAMPLES')).rows[0]
+    expect((await rows(`&f=${encodeURIComponent(`customer:${sample.party.id};status:REQUESTED;size:${sample.size}`)}`)).rows.map((row: Json) => row.key)).toContain(sample.key)
+    expect((await rows(`&f=${encodeURIComponent('date:none')}`)).rows.every((row: Json) => row.date === null)).toBe(true)
+    await as(planner, 'GET', `/planning/demand?siteId=${siteA}&f=${encodeURIComponent('source:FORECAST')}`, undefined, 400)
+  })
+
   it('pages by the last row’s key and refuses a cell or a filter it cannot read, in words', async () => {
     const all = await rows()
     const first = await as(planner, 'GET', `/planning/demand/rows?siteId=${siteA}&limit=2`)
@@ -310,6 +326,12 @@ describe('the production strategy per item (PLN-061)', () => {
     expect((await list('&strategy=MAKE_TO_STOCK')).items.map((entry: Json) => entry.item.code)).toEqual(['SEED-JKT-02-BLK-52'])
     expect((await list('&strategy=MAKE_TO_ORDER')).items.map((entry: Json) => entry.item.code)).toEqual(['SEED-CMP-500'])
     expect((await list('&set=false&kind=COMPONENT')).items.map((entry: Json) => entry.item.code)).toEqual(['SEED-CMP-500'])
+    // N33: the filter bar: several strategies at once (make to order is every item with none of the others), set and default together.
+    const bar = async (f: string) => (await list(`&f=${encodeURIComponent(f)}`)).items.map((entry: Json) => entry.item.code)
+    expect(await bar('strategy:MAKE_TO_ORDER,MAKE_TO_STOCK;set:set,default')).toEqual(['SEED-CMP-500', 'SEED-JKT-02-BLK-52'])
+    expect(await bar('strategy:MAKE_TO_ORDER,ASSEMBLE_TO_ORDER')).toEqual(['SEED-CMP-500'])
+    expect(await bar('strategy:MAKE_TO_STOCK,ASSEMBLE_TO_ORDER;set:set;kind:FINISHED')).toEqual(['SEED-JKT-02-BLK-52'])
+    expect(await bar('set:default;kind:FINISHED')).toEqual([])
     expect((await list(`&styleId=${ids.styles['SEED-JKT-02']}`)).items.map((entry: Json) => entry.item.code)).toEqual(['SEED-JKT-02-BLK-52'])
     expect((await list(`&itemIds=${ids.items['SEED-CMP-500']}`)).items).toHaveLength(1)
     // The buyer reads it (planning.view) but may not change it.

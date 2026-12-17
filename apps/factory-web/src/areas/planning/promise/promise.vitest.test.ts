@@ -1,6 +1,8 @@
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { PROMISE_FILTERS, PROMISE_VALUES } from '@nexus/factory-domain/views/filters/lists/planning'
+import { readTerm, rowTest } from '@nexus/factory-domain/views/filters/spec'
 import { createApiClient } from '../../../lib/api/client'
 import { ApiError } from '../../../lib/api/errors'
 import type { DesignScreen } from '../../../lib/design/design-screen'
@@ -67,10 +69,10 @@ const OWNER_CAN = promiseCan(['planning.promise.view', 'planning.promise.manage'
 describe('promise dates: the address', () => {
   it('keeps every term; drops what it does not know', () => {
     const controls = controlsOf(new URLSearchParams('site=s1&tile=AT_RISK&risk=LATE&q=SO-1&style=st&weeks=26&week=2026-W48&calc=1&quote=q1&repromise=l1&proposal=p1'))
-    expect(controls).toEqual({ site: 's1', tile: 'AT_RISK', risk: 'LATE', q: 'SO-1', style: 'st', weeks: 26, week: '2026-W48', calc: true, quote: 'q1', repromise: 'l1', proposal: 'p1' })
-    expect(queryOf(controls)).toBe('site=s1&tile=AT_RISK&risk=LATE&q=SO-1&style=st&weeks=26&week=2026-W48&calc=1&quote=q1&repromise=l1&proposal=p1')
+    expect(controls).toEqual({ site: 's1', tile: 'AT_RISK', f: 'risk:LATE', q: 'SO-1', style: 'st', weeks: 26, week: '2026-W48', calc: true, quote: 'q1', repromise: 'l1', proposal: 'p1' })
+    expect(queryOf(controls)).toBe('site=s1&tile=AT_RISK&f=risk%3ALATE&q=SO-1&style=st&weeks=26&week=2026-W48&calc=1&quote=q1&repromise=l1&proposal=p1')
     const plain = controlsOf(new URLSearchParams('tile=NOPE&risk=X&weeks=500&calc=yes'))
-    expect(plain).toMatchObject({ tile: null, risk: null, weeks: null, calc: false })
+    expect(plain).toMatchObject({ tile: null, f: '', weeks: null, calc: false })
     expect(queryOf(plain)).toBe('')
   })
 })
@@ -238,11 +240,22 @@ function mockApi(answers: unknown[]) {
   return { api: createApiClient({ baseUrl: '/api', fetch, company: 'DEMO', csrfToken: () => 'csrf-demo' }), calls }
 }
 
+describe('N33: the filter bar of the open lines', () => {
+  it('asks what a line shows: its risk, its promises (late only while garments are open), its certificate', () => {
+    const passes = (term: string, over: Partial<(typeof LINES)[number]> = {}) => rowTest(PROMISE_FILTERS, readTerm(PROMISE_FILTERS, term, () => true).asks, PROMISE_VALUES, '2026-11-12')({ ...LINES[0]!, risk: 'LATE', first: '2026-11-01', current: '2026-11-11', ...over })
+    expect(passes(`risk:LATE,AT_RISK;customer:${LINES[0]!.customer.id};order:${LINES[0]!.order.id};product:${LINES[0]!.style.id}`)).toBe(true)
+    expect(passes('first:late;current:late')).toBe(true)
+    expect(passes('current:late', { risk: null })).toBe(false)
+    expect(passes('current:none', { current: null, risk: 'NOT_PROMISED' })).toBe(true)
+    expect(passes('certificate:MISSING', { certificate: null })).toBe(false)
+  })
+})
+
 describe('promise dates: the calls as the API takes them', () => {
   it('reads the lines, the draft; sends the proposal and sales’ word with one key each', async () => {
     const { api, calls } = mockApi([LIST, DRAFT, { proposal: PROPOSAL, replayed: false }, { told: true, outboundId: null, lineDate: '2026-12-18', replayed: false, proposal: PROPOSAL }, { proposal: PROPOSAL, replayed: false }, { proposal: PROPOSAL, replayed: false }])
-    expect((await listPromises(api, { siteId: 's1', tile: 'AT_RISK', q: ' SO ' })).lines).toHaveLength(LINES.length)
-    expect(calls[0]!.url).toBe('/api/planning/promises?siteId=s1&tile=AT_RISK&q=SO&limit=300')
+    expect((await listPromises(api, { siteId: 's1', tile: 'AT_RISK', q: ' SO ', f: 'risk:LATE;current:late' })).lines).toHaveLength(LINES.length)
+    expect(calls[0]!.url).toBe('/api/planning/promises?siteId=s1&tile=AT_RISK&q=SO&f=risk%3ALATE%3Bcurrent%3Alate&limit=300')
     await repromiseDraft(api, 'l1')
     expect(calls[1]!.url).toBe('/api/planning/promises/order-lines/l1/re-promise')
     await proposeRepromise(api, 'l1', { sizes: [{ size: '48', date: '2026-12-10' }], reasonCode: 'MATERIAL_LATE' }, 'k1')

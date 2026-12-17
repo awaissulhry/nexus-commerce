@@ -19,8 +19,7 @@
   },
   "view": {
     "active": "Attivi",
-    "all": "Tutti",
-    "archived": "Archiviati"
+    "all": "Tutti"
   },
   "col": {
     "group": "Gruppo",
@@ -43,14 +42,7 @@
     "restore": "Ripristina…"
   },
   "filter": {
-    "view": "Righe",
-    "kindLabel": "Tipo",
-    "allKinds": "Ogni tipo",
-    "kind": "Tipo: {kind}",
-    "ignored": "Non applicato: {value}",
-    "outside": "Fuori certificato",
-    "style": "Offerti su {code}",
-    "styleUnread": "Un prodotto che non si è potuto leggere"
+    "view": "Righe"
   },
   "tile": {
     "outside": "Opzioni che portano il capo fuori dal suo certificato",
@@ -71,7 +63,7 @@
     },
     "style": {
       "title": "Il prodotto del collegamento non si è potuto leggere",
-      "body": "Può essere di un'azienda in cui non lavori, o il tuo ruolo non lo legge. L'elenco mostra ogni gruppo.",
+      "body": "Può essere di un'azienda in cui non lavori, o il tuo ruolo non lo legge. Per questo l'elenco è vuoto.",
       "remove": "Mostra ogni gruppo"
     },
     "empty": {

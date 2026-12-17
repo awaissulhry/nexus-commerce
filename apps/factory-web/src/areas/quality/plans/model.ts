@@ -1,6 +1,8 @@
 import { AQL_VALUES, aqlWords } from '@nexus/factory-domain/quality/aql/sampling'
 import { INSPECTION_LEVELS, type InspectionLevel } from '@nexus/factory-domain/quality/aql/iso2859'
+import { PLAN_FILTERS } from '@nexus/factory-domain/views/filters/lists/quality'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { termOfAddress, withOlder } from '../../../list-frame/filters/model'
 import type { CheckBody, CheckView, ChipView, Comparison, EditPlanBody, PlanRecord, PlanRow, Profile, Rule, RuleBody, SamplingBody, SamplingView, SaveVersionBody, VersionView } from './api'
 import {
   CATEGORY_CODES,
@@ -66,8 +68,8 @@ export const CALC_DEFAULT: CalcAsk = Object.freeze({ lot: 500, level: 'II', prof
 
 export interface PlansAddress {
   readonly tab: PageTab
-  readonly stage: PlanStage | ''
-  readonly status: VersionStatus | ''
+  /** N33: the filter bar's term (`?f=`; an older link's stage and status are read into it). */
+  readonly f: string
   readonly q: string
   /** `?new=1` New plan; `?copy=<versionId>` New plan starting from that version. */
   readonly newPlan: boolean
@@ -97,8 +99,8 @@ export function addressOf(params: Params, can?: PlansCan): PlansAddress {
   const tab = oneOf(PAGE_TABS, get('tab')) || (can && PAGE_TABS.find((id) => tabAllowed(id, can))) || 'plans'
   return {
     tab,
-    stage: oneOf(PLAN_STAGES, get('stage')),
-    status: oneOf(VERSION_STATUSES, get('status')),
+    // The other tabs read every plan: the bar belongs to the Plans grid.
+    f: tab === 'plans' ? withOlder(PLAN_FILTERS, termOfAddress(params ?? null), { stage: oneOf(PLAN_STAGES, get('stage')), status: oneOf(VERSION_STATUSES, get('status')) }) : '',
     q: (get('q') ?? '').slice(0, 80),
     newPlan: get('new') === '1' || !!get('copy'),
     copy: get('copy'),
@@ -119,9 +121,8 @@ export function queryOf(address: PlansAddress): string {
   const terms = new URLSearchParams()
   if (address.tab !== 'plans') terms.set('tab', address.tab)
   if (address.tab === 'plans') {
-    if (address.stage) terms.set('stage', address.stage)
-    if (address.status) terms.set('status', address.status)
     if (address.q.trim()) terms.set('q', address.q.trim())
+    if (address.f) terms.set('f', address.f)
     if (address.copy) terms.set('copy', address.copy)
     else if (address.newPlan) terms.set('new', '1')
   }
@@ -141,8 +142,8 @@ export function queryOf(address: PlansAddress): string {
 
 export const DEFAULT_ADDRESS: PlansAddress = addressOf(null)
 
-/** The plans' filters are on: a list that matches nothing says "No rows match these filters", not "No plans yet". */
-export const filtered = (address: PlansAddress): boolean => !!(address.stage || address.status || address.q.trim())
+/** The list is narrower than every plan: one that matches nothing says so, not "No plans yet". */
+export const filtered = (address: PlansAddress): boolean => address.f !== '' || address.q.trim() !== ''
 
 // ---- the record's address ----------------------------------------------------------------------------------------------
 

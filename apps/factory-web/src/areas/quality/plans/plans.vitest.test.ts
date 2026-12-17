@@ -148,7 +148,7 @@ describe('the addresses', () => {
     const address = addressOf(new URLSearchParams('tab=calculator&lot=50&level=S3&major=1.5&minor=2.5&aql=p1'))
     expect(address.calc).toEqual({ lot: 50, level: 'S3', profile: 'p1', major: '1.5', minor: '2.5' })
     expect(queryOf(address)).toBe('?tab=calculator&lot=50&aql=p1&level=S3&major=1.5&minor=2.5')
-    expect(queryOf(addressOf(new URLSearchParams('stage=FINAL&status=DRAFT&q=jacket&new=1')))).toBe('?stage=FINAL&status=DRAFT&q=jacket&new=1')
+    expect(queryOf(addressOf(new URLSearchParams('stage=FINAL&status=DRAFT&q=jacket&new=1')))).toBe(`?q=jacket&f=${encodeURIComponent('stage:FINAL;status:DRAFT')}&new=1`)
     expect(addressOf(new URLSearchParams('tab=nope&stage=MOON&lot=0&level=IV&major=3')).tab).toBe('plans')
     expect(addressOf(new URLSearchParams('lot=0&level=IV&major=3')).calc).toEqual({ lot: 500, level: 'II', profile: null, major: '2.5', minor: '4.0' })
     expect(addressOf(new URLSearchParams('copy=v1')).newPlan).toBe(true)

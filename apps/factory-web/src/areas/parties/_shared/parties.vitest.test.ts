@@ -646,19 +646,18 @@ describe('F-CL-101: one Views ▾, an empty view says its own words, an act with
     expect(SIDES.suppliers.tiles).toEqual(['active', 'prospects', 'blocked'])
   })
 
-  it('an empty list names what is empty — the search, the chips, the view — and the first day stays the side’s own', () => {
-    expect(emptyWordsOf('customers', 'blocked', {}, '')).toEqual({ kind: 'view', key: 'empty.customers.blocked', view: 'blocked' })
-    expect(emptyWordsOf('customers', 'archived', {}, '')).toMatchObject({ key: 'empty.customers.archived' })
-    expect(emptyWordsOf('customers', 'brands', {}, '')).toEqual({ kind: 'view', key: 'empty.customers.other', view: 'brands' })
-    expect(emptyWordsOf('suppliers', 'blocked', {}, '')).toMatchObject({ key: 'empty.suppliers.blocked' })
-    expect(emptyWordsOf('suppliers', 'prospects', {}, '')).toMatchObject({ key: 'empty.suppliers.other' })
-    expect(emptyWordsOf('customers', 'blocked', {}, ' Seed Zeta ')).toEqual({ kind: 'search', key: 'empty.customers.search', q: 'Seed Zeta' })
-    expect(emptyWordsOf('customers', 'open', { kind: 'PERSON' }, '')).toEqual({ kind: 'filters', key: 'empty.customers.filters' })
-    expect(emptyWordsOf('customers', 'open', {}, '  ')).toEqual({ kind: 'none' })
+  it('an empty list names what is empty — the search, the view — and the first day stays the side’s own', () => {
+    expect(emptyWordsOf('customers', 'blocked', '')).toEqual({ kind: 'view', key: 'empty.customers.blocked', view: 'blocked' })
+    expect(emptyWordsOf('customers', 'archived', '')).toMatchObject({ key: 'empty.customers.archived' })
+    expect(emptyWordsOf('customers', 'brands', '')).toEqual({ kind: 'view', key: 'empty.customers.other', view: 'brands' })
+    expect(emptyWordsOf('suppliers', 'blocked', '')).toMatchObject({ key: 'empty.suppliers.blocked' })
+    expect(emptyWordsOf('suppliers', 'prospects', '')).toMatchObject({ key: 'empty.suppliers.other' })
+    expect(emptyWordsOf('customers', 'blocked', ' Seed Zeta ')).toEqual({ kind: 'search', key: 'empty.customers.search', q: 'Seed Zeta' })
+    expect(emptyWordsOf('customers', 'open', '  ')).toEqual({ kind: 'none' })
   })
 
   it('every empty word exists in it and en with the same placeholders (customers-list)', () => {
-    const keys = ['empty.clear', 'empty.clearSearch', ...(['customers', 'suppliers'] as const).flatMap((side) => SIDES[side].views.map((view) => emptyWordsOf(side, view, {}, '').kind === 'view' ? (emptyWordsOf(side, view, {}, '') as { key: string }).key : `empty.${side}.search`)), 'empty.customers.filters', 'empty.suppliers.filters']
+    const keys = ['empty.clear', 'empty.clearSearch', ...(['customers', 'suppliers'] as const).flatMap((side) => SIDES[side].views.map((view) => emptyWordsOf(side, view, '').kind === 'view' ? (emptyWordsOf(side, view, '') as { key: string }).key : `empty.${side}.search`))]
     for (const key of new Set(keys)) {
       const en = CATALOGUE.en['customers-list']?.[key]
       const it = CATALOGUE.it['customers-list']?.[key]

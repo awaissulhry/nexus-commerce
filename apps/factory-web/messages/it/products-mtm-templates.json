@@ -35,7 +35,6 @@
   },
   "view": {
     "open": "Attivi",
-    "archived": "Archiviati",
     "all": "Tutti"
   },
   "unit": {
@@ -123,9 +122,6 @@
     "tableLabel": "Prodotti di misure",
     "search": "Cerca codice o nome",
     "viewFilter": "Vista salvata",
-    "activeFilters": "Filtri in uso",
-    "removeFilter": "Togli il filtro",
-    "chipSearch": "Ricerca: {q}",
     "clearAll": "Togli tutti",
     "count_one": "{count} prodotto",
     "count_other": "{count} prodotti",

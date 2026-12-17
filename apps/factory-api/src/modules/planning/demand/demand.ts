@@ -21,9 +21,12 @@ import {
 } from '@nexus/factory-domain/planning/demand/rules'
 import { DEFAULT_PLANNING_SETTINGS } from '@nexus/factory-domain/planning/settings/settings'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
+import { DEMAND_FILTERS, DEMAND_VALUES } from '@nexus/factory-domain/views/filters/lists/planning'
+import { rowTest } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { asksOf } from '../../../platform/list-filters/where'
 import { officeContextOf, siteFor } from '../access'
 import { readSettings } from '../settings/store'
 import type { Reader, SiteRow } from '../store'
@@ -42,12 +45,15 @@ import { mayOpen, namesOf, readDemandSources, strategiesOf, type DemandNames, ty
  *
  * Both read the same sources (./sources.ts) at the same moment rules: the site's today in its time zone, a horizon of `weeks`
  * (default the site's planning horizon) from this week's Monday, in weeks or months. Nothing is written: no command, no event.
+ * N33: both keep only the sources the page's filter bar asks for, before anything is added up, sorted or cut into pages.
  */
 
 export interface DemandQuery {
   readonly siteId: string
   readonly bucket?: DemandBucketKind | undefined
   readonly weeks?: number | undefined
+  /** N33: the page's filter bar. */
+  readonly f?: string | undefined
 }
 
 const siteView = (site: SiteRow) => ({ id: site.id, companyId: site.companyId, code: site.code, name: site.name, timeZone: site.timezone })
@@ -64,17 +70,29 @@ const matches = (needle: string | undefined, ...values: (string | null | undefin
   return values.some((value) => value?.toLowerCase().includes(lower) ?? false)
 }
 
+/** N33: the bar's choices: what the sources say (those this person plans for), each once. */
+function choicesOf(sources: readonly DemandSource[], names: DemandNames) {
+  const once = (entries: readonly (readonly [string, string])[]) => [...new Map(entries)].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }))
+  return {
+    customer: once(sources.flatMap(({ partyId }) => (partyId && names.parties.has(partyId) ? [[partyId, names.parties.get(partyId)!.name] as const] : []))),
+    product: once([...names.styles.values()].map((style) => [style.id, `${style.code} · ${style.name}`] as const)),
+    size: once(sources.flatMap(({ size }) => (size === null ? [] : [[size, size] as const]))),
+  }
+}
+
 /** GET /planning/demand. */
 export async function readDemand(caller: CommandCaller, query: DemandQuery & { readonly q?: string | undefined; readonly styleId?: string | undefined }) {
   const context = officeContextOf(caller)
   const site = await siteFor(caller, query.siteId, PLANNING_VIEW)
   const now = serverClock.now()
   const today = businessDate(now, site.timezone)
+  const asked = rowTest<typeof DEMAND_FILTERS, DemandSource>(DEMAND_FILTERS, asksOf(actorOf(context), DEMAND_FILTERS, query.f), DEMAND_VALUES, today)
   return caller.withClient(async (db) => {
     const horizon = await horizonOf(db, site, query, today)
     const read = await readDemandSources(db, site, actorOf(context), today)
     const names = await namesOf(db, read.sources)
     const shown = read.sources.filter((source) => {
+      if (!asked(source)) return false
       if (query.styleId && source.styleId !== query.styleId) return false
       const style = names.styles.get(source.styleId)
       return matches(query.q, style?.code, style?.name)
@@ -106,6 +124,7 @@ export async function readDemand(caller: CommandCaller, query: DemandQuery & { r
       ),
       truncated: sorted.length > rows.length,
       unplaced: read.unplaced,
+      choices: choicesOf(read.sources, names),
     }
   })
 }
@@ -153,12 +172,14 @@ export async function readDemandRows(caller: CommandCaller, query: DemandRowsQue
   if (query.cell && ![PAST, UNDATED, LATER].includes(query.cell) && !/^\d{4}-(W\d{2}|\d{2})$/.test(query.cell)) {
     throw new ValidationError('No such cell.', [{ path: 'querystring/cell', message: 'Name a bucket of the horizon (2026-W47, 2026-11), PAST, NONE or LATER.' }])
   }
+  const asked = rowTest<typeof DEMAND_FILTERS, DemandSource>(DEMAND_FILTERS, asksOf(actor, DEMAND_FILTERS, query.f), DEMAND_VALUES, today)
   if (query.madeToMeasure && query.size) throw new ValidationError('A made-to-measure unit has no size.', [{ path: 'querystring/size', message: 'Ask for a size, or for made-to-measure units, not both.' }])
   return caller.withClient(async (db) => {
     const horizon = await horizonOf(db, site, query, today)
     const read = await readDemandSources(db, site, actor, today)
     const names = await namesOf(db, read.sources)
     const filtered = read.sources.filter((source) => {
+      if (!asked(source)) return false
       if (query.layer && layerOf(source.kind) !== query.layer) return false
       if (query.kind && source.kind !== query.kind) return false
       if (query.styleId && source.styleId !== query.styleId) return false

@@ -16,7 +16,7 @@ import { canFor, OUTSIDE, ORDER_ROWS, order, STOCK, WORK_ORDER_CHOICES, WORKSHOP
 import { designScreen as listScreen } from './list/fixtures'
 import { defaultPicks, freePieces, NO_NEW_ORDER, newOrderBody, newOrderHeld, newOrderRefusal, workshopOf, type NewOrderDraft } from './list/list-model'
 import { stockKey, stockRowsOf } from './list/view/StockSection'
-import { actHeld, journeyIndex, ORDER_VIEWS, orderQuery, say, showOf, sizeRun, subcontractCan, TILES, viewFromAddress, viewOf } from './model'
+import { actHeld, addressOf, addressText, journeyIndex, ORDER_VIEWS, orderQuery, ORDERS_BAR, say, showOf, sizeRun, subcontractCan, TILES, viewFromAddress, viewOf } from './model'
 import { designScreen as stockScreen } from './stock/fixtures'
 import { rightRef } from '../../../lib/i18n/rights'
 
@@ -153,11 +153,25 @@ describe('New subcontract order', () => {
   })
 })
 
+describe('N33: the filter bars of the three grids', () => {
+  it('one status is its own saved row, a tile counts under the bar without its status, each grid keeps its own term', () => {
+    const at = addressOf(new URLSearchParams('view=closed&q=sc&f=workshop:w1&f2=lot:l1&f3=workOrder:o1'))
+    expect(at).toEqual({ show: 'orders', view: 'closed', q: 'sc', f: 'workshop:w1', f2: 'lot:l1', f3: 'workOrder:o1' })
+    expect(addressText(at)).toBe('?view=closed&q=sc&f=workshop%3Aw1&f2=lot%3Al1&f3=workOrder%3Ao1')
+    expect(ORDERS_BAR.term(at)).toBe('workshop:w1;status:CLOSED')
+    expect(ORDERS_BAR.counts(at)).toBe('workshop:w1')
+    expect(ORDERS_BAR.change(at, 'workshop:w1')).toEqual({ view: 'open', f: 'workshop:w1' })
+    expect(ORDERS_BAR.change({ ...at, view: 'late', f: '' }, 'status:RECEIVED')).toEqual({ view: 'back', f: '' })
+    expect(ORDERS_BAR.change({ ...at, view: 'late', f: '' }, 'status:ISSUED')).toEqual({ f: 'status:ISSUED' })
+    expect(ORDERS_BAR.view({ ...at, view: 'all', f: 'status:DRAFT,CLOSED;workshop:w1' }, 'late')).toEqual({ view: 'late', f: 'workshop:w1' })
+    expect(orderQuery('late', '', null, 'workshop:w1')).toEqual({ f: 'workshop:w1', late: true })
+  })
+})
+
 describe('stock at subcontractors', () => {
-  it('filters what was read by workshop and search; a line is its place, material, colour, lot and hide', () => {
-    expect(stockRowsOf(STOCK.rows, WORKSHOPS.embroidery.id, '').map((row) => row.item.code)).toEqual(['DEMO-FIL-05'])
-    expect(stockRowsOf(STOCK.rows, null, 'lt-demo').length).toBe(1)
-    expect(stockRowsOf(STOCK.rows, null, '').length).toBe(3)
+  it('filters what was read by the search; a line is its place, material, colour, lot and hide', () => {
+    expect(stockRowsOf(STOCK.rows, 'lt-demo').length).toBe(1)
+    expect(stockRowsOf(STOCK.rows, '').length).toBe(3)
     expect(new Set(STOCK.rows.map(stockKey)).size).toBe(3)
   })
 })

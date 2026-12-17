@@ -51,6 +51,8 @@ const laneSchema = z.object({
   does: z.array(named).nullable(),
   cells: z.array(cellSchema),
   overall: z.object({ availableMinutes: z.string(), bookedMinutes: z.string(), loadPct: z.string().nullable(), overMinutes: z.string() }),
+  /** N33: what it says for the tiles, whatever the period: this week (Monday to Sunday), the next four weeks from today. */
+  glance: z.object({ overThisWeek: z.boolean(), loadPctThisWeek: z.string().nullable(), freeMinutesNext4Weeks: z.string() }),
   unplaced: z.object({ pastDueMinutes: z.string(), undatedMinutes: z.string() }),
   heldWorkOrders: z.number(),
 })

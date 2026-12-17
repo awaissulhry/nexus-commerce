@@ -191,8 +191,8 @@ export async function getStyle(api: ApiClient, styleId: string, signal?: AbortSi
 const templateOption = z.object({ id: z.string(), code: z.string(), name: z.string(), nameI18n: z.record(z.string(), z.string()), productType: z.string(), companyId: z.string().nullable(), status: z.enum(['ACTIVE', 'ARCHIVED']), rulesOn: z.boolean(), points: z.number().int() })
 export type TemplateOption = z.infer<typeof templateOption>
 
-export async function listTemplates(api: ApiClient, query: { status?: 'ACTIVE' | 'ARCHIVED' | 'ALL'; q?: string } = {}, signal?: AbortSignal): Promise<{ templates: TemplateOption[]; more: boolean }> {
-  return api.get('/product/measurement-templates', { query: clean({ status: query.status ?? 'ACTIVE', q: query.q?.trim() || undefined, limit: 200 }), schema: z.object({ templates: z.array(templateOption), more: z.boolean() }), signal })
+export async function listTemplates(api: ApiClient, query: { status?: 'ACTIVE' | 'ARCHIVED' | 'ALL'; q?: string; /** N33: the filter bar's term. */ f?: string } = {}, signal?: AbortSignal): Promise<{ templates: TemplateOption[]; more: boolean }> {
+  return api.get('/product/measurement-templates', { query: clean({ status: query.status ?? 'ACTIVE', q: query.q?.trim() || undefined, f: query.f, limit: 200 }), schema: z.object({ templates: z.array(templateOption), more: z.boolean() }), signal })
 }
 
 export async function getTemplate(api: ApiClient, templateId: string, signal?: AbortSignal): Promise<TemplateView> {

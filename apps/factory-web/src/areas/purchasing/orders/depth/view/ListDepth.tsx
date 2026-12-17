@@ -7,6 +7,7 @@ import { EmptyState } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
+import type { ListFilter } from '../../../../../list-frame/filters/model' // N33
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { quantity } from '../../../../_shared/buying/model'
 import type { WorklistRow } from '../api'
@@ -55,7 +56,7 @@ export const lateRowId = (row: WorklistRow): string => `${row.lineId}:${row.next
  * supplier's day and how many days later, what it puts at risk — on the list frame (select-all, shift range, x; Export N),
  * the row's ⋯ Open the delivery schedule · Chase. The rest of the list is the PO list (Rows ▾ All).
  */
-export function ConfirmedLateSection({ part, more, can, prefix, selected: initial, tools, actions }: { part: { rows: readonly WorklistRow[] | null; problem: string | null }; more: boolean; can: Pick<DepthCan, 'send'>; prefix: string; selected?: readonly string[]; /** The list's Rows ▾ (back to the orders). */ tools?: ReactNode; actions?: { onMore?: () => void; onRetry?: () => void; onExport?: (rows: WorklistRow[]) => void; onChase?: (row: WorklistRow) => void; onOpen?: (row: WorklistRow) => void } }) {
+export function ConfirmedLateSection({ part, more, can, prefix, selected: initial, tools, filter, search, onClearSearch, actions }: { /** N33: the page's filter bar (drawn above) and its search; set while a search is on: search, rows and bar off. */ filter?: ListFilter; search?: ReactNode; onClearSearch?: (() => void) | undefined; part: { rows: readonly WorklistRow[] | null; problem: string | null }; more: boolean; can: Pick<DepthCan, 'send'>; prefix: string; selected?: readonly string[]; /** The list's Rows ▾ (back to the orders). */ tools?: ReactNode; actions?: { onMore?: () => void; onRetry?: () => void; onExport?: (rows: WorklistRow[]) => void; onChase?: (row: WorklistRow) => void; onOpen?: (row: WorklistRow) => void } }) {
   const t = useT(DEPTH)
   const tb = useT('buying')
   const say = useDepthSay()
@@ -116,7 +117,9 @@ export function ConfirmedLateSection({ part, more, can, prefix, selected: initia
   const picked = (rows ?? []).filter((row) => selected.includes(rowId(row)))
   const state = part.problem ? (
     <EmptyState title={t('late.failed')} description={tb(part.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{tb('common.retry')}</Button>} />
-  ) : rows && rows.length === 0 ? (
+  ) : rows && rows.length === 0 && onClearSearch ? (
+    <EmptyState title={tb('po.list.noMatch.title')} description={tb('po.list.noMatch.body')} action={<Button size="sm" onClick={onClearSearch}>{tb('common.clearFilters')}</Button>} />
+  ) : rows && rows.length === 0 && !filter?.term ? (
     <EmptyState title={t('late.empty')} description={t('late.emptyBody')} />
   ) : undefined
   return (
@@ -127,6 +130,8 @@ export function ConfirmedLateSection({ part, more, can, prefix, selected: initia
       columns={columns}
       count={rows ? t('late.count', { count: rows.length }) : '—'}
       listKey={null}
+      search={search}
+      filter={filter}
       tools={tools}
       selection={{
         selected,

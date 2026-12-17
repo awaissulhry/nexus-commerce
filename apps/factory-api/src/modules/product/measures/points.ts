@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CreatePomBody, ListPomsQuery, PomRow, PomStatusBody, PomView, UpdatePomBody } from '@nexus/factory-domain/product/measures/contracts'
 import { kindChangeRefusal, normalisePom, patchedPom, pomChanges, pomProblems, useWords, type BodyPointFacts, type PomFields, type PomKind, type PomStatus, type PomUom } from '@nexus/factory-domain/product/measures/rules'
@@ -11,6 +11,9 @@ import { actorOf } from '../../../core/context'
 import { afterCursor, decodeCursor, encodeCursor } from '../styles/cursor'
 import { draftRefusal, mayDesign, mayManage } from '../drafts/may-edit' // owb-pd1 1.4
 import { assertMayWrite, bodyPointsOf, contextOf, invalid, isUniqueViolation, POM_COLUMNS, POM_SCOPE, pomFieldsOf, pomRowOf, pomUses, prefixed, readPomFor, type PomRowData } from './store'
+// N33: the filter bar above the list.
+import { POM_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 
 /**
  * The point of measure library (B-W2b-224; PRD-062, PRD-069; design products.sizes "Points of measure": code, name, how
@@ -46,6 +49,14 @@ function changed(tools: CommandTools, row: { id: string; code: string; companyId
 
 // ---- reads --------------------------------------------------------------------------------------------------------------
 
+/** N33: what the filter bar asks. */
+const barWhere = (actor: Actor, term: string | undefined): Prisma.PointOfMeasureWhereInput =>
+  filterWhere<typeof POM_FILTERS, Prisma.PointOfMeasureWhereInput>(POM_FILTERS, asksOf(actor, POM_FILTERS, term), {
+    kind: ({ values }) => ({ kind: { in: [...values] as PomRow['kind'][] } }),
+    zone: ({ values }) => ({ bodyZone: { in: [...values] as PomRow['bodyZone'][] } }),
+    status: ({ values }) => ({ status: { in: [...values] as ('ACTIVE' | 'ARCHIVED')[] } }),
+  })
+
 /** The points the caller may see, by code (design sizes.poms). */
 export async function listPoms(caller: CommandCaller, query: ListPomsQuery): Promise<{ points: PomRow[]; nextCursor: string | null; count: number }> {
   const context = contextOf(caller)
@@ -55,6 +66,7 @@ export async function listPoms(caller: CommandCaller, query: ListPomsQuery): Pro
     query.status === 'ALL' ? {} : { status: query.status },
     query.kind ? { kind: query.kind } : {},
     query.zone ? { bodyZone: query.zone } : {},
+    barWhere(actorOf(context), query.f),
     search ? { OR: [{ code: { contains: search, mode: 'insensitive' } }, { name: { contains: search, mode: 'insensitive' } }] } : {},
     query.companyId ? { OR: [{ companyId: query.companyId }, { companyId: null }] } : {},
   ]

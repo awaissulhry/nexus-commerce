@@ -17,7 +17,6 @@ import {
   amountOf,
   ageingKey,
   balanceRefusal,
-  balanceRowsOf,
   balanceRungs,
   bookBody,
   bookDraftOf,
@@ -236,9 +235,8 @@ describe('days out and the open balances (SCM-150)', () => {
     expect(daysOutBy(null).size).toBe(0)
   })
 
-  it('words the open rest per unit, searches what was read, keys the grid by order', () => {
+  it('words the open rest per unit, keys the grid by order', () => {
     expect(openText(BALANCES.items[0]!.open, (uom) => uom.toLowerCase(), plain)).toBe('0.5 m · 2 pcs')
-    expect(balanceRowsOf(BALANCES.items, 'ricami').map((row) => row.order.number)).toEqual(['SC-2026-0004'])
     expect(openByOrder(BALANCES).get(BALANCES.items[1]!.order.id)?.balanceOpen).toBe(true)
     expect(typedQuantity('1,25')).toBe('1.25')
     expect(typedQuantity('-1', true)).toBe('-1')

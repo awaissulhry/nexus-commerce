@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { QUALITY_CAPA_MANAGE, QUALITY_CAPA_VIEW } from '@nexus/factory-domain/quality/capa/permissions'
 import { CAPA_LIMITS, CAPA_STATUSES, type CapaPriority, type CapaStatus, type CapaType, type CapaView, type SourceType } from '@nexus/factory-domain/quality/capa/rules'
@@ -12,6 +12,7 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { officePeople } from '../complaints/list'
 import { officeOf, refuse } from './access'
+import { capaBar, OPEN_CAPA as OPEN } from './bar' // N33
 import { asDay, byCapa, CAPA_COLUMNS, capaSummary, capasOfHiddenSources, customersOf, namesOf, readActions, readSources, remindable, sourceFactsOf, sourceLabels, teamOf } from './store'
 
 /**
@@ -25,6 +26,7 @@ import { asDay, byCapa, CAPA_COLUMNS, capaSummary, capasOfHiddenSources, custome
  *                              `nextCursor` (`<createdAt ISO>|<id>`). Each row: sources (count + the first five the reader
  *                              may see), customer, owner and team (names in `people`), stage, next due, actions open /
  *                              overdue / done, priority, age.
+ *                              N33: `f`, the filter bar (./bar.ts), on the list and on the tiles.
  *   GET /quality/capa/counts   the tiles Open, Actions overdue (open actions past their day), Mine. Effectiveness, approval
  *                              and on-time are W3.
  *   GET /quality/capa/people   who may own a CAPA of a company (and customer), be in its team, own or be the escalation
@@ -44,11 +46,11 @@ export interface ListQuery {
   readonly sourceType?: SourceType | undefined
   readonly sourceId?: string | undefined
   readonly q?: string | undefined
+  /** N33: the filter bar's term. */
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit?: number | undefined
 }
-
-const OPEN: Prisma.CapaWhereInput = { status: { notIn: ['CLOSED', 'CANCELLED'] } }
 
 function viewWhere(view: CapaView, me: string, today: string): Prisma.CapaWhereInput {
   switch (view) {
@@ -69,9 +71,22 @@ function viewWhere(view: CapaView, me: string, today: string): Prisma.CapaWhereI
 
 const scopeOfCaller = (caller: CommandCaller) => scopeWhere(actorOf(officeOf(caller)), QUALITY_CAPA_VIEW, SCOPE) as Prisma.CapaWhereInput
 /** B-PR-10: the caller's CAPAs less those answering a record of a customer it does not reach (store.ts capasOfHiddenSources). */
-const wallOfCaller = async (caller: CommandCaller, db: Parameters<typeof capasOfHiddenSources>[0]): Promise<Prisma.CapaWhereInput> => {
-  const hidden = await capasOfHiddenSources(db, actorOf(officeOf(caller)))
+type WallDb = Parameters<typeof capasOfHiddenSources>[0]
+const wallOf = async (db: WallDb, actor: Actor): Promise<Prisma.CapaWhereInput> => {
+  const hidden = await capasOfHiddenSources(db, actor)
   return hidden.length > 0 ? { id: { notIn: hidden } } : {}
+}
+const wallOfCaller = (caller: CommandCaller, db: WallDb): Promise<Prisma.CapaWhereInput> => wallOf(db, actorOf(officeOf(caller)))
+
+const searchWhere = (q: string | undefined): Prisma.CapaWhereInput =>
+  q?.trim()
+    ? { OR: [{ number: { contains: q.trim(), mode: 'insensitive' } }, { title: { contains: q.trim(), mode: 'insensitive' } }, { customer: { OR: [{ code: { contains: q.trim(), mode: 'insensitive' } }, { legalName: { contains: q.trim(), mode: 'insensitive' } }, { tradeName: { contains: q.trim(), mode: 'insensitive' } }] } }] }
+    : {}
+
+/** N33: what the CAPAs a person reads say in their customer and their owner, each once (the choices of the bar). */
+export async function capasSay(db: WallDb, actor: Actor, column: 'customerId' | 'ownerId'): Promise<string[]> {
+  const rows = await db.capa.findMany({ where: { AND: [scopeWhere(actor, QUALITY_CAPA_VIEW, SCOPE) as Prisma.CapaWhereInput, await wallOf(db, actor)] }, distinct: [column], select: { customerId: true, ownerId: true } })
+  return rows.flatMap((row) => row[column] ?? [])
 }
 
 /** GET /quality/capa */
@@ -99,8 +114,7 @@ export async function listCapas(caller: CommandCaller, query: ListQuery) {
     if (!query.sourceType || !query.sourceId || !isUuid(query.sourceId)) refuse([{ path: 'query/sourceId', message: 'Name the record by its type and id together.' }], 'Name the record.')
     filters.push({ sources: { some: { recordType: query.sourceType, recordId: query.sourceId } } })
   }
-  const q = query.q?.trim()
-  if (q) filters.push({ OR: [{ number: { contains: q, mode: 'insensitive' } }, { title: { contains: q, mode: 'insensitive' } }, { customer: { OR: [{ code: { contains: q, mode: 'insensitive' } }, { legalName: { contains: q, mode: 'insensitive' } }, { tradeName: { contains: q, mode: 'insensitive' } }] } }] })
+  filters.push(searchWhere(query.q), capaBar(actor, query.f))
   if (query.cursor) {
     const [at, id] = query.cursor.split('|')
     const when = at ? new Date(at) : null
@@ -129,12 +143,12 @@ export async function listCapas(caller: CommandCaller, query: ListQuery) {
 }
 
 /** GET /quality/capa/counts */
-export async function capaCounts(caller: CommandCaller) {
+export async function capaCounts(caller: CommandCaller, query: Pick<ListQuery, 'q' | 'f'> = {}) {
   const context = officeOf(caller)
   const now = serverClock.now()
   const today = businessDate(now)
   return caller.withClient(async (client) => {
-    const scope: Prisma.CapaWhereInput = { AND: [scopeOfCaller(caller), await wallOfCaller(caller, client)] } // B-PR-10
+    const scope: Prisma.CapaWhereInput = { AND: [scopeOfCaller(caller), searchWhere(query.q), capaBar(actorOf(context), query.f), await wallOfCaller(caller, client)] } // B-PR-10, N33
     return {
       tiles: {
         open: await client.capa.count({ where: { AND: [scope, OPEN] } }),

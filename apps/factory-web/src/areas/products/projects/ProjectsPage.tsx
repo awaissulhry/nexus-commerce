@@ -99,19 +99,19 @@ function Container() {
       setComplete(answer.complete)
       setNext(answer.next)
     } catch (error) {
-      setNotice({ tone: 'danger', lines: [{ key: readProblem(error) }] })
+      if (id === readId.current) setNotice({ tone: 'danger', lines: [{ key: readProblem(error) }] })
     } finally {
       setMoreBusy(false)
     }
   }, [api, address, next, moreBusy])
 
-  // ---- the filter's outside companies and seasons -------------------------------------------------------------------------
+  // ---- New project's outside companies and seasons (the filter bar reads its own choices) -------------------------------------------------------------------------
   const [parties, setParties] = useState<PartyOption[] | null>(null)
   const [partiesProblem, setPartiesProblem] = useState<string | null>(null)
   const [seasons, setSeasons] = useState<SeasonOption[] | null>(null)
   const [seasonsProblem, setSeasonsProblem] = useState<string | null>(null)
   useEffect(() => {
-    if (!can.view || !can.parties) return
+    if (!can.view || !can.parties || !address.isNew) return
     const controller = new AbortController()
     listOutsideCompanies(api, companyId, controller.signal)
       .then((items) => {
@@ -124,9 +124,9 @@ function Container() {
         setPartiesProblem(readProblem(error))
       })
     return () => controller.abort()
-  }, [api, can.view, can.parties, companyId])
+  }, [api, can.view, can.parties, companyId, address.isNew])
   useEffect(() => {
-    if (!can.view || !companyId) return
+    if (!can.view || !companyId || !address.isNew) return
     const controller = new AbortController()
     listSeasons(api, companyId, controller.signal)
       .then((items) => {
@@ -139,7 +139,7 @@ function Container() {
         setSeasonsProblem(readProblem(error))
       })
     return () => controller.abort()
-  }, [api, can.view, companyId])
+  }, [api, can.view, companyId, address.isNew])
 
   // ---- live ----------------------------------------------------------------------------------------------------------------
   const live = useLiveBus(
@@ -317,8 +317,6 @@ function Container() {
         hasMore: next !== null,
         moreBusy,
         problem,
-        parties: can.parties ? parties : null,
-        seasons,
         asOf,
         live,
         updates,

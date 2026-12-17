@@ -3,6 +3,7 @@ import { defineContract, id, input, instant, output } from '@nexus/factory-domai
 import { DEFECT_CLASSES } from '@nexus/factory-domain/quality/defects/rules'
 import { CHECK_TYPES, CHIP_KINDS, FREQUENCIES, PLAN_LIMITS, PLAN_STAGES, SAMPLING_METHODS, VERSION_STATUSES } from '@nexus/factory-domain/quality/plans/rules'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 
 /**
  * Inspection plans (B-W2b-92; QHS-008, QHS-009, QHS-016): the contracts of ./plans.ts (reads) and ./commands.ts (writes).
@@ -170,6 +171,8 @@ export const listContract = defineContract({
     stage: stage.optional(),
     status: status.optional(),
     q: z.string().max(80).optional(),
+    /** The filter bar (N33, ./bar.ts). */
+    f: filterTerm(),
   }),
   response: {
     200: output({

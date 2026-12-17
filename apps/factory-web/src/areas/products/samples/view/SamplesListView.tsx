@@ -5,13 +5,17 @@ import Link from 'next/link'
 import { Copy, Gavel, Plus, X } from 'lucide-react'
 import { EmptyState, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
+import { Button, Input, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import type { ListMode } from '../../../../list-frame/w2b/model'
 import type { LiveState } from '../../../../shell/live/use-live'
-import type { PartyOption, RoundList, RoundRow } from '../api'
+import type { RoundList, RoundRow } from '../api'
+// N33: the filter bar above the board, the list and the calendar.
+import { SAMPLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
+import { listFilter } from '../../../../list-frame/filters/model'
 import {
+  barChange,
   BOARD_LANES,
   boardMoveHeld,
   boardRowsOf,
@@ -25,13 +29,12 @@ import {
   ownerPhrase,
   recordHref,
   roundPhrase,
-  SAMPLE_KINDS,
+  SAMPLE_BAR,
   STAGE_TONE,
   type ListAddress,
   type ManualStage,
   type Notice,
   type RoundTile,
-  type SampleKind,
   type SamplesCan,
   type SamplesMode,
 } from '../model'
@@ -52,8 +55,6 @@ export interface SamplesListModel {
   /** The read: null while it is read; `problem` when it failed (never drawn as an empty list). */
   list: RoundList | null
   problem: string | null
-  /** The customers of the filter (null without parties.view or not read). */
-  customers: readonly PartyOption[] | null
   asOf: string | null
   live: LiveState
   /** Changes that arrived while the list was on screen (the board reads again by itself). */
@@ -198,6 +199,17 @@ function List({ model, actions }: { model: SamplesListModel; actions?: SamplesLi
   const rows = all === null ? null : mode === 'board' ? boardRowsOf(all) : all
   const picked = (all ?? []).filter((row) => selected.includes(row.id))
   const filtered = isFiltered(model.address)
+  const bar = listFilter(SAMPLE_FILTERS, {
+    term: SAMPLE_BAR.term(model.address),
+    onTerm: (term) => actions?.onAddress?.(barChange(model.address, term)),
+    words: {
+      kind: (value) => t(`kind.${value}`),
+      stage: (value) => t(`stage.${value}`),
+      decision: (value) => t(`decision.${value}`),
+      owner: (value) => t(value === 'none' ? 'list.nobody' : `owner.${value}`),
+    },
+    labels: { kind: t('col.kind'), due: t('col.due'), owner: t('col.owner') },
+  })
   const ownKeys: ListKey[] = [
     { keys: ['c'], does: t('keys.new') },
     { keys: ['m'], does: t('keys.move') },
@@ -218,7 +230,7 @@ function List({ model, actions }: { model: SamplesListModel; actions?: SamplesLi
         </Button>
       }
     />
-  ) : rows !== null && rows.length === 0 ? (
+  ) : rows !== null && rows.length === 0 && (filtered || !bar.term) ? (
     filtered ? (
       <EmptyState
         title={t('list.noMatch')}
@@ -234,42 +246,12 @@ function List({ model, actions }: { model: SamplesListModel; actions?: SamplesLi
     )
   ) : undefined
 
-  const styleFilter = model.address.style ? (all?.find((row) => row.style.id === model.address.style)?.style.code ?? t('list.thisStyle')) : null
-  const revisionFilter = model.address.revision ? all?.find((row) => row.revision.id === model.address.revision)?.revision.revision ?? null : null
-  const customerValue = model.address.internal ? 'internal' : (model.address.party ?? '')
-  const tools = (
-    <>
-      <Select size="sm" aria-label={t('list.kindLabel')} value={model.address.kind ?? ''} onChange={(event) => actions?.onAddress?.({ kind: (event.target.value || null) as SampleKind | null })}>
-        <option value="">{t('list.allKinds')}</option>
-        {SAMPLE_KINDS.map((kind) => (
-          <option key={kind} value={kind}>
-            {t(`kind.${kind}`)}
-          </option>
-        ))}
-      </Select>
-      <Select
-        size="sm"
-        aria-label={t('list.customerLabel')}
-        value={customerValue}
-        onChange={(event) => {
-          const value = event.target.value
-          actions?.onAddress?.(value === 'internal' ? { internal: true, party: null } : { internal: false, party: value || null })
-        }}
-      >
-        <option value="">{t('list.allCustomers')}</option>
-        <option value="internal">{t('list.internalOnly')}</option>
-        {(model.customers ?? []).map((party) => (
-          <option key={party.id} value={party.id}>
-            {party.code} · {party.tradeName ?? party.legalName}
-          </option>
-        ))}
-      </Select>
-      {styleFilter && (
-        <Button size="sm" variant="tonal" onClick={() => actions?.onAddress?.({ style: null, revision: null })} aria-label={t('list.clearStyle', { style: styleFilter })}>
-          {revisionFilter !== null ? t('list.styleRevisionChip', { style: styleFilter, revision: revisionFilter }) : t('list.styleChip', { style: styleFilter })} <X size={12} aria-hidden />
-        </Button>
-      )}
-    </>
+  // The product is the bar's; a link of the Style studio may pin one revision of it.
+  const pinned = model.address.style && model.address.revision ? (all?.find((row) => row.revision.id === model.address.revision) ?? null) : undefined
+  const tools = pinned !== undefined && (
+    <Button size="sm" variant="tonal" onClick={() => actions?.onAddress?.({ revision: null })} aria-label={t('list.clearRevision')}>
+      {pinned ? t('list.styleRevisionChip', { style: pinned.style.code, revision: pinned.revision.revision }) : t('list.thisRevision')} <X size={12} aria-hidden />
+    </Button>
   )
 
   const lanes = BOARD_LANES.map((stage) => ({
@@ -353,6 +335,7 @@ function List({ model, actions }: { model: SamplesListModel; actions?: SamplesLi
           />
         }
         tools={tools}
+        filter={bar}
         selection={{
           selected,
           onChange: setSelected,

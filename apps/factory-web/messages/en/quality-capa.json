@@ -109,10 +109,6 @@
     "emptyBody": "Escalate an NCR or a complaint to start one, or start a new CAPA.",
     "rowsLabel": "Rows",
     "boardType": "Type on the board",
-    "typeLabel": "Type",
-    "allTypes": "Every type",
-    "priorityLabel": "Priority",
-    "allPriorities": "Every priority",
     "tableLabel": "Corrective actions",
     "count_one": "{count} corrective action",
     "count_other": "{count} corrective actions",
@@ -179,7 +175,9 @@
     "late_one": "{count} day late",
     "late_other": "{count} days late",
     "in_one": "In {count} day",
-    "in_other": "In {count} days"
+    "in_other": "In {count} days",
+    "label": "CAPA due",
+    "capa": "CAPA due {day}"
   },
   "keys": {
     "title": "Keyboard shortcuts",

@@ -252,6 +252,24 @@ describe('size scales of two dimensions (PRD-049)', () => {
   })
 })
 
+describe('N33: the filter bars of Sizes & measurements', () => {
+  const asks = (term: string) => encodeURIComponent(term)
+
+  it('each view is narrowed by its bar; the size scales to choose are those of the rules the person reads; a wrong value is refused', async () => {
+    expect((await ok('viewer', 'GET', `/product/points-of-measure?status=ALL&f=${asks('kind:GARMENT;zone:LEGS')}`)).points.map((point: Json) => point.code)).toEqual(['INSEAM_G', 'WAIST_W'])
+    const rules = (await ok('viewer', 'GET', `/product/grade-rules?f=${asks(`sizeScale:${seed.fitScaleId}`)}`)).rules
+    expect(rules.map((rule: Json) => rule.code)).toEqual(['SEED-GR-TRS'])
+    const used = (await ok('viewer', 'GET', `/product/size-scales?status=ALL&f=${asks('used:yes')}`)).scales
+    expect(used.every((scale: Json) => scale.styles > 0)).toBe(true)
+    const unused = (await ok('viewer', 'GET', `/product/size-scales?status=ALL&f=${asks('used:no')}`)).scales
+    expect(used.length + unused.length).toBe((await ok('viewer', 'GET', '/product/size-scales?status=ALL')).scales.length)
+    const choices = (await ok('viewer', 'GET', '/list-filters/products.sizes.3/sizeScale')).choices
+    expect(choices.map((choice: Json) => choice.value).sort()).toEqual([seed.fitScaleId, seed.jacketScaleId].sort())
+    expect((await ok('otherTenant', 'GET', '/list-filters/products.sizes.3/sizeScale')).choices).toEqual([])
+    await refused('viewer', 'GET', `/product/points-of-measure?f=${asks('zone:MOON')}`, undefined, 400)
+  })
+})
+
 describe('grade rules (PRD-051) and the scale’s rules', () => {
   let ruleId = ''
 

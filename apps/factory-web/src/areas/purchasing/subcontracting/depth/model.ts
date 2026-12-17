@@ -571,12 +571,5 @@ export function openText(open: OpenBalance['open'], unit: (uom: string) => strin
   return open.map((entry) => `${number(entry.quantity)} ${unit(entry.uom)}`).join(' · ')
 }
 
-/** The saved view's rows after its search (number, workshop, work order) over what was read. */
-export function balanceRowsOf(rows: readonly OpenBalance[], q: string): OpenBalance[] {
-  const needle = q.trim().toLowerCase()
-  if (!needle) return [...rows]
-  return rows.filter((row) => [row.order.number, row.order.workshop.code, row.order.workshop.name, row.order.workOrder.number].some((text) => text.toLowerCase().includes(needle)))
-}
-
 /** The open rest of each order (the orders grid's "Balance open" column). */
 export const openByOrder = (balances: { items: readonly OpenBalance[] } | null): ReadonlyMap<string, OpenBalance> => new Map((balances?.items ?? []).map((item) => [item.order.id, item]))

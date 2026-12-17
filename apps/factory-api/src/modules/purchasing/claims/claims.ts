@@ -1,8 +1,8 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, businessDayStart } from '@nexus/factory-domain/core/time'
+import { can, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
+import { BUSINESS_TIME_ZONE, businessDate, businessDayStart } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { PURCHASING_CLAIMS_MANAGE } from '@nexus/factory-domain/purchasing/claims/permissions'
 import {
@@ -34,6 +34,9 @@ import { actorIdOf, officeContextOf, type Reader } from '../store'
 import { followDiscrepancies } from './follow'
 import { lineValue, linesFromDiscrepancies, linesFromLot, resolveLine, returnLineProblems, type LineInput, type ResolvedLine } from './lines'
 import { CLAIM_COLUMNS, CLAIM_RECORD, claimInCommand, LINE_COLUMNS, officeClaim, readLines, type ClaimRow } from './store'
+// N33: the filter bar above the list.
+import { SUPPLIER_CLAIM_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { claimDetailOf, claimSummaries, type ClaimDetailView, type ClaimSummaryView } from './views'
 
 /**
@@ -61,7 +64,9 @@ const blankToNull = (value: string | null | undefined): string | null => (value 
 const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The claim is not valid as it stands.', problems)
 const conflict = (problems: readonly string[]) => new InvalidStateError(problems.join(' '))
 
-const scopeOf = (context: OfficeContext) => scopeWhere(actorOf(context), PURCHASING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.SupplierClaimWhereInput
+/** The claims a person reaches; N33: the choices of the filter bar come through it too. */
+export const claimWall = (actor: Actor) => scopeWhere(actor, PURCHASING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.SupplierClaimWhereInput
+const scopeOf = (context: OfficeContext) => claimWall(actorOf(context))
 
 /** The claim as the answers show it, read again in the command. */
 export async function detailInCommand(tools: Pick<CommandTools, 'tx' | 'now'>, claimId: string): Promise<ClaimDetailView> {
@@ -80,9 +85,47 @@ export interface ListQuery {
   readonly lotId?: string | undefined
   readonly goodsReceiptId?: string | undefined
   readonly q?: string | undefined
+  /** N33: the rows of two tiles, and the filter bar's term. */
+  readonly creditExpected?: boolean | undefined
+  readonly closedThisMonth?: boolean | undefined
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit: number
 }
+
+/** The tiles' rows that are more than one state (N33: the list shows them by the same rule). */
+const creditExpectedWhere: Prisma.SupplierClaimWhereInput = { status: 'ACCEPTED', remedy: 'CREDIT' }
+const closedThisMonthWhere = (at: Date): Prisma.SupplierClaimWhereInput => ({ status: 'CLOSED', closedAt: { gte: businessDayStart(`${businessDate(at).slice(0, 7)}-01`) } })
+
+/** N33: everything beside the state that limits the list — its site, supplier, receipt, lot, the search and the filter bar: the tiles count under it. */
+const limitsOf = (actor: Actor, query: Pick<ListQuery, 'partyId' | 'siteId' | 'lotId' | 'goodsReceiptId' | 'q' | 'f'>): Prisma.SupplierClaimWhereInput[] => [
+  query.partyId ? { partyId: query.partyId } : {},
+  query.siteId ? { siteId: query.siteId } : {},
+  query.goodsReceiptId ? { goodsReceiptId: query.goodsReceiptId } : {},
+  query.lotId ? { lines: { some: { lotId: query.lotId } } } : {},
+  query.q
+    ? {
+        OR: [
+          { number: { contains: query.q, mode: 'insensitive' } },
+          { reason: { contains: query.q, mode: 'insensitive' } },
+          { party: { code: { contains: query.q, mode: 'insensitive' } } },
+          { party: { legalName: { contains: query.q, mode: 'insensitive' } } },
+          { lines: { some: { lot: { code: { contains: query.q, mode: 'insensitive' } } } } },
+          { lines: { some: { item: { code: { contains: query.q, mode: 'insensitive' } } } } },
+        ],
+      }
+    : {},
+  filterWhere<typeof SUPPLIER_CLAIM_FILTERS, Prisma.SupplierClaimWhereInput>(SUPPLIER_CLAIM_FILTERS, asksOf(actor, SUPPLIER_CLAIM_FILTERS, query.f), {
+    supplier: ({ values }) => ({ partyId: { in: [...values] } }),
+    kind: ({ values }) => ({ kind: { in: [...values] as ClaimKind[] } }),
+    status: ({ values }) => ({ status: { in: [...values] as ClaimStatus[] } }),
+    reason: ({ values }) => ({ reasonCode: { in: [...values] } }),
+    material: ({ values }) => ({ lines: { some: { itemId: { in: [...values] } } } }),
+    lot: ({ values }) => ({ lines: { some: { lotId: { in: [...values] } } } }),
+    opened: (ask) => dayWhere<Prisma.SupplierClaimWhereInput>(ask, { today: businessDate(now()), column: (createdAt) => (createdAt ? { createdAt } : { id: { in: [] } }), zone: BUSINESS_TIME_ZONE }),
+    site: ({ values }) => ({ siteId: { in: [...values] } }),
+  }),
+]
 
 /** purchasing.view: the claims the caller reaches, newest first (a cursor of ids). */
 export async function listClaims(caller: CommandCaller, query: ListQuery): Promise<{ items: ClaimSummaryView[]; nextCursor: string | null }> {
@@ -92,22 +135,9 @@ export async function listClaims(caller: CommandCaller, query: ListQuery): Promi
       scopeOf(context),
       query.status ? { status: query.status } : query.open === false ? {} : { status: { in: [...OPEN_CLAIM_STATUSES] } },
       query.kind ? { kind: query.kind } : {},
-      query.partyId ? { partyId: query.partyId } : {},
-      query.siteId ? { siteId: query.siteId } : {},
-      query.goodsReceiptId ? { goodsReceiptId: query.goodsReceiptId } : {},
-      query.lotId ? { lines: { some: { lotId: query.lotId } } } : {},
-      query.q
-        ? {
-            OR: [
-              { number: { contains: query.q, mode: 'insensitive' } },
-              { reason: { contains: query.q, mode: 'insensitive' } },
-              { party: { code: { contains: query.q, mode: 'insensitive' } } },
-              { party: { legalName: { contains: query.q, mode: 'insensitive' } } },
-              { lines: { some: { lot: { code: { contains: query.q, mode: 'insensitive' } } } } },
-              { lines: { some: { item: { code: { contains: query.q, mode: 'insensitive' } } } } },
-            ],
-          }
-        : {},
+      query.creditExpected ? creditExpectedWhere : {},
+      query.closedThisMonth ? closedThisMonthWhere(now()) : {},
+      ...limitsOf(actorOf(context), query),
       query.cursor ? { id: { lt: query.cursor } } : {},
     ],
   }
@@ -119,16 +149,14 @@ export async function listClaims(caller: CommandCaller, query: ListQuery): Promi
 }
 
 /** purchasing.view: the tiles — open, waiting for the supplier, credit expected (accepted for a credit), closed this month. */
-export async function claimCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly partyId?: string | undefined }) {
+export async function claimCounts(caller: CommandCaller, query: Pick<ListQuery, 'siteId' | 'partyId' | 'lotId' | 'goodsReceiptId' | 'q' | 'f'>) {
   const context = officeContextOf(caller)
-  const at = now()
-  const monthStart = businessDayStart(`${businessDate(at).slice(0, 7)}-01`)
-  const base: Prisma.SupplierClaimWhereInput[] = [scopeOf(context), query.siteId ? { siteId: query.siteId } : {}, query.partyId ? { partyId: query.partyId } : {}]
+  const base: Prisma.SupplierClaimWhereInput[] = [scopeOf(context), ...limitsOf(actorOf(context), query)]
   return caller.withClient(async (client) => {
     const open = await client.supplierClaim.count({ where: { AND: [...base, { status: { in: [...OPEN_CLAIM_STATUSES] } }] } })
     const waitingForSupplier = await client.supplierClaim.count({ where: { AND: [...base, { status: 'SENT' }] } })
-    const creditExpected = await client.supplierClaim.count({ where: { AND: [...base, { status: 'ACCEPTED', remedy: 'CREDIT' }] } })
-    const closedThisMonth = await client.supplierClaim.count({ where: { AND: [...base, { status: 'CLOSED', closedAt: { gte: monthStart } }] } })
+    const creditExpected = await client.supplierClaim.count({ where: { AND: [...base, creditExpectedWhere] } })
+    const closedThisMonth = await client.supplierClaim.count({ where: { AND: [...base, closedThisMonthWhere(now())] } })
     return { open, waitingForSupplier, creditExpected, closedThisMonth }
   })
 }

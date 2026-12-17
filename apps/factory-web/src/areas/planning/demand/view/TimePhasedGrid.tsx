@@ -6,6 +6,7 @@ import { DetailPopover, EmptyState } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, ExpandToggle, FilterChip, Input, Pill, Tooltip } from '@nexus/ui/primitives'
 import type { DemandLayer } from '@nexus/factory-domain/planning/demand/rules'
+import type { ListFilter } from '../../../../list-frame/filters/model' // N33
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import type { Demand } from '../api'
@@ -62,7 +63,7 @@ const GridContext = createContext<GridContextValue | null>(null)
  * new tab). Layers are toggles (FilterChip); brand demand and the forecast are held with their reason (they come with W3).
  * Ticked lines: Open sizes N, Close sizes N, Export N. Enter opens the focused cell's popover.
  */
-export function TimePhasedGrid({ model, actions, words }: { model: DemandModel; actions?: DemandActions; words: Words }) {
+export function TimePhasedGrid({ model, actions, words, bar }: { model: DemandModel; actions?: DemandActions; words: Words; bar: ListFilter }) {
   const { t, locale } = words
   const demand = model.demand.status === 'ready' ? model.demand.value : null
   const layers = model.controls.layers
@@ -159,7 +160,7 @@ export function TimePhasedGrid({ model, actions, words }: { model: DemandModel; 
           </Button>
         }
       />
-    ) : (
+    ) : bar.term ? undefined : (
       <EmptyState title={t('grid.empty')} description={t('grid.emptyBody')} />
     )
   }
@@ -222,6 +223,7 @@ export function TimePhasedGrid({ model, actions, words }: { model: DemandModel; 
           />
         }
         tools={toggles}
+        filter={bar /* N33: drawn above the page's three sections */}
         selection={{
           selected,
           onChange: setSelected,

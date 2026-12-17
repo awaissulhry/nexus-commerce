@@ -1,5 +1,5 @@
 import type { LiveState } from '../../_shared/buying/hooks'
-import type { AcceptAnswer, Atp, Calculation, PromiseHistory, PromiseList, Proposal, QuoteSuggestion, RepromiseDraft, RiskState, StockStyle, StyleDetail, StyleOption, PromiseTile } from './api'
+import type { AcceptAnswer, Atp, Calculation, PromiseHistory, PromiseList, Proposal, QuoteSuggestion, RepromiseDraft, StockStyle, StyleDetail, StyleOption, PromiseTile } from './api'
 import type { CalcForm, PromiseCan, PromiseControls, RepromiseForm } from './model'
 
 /**
@@ -96,8 +96,11 @@ export interface PromiseActions {
   onSite?: (siteId: string) => void
   /** A tile pressed: the lines of that saved filter (null: every line). */
   onTile?: (tile: PromiseTile | null) => void
-  onRisk?: (risk: RiskState | null) => void
   onSearch?: (q: string) => void
+  /** N33: the filter bar of the lines. */
+  onFilter?: (f: string) => void
+  /** Every line again: no tile, no search, no filter. */
+  onClear?: () => void
   onRetry?: (section: 'list' | 'atp' | 'styles') => void
   onShowUpdates?: () => void
   /** Open (or close: null) the history popover of a line. */

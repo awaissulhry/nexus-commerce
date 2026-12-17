@@ -19,8 +19,7 @@
   },
   "view": {
     "active": "Active",
-    "all": "All",
-    "archived": "Archived"
+    "all": "All"
   },
   "col": {
     "group": "Group",
@@ -43,14 +42,7 @@
     "restore": "Restore…"
   },
   "filter": {
-    "view": "Rows",
-    "kindLabel": "Kind",
-    "allKinds": "Every kind",
-    "kind": "Kind: {kind}",
-    "ignored": "Not applied: {value}",
-    "outside": "Outside the certificate",
-    "style": "Offered on {code}",
-    "styleUnread": "A product that could not be read"
+    "view": "Rows"
   },
   "tile": {
     "outside": "Options that take a garment outside its certificate",
@@ -71,7 +63,7 @@
     },
     "style": {
       "title": "The product of the link could not be read",
-      "body": "It may be in a company you do not work in, or your role does not read it. The list shows every group.",
+      "body": "It may be in a company you do not work in, or your role does not read it. So the list is empty.",
       "remove": "Show every group"
     },
     "empty": {

@@ -569,3 +569,37 @@ describe('Send back to draft and Release now (owr-s4-eb)', () => {
     expect(released!.after.overridden).toEqual({ codes: ['CHANGE_ORDER_NOT_APPROVED'], reason: now })
   })
 })
+
+describe('N33: the filter bar of Changes & versions', () => {
+  const asked = async (session: string, path: string, term: string): Promise<Json> => ok(session, 'GET', `/product/${path}${path.includes('?') ? '&' : '?'}f=${encodeURIComponent(term)}`)
+
+  it('one term over the three kinds: a kind not asked has no row; a status narrows the rows, never the tiles; a wrong term is refused', async () => {
+    expect((await asked('viewer', 'change-requests', 'kind:order')).rows).toEqual([])
+    expect((await asked('viewer', 'change-orders', 'kind:request')).rows).toEqual([])
+    const open = await asked('viewer', 'change-requests', 'status:OPEN,DONE')
+    expect(open.rows.length).toBeGreaterThan(0)
+    expect(open.rows.every((row: Json) => ['OPEN', 'DONE'].includes(row.status))).toBe(true)
+    expect(open.counts).toEqual((await ok('viewer', 'GET', '/product/change-requests')).counts)
+    const released = await asked('viewer', 'change-orders', `status:RELEASED;product:${jacket2}`)
+    expect(released.rows.every((row: Json) => row.status === 'RELEASED' && row.style.id === jacket2)).toBe(true)
+    expect((await asked('viewer', 'change-requests', 'raised:today')).rows.length).toBeGreaterThan(0)
+    await no('viewer', 'GET', '/product/change-requests?f=colour:NERO', undefined, 400)
+    expect((await asked('manager', 'minutes/waiting', `product:${jacket2}`)).count).toBe(0)
+  })
+
+  it('the rows and the choices of a person of one brand stop at that brand (the wall of the list)', async () => {
+    SESSIONS.alphaOnly = { audience: 'office', tenantId: T, actorId: newId(), grants: [{ permissions: ['product.changes.view'] as Permission[], companies: 'all', sites: 'all', parties: [P1] }] }
+    const { rows } = await asked('alphaOnly', 'change-requests', `customer:${P1}`)
+    expect(rows.map((row: Json) => row.id).sort()).toEqual((await ok('alphaOnly', 'GET', '/product/change-requests')).rows.map((row: Json) => row.id).sort())
+    for (const list of ['products.changes', 'products.changes.released']) {
+      const customers = (await ok('alphaOnly', 'GET', `/list-filters/${list}/customer`)).choices.map((one: Json) => one.value)
+      expect(customers.filter((value: string) => value !== P1)).toEqual([])
+      const products = (await ok('alphaOnly', 'GET', `/list-filters/${list}/product`)).choices.map((one: Json) => one.value)
+      const brands = await admin('SELECT DISTINCT "brandPartyId"::text AS brand FROM "Style" WHERE id = ANY($1::uuid[])', [products])
+      expect(brands.filter((row) => row.brand !== P1)).toEqual([])
+    }
+    const released = await asked('viewer', 'released-versions', `product:${jacket2};released:today`)
+    expect(released.rows.length).toBeGreaterThan(0)
+    expect(released.rows.every((row: Json) => row.style.id === jacket2)).toBe(true)
+  })
+})

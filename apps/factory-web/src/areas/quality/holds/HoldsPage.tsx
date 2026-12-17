@@ -17,31 +17,29 @@ import { csvLine, downloadText, isStepUpCancelled, liveMatches, useLive, useStep
 import { failedAgain, failedRead, newNcrAddress, problemKey, qualityCan, ready, reading, type Notice, type Read } from '../_shared/model'
 import { editHold, getHold, getHoldSettings, holdCounts, holdPeople, holdReasons, listHolds, releaseHold, saveHoldSettings, type EditBody, type Hold, type HoldCounts, type HoldDetail, type HoldSettingsAnswer, type Person } from './api'
 import {
+  addressOf,
   bulkNotice,
+  countsQuery,
   CSV_HEAD,
   csvRow,
+  HOLD_BAR,
   holdsAddress,
   LIVE_EVENTS,
   nextLimit,
   kindKey,
-  modeFromAddress,
   PAGE,
   prefillFromAddress,
   queryOf,
   reasonText,
   RELEASE_DRAFT,
-  scopeFromAddress,
   settingsDraftOf,
   settingsLoosens,
-  tabFromAddress,
-  viewFromAddress,
   type CellMark,
+  type HoldsAddress,
   type HoldsDialog,
   type HoldSettingsDraft,
   type PlaceHoldPrefill,
-  type RecordTab,
   type ReleaseDraft,
-  type View,
 } from './model'
 import { genealogyFromAddress } from './depth/model'
 import { useHoldsDepth } from './depth/use-depth'
@@ -80,12 +78,9 @@ function HoldsContainer() {
   const can = useMemo(() => qualityCan(session.permissions), [session.permissions])
   const prefix = companyPrefix(session.company?.code ?? '')
   const me = session.user.id
-  const view: View = viewFromAddress(params)
-  const scope = scopeFromAddress(params)
-  const openId = params?.get('open') ?? null
-  const tab: RecordTab = tabFromAddress(params)
-  // B-W2b-114: List · Board in the address (`?mode=board`, the list frame's term).
-  const mode = modeFromAddress(params)
+  // B-W2b-114: List · Board in the address (`?mode=board`, the list frame's term). N33: the filter bar (`?f=`).
+  const address = addressOf(params)
+  const { view, open: openId, tab, mode } = address
   const canTransfer = session.permissions.includes('inventory.transfer')
   const [rows, setRows] = useState<Read<readonly Hold[]>>(reading())
   const [truncated, setTruncated] = useState(false)
@@ -128,16 +123,11 @@ function HoldsContainer() {
   const justPlaced = useRef(false)
   const today = officeToday()
 
-  /** The address keeps the view, the record the list is narrowed to, the open hold and its tab (Back closes it). */
-  const go = useCallback(
-    (next: { view?: View; open?: string | null; tab?: RecordTab | null; scope?: { subjectType: Hold['subjectType'] | null; subjectId: string | null }; mode?: typeof mode }) => {
-      const nextScope = next.scope ?? scope
-      router.replace(`${pathname}${holdsAddress({ view: next.view ?? view, subjectType: nextScope.subjectType, subjectId: nextScope.subjectId, open: next.open === undefined ? openId : next.open, tab: next.tab === undefined ? tab : next.tab, mode: next.mode ?? mode })}`, { scroll: false })
-    },
-    [mode, openId, pathname, router, scope, tab, view],
-  )
+  /** The address keeps the view, the filters, the record the list is narrowed to, the open hold and its tab (Back closes it). */
+  const go = (next: Partial<HoldsAddress>) => router.replace(`${pathname}${holdsAddress({ ...address, ...next })}`, { scroll: false })
 
-  const queryKey = JSON.stringify({ ...queryOf(view, scope), q: q || null })
+  const queryKey = JSON.stringify(queryOf(address, q))
+  const countsKey = JSON.stringify(countsQuery(address, q))
   const load = useCallback(async () => {
     if (!can.holdsView) return
     request.current?.abort()
@@ -152,19 +142,22 @@ function HoldsContainer() {
       setAsOf(new Date().toISOString())
       setUpdates(0)
     } catch (error) {
-      if ((error as { name?: string } | null)?.name === 'AbortError') return
+      if (controller.signal.aborted) return
       setRows(failedAgain(problemKey(error)))
     }
   }, [api, can.holdsView, queryKey])
 
+  const countsId = useRef(0)
   const loadCounts = useCallback(async () => {
     if (!can.holdsView) return
+    const id = ++countsId.current
     try {
-      setCounts(ready(await holdCounts(api)))
+      const answer = await holdCounts(api, JSON.parse(countsKey))
+      if (id === countsId.current) setCounts(ready(answer))
     } catch (error) {
-      setCounts(failedAgain(problemKey(error)))
+      if (id === countsId.current) setCounts(failedAgain(problemKey(error)))
     }
-  }, [api, can.holdsView])
+  }, [api, can.holdsView, countsKey])
 
   const loadDetail = useCallback(async () => {
     if (!openId || !can.holdsView) return
@@ -494,8 +487,9 @@ function HoldsContainer() {
           can,
           today,
           view,
-          subjectType: scope.subjectType,
-          subjectId: scope.subjectId,
+          subjectId: address.subjectId,
+          term: HOLD_BAR.term(address),
+          filtered: address.f !== '' || address.subjectType !== null,
           rows,
           truncated,
           limit,
@@ -527,9 +521,13 @@ function HoldsContainer() {
         actions={{
           onView: (next) => {
             setSelected([])
-            go({ view: next, open: null })
+            go({ ...HOLD_BAR.view(address, next), open: null })
           },
-          onClearScope: () => go({ scope: { subjectType: null, subjectId: null }, open: null }),
+          onFilter: (term) => {
+            setSelected([])
+            go({ ...HOLD_BAR.change(address, term), open: null })
+          },
+          onClearScope: () => go({ subjectType: null, subjectId: null, open: null }),
           onMore: () => setLimit((now) => nextLimit(now)),
           onRetry: () => void load(),
           onShowUpdates: () => {
@@ -537,7 +535,7 @@ function HoldsContainer() {
             void loadCounts()
           },
           onSelect: (ids) => setSelected([...ids]),
-          onOpen: (id) => go({ open: id, tab: id ? tab : null }),
+          onOpen: (id) => go({ open: id, tab: id ? tab : 'hold' }),
           onTab: (next) => go({ tab: next }),
           onRetryDetail: () => void loadDetail(),
           onDialog: openDialog,

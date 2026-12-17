@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { filterTerm } from '../../views/filters/term'
 import { id, input, instant, output } from '../../core/contracts'
 import { POM_STATUSES, POM_UOMS, VALUE_SOURCES } from '../measures/rules'
 import { measurementSpecView } from '../measures/contracts'
@@ -20,6 +21,8 @@ export const listRulesQuery = input({
   status: z.enum([...RULE_STATUSES, 'ALL']).default('ACTIVE'),
   companyId: id().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+  /** N33: the filter bar's term. */
+  f: filterTerm(),
   cursor: z.string().max(200).optional(),
 })
 export type ListRulesQuery = z.output<typeof listRulesQuery>

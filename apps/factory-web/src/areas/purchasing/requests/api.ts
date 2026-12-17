@@ -127,7 +127,7 @@ export const requestSchema = z.object({
 })
 export type BuyRequest = z.infer<typeof requestSchema>
 
-const listSchema = z.object({ asOf: z.string(), requests: z.array(requestSchema), matching: z.number(), nextCursor: z.string().nullable() })
+const listSchema = z.object({ asOf: z.string(), requests: z.array(requestSchema), matching: z.number(), /* N33 */ groups: z.record(z.string(), z.number()).optional(), nextCursor: z.string().nullable() })
 export type RequestPage = z.infer<typeof listSchema>
 
 export interface RequestQuery {
@@ -136,6 +136,10 @@ export interface RequestQuery {
   status?: RequestStatus | 'ALL'
   needBy?: string | null
   held?: boolean | null
+  /** N33: put in an order today; the filter bar's term; the rows of one supplier or one need week together. */
+  convertedToday?: boolean
+  f?: string
+  group?: 'supplier' | 'week' | null
   q?: string
   cursor?: string | null
   limit?: number
@@ -149,6 +153,9 @@ export function requestParams(query: RequestQuery): Record<string, string | numb
     status: query.status ?? undefined,
     needBy: query.needBy ?? undefined,
     held: query.held === true ? 'true' : query.held === false ? 'false' : undefined,
+    convertedToday: query.convertedToday ? 'true' : undefined,
+    f: query.f || undefined,
+    group: query.group ?? undefined,
     q: query.q?.trim() || undefined,
     cursor: query.cursor ?? undefined,
     limit: query.limit ?? 200,
@@ -162,8 +169,8 @@ export function listRequests(api: ApiClient, query: RequestQuery, signal?: Abort
 const countsSchema = z.object({ asOf: z.string(), open: z.number(), needWithin14Days: z.number(), waitingApproval: z.number().nullable(), convertedToday: z.number() })
 export type RequestCounts = z.infer<typeof countsSchema>
 
-export function requestCounts(api: ApiClient, query: { siteId?: string | null; kind?: RequestKind | null }, signal?: AbortSignal): Promise<RequestCounts> {
-  return api.get('/purchasing/requests/counts', { query: { siteId: query.siteId ?? undefined, kind: query.kind ?? undefined }, schema: countsSchema, signal })
+export function requestCounts(api: ApiClient, query: { siteId?: string | null; kind?: RequestKind | null; /* N33 */ q?: string; f?: string }, signal?: AbortSignal): Promise<RequestCounts> {
+  return api.get('/purchasing/requests/counts', { query: { siteId: query.siteId ?? undefined, kind: query.kind ?? undefined, q: query.q?.trim() || undefined, f: query.f || undefined }, schema: countsSchema, signal })
 }
 
 const sourceSchema = z.object({

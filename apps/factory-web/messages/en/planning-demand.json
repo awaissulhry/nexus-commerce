@@ -253,7 +253,6 @@
     "count_one": "{count} row shown · {sources} · {pieces}",
     "count_other": "{count} rows shown · {sources} · {pieces}",
     "search": "Search a style or a document",
-    "layer": "Layer",
     "allLayers": "Every layer",
     "more": "Show more",
     "moreFailed": "Couldn’t load more: try again",
@@ -316,11 +315,6 @@
       "kind": "Kind",
       "strategy": "Strategy",
       "setLabel": "Set or default",
-      "all": {
-        "kind": "Every kind",
-        "strategy": "Every strategy",
-        "set": "Set and default"
-      },
       "set": {
         "set": "Set by a person",
         "default": "On the default (make to order)"

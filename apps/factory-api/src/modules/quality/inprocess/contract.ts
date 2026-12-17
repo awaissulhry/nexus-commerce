@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { CHARGE_SOURCES, IN_PROCESS_KINDS, IN_PROCESS_OUTCOMES, IN_PROCESS_STATUSES, LIMITS, RESULT_OUTCOMES } from '@nexus/factory-domain/quality/inprocess/rules'
 
@@ -98,7 +99,7 @@ const checkAnswer = { 200: output({ check }) }
 const params = input({ checkId: id() })
 
 export const listContract = defineContract({
-  querystring: input({ siteId: id().optional(), lineId: id().optional(), workOrderId: id().optional(), workOrderOperationId: id().optional(), kind: kind.optional(), status: status.optional(), date: businessDate().optional() }),
+  querystring: input({ siteId: id().optional(), lineId: id().optional(), workOrderId: id().optional(), workOrderOperationId: id().optional(), kind: kind.optional(), status: status.optional(), date: businessDate().optional(), /** N33: the filter bar's term (office). */ f: filterTerm() }),
   response: { 200: output({ checks: z.array(checkRow), counts: output({ open: z.number().int(), decided: z.number().int(), firstPiecesOpen: z.number().int() }), capped: z.boolean() }) },
 })
 

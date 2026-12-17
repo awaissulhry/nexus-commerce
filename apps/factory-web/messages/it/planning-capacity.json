@@ -189,7 +189,8 @@
       "over": "Nessuna linea è oltre il 100% questa settimana.",
       "free": "Nessuna linea ha minuti liberi in questo periodo.",
       "most": "Nulla è prenotato questa settimana."
-    }
+    },
+    "underFilters": "Nessuna linea tra quelle filtrate corrisponde a questo riquadro."
   },
   "common": {
     "retry": "Riprova",

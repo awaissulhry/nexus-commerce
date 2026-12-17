@@ -366,14 +366,8 @@
     "noMatchBody": "Togli i filtri per vedere tutti i giri.",
     "empty": "Ancora nessuna campionatura",
     "emptyBody": "Un giro chiede un prototipo, un fit, un campionario o un campione per prova CE di una revisione del prodotto.",
-    "thisStyle": "Questo prodotto",
-    "kindLabel": "Tipo",
-    "allKinds": "Tutti i tipi",
-    "customerLabel": "Cliente",
-    "allCustomers": "Tutti i clienti",
-    "internalOnly": "Giri interni",
-    "clearStyle": "Mostra tutti i prodotti, non solo {style}",
-    "styleChip": "Prodotto {style}",
+    "clearRevision": "Mostra tutte le revisioni di questo prodotto",
+    "thisRevision": "Una revisione di questo prodotto",
     "styleRevisionChip": "Prodotto {style} · revisione {revision}",
     "tableLabel": "Campionature",
     "count_one": "{count} giro",
@@ -387,7 +381,8 @@
     "copied_one": "{count} numero copiato",
     "copied_other": "{count} numeri copiati",
     "foot": "Prima le consegne più vicine. Un giro annullato è nell’elenco, non sulla bacheca.",
-    "footMore": "Sono mostrati i primi 200 giri: restringi i filtri per vedere gli altri."
+    "footMore": "Sono mostrati i primi 200 giri: restringi i filtri per vedere gli altri.",
+    "nobody": "Nessuno"
   },
   "col": {
     "number": "Giro",

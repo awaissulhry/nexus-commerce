@@ -1,11 +1,11 @@
 import type { Prisma } from '@nexus/factory-db'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { PRODUCT_CHANGES_APPROVE, PRODUCT_CHANGES_MANAGE, PRODUCT_CHANGES_VIEW } from '@nexus/factory-domain/product/changes/permissions'
+import { PRODUCT_CHANGES_APPROVE, PRODUCT_CHANGES_MANAGE } from '@nexus/factory-domain/product/changes/permissions'
 import type { ApproverOptionsView, ReleasedList, ReleasedQuery } from '@nexus/factory-domain/product/changes/screens'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { RELEASED, releasedBar, releasedStyles } from './bar' // N33
 import { officeOf, personMay, readOrderFor } from './store'
 
 /**
@@ -28,13 +28,12 @@ const MAX_PEOPLE = 500
 export async function listReleased(caller: CommandCaller, query: ReleasedQuery): Promise<ReleasedList> {
   const context = officeOf(caller)
   const limit = query.limit ?? RELEASED_LIMIT
-  // B-PR-10: and by brand (another customer's private-label style is not listed).
-  const styleScope = scopeWhere(actorOf(context), PRODUCT_CHANGES_VIEW, { company: { field: 'companyId', nullable: true }, party: { field: 'brandPartyId', nullable: true } }) as Prisma.StyleWhereInput
   const q = query.q
   const where: Prisma.StyleRevisionWhereInput = {
     AND: [
-      { status: { in: ['RELEASED', 'OBSOLETE'] }, releasedAt: { not: null } },
-      { style: styleScope },
+      RELEASED,
+      { style: releasedStyles(actorOf(context)) }, // B-PR-10: and by brand (another customer's private-label style is not listed)
+      releasedBar(actorOf(context), query.f), // N33
       query.styleId ? { styleId: query.styleId } : {},
       q
         ? {

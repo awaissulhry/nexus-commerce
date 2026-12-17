@@ -51,6 +51,9 @@ const SESSIONS: Record<string, SessionContext> = Object.fromEntries(
   }),
 )
 
+// N33: reaches one customer who has no product of its own.
+SESSIONS.elsewhere = { audience: 'office', tenantId: tenant, actorId: newId(), grants: [{ permissions: ['product.styles.view'], companies: 'all', sites: 'all', parties: [newId()] }] }
+
 let db: MigratedDatabase
 let database: FactoryDatabase
 let app: FastifyInstance
@@ -113,6 +116,30 @@ describe('s.1 the family filter of the office list (GET /product/styles?family=)
     expect(codes(await list('sales', `&family=FOR_CUSTOMER&brandPartyId=${P1}`))).toContain('SEED-JKT-01')
     expect(codes(await list('sales', '&family=OUR_RANGE&productType=OTHER'))).toContain('SEED-KS-01')
     await refused('sales', 'GET', '/product/styles?family=BOTH', undefined, 400)
+  })
+})
+
+describe('N33: the filter bar of Products (GET /product/styles?f=) and its choices', () => {
+  const codes = (answer: Json): string[] => answer.styles.map((row: Json) => row.code)
+
+  it('the family, the customer and the older terms agree; Draft and Ready for release share the drafts, with nothing left over', async () => {
+    expect(codes(await list('sales', '&f=family:OUR_RANGE'))).toEqual(codes(await list('sales', '&family=OUR_RANGE')))
+    expect(codes(await list('sales', `&f=customer:${P1}`))).toEqual(codes(await list('sales', `&brandPartyId=${P1}`)))
+    expect((await list('sales', '&f=family:OUR_RANGE,FOR_CUSTOMER')).count).toBe((await list('sales', '')).count)
+    const [both, open, ready] = await Promise.all(['status:DRAFT,READY', 'status:DRAFT', 'status:READY'].map((f) => list('sales', `&f=${f}`)))
+    expect(both!.styles.every((row: Json) => row.status === 'DRAFT')).toBe(true)
+    expect(open!.count + ready!.count).toBe(both!.count)
+    expect(codes(ready!)).toEqual(codes(await list('sales', '&ready=true')))
+    expect(codes(await list('sales', '&f=status:READY,ACTIVE'))).toEqual([...codes(ready!), ...codes(await list('sales', '&f=status:ACTIVE'))].sort())
+    for (const f of ['brand:1', 'status:WAITING', 'customer:me']) await refused('sales', 'GET', `/product/styles?f=${f}`, undefined, 400)
+  })
+
+  it('the choices are those of the styles the person sees: a person of one customer never reads another', async () => {
+    const customers = async (session: string): Promise<string[]> => (await ok(session, 'GET', '/list-filters/products.styles/customer')).choices.map((choice: Json) => choice.value)
+    expect(await customers('sales')).toContain(P1)
+    expect(await customers('elsewhere')).toEqual([])
+    expect((await list('elsewhere', `&f=customer:${P1}`)).count).toBe(0)
+    await refused('nobody', 'GET', '/list-filters/products.styles/customer', undefined, 403)
   })
 })
 

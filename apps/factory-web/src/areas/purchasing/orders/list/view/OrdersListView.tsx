@@ -14,7 +14,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { dayAt, money } from '../../../../_shared/buying/model'
 import type { OrderRow } from '../../api'
-import { cancelHeld, confirmationPhrase, ORDER_TILES, ORDER_VIEWS, STATUS_TONE, type OrdersListActions, type OrdersListModel, type OrderView } from '../../model'
+import { cancelHeld, confirmationPhrase, ORDER_TILES, ROW_VIEWS, STATUS_TONE, type OrdersListActions, type OrdersListModel, type OrderView } from '../../model'
 import { SendManyDialog } from './SendManyDialog'
 // B-W2b-333: Confirmed later than needed (tile and view), What it blocks, the row verbs Resend link · Chase · Duplicate.
 import { blocksByOrder, CHASE_STATUSES, chaseVerbHeld, DEPTH } from '../../depth/model'
@@ -27,6 +27,10 @@ import '../../../../_shared/buying/buying.css'
 import { LAST_MESSAGE_NS, LastMessageCell } from '../../../../../lib/last-message-cell/view/LastMessageCell'
 import { unreadValue } from '../../../../../lib/last-message-cell/model'
 import { newMessagesHref, REPLIES_VIEW, replyCell, repliesEmpty, repliesLine, repliesValue, tilesFor, viewsFor } from '../supplier-replies'
+// N33: the filter bar above the list (and above the lines confirmed later than needed).
+import { PURCHASE_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
+import { ListFilterBar } from '../../../../../list-frame/filters/ListFilterBar'
+import { listFilter } from '../../../../../list-frame/filters/model'
 
 /** B-W2a-69's tiles and views: their words are in this step's catalogue (`purchasing-orders`); B-TH-240's Supplier replies too. */
 const DAILY_IDS: ReadonlySet<string> = new Set(['dueThisWeek', 'deliveryLate', 'pastConfirmBy', REPLIES_VIEW])
@@ -265,10 +269,40 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
     )
   }
 
+  // N33: ONE bar above both grids (a pick of a status may change which one is drawn), so a pick never closes its menu.
+  const bar = listFilter(PURCHASE_ORDER_FILTERS, {
+    term: model.filter ?? '',
+    onTerm: (term) => actions?.onFilter?.(term),
+    words: { status: (value) => t(`poStatus.${value}`), confirmation: (value) => td(`bar.confirmation.${value}`) },
+    hide: model.sites.length === 1 ? ['site'] : [],
+    drawn: true,
+  })
+  // With only the bar on, the frame says "No rows with these filters" itself.
+  const filtered = model.q.trim() !== '' || (model.view !== 'all' && !bar.term)
+  const searchBox = (
+    <Input
+      size="sm"
+      type="search"
+      leadingIcon={<Search size={13} aria-hidden />}
+      aria-label={t('po.list.search')}
+      placeholder={t('po.list.search')}
+      value={query}
+      onChange={(event) => {
+        typed.current = true
+        setQuery(event.target.value)
+      }}
+    />
+  )
+  const clearAll = () => {
+    setQuery('')
+    actions?.onClear?.()
+  }
+
   const tileView = ORDER_TILES.find((tile) => tile.view === model.view)?.view ?? null
   const rowsMenu = (
     <Select size="sm" aria-label={t('po.list.viewLabel')} value={model.view} onChange={(event) => actions?.onView?.(event.target.value as OrderView)}>
-      {viewsFor(ORDER_VIEWS, model.can).map((view) => (
+      {/* N33: one status is the bar's; the saved row of one status (an old link, a pressed tile) is named here while it is on. */}
+      {viewsFor(ROW_VIEWS.includes(model.view) ? ROW_VIEWS : [...ROW_VIEWS, model.view], model.can).map((view) => (
         <option key={view} value={view}>
           {viewWords(view)}
         </option>
@@ -277,23 +311,16 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
   )
   const state = model.rows.problem ? (
     <EmptyState title={t('po.list.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
-  ) : items && items.length === 0 && model.view === REPLIES_VIEW && repliesEmpty(model.can, model.q.trim() !== '') ? (
+  ) : items && items.length === 0 && bar.term && !filtered ? undefined /* N33 */ : items && items.length === 0 && model.view === REPLIES_VIEW && repliesEmpty(model.can, model.q.trim() !== '') ? (
     // B-TH-240: nothing waits on us — not an error, and not "no match": the view's own words (or why a reader cannot have it).
     <EmptyState title={td(repliesEmpty(model.can, false)!.title.key)} description={td(repliesEmpty(model.can, false)!.body.key)} action={<Button size="sm" onClick={() => actions?.onView?.('all')}>{td('replies.empty.all')}</Button>} />
   ) : items && items.length === 0 ? (
-    model.q.trim() !== '' || model.view !== 'all' ? (
+    filtered ? (
       <EmptyState
         title={t('po.list.noMatch.title')}
         description={t('po.list.noMatch.body')}
         action={
-          <Button
-            size="sm"
-            onClick={() => {
-              setQuery('')
-              actions?.onSearch?.('')
-              actions?.onView?.('all')
-            }}
-          >
+          <Button size="sm" onClick={clearAll}>
             {t('common.clearFilters')}
           </Button>
         }
@@ -368,7 +395,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
           },
           // B-W2b-333 (design sec:tiles "Confirmed later than needed (W2b)"): after "Not confirmed after 48 h"; a saved view.
           ...(tile.id === 'late' && model.worklist !== undefined
-            ? [{ label: tw('tile.confirmedLate'), value: confirmedLateTile(model.worklist, tw), onClick: () => actions?.onView?.(model.view === 'confirmedLate' ? 'all' : 'confirmedLate'), active: model.view === 'confirmedLate' }]
+            ? [{ label: tw('tile.confirmedLate'), value: confirmedLateTile(model.lateTile ?? model.worklist, tw), onClick: () => actions?.onView?.(model.view === 'confirmedLate' ? 'all' : 'confirmedLate'), active: model.view === 'confirmedLate' }]
             : []),
         ])}
       />
@@ -383,8 +410,12 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
         </p>
       )}
 
+      <ListFilterBar filter={bar} />
       {model.view === 'confirmedLate' && model.confirmedLate ? (
         <ConfirmedLateSection
+          filter={bar}
+          search={searchBox}
+          onClearSearch={model.q.trim() ? clearAll : undefined}
           part={model.confirmedLate}
           more={model.confirmedLate.more}
           can={model.depthCan ?? { send: model.can.poSend }}
@@ -406,20 +437,8 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
         rowId={(row) => row.id}
         columns={columns}
         count={items ? t(model.rows.more ? 'common.countMore' : 'common.count', { count: items.length }) : '—'}
-        search={
-          <Input
-            size="sm"
-            type="search"
-            leadingIcon={<Search size={13} aria-hidden />}
-            aria-label={t('po.list.search')}
-            placeholder={t('po.list.search')}
-            value={query}
-            onChange={(event) => {
-              typed.current = true
-              setQuery(event.target.value)
-            }}
-          />
-        }
+        search={searchBox}
+        filter={bar}
         tools={rowsMenu}
         selection={{
           selected,

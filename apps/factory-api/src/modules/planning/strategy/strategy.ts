@@ -8,6 +8,7 @@ import { PLANNING_STRATEGY_MANAGE } from '@nexus/factory-domain/planning/strateg
 import {
   effectiveStrategy,
   isStrategy,
+  PRODUCTION_STRATEGIES,
   reasonProblem,
   STRATEGY_AUDIT_ACTION,
   STRATEGY_HINT,
@@ -16,7 +17,10 @@ import {
   strategyItemProblem,
   type ProductionStrategy,
 } from '@nexus/factory-domain/planning/strategy/rules'
+import { STRATEGY_FILTERS } from '@nexus/factory-domain/views/filters/lists/planning'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
+import { actorOf } from '../../../core/context'
+import { asksOf, filterWhere } from '../../../platform/list-filters/where'
 import { everyPartySiteFor, officeContextOf } from '../access'
 import { namesOf as userNamesOf } from '../milestones/store'
 import { emitChange, lockKey } from '../settings/items'
@@ -116,6 +120,8 @@ export interface ListStrategyQuery {
   readonly styleId?: string | undefined
   readonly itemIds?: string | undefined
   readonly set?: boolean | undefined
+  /** N33: the list's filter bar. */
+  readonly f?: string | undefined
   readonly cursor?: string | undefined
   readonly limit?: number | undefined
 }
@@ -129,21 +135,28 @@ export async function listStrategy(caller: CommandCaller, query: ListStrategyQue
   if (itemIds && (itemIds.length > STRATEGY_LIMITS.bulk || itemIds.some((value) => !isUuid(value)))) {
     throw new ValidationError('Name at most 200 items by their ids.', [{ path: 'querystring/itemIds', message: `Comma-separated item ids, at most ${STRATEGY_LIMITS.bulk}.` }])
   }
+  const asks = asksOf(actorOf(officeContextOf(caller)), STRATEGY_FILTERS, query.f) // N33
   const limit = query.limit ?? STRATEGY_LIMITS.page.default
   return caller.withClient(async (db) => {
     const everyColourAt = (strategies: ProductionStrategy[]): Prisma.ItemWhereInput => ({ itemPlannings: { some: { siteId: site.id, itemColourId: null, strategy: { in: strategies } } } })
-    const strategyWhere: Prisma.ItemWhereInput =
-      query.strategy === undefined ? {} : query.strategy === 'MAKE_TO_ORDER' ? { NOT: everyColourAt(['MAKE_TO_STOCK', 'ASSEMBLE_TO_ORDER']) } : everyColourAt([query.strategy])
-    const setWhere: Prisma.ItemWhereInput =
-      query.set === undefined ? {} : query.set ? { itemPlannings: { some: { siteId: site.id, itemColourId: null, strategy: { not: null } } } } : { NOT: { itemPlannings: { some: { siteId: site.id, itemColourId: null, strategy: { not: null } } } } }
+    // N33: several strategies at once: make to order is every item that has none of the others.
+    const strategyWhere = (asked: readonly string[]): Prisma.ItemWhereInput =>
+      asked.includes('MAKE_TO_ORDER') ? { NOT: everyColourAt(PRODUCTION_STRATEGIES.filter((strategy) => !asked.includes(strategy))) } : everyColourAt(PRODUCTION_STRATEGIES.filter((strategy) => asked.includes(strategy)))
+    const setWhere = (set: boolean): Prisma.ItemWhereInput =>
+      set ? { itemPlannings: { some: { siteId: site.id, itemColourId: null, strategy: { not: null } } } } : { NOT: { itemPlannings: { some: { siteId: site.id, itemColourId: null, strategy: { not: null } } } } }
     const where: Prisma.ItemWhereInput = {
       AND: [
         { status: 'ACTIVE', kind: query.kind ? query.kind : { in: [...STRATEGY_ITEM_KINDS] }, OR: [{ companyId: null }, { companyId: site.companyId }] },
         itemIds ? { id: { in: itemIds } } : {},
         query.styleId ? { variant: { is: { styleId: query.styleId } } } : {},
         query.q ? { OR: [{ code: { contains: query.q, mode: 'insensitive' } }, { name: { contains: query.q, mode: 'insensitive' } }, { variant: { is: { sku: { contains: query.q, mode: 'insensitive' } } } }] } : {},
-        strategyWhere,
-        setWhere,
+        query.strategy ? strategyWhere([query.strategy]) : {},
+        query.set === undefined ? {} : setWhere(query.set),
+        filterWhere<typeof STRATEGY_FILTERS, Prisma.ItemWhereInput>(STRATEGY_FILTERS, asks, {
+          kind: ({ values }) => ({ kind: { in: STRATEGY_ITEM_KINDS.filter((kind) => values.includes(kind)) } }),
+          strategy: ({ values }) => strategyWhere(values),
+          set: ({ values }) => ({ OR: values.map((value) => setWhere(value === 'set')) }),
+        }),
       ],
     }
     const page = await db.item.findMany({ where, select: ITEM_COLUMNS, orderBy: [{ code: 'asc' }, { id: 'asc' }], take: limit + 1, ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}) })

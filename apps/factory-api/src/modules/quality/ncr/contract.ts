@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { businessDate, defineContract, id, input, instant, output, quantity } from '@nexus/factory-domain/core/contracts'
 import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
@@ -253,6 +254,8 @@ const filters = {
    * reach is "Sales order not found." (the words of an unknown id).
    */
   salesOrderId: id().optional(),
+  /** N33: the filter bar's term (`quality.ncr`), on the list and on the board. */
+  f: filterTerm(),
 }
 
 export const listContract = defineContract({
@@ -261,7 +264,7 @@ export const listContract = defineContract({
 })
 
 export const countsContract = defineContract({
-  querystring: input({ siteId: id().optional() }),
+  querystring: input({ siteId: id().optional(), /** N33: the tiles count under the list's search and its filter bar. */ q: filters.q, f: filterTerm() }),
   response: {
     200: output({
       counts: output({ open: z.number().int(), containmentOverdue: z.number().int(), waitingDisposition: z.number().int(), criticalOpen: z.number().int(), closedThisMonth: z.number().int(), mine: z.number().int() }),
