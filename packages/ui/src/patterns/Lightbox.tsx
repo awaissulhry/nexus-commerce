@@ -18,6 +18,8 @@ export interface LightboxItem {
   alt: string
   /** `IMAGE` (default) or `VIDEO`, as `MediaPreview` takes it. */
   type?: string
+  /** The host's own words when the photo cannot be shown (`MediaPreview` `fallback`: then no "Open original" link). */
+  fallback?: string
 }
 
 export interface LightboxProps {
@@ -35,6 +37,8 @@ export interface LightboxProps {
   caption?: ReactNode
   /** The photo where it lives ("Open on eBay"); opens in a new tab. */
   external?: { label: string; href: string }
+  /** The host's own place of the key hints (one information icon); left out: the line "← → move · Esc close". */
+  keys?: ReactNode
   /** Where the focus goes on close. Default: what had it when the lightbox opened. */
   returnFocusTo?: ReturnFocusTarget<HTMLElement>
   /** B-W2b-F41: the lightbox's words in the person's language; a word left out stays English. */
@@ -47,7 +51,7 @@ export interface LightboxProps {
  * a strip of thumbnails and the counter "2 of 4". ← / → move, Esc closes and gives the focus back. No wrap: at the first
  * photo Previous is HELD and says "This is the first photo." (focusable, never disabled); the same for Next at the last.
  */
-export function Lightbox({ open, onClose, items, index, onIndex, title, meta, caption, external, returnFocusTo, labels }: LightboxProps) {
+export function Lightbox({ open, onClose, items, index, onIndex, title, meta, caption, external, keys, returnFocusTo, labels }: LightboxProps) {
   const words = mergeLabels(LIGHTBOX_LABELS, labels)
   const count = items.length
   const current = Math.max(0, Math.min(count - 1, index))
@@ -105,7 +109,7 @@ export function Lightbox({ open, onClose, items, index, onIndex, title, meta, ca
     >
       <div className="nds-lightbox-body" ref={bodyRef}>
         <div className="nds-lightbox-stage">
-          <MediaPreview type={item.type ?? 'IMAGE'} url={item.url} label={item.alt} />
+          <MediaPreview type={item.type ?? 'IMAGE'} url={item.url} label={item.alt} fallback={item.fallback} />
           <div className="nds-lightbox-nav">
             <Button className="nds-lightbox-go" aria-label={words.previous} aria-keyshortcuts="ArrowLeft" heldReason={prevHeld} onClick={() => move(-1)}>
               <ChevronLeft size={18} aria-hidden focusable={false} />
@@ -128,9 +132,11 @@ export function Lightbox({ open, onClose, items, index, onIndex, title, meta, ca
           )}
           <span className="grow" />
           <span className="nds-lightbox-count" aria-live="polite">{lightboxCounter(current, count, words)}</span>
-          <span className="nds-lightbox-keys" aria-hidden>
-            <Kbd>←</Kbd><Kbd>→</Kbd>{` ${words.move} · `}<Kbd>Esc</Kbd>{` ${words.close}`}
-          </span>
+          {keys !== undefined ? <span className="nds-lightbox-keys">{keys}</span> : (
+            <span className="nds-lightbox-keys" aria-hidden>
+              <Kbd>←</Kbd><Kbd>→</Kbd>{` ${words.move} · `}<Kbd>Esc</Kbd>{` ${words.close}`}
+            </span>
+          )}
         </div>
       </div>
     </Modal>

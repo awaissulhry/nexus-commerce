@@ -14,6 +14,8 @@ export interface MediaPreviewProps {
   sources?: readonly MediaSource[]
   captions?: readonly MediaCaption[]
   transcript?: string | null
+  /** The host's own words where the file cannot be shown, in the person's language. With them no "Open original" link is drawn: the host's address may end. */
+  fallback?: string
 }
 
 /** Link and media URLs never accept executable protocols. Relative URLs support local assets. */
@@ -45,7 +47,7 @@ export function MediaPreview(props: MediaPreviewProps) {
   return <PreviewContent key={JSON.stringify([props.type, props.url, props.sources])} {...props} />
 }
 
-function PreviewContent({ type, url, poster, label, sources = [], captions = [], transcript }: MediaPreviewProps) {
+function PreviewContent({ type, url, poster, label, sources = [], captions = [], transcript, fallback }: MediaPreviewProps) {
   const [failed, setFailed] = useState(false)
   const [captionFailed, setCaptionFailed] = useState(false)
   const captionSignature = JSON.stringify(captions)
@@ -68,9 +70,9 @@ function PreviewContent({ type, url, poster, label, sources = [], captions = [],
           {playable.map(source => <source key={source.url} src={source.url} type={source.mimeType} onError={() => sourceFailed(source.url)} />)}
           {safeCaptions.map((caption, index) => <track key={`${caption.language}:${caption.url}`} kind="captions" src={caption.url} srcLang={caption.language} label={caption.label} default={caption.default && !safeCaptions.slice(0, index).some(item => item.default)} onError={() => setCaptionFailed(true)} />)}
         </video>
-        : <div className="nds-media-preview-fallback" role="status"><MediaTypeIcon type={type} size={32} /><p>{failed ? 'This file could not be previewed. Open the original to inspect it.' : type === 'EXTERNAL_VIDEO' ? 'Play this video on its hosting site.' : `An inline preview is unavailable for this ${mediaTypeLabel(type).toLowerCase()}.`}</p></div>}
+        : <div className="nds-media-preview-fallback" role="status"><MediaTypeIcon type={type} size={32} /><p>{fallback ?? (failed ? 'This file could not be previewed. Open the original to inspect it.' : type === 'EXTERNAL_VIDEO' ? 'Play this video on its hosting site.' : `An inline preview is unavailable for this ${mediaTypeLabel(type).toLowerCase()}.`)}</p></div>}
     </div>
-    {original && <div className="nds-media-preview-actions"><Button size="sm" asChild><a href={original} target="_blank" rel="noopener noreferrer">{type === 'EXTERNAL_VIDEO' ? 'Open video' : 'Open original'}</a></Button></div>}
+    {original && fallback === undefined && <div className="nds-media-preview-actions"><Button size="sm" asChild><a href={original} target="_blank" rel="noopener noreferrer">{type === 'EXTERNAL_VIDEO' ? 'Open video' : 'Open original'}</a></Button></div>}
     {captionFailed && <p role="status">Captions could not be loaded. Check the caption file, or use the transcript when available.</p>}
     {transcript && <details className="nds-media-preview-transcript"><summary>Transcript</summary><p>{transcript}</p></details>}
   </div>

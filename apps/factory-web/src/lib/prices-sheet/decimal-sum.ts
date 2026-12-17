@@ -1,6 +1,7 @@
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { Locale } from '../i18n/locales'
 import { formatMoney } from '../i18n/format'
+import { readNumber } from '../lines-grid/numbers'
 
 /**
  * owr-s4-3 (S4 lead answer 2026-11-29: "The Decimal sum lives in S4's W/lib/prices-sheet/") — the ONE grammar of a typed money cell for
@@ -9,21 +10,28 @@ import { formatMoney } from '../i18n/format'
  * result is kept (lead answer 5: the sum text is not stored). Pure: no React, no fetch.
  */
 
-/** What a typed money cell holds: nothing (empty), not a number or a sum, or the value (two decimals, may be negative). */
-export type DecimalSum = { readonly kind: 'empty' } | { readonly kind: 'bad' } | { readonly kind: 'value'; readonly value: string }
+/** A number that can be read two ways ("1.200" is twelve hundred in Bologna, one and a fifth in London): never guessed; both as plain text. */
+export interface Unclear {
+  readonly kind: 'unclear'
+  readonly whole: string
+  readonly decimal: string
+}
+/** What a typed money cell holds: nothing (empty), not a number or a sum, one not clear, or the value (two decimals, may be negative). */
+export type DecimalSum = { readonly kind: 'empty' } | { readonly kind: 'bad' } | Unclear | { readonly kind: 'value'; readonly value: string }
 
-const ALLOWED = /^[\d.+\-*/()\s]+$/
+const ALLOWED = /^[\d.,+\-*/()\s]+$/
 
 /**
- * The value of a typed money cell. A leading `=` is optional; a comma reads as the decimal point; × and ÷ read as * and /. Digits,
- * one point per number, + − * / and brackets only; anything else, a division by zero or a dangling operator is `bad`. The value is
- * rounded half up to cents and given as a plain decimal string (`"500.00"`).
+ * The value of a typed money cell. A leading `=` is optional; × and ÷ read as * and /. Each number is read as the lines grid reads one
+ * (lib/lines-grid/numbers `readNumber`: "10,5", "1.234,50"; "1.200" is not clear). Numbers, + − * / and brackets only; anything else, a
+ * division by zero or a dangling operator is `bad`. The value is rounded half up to cents and given as a plain decimal string (`"500.00"`).
  */
 export function decimalSumOf(text: string): DecimalSum {
-  const source = text.trim().replace(/^=/, '').replace(/,/g, '.').replace(/×/g, '*').replace(/÷/g, '/').trim()
+  const source = text.trim().replace(/^=/, '').replace(/×/g, '*').replace(/÷/g, '/').trim()
   if (source === '') return { kind: 'empty' }
   if (!ALLOWED.test(source)) return { kind: 'bad' }
   let at = 0
+  const found: { unclear: Unclear | null } = { unclear: null }
   const peek = (): string => {
     while (source[at] === ' ' || source[at] === '\t') at++
     return source[at] ?? ''
@@ -47,10 +55,12 @@ export function decimalSumOf(text: string): DecimalSum {
       at++
       return inside
     }
-    const match = /^\d+(\.\d+)?|^\.\d+/.exec(source.slice(at))
-    if (!match) return null
-    at += match[0].length
-    return new Dec(match[0].startsWith('.') ? `0${match[0]}` : match[0])
+    const typed = /^[\d.,]+/.exec(source.slice(at))?.[0]
+    if (!typed) return null
+    at += typed.length
+    const read = readNumber(/^[.,]/.test(typed) ? `0${typed}` : typed)
+    if (read.kind === 'unclear') found.unclear ??= read
+    return read.kind === 'number' ? new Dec(read.text) : read.kind === 'unclear' ? new Dec(read.decimal) : null
   }
   const term = (): Decimal | null => {
     let left = factor()
@@ -79,6 +89,7 @@ export function decimalSumOf(text: string): DecimalSum {
   }
   const value = sum()
   if (value === null || peek() !== '' || !value.isFinite()) return { kind: 'bad' }
+  if (found.unclear) return found.unclear
   return { kind: 'value', value: value.toDecimalPlaces(2, Dec.ROUND_HALF_UP).toFixed(2) }
 }
 

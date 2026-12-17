@@ -10,7 +10,7 @@
  * In apps/factory-web/src (tests and the design labs in src/lib/design aside):
  *   1. No column object with `colId` 'more', 'actions', 'act' or 'menu' (the hand-made button column's names), and no
  *      call of a page's own column helper (`column('actions', …)`, `col('more', …)`) with one of these names.
- *   2. No `pinned: 'right'` written by hand: only `actionsColumn` pins a column right, save a data column ALLOW names (the lines grid's 4 price columns).
+ *   2. No `pinned: 'right'` written by hand: only `actionsColumn` pins a column right, save a data column ALLOW names (the lines grid's 4 price columns, the returns sheet's 3).
  *   3. An object that spreads `actionsColumn(…)` sets none of colId, width, minWidth, maxWidth, flex, pinned, lockPinned,
  *      hide, resizable (the size and the place are the design system's).
  *   4. The last column of a column array (a list of objects with `colId` or `headerName`) is not a hand-made column whose
@@ -42,6 +42,9 @@ const ALLOW = new Set([
   'apps/factory-web/src/lib/lines-grid/columns.tsx|price:same', // approved design: prices beside the ⋯
   'apps/factory-web/src/lib/lines-grid/columns.tsx|price:factory', // approved design: prices beside the ⋯
   'apps/factory-web/src/lib/lines-grid/columns.tsx|price:total', // approved design: prices beside the ⋯
+  'apps/factory-web/src/lib/returns-grid/view/ReturnsGridView.tsx|brand', // approved design: the two amounts and Same? beside the ⋯
+  'apps/factory-web/src/lib/returns-grid/view/ReturnsGridView.tsx|same', // approved design: the two amounts and Same? beside the ⋯
+  'apps/factory-web/src/lib/returns-grid/view/ReturnsGridView.tsx|factory', // approved design: the two amounts and Same? beside the ⋯
 ])
 
 const posix = (path) => path.split(sep).join('/')

@@ -565,9 +565,10 @@ export async function addLines(caller: CommandCaller, returnId: string, body: { 
 /**
  * s4 (N28, N29; review #4): the rows a body adds to a return, checked: the limit counts the LIVE rows; a SOLD line whose twin
  * is a live row of the return is refused ("change its pieces instead"), one whose twin was taken out says "put it back"
- * (takenOutTwinWords); FREE rows have no twin. Shared by the office's add and the portal's (portal-returns/rows.ts).
+ * (takenOutTwinWords, or the portal's `twinOutWords`: the customer does not put back what the factory took out); FREE rows have
+ * no twin. Shared by the office's add and the portal's (portal-returns/rows.ts).
  */
-export async function planAddedRows(tools: Pick<CommandTools, 'tx' | 'now'>, rma: Pick<RmaRow, 'id' | 'companyId' | 'partyId'>, lines: readonly NewLineBody[]): Promise<{ planned: PlannedLine[]; free: PlannedFree[]; problems: Issue[]; aboveSold: Issue[] }> {
+export async function planAddedRows(tools: Pick<CommandTools, 'tx' | 'now'>, rma: Pick<RmaRow, 'id' | 'companyId' | 'partyId'>, lines: readonly NewLineBody[], twinOutWords?: (twinId: string) => string | null): Promise<{ planned: PlannedLine[]; free: PlannedFree[]; problems: Issue[]; aboveSold: Issue[] }> {
   const { tx, now } = tools
   const existing = await tx.returnLine.findMany({ where: { returnId: rma.id }, select: { id: true, seq: true, kind: true, invoiceLineId: true, salesOrderLineId: true, size: true, removedAt: true } })
   const live = existing.filter((line) => line.removedAt === null)
@@ -578,7 +579,7 @@ export async function planAddedRows(tools: Pick<CommandTools, 'tx' | 'now'>, rma
   for (const line of planned) {
     const twins = existing.filter((entry) => entry.kind === 'SOLD' && soldKeyOf({ invoiceLineId: entry.invoiceLineId, salesOrderLineId: entry.salesOrderLineId, size: entry.size }) === soldKeyOf(line.key))
     const twin = twins.find((entry) => entry.removedAt === null) ?? twins[0]
-    if (twin) problems.push({ path: `body/lines/${line.index}`, message: twin.removedAt === null ? `Already line ${twin.seq} of this return: change its pieces instead.` : takenOutTwinWords(twin.seq).en })
+    if (twin) problems.push({ path: `body/lines/${line.index}`, message: twin.removedAt === null ? `Already line ${twin.seq} of this return: change its pieces instead.` : (twinOutWords?.(twin.id) ?? takenOutTwinWords(twin.seq).en) })
   }
   return { planned, free, problems, aboveSold }
 }

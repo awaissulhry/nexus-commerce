@@ -32,6 +32,8 @@ import { useRoomWidth } from '../../order-cells/use-room-width'
 import { ScrollHint } from '../../scroll-hint/ScrollHint'
 import { departmentToneClass, fixedDepartments, type Department } from '../../department/model'
 import '../../department/department.css'
+import { LINES_GRID_NS } from '../../lines-grid/model'
+import { unclearIn } from '../../lines-grid/numbers'
 import { plainAmount, sameAmount } from '../decimal-sum'
 import {
   COLUMN_GROUP,
@@ -134,7 +136,7 @@ export interface PricesSheetProps {
 
 export function PricesSheet(props: PricesSheetProps) {
   return (
-    <WithMessages namespaces={[NS, 'lists', 'department']}>
+    <WithMessages namespaces={[NS, 'lists', 'department', LINES_GRID_NS]}>
       <Sheet {...props} />
     </WithMessages>
   )
@@ -194,6 +196,7 @@ function Sheet(props: PricesSheetProps) {
   const t = useT(NS)
   const lists = useT('lists')
   const sayDepartment = useT('department')
+  const numberWords = useT(LINES_GRID_NS)
   const locale = useLocale()
   const { toast } = useToast()
   const { ref, value: cards } = useRoomWidth(isCardsRoom, false)
@@ -297,9 +300,10 @@ function Sheet(props: PricesSheetProps) {
       const cell = `${row.key}|${column}`
       const typed = priceTyped(raw)
       const refused = typedRefusalOf(typed)
-      if (refused) {
+      if (refused || typed.kind === 'unclear') {
         typedRef.current.set(cell, raw)
-        say(refusalToastOf(refused, propsRef.current.door))
+        if (typed.kind === 'unclear') toast(unclearIn(numberWords, typed), 'warning')
+        else if (refused) say(refusalToastOf(refused, propsRef.current.door))
         reopen(row.key, column)
         return
       }
@@ -325,7 +329,7 @@ function Sheet(props: PricesSheetProps) {
         reopen(row.key, column)
       } else typedRef.current.delete(cell)
     },
-    [reopen, run, say],
+    [numberWords, reopen, run, say, toast],
   )
   const onCellEditRequest = useCallback(
     (event: { data?: GridRow; column?: { getColId(): string }; newValue?: unknown }) => {

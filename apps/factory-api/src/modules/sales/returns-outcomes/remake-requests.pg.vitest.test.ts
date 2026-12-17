@@ -10,15 +10,14 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../../platform/abuse/guard'
 import { usePortalOptions } from '../../../platform/auth/portal/service'
-import { freshGuard, mailedCode, portalBrowser, portalWorld } from '../../../platform/auth/portal/testing/portal'
+import { freshGuard, portalWorld } from '../../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 
 /**
- * A remake asked with photos from outside (B-W2b-346; SAL-298; follow-ups RX2:01 the claim link offers Remake, RX2:02 the
- * portal's new return offers Remake) on the local stack, through the real app, the real portal sign-in by code and a real
- * claim link token: the factory-db seeds up to shipping (SH-0001 SHIPPED), the customer's portal switched on, its buyer
- * (with the upload right) and viewer, an office person of returns. Every name, number and address is made up. Run with
+ * A remake asked with photos from outside (B-W2b-346; SAL-298; follow-up RX2:01 the claim link offers Remake; the portal asks
+ * one as a row's wish: returns/returns-rows.pg) on the local stack, through the real app and a real claim link token: the
+ * factory-db seeds up to shipping (SH-0001 SHIPPED), the customer's portal switched on, an office person of returns. Every name, number and address is made up. Run with
  * `node scripts/factory/run-pg-tests.mjs modules/sales/returns-outcomes/`.
  */
 
@@ -34,49 +33,15 @@ const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]
 const one = async <R = Json>(sql: string, values: unknown[] = []): Promise<R> => (await admin<R>(sql, values))[0]!
 const events = async (type: string) => (await admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = $2 ORDER BY "occurredAt", id`, [T, type])).map((row) => row.payload)
 
-const people = { buyer: 'bruna.buyer@remake-racing.example', viewer: 'vera.viewer@remake-racing.example' }
-const browsers = {} as Record<keyof typeof people, Browser>
-const userIds = {} as Record<keyof typeof people, string>
 let office: Browser
 
 let keyCount = 0
 const key = () => `w2b346-${process.pid}-${++keyCount}-${Date.now()}`
-const post = (browser: Browser, url: string, body: unknown = {}) => browser.post(url, body, { headers: { 'idempotency-key': key() } })
 const linkCall = (token: string, method: 'GET' | 'POST', url: string, payload?: unknown, idempotencyKey = key()) =>
   h.app.inject({ method, url, headers: { 'x-factory-link': token, 'user-agent': 'SeedPhone/1.0', ...(method === 'POST' ? { 'idempotency-key': idempotencyKey } : {}) }, ...(payload === undefined ? {} : { payload: payload as object }) })
 const tokenOf = (url: string): string => decodeURIComponent(url.split('#token=')[1] ?? '')
 
 const OFFICE: Permission[] = ['sales.returns.view', 'sales.returns.manage', 'files.read', 'files.manage', 'files.upload']
-
-async function partnerPerson(email: string, partyId: string, roleKeys: string[]): Promise<string> {
-  const id = newId()
-  await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, async (client) => {
-    await client.user.create({ data: { id, email, displayName: email.split('@')[0]!, locale: 'en', status: 'ACTIVE', audience: 'PARTNER', partyId, partnerKind: 'CUSTOMER' }, select: { id: true } })
-    for (const roleKey of roleKeys) {
-      const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: T, key: roleKey } }, select: { id: true } })
-      await client.roleAssignment.create({ data: { id: newId(), userId: id, roleId: role.id, allCompanies: true, partyIds: [partyId], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
-    }
-  })
-  return id
-}
-
-async function signedIn(email: string): Promise<Browser> {
-  const browser = await portalBrowser(h)
-  h.clock.advance(61_000)
-  expect((await browser.post('/portal/signin/start', { tenant: NS, company: 'SCA', email })).status).toBe(200)
-  await h.auth.settled()
-  const answer = await browser.post('/portal/signin/code', { tenant: NS, company: 'SCA', email, code: mailedCode(h, email)!.code })
-  expect(answer.status, JSON.stringify(answer.body)).toBe(200)
-  const terms = await browser.get('/portal/terms?locale=en')
-  expect((await browser.post('/portal/first-visit', { noticeId: terms.body.notice.id, noticeLocale: terms.body.notice.locale, sha256: terms.body.notice.sha256 })).status).toBe(200)
-  return browser
-}
-
-async function ok(browser: Browser, url: string): Promise<Json> {
-  const answer = await browser.get(url)
-  expect(answer.status, `${url}: ${JSON.stringify(answer.body)}`).toBe(200)
-  return answer.body as Json
-}
 
 /** A made-up photo without location data: JFIF, a comment, then the image. */
 function photo(label: string): Buffer {
@@ -123,9 +88,6 @@ beforeAll(async () => {
   await admin(`UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE "tenantId" = $1 AND provider = 'R2'`, [T])
   await portalWorld(h, tenant)
   freshGuard(h)
-  userIds.buyer = await partnerPerson(people.buyer, P1, ['customer-buyer', 'partner-comment', 'partner-upload'])
-  userIds.viewer = await partnerPerson(people.viewer, P1, ['customer-viewer'])
-  for (const name of Object.keys(people) as (keyof typeof people)[]) browsers[name] = await signedIn(people[name])
   await admin(`INSERT INTO "Role" (id, "tenantId", key, name, permissions, "requireMfa") VALUES ($1, $2, 'remake-desk-346', 'Remake desk (test)', $3, false)`, [newId(), T, ['home.view', ...OFFICE]])
   await addUser(h, tenant, { email: 'rita.returns.346@example.com', role: 'remake-desk-346' })
   office = new Browser(h.app)
@@ -141,52 +103,6 @@ afterAll(async () => {
   useAbuseGuard(undefined)
   usePortalOptions({})
   await h?.close()
-})
-
-describe('the portal’s new return offers Remake (SAL-298, RX2:02)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
-  it('makes a REQUESTED RMA of one item with the fit in words; the front and back photos go onto its line', async () => {
-    const offer = await ok(browsers.buyer, '/portal/returns/returnable')
-    const item = offer.items.find((entry: Json) => entry.canReturn >= 1)
-    expect(item).toBeDefined()
-    const line = { invoiceLineId: item.invoiceLineId, salesOrderLineId: item.salesOrderLineId, size: item.size, quantity: 1, serial: null }
-    // REFUSED: no words about the fit; two items; the viewer may not ask.
-    const noFit = await post(browsers.buyer, '/portal/returns/remake', { lines: [line], fit: '  ' })
-    expect(noFit.status, JSON.stringify(noFit.body)).toBe(400)
-    expect(noFit.body.error.issues.map((issue: Json) => issue.path)).toEqual(['body/fit'])
-    expect((await post(browsers.buyer, '/portal/returns/remake', { lines: [line, line], fit: FIT })).status).toBe(400)
-    expect((await post(browsers.viewer, '/portal/returns/remake', { lines: [line], fit: FIT })).status).toBe(403)
-    const sent = await post(browsers.buyer, '/portal/returns/remake', { lines: [line], fit: FIT, customerRef: 'CL-REMAKE-1' })
-    expect(sent.status, JSON.stringify(sent.body)).toBe(201)
-    const record = sent.body.return
-    expect(record).toMatchObject({ status: 'REQUESTED', yourRef: 'CL-REMAKE-1', request: { via: 'PORTAL', note: FIT } })
-    expect(sent.body.sent.words.en).toMatch(new RegExp(`^Remake request ${record.number} opened\\.`))
-    expect(sent.body.sent.words.it).toMatch(new RegExp(`^Richiesta di rifacimento ${record.number} aperta\\.`))
-    expect(await one('SELECT status::text, channel::text, "outcomeWanted"::text AS "outcomeWanted", "customerNote", "createdById" FROM "ReturnAuthorisation" WHERE id = $1', [record.id])).toEqual({ status: 'REQUESTED', channel: 'PORTAL', /* B-W2b-368: the wish REMAKE */ outcomeWanted: 'REMAKE', customerNote: FIT, createdById: userIds.buyer })
-    // B-W2b-368 (XF1:03): the portal's record shows the recorded wish (RECORDED_OUTCOMES_WANTED) in words.
-    expect(record.request.outcomeWanted).toMatchObject({ code: 'REMAKE' })
-    const lineId = record.request.lines[0].id
-    expect(await one('SELECT "reasonCode", "reasonNote", quantity FROM "ReturnLine" WHERE id = $1', [lineId])).toEqual({ reasonCode: 'WRONG_SIZE', reasonNote: FIT, quantity: 1 })
-    expect(await one('SELECT "actorId", after FROM "AuditLog" WHERE "recordType" = $1 AND "recordId" = $2 AND action = $3', ['ReturnAuthorisation', record.id, 'returnsOutcomes.remakeAsked'])).toEqual({ actorId: userIds.buyer, after: { lineIds: [lineId], via: 'PORTAL', fit: FIT } })
-    // The event is the office's: it keeps the office's number, which the customer's record never names (the brand wall).
-    const officeNumber = (await one<{ number: string }>('SELECT number FROM "ReturnAuthorisation" WHERE id = $1', [record.id])).number
-    expect(JSON.stringify(sent.body)).not.toContain(officeNumber)
-    expect((await events('return.remake_asked')).find((payload) => payload.returnId === record.id)).toEqual({ returnId: record.id, number: officeNumber, lineIds: [lineId], via: 'PORTAL', partyId: P1 /* B-SA-004b */ })
-    for (const view of ['front', 'back']) {
-      const bytes = photo(view)
-      await sendPhoto(
-        () => post(browsers.buyer, `/portal/returns/${record.id}/photos`, { lineId, originalName: `${record.number}-${view}.jpg`, contentType: 'image/jpeg', sizeBytes: bytes.length, sha256: sha(bytes) }),
-        (id) => post(browsers.buyer, `/portal/returns/${record.id}/photos/${id}/complete`),
-        bytes,
-      )
-    }
-    // The office reads the remake asked, with the line's two photos.
-    const outcomes = await office.get(`/sales/returns/${record.id}/outcomes`)
-    expect(outcomes.status, JSON.stringify(outcomes.body)).toBe(200)
-    expect(outcomes.body.return.remake).toMatchObject({ asked: true, via: 'PORTAL', lineIds: [lineId], fit: FIT, photos: [{ lineId, count: 2, needed: 2 }] })
-    // The customer withdraws it (B-W2b-192's cancel): the piece may come back again.
-    const version = (await one<{ version: number }>('SELECT version FROM "ReturnAuthorisation" WHERE id = $1', [record.id])).version
-    expect((await post(browsers.buyer, `/portal/returns/${record.id}/cancel`, { version })).status).toBe(200)
-  })
 })
 
 describe('the claim link offers Remake with its questions and photos (SAL-298, RX2:01)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {

@@ -106,7 +106,7 @@ describe('owr-s4-4 4.1 — a typed price (prototype sheetSetLine yprice / fprice
     expect(en(refusalToastOf('negative', 'portal').key)).toBe('A price cannot be under 0.')
     expect(en(refusalToastOf('big', 'portal').key)).toBe('A price has 6 digits at most: up to € 999,999.')
     const sheet = readFileSync(new URL('./view/PricesSheet.tsx', import.meta.url), 'utf8')
-    expect(sheet).toMatch(/if \(refused\) \{\n\s+typedRef\.current\.set\(cell, raw\)/)
+    expect(sheet).toMatch(/if \(refused \|\| typed\.kind === 'unclear'\) \{\n\s+typedRef\.current\.set\(cell, raw\)/)
     expect(sheet).toContain('const typed = typedRef.current.get(`${row.key}|${id}`)')
   })
 })

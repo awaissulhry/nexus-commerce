@@ -1,3 +1,9 @@
+## Returns sheet — the Lightbox's own words and keys — 2026-12-17
+
+- **`Lightbox keys`**: the host's own place of the key hints (one information icon) instead of the line "← → move · Esc close".
+- **`LightboxItem.fallback` / `MediaPreview fallback`**: the host's own words where a photo cannot be shown, in the person's
+  language; with them no "Open original" link is drawn (a presigned address ends). All left out: nothing changes. Tested.
+
 ## Factory N33 — the filter bar speaks the person's language — 2026-12-17
 
 - **`FilterBar labels`** (`layout="panel"` and `"inline"`) and **`FilterPanel labels`**: the bar's own words ("Filters",

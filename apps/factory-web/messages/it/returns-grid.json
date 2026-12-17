@@ -1,0 +1,530 @@
+{
+  "head": {
+    "words": "Resi e reclami di tutti i clienti: che cosa hanno chiesto, le foto, i due importi, poi la decisione.",
+    "wordsNoPrice": "Resi e reclami di tutti i clienti: che cosa hanno chiesto, le foto, poi la decisione.",
+    "updated": "Aggiornato: {time} · In diretta",
+    "updatedOffline": "Aggiornato: {time} · Non in linea",
+    "newRepair": "Nuova riparazione",
+    "new": "Nuovo reso o reclamo"
+  },
+  "tiles": {
+    "label": "Conteggi"
+  },
+  "noPrice": {
+    "lead": "Nessun importo in questa pagina.",
+    "body": {
+      "office": "Gli importi sono prezzi e questo ruolo non vede i prezzi: il foglio è disegnato senza.",
+      "portal": "Gli importi sono prezzi e il vostro ruolo non vede i prezzi: il foglio è disegnato senza."
+    }
+  },
+  "page": {
+    "reading": "Lettura dei resi e dei reclami…",
+    "retry": {
+      "office": "Riprovare",
+      "portal": "Riprovate"
+    }
+  },
+  "none": {
+    "tab": "Nessuna pratica qui.",
+    "search": "Nessun risultato per “{query}”.",
+    "clear": "Svuotare la ricerca"
+  },
+  "strip": {
+    "case": "Resi e reclami",
+    "what": "Che cosa",
+    "photos": "Foto",
+    "where": "Dove si trova",
+    "office": "Ufficio",
+    "money": "Importi"
+  },
+  "col": {
+    "case": "Pratica",
+    "customer": "Cliente",
+    "item": "Articolo",
+    "pieces": "Pezzi",
+    "reason": "Motivo",
+    "wish": {
+      "office": "Che cosa vogliono",
+      "portal": "Che cosa volete"
+    },
+    "photos": "Foto",
+    "status": "Stato",
+    "next": "Prossimo passo",
+    "received": "Ricevuti",
+    "decision": "Decisione",
+    "owner": "Responsabile",
+    "brand": {
+      "office": "Importo del marchio",
+      "portal": "Il vostro importo"
+    },
+    "same": "Uguale?",
+    "factory": "Importo della fabbrica"
+  },
+  "tabs": {
+    "label": "Mostra",
+    "ALL": "Tutte",
+    "OPEN": "Aperte",
+    "WAITING": "In attesa di voi",
+    "ASKED": "Da autorizzare",
+    "NOT_EQUAL": "Importi diversi",
+    "CLOSED": "Chiuse"
+  },
+  "toolbar": {
+    "cases_one": "{count} pratica",
+    "cases_other": "{count} pratiche",
+    "rows_one": "{count} riga",
+    "rows_other": "{count} righe",
+    "differ_one": "Importi: {count} diverso",
+    "differ_other": "Importi: {count} diversi",
+    "find": {
+      "office": "Cerca una pratica o un cliente",
+      "portal": "Cercate una pratica o un articolo"
+    },
+    "customise": "Personalizza",
+    "export": "Esporta",
+    "nothing": "Niente da esportare.",
+    "save": {
+      "idle": "Salvataggio automatico attivo",
+      "saving": "Salvataggio…",
+      "saved": "Salvato"
+    }
+  },
+  "selectAll": "Seleziona tutto",
+  "id": {
+    "show": "Mostra le righe",
+    "hide": "Nascondi le righe",
+    "open": "Apri la pratica",
+    "openPage": "Apri la sua pagina",
+    "row": "Riga {place} di {count}",
+    "named": {
+      "RETURN": "Pratica {number}",
+      "COMPLAINT": "Reclamo {number}"
+    }
+  },
+  "item": {
+    "yourRef": {
+      "office": "Loro rif.",
+      "portal": "Vostro rif."
+    },
+    "note": "La loro nota",
+    "noteTip": "La nota del cliente: “{note}”",
+    "repair": "Una riparazione",
+    "claim": "Un reclamo di qualità",
+    "ownPage": "Si apre nella sua pagina",
+    "free": "Riga libera",
+    "freeWords": {
+      "office": "Parole del cliente",
+      "portal": "Le vostre parole"
+    }
+  },
+  "channel": {
+    "PORTAL": "portale",
+    "LINK": "link"
+  },
+  "late": "In ritardo",
+  "next": {
+    "yours": {
+      "office": "Tocca a noi:",
+      "portal": "Tocca a voi:"
+    }
+  },
+  "photos": {
+    "name": "Riga {place}",
+    "none": "Ancora nessuna foto",
+    "open": "Vista grande delle foto della riga {place}",
+    "big": "Foto {at} di {count}",
+    "main": "Principale",
+    "alt": "Foto {at} di {count}: {what}",
+    "makeMain": "Rendere principale",
+    "earlier": "Spostare prima",
+    "later": "Spostare dopo",
+    "isMain": "Questa è già la foto principale.",
+    "isFirst": "Questa è la prima foto.",
+    "isLast": "Questa è l’ultima foto.",
+    "hint": {
+      "row": "La prima foto è l’immagine principale della riga.",
+      "case": "La prima foto è l’immagine principale della pratica."
+    },
+    "officeOnly": "Questa foto la vede solo l’ufficio.",
+    "reading": "La foto si sta aprendo…",
+    "notShown": {
+      "office": "Ora questa foto non si apre. Chiudere questa finestra e riaprirla.",
+      "portal": "Ora questa foto non si apre. Chiudete questa finestra e riapritela."
+    },
+    "keys": {
+      "move": "Foto precedente, foto successiva",
+      "close": "Chiudere"
+    },
+    "add": "Aggiungere",
+    "addTo": "Aggiungere foto alla riga {place}",
+    "remove": "Rimuovere",
+    "all": "Tutte le foto",
+    "whole": "Foto di tutta la pratica",
+    "removed": "La foto è rimossa. Resta conservata: si rimette da “Tutte le foto”.",
+    "back": "La foto è tornata al suo posto.",
+    "removedBy": "Rimossa da {name}, {when}.",
+    "removedByFactory": "Rimossa dalla fabbrica, {when}.",
+    "of": "Foto della riga {place} · {name}",
+    "ofCase": "Foto di tutta la pratica · {name}",
+    "order": "Foto nel loro ordine",
+    "drag": {
+      "office": "Trascinare una foto in un nuovo posto: la prima è la principale. Con la tastiera: “Vedi”, poi “Rendere principale”.",
+      "portal": "Trascinate una foto in un nuovo posto: la prima è la principale. Con la tastiera: “Vedi”, poi “Rendere principale”."
+    },
+    "notUp": "“{name}” non è stata inviata: {why}",
+    "listReading": "Lettura delle foto…",
+    "listFailed": {
+      "office": "Non è stato possibile leggere le foto. Chiudere questa finestra e riaprirla.",
+      "portal": "Non è stato possibile leggere le foto. Chiudete questa finestra e riapritela."
+    }
+  },
+  "received": "{received} di {pieces}",
+  "wish": {
+    "none": "Decidete voi",
+    "REPLACE": "Sostituzione",
+    "REPAIR": "Riparazione",
+    "CREDIT": "Nota di credito",
+    "REMAKE": "Rifacimento",
+    "NOTICE_ONLY": "Solo per informarvi"
+  },
+  "amount": {
+    "follow": "in arrivo",
+    "set": "da indicare",
+    "worth": "La riga vale {amount}.",
+    "theirs": {
+      "office": "Solo il marchio cambia il proprio importo.",
+      "portal": "Solo la fabbrica cambia il suo importo."
+    }
+  },
+  "same": {
+    "same": "uguale",
+    "agreed": "concordato",
+    "differs": "≠ {diff}",
+    "some": "≠ {rows} di {of}",
+    "noBrand": "— nessun importo del marchio",
+    "noFactory": "— nessun importo della fabbrica",
+    "rowsDiffer": "Righe con importi diversi: {rows} di {of}",
+    "open": "Vedi i due importi",
+    "openAgreed": "Concordato: vedere gli importi, o ritirare l’accettazione",
+    "openDiffers": "Gli importi differiscono di {diff}: vedere i due importi"
+  },
+  "totals": {
+    "head": "Totali",
+    "all_one": "Totali di {count} pratica",
+    "all_other": "Totali di {count} pratiche",
+    "selected_one": "Totali di {count} pratica selezionata",
+    "selected_other": "Totali di {count} pratiche selezionate"
+  },
+  "act": {
+    "take": {
+      "office": "Accettare l’importo del marchio ({amount})",
+      "portal": "Prendete l’importo della fabbrica ({amount})"
+    },
+    "moreRow": "Altro per la riga {place}",
+    "moreCase": "Altro per {number}",
+    "see": "Vedi gli importi",
+    "takeBack": "Ritirare l’accettazione…",
+    "takeOut": "Togliere…",
+    "putBack": "Rimettere: {words}",
+    "note": "Modificare la nota…"
+  },
+  "foot": {
+    "rows_one": "{count} riga",
+    "rows_other": "{count} righe",
+    "live": "In diretta",
+    "liveAt": "In diretta · ultima modifica {time}",
+    "offline": "Non in linea",
+    "offlineAt": "Non in linea · ultima modifica {time}",
+    "truncated": "Sono mostrate solo le prime pratiche: la ricerca restringe l’elenco.",
+    "lock": {
+      "office": "Gli importi sono mostrati solo a chi vede i prezzi.",
+      "portal": "Una riga inviata è una richiesta; dopo l’approvazione della fabbrica le modifiche vanno nei messaggi della pratica."
+    },
+    "lockPrices": {
+      "office": "L’accettazione compila il credito nella decisione; la nota di credito nasce dalla decisione.",
+      "portal": "Il vostro importo è una richiesta; la nota di credito nasce dalla decisione della fabbrica."
+    }
+  },
+  "out": {
+    "title": "Tolte ({count})",
+    "list": "Righe tolte",
+    "back": "Rimettere",
+    "backNamed": "Rimettere: {words}",
+    "mine": {
+      "office": "tolta dalla fabbrica",
+      "portal": "tolta da voi"
+    },
+    "theirs": {
+      "office": "tolta dal cliente",
+      "portal": "tolta dalla fabbrica"
+    }
+  },
+  "win": {
+    "title": {
+      "differs": "I due importi sono diversi",
+      "agreed": "I due importi sono concordi",
+      "open": "Gli importi di questa riga"
+    },
+    "pieces_one": "{count} pezzo",
+    "pieces_other": "{count} pezzi",
+    "none": "ancora nessuno",
+    "lower": {
+      "office": "il loro è più basso",
+      "portal": "il vostro è più basso"
+    },
+    "higher": {
+      "office": "il loro è più alto",
+      "portal": "il vostro è più alto"
+    },
+    "line": {
+      "office": "Solo il marchio cambia il proprio importo. L’accettazione compila il credito della decisione; la decisione controlla comunque il valore della riga.",
+      "portal": "Non potete cambiare l’importo della fabbrica. Potete prenderlo, o chiedere alla fabbrica. La nota di credito nasce dalla decisione della fabbrica."
+    },
+    "ask": {
+      "office": "Scrivere al cliente",
+      "portal": "Chiedete alla fabbrica"
+    },
+    "takeBack": "Ritirare l’accettazione",
+    "close": "Chiudi",
+    "theyTook": {
+      "office": "Il marchio ha preso l’importo della fabbrica. Un nuovo importo della fabbrica lo riapre.",
+      "portal": "La fabbrica ha accettato il vostro importo. Un vostro nuovo importo lo riapre."
+    }
+  },
+  "history": {
+    "title": "Cronologia",
+    "reading": "Lettura della cronologia…",
+    "failed": "Non è stato possibile leggere la cronologia.",
+    "none": "Ancora nessun importo.",
+    "you": "Da voi",
+    "factory": "Dalla fabbrica",
+    "customer": "Dal cliente",
+    "took": {
+      "office": {
+        "BRAND": "ha preso l’importo della fabbrica",
+        "FACTORY": "ha accettato l’importo del marchio"
+      },
+      "portal": {
+        "BRAND": "avete preso l’importo della fabbrica",
+        "FACTORY": "ha accettato il vostro importo"
+      }
+    },
+    "inForce": "ora",
+    "until": "fino al {time}"
+  },
+  "why": {
+    "label": "Perché (da 3 a 500 caratteri)",
+    "short": "Indicare il perché: almeno 3 caratteri.",
+    "accept": "Il motivo resta nella cronologia della riga in ufficio. Il cliente non lo vede.",
+    "takeBack": "Da questa parte la riga resta senza importo finché non se ne scrive uno nuovo."
+  },
+  "takeOut": {
+    "title": "Togliere questa riga?",
+    "body": "Resta conservata: va sotto “Tolte” in fondo al foglio e si può rimettere.",
+    "label": "Perché (può restare vuoto)",
+    "go": "Togliere"
+  },
+  "note": {
+    "title": "Motivo: {reason}",
+    "label": "Che cosa non va",
+    "save": "Salva"
+  },
+  "edit": {
+    "change": "Modifica {what} della riga {place}",
+    "title": "{what} · riga {place}",
+    "amount": "Un numero, o una somma come =40+15. Vuoto: nessun importo.",
+    "pick": "Motivo da scegliere",
+    "save": "Salva",
+    "cancel": "Annulla"
+  },
+  "refused": {
+    "pieces": "Serve un numero intero, da 1 in su.",
+    "amount": "Serve un numero, o una somma come =40+15.",
+    "big": "Un importo è al massimo {amount}.",
+    "words": "Serve una descrizione: da 1 a 300 caratteri.",
+    "note": "Serve una descrizione di che cosa non va: da 1 a 500 caratteri.",
+    "reasons": "Non è stato possibile leggere i motivi. Riprovare tra poco.",
+    "failed": "Non ha funzionato. Riprovare."
+  },
+  "toast": {
+    "took": "I due importi ora sono concordi.",
+    "takenBack": "Accettazione ritirata.",
+    "takenOut": "La riga è stata tolta. Resta in fondo al foglio.",
+    "putBack": "La riga è di nuovo nel foglio."
+  },
+  "busy": "Salvataggio…",
+  "customise": {
+    "title": "Personalizza",
+    "sub": "Le colonne da vedere. Il loro ordine nel foglio non cambia."
+  },
+  "keys": {
+    "new": "Nuovo reso o reclamo",
+    "newRepair": "Nuova riparazione",
+    "enter": "Aprire la pratica, o scrivere nella cella",
+    "space": "Mostrare o nascondere le righe di una pratica",
+    "esc": "Lasciare la cella senza salvare",
+    "photos": "Vista grande delle foto della riga"
+  },
+  "new": {
+    "window": {
+      "title": "Nuovo reso o reclamo",
+      "kept": {
+        "device": "Resta su questo dispositivo fino all’invio",
+        "page": "Resta solo finché questa pagina è aperta",
+        "failed": "L’ultima modifica non è rimasta su questo dispositivo."
+      },
+      "small": "Riduci",
+      "smallLabel": "Nuovo reso o reclamo, ridotto",
+      "openSmall": "Riapri la finestra",
+      "closeSmall": "Chiudi: le righe restano su questo dispositivo",
+      "opening": "Apertura di ciò che era già scritto…",
+      "offline": "Nessuna connessione. Le righe restano qui: si inviano quando la connessione torna.",
+      "customer": "Cliente",
+      "customers": {
+        "find": "Cerca un cliente",
+        "reading": "Lettura dei clienti…",
+        "failed": "Non è stato possibile leggere i clienti.",
+        "none": "Il ruolo non mostra i clienti: non è possibile sceglierne uno.",
+        "takes": "Un altro cliente toglie dalle righe gli articoli scelti e gli importi."
+      },
+      "ref": {
+        "portal": "Il vostro riferimento",
+        "office": "Il loro riferimento"
+      },
+      "message": {
+        "portal": "Messaggio alla fabbrica",
+        "office": "Nota d'ufficio (il cliente non la vede)"
+      },
+      "files": "Foto di tutta la pratica",
+      "attach": "Allega",
+      "attachTip": "Foto di tutta la pratica. Ogni riga ha le sue foto.",
+      "takeOff": "Togli “{name}”",
+      "notAdded": "Non aggiunto:",
+      "linesLabel": "Righe del reso o reclamo",
+      "rowsWord": "Righe",
+      "rows_one": "{count} riga",
+      "rows_other": "{count} righe",
+      "pieces_one": "{count} pezzo",
+      "pieces_other": "{count} pezzi",
+      "addRows": "Aggiungi righe",
+      "fromOrders": "Aggiungi dagli ordini…",
+      "foot": {
+        "portal": "Le foto si caricano con l’invio. Potete aggiungere foto e cambiare le righe finché la fabbrica non approva.",
+        "office": "Le foto si caricano quando si crea la pratica. Le righe si possono cambiare fino all’autorizzazione."
+      },
+      "sendNone": {
+        "portal": "Invia alla fabbrica",
+        "office": "Crea la pratica"
+      },
+      "send": {
+        "portal_one": "Invia alla fabbrica ({count} riga)",
+        "portal_other": "Invia alla fabbrica ({count} righe)",
+        "office_one": "Crea la pratica ({count} riga)",
+        "office_other": "Crea la pratica ({count} righe)"
+      },
+      "sendingCase": "Invio in corso…",
+      "sending": "Invio in corso: arrivati {done} di {of} tra foto e importi.",
+      "sendingNow": "Invio in corso. Un momento.",
+      "noAnswer": "Nessuna risposta. Il reso o reclamo potrebbe essere arrivato.",
+      "noAnswerBody": {
+        "portal": "Premete “Invia di nuovo”: parte lo stesso, quindi la fabbrica non lo riceve mai due volte. Per modificarlo o scartarlo, guardate prima nel vostro elenco: il primo potrebbe essere lì.",
+        "office": "Con “Invia di nuovo” parte lo stesso, quindi non si crea mai due volte. Per modificarlo o scartarlo serve prima guardare nell’elenco: il primo potrebbe essere lì."
+      },
+      "sendAgain": "Invia di nuovo",
+      "sendAgainFirst": "L’ultimo invio non ha avuto risposta: “Invia di nuovo” oppure “Modifica la bozza”.",
+      "rest": {
+        "portal_one": "{name} è alla fabbrica. Non è ancora arrivata {count} cosa:",
+        "portal_other": "{name} è alla fabbrica. Non sono ancora arrivate {count} cose:",
+        "office_one": "{name}: pratica creata. Non è ancora arrivata {count} cosa:",
+        "office_other": "{name}: pratica creata. Non sono ancora arrivate {count} cose:"
+      },
+      "amountOf": "L’importo della riga {row}",
+      "more_one": "e {count} altra",
+      "more_other": "e altre {count}",
+      "sendRest": "Invia di nuovo il resto",
+      "leaveOut": "Lascia fuori",
+      "changeInSheet": "La pratica è creata: le righe si cambiano nell’elenco.",
+      "discard": "Scarta",
+      "discardAsk": "Scartarlo? Le righe e le foto vanno via da questo dispositivo.",
+      "discardAskOpen": "Potrebbe essere arrivato: prima serve guardare nell’elenco. Scartare ciò che è qui?",
+      "keep": "Indietro",
+      "change": "Modifica la bozza",
+      "changeAsk": "Il primo potrebbe essere arrivato: prima serve guardare nell’elenco. Modificare la bozza? Il prossimo invio sarà nuovo.",
+      "rowsFoot_one": "{count} riga · una riga per articolo e taglia · le righe vuote non partono mai",
+      "rowsFoot_other": "{count} righe · una riga per articolo e taglia · le righe vuote non partono mai",
+      "columnsKept": "Restano su questo dispositivo per il prossimo reso o reclamo.",
+      "photosOf": "Foto della riga {row}",
+      "photoRules": "JPEG, PNG, WebP o HEIC, fino a 15 MB ciascuna · al massimo {max} per riga"
+    },
+    "pick": {
+      "title": "Aggiungere dagli ordini",
+      "find": "Cerca un articolo, una taglia o un ordine",
+      "group": "Tutti gli articoli di {order}",
+      "noOrder": "Senza un ordine",
+      "left_one": "può tornare {count} pezzo",
+      "left_other": "possono tornare {count} pezzi",
+      "asked": "È già stato chiesto tutto",
+      "inRow": "Già nella riga {row}",
+      "delivered": "Consegnato il {date}",
+      "reading": "Lettura di ciò che è stato consegnato…",
+      "failed": "Non è stato possibile leggere ciò che è stato consegnato.",
+      "again": "Riprovare",
+      "none": {
+        "portal": "Nulla di ciò che vi è stato consegnato può ancora tornare. Usate una riga libera con le vostre parole.",
+        "office": "Nulla di ciò che è stato consegnato a questo cliente può ancora tornare. Usare una riga libera."
+      },
+      "noMatch": "Nessun risultato per “{words}”.",
+      "add_one": "Aggiungere {count} riga",
+      "add_other": "Aggiungere {count} righe",
+      "addNone": "Selezione degli articoli che tornano: ancora vuota.",
+      "cancel": "Annulla",
+      "late": {
+        "portal": "Consegnato da molto tempo: potete comunque chiedere.",
+        "office": "Consegnato oltre il termine dei resi."
+      }
+    },
+    "needs": {
+      "customer": "Prima serve il cliente.",
+      "row": "Serve almeno una riga compilata.",
+      "rows_one": "La riga {rows} non è ancora completa.",
+      "rows_other": "{count} righe non sono ancora complete: {rows}.",
+      "item": "Serve l’articolo, oppure una descrizione con parole proprie.",
+      "pieces": "Serve il numero di pezzi.",
+      "reason": "Serve un motivo.",
+      "note": "Questo motivo richiede una nota: che cosa non va."
+    },
+    "refused": {
+      "long": "Al massimo {max} caratteri.",
+      "longRef": "Il riferimento ha al massimo {max} caratteri.",
+      "longMessage": "Il messaggio ha al massimo {max} caratteri.",
+      "twin": "La riga {row} ha già questo articolo: i pezzi si cambiano lì.",
+      "asked": "Tutti i pezzi di questo articolo sono già stati chiesti.",
+      "pieces": "Serve un numero intero, da 1 in su.",
+      "most_one": "Di questo articolo può tornare al massimo {count} pezzo.",
+      "most_other": "Di questo articolo possono tornare al massimo {count} pezzi.",
+      "amount": "Serve un numero, o una somma come =40+15.",
+      "photosFull": "Una riga ha al massimo {max} foto.",
+      "photoKind": "“{name}” non è una foto: servono JPEG, PNG, WebP o HEIC.",
+      "photoBig": "“{name}” è troppo grande: al massimo 15 MB.",
+      "photoNotKept": "“{name}” non è rimasta su questo dispositivo: forse è pieno.",
+      "which_one": "{count} articolo consegnato ha questo nome e questa taglia: va scelto dall’elenco.",
+      "which_other": "{count} articoli consegnati hanno questo nome e questa taglia: va scelto uno dall’elenco.",
+      "gone": "Questo articolo non è più nell’elenco: va scelto di nuovo.",
+      "size": "Questa taglia non è stata consegnata: va scelta una dall’elenco.",
+      "choose": "Va scelta una voce dell’elenco.",
+      "rowsFull": "Un reso ha al massimo {max} righe: prima vanno inviate queste."
+    },
+    "cell": {
+      "delivered": {
+        "portal": "Consegnati a voi",
+        "office": "Consegnati a questo cliente"
+      },
+      "size": "Taglia",
+      "note": "Nota",
+      "needed": "Da compilare",
+      "noteNeeded": "Che cosa non va",
+      "sizeInWords": "La taglia va nelle parole dell’articolo.",
+      "of": "di {count}"
+    }
+  }
+}

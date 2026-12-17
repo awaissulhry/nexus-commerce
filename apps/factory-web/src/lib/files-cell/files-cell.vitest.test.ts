@@ -38,6 +38,13 @@ describe('the buttons a file shows: each change ONLY where the server’s flag s
     expect(fileActsOf(file({ id: 'a', removed: true, canChange: { remove: true, rename: true } }), ALL_DOOR)).toEqual(['putBack'])
     expect(fileActsOf(file({ id: 'a', removed: true, canChange: { remove: false } }), ALL_DOOR)).toEqual([])
   })
+  it('a host that opens and saves files itself needs no address; a removed one is not opened or saved', () => {
+    const own = { view: true, download: true, remove: true, putBack: true }
+    const photo = { name: 'zip.jpg', contentType: 'image/jpeg', canChange: { remove: true } }
+    expect(fileActsOf(file({ id: 'a', ...photo }), own)).toEqual(['view', 'download', 'remove'])
+    expect(fileActsOf(file({ id: 'a', ...photo, removed: true }), own)).toEqual(['putBack'])
+    expect(fileActsOf(file({ id: 'a', ...photo, status: 'CHECKING' }), own)).toEqual(['remove'])
+  })
   it('a file still in the virus check opens nothing yet', () => {
     expect(fileActsOf(file({ id: 'a', status: 'PENDING', url: '/f/a', canChange: { remove: true } }), ALL_DOOR)).toEqual(['remove'])
   })

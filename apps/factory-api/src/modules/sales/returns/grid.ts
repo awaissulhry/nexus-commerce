@@ -105,6 +105,12 @@ export function rowStateWords(status: ReturnStatus, line: Pick<GridLine, 'dispos
   return RETURN_STATE_WORDS[returnStateOf(status)]
 }
 
+/** Why a row may not be taken out although nothing came back (rma.ts takeOutInCommand, review #11): credited without the goods, or waiting for that yes. */
+const STAYS: Readonly<Record<'CREDITED' | 'WAITS', Words>> = Object.freeze({
+  CREDITED: { en: 'This row was credited without the goods: it stays on the return.', it: 'Questa riga è stata accreditata senza la merce: resta nel reso.' },
+  WAITS: { en: 'This row waits for a yes to be credited without the goods: it is not taken out while it waits.', it: 'Questa riga attende un sì per essere accreditata senza la merce: finché attende non si toglie.' },
+})
+
 /** The row's wish in words ("Let us decide" when none); a case wish is never a row's. */
 export function rowWishOf(wish: string | null) {
   const code = isRowWish(wish) ? wish : null
@@ -117,15 +123,15 @@ export function caseWishWords(wish: RmaRow['outcomeWanted']) {
   return code ? { code, words: OUTCOME_WANTED_WORDS[code] } : null
 }
 
-/** The photos of some records (RMAs and lines) an office reader may see: live, in their order; per record id. */
-async function officePhotosOf(db: Reader, actor: Actor, rmas: readonly Pick<RmaRow, 'id' | 'companyId' | 'partyId'>[], lineIds: ReadonlyMap<string, string>) {
+/** The photos of some records (RMAs and lines) an office reader may see: live (or, `status` REMOVED, the ones taken out), in their order; per record id. */
+export async function officePhotosOf(db: Reader, actor: Actor, rmas: readonly Pick<RmaRow, 'id' | 'companyId' | 'partyId'>[], lineIds: ReadonlyMap<string, string>, status: 'AVAILABLE' | 'REMOVED' = 'AVAILABLE') {
   const readable = rmas.filter((rma) => can(actor, FILES_READ, { companyId: rma.companyId }))
   const out = new Map<string, { id: string; shared: boolean; contentType: string }[]>()
   if (readable.length === 0) return out
   const ids = new Set(readable.map((rma) => rma.id))
   const lines = [...lineIds].filter(([, returnId]) => ids.has(returnId)).map(([lineId]) => lineId)
   const rows = await db.storedFile.findMany({
-    where: { kind: 'PHOTO', status: 'AVAILABLE', supersededAt: null, OR: [{ recordType: RETURN_RECORD, recordId: { in: [...ids] } }, ...(lines.length ? [{ recordType: LINE_RECORD, recordId: { in: lines } }] : [])] },
+    where: { kind: 'PHOTO', status, supersededAt: null, OR: [{ recordType: RETURN_RECORD, recordId: { in: [...ids] } }, ...(lines.length ? [{ recordType: LINE_RECORD, recordId: { in: lines } }] : [])] },
     select: { id: true, recordType: true, recordId: true, seq: true, createdAt: true, visibility: true, contentType: true },
   })
   // The content wall per customer: a photo whose content is another customer's is left out.
@@ -208,10 +214,14 @@ export async function returnsGrid(caller: CommandCaller, query: GridQuery) {
     const orders = shown.some((row) => row.salesOrderId) ? await client.salesOrder.findMany({ where: { id: { in: shown.flatMap((row) => (row.salesOrderId ? [row.salesOrderId] : [])) } }, select: { id: true, number: true } }) : []
     const reasons = await reasonWords(client, RETURN_REASON_LIST)
     const photos = await officePhotosOf(client, actor, shown, new Map(lines.map((line) => [line.id, line.returnId])))
+    // Who took a row out: an office person has no customer of its own, a portal person has.
+    const removers = [...new Set(lines.flatMap((line) => (line.removedById ? [line.removedById] : [])))]
+    const office = new Set(removers.length ? (await client.user.findMany({ where: { id: { in: removers }, partyId: null }, select: { id: true } })).map((row) => row.id) : [])
+    const waits = new Set(live.length ? (await client.approvalTask.findMany({ where: { kind: 'CREDIT_WITHOUT_RETURN', recordType: LINE_RECORD, recordId: { in: live.map((line) => line.id) }, status: 'PENDING' }, select: { recordId: true } })).map((row) => row.recordId) : [])
     const complaints = holds(actor, QUALITY_COMPLAINTS_VIEW) && ids.length
       ? await client.complaint.findMany({ where: { AND: [scopeWhere(actor, QUALITY_COMPLAINTS_VIEW, COMPLAINT_SCOPE) as Prisma.ComplaintWhereInput, { returnId: { in: ids } }] }, select: { id: true, number: true, status: true, returnId: true }, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
       : null
-    return { differ, tabs, shown, truncated: rows.length > RETURN_LIMITS.list, lines, sold, cells, pricedIds, parties, sites, orders, reasons, photos, complaints }
+    return { differ, tabs, shown, truncated: rows.length > RETURN_LIMITS.list, lines, sold, cells, pricedIds, parties, sites, orders, reasons, photos, complaints, office, waits }
   })
   const partyOf = new Map(read.parties.map((row) => [row.id, row]))
   const siteOf = new Map(read.sites.map((row) => [row.id, row]))
@@ -284,7 +294,8 @@ export async function returnsGrid(caller: CommandCaller, query: GridQuery) {
             decision: decided ? { disposition: decided, goodsOutcome: line.goodsOutcome } : null,
             creditAmount: asMoney('price', read.pricedIds.has(rma.id) ? line.creditAmount : null),
             photos: (read.photos.get(line.id) ?? []).map((photo) => ({ id: photo.id, shared: photo.shared })),
-            removed: line.removedAt ? { at: toUtcIso(line.removedAt), byId: line.removedById, reason: line.removeReason } : null,
+            removed: line.removedAt ? { at: toUtcIso(line.removedAt), byId: line.removedById, byOffice: line.removedById === null || read.office.has(line.removedById), reason: line.removeReason } : null,
+            stays: line.creditWithoutReturn ? STAYS.CREDITED : read.waits.has(line.id) ? STAYS.WAITS : null,
             money: amountCellView(read.cells.get(line.id)),
             version: line.version,
           }

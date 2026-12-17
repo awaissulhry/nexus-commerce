@@ -10,12 +10,10 @@ import {
   complaintStateOf,
   complaintTakesPhotos,
   COMPLAINT_STATE_WORDS,
-  CASE_CHIPS,
   decisionWords,
   disciplinesOf,
   DISPOSITION_WORDS,
   GRADE_WORDS,
-  inChip,
   isOpenReturn,
   OUTCOME_WANTED_WORDS,
   returnMilestones,
@@ -24,7 +22,6 @@ import {
   returnStateOf,
   returnTakesPhotos,
   stageReachedWords,
-  type CaseChip,
   type NextStep,
   type Words,
 } from '@nexus/factory-domain/sales/portal-returns/rules'
@@ -136,31 +133,18 @@ export async function stylesOf(db: Reader, ids: readonly (string | null)[]): Pro
   return new Map((await db.style.findMany({ where: { id: { in: wanted } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, { code: row.code, name: row.name }]))
 }
 
-export interface ListQuery {
-  readonly chip?: CaseChip | undefined
-  readonly q?: string | undefined
-}
-
-/** The cases of a place (RMAs and complaints), newest first, with the chips' counts. `only`: a claim link's own cases. */
-export async function listCases(db: Reader, place: Place, query: ListQuery, options: ViewOptions, only?: ReadonlySet<string>) {
-  const chip = query.chip ?? 'OPEN'
+/** The cases of a place (RMAs and complaints), newest first: the home's counts and a claim link's own cases (`only`). */
+export async function listCases(db: Reader, place: Place, options: ViewOptions, only?: ReadonlySet<string>) {
   const rmas = (await readReturns(db, place)).filter((row) => !only || only.has(`${RETURN_RECORD}:${row.id}`))
   const complaints = (await readComplaints(db, place)).filter((row) => !only || only.has(`${COMPLAINT_RECORD}:${row.id}`))
   const lines = await readLines(db, rmas.map((row) => row.id))
   const tasks = await openTasksOn(db, place.partyId, [...rmas.map(rmaRef), ...complaints.map(complaintRef)])
   const styles = await stylesOf(db, complaints.map((row) => row.styleId))
   const answerBy = rmas.some((row) => row.status === 'REQUESTED') || complaints.some((row) => row.status === 'NEW') ? await answerByFor(db, place.companyId, options.now) : null
-  const all = [
+  return [
     ...rmas.map((row) => returnItem(row, lines.filter((line) => line.returnId === row.id), tasks, row.status === 'REQUESTED' ? answerBy : null)),
     ...complaints.map((row) => complaintItem(row, tasks, styles, options.readsComplaints, row.status === 'NEW' ? answerBy : null)),
   ].sort((a, b) => (a.opened < b.opened ? 1 : a.opened > b.opened ? -1 : a.id < b.id ? 1 : -1))
-  const words = (query.q ?? '').trim().toLowerCase()
-  const found = words === '' ? all : all.filter((item) => [item.number, item.yourRef ?? '', ...item.items.flatMap((entry) => [entry.description, entry.serial ?? ''])].some((text) => text.toLowerCase().includes(words)))
-  return {
-    chip,
-    chips: CASE_CHIPS.map((entry) => ({ chip: entry, count: found.filter((item) => inChip(entry, { open: item.open, forYou: item.next.forYou })).length })),
-    items: found.filter((item) => inChip(chip, { open: item.open, forYou: item.next.forYou })),
-  }
 }
 
 /** The complaints with their investigation (design complaints "Complaint no., subject, opened, 8D step reached, answer due"). */

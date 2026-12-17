@@ -26,6 +26,8 @@ export interface CellFile {
   readonly thumbUrl?: string | null
   /** Personal data (a measurement sheet): no small picture of it is ever drawn by itself; it opens by a press. */
   readonly personal?: boolean
+  /** The host's line about the file, under its name (who removed it, why it stays as it is). */
+  readonly say?: string | null
 }
 
 export type FileSign = 'picture' | 'pdf' | 'sheet' | 'doc' | 'archive' | 'art' | 'text' | 'other'
@@ -61,7 +63,7 @@ export type FileAct = 'view' | 'download' | 'rename' | 'replace' | 'remove' | 'p
  * The buttons a file shows: View (a picture or a PDF) and Download where its bytes can be read (its address, or the host's own door), and the four changes only where the
  * server's flag is true — Put back is Remove's flag on a file taken out. A held file (the scan) offers nothing to open yet.
  */
-export function fileActsOf(file: CellFile, door: { readonly view?: boolean; readonly download?: boolean; readonly rename?: boolean; readonly replace?: boolean; readonly remove?: boolean; readonly putBack?: boolean } = {}): FileAct[] {
+export function fileActsOf(file: CellFile, door: { /** The host opens it, or saves it, itself: no address needed. */ readonly view?: boolean; readonly download?: boolean; readonly rename?: boolean; readonly replace?: boolean; readonly remove?: boolean; readonly putBack?: boolean } = {}): FileAct[] {
   const acts: FileAct[] = []
   const ready = file.status === 'AVAILABLE'
   const sign = fileSignOf(file)

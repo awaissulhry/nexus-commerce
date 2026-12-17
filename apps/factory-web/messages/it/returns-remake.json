@@ -34,29 +34,5 @@
       "title": "Richiesta di rifacimento {number} inviata",
       "next": "Guardiamo le foto e quello che ci avete scritto, e vi diciamo come lo rifacciamo e se rispedirci il capo."
     }
-  },
-  "portal": {
-    "type": "Chiedi un rifacimento",
-    "typeBody": "Su misura e non veste bene: diteci cosa non va; le foto davanti e da dietro si aggiungono poi sulla richiesta.",
-    "item": "Il capo da rifare",
-    "itemHint": "Un capo, un pezzo: quello che non veste bene.",
-    "none": "Niente di quanto consegnato può essere rifatto adesso.",
-    "noneBody": "Ogni pezzo è già su un'altra richiesta. Scriveteci nei messaggi se vi serve altro.",
-    "fit": "Cosa non va nella vestibilità",
-    "fitHint": "Dove tira, è troppo lungo o troppo corto, e di quanto (per esempio: le maniche sono lunghe 3 cm in più).",
-    "photosNext": "Una volta inviata, aggiungete sulla richiesta una foto con il capo indossato davanti e una da dietro.",
-    "review": "Il rifacimento che chiedete",
-    "send": "Invia la richiesta di rifacimento",
-    "sent": "Richiesta di rifacimento {number} aperta",
-    "sentPhotos": "Ora aggiungete le due foto (davanti e da dietro) sulla richiesta.",
-    "sentNext": "Guardiamo le foto e quello che ci avete scritto, e vi diciamo come lo rifacciamo.",
-    "openRequest": "Apri la richiesta per aggiungere le foto",
-    "problem": {
-      "item": "Scegliete il capo da rifare.",
-      "itemGone": "Questo capo non può più essere rifatto: sceglietene un altro.",
-      "nothing": "Niente di quanto consegnato può essere rifatto adesso.",
-      "fit": "Dite cosa non va nella vestibilità.",
-      "long": "Troppo lungo: accorciatelo."
-    }
   }
 }

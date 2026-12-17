@@ -4,17 +4,14 @@ import { InvalidStateError, ValidationError, type Issue } from '@nexus/factory-d
 import { fitProblems, remakeHeld, remakeReasonNote, remakeReasonOf, remakeSentWords, type RemakeChannel } from '@nexus/factory-domain/sales/returns-outcomes/rules'
 import { SALES_RETURNS_MANAGE } from '@nexus/factory-domain/sales/returns/permissions'
 import { RETURN_REASON_LIST, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
-import { command, idempotencyKeyFrom, type CommandCaller, type CommandSpec, type CommandTools } from '../../../core/command'
-import { portalOf } from '../../../platform/auth/portal/service'
+import { command, idempotencyKeyFrom, type CommandCaller, type CommandTools } from '../../../core/command'
 import { systemCallerOf } from '../../../platform/files/files'
 import { dropLinkDraft } from '../../../platform/links/drafts'
 import { linkCommand, useLink } from '../../../platform/links/use'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { activeReasonCodes } from '../../../platform/reasons/service'
-import { assertMayRequest, portalReader, type PortalReader } from '../portal-returns/access'
-import { aboveSoldError, answerByFor, createRequestInCommand, NO_SCOPE, planRequest, refuse, type ClaimScope, type ReturnRequestBody } from '../portal-returns/create'
+import { aboveSoldError, answerByFor, createRequestInCommand, planRequest, refuse, type ClaimScope, type ReturnRequestBody } from '../portal-returns/create'
 import { claimLinkOf, linkClaim, LINK_CASE_ACTION, scopeOf } from '../portal-returns/link'
-import { portalReturn } from '../portal-returns/portal'
 import type { Place, Reader } from '../portal-returns/store'
 import { officeReturn } from '../returns/access'
 import { lockReturn, touchReturn } from '../returns/rma'
@@ -26,18 +23,13 @@ import { REMAKE_WISH } from '../returns/outcomes/remake'
 
 /**
  * A remake asked with photos (B-W2b-346; SAL-298 "Remake request with photos"; design links.claim "Remake (made-to-measure
- * fit)": what is wrong with the fit + front and back photos; follow-ups RX2:01 the claim link offers Remake, RX2:02 the
- * portal's new return offers Remake). Three doors, one record: the RMA, its line for the item, and the audit row
+ * fit)": what is wrong with the fit + front and back photos; follow-up RX2:01 the claim link offers Remake; the portal asks
+ * a remake as a row's wish, s4 N29: rows asked before by its own door keep `via` PORTAL). Two doors, one record: the RMA, its line for the item, and the audit row
  * `returnsOutcomes.remakeAsked` (the lines it is for, how it came, the fit in words) written in the command that asks it, with
  * event return.remake_asked; B-W2b-368: and the RMA's wish REMAKE (ReturnOutcomeWanted since wave 45).
  *
  *   office  `POST /sales/returns/:returnId/remake` {version, lineIds, fit} on an RMA the office made (REQUESTED, AUTHORISED or
  *           RECEIVED, its lines not decided; once per RMA): sales.returns.manage. The photos are W2a's line photos.
- *   portal  `POST /portal/returns/remake` {lines: [one item], fit, customerRef?}: an RMA REQUESTED made as the person (B-W2b-192's
- *           createRequestInCommand: what may come back, never more than was sold), the line's reason the first active of
- *           WRONG_SIZE, OTHER (the fit's first words as its reason words), the fit as the RMA's customerNote; portal.returns
- *           .request (checked here, in words). The answer = the return's record (B-W2b-192's view) and `sent`. The front and
- *           back photos then go onto its line (`POST /portal/returns/:id/photos` with the lineId).
  *   link    `POST /link/claim/remake` {lines, fit, customerRef?, typedName?} on a CLAIM link: checked first (a refusal uses
  *           nothing), the link used in its own command (a counted use), then ONE system command makes the same RMA, drops
  *           the link's draft and notes the case on the link as B-W2b-192's claims do (`portalReturns.linkCase`), so the
@@ -108,32 +100,12 @@ async function requestOf(db: Reader, body: RemakeBody): Promise<{ request: Retur
   }
 }
 
-async function remakeInCommand(tools: CommandTools, place: Place, scope: ClaimScope, request: ReturnRequestBody, fit: string, who: { readonly via: 'PORTAL' | 'LINK'; readonly personId: string | null; readonly linkId: string | null }) {
+async function remakeInCommand(tools: CommandTools, place: Place, scope: ClaimScope, request: ReturnRequestBody, fit: string, who: { readonly via: 'LINK'; readonly personId: null; readonly linkId: string }) {
   const made = await createRequestInCommand(tools, place, scope, request, who)
   // B-W2b-368: the request's wish is REMAKE (a request from outside offers REPLACE, REPAIR or CREDIT; the remake sets its own).
   const row = await tools.tx.returnAuthorisation.update({ where: { id: made.returnId }, data: REMAKE_WISH, select: { siteId: true, partyId: true /* B-SA-004b */ } })
   remakeAskedInCommand(tools, { id: made.returnId, number: made.number, companyId: place.companyId, siteId: row.siteId, partyId: row.partyId }, made.lineIds, who.via, fit)
   return made
-}
-
-/** ONE command in the tenant's office scope as the portal person (B-W2b-192's portal.ts does the same). */
-function asPerson<Result>(app: FastifyInstance, request: FastifyRequest, reader: PortalReader, spec: CommandSpec, work: (tools: CommandTools) => Promise<Result>) {
-  const auth = portalOf(app).auth
-  return auth.command(auth.contextFor(request, reader.session.tenantId, reader.session.userId), spec, work)
-}
-
-/** POST /portal/returns/remake */
-export async function portalAskRemake(app: FastifyInstance, request: FastifyRequest, body: RemakeBody, idempotencyKey?: string) {
-  const reader = portalReader(app, request)
-  assertMayRequest(reader)
-  const now = appClock(app).now()
-  const { request: asked, problems } = await reader.inTenant((db) => requestOf(db, body))
-  if (problems.length > 0) issues(problems, 'The remake request cannot be sent like this.')
-  const { result } = await asPerson(app, request, reader, { name: 'returnsOutcomes.portalRemake', idempotencyKey, input: { ...body, sessionId: reader.session.id } }, (tools) =>
-    remakeInCommand(tools, reader.place, NO_SCOPE, asked, body.fit, { via: 'PORTAL', personId: reader.session.userId, linkId: null }),
-  )
-  const answerBy = await reader.inTenant((db) => answerByFor(db, reader.place.companyId, now))
-  return { ...(await portalReturn(app, request, result.returnId)), sent: { number: result.ref, answerBy, words: remakeSentWords(result.ref, answerBy) }, lineIds: result.lineIds }
 }
 
 /** POST /link/claim/remake?language= */

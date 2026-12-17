@@ -48,5 +48,6 @@ export const manifest = defineManifest({
   'PUT /sales/returns/:returnId/lines/:lineId/amount': decide,
   'POST /sales/returns/:returnId/lines/:lineId/amount/accept': decide,
   'POST /sales/returns/:returnId/lines/:lineId/amount/take-back': decide,
+  'GET /sales/returns/:returnId/photos': view,
   'PUT /sales/returns/:returnId/lines/:lineId/photos/order': { audiences: ['office'], permission: 'sales.returns.inspect', scope: 'record' },
 })

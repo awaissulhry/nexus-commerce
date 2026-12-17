@@ -23,7 +23,7 @@ export interface NotSavedAsk {
  * Closing the tab or the browser asks in the browser's own words.
  */
 export function useSettledLines(): {
-  /** For the grid's `onDoor` (stable). */
+  /** For `DraftGridHost.onDoor` or `LinesGridProps.onDoor` (stable). */
   readonly onDoor: (door: SettlingDoor | null) => void
   readonly settled: (act: LeavingAct) => Promise<boolean>
   /** To the first empty row, where the next line is typed: now, or once the grid is here (a link with `add=1`; stable). */

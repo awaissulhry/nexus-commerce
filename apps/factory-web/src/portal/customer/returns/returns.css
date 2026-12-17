@@ -5,7 +5,6 @@
 
 .fw-pret,
 .fw-pret-tab,
-.fw-pret-stack,
 .fw-pret-section,
 .fw-pret-dialog,
 .fw-pret-photos {
@@ -25,59 +24,11 @@
   gap: var(--nds-space-8);
 }
 
-.fw-pret-stack {
-  justify-content: center;
-  line-height: 1.3;
-}
-
-.fw-pret-chiprow {
-  display: flex;
-  align-items: center;
-  gap: var(--nds-space-8);
-  min-width: 0;
-}
-
-/* One chip row; on a phone it scrolls inside itself, never the page. */
-.fw-pret-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--nds-space-8);
-  min-width: 0;
-}
-
-@media (max-width: 719px) {
-  .fw-pret-chips {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding-bottom: var(--nds-space-4);
-  }
-  .fw-pret-chiprow {
-    align-items: flex-start;
-  }
-}
-
-.fw-pret-chip-count,
-.fw-pret-h2-count {
-  color: var(--nds-text-2);
-  font-variant-numeric: tabular-nums;
-}
-
 .fw-pret-h2-count {
   margin-left: var(--nds-space-8);
+  color: var(--nds-text-2);
   font-weight: var(--nds-font-weight-normal);
-}
-
-.fw-pret-rowlink {
-  display: flex;
-  align-items: center;
-  min-height: 100%;
-  color: inherit;
-  text-decoration: none;
-}
-
-.fw-pret-rowlink:hover,
-.fw-pret-rowlink:focus-visible {
-  text-decoration: underline;
+  font-variant-numeric: tabular-nums;
 }
 
 .fw-pret-sub,
@@ -90,8 +41,6 @@
 .fw-pret-hint,
 .fw-pret-quiet,
 .fw-pret-strong,
-.fw-pret-error,
-.fw-pret-warn,
 .fw-pret-decision,
 .fw-pret-replacement,
 .fw-pret-pre {
@@ -101,19 +50,6 @@
 
 .fw-pret-strong {
   font-weight: var(--nds-font-weight-semibold);
-}
-
-.fw-pret-error {
-  color: var(--nds-danger-text);
-  font-size: var(--nds-font-size-sm);
-}
-
-.fw-pret-warn {
-  display: flex;
-  align-items: center;
-  gap: var(--nds-space-4);
-  color: var(--nds-warning-text);
-  font-size: var(--nds-font-size-sm);
 }
 
 .fw-pret-pre {
@@ -139,31 +75,6 @@
 .fw-pret-h4 {
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);
-}
-
-/* One line in a grid cell: the rest is cut with an ellipsis (the whole text is in the record). */
-.fw-pret-clip {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* gh-c V13-P29: the next step may take two lines of its row (then "…"), never one cut line. */
-.fw-pret-lines2 {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  white-space: normal;
-  line-height: 1.3;
-}
-
-.fw-pret-next.is-yours {
-  font-weight: var(--nds-font-weight-semibold);
-}
-
-.fw-pret-yours {
-  color: var(--nds-warning-text);
 }
 
 .fw-pret-failed {
@@ -276,8 +187,7 @@
 }
 
 /* ── pop-ups ── */
-.fw-pret-choices,
-.fw-pret-items {
+.fw-pret-choices {
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
@@ -287,26 +197,8 @@
   min-width: 0;
 }
 
-.fw-pret-choices legend,
-.fw-pret-items legend {
+.fw-pret-choices legend {
   margin-bottom: var(--nds-space-8);
-}
-
-.fw-pret-item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
-  padding-bottom: var(--nds-space-12);
-  border-bottom: 1px solid var(--nds-border);
-}
-
-.fw-pret-item:last-child {
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-
-.fw-pret-item[data-held] {
-  color: var(--nds-text-2);
 }
 
 .fw-pret-fields {
@@ -326,32 +218,6 @@
 textarea.fw-pret-note {
   min-height: 72px;
   height: 96px;
-}
-
-.fw-pret-facts {
-  display: grid;
-  grid-template-columns: minmax(120px, max-content) minmax(0, 1fr);
-  gap: var(--nds-space-4) var(--nds-space-16);
-  margin: 0;
-}
-
-.fw-pret-facts dt {
-  color: var(--nds-text-2);
-}
-
-.fw-pret-facts dd {
-  margin: 0;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-@media (max-width: 519px) {
-  .fw-pret-facts {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .fw-pret-facts dd {
-    margin-bottom: var(--nds-space-8);
-  }
 }
 
 .fw-pret-viewer {
