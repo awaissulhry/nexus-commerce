@@ -30,6 +30,7 @@ describe('N14: each row opens the window or the page that exists for it', () => 
     tasks: [{ approval: 'COUNTER_OFFER' as const, href: '/p/A/open/ApprovalRequest/c-1' }],
     pay: (id: string) => (id === 'pay-1' ? () => ran(`pay ${id}`) : null),
     chat: () => ran('chat'),
+    message: (id: string) => ran(`message ${id}`),
     changes: () => ran('changes'),
   } satisfies Parameters<typeof portalWaitDoorsOf>[0]
   const doors = portalWaitDoorsOf(input)
@@ -53,16 +54,18 @@ describe('N14: each row opens the window or the page that exists for it', () => 
     expect(of('CHANGE_REQUEST', 'CHANGE_REQUEST')).toBe('changes')
     expect(of('FILE', 'TASK')).toBe('/p/A/orders/1?tab=files')
     expect(of('TASK', 'TASK')).toBe('chat')
+    expect(of('QUESTION', 'MESSAGE', 'm-1')).toBe('message m-1')
     expect(of('FILE_CHECK', 'FILE_ASK')).toBe('/p/A/orders/1?tab=files')
     expect(of('LABEL', 'SHIPMENT', 's-9')).toBe('/p/A/orders/1?tab=shipments#shipment-s-9')
     expect(of('DEPOSIT', 'PAYMENT', 'pay-1')).toBe('pay pay-1')
     expect(of('REST', 'PAYMENT', 'pay-2')).toBe('/p/A/orders/1?tab=money') // no card payment can start: Money says how to pay
   })
   it('a right the reader has not: the next best door, or words alone — never a dead button', () => {
-    const less = portalWaitDoorsOf({ ...input, readsApprovals: false, chat: null, tasks: [], tab: (tab) => (tab === 'money' || tab === 'shipments' ? null : `/p/A/orders/1?tab=${tab}`), pay: () => null })
+    const less = portalWaitDoorsOf({ ...input, readsApprovals: false, chat: null, message: null, tasks: [], tab: (tab) => (tab === 'money' || tab === 'shipments' ? null : `/p/A/orders/1?tab=${tab}`), pay: () => null })
     expect(of('SAMPLE', 'APPROVAL', 's-1', less)).toBe('changes')
     expect(of('COUNTER', 'CHANGE_REQUEST', undefined, less)).toBe('changes')
     expect(of('TASK', 'TASK', undefined, less)).toBe('/p/A/orders/1?tab=files')
+    expect(of('QUESTION', 'MESSAGE', 'm-1', less)).toBeNull()
     expect(of('DEPOSIT', 'PAYMENT', 'pay-1', less)).toBeNull()
     expect(of('LABEL', 'SHIPMENT', 's-9', less)).toBeNull()
   })

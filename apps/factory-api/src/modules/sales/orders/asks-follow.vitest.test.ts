@@ -29,6 +29,14 @@ describe('item 13: one task per deposit or rest asked for', () => {
     expect(payMovesOf({ status: 'CONFIRMED' }, [{ ...open, status: 'WAIVED' }], [task()])[0]!.do).toBe('cancel')
     expect(payMovesOf({ status: 'CONFIRMED' }, [open], [task({ status: 'CANCELLED' })])[0]!.do).toBe('reopen')
   })
+  it('"I paid" waits for us: done, not asked again meanwhile; "not found", or a part of it recorded: opened again', () => {
+    const said = { ...open, said: true }
+    expect(payMovesOf({ status: 'CONFIRMED' }, [said], [task()])).toEqual([{ key: 'DepositRequest:a', do: 'done', dueAt: null }])
+    expect(payMovesOf({ status: 'CONFIRMED' }, [said], [])).toEqual([])
+    expect(payMovesOf({ status: 'CONFIRMED' }, [said], [task({ status: 'DONE' })])).toEqual([])
+    expect(payMovesOf({ status: 'CONFIRMED' }, [{ ...open, said: false }], [task({ status: 'DONE' })])).toEqual([{ key: 'DepositRequest:a', do: 'reopen', dueAt }])
+    expect(askHandlers().find((handler) => handler.name === 'sales.customerPaysDeposit')!.events).toEqual(expect.arrayContaining(['payment_notice.sent', 'payment_notice.answered']))
+  })
   it('an order that waits for OUR yes, or that ended, asks for no money', () => {
     for (const status of ['PENDING_APPROVAL', 'CLOSED', 'CANCELLED']) {
       expect(payMovesOf({ status }, [open], []), status).toEqual([])

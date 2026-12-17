@@ -1,3 +1,4 @@
+import { taskAboutOf, type PartnerTaskKind } from '../../portal/tasks/kinds'
 import type { Words } from '../portal-orders/status'
 
 /**
@@ -10,7 +11,7 @@ import type { Words } from '../portal-orders/status'
  *
  *   the customer's turn   DESIGN (artwork, proof) · SAMPLE (a sample, colour, leather, fabric or trim) · ACCEPT (the changed order) ·
  *                         REPROMISE (a new promise date) · COUNTER (our counter-offer) · FILE (a document we asked for) · TASK (another
- *                         hand task) · FILE_CHECK (our file for their ask) · LABEL (the shipping label) · DEPOSIT · REST
+ *                         hand task) · QUESTION (a worker's question passed to them) · FILE_CHECK (our file for their ask) · LABEL (the shipping label) · DEPOSIT · REST
  *   the factory's turn    CHANGE_REQUEST (a change asked) · COUNTER_AGREED (they agreed to our counter-offer, or it lapsed: carry it
  *                         out or answer again) · CUSTOMER_FILE (a file they asked for) · PAYMENT_NOTICE ("I paid") · PROBLEM (their
  *                         problem on a batch) · REVISION_REFUSED · REPROMISE_REFUSED
@@ -20,7 +21,7 @@ import type { Words } from '../portal-orders/status'
  *   end        a closed or cancelled order waits for nobody; a payment still open on one that was delivered waits.
  */
 
-export const CUSTOMER_TURN_KINDS = ['DESIGN', 'SAMPLE', 'ACCEPT', 'REPROMISE', 'COUNTER', 'FILE', 'TASK', 'FILE_CHECK', 'LABEL', 'DEPOSIT', 'REST'] as const
+export const CUSTOMER_TURN_KINDS = ['DESIGN', 'SAMPLE', 'ACCEPT', 'REPROMISE', 'COUNTER', 'FILE', 'TASK', 'QUESTION', 'FILE_CHECK', 'LABEL', 'DEPOSIT', 'REST'] as const
 export const FACTORY_TURN_KINDS = ['CHANGE_REQUEST', 'COUNTER_AGREED', 'CUSTOMER_FILE', 'PAYMENT_NOTICE', 'PROBLEM', 'REVISION_REFUSED', 'REPROMISE_REFUSED'] as const
 /** Every kind, in the order the window lists them. */
 export const ORDER_WAIT_KINDS = [...CUSTOMER_TURN_KINDS, ...FACTORY_TURN_KINDS] as const
@@ -32,8 +33,8 @@ export const isMoneyWait = (kind: OrderWaitKind): boolean => (MONEY_WAIT_KINDS a
 
 export type WaitSide = 'OFFICE' | 'PORTAL'
 
-/** What a row opens: the record of that id. */
-export const WAIT_DOORS = ['APPROVAL', 'CHANGE_REQUEST', 'TASK', 'FILE_ASK', 'SHIPMENT', 'PAYMENT', 'PAYMENT_NOTICE', 'PROBLEM', 'ACCEPTANCE', 'PROMISE'] as const
+/** What a row opens: the record of that id (MESSAGE: one message of the order's chat). */
+export const WAIT_DOORS = ['APPROVAL', 'CHANGE_REQUEST', 'TASK', 'MESSAGE', 'FILE_ASK', 'SHIPMENT', 'PAYMENT', 'PAYMENT_NOTICE', 'PROBLEM', 'ACCEPTANCE', 'PROMISE'] as const
 export type WaitDoorTo = (typeof WAIT_DOORS)[number]
 export interface WaitDoor {
   readonly to: WaitDoorTo
@@ -82,6 +83,7 @@ export const WAIT_WORDS: Readonly<Record<WaitSide, Readonly<Record<OrderWaitKind
     COUNTER: { it: 'Il cliente risponde alla nostra controproposta', en: 'The customer answers our counter-offer' },
     FILE: { it: 'Il cliente invia un file', en: 'The customer sends a file' },
     TASK: { it: "Il cliente fa un'attività chiesta da noi", en: 'The customer does a task we asked for' },
+    QUESTION: { it: 'Il cliente risponde a una domanda della produzione', en: 'The customer answers a question from the floor' },
     FILE_CHECK: { it: 'Il cliente controlla il nostro file', en: 'The customer checks our file' },
     LABEL: { it: "Il cliente invia l'etichetta di spedizione", en: 'The customer sends the shipping label' },
     DEPOSIT: { it: "Il cliente paga l'acconto", en: 'The customer pays the deposit' },
@@ -102,6 +104,7 @@ export const WAIT_WORDS: Readonly<Record<WaitSide, Readonly<Record<OrderWaitKind
     COUNTER: { it: 'Rispondete alla controproposta della fabbrica', en: "Answer the factory's counter-offer" },
     FILE: { it: 'Inviate il file chiesto dalla fabbrica', en: 'Send the file the factory asked for' },
     TASK: { it: "Fate l'attività chiesta dalla fabbrica", en: 'Do the task the factory asked for' },
+    QUESTION: { it: 'Rispondete alla domanda della fabbrica', en: "Answer the factory's question" },
     FILE_CHECK: { it: 'Controllate il file della fabbrica', en: "Check the factory's file" },
     LABEL: { it: "Inviate l'etichetta di spedizione", en: 'Send the shipping label' },
     DEPOSIT: { it: "Pagate l'acconto", en: 'Pay the deposit' },
@@ -115,6 +118,19 @@ export const WAIT_WORDS: Readonly<Record<WaitSide, Readonly<Record<OrderWaitKind
     REPROMISE_REFUSED: { it: 'La fabbrica rivede la data che non avete accettato', en: 'The factory looks again at the date you did not accept' },
   },
 })
+
+/**
+ * What a task of the customer's list (PartnerTask) is in this window, so each ask counts ONCE. Its source says it (portal/tasks TASK_ABOUT,
+ * N14 items 3 and 13): a question from the floor opens the chat at its own message (`FloorAsk:<call>:<message>`); a deposit or a rest asked
+ * for is null here, because its payment request is read itself (DEPOSIT, REST). A hand task: a document is FILE, the rest TASK.
+ */
+export function taskWaitOf(task: { readonly id: string; readonly kind: PartnerTaskKind; readonly sourceKey: string | null }): Pick<WaitFact, 'kind' | 'door'> | null {
+  const source = taskAboutOf(task.sourceKey)?.key
+  if (source === 'DepositRequest' || source === 'RestRequest') return null
+  const messageId = source === 'FloorAsk' ? task.sourceKey!.split(':')[2] : undefined
+  if (messageId) return { kind: 'QUESTION', door: { to: 'MESSAGE', id: messageId } }
+  return { kind: task.kind === 'UPLOAD_DOCUMENT' ? 'FILE' : 'TASK', door: { to: 'TASK', id: task.id } }
+}
 
 const labelOf = (side: WaitSide, fact: WaitFact): Words => {
   const words = WAIT_WORDS[side][fact.kind]

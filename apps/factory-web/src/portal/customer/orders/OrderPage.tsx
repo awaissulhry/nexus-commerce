@@ -149,6 +149,7 @@ import { pictureChangeOf } from '../../../lib/order-message/model'
 import { useMessageWords } from '../../../lib/order-message/words'
 import { WaitsButton } from '../../../lib/order-waits/view/WaitsButton'
 import { WaitsWindow } from '../../../lib/order-waits/view/WaitsWindow'
+import { askJump } from '../../../lib/chat-panel/search/jump-ask'
 import { pictureSetSeen } from '../../../lib/record-picture/changed'
 import { markMenuItem } from './mark-item'
 import { portalWaitDoorsOf, usePortalOrderPage } from './use-order-page'
@@ -1316,6 +1317,12 @@ function OrderContainer({ id }: { id: string }) {
 
   // ── N14 · N15 · N32 (owner round 2026-12-17, Session 3 PR 2): the message card, the mark, "Things that wait" and its doors ──────────
   const openChat = () => (record ? frame.ask({ type: 'SalesOrder', id: record.order.id, label: orderNameOf(record.order, locale, t) }) : undefined)
+  // A question from the floor: the chat opens at that message (the panel's jump, as a notice's door does).
+  const openChatAt = (messageId: string) => {
+    if (!record) return
+    askJump({ type: 'SalesOrder', id: record.order.id, messageId })
+    openChat()
+  }
   const acceptId = revision.page?.request.id ?? null
   const page = usePortalOrderPage({
     kind: 'ORDER',
@@ -1332,6 +1339,7 @@ function OrderContainer({ id }: { id: string }) {
       tasks: orderTasks,
       pay: (depositId) => (pay[depositId] && pay[depositId].held === null ? () => openPay(depositId) : null),
       chat: can('threads.read') ? openChat : null,
+      message: can('threads.read') ? openChatAt : null,
       changes: () => setChangesOpen(true),
     }),
     chat: can('threads.read') ? openChat : null,

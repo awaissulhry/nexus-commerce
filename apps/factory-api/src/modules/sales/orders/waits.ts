@@ -7,7 +7,7 @@ import { ASKABLE_KINDS, isTaskFor } from '@nexus/factory-domain/portal/tasks/rul
 import type { PartnerTaskKind } from '@nexus/factory-domain/portal/tasks/kinds'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
-import { isMoneyWait, NO_WAITS, waitCountsOf, waitRowsOf, type OrderWaitCounts, type OrderWaits, type WaitFact, type WaitRow, type WaitSide } from '@nexus/factory-domain/sales/orders/waits'
+import { isMoneyWait, NO_WAITS, taskWaitOf, waitCountsOf, waitRowsOf, type OrderWaitCounts, type OrderWaits, type WaitFact, type WaitRow, type WaitSide } from '@nexus/factory-domain/sales/orders/waits'
 import { DESIGN_APPROVAL_KINDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
 import type { OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -32,7 +32,7 @@ import type { Reader } from './store'
  *               order's company and customer, and for the office with orders.view (the designer, who sees an order only while on it, never)
  *   approvals   the portal: portal.approvals.view (as its Waiting page)
  *   problems    the office: workorders.view over the order (the list's problems flag)
- *   tasks       the portal: only a hand task for this person (factory-domain portal/tasks isTaskFor)
+ *   tasks       the portal: only a hand task, or a question from the floor, for this person (factory-domain portal/tasks isTaskFor)
  * A row never carries an amount, a person, or an office note. A read: nothing is written.
  *
  * The customer page's card "Asks that wait for the customer" keeps its own read (./customer-waits.ts).
@@ -43,7 +43,7 @@ export interface WaitsReader {
   readonly seesMoney: (order: OrderScope) => boolean
   readonly seesApprovals: (order: OrderScope) => boolean
   readonly seesProblems: (order: OrderScope) => boolean
-  readonly isTaskForReader: (kind: PartnerTaskKind, order: OrderScope) => boolean
+  readonly isTaskForReader: (task: { readonly kind: PartnerTaskKind; readonly sourceKey: string | null }, order: OrderScope) => boolean
   /** The portal: its own party's records only (the tenant's read is asked for no other). */
   readonly partyId: string | null
 }
@@ -64,7 +64,7 @@ export const portalWaitsReader = (reader: Pick<PortalReader, 'actor' | 'seesPric
   seesMoney: () => reader.seesPrices,
   seesApprovals: (order) => can(reader.actor, PORTAL_APPROVALS_VIEW, order),
   seesProblems: () => true,
-  isTaskForReader: (kind, order) => isTaskFor(reader.actor, { kind, ...order }),
+  isTaskForReader: (task, order) => isTaskFor(reader.actor, { ...task, ...order }),
   partyId: reader.partyId,
 })
 
@@ -114,10 +114,13 @@ export async function orderWaitsOf(db: Reader, reader: WaitsReader, ids: { reado
     const scope = row.salesOrderId ? scopeOf.get(row.salesOrderId) : undefined
     if (scope && reader.seesProblems(scope)) add(row.salesOrderId, row.partyId, { kind: 'PROBLEM', since: row.raisedAt, due: endOfDay(row.dueDate), door: { to: 'PROBLEM', id: row.id } })
   }
-  // The hand tasks the office asked of the customer (an approval's own task names the approval, never the order: not counted twice).
-  for (const row of await db.partnerTask.findMany({ where: { OR: records, kind: { in: [...ASKABLE_KINDS] }, status: 'OPEN' }, select: { id: true, recordId: true, partyId: true, kind: true, dueAt: true, createdAt: true } })) {
+  // The hand tasks the office asked of the customer, and a worker's question passed on (an approval's own task names the approval, never the
+  // order; a deposit's and a rest's are the payment request itself, paymentsThatWait: neither is counted twice, taskWaitOf).
+  for (const row of await db.partnerTask.findMany({ where: { OR: records, kind: { in: [...ASKABLE_KINDS] }, status: 'OPEN' }, select: { id: true, recordId: true, partyId: true, kind: true, sourceKey: true, dueAt: true, createdAt: true } })) {
     const scope = scopeOf.get(row.recordId)
-    if (scope && reader.isTaskForReader(row.kind as PartnerTaskKind, scope)) add(row.recordId, row.partyId, { kind: row.kind === 'UPLOAD_DOCUMENT' ? 'FILE' : 'TASK', since: row.createdAt, due: row.dueAt, door: { to: 'TASK', id: row.id } })
+    const task = { id: row.id, kind: row.kind as PartnerTaskKind, sourceKey: row.sourceKey }
+    const wait = taskWaitOf(task)
+    if (scope && wait && reader.isTaskForReader(task, scope)) add(row.recordId, row.partyId, { ...wait, since: row.createdAt, due: row.dueAt })
   }
   // The files the customer asked for: ours to send, then theirs to check (accepted or asked again: over).
   for (const row of await db.customerFileAsk.findMany({ where: { OR: records, withdrawnAt: null, acceptedAt: null, askedAgainAt: null }, select: { id: true, recordId: true, partyId: true, what: true, dueOn: true, answeredAt: true, createdAt: true } })) {

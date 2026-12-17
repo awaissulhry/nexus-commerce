@@ -15,8 +15,8 @@ import { lockOrder } from './store'
  *
  *   sales.customerPaysDeposit   each deposit or rest before shipping asked for on a live order is ONE task of the customer's people who
  *                               see prices and pay or tell us they paid (a notice and a mail: "<Company> asks you: pay the deposit for
- *                               #12", by its due day), moved with its due day, DONE when it is paid, CANCELLED when it is waived or
- *                               the order ended. An order that still waits for OUR yes asks nothing yet.
+ *                               #12", by its due day), moved with its due day, DONE when it is paid or they told us they paid it (our
+ *                               turn: "not found" opens it again), CANCELLED when it is waived or the order ended. An order that still waits for OUR yes asks nothing yet.
  *   sales.asksEndWithOrder      the order closed or cancelled: what still waits for the customer's answer on it (the order, its lines,
  *                               its changes, the Draft or Sent order it came from) is withdrawn with why; its open tasks go. A Draft
  *                               or Sent order refused or withdrawn: its own asks the same. What was answered stays as it is, and an
@@ -43,10 +43,10 @@ const asksNoMoney = (status: string): boolean => status === 'PENDING_APPROVAL' |
 
 export type PayMove = { readonly key: string; readonly do: 'open' | 'reopen' | 'move' | 'done' | 'cancel'; readonly dueAt: Date | null }
 
-/** What the tasks need to follow the requests (pure): one task per request of the order, by its key. */
+/** What the tasks need to follow the requests (pure): one task per request of the order, by its key. `said`: an "I paid" about it waits for us. */
 export function payMovesOf(
   order: { readonly status: string },
-  requests: readonly { readonly id: string; readonly status: string; readonly dueDate: Date; readonly rest: boolean }[],
+  requests: readonly { readonly id: string; readonly status: string; readonly dueDate: Date; readonly rest: boolean; readonly said?: boolean }[],
   tasks: readonly Pick<TaskRow, 'sourceKey' | 'status' | 'dueAt'>[],
 ): PayMove[] {
   return requests.flatMap((request): PayMove[] => {
@@ -54,6 +54,7 @@ export function payMovesOf(
     const task = tasks.find((row) => row.sourceKey === key)
     const dueAt = endOfDay(request.dueDate)
     if (request.status === 'OPEN' && !asksNoMoney(order.status)) {
+      if (request.said) return task?.status === 'OPEN' ? [{ key, do: 'done', dueAt: null }] : []
       if (!task) return [{ key, do: 'open', dueAt }]
       if (task.status !== 'OPEN') return [{ key, do: 'reopen', dueAt }]
       return sameTime(task.dueAt, dueAt) ? [] : [{ key, do: 'move', dueAt }]
@@ -65,9 +66,11 @@ export function payMovesOf(
 async function payFacts(db: Client, orderId: string) {
   const order = await db.salesOrder.findUnique({ where: { id: orderId }, select: { id: true, number: true, companyId: true, partyId: true, status: true } })
   if (!order) return null
-  const rows = await db.depositRequest.findMany({ where: { orderId, partyId: order.partyId }, select: { id: true, status: true, dueDate: true, milestones: { select: { kind: true } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const rows = await db.depositRequest.findMany({ where: { orderId, partyId: order.partyId }, select: { id: true, status: true, dueDate: true, milestones: { select: { id: true, kind: true } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const notices = await db.paymentNotice.findMany({ where: { salesOrderId: orderId, partyId: order.partyId, state: 'OPEN' }, select: { depositRequestId: true, milestoneId: true } })
+  const said = new Set(notices.flatMap((row) => [row.depositRequestId, row.milestoneId].filter((id): id is string => id !== null)))
   const tasks = (await tasksOfRecord(db, 'SalesOrder', orderId, { kinds: ['PAY_INVOICE'] })).filter((task) => [DEPOSIT_REQUEST_SOURCE.prefix, REST_REQUEST_SOURCE.prefix].includes(task.sourceKey.split(':', 1)[0] ?? ''))
-  const requests = rows.map((row) => ({ id: row.id, status: row.status as string, dueDate: row.dueDate, rest: row.milestones.length > 0 && row.milestones.every((step) => step.kind === 'BEFORE_SHIPPING') }))
+  const requests = rows.map((row) => ({ id: row.id, status: row.status as string, dueDate: row.dueDate, rest: row.milestones.length > 0 && row.milestones.every((step) => step.kind === 'BEFORE_SHIPPING'), said: said.has(row.id) || row.milestones.some((step) => said.has(step.id)) }))
   return { order, tasks, moves: payMovesOf(order, requests, tasks) }
 }
 
@@ -220,7 +223,7 @@ export async function endFloorQuestion(caller: CommandCaller, callId: string, ca
 
 // ---- the handlers -------------------------------------------------------------------------------------------------------------------
 
-const ORDER_PAY_EVENTS = ['sales_order.created', 'sales_order.status_changed', 'sales_order.schedule_changed', 'deposit_request.created_for_order', 'deposit_request.waived', 'payment.deposit_paid'] as const
+const ORDER_PAY_EVENTS = ['sales_order.created', 'sales_order.status_changed', 'sales_order.schedule_changed', 'deposit_request.created_for_order', 'deposit_request.waived', 'payment.deposit_paid', 'payment_notice.sent', 'payment_notice.answered'] as const
 const CALL_DONE = new Set(['SOLVED', 'CANCELLED'])
 
 export function askHandlers(): EventHandler[] {
@@ -230,8 +233,9 @@ export function askHandlers(): EventHandler[] {
       events: [...ORDER_PAY_EVENTS],
       attempts: 10,
       async handle(event, { caller }) {
-        const payload = event.payload as { orderId?: string | null }
-        if (payload.orderId) await followPayRequests(caller, payload.orderId, event.eventId)
+        const payload = event.payload as { orderId?: string | null; salesOrderId?: string } // an "I paid" names its order `salesOrderId`
+        const orderId = payload.orderId ?? payload.salesOrderId
+        if (orderId) await followPayRequests(caller, orderId, event.eventId)
       },
     }),
     defineHandler({

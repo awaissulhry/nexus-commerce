@@ -44,6 +44,8 @@ export function officeWaitDoorsOf(input: { readonly tabs: readonly RecordTab[]; 
     APPROVAL: (row) => (row.kind === 'REPROMISE' ? tab('production', 'dates')() : tab('changes')()),
     CHANGE_REQUEST: (row) => (input.openRequest ? { run: () => input.openRequest?.(row.door.id) } : tab('changes')()),
     TASK: tab('files'),
+    // A question from the floor: "Asked by the floor", with their reply, is on Production.
+    MESSAGE: tab('production'),
     FILE_ASK: tab('files'),
     SHIPMENT: tab('shipments'),
     PAYMENT: tab('money'),

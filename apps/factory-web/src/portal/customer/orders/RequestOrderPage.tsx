@@ -355,6 +355,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
       tasks: [],
       pay: () => null,
       chat,
+      message: null, // a question from the floor waits on an order in work, never on a Draft or Sent one
       changes: () => setChangesOpen(true),
     }),
     chat,

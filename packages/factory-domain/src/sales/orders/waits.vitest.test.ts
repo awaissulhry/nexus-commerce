@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CUSTOMER_TURN_KINDS, FACTORY_TURN_KINDS, isMoneyWait, ORDER_WAIT_KINDS, turnOf, WAIT_WORDS, waitCountsOf, waitRowsOf, type WaitFact } from './waits'
+import { CUSTOMER_TURN_KINDS, FACTORY_TURN_KINDS, isMoneyWait, ORDER_WAIT_KINDS, taskWaitOf, turnOf, WAIT_WORDS, waitCountsOf, waitRowsOf, type WaitFact } from './waits'
 
 const now = new Date('2026-12-17T10:00:00Z')
 const day = (text: string): Date => new Date(`${text}T00:00:00Z`)
@@ -31,6 +31,16 @@ describe('N14: the ONE count', () => {
     const fact = (kind: WaitFact['kind'], id: string, since: string, due?: string): WaitFact => ({ kind, since: day(since), due: due ? day(due) : null, door: { to: 'TASK', id } })
     const rows = waitRowsOf('PORTAL', [fact('FILE', 'b', '2026-12-05'), fact('FILE', 'a', '2026-12-02'), fact('FILE', 'a', '2026-12-02'), fact('DESIGN', 'c', '2026-12-09'), fact('DEPOSIT', 'd', '2026-12-01', '2026-12-10')], now).forYou
     expect(rows.map((row) => [row.door.id, row.late])).toEqual([['d', true], ['c', false], ['a', false], ['b', false]])
+  })
+
+  it('the customer’s task list: a deposit or a rest is counted from its own request, never twice; a floor question opens its message', () => {
+    expect(taskWaitOf({ id: 't', kind: 'PAY_INVOICE', sourceKey: 'DepositRequest:d-1' })).toBeNull()
+    expect(taskWaitOf({ id: 't', kind: 'PAY_INVOICE', sourceKey: 'RestRequest:d-1' })).toBeNull()
+    expect(taskWaitOf({ id: 't', kind: 'ANSWER_MESSAGE', sourceKey: 'FloorAsk:call-1:msg-1' })).toEqual({ kind: 'QUESTION', door: { to: 'MESSAGE', id: 'msg-1' } })
+    expect(taskWaitOf({ id: 't', kind: 'ANSWER_MESSAGE', sourceKey: 'FloorAsk:call-1' })).toEqual({ kind: 'TASK', door: { to: 'TASK', id: 't' } })
+    expect(taskWaitOf({ id: 't', kind: 'UPLOAD_DOCUMENT', sourceKey: 'Ask:a-1' })).toEqual({ kind: 'FILE', door: { to: 'TASK', id: 't' } })
+    expect(taskWaitOf({ id: 't', kind: 'SEND_MEASUREMENTS', sourceKey: null })).toEqual({ kind: 'TASK', door: { to: 'TASK', id: 't' } })
+    expect(turnOf('QUESTION')).toBe('CUSTOMER')
   })
 
   it('money asks are marked, every kind has its words on both sides, and a file names what was asked for', () => {

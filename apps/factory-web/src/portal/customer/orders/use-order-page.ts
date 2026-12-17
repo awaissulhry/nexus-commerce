@@ -54,6 +54,8 @@ export function portalWaitDoorsOf(input: {
   /** "Pay by card" of a payment that can start now; null: it cannot (Money says how to pay). */
   readonly pay: (depositId: string) => (() => void) | null
   readonly chat: (() => void) | null
+  /** The chat at ONE message (a question from the floor); null: the reader has no chat. */
+  readonly message: ((messageId: string) => void) | null
   readonly changes: () => void
 }): WaitDoors {
   const changes = (): WaitAct => ({ run: input.changes })
@@ -71,6 +73,7 @@ export function portalWaitDoorsOf(input: {
       return offers.length === 1 ? { href: offers[0]!.href } : changes()
     },
     TASK: (row) => (row.kind === 'FILE' || !input.chat ? files() : { run: input.chat }),
+    MESSAGE: (row) => (input.message ? { run: () => input.message?.(row.door.id) } : null),
     FILE_ASK: files,
     SHIPMENT: (row) => at(input.tab('shipments', `shipment-${row.door.id}`)),
     PAYMENT: (row) => {

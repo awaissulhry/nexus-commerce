@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useState, type ReactNode } from 'react'
-import { ArrowLeftRight, Banknote, CalendarClock, Check, ChevronDown, ChevronRight, ChevronUp, ClipboardList, FileText, History, Hourglass, Image as ImageIcon, TriangleAlert, Truck } from 'lucide-react'
+import { ArrowLeftRight, Banknote, CalendarClock, Check, ChevronDown, ChevronRight, ChevronUp, ClipboardList, FileText, History, Hourglass, Image as ImageIcon, MessageSquare, TriangleAlert, Truck } from 'lucide-react'
 import { useNarrow } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { useLocale } from '../../i18n/provider'
@@ -40,6 +40,7 @@ const ICON: Readonly<Record<WaitIcon, ReactNode>> = {
   truck: <Truck aria-hidden />,
   money: <Banknote aria-hidden />,
   task: <ClipboardList aria-hidden />,
+  message: <MessageSquare aria-hidden />,
   check: <Check aria-hidden />,
   alert: <TriangleAlert aria-hidden />,
   hourglass: <Hourglass aria-hidden />,

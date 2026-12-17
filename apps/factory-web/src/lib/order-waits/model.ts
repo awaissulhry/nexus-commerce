@@ -12,7 +12,7 @@ import type { OrderWait, OrderWaitCounts, OrderWaits } from './schema'
 /** Who reads: the office or the customer (the portal). */
 export type WaitsSide = 'office' | 'portal'
 
-export type WaitIcon = 'image' | 'swap' | 'calendar' | 'file' | 'truck' | 'money' | 'task' | 'check' | 'alert' | 'hourglass'
+export type WaitIcon = 'image' | 'swap' | 'calendar' | 'file' | 'truck' | 'money' | 'task' | 'message' | 'check' | 'alert' | 'hourglass'
 export interface WaitFace {
   readonly icon: WaitIcon
   readonly tone: SectionTone
@@ -25,6 +25,7 @@ const FACE: Readonly<Record<OrderWaitKind, WaitFace>> = Object.freeze({
   COUNTER: { icon: 'swap', tone: 'yellow' },
   FILE: { icon: 'file', tone: 'blue' },
   TASK: { icon: 'task', tone: 'blue' },
+  QUESTION: { icon: 'message', tone: 'blue' },
   FILE_CHECK: { icon: 'file', tone: 'blue' },
   LABEL: { icon: 'truck', tone: 'blue' },
   DEPOSIT: { icon: 'money', tone: 'emerald' },
