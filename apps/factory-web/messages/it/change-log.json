@@ -63,6 +63,11 @@
     "FLOOR_PHOTO_SHARED": "Foto del reparto condivisa",
     "STAGE_BY_HAND": "Fase impostata a mano",
     "STAGE_BY_HAND_CLEARED": "Fase a mano tolta",
+    "LINE_ASKED": "Nuova riga richiesta",
+    "LINE_ASK_CHANGED": "Nuova riga cambiata",
+    "LINE_ASK_WITHDRAWN": "Nuova riga ritirata",
+    "LINE_ASK_CONFIRMED": "Nuova riga confermata",
+    "LINE_ASK_REFUSED": "Nuova riga rifiutata",
     "OTHER": "Una modifica"
   },
   "what": {
@@ -106,6 +111,11 @@
     "FLOOR_PHOTO_SHARED": "Foto",
     "STAGE_BY_HAND": "Fase",
     "STAGE_BY_HAND_CLEARED": "Fase",
+    "LINE_ASKED": "Nuova riga richiesta",
+    "LINE_ASK_CHANGED": "Nuova riga cambiata",
+    "LINE_ASK_WITHDRAWN": "Nuova riga ritirata",
+    "LINE_ASK_CONFIRMED": "Nuova riga confermata",
+    "LINE_ASK_REFUSED": "Nuova riga rifiutata",
     "OTHER": "Una modifica"
   },
   "subject": {

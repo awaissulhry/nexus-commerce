@@ -138,6 +138,18 @@ export const SENT_LINE_REMOVED_ACTION = 'portalOrdering.removeSentLine'
  */
 export const SENT_HEADER_CHANGED_ACTION = 'portalOrdering.changeSentHeader'
 
+/**
+ * s2-lines-tabs (session 2 PR 3 of 2026-12-17, O1): the new lines a customer asks for after Confirm, each a row on its sales order (asked,
+ * changed, withdrawn by the customer; confirmed or refused by the factory). Both doors read them; no row of them holds a price.
+ */
+export const LINE_ASKED_ACTION = 'orders.lineAsked'
+export const LINE_ASK_CHANGED_ACTION = 'orders.lineAskChanged'
+export const LINE_ASK_WITHDRAWN_ACTION = 'orders.lineAskWithdrawn'
+export const LINE_ASK_CONFIRMED_ACTION = 'orders.lineAskConfirmed'
+export const LINE_ASK_REFUSED_ACTION = 'orders.lineAskRefused'
+/** s2-lines-tabs (plan item 8): a confirmed line's customer's note, material in words or own delivery address changed (never a price). */
+export const LINE_DETAILS_CHANGED_ACTION = 'orders.changeLineDetails'
+
 /** The words of the log (factory-web lib/change-log: `action.<KEY>` in its catalogue, EN + IT). */
 export const ORDER_LOG_ACTIONS = [
   'DRAFT_STARTED',
@@ -190,6 +202,12 @@ export const ORDER_LOG_ACTIONS = [
   // owr-s2-bgf3 (th9 step 11; prototype rec.js CHG_ICON "Step" rows: the order's Changes names a stage set by hand): office only.
   'STAGE_BY_HAND',
   'STAGE_BY_HAND_CLEARED',
+  // s2-lines-tabs: a new line the customer asks for — on the customer's ALLOW-list (both doors read it).
+  'LINE_ASKED',
+  'LINE_ASK_CHANGED',
+  'LINE_ASK_WITHDRAWN',
+  'LINE_ASK_CONFIRMED',
+  'LINE_ASK_REFUSED',
   'OTHER',
 ] as const
 export type OrderLogAction = (typeof ORDER_LOG_ACTIONS)[number]
@@ -244,6 +262,12 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   FLOOR_PHOTO_SHARED: 'send',
   STAGE_BY_HAND: 'factory',
   STAGE_BY_HAND_CLEARED: 'factory',
+  // s2-lines-tabs: icons the log already draws (LOG_ICONS): no new icon.
+  LINE_ASKED: 'list-plus',
+  LINE_ASK_CHANGED: 'pencil-line',
+  LINE_ASK_WITHDRAWN: 'undo-2',
+  LINE_ASK_CONFIRMED: 'circle-check',
+  LINE_ASK_REFUSED: 'circle-x',
   OTHER: 'history',
 })
 
@@ -298,6 +322,13 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   // owr-s2-9b
   [FILE_ASK_ACCEPT_ACTION]: 'FILE_ACCEPTED',
   [FILE_ASK_AGAIN_ACTION]: 'FILE_ASKED_AGAIN',
+  // s2-lines-tabs
+  [LINE_ASKED_ACTION]: 'LINE_ASKED',
+  [LINE_ASK_CHANGED_ACTION]: 'LINE_ASK_CHANGED',
+  [LINE_ASK_WITHDRAWN_ACTION]: 'LINE_ASK_WITHDRAWN',
+  [LINE_ASK_CONFIRMED_ACTION]: 'LINE_ASK_CONFIRMED',
+  [LINE_ASK_REFUSED_ACTION]: 'LINE_ASK_REFUSED',
+  [LINE_DETAILS_CHANGED_ACTION]: 'LINE_CHANGED',
   // ---- owb-b7: office rows only (never CUSTOMER_ALLOWED_ACTIONS) ----
   // S2 owb-of1 (ask 09:18): Restrict on the floor or open it again (before/after floorRestricted); a customer's "I paid" notice
   // answered (after { noticeId, state }); Download all (after { files, leftOut }); the order given to the designer (after { userId, added }).
@@ -389,6 +420,13 @@ export const CUSTOMER_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   // owr-s2-9b: the customer's own answer to the file that came (accepted, or asked again with its why).
   FILE_ASK_ACCEPT_ACTION,
   FILE_ASK_AGAIN_ACTION,
+  // s2-lines-tabs: the customer's own new lines and the factory's answer to each.
+  LINE_ASKED_ACTION,
+  LINE_ASK_CHANGED_ACTION,
+  LINE_ASK_WITHDRAWN_ACTION,
+  LINE_ASK_CONFIRMED_ACTION,
+  LINE_ASK_REFUSED_ACTION,
+  LINE_DETAILS_CHANGED_ACTION,
 ])
 
 /**

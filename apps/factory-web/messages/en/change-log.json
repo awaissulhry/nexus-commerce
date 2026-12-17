@@ -63,6 +63,11 @@
     "FLOOR_PHOTO_SHARED": "Floor photo shared",
     "STAGE_BY_HAND": "Stage set by hand",
     "STAGE_BY_HAND_CLEARED": "Stage by hand cleared",
+    "LINE_ASKED": "New line asked",
+    "LINE_ASK_CHANGED": "New line changed",
+    "LINE_ASK_WITHDRAWN": "New line withdrawn",
+    "LINE_ASK_CONFIRMED": "New line confirmed",
+    "LINE_ASK_REFUSED": "New line refused",
     "OTHER": "A change"
   },
   "what": {
@@ -106,6 +111,11 @@
     "FLOOR_PHOTO_SHARED": "Photo",
     "STAGE_BY_HAND": "Stage",
     "STAGE_BY_HAND_CLEARED": "Stage",
+    "LINE_ASKED": "New line asked",
+    "LINE_ASK_CHANGED": "New line changed",
+    "LINE_ASK_WITHDRAWN": "New line withdrawn",
+    "LINE_ASK_CONFIRMED": "New line confirmed",
+    "LINE_ASK_REFUSED": "New line refused",
     "OTHER": "A change"
   },
   "subject": {

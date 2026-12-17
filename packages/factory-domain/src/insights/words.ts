@@ -175,6 +175,9 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'ORDER_CHANGE_REQUEST.CHANGE_one': '{customer} asks to change {count} size of order {number}.',
   'ORDER_CHANGE_REQUEST.CHANGE_other': '{customer} asks to change {count} sizes of order {number}.',
   'ORDER_CHANGE_REQUEST.CHANGE_DELIVERY': '{customer} asks to change the delivery of order {number}.',
+  // s2-lines-tabs (session 2 PR 3, plan item 8): the note, material, colour or address of lines.
+  'ORDER_CHANGE_REQUEST.CHANGE_LINES_one': '{customer} asks to change {count} line of order {number}.',
+  'ORDER_CHANGE_REQUEST.CHANGE_LINES_other': '{customer} asks to change {count} lines of order {number}.',
   'ORDER_CHANGE_REQUEST.CANCEL': '{customer} asks to cancel order {number}.',
   'ORDER_CHANGE_REQUEST.CANCEL_LINES_one': '{customer} asks to cancel {count} line of order {number}.',
   'ORDER_CHANGE_REQUEST.CANCEL_LINES_other': '{customer} asks to cancel {count} lines of order {number}.',
@@ -483,7 +486,9 @@ export function orderChangeRequestWords(facts: { readonly number: string; readon
         ? phrase('ORDER_CHANGE_REQUEST.CANCEL', base)
         : phrase('ORDER_CHANGE_REQUEST.CANCEL_LINES', { ...base, count: facts.lines })
       : facts.sizes === 0
-        ? phrase('ORDER_CHANGE_REQUEST.CHANGE_DELIVERY', base)
+        ? facts.lines > 0
+          ? phrase('ORDER_CHANGE_REQUEST.CHANGE_LINES', { ...base, count: facts.lines }) // s2-lines-tabs
+          : phrase('ORDER_CHANGE_REQUEST.CHANGE_DELIVERY', base)
         : phrase('ORDER_CHANGE_REQUEST.CHANGE', { ...base, count: facts.sizes })
   return { sentence, blocks: phrase('ORDER_CHANGE_REQUEST.blocks') }
 }

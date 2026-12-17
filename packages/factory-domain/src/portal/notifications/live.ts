@@ -99,6 +99,10 @@ export const PARTNER_LIVE_EVENTS: Readonly<Record<string, PartnerLiveRule>> = Ob
   'order_change_request.answered': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['requestId', 'orderId', 'kind', 'answer'] },
   'order_change_request.countered': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['requestId', 'orderId', 'kind'] },
   // ── end B-SA-055
+  // ── s2-lines-tabs (session 2 PR 3, O1): the factory answered new lines the customer asked for — its OWN order's only (the payload's
+  // `partyId`, the order row's), the order's id and the answer only: never the reason, the line's words or a price (its page reads them again).
+  'order_line_ask.answered': { permission: PORTAL_SALES_ORDERS_VIEW, party: 'partyId', partyFrom: 'payload', fields: ['orderId', 'answer'] },
+  // ── end s2-lines-tabs
   // ── od-s s.3 (order start, W3): a draft order changed — by the office too — reaches the SAME customer's portal sessions that keep
   // drafts (portal.orderDrafts.edit), so the open draft reads again; the request's id only (never who changed it or what), the
   // party from the payload (the office rule keeps it out of its fields), never another customer's session.

@@ -150,7 +150,7 @@ describe('what an amendment may do (SAL-209)', () => {
   })
 })
 
-// ── B-OP-014 (order page plan N1): a line work orders make may be left out — closed short in the same command ──
+// ── B-OP-014 (order page plan N1), R6 (owner round 2026-12-17): a line left out is taken out — closed in the same command, never deleted ──
 describe('B-OP-014: a line left out of an amendment', () => {
   const current: AmendableLine[] = [
     { id: 'L1', seq: 10, kind: 'SIZE_GRID', closedShort: false, sizes: blk.sizes, inWorkOrders: new Map([['52', 4]]) },
@@ -158,11 +158,9 @@ describe('B-OP-014: a line left out of an amendment', () => {
     { id: 'L4', seq: 40, kind: 'SIZE_GRID', closedShort: false, sizes: red.sizes, inWorkOrders: new Map() },
   ]
 
-  it('is closed short when work orders make it (pieces in its cells, or any cell pointing at it), else removed', () => {
-    expect(leftOutOf({ current, lines: [{ id: 'L2' }] })).toEqual({ remove: ['L4'], close: ['L1'] })
-    // A cancelled work order's cell still points at line 40: closed short too, never deleted.
-    expect(leftOutOf({ current, lines: [{ id: 'L2' }] }, new Set(['L4']))).toEqual({ remove: [], close: ['L1', 'L4'] })
-    expect(leftOutOf({ current, lines: [{ id: 'L1' }, { id: 'L2' }, { id: 'L4' }] })).toEqual({ remove: [], close: [] })
+  it('is closed whether work orders make it or nothing refers to it: no line is ever deleted', () => {
+    expect(leftOutOf({ current, lines: [{ id: 'L2' }] })).toEqual(['L1', 'L4'])
+    expect(leftOutOf({ current, lines: [{ id: 'L1' }, { id: 'L2' }, { id: 'L4' }] })).toEqual([])
     // Nothing refuses it any more: the amendment's own checks pass.
     expect(amendmentProblems({ status: 'IN_PRODUCTION', reason: 'The customer drops the black.', current, lines: [{ id: 'L2' }, { id: 'L4' }] })).toEqual([])
   })

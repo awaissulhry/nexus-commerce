@@ -438,6 +438,8 @@
       "ORDER_CHANGE_REQUEST.CHANGE_one": "{customer} chiede di modificare {count} taglia dell'ordine {number}.",
       "ORDER_CHANGE_REQUEST.CHANGE_other": "{customer} chiede di modificare {count} taglie dell'ordine {number}.",
       "ORDER_CHANGE_REQUEST.CHANGE_DELIVERY": "{customer} chiede di modificare la consegna dell'ordine {number}.",
+      "ORDER_CHANGE_REQUEST.CHANGE_LINES_one": "{customer} chiede di modificare {count} riga dell'ordine {number}.",
+      "ORDER_CHANGE_REQUEST.CHANGE_LINES_other": "{customer} chiede di modificare {count} righe dell'ordine {number}.",
       "ORDER_CHANGE_REQUEST.CANCEL": "{customer} chiede di annullare l'ordine {number}.",
       "ORDER_CHANGE_REQUEST.CANCEL_LINES_one": "{customer} chiede di annullare {count} riga dell'ordine {number}.",
       "ORDER_CHANGE_REQUEST.CANCEL_LINES_other": "{customer} chiede di annullare {count} righe dell'ordine {number}.",

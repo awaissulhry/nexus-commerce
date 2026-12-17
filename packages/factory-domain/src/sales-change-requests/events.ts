@@ -39,6 +39,13 @@ import { BATCH_ASK_KINDS } from '../production-brand/bulk'
  *   order_change_request.batch_asked      a customer asked one kind of many of its orders at once: the batch, the customer, the
  *                                         kind and how many requests it holds — OFFICE ONLY (no partner live entry, no portal
  *                                         notice: the customer reads its own answer)
+ *
+ * s2-lines-tabs (session 2 PR 3, the Owner's plan of 2026-12-17, O1): the new lines a customer asks for after Confirm, one event per
+ * write (ids and the answer only: never the line's words, its address, the refusal's reason or a price):
+ *
+ *   order_line_ask.asked      new lines asked, or waiting ones changed
+ *   order_line_ask.withdrawn  one taken back by the customer while it waited
+ *   order_line_ask.answered   confirmed (the order lines they became, the amendment) or refused
  */
 
 const live = (fields: readonly string[]) => ({ permission: 'orders.view', fields }) as const
@@ -117,4 +124,36 @@ export const events = [
     // Office only: no partner live entry (the customer's own answer shows its results).
     live: live(['batchId', 'kind', 'count']),
   }),
+  // ---- s2-lines-tabs (session 2 PR 3, O1): the new lines a customer asks for after Confirm (OrderLineAsk) ---------------------
+  defineEvent({
+    type: 'order_line_ask.asked',
+    context: 'sales-change-requests',
+    description: 'A customer asked for new lines on its confirmed order from the Lines tab, or changed ones that still wait for the factory.',
+    payload: z.strictObject({ orderId: z.uuid(), partyId: z.uuid(), askIds: z.array(z.uuid()).min(1).max(200), /** At least one of them is new (not only changed). */ added: z.boolean() }),
+    live: live(['orderId']),
+  }),
+  defineEvent({
+    type: 'order_line_ask.withdrawn',
+    context: 'sales-change-requests',
+    description: 'The customer took back a new line it had asked for, before the factory answered.',
+    payload: z.strictObject({ orderId: z.uuid(), partyId: z.uuid(), askIds: z.array(z.uuid()).min(1).max(200) }),
+    live: live(['orderId']),
+  }),
+  defineEvent({
+    type: 'order_line_ask.answered',
+    context: 'sales-change-requests',
+    description: "The factory confirmed new lines a customer asked for (each became a line of the order) or refused one with its reason.",
+    payload: z.strictObject({
+      orderId: z.uuid(),
+      partyId: z.uuid(),
+      askIds: z.array(z.uuid()).min(1).max(200),
+      answer: z.enum(['CONFIRMED', 'REFUSED']),
+      /** The order lines they became, in the order of askIds; empty after a refusal. */
+      lineIds: z.array(z.uuid()).max(200),
+      /** The amendment that added them; null after a refusal. */
+      amendmentId: z.uuid().nullable(),
+    }),
+    live: live(['orderId', 'answer']),
+  }),
+  // ---- end s2-lines-tabs
 ] as const
