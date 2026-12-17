@@ -1034,6 +1034,7 @@
     "progress": {
       "title": "Progress by line",
       "all": "All lines",
+      "allCount": "All {count} lines",
       "picture": "Picture",
       "piece": "Piece",
       "whereItIs": "Where it is",

@@ -11,6 +11,8 @@ import { Section, type SectionTone } from '../sections'
 import { DeptStrip, type DeptTile } from '../../../../../lib/department/view/DeptStrip' // owr-s2-where-tiles
 import { FileTag, MockCap, MockSheet, MockStage, MockStrip, MockThumb, type MockupSheets } from '../../../../../lib/mockup-view/MockupView' // owr-s2-where: the ONE face of a design page
 import './look.css'
+import { LINES_IN_LEAD, linesLeftOut } from '../../../../../lib/mockup-view/where-lines'
+import '../../../../../lib/mockup-view/small.css' // Owner round 2026-12-17: the design page small in the lead card
 
 /**
  * owb-po-lm3 (LOOK MATCH; design `rec.js orderBody('portal')` › where, `ui.js mockViewer()`, `lifeLine()`, `rec.js nextBox()`,
@@ -68,7 +70,7 @@ export function WhereLook({ model, onPicture, onRetry, onOpenBig }: { model: Whe
         </>
       }
     >
-      <div className="fw-plk-hero">
+      <div className="fw-plk-hero fw-mk-small">
         <MockViewer lines={model.lines} sheets={model.sheets ?? null} onPicture={onPicture} onOpenBig={onOpenBig} />
         <div className="fw-plk-stack">
           {model.cancelled ? (
@@ -268,7 +270,10 @@ export function LinePage({ line, sheets, name, small = false }: { line: OrderLin
   )
 }
 
-/** PROGRESS BY LINE (outside production): each line with its picture, its pieces and where it is; "All lines" opens Lines. */
+/**
+ * PROGRESS BY LINE (outside production): each line with its picture, its pieces and where it is; "All lines" opens Lines. Owner round
+ * 2026-12-17 (question 1 = A): the first LINES_IN_LEAD lines, the count and the button say the whole order ("All 12 lines").
+ */
 function WhereTable({ lines, where, linesHref }: { lines: readonly OrderLine[]; where: NonNullable<WhereLookModel['where']>; linesHref: string }): ReactNode {
   const { t } = useOrderWords()
   return (
@@ -281,7 +286,7 @@ function WhereTable({ lines, where, linesHref }: { lines: readonly OrderLine[]; 
         </span>
         <Button asChild size="sm" variant="secondary">
           <a href={linesHref}>
-            <List size={14} aria-hidden /> {t('look.progress.all')}
+            <List size={14} aria-hidden /> {linesLeftOut(lines.length) ? t('look.progress.allCount', { count: lines.length }) : t('look.progress.all')}
           </a>
         </Button>
       </div>
@@ -294,7 +299,7 @@ function WhereTable({ lines, where, linesHref }: { lines: readonly OrderLine[]; 
           </tr>
         </thead>
         <tbody>
-          {lines.map((line) => {
+          {lines.slice(0, LINES_IN_LEAD).map((line) => {
             const place = where(line)
             return (
               <tr key={line.id}>

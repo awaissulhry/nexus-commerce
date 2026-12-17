@@ -186,7 +186,8 @@ describe('owr-buildc-f6 row 25: "Where it is now" says where each line is (P rec
       { id: 'd', name: 'Jacket 4', pieces: 2, picture: null, where: { kind: 'life' as const } },
       { id: 'e', name: 'Jacket 5', pieces: 1, picture: null },
     ]
-    const html = render(createElement(LinesWhere, { lines: rows, life: 'CONFIRMED' }), 'en')
+    // Owner round 2026-12-17 (question 1 = A): the card draws the first two lines (lib/mockup-view/where-lines) — each pair drawn on its own.
+    const html = [0, 2, 4].map((at) => render(createElement(LinesWhere, { lines: rows.slice(at, at + 2), life: 'CONFIRMED' }), 'en')).join('')
     const text = textOf(html)
     for (const words of ['Stitching', '2 of 6 shipped', 'In production']) expect(text, words).toContain(words)
     expect(html).toContain('fw-dept-chip')

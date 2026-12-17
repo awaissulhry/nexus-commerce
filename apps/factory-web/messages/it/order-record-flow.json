@@ -225,6 +225,7 @@
       "pieces_other": "{count} capi",
       "openProduction": "Apri produzione",
       "allLines": "Tutte le righe",
+      "allLinesCount": "Tutte le {count} righe",
       "inWork_one": "{count} capo in lavorazione, {ready} pronti.",
       "inWork_other": "{count} capi in lavorazione, {ready} pronti."
     },
