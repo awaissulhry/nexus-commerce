@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Download, MoreHorizontal, Plus, Search } from 'lucide-react'
-import { Banner, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, Plus, Search } from 'lucide-react'
+import { Banner, EmptyState, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
@@ -148,26 +148,6 @@ function CountsList({ model, actions }: { model: CountsListModel; actions?: Coun
         const value = data ? pick(data) : null
         return <span className="fw-st-num">{value ? formatDate(value, place) : '—'}</span>
       }
-    const MoreCell = ({ data }: ICellRendererParams<CountRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: href(data) },
-            { id: 'tab', label: t('list.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'differences', label: t('tab.differences'), href: `${href(data)}?tab=differences` },
-            { id: 'approval', label: t('tab.approval'), href: `${href(data)}?tab=approval` },
-            ...(data.status !== 'DRAFT' && data.status !== 'CANCELLED'
-              ? [
-                  { id: 'sheets', label: t('sheets.withExpected'), onSelect: () => actions?.onSheets?.(data.id, true) },
-                  { id: 'blind', label: t('sheets.blind'), onSelect: () => actions?.onSheets?.(data.id, false) },
-                ]
-              : []),
-          ]}
-        />
-      ) : null
     const base: ColDef<CountRow>[] = [
       { colId: 'number', headerName: t('col.number'), minWidth: 150, flex: 0.9, cellRenderer: NumberCell },
       { colId: 'kind', headerName: t('col.kind'), minWidth: 140, flex: 0.8, cellRenderer: KindCell },
@@ -179,7 +159,21 @@ function CountsList({ model, actions }: { model: CountsListModel; actions?: Coun
       { colId: 'diffs', headerName: t(model.can.cost ? 'col.diffsValue' : 'col.diffs'), minWidth: 170, flex: 0.9, type: 'rightAligned', cellRenderer: DiffCell },
       { colId: 'started', headerName: t('col.started'), minWidth: 115, flex: 0.6, cellRenderer: DateCell((row) => row.startedAt) },
       { colId: 'applied', headerName: t('col.applied'), minWidth: 120, flex: 0.6, cellRenderer: DateCell((row) => row.appliedAt) },
-      { colId: 'more', headerName: t('col.actions'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<CountRow>({
+        items: (data) => [
+          { id: 'open', label: t('list.open'), href: href(data) },
+          { id: 'tab', label: t('list.openNewTab'), href: href(data), target: '_blank' },
+          { id: 'differences', label: t('tab.differences'), href: `${href(data)}?tab=differences` },
+          { id: 'approval', label: t('tab.approval'), href: `${href(data)}?tab=approval` },
+          ...(data.status !== 'DRAFT' && data.status !== 'CANCELLED'
+            ? [
+                { id: 'sheets', label: t('sheets.withExpected'), onSelect: () => actions?.onSheets?.(data.id, true) },
+                { id: 'blind', label: t('sheets.blind'), onSelect: () => actions?.onSheets?.(data.id, false) },
+              ]
+            : []),
+        ],
+        menuLabel: (data) => t('list.rowMenu', { number: data.number }),
+      }),
     ]
     return base
   }, [t, locale, model.prefix, model.can.cost, model.timeZone])

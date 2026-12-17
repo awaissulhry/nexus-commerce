@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ListPlus, MoreHorizontal, PackageOpen, Plus, Send, Trash2, Undo2 } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { ListPlus, PackageOpen, Plus, Send, Trash2, Undo2 } from 'lucide-react'
+import { EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { formatDateTime } from '../../../../../lib/i18n/format'
@@ -91,20 +91,16 @@ export function KitTab({ order, model, actions }: { order: SubcontractOrder; mod
         </span>
       )
     }
-    const MoreCell = ({ data }: ICellRendererParams<KitLine>) => {
-      if (!data) return null
-      const items =
-        data.status === 'PLANNED' && editable
-          ? [{ id: 'remove', label: t('kit.remove'), icon: <Trash2 size={14} aria-hidden />, tone: 'danger' as const, onSelect: () => actions?.onDialog?.({ kind: 'removeKit', lineIds: [data.id] }) }]
-          : data.status === 'SENT'
-            ? [
-                model.can.kit
-                  ? { id: 'return', label: t('kit.takeBack'), icon: <Undo2 size={14} aria-hidden />, onSelect: () => actions?.onDialog?.({ kind: 'returnLine', lineId: data.id, reason: '' }) }
-                  : { id: 'return', label: t('kit.takeBack'), disabled: true, description: sc('held.permission', { right: rightRef('purchasing.subcontract.kit') }) },
-              ]
-            : []
-      return items.length > 0 ? <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('kit.rowMenu', { seq: data.seq }) }} items={items} /> : null
-    }
+    const lineItems = (data: KitLine) =>
+      data.status === 'PLANNED' && editable
+        ? [{ id: 'remove', label: t('kit.remove'), icon: <Trash2 size={14} aria-hidden />, tone: 'danger' as const, onSelect: () => actions?.onDialog?.({ kind: 'removeKit', lineIds: [data.id] }) }]
+        : data.status === 'SENT'
+          ? [
+              model.can.kit
+                ? { id: 'return', label: t('kit.takeBack'), icon: <Undo2 size={14} aria-hidden />, onSelect: () => actions?.onDialog?.({ kind: 'returnLine', lineId: data.id, reason: '' }) }
+                : { id: 'return', label: t('kit.takeBack'), disabled: true, description: sc('held.permission', { right: rightRef('purchasing.subcontract.kit') }) },
+            ]
+          : []
     return [
       { colId: 'seq', headerName: t('kit.col.seq'), field: 'seq', minWidth: 58, maxWidth: 70, type: 'rightAligned' },
       { colId: 'component', headerName: t('kit.col.component'), minWidth: 220, flex: 1.8, cellRenderer: ComponentCell },
@@ -113,7 +109,7 @@ export function KitTab({ order, model, actions }: { order: SubcontractOrder; mod
       { colId: 'status', headerName: t('kit.col.status'), minWidth: 110, flex: 0.7, cellRenderer: StatusCell },
       { colId: 'sent', headerName: t('kit.col.sent'), minWidth: 150, flex: 0.9, cellRenderer: SentCell },
       { colId: 'ddt', headerName: t('kit.col.ddt'), minWidth: 140, flex: 0.9, cellRenderer: DdtCell },
-      { colId: 'more', headerName: t('kit.col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<KitLine>({ items: lineItems, menuLabel: (data) => t('kit.rowMenu', { seq: data.seq }) }),
     ]
     // The cells call the page's actions, whose handlers keep their own state: not a reason to rebuild the columns.
   }, [t, sc, locale, model.prefix, model.can.files, model.can.kit, lots, editable, place.timeZone])

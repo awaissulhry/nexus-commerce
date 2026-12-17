@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo, useRef, type ReactNode } from 'react'
-import { BellRing, MoreHorizontal, Plus, Power, PowerOff, Sparkles, Trash2 } from 'lucide-react'
-import { Banner, Card, EmptyState, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { BellRing, Plus, Power, PowerOff, Sparkles, Trash2 } from 'lucide-react'
+import { Banner, Card, EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Toggle } from '@nexus/ui/primitives'
 import { EVENT_FACTS } from '@nexus/factory-domain/quality/rules/alerts'
 import { formatDateTime } from '../../../../lib/i18n/format'
@@ -78,24 +78,24 @@ export function AlertsList({ model, actions }: { model: RulesModel; actions?: Al
         </span>
       )
     }
-    const ActionsCell = ({ data }: ICellRendererParams<AlertRule>) => {
-      if (!data) return null
-      const held = latest.current.heldManage
-      const items: MenuItemDef[] = [
-        { id: 'open', label: t(held ? 'row.view' : 'row.edit'), onSelect: () => latest.current.actions?.onRuleOpen?.(data.id) },
-        { id: 'test', label: t('row.test'), disabled: !!held, description: held ? t(held) : t('row.testHint'), onSelect: () => latest.current.actions?.onRuleTest?.(data) },
-        { id: 'sep', separator: true },
-        { id: 'remove', label: t('row.remove'), disabled: !!held, description: held ? t(held) : undefined, onSelect: () => latest.current.actions?.onRuleRemove?.([data.id]) },
-      ]
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { rule: t(`event.${data.event}`) }) }} items={items} />
-    }
     return [
       { colId: 'event', headerName: t('col.event'), minWidth: 170, flex: 0.9, valueGetter: (params) => (params.data ? t(`event.${params.data.event}`) : ''), cellRenderer: ({ data }: ICellRendererParams<AlertRule>) => (data ? <strong>{t(`event.${data.event}`)}</strong> : null) },
       { colId: 'sentence', headerName: t('col.sentence'), minWidth: 320, flex: 3, cellRenderer: SentenceCell, wrapText: true, autoHeight: true },
       { colId: 'where', headerName: t('col.where'), minWidth: 170, flex: 1, cellRenderer: WhereCell, autoHeight: true },
       { colId: 'fired', headerName: t('col.fired'), minWidth: 170, flex: 1, cellRenderer: FiredCell, autoHeight: true },
       { colId: 'enabled', headerName: t('col.enabled'), minWidth: 130, flex: 0.6, cellRenderer: OnCell },
-      { colId: 'actions', headerName: t('col.actions'), width: 72, minWidth: 72, cellRenderer: ActionsCell, suppressHeaderMenuButton: true, sortable: false },
+      actionsColumn<AlertRule>({
+        items: (data) => {
+          const held = latest.current.heldManage
+          return [
+            { id: 'open', label: t(held ? 'row.view' : 'row.edit'), onSelect: () => latest.current.actions?.onRuleOpen?.(data.id) },
+            { id: 'test', label: t('row.test'), disabled: !!held, description: held ? t(held) : t('row.testHint'), onSelect: () => latest.current.actions?.onRuleTest?.(data) },
+            { id: 'sep', separator: true },
+            { id: 'remove', label: t('row.remove'), disabled: !!held, description: held ? t(held) : undefined, onSelect: () => latest.current.actions?.onRuleRemove?.([data.id]) },
+          ]
+        },
+        menuLabel: (data) => t('row.menu', { rule: t(`event.${data.event}`) }),
+      }),
     ]
   }, [t, locale])
 

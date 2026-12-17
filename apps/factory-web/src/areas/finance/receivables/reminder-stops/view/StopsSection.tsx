@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Download, MoreHorizontal } from 'lucide-react'
-import { Banner, EmptyState, Field, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download } from 'lucide-react'
+import { Banner, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Select } from '@nexus/ui/primitives'
 import { DateField, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -113,22 +113,14 @@ function Section({ model, actions }: { model: StopsSectionModel; actions?: Stops
           <span className="fw-fin-cell-sub">{data.createdBy?.name ?? p('riba.someone')}</span>
         </span>
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<ReminderStop>) => {
-      if (!data) return null
+    const rowMenu = (data: ReminderStop): MenuItemDef[] => {
       const { model: current, actions: act } = latest.current
       const lift = stopMoveHeld(data, 'lift', current.can, current.busy)
       const change = stopMoveHeld(data, 'change', current.can, current.busy)
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': p('stops.rowMenu', { invoice: data.invoice.number ?? '—' }) }}
-          items={[
-            { id: 'change', label: p('stops.change'), disabled: !!change, description: say(change) ?? undefined, onSelect: () => act?.onDialog?.({ kind: 'change', stop: data }) },
-            { id: 'lift', label: p('stops.liftMenu'), disabled: !!lift, description: say(lift) ?? undefined, onSelect: () => act?.onDialog?.({ kind: 'lift', stop: data }) },
-          ]}
-        />
-      )
+      return [
+        { id: 'change', label: p('stops.change'), disabled: !!change, description: say(change) ?? undefined, onSelect: () => act?.onDialog?.({ kind: 'change', stop: data }) },
+        { id: 'lift', label: p('stops.liftMenu'), disabled: !!lift, description: say(lift) ?? undefined, onSelect: () => act?.onDialog?.({ kind: 'lift', stop: data }) },
+      ]
     }
     return [
       { colId: 'customer', headerName: p('stops.col.customer'), minWidth: 180, flex: 1.3, cellRenderer: CustomerCell },
@@ -136,10 +128,10 @@ function Section({ model, actions }: { model: StopsSectionModel; actions?: Stops
       { colId: 'until', headerName: p('stops.col.until'), minWidth: 130, flex: 0.8, cellRenderer: UntilCell },
       { colId: 'state', headerName: p('stops.col.state'), minWidth: 150, flex: 0.9, cellRenderer: StateCell },
       { colId: 'by', headerName: p('stops.col.by'), minWidth: 160, flex: 1, cellRenderer: ByCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ReminderStop>({ items: rowMenu, menuLabel: (data) => p('stops.rowMenu', { invoice: data.invoice.number ?? '—' }) }),
     ]
     // The cells read the latest model and actions through the ref, so the columns stay the same object between renders.
-  }, [p, t, s, locale])
+  }, [p, s, locale])
 
   const stops = model.stops
   const picked = (stops ?? []).filter((row) => selected.includes(row.id))

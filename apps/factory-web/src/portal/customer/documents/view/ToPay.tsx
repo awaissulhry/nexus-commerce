@@ -3,7 +3,7 @@
 import { useMemo, useRef, type ReactNode } from 'react'
 import { CircleCheck, Download, FileCode2, FileText, Lock, MessageCircleQuestion } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { bulkDownloadHeld, dueWords, isLive, payHeld, sdiTone, type PayFacts, type PayRow } from '../model'
@@ -121,18 +121,6 @@ export function ToPaySection({ model, actions }: { model: ToPayModel; actions?: 
         </span>
       )
     }
-    const PayCell = ({ data }: ICellRendererParams<PayRow>) => {
-      if (!data) return null
-      const now = latest.current.model
-      const live = data.payment && isLive(data.payment.status)
-      const held = payHeld(data, now.facts)
-      return (
-        <Button size="sm" variant={live ? 'secondary' : 'primary'} heldReason={held ? t(held) : null} aria-haspopup="dialog" aria-label={t(live ? 'pay.followOf' : 'pay.payOf', { number: data.number })} onClick={() => latest.current.actions?.onPay?.(data)}>
-          {held ? <Lock size={13} aria-hidden /> : null}
-          {t(live ? 'pay.follow' : 'pay.pay')}
-        </Button>
-      )
-    }
     const column = (colId: string, header: string, cellRenderer: ColDef<PayRow>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number; maxWidth?: number }): ColDef<PayRow> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     // owr-gh-c-visual-p3 (V13-P18; measured in Inter): the invoice cell holds its type and payment state ("Invoice · payment under way",
     // 177 px) beside "Ask a question" (108 px) — 330 px with the gaps and padding; SDI's longest chip ("Not deliverable") and the two file
@@ -144,7 +132,33 @@ export function ToPaySection({ model, actions }: { model: ToPayModel; actions?: 
       { ...column('amount', t('pay.col.amount'), AmountCell, { flex: 0.8, minWidth: 140 }), valueGetter: ({ data }) => (data && data.open !== null ? money(data.open, data.currency) : '—'), cellClass: 'fw-pdoc-numcell', headerClass: 'fw-pdoc-numcell' },
       { ...column('sdi', t('pay.col.sdi'), SdiCell, { flex: 0.7, minWidth: 140 }), valueGetter: ({ data }) => (data?.sdiStatus ? t(`sdi.${sdiKey(data.sdiStatus)}`) : '—') },
       { ...column('files', t('pay.col.files'), FilesCell, { flex: 0.7, minWidth: 180 }), valueGetter: () => '' },
-      { ...column('pay', t('pay.col.pay'), PayCell, { width: 128, minWidth: 128, maxWidth: 128 }), pinned: 'right', suppressHeaderMenuButton: true },
+      // N12: Pay (Follow the payment once one is under way) is the row's verb, in the design system's actionsColumn.
+      actionsColumn<PayRow>({
+        primary: (row) => {
+          const live = !!row.payment && isLive(row.payment.status)
+          const words = t(live ? 'pay.follow' : 'pay.pay')
+          return [
+            {
+              id: 'pay',
+              label: payHeld(row, latest.current.model.facts) ? (
+                <>
+                  <Lock size={13} aria-hidden />
+                  {words}
+                </>
+              ) : (
+                words
+              ),
+              tone: live ? ('default' as const) : ('primary' as const),
+              onClick: (data: PayRow) => latest.current.actions?.onPay?.(data),
+              disabled: (data: PayRow) => {
+                const held = payHeld(data, latest.current.model.facts)
+                return held ? t(held) : null
+              },
+              ariaLabel: (data: PayRow) => t(live ? 'pay.followOf' : 'pay.payOf', { number: data.number }),
+            },
+          ] as const
+        },
+      }),
     ]
   }, [t, day, money])
 

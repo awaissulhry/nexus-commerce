@@ -1,10 +1,10 @@
 'use client'
 
 import { useMemo, useRef, type ReactNode } from 'react'
-import { Download, MoreHorizontal, RotateCcw } from 'lucide-react'
-import { Card, EmptyState, Menu, PressableRow, ProgressBar, type MenuItemDef } from '@nexus/ui/components'
+import { Download, RotateCcw } from 'lucide-react'
+import { Card, EmptyState, PressableRow, ProgressBar } from '@nexus/ui/components'
 import { RefPair } from '@nexus/ui/components/RefPair/index'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -140,17 +140,6 @@ function List({ model, actions }: { model: ReturnsListViewModel; actions?: Retur
         </span>
       ) : null
     const UpdatedCell = ({ data }: ICellRendererParams<CaseItem>) => (data ? <span className="fw-pret-sub" title={at(data.lastUpdate)}>{date(data.lastUpdate)}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<CaseItem>) => {
-      if (!data) return null
-      const prefix = latest.current.model.prefix
-      const items: MenuItemDef[] = [
-        { id: 'status', label: t('row.status'), href: caseHref(prefix, data.type, data.id, 'status') },
-        { id: 'request', label: t('row.request'), href: caseHref(prefix, data.type, data.id, 'request') },
-        // B-TH-275: the case's conversation docks beside its tabs; this opens it shown, the box focused.
-        { id: 'messages', label: t('row.messages'), href: caseThreadHref(prefix, data.type, data.id) },
-      ]
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { number: data.number }) }} items={items} />
-    }
     const column = (colId: string, header: string, cellRenderer: ColDef<CaseItem>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number; maxWidth?: number }): ColDef<CaseItem> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       // The phone card's title is the column's text: their reference first, our case number.
@@ -176,7 +165,18 @@ function List({ model, actions }: { model: ReturnsListViewModel; actions?: Retur
           ]
         : []),
       // ---- end B-TH-275
-      { ...column('actions', t('col.actions'), MoreCell, { width: 72, minWidth: 72, maxWidth: 72 }), pinned: 'right', suppressHeaderMenuButton: true },
+      actionsColumn<CaseItem>({
+        items: (data) => {
+          const prefix = latest.current.model.prefix
+          return [
+            { id: 'status', label: t('row.status'), href: caseHref(prefix, data.type, data.id, 'status') },
+            { id: 'request', label: t('row.request'), href: caseHref(prefix, data.type, data.id, 'request') },
+            // B-TH-275: the case's conversation docks beside its tabs; this opens it shown, the box focused.
+            { id: 'messages', label: t('row.messages'), href: caseThreadHref(prefix, data.type, data.id) },
+          ]
+        },
+        menuLabel: (data) => t('row.menu', { number: data.number }),
+      }),
     ]
   }, [t, locale, date, at, ds.refPair, l, model.unread /* B-TH-275 */])
 

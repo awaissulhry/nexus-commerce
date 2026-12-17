@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import { Plus } from 'lucide-react'
 import { Banner, Card, EmptyState } from '@nexus/ui/components'
-import { NexusGrid, SHEET_GRID_OPTIONS, type ColDef, type ICellRendererParams, type ValueSetterParams } from '@nexus/ui/grid'
+import { actionsColumn, NexusGrid, SHEET_GRID_OPTIONS, type ColDef, type ICellRendererParams, type ValueSetterParams } from '@nexus/ui/grid'
 import { Button } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import type { RoundView, ShipmentView } from '../../api'
@@ -73,12 +73,6 @@ export function ShipmentsTab({ model, round, actions }: { model: SampleRecordMod
       }
       return Cell
     }
-    const RemoveCell = ({ data }: ICellRendererParams<ShipmentView>) =>
-      data && data.removable ? (
-        <Button size="sm" variant="quiet" heldReason={!model.can.manage ? t('held.noManage') : offline ? t('held.offline') : null} onClick={() => actions?.onShipmentRemove?.(data.id)} aria-label={t('ship.removeOne', { name: data.party.name })}>
-          {t('ship.remove')}
-        </Button>
-      ) : null
     return [
       { colId: 'to', headerName: t('ship.col.to'), minWidth: 200, flex: 1.4, sortable: false, valueGetter: (params) => params.data?.party.name ?? '', cellRenderer: ToCell },
       text('carrierName', t('ship.col.carrier'), 130),
@@ -87,7 +81,20 @@ export function ShipmentsTab({ model, round, actions }: { model: SampleRecordMod
       { colId: 'sentAt', headerName: t('ship.col.sent'), minWidth: 160, flex: 0.9, sortable: false, cellRenderer: mark('sentAt') },
       { colId: 'receivedAt', headerName: t('ship.col.received'), minWidth: 170, flex: 0.9, sortable: false, cellRenderer: mark('receivedAt') },
       text('note', t('ship.col.note'), 160),
-      { colId: 'remove', headerName: t('ship.col.remove'), minWidth: 110, maxWidth: 120, sortable: false, cellRenderer: RemoveCell },
+      actionsColumn<ShipmentView>({
+        primary: (row) =>
+          row.removable
+            ? ([
+                {
+                  id: 'remove',
+                  label: t('ship.remove'),
+                  onClick: (shipment: ShipmentView) => actions?.onShipmentRemove?.(shipment.id),
+                  disabled: () => (!model.can.manage ? t('held.noManage') : offline ? t('held.offline') : null),
+                  ariaLabel: (shipment: ShipmentView) => t('ship.removeOne', { name: shipment.party.name }),
+                },
+              ] as const)
+            : ([] as const),
+      }),
     ]
   }, [model.shipmentCells, model.can, round, offline, actions, t, say, locale])
 

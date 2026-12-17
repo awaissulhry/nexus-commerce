@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo } from 'react'
-import { Archive, MoreHorizontal, Pencil, Plus, RotateCcw } from 'lucide-react'
-import { Banner, EmptyState, Field, Menu } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { Archive, Pencil, Plus, RotateCcw } from 'lucide-react'
+import { Banner, EmptyState, Field } from '@nexus/ui/components'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, SegmentedControl, Select, Spinner } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -46,26 +46,20 @@ export function ScheduleDialog({ model, can, sites, places, timeZone, actions }:
           <span className="fw-st-sub">{data.active ? formatDate(`${data.nextDueOn}T12:00:00Z`, place) : '—'}</span>
         </span>
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<Schedule>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('cd.due.rowMenu', { name: data.name }) }}
-          items={[
-            { id: 'edit', label: t('cd.schedule.edit'), icon: <Pencil size={13} aria-hidden />, disabled: !can.manage, description: can.manage ? undefined : t('cd.held.noManage'), onSelect: () => actions?.onEditSchedule?.(data) },
-            data.active
-              ? { id: 'retire', label: t('cd.schedule.retire'), icon: <Archive size={13} aria-hidden />, disabled: !can.manage, description: can.manage ? undefined : t('cd.held.noManage'), onSelect: () => actions?.onRetire?.(data, false) }
-              : { id: 'reactivate', label: t('cd.schedule.reactivate'), icon: <RotateCcw size={13} aria-hidden />, disabled: !can.manage, description: can.manage ? undefined : t('cd.held.noManage'), onSelect: () => actions?.onRetire?.(data, true) },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'name', headerName: t('cd.due.col.name'), minWidth: 220, flex: 1.8, cellRenderer: NameCell },
       { colId: 'every', headerName: t('cd.due.col.every'), minWidth: 110, flex: 0.6, valueGetter: (params) => (params.data ? t('cd.due.everyDays', { count: params.data.everyDays }) : '') },
       { colId: 'last', headerName: t('cd.due.col.last'), minWidth: 120, flex: 0.7, valueGetter: (params) => (params.data?.lastCountedOn ? formatDate(`${params.data.lastCountedOn}T12:00:00Z`, place) : t('cd.due.never')) },
       { colId: 'due', headerName: t('cd.schedule.col.next'), minWidth: 160, flex: 0.9, cellRenderer: DueCell },
-      { colId: 'more', headerName: t('cd.due.col.actions'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<Schedule>({
+        items: (data) => [
+          { id: 'edit', label: t('cd.schedule.edit'), icon: <Pencil size={13} aria-hidden />, disabled: !can.manage, description: can.manage ? undefined : t('cd.held.noManage'), onSelect: () => actions?.onEditSchedule?.(data) },
+          data.active
+            ? { id: 'retire', label: t('cd.schedule.retire'), icon: <Archive size={13} aria-hidden />, disabled: !can.manage, description: can.manage ? undefined : t('cd.held.noManage'), onSelect: () => actions?.onRetire?.(data, false) }
+            : { id: 'reactivate', label: t('cd.schedule.reactivate'), icon: <RotateCcw size={13} aria-hidden />, disabled: !can.manage, description: can.manage ? undefined : t('cd.held.noManage'), onSelect: () => actions?.onRetire?.(data, true) },
+        ],
+        menuLabel: (data) => t('cd.due.rowMenu', { name: data.name }),
+      }),
     ]
   }, [t, say, place.locale, place.timeZone, can.manage, actions])
 

@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Archive, MoreHorizontal, Package, Plus, RotateCcw, WifiOff } from 'lucide-react'
-import { Banner, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Archive, Package, Plus, RotateCcw, WifiOff } from 'lucide-react'
+import { Banner, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { sizeColumns } from '@nexus/ui/grid/size-columns/index'
 import { Button, Checkbox, Input, Radio, Tag } from '@nexus/ui/primitives'
 import { PREPACK_LIMITS } from '@nexus/factory-domain/product/prepacks/rules'
@@ -169,25 +169,26 @@ function Packs({ view, prepacks, canManage, recordBusy, actions }: { view: Style
       if (data.outsideRange.length > 0) return <Tag tone="warning">{t('prepacks.fit.outside', { sizes: data.outsideRange.join(', ') })}</Tag>
       return <Tag tone="success">{t('prepacks.fit.usable')}</Tag>
     }
-    const MoreCell = ({ data }: ICellRendererParams<PrepackView>) => {
-      if (!data) return null
-      const why = prepackHeld(data, latest.current.view, canManage)
-      const statusWhy = !canManage ? t('prepacks.held.noManage') : data.scope === 'STYLE' && styleHeld(latest.current.view, canManage) ? t(styleHeld(latest.current.view, canManage)!) : undefined
-      const items: MenuItemDef[] = [
-        { id: 'open', label: t(why ? 'prepacks.row.open' : 'prepacks.row.edit'), onSelect: () => latest.current.actions?.onDialog?.({ kind: 'prepack', prepackId: data.id }) },
-        data.status === 'ACTIVE'
-          ? { id: 'archive', label: t('prepacks.row.archive'), disabled: !!statusWhy, description: statusWhy, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'status', ids: [data.id], status: 'ARCHIVED' }) }
-          : { id: 'restore', label: t('prepacks.row.restore'), disabled: !!statusWhy, description: statusWhy, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'status', ids: [data.id], status: 'ACTIVE' }) },
-      ]
-      return <Menu label={<MoreHorizontal size={16} aria-label={t('prepacks.row.more', { code: data.code })} />} items={items} align="right" triggerProps={{ 'aria-label': t('prepacks.row.more', { code: data.code }) }} />
-    }
     return [
       { colId: 'prepack', headerName: t('prepacks.col.prepack'), minWidth: 200, flex: 1.4, cellRenderer: NameCell, valueGetter: (params) => (params.data ? `${params.data.code} · ${params.data.name}` : ''), ...plain },
       { colId: 'for', headerName: t('prepacks.col.for'), minWidth: 170, flex: 1, cellRenderer: ForCell, valueGetter: (params) => (params.data ? (params.data.scope === 'STYLE' ? t('prepacks.for.style') : t('prepacks.for.scale', { scale: params.data.sizeScale.code })) : ''), ...plain },
       ...sizes,
       { colId: 'pieces', headerName: t('prepacks.col.pieces'), minWidth: 190, flex: 1, cellRenderer: PiecesCell, valueGetter: (params) => (params.data ? `${params.data.pieces} · ${params.data.ratio}` : ''), ...plain },
       { colId: 'fit', headerName: t('prepacks.col.fit'), minWidth: 170, flex: 1, cellRenderer: FitCell, valueGetter: (params) => (params.data ? (params.data.status === 'ARCHIVED' ? t('prepacks.fit.archived') : params.data.outsideRange.length > 0 ? t('prepacks.fit.outside', { sizes: params.data.outsideRange.join(', ') }) : t('prepacks.fit.usable')) : ''), ...plain },
-      { colId: 'more', headerName: t('prepacks.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', suppressMovable: true, cellRenderer: MoreCell, ...plain },
+      actionsColumn<PrepackView>({
+        items: (data) => {
+          const why = prepackHeld(data, latest.current.view, canManage)
+          const statusWhy = !canManage ? t('prepacks.held.noManage') : data.scope === 'STYLE' && styleHeld(latest.current.view, canManage) ? t(styleHeld(latest.current.view, canManage)!) : undefined
+          const items: MenuItemDef[] = [
+            { id: 'open', label: t(why ? 'prepacks.row.open' : 'prepacks.row.edit'), onSelect: () => latest.current.actions?.onDialog?.({ kind: 'prepack', prepackId: data.id }) },
+            data.status === 'ACTIVE'
+              ? { id: 'archive', label: t('prepacks.row.archive'), disabled: !!statusWhy, description: statusWhy, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'status', ids: [data.id], status: 'ARCHIVED' }) }
+              : { id: 'restore', label: t('prepacks.row.restore'), disabled: !!statusWhy, description: statusWhy, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'status', ids: [data.id], status: 'ACTIVE' }) },
+          ]
+          return items
+        },
+        menuLabel: (data) => t('prepacks.row.more', { code: data.code }),
+      }),
     ]
     // The cells read the marks through `latest`; a change of them redraws the cells.
   }, [t, locale, canManage, ds.sizeColumns, range.join(','), view.style.baseSize, marksKey])

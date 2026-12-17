@@ -2,9 +2,9 @@
 
 import { useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Download, MoreHorizontal } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download } from 'lucide-react'
+import { EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -96,18 +96,6 @@ export function ConfirmedLateSection({ part, more, can, prefix, selected: initia
       ) : null
     const OpenCell = ({ data }: ICellRendererParams<WorklistRow>) => (data ? <span className="fw-by-num">{data.baseUom ? `${quantity(data.outstandingBase, locale)} ${tb(`uom.${data.baseUom}`)}` : quantity(data.outstandingBase, locale)}</span> : null)
     const BlocksCell = ({ data }: ICellRendererParams<WorklistRow>) => (data ? <OrderBlocksCell blocks={blocksOf(data.blocks.entries.filter((entry) => entry.lateBy > 0))} known prefix={prefix} /> : null)
-    const MoreCell = ({ data }: ICellRendererParams<WorklistRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('late.rowMenu', { number: data.number, seq: data.seq }) }}
-          items={[
-            { id: 'open', label: t('late.openSchedule'), href: href(data) },
-            ...(chaseVerbHeld(data.status, can) === null ? [{ id: 'chase', label: t('chase.open'), onSelect: () => actions?.onChase?.(data) }] : []),
-          ]}
-        />
-      ) : null
     return [
       { colId: 'order', headerName: t('late.col.order'), minWidth: 170, flex: 1.1, cellRenderer: OrderCell },
       { colId: 'line', headerName: t('late.col.line'), minWidth: 220, flex: 1.6, cellRenderer: LineCell },
@@ -115,7 +103,13 @@ export function ConfirmedLateSection({ part, more, can, prefix, selected: initia
       { colId: 'theirs', headerName: t('late.col.theirs'), minWidth: 170, flex: 1, cellRenderer: TheirsCell },
       { colId: 'open', headerName: t('late.col.open'), minWidth: 110, flex: 0.7, type: 'rightAligned', cellRenderer: OpenCell },
       { colId: 'blocks', headerName: t('blocks.colList'), minWidth: 200, flex: 1.3, cellRenderer: BlocksCell },
-      { colId: 'more', headerName: tb('po.col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<WorklistRow>({
+        items: (data) => [
+          { id: 'open', label: t('late.openSchedule'), href: href(data) },
+          ...(chaseVerbHeld(data.status, can) === null ? [{ id: 'chase', label: t('chase.open'), onSelect: () => actions?.onChase?.(data) }] : []),
+        ],
+        menuLabel: (data) => t('late.rowMenu', { number: data.number, seq: data.seq }),
+      }),
     ]
   }, [t, tb, locale, prefix, can])
 

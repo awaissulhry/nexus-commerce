@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { CircleX, ExternalLink, MessageSquarePlus, MoreHorizontal, Radio } from 'lucide-react'
-import { Banner, Card, Disclosure, EmptyState, Field, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { CircleX, ExternalLink, MessageSquarePlus, Radio } from 'lucide-react'
+import { Banner, Card, Disclosure, EmptyState, Field } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, CheckboxCard, Input, Skeleton, Tag, Toggle } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
@@ -284,24 +284,18 @@ function RequestsCard({ model, actions }: { model: PortalAccessModel; actions?: 
           {data.due === 'OVERDUE' ? <Tag tone="danger">{t('requests.overdue')}</Tag> : data.due === 'TODAY' ? <Tag tone="warning">{t('requests.today')}</Tag> : null}
         </span>
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<RequestRow>) => {
-      if (!data) return null
-      const held = model.can.requests ? null : heldWords(t, 'right.requests')
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('requests.rowMenu', { what: locale === 'en' ? data.words.en : data.words.it }) }}
-          items={[{ id: 'cancel', label: t('requests.cancel'), tone: 'danger', disabled: held !== null, ...(held ? { description: held } : {}), onSelect: () => actions?.onDialog?.({ kind: 'cancelRequest', requestIds: [data.id] }) }]}
-        />
-      )
-    }
     return [
       { colId: 'what', headerName: t('requests.col.what'), minWidth: 240, flex: 1.8, valueGetter: (params) => (params.data ? (locale === 'en' ? params.data.words.en : params.data.words.it) : ''), cellRenderer: WhatCell },
       { colId: 'record', headerName: t('requests.col.record'), minWidth: 160, flex: 1, valueGetter: (params) => params.data?.record.label ?? '', cellRenderer: RecordCell },
       { colId: 'due', headerName: t('requests.col.due'), minWidth: 150, flex: 0.8, valueGetter: (params) => params.data?.dueAt ?? '', cellRenderer: DueCell },
       { colId: 'askedBy', headerName: t('requests.col.askedBy'), minWidth: 140, flex: 0.8, valueGetter: (params) => params.data?.askedBy ?? t('requests.system') },
-      { colId: 'more', headerName: t('people.col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<RequestRow>({
+        items: (data) => {
+          const held = model.can.requests ? null : heldWords(t, 'right.requests')
+          return [{ id: 'cancel', label: t('requests.cancel'), tone: 'danger', disabled: held !== null, ...(held ? { description: held } : {}), onSelect: () => actions?.onDialog?.({ kind: 'cancelRequest', requestIds: [data.id] }) }]
+        },
+        menuLabel: (data) => t('requests.rowMenu', { what: locale === 'en' ? data.words.en : data.words.it }),
+      }),
     ]
   }, [t, locale, model.can.requests, actions])
   const picked = (rows ?? []).filter((row) => model.requests.selected.includes(row.id))

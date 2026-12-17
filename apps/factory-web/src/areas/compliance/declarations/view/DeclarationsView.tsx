@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { FileText, Languages, MoreHorizontal, Plus, ScrollText } from 'lucide-react'
-import { Banner, EmptyState, Menu, MetricStrip, type Metric } from '@nexus/ui/components'
+import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef, type Metric } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Skeleton } from '@nexus/ui/primitives'
 import { formatPublicDocCode, publicDocCodeOf } from '@nexus/factory-domain/compliance/public-doc/code'
 import { useDsWords, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
@@ -402,25 +402,18 @@ function GridSection({ model, actions, onHelp }: { model: DeclarationsPageModel;
           <span className="fw-dc-muted">—</span>
         )
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<TreeRow>) => {
-      if (!data) return null
+    const rowMenu = (data: TreeRow) => {
       const current = currentOf.get(data.styleId) ?? null
       const newRevisionHeld = !mayGenerate(can, data.kind) ? t(data.kind === 'USER_INFORMATION' ? 'held.uiGenerate' : 'held.generate') : current === null || data.revision >= current ? t('held.currentRevision') : null
       const translateHeld = !mayGenerate(can, data.kind) ? t(data.kind === 'USER_INFORMATION' ? 'held.uiGenerate' : 'held.generate') : data.origin !== 'GENERATED' ? t('held.signedTranslate') : data.translationOfId ? t('held.translateOriginal') : data.status !== 'DRAFT' ? t('held.notDraft') : null
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('grid.rowMenu', { number: data.number ?? data.style.code }) }}
-          items={[
-            { id: 'open', label: t('grid.open'), href: recordHref(model.prefix, data.id) },
-            { id: 'pdf', label: t('grid.pdf'), href: pdfHref(model.prefix, data.id), target: '_blank' },
-            { id: 'revision', label: t('grid.newRevision'), disabled: !!newRevisionHeld, description: newRevisionHeld ?? undefined, onSelect: () => actions?.onAddress?.({ add: true, newStyle: data.styleId, newKind: data.kind, newLanguage: data.language }) },
-            { id: 'translate', label: t('grid.translate'), disabled: !!translateHeld, description: translateHeld ?? undefined, onSelect: () => actions?.onTranslateRow?.(data.id) },
-            { id: 'copy', label: t('grid.copyAddress'), description: formatPublicDocCode(publicDocCodeOf(data.styleId)), onSelect: () => actions?.onCopy?.(publicAddress(data.styleId), 'address') },
-          ]}
-        />
-      )
+      const items: MenuItemDef[] = [
+        { id: 'open', label: t('grid.open'), href: recordHref(model.prefix, data.id) },
+        { id: 'pdf', label: t('grid.pdf'), href: pdfHref(model.prefix, data.id), target: '_blank' },
+        { id: 'revision', label: t('grid.newRevision'), disabled: !!newRevisionHeld, description: newRevisionHeld ?? undefined, onSelect: () => actions?.onAddress?.({ add: true, newStyle: data.styleId, newKind: data.kind, newLanguage: data.language }) },
+        { id: 'translate', label: t('grid.translate'), disabled: !!translateHeld, description: translateHeld ?? undefined, onSelect: () => actions?.onTranslateRow?.(data.id) },
+        { id: 'copy', label: t('grid.copyAddress'), description: formatPublicDocCode(publicDocCodeOf(data.styleId)), onSelect: () => actions?.onCopy?.(publicAddress(data.styleId), 'address') },
+      ]
+      return items
     }
     return [
       { colId: 'style', headerName: t('grid.col.style'), minWidth: 170, flex: 1.3, valueGetter: (params) => params.data?.style.code ?? '', cellRenderer: StyleCell },
@@ -438,7 +431,7 @@ function GridSection({ model, actions, onHelp }: { model: DeclarationsPageModel;
       { colId: 'batches', headerName: t('grid.col.batches'), minWidth: 130, flex: 0.8, valueGetter: (params) => (params.data ? t('grid.batchesCount', { count: params.data.batches, shipments: params.data.shipments }) : '') },
       { colId: 'public', headerName: t('grid.col.public'), minWidth: 130, flex: 0.8, valueGetter: (params) => (params.data ? (params.data.kind === 'DECLARATION_OF_CONFORMITY' && params.data.origin === 'SIGNED' && params.data.status === 'ISSUED' ? t('grid.publicLive') : t('grid.publicNot')) : '') },
       { colId: 'markets', headerName: t('grid.col.markets'), minWidth: 130, flex: 0.8, valueGetter: (params) => params.data?.marketsNeeding.join(', ') || '—' },
-      { colId: 'more', headerName: t('grid.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<TreeRow>({ items: rowMenu, menuLabel: (data) => t('grid.rowMenu', { number: data.number ?? data.style.code }) }),
     ]
   }, [t, day, language, model.prefix, can, currentOf, actions])
 

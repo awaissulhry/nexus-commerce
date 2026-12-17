@@ -4,7 +4,7 @@ import { useEffect, useMemo } from 'react'
 import { Ban, FileSignature, Printer, Upload } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams, type RowVerb, type RowVerbs } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
 import { RECEIPT_LAW } from '@nexus/factory-domain/safety/ppe/rules'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
@@ -54,15 +54,23 @@ export function IssuesLens({ model, actions, onHelp }: { model: PpePageModel; ac
           <span className="fw-ppe-muted fw-ppe-code">{data.item.code}</span>
         </span>
       ) : null
-    // The state says how it was signed (with the PIN at a tablet, or on paper); the method in words is the pill's title.
+    // The state says how it was signed (with the PIN at a tablet, or on paper); the method in words is the pill's title. A voided line says
+    // so here, with its date and reason (N12, 2026-12-17: the last column holds only the row's buttons now); its receipt stays readable.
     const SignedCell = ({ data }: ICellRendererParams<IssueLine>) =>
       data ? (
         <span className="fw-ppe-row fw-ppe-nowrap">
-          <span title={t(`method.${data.method}`)}>
-            <Pill tone={RECEIPT_TONE[data.receipt.state]} dot>
-              {t(`receiptState.${data.receipt.state}`)}
-            </Pill>
-          </span>
+          {data.voided ? (
+            <span className="fw-ppe-cell fw-ppe-muted" title={data.voided.reason ?? undefined}>
+              <span>{t('issues.voidedOn', { date: day(data.voided.at) })}</span>
+              <span>{data.voided.reason ?? '—'}</span>
+            </span>
+          ) : (
+            <span title={t(`method.${data.method}`)}>
+              <Pill tone={RECEIPT_TONE[data.receipt.state]} dot>
+                {t(`receiptState.${data.receipt.state}`)}
+              </Pill>
+            </span>
+          )}
           <a
             className="fw-ppe-link"
             href={receiptHref(model.prefix, [data.receiptId])}
@@ -75,28 +83,33 @@ export function IssuesLens({ model, actions, onHelp }: { model: PpePageModel; ac
           </a>
         </span>
       ) : null
-    // A wrong issue is voided with a reason, never deleted; a paper receipt still without its scan takes it here.
-    const ActionsCell = ({ data }: ICellRendererParams<IssueLine>) => {
-      if (!data) return null
-      if (data.voided)
-        return (
-          <span className="fw-ppe-cell fw-ppe-muted" title={data.voided.reason ?? undefined}>
-            <span>{t('issues.voidedOn', { date: day(data.voided.at) })}</span>
-            <span>{data.voided.reason ?? '—'}</span>
-          </span>
-        )
-      return (
-        <span className="fw-ppe-row fw-ppe-nowrap">
-          {data.receipt.state === 'NOT_SIGNED' && (
-            <Button size="sm" variant="quiet" heldReason={can.upload ? null : t('held.upload')} aria-label={t('issues.addScanOf', { name: data.employee.name })} onClick={() => actions?.onAddress?.({ scan: data.receiptId })}>
-              <Upload size={13} aria-hidden /> {t('issues.addScanShort')}
-            </Button>
-          )}
-          <Button size="sm" variant="quiet" heldReason={!can.issue || !data.canVoid ? t('held.issue') : null} aria-label={t('issues.voidOf', { item: itemName(data.item, locale), name: data.employee.name })} onClick={() => actions?.onAddress?.({ void: data.id })}>
+    // A wrong issue is voided with a reason, never deleted; a paper receipt still without its scan takes it here. A voided line offers nothing.
+    const verbsOf = (data: IssueLine): RowVerbs<IssueLine> => {
+      if (data.voided) return []
+      const voidVerb: RowVerb<IssueLine> = {
+        id: 'void',
+        label: (
+          <>
             <Ban size={13} aria-hidden /> {t('issues.void')}
-          </Button>
-        </span>
-      )
+          </>
+        ),
+        disabled: (row) => (!can.issue || !row.canVoid ? t('held.issue') : null),
+        ariaLabel: (row) => t('issues.voidOf', { item: itemName(row.item, locale), name: row.employee.name }),
+        onClick: (row) => actions?.onAddress?.({ void: row.id }),
+      }
+      if (data.receipt.state !== 'NOT_SIGNED') return [voidVerb]
+      const scanVerb: RowVerb<IssueLine> = {
+        id: 'scan',
+        label: (
+          <>
+            <Upload size={13} aria-hidden /> {t('issues.addScanShort')}
+          </>
+        ),
+        disabled: () => (can.upload ? null : t('held.upload')),
+        ariaLabel: (row) => t('issues.addScanOf', { name: row.employee.name }),
+        onClick: (row) => actions?.onAddress?.({ scan: row.receiptId }),
+      }
+      return [scanVerb, voidVerb]
     }
     const site = siteColumn<IssueLine>(scope, (row) => row.siteId, t('col.site'))
     return [
@@ -107,9 +120,9 @@ export function IssuesLens({ model, actions, onHelp }: { model: PpePageModel; ac
       { colId: 'quantity', headerName: t('issues.col.quantity'), minWidth: 105, flex: 0.4, type: 'numericColumn', valueGetter: (params) => params.data?.quantity ?? null },
       { colId: 'reason', headerName: t('issues.col.reason'), minWidth: 120, flex: 0.5, valueGetter: (params) => (params.data ? t(`reason.${params.data.reason}`) : '') },
       { colId: 'by', headerName: t('issues.col.by'), minWidth: 115, flex: 0.7, valueGetter: (params) => (params.data ? issuedByText(params.data.issuedBy, by) : '') },
-      { colId: 'signed', headerName: t('issues.col.signed'), minWidth: 200, flex: 1.1, sortable: false, valueGetter: (params) => (params.data ? t(`receiptState.${params.data.receipt.state}`) : ''), cellRenderer: SignedCell },
+      { colId: 'signed', headerName: t('issues.col.signed'), minWidth: 200, flex: 1.1, sortable: false, valueGetter: (params) => (params.data ? (params.data.voided ? t('issues.voidedOn', { date: day(params.data.voided.at) }) : t(`receiptState.${params.data.receipt.state}`)) : ''), cellRenderer: SignedCell },
       ...(site ? [site] : []),
-      { colId: 'actions', headerName: t('col.actions'), minWidth: 205, flex: 0.8, sortable: false, pinned: 'right', valueGetter: (params) => (params.data?.voided ? t('issues.voided') : ''), cellRenderer: ActionsCell },
+      actionsColumn<IssueLine>({ primary: verbsOf, prefsLabel: t('col.actions') }),
     ]
   }, [t, day, when, scope, locale, can.issue, can.upload, model.prefix, actions])
 

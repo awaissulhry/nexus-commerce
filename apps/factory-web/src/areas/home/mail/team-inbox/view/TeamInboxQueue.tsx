@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AlarmClock, CheckCheck, Clock, ExternalLink, Hand, Inbox, MailQuestion, MoreHorizontal, Paperclip, ShieldAlert, UserRound } from 'lucide-react'
-import { Banner, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { AlarmClock, CheckCheck, Clock, ExternalLink, Hand, Inbox, MailQuestion, Paperclip, ShieldAlert, UserRound } from 'lucide-react'
+import { Banner, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, RadioCard, SegmentedControl, Tag } from '@nexus/ui/primitives'
 import { DateTimeField, Modal } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
@@ -142,8 +142,7 @@ export function TeamInboxQueue({ model, actions }: { model: TeamInboxModel; acti
         </span>
       )
     }
-    const MoreCell = ({ data }: ICellRendererParams<QueueMail>) => {
-      if (!data) return null
+    const menuOf = (data: QueueMail): MenuItemDef[] => {
       const { openDialog: open } = act.current
       const items: MenuItemDef[] = [
         { id: 'open', label: t('verb.open'), onSelect: () => act.current.actions?.onOpenMail?.(data.id) },
@@ -162,7 +161,7 @@ export function TeamInboxQueue({ model, actions }: { model: TeamInboxModel; acti
         items.push(held ? { id: 'inquiry', label: t('verb.createInquiry'), disabled: true, description: t(held) } : { id: 'inquiry', label: t('verb.createInquiry'), href: inquiryHref(model.prefix, data.id) })
       }
       if (data.thread) items.push({ id: 'record', label: t('verb.openRecord'), href: `${model.prefix}${recordAddress({ type: data.thread.recordType, id: data.thread.recordId }, OFFICE_PAGES)}` })
-      return <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('verb.menu', { subject: data.subject ?? t('inbox.noSubject') }) }} items={items} />
+      return items
     }
     const person = (mail: QueueMail | undefined) => (mail ? (mail.assignee ? (mail.mine ? t('inbox.assignee.you') : mail.assignee.name) : t('inbox.assignee.nobody')) : '')
     return [
@@ -172,7 +171,7 @@ export function TeamInboxQueue({ model, actions }: { model: TeamInboxModel; acti
       { colId: 'record', headerName: t('col.record'), flex: 0.9, minWidth: 150, valueGetter: (params) => (params.data ? (params.data.inquiry?.number ?? (params.data.thread ? typeWord(params.data.thread.recordType) : t('inbox.noRecord'))) : ''), cellRenderer: RecordCell },
       { colId: 'state', headerName: t('col.state'), flex: 0.9, minWidth: 160, valueGetter: (params) => (params.data ? t(stateWords(params.data).key) : ''), cellRenderer: StateCell },
       { colId: 'assignee', headerName: t('col.assignee'), flex: 0.8, minWidth: 140, valueGetter: (params) => person(params.data) },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<QueueMail>({ items: menuOf, menuLabel: (data) => t('verb.menu', { subject: data.subject ?? t('inbox.noSubject') }) }),
     ]
     // The cells read the words, the language and the hold through the closure: a change rebuilds them.
   }, [t, ts, locale, model.prefix, model.me, model.busy, model.canInquiry, inboxList, mayManage])

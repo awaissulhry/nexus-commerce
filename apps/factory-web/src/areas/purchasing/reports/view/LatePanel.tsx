@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
-import { ExternalLink, Mail, MoreHorizontal, Route } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
+import { ExternalLink, Mail, Route } from 'lucide-react'
+import { EmptyState } from '@nexus/ui/components'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
-import { SelectionLabel } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel } from '@nexus/ui/grid'
 import { Button, SegmentedControl, Tag } from '@nexus/ui/primitives'
 import { Timeline } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
@@ -113,23 +113,15 @@ export function LatePanel({ model, actions }: Props) {
         </span>
       )
     }
-    const MoreCell = ({ data }: ICellRendererParams<LateRow>) => {
-      if (!data) return null
+    const rowItems = (data: LateRow) => {
       const chaseHeld = chaseHeldOf(data, live.current.can, held)
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('late.menu', { number: data.number, seq: data.seq }) }}
-          items={[
-            { id: 'chain', label: t('late.showChain'), icon: <Route size={14} aria-hidden />, onSelect: () => actions?.onChain?.(data.lineId) },
-            { id: 'open', label: t('late.openOrder'), icon: <ExternalLink size={14} aria-hidden />, href: orderHref(live.current.prefix, data.purchaseOrderId, data.number) },
-            chaseHeld
-              ? { id: 'chase', label: t('late.chase'), icon: <Mail size={14} aria-hidden />, disabled: true, description: chaseHeld }
-              : { id: 'chase', label: t('late.chase'), icon: <Mail size={14} aria-hidden />, onSelect: () => actions?.onChase?.([{ orderId: data.purchaseOrderId, number: data.number, supplierName: data.supplierName, version: data.version, lineIds: [], seqs: [] }]) },
-          ]}
-        />
-      )
+      return [
+        { id: 'chain', label: t('late.showChain'), icon: <Route size={14} aria-hidden />, onSelect: () => actions?.onChain?.(data.lineId) },
+        { id: 'open', label: t('late.openOrder'), icon: <ExternalLink size={14} aria-hidden />, href: orderHref(live.current.prefix, data.purchaseOrderId, data.number) },
+        chaseHeld
+          ? { id: 'chase', label: t('late.chase'), icon: <Mail size={14} aria-hidden />, disabled: true, description: chaseHeld }
+          : { id: 'chase', label: t('late.chase'), icon: <Mail size={14} aria-hidden />, onSelect: () => actions?.onChase?.([{ orderId: data.purchaseOrderId, number: data.number, supplierName: data.supplierName, version: data.version, lineIds: [], seqs: [] }]) },
+      ]
     }
     return [
       { colId: 'line', headerName: t('late.col.line'), field: 'number', minWidth: 180, flex: 1, cellRenderer: LineCell },
@@ -139,7 +131,7 @@ export function LatePanel({ model, actions }: Props) {
       { colId: 'why', headerName: t('late.col.why'), minWidth: 200, flex: 1.1, valueGetter: (params) => (params.data ? params.data.reasons.join(' ') : ''), cellRenderer: WhyCell },
       { colId: 'workOrders', headerName: t('late.col.workOrders'), minWidth: 170, flex: 1, valueGetter: (params) => (params.data ? params.data.blocks.workOrdersAtRisk : 0), cellRenderer: WorkCell },
       { colId: 'salesOrders', headerName: t('late.col.salesOrders'), minWidth: 200, flex: 1.2, valueGetter: (params) => (params.data ? params.data.blocks.salesOrdersAtRisk : 0), cellRenderer: SalesCell },
-      { colId: 'more', headerName: t('late.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<LateRow>({ items: rowItems, menuLabel: (data) => t('late.menu', { number: data.number, seq: data.seq }) }),
     ]
     // The words and the day format follow the language; the rows' links and rights read `live`.
   }, [t, locale, actions])

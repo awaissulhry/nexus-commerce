@@ -2,9 +2,9 @@
 
 import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Download, MoreHorizontal, Plus } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, Plus } from 'lucide-react'
+import { EmptyState, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
@@ -89,25 +89,17 @@ export function ExportsList({ model, actions, onHelp, startHeld, onStart }: { mo
       return data.changed ? <span>{t('list.changed', { people: data.changed.people, values: data.changed.values })}</span> : <span className="fw-pp-hint">{t('list.firstFile')}</span>
     }
     const SealCell = ({ data }: ICellRendererParams<ExportRow>) => (data ? <span className="fw-pp-code" title={data.seal ?? undefined}>{data.seal ? sealShort(data.seal) : '—'}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<ExportRow>) => {
-      if (!data) return null
+    const rowItems = (data: ExportRow): MenuItemDef[] => {
       const correct = rowCorrectHeld(data, model.can)
       const send = sendRowHeld(data, model.can)
       const exported = data.status === 'EXPORTED'
-      return (
-        <Menu
-          align="right"
-          label={<MoreHorizontal size={16} aria-hidden />}
-          triggerProps={{ 'aria-label': t('list.rowMenu', { month: monthWords(data.month, locale), version: data.revision }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: recordHref(model.prefix, data.id) },
-            exported ? { id: 'summary', label: t('list.summary'), href: fileHref(model.prefix, data.id, 'summary'), target: '_blank' as const } : { id: 'summary', label: t('list.summary'), disabled: true, description: t('held.notExported') },
-            send ? { id: 'send', label: t('list.send'), disabled: true, description: said(send) } : { id: 'send', label: t('list.send'), onSelect: () => act.current?.onOpenSend?.(data) },
-            correct ? { id: 'correct', label: t('list.correct'), disabled: true, description: said(correct) } : { id: 'correct', label: t('list.correct'), onSelect: () => act.current?.onOpenCorrect?.(data) },
-            ...(data.status === 'DRAFT' && model.can.manage ? [{ id: 'cancel', label: t('list.cancel'), tone: 'danger' as const, onSelect: () => act.current?.onOpenCancel?.(data) }] : []),
-          ]}
-        />
-      )
+      return [
+        { id: 'open', label: t('list.open'), href: recordHref(model.prefix, data.id) },
+        exported ? { id: 'summary', label: t('list.summary'), href: fileHref(model.prefix, data.id, 'summary'), target: '_blank' as const } : { id: 'summary', label: t('list.summary'), disabled: true, description: t('held.notExported') },
+        send ? { id: 'send', label: t('list.send'), disabled: true, description: said(send) } : { id: 'send', label: t('list.send'), onSelect: () => act.current?.onOpenSend?.(data) },
+        correct ? { id: 'correct', label: t('list.correct'), disabled: true, description: said(correct) } : { id: 'correct', label: t('list.correct'), onSelect: () => act.current?.onOpenCorrect?.(data) },
+        ...(data.status === 'DRAFT' && model.can.manage ? [{ id: 'cancel', label: t('list.cancel'), tone: 'danger' as const, onSelect: () => act.current?.onOpenCancel?.(data) }] : []),
+      ]
     }
     return [
       { colId: 'period', headerName: t('col.period'), minWidth: 140, flex: 0.9, cellRenderer: PeriodCell },
@@ -118,7 +110,7 @@ export function ExportsList({ model, actions, onHelp, startHeld, onStart }: { mo
       { colId: 'sent', headerName: t('col.sent'), minWidth: 195, flex: 1.3, cellRenderer: SentCell },
       { colId: 'changed', headerName: t('col.changed'), minWidth: 140, flex: 0.7, cellRenderer: ChangedCell },
       { colId: 'seal', headerName: t('col.seal'), minWidth: 120, flex: 0.6, cellRenderer: SealCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ExportRow>({ items: rowItems, menuLabel: (data) => t('list.rowMenu', { month: monthWords(data.month, locale), version: data.revision }) }),
     ]
   }, [t, said, locale, place, model.prefix, model.can])
 

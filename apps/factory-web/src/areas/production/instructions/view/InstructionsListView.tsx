@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Archive, Download, ListPlus, MoreHorizontal, Plus, RotateCcw, Search } from 'lucide-react'
-import { Banner, EmptyState, Field, Menu, MetricStrip, SummaryTable } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Archive, Download, ListPlus, Plus, RotateCcw, Search } from 'lucide-react'
+import { Banner, EmptyState, Field, MetricStrip, SummaryTable } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, RadioCard, Select, Spinner, Tag, TokenChip } from '@nexus/ui/primitives'
 import { Combobox, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatNumber } from '../../../../lib/i18n/format'
@@ -185,30 +185,6 @@ function List({ model, actions }: { model: InstructionsListModel; actions?: Inst
     }
     const MediaCell = ({ data }: ICellRendererParams<InstructionRow>) => (data ? <span>{data.current ? formatNumber(data.current.media, locale) : '—'}</span> : null)
     const SeenCell = ({ data }: ICellRendererParams<InstructionRow>) => (data ? <span>{say(seenPhrase(data))}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<InstructionRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: recordHref(data) },
-            { id: 'tab', label: t('list.openNewTab'), href: recordHref(data), target: '_blank' },
-            { id: 'versions', label: t('list.openVersions'), href: `${recordHref(data)}?tab=versions` },
-            { id: 'acks', label: t('list.openAcks'), href: `${recordHref(data)}?tab=acks` },
-            { id: 'sep', separator: true },
-            { id: 'preview', label: t('record.preview'), href: previewHref(model.prefix, data.id, data.current?.versionId ?? data.draft?.versionId ?? null), target: '_blank', disabled: !data.current && !data.draft },
-            { id: 'pdf', label: t('record.sheet'), href: sheetHref(model.prefix, data.id, data.current?.versionId ?? data.draft?.versionId ?? null), target: '_blank', disabled: !data.current && !data.draft },
-            {
-              id: 'copy',
-              label: t('list.copyNumber'),
-              onSelect: () => {
-                void navigator.clipboard?.writeText(data.number).catch(() => undefined)
-              },
-            },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'operation', headerName: t('col.operation'), field: 'operation.code' as never, minWidth: 200, flex: 1.6, cellRenderer: OperationCell },
       // owr-gh-s2-s4v-products (visual review V11-P14#2): "Styles where used" reads whole (150 → 170); the room from Media (120 → 105:
@@ -221,7 +197,25 @@ function List({ model, actions }: { model: InstructionsListModel; actions?: Inst
       { colId: 'media', headerName: t('col.media'), minWidth: 105, flex: 0.5, type: 'rightAligned', cellRenderer: MediaCell, valueGetter: (params) => params.data?.current?.media ?? 0 },
       { colId: 'seen', headerName: t('col.seen'), minWidth: 115, flex: 0.7, cellRenderer: SeenCell, valueGetter: (params) => params.data?.current?.seen ?? -1 },
       { colId: 'changed', headerName: t('col.changed'), field: 'updatedAt', minWidth: 140, flex: 0.6, valueFormatter: (params) => (params.value ? formatDate(params.value as string, { locale }) : '—') },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<InstructionRow>({
+        items: (data) => [
+          { id: 'open', label: t('list.open'), href: recordHref(data) },
+          { id: 'tab', label: t('list.openNewTab'), href: recordHref(data), target: '_blank' },
+          { id: 'versions', label: t('list.openVersions'), href: `${recordHref(data)}?tab=versions` },
+          { id: 'acks', label: t('list.openAcks'), href: `${recordHref(data)}?tab=acks` },
+          { id: 'sep', separator: true },
+          { id: 'preview', label: t('record.preview'), href: previewHref(model.prefix, data.id, data.current?.versionId ?? data.draft?.versionId ?? null), target: '_blank', disabled: !data.current && !data.draft },
+          { id: 'pdf', label: t('record.sheet'), href: sheetHref(model.prefix, data.id, data.current?.versionId ?? data.draft?.versionId ?? null), target: '_blank', disabled: !data.current && !data.draft },
+          {
+            id: 'copy',
+            label: t('list.copyNumber'),
+            onSelect: () => {
+              void navigator.clipboard?.writeText(data.number).catch(() => undefined)
+            },
+          },
+        ],
+        menuLabel: (data) => t('list.rowMenu', { number: data.number }),
+      }),
     ]
   }, [t, say, locale, recordHref, model.prefix, words, customerCell])
 

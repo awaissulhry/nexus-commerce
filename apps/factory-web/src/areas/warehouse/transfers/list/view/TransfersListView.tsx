@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Copy, MoreHorizontal, Plus } from 'lucide-react'
-import { EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Copy, Plus } from 'lucide-react'
+import { EmptyState, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
@@ -112,20 +112,6 @@ function List({ model, actions }: { model: TransfersListModel; actions?: Transfe
         )
       ) : null
     const DifferencesCell = ({ data }: ICellRendererParams<TransferRow>) => (data ? data.differences > 0 ? <Tag tone="danger">{t('row.differences', { count: data.differences })}</Tag> : <span className="fw-trf-hint">—</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<TransferRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('row.menu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('row.open'), href: href(data) },
-            { id: 'tab', label: t('row.openNewTab'), href: href(data), target: '_blank' },
-            ...(data.ddtNumber ? [{ id: 'ddt', label: t('row.openDdt'), href: recordHref(model.prefix, data.id, 'transit') }] : []),
-            { id: 'copy', label: t('row.copy'), onSelect: () => act.current?.onCopy?.([data.number]) },
-          ]}
-        />
-      ) : null
     return [
       // owr-gh-s2-s4v-warehouse (V12-P29): the header "Expected arri…", the DDT "SEED-DDT-…" and "Between two comp…" were cut while
       // Lines and Differences had room. Expected arrival takes 150 and the DDT number 140; Lines (a count) gives 16, Differences 10,
@@ -141,7 +127,15 @@ function List({ model, actions }: { model: TransfersListModel; actions?: Transfe
       { colId: 'expectedOn', headerName: t('col.expectedOn'), minWidth: 150, flex: 0.55, wrapHeaderText: true, autoHeaderHeight: true, valueGetter: (params) => params.data?.expectedOn ?? '', cellRenderer: ExpectedCell },
       { colId: 'ddt', headerName: t('col.ddt'), minWidth: 140, flex: 0.5, valueGetter: (params) => params.data?.ddtNumber ?? '', cellRenderer: DdtCell },
       { colId: 'differences', headerName: t('col.differences'), minWidth: 120, flex: 0.5, valueGetter: (params) => params.data?.differences ?? 0, cellRenderer: DifferencesCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<TransferRow>({
+        items: (data) => [
+          { id: 'open', label: t('row.open'), href: href(data) },
+          { id: 'tab', label: t('row.openNewTab'), href: href(data), target: '_blank' },
+          ...(data.ddtNumber ? [{ id: 'ddt', label: t('row.openDdt'), href: recordHref(model.prefix, data.id, 'transit') }] : []),
+          { id: 'copy', label: t('row.copy'), onSelect: () => act.current?.onCopy?.([data.number]) },
+        ],
+        menuLabel: (data) => t('row.menu', { number: data.number }),
+      }),
     ]
     // The cells read the model through these values only.
   }, [t, day, model.prefix])

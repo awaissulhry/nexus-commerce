@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Archive, Download, Image as ImageIcon, MoreHorizontal, Plus, RotateCcw, Search, Trash2, Upload, WifiOff } from 'lucide-react'
-import { Banner, DetailPopover, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Archive, Download, Image as ImageIcon, Plus, RotateCcw, Search, Trash2, Upload, WifiOff } from 'lucide-react'
+import { Banner, DetailPopover, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Spinner, Tag, TokenChip } from '@nexus/ui/primitives'
 import { CellSaveMark, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../../../lib/i18n/format'
@@ -194,24 +194,6 @@ export function PomsView({ model, actions }: { model: PomsViewModel; actions?: P
     const BodyCell = ({ data }: ICellRendererParams<PomRow>) =>
       data ? data.bodyPoint ? <span title={data.bodyPoint.name}>{data.bodyPoint.code}</span> : <span className="fw-szd-sub">{data.kind === 'BODY' ? t('poms.isBody') : '—'}</span> : null
     const StatusCell = ({ data }: ICellRendererParams<PomRow>) => (data ? <Pill tone={data.status === 'ACTIVE' ? 'success' : 'neutral'}>{t(`status.${data.status}`)}</Pill> : null)
-    const MoreCell = ({ data }: ICellRendererParams<PomRow>) => {
-      if (!data) return null
-      const held = latest.current.model.can.manage ? undefined : t('held.noManage')
-      const items: MenuItemDef[] = [
-        { id: 'edit', label: t(held ? 'poms.menu.view' : 'poms.menu.edit'), onSelect: () => latest.current.actions?.onDialog?.({ kind: 'edit', id: data.id }) },
-        data.status === 'ACTIVE'
-          ? { id: 'archive', label: t('poms.menu.archive'), tone: 'danger', disabled: !!held, description: held, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'status', to: 'ARCHIVED', ids: [data.id] }) }
-          : { id: 'restore', label: t('poms.menu.restore'), disabled: !!held, description: held, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'status', to: 'ACTIVE', ids: [data.id] }) },
-        {
-          id: 'copy',
-          label: t('poms.menu.copyCode'),
-          onSelect: () => {
-            void navigator.clipboard?.writeText(data.code).catch(() => undefined)
-          },
-        },
-      ]
-      return <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('poms.menu.more', { code: data.code }) }} items={items} />
-    }
     return [
       { colId: 'code', headerName: t('poms.col.code'), field: 'code', minWidth: 170, flex: 1, pinned: 'left', cellRenderer: CodeCell, ...plain, sortable: true },
       { colId: 'name', headerName: t('poms.col.name'), field: 'name', minWidth: 200, flex: 1.4, cellRenderer: NameCell, ...plain },
@@ -221,7 +203,26 @@ export function PomsView({ model, actions }: { model: PomsViewModel; actions?: P
       { colId: 'tolerance', headerName: t('poms.col.tolerance'), field: 'defaultTolerance', minWidth: 180, flex: 0.9, cellRenderer: ToleranceCell, ...plain },
       { colId: 'body', headerName: t('poms.col.body'), minWidth: 130, flex: 0.8, valueGetter: (params) => params.data?.bodyPoint?.code ?? '', cellRenderer: BodyCell, ...plain },
       { colId: 'status', headerName: t('poms.col.status'), field: 'status', minWidth: 110, maxWidth: 130, cellRenderer: StatusCell, ...plain },
-      { colId: 'more', headerName: t('poms.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', suppressMovable: true, cellRenderer: MoreCell, ...plain },
+      actionsColumn<PomRow>({
+        items: (data) => {
+          const held = latest.current.model.can.manage ? undefined : t('held.noManage')
+          const items: MenuItemDef[] = [
+            { id: 'edit', label: t(held ? 'poms.menu.view' : 'poms.menu.edit'), onSelect: () => latest.current.actions?.onDialog?.({ kind: 'edit', id: data.id }) },
+            data.status === 'ACTIVE'
+              ? { id: 'archive', label: t('poms.menu.archive'), tone: 'danger', disabled: !!held, description: held, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'status', to: 'ARCHIVED', ids: [data.id] }) }
+              : { id: 'restore', label: t('poms.menu.restore'), disabled: !!held, description: held, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'status', to: 'ACTIVE', ids: [data.id] }) },
+            {
+              id: 'copy',
+              label: t('poms.menu.copyCode'),
+              onSelect: () => {
+                void navigator.clipboard?.writeText(data.code).catch(() => undefined)
+              },
+            },
+          ]
+          return items
+        },
+        menuLabel: (data) => t('poms.menu.more', { code: data.code }),
+      }),
     ]
   }, [t, locale, manage, marksKey, looksKey])
 

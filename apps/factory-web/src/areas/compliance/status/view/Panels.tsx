@@ -2,10 +2,10 @@
 
 import Link from 'next/link'
 import { useMemo, useRef, type ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, Clock, Download, Minus, MoreHorizontal, Search, XCircle } from 'lucide-react'
-import { Card, EmptyState, HoverCard, Menu, MetricStrip, type MenuItemDef, type Metric } from '@nexus/ui/components'
+import { AlertTriangle, CheckCircle2, Clock, Download, Minus, Search, XCircle } from 'lucide-react'
+import { Card, EmptyState, HoverCard, MetricStrip, type MenuItemDef, type Metric } from '@nexus/ui/components'
 import { GateExplainer, type GateCheck } from '@nexus/ui/components/GateExplainer/index'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
@@ -438,8 +438,7 @@ export function GatesPanel({ model, actions }: Props) {
         </span>
       )
     }
-    const ActionsCell = ({ data }: ICellRendererParams<GateEvent>) => {
-      if (!data) return null
+    const rowItems = (data: GateEvent): MenuItemDef[] => {
       const now = latest.current
       const href = subjectHref(data, now.model.prefix, now.model.can)
       const held = overrideHeld(data, now.model.can, now.offline, now.inForce)
@@ -448,9 +447,9 @@ export function GatesPanel({ model, actions }: Props) {
         ...(data.outcome === 'REFUSED' ? [{ id: 'override', label: t('feed.override'), onSelect: () => now.actions?.onOverride?.(data), ...(held ? { disabled: true, description: t(held) } : {}) }] : []),
       ]
       if (items.length === 0) items.push({ id: 'none', label: t('feed.nothing'), disabled: true })
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('feed.menu', { number: data.subject.number ?? data.requirement.code }) }} items={items} />
+      return items
     }
-    const column = (colId: string, header: string, cellRenderer: ColDef<GateEvent>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }, text?: (row: GateEvent) => string): ColDef<GateEvent> => ({
+    const column = (colId: string, header: string, cellRenderer: ColDef<GateEvent>['cellRenderer'], size: { flex?: number; minWidth?: number }, text?: (row: GateEvent) => string): ColDef<GateEvent> => ({
       colId,
       headerName: header,
       cellRenderer,
@@ -464,7 +463,7 @@ export function GatesPanel({ model, actions }: Props) {
       column('what', t('feed.col.what'), WhatCell, { flex: 1, minWidth: 150 }, (row) => [row.style?.code, row.colourway, row.size, row.marketCode].filter(Boolean).join(' · ')),
       column('reason', t('feed.col.reason'), ReasonCell, { flex: 2.2, minWidth: 260 }, (row) => `${row.requirement.code} · ${row.reason}`),
       column('state', t('feed.col.state'), StateCell, { flex: 1.6, minWidth: 230 }, (row) => t(`feed.state.${row.state}`)),
-      { ...column('actions', t('feed.col.actions'), ActionsCell, { width: 72, minWidth: 72 }), suppressHeaderMenuButton: true, pinned: 'right' },
+      actionsColumn<GateEvent>({ items: rowItems, menuLabel: (data) => t('feed.menu', { number: data.subject.number ?? data.requirement.code }) }),
     ]
   }, [t, locale, markets])
 

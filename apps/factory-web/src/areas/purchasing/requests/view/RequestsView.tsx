@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Ban, Download, FilePlus2, MoreHorizontal, Search, Send, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Ban, Download, FilePlus2, Search, Send, ShieldOff } from 'lucide-react'
+import { Banner, Card, EmptyState, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -202,20 +202,6 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
       )
     }
     const ValueCell = ({ data }: ICellRendererParams<BuyRequest>) => (data ? <span className="fw-by-num">{data.currency ? money(data.expectedAmount ?? null, data.currency, locale) : '—'}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<BuyRequest>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('row.menu', { material: data.item.code }) }}
-          items={[
-            { id: 'open', label: t('row.open'), href: openHref(data) },
-            { id: 'source', label: t('row.source'), href: sourceHref(model.prefix, data), target: '_blank' },
-            ...(data.status === 'OPEN' && !data.hold && model.can.manage ? [{ id: 'draft', label: t('row.draft'), onSelect: () => actions?.onDraft?.([data.id]) }] : []),
-            ...((data.kind === 'PLAN' && data.status === 'OPEN' && model.can.decide) || (data.kind === 'ASKED' && data.status === 'OPEN' && model.can.manage) ? [{ id: 'reject', label: t('row.reject'), onSelect: () => actions?.onReject?.([data.id]) }] : []),
-          ]}
-        />
-      ) : null
     return [
       ...(model.filters.group !== 'none' ? [{ colId: 'group', headerName: t(`col.group.${model.filters.group}`), minWidth: 150, flex: 1, sortable: false, cellRenderer: GroupCell } satisfies ColDef<BuyRequest>] : []),
       // owr-s5-gh-visual-1 (V09-P17, V09-P24): at 1440 the second lines were cut where the meaning is ("order-by day passe…",
@@ -229,7 +215,15 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
       { colId: 'by', headerName: t('col.by'), minWidth: 140, flex: 0.9, autoHeight: true, cellRenderer: ByCell },
       { colId: 'status', headerName: t('col.status'), minWidth: 170, flex: 1.1, autoHeight: true, cellRenderer: StatusCell },
       ...(model.can.cost ? [{ colId: 'value', headerName: t('col.value'), minWidth: 110, flex: 0.7, type: 'rightAligned', cellRenderer: ValueCell } satisfies ColDef<BuyRequest>] : []),
-      { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<BuyRequest>({
+        items: (data) => [
+          { id: 'open', label: t('row.open'), href: openHref(data) },
+          { id: 'source', label: t('row.source'), href: sourceHref(model.prefix, data), target: '_blank' },
+          ...(data.status === 'OPEN' && !data.hold && model.can.manage ? [{ id: 'draft', label: t('row.draft'), onSelect: () => actions?.onDraft?.([data.id]) }] : []),
+          ...((data.kind === 'PLAN' && data.status === 'OPEN' && model.can.decide) || (data.kind === 'ASKED' && data.status === 'OPEN' && model.can.manage) ? [{ id: 'reject', label: t('row.reject'), onSelect: () => actions?.onReject?.([data.id]) }] : []),
+        ],
+        menuLabel: (data) => t('row.menu', { material: data.item.code }),
+      }),
     ]
   }, [t, locale, base, model.view, model.filters, model.prefix, model.can, model.timeZone, view])
 

@@ -54,8 +54,12 @@ describe('V03-P25#1: the price lists\' "Customers" header is whole', () => {
     expect(floor('customers')).toBe(130)
     expect(floor('kind')).toBe(110)
     expect(floor('version')).toBe(140)
-    const all = ['name', 'kind', 'customers', 'currency', 'validity', 'styles', 'version', 'state', 'more'].map(floor)
+    // N12: the ⋯ is the design system's actionsColumn now (its width measured, no floor of its own): the data columns keep 1,190
+    // (1,262 less the old 72 px ⋯ column).
+    const all = ['name', 'kind', 'customers', 'currency', 'validity', 'styles', 'version', 'state'].map(floor)
     expect(all.every((width) => Number.isFinite(width))).toBe(true)
-    expect(all.reduce((sum, width) => sum + width, 0)).toBe(1262)
+    expect(all.reduce((sum, width) => sum + width, 0)).toBe(1190)
+    expect(view).toContain('actionsColumn<PriceListRow>({')
+    expect(view).not.toContain("colId: 'more'")
   })
 })

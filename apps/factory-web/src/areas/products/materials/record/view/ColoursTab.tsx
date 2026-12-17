@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Archive, MoreHorizontal, Plus, RotateCcw } from 'lucide-react'
-import { Banner, EmptyState, Field, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Archive, Plus, RotateCcw } from 'lucide-react'
+import { Banner, EmptyState, Field } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -50,26 +50,20 @@ export function ColoursTab({ material, model, actions }: { material: MaterialVie
       )
     }
     const StatusCell = ({ data }: ICellRendererParams<MaterialColour>) => (data ? <Pill tone={STATUS_TONE[data.status]}>{t(`status.${data.status}`)}</Pill> : null)
-    const MoreCell = ({ data }: ICellRendererParams<MaterialColour>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { code: data.code }) }}
-          items={[
-            { id: 'edit', label: t('material.colours.edit'), disabled: !manage, description: manage ? undefined : t('held.noManage'), onSelect: () => actions?.onDialog?.({ kind: 'colour', colourId: data.id }) },
-            data.status === 'ACTIVE'
-              ? { id: 'archive', label: t('material.colours.archive'), tone: 'danger', disabled: !manage, description: manage ? undefined : t('held.noManage'), onSelect: () => void actions?.onUpdateColour?.(data, { status: 'ARCHIVED' }) }
-              : { id: 'restore', label: t('material.colours.restore'), disabled: !manage, description: manage ? undefined : t('held.noManage'), onSelect: () => void actions?.onUpdateColour?.(data, { status: 'ACTIVE' }) },
-          ]}
-        />
-      ) : null
     return [
       { colId: 'code', headerName: t('material.colours.col.colour'), field: 'code', minWidth: 180, flex: 1.5, cellRenderer: CodeCell },
       { colId: 'library', headerName: t('material.colours.col.library'), field: 'colourId', cellDataType: false, minWidth: 180, flex: 1.5, cellRenderer: LibraryCell },
       { colId: 'supplier', headerName: t('material.colours.col.supplierCode'), field: 'supplierColourCode', minWidth: 150, flex: 1, valueFormatter: (params) => (params.value as string | null) ?? '—' },
       { colId: 'status', headerName: t('material.colours.col.status'), field: 'status', minWidth: 110, maxWidth: 140, cellRenderer: StatusCell },
-      { colId: 'more', headerName: t('list.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<MaterialColour>({
+        items: (data) => [
+          { id: 'edit', label: t('material.colours.edit'), disabled: !manage, description: manage ? undefined : t('held.noManage'), onSelect: () => actions?.onDialog?.({ kind: 'colour', colourId: data.id }) },
+          data.status === 'ACTIVE'
+            ? { id: 'archive', label: t('material.colours.archive'), tone: 'danger', disabled: !manage, description: manage ? undefined : t('held.noManage'), onSelect: () => void actions?.onUpdateColour?.(data, { status: 'ARCHIVED' }) }
+            : { id: 'restore', label: t('material.colours.restore'), disabled: !manage, description: manage ? undefined : t('held.noManage'), onSelect: () => void actions?.onUpdateColour?.(data, { status: 'ACTIVE' }) },
+        ],
+        menuLabel: (data) => t('list.rowMenu', { code: data.code }),
+      }),
     ]
   }, [t, library, manage, actions])
 

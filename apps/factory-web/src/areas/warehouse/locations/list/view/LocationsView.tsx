@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Download, FolderInput, Lock, MapPin, MoreHorizontal, Plus, Printer, Search, Unlock } from 'lucide-react'
 import { Banner, EmptyState, EntityPath, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Toggle } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -207,20 +207,27 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
       )
     }
     const InsideCell = ({ data }: ICellRendererParams<PlaceRow>) => (data ? <span className="fw-st-num">{data.inside > 0 ? t('lc.inside', { count: data.inside }) : '—'}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<PlaceRow>) => {
-      if (!data) return null
-      const active = data.location.status === 'ACTIVE'
-      const held = (key: string | null) => (key ? t(key, data.archiveParams) : undefined)
-      const place = data.location as PlaceView
-      const blocked = placeStatus(place) === 'BLOCKED'
-      const blockHeld = blockHeldOf(place, model.can)
-      const labelHeld = labelRefusalOf(place)
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('lc.rowMenu', { code: data.location.code }) }}
-          items={[
+    return [
+      // owr-gh-s2-s4v-warehouse (V12-P06): a long place name ("Seed workshop P2 (our stock th…") and kind ("Quarantine sh…", "Magazzino di
+      // riserva") wrap and the row grows to them (AG autoHeight; the row height stays the floor). Place gives 20 (it wraps now) and Code
+      // 10 (its codes are ~70 px): the columns fit the card at 1440 (1,264 of 1,267 px), so the pinned ⋯ no longer covers Inside.
+      { colId: 'place', headerName: t('lc.col.place'), minWidth: 220, flex: 2, autoHeight: true, cellRenderer: NameCell },
+      { colId: 'code', headerName: t('lc.col.code'), minWidth: 130, flex: 1, cellRenderer: CodeCell },
+      { colId: 'kind', headerName: t('lc.col.kind'), minWidth: 130, flex: 0.9, wrapText: true, autoHeight: true, valueGetter: (params) => (params.data ? stock(`locationKind.${params.data.location.kind}`) : '') },
+      { colId: 'status', headerName: t('lc.col.status'), minWidth: 150, flex: 0.8, cellRenderer: StatusCell },
+      { colId: 'defaults', headerName: w('wd.loc.col.defaults'), minWidth: 140, flex: 0.9, cellRenderer: DefaultCell },
+      { colId: 'label', headerName: w('wd.loc.col.label'), minWidth: 130, flex: 0.8, cellRenderer: LabelCell },
+      ...(model.can.stock ? [{ colId: 'stock', headerName: t('lc.col.stock'), minWidth: 180, flex: 1.3, cellRenderer: StockCell } satisfies ColDef<PlaceRow>] : []),
+      { colId: 'inside', headerName: t('lc.col.inside'), minWidth: 120, flex: 0.6, cellRenderer: InsideCell },
+      actionsColumn<PlaceRow>({
+        items: (data) => {
+          const active = data.location.status === 'ACTIVE'
+          const held = (key: string | null) => (key ? t(key, data.archiveParams) : undefined)
+          const place = data.location as PlaceView
+          const blocked = placeStatus(place) === 'BLOCKED'
+          const blockHeld = blockHeldOf(place, model.can)
+          const labelHeld = labelRefusalOf(place)
+          return [
             { id: 'open', label: stock('common.open'), href: recordHref(data.location) },
             ...(model.can.manage
               ? [
@@ -234,23 +241,10 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
               : []),
             { id: 'label', label: w('wd.loc.menu.printLabel'), icon: <Printer size={14} aria-hidden />, disabled: !!labelHeld, description: labelHeld ? w(labelHeld) : undefined, onSelect: () => actions?.onPrint?.([place]) },
             ...(data.stock && data.stock.lines > 0 ? [{ id: 'moves', label: t('lc.menu.moves'), href: movesHref(model.prefix, { siteId: data.location.siteId, locationId: data.location.id }) }] : []),
-          ]}
-        />
-      )
-    }
-    return [
-      // owr-gh-s2-s4v-warehouse (V12-P06): a long place name ("Seed workshop P2 (our stock th…") and kind ("Quarantine sh…", "Magazzino di
-      // riserva") wrap and the row grows to them (AG autoHeight; the row height stays the floor). Place gives 20 (it wraps now) and Code
-      // 10 (its codes are ~70 px): the columns fit the card at 1440 (1,264 of 1,267 px), so the pinned ⋯ no longer covers Inside.
-      { colId: 'place', headerName: t('lc.col.place'), minWidth: 220, flex: 2, autoHeight: true, cellRenderer: NameCell },
-      { colId: 'code', headerName: t('lc.col.code'), minWidth: 130, flex: 1, cellRenderer: CodeCell },
-      { colId: 'kind', headerName: t('lc.col.kind'), minWidth: 130, flex: 0.9, wrapText: true, autoHeight: true, valueGetter: (params) => (params.data ? stock(`locationKind.${params.data.location.kind}`) : '') },
-      { colId: 'status', headerName: t('lc.col.status'), minWidth: 150, flex: 0.8, cellRenderer: StatusCell },
-      { colId: 'defaults', headerName: w('wd.loc.col.defaults'), minWidth: 140, flex: 0.9, cellRenderer: DefaultCell },
-      { colId: 'label', headerName: w('wd.loc.col.label'), minWidth: 130, flex: 0.8, cellRenderer: LabelCell },
-      ...(model.can.stock ? [{ colId: 'stock', headerName: t('lc.col.stock'), minWidth: 180, flex: 1.3, cellRenderer: StockCell } satisfies ColDef<PlaceRow>] : []),
-      { colId: 'inside', headerName: t('lc.col.inside'), minWidth: 120, flex: 0.6, cellRenderer: InsideCell },
-      { colId: 'more', headerName: '', headerTooltip: stock('common.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+          ]
+        },
+        menuLabel: (data) => t('lc.rowMenu', { code: data.location.code }),
+      }),
     ]
   }, [t, w, stock, locale, model.prefix, model.can, model.defaults])
 

@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Download, MoreHorizontal, PackageCheck, Search, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, PackageCheck, Search, ShieldOff } from 'lucide-react'
+import { Banner, Card, EmptyState, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -130,21 +130,6 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
     }
     const QuantityCell = ({ data }: ICellRendererParams<ReceiptRow>) => (data ? <span className="fw-by-num">{data.quantities.map((entry) => `${quantity(entry.baseQuantity, locale)} ${t(`uom.${entry.uom}`)}`).join(' · ') || '—'}</span> : null)
     const ValueCell = ({ data }: ICellRendererParams<ReceiptRow>) => (data ? <span className="fw-by-num">{data.value ? money(data.value.valueAmount, data.value.currency, locale) : '—'}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<ReceiptRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('rc.list.rowMenu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('common.open'), href: href(data) },
-            { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'lots', label: t('rc.tab.lots'), href: `${href(data)}?tab=lots` },
-            { id: 'discrepancies', label: td('tab.discrepancies'), href: `${href(data)}?tab=discrepancies` },
-            ...(data.purchaseOrder ? [{ id: 'po', label: t('rc.openOrder', { number: data.purchaseOrder.number }), href: `${model.prefix}/purchasing/orders/${data.purchaseOrder.id}` }] : []),
-          ]}
-        />
-      ) : null
     return [
       { colId: 'number', headerName: t('rc.col.number'), minWidth: 160, flex: 1.1, cellRenderer: NumberCell },
       { colId: 'status', headerName: t('rc.col.status'), minWidth: 110, flex: 0.7, cellRenderer: StatusCell },
@@ -155,7 +140,16 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
       { colId: 'discrepancies', headerName: td('col.discrepancies'), minWidth: 140, flex: 0.8, cellRenderer: DiscrepanciesCell },
       { colId: 'quantity', headerName: t('rc.col.quantity'), minWidth: 150, flex: 1, cellRenderer: QuantityCell },
       ...(model.can.cost ? [{ colId: 'value', headerName: t('rc.col.value'), minWidth: 110, flex: 0.7, type: 'rightAligned', cellRenderer: ValueCell } satisfies ColDef<ReceiptRow>] : []),
-      { colId: 'more', headerName: t('rc.col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ReceiptRow>({
+        items: (data) => [
+          { id: 'open', label: t('common.open'), href: href(data) },
+          { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
+          { id: 'lots', label: t('rc.tab.lots'), href: `${href(data)}?tab=lots` },
+          { id: 'discrepancies', label: td('tab.discrepancies'), href: `${href(data)}?tab=discrepancies` },
+          ...(data.purchaseOrder ? [{ id: 'po', label: t('rc.openOrder', { number: data.purchaseOrder.number }), href: `${model.prefix}/purchasing/orders/${data.purchaseOrder.id}` }] : []),
+        ],
+        menuLabel: (data) => t('rc.list.rowMenu', { number: data.number }),
+      }),
     ]
   }, [t, td, locale, model.prefix, model.can.cost])
 
@@ -195,12 +189,6 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
         </span>
       ) : null
     const StatusCell = ({ data }: ICellRendererParams<ExpectedLine>) => (data ? <Tag tone={data.status === 'CONFIRMED' ? 'success' : data.status === 'PARTLY_RECEIVED' ? 'info' : 'neutral'}>{t(`poStatus.${data.status}`)}</Tag> : null)
-    const ReceiveCell = ({ data }: ICellRendererParams<ExpectedLine>) =>
-      data ? (
-        <Button size="sm" heldReason={model.can.receive ? null : t('held.noReceive')} onClick={() => actions?.onReceive?.(data.purchaseOrderId, [data.purchaseOrderLineId])} aria-label={t('rc.receiveLine', { number: data.number, seq: data.seq })}>
-          <PackageCheck size={13} aria-hidden /> {t('rc.receiveShort')}
-        </Button>
-      ) : null
     return [
       { colId: 'order', headerName: t('rc.col.order'), minWidth: 180, flex: 1.2, cellRenderer: OrderCell },
       { colId: 'material', headerName: t('rc.col.material'), minWidth: 210, flex: 1.6, cellRenderer: MaterialCell },
@@ -208,7 +196,19 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
       { colId: 'tolerance', headerName: t('rc.col.tolerance'), minWidth: 130, flex: 0.8, cellRenderer: ToleranceCell },
       { colId: 'due', headerName: t('rc.col.due'), minWidth: 110, flex: 0.7, valueGetter: (params) => (params.data ? formatDate(dayAt(params.data.needDate), place) : '') },
       { colId: 'status', headerName: t('rc.col.orderStatus'), minWidth: 130, flex: 0.8, cellRenderer: StatusCell },
-      { colId: 'receive', headerName: t('rc.col.receive'), minWidth: 120, maxWidth: 130, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, cellRenderer: ReceiveCell },
+      actionsColumn<ExpectedLine>({
+        primary: {
+          id: 'receive',
+          label: (
+            <>
+              <PackageCheck size={13} aria-hidden /> {t('rc.receiveShort')}
+            </>
+          ),
+          onClick: (data) => actions?.onReceive?.(data.purchaseOrderId, [data.purchaseOrderLineId]),
+          disabled: () => (model.can.receive ? null : t('held.noReceive')),
+          ariaLabel: (data) => t('rc.receiveLine', { number: data.number, seq: data.seq }),
+        },
+      }),
     ]
   }, [t, locale, model.prefix, model.can.receive])
 

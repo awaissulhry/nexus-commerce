@@ -1,9 +1,9 @@
 'use client'
 
-import { useMemo, useState, type MouseEvent, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { MessageSquareText, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Checkbox, Input, Pill, Select } from '@nexus/ui/primitives'
 import { ActionConfirm, Modal } from '../../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../../lib/i18n/format'
@@ -98,7 +98,6 @@ function SavedReplies({ model, actions }: { model: SavedRepliesModel; actions?: 
   const mayShare = answer?.mayShare ?? false
 
   const columns = useMemo<ColDef<SavedReply>[]>(() => {
-    const stop = (event: MouseEvent) => event.stopPropagation()
     return [
       {
         colId: 'name',
@@ -133,25 +132,22 @@ function SavedReplies({ model, actions }: { model: SavedRepliesModel; actions?: 
             </span>
           ) : null,
       },
-      {
-        colId: 'actions',
-        headerName: t('tpl.list.col.actions'),
-        flex: 0.8,
-        minWidth: 130,
-        sortable: false,
-        cellRenderer: ({ data }: ICellRendererParams<SavedReply>) => {
-          if (!data) return null
-          const { model: now, actions: act } = latest.current
-          const why = replyRowHeld(data)
-          return (
-            <span className="fw-tpl-row-actions" onClick={stop}>
-              <Button size="sm" heldReason={!now.mayWrite ? t('tpl.replies.held.noRight') : why ? t(why) : now.busy ? t('tpl.held.busy') : null} onClick={() => act?.onEdit?.(data)}>
-                <Pencil size={13} aria-hidden /> {t('tpl.replies.edit')}
-              </Button>
-            </span>
-          )
+      actionsColumn<SavedReply>({
+        primary: {
+          id: 'edit',
+          label: (
+            <>
+              <Pencil size={13} aria-hidden /> {t('tpl.replies.edit')}
+            </>
+          ),
+          onClick: (data: SavedReply) => latest.current.actions?.onEdit?.(data),
+          disabled: (data: SavedReply) => {
+            const now = latest.current.model
+            const why = replyRowHeld(data)
+            return !now.mayWrite ? t('tpl.replies.held.noRight') : why ? t(why) : now.busy ? t('tpl.held.busy') : null
+          },
         },
-      },
+      }),
     ]
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t, locale, words])

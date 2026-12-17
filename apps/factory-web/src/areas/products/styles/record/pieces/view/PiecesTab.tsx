@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Layers, MoreHorizontal, Plus, Trash2, WifiOff } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Layers, Plus, Trash2, WifiOff } from 'lucide-react'
+import { Banner, Card, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Checkbox, Input, Radio, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { MAX_PIECE_NAME, MAX_PIECE_NOTE, PATTERN_GRAINS } from '@nexus/factory-domain/product/pieces/rules'
 import { CellSaveMark, Modal, Textarea } from '../../../../../../lib/i18n/ds-parts'
@@ -250,19 +250,6 @@ function PiecesSection({ view, pieces, canManage, recordBusy, actions }: { view:
         </span>
       )
     }
-    const MoreCell = ({ data }: ICellRendererParams<Piece>) => {
-      if (!data) return null
-      const index = rows.findIndex((row) => row.id === data.id)
-      const why = held ? t(held) : undefined
-      const items: MenuItemDef[] = [
-        { id: 'open', label: t(editable ? 'pieces.row.edit' : 'pieces.row.open'), onSelect: () => latest.current.actions?.onDialog?.({ kind: 'piece', pieceId: data.id }) },
-        { id: 'up', label: t('pieces.row.up'), disabled: !editable || index === 0, description: why, onSelect: () => latest.current.actions?.onMove?.(data.id, -1) },
-        { id: 'down', label: t('pieces.row.down'), disabled: !editable || index === rows.length - 1, description: why, onSelect: () => latest.current.actions?.onMove?.(data.id, 1) },
-        { id: 'sep', separator: true },
-        { id: 'remove', label: t('pieces.row.remove'), tone: 'danger', disabled: !editable, description: why, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'remove', ids: [data.id] }) },
-      ]
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('pieces.row.menu', { piece: data.name }) }} items={items} />
-    }
     const plain = { sortable: false, suppressHeaderMenuButton: true } as const
     return [
       { colId: 'name', headerName: t('pieces.col.name'), minWidth: 200, flex: 1.6, cellRenderer: NameCell, valueGetter: (params) => params.data?.name ?? '', ...plain },
@@ -306,7 +293,21 @@ function PiecesSection({ view, pieces, canManage, recordBusy, actions }: { view:
         ...plain,
       },
       { colId: 'note', headerName: t('pieces.col.note'), minWidth: 180, flex: 1.4, cellRenderer: NoteCell, valueGetter: (params) => params.data?.note ?? '', ...plain },
-      { colId: 'more', headerName: t('pieces.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', suppressMovable: true, cellRenderer: MoreCell, ...plain },
+      actionsColumn<Piece>({
+        items: (data) => {
+          const index = rows.findIndex((row) => row.id === data.id)
+          const why = held ? t(held) : undefined
+          const items: MenuItemDef[] = [
+            { id: 'open', label: t(editable ? 'pieces.row.edit' : 'pieces.row.open'), onSelect: () => latest.current.actions?.onDialog?.({ kind: 'piece', pieceId: data.id }) },
+            { id: 'up', label: t('pieces.row.up'), disabled: !editable || index === 0, description: why, onSelect: () => latest.current.actions?.onMove?.(data.id, -1) },
+            { id: 'down', label: t('pieces.row.down'), disabled: !editable || index === rows.length - 1, description: why, onSelect: () => latest.current.actions?.onMove?.(data.id, 1) },
+            { id: 'sep', separator: true },
+            { id: 'remove', label: t('pieces.row.remove'), tone: 'danger', disabled: !editable, description: why, onSelect: () => latest.current.actions?.onDialog?.({ kind: 'remove', ids: [data.id] }) },
+          ]
+          return items
+        },
+        menuLabel: (data) => t('pieces.row.menu', { piece: data.name }),
+      }),
     ]
     // The cells read the marks through `latest`; a change of them redraws the cells.
   }, [t, locale, editable, held, lines, grades, rows, marksKey, view.lines, view.grades, range.join(',')])

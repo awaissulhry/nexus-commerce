@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { Bell, Download, FileText, MoreHorizontal, Search, Send, X } from 'lucide-react'
 import { EmptyState, Field, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Select } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -117,7 +117,6 @@ function Declarations({ model, actions }: { model: DeclarationsViewModel; action
           <span className="fw-q-hint">{t('decl.noFile')}</span>
         )
       ) : null
-    const ActionsCell = ({ data }: ICellRendererParams<DeclarationRequest>) => (data ? <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { number: data.number }) }} items={rowItems(data)} /> : null)
     const rowItems = (row: DeclarationRequest): MenuItemDef[] => {
       const { model: now, actions: act } = live.current
       const verb = (id: string, label: string, reason: Held | null, onSelect: () => void): MenuItemDef => (reason ? { id, label, disabled: true, description: words(reason) ?? undefined } : { id, label, onSelect })
@@ -132,7 +131,7 @@ function Declarations({ model, actions }: { model: DeclarationsViewModel; action
         { id: 'copy', label: t('row.copy'), onSelect: () => act?.onCopy?.(row.number) },
       ]
     }
-    const column = (colId: string, header: string, cellRenderer: ColDef<DeclarationRequest>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }): ColDef<DeclarationRequest> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
+    const column = (colId: string, header: string, cellRenderer: ColDef<DeclarationRequest>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<DeclarationRequest> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       column('number', t('decl.col.number'), NumberCell, { flex: 1, minWidth: 125 }),
       column('supplier', t('decl.col.supplier'), SupplierCell, { flex: 1.3, minWidth: 140 }),
@@ -144,7 +143,7 @@ function Declarations({ model, actions }: { model: DeclarationsViewModel; action
       column('status', t('decl.col.status'), StatusCell, { flex: 1.3, minWidth: 140 }),
       { colId: 'validTo', headerName: t('decl.col.validTo'), sortable: false, flex: 0.8, minWidth: 100, valueGetter: (params) => (params.data?.validTo ? formatDate(params.data.validTo, { locale }) : '—') },
       column('file', t('decl.col.file'), FileCell, { flex: 0.9, minWidth: 100 }),
-      { ...column('actions', t('decl.col.actions'), ActionsCell, { width: 72, minWidth: 72 }), suppressHeaderMenuButton: true },
+      actionsColumn<DeclarationRequest>({ items: rowItems, menuLabel: (data) => t('row.menu', { number: data.number }) }),
     ]
   }, [t, locale])
 

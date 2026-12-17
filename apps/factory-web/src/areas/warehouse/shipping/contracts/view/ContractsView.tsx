@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo, type ReactNode } from 'react'
-import { KeyRound, MoreHorizontal, Plus } from 'lucide-react'
-import { Banner, EmptyState, Field, Menu } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { KeyRound, Plus } from 'lucide-react'
+import { Banner, EmptyState, Field } from '@nexus/ui/components'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Checkbox, Input, Pill, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -57,29 +57,23 @@ function Body({ model, actions }: { model: ContractsModel; actions?: ContractsAc
     const RatesCell = ({ data }: ICellRendererParams<Contract>) => (data ? <span>{t(data.ownRatesOnly ? 'contracts.ratesOwn' : 'contracts.ratesAny')}</span> : null)
     const NumberCell = ({ data }: ICellRendererParams<Contract>) => (data ? <span>{t(data.numberOnFile ? 'contracts.numberOnFile' : 'contracts.noNumber')}</span> : null)
     const StateCell = ({ data }: ICellRendererParams<Contract>) => (data ? <Pill tone={data.active ? 'success' : 'neutral'}>{t(data.active ? 'contracts.live' : 'contracts.off')}</Pill> : null)
-    const MoreCell = ({ data }: ICellRendererParams<Contract>) => {
-      if (!data) return null
-      const held = say(changeHeld(data, model.can, model.busy))
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('contracts.rowMenu', { carrier: data.carrierName }) }}
-          items={[
-            { id: 'rates', label: t(data.ownRatesOnly ? 'contracts.action.ratesOff' : 'contracts.action.ratesOn'), disabled: !!held, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'rates', contractId: data.id, ownRatesOnly: !data.ownRatesOnly }) },
-            { id: 'number', label: t('contracts.action.number'), disabled: !!held, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'number', contractId: data.id, accountNumber: '' }) },
-            { id: 'off', label: t('contracts.action.off'), disabled: !!held, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'off', contractId: data.id }) },
-          ]}
-        />
-      )
-    }
     return [
       { colId: 'carrier', headerName: t('contracts.col.carrier'), minWidth: 150, flex: 1, cellRenderer: CarrierCell },
       { colId: 'scope', headerName: t('contracts.col.scope'), minWidth: 180, flex: 1.2, cellRenderer: ScopeCell },
       { colId: 'rates', headerName: t('contracts.col.rates'), minWidth: 170, flex: 1, cellRenderer: RatesCell },
       { colId: 'number', headerName: t('contracts.col.number'), minWidth: 140, flex: 0.8, cellRenderer: NumberCell },
       { colId: 'state', headerName: t('contracts.col.state'), minWidth: 120, flex: 0.6, cellRenderer: StateCell },
-      { colId: 'more', headerName: t('contracts.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<Contract>({
+        items: (data) => {
+          const held = say(changeHeld(data, model.can, model.busy))
+          return [
+            { id: 'rates', label: t(data.ownRatesOnly ? 'contracts.action.ratesOff' : 'contracts.action.ratesOn'), disabled: !!held, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'rates', contractId: data.id, ownRatesOnly: !data.ownRatesOnly }) },
+            { id: 'number', label: t('contracts.action.number'), disabled: !!held, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'number', contractId: data.id, accountNumber: '' }) },
+            { id: 'off', label: t('contracts.action.off'), disabled: !!held, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'off', contractId: data.id }) },
+          ]
+        },
+        menuLabel: (data) => t('contracts.rowMenu', { carrier: data.carrierName }),
+      }),
     ]
   }, [t, model.can, model.busy, model.siteCode, actions])
   const state =

@@ -1,10 +1,10 @@
 'use client'
 
 import { useMemo, useRef, type ReactNode } from 'react'
-import { CheckCheck, Download, FileText, MoreHorizontal, PackageSearch } from 'lucide-react'
-import { Banner, EmptyState, Menu, type MenuItemDef } from '@nexus/ui/components'
+import { CheckCheck, Download, FileText, PackageSearch } from 'lucide-react'
+import { Banner, EmptyState } from '@nexus/ui/components'
 import { RefPair } from '@nexus/ui/components/RefPair/index'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Pill } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
@@ -97,17 +97,6 @@ export function OrdersListView({ model, actions }: { model: OrdersListViewModel;
       const text = t(delivery.key, { date: delivery.date ? day(delivery.date) : '' })
       return delivery.tone === 'danger' ? <Pill tone="danger">{text}</Pill> : <span className={delivery.tone === 'success' ? 'fw-pso-ok' : undefined}>{text}</span>
     }
-    const MoreCell = ({ data }: ICellRendererParams<OrderRow>) => {
-      if (!data) return null
-      const now = latest.current.model
-      const held = data.canAnswer ? bulkConfirmHeld(1, { ...now.facts, busy: now.busy }) : 'held.answered'
-      const items: MenuItemDef[] = [
-        { id: 'open', label: t('row.open'), href: recordHref(now.prefix, data.id) },
-        { id: 'confirm', label: t('row.confirm'), disabled: held !== null, description: held ? t(held) : undefined, onSelect: () => latest.current.actions?.onConfirm?.([data.id]) },
-        { id: 'pdf', label: t('row.pdf'), href: copyHref(data.id, locale), target: '_blank', icon: <FileText size={14} aria-hidden /> },
-      ]
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { number: data.documentNumber }) }} items={items} />
-    }
     const column = (colId: string, header: string, cellRenderer: ColDef<OrderRow>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number; maxWidth?: number }): ColDef<OrderRow> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       // The phone card's title is the column's text: their reference first, our PO.
@@ -121,7 +110,18 @@ export function OrdersListView({ model, actions }: { model: OrdersListViewModel;
       column('need', t('col.earliest'), NeedCell, { flex: 0.9, minWidth: 170 }),
       column('status', t('col.status'), StatusCell, { flex: 1.1, minWidth: 190 }),
       column('delivery', t('col.delivery'), DeliveryCell, { flex: 1, minWidth: 170 }),
-      { ...column('actions', t('col.actions'), MoreCell, { width: 72, minWidth: 72, maxWidth: 72 }), pinned: 'right', suppressHeaderMenuButton: true },
+      actionsColumn<OrderRow>({
+        items: (data) => {
+          const now = latest.current.model
+          const held = data.canAnswer ? bulkConfirmHeld(1, { ...now.facts, busy: now.busy }) : 'held.answered'
+          return [
+            { id: 'open', label: t('row.open'), href: recordHref(now.prefix, data.id) },
+            { id: 'confirm', label: t('row.confirm'), disabled: held !== null, description: held ? t(held) : undefined, onSelect: () => latest.current.actions?.onConfirm?.([data.id]) },
+            { id: 'pdf', label: t('row.pdf'), href: copyHref(data.id, locale), target: '_blank', icon: <FileText size={14} aria-hidden /> },
+          ]
+        },
+        menuLabel: (data) => t('row.menu', { number: data.documentNumber }),
+      }),
     ]
   }, [t, locale, day, words, ds.refPair])
 

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Download, FilePlus2, MoreHorizontal, Search, ShieldOff, Undo2, X } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Pill, Select } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -162,20 +162,6 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
       ) : null
     const StatusCell = ({ data }: ICellRendererParams<ClaimRow>) => (data ? <Pill tone={STATUS_TONE[data.status]}>{t(`status.${data.status}`)}</Pill> : null)
     const AgeCell = ({ data }: ICellRendererParams<ClaimRow>) => (data ? <span className="fw-by-num">{t('list.age', { count: data.ageDays })}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<ClaimRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('common.open'), href: href(data) },
-            { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
-            // B-TH-263: Goods returned and Credit are one tab now, "Goods & credit".
-            { id: 'goods', label: t('tab.goods'), href: `${href(data)}?tab=goods` },
-          ]}
-        />
-      ) : null
     return [
       // owr-s5-gh-visual-1 (V09-P18): at 1440 every cell of the one row was cut and the lot number hidden ("SEED-LOT-…"). A lot
       // code takes 150 (a whole "SEED-LOT-LEA-01"; several lots wrap between the codes, never inside one); Number gives 10 (a
@@ -192,7 +178,15 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
       ...(model.can.cost ? [{ colId: 'value', headerName: t('col.value'), minWidth: 110, flex: 0.7, type: 'rightAligned', wrapHeaderText: true, autoHeaderHeight: true, cellRenderer: ValueCell } satisfies ColDef<ClaimRow>] : []),
       { colId: 'status', headerName: t('col.status'), minWidth: 120, flex: 0.8, cellRenderer: StatusCell },
       { colId: 'age', headerName: t('col.age'), minWidth: 90, flex: 0.5, type: 'rightAligned', cellRenderer: AgeCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ClaimRow>({
+        items: (data) => [
+          { id: 'open', label: t('common.open'), href: href(data) },
+          { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
+          // B-TH-263: Goods returned and Credit are one tab now, "Goods & credit".
+          { id: 'goods', label: t('tab.goods'), href: `${href(data)}?tab=goods` },
+        ],
+        menuLabel: (data) => t('list.rowMenu', { number: data.number }),
+      }),
     ]
   }, [t, locale, model.prefix, model.can.cost, model.timeZone])
 

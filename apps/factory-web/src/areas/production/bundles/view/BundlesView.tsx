@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Download, MoreHorizontal, Printer, Search } from 'lucide-react'
-import { Banner, EmptyState, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, Printer, Search } from 'lucide-react'
+import { Banner, EmptyState, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime, formatTime } from '../../../../lib/i18n/format'
@@ -117,20 +117,6 @@ function Bundles({ model, actions }: { model: BundlesModel; actions?: BundlesAct
       ) : null
     const StatusCell = ({ data }: ICellRendererParams<TrackedBundle>) => (data ? <Pill tone={data.status === 'ACTIVE' ? 'success' : 'neutral'}>{t(`status.${data.status}`)}</Pill> : null)
     const HidesCell = ({ data }: ICellRendererParams<TrackedBundle>) => (data ? <span className="fw-pr-ellipsis">{data.hides.map((hide) => `${hide.code} (${hide.lotCode})`).join(', ') || '—'}</span> : null)
-    const MoreCell = ({ data }: ICellRendererParams<TrackedBundle>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('list.rowMenu', { code: data.code }) }}
-          items={[
-            { id: 'open', label: t('list.open'), href: href(data) },
-            { id: 'tab', label: t('list.openNewTab'), href: href(data), target: '_blank' },
-            ...(model.can.workOrders ? [{ id: 'order', label: t('list.openWorkOrder'), href: `${model.prefix}/production/work-orders/${data.workOrder.id}?tab=cutting` }] : []),
-            { id: 'ticket', label: t('ticket.pdf'), ...(model.can.printLabels ? { href: `${href(data)}/ticket`, target: '_blank' as const } : { disabled: true, description: t('held.noPrint', { right: rightRef('print.labels') }) }) },
-          ]}
-        />
-      ) : null
     const site = siteColumn<TrackedBundle>(scope, (row) => row.siteId, t('col.site'))
     return [
       { colId: 'code', headerName: t('col.bundle'), field: 'code', minWidth: 140, flex: 1, cellRenderer: CodeCell },
@@ -147,7 +133,15 @@ function Bundles({ model, actions }: { model: BundlesModel; actions?: BundlesAct
       { colId: 'replaced', headerName: t('col.replaced'), minWidth: 120, flex: 0.7, valueGetter: (params) => params.data?.replacedCodes.join(', ') || '—' },
       { colId: 'hides', headerName: t('col.hides'), minWidth: 150, flex: 1, cellRenderer: HidesCell },
       ...(site ? [site] : []),
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<TrackedBundle>({
+        items: (data) => [
+          { id: 'open', label: t('list.open'), href: href(data) },
+          { id: 'tab', label: t('list.openNewTab'), href: href(data), target: '_blank' },
+          ...(model.can.workOrders ? [{ id: 'order', label: t('list.openWorkOrder'), href: `${model.prefix}/production/work-orders/${data.workOrder.id}?tab=cutting` }] : []),
+          { id: 'ticket', label: t('ticket.pdf'), ...(model.can.printLabels ? { href: `${href(data)}/ticket`, target: '_blank' as const } : { disabled: true, description: t('held.noPrint', { right: rightRef('print.labels') }) }) },
+        ],
+        menuLabel: (data) => t('list.rowMenu', { code: data.code }),
+      }),
     ]
   }, [t, locale, model.prefix, model.can, scope, words])
 

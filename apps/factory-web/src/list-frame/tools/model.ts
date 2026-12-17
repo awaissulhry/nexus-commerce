@@ -110,11 +110,15 @@ export function applyLayout<T>(columns: readonly ColDef<T>[], layout: ColumnLayo
   })
 }
 
-/** The Customise dialog's columns: the row's name always shown, the ⋯ column locked at the right edge. */
-export function preferenceColumnsOf(tools: readonly ToolColumn[]): PreferencesColumnSpec[] {
+/**
+ * The Customise dialog's columns: the row's name always shown, the ⋯ column locked at the right edge.
+ * N12 (Owner 2026-12-17): the button column is the design system's `actionsColumn`, whose heading is blank; it is named
+ * `endLabel` ("Actions") here instead of its id.
+ */
+export function preferenceColumnsOf(tools: readonly ToolColumn[], endLabel?: string): PreferencesColumnSpec[] {
   return tools.map((column) => ({
     key: column.id,
-    label: column.label,
+    label: column.fixed === 'end' && endLabel && column.label === column.id ? endLabel : column.label,
     ...(column.fixed === 'first' || column.fixed === 'lead' /* F-CL-301 */ ? { alwaysShown: true } : {}),
     ...(column.fixed === 'end' ? { locked: true, lockSide: 'right' as const } : {}),
     ...(column.group ? { group: column.group.label, groupKey: column.group.key } : {}), // F-CP-140: its own heading (the rest: the list's)

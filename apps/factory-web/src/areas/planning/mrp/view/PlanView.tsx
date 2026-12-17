@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, Ban, Download, FilePlus2, MoreHorizontal, Play, RotateCcw, Search, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, KeyValue, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Banner, Card, EmptyState, KeyValue, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, InfoTip, Input, Pill, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
@@ -226,25 +226,17 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
       const held = unfirmHeld(data, !!model.canFirm)
       return { id: 'unfirm', label: w('unfirm.menu'), description: held ? w(held) : w('unfirm.hint', { quantity: quantity(data.suggestedQuantity, locale), unit: t(`uom.${data.suggestedUom}`) }), disabled: !!held, onSelect: () => actions?.onUnfirm?.(data.id) }
     }
-    const MoreCell = ({ data }: ICellRendererParams<PlanLine>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('plan.rowMenu', { material: data.item.code }) }}
-          items={[
-            { id: 'why', label: t('plan.explain'), onSelect: () => actions?.onWhy?.(data.id) },
-            // B-W2b-335 (design pop:item-profile, "Material cell ⋯ › Projected stock").
-            ...(model.depth ? [{ id: 'profile', label: d('profile.menu'), onSelect: () => actions?.depth?.onProfile?.(data.id) }] : []),
-            ...(data.decision === 'OPEN' ? [{ id: 'aside', label: t('plan.setAside'), onSelect: () => actions?.onSetAside?.([data.id]), disabled: !model.can.planDecide }] : []),
-            ...(data.decision === 'IGNORED' ? [{ id: 'back', label: t('plan.putBack'), onSelect: () => actions?.onReopen?.([data.id]), disabled: !model.can.planDecide }] : []),
-            // W1-BGF: a firm line (a firm planned order, carried or set here) planned again: Draft PO then buys what the plan suggests.
-            ...(data.firm ? [unfirmItem(data)] : []),
-            ...(data.purchaseOrder ? [{ id: 'po', label: t('plan.openOrder', { number: data.purchaseOrder.number }), href: `${model.prefix}/purchasing/orders/${data.purchaseOrder.id}` }] : []),
-            ...(data.supplier ? [{ id: 'supplier', label: t('plan.openSupplier'), href: `${model.prefix}/purchasing/suppliers/${data.supplier.id}` }] : []),
-          ]}
-        />
-      ) : null
+    const rowItems = (data: PlanLine): MenuItemDef[] => [
+      { id: 'why', label: t('plan.explain'), onSelect: () => actions?.onWhy?.(data.id) },
+      // B-W2b-335 (design pop:item-profile, "Material cell ⋯ › Projected stock").
+      ...(model.depth ? [{ id: 'profile', label: d('profile.menu'), onSelect: () => actions?.depth?.onProfile?.(data.id) }] : []),
+      ...(data.decision === 'OPEN' ? [{ id: 'aside', label: t('plan.setAside'), onSelect: () => actions?.onSetAside?.([data.id]), disabled: !model.can.planDecide }] : []),
+      ...(data.decision === 'IGNORED' ? [{ id: 'back', label: t('plan.putBack'), onSelect: () => actions?.onReopen?.([data.id]), disabled: !model.can.planDecide }] : []),
+      // W1-BGF: a firm line (a firm planned order, carried or set here) planned again: Draft PO then buys what the plan suggests.
+      ...(data.firm ? [unfirmItem(data)] : []),
+      ...(data.purchaseOrder ? [{ id: 'po', label: t('plan.openOrder', { number: data.purchaseOrder.number }), href: `${model.prefix}/purchasing/orders/${data.purchaseOrder.id}` }] : []),
+      ...(data.supplier ? [{ id: 'supplier', label: t('plan.openSupplier'), href: `${model.prefix}/purchasing/suppliers/${data.supplier.id}` }] : []),
+    ]
     return [
       { colId: 'material', headerName: t('plan.col.material'), minWidth: 220, flex: 1.5, cellRenderer: MaterialCell },
       // owr-gh-s2-s4v-planning (visual review V09-P01): "order by 28/11/2026 · 14 days lead time" whole (~205 px of words + 28), never
@@ -255,7 +247,7 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
       { colId: 'supplier', headerName: t('plan.col.supplier'), minWidth: 190, flex: 1.3, cellRenderer: SupplierCell },
       ...(model.can.cost ? [{ colId: 'value', headerName: t('plan.col.value'), minWidth: 104, flex: 0.6, type: 'rightAligned', cellRenderer: ValueCell } satisfies ColDef<PlanLine>] : []),
       { colId: 'decision', headerName: t('plan.col.decision'), minWidth: 170, flex: 1.1, cellRenderer: DecisionCell },
-      { colId: 'more', headerName: t('plan.col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<PlanLine>({ items: rowItems, menuLabel: (data: PlanLine) => t('plan.rowMenu', { material: data.item.code }) }),
     ]
   }
 

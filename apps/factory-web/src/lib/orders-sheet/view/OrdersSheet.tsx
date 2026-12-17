@@ -56,11 +56,12 @@ import {
   takesWords,
   targetOf,
   totalsOf,
+  type DataColumnId,
   type SaveState,
   type SheetGroup,
   type SheetRow,
 } from '../rows'
-import { IdentityCell, ValueCell, type SheetContext } from './SheetCells'
+import { IdentityCell, ValueCell, actColumnOf, type SheetContext } from './SheetCells'
 import { DayCellEditor } from './DayCellEditor' // owr-s5-f1011 (row 38): "Wanted for" picks a day
 import { SheetCards } from './SheetCards'
 import { BulkBand } from './BulkBand'
@@ -247,9 +248,9 @@ function Sheet(props: OrdersSheetProps) {
       cellRenderer: IdentityCell,
       cellClass: 'fw-osh-cell-id',
     }
-    const dataColumn = (id: SheetColumnId): ColDef<SheetRow> => ({
+    const dataColumn = (id: DataColumnId): ColDef<SheetRow> => ({
       colId: id,
-      headerName: id === 'act' ? '' : t(`part.col.${id}`),
+      headerName: t(`part.col.${id}`),
       width: COLUMN_WIDTH[id],
       minWidth: 64,
       valueGetter: (params) => (params.data ? cellValueOf(params.data, id) : ''),
@@ -278,14 +279,14 @@ function Sheet(props: OrdersSheetProps) {
     })
     const bands: Array<ColGroupDef<SheetRow>> = [
       { groupId: 'identity-band' /* owb-of-lm11: not the column's id (AG warned: 'identity' already in use) */, headerName: t(kind === 'portal' ? 'part.group.yours' : 'part.group.orders'), headerClass: groupToneClasses('slate'), children: [identity] },
-      ...groupsOf(columns).map(({ group, columns: ids }: { group: SheetGroup; columns: SheetColumnId[] }) => ({
+      ...groupsOf(columns).map(({ group, columns: ids }: { group: SheetGroup; columns: DataColumnId[] }) => ({
         groupId: `${group}:${ids[0]}`,
-        headerName: group === 'act' ? '' : t(`part.group.${group}`),
+        headerName: t(`part.group.${group}`),
         headerClass: groupToneClasses(GROUP_TONE[group]),
         children: ids.map(dataColumn),
       })),
     ]
-    // owb-of-lm1: the door's own columns after Details (in Details' band; without Details, a band of their own before the act).
+    // owb-of-lm1: the door's own columns after Details (in Details' band; without Details, a band of their own after the others).
     const extras = (props.extraColumns ?? []).map(
       (extra): ColDef<SheetRow> => ({
         colId: `extra:${extra.id}`,
@@ -301,16 +302,17 @@ function Sheet(props: OrdersSheetProps) {
     if (extras.length > 0) {
       const at = bands.findIndex((band) => band.children.some((child) => 'colId' in child && child.colId === 'details'))
       if (at >= 0) bands[at] = { ...bands[at]!, children: [...bands[at]!.children, ...extras] }
-      else {
-        const act = bands.findIndex((band) => band.groupId?.startsWith('act:'))
-        bands.splice(act >= 0 ? act : bands.length, 0, { groupId: 'extra', headerName: '', headerClass: groupToneClasses('slate'), children: extras })
-      }
+      else bands.push({ groupId: 'extra', headerName: '', headerClass: groupToneClasses('slate'), children: extras })
     }
     // owr-s2-40 (BASE's ask 2026-12-01 09:36, #2478; prototype v2.css:436-441 `.sheet thead tr.heads th`): the column names are PLAIN —
     // no group tint, no step in, no 2 px group edge on a name (was the grid kit's group classes on every name); the strip's bands
     // keep their tone (its 2 px line under each band: shell/base.css).
-    return bands
-  }, [columns, kind, t, withNew, props.extraColumns, productEditorOf, leatherEditorOf, dayEditorOf])
+    // N12 (the Owner 2026-12-17: "the buttons are cropped … pinned to the right, with proper width"): the act column is the design
+    // system's actionsColumn after the bands — last, pinned right, as wide as its buttons (was a data column of 124 px that cut them).
+    // N12 (the Owner, 2026-12-17): the row's buttons are never hidden — the act column is always drawn, last and pinned right (a
+    // Customise pick or an old saved pick cannot take it away; both doors' Customise list it locked at the right edge).
+    return [...bands, actColumnOf(kind, t, onOpen)]
+  }, [columns, kind, t, withNew, props.extraColumns, productEditorOf, leatherEditorOf, dayEditorOf, onOpen])
 
   const rowSelection = useMemo(
     () =>

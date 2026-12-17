@@ -2,9 +2,9 @@
 
 import { useMemo } from 'react'
 import Link from 'next/link'
-import { MoreHorizontal, Undo2 } from 'lucide-react'
-import { Card, KeyValue, Menu, SummaryTable } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { Undo2 } from 'lucide-react'
+import { Card, KeyValue, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -210,22 +210,14 @@ function CutLogList({ log, model, actions }: { log: CutLog; model: WorkOrderReco
       const state = entryState(data)
       return <Pill tone={STATE_TONE[state]}>{t(`cutting.state.${state}`)}</Pill>
     }
-    const MoreCell = ({ data }: ICellRendererParams<CutEntry>) => {
-      if (!data) return null
+    const menu = (data: CutEntry): MenuItemDef[] => {
       const hold = correctHold(data, log, model.can)
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('cutting.rowMenu', { hide: data.hideCode }) }}
-          items={[
-            { id: 'open', label: t('cutting.details'), onSelect: () => actions?.onOpenCut?.(data.id) },
-            ...(hold === 'reversal' || hold === 'reversed'
-              ? []
-              : [{ id: 'correct', label: t('cutting.correct'), disabled: !!hold, description: hold ? t(`cutting.hold.${hold}`) : undefined, onSelect: () => actions?.onDialog?.({ kind: 'correct', entryId: data.id }) }]),
-          ]}
-        />
-      )
+      return [
+        { id: 'open', label: t('cutting.details'), onSelect: () => actions?.onOpenCut?.(data.id) },
+        ...(hold === 'reversal' || hold === 'reversed'
+          ? []
+          : [{ id: 'correct', label: t('cutting.correct'), disabled: !!hold, description: hold ? t(`cutting.hold.${hold}`) : undefined, onSelect: () => actions?.onDialog?.({ kind: 'correct', entryId: data.id }) }]),
+      ]
     }
     return [
       { colId: 'when', headerName: t('cutting.col.when'), field: 'serverTime', minWidth: 160, flex: 1.1, cellRenderer: WhenCell },
@@ -236,7 +228,7 @@ function CutLogList({ log, model, actions }: { log: CutLog; model: WorkOrderReco
       { colId: 'remnant', headerName: t('cutting.col.remnant'), field: 'baseRemnantArea', minWidth: 100, flex: 0.7, type: 'rightAligned', valueFormatter: (params) => (params.data ? quantityText(params.data.baseRemnantArea, locale) : '') },
       { colId: 'by', headerName: t('cutting.col.by'), minWidth: 120, flex: 0.9, valueGetter: (params) => params.data?.worker?.name ?? (params.data?.workerHidden ? t('cutting.workerHiddenShort') : '—') },
       { colId: 'state', headerName: t('cutting.col.state'), minWidth: 120, flex: 0.8, cellRenderer: StateCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<CutEntry>({ items: menu, menuLabel: (data) => t('cutting.rowMenu', { hide: data.hideCode }) }),
     ]
   }, [t, locale, log, model.can, actions])
 
