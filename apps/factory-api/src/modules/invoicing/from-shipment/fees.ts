@@ -87,9 +87,10 @@ interface ChangeFee {
 
 /**
  * The priced changes of these orders whose fee the customer accepted: its own REVISED_ORDER request APPROVED, or (s2-lines-tabs) a later
- * version's, whose page named the fee with every change that waited — the order is asked again when it changes before the answer.
+ * version's whose page named the fee — the order is asked again when it changes before the answer. What a page named is kept at its ask
+ * (sales/orders/waiting-changes.ts acceptedChangesOf): a yes from before that never counts for an earlier version's fee.
  */
-async function acceptedChangeFees(db: CommandTx, orderIds: readonly string[]): Promise<ChangeFee[]> {
+export async function acceptedChangeFees(db: CommandTx, orderIds: readonly string[]): Promise<ChangeFee[]> {
   if (orderIds.length === 0) return []
   const rows = await db.salesOrderAmendment.findMany({
     where: { orderId: { in: [...orderIds] }, feeAmount: { gt: 0 } },

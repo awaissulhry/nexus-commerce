@@ -374,6 +374,8 @@ export interface AskToWrite {
    * (./quiet-mail.ts), only while it still waits. `linkId` and `tokenHash` are not used: the link is made when its mail goes.
    */
   readonly quiet?: boolean
+  /** The version of the record this same command put back (its own audit row is not written yet): the ask is not about it any more. */
+  readonly putBack?: number | undefined
 }
 
 /** A request's APPROVAL link and its audit row, inside an open command (the ask's; a quiet ask's when its mail goes: ./quiet-mail.ts). */
@@ -398,7 +400,7 @@ export async function writeAskInCommand(tools: CommandTools, ask: AskToWrite): P
   for (const copy of ask.copies) await recordGeneratedFile(tools, copy, { details: { approvalRequestId: requestId } })
   const ref = { id: requestId, companyId: record.companyId, kind: ask.kind, recordType: ask.recordType, recordId: ask.recordId, partyId, status: 'OPEN', answer: null, typedName: null, answeredAt: null }
   const adapter = adapterOf(ask.kind, ask.recordType)
-  if (adapter?.onAsked) await adapter.onAsked(tools, ref)
+  if (adapter?.onAsked) await adapter.onAsked(tools, ref, ask.putBack)
   if (!ask.quiet) await makeLinkInCommand(tools, { id: linkId, tokenHash: ask.tokenHash, companyId: record.companyId, partyId, requestId, email: to, contactId: ask.contactId, createdById: ask.actorId })
   const { task } = await openTaskInCommand(tools, {
     companyId: record.companyId,

@@ -82,6 +82,11 @@ const SPLIT_REASON = 'Split: parts moved to '
 /** A split with no typed reason: the numbers of the orders its parts moved to. */
 export const splitReasonWords = (numbers: readonly string[]): string => `${SPLIT_REASON}${numbers.join(', ')}.`
 
+/** The office's history: what an ask of a changed order is about (its page names the same; never read by the customer). */
+export const askedForWords = (names: readonly number[]): string => `The customer is asked to accept: revision ${names.join(', ')}.`
+/** The office's history of both orders, when a split moved a line the customer had still to accept (never read by the customer). */
+export const splitNotAcceptedWords = (revision: number, number: string): string => `The customer has not accepted the change of revision ${revision} yet. The line is on ${number} now: ask there, with a message or its order confirmation.`
+
 /** The reason as the customer reads it ("Why it changed"): '' when the server wrote it for the office (B-OL-004's rule). */
 export function reasonForCustomer(reason: string): string {
   const code = serverReasonOf(reason)

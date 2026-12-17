@@ -1,10 +1,10 @@
-import { acceptedAndNow, leftToAccept } from '@nexus/factory-domain/sales/amendments/waiting'
+import { leftToAccept } from '@nexus/factory-domain/sales/amendments/waiting'
 import type { ApprovalLocale } from '@nexus/factory-domain/approvals-out/kinds'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { askRevisedInCommand, orderChangedAgain, prepareRevisedAsk, type RevisedAsk } from './ask-revised'
 import type { OrderRow } from './store'
-import { NOTHING_LEFT_ACTION, openRevisedAsks, theirOwnPrices, waitingChangesOf } from './waiting-changes'
+import { NOTHING_LEFT_ACTION, openRevisedAsks, waitingWithPrices } from './waiting-changes'
 import { withdrawOpenInCancel } from '../../../platform/approvals-out/office'
 
 /**
@@ -42,7 +42,7 @@ async function askAgainInCommand(tools: CommandTools, context: OfficeContext, or
   let why = NOTHING_LEFT[ask.locale]
   if (order.reapprovalNeededAt !== null) {
     if (newest.reacceptanceNeeded ? who === 'HERE' : await somethingLeft(tools, order, putBackNow)) {
-      await askRevisedInCommand(tools, context, orderId, ask)
+      await askRevisedInCommand(tools, context, orderId, ask, putBackNow)
       return
     }
     if (newest.reacceptanceNeeded) why = orderChangedAgain(newest.revision, ask.locale)
@@ -56,7 +56,6 @@ async function askAgainInCommand(tools: CommandTools, context: OfficeContext, or
 
 /** Whether the customer still has something to accept on the order as it is now (factory-domain leftToAccept). */
 async function somethingLeft(tools: CommandTools, order: Pick<OrderRow, 'id' | 'currency' | 'taxMode'>, putBackNow: number | undefined): Promise<boolean> {
-  const { waiting, putBack } = await waitingChangesOf(tools.tx, order.id)
-  const theirs = await theirOwnPrices(tools.tx, order, acceptedAndNow(waiting)?.now.lines ?? [])
+  const { waiting, putBack, theirs } = await waitingWithPrices(tools.tx, order)
   return leftToAccept(waiting, putBackNow === undefined ? putBack : new Set([...putBack, putBackNow]), theirs)
 }

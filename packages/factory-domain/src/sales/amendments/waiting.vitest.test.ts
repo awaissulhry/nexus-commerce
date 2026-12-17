@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { snapshotOf, type OrderSnapshot, type SnapshotLine } from './amendments'
-import { acceptedAndNow, leftToAccept, waitingChanges, type SavedChange } from './waiting'
+import { acceptedAndNow, asksItself, leftToAccept, linesToAccept, waitingChanges, type SavedChange } from './waiting'
 
 /** What an order still waits for the customer's yes to, over several changes. Made-up orders. */
 
@@ -92,6 +92,15 @@ describe('what is left for the customer to accept', () => {
     const up = saved([sized(5, 5, null), sized(5, 5, '130'), sized(5, 4, '130')], { 1: { reacceptanceNeeded: true } })
     expect(left(up)).toBe(true)
     expect(left(saved([sized(5, 5, null), sized(5, 6, null), sized(4, 6, null)]))).toBe(true)
+  })
+
+  it('names the lines that ask more, and which of the changes asked for the yes themselves', () => {
+    const waiting = waitingChanges(saved([was, dearer, order(line('L1', 4, '120'), line('L2', 5, '200'))]), [])
+    expect([linesToAccept(waiting), linesToAccept(waiting, new Set(['L1']))]).toEqual([['L1'], []])
+    expect(waiting.map((change) => asksItself(change, waiting))).toEqual([true, false])
+    // Saved without a yes, then asked by hand: the first that waits is what the office asked about.
+    const byHand = waitingChanges(saved([was, order(line('L1', 10, '90'), line('L2', 5, '200'))], { 1: { asked: true } }), [])
+    expect(byHand.map((change) => asksItself(change, byHand))).toEqual([true])
   })
 
   it('nothing found to wait for: asked all the same, never closed by guess', () => {

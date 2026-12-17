@@ -17,7 +17,8 @@ import type { diffView } from '../../modules/sales/orders/amend'
  *              (the DVR version's frozen PDF)
  *   askedAgain a request taken back whose party is asked again about the same thing (a changed order that changed once more)
  *   content    what the page shows, in the reader's language (facts; a revised order line by line, old → new)
- *   onAsked    in the ask's command (office): the record names its request (a concession's approvalRequestId)
+ *   onAsked    in the ask's command (office), on every path: the record names its request (a concession's approvalRequestId), or keeps
+ *              what its page named (a revised order)
  *   onAnswered in the answer's command, in the PARTNER's scope (the link or the portal person): the record's own answer
  *              where the partner role may write it (a concession: ACCEPTED or REFUSED, recordedById null)
  *   settle     after the answer, in the tenant's system scope (one command, ./settle.ts): what the office's side does
@@ -141,7 +142,8 @@ export interface RecordAdapter {
    * role with the price grain (the Buyer, the Admin), and only in the portal. Read in the tenant's system scope.
    */
   answererHeld?(client: Client, request: RequestRef, who: AnswererFacts, locale: ApprovalLocale): Promise<string | null>
-  onAsked?(tools: CommandTools, request: RequestRef): Promise<void>
+  /** `putBack`: the version this same command put back (AskToWrite.putBack). */
+  onAsked?(tools: CommandTools, request: RequestRef, putBack?: number): Promise<void>
   onAnswered?(tools: CommandTools, request: RequestRef): Promise<void>
   /** Returns what it did (audit), or null when nothing was left to do. */
   settle?(tools: CommandTools, request: RequestRef): Promise<Prisma.InputJsonObject | null>

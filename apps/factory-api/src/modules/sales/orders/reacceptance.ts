@@ -8,9 +8,9 @@ import { orderEndedWords, words, type RecordAdapter } from '../../../platform/ap
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { formatDate, formatMoney } from '@nexus/factory-domain/documents/format'
 import { diffView } from './amend'
-import { reasonForCustomer } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
-import { acceptedAndNow } from '@nexus/factory-domain/sales/amendments/waiting' // s2-lines-tabs
-import { openRevisedAsks, waitingChangesOf, type ChangeRow } from './waiting-changes'
+import { askedForWords, reasonForCustomer } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
+import { acceptedAndNow, asksItself } from '@nexus/factory-domain/sales/amendments/waiting' // s2-lines-tabs
+import { ASKED_FOR_ACTION, namedByAsk, openRevisedAsks, waitingChangesOf, type ChangeRow } from './waiting-changes'
 
 /**
  * The customer's re-acceptance of a revised order (B-W2b-184; SAL-222; W2a's SalesOrderAmendment, B-W2a-30: an amendment
@@ -21,6 +21,8 @@ import { openRevisedAsks, waitingChangesOf, type ChangeRow } from './waiting-cha
  * refuses it with its words (a change is a new amendment). Asked only on the order's LATEST amendment that still waits.
  * s2-lines-tabs: the latest alone does not say what is accepted with it: of three prices typed one after the other the page showed the
  * last. It shows the order as the customer accepted it last → as this version has it, every waiting change together (./waiting-changes.ts).
+ * What it names is kept at the ask (onAsked: `orders.yesAskedFor`), because a yes is a yes to what was named, its fees with it: an ask
+ * from before this rule shows its own version only, as it did, and its yes counts for that version only.
  *
  * The answer, settled in the tenant's system scope (the partner role reads neither the amendment nor writes the order):
  * accepted → the order's wait is cleared (`reapprovalNeededAt` null, its version + 1, audited on the order) when this is
@@ -93,17 +95,21 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
   async content(client, request, locale: ApprovalLocale) {
     const row = await client.salesOrderAmendment.findUnique({ where: { id: request.recordId }, select: AMENDMENT })
     if (!row) return { facts: [], revisedOrder: null }
-    const { waiting, putBack } = await waitingChangesOf(client, row.orderId, row.revision)
+    const names = (await namedByAsk(client, row.orderId)).get(request.id)
+    const all = (await waitingChangesOf(client, row.orderId, row.revision)).waiting
+    const waiting = names ? all : all.filter((change) => change.revision === row.revision)
     const ends = acceptedAndNow(waiting)
     if (!ends) return { facts: [], revisedOrder: null }
-    const standing = waiting.filter((change) => !putBack.has(change.revision))
+    const standing = names ? waiting.filter((change) => names.includes(change.revision)) : waiting
     const diff = amendmentDiff(ends.accepted, ends.now)
     const styleIds = [...new Set(diff.lines.map((line) => line.styleId))]
     const colourwayIds = [...new Set(diff.lines.map((line) => line.colourwayId))]
     const styles = await client.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } })
     const colourways = await client.colourway.findMany({ where: { id: { in: colourwayIds } }, select: { id: true, code: true, name: true } })
     // B-OL-004 (order lines plan D2): an automatic reason (nobody typed one) is the office's, never the customer's to read.
-    const typed = [...new Set(standing.map((change) => reasonForCustomer(change.reason)).filter((reason) => reason !== ''))].join(' · ')
+    // Nor is the reason typed on a change that asked it for nothing (a split, fewer pieces): an office remark, shown only because an older
+    // change still waits.
+    const typed = [...new Set(standing.filter((change) => asksItself(change, waiting)).map((change) => reasonForCustomer(change.reason)).filter((reason) => reason !== ''))].join(' · ')
     return {
       facts: [
         { label: words(locale, 'Ordine', 'Order'), value: row.order.number, ownOrder: true }, // owr-s3-asks: "Your order 12"
@@ -133,6 +139,12 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
     if (row.revision !== (await latestRevision(client, row.order.id))) return words(locale, "L'ordine è stato cambiato di nuovo: vi mandiamo la versione più recente da approvare.", 'The order was changed again: we will send you the newest version to approve.')
     if (row.order.reapprovalNeededAt === null) return words(locale, "Questo ordine non attende più la vostra conferma.", 'This order no longer waits for your confirmation.')
     return null
+  },
+  async onAsked(tools, request, putBackNow) {
+    const row = await tools.tx.salesOrderAmendment.findUniqueOrThrow({ where: { id: request.recordId }, select: { orderId: true, revision: true } })
+    const { waiting, putBack } = await waitingChangesOf(tools.tx, row.orderId, row.revision)
+    const names = waiting.map((change) => change.revision).filter((revision) => !putBack.has(revision) && revision !== putBackNow)
+    tools.audit({ action: ASKED_FOR_ACTION, recordType: 'SalesOrder', recordId: row.orderId, companyId: request.companyId, after: { approvalRequestId: request.id, amendmentId: request.recordId, revision: row.revision, names }, reason: askedForWords(names) })
   },
   async settle(tools, request) {
     if (request.status === 'REFUSED') {

@@ -92,7 +92,7 @@ export interface RevisedAsked {
 }
 
 /** In the accept's command, after the amendment: the ask, when the order waits and its newest version was not asked yet; null: nothing to ask. */
-export async function askRevisedInCommand(tools: CommandTools, context: OfficeContext, orderId: string, ask: RevisedAsk): Promise<RevisedAsked | null> {
+export async function askRevisedInCommand(tools: CommandTools, context: OfficeContext, orderId: string, ask: RevisedAsk, putBack?: number): Promise<RevisedAsked | null> {
   const { tx, now } = tools
   const order = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { number: true, companyId: true, partyId: true, status: true, reapprovalNeededAt: true } })
   if (order.reapprovalNeededAt === null || order.status === 'CLOSED' || order.status === 'CANCELLED') return null
@@ -130,6 +130,7 @@ export async function askRevisedInCommand(tools: CommandTools, context: OfficeCo
     copies: [],
     sentOutside,
     quiet: ask.quiet,
+    putBack,
   })
   return { requestId: ask.requestId, outboundId, mail }
 }

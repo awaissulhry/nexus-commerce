@@ -36,6 +36,9 @@ export function waitingChanges<T extends SavedChange>(changes: readonly T[], set
   return first === -1 ? [] : since.slice(first)
 }
 
+/** The change asks for the yes itself: its total went up or the office ticked it, or it is the first that waits (the office asked about it by hand). */
+export const asksItself = (change: SavedChange, waiting: readonly SavedChange[]): boolean => change.reacceptanceNeeded || change === waiting[0]
+
 /** Taken out of the order (or closed with nothing to pay): it asks nothing of the customer. */
 const isOut = (line: SnapshotLine): boolean => line.closedShortQuantity !== null && line.netAmount === 0
 
@@ -56,6 +59,13 @@ function asksNoMore(line: SnapshotLine, was: SnapshotLine | undefined, theirPric
   return !dearer(null, null) && line.sizes.every((size) => size.quantity <= (sizes.get(size.size)?.quantity ?? 0) && !dearer(size.unitPrice, sizes.get(size.size)?.unitPrice ?? null))
 }
 
+/** The lines of the order as it is now that ask more of the customer than it accepted. */
+export function linesToAccept(waiting: readonly SavedChange[], theirPrices: ReadonlySet<string> = new Set()): string[] {
+  const ends = acceptedAndNow(waiting)
+  const was = new Map(ends?.accepted.lines.map((line) => [line.id, line]))
+  return (ends?.now.lines ?? []).filter((line) => !asksNoMore(line, was.get(line.id), theirPrices.has(line.id))).map((line) => line.id)
+}
+
 /**
  * Whether something of the waiting changes is still to accept. `putBack`: the versions restored since (they ask nothing any more).
  * `theirPrices`: the lines whose price now is the customer's own price of them (its yes to it). An order that waits with no change found
@@ -73,7 +83,7 @@ export function leftToAccept(waiting: readonly SavedChange[], putBack: ReadonlyS
   if (sameProducts && amendmentDiff(accepted, now).empty) return false
   // Ticked by the office though it costs no more: only the order as it was takes that back. (A later version asked because the order
   // waited already is no tick: the first waiting change is the one the office asked about.)
-  const ticked = standing.some((change) => (change.reacceptanceNeeded || change === waiting[0]) && !totalGoesUp({ netBefore: change.before.header.netAmount, netAfter: change.after.header.netAmount }))
+  const ticked = standing.some((change) => asksItself(change, waiting) && !totalGoesUp({ netBefore: change.before.header.netAmount, netAfter: change.after.header.netAmount }))
   if (ticked) return true
-  return !now.lines.every((line) => asksNoMore(line, was.get(line.id), theirPrices.has(line.id)))
+  return linesToAccept(waiting, theirPrices).length > 0
 }
