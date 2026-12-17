@@ -1,3 +1,7 @@
+import { createHash, randomBytes } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
@@ -10,10 +14,19 @@ import { freshGuard } from '../../auth/portal/testing/portal'
 import { startHarness, type Browser, type Harness } from '../../auth/sessions/testing/harness'
 import { inTenant, partnerWorld, signIn, type PartnerWorld, type Person } from '../../search/partner/testing/world'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { localFileStore } from '../../../adapters/local-files/local'
+import { setVisibility } from '../../files/files'
+import { createFilesRuntime, useFiles } from '../../files/service'
+import { createGateway } from '../../gateway/gateway'
+import { testRedis, type TestRedis } from '../../outbox/testing'
+import { createSecretsService } from '../../secrets/envelope'
+import { localKeyProvider } from '../../secrets/local'
+import { listPins, pinMessage } from '../pins'
 import { floorChatList, floorChatMessages } from '../floor/read'
 import { postFloorChat } from '../floor/write'
 import { postPortalReply } from '../replies'
-import { ensureThread, setThreadStatus, writeMessage } from '../threads'
+import { ensureThread, readThread, setThreadStatus, writeMessage } from '../threads'
+import { floorUploadAudiences } from '@nexus/factory-domain/threads/chat/floor-bridge'
 import { addFloorPeople, endFloorPerson, floorPickList, openBridge, readBridge } from './bridges'
 import { officeChatPeople } from './people'
 
@@ -37,6 +50,9 @@ import { officeChatPeople } from './people'
  *   - brand B's buyer meets nothing of A's bridge
  *   - money: the office's price words held HARD (FLOOR_PRICE, "send anyway" does not lift it); the brand's refused (BRIDGE_PRICE)
  *   - brand wall: a floor post naming another customer is refused (NAMES_OTHER_CUSTOMER); no @ in a bridge
+ *   - files: a floor photo and a voice message reach the brand at once; a floor PAPER waits for the office — the brand reads no name, size,
+ *     id or count of it (thread, files, media, pins, lists) and gets 404, only "a file waits" (`fileWaits`); the office and the leader read
+ *     `waitsForOffice`; shared by the office with the file's own sharing, the brand reads it
  *   - the portal never adds, takes out, renames or deletes in a bridge (BRIDGE_OFFICE_PICKS); a closed bridge: CHAT_CLOSED
  */
 
@@ -44,6 +60,8 @@ let h: Harness
 let world: PartnerWorld
 let buyerA: Browser
 let buyerB: Browser
+let redis: TestRedis
+let localRoot: string
 const NS = 's5-bridges'
 const key = (name: string): string => seedUuid(NS, name)
 
@@ -81,6 +99,8 @@ const SHOWN = 'Team leader · Made-up Sewing'
 const office = () => callerFor(h.database, { audience: 'office', tenantId: world.tenantId, actorId: world.officeId, companyId: W.companyA, grants: [grant(OFFICE_RIGHTS)], requestId: newId() })
 const floorAs = (actorId: string, deviceId: string) =>
   callerFor(h.database, { audience: 'floor', tenantId: world.tenantId, actorId, siteId: W.siteA1, deviceId, grants: [{ permissions: ['floor.work', 'floor.lead'] as Permission[], companies: [W.companyA], sites: [W.siteA1], parties: 'all' }], requestId: newId() })
+/** The office person who also shares files (files.manage: the file's own "customer sees it" mark). */
+const officeWithFiles = () => callerFor(h.database, { audience: 'office', tenantId: world.tenantId, actorId: world.officeId, companyId: W.companyA, grants: [grant([...OFFICE_RIGHTS, 'files.manage'])], requestId: newId() })
 const lead = () => floorAs(W.lead, W.leadDevice)
 const operator = () => floorAs(W.operator, W.operatorDevice)
 let events = 0
@@ -91,6 +111,22 @@ const refusalOf = (work: Promise<unknown>): Promise<{ status: number | null; pat
     (error: any) => ({ status: error.statusCode ?? error.status ?? null, path: String(error.issues?.[0]?.path ?? ''), message: String(error.message) }),
   )
 const idem = () => ({ headers: { 'idempotency-key': `s5b-${newId()}` } })
+
+/**
+ * A floor person's file of A's bridge, AVAILABLE, with the marks its announce gives (floor/write.ts announceChatFile over factory-domain
+ * floorUploadAudiences; written here by SQL: the announce needs the floor's app and a real PUT).
+ */
+async function bridgeFile(kind: 'PHOTO' | 'AUDIO' | 'ATTACHMENT', originalName: string, contentType: string): Promise<string> {
+  const id = newId()
+  const audiences = floorUploadAudiences(kind)
+  const store = (await admin<{ id: string }>(`SELECT id FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2' ORDER BY id LIMIT 1`, [world.tenantId]))[0]!.id
+  await admin(
+    `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", status, visibility, "floorSiteId", "partyId", "availableAt", priced)
+     VALUES ($1, $2, $3, 'ChatGroup', $4, $5::"FileKind", $6, $7, 4242, $8, $9, $10, 'AVAILABLE', $11::"FileAudience"[], $12, $13, now(), false)`,
+    [id, world.tenantId, W.companyA, BRIDGE.a, kind, originalName, contentType, createHash('sha256').update(id).digest('hex'), store, `t/${world.tenantId}/c/${W.companyA}/2026/${newId()}`, `{${audiences.join(',')}}`, W.siteA1, audiences.includes('PARTNER') ? world.p1 : null],
+  )
+  return id
+}
 
 /** Bridge of A (P1, SEED-SO-0001) and of B (P3), opened by the office in beforeAll. */
 const BRIDGE = { a: '', b: '', memberA: '' }
@@ -121,6 +157,14 @@ beforeAll(async () => {
     await admin(`INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", mode, name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, 'STATION', $5, 'TABLET', 'ACTIVE', now())`, [deviceId, world.tenantId, W.companyA, W.siteA1, name])
   }
   await switchOnFloorChat((sql, values) => h.db.admin.query(sql, values as unknown[]), { tenantId: world.tenantId, companyId: W.companyA, siteId: W.siteA1, byId: world.officeId })
+  // The tenant's file store at test rates and the files runtime on a local folder, as team-room.pg sets them (a file's short link).
+  await admin(`UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE "tenantId" = $1 AND provider = 'R2'`, [world.tenantId])
+  redis = testRedis()
+  const connection = redis.connect()
+  localRoot = mkdtempSync(join(tmpdir(), 'factory-bridges-test-'))
+  const secrets = createSecretsService({ providers: [localKeyProvider({ masterKey: randomBytes(32), environment: 'test' })] })
+  const gateway = createGateway({ environment: 'test', redis: connection, prefix: redis.prefix, secrets, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } })
+  useFiles(createFilesRuntime({ gateway, local: localFileStore({ root: localRoot, environment: 'test' }) }))
   buyerA = await signIn(h, world, world.people.buyer)
   buyerB = await signIn(h, world, personB)
 
@@ -137,10 +181,13 @@ beforeEach(() => {
 })
 
 afterAll(async () => {
+  useFiles(undefined)
   useAbuseGuard(undefined)
   usePortalOptions({})
+  await redis?.cleanup()
   await h?.close()
-})
+  if (localRoot) rmSync(localRoot, { recursive: true, force: true })
+}, 60_000)
 
 describe('the office opens a chat with the floor', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('the pick list: the company\'s active team leaders by their real name (office only), the suggested shown name; never company B\'s', async () => {
@@ -278,6 +325,84 @@ describe('the money wall of a bridge', { timeout: SLOW_TEST_TIMEOUT_MS }, () => 
     expect(JSON.stringify(refused.body)).toContain('refusal/BRIDGE_PRICE')
     const [plain] = await admin<{ id: string }>(`SELECT id FROM "ChatGroup" WHERE "tenantId" = $1 AND name = 'Sizes and fit'`, [world.tenantId])
     if (plain) expect((await buyerA.post(`/portal/threads/ChatGroup/${plain.id}/messages`, { body: 'Made-up: can you do it for 30 euro?' }, idem())).status).toBe(201)
+  })
+})
+
+describe('a floor person\'s files in a bridge (the brand wall)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const portalThread = async (): Promise<Json> => {
+    const answer = await buyerA.get(`/portal/threads/ChatGroup/${BRIDGE.a}`)
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    return answer.body
+  }
+  const messageIn = (thread: Json, messageId: string): Json => (thread.messages as Json[]).find((one) => one.id === messageId)!
+
+  it('a photo and a voice message go to the brand at once', async () => {
+    const photo = await bridgeFile('PHOTO', 'made-up sleeve.jpg', 'image/jpeg')
+    const voice = await bridgeFile('AUDIO', 'made-up voice.webm', 'audio/webm')
+    const posted = await postFloorChat(lead(), `bridge:${BRIDGE.a}`, { clientEventId: clientEventId(), text: 'Made-up: look and listen', fileIds: [photo, voice] })
+    const message = messageIn(await portalThread(), posted.messageId)
+    expect((message.attachments as Json[]).map((file) => file.id).sort()).toEqual([photo, voice].sort())
+    expect(message).not.toHaveProperty('fileWaits')
+    expect((await buyerA.get(`/files/${photo}`)).status).toBe(200)
+    const own = (await floorChatMessages(lead(), `bridge:${BRIDGE.a}`)).messages.find((one) => one.id === posted.messageId)!
+    for (const file of own.files) expect(file).not.toHaveProperty('waitsForOffice')
+  })
+
+  it('a paper waits: the brand reads the words and "a file waits", never its name, size, id or count, and gets 404; the office shares it, then the brand reads it', async () => {
+    const name = 'Made-up cut plan Seed Customer Three.pdf'
+    const paper = await bridgeFile('ATTACHMENT', name, 'application/pdf')
+    const word = `Quokka${newId().slice(0, 8)}`
+    const posted = await postFloorChat(lead(), `bridge:${BRIDGE.a}`, { clientEventId: clientEventId(), text: `Made-up: the plan ${word}`, fileIds: [paper] })
+    // Out at once as any floor post; the file's row names no party.
+    expect(await admin(`SELECT direction::text AS direction, audience::text AS audience, "attachmentFileIds"::text[] AS files FROM "Message" WHERE id = $1`, [posted.messageId])).toEqual([{ direction: 'OUTBOUND', audience: 'PARTNER', files: [paper] }])
+    expect(await admin(`SELECT "partyId" FROM "StoredFile" WHERE id = $1`, [paper])).toEqual([{ partyId: null }])
+
+    // The brand: the words, one neutral mark, nothing of the file — in the thread, its media, its lists, its pins and by id.
+    await pinMessage(office(), { type: 'ChatGroup', id: BRIDGE.a }, posted.messageId, `s5b-${newId()}`)
+    const before = await portalThread()
+    expect(messageIn(before, posted.messageId)).toMatchObject({ body: `Made-up: the plan ${word}`, attachments: [], fileWaits: true })
+    const pins = await buyerA.get(`/threads/ChatGroup/${BRIDGE.a}/pins`)
+    expect(pins.status, JSON.stringify(pins.body)).toBe(200)
+    expect((pins.body.pins as Json[]).find((pin) => pin.messageId === posted.messageId)!.message).toMatchObject({ attachmentCount: 0 })
+    const list = await buyerA.get('/portal/threads')
+    expect((list.body.conversations as Json[]).find((row) => row.record.id === BRIDGE.a)!.last).toMatchObject({ id: posted.messageId, attachmentCount: 0 })
+    const reads = [before, pins.body, list.body, (await buyerA.get('/portal/chat/conversations?tab=ALL&limit=50')).body, (await buyerA.get(`/portal/chat/threads/ChatGroup/${BRIDGE.a}/media?kind=FILE`)).body, (await buyerA.get(`/files?recordType=ChatGroup&recordId=${BRIDGE.a}`)).body]
+    const text = JSON.stringify(reads)
+    for (const marker of [paper, name, 'cut plan']) expect(text, marker).not.toContain(marker)
+    expect(text).not.toMatch(/"sizeBytes":4242\b/)
+    for (const path of [`/files/${paper}`, `/files/${paper}/download`, `/files/${paper}/preview`]) expect((await buyerA.get(path)).status, path).toBe(404)
+
+    // The office reads it with its flag; the leader's own bubble says it waits (a FILE · PDF, never its name).
+    const officeFile = (await readThread(office(), { type: 'ChatGroup', id: BRIDGE.a }, { limit: 50 })).messages.find((one) => one.id === posted.messageId)!.attachments[0]
+    expect(officeFile).toMatchObject({ id: paper, originalName: name, waitsForOffice: true })
+    const bubble = async () => (await floorChatMessages(lead(), `bridge:${BRIDGE.a}`)).messages.find((one) => one.id === posted.messageId)!.files[0]!
+    expect(await bubble()).toMatchObject({ id: paper, kind: 'FILE', type: 'PDF', waitsForOffice: true })
+    expect((await listPins(office(), { type: 'ChatGroup', id: BRIDGE.a })).pins.find((pin) => pin.messageId === posted.messageId)!.message).toMatchObject({ attachmentCount: 1 })
+
+    // Let out with the file's own sharing (PUT /files/:id/visibility): the party is the group's own.
+    const [row] = await admin<{ version: number }>(`SELECT version FROM "StoredFile" WHERE id = $1`, [paper])
+    expect(await refusalOf(setVisibility(office(), paper, { visibility: ['OFFICE', 'FLOOR', 'PARTNER'], floorSiteId: W.siteA1, version: row!.version }))).not.toBeNull()
+    await setVisibility(officeWithFiles(), paper, { visibility: ['OFFICE', 'FLOOR', 'PARTNER'], floorSiteId: W.siteA1, version: row!.version }, `s5b-${newId()}`)
+    expect(await admin(`SELECT "partyId" FROM "StoredFile" WHERE id = $1`, [paper])).toEqual([{ partyId: world.p1 }])
+    const after = messageIn(await portalThread(), posted.messageId)
+    expect(after.attachments).toMatchObject([{ id: paper, originalName: name }])
+    expect(after.attachments[0]).not.toHaveProperty('waitsForOffice')
+    expect(after).not.toHaveProperty('fileWaits')
+    expect((await buyerA.get(`/files/${paper}`)).status).toBe(200)
+    expect(await bubble()).not.toHaveProperty('waitsForOffice')
+    // Another brand's buyer: still nothing.
+    expect((await buyerB.get(`/files/${paper}`)).status).toBe(404)
+  })
+
+  it('a paper alone (no words) is no empty bubble: the brand reads `fileWaits`; kept by the office for itself: nothing waits any more', async () => {
+    const paper = await bridgeFile('ATTACHMENT', 'Made-up list.csv', 'text/csv')
+    const posted = await postFloorChat(lead(), `bridge:${BRIDGE.a}`, { clientEventId: clientEventId(), fileIds: [paper] })
+    expect(messageIn(await portalThread(), posted.messageId)).toMatchObject({ body: '', attachments: [], fileWaits: true })
+    // The office keeps it for itself (the FLOOR mark off): nothing waits any more, and the floor reads no file either.
+    const [row] = await admin<{ version: number }>(`SELECT version FROM "StoredFile" WHERE id = $1`, [paper])
+    await setVisibility(officeWithFiles(), paper, { visibility: ['OFFICE'], version: row!.version }, `s5b-${newId()}`)
+    expect(messageIn(await portalThread(), posted.messageId)).not.toHaveProperty('fileWaits')
+    expect((await floorChatMessages(lead(), `bridge:${BRIDGE.a}`)).messages.find((one) => one.id === posted.messageId)!.files).toEqual([])
   })
 })
 

@@ -81,6 +81,7 @@ import { readsErasedText } from '@nexus/factory-domain/threads/chat/rules' // ow
 import { basketCodesOf, floorLabelOf, floorThreadsOf, NO_FLOOR, type FloorThreads } from './chat/floor'
 // Session 5 (Owner round 2026-12-17, N24): what a floor post is (Update · Question), and the rooms the floor reads (the money wall).
 import { floorKindAllowed, isFloorReadRoom, OFFICE_FLOOR_WORDS, type FloorKind } from '@nexus/factory-domain/threads/chat/floor-chat'
+import { floorPaperWaits } from '@nexus/factory-domain/threads/chat/floor-bridge' // session 5 N23: a floor paper the customer is not given yet
 import { isFloorBridge } from './chat/bridge-walls'
 import { chatMentionIdsOf } from './chat/mentions'
 // ---- end owr-s1-3
@@ -615,7 +616,7 @@ async function visibleAttachments(client: FactoryClient | CommandTx, context: Re
     }
     // owr-s1-23: a voice note's kept length, for the office only (the row carries the column only under FILE_OFFICE).
     const seconds = row.kind === 'AUDIO' && 'durationSeconds' in row && typeof row.durationSeconds === 'number' ? row.durationSeconds : null
-    seen.set(row.id, { id: row.id, kind: row.kind, originalName: row.originalName, contentType: row.contentType, sizeBytes: row.sizeBytes, status: row.status, ...(seconds !== null ? { seconds } : {}) })
+    seen.set(row.id, { id: row.id, kind: row.kind, originalName: row.originalName, contentType: row.contentType, sizeBytes: row.sizeBytes, status: row.status, ...(seconds !== null ? { seconds } : {}), ...(isOffice(context) && row.status !== 'DELETED' && floorPaperWaits(row) ? { waitsForOffice: true as const } : {}) /* session 5 N23 */ })
   }
   return seen
 }

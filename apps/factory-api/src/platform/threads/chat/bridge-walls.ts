@@ -1,5 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { floorPaperWaits } from '@nexus/factory-domain/threads/chat/floor-bridge'
 import type { CommandTx } from '../../../core/command'
 
 /**
@@ -16,6 +17,10 @@ import type { CommandTx } from '../../../core/command'
  *   - a customer's words that look like a price never reach the floor: partner/service.ts postPartnerMessage (refusal BRIDGE_PRICE)
  *   - the office's reply with words that look like a price is held hard (never "send it anyway"): replies.ts postPortalReply
  *   - a floor person's post naming another customer is refused: floor/write.ts (refusal NAMES_OTHER_CUSTOMER)
+ *   - a floor person's PAPER waits for the office (it can show another brand's goods): announced OFFICE + FLOOR without the brand's mark
+ *     (floor/write.ts announceChatFile), the brand reads nothing of it (its row names no party: row-level security; left out of every
+ *     count: files/content-wall.ts waitingFloorPapers), the office sees `waitsForOffice` (threads.ts visibleAttachments) and lets it out
+ *     with the file's own sharing (PUT /files/:id/visibility)
  */
 
 type Reader = FactoryClient | CommandTx
@@ -30,4 +35,21 @@ export async function isFloorBridge(db: Pick<Reader, 'chatFloorBridge'>, groupId
 export async function bridgeOfThread(db: Pick<Reader, 'chatFloorBridge'>, thread: { readonly recordType: string; readonly recordId: string }): Promise<string | null> {
   if (thread.recordType !== 'ChatGroup') return null
   return (await isFloorBridge(db, thread.recordId)) ? thread.recordId : null
+}
+
+/**
+ * The messages among `rows` (a page of a chat group, as the BRAND reads it) that carry a floor paper the office has not let out yet, by
+ * message id: the portal says one neutral line ("A file waits for the office"), so a message of a paper alone is not an empty bubble —
+ * never the file's name, size, id or how many. `seen`: the files the brand reads. `db`: the TENANT scope (the brand cannot read the file).
+ */
+export async function messagesWithWaitingPaper(
+  inTenant: <T>(work: (db: Reader) => Promise<T>) => Promise<T>,
+  rows: readonly { readonly id: string; readonly authorKind: string; readonly attachmentFileIds: readonly string[] }[],
+  seen: ReadonlyMap<string, unknown>,
+): Promise<Set<string>> {
+  const unseen = rows.filter((row) => row.authorKind === 'WORKER').map((row) => ({ id: row.id, fileIds: row.attachmentFileIds.filter((fileId) => !seen.has(fileId)) })).filter((row) => row.fileIds.length > 0)
+  if (unseen.length === 0) return new Set()
+  const files = await inTenant((db) => db.storedFile.findMany({ where: { id: { in: [...new Set(unseen.flatMap((row) => row.fileIds))] }, recordType: 'ChatGroup', status: 'AVAILABLE' }, select: { id: true, recordType: true, kind: true, visibility: true } }))
+  const waiting = new Set(files.filter((file) => floorPaperWaits(file)).map((file) => file.id))
+  return new Set(unseen.filter((row) => row.fileIds.some((fileId) => waiting.has(fileId))).map((row) => row.id))
 }

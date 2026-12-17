@@ -222,6 +222,16 @@ describe('session 5 N24 — team rooms, Update / Question, papers, on the contra
     expect(messages.safeParse({ key: 'everybody', more: false, pinned: null, messages: [{ ...base, kind: 'FILE', floorKind: null, files: [{ ...paper, type: 'ZIP' }] }] }).success).toBe(false)
   })
 
+  // Session 5 N23: a paper of a chat with the brand that waits for the office says so, and only such a paper.
+  it('a paper that waits for the office carries `waitsForOffice: true`; no other file has the key', () => {
+    const messages = floorChatMessagesContract.response[200]
+    const paper = { id: '00000000-0000-4000-8000-0000000000f6', kind: 'FILE', src: null, expiresAt: null, seconds: null, type: 'PDF' }
+    const read = (file: Record<string, unknown>) => messages.parse({ key: 'everybody', more: false, pinned: null, messages: [{ ...base, kind: 'FILE', floorKind: null, files: [file] }] }).messages[0]!.files[0]!
+    expect(read({ ...paper, waitsForOffice: true })).toEqual({ ...paper, waitsForOffice: true })
+    expect(read(paper)).not.toHaveProperty('waitsForOffice')
+    expect(() => read({ ...paper, waitsForOffice: false })).toThrow()
+  })
+
   it('the post body takes `floorKind` (UPDATE or QUESTION, optional); the upload body is unchanged (a PDF is a content type)', () => {
     const body = floorChatPostContract.body!
     expect(body.parse({ clientEventId: 'made-up-0001', text: 'Made-up', floorKind: 'QUESTION' })).toMatchObject({ floorKind: 'QUESTION' })

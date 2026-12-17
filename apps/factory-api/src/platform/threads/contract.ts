@@ -92,6 +92,11 @@ export const attachmentView = output({
    * it). The office's read since owr-s1-23; the portal's since owr-s1-25 (the Owner's 2A: the partner role reads the column).
    */
   seconds: z.number().int().min(1).max(120).optional(),
+  /**
+   * Session 5 N23, office only: true on a paper of a chat with the floor that the customer is not given yet — the office checks it and
+   * shares it with the customer (PUT /files/:id/visibility, the "customer sees it" mark); absent on every other file and at the other doors.
+   */
+  waitsForOffice: z.literal(true).optional(),
 })
 export type AttachmentView = z.infer<typeof attachmentView>
 

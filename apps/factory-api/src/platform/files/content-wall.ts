@@ -1,5 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { floorPaperWaits } from '@nexus/factory-domain/threads/chat/floor-bridge'
 import type { CommandCaller, CommandTx } from '../../core/command'
 import type { RequestContext } from '../../core/context'
 import { systemContext } from '../outbox/system'
@@ -127,9 +128,22 @@ function tenantSystemOf(caller: CommandCaller, tenantId: string): CommandCaller 
 }
 
 /**
+ * Session 5 N23 (Owner round 2026-12-17): the ids among `fileIds` that are a floor person's PAPER in a chat with the brand the office has
+ * not let out yet (factory-domain threads/chat/floor-bridge floorPaperWaits). Nobody has checked whose goods it shows: for the brand it is
+ * not there — never in a count of a message's files (a pin, the conversation list), as it is in no list and no download (its row names no
+ * party: row-level security).
+ */
+export async function waitingFloorPapers(client: Reader, fileIds: Iterable<string>): Promise<Set<string>> {
+  const wanted = [...new Set([...fileIds].filter((id) => isUuid(id)))]
+  if (wanted.length === 0) return new Set()
+  const rows = await client.storedFile.findMany({ where: { id: { in: wanted }, recordType: 'ChatGroup', visibility: { has: 'FLOOR' } }, select: { id: true, recordType: true, kind: true, visibility: true } })
+  return new Set(rows.filter((row) => floorPaperWaits(row)).map((row) => row.id))
+}
+
+/**
  * The ids among `fileIds` the caller must not be shown: for a portal or a link reader, every file whose content is not its own
- * customer's or of none (read as the tenant's system, outside the caller's own transaction); for the office, the floor and the
- * system, none. A caller that cannot be read as its tenant's system (no request) is shown none of them (fail closed).
+ * customer's or of none, and every floor paper that waits for the office (waitingFloorPapers); read as the tenant's system, outside
+ * the caller's own transaction; for the office, the floor and the system, none. A caller that cannot be read as its tenant's system (no request) is shown none of them (fail closed).
  */
 export async function walledForOutside(caller: CommandCaller, fileIds: Iterable<string>): Promise<Set<string>> {
   const context = caller.factoryContext
@@ -138,5 +152,5 @@ export async function walledForOutside(caller: CommandCaller, fileIds: Iterable<
   if (partyId === null || ids.length === 0 || !context || context.audience === 'platform') return new Set()
   const system = tenantSystemOf(caller, context.tenantId)
   if (!system) return new Set(ids)
-  return system.withClient((client) => contentWalledFor(client, partyId, ids))
+  return system.withClient(async (client) => new Set([...(await contentWalledFor(client, partyId, ids)), ...(await waitingFloorPapers(client, ids))]))
 }

@@ -74,7 +74,7 @@ import { chatMentionIdsOf, chatMentionProblems, mentionPlanFor, portalMentionFac
 import { chatReaderOf } from '../chat/chat-reader'
 // Session 5 (Owner round 2026-12-17, N23): in a chat the office opened with the floor, a customer's price words never reach the floor.
 import { floorPriceRefusal } from '@nexus/factory-domain/threads/price-check'
-import { isFloorBridge } from '../chat/bridge-walls'
+import { isFloorBridge, messagesWithWaitingPaper } from '../chat/bridge-walls'
 import { chatRefusal } from '../chat/refusals'
 import { voiceLengthFits, voiceTooLong } from '../chat/voice'
 // ---- end owr-s1-3
@@ -398,11 +398,17 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
   const named: PortalNamed = { whos: namedWhos(faced.book, actorIds), lines: await portalQuietLines(request, caller.context.tenantId, ref, read.shown), roles: namedRoles(faced.book, faced.keys) }
   // ---- end tw-s S.1
   const mentionFaces = read.named.size === 0 ? new Map() : await portalMentionFacesOf(chatReaderOf(request), read.named) // owr-s1-3 s3.2
+  // Session 5 N23: a floor paper the office has not let out yet — one neutral word on its message, nothing of the file (a message deleted
+  // for everyone or erased says nothing).
+  const fileWaits =
+    ref.type === 'ChatGroup'
+      ? await messagesWithWaitingPaper((work) => partnerReaderOf(request, caller).inTenant(work), read.shown.filter((row) => !read.gone.has(row.id) && !erased.has(row.id)), read.attachments)
+      : new Set<string>()
   return {
     record: recordViewOf(ref.type, read.record),
     thread: read.thread ? { id: read.thread.id, status: read.thread.status } : null,
     // owr-s1-3's @ faces first, then owr-s1-2's blank of a deleted message (its @ too) and the quoted writers' Face keys.
-    messages: read.shown.map((row) => quotesKeyed(maskedMessage({ ...messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts, shownNames, whoms, faced.keys, named), ...(erased.has(row.id) ? { erased: true } : {}), ...(mentionFaces.has(row.id) ? { mentions: mentionFaces.get(row.id) } : {}) }, read.gone.get(row.id), null), faced.keys)),
+    messages: read.shown.map((row) => quotesKeyed(maskedMessage({ ...messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts, shownNames, whoms, faced.keys, named), ...(erased.has(row.id) ? { erased: true } : {}), ...(mentionFaces.has(row.id) ? { mentions: mentionFaces.get(row.id) } : {}), ...(fileWaits.has(row.id) ? { fileWaits: true as const } : {}) }, read.gone.get(row.id), null), faced.keys)),
     nextCursor: read.rows.length > page.limit && last ? encodeCursor(last) : null,
     composer: read.composer,
     reading: read.reading,

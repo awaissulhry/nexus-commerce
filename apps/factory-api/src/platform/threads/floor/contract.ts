@@ -65,9 +65,11 @@ const seconds = z.number().int().min(1).max(FLOOR_CHAT_LIMITS.voiceSeconds).null
  * message and a PDF inline, another paper as a download; served as "photo", "voice-message", "document.pdf", "sheet.xlsx" …: never the
  * uploaded name), only for an AVAILABLE file; null while it is being checked, or when the store cannot give a link now (read the chat
  * again for fresh links). owr-s5-9 `seconds`: a voice note's length (null for a photo or a paper). N24 `type`: a paper's short type
- * (PDF · DOC · SHEET · TEXT), null for a photo and a voice message.
+ * (PDF · DOC · SHEET · TEXT), null for a photo and a voice message. Session 5 N23: `waitsForOffice` true on a paper of a chat with the brand
+ * the office has not shared with the customer yet (the leader's bubble says so: fd/threads/chat/floor-bridge PAPER_WAITS_WORDS.floor);
+ * absent on every other file.
  */
-const fileRef = output({ id: id(), kind: z.enum(['PHOTO', 'AUDIO', 'FILE']), src: z.string().nullable(), expiresAt: instant().nullable(), seconds, type: z.enum(FLOOR_FILE_TYPES).nullable() })
+const fileRef = output({ id: id(), kind: z.enum(['PHOTO', 'AUDIO', 'FILE']), src: z.string().nullable(), expiresAt: instant().nullable(), seconds, type: z.enum(FLOOR_FILE_TYPES).nullable(), waitsForOffice: z.literal(true).optional() })
 const quoteView = output({ id: id(), face, name: z.string().nullable(), kind, text: z.string(), erased: z.boolean() })
 /**
  * owr-s5-20 step 9 (look S5-4 (1); P/chat.js chatBubble the name, then the person's department: "Petra Printer · Patch & print"): a

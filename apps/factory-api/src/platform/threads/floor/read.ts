@@ -26,7 +26,7 @@ import { bridgeMessagesWhere, floorBridgesOf, type FloorBridge } from './access'
 // Session 5 N24: the team rooms a worker is in.
 import { floorTeamsOf, type FloorTeam } from './access'
 import { CHAT_FILE_KINDS, type FloorChatKind } from './rules'
-import { bridgeFileReachesFloor } from '@nexus/factory-domain/threads/chat/floor-bridge'
+import { bridgeFileReachesFloor, floorPaperWaits } from '@nexus/factory-domain/threads/chat/floor-bridge'
 import {
   excerptAround,
   excerptOf,
@@ -96,6 +96,8 @@ export interface FileView {
   readonly seconds: number | null
   /** Session 5 N24: a paper's short type (PDF · DOC · SHEET · TEXT; never its name); null for a photo and a voice note. */
   readonly type: FloorFileType | null
+  /** Session 5 N23: true on a paper of a chat with the brand that waits for the office (the brand is given nothing of it yet); absent on every other file. */
+  readonly waitsForOffice?: true
 }
 
 export interface QuoteView {
@@ -357,7 +359,8 @@ async function bridgeSeenOf(caller: CommandCaller, bridge: FloorBridge, rows: re
   const ids = rows.map((row) => row.id)
   const erased = ids.length === 0 ? [] : await system.withClient((db: Reader) => db.messageErasure.findMany({ where: { messageId: { in: ids } }, select: { messageId: true } }))
   return {
-    files: new Map(files.map((file) => [file.id, fileViewOf(file, links)])),
+    // A paper the brand is not given yet says so (the leader's own bubble: "waits for the office").
+    files: new Map(files.map((file) => [file.id, { ...fileViewOf(file, links), ...(floorPaperWaits({ recordType: 'ChatGroup', kind: file.kind, visibility: file.visibility }) ? { waitsForOffice: true as const } : {}) }])),
     erased: new Set(erased.map((row) => row.messageId)),
     namesWorkers: false,
     departments: new Map(),

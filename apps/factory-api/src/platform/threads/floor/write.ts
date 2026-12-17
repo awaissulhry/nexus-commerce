@@ -20,6 +20,7 @@ import { deviceStationOf, readStations, workerNames, type Reader } from '../../.
 import { hasAcknowledgedNotice, scanSubjectFor } from '../../../modules/production/settings/subject'
 import { asFloorFile } from '../../files/floor-view' // owr-f1-wall2: the one floor view of a file
 import { completeUpload, requestUpload } from '../../files/files'
+import type { FileAudience } from '../../files/rules'
 import { processFiles } from '../../files/service'
 import { attachmentProblems, ensureThread, floorPriceHeld, writeMessage, type MessageInput } from '../threads'
 import { CHAT_NOT_FOUND, chatMessagesWhere, chatPlaceOf, ensureFloorRoom, floorChatCaller, type ChatPlace, type RoomRow } from './access'
@@ -28,6 +29,7 @@ import { CHAT_ASK_CODE, chatFileKindOf, excerptOf, FLOOR_CHAT_LIMITS, FLOOR_CHAT
 import { ensureTeamRoom, type FloorTeam, type TeamRoomRow } from './access'
 import { CHAT_FILE_KINDS } from './rules'
 import type { FloorKind } from '@nexus/factory-domain/threads/chat/floor-chat'
+import { floorPaperWaits, floorUploadAudiences } from '@nexus/factory-domain/threads/chat/floor-bridge'
 // owr-s5-9: a voice message keeps its length (StoredFile.durationSeconds).
 import { keepVoiceLength } from './voice-length'
 // Session 5 (Owner round 2026-12-17, N23): the brand wall on a floor person's post in a chat with the brand.
@@ -43,7 +45,9 @@ import { otherCustomers } from '../../email-out/mis-send/check'
  *                                                     floor's file path (the help calls' and floor notes' pattern): announced, PUT,
  *                                                     confirmed; shared OFFICE + FLOOR at the site; a photo's answer carries "Keep
  *                                                     faces out of the picture." owr-s5-9: a voice message keeps its length (the
- *                                                     device's `durationSeconds`, whole seconds: ./voice-length.ts)
+ *                                                     device's `durationSeconds`, whole seconds: ./voice-length.ts). Session 5 N23: in a
+ *                                                     chat with the brand a photo and a voice message also go to the brand, at once; a
+ *                                                     paper waits for the office (OFFICE + FLOOR until the office shares it)
  *
  * Where it goes: "Floor · everybody" → the site's room's thread (FloorRoom; the room is made here when the office has not made it);
  * a basket → its WORK ORDER's thread, an office note for the floor (forFloor) about the basket (Message.aboutKind 'Bundle'), so the
@@ -211,13 +215,20 @@ export async function postFloorChat(caller: CommandCaller, rawKey: string, input
         if (thread.status !== 'OPEN') refuse(FLOOR_CHAT_REFUSALS.CHAT_CLOSED)
         // Session 5 N23 (the brand wall): a post that names another customer of the floor's company is never sent to this one.
         if (bridge && text && (await otherCustomers(tools.tx, text, bridge.partyId, bridge.companyId)).length > 0) refuse(FLOOR_CHAT_REFUSALS.NAMES_OTHER_CUSTOMER)
+        const waiting = new Set<string>()
         if (fileIds.length > 0) {
           // A photo, a voice message or (session 5 N24) a paper of this chat (its record's), shared with the floor and never priced (a
           // priced file never has the FLOOR mark: files pricedFileProblem; asked again here); then the thread's own file rules.
-          const ours = await tools.tx.storedFile.count({ where: { id: { in: fileIds }, recordType: thread.recordType, recordId: thread.recordId, kind: { in: [...CHAT_FILE_KINDS] }, visibility: { has: 'FLOOR' }, priced: false } })
-          if (ours !== fileIds.length) refuse(FLOOR_CHAT_REFUSALS.FILE_NOT_HERE)
-          // Session 5 N23: in a chat with the brand the files go out with the message (shared with the group's party).
-          const issues = await attachmentProblems(tools.tx, tools.context, thread, fileIds, bridge ? 'PARTNER' : 'OFFICE')
+          const ours = await tools.tx.storedFile.findMany({ where: { id: { in: fileIds }, recordType: thread.recordType, recordId: thread.recordId, kind: { in: [...CHAT_FILE_KINDS] }, visibility: { has: 'FLOOR' }, priced: false }, select: { id: true, recordType: true, kind: true, visibility: true } })
+          if (ours.length !== fileIds.length) refuse(FLOOR_CHAT_REFUSALS.FILE_NOT_HERE)
+          // Session 5 N23: in a chat with the brand a photo and a voice message go out with the message (shared with the group's party: the
+          // shared message's own file rules); a paper rides on it for the office only (no PARTNER mark: the brand is given nothing of it)
+          // until the office shares it — it can show another brand's goods.
+          for (const file of ours) if (bridge && floorPaperWaits(file)) waiting.add(file.id)
+          const issues = [
+            ...(await attachmentProblems(tools.tx, tools.context, thread, fileIds.filter((fileId) => !waiting.has(fileId)), bridge ? 'PARTNER' : 'OFFICE')),
+            ...(await attachmentProblems(tools.tx, tools.context, thread, [...waiting], 'OFFICE')),
+          ]
           if (issues.length > 0) throw new ValidationError('The message is not valid.', issues)
         }
         if (input.replyToMessageId) {
@@ -249,7 +260,7 @@ export async function postFloorChat(caller: CommandCaller, rawKey: string, input
           recordId: thread.recordId,
           companyId: thread.companyId,
           siteId: thread.siteId,
-          after: { messageId: message.id, key: keyTextOf(key), files: fileIds.length, mention, floorKind, askCallId: call?.callId ?? null, askExisting: call?.existing ?? null, deviceId: context.deviceId, workerId: author.kind === 'WORKER' ? context.actorId : null, ...(bridge ? { memberId: bridge.memberId } : {}) },
+          after: { messageId: message.id, key: keyTextOf(key), files: fileIds.length, mention, floorKind, askCallId: call?.callId ?? null, askExisting: call?.existing ?? null, deviceId: context.deviceId, workerId: author.kind === 'WORKER' ? context.actorId : null, ...(bridge ? { memberId: bridge.memberId, papersWaiting: waiting.size } : {}) },
         })
         return { key: keyTextOf(key), messageId: message.id, at: toUtcIso(tools.now), ask: call }
       },
@@ -278,8 +289,8 @@ export interface ChatFileBody {
 
 /**
  * The record a chat's files belong to: the room (made when missing) or the basket's work order; session 5 N23: a chat with the brand's
- * GROUP, its files of the floor's company at the device's site and shared with the group's party (`partyId`); session 5 N24: a team's
- * room (made when missing).
+ * GROUP, its files of the floor's company at the device's site, a photo and a voice message shared with the group's party (`partyId`);
+ * session 5 N24: a team's room (made when missing).
  */
 async function fileRecordOf(caller: CommandCaller, context: FloorContext, place: ChatPlace): Promise<{ readonly recordType: 'FloorRoom' | 'WorkOrder' | 'ChatGroup' | 'TeamRoom'; readonly recordId: string; readonly companyId: string; readonly siteId: string; readonly partyId?: string }> {
   if ('bridge' in place) return { recordType: 'ChatGroup', recordId: place.bridge.groupId, companyId: place.bridge.companyId, siteId: context.siteId, partyId: place.bridge.partyId }
@@ -311,11 +322,14 @@ export async function announceChatFile(request: FastifyRequest, rawKey: string, 
   }
   const record = await fileRecordOf(request, context, place)
   const uploader = siteUploader(request, context.tenantId, record)
+  // Session 5 N23: a photo and a voice message of a chat with the brand are the brand's to see too (its group's party), at once; a paper
+  // is born OFFICE + FLOOR and waits for the office (factory-domain threads/chat/floor-bridge floorUploadAudiences: the brand wall).
+  const audiences: readonly FileAudience[] = record.partyId ? floorUploadAudiences(kind!) : ['OFFICE', 'FLOOR']
+  const toBrand = audiences.includes('PARTNER')
   const answer = await requestUpload(
     processFiles(),
     uploader,
-    // Session 5 N23: a chat with the brand's file is the brand's to see too (its group's party).
-    { companyId: record.companyId, recordType: record.recordType, recordId: record.recordId, kind: kind!, originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256, visibility: record.partyId ? ['OFFICE', 'FLOOR', 'PARTNER'] : ['OFFICE', 'FLOOR'], floorSiteId: record.siteId, ...(record.partyId ? { partyId: record.partyId } : {}) },
+    { companyId: record.companyId, recordType: record.recordType, recordId: record.recordId, kind: kind!, originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256, visibility: [...audiences], floorSiteId: record.siteId, ...(toBrand ? { partyId: record.partyId } : {}) },
     idempotencyKey,
   )
   // owr-s5-9 (design chat.js:90 "Voice · 0:06"): a voice message keeps its length; a photo never takes one.

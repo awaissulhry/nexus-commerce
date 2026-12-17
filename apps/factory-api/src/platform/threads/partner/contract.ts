@@ -70,6 +70,11 @@ export const partnerMessageView = output({
   bodyHtml: z.string().nullable(),
   /** The attached files the reader may see (shared with the party, available), in order; the others are left out. */
   attachments: z.array(attachmentView),
+  /**
+   * Session 5 N23: a floor person's paper rides on this message and waits for the office ("A file waits for the office.":
+   * fd/threads/chat/floor-bridge PAPER_WAITS_WORDS.portal) — never its name, size, id or how many; absent: nothing waits.
+   */
+  fileWaits: z.literal(true).optional(),
   // ---- B-TH-050 (thread-G20): the shared message it answers or corrects, and the newest shared message that corrects it ("Corrected
   // below"). A shared message points only at a shared one (the database's rule): never at an office note or a mail taken back.
   // tw-s S.1: a portal quote says who wrote it (its kind), erased, `mine` and the files the reader may open — never the office-only

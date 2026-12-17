@@ -8,8 +8,11 @@ import {
   FLOOR_MEMBER_ROLE,
   floorFaceKey,
   floorMemberFace,
+  floorPaperWaits,
+  floorUploadAudiences,
   groupIdOfBridgeKey,
   isFloorFaceKey,
+  PAPER_WAITS_WORDS,
   shownNameProblem,
   suggestedShownName,
 } from './floor-bridge'
@@ -94,6 +97,38 @@ describe('what of a bridge\'s files reaches the floor', () => {
     expect(bridgeFileReachesFloor({ kind: 'DOCUMENT', visibility: ['OFFICE', 'PARTNER', 'FLOOR'], priced: false })).toBe(true)
     expect(bridgeFileReachesFloor({ kind: 'PHOTO', visibility: ['OFFICE', 'PARTNER', 'FLOOR'], priced: true })).toBe(false)
     expect(bridgeFileReachesFloor({ kind: 'DOCUMENT', visibility: ['OFFICE', 'FLOOR'], priced: true })).toBe(false)
+  })
+})
+
+describe('what of a floor person\'s files reaches the brand (the mirror)', () => {
+  it('a photo and a voice message go at once; every other kind is the office\'s and the floor\'s only', () => {
+    expect(floorUploadAudiences('PHOTO')).toEqual(['OFFICE', 'FLOOR', 'PARTNER'])
+    expect(floorUploadAudiences('AUDIO')).toEqual(['OFFICE', 'FLOOR', 'PARTNER'])
+    for (const kind of ['ATTACHMENT', 'DOCUMENT', 'DESIGN', 'a kind of tomorrow']) expect(floorUploadAudiences(kind), kind).toEqual(['OFFICE', 'FLOOR'])
+  })
+
+  it('a paper waits while the floor reads it and the brand does not; the office\'s share ends it', () => {
+    const paper = { recordType: 'ChatGroup', kind: 'ATTACHMENT' }
+    expect(floorPaperWaits({ ...paper, visibility: floorUploadAudiences('ATTACHMENT') })).toBe(true)
+    expect(floorPaperWaits({ ...paper, visibility: ['OFFICE', 'FLOOR', 'PARTNER'] })).toBe(false)
+    expect(floorPaperWaits({ ...paper, visibility: ['OFFICE', 'PARTNER'] })).toBe(false)
+    // The office's own file (no FLOOR mark) waits for nobody.
+    expect(floorPaperWaits({ ...paper, visibility: ['OFFICE'] })).toBe(false)
+  })
+
+  it('a photo or a voice message never waits, nor a paper of a chat the brand is not in (a basket\'s, a room\'s)', () => {
+    expect(floorPaperWaits({ recordType: 'ChatGroup', kind: 'PHOTO', visibility: ['OFFICE', 'FLOOR'] })).toBe(false)
+    expect(floorPaperWaits({ recordType: 'ChatGroup', kind: 'AUDIO', visibility: ['OFFICE', 'FLOOR'] })).toBe(false)
+    for (const recordType of ['WorkOrder', 'FloorRoom', 'TeamRoom']) expect(floorPaperWaits({ recordType, kind: 'ATTACHMENT', visibility: ['OFFICE', 'FLOOR'] }), recordType).toBe(false)
+  })
+
+  it('the words at each door: the floor in three languages, the office and the brand in two; the brand\'s say nothing of the file', () => {
+    for (const locale of ['en', 'it', 'ur'] as const) expect(PAPER_WAITS_WORDS.floor[locale].length, locale).toBeGreaterThan(10)
+    for (const locale of ['en', 'it'] as const) {
+      expect(PAPER_WAITS_WORDS.office[locale].length, locale).toBeGreaterThan(10)
+      expect(PAPER_WAITS_WORDS.portal[locale].length, locale).toBeGreaterThan(10)
+      expect(PAPER_WAITS_WORDS.portal[locale]).not.toMatch(/pdf|word|excel|floor|reparto|customer|cliente/i)
+    }
   })
 })
 

@@ -1,4 +1,5 @@
 import { lettersOf, toneOf, type Face } from './faces'
+import type { FloorWords } from './floor-chat'
 import type { ChatWords } from './words'
 
 /**
@@ -13,7 +14,9 @@ import type { ChatWords } from './words'
  *   faces      a floor person as the office and the brand see them: side FACTORY, the shown name, role "Factory floor", no account
  *              (no user id: no profile, never mentionable), never hidden
  *   files      what of a bridge's files reaches the floor: photos and voice messages at once; any other file only when the office
- *              shared it with the floor (its FLOOR mark); a file marked as showing prices never
+ *              shared it with the floor (its FLOOR mark); a file marked as showing prices never. The mirror, what of a floor person's
+ *              files reaches the BRAND: a photo and a voice message at once; a PAPER (a PDF, a Word or Excel paper, a CSV, a text) waits
+ *              for the office (it can show another brand's goods: the brand wall) until the office shares it with the customer
  * Nothing here reads a database.
  */
 
@@ -93,6 +96,9 @@ export function floorMemberFace(member: { readonly id: string; readonly shownNam
 
 // ---- files -----------------------------------------------------------------------------------------------------------------------
 
+/** The kinds that go between the floor and the brand at once, both ways (a photo, a voice message); every other kind waits for the office. */
+const goesAtOnce = (kind: string): boolean => kind === 'PHOTO' || kind === 'AUDIO'
+
 /**
  * Does a file of a bridge reach its floor people (the Owner's pick in N23: "photos and voice reach the floor at once; other files only
  * after the office ticks Show to the floor")? A photo or a voice message: yes; any other kind: only with its FLOOR mark; a file marked as
@@ -100,5 +106,36 @@ export function floorMemberFace(member: { readonly id: string; readonly shownNam
  */
 export function bridgeFileReachesFloor(file: { readonly kind: string; readonly visibility: readonly string[]; readonly priced: boolean }): boolean {
   if (file.priced) return false
-  return file.kind === 'PHOTO' || file.kind === 'AUDIO' || file.visibility.includes('FLOOR')
+  return goesAtOnce(file.kind) || file.visibility.includes('FLOOR')
 }
+
+/**
+ * Who a floor person's file of a bridge is shared with when it is sent (the mirror of bridgeFileReachesFloor): a photo or a voice message
+ * with the office, the floor and the brand, at once; a paper with the office and the floor only — a PDF from the floor can show another
+ * brand's goods, so the office lets it out (it shares the file with the customer: the file's PARTNER mark, PUT /files/:id/visibility).
+ */
+export function floorUploadAudiences(kind: string): readonly ('OFFICE' | 'FLOOR' | 'PARTNER')[] {
+  return goesAtOnce(kind) ? ['OFFICE', 'FLOOR', 'PARTNER'] : ['OFFICE', 'FLOOR']
+}
+
+/**
+ * Does a file of a chat with the brand still wait for the office: a paper the floor reads and the brand does not (no PARTNER mark)? Until
+ * then the brand is given nothing of it: no name, no size, no id, no count, no download.
+ */
+export function floorPaperWaits(file: { readonly recordType: string; readonly kind: string; readonly visibility: readonly string[] }): boolean {
+  return file.recordType === 'ChatGroup' && !goesAtOnce(file.kind) && file.visibility.includes('FLOOR') && !file.visibility.includes('PARTNER')
+}
+
+/** The words of a waiting paper, at each door: the floor (on the leader's own bubble), the office (on the file) and the brand (neutral). */
+export const PAPER_WAITS_WORDS: Readonly<{ floor: FloorWords; office: ChatWords; portal: ChatWords }> = Object.freeze({
+  floor: {
+    en: 'This paper waits for the office. The customer gets it after the office checks it.',
+    it: "Questo documento aspetta l'ufficio. Il cliente lo riceve dopo il controllo dell'ufficio.",
+    ur: 'یہ کاغذ دفتر کا انتظار کر رہا ہے۔ دفتر کی جانچ کے بعد گاہک کو ملے گا۔',
+  },
+  office: {
+    en: 'The customer does not see this paper yet. Check it, then share it with the customer.',
+    it: 'Il cliente non vede ancora questo documento. Controllalo, poi condividilo con il cliente.',
+  },
+  portal: { en: 'A file waits for the office.', it: "Un file aspetta l'ufficio." },
+})
