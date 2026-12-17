@@ -53,7 +53,7 @@ describe('the office’s door', () => {
       const card = cardOf(index)
       const text = textOf(cardHtml({ ...card, files: card.files.map((file) => ({ ...file, mayShow: undefined })) }))
       expect(text).not.toMatch(/Show to the (brand|floor)/)
-      if (index === 5) expect(text).toContain('waits for')
+      if (index === 5) expect(text).toContain('does not see this paper yet')
     }
   })
   it('as Sales: the read of the thread carries both marks to the card, and both buttons press the chat\'s own route, with the file\'s version', async () => {
