@@ -124,6 +124,7 @@ import { seedOrderWorkflow } from './testing/order-workflow' // owb-b1
 import { seedFloorBaskets } from './testing/floor-baskets' // owb-fl0
 import { seedTeamDay } from './testing/team-day' // owb-fl-lm4
 import { seedHoldPass } from './testing/hold-pass' // owr-s5-c15 (#2671)
+import { seedSalesOrderStepSet } from './testing/sales-order-step-set' // N16 (s3-steps)
 import { seedOrderStructures } from './testing/order-structures' // owb-ssw
 import { seedProductRoutes } from './testing/product-routes' // owb-pd2w
 import { seedOwrChatRest } from './testing/owr-chat-rest' // owr-b-1 DB-A
@@ -496,6 +497,14 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
     return { ...copy, siteId: site!.id }
   }
   // ---- end owr-b-1 DB-A
+  // ---- N16 (s3-steps, …_sales_order_step_set_guards): a hand step starts standing and keeps its order's real step of the moment: the
+  // copy of the first row (an ended one) loses its end and takes the order's status now (no row stands on it: testing/sales-order-step-set.ts).
+  if (model === 'SalesOrderStepSet') {
+    const [order] = await admin(`SELECT status::text AS status FROM "SalesOrder" WHERE "tenantId" = $1::uuid AND id = $2::uuid`, [copy.tenantId, copy.orderId])
+    expect(order, "the hand step's order (testing/sales-order-step-set.ts)").toBeDefined()
+    return { ...copy, factStatusAtSet: order!.status, endedAt: null, endedHow: null, endedById: null }
+  }
+  // ---- end N16
   if (model !== 'OrderBrandPrice' || copy.salesOrderLineId === null || copy.salesOrderLineId === undefined) return copy
   const [free] = await admin(
     `SELECT l.id::text AS id FROM "SalesOrderLine" l
@@ -931,6 +940,11 @@ beforeAll(async () => {
   await seedHoldPass({ db: factory, namespace: 'iso-a' })
   await seedHoldPass({ db: factory, namespace: 'iso-b' })
   // ---- end owr-s5-c15
+  // ---- N16 (s3-steps, …_sales_order_step_set_guards): two ended hand steps of SEED-SO-0001, one shown to P1 and one not, in each
+  // tenant (testing/sales-order-step-set.ts).
+  await seedSalesOrderStepSet({ db: factory, namespace: 'iso-a' })
+  await seedSalesOrderStepSet({ db: factory, namespace: 'iso-b' })
+  // ---- end N16
   // ---- owb-ssw (order workflow build, S3 schema wave "structures + units"; no CLI seed change): a design page of SEED-SO-0002,
   // company A's structure "Seed jackets" (team L1-A, the office member), rule 1 (P1, JACKET), SEED-SO-0002's structure by hand,
   // its BLK line's kept structure and the scan code's place on the design page, in each tenant (testing/order-structures.ts; the
@@ -1504,6 +1518,7 @@ it('covers every classified table and every runtime role', () => {
     'SalesOrderLineRoute', // owb-pd2w
     'SalesOrderLineSize',
     'SalesOrderMilestone',
+    'SalesOrderStepSet', // N16 (s3-steps)
     'SalesSettings',
     'SampleComment',
     'SampleMeasurement',

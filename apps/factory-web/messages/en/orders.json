@@ -4080,10 +4080,10 @@
       "money": "Invoices and payments",
       "door": {
         "stock": "Warehouse › Stock",
-        "work": "Production › Baskets",
+        "work": "Production › Baskets board",
         "shipments": "Warehouse › Shipments",
         "ddt": "Warehouse › Shipments › the shipment",
-        "money": "Money › Invoices"
+        "money": "Finance › Invoices"
       }
     },
     "why": "Why?",

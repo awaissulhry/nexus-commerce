@@ -2,7 +2,7 @@
 
 import { StepWindow } from '../../step/StepWindow' // N16
 import { oneCustomerOf, stepOrderOfRow } from './step-rows' // N16
-Link from 'next/link' // owr-s2-7: Prices ›
+import Link from 'next/link' // owr-s2-7: Prices ›
 import { useEffect, useRef, useState } from 'react'
 import type { PreferencesValue } from '@nexus/ui/patterns'
 import { PreferencesModal } from '../../../../../lib/i18n/ds-parts'

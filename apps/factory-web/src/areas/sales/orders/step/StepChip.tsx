@@ -8,7 +8,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { isApiError } from '../../../../lib/api/errors'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { undoOrderStep, undoStepGroup } from './api'
-import { handChipOf, sayText, stepKey, type StandingHand } from './model'
+import { handChipOf, sayText, stepKey, type HandChip, type StandingHand } from './model'
 import './step.css'
 
 /**
@@ -27,14 +27,18 @@ export interface StepChipProps {
   readonly line?: boolean
 }
 
-export function StepChip({ order, may, onUndone, line = false }: StepChipProps) {
+/** Nothing stands: nothing is drawn and nothing is asked of the session (the page's view draws outside the office layout too). */
+export function StepChip(props: StepChipProps) {
+  const chip = handChipOf(props.order.stepByHand, props.may)
+  return chip ? <StandingStep {...props} chip={chip} /> : null
+}
+
+function StandingStep({ order, chip, onUndone, line = false }: StepChipProps & { readonly chip: HandChip }) {
   const t = useT('orders')
   const locale = useLocale()
   const api = useOfficeApi()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const chip = handChipOf(order.stepByHand, may)
-  if (!chip) return null
   const say = (key: string, params?: Record<string, string | number>) => t(key, params)
   const facts = t(chip.facts)
   const undo = async () => {

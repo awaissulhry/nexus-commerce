@@ -1,7 +1,10 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import en from '../../../../../messages/en/orders.json'
 import it_ from '../../../../../messages/it/orders.json'
 import { actWordsOf, changesOf, handChipOf, keepsOf, manyDoneWords, sayText, stepCardsOf, stepHeld, stepOffered, stepPlanOf, type StepOrder } from './model'
+import { StepChip } from './StepChip'
 import { factsOfRow, handOfRow, oneCustomerOf, stepRowsPlanOf } from '../list/office-sheet/step-rows'
 import { barAllowed, barHeld, NO_BAR_CAN } from '../list/sheet/bar'
 
@@ -56,6 +59,11 @@ describe('N16: Move to a step — the window', () => {
     expect(handChipOf(hand, false)?.undo).toBeNull()
     expect(handChipOf({ ...hand, group: { id: 'g1', standing: 3 } }, true)?.undo).toEqual({ key: 'stepByHand.undoGroup', params: { count: 3 } })
     expect(handChipOf(null, true)).toBeNull()
+  })
+
+  it('no hand step stands: the chip and the Where line draw nothing and ask nothing of the session (the page draws outside the office layout)', () => {
+    for (const stepByHand of [undefined, null])
+      for (const line of [false, true]) expect(renderToStaticMarkup(createElement(StepChip, { order: { id: 'o1', version: 1, stepByHand }, may: true, onUndone: () => undefined, line }))).toBe('')
   })
 
   it('every word is in both languages', () => {

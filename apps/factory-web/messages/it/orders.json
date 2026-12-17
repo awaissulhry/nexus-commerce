@@ -4080,10 +4080,10 @@
       "money": "Fatture e pagamenti",
       "door": {
         "stock": "Magazzino › Giacenze",
-        "work": "Produzione › Cesti",
+        "work": "Produzione › Tabellone dei cesti",
         "shipments": "Magazzino › Spedizioni",
         "ddt": "Magazzino › Spedizioni › la spedizione",
-        "money": "Soldi › Fatture"
+        "money": "Amministrazione › Fatture"
       }
     },
     "why": "Perché?",

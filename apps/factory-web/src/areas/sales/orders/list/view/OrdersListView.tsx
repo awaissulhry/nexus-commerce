@@ -2,7 +2,7 @@
 
 import { StepWindow } from '../../step/StepWindow' // N16 (Session 3)
 import { stepSetOpen } from '@nexus/factory-domain/sales/orders/step-set' // N16
-{ useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ExternalLink, Filter, MoreHorizontal, Plus, Search } from 'lucide-react'
 import { Ruler } from 'lucide-react' // F-SA-221: the made-to-measure mark
