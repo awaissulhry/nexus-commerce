@@ -585,7 +585,8 @@ describe('owb-po-lm2e: the New order window, final round', () => {
     expect(css).toContain('.nds-modal.fw-wsh:has(.fw-odw):not(:has(.fw-odw-askfoot)) > .nds-modal-f > :not(.fw-odw-addlines, :last-child) { display: none; }')
     expect(css).toContain('.fw-odw > .fw-odw-phoneend { display: flex;')
     const win = source('./view/DraftWindow.tsx')
-    expect(win).toMatch(/phoneEnd=\{\s*<>\s*\{stillOpen\}\s*\{model\.side\.draft \? askDelete : null\}/)
+    // Session 2 PR 2 (pin moved): what holds Send stands there too, first, in words.
+    expect(win).toMatch(/phoneEnd=\{\s*<>\s*\{holds\}\s*\{stillOpen\}\s*\{model\.side\.draft \? askDelete : null\}/)
     expect(win).toMatch(/className="fw-odw-addlines" onClick=\{gridDoor\.addLines\}/)
   })
 

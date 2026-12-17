@@ -51,7 +51,8 @@ describe('walk 107 — Still open: ONE row per field, a press puts the cursor in
   })
 
   it('a row of Still open takes you to its cell in the grid', () => {
-    expect(CELL_OF_FIELD).toEqual({ model: 'product', material: 'material', sizes: 'size', pieces: 'pieces' })
+    // Session 2 PR 2 (pin moved): + the two fields only the foot's "Show me" goes to (a colour no longer sold, a price that changed).
+    expect(CELL_OF_FIELD).toEqual({ model: 'product', material: 'material', sizes: 'size', pieces: 'pieces', colour: 'colour', price: 'price:factory' })
     expect(source('../../portal/customer/neworder/NewOrderPage.tsx')).toContain('stillOpen: windowEntries, openCount: windowEntries.length')
   })
 
