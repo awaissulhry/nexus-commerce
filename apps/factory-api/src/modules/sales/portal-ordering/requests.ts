@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
-import { startWithLastColumns } from '../own-columns/carry' // owb-po-lms3: a new draft starts with the last order's own columns
+import { startWithLastColumns, startWithLastLayout } from '../own-columns/carry' // owb-po-lms3: a new draft starts with the last order's own columns; s2-grid: and layout
 // owb-po-lms2: the lines' small pictures — the portal order record's read and rule (lms1, B-SA-046d's shape).
 import { linePictureKey, portalLinePictureFiles, smallAddresses } from '../../product/images/small-pictures'
 import { systemCallerOf as linePictureCaller } from '../../../platform/files/files'
@@ -60,6 +60,9 @@ import { choiceProblems, choicesOf, type DraftChoice } from '@nexus/factory-doma
 import { draftStillOpen, shipToInUseOf, writeChoices } from './people'
 import { dayText, dayValue, iso, lockRequest, priceOrNull, readDraftFiles, readLines, readRequest, REQUEST_COLUMNS, type DraftFileRow, type LineRow, type Reader, type RequestRow } from './store'
 import { catalogueLines, isCatalogueLine, ownWordsOf, type CatalogueLineRow } from './store' // B-CP-005
+import { gridFieldsOf } from './store' // s2-grid
+import { dropEmptyRowsInCommand } from './empty-rows' // s2-grid
+import { layoutView } from './grid-schemas' // s2-grid
 // B-TH-304: the customer's own order numbers in the catalogue door (pick A).
 import { customerNumberOf, type CustomerNumber } from '@nexus/factory-domain/sales/customer-numbers'
 import { requestYourNumber } from './your-number' // owr-s2-22: a sent request's "Your order n" (the ONE rule)
@@ -315,6 +318,7 @@ function lineView(line: CatalogueLineRow, catalogue: CustomerCatalogue, source: 
   const range = style?.range ?? []
   const ordered = [...sizes].sort((a, b) => (range.indexOf(a.size) === -1 ? 999 : range.indexOf(a.size)) - (range.indexOf(b.size) === -1 ? 999 : range.indexOf(b.size)))
   return {
+    ...gridFieldsOf(line), // s2-grid: the row key and the line's own delivery address
     id: line.id,
     seq: line.seq,
     version: line.version,
@@ -461,6 +465,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       words: REQUEST_STATUS_WORDS[row.status as RequestStatus],
       source: row.source as RequestSource,
       subject: row.subject, // od-s s.3 (addendum R2): the draft's title
+      lineLayout: layoutView(row.lineLayout), // s2-grid: the lines grid's layout of this draft
       customerRef: row.customerRef,
       shipToAddressId: row.shipToAddressId,
       requestedDate: dayText(row.requestedDate),
@@ -748,7 +753,8 @@ export async function startDraftInCommand(tools: CommandTools, start: DraftStart
   })
   // owb-po-lms3: it starts with the own columns of the customer's last order or draft (only the columns, never a value).
   const ownColumnIds = await startWithLastColumns(tools.tx, { id, companyId, partyId }, userId, tools.now)
-  tools.audit({ action: 'portalOrdering.createDraft', recordType: 'PortalOrderRequest', recordId: id, companyId, after: { status: 'DRAFT', source, ...headerData(header), shipToAddressId: shipTo, ...(ownColumnIds.length > 0 ? { ownColumnIds } : {}), ...(start.door === 'office' ? { byOffice: true } : {}), ...(start.audited ?? {}) } })
+  const lastLayout = await startWithLastLayout(tools.tx, { id, partyId }) // s2-grid (D4): and with the last lines grid layout
+  tools.audit({ action: 'portalOrdering.createDraft', recordType: 'PortalOrderRequest', recordId: id, companyId, after: { status: 'DRAFT', source, ...headerData(header), shipToAddressId: shipTo, ...(ownColumnIds.length > 0 ? { ownColumnIds } : {}), ...(lastLayout ? { lastLayout: true } : {}), ...(start.door === 'office' ? { byOffice: true } : {}), ...(start.audited ?? {}) } })
   draftChanged(tools, { id, companyId, partyId }) // B-CP-071
   return id
 }
@@ -1356,6 +1362,7 @@ export async function sendRequest(app: FastifyInstance, request: FastifyRequest,
     if (current.partyId !== session.partyId || current.companyId !== session.company.id) throw new NotFoundError('Order request not found.')
     if (current.status !== 'DRAFT') throw new InvalidStateError('This request was already sent.')
     const day = businessDate(now)
+    await dropEmptyRowsInCommand(tools, current, session.userId) // s2-grid (N3): a row with no value is never sent
     const lines = await readLines(tx, [current.id])
     const people = await readPeople(tx, [current.id]) // B-CP-075
     const problems = (await sendProblems(tx, current, lines, day, reader.seesPrices, people)).filter((entry) => holdsSend(entry.code)) // od-s s.4

@@ -15,6 +15,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { stillOpenOf, type ConfirmTyped, type StillOpen } from '@nexus/factory-domain/sales/portal-ordering/still-open'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { dayText } from './store'
+import { gridFieldsOf } from './store' // s2-grid
 
 /**
  * B-CP-075 (customer page plan C5; 12 §2 parts 1 and 4; review A5, F1, F2): a draft's lines of the customer's own kinds — DESCRIBED
@@ -111,6 +112,7 @@ export function customLineView(line: LineRow & { readonly kind: CustomLineKind }
   const colourway = line.colourwayId ? catalogue.colourways.get(line.colourwayId) : undefined
   const garment = line.garmentType ? mtm.garmentTypes.find((type) => type.code === line.garmentType) : undefined
   return {
+    ...gridFieldsOf(line), // s2-grid: the row key and the line's own delivery address
     id: line.id,
     seq: line.seq,
     version: line.version,
