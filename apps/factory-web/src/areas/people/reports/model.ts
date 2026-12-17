@@ -1,6 +1,6 @@
 import type { SectionSpec } from '@nexus/ui/patterns'
 import { isApiError, issuePath } from '../../../lib/api/errors'
-import { formatNumber } from '../../../lib/i18n/format'
+import { formatBareMoney, formatNumber } from '../../../lib/i18n/format'
 import { INTL_LOCALE, type Locale } from '../../../lib/i18n/locales'
 import { hoursText, problemOf, type Words } from '../_shared/model'
 import type { AttendanceReport, DayCells, DayRecord, DifferenceCell, EarningsReport, EarningsWorkers, GroupFigures, GroupRow, MatchState, ReportGroup } from './api'
@@ -169,7 +169,7 @@ export const workerRows = (answer: EarningsWorkers): EarningsRow[] =>
   answer.workers.map((row) => ({ id: row.employeeId, label: row.code ? `${row.name} · ${row.code}` : row.name, people: null, pieces: row.pieces, earnings: row.earnings, makeUp: row.makeUp, share: row.makeUpSharePct, tooFew: false }))
 
 /** Minor units as an amount. The report names no currency, so none is drawn (a gap of the API, named in the notes). */
-export const amountText = (minor: number | null | undefined, locale: Locale): string => (minor === null || minor === undefined ? '—' : formatNumber(minor / 100, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+export const amountText = (minor: number | null | undefined, locale: Locale): string => (minor === null || minor === undefined ? '—' : formatBareMoney(minor / 100, locale)) // N18: noted, so the eye hides it
 
 export const shareText = (value: string | null | undefined, locale: Locale): string => {
   if (value === null || value === undefined || value === '') return '—'

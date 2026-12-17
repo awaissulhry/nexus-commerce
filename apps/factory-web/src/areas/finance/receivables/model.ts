@@ -1,6 +1,6 @@
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Locale } from '../../../lib/i18n/locales'
-import { formatLegalMoney, formatNumber } from '../../../lib/i18n/format'
+import { formatBareMoney, formatLegalMoney } from '../../../lib/i18n/format'
 import {
   AGEING_BUCKETS,
   AGEING_FILTERS,
@@ -387,6 +387,6 @@ export function ageingCsv(rows: readonly AgeingRow[], can: Pick<ReceivablesCan, 
  */
 export function moneyText(minor: number | null | undefined, currency: string | null, locale: Locale): string {
   if (minor === null || minor === undefined) return '—'
-  if (!currency) return formatNumber(minor / 100, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  if (!currency) return formatBareMoney(minor / 100, locale) // N18: noted, so the eye hides it
   return formatLegalMoney(minor / 100, currency, locale)
 }

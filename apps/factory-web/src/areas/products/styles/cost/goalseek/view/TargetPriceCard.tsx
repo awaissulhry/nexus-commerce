@@ -156,7 +156,7 @@ function GoalAnswer({ view, grains, money, pct, kind }: { view: GoalSeekView; gr
       <span className="fw-cs-goalstate">
         <Pill tone={state.tone}>{t(state.key)}</Pill>
       </span>
-      <MetricStrip metrics={metrics} />
+      <MetricStrip metrics={metrics} className="fw-money" /* N18: the margin figures hide with the amounts (lib/money-privacy) */ />
       {view.lines.length > 0 && (
         <>
           <h3 className="fw-cs-h3">{t('goal.lines')}</h3>

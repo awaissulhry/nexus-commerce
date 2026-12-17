@@ -262,7 +262,7 @@ function WishField({ ctx, row, cell, busy }: { ctx: AgreedContext; row: AgreedRo
         size="xs"
         affix="outside"
         prefix="€"
-        className="fw-agr-num"
+        className="fw-agr-num fw-money-input"
         fieldClassName="fw-agr-field"
         value={text}
         placeholder={t('cell.wish')}
@@ -328,7 +328,7 @@ export function MoneyField({ value, placeholder, label, busy, onCommit }: { valu
       size="xs"
       affix="outside"
       prefix="€"
-      className="fw-agr-num"
+      className="fw-agr-num fw-money-input"
       fieldClassName="fw-agr-field"
       value={text}
       placeholder={placeholder}

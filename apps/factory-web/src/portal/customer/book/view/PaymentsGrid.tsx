@@ -324,7 +324,7 @@ const SoldCell = memo(function SoldCell(params: Params) {
   if (!ctx.mayManage) return link.saleAmount == null ? <Dash /> : <span>{ctx.money(link.saleAmount)}</span>
   return (
     <span className="fw-bk-pin2">
-      <BookInput value={minorToTyped(link.saleAmount)} label={label} placeholder={t('pay.sellForPh')} prefix="€" inputMode="decimal" maxLength={24} className="fw-bk-num" cellKey={`${link.id}|sale`} onCommit={(typed) => ctx.onSale(row.customer, link, typed)} />
+      <BookInput value={minorToTyped(link.saleAmount)} label={label} placeholder={t('pay.sellForPh')} prefix="€" inputMode="decimal" maxLength={24} className="fw-bk-num fw-money-input" cellKey={`${link.id}|sale`} onCommit={(typed) => ctx.onSale(row.customer, link, typed)} />
     </span>
   )
 })

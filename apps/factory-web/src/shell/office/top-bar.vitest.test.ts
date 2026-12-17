@@ -192,6 +192,35 @@ describe('A6 — the phone top bar: F · Chat · bell · letters; the switcher a
   })
 })
 
+describe('N18 (the Owner, 2026-12-17) — the eye that hides every amount: before Chat; a window page\'s beside the theme; the phone keeps it', () => {
+  it('the main bar: the eye, then Chat, then the person (the bell between); one button, its name says what a press does', () => {
+    const bar = topBar(draw('owner', { panel: PANEL }))
+    expect(bar).toMatch(/<button type="button" aria-label="Hide amounts" aria-pressed="false" class="nds-tbtn fw-topbar-money">/)
+    expect(bar.match(/fw-topbar-money/g)).toHaveLength(1)
+    expect(bar.indexOf('fw-topbar-money')).toBeLessThan(bar.indexOf('fw-topbar-chat'))
+    expect(bar.indexOf('fw-topbar-chat')).toBeLessThan(bar.indexOf('fw-usermenu'))
+    expect(view).toContain('{moneyEye /* N18: before Chat */}')
+    expect(view.indexOf('{moneyEye /* N18: before Chat */}')).toBeLessThan(view.indexOf('<OfficeChatButton />'))
+  })
+
+  it('no money grain: no eye (the live shell sets moneyEye from the session)', () => {
+    const html = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'ds-words']) }, createElement(OfficeShellView, { model: { ...model('owner'), moneyEye: false } })))
+    expect(topBar(html)).not.toContain('fw-topbar-money')
+  })
+
+  it('a window page: the eye after the live notice, beside the theme button (it has no person menu)', () => {
+    const bar = topBar(draw('window'))
+    expect(bar).toContain('fw-topbar-money')
+    expect(bar.indexOf('fw-topbar-money')).toBeLessThan(bar.indexOf('theme. Switch'))
+    expect(view.indexOf('{moneyEye}')).toBeGreaterThan(view.indexOf('{liveStatus}'))
+  })
+
+  it('the phone keeps it in the bar (F · eye · Chat · bell · letters fits 390); pressed draws as the chips\' pressed state, by tokens', () => {
+    expect(phoneCss).not.toContain('fw-topbar-money')
+    expect(css).toMatch(/\.fw-topbar \.nds-tbtn\[aria-pressed='true'\] \{\s*background: var\(--nds-chrome-chip-active-bg\);\s*color: var\(--nds-chrome-chip-active-fg\);/)
+  })
+})
+
 describe('owr-b-3 W12 — a LIST head is its title (no Live, no Print, no Chat, no ⋯); "Updates paused" only while updates are lost', () => {
   const head = (html: string) => html.slice(html.indexOf('<div class="nds-workspace-subheader">'), html.indexOf('<main id="main-content"'))
   it('the Orders list while live: "Orders" and nothing else in its head (prototype: the title only)', () => {

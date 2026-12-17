@@ -51,6 +51,17 @@ describe('owb-po-lm5 — the top bar', () => {
     expect(initialsOf('  dario  ')).toBe('D')
   })
 
+  it('N18 (the Owner, 2026-12-17): the eye that hides every amount, before Chat, for a person who sees prices only; the phone keeps it', () => {
+    const html = draw('customer')
+    const bar = html.slice(html.indexOf('<header'), html.indexOf('</header>'))
+    expect(bar).toMatch(/<button type="button" aria-label="Hide amounts" aria-pressed="false" class="nds-tbtn fw-ptop-money">/)
+    expect(bar.indexOf('fw-ptop-money')).toBeLessThan(bar.indexOf('fw-ptop-chat'))
+    expect(bar.indexOf('fw-ptop-chat')).toBeLessThan(bar.indexOf('fw-ptop-bell'))
+    expect(draw('customer', 'it')).toContain('aria-label="Nascondi gli importi"')
+    expect(draw('supplier')).not.toContain('fw-ptop-money')
+    expect(css).not.toContain('fw-ptop-money') // no phone rule hides it: logo · customer · eye · Chat · bell · letters fits 390
+  })
+
   it('the search says "Search your orders… (your PO number works)" (it: voi)', () => {
     expect(draw('customer')).toContain('Search your orders… (your PO number works)')
     expect(draw('customer', 'it')).toContain('Cercate i vostri ordini…')

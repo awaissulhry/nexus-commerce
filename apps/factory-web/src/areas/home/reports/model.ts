@@ -1,5 +1,5 @@
 import { isApiError } from '../../../lib/api/errors'
-import { formatDate, formatNumber } from '../../../lib/i18n/format'
+import { formatBareMoney, formatDate, formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { REPORT_AREAS, type Grain, type LibraryReport, type ReportAbout, type ReportArea, type ReportColumn, type ResultGroup, type ResultRow } from './api'
 
@@ -148,7 +148,7 @@ export function cellText(column: Pick<ReportColumn, 'kind'>, value: CellValue, c
     case 'day':
       return formatDate(`${String(value).slice(0, 10)}T12:00:00Z`, { locale })
     case 'money':
-      return currency ? formatNumber(Number(value) / 100, locale, { style: 'currency', currency }) : formatNumber(Number(value) / 100, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      return currency ? formatNumber(Number(value) / 100, locale, { style: 'currency', currency }) : formatBareMoney(Number(value) / 100, locale) // N18: the bare one noted for the eye
     case 'percent':
       return `${formatNumber(Number(value), locale, { maximumFractionDigits: 1 })} %`
     default:

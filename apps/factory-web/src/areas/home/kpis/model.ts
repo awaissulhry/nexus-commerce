@@ -1,7 +1,7 @@
 import { draftProblems } from '@nexus/factory-domain/insights/kpis/checks'
 import { MEASURES } from '@nexus/factory-domain/insights/kpis/measures'
 import { isApiError, issuePath, type ApiError } from '../../../lib/api/errors'
-import { formatDate, formatNumber } from '../../../lib/i18n/format'
+import { formatBareMoney, formatDate, formatNumber } from '../../../lib/i18n/format'
 import { INTL_LOCALE, type Locale } from '../../../lib/i18n/locales'
 import { listAddress } from '../../../lib/records/record-links'
 import { recordsHref } from './drills'
@@ -233,7 +233,7 @@ export function valueText(unit: KpiUnit, value: string | null, currency: string 
   const number = valueNumber(unit, value)
   if (number === null) return null
   if (unit === 'MONEY') {
-    return currency ? formatNumber(number, locale, { style: 'currency', currency }) : formatNumber(number, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    return currency ? formatNumber(number, locale, { style: 'currency', currency }) : formatBareMoney(number, locale) // N18: the bare one noted for the eye
   }
   const text = formatNumber(number, locale, { maximumFractionDigits: DECIMALS[unit], minimumFractionDigits: unit === 'PERCENT' || unit === 'DAYS' ? 1 : 0 })
   return t(`valueOf.${unit}`, { value: text, count: number })
@@ -250,7 +250,7 @@ export function deltaText(unit: KpiUnit, current: string | null, previous: strin
   const size = Math.abs(change)
   if (unit === 'PERCENT') return t('delta.points', { sign, value: formatNumber(size, locale, { maximumFractionDigits: 1, minimumFractionDigits: 1 }) })
   if (unit === 'MONEY') {
-    const amount = currency ? formatNumber(size, locale, { style: 'currency', currency }) : formatNumber(size, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    const amount = currency ? formatNumber(size, locale, { style: 'currency', currency }) : formatBareMoney(size, locale) // N18: the bare one noted for the eye
     return t('delta.by', { sign, value: amount })
   }
   return t('delta.by', { sign, value: valueText(unit, String(size), null, t, locale) ?? '' })

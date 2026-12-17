@@ -71,8 +71,10 @@ function writeMoney(value: number, currency: string, locale: Locale, min: number
   try {
     parts = new Intl.NumberFormat(INTL_LOCALE[locale], { style: 'currency', currency, currencyDisplay, minimumFractionDigits: min, maximumFractionDigits: max }).formatToParts(value)
   } catch {
+    noteMark(currency) // N18: the eye hides `12.50 XYZ` too
     return `${new Intl.NumberFormat(INTL_LOCALE[locale], { minimumFractionDigits: min, maximumFractionDigits: max }).format(value)} ${currency}`
   }
+  for (const part of parts) if (part.type === 'currency') noteMark(part.value) // N18: every mark this writer writes
   if (locale !== 'en') return parts.map((part) => part.value).join('')
   // eur(): '€ ' + the number — a space after a sign that stands right before the number (a code like CHF has Intl's own space).
   return parts
@@ -94,6 +96,81 @@ export function formatMoney(value: number, currency: string, locale: Locale, opt
 export function formatLegalMoney(value: number, currency: string, locale: Locale, options?: MoneyOptions): string {
   const places = currencyPlaces(currency)
   return writeMoney(value, currency, locale, places, Math.max(places, options?.maximumFractionDigits ?? places), options?.currencyDisplay)
+}
+
+// ── N18: what the eye hides (lib/money-privacy) ───────────────────────────────────────────────────────────────────────────────
+
+/**
+ * N18 (the Owner, 2026-12-17: one eye button that hides every amount on the screen, for privacy). The screen mask
+ * (lib/money-privacy/mask.ts) hides EXACTLY what this writer writes, so the pattern lives here, next to `writeMoney`:
+ *  - a currency mark this writer wrote (it notes each one as it writes: `€`, `US$`, `£`, `CHF`, `JP¥`, `EUR`, a bad code's `XYZ`;
+ *    the usual currencies' marks are known before any amount is written) and a number, on the side the writer puts it:
+ *    `€ 560`, `-€ 5`, `CHF 12.50`, `18.450,50 €`, `12.50 XYZ`;
+ *  - a bare amount written by `formatBareMoney` (a screen that knows no currency): `18,450.00`.
+ * So `DDT 45`, `ISO 9001`, `12 pieces`, dates and order numbers stay. mask.vitest.test.ts holds the contract: a writer change the
+ * mask cannot read fails there.
+ */
+const MARKS = new Set<string>()
+const BARE = new Set<string>()
+/** The most bare amounts kept (the oldest go first): a fallback writes few. */
+const BARE_LIMIT = 5000
+const SEED_CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'JPY'] as const
+const SEED_DISPLAYS = ['symbol', 'narrowSymbol', 'code'] as const
+const unsigned = (text: string): string => text.replace(/^[-\u2212+]/, '')
+
+function noteMark(mark: string): void {
+  if (mark.trim() !== '') MARKS.add(mark)
+}
+
+/**
+ * An amount whose currency the screen does not know (a fallback branch, a report that names none): the number alone, with at
+ * least two places (`18,450.00`, `1200,50`) — and noted, so the eye hides it as it hides every marked amount. Money only.
+ */
+export function formatBareMoney(value: number, locale: Locale, options?: { readonly maximumFractionDigits?: number }): string {
+  const text = new Intl.NumberFormat(INTL_LOCALE[locale], { minimumFractionDigits: 2, maximumFractionDigits: Math.max(2, options?.maximumFractionDigits ?? 2) }).format(value)
+  const key = unsigned(text)
+  if (!BARE.has(key)) {
+    if (BARE.size >= BARE_LIMIT) BARE.delete(BARE.values().next().value as string)
+    BARE.add(key)
+  }
+  return text
+}
+
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const SIGN = '[-\\u2212+]?'
+const GAP = '[ \\u00a0\\u202f]?'
+const NUMBER = '\\d+(?:[.,]\\d+)*'
+/** A number with a decimal or group separator (a bare amount always has its two places). */
+const BARE_NUMBER = /(?<![\p{L}\p{N}.,])[-\u2212+]?\d+(?:[.,]\d+)+(?!\p{N})/gu
+let seeded = false
+let marked: { readonly size: number; readonly pattern: RegExp } | null = null
+
+/** The writer's marked amounts: a mark it wrote, then the number (`€ 560`, `CHF 12.50`), or the number, then the mark (`560 €`). */
+function markedPattern(): RegExp {
+  if (!seeded) {
+    // The usual currencies' marks, as this writer writes them, before the page wrote any (an amount drawn by the server's words).
+    seeded = true
+    for (const currency of SEED_CURRENCIES) for (const locale of ['en', 'it'] as const) for (const display of SEED_DISPLAYS) writeMoney(1, currency, locale, 0, 0, display)
+  }
+  if (marked === null || marked.size !== MARKS.size) {
+    const any = [...MARKS].sort((a, b) => b.length - a.length).map(escapeRegExp).join('|')
+    const before = `(?<![\\p{L}\\p{N}])${SIGN}(?<before>${any})(?<gapBefore>${GAP})${SIGN}${NUMBER}(?!\\p{N})`
+    const after = `(?<![\\p{L}\\p{N}.,])${SIGN}${NUMBER}(?<gapAfter>${GAP})(?<after>${any})(?![\\p{L}\\p{N}])`
+    marked = { size: MARKS.size, pattern: new RegExp(`${before}|${after}`, 'gu') }
+  }
+  return marked.pattern
+}
+
+/**
+ * Every amount this writer wrote in `text`, as `dots` with its currency mark where the writer put it (`€ ••••`, `•••• €`,
+ * `CHF ••••`; a sign goes with the amount); a bare amount as `dots` alone. The rest of the text is kept as it is.
+ */
+export function maskWrittenMoney(text: string, dots: string): string {
+  const masked = text.replace(markedPattern(), (...args: unknown[]) => {
+    const groups = args[args.length - 1] as { before?: string; gapBefore?: string; after?: string; gapAfter?: string }
+    return groups.before !== undefined ? `${groups.before}${groups.gapBefore ?? ''}${dots}` : `${dots}${groups.gapAfter ?? ''}${groups.after ?? ''}`
+  })
+  return BARE.size === 0 ? masked : masked.replace(BARE_NUMBER, (token) => (BARE.has(unsigned(token)) ? dots : token))
 }
 
 /** `28/10/2026` */

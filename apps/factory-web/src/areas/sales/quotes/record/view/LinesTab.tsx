@@ -254,7 +254,7 @@ function StyleBlockCard({ block, quote, model, actions, editable, depthItems = [
         ...(model.grains.margin
           ? [
               line && line.marginPct !== undefined ? (
-                <span key="m" className="fw-q-inline">
+                <span key="m" className="fw-q-inline fw-money" /* N18: hides with the amounts */>
                   {percent(line.marginPct, locale)}
                   {tone === 'warning' || tone === 'danger' ? <Tag tone={tone}>{t('lines.belowFloor')}</Tag> : null}
                 </span>
@@ -378,7 +378,7 @@ export function SummaryRail({ quote, model, actions, step }: { quote: QuoteDetai
         {model.grains.margin && (
           <div className={`fw-q-meter tone-${tone ?? 'neutral'}`}>
             <span className="fw-q-meter-label">{t('summary.margin')}</span>
-            <span className="fw-q-meter-value">
+            <span className="fw-q-meter-value fw-money" /* N18: the margin figures hide with the amounts */>
               {current.marginPct === null || current.marginPct === undefined
                 ? t('summary.marginUnknown')
                 : tone === 'success'
