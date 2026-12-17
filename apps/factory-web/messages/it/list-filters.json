@@ -49,7 +49,9 @@
     "none": "Senza data"
   },
   "field": {
+    "act": "Cosa",
     "approval": "Approvazione",
+    "basket": "Cesto",
     "blocked": "Bloccato",
     "blockedBy": "Bloccato da",
     "brand": "Marchio",
@@ -91,6 +93,7 @@
     "owner": "Persona",
     "part": "Parte",
     "period": "Periodo",
+    "person": "Persona",
     "place": "Posto",
     "priority": "Priorità",
     "product": "Prodotto",
