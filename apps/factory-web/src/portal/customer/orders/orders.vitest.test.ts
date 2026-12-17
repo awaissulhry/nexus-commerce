@@ -505,16 +505,15 @@ describe('F-SA-238 — the portal Documents tab: the customer’s own shared fil
   const draw = (locale: 'it' | 'en', model: Parameters<typeof OrderFilesBody>[0]['model']) =>
     renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(OrderFilesBody, { model, party: null, actions: {} })))
 
-  it('the customer’s own numbers, its groups, the library’s document words; no audience label, no also on, nothing counted, no choosing', () => {
+  it('the customer’s own numbers, one list (s3-files), the library’s document words; no audience label, no also on, nothing counted, no choosing', () => {
     const read = portalFilesRead(PORTAL_READ, 'Your order 12')
     expect(read.order.number).toBe('Your order 12')
     expect(read.groups.flatMap((group) => group.files).every((file) => file.audience === 'CUSTOMER_CAN_SEE' && file.alsoOn.length === 0 && file.alsoOnOther === 0)).toBe(true)
     for (const locale of ['en', 'it'] as const) {
       const html = draw(locale, { read, problem: null, selected: [], canShare: false, face: 'customer' })
-      // F-OF-101: the read's "Shipments & invoices" is split by the file's source — a shipment's papers under "Shipments".
-      for (const words of locale === 'en' ? ['Order &amp; thread', 'Order sheet.pdf', 'Delivery note'] : ['Ordine e conversazione', 'Documento di trasporto']) expect(html, words).toContain(words)
-      expect(html).toMatch(locale === 'en' ? />Shipments(<!-- -->)?\s/ : />Spedizioni(<!-- -->)?\s/)
-      expect(html).not.toContain(locale === 'en' ? 'Shipments &amp; invoices' : 'Spedizioni e fatture')
+      // s3-files (owner round 12-17, N31; pin moved on purpose): ONE list of tiles — no group heads; a library paper says what it is.
+      for (const words of locale === 'en' ? ['Order sheet.pdf', 'Delivery note'] : ['Order sheet.pdf', 'Documento di trasporto']) expect(html, words).toContain(words)
+      for (const head of locale === 'en' ? ['Order &amp; thread', '>Shipments', 'Shipments &amp; invoices'] : ['Ordine e conversazione', '>Spedizioni', 'Spedizioni e fatture']) expect(html, head).not.toContain(head)
       for (const never of ['Office only', 'Solo ufficio', 'Shared with the customer', 'Condiviso con il cliente', 'you cannot open', 'non puoi aprire', 'also on', 'anche su', 'type="checkbox"']) expect(html, never).not.toContain(never)
       expect(html).not.toContain('Returns')
     }

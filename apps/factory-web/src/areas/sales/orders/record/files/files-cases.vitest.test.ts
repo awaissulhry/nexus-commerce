@@ -32,15 +32,21 @@ describe('F-OF T.1 — the Files tab’s gallery cases', () => {
     for (const id of ids) for (const locale of LOCALES) expect(leftKeys(draw(id, locale), KEYS), `${id} ${locale}`).toEqual([])
   })
 
-  it('a working order: every group, a DDT inside its shipment (the annulled one folded), the replaced XML folded, a held upload, 3 asks', () => {
+  it('a working order: one list of tiles, the annulled DDT and the replaced XML say so and are never chosen, a held upload, 3 asks', () => {
     for (const locale of LOCALES) {
       const t = words(locale, 'record-thread-files-view')
-      const text = textOf(draw('of-full', locale))
+      const html = draw('of-full', locale)
+      const text = textOf(html)
       for (const shown of ['Size spec SEED-JKT-02.pdf', 'Logo embroidery.pdf', 'Tech pack SEED-JKT-02.pdf', 'Collar seam front.jpg', 'Inspection report QC-0007.pdf', 'DDT 12-2026.pdf', 'Proof of delivery SH-2026-0012.pdf', 'Return label RA-0002.pdf', 'Pattern size 54.pdf']) expect(text, `${locale} ${shown}`).toContain(shown)
-      // The annulled DDT and the replaced XML fold under their block ("Show 1 older"): not drawn until opened.
-      expect(text).not.toContain('DDT 11-2026.pdf')
-      expect(text).not.toContain('IT01234567890_FT45_old.xml')
-      expect(text).toContain(t('order.older.show', { count: 1 }))
+      // s3-files, pin moved (contract § 7: no groups, so no "Show 1 older" under a block): a paper kept by law is a tile that says so, with
+      // no box to choose it.
+      const tiles = html.split('<li ').filter((part) => part.includes('data-card-id='))
+      for (const [name, state] of [['DDT 11-2026.pdf', 'ANNULLED'], ['IT01234567890_FT45_old.xml', 'REPLACED']] as const) {
+        const tile = tiles.filter((part) => part.includes(`title="${name}"`))
+        expect(tile.length, `${locale} ${name}`).toBe(1)
+        expect(textOf(`<li ${tile[0]}`), `${locale} ${name}`).toContain(t(`order.state.${state}`))
+        expect(tile[0], `${locale} ${name}`).not.toContain('type="checkbox"')
+      }
       expect(text).toContain(words(locale, 'file-asks')('band.title'))
     }
   })
@@ -57,13 +63,14 @@ describe('F-OF T.1 — the Files tab’s gallery cases', () => {
     expect(textOf(draw('of-full'))).toContain('Order confirmation v2.pdf')
   })
 
-  it('the Owner’s choice: Download 3 · Who can see 3… · the bar’s ⋯ (Delete 3…) · one Clear', () => {
+  it('the Owner’s choice: Download 3 · one Clear; no "Who can see 3…", no ⋯ on the bar', () => {
     for (const locale of LOCALES) {
       const t = words(locale, 'record-thread-files-view')
       const html = draw('of-chosen-owner', locale)
       expect(textOf(html)).toContain(t('bulk.download', { count: 3 }))
-      expect(textOf(html)).toContain(t('acts.bulk.who', { count: 3 }))
-      expect(html).toContain(`aria-label="${t('acts.bulk.more')}"`)
+      // s3-files, pin moved (contract § 7): the bar is "Download N · Remove N" (Remove only with its door: files-tab.vitest.test.ts).
+      expect(textOf(html)).not.toContain(t('acts.bulk.who', { count: 3 }))
+      expect(html).not.toContain(`aria-label="${t('acts.bulk.more')}"`)
       expect(html.split(`>${t('bulk.clear')}<`).length - 1).toBe(1)
     }
   })

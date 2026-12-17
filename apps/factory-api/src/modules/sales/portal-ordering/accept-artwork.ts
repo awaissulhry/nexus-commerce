@@ -5,6 +5,7 @@ import { ApiError } from '../../../core/errors'
 import { prepareFileCopy, recordGeneratedFile, type PreparedGeneratedFile } from '../../../platform/files/files'
 import type { FileAudience } from '../../../platform/files/rules'
 import type { FilesRuntime } from '../../../platform/files/service'
+import { LIVE_FILE_STATUS } from '../../../platform/files/live' // s3-files (N11)
 
 /**
  * B-CP-077 (customer page plan C5, 12 §9 B-CP-062: "ARTWORK onto the order lines"): the customer's logos on its request carried to
@@ -50,7 +51,7 @@ export async function carryArtwork(files: () => FilesRuntime, caller: CommandCal
   const requestLineIds = made.lines.map((entry) => entry.requestLineId)
   const logos = await caller.withClient((client) =>
     client.storedFile.findMany({
-      where: { category: 'ARTWORK', status: { not: 'DELETED' }, supersededAt: null, OR: [{ recordType: 'PortalOrderRequest', recordId: request.id }, ...(requestLineIds.length > 0 ? [{ recordType: 'PortalOrderRequestLine', recordId: { in: requestLineIds } }] : [])] },
+      where: { category: 'ARTWORK', status: LIVE_FILE_STATUS /* s3-files: a removed logo is not carried */, supersededAt: null, OR: [{ recordType: 'PortalOrderRequest', recordId: request.id }, ...(requestLineIds.length > 0 ? [{ recordType: 'PortalOrderRequestLine', recordId: { in: requestLineIds } }] : [])] },
       select: { id: true, recordType: true, recordId: true, originalName: true, status: true, visibility: true },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     }),

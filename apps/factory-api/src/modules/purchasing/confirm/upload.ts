@@ -63,7 +63,7 @@ async function answerableOrder(request: FastifyRequest) {
   return { link, order }
 }
 
-const fileOf = (file: { id: string; originalName: string; sizeBytes: number; status: 'PENDING_UPLOAD' | 'AVAILABLE' | 'QUARANTINED' | 'DELETED' }) => ({ id: file.id, originalName: file.originalName, sizeBytes: file.sizeBytes, status: file.status })
+const fileOf = (file: { id: string; originalName: string; sizeBytes: number; status: 'PENDING_UPLOAD' | 'AVAILABLE' | 'QUARANTINED' | 'DELETED' | 'REMOVED' /* s3-files */ }) => ({ id: file.id, originalName: file.originalName, sizeBytes: file.sizeBytes, status: file.status })
 
 /** POST /link/purchase-order/confirmation. */
 export async function announceConfirmation(request: FastifyRequest, body: ConfirmationUpload) {

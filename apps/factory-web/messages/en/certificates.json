@@ -569,7 +569,8 @@
   "fileStatus": {
     "AVAILABLE": "Available",
     "QUARANTINED": "Held by the virus check",
-    "PENDING": "Being sent"
+    "PENDING": "Being sent",
+    "REMOVED": "Removed"
   },
   "write": {
     "conflict": "Someone changed the certificate in the meantime: it has been read again.",

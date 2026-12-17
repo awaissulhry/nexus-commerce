@@ -599,6 +599,8 @@ model Site {
   // owr-s5-c15-fold: the holds passed on its floor.
   holdPasses            HoldPass[]             @relation("HoldPassSite")
   floorSuggestions      FloorSuggestion[]      @relation("FloorSuggestionSite")
+  // S5 N26 baskets.prisma (owner round 2026-12-17): who had which basket, at it.
+  basketTracks          BasketTrack[]          @relation("BasketTrackSite")
   // owb-fl-lm4 baskets.prisma (S5 LM round): its teams' "People missing today" per day.
   teamDayMissing        TeamDayMissing[]       @relation("TeamDayMissingSite")
   // owr-b-1 chat.prisma (lane owr-, BASE schema wave 1): its floor chat "Floor · everybody" (one per site).

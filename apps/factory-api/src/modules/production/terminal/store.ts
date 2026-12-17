@@ -55,7 +55,7 @@ export async function readWorkOrderRows(db: Reader, workOrderId: string): Promis
 }
 
 /** The row a device sent under its client scan id (the unique key), or null. */
-export async function readByClient(db: Reader, deviceId: string, clientScanId: string): Promise<TimingScanRow | null> {
+export async function readByClient(db: Reader, deviceId: string | null, clientScanId: string): Promise<TimingScanRow | null> {
   return (await db.operationScan.findFirst({ where: { deviceId, clientScanId }, select: TIMING_COLUMNS })) as TimingScanRow | null
 }
 

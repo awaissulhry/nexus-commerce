@@ -569,7 +569,8 @@
   "fileStatus": {
     "AVAILABLE": "Disponibile",
     "QUARANTINED": "Trattenuto dal controllo antivirus",
-    "PENDING": "In invio"
+    "PENDING": "In invio",
+    "REMOVED": "Rimosso"
   },
   "write": {
     "conflict": "Qualcuno ha cambiato il certificato nel frattempo: è stato riletto.",

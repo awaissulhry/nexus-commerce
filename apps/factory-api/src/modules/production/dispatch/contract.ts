@@ -246,7 +246,12 @@ const assignmentView = output({
   version: z.number().int(),
 })
 
-const assignedAnswer = output({ assignment: assignmentView, overridden: z.boolean() })
+const assignedAnswer = output({
+  assignment: assignmentView,
+  overridden: z.boolean(),
+  /** S5 N25: the person every basket of the give came from — its Undo is the reassign back to them (POST …/:id/reassign with the answer's version); null: from nobody (its Undo is the take back) or from several. */
+  backTo: id().nullable(),
+})
 
 export const assignContract = defineContract({
   body: input({
@@ -283,6 +288,63 @@ export const takeBackContract = defineContract({
   params: assignmentParams,
   body: input({ version: z.number().int() }),
   response: { 200: output({ removed: id() }) },
+})
+
+// ---- S5 N25 (owner round 2026-12-17): take back any time, a whole order at once, its one Undo ------------------------------------
+
+const handReason = z.string().trim().min(3).max(500)
+const orderParams = input({ salesOrderId: id() })
+
+/** Take back any time (./withdraw.ts): the baskets named, or the whole give; `override`: another team's basket, with a reason. */
+export const withdrawContract = defineContract({
+  params: assignmentParams,
+  body: input({ version: z.number().int(), bundleIds: z.array(id()).min(1).max(DISPATCH_LIMITS.bundles).optional(), reason: handReason.optional(), override: overrideField().optional() }),
+  response: {
+    200: output({
+      /** The give's row when it is gone (it keeps no basket). */
+      removed: id().nullable(),
+      /** The give's row when it keeps baskets. */
+      assignment: assignmentView.nullable(),
+      takenBack: z.array(id()),
+    }),
+  },
+})
+
+/** A whole order to one person, step by step, in one command (./order-give.ts). On the floor: the leader's team's baskets. */
+export const orderGiveContract = defineContract({
+  params: orderParams,
+  body: input({ workerId: id(), teamId: id().optional(), overrideReason: overrideReason.optional(), note: z.string().trim().max(DISPATCH_LIMITS.note).optional(), override: overrideField().optional() }),
+  response: {
+    201: output({
+      /** The history group: the one Undo (POST /production/dispatch/give-groups/:groupId/undo). */
+      groupId: id(),
+      gives: z.array(output({ operationId: id(), bundleIds: z.array(id()), assignment: assignmentView, backTo: id().nullable() })),
+      /** Left out: ready to ship (nothing left to give). */
+      ready: z.array(id()),
+      /** Left out: this person has them today already. */
+      already: z.array(id()),
+    }),
+  },
+})
+
+export const orderWithdrawContract = defineContract({
+  params: orderParams,
+  body: input({ workerId: id(), reason: handReason.optional(), override: overrideField().optional() }),
+  response: {
+    200: output({
+      groupId: id(),
+      takenBack: z.array(id()),
+      removed: z.array(id()),
+      /** Gives that stay (their rows): a whole step that also holds another order's baskets. Each is taken back by itself. */
+      left: z.array(id()),
+    }),
+  },
+})
+
+/** The one Undo of a whole order given: what went back, and what changed since (it stays as it is). */
+export const giveGroupUndoContract = defineContract({
+  params: input({ groupId: id() }),
+  response: { 200: output({ undone: z.array(id()), changed: z.array(id()) }) },
 })
 
 const moveTarget = input({ stationId: id().nullable().optional(), lineId: id().nullable().optional(), workerId: id().nullable().optional(), unplaced: z.boolean().optional(), clearWorker: z.boolean().optional() })

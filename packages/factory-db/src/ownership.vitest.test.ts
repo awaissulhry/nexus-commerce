@@ -56,6 +56,7 @@ describe('model ownership', () => {
       'BasketFlag', // owb-fl0 (schema wave "floor baskets 2"): a basket's "Do this first" mark (baskets.json)
       'BasketMove', // owb-b1 (order workflow schema wave): a basket moved by hand (baskets.json)
       'BasketRouteEdit', // owb-b1: a step of one basket's route changed (baskets.json)
+      'BasketTrack', // S5 N26 (owner round 2026-12-17): who had which basket, append-only (baskets.json)
       'BomLine',
       'BomLineAlternate',
       'BomLineColour',
@@ -934,6 +935,8 @@ describe('model ownership', () => {
           'TeamDayMissing',
           // owr-s5-c15 (#2671): the floor person who let a basket work on under a hold (HoldPass), purpose PRODUCTION (as BasketFlag).
           'HoldPass',
+          // S5 N26 (owner round 2026-12-17): who had which basket — to, from and by whom (BasketTrack), purpose PRODUCTION (as BasketMove).
+          'BasketTrack',
         ].sort(),
       )
       const employee = map.find((entry) => entry.model === 'Employee')!

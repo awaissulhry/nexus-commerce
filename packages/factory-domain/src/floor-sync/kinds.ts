@@ -44,6 +44,8 @@ export const FLOOR_SYNC_KINDS = [
   // B-W2b-47: kept offline with the tablet's time: a report on someone's behalf (MES-099; the override stays online), a step
   // ticked (MES-102), a comment (MES-101: its photo goes up when the network is back, before the note is sent).
   'production.scan.onBehalf',
+  // S5 N25: a start on someone's behalf (the report's twin), kept offline with the device's time.
+  'production.scan.onBehalfStart',
   'production.checklist.tick',
   'production.floorNote.post',
   // B-W2b-49: a line's handover note written on the floor (design floor.supervisor: the line view works offline).
@@ -159,6 +161,7 @@ export const QUEUED_ACTIONS: Readonly<Record<FloorSyncKind, QueuedAction>> = Obj
   'production.scan.partial': { kind: 'production.scan.partial', permission: 'production.scan', numbers: null, what: 'Report the pieces done so far' },
   // B-W2b-47: the team leader's own right for a report on behalf; steps and notes are part of working a bundle.
   'production.scan.onBehalf': { kind: 'production.scan.onBehalf', permission: 'production.scan.behalf', numbers: null, what: "Report a bundle on someone's behalf" },
+  'production.scan.onBehalfStart': { kind: 'production.scan.onBehalfStart', permission: 'production.scan.behalf', numbers: null, what: "Start a bundle on someone's behalf" },
   'production.checklist.tick': { kind: 'production.checklist.tick', permission: 'production.scan', numbers: null, what: 'Tick a step of an operation' },
   'production.floorNote.post': { kind: 'production.floorNote.post', permission: 'production.scan', numbers: null, what: 'Post a comment or photo to a work order' },
   // B-W2b-49

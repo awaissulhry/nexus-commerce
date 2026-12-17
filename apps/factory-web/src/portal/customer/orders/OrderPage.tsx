@@ -44,6 +44,7 @@ import {
 import { bandProductionOf, mayAskChangeOf, orderBandOf } from './band'
 import { saveBytes, useOffline, usePortalOrderFiles } from './hooks'
 import { useFilesTabActs } from './files-tab' // owb-po-lm4
+import { usePortalFileTiles } from './files-tiles' // s3-files (N11, N31): the ONE files list's own doors
 // owr-s1-f14a (FINISH CHAT 11; P dl.js:80): the Files tab's ONE viewer — the office's hook (lib), on the customer's own files route.
 import { useOrderFileViewer } from '../../../lib/record-thread/files-view/use-order-file-viewer'
 import { orderSectionsOf, orderShownFilesOf } from '../../../lib/record-thread/files-view/model'
@@ -489,6 +490,9 @@ function OrderContainer({ id }: { id: string }) {
   useRememberPlace(record ? recordHref(frame.prefix, record.order.id) : null, record ? orderNameOf(record.order, locale, t) : null) // owr-b-59 (row 2): Back says "Your order 14"
   // owb-po-lm4: the Files tab's doors — Add a file… (on the order or one of its lines) and Download all, as the files read's `may` says.
   const filesActs = useFilesTabActs({ api, orderId: id, side: orderFiles.model.portal ?? null, held: preview ? t('held.preview') : offline ? t('held.offline') : null, reload: orderFiles.reload })
+  // s3-files (N11, N31): the ONE list's own doors — tick boxes, "Removed (n)" and Put back, Remove with Undo, Rename… / Replace… on your
+  // own files (the read's `canChange`), the tiles' previews.
+  const fileTiles = usePortalFileTiles({ api, orderId: id, read: orderFiles.model.read, reload: orderFiles.reload, held: preview ? t('held.preview') : offline ? t('held.offline') : null })
   // ---- end F-SA-238
   // ---- owr-s1-f14a (FINISH CHAT 11; P dl.js:80 `fileViewer`): a shared order file opens in the ONE viewer, as the office's — walked in the
   // tab's order (its customer face), each file through the files' OWN route only (GET /files/:id/download: the customer's shared files,
@@ -1494,7 +1498,7 @@ function OrderContainer({ id }: { id: string }) {
         changeHeld: changeHeldWords,
         pay,
         shipments,
-        files: { ...orderFiles.model, viewer: fileViewer.model }, // F-SA-238; owr-s1-f14a: + the ONE viewer
+        files: { ...orderFiles.model, ...fileTiles.model, viewer: fileViewer.model }, // F-SA-238; owr-s1-f14a: + the ONE viewer; s3-files: + the list's own
         sheets, // owr-s2-where
         filesActs: filesActs.model, // owb-po-lm4
         fileHeld,
@@ -1569,6 +1573,7 @@ function OrderContainer({ id }: { id: string }) {
             .catch(() => setNotice({ tone: 'danger', key: 'docs.downloadFailed' }))
         },
         onRetryFiles: orderFiles.reload,
+        fileTiles: fileTiles.actions, // s3-files
         onOrderMessage: (messageId: string) => chatAt({ type: 'SalesOrder', id, label: record ? orderNameOf(record.order, locale, t) : null }, messageId),
         // owr-s1-f14a (CHAT 11): the Files tab's ONE viewer ("Show in the chat" = onOrderMessage above: this order's own chat only).
         onViewerOpen: fileViewer.openAt,

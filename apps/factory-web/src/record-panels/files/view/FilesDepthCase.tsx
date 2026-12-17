@@ -38,7 +38,7 @@ const threadFileOf = (file: PanelFile, record: FilesDepthCaseModel['record']): T
   contentType: file.contentType,
   kind: file.kind,
   sizeBytes: file.sizeBytes,
-  status: file.status,
+  status: file.status === 'REMOVED' ? 'DELETED' : file.status, // s3-files (N11): a removed file reads as gone here
   quarantineReason: file.quarantineReason,
   visibility: file.visibility,
   partyId: file.partyId,

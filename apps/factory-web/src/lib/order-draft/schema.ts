@@ -71,8 +71,28 @@ export const draftFileSchema = z.object({
   status: z.string(),
   version: z.number(),
   createdAt: z.string(),
+  // s3-files (Session 3 PR 1, contract § 4 / § 9 "request twin"): who sent it and what this reader may change on it (absent: nothing)
+  from: z.object({ side: z.enum(['CUSTOMER', 'FACTORY']).nullable().optional().catch(undefined), name: z.string().nullable().optional().catch(undefined) }).optional().catch(undefined),
+  canChange: z.object({ rename: z.boolean(), replace: z.boolean(), remove: z.boolean() }).optional().catch(undefined),
 })
 export type DraftFile = z.infer<typeof draftFileSchema>
+
+// s3-files (Session 3 PR 1, contract § 9): one REMOVED file of the draft, as the order's own `?removed=true` read says it ("Removed (n)").
+const draftFileSide = z.object({ side: z.enum(['CUSTOMER', 'FACTORY']).nullable().optional().catch(undefined), name: z.string().nullable().optional().catch(undefined) })
+const removedDraftFileSchema = z.object({
+  id: z.string(),
+  lineId: z.string().nullable(),
+  name: z.string(),
+  kind: z.string(),
+  category: z.string().nullable(),
+  contentType: z.string(),
+  sizeBytes: z.number(),
+  status: z.string(),
+  removedAt: z.string(),
+  removedBy: draftFileSide.optional().catch(undefined),
+  canPutBack: z.boolean().optional().catch(undefined),
+  from: draftFileSide.optional().catch(undefined),
+})
 
 // ---- od- (THE SIMPLE ORDER START R1; 13-backend § 1a, § 3; addendum R1–R3): a row's sizing, its open options, who saved the draft
 // last and what is still open — every one optional (an older answer: absent). A shape this page cannot read is left out (`catch`).
@@ -252,6 +272,8 @@ export const requestSchema = z.object({
   // ---- F-CP-151 (B-CP-072): the draft's logos, references and measurement sheets (its own and its lines'), and whether files go
   // up here now — on live, until the virus scanner runs (D14, O7 not approved), they do not: the page says to e-mail them.
   files: z.object({ logos: z.array(draftFileSchema), references: z.array(draftFileSchema), sheets: z.array(draftFileSchema) }).optional(),
+  /** s3-files: its removed files, the last removed first (never a measurement sheet); absent or unreadable: none. */
+  removedFiles: z.array(removedDraftFileSchema).optional().catch([]),
   uploads: z.object({ open: z.boolean(), words: z.string().nullable() }).optional(),
   // ---- end F-CP-151
   // ---- F-CP-154 (B-CP-075): the lines in the customer's own words (with `lines`, one draft by seq) and made to measure for it (null

@@ -791,6 +791,7 @@
       "handover": "ہینڈ اوور نوٹ",
       "onBehalf_one": "کسی کی جگہ اندراج: {code} · {count} ٹھیک",
       "onBehalf_other": "کسی کی جگہ اندراج: {code} · {count} ٹھیک",
+      "onBehalfStart": "کسی کی جگہ شروع: {code}",
       "progress": "مشین رپورٹ کی پیش رفت",
       "repair": "{code} کی مرمت کا اسکین",
       "incident": "حادثے کی رپورٹ",

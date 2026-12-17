@@ -32,7 +32,8 @@ export async function pauseForSwitch(
     /** The act's own id (its row's or block's): the PAUSE's client id. */
     readonly actId: string
     readonly actorId: string
-    readonly deviceId: string
+    /** null: the office's Start for a person (S5 N25). */
+    readonly deviceId: string | null
     readonly deviceTime: Date | null
   },
 ): Promise<TimingScanRow | null> {
@@ -77,6 +78,6 @@ export async function pauseForSwitch(
     after: { workOrderId: header.id, bundleId: input.running.bundleId, operationId: input.running.workOrderOperationId, operationSeq: operation?.seq ?? 0, kind: 'PAUSE', pauseReasonCode: NO_REASON_PAUSE, workerId: row.workerId, stationId: row.stationId, clientScanId: row.clientScanId, switchedTo: { ...input.switchedTo } },
     reason: input.note,
   })
-  tools.emit(timedEvent(header, row, operation?.seq ?? 0, 0, 'FLOOR'))
+  tools.emit(timedEvent(header, row, operation?.seq ?? 0, 0, input.deviceId ? 'FLOOR' : 'OFFICE'))
   return row
 }

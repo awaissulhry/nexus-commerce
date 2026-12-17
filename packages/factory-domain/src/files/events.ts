@@ -118,7 +118,17 @@ export const events = [
   defineEvent({
     type: 'file.removed',
     context: 'files',
-    description: 'A file was deleted: the whole document, every version of it, with the reason in the audit.',
+    // s3-files (owner round 2026-12-17, N11): also when a person REMOVES a file of an order's family (its whole series and its copies
+    // there: the bytes stay, it can be put back) — every screen that reads the record's files re-reads them, as for a delete.
+    description: 'A file was deleted (the whole document, every version of it) or removed from an order\'s files (it can be put back), with the reason in the audit.',
+    payload: z.strictObject({ fileId: z.uuid(), recordType: z.string(), recordId: z.uuid(), fileIds: z.array(z.uuid()).max(500), partyId: livePartyId() }),
+    live: { permission: 'files.read', fields: ['recordType', 'recordId'] },
+  }),
+  // s3-files (N11): a removed file put back (its series and its copies in the order's family): the screens re-read the record's files.
+  defineEvent({
+    type: 'file.put_back',
+    context: 'files',
+    description: 'A file removed from an order\'s files was put back (every version of it, and its copies on the order).',
     payload: z.strictObject({ fileId: z.uuid(), recordType: z.string(), recordId: z.uuid(), fileIds: z.array(z.uuid()).max(500), partyId: livePartyId() }),
     live: { permission: 'files.read', fields: ['recordType', 'recordId'] },
   }),

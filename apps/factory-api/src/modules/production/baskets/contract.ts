@@ -247,6 +247,8 @@ export const homeRowView = output({
   restricted: z.boolean(),
   /** owr-s5-6 (F5; P/floor.js fState → fHold): its work is on hold — ONE "On hold" chip in the place of the state (it still cannot be worked). */
   onHold: z.boolean(),
+  /** S5 N25 (G1): the team leader gave it to this worker today ("Given to you"). */
+  givenToYou: z.boolean(),
 })
 
 export const homeView = output({
@@ -259,6 +261,8 @@ export const homeView = output({
    * "Got it" marks on the device; the phone hides the line once it was got there (nothing comes back to the server). Absent on the others.
    */
   forYou: z.array(output({ kind: z.enum(FOR_YOU_KINDS), bundleId: id().nullable(), code: z.string().nullable(), words: z.string(), at: instant(), picture: pictureView.nullable(), call: forYouCallView.nullable(), noteId: id().nullable().optional() })),
+  /** S5 N25 (G1): every basket given to this worker today, at any department (first on the phone); a basket here is in `here` too. */
+  given: z.array(homeRowView),
   here: z.array(homeRowView),
   comingNext: z.array(homeRowView),
 })

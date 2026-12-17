@@ -344,7 +344,10 @@ async function saveInCommand(tools: CommandTools, context: OfficeContext, order:
   for (const [index, row] of rows.entries()) {
     if (!row.sourceFileId) continue
     const file = files.get(row.sourceFileId)
-    if (!file || file.recordType !== 'SalesOrder' || file.recordId !== order.id || file.status === 'DELETED' || (file.partyId !== null && file.partyId !== order.partyId)) place.push({ path: `body/rows/${index}/sourceFileId`, message: BRAND_PRICE_WORDS.notAFile })
+    // s3-files (N11): a REMOVED file is no source either — only when the row names it now (a row kept as it was keeps its file: the
+    // database guard refuses it only when the link is set or changed).
+    const named = byKey.get(keyOf(row.lineId))?.sourceFileId !== row.sourceFileId
+    if (!file || file.recordType !== 'SalesOrder' || file.recordId !== order.id || file.status === 'DELETED' || (named && file.status === 'REMOVED') || (file.partyId !== null && file.partyId !== order.partyId)) place.push({ path: `body/rows/${index}/sourceFileId`, message: BRAND_PRICE_WORDS.notAFile })
   }
   if (place.length > 0) throw new ValidationError(place.length === 1 ? place[0]!.message : 'The customer\'s prices cannot be saved like this.', place)
   if (stale.length > 0) throw new StaleBrandPricesError(stale)

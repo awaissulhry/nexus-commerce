@@ -304,6 +304,8 @@ model WorkOrder {
   basketFlags         BasketFlag[]         @relation("BasketFlagWorkOrder")
   // owr-s5-c15-fold: the holds passed on its floor.
   holdPasses          HoldPass[]           @relation("HoldPassWorkOrder")
+  // S5 N26 baskets.prisma (owner round 2026-12-17): who had its baskets.
+  basketTracks        BasketTrack[]        @relation("BasketTrackWorkOrder")
 
   @@unique([tenantId, companyId, number])
   @@unique([tenantId, batchNumber])
@@ -796,6 +798,8 @@ model Bundle {
   basketFlags             BasketFlag[]       @relation("BasketFlagBundle")
   // owr-s5-c15-fold: the holds passed for it.
   holdPasses              HoldPass[]         @relation("HoldPassBundle")
+  // S5 N26 baskets.prisma (owner round 2026-12-17): who had it.
+  basketTracks            BasketTrack[]      @relation("BasketTrackBundle")
 
   @@unique([tenantId, code])
   @@unique([tenantId, clientEventId])

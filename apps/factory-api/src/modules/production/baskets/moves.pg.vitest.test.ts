@@ -152,6 +152,20 @@ describe('POST /production/baskets/move', () => {
     expect((await call('worker', 'POST', `/production/baskets/moves/${undone.groupId}/undo`, { clientEventId: clientId() })).statusCode).toBe(404)
     // The same undo again: the move is undone already, it stays.
     expect(await ok('worker', 'POST', `/production/baskets/moves/${answer.groupId}/undo`, { clientEventId: clientId() }, 201)).toMatchObject({ undone: 0, stay: 1 })
+    // S5 N26: who had which basket — the floor wrote one history row per act in its own command (insert only: it reads none back):
+    // MOVED (taken here, to 20 sew, by the worker on their phone, the move's group and BasketMove), then MOVE_UNDONE, a NEW row that
+    // ends it; the undo that undid nothing wrote nothing.
+    const track = (groupId: string) =>
+      admin(
+        `SELECT t.id::text AS id, t.act::text AS act, t."toOperationId"::text AS "to", t."byWorkerId"::text AS "by", t."byUserId"::text AS "byUser", t."deviceId"::text AS device, t."sourceType", t."endsId"::text AS ends,
+                t."partyId" IS NOT NULL AS "hasCustomer", m.kind::text AS "moveKind"
+           FROM "BasketTrack" t JOIN "BasketMove" m ON m.id = t."sourceId" WHERE t."groupId" = $1 AND t."bundleId" = $2`,
+        [groupId, A.bundle1],
+      )
+    const [movedRow] = await track(answer.groupId)
+    expect(movedRow).toMatchObject({ act: 'MOVED', to: A.sew, by: A.operator, byUser: null, device: A.phone, sourceType: 'BasketMove', ends: null, hasCustomer: true, moveKind: 'TAKEN_HERE' })
+    expect(await track(undone.groupId)).toEqual([expect.objectContaining({ act: 'MOVE_UNDONE', by: A.operator, device: A.phone, sourceType: 'BasketMove', ends: movedRow!.id, moveKind: 'UNDO' })])
+    expect(await admin(`SELECT id FROM "BasketTrack" WHERE "bundleId" = $1 AND act = 'MOVE_UNDONE'`, [A.bundle1])).toHaveLength(1)
   })
 
   it('BACK needs its reason (400) and the team leader (403); the leader moves back with a reason', async () => {
@@ -247,6 +261,10 @@ describe('owr-s5-ov-c4 — the quality inspector sends back (C41)', () => {
     expect(sent).toMatchObject({ moved: 1, stay: 0, baskets: [{ bundleId: A.bundle2, to: A.sew }] })
     expect(await counts()).toEqual(before)
     expect(await admin('SELECT kind::text AS kind, reason::text AS reason, "fromOperationId"::text AS "from", "toOperationId"::text AS "to" FROM "BasketMove" WHERE "groupId" = $1', [sent.groupId])).toEqual([{ kind: 'BACK', reason: 'REDO', from: A.qc, to: A.sew }])
+    // S5 N26: the history says it was SENT_BACK, from 30 QC to 20 sew, by the inspector on the phone.
+    expect(await admin(`SELECT act::text AS act, "operationId"::text AS "from", "toOperationId"::text AS "to", "byWorkerId"::text AS "by", "deviceId"::text AS device FROM "BasketTrack" WHERE "groupId" = $1`, [sent.groupId])).toEqual([
+      { act: 'SENT_BACK', from: A.qc, to: A.sew, by: A.operator, device: A.phone },
+    ])
     const [logged] = await audited(sent.groupId)
     expect(logged!.after).toMatchObject({ kind: 'BACK', reason: 'REDO', by: 'QUALITY' })
     expect(logged!.after.overridden).toBeUndefined()

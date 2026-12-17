@@ -64,7 +64,7 @@ export default defineRoutes('portal-sales-orders', manifest, async (app) => {
   app.get('/portal/sales-orders/:orderId/shipments', { schema: shipmentsContract }, async (request) => orderShipments(app, request, request.params.orderId, appClock(app).now()))
 
   // B-SA-037 (Sales page plan N9, P14): the order's Documents tab, grouped as the office's Files tab.
-  app.get('/portal/sales-orders/:orderId/files', { schema: portalOrderFilesContract }, async (request) => portalOrderFiles(app, request, request.params.orderId, appClock(app).now()))
+  app.get('/portal/sales-orders/:orderId/files', { schema: portalOrderFilesContract }, async (request) => portalOrderFiles(app, request, request.params.orderId, appClock(app).now(), request.query)) // s3-files: + ?removed=true
   // owb-po-lms1: ONE zip of what the Files tab lists; a file added on the order or one of its lines (two steps, as a draft's).
   app.post('/portal/sales-orders/:orderId/files/zip', { schema: portalOrderFilesZipContract }, async (request, reply) => portalOrderFilesZip(app, request, reply, request.params.orderId, appClock(app).now(), idempotencyKeyFrom(request)))
   app.post('/portal/sales-orders/:orderId/files', { schema: announceOrderFileContract }, async (request, reply) => reply.code(201).send(await announceOrderFile(processFiles(), app, request, request.params.orderId, request.body, idempotencyKeyFrom(request))))

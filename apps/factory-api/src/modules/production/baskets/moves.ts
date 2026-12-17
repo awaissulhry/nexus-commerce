@@ -26,6 +26,8 @@ import { asUnknownBasket, NOT_A_BASKET_WORDS, readEdits, readMoves } from './sto
 import type { Applied, QueuedEvent } from '../../../platform/floor-sync/kinds'
 import { moveBody, undoQueuedBody } from './contract'
 import { onlineTryOf } from './online-try'
+// S5 N26: who had which basket (the office's history), written in the move's own command.
+import { prefetchTrack, trackActs, type TrackAct } from '../history/track'
 
 /**
  * Moving baskets by hand (owb- order workflow, S5 fl2; build/briefs/owb-fl2.md step 2; LF _owb-fl-common.md § 1 D, § 2 settles 7,
@@ -145,6 +147,8 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
   if (input.reason === 'OTHER' && !note) throw new ValidationError('Say in a few words why.', [{ path: 'body/note', message: 'OTHER needs a few words.' }])
   const { rows, workOrders } = await basketsOf(caller, input.bundleIds, right)
   const orders = await ordersOf(caller, rows.map((row) => row.workOrderSizeId))
+  // S5 N26: the floor's history needs only the orders (read above); its steps, teams and people it reads in the command.
+  const floorPrefetch = context.audience === 'floor' ? { orders: new Map(rows.map((row) => [row.id, orders.get(row.workOrderSizeId) ?? null])), open: [] } : undefined
   const deviceTime = input.occurredAt ? parseInstant(input.occurredAt) : null
   const { result, replayed } = await command(caller, { name: 'production.baskets.move', idempotencyKey: key ?? keyOf(context, input.clientEventId), input: { ...input, bundleIds: rows.map((row) => row.id) }, ...(deviceTime ? { deviceTime } : {}) }, async (tools): Promise<MoveAnswer> => {
     const groupId = newId()
@@ -156,6 +160,8 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
     // owr-s5-ov-c4 (C41): the baskets the quality inspector sent back, per work order (the team leader is told).
     const sentBack = new Map<string, string[]>()
     const operationsOf = new Map<string, OperationRow[]>()
+    // S5 N26: the acts of the history (one row per basket moved; the order read above through the system view).
+    const tracked: TrackAct[] = []
     for (const workOrderId of [...workOrders.keys()].sort()) {
       await scanWorkOrderLock(tools.tx, context.tenantId, workOrderId)
       operationsOf.set(workOrderId, await readOperations(tools.tx, workOrderId))
@@ -218,7 +224,9 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
       if (salesOrderId) tools.audit({ action: 'production.baskets.move', recordType: 'SalesOrder', recordId: salesOrderId, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
       moved.push({ bundleId: row.id, to: decision.to })
       if (byQuality) sentBack.set(row.workOrderId, [...(sentBack.get(row.workOrderId) ?? []), row.id])
+      tracked.push({ act: input.kind === 'BACK' ? 'SENT_BACK' : 'MOVED', siteId: workOrder.siteId, workOrderId: workOrder.id, bundleId: row.id, salesOrderId: salesOrderId ?? null, operationId: decision.from, toOperationId: decision.to, by: mover, source: { type: 'BasketMove', id }, reason: note, deviceTime })
     }
+    await trackActs(tools, tracked, { groupId, prefetch: floorPrefetch })
     // owr-s5-ov-c4 (C42): without a reason naming it, the whole act is refused (409 override/PACK_FIRST): nothing of it is written.
     if (packFirst.length > 0) await passChecks(tools, [packFirstCheck(packFirst)], input.override)
     // owr-s5-ov-c4 (C41): the team leader is told — the phones of the site and the office's live lists hear it (ids only).
@@ -248,9 +256,12 @@ export async function undoMoves(caller: CommandCaller, groupId: string, input: U
   // Another customer's act: the same words as an unknown one (the brand wall).
   const { rows, workOrders } = await basketsOf(caller, group.map((move) => move.bundleId), holds(actor, PRODUCTION_BASKETS_MOVE) ? PRODUCTION_BASKETS_MOVE : PRODUCTION_BASKETS_ROUTE, noMove)
   const orders = await ordersOf(caller, rows.map((row) => row.workOrderSizeId))
+  // S5 N26: the history rows of the moves undone (the floor reads none: read before, through the system view; the office in the command).
+  const track = await prefetchTrack(caller, { workOrderIds: [], sourceIds: group.map((move) => move.id) })
   const deviceTime = input.occurredAt ? parseInstant(input.occurredAt) : null
   const { result, replayed } = await command(caller, { name: 'production.baskets.moveUndo', idempotencyKey: key ?? keyOf(context, input.clientEventId), input: { groupId, ...input }, ...(deviceTime ? { deviceTime } : {}) }, async (tools) => {
     const undoGroup = newId()
+    const tracked: TrackAct[] = []
     let undone = 0
     const stays: string[] = []
     for (const workOrderId of [...workOrders.keys()].sort()) await scanWorkOrderLock(tools.tx, context.tenantId, workOrderId)
@@ -280,8 +291,10 @@ export async function undoMoves(caller: CommandCaller, groupId: string, input: U
       tools.audit({ action: 'production.baskets.moveUndo', recordType: 'BasketMove', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
       const salesOrderId = orders.get(row.workOrderSizeId)
       if (salesOrderId) tools.audit({ action: 'production.baskets.moveUndo', recordType: 'SalesOrder', recordId: salesOrderId, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
+      tracked.push({ act: 'MOVE_UNDONE', siteId: workOrder.siteId, workOrderId: workOrder.id, bundleId: row.id, salesOrderId: salesOrderId ?? null, operationId: decision.from, toOperationId: decision.to, by: mover, endsSourceId: move.id, source: { type: 'BasketMove', id }, deviceTime })
       undone++
     }
+    await trackActs(tools, tracked, { groupId: undoGroup, prefetch: track })
     if (undone === 0) auditUnchanged(tools, 'production.baskets.moveUndo', rows.map((row) => ({ id: row.id, companyId: workOrders.get(row.workOrderId)!.companyId, siteId: workOrders.get(row.workOrderId)!.siteId })), { undoes: groupId, groupId: undoGroup, stayWords: stays })
     return { groupId: undoGroup, undone, stay: stays.length, stayWords: stays }
   })
