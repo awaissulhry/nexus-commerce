@@ -191,7 +191,7 @@ const sitesFrom = (value: unknown): SiteBody[] =>
 export function formFromDraft(data: Record<string, unknown>, page: OnboardPage): { form: OnboardForm; step: Step } | null {
   if (!isRecord(data.answers)) return null
   const keys = new Set(page.questionnaire.questions.map((question) => question.key))
-  const files = new Set(page.uploaded.filter((file) => file.status !== 'DELETED').map((file) => file.id))
+  const files = new Set(page.uploaded.filter((file) => file.status !== 'DELETED' && file.status !== 'REMOVED' /* s3-files: gone as a deleted one */).map((file) => file.id))
   const answers: Record<string, AnswerValue> = {}
   for (const [key, entry] of Object.entries(data.answers)) {
     if (!keys.has(key) || !isRecord(entry)) continue

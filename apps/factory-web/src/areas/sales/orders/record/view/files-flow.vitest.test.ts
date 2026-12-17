@@ -30,13 +30,15 @@ describe('owb-of6 step 4: Download all calls the zip once', () => {
   })
 })
 
-describe('owb-of6 step 4: the download button on hover, office face only', () => {
-  it('the office card\'s Download carries fw-of-dl; it hides only on a pointer screen until hover or focus; the portal card has none', () => {
+// s3-files (owner round 12-17, N11 "Files like Gmail"; pin moved on purpose): every tile shows its Download (both faces, never hidden
+// until hover: the design's tile "preview · name · from · Download · ⋯"); the tick box is what waits for hover (always on touch).
+describe('s3-files: the tile\'s Download is always there; the tick box shows on hover or focus (always on touch)', () => {
+  it('the tile\'s Download is a named icon button; the tick box hides only on a pointer screen until hover, focus or chosen', () => {
     const view = read('../../../../../lib/record-thread/files-view/view/FilesView.tsx')
-    expect(view).toContain('className="fw-of-dl" aria-label={t(\'card.downloadOf\'')
-    const css = read('../../../../../lib/record-thread/files-view/view/files-tab.css')
-    expect(css).toContain('@media (hover: hover) {')
-    expect(css).toContain('.fw-of-card:focus-within .fw-of-dl')
+    expect(view).toContain("aria-label={t('card.downloadOf', { name: file.name })} title={t('card.download')} onClick={() => actions?.onOrderOpen?.(file.id, 'download')}")
+    const css = read('../../../../../lib/record-thread/files-view/view/files-tiles.css')
+    expect(css).toContain('@media (hover: none) {')
+    expect(css).toContain('.fw-ft-tile:focus-within .fw-ft-check')
   })
 })
 

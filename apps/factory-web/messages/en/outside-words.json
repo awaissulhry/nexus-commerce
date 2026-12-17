@@ -194,5 +194,41 @@
     "pdf": {
       "previewUnavailable": "The page preview is not available on this device. Download the document to read it."
     }
+  },
+  "record-thread-files-view": {
+    "select": {
+      "all": "Choose all {count}",
+      "one": "Choose {name}"
+    },
+    "bulk": {
+      "clear": "Clear"
+    },
+    "acts": {
+      "rename": {
+        "customer": "The factory sees the new name.",
+        "go": "Rename",
+        "title": "Rename {name}"
+      }
+    },
+    "tiles": {
+      "drop": "Drop files here, paste, or",
+      "dropPhone": "Drop or paste files, or",
+      "choose": "choose",
+      "dropLabel": "Add files: drop, paste or choose",
+      "bulkRemove": "Remove {count}",
+      "putBack": "Put back",
+      "putBackOf": "Put back {name}",
+      "from": {
+        "you": "from you"
+      },
+      "menu": {
+        "rename": "Rename…",
+        "replace": "Replace…",
+        "remove": "Remove"
+      },
+      "removed": {
+        "byYou": "Removed by you"
+      }
+    }
   }
 }

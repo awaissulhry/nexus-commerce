@@ -196,7 +196,11 @@
       "personTakenOut": "{who} ha tolto {whom}",
       "promiseChanged": "{who} ha cambiato la data promessa",
       "ownColumnNamed": "{who} ha aggiunto la colonna “{column}” alle righe",
-      "fileAskedAgain": "{who} ha chiesto di nuovo il file"
+      "fileAskedAgain": "{who} ha chiesto di nuovo il file",
+      "fileRenamed": "{who} ha rinominato un file",
+      "fileReplaced": "{who} ha sostituito un file",
+      "fileRemoved": "{who} ha rimosso un file",
+      "filePutBack": "{who} ha rimesso un file"
     },
     "side": {
       "CUSTOMER": "Il cliente",
