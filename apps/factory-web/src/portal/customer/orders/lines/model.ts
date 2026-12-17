@@ -2,12 +2,10 @@ import { CELL_OF_CODE, cellOfIssue } from '../../../../lib/lines-grid/draft/mode
 import type { AskRowInput, LineAskRules } from '../../../../lib/lines-grid/order/asks'
 import { isOrderLine, type OrderAskIn, type OrderLineIn } from '../../../../lib/lines-grid/order/model'
 import type { OrderGridPrices } from '../../../../lib/lines-grid/order/OrderLinesGrid'
-import { askInOf, type KnownProduct } from '../../../../lib/lines-grid/order/schema'
+import { askInOf, productTypeOf, typedDescriptionOf, type KnownProduct } from '../../../../lib/lines-grid/order/schema'
 import { isNewKey, type TypedLine } from '../../../../lib/lines-grid/order/typed'
 import type { RowResult } from '../../../../lib/lines-grid/model'
 import type { GridRowCode } from '@nexus/factory-domain/sales/portal-ordering/grid'
-import type { ModelStyle } from '../../../../lib/order-lines/model'
-import { PRODUCT_TYPES, type ProductType } from '../../../../lib/product-cell/model'
 import type { Locale } from '../../../../lib/i18n/locales'
 import type { ChangeRules, OrderRecord, RuleLine, Verdict } from '../api'
 import { shownLinesOf } from '../model'
@@ -21,16 +19,6 @@ import type { AskVerdict, PortalLineAsk } from './api'
 
 /** The order read names a line's colour without its id: this stands for "its own colour", so that asking it again is a pick like any other. */
 export const OWN_COLOUR = 'own'
-
-const productTypeOf = (word: string | null | undefined): ProductType | null => (word && (PRODUCT_TYPES as readonly string[]).includes(word) ? (word as ProductType) : null)
-
-/** What the customer's own product list says of a product. */
-export const knownOf =
-  (styles: readonly ModelStyle[]) =>
-  (styleId: string): KnownProduct | null => {
-    const style = styles.find((entry) => entry.id === styleId)
-    return style ? { ownLabel: style.ownLabel, productType: style.productType ?? null, kindName: style.kindName ?? null, picture: style.picture ?? null } : null
-  }
 
 /** The order's lines (never a charge line) as the grid's rows read them. `note` of the read is the floor's: never taken. */
 export function portalLinesIn(record: Pick<OrderRecord, 'lines'>, known: (styleId: string) => KnownProduct | null): OrderLineIn[] {
@@ -50,7 +38,7 @@ export function portalLinesIn(record: Pick<OrderRecord, 'lines'>, known: (styleI
       madeToMeasure: line.kind === 'MADE_TO_MEASURE',
       person: line.measurement?.riderName ?? null,
       // An older line carries the customer's words in its description.
-      note: line.customerNote ?? (line.style ? line.description?.trim() || null : null),
+      note: line.customerNote ?? (line.style ? typedDescriptionOf(line) : null),
       shipTo: line.shipTo,
       shipToAddressId: line.shipToAddressId ?? null,
       filesCount: line.filesCount ?? 0,

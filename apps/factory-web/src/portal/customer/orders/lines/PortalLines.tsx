@@ -19,7 +19,7 @@ import { askRefusalOf, asksOf, reviewRowsOf } from '../../../../lib/lines-grid/o
 import { copiedCellsOf, nowWordsOf, typedWordsOf, type OrderCell } from '../../../../lib/lines-grid/order/cells'
 import { isOrderLine, orderCountsOf, orderGridLinesOf, type OrderGridLine, type OutLine } from '../../../../lib/lines-grid/order/model'
 import { OrderLinesGrid } from '../../../../lib/lines-grid/order/OrderLinesGrid'
-import { askCellFilesOf } from '../../../../lib/lines-grid/order/schema'
+import { askCellFilesOf, knownOf } from '../../../../lib/lines-grid/order/schema'
 import { isNewKey, type Typed, type TypedLine } from '../../../../lib/lines-grid/order/typed'
 import { useTypedLines } from '../../../../lib/lines-grid/order/use-typed-lines'
 import { ChangesBar } from '../../../../lib/lines-grid/view/ChangesBar'
@@ -39,7 +39,7 @@ import { ReviewAskWindow } from '../view/ReviewAskWindow'
 import { useOrderWords } from '../words'
 import './portal-lines.css'
 import { addAskFile, askAgain, fetchLineAsks, putAskRows, saveOrderLayout, withdrawAsk, type LineAsksRead, type PortalLineAsk } from './api'
-import { askRulesOf, heldOfCell, knownOf, OWN_COLOUR, portalAsksIn, portalLinesIn, portalPricesOf, type HeldContext } from './model'
+import { askRulesOf, heldOfCell, OWN_COLOUR, portalAsksIn, portalLinesIn, portalPricesOf, type HeldContext } from './model'
 import { sendAsks } from './send-asks'
 
 /** What the order's page gives its Lines tab. */
@@ -429,7 +429,7 @@ function Lines(host: PortalLinesHost): ReactElement {
   // ---- the Review window's rows ---------------------------------------------------------------------------------------------------------------
   const columnWords = (cell: string): string => layout.labels[cell]?.trim() || t(`col.${cell}`)
   const reviewRows = review
-    ? reviewRowsOf(lines.rows, (row, cell) => (SPOKEN.includes(cell as OrderCell) ? nowWordsOf({ ...row, typed: {} }, cell as OrderCell, t) : ''), (input) => typedWordsOf(input, t)).map((row) => ({
+    ? reviewRowsOf(lines.rows, (row, cell) => (SPOKEN.includes(cell as OrderCell) ? nowWordsOf({ ...row, typed: {} }, cell as OrderCell, 'portal', t) : ''), (input) => typedWordsOf(input, t)).map((row) => ({
         id: row.id,
         what: row.cell === null ? (row.name ? page('review.newLine', { name: row.name }) : page('review.newLineNone')) : page('review.what', { name: row.name, seq: row.seq ?? '', column: columnWords(row.cell) }),
         before: row.before || '—',

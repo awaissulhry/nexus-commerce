@@ -3,6 +3,8 @@ import type { ApiClient } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { browserAddress } from '../../../lib/api/browser-address' // F-OP-317: a line picture's local-store path through /api
 import { recordOwnColumnsSchema } from '../../../lib/order-lines/schema' // owr-s2-f2a (finish row 5): the order's own columns
+import { gridLineShape } from '../../../lib/lines-grid/order/schema' // session 2 PR 4: what the Lines grid reads of a line
+import { lineLayoutSchema, type LineShipTo } from '../../../lib/order-draft/schema'
 // B-W2b-374: a typed line's options.
 import type { PickBody } from '../quotes/record/configurator/api'
 // F-OP-107 (B2): the three outcomes of pieces already cut beyond the new figures.
@@ -574,6 +576,7 @@ export const orderLineSchema = z.object({
   priceSource: z.enum(['AGREED', 'HAND']).nullable().optional(),
   // owr-s4-ov4c (BLOCKS A19): saved with its price to follow (unit price 0 until a price holder sets it; not invoiced before); absent: no.
   priceToFollow: z.boolean().optional(),
+  ...gridLineShape, // session 2 PR 4: the line's state, the customer's note, its material, size and address in words
 })
 export type OrderLine = z.infer<typeof orderLineSchema>
 
@@ -803,6 +806,8 @@ export const orderSchema = z.object({
   // owr-s2-f2a (finish row 5; prototype rec.js:372): the customer's own columns on the order and their values by line. Optional:
   // absent in an older answer (no column then).
   ownColumns: recordOwnColumnsSchema.optional(),
+  /** Session 2 PR 4: the Lines grid's columns as they were left on this order (null: as they start; absent: an older answer). */
+  lineLayout: lineLayoutSchema.nullable().optional().catch(undefined),
   // ---- end owb-of5
   // ---- owr-buildc-f5f6s (OFFICE-ORDERS row 13; the server's orders/contract.ts `remakeOf`): the past order of the same customer this order
   // remakes, by its office number — only when this reader may see that order; null: none, or not seen (no door then). Absent: an older answer.
@@ -1128,7 +1133,13 @@ export async function createManualOrder(api: ApiClient, body: ManualOrderBody, i
  * An existing line as an amendment keeps it (its whole size grid; none: unchanged), or a new line. F-OP-109: its description and note
  * for production (none: unchanged; empty: cleared).
  */
-export type AmendLineInput = ({ id: string; sizes?: SizeInput[]; unitPrice?: string | null } | NewLineInput) & { description?: string | null; note?: string | null }
+export type AmendLineInput = ({ id: string; sizes?: SizeInput[]; unitPrice?: string | null; /** session 2 PR 4: another colour in place (409 `override/LINE_OTHER_COLOURWAY` first) */ colourwayId?: string } | NewLineInput) & { description?: string | null; note?: string | null }
+
+/**
+ * Session 2 PR 4 — what a line says as a whole, saved with a change or alone: the customer's note, its material in words, its own address
+ * (one of the address book, or typed; null: as the order). The line by its id, or a new one by its place in `lines`.
+ */
+export type LineDetailsInput = ({ lineId: string } | { newLine: number }) & { customerNote?: string | null; materialText?: string | null; shipToAddressId?: string | null; shipTo?: LineShipTo | null }
 
 export interface AmendBody {
   reason?: string
@@ -1147,6 +1158,8 @@ export interface AmendBody {
   shipToAddressId?: string
   /** owr-ov-b2 (BLOCKS B45; the override kit): "Change anyway" — a freeze rule's lock for good passed with a reason (FROZEN). */
   override?: OverrideInput
+  /** Session 2 PR 4: the customer's note, the material in words and the own address of lines (they may go alone: no amendment then). */
+  lineDetails?: LineDetailsInput[]
 }
 
 // ---- F-OP-106 (order page N2; 13-backend §1.2–1.3, B-OP-012 / B-OP-013): what an office change does to the work orders ----

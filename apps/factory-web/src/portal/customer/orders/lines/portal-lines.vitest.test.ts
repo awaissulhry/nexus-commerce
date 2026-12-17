@@ -18,7 +18,8 @@ import { FREE, mtmRecord, orderRecord, requestsOf, rulesOf, withoutPrices } from
 import { askStoriesOf } from '../view/AsksChangesWindow'
 import { lineAsksSchema, type LineAsksRead } from './api'
 import { linesHostOf, typedPieces } from './design-data'
-import { askRulesOf, heldOfCell, knownOf, OWN_COLOUR, portalAsksIn, portalLinesIn, portalPricesOf, refusedAsk, type HeldContext } from './model'
+import { knownOf } from '../../../../lib/lines-grid/order/schema'
+import { askRulesOf, heldOfCell, OWN_COLOUR, portalAsksIn, portalLinesIn, portalPricesOf, refusedAsk, type HeldContext } from './model'
 import { PortalLines, type PortalLinesHost } from './PortalLines'
 import { sendAsks } from './send-asks'
 
@@ -50,6 +51,9 @@ describe('the order’s lines as the customer reads them', () => {
   })
   it('its note is the customer’s own: the new one, else an older line’s words', () => {
     expect(rowsOf([lineOf({ description: ' Logo on the left sleeve. ' })])[0]!.note).toBe('Logo on the left sleeve.')
+    // The factory's own name for a line is no word of the customer's.
+    expect(rowsOf([lineOf({ description: 'RS27 Race suit No. 27 - Red' })])[0]!.note).toBeNull()
+    expect(rowsOf([lineOf({ description: 'RS27 Race suit No. 27 - Red, made to measure' })])[0]!.note).toBeNull()
     expect(rowsOf([lineOf({ description: 'Old words', customerNote: 'Logo back' } as Partial<OrderLine>)])[0]!.note).toBe('Logo back')
   })
   it('a made-to-measure line says whose it is', () => {

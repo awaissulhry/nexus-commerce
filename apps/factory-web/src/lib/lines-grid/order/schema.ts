@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { browserAddress } from '../../api/browser-address'
 import { choiceSchema, lineShipToSchema } from '../../order-draft/schema'
-import { materialChoiceOf } from '../../order-lines/model'
+import { materialChoiceOf, type ModelStyle } from '../../order-lines/model'
 import { PRODUCT_TYPES, type ProductType } from '../../product-cell/model'
 import type { CellFile } from '../../files-cell/model'
 import type { OrderAskIn } from './model'
@@ -99,9 +99,27 @@ export type LineAsk = z.infer<typeof lineAskSchema>
 /** A line's small picture as the reads send it: the small preview's short-lived address. */
 export const smallPicture = z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() })
 
-const productTypeOf = (word: string | null | undefined): ProductType | null => (word && (PRODUCT_TYPES as readonly string[]).includes(word) ? (word as ProductType) : null)
+export const productTypeOf = (word: string | null | undefined): ProductType | null => (word && (PRODUCT_TYPES as readonly string[]).includes(word) ? (word as ProductType) : null)
 /** What the page's own product list says of an ask's product (its picture, its kind, whose design it is); null: not in the list. */
 export type KnownProduct = { readonly ownLabel: boolean; readonly productType?: string | null; readonly kindName?: string | null; readonly picture?: string | null }
+
+/** What the customer's product list says of a product; null: the list does not have it (or is still read). */
+export const knownOf =
+  (styles: readonly ModelStyle[]) =>
+  (styleId: string): KnownProduct | null => {
+    const style = styles.find((entry) => entry.id === styleId)
+    return style ? { ownLabel: style.ownLabel, productType: style.productType ?? null, kindName: style.kindName ?? null, picture: style.picture ?? null } : null
+  }
+
+/**
+ * The words a person wrote in a line's description (an older line carries the customer's words there); null where the server filled it
+ * itself with the product and its colour ("SUIT-27 Race suit - Red", sales/quotes/lines `defaultLineDescription`), which is no note.
+ */
+export function typedDescriptionOf(line: { readonly description: string | null; readonly style: { readonly code: string; readonly name: string } | null; readonly colourway: { readonly name: string } | null }): string | null {
+  const words = line.description?.trim() ?? ''
+  if (words === '') return null
+  return line.style && words.startsWith(`${line.style.code} ${line.style.name}`.trim()) ? null : words
+}
 
 /** A new line asked, as a row of the grid reads one. `material`: the pick of its Material choice. */
 export function askInOf(ask: LineAsk, known: KnownProduct | null): OrderAskIn {

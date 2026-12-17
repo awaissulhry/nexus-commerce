@@ -57,6 +57,7 @@ import { createGridWriter } from '../writer'
 import { GridCell, markOf, refusalOf, typedNumberOf, typedText, type GridCellContext } from './cells'
 import { ListCellEditor, type ListEditorWords } from './ListCellEditor'
 import { ChipsCellEditor } from './ChipsCellEditor'
+import { PriceCellEditor } from './PriceCellEditor'
 import { LineCards, rowMenuOf } from './LineCards'
 import { ColumnsWindow } from './ColumnsWindow'
 import '../lines-grid.css'
@@ -310,7 +311,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   // The grid's columns are made again only when what they ARE changes (which, in what order, their names, widths and editors), never with a
   // save's answer: new column definitions draw every row anew, and an editor open in one is gone with what is typed in it. What a column
   // reads (its lists, the prices) comes from the newest one each time it is asked (`now`); the cells are drawn again above.
-  const shape = JSON.stringify(shown.map((column) => [column.colId, labelOf(column, layout), column.band, column.width, column.pinned, column.number, column.money, column.edit?.kind, column.edit?.kind === 'list' && !!column.edit.chips, !!column.renderer]))
+  const shape = JSON.stringify(shown.map((column) => [column.colId, labelOf(column, layout), column.band, column.width, column.pinned, column.number, column.money, column.edit?.kind, column.edit?.kind === 'list' && !!column.edit.chips, column.edit?.kind === 'number' && !!column.edit.keep, !!column.renderer]))
   const hasRowActs = !!(props.actions && (props.actions.onCopy || props.actions.onTakeOut || props.actions.onHistory || props.actions.onAskPrice || props.actions.more))
   const columnDefs = useMemo(() => {
     const cellOf = (column: LinesGridColumn<R>, startsBand: boolean): ColDef<GridRow<R>> => {
@@ -350,7 +351,15 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
                   : { component: ListCellEditor, params: { options: edit.options(line, cells), words: !!edit.words, offersNew: !!edit.onNew, labels: listWordsOf(editorWords, edit), label }, popup: true, popupPosition: 'under' as const }
               },
             }
-          : { cellEditor: 'agTextCellEditor' }),
+          : edit?.kind === 'number' && edit.keep
+            ? {
+                cellEditorSelector: (params: { data?: GridRow<R> }) => {
+                  const newest = now().edit
+                  const keep = newest?.kind === 'number' ? (newest.keep?.(params.data?.line ?? null) ?? null) : null
+                  return keep ? { component: PriceCellEditor, params: { keep, label: labelOf(column, layout) }, popup: true, popupPosition: 'under' as const } : { component: 'agTextCellEditor' }
+                },
+              }
+            : { cellEditor: 'agTextCellEditor' }),
         cellRenderer: GridCell,
         cellRendererParams: () => ({ gridColumn: now() }),
         // Why a cell is refused or held is said by the cell itself (GridCell: the design system's tooltip and words for a screen reader).

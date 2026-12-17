@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { catalogueFor, createTranslator, messagesFor } from '../i18n/messages'
 import type { Locale } from '../i18n/locales'
-import { ADD_ROWS, START_ROWS, addEmpties, afterAnswers, emptiesAfterUse, gridRowsOf, inputOfEdit, newRowKey, newValue, pickValue, startEmpties, typedInto, withRefused, wordsValue, writesSomething, type LinesGridColumn, type RowWrite, type Unsaved } from './model'
+import { ADD_ROWS, START_ROWS, addEmpties, afterAnswers, emptiesAfterUse, gridRowsOf, inputOfEdit, keepValue, newRowKey, newValue, pickValue, startEmpties, typedInto, withRefused, wordsValue, writesSomething, type LinesGridColumn, type RowWrite, type Unsaved } from './model'
 import { filterChoices, matchChoice } from './choices'
 import { parseTsv, pastePlan, writesOfPaste, type PasteColumn } from './paste'
 import { hiddenCount, isHidden, labelOf, layoutOfPreferences, preferencesOfLayout, shownColumns, START_LAYOUT, type GridLayout } from './labels'
@@ -128,6 +128,9 @@ describe("what an editor reports becomes the write's input", () => {
     expect(inputOfEdit(newValue('suit t'), { kind: 'list', options: () => options }, options)).toEqual({ kind: 'new', typed: 'suit t' })
     expect(inputOfEdit('12', { kind: 'number' }, [])).toEqual({ kind: 'number', value: 12 })
     expect(inputOfEdit('', { kind: 'text' }, [])).toEqual({ kind: 'clear' })
+    // The Factory price with its tick (design 4): the number, and that it is kept as the agreed price. No price: nothing to keep.
+    expect(inputOfEdit(keepValue('575,00'), { kind: 'number' }, [])).toEqual({ kind: 'number', value: 575, keep: true })
+    expect(inputOfEdit(keepValue(''), { kind: 'number' }, [])).not.toHaveProperty('keep')
   })
   it('a typed number: a comma or a point; words are not a number', () => {
     const typed = (text: string) => inputOfEdit(text, { kind: 'number' }, [])

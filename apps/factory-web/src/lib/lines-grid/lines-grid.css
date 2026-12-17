@@ -285,6 +285,17 @@ button.fw-lg-chipsline {
   font-weight: 500;
 }
 
+/* the Factory price with its one tick (design 4) */
+.fw-lg-keep .fw-money-input {
+  width: 100%;
+}
+.fw-lg-chips .fw-lg-keepfacts {
+  padding-top: var(--nds-space-8);
+  border-top: 1px solid var(--nds-border-subtle);
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm);
+}
+
 /* Deliver this line to… */
 .fw-lg-deliver {
   display: flex;

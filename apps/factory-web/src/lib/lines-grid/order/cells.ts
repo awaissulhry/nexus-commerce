@@ -64,12 +64,12 @@ export function changeOf(row: TypedLine, cell: OrderCell, door: 'office' | 'port
   }
 }
 
-/** What the cell holds now, for its editor, a copy and a paste: typed, else asked, else the line's own. */
-export const nowWordsOf = (row: TypedLine, cell: OrderCell, t: Words): string => {
+/** What the cell holds now, for its editor, a copy and a paste: typed, else — for the customer, whose ask it is — what it asks, else the line's own. */
+export const nowWordsOf = (row: TypedLine, cell: OrderCell, door: 'office' | 'portal', t: Words): string => {
   const typed = row.typed[cell]
   if (typed !== undefined && !isNewKey(row.id)) return typedWordsOf(typed, t)
   if (cell === 'size' && row.madeToMeasure) return t('draft.mtm')
-  return askedWordsOf(row, cell, t) ?? ownWordsOf(row, cell, t)
+  return (door === 'portal' ? askedWordsOf(row, cell, t) : null) ?? ownWordsOf(row, cell, t)
 }
 
 /** The row's colour: a new line asked and waiting · a row typed here · one refused. A line of the order has none: its cells do. */

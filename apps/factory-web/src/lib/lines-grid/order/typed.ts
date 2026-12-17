@@ -16,8 +16,8 @@ export type Typed = readonly TypedStep[]
 /** A row's typed cells that say something else than the row does, by row. */
 export type TypedCells = ReadonlyMap<string, RowCells>
 
-/** A line's colour, material, note and address are the line's: typed on one of its sizes, they are typed on all its rows. */
-const OF_THE_LINE: ReadonlySet<string> = new Set(['colour', 'material', 'note', 'deliver', 'price:factory'])
+/** A line's colour, material, note, address, price and texts are the line's: typed on one of its sizes, they are typed on all its rows. */
+const OF_THE_LINE: ReadonlySet<string> = new Set(['colour', 'material', 'note', 'deliver', 'price:factory', 'text:order', 'text:floor'])
 
 /** A write as a step: what is of the line goes on every row of it. */
 export function stepOf(writes: readonly RowWrite[], rows: readonly OrderGridLine[]): TypedStep {
@@ -35,7 +35,7 @@ export function stepOf(writes: readonly RowWrite[], rows: readonly OrderGridLine
 const text = (input: CellInput): string => (input.kind === 'pick' ? input.label : input.kind === 'words' ? input.text.trim() : input.kind === 'number' ? String(input.value ?? '') : '')
 
 /** Whether a typed cell says what the row says already: the value asked and waiting, else the line's own. */
-function saysTheSame(row: OrderGridLine, cell: string, input: CellInput): boolean {
+export function saysTheSame(row: OrderGridLine, cell: string, input: CellInput): boolean {
   const { asked } = row
   switch (cell) {
     case 'size':
@@ -58,15 +58,18 @@ function saysTheSame(row: OrderGridLine, cell: string, input: CellInput): boolea
   }
 }
 
+/** The host's own reading of "typed back to what it says" (the office: the line's own value and its price, not what is asked); undefined: the grid's. */
+export type SameOfHost = (row: OrderGridLine, cell: string, input: CellInput) => boolean | undefined
+
 /** Everything typed, the newest word per cell. A cell typed back to what the row says is no change any more; a row that is gone has none. */
-export function typedCellsOf(typed: Typed, rows: readonly OrderGridLine[]): TypedCells {
+export function typedCellsOf(typed: Typed, rows: readonly OrderGridLine[], same?: SameOfHost): TypedCells {
   const all = new Map<string, Record<string, CellInput>>()
   for (const step of typed) for (const write of step) all.set(write.key, { ...(all.get(write.key) ?? {}), ...write.cells })
   const out = new Map<string, RowCells>()
   for (const [key, cells] of all) {
     const row = rows.find((entry) => entry.id === key)
     if (!row && !isNewKey(key)) continue
-    const left = Object.entries(cells).filter(([cell, input]) => (row ? !saysTheSame(row, cell, input) : input.kind !== 'clear'))
+    const left = Object.entries(cells).filter(([cell, input]) => (row ? !(same?.(row, cell, input) ?? saysTheSame(row, cell, input)) : input.kind !== 'clear'))
     if (left.length > 0) out.set(key, Object.fromEntries(left))
   }
   return out
@@ -75,8 +78,15 @@ export function typedCellsOf(typed: Typed, rows: readonly OrderGridLine[]): Type
 /** The key of a row typed under the lines (the grid mints it: `newRowKey`). */
 export const isNewKey = (key: string): boolean => key.startsWith('r-')
 
-/** "2 changes not asked yet": a cell of a line is one, a new row is one. */
-export const typedCount = (cells: TypedCells): number => [...cells].reduce((sum, [key, row]) => sum + (isNewKey(key) ? 1 : Object.keys(row).length), 0)
+/** "2 changes not asked yet": a cell is one — a cell of the whole line (its colour, its price) once, on however many sizes it stands — and a new row is one. */
+export function typedCount(cells: TypedCells, rows: readonly Pick<OrderGridLine, 'id' | 'lineId'>[]): number {
+  const changes = new Set<string>()
+  for (const [key, row] of cells) {
+    if (isNewKey(key)) changes.add(key)
+    else for (const cell of Object.keys(row)) changes.add(`${OF_THE_LINE.has(cell) ? (rows.find((entry) => entry.id === key)?.lineId ?? key) : key}|${cell}`)
+  }
+  return changes.size
+}
 
 /** Undo: the last step goes. */
 export const undoTyped = (typed: Typed): Typed => typed.slice(0, -1)

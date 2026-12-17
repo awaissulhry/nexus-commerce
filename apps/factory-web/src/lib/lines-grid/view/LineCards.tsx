@@ -11,6 +11,7 @@ import { choicesOf } from '../choices'
 import { ChangeWords, markOf, nothingOf, refusalOf, typedNumberOf, typedText, type GridCellContext } from './cells'
 import { ChipsCellEditor } from './ChipsCellEditor'
 import { ListCellEditor, type ListEditorWords } from './ListCellEditor'
+import { PriceCellEditor } from './PriceCellEditor'
 
 /** The ⋯ of a row, in the grid and on a phone's card: what the host offers on a line (an empty row has none). */
 export function rowMenuOf<R>(row: GridRow<R>, actions: GridRowActions<R> | undefined, t: (key: string) => string): MenuItemDef[] {
@@ -64,9 +65,10 @@ export function LineCards<R>(props: {
   const may = (row: GridRow<R>, column: LinesGridColumn<R>) => props.writes && !!column.edit && (column.editable?.(row.line) ?? true)
   const edit = open?.column.edit
   const typedOf = (row: GridRow<R>) => props.context.unsaved.get(row.key)?.cells
+  const keep = open && edit?.kind === 'number' ? (edit.keep?.(open.row.line) ?? null) : null
   const report = (raw: unknown) => {
-    if (!open || edit?.kind !== 'list') return
-    const input = inputOfEdit(raw, edit, choicesOf(edit, open.row.line, typedOf(open.row)))
+    if (!open || !edit) return
+    const input = inputOfEdit(raw, edit, edit.kind === 'list' ? choicesOf(edit, open.row.line, typedOf(open.row)) : [])
     if (input.kind === 'new') props.onNew(open.row, open.column, input.typed)
     else props.onInput(open.row, open.column.colId, input)
   }
@@ -110,9 +112,11 @@ export function LineCards<R>(props: {
         )
       })}
       {props.foot ? <p className="fw-lg-cardsfoot">{props.foot}</p> : null}
-      {open && edit?.kind === 'list' ? (
+      {open && (edit?.kind === 'list' || keep) ? (
         <Modal open onClose={() => setOpen(null)} title={t('cards.listTitle', { column: labelOf(open.column), n: props.rows.findIndex((row) => row.key === open.row.key) + 1 })} size="sm" sheet>
-          {edit.chips ? (
+          {edit?.kind !== 'list' ? (
+            <PriceCellEditor value={(open.column.editText ?? open.column.text)(open.row.line)} keep={keep!} label={labelOf(open.column)} onValueChange={report} stopEditing={() => setOpen(null)} inSheet />
+          ) : edit.chips ? (
             <ChipsCellEditor value={(open.column.editText ?? open.column.text)(open.row.line)} options={edit.options(open.row.line, typedOf(open.row))} more={edit.chips.more(open.row.line)} title={edit.chips.title(open.row.line, typedOf(open.row))} ownWords={edit.chips.ownWords} ownWordsHint={edit.chips.ownWordsHint} foot={edit.chips.foot} label={labelOf(open.column)} onValueChange={report} stopEditing={() => setOpen(null)} inSheet />
           ) : (
             <ListCellEditor options={edit.options(open.row.line, typedOf(open.row))} words={!!edit.words} offersNew={!!edit.onNew} labels={props.wordsOfList(open.column)} label={labelOf(open.column)} onValueChange={report} stopEditing={() => setOpen(null)} inSheet />
@@ -148,12 +152,12 @@ function CardValue<R>({ changed, row, column, may, label, placeholder, typed, re
       </span>
     )
   const className = `fw-lg-cardpick${refusal ? ' is-refused' : ''}`
-  if (may && column.edit?.kind === 'list') {
+  if (may && (column.edit?.kind === 'list' || (column.edit?.kind === 'number' && column.edit.keep?.(row.line)))) {
     return (
       <>
         <button type="button" className={className} onClick={onPick} aria-label={text ? `${label}: ${text}` : label}>
           {body}
-          <ChevronDown size={14} aria-hidden />
+          {column.edit.kind === 'list' ? <ChevronDown size={14} aria-hidden /> : null}
         </button>
         {reason}
       </>

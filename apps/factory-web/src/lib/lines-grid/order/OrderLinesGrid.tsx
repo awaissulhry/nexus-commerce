@@ -16,14 +16,14 @@ import { ownColumnOf, priceColumnsOf } from '../columns'
 import { MTM_VALUE, MTM_WORDS } from '../draft/model'
 import { createRowProducts, type RowColour, type RowProductLine } from '../draft/row-product'
 import type { GridLayout } from '../labels'
-import { LINES_GRID_NS, type CellChange, type CellMark, type GridRowActions, type LinesGridColumn, type WriteRows } from '../model'
+import { LINES_GRID_NS, type CellChange, type CellMark, type GridRowActions, type KeepPrice, type LinesGridColumn, type WriteRows } from '../model'
 import { gridMoney, priceCheckOf, stateFaceOf, type StateVerb } from '../prices'
 import { deliverOptionsOf, useCellWindows, useProductOptions, type NewProductDoor } from '../view/cell-windows'
 import { StateChip } from '../view/cells'
 import { LinesGrid, type LinesGridDoor } from '../view/LinesGrid'
 import { changeOf, nowWordsOf, ownWordsOf, productFaceOfRow, toneOf, type OrderCell } from './cells'
 import { isOrderLine } from './model'
-import type { TypedLine } from './typed'
+import { isNewKey, type TypedLine } from './typed'
 
 /** The prices of the order's lines by line id: only for a reader with the price right (the money wall: else there is no price column). */
 export interface OrderGridPrices {
@@ -33,6 +33,8 @@ export interface OrderGridPrices {
   readonly typesFactory: boolean
   /** Under the factory price: where it comes from ("agreed", "this order only"). */
   readonly source?: (row: TypedLine) => string | null
+  /** The tick beside a typed factory price ("Keep as the agreed price for Seed Racing"); null: this row has none. */
+  readonly keepOf?: (row: TypedLine) => KeepPrice | null
 }
 
 /** A door's Lines tab of a confirmed order, as the grid needs it. */
@@ -128,7 +130,7 @@ function Grid(host: OrderGridHost): ReactElement {
     const cell = (id: OrderCell) => ({
       colId: id,
       text: (row: TypedLine | null) => (row ? ownWordsOf(row, id, t) : ''),
-      editText: (row: TypedLine | null) => (row ? nowWordsOf(row, id, t) : ''),
+      editText: (row: TypedLine | null) => (row ? nowWordsOf(row, id, door, t) : ''),
       change: (row: TypedLine) => changeOf(row, id, door, t),
       editable: (row: TypedLine | null) => row === null || now.current.heldOf(row, id) === null,
       heldWhy: (row: TypedLine | null) => (row ? now.current.heldOf(row, id) : null),
@@ -250,10 +252,18 @@ function Grid(host: OrderGridHost): ReactElement {
     if (prices) {
       const of = (row: TypedLine) => (row.lineId ? prices.byLine[row.lineId] : undefined)
       const factoryTyped = (row: TypedLine) => row.typed['price:factory']
-      // A line that is only asked has no price yet: the factory sets it when it confirms.
-      const held = (id: string) => ({
-        may: (row: TypedLine | null) => row !== null && isOrderLine(row) && now.current.heldOf(row, id) === null,
-        why: (row: TypedLine | null) => (row === null ? null : isOrderLine(row) ? now.current.heldOf(row, id) : t('price.afterConfirm')),
+      // What is typed counts at once (design 4: the difference and the line's total follow the price typed); the line's own stands under it.
+      const factory = (row: TypedLine): string | null => {
+        const typed = factoryTyped(row)
+        if (typed === undefined) return of(row)?.factory ?? null
+        return typed.kind === 'number' && typed.value !== null && Number.isFinite(typed.value) ? String(typed.value) : null
+      }
+      const pieces = (row: TypedLine): number | null => (row.typed.pieces?.kind === 'number' ? row.typed.pieces.value : row.pieces)
+      // The office prices a line of the order, and a line it adds itself; what the customer asks has no price before its Confirm.
+      const priced = (row: TypedLine) => isOrderLine(row) || (door === 'office' && isNewKey(row.id))
+      const held = (id: string, takes: (row: TypedLine) => boolean) => ({
+        may: (row: TypedLine | null) => row !== null && takes(row) && now.current.heldOf(row, id) === null,
+        why: (row: TypedLine | null) => (row === null ? null : takes(row) ? now.current.heldOf(row, id) : t('price.afterConfirm')),
       })
       out.push(
         ...priceColumnsOf<TypedLine>({
@@ -262,18 +272,20 @@ function Grid(host: OrderGridHost): ReactElement {
           locale,
           t,
           brand: (row) => of(row)?.brand ?? null,
-          factory: (row) => of(row)?.factory ?? null,
-          pieces: (row) => row.pieces,
-          check: (row) => (row.lineId ? priceCheckOf(of(row)?.brand ?? null, of(row)?.factory ?? null) : null),
+          factory,
+          pieces,
+          check: (row) => (row.lineId ? priceCheckOf(of(row)?.brand ?? null, factory(row)) : null),
           brandSub: (row) => (row.rowsOfLine > 1 && of(row)?.brand ? t('price.allSizes', { count: row.rowsOfLine }) : null),
           ...(prices.source ? { factorySub: prices.source } : {}),
-          factoryNothing: (row) => (isOrderLine(row) ? t(door === 'portal' ? 'price.toFollow' : 'price.toSet') : row.state === 'REFUSED' ? '—' : t('price.atConfirm')),
+          factoryNothing: (row) => (priced(row) ? t(door === 'portal' ? 'price.toFollow' : 'price.toSet') : row.state === 'REFUSED' ? '—' : t('price.atConfirm')),
           typesBrand: prices.typesBrand,
           typesFactory: prices.typesFactory,
-          brandOf: held('price:brand'),
-          factoryOf: held('price:factory'),
+          brandOf: held('price:brand', isOrderLine),
+          factoryOf: held('price:factory', priced),
+          ...(prices.keepOf ? { factoryKeep: (row: TypedLine | null) => (row ? (now.current.prices?.keepOf?.(row) ?? null) : null) } : {}),
           factoryChange: (row): CellChange | null => {
             const typed = factoryTyped(row)
+            if (typed && isNewKey(row.id)) return null
             return typed ? { tone: 'mine', before: gridMoney(of(row)?.factory ?? null, prices.currency, locale), after: typed.kind === 'number' && typed.value !== null ? gridMoney(typed.value, prices.currency, locale) : t('price.toSet') } : null
           },
         }),

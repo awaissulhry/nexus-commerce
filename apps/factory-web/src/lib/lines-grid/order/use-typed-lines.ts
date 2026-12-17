@@ -5,7 +5,7 @@ import type { Locale } from '../../i18n/locales'
 import type { RowCells, RowResult, RowWrite } from '../model'
 import type { AskRefusal } from './asks'
 import type { OrderGridLine } from './model'
-import { rowsWithTyped, stepOf, typedCellsOf, typedCount, undoTyped, withoutRows, type FaceOfProduct, type Typed, type TypedCells, type TypedLine } from './typed'
+import { rowsWithTyped, stepOf, typedCellsOf, typedCount, undoTyped, withoutRows, type FaceOfProduct, type SameOfHost, type Typed, type TypedCells, type TypedLine } from './typed'
 
 /**
  * Session 2 PR 4 (N10, D5) — what is typed on a confirmed order's Lines tab and waits for its Review window, on both doors: the steps, the
@@ -23,9 +23,9 @@ export interface TypedLines {
   readonly drop: (keys: readonly string[]) => void
 }
 
-export function useTypedLines(input: { readonly typed: Typed; readonly setTyped: Dispatch<SetStateAction<Typed>>; readonly rows: readonly OrderGridLine[]; readonly state: 'NOT_ASKED' | 'NOT_SAVED'; readonly faceOf: FaceOfProduct; readonly locale: Locale; readonly words: (key: string, params?: Record<string, string | number>) => string }): TypedLines {
-  const { typed, setTyped, rows: read, state, faceOf } = input
-  const cells = useMemo(() => typedCellsOf(typed, read), [typed, read])
+export function useTypedLines(input: { readonly typed: Typed; readonly setTyped: Dispatch<SetStateAction<Typed>>; readonly rows: readonly OrderGridLine[]; readonly state: 'NOT_ASKED' | 'NOT_SAVED'; readonly faceOf: FaceOfProduct; readonly same?: SameOfHost; readonly locale: Locale; readonly words: (key: string, params?: Record<string, string | number>) => string }): TypedLines {
+  const { typed, setTyped, rows: read, state, faceOf, same } = input
+  const cells = useMemo(() => typedCellsOf(typed, read, same), [typed, read, same])
   const rows = useMemo(() => rowsWithTyped(read, cells, state, faceOf), [read, cells, state, faceOf])
   // The grid's writes run one after the other, outside a render: each reads what the one before typed.
   const now = useRef(input)
@@ -36,8 +36,8 @@ export function useTypedLines(input: { readonly typed: Typed; readonly setTyped:
   }, [setTyped])
   const type = useCallback<TypedLines['type']>(
     (writes, refusalOf) => {
-      const { rows, locale, words } = now.current
-      const before = typedCellsOf(now.current.typed, rows)
+      const { rows, locale, words, same } = now.current
+      const before = typedCellsOf(now.current.typed, rows, same)
       const results = writes.map((write): RowResult => {
         const row = rows.find((entry) => entry.id === write.key) ?? null
         const refusal = refusalOf({ ...(before.get(write.key) ?? {}), ...write.cells }, row)
@@ -54,14 +54,14 @@ export function useTypedLines(input: { readonly typed: Typed; readonly setTyped:
   return {
     rows,
     cells,
-    count: typedCount(cells),
+    count: typedCount(cells, read),
     type,
     undo: useCallback(() => {
       // A step that changed nothing any more is gone with the one before it: one press always takes something back.
-      const { rows } = now.current
-      const before = JSON.stringify([...typedCellsOf(now.current.typed, rows)])
+      const { rows, same } = now.current
+      const before = JSON.stringify([...typedCellsOf(now.current.typed, rows, same)])
       let next = undoTyped(now.current.typed)
-      while (next.length > 0 && JSON.stringify([...typedCellsOf(next, rows)]) === before) next = undoTyped(next)
+      while (next.length > 0 && JSON.stringify([...typedCellsOf(next, rows, same)]) === before) next = undoTyped(next)
       keep(next)
     }, [keep]),
     discard: useCallback(() => keep([]), [keep]),

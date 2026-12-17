@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CellInput, RowWrite } from '../model'
 import { AS_ORDER, MTM_VALUE, TYPED_ADDRESS } from '../draft/model'
 import { askRefusalOf, asksOf, reviewRowsOf } from './asks'
-import { rowsWithTyped, stepOf, typedCellsOf, typedCount, undoTyped, withoutRows, type Typed } from './typed'
+import { rowsWithTyped, saysTheSame, stepOf, typedCellsOf, typedCount, undoTyped, withoutRows, type Typed } from './typed'
 import { changeOf, copiedCellsOf, nowWordsOf, toneOf } from './cells'
 import { orderCountsOf, orderGridLinesOf, type LineStatus, type OrderAskIn, type OrderLineIn } from './model'
 
@@ -91,9 +91,9 @@ describe('what is typed and not sent yet (N10)', () => {
   it('a typed cell is one change, a new row is one; a cell typed back is none; Undo takes the last step back', () => {
     const rows = rowsOf([line()])
     const typed = typing(rows, [{ key: 'L1~48', cells: { pieces: number(5) } }], [{ key: 'r-1', cells: { product: pick('st-2', 'T-shirt'), size: pick('L'), pieces: number(15) } }])
-    expect(typedCount(typedCellsOf(typed, rows))).toBe(2)
-    expect(typedCount(typedCellsOf(undoTyped(typed), rows))).toBe(1)
-    expect(typedCount(typedCellsOf([...typed, ...typing(rows, [{ key: 'L1~48', cells: { pieces: number(2) } }])], rows))).toBe(1)
+    expect(typedCount(typedCellsOf(typed, rows), rows)).toBe(2)
+    expect(typedCount(typedCellsOf(undoTyped(typed), rows), rows)).toBe(1)
+    expect(typedCount(typedCellsOf([...typed, ...typing(rows, [{ key: 'L1~48', cells: { pieces: number(2) } }])], rows), rows)).toBe(1)
     expect(typedCellsOf(withoutRows(typed, new Set(['L1~48', 'r-1'])), rows).size).toBe(0)
   })
   it('a cell that says what the row says already is no change: size, colour, material, note, address', () => {
@@ -107,6 +107,20 @@ describe('what is typed and not sent yet (N10)', () => {
     const cells = typedCellsOf(typing(rows, [{ key: 'L1~48', cells: { note: typedWords('Logo front'), pieces: number(9) } }]), rows)
     expect(cells.get('L1~50')).toEqual({ note: typedWords('Logo front') })
     expect(Object.keys(cells.get('L1~48')!)).toEqual(['note', 'pieces'])
+    // The bar counts what a person did: the note is one change on however many sizes it stands.
+    expect(typedCount(cells, rows)).toBe(2)
+  })
+  it('a price is the line’s too: typed on one size, it is one change on every row', () => {
+    const rows = two()
+    const cells = typedCellsOf(typing(rows, [{ key: 'L1~50', cells: { 'price:factory': number(575) } }]), rows)
+    expect([...cells.keys()].sort()).toEqual(['L1~48', 'L1~50'])
+    expect(typedCount(cells, rows)).toBe(1)
+  })
+  it('the host says what its own value is: what the customer asks is no value of the office’s', () => {
+    const rows = rowsOf([line({ status: waits({ sizes: [{ size: '48', now: 2, asked: 5 }] }) })])
+    const typed = typing(rows, [{ key: 'L1~48', cells: { pieces: number(5) } }])
+    expect(typedCellsOf(typed, rows).size).toBe(0)
+    expect(typedCellsOf(typed, rows, (row, cell, input) => saysTheSame({ ...row, asked: {} }, cell, input)).size).toBe(1)
   })
   it('a line keeps its values with the typed ones beside them, and says that nothing is asked yet; a new row comes after the last', () => {
     const rows = rowsOf([line(), line({ id: 'L2', seq: 2 })], [ask()])
@@ -208,7 +222,7 @@ describe('what a cell says (design 3 and 4)', () => {
     const typed = typedOn(rowsOf([line()]), { key: 'L1~48', cells: { pieces: number(4) } })[0]!
     expect(changeOf(typed, 'pieces', 'portal', t)).toEqual({ tone: 'asked', before: '2', after: '4' })
     expect(changeOf(typed, 'pieces', 'office', t)).toEqual({ tone: 'mine', before: '2', after: '4' })
-    expect(nowWordsOf(typed, 'pieces', t)).toBe('4')
+    expect(nowWordsOf(typed, 'pieces', 'portal', t)).toBe('4')
   })
   it('"as the order" is never struck; a note asked away reads empty', () => {
     const row = typedOn(rowsOf([line({ status: waits({ note: { asked: '' }, shipTo: { asked: to, addressId: null } }) })]), { key: 'x', cells: {} })[0]!

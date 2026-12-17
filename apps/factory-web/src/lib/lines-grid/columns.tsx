@@ -1,6 +1,6 @@
 import type { Locale } from '../i18n/locales'
 import type { OwnColumn, OwnValue } from '../order-lines/schema'
-import type { CellChange, LinesGridColumn } from './model'
+import type { CellChange, KeepPrice, LinesGridColumn } from './model'
 import { plainNumber } from './numbers'
 import { gridMoney, lineTotalOf, priceCheckOf, priceCheckWords, type PriceCheck } from './prices'
 import { PriceCheckChip } from './view/cells'
@@ -61,16 +61,18 @@ export interface PriceColumnsOf<R> {
   readonly brandOf?: { readonly may: (line: R | null) => boolean; readonly why: (line: R | null) => string | null }
   readonly factoryOf?: { readonly may: (line: R | null) => boolean; readonly why: (line: R | null) => string | null }
   readonly factoryChange?: (line: R) => CellChange | null
+  /** The tick beside a typed factory price ("Keep as the agreed price for Seed Racing"); null: this line has none. */
+  readonly factoryKeep?: (line: R | null) => KeepPrice | null
 }
 
 export function priceColumnsOf<R>(of: PriceColumnsOf<R>): LinesGridColumn<R>[] {
   const { t, currency, locale, door } = of
   const money = (amount: string | number | null) => gridMoney(amount, currency, locale)
   const checkOf = (line: R | null) => (line === null ? null : of.check ? of.check(line) : priceCheckOf(of.brand(line), of.factory(line)))
-  const typed = (may: boolean, price: (line: R) => string | null, held?: PriceColumnsOf<R>['brandOf']) =>
+  const typed = (may: boolean, price: (line: R) => string | null, held?: PriceColumnsOf<R>['brandOf'], keep?: PriceColumnsOf<R>['factoryKeep']) =>
     may
       ? {
-          edit: { kind: 'number' as const },
+          edit: { kind: 'number' as const, ...(keep ? { keep } : {}) },
           editText: (line: R | null) => plainNumber((line === null ? null : price(line)) ?? '', 2),
           typedNumber: (value: number) => money(value),
           ...(held ? { editable: held.may, heldWhy: held.why } : {}),
@@ -122,7 +124,7 @@ export function priceColumnsOf<R>(of: PriceColumnsOf<R>): LinesGridColumn<R>[] {
       sub: (line) => (line === null ? null : (of.factorySub?.(line) ?? null)),
       nothing: of.factoryNothing ?? t(door === 'portal' ? 'price.toFollow' : 'price.toSet'),
       ...(of.factoryChange ? { change: of.factoryChange } : {}),
-      ...typed(of.typesFactory, of.factory, of.factoryOf),
+      ...typed(of.typesFactory, of.factory, of.factoryOf, of.factoryKeep),
       aliases: ['factory price', 'our price', 'prezzo fabbrica', 'il nostro prezzo'],
     },
     {

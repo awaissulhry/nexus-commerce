@@ -42,8 +42,8 @@ export type CellInput =
   | { readonly kind: 'words'; readonly text: string }
   /** `data`: what a host's own window made for this pick (an address typed for one line). */
   | { readonly kind: 'pick'; readonly value: string; readonly label: string; readonly data?: unknown }
-  /** `text`: what was typed where it is no number (its value NaN: the host says what it wants). */
-  | { readonly kind: 'number'; readonly value: number | null; readonly text?: string }
+  /** `text`: what was typed where it is no number (its value NaN: the host says what it wants). `keep`: its cell's tick was on (`KeepPrice`). */
+  | { readonly kind: 'number'; readonly value: number | null; readonly text?: string; readonly keep?: true }
   /**
    * What was typed can be read two ways ("1.200", a name two products have): the grid refuses it in its cell and says what to write or
    * do (`say`: a key of the grid's catalogue). The host never gets one.
@@ -174,8 +174,24 @@ export interface GridListEdit<R> {
     readonly foot: string
   }
 }
-export type GridEdit<R> = { readonly kind: 'text' } | { readonly kind: 'number'; /** Whole numbers only (pieces). */ readonly whole?: boolean } | GridListEdit<R>
-
+/** A price cell with one tick (design 4, the Factory price): the same price is kept as the customer's agreed price, with the same save. */
+export interface KeepPrice {
+  /** "Factory price · line 1". */
+  readonly title: string
+  /** The currency's sign before the number. */
+  readonly sign: string
+  readonly tick: string
+  /** What it becomes and what stands today ("Race suit No. 27 · 2027 · from 1 piece · agreed today: € 560.00"). */
+  readonly facts: string
+  readonly foot: string
+  /** On a phone's sheet. */
+  readonly done: string
+  readonly on: boolean
+}
+export type GridEdit<R> =
+  | { readonly kind: 'text' }
+  | { readonly kind: 'number'; /** Whole numbers only (pieces). */ readonly whole?: boolean; /** The tick beside this line's number; null: none here, it is typed in its cell. */ readonly keep?: (line: R | null) => KeepPrice | null }
+  | GridListEdit<R>
 
 /** What a host cell renderer gets: the row, the column and the grid's words. */
 export interface GridCellProps<R> {
@@ -287,6 +303,8 @@ export type RowTone = 'asked' | 'mine' | 'struck'
 export const pickValue = (value: string): string => `pick:${value}`
 /** The person's own words as the editor reports them. */
 export const wordsValue = (text: string): string => `words:${text}`
+/** A price whose tick is on, as the editor reports it. */
+export const keepValue = (price: string): string => `keep:${price}`
 /** New… as the editor reports it (the typed search goes with it: it starts the new product's name). */
 export const newValue = (typed: string): string => `new:${typed}`
 
@@ -304,7 +322,11 @@ export function inputOfEdit<R>(raw: unknown, edit: GridEdit<R> | undefined, opti
   }
   const own = text.startsWith('words:')
   const words = own ? text.slice(6) : text
-  if (edit?.kind === 'number') return numberInput(words, edit.whole)
+  if (edit?.kind === 'number') {
+    const keeps = text.startsWith('keep:')
+    const input = numberInput(keeps ? text.slice(5) : words, edit.whole)
+    return keeps && input.kind === 'number' && input.value !== null ? { ...input, keep: true } : input
+  }
   if (words.trim() === '') return { kind: 'clear' }
   return (own || edit?.kind !== 'list' ? null : choiceInput(words, options)) ?? { kind: 'words', text: words.trim() }
 }
