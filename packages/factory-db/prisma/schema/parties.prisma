@@ -457,6 +457,10 @@ model PartyAddress {
   bankAccountCallBacks SupplierBankAccount[] @relation("SupplierBankAccountCallBackAddress")
   // TH-1b sales-intake.prisma (threads schema wave 1/9, B-TH-009): the inquiries that ask to deliver there.
   inquiriesShipTo      Inquiry[] @relation("InquiryShipTo")
+  // s2-grid (owner round 2026-12-17, session 2 PR 1): the draft, order and change-ask lines whose own address was copied from it.
+  portalOrderRequestLinesShipTo PortalOrderRequestLine[] @relation("PortalOrderRequestLineShipTo")
+  salesOrderLinesShipTo         SalesOrderLine[]         @relation("SalesOrderLineShipTo")
+  orderChangeRequestLinesShipTo OrderChangeRequestLine[] @relation("OrderChangeRequestLineShipTo")
 
   @@unique([tenantId, partyId, id])
 }

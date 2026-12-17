@@ -1,4 +1,6 @@
 import { defineRoutes } from '../../../core/manifest'
+import { orderLineLayoutContract } from '../portal-ordering/contract' // s2-grid (D4)
+import { setPortalOrderLineLayout } from '../orders/line-layout' // s2-grid (D4)
 import { appClock } from '../../../platform/portal/tasks/clock'
 import { listContract, progressContract, recordContract, shipmentsContract } from './contract'
 import { manifest } from './manifest'
@@ -80,6 +82,7 @@ export default defineRoutes('portal-sales-orders', manifest, async (app) => {
   app.post('/portal/order-requests/:requestId/files/zip', { schema: portalRequestFilesZipContract }, async (request, reply) => portalRequestFilesZip(app, request, reply, request.params.requestId, idempotencyKeyFrom(request)))
   app.post('/portal/order-requests/:requestId/picture', { schema: requestPictureContract }, async (request) => setRequestPicture(portalWriter(app, request), request.params.requestId, request.body, idempotencyKeyFrom(request)))
   app.post('/portal/sales-orders/:orderId/picture', { schema: orderPictureContract }, async (request) => setPortalOrderPicture(app, request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
+  app.put('/portal/sales-orders/:orderId/line-layout', { schema: orderLineLayoutContract }, async (request) => setPortalOrderLineLayout(app, request, request.params.orderId, request.body, idempotencyKeyFrom(request))) // s2-grid (D4)
   // ---- end owb-
 
   // ---- owb- po2.2: the Money tab (price grain) and "I paid: tell the factory…" (a notice).

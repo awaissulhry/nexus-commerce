@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lineLayoutView, lineShipToView } from '../portal-ordering/grid-schemas' // s2-grid
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { grainedJson, money, notMoney } from '@nexus/factory-domain/money/marked'
 import { PRODUCTION_SHARE_LEVELS } from '@nexus/factory-domain/production-brand/levels'
@@ -169,6 +170,9 @@ const milestone = output({ key: z.enum(MILESTONES), words, state: z.enum(MILESTO
 const sizeRow = output({ size: z.string().nullable(), ordered: z.number().int(), shipped: z.number().int(), open: z.number().int(), closedShort: z.number().int(), unitPrice: money.price(z.string().nullable()) })
 
 const line = output({
+  /** s2-grid (D8): the line's own delivery address (the order's shipTo shape; null: as the order) and its address-book entry. */
+  shipTo: lineShipToView.nullable().optional(),
+  shipToAddressId: id().nullable().optional(),
   id: id(),
   seq: z.number().int(),
   kind: z.enum(SALES_LINE_KINDS),
@@ -227,6 +231,8 @@ export const recordContract = defineContract({
       asOf: instant(),
       seesPrices: notMoney(z.boolean()),
       order: output({
+        /** s2-grid (D4): the lines grid's layout of the order (null: the grid's own). */
+        lineLayout: lineLayoutView.nullable().optional(),
         id: id(),
         customerRef: z.string().nullable(),
         /** owb- po2 (S1 lead add): the subject of the Draft/Sent order it was confirmed from (its title); null: none. */

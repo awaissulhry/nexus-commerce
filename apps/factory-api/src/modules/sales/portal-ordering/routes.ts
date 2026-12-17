@@ -57,7 +57,9 @@ import {
   officeDraftContract,
   styleDraftContract,
   confirmContract, // od-s s.4
+  rowsContract, // s2-grid
 } from './contract'
+import { officeSaveRows, portalSaveRows } from './rows' // s2-grid: many grid rows in one write
 import { manifest } from './manifest'
 import { portalWriter } from './writer' // od-s s.2: the portal's draft commands take the portal's writer
 // od-s s.3: the office's door to a customer's draft (the SAME commands through the office writer), and Make style draft.
@@ -123,6 +125,8 @@ export default defineRoutes('portal-ordering', manifest, async (app) => {
   // B-CP-075: described and made-to-measure lines (a line out: DELETE …/lines/:lineId), and the people of a by-person line.
   app.post('/portal/order-requests/:requestId/custom-lines', { schema: addCustomLineContract }, async (request) => addCustomLine(portalWriter(app, request), request.params.requestId, request.body, idempotencyKeyFrom(request)))
   app.put('/portal/order-requests/:requestId/custom-lines/:lineId', { schema: changeCustomLineContract }, async (request) => changeCustomLine(portalWriter(app, request), request.params.requestId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
+  // s2-grid (session 2 PR 1): many grid rows in one write (a verdict per row), the grid's layout in the same step.
+  app.put('/portal/order-requests/:requestId/rows', { schema: rowsContract }, async (request) => portalSaveRows(app, request, request.params.requestId, request.body, idempotencyKeyFrom(request)))
   app.post('/portal/order-requests/:requestId/lines/:lineId/people', { schema: addPeopleContract }, async (request) => addPeople(portalWriter(app, request), request.params.requestId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
   app.put('/portal/order-requests/:requestId/lines/:lineId/people/:personId', { schema: changePersonContract }, async (request) =>
     changePerson(portalWriter(app, request), request.params.requestId, request.params.lineId, request.params.personId, request.body, idempotencyKeyFrom(request)),
@@ -172,6 +176,7 @@ export default defineRoutes('portal-ordering', manifest, async (app) => {
   app.post('/sales/order-requests/:requestId/discard', { schema: officeDiscardContract }, async (request) => officeDiscard(processFiles, app, request, request.params.requestId, request.body.version, idempotencyKeyFrom(request), request.body.override ?? null))
   app.post('/sales/order-requests/:requestId/custom-lines', { schema: addCustomLineContract }, async (request) => officeAddCustomLine(app, request, request.params.requestId, request.body, idempotencyKeyFrom(request)))
   app.put('/sales/order-requests/:requestId/custom-lines/:lineId', { schema: changeCustomLineContract }, async (request) => officeChangeCustomLine(app, request, request.params.requestId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
+  app.put('/sales/order-requests/:requestId/rows', { schema: rowsContract }, async (request) => officeSaveRows(app, request, request.params.requestId, request.body, idempotencyKeyFrom(request))) // s2-grid
   app.put('/sales/order-requests/:requestId/lines/:lineId', { schema: changeLineContract }, async (request) => officeChangeLine(app, request, request.params.requestId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
   app.delete('/sales/order-requests/:requestId/lines/:lineId', { schema: removeLineContract }, async (request) => officeRemoveLine(app, request, request.params.requestId, request.params.lineId, request.query.version, idempotencyKeyFrom(request)))
   // owb- po1.3: the office's twins of copy and put back (the same bodies and answers).
