@@ -81,6 +81,11 @@ export type HistoryRowView = z.infer<typeof historyRow>
 export const historyContract = defineContract({
   querystring: input({ ...historyQuery, before: id().optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }),
   response: {
-    200: output({ rows: z.array(historyRow), nextBefore: id().nullable() }),
+    200: output({
+      rows: z.array(historyRow),
+      nextBefore: id().nullable(),
+      /** The search found more orders or people than it reaches: only the newest are in; a longer search finds the rest. */
+      searchCut: z.boolean(),
+    }),
   },
 })

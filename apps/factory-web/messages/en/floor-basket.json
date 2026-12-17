@@ -356,6 +356,8 @@
     "RESTRICTED_OTHER_TEAM": "This basket is restricted to its own team. Ask its team leader or the office.",
     "NOT_GIVEN": "This basket is not given to this person today. There is nothing to take back.",
     "WHOLE_STEP_ROW": "This person was given the whole step. Take it back as a whole.",
+    "WHOLE_STEP_SHARED": "This person was given a whole step that also holds another order. Take that one back by itself.",
+    "NO_TEAM": "You lead no team here. Ask the office to set it.",
     "NOTHING_TO_GIVE": "No basket of this order is left to give: each is ready to ship, or this person has it already.",
     "NOTHING_TO_TAKE_BACK": "This person has no basket of this order today.",
     "GROUP_UNKNOWN": "There is nothing left to undo here.",

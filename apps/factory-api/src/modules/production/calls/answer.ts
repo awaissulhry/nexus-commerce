@@ -73,7 +73,17 @@ export async function accessGiveOf(caller: CommandCaller, context: CallContext, 
   // S5 N25 (G8): another team's restricted basket is refused here too (prepareAssign's own-team check); its warnings are left out: the
   // person asked for this basket themself, the answer is the leader's yes.
   const prepared = await prepareAssign(caller, { workerId: askerId, bundleIds: [bundleId] })
-  return { askerId, bundleId, prepared: { ...prepared, teamChecks: [] } }
+  return {
+    askerId,
+    bundleId,
+    prepared: {
+      ...prepared,
+      teamChecks: () => {
+        prepared.teamChecks?.() // the refusal stays (said inside the command, ../dispatch/held-back.ts)
+        return []
+      },
+    },
+  }
 }
 
 /**

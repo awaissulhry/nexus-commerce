@@ -2,6 +2,7 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { TEAM_DAY_REFUSALS } from '@nexus/factory-domain/production/baskets/team-day'
 import { givenBasketsOf, HAND_REFUSALS, orderSteps } from '@nexus/factory-domain/production/dispatch/hand'
 import { PRODUCTION_DISPATCH_MANAGE } from '@nexus/factory-domain/production/dispatch/permissions'
 import { DISPATCH_REFUSALS, isPastDay } from '@nexus/factory-domain/production/dispatch/rules'
@@ -17,6 +18,7 @@ import { readOperationRows } from '../terminal/store'
 import { contextOf, knownSite, refuse, type DispatchContext } from './access'
 import { assignInCommand, assignmentView, emitChange, type PreparedAssign } from './assignments'
 import { givesToday, todayAt } from './gives'
+import { heldBack } from './held-back'
 import { orderBaskets } from './order-baskets'
 import { ownTeamChecks } from './own-team'
 import { assignmentRow, lockDay, workerOf } from './store'
@@ -52,29 +54,39 @@ export interface OrderGiveBody {
   readonly override?: OverrideInput | undefined
 }
 
+/** What a whole order gives this person now: the steps and their baskets, the own-team warnings, the history's facts; or the refusal. */
+async function toGiveOf(caller: CommandCaller, context: DispatchContext, input: { readonly salesOrderId: string; readonly teamId: string | undefined; readonly workerId: string; readonly siteId: string; readonly now: Date }) {
+  const { baskets, noTeam } = await orderBaskets(caller, context, { salesOrderId: input.salesOrderId, siteId: input.siteId, teamId: input.teamId })
+  if (noTeam) refuse(TEAM_DAY_REFUSALS.NO_TEAM)
+  const day = await caller.withClient((db: Reader) => todayAt(db, input.siteId, input.now))
+  const rows = await caller.withClient((db: Reader) => givesToday(db, input.siteId, day, input.workerId))
+  const plan = orderSteps(baskets, givenBasketsOf(rows, input.workerId, baskets))
+  if (plan.steps.size === 0) refuse(HAND_REFUSALS.NOTHING_TO_GIVE)
+  const toGive = [...plan.steps.values()].flat()
+  const workOrderIds = [...new Set(baskets.filter((basket) => toGive.includes(basket.bundleId)).map((basket) => basket.workOrderId))]
+  // Both read once for the whole act: the floor's own team (its person; its baskets are its own), the history's facts.
+  const teamChecks: readonly CheckResult[] = await ownTeamChecks(caller, context, { bundleIds: toGive, personId: input.workerId })
+  const track = await prefetchTrack(caller, { workOrderIds, bundleIds: toGive })
+  return { plan, teamChecks, track }
+}
+
 /** POST /production/dispatch/orders/:salesOrderId/give (see the file's head). */
 export async function giveOrder(caller: CommandCaller, salesOrderId: string, body: OrderGiveBody, idempotencyKey?: string) {
   const context = contextOf(caller)
   const worker = await caller.withClient((db: Reader) => workerOf(db, body.workerId))
   if (!worker || (context.audience === 'floor' && worker.siteId !== context.siteId)) throw new NotFoundError('Worker not found.')
   const site = await knownSite(caller, context, worker.siteId, PRODUCTION_DISPATCH_MANAGE)
-  const { baskets } = await orderBaskets(caller, context, { salesOrderId, siteId: site.id, teamId: body.teamId })
   const now = serverClock.now()
-  const day = await caller.withClient((db: Reader) => todayAt(db, site.id, now))
-  const rows = await caller.withClient((db: Reader) => givesToday(db, site.id, day, worker.id))
-  const plan = orderSteps(baskets, givenBasketsOf(rows, worker.id, baskets))
-  if (plan.steps.size === 0) refuse(HAND_REFUSALS.NOTHING_TO_GIVE)
-  const toGive = [...plan.steps.values()].flat()
-  const workOrderIds = [...new Set(baskets.filter((basket) => toGive.includes(basket.bundleId)).map((basket) => basket.workOrderId))]
-  // Both checked once for the whole act: the floor's own team (its person; its baskets are its own), the history's facts.
-  const teamChecks: readonly CheckResult[] = await ownTeamChecks(caller, context, { bundleIds: toGive, personId: worker.id })
-  const track = await prefetchTrack(caller, { workOrderIds, bundleIds: toGive })
+  // Read before the command, said inside it (./held-back.ts): a repeat after a lost answer finds every basket given already, by itself.
+  const held = await heldBack(() => toGiveOf(caller, context, { salesOrderId, teamId: body.teamId, workerId: worker.id, siteId: site.id, now }))
   const groupId = newId()
   const { result } = await command(caller, { name: 'production.giveOrder', idempotencyKey, input: { salesOrderId, ...body } }, async (tools) => {
     const gives: { readonly operationId: string; readonly bundleIds: string[]; readonly assignment: ReturnType<typeof assignmentView>; readonly backTo: string | null }[] = []
+    const { plan, teamChecks, track } = held()
     let checks = teamChecks
     for (const [operationId, bundleIds] of plan.steps) {
-      const prepared: PreparedAssign = { context, site, body: { workerId: worker.id, workOrderOperationId: operationId, bundleIds, overrideReason: body.overrideReason, note: body.note, override: body.override }, track, teamChecks: checks, groupId }
+      const passing = checks
+      const prepared: PreparedAssign = { context, site, body: { workerId: worker.id, workOrderOperationId: operationId, bundleIds, overrideReason: body.overrideReason, note: body.note, override: body.override }, track, teamChecks: () => passing, groupId }
       const given = await assignInCommand(tools, prepared)
       checks = [] // passed with the first step's warnings: one reason for the whole act
       gives.push({ operationId, bundleIds: [...bundleIds], assignment: given.assignment, backTo: given.backTo })

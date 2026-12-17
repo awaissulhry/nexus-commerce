@@ -119,31 +119,41 @@ async function personWhere(client: FactoryClient, personId: string): Promise<Pri
   return { byUserId: personId }
 }
 
+/** A where of the history, and whether its search found more orders or people than it reaches (then older ones are left out). */
+export interface HistorySearch {
+  readonly where: Prisma.BasketTrackWhereInput
+  readonly cut: boolean
+}
+
 /** The q term: an order number, a basket code, a worker's name where the site names workers, an office user's name. */
-async function searchWhere(client: FactoryClient, q: string): Promise<Prisma.BasketTrackWhereInput> {
+async function searchWhere(client: FactoryClient, q: string): Promise<HistorySearch> {
   const like = { contains: q, mode: 'insensitive' as const }
-  const orders = await client.salesOrder.findMany({ where: { number: like }, select: { id: true }, take: SEARCH_REACH })
-  const baskets = await client.bundle.findMany({ where: { code: like }, select: { id: true }, take: SEARCH_REACH })
-  const workers = await client.worker.findMany({ where: { displayName: like }, select: { id: true, siteId: true }, take: SEARCH_REACH })
-  const users = await client.user.findMany({ where: { displayName: like }, select: { id: true }, take: SEARCH_REACH })
+  // An order and a person are found first, then their rows (the history keeps no reference to them): the newest SEARCH_REACH of each, and
+  // `cut` says when there are more. A basket is searched through the row itself: no limit.
+  const newest = { orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }], take: SEARCH_REACH + 1 }
+  const foundOrders = await client.salesOrder.findMany({ where: { number: like }, select: { id: true }, ...newest })
+  const foundWorkers = await client.worker.findMany({ where: { displayName: like }, select: { id: true, siteId: true }, ...newest })
+  const foundUsers = await client.user.findMany({ where: { displayName: like }, select: { id: true }, ...newest })
+  const [orders, workers, users] = [foundOrders.slice(0, SEARCH_REACH), foundWorkers.slice(0, SEARCH_REACH), foundUsers.slice(0, SEARCH_REACH)]
   const named = await siteNaming(client, workers.map((worker) => worker.siteId))
   const workerIds = workers.filter((worker) => named(worker.siteId)).map((worker) => worker.id)
   const parts: Prisma.BasketTrackWhereInput[] = [
     ...(orders.length > 0 ? [{ salesOrderId: { in: orders.map((row) => row.id) } }] : []),
-    ...(baskets.length > 0 ? [{ bundleId: { in: baskets.map((row) => row.id) } }] : []),
+    { bundle: { is: { code: like } } },
     ...(workerIds.length > 0 ? [{ workerId: { in: workerIds } }, { fromWorkerId: { in: workerIds } }, { byWorkerId: { in: workerIds } }] : []),
     ...(users.length > 0 ? [{ byUserId: { in: users.map((row) => row.id) } }] : []),
   ]
-  return parts.length === 0 ? { id: { in: [] } } : { OR: parts }
+  return { where: { OR: parts }, cut: [foundOrders, foundWorkers, foundUsers].some((found) => found.length > SEARCH_REACH) }
 }
 
-/** The history as a where in the caller's walls, with every term given (exported for the export source). */
-export async function historyWhere(client: FactoryClient, actor: Actor, context: Pick<OfficeContext, 'companyId'>, query: HistoryQuery): Promise<Prisma.BasketTrackWhereInput> {
+/** The history as a where in the caller's walls, with every term given, and whether the search was cut (exported for the export source). */
+export async function historyWhere(client: FactoryClient, actor: Actor, context: Pick<OfficeContext, 'companyId'>, query: HistoryQuery): Promise<HistorySearch> {
   const scope = scopeWhere(actor, PRODUCTION_DISPATCH_VIEW, HISTORY_SCOPE_COLUMNS) as Prisma.BasketTrackWhereInput
   const from = instantOf(query.from, 'from')
   const to = instantOf(query.to, 'to')
   const acts = actsOf(query.act)
-  return {
+  const search = query.q ? await searchWhere(client, query.q) : null
+  const where: Prisma.BasketTrackWhereInput = {
     AND: [
       scope,
       ...(context.companyId ? [{ companyId: context.companyId }] : []),
@@ -157,9 +167,10 @@ export async function historyWhere(client: FactoryClient, actor: Actor, context:
       ...(query.site ? [{ siteId: query.site }] : []),
       ...(acts.length > 0 ? [{ act: { in: acts } }] : []),
       ...(query.person ? [await personWhere(client, query.person)] : []),
-      ...(query.q ? [await searchWhere(client, query.q)] : []),
+      ...(search ? [search.where] : []),
     ],
   }
+  return { where, cut: search?.cut ?? false }
 }
 
 /** One page after `before` (newest first) and the next anchor (exported for the export source). */
@@ -250,12 +261,12 @@ export async function historyViews(client: FactoryClient, rows: readonly History
 }
 
 /** GET /production/history (see the file's head and contract.ts). */
-export async function readHistory(caller: CommandCaller, query: HistoryQuery & { readonly before?: string | undefined; readonly limit: number }): Promise<{ rows: HistoryRowView[]; nextBefore: string | null }> {
+export async function readHistory(caller: CommandCaller, query: HistoryQuery & { readonly before?: string | undefined; readonly limit: number }): Promise<{ rows: HistoryRowView[]; nextBefore: string | null; searchCut: boolean }> {
   const context = officeOfHistory(caller)
   const actor = actorOf(context)
   return caller.withClient(async (client) => {
-    const where = await historyWhere(client, actor, context, query)
+    const { where, cut } = await historyWhere(client, actor, context, query)
     const { rows, nextBefore } = await historyPage(client, where, query.before, query.limit)
-    return { rows: await historyViews(client, rows), nextBefore }
+    return { rows: await historyViews(client, rows), nextBefore, searchCut: cut }
   })
 }

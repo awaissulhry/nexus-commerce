@@ -18,6 +18,7 @@ import { basketPlacesOf } from '../baskets/board-store'
 // S5 N26: who had which basket (the office's history), written in each act's own command.
 import { prefetchTrack, trackActs, type TrackAct, type TrackPrefetch } from '../history/track'
 // S5 N25: the own-team check (G8) and "Pause for ‹name› and give" (G3).
+import { heldBack } from './held-back'
 import { ownTeamChecks } from './own-team'
 import { closeForGive, giveOverChecks, openOfOthers } from './give-over'
 
@@ -216,7 +217,7 @@ export interface PreparedAssign {
   /** S5 N26: what the history needs that the floor role cannot read (history/track.ts prefetchTrack; none in the office). */
   readonly track?: TrackPrefetch | undefined
   /** S5 N25 (G8): a floor team leader's own-team warnings (./own-team.ts), passed with the give's other warnings in ONE go. */
-  readonly teamChecks?: readonly CheckResult[] | undefined
+  readonly teamChecks?: (() => readonly CheckResult[]) | undefined
   /** S5 N25 (G6): the history group of a whole order given at once (one Undo for all); none: the give's own. */
   readonly groupId?: string | undefined
 }
@@ -239,7 +240,8 @@ export async function prepareAssign(caller: CommandCaller, sent: AssignBody): Pr
   const site = await knownSite(caller, context, siteId, PRODUCTION_DISPATCH_MANAGE)
   const track = workOrderId ? await prefetchTrack(caller, { workOrderIds: [workOrderId], bundleIds: body.bundleIds ?? [] }) : undefined
   // S5 N25 (G8): on the floor, another team's basket or person is a warning; another team's restricted order refuses here.
-  const teamChecks = workOrderId ? await ownTeamChecks(caller, context, { bundleIds: body.bundleIds ?? [], wholeStep: body.bundleIds?.length ? null : { workOrderId, operationId: body.workOrderOperationId! }, personId: body.workerId }) : []
+  // Said inside the command (./held-back.ts): a repeat of a give that worked is answered, never refused by what it changed.
+  const teamChecks = await heldBack(async () => (workOrderId ? ownTeamChecks(caller, context, { bundleIds: body.bundleIds ?? [], wholeSteps: body.bundleIds?.length ? [] : [{ workOrderId, operationId: body.workOrderOperationId! }], personId: body.workerId }) : []))
   return { context, site, body, track, teamChecks }
 }
 
@@ -287,6 +289,7 @@ export async function assignInCommand(tools: CommandTools, prepared: PreparedAss
   const { tx, now } = tools
   const { context, site, body } = prepared
   const decidedBy = assertPersonDecides(tools.context, 'DISPATCH_ASSIGNMENT')
+  const teamChecks = prepared.teamChecks?.() ?? [] // first: another team's restricted order refuses before anything is said of it
   const today = businessDate(now, site.timezone)
   const day = body.date ?? today
   if (isPastDay(day, today)) refuse(DISPATCH_REFUSALS.PAST_DAY)
@@ -336,7 +339,7 @@ export async function assignInCommand(tools: CommandTools, prepared: PreparedAss
   const others = operation && day === today ? await openOfOthers(tools, { tenantId: context.tenantId, siteId: site.id, workOrderId: operation.workOrderId, operationId: operation.id, bundleIds: made, workerId: worker.id }) : []
   // owr-s5-ov-c4 (C45, C49): every warning of the give in ONE go — a skill hold, a station of another work centre; S5 N25: another
   // team's basket or person (G8), someone's running work (G3).
-  const kit = await passDispatchChecks(tools, [...(wrongCentre ? [wrongCentre] : []), ...skillHoldCheck(mergedChecks([person, ...earlierChecks.values()])), ...(prepared.teamChecks ?? []), ...giveOverChecks(others)], body.override)
+  const kit = await passDispatchChecks(tools, [...(wrongCentre ? [wrongCentre] : []), ...skillHoldCheck(mergedChecks([person, ...earlierChecks.values()])), ...teamChecks, ...giveOverChecks(others)], body.override)
   const override = rowOverride(person, kit)
   // S5 N26: who held each basket of the give today (an earlier row's person; a station's queue: nobody), and the row that holds it now.
   const holders = new Map<string, string | null>()
@@ -482,10 +485,13 @@ export async function reassign(caller: CommandCaller, assignmentId: string, body
   const { row: known, site } = await knownRow(caller, context, assignmentId)
   const track = known.workOrderId ? await prefetchTrack(caller, { workOrderIds: [known.workOrderId], bundleIds: known.bundleIds }) : undefined
   // S5 N25 (G8): on the floor, another team's basket or person is a warning; another team's restricted order refuses here.
-  const teamChecks = known.workOrderId && known.workOrderOperationId ? await ownTeamChecks(caller, context, { bundleIds: known.bundleIds, wholeStep: known.bundleIds.length > 0 ? null : { workOrderId: known.workOrderId, operationId: known.workOrderOperationId }, personId: body.workerId }) : []
+  const held = await heldBack(async () =>
+    known.workOrderId && known.workOrderOperationId ? ownTeamChecks(caller, context, { bundleIds: known.bundleIds, wholeSteps: known.bundleIds.length > 0 ? [] : [{ workOrderId: known.workOrderId, operationId: known.workOrderOperationId }], personId: body.workerId }) : [],
+  )
   const { result } = await command(caller, { name: 'production.reassignOperator', idempotencyKey, input: { assignmentId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const decidedBy = assertPersonDecides(tools.context, 'DISPATCH_ASSIGNMENT')
+    const teamChecks = held()
     const day = known.workDate.toISOString().slice(0, 10)
     if (isPastDay(day, businessDate(now, site.timezone))) refuse(DISPATCH_REFUSALS.PAST_DAY)
     if ((await scanSubjectFor(tx, site.id)) !== 'WORKER') refuse(DISPATCH_REFUSALS.SITE_NAMES_NO_WORKERS)

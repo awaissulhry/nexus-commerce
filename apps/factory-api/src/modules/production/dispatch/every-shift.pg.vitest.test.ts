@@ -882,6 +882,11 @@ describe('S5 N26 — who had which basket: the dispatch acts write it, the offic
     // The search by a worker's name finds nothing while the gate keeps the name back (an order number or a basket code would).
     const byName = await ok('supervisor', 'GET', `/production/history?q=${encodeURIComponent(names[0]!)}`)
     expect((byName.rows as Json[]).filter((row) => officeRows.some((entry) => entry.id === row.id))).toEqual([])
+    // A basket's code finds its rows through the row itself (no limit), and nothing was cut.
+    const code = (await admin<{ code: string }>('SELECT code FROM "Bundle" WHERE id = $1', [officeBasket]))[0]!.code
+    const byCode = await ok('supervisor', 'GET', `/production/history?q=${encodeURIComponent(code)}`)
+    expect((byCode.rows as Json[]).map((row) => row.id)).toEqual(expect.arrayContaining(officeRows.map((row) => row.id)))
+    expect(byCode.searchCut).toBe(false)
   })
 
   it('the PERFORMANCE gate open at A1: the worker named (to, from), the `person` term finds their rows; closed again: kept back again', async () => {

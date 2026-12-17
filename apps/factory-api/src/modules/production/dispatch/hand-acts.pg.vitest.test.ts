@@ -32,7 +32,8 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
  *   take back              any time today (no two minutes): one basket of several, then the rest; TAKEN_BACK ends the GIVEN row
  *   pause and give         a running basket: TAKE_OVER_RUNNING without a reason, with one the stretch is closed and the basket given;
  *                          `backTo` names who had it
- *   whole order            one command, one group, one Undo; and the matching take back
+ *   whole order            one command, one group, one Undo; and the matching take back (a whole step shared with another order stays)
+ *   a repeat               the same key after a lost answer: the same answer, one act (give an order, take back a give, an order)
  *   own team (G8)          another team's basket or person: a warning passed with a reason; another team's restricted order: refused
  *   restricted             a give opens a restricted basket only while it is open and of today
  *   the reads              the worker home puts today's gives first; the team read says who was given what, never a count of a person
@@ -369,6 +370,106 @@ describe('a whole order in one command (G6)', () => {
     expect(back.takenBack).toContain(one.id)
     expect((await tracks(one.id)).at(-1)).toMatchObject({ act: 'TAKEN_BACK', from: A.operator, group: back.groupId })
     expect(await no('lead', `/production/dispatch/orders/${orderId}/withdraw`, { workerId: A.operator })).toEqual(['refusal/NOTHING_TO_TAKE_BACK'])
+  })
+})
+
+describe('a repeat after a lost answer (the same key): the same answer, one act', () => {
+  const twice = async (url: string, payload: unknown, status: number): Promise<Json> => {
+    const key = eventId()
+    const first = await call('lead', 'POST', url, payload, key)
+    expect(first.statusCode, first.body).toBe(status)
+    const again = await call('lead', 'POST', url, payload, key)
+    expect(again.statusCode, again.body).toBe(status)
+    expect(again.json()).toEqual(first.json())
+    return first.json()
+  }
+
+  it('take back of a give: the give is gone by then, the answer is the first one', async () => {
+    const one = await basket()
+    const given = await give('lead', A.operator, [one.id])
+    const url = `/production/dispatch/assignments/${given.assignment.id}/withdraw`
+    expect((await twice(url, { version: given.assignment.version }, 200)).takenBack).toEqual([one.id])
+    expect((await tracks(one.id)).map((row) => row.act)).toEqual(['GIVEN', 'TAKEN_BACK'])
+    // Another key is another act: nothing is there any more.
+    expect((await call('lead', 'POST', url, { version: given.assignment.version })).statusCode).toBe(404)
+  })
+
+  it('a whole order given, then taken back: nothing is left to give or to take back by then, the answers are the first ones', async () => {
+    const one = await basket()
+    await twice(`/production/dispatch/orders/${orderId}/give`, { workerId: A.operator, override: pass('NOT_QUALIFIED', 'TAKE_OVER_RUNNING') }, 201)
+    await twice(`/production/dispatch/orders/${orderId}/withdraw`, { workerId: A.operator }, 200)
+    expect((await tracks(one.id)).map((row) => row.act)).toEqual(['GIVEN', 'TAKEN_BACK'])
+  })
+})
+
+describe('a whole order taken back: what stays is said', () => {
+  const clear = () => replica('DELETE FROM "DispatchAssignment" WHERE "workerId" = $1', [A.operator])
+  /** One cell of WO-0001 made another order's (no line of this order) with a basket of its own, put back after. */
+  async function withOtherOrder(work: () => Promise<void>): Promise<void> {
+    const [cell] = await admin<{ id: string; line: string; party: string }>(
+      `SELECT c.id::text AS id, c."salesOrderLineId"::text AS line, c."partyId"::text AS party FROM "WorkOrderSize" c WHERE c."workOrderId" = $1 AND NOT EXISTS (SELECT 1 FROM "Bundle" b WHERE b."workOrderSizeId" = c.id) LIMIT 1`,
+      [A.wo1],
+    )
+    const other = newId()
+    await replica('UPDATE "WorkOrderSize" SET "salesOrderLineId" = NULL, "partyId" = NULL WHERE id = $1', [cell!.id])
+    await replica(`INSERT INTO "Bundle" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", code, quantity, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, 2, now(), now())`, [other, A.tenant, A.siteA1, A.wo1, cell!.id, `HAND-OTHER-${run}`.toUpperCase()])
+    try {
+      await work()
+    } finally {
+      await replica('DELETE FROM "Bundle" WHERE id = $1', [other])
+      await replica('UPDATE "WorkOrderSize" SET "salesOrderLineId" = $2, "partyId" = $3 WHERE id = $1', [cell!.id, cell!.line, cell!.party])
+    }
+  }
+
+  it('a whole step that also holds another order stays: alone it is refused in its own words, beside another give the answer names it', async () => {
+    await clear()
+    const one = await basket()
+    await withOtherOrder(async () => {
+      const whole = await ok('supervisor', 'POST', '/production/dispatch/assignments', { workerId: A.operator, workOrderOperationId: A.cut, override: pass('NOT_QUALIFIED', 'TAKE_OVER_RUNNING') }, 201)
+      expect(await no('supervisor', `/production/dispatch/orders/${orderId}/withdraw`, { workerId: A.operator })).toEqual(['refusal/WHOLE_STEP_SHARED'])
+      await replica(
+        `INSERT INTO "DispatchAssignment" (id, "tenantId", "siteId", "workDate", "stationId", "workOrderId", "workOrderOperationId", "bundleIds", "workerId", "employeeId", "createdAt", "updatedAt")
+         SELECT $2, "tenantId", "siteId", "workDate", "stationId", "workOrderId", "workOrderOperationId", ARRAY[$3]::uuid[], "workerId", "employeeId", now(), now() FROM "DispatchAssignment" WHERE id = $1`,
+        [whole.assignment.id, newId(), one.id],
+      )
+      const back = await ok('supervisor', 'POST', `/production/dispatch/orders/${orderId}/withdraw`, { workerId: A.operator })
+      expect(back.takenBack).toEqual([one.id])
+      expect(back.left).toEqual([whole.assignment.id])
+    })
+    await clear()
+  })
+
+  it('a whole step with another team’s basket in it: the leader is warned before it is taken back', async () => {
+    await clear()
+    await basket()
+    await ok('supervisor', 'POST', '/production/dispatch/assignments', { workerId: A.operator, workOrderOperationId: A.cut, override: pass('NOT_QUALIFIED', 'TAKE_OVER_RUNNING') }, 201)
+    const mine = await basket()
+    // The leader's team has this one basket of the order; the rest of the step is Line Two's.
+    await replica('UPDATE "OrderTeam" SET "bundleIds" = ARRAY[$2]::uuid[] WHERE "salesOrderId" = $1 AND "endedAt" IS NULL', [orderId, mine.id])
+    const theirs = newId()
+    await replica(`INSERT INTO "OrderTeam" (id, "tenantId", "companyId", "partyId", "siteId", "salesOrderId", "teamId", "inCharge") VALUES ($1, $2, $3, $4, $5, $6, $7, false)`, [theirs, A.tenant, order.companyId, order.partyId, A.siteA1, orderId, A.teamB])
+    try {
+      const url = `/production/dispatch/orders/${orderId}/withdraw`
+      expect(await no('lead', url, { workerId: A.operator })).toEqual(['override/BASKET_OTHER_TEAM'])
+      expect((await ok('lead', 'POST', url, { workerId: A.operator, override: pass('BASKET_OTHER_TEAM') })).removed).toHaveLength(1)
+    } finally {
+      await replica('DELETE FROM "OrderTeam" WHERE id = $1', [theirs])
+      await replica(`UPDATE "OrderTeam" SET "bundleIds" = '{}' WHERE "salesOrderId" = $1 AND "endedAt" IS NULL`, [orderId])
+    }
+    await clear()
+  })
+
+  it('a person who leads no team today: said so, not "nothing left"', async () => {
+    const open = await basket()
+    const led = await admin<{ id: string }>(`SELECT m.id::text AS id FROM "TeamMember" m JOIN "Worker" w ON w."employeeId" = m."employeeId" WHERE w.id = $1 AND m."isLead"`, [A.lead])
+    const ids = led.map((row) => row.id)
+    await replica('UPDATE "TeamMember" SET "isLead" = false WHERE id = ANY($1::uuid[])', [ids])
+    try {
+      for (const act of ['give', 'withdraw']) expect(await no('lead', `/production/dispatch/orders/${orderId}/${act}`, { workerId: A.operator })).toEqual(['refusal/NO_TEAM'])
+      expect(await tracks(open.id)).toEqual([])
+    } finally {
+      await replica('UPDATE "TeamMember" SET "isLead" = true WHERE id = ANY($1::uuid[])', [ids])
+    }
   })
 })
 

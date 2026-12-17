@@ -40,6 +40,7 @@ export const HAND_REFUSALS = Object.freeze({
   RESTRICTED_OTHER_TEAM: refusal('RESTRICTED_OTHER_TEAM', "This basket's order is restricted to its own team: another team does not hand it out.", 'Ask the team leader of its team, or the office.'),
   NOT_GIVEN: refusal('NOT_GIVEN', 'This basket is not given to this person today: nothing to take back.', 'Read the team again.'),
   WHOLE_STEP_ROW: refusal('WHOLE_STEP_ROW', 'This give is the whole step, not single baskets: it is taken back whole.', 'Take back the whole give.'),
+  WHOLE_STEP_SHARED: refusal('WHOLE_STEP_SHARED', 'This person has a whole step that also holds baskets of another order: it is not taken back with this order.', 'Take back that give by itself.'),
   NOTHING_TO_GIVE: refusal('NOTHING_TO_GIVE', 'No basket of this order is left to give: each is ready to ship, or this person has it already.', 'Nothing to do.'),
   NOTHING_TO_TAKE_BACK: refusal('NOTHING_TO_TAKE_BACK', 'This person has no basket of this order today.', 'Nothing to do.'),
   GROUP_UNKNOWN: refusal('GROUP_UNKNOWN', 'This give is not known here, or there is nothing left of it to undo.', 'Read the team again.'),

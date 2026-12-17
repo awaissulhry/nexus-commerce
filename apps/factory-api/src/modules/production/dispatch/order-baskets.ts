@@ -19,6 +19,7 @@ import type { DispatchContext } from './access'
  * line and no OrderTeam. An unknown order answers as not found.
  *
  *   mixed   the work orders that also carry ACTIVE baskets of ANOTHER order: a give of their whole step is not this order's alone
+ *   noTeam  on the floor: the caller leads no team at the site today (so no basket is reached: the act says that, not "nothing left")
  */
 
 const DISPATCHED = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
@@ -26,6 +27,7 @@ const DISPATCHED = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
 export interface OrderBaskets {
   readonly baskets: readonly PlacedBasket[]
   readonly mixed: ReadonlySet<string>
+  readonly noTeam: boolean
 }
 
 export async function orderBaskets(caller: CommandCaller, context: DispatchContext, input: { readonly salesOrderId: string; readonly siteId: string; readonly teamId?: string | undefined }): Promise<OrderBaskets> {
@@ -50,6 +52,7 @@ export async function orderBaskets(caller: CommandCaller, context: DispatchConte
     return {
       baskets: bundles.map((bundle) => ({ bundleId: bundle.id, workOrderId: bundle.workOrderId, operationId: places.get(bundle.id)?.operationId ?? null })),
       mixed: new Set(all.map((bundle) => bundle.workOrderId)),
+      noTeam: context.audience === 'floor' && teamId === null,
     }
   })
 }

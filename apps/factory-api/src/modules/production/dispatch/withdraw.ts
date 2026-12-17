@@ -2,6 +2,7 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { TEAM_DAY_REFUSALS } from '@nexus/factory-domain/production/baskets/team-day'
 import { HAND_REFUSALS, isRefusal, rowGives, withdrawPlan, type WithdrawPlan } from '@nexus/factory-domain/production/dispatch/hand'
 import { PRODUCTION_DISPATCH_MANAGE } from '@nexus/factory-domain/production/dispatch/permissions'
 import { DISPATCH_REFUSALS, isPastDay } from '@nexus/factory-domain/production/dispatch/rules'
@@ -15,8 +16,9 @@ import type { Reader } from '../scans/store'
 import { contextOf, knownSite, refuse, type DispatchContext } from './access'
 import { assignmentView, emitChange } from './assignments'
 import { givesToday, todayAt } from './gives'
+import { heldBack } from './held-back'
 import { orderBaskets } from './order-baskets'
-import { ownTeamChecks } from './own-team'
+import { ownTeamChecks, type WholeStep } from './own-team'
 import { assignmentRow, lockDay, workerOf, type AssignmentRow } from './store'
 import type { SiteRow } from '../../planning/store'
 
@@ -30,6 +32,7 @@ import type { SiteRow } from '../../planning/store'
  *   POST /production/dispatch/orders/:salesOrderId/withdraw        { workerId, reason?, override? }
  *        the matching take back of a whole order: every basket of the order given to that person today (on the floor: the leader's
  *        team's baskets of the order), in ONE command, ONE history group.
+ *        A give of a whole step that also holds another order's baskets stays; the answer names it (`left`; alone: WHOLE_STEP_SHARED).
  *
  * Nothing official is deleted: the history (BasketTrack, append-only) keeps the give and adds a NEW row TAKEN_BACK naming the give it
  * ends (endsId: the person's open GIVEN / PASSED_ON row of the basket), with who, when, the device and the words. The day's plan of work
@@ -104,20 +107,24 @@ export async function withdrawGive(caller: CommandCaller, assignmentId: string, 
   // D.Lgs. 152/1997 art. 1-bis: a person decides, as in every dispatch write (on the floor: the signed-in person; checked before the
   // system view writes).
   assertPersonDecides(context, 'DISPATCH_ASSIGNMENT')
-  const known = await caller.withClient((db: Reader) => assignmentRow(db, assignmentId))
-  if (!known) throw new NotFoundError('Assignment not found.')
-  const site = await knownSite(caller, context, known.siteId, PRODUCTION_DISPATCH_MANAGE).catch(() => {
-    throw new NotFoundError('Assignment not found.')
+  // Read before the command, said inside it (./held-back.ts): after a take back whose answer was lost the row is gone, or keeps less.
+  const held = await heldBack(async () => {
+    const known = await caller.withClient((db: Reader) => assignmentRow(db, assignmentId))
+    if (!known) throw new NotFoundError('Assignment not found.')
+    const site = await knownSite(caller, context, known.siteId, PRODUCTION_DISPATCH_MANAGE).catch(() => {
+      throw new NotFoundError('Assignment not found.')
+    })
+    if (!known.workerId) refuse(HAND_REFUSALS.NOT_GIVEN)
+    const first = withdrawPlan(known.bundleIds, body.bundleIds)
+    if (isRefusal(first)) refuse(first)
+    const teamChecks: readonly CheckResult[] =
+      known.workOrderId && known.workOrderOperationId ? await ownTeamChecks(caller, context, { bundleIds: (first as WithdrawPlan).taken, wholeSteps: known.bundleIds.length > 0 ? [] : [{ workOrderId: known.workOrderId, operationId: known.workOrderOperationId }], personId: null }) : []
+    return { day: known.workDate.toISOString().slice(0, 10), site, teamChecks }
   })
-  if (!known.workerId) refuse(HAND_REFUSALS.NOT_GIVEN)
-  const first = withdrawPlan(known.bundleIds, body.bundleIds)
-  if (isRefusal(first)) refuse(first)
-  const teamChecks: readonly CheckResult[] =
-    known.workOrderId && known.workOrderOperationId ? await ownTeamChecks(caller, context, { bundleIds: (first as WithdrawPlan).taken, wholeStep: known.bundleIds.length > 0 ? null : { workOrderId: known.workOrderId, operationId: known.workOrderOperationId }, personId: null }) : []
   const reason = body.reason?.trim() || null
   const key = idempotencyKey ?? (context.audience === 'floor' ? `${context.deviceId}.withdraw.${assignmentId}.${body.version}` : undefined)
   const { result } = await command(writerOf(caller, context), { name: WITHDRAW_ACTION, idempotencyKey: key, input: { assignmentId, ...body } }, async (tools) => {
-    const day = known.workDate.toISOString().slice(0, 10)
+    const { day, site, teamChecks } = held()
     if (isPastDay(day, businessDate(tools.now, site.timezone))) refuse(DISPATCH_REFUSALS.PAST_DAY)
     await lockDay(tools.tx, context.tenantId, site.id, day)
     const row = await assignmentRow(tools.tx, assignmentId)
@@ -132,6 +139,46 @@ export async function withdrawGive(caller: CommandCaller, assignmentId: string, 
   return result
 }
 
+/** A give row of the person to take back for the order: the baskets of the order it names, or (`wholeStep`) the whole row. */
+interface PlannedRow {
+  readonly rowId: string
+  readonly named: readonly string[] | undefined
+  readonly wholeStep: WholeStep | null
+}
+
+/** What a whole order takes back from this person now, what it leaves, the own-team warnings; or the refusal. */
+async function toTakeBackOf(caller: CommandCaller, context: DispatchContext, input: { readonly salesOrderId: string; readonly siteId: string; readonly workerId: string; readonly now: Date }) {
+  // The order's baskets at the site (on the floor: the leader's team's), read in the system view after the act's checks.
+  const { baskets, mixed, noTeam } = await orderBaskets(caller, context, { salesOrderId: input.salesOrderId, siteId: input.siteId })
+  if (noTeam) refuse(TEAM_DAY_REFUSALS.NO_TEAM)
+  const ofOrder = new Map(baskets.map((basket) => [basket.bundleId, basket]))
+  const workOrders = new Set(baskets.map((basket) => basket.workOrderId))
+  const day = await caller.withClient((db: Reader) => todayAt(db, input.siteId, input.now))
+  const rows = await caller.withClient((db: Reader) => givesToday(db, input.siteId, day, input.workerId))
+  // Each of the person's rows of today with a basket of the order: the baskets of the order it names; a whole-step row of a work order
+  // of the order: whole — but not of a work order that carries another order's baskets too (that step is not this order's alone): that
+  // give stays, and the answer names it (`left`) when a basket of this order stands at its step.
+  const planned: PlannedRow[] = []
+  const left: string[] = []
+  for (const row of rows) {
+    if (!row.workOrderId || !workOrders.has(row.workOrderId)) continue
+    if (row.bundleIds.length === 0) {
+      if (!mixed.has(row.workOrderId)) planned.push({ rowId: row.id, named: undefined, wholeStep: row.workOrderOperationId ? { workOrderId: row.workOrderId, operationId: row.workOrderOperationId } : null })
+      else if (baskets.some((basket) => rowGives(row, basket))) left.push(row.id)
+      continue
+    }
+    // Only what they still have: a basket worked on past the give's step is done, not taken back.
+    const named = row.bundleIds.filter((bundleId) => {
+      const basket = ofOrder.get(bundleId)
+      return basket !== undefined && rowGives(row, basket)
+    })
+    if (named.length > 0) planned.push({ rowId: row.id, named, wholeStep: null })
+  }
+  if (planned.length === 0) refuse(left.length > 0 ? HAND_REFUSALS.WHOLE_STEP_SHARED : HAND_REFUSALS.NOTHING_TO_TAKE_BACK)
+  const teamChecks = await ownTeamChecks(caller, context, { bundleIds: planned.flatMap((entry) => entry.named ?? []), wholeSteps: planned.flatMap((entry) => (entry.wholeStep ? [entry.wholeStep] : [])), personId: null })
+  return { day, planned, left, teamChecks }
+}
+
 /** POST /production/dispatch/orders/:salesOrderId/withdraw (see the file's head). */
 export async function withdrawOrder(caller: CommandCaller, salesOrderId: string, body: OrderWithdrawBody, idempotencyKey?: string) {
   const context = contextOf(caller)
@@ -140,28 +187,11 @@ export async function withdrawOrder(caller: CommandCaller, salesOrderId: string,
   if (!worker || (context.audience === 'floor' && worker.siteId !== context.siteId)) throw new NotFoundError('Worker not found.')
   const site = await knownSite(caller, context, worker.siteId, PRODUCTION_DISPATCH_MANAGE)
   const now = serverClock.now()
-  // The order's baskets at the site (on the floor: the leader's team's), read in the system view after the checks above.
-  const { baskets, mixed } = await orderBaskets(caller, context, { salesOrderId, siteId: site.id })
-  const ofOrder = new Map(baskets.map((basket) => [basket.bundleId, basket]))
-  const workOrders = new Set(baskets.map((basket) => basket.workOrderId))
-  const day = await caller.withClient((db: Reader) => todayAt(db, site.id, now))
-  const rows = await caller.withClient((db: Reader) => givesToday(db, site.id, day, worker.id))
-  // Each of the person's rows of today with a basket of the order: the baskets of the order it names; a whole-step row of a work order
-  // of the order: whole — but not of a work order that carries another order's baskets too (that step is not this order's alone).
-  const planned = rows.flatMap((row) => {
-    if (!row.workOrderId || !workOrders.has(row.workOrderId)) return []
-    if (row.bundleIds.length === 0) return mixed.has(row.workOrderId) ? [] : [{ rowId: row.id, named: undefined as readonly string[] | undefined, taken: [] as string[] }]
-    // Only what they still have: a basket worked on past the give's step is done, not taken back.
-    const taken = row.bundleIds.filter((bundleId) => {
-      const basket = ofOrder.get(bundleId)
-      return basket !== undefined && rowGives(row, basket)
-    })
-    return taken.length > 0 ? [{ rowId: row.id, named: taken as readonly string[] | undefined, taken }] : []
-  })
-  if (planned.length === 0) refuse(HAND_REFUSALS.NOTHING_TO_TAKE_BACK)
-  const teamChecks = await ownTeamChecks(caller, context, { bundleIds: planned.flatMap((entry) => entry.taken), personId: null })
+  // Read before the command, said inside it (./held-back.ts): after a take back whose answer was lost nothing of the order is left.
+  const held = await heldBack(() => toTakeBackOf(caller, context, { salesOrderId, siteId: site.id, workerId: worker.id, now }))
   const reason = body.reason?.trim() || null
   const { result } = await command(writerOf(caller, context), { name: 'production.withdrawOrder', idempotencyKey, input: { salesOrderId, ...body } }, async (tools) => {
+    const { day, planned, left, teamChecks } = held()
     if (isPastDay(day, businessDate(tools.now, site.timezone))) refuse(DISPATCH_REFUSALS.PAST_DAY)
     await lockDay(tools.tx, context.tenantId, site.id, day)
     await passChecks(tools, teamChecks, body.override)
@@ -181,7 +211,7 @@ export async function withdrawOrder(caller: CommandCaller, salesOrderId: string,
       if (done.removed) removed.push(done.removed)
     }
     if (takenBack.length === 0 && removed.length === 0) refuse(HAND_REFUSALS.NOTHING_TO_TAKE_BACK)
-    return { groupId, takenBack, removed }
+    return { groupId, takenBack, removed, left }
   })
   return result
 }

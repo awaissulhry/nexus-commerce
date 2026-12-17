@@ -330,7 +330,15 @@ export const orderGiveContract = defineContract({
 export const orderWithdrawContract = defineContract({
   params: orderParams,
   body: input({ workerId: id(), reason: handReason.optional(), override: overrideField().optional() }),
-  response: { 200: output({ groupId: id(), takenBack: z.array(id()), removed: z.array(id()) }) },
+  response: {
+    200: output({
+      groupId: id(),
+      takenBack: z.array(id()),
+      removed: z.array(id()),
+      /** Gives that stay (their rows): a whole step that also holds another order's baskets. Each is taken back by itself. */
+      left: z.array(id()),
+    }),
+  },
 })
 
 /** The one Undo of a whole order given: what went back, and what changed since (it stays as it is). */

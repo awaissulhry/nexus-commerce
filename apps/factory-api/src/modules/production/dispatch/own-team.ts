@@ -28,11 +28,17 @@ import { givesToday, todayAt } from './gives'
  * no team of its own: none for it (its rights and the brand wall check it, as before).
  */
 
+/** A step of a work order given whole. */
+export interface WholeStep {
+  readonly workOrderId: string
+  readonly operationId: string
+}
+
 export interface OwnTeamInput {
   /** The baskets the act touches. */
   readonly bundleIds: readonly string[]
-  /** A whole-step act (no basket named): the work order and step; its open baskets there are the act's. */
-  readonly wholeStep?: { readonly workOrderId: string; readonly operationId: string } | null | undefined
+  /** Whole-step acts (no basket named): the work order and step of each; the open baskets standing there are the act's. */
+  readonly wholeSteps?: readonly WholeStep[] | undefined
   /** The person the act is for (a give, a start or a done for); null: none (a take back). */
   readonly personId: string | null
 }
@@ -53,14 +59,13 @@ export async function ownTeamChecks(caller: CommandCaller, context: DispatchCont
     const team = await leaderTeam(db, floor, now)
     const today = await todayAt(db, floor.siteId, now)
     const named = [...new Set(input.bundleIds)]
-    const whole = input.wholeStep
-      ? (await db.bundle.findMany({ where: { workOrderId: input.wholeStep.workOrderId, status: 'ACTIVE' }, select: { id: true } })).map((row) => row.id)
-      : []
+    const steps = input.wholeSteps ?? []
+    const whole = steps.length > 0 ? (await db.bundle.findMany({ where: { workOrderId: { in: [...new Set(steps.map((step) => step.workOrderId))] }, status: 'ACTIVE' }, select: { id: true } })).map((row) => row.id) : []
     const ids = [...new Set([...named, ...whole])]
     const bundles = ids.length === 0 ? [] : await db.bundle.findMany({ where: { id: { in: ids } }, select: { id: true, workOrderId: true, workOrderSizeId: true } })
     const places = await basketPlacesOf(db, bundles.map((bundle) => bundle.id))
     // A whole-step act touches the baskets standing at that step now.
-    const touched = bundles.filter((bundle) => named.includes(bundle.id) || (input.wholeStep && places.get(bundle.id)?.operationId === input.wholeStep.operationId))
+    const touched = bundles.filter((bundle) => named.includes(bundle.id) || steps.some((step) => step.workOrderId === bundle.workOrderId && places.get(bundle.id)?.operationId === step.operationId))
     const scopes = await basketScopesOf(db, touched)
     const mine = await givesToday(db, floor.siteId, today, floor.actorId)
     const baskets = touched.map((bundle) => {

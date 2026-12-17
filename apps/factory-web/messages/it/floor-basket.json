@@ -356,6 +356,8 @@
     "RESTRICTED_OTHER_TEAM": "Questo cesto è riservato alla sua squadra. Chiedi al suo capo squadra o all’ufficio.",
     "NOT_GIVEN": "Oggi questo cesto non è dato a questa persona. Non c’è niente da riprendere.",
     "WHOLE_STEP_ROW": "A questa persona è stata data tutta la fase. Riprendila per intero.",
+    "WHOLE_STEP_SHARED": "Questa persona ha un'intera fase che contiene anche un altro ordine. Riprendila da sola.",
+    "NO_TEAM": "Qui non guidi nessuna squadra. Chiedi all'ufficio di impostarla.",
     "NOTHING_TO_GIVE": "Non resta nessun cesto di questo ordine da dare: ognuno è pronto da spedire, o questa persona lo ha già.",
     "NOTHING_TO_TAKE_BACK": "Oggi questa persona non ha nessun cesto di questo ordine.",
     "GROUP_UNKNOWN": "Qui non c’è più niente da annullare.",
