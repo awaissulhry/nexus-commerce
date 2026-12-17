@@ -162,7 +162,7 @@ export async function waitsOfOrders(db: Reader, orderIds: readonly string[]): Pr
   const [pending, checks, units] = await Promise.all([
     db.approvalTask.findMany({ where: { kind: 'SALES_ORDER', recordType: 'SalesOrder', recordId: { in: ids }, status: 'PENDING' }, select: { recordId: true } }),
     db.creditCheck.findMany({ where: { recordType: 'SalesOrder', recordId: { in: ids }, step: { in: [...ORDER_STEPS] } }, orderBy: [{ checkedAt: 'desc' }, { id: 'desc' }], select: { recordId: true, result: true, overridesCheckId: true } }),
-    db.salesOrderLine.findMany({ where: { orderId: { in: ids }, kind: 'MADE_TO_MEASURE', measurementProfileId: { not: null } }, select: { orderId: true, measurementProfileId: true } }),
+    db.salesOrderLine.findMany({ where: { orderId: { in: ids }, takenOut: false /* s2-lines-tabs */, kind: 'MADE_TO_MEASURE', measurementProfileId: { not: null } }, select: { orderId: true, measurementProfileId: true } }),
   ])
   const asked = new Set(pending.map((task) => task.recordId))
   // creditHoldOf: the newest check of the order steps decides (the newest of its step is that same row): a HOLD not itself an override.

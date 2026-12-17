@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { taxable } from '@nexus/factory-domain/tax/vat-treatment'
+import { waitsForMeasures } from '../mtm/order-gate'
+import { waitsOfOrders } from '../orders-depth/approval'
+import { whereOf } from './orders'
 import { moneyWithLinesBack, priceLines, type LineDraft } from './pricing'
 import type { LineRecord } from './store'
 
@@ -56,5 +59,30 @@ describe('put back, its money comes back to the cent', () => {
     expect(money.lines.map((line) => [line.id, line.netAmount])).toEqual([['black', 7996], ['red', 9999], ['blue', 0]])
     // Closed by "Close line" (never marked): its money stayed, so reopening it writes none.
     expect(moneyWithLinesBack(order, [stored(black), stored(red, { closedShortQuantity: 3 })], new Set(['red']))).toBeNull()
+  })
+})
+
+describe('a line taken out no longer finds nor holds its order', () => {
+  const context = { audience: 'office', tenantId: 'tenant-1', actorId: 'person-1', requestId: 'r', grants: [{ permissions: ['orders.view'], companies: 'all', sites: 'all', parties: 'all' }] } as never
+  const termsOf = (filters: Parameters<typeof whereOf>[1]) => (whereOf(context, filters, '2026-12-17' as never).AND as Record<string, unknown>[]).filter((term) => 'lines' in term)
+
+  it('the list by brand and by made to measure asks the lines still on the order', () => {
+    expect(termsOf({ brand: 'brand-1' } as never)).toEqual([{ lines: { some: { takenOut: false, style: { brandPartyId: 'brand-1' } } } }])
+    expect(termsOf({ brand: 'own' } as never)).toEqual([{ lines: { some: { takenOut: false, style: { brandPartyId: null } } } }])
+    expect(termsOf({ kind: 'mtm' } as never)).toEqual([{ lines: { some: { takenOut: false, kind: 'MADE_TO_MEASURE' } } }])
+  })
+
+  it('an order waiting for its yes does not wait for the measures of a unit taken out', async () => {
+    const units = [{ orderId: 'order-1', measurementProfileId: 'profile-1', takenOut: true }, { orderId: 'order-2', measurementProfileId: 'profile-1', takenOut: false }]
+    const none = { findMany: async () => [] }
+    const db = {
+      salesOrderLine: { findMany: async ({ where }: { where: { orderId: string | { in: string[] }; takenOut?: boolean } }) => units.filter((unit) => (typeof where.orderId === 'string' ? unit.orderId === where.orderId : where.orderId.in.includes(unit.orderId)) && (where.takenOut === undefined || unit.takenOut === where.takenOut)) },
+      measurementProfile: { count: async () => 0, findMany: async () => [] },
+      approvalTask: none,
+      creditCheck: none,
+    } as never
+    expect([await waitsForMeasures(db, 'order-1'), await waitsForMeasures(db, 'order-2')]).toEqual([false, true])
+    const waits = await waitsOfOrders(db, ['order-1', 'order-2'])
+    expect([waits.get('order-1')?.includes('MEASUREMENTS'), waits.get('order-2')?.includes('MEASUREMENTS')]).toEqual([false, true])
   })
 })

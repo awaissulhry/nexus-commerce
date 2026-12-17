@@ -227,7 +227,7 @@ describe('per line × size progress (the design: Ordered · Made · Shipped · L
 
   it('s2-lines-tabs (R6): a line a change took out is in no total and no state, as the line deleted; its own row stays', () => {
     const rest = { inWorkOrders: [{ lineId: 'L2', size: null, quantity: 1 }], released: [{ lineId: 'L2', size: null, quantity: 1 }], shipped: [{ lineId: 'L2', size: null, quantity: 1 }], invoiced: [] }
-    const deleted = orderProgress({ lines: [lines[1]!], ...rest })
+    const deleted = orderProgress({ lines: lines.filter((line) => line.id !== 'L1'), ...rest })
     // What its work orders made of it before counts nowhere either.
     const taken = orderProgress({ lines, ...rest, inWorkOrders: [...rest.inWorkOrders, { lineId: 'L1', size: '50', quantity: 2 }], closedShort: new Set(['L1']), takenOut: new Set(['L1']) })
     expect(taken.totals).toEqual(deleted.totals)
