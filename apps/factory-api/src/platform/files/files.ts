@@ -62,7 +62,8 @@ import { MADE_WORDS, madePapersOf } from './made' // B-OF-012 (order files tab):
 // B-TH-083: measurement sheets are body data (the tick at upload, the permission that opens them, each opening recorded).
 import { isMeasurementSheet, MEASUREMENT_SHEET_CATEGORY, MEASUREMENT_SHEET_PERMISSION, measurementSheetProblem } from '@nexus/factory-domain/files/measurements'
 // fix-wall-1: a portal or link reader is never shown a file whose content is another customer's (an old copy of a mixed lot's photo).
-import { MAX_COPY_HOPS, outsidePartyOf, plainFloorNames, walledForOutside } from './content-wall'
+import { MAX_COPY_HOPS, outsidePartyOf, plainFloorNames, tenantSystemOf, walledForOutside } from './content-wall'
+import { draftRecordsWalledFor, isRequestRecord } from './draft-read' // s2-draft-files: a draft's files follow the draft's read right
 // B-CP-014 (the money wall D6): a priced file opens only for someone who sees prices.
 import { mayOpenPriced, PRICED_LOCK, pricedFileProblem, pricedUnmarkHeld, seesPrices, type PricedLock } from '@nexus/factory-domain/files/priced'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -258,6 +259,8 @@ export async function readVisible(caller: CommandCaller, fileId: string, path: U
   if (office && !throughModule && !(await officeReachesRecord(caller, row))) throw new NotFoundError('File not found.')
   // owr-s1-2 (D2 a): a chat group's file outside the office only for the group's people and the customer's buyer (the same 404).
   if (!office && !(await outsideReachesGroupFile(caller, row))) throw new NotFoundError('File not found.')
+  // s2-draft-files: a draft's file outside the office only for who reads that draft (the same 404).
+  if (!office && !(await outsideReachesDraftFile(caller, row))) throw new NotFoundError('File not found.')
   // B-TH-083: a measurement sheet opens only with sales.measurements.view (the same 404 for everyone else in the office).
   if (isMeasurementSheet(row) && !(await opensMeasurementSheets(caller, row))) throw new NotFoundError('File not found.')
   // fix-wall-1: by id (the file, its download, preview and versions) the same 404 as a wrong id for a walled file outside the office.
@@ -313,6 +316,21 @@ async function outsideReachesGroupFile(caller: CommandCaller, record: { readonly
   return scope !== null && mayOnThread(actorOf(context), FILES_READ, CHAT_GROUP_RECORD, scope)
 }
 // ---- end owr-s1-2
+
+// ---- s2-draft-files (owner round 2026-12-17, session 2 PR 4): a draft's files follow the draft's read right (./draft-read.ts) ----------
+/**
+ * A file of an order request or of its line, for a reader outside the office: while the request is a DRAFT only who reads that draft. The
+ * request is read as the tenant's system (the floor's role reads none); a caller that cannot be read so is shown none (fail closed). The
+ * office keeps officeReachesRecord; the system acting for the tenant (a portal upload's own steps) runs its own checks.
+ */
+async function outsideReachesDraftFile(caller: CommandCaller, record: { readonly recordType: string; readonly recordId: string }): Promise<boolean> {
+  const context = contextOf(caller)
+  if (context.audience === 'office' || context.audience === 'system' || !isRequestRecord(record.recordType)) return true
+  const system = context.audience === 'platform' ? null : tenantSystemOf(caller, context.tenantId)
+  if (!system) return false
+  return (await system.withClient((client) => draftRecordsWalledFor(client, actorOf(context), [record]))).size === 0
+}
+// ---- end s2-draft-files
 
 // ---- B-TH-083 (threads plan TH-7, N11; walls W25 / W26, tests T25 / T26): measurement sheets are body data ----------------------
 /**
@@ -949,6 +967,8 @@ export async function listFiles(caller: CommandCaller, record: { readonly record
   if (!(await officeReachesRecord(caller, record))) return []
   // owr-s1-2 (D2 a): a chat group's files outside the office only for the group's people and the customer's buyer (else nothing).
   if (!(await outsideReachesGroupFile(caller, record))) return []
+  // s2-draft-files: a draft's files outside the office only for who reads that draft (else nothing).
+  if (!(await outsideReachesDraftFile(caller, record))) return []
   const columns: ScopeColumns = {
     company: { field: 'companyId', nullable: true },
     ...(context.audience === 'floor' ? { site: 'floorSiteId' } : {}),
