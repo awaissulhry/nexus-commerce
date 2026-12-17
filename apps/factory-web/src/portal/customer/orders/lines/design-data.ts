@@ -1,9 +1,12 @@
 import type { ApiClient } from '../../../../lib/api/client'
 import type { Typed } from '../../../../lib/lines-grid/order/typed'
-import type { OwnColumnsPort } from '../../../../lib/order-lines'
+import type { OrderDraftPort } from '../../../../lib/order-draft/api-port'
+import type { DraftRecord } from '../../../../lib/order-draft/schema'
+import type { OwnColumnsPort } from '../../../../lib/order-lines/api'
 import type { OrderRecord } from '../api'
 import { NOW, rulesOf } from '../design-data'
 import type { PortalLinesHost } from './PortalLines'
+import type { RequestLinesHost } from './RequestLines'
 
 /** Session 2 PR 4 — the customer's Lines tab with made-up data (the design index and the tests): no server is ever asked. */
 const NO_ASKS = { asOf: new Date(NOW).toISOString(), newLines: { possible: true, words: null }, asks: [] }
@@ -30,6 +33,24 @@ export function linesHostOf(record: OrderRecord, over: Partial<PortalLinesHost> 
     onFiles: () => undefined,
     onWaiting: () => undefined,
     onMockup: () => undefined,
+    ...over,
+  }
+}
+
+/** The Lines tab of a Draft or Sent order, the same way. */
+export function requestLinesHostOf(record: DraftRecord, over: Partial<RequestLinesHost> = {}): RequestLinesHost {
+  const none = () => Promise.reject(new Error('made-up data'))
+  return {
+    api: { get: none, post: none } as unknown as ApiClient,
+    port: {} as OrderDraftPort,
+    record,
+    mayDraft: true,
+    stopped: null,
+    onRecord: () => undefined,
+    onRead: async () => undefined,
+    onSaid: () => undefined,
+    openWindow: () => undefined,
+    onDoor: () => undefined,
     ...over,
   }
 }

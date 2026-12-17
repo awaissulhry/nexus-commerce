@@ -18,7 +18,6 @@
     "failedBody": "Nothing changed. Try again in a moment.",
     "retry": "Try again",
     "lines": {
-      "draft": "Change the lines here, or open the order for its sizes, options and columns.",
       "sent": "The order is sent: take it back to change it.",
       "open": "Open the order"
     },

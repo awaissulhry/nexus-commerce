@@ -18,7 +18,6 @@
     "failedBody": "Non è cambiato nulla. Riprovate tra un momento.",
     "retry": "Riprovate",
     "lines": {
-      "draft": "Modificate le righe qui, oppure aprite l'ordine per taglie, opzioni e colonne.",
       "sent": "L'ordine è inviato: ritiratelo per modificarlo.",
       "open": "Aprite l'ordine"
     },

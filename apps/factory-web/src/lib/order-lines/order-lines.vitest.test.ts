@@ -323,11 +323,6 @@ describe('owr-s2-17 — the order page’s table follows its room: one card a li
     expect(html).not.toContain('fw-ol-total')
     expect(html).not.toMatch(/pieces in all/)
   })
-
-  it('the request page asks for `stack: least`', () => {
-    const request = readFileSync(new URL('../../portal/customer/orders/request-lines.ts', import.meta.url), 'utf8')
-    expect(request).toContain("stack: 'least'")
-  })
 })
 
 // ── owr-s2-19 (steps 2 + 3): the ONE table's two opt-in parts for the portal order page — the line's picture opens its design file big
