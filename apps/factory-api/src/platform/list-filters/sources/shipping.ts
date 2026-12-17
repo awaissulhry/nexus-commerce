@@ -17,6 +17,8 @@ const readyOf = (actor: Actor): Prisma.SalesOrderWhereInput => ({
   status: { notIn: ['CANCELLED', 'CLOSED'] },
   lines: { some: { closedShortQuantity: null, workOrderSizes: { some: { qualityReleases: { some: {} }, workOrder: { is: { AND: [workOrderWhere(actor, SHIPPING_VIEW), { kind: { not: 'REPAIR' } }] } } } } } },
 })
+/** The orders a shipment goes out for (its first order: the same customer's). */
+const shippedTo = (actor: Actor): Prisma.SalesOrderWhereInput => ({ shipments: { some: shipmentsOf(actor) } })
 const shippedOrders = (actor: Actor): Prisma.SalesOrderWhereInput => ({ OR: [{ shipments: { some: shipmentsOf(actor) } }, { lines: { some: { shipmentLines: { some: { shipment: { is: shipmentsOf(actor) } } } } } }] })
 
 /** N33 — the choices of the filter bars of receiving, picking, transfers and shipping, each through the list's own door and wall. */
@@ -47,13 +49,13 @@ export const SHIPPING_FILTERS: readonly FilterSource[] = [
   }),
   filterSource(SHIPMENT_FILTERS, shippingDoor, SHIPPING_VIEW, {
     // The list says the customer's name to everybody who reads it (shipping.view, its own customers).
-    customer: partyChoices((actor) => ({ shipments: { some: shipmentsOf(actor) } }), 'shown'),
+    customer: partyChoices((actor) => ({ salesOrders: { some: shippedTo(actor) } }), 'shown'),
     carrier: carrierChoices(shipmentsOf),
     order: orderChoices(shippedOrders),
     site: siteChoices((actor) => ({ shipments: { some: shipmentsOf(actor) } })),
   }),
   filterSource(READY_FILTERS, shippingDoor, SHIPPING_VIEW, {
-    customer: partyChoices((actor) => ({ OR: [{ shipments: { some: shipmentsOf(actor) } }, { salesOrders: { some: readyOf(actor) } }] }), 'shown'),
+    customer: partyChoices((actor) => ({ salesOrders: { some: { OR: [shippedTo(actor), readyOf(actor)] } } }), 'shown'),
     order: orderChoices((actor) => ({ OR: [shippedOrders(actor), readyOf(actor)] })),
     carrier: carrierChoices(shipmentsOf),
     site: siteChoices((actor) => ({ OR: [{ shipments: { some: shipmentsOf(actor) } }, { workOrders: { some: { AND: [workOrderWhere(actor, SHIPPING_VIEW), { sizes: { some: { qualityReleases: { some: {} } } } }] } } }] })),

@@ -351,7 +351,7 @@ function ReceiptsList({ model, actions, inbound }: { model: ReceiptsListModel; a
           columns={expectedColumns}
           count={model.expected.items ? t(model.expected.more ? 'common.countMore' : 'rc.expected.count', { count: model.expected.items.length }) : '—'}
           search={search}
-          filter={bar /* N33 */}
+          filter={model.can.receive ? bar : null /* N33: no bar over lines this person may not read */}
           tools={tools}
           selection={{
             selected,
