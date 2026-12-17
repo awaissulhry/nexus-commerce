@@ -31,7 +31,7 @@ export function BulkBand({ selected, bulk, slot, onClear }: { selected: readonly
         {bulk.map((act) => {
           const Icon = sheetIconOf(act.icon)
           const count = act.countOf ? act.countOf(selected) : null
-          const words = count ? t('part.bulkCount', { words: act.words, count }) : act.words
+          const words = count ? (act.wordsOf ? act.wordsOf(count) : t('part.bulkCount', { words: act.words, count })) : act.words
           return (
             <Button key={act.id} size="sm" variant={act.primary ? 'primary' : 'secondary'} heldReason={count === 0 ? t('part.bulkNone') : null} onClick={() => act.run(selected)}>
               {Icon && <Icon size={14} aria-hidden />}

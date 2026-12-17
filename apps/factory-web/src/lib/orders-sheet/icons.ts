@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  ArrowRight,
   Banknote,
   Check,
   CheckCheck,
@@ -27,6 +28,7 @@ import {
  */
 export const SHEET_ICONS: Readonly<Record<string, LucideIcon>> = Object.freeze({
   'alert-triangle': AlertTriangle,
+  'arrow-right': ArrowRight, // N16 (Session 3): Move N to a step…
   banknote: Banknote,
   check: Check,
   'check-check': CheckCheck,

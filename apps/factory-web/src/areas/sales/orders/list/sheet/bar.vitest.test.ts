@@ -36,10 +36,11 @@ describe('F-CW-202: three acts with words, then More ▾ — per role (10-design
   // F-CW-301 (S8): "Ship N together…" leads.
   // F-CW-302 (S7): the customer's urgency as we steer it is its own group, before money.
   it('the ONE order of the acts: Ship · Ask · Set priority, then Reply · Assign supervisor · Add task · Note ‖ Mark ready · Close · Confirm ‖ Customer urgency ×2 ‖ Invoice', () => {
-    expect(BAR_ORDER.map((entry) => entry.id)).toEqual(['ship', 'ask', 'priority', 'reply', 'assign', 'task', 'note', 'ready', 'close', 'confirm', 'urgencyRegular', 'urgencyUnlock', 'invoice'])
+    // N16 (Session 3): + Move N to a step… after Confirm (the order's own commands' group; orders.step only).
+    expect(BAR_ORDER.map((entry) => entry.id)).toEqual(['ship', 'ask', 'priority', 'reply', 'assign', 'task', 'note', 'ready', 'close', 'confirm', 'step', 'urgencyRegular', 'urgencyUnlock', 'invoice'])
     expect(BAR_PROMOTED).toBe(3)
     // More ▾ draws a rule where the group changes: what people read and write · the order's own commands · the customer's urgency · money.
-    expect(BAR_ORDER.map((entry) => entry.group)).toEqual([0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 3, 3, 4])
+    expect(BAR_ORDER.map((entry) => entry.group)).toEqual([0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4])
   })
 
   it('Owner: Ship 3 together… · Ask ▾ · Set priority — More ▾ holds the rest in order, Reply first', () => {
@@ -249,7 +250,7 @@ describe('F-CW-202: the view draws the rule — on every host of the sheet (sour
   })
 
   it('the rights come from the one hook, each act its own: shipping.manage, production.brand.override, threads.post, production.brand.manage, tasks.manage, partners.tasks.manage, approvals.decide, orders.manage / close, invoices.manage', () => {
-    expect(view).toContain('{ ship: !!model.ship?.can.manage /* F-CW-301 */, urgency: !!model.urgency?.can /* F-CW-302 */, manage: model.can.manage, close: model.can.close, decide: !!model.commands?.decide, post: !!model.bulkCan?.note, supervisor: !!model.bulkCan?.supervisor, task: model.bulkCan?.task === null, todo: !!model.bulkCan?.todo /* F-CW-203 */, invoices: model.can.manageInvoices },')
+    expect(view).toContain('{ ship: !!model.ship?.can.manage /* F-CW-301 */, urgency: !!model.urgency?.can /* F-CW-302 */, manage: model.can.manage, close: model.can.close, decide: !!model.commands?.decide, post: !!model.bulkCan?.note, supervisor: !!model.bulkCan?.supervisor, task: model.bulkCan?.task === null, todo: !!model.bulkCan?.todo /* F-CW-203 */, invoices: model.can.manageInvoices, step: !!model.can.step /* N16 */ },')
     const hook = readFileSync(new URL('../use-orders-sheet.ts', import.meta.url), 'utf8')
     expect(hook).toContain("bulkCan: { supervisor: session.permissions.includes('production.brand.manage'), note: noteCan, task: taskHeld")
     expect(hook).toContain("const noteCan = session.permissions.includes('threads.post')")

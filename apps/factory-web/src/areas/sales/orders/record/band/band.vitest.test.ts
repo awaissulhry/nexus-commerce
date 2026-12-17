@@ -116,7 +116,9 @@ describe('owb-of5 step 1: the page draws the band through the base parts, words 
   it('ONE state chip on the life (StateChip), the picture slot, People, the act windows mounted once; the draft page too', () => {
     const view = read('../view/OrderRecordView.tsx')
     // owr-a-f15 (W1): the band's chip is BandStateChip — the life chip, and in production the department of the basket furthest behind.
-    expect(view).toContain('status: <BandStateChip life={life} baskets={model.flow?.baskets ?? null} />')
+    // s3-steps, pin moved: while a step set by hand stands, its ONE chip takes that place (N16, pictures 01–03).
+    expect(view).toContain('status: order.stepByHand ? <StepChip')
+    expect(view).toContain(': <BandStateChip life={life} baskets={model.flow?.baskets ?? null} />')
     expect(view).not.toContain('status: <StateChip')
     expect(view).not.toContain('<Pill tone={STATUS_TONE[order.status]}>')
     expect(view).toContain('<BandPicture')
