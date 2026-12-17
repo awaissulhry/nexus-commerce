@@ -61,7 +61,7 @@ export const designScreen = defineDesignScreen<SubstancesCase>({
   view: SubstancesDesign,
   cases: [
     { id: 'list', label: 'Substances with their limits, scope, method, source and Candidate List version', model: substancesModel(), note: 'Each limit is said in our words from its figure, unit and bound; an OFF rule is marked.' },
-    { id: 'list-svhc', label: 'List ▾ SVHC Candidate List', model: substancesModel({ address: address({ list: 'SVHC' }), substances: ready(demoSubstances(demoSubstances().substances.filter((row) => row.lists.includes('SVHC')))) }) },
+    { id: 'list-svhc', label: 'Filters: list SVHC Candidate List', model: substancesModel({ address: address({ f: 'list:SVHC' }) }) },
     { id: 'empty', label: 'Nothing yet: Load the starter list', model: substancesModel({ substances: ready(demoSubstances([])), versions: ready(demoVersions([])) }) },
     { id: 'starter', label: 'Load the starter list: what it adds; CMR and PFAS come in off', model: substancesModel({ substances: ready(demoSubstances([])), starterConfirm: true }) },
     { id: 'starter-done', label: 'The starter list loaded', model: substancesModel({ notice: { key: 'done.starter', params: { substances: 27, rules: 8 }, tone: 'success' } }) },

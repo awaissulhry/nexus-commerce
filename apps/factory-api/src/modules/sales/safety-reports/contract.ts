@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { notMoney } from '@nexus/factory-domain/money/marked'
 import {
@@ -132,6 +133,8 @@ export const listContract = defineContract({
     batch: z.string().max(SAFETY_LIMITS.label).optional(),
     owner: z.string().max(40).optional(),
     q: z.string().max(100).optional(),
+    /** N33: the filter bar (SAFETY_REPORT_FILTERS). */
+    f: filterTerm(),
     cursor: z.string().max(100).optional(),
     limit: z.coerce.number().int().min(1).max(SAFETY_LIMITS.list).optional(),
   }),
@@ -139,10 +142,12 @@ export const listContract = defineContract({
 })
 
 export const countsContract = defineContract({
+  /** N33: the list's search and its bar; each tile and saved row picks its own status. */
+  querystring: input({ q: z.string().max(100).optional(), f: filterTerm() }),
   response: {
     200: output({
       tiles: output({ notSeen: z.number().int(), assessing: z.number().int(), accidentsToTell: z.number().int() }),
-      rows: output({ open: z.number().int(), new: z.number().int(), assessing: z.number().int(), closed: z.number().int(), all: z.number().int() }),
+      rows: output({ open: z.number().int(), new: z.number().int(), notSeen: z.number().int(), assessing: z.number().int(), closed: z.number().int(), all: z.number().int() }),
       asOf: instant(),
     }),
   },
@@ -242,7 +247,11 @@ export const logContract = defineContract({
     to: businessDate().optional(),
     outcome: z.enum(ACCIDENT_OUTCOMES).optional(),
     told: z.enum(['yes', 'no']).optional(),
-    limit: z.coerce.number().int().min(1).max(SAFETY_LIMITS.list).optional(),
+    /** N33: the accidents to tell the authority of (a death or serious harm, not told), decided here and not in the page. */
+    view: z.enum(['toTell']).optional(),
+    /** N33: the filter bar (ACCIDENT_LOG_FILTERS). */
+    f: filterTerm(),
+    limit: z.coerce.number().int().min(1).max(SAFETY_LIMITS.logRead).optional(),
   }),
   response: {
     200: output({

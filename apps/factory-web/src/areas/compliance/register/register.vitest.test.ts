@@ -6,25 +6,27 @@ import { createScopedTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { qualityCan } from '../../quality/_shared/model'
-import type { Entry, EntryDetail } from './api'
+import type { ApiClient } from '../../../lib/api/client'
+import { countEntries, listEntries, type Entry, type EntryDetail } from './api'
 import { designScreen as listScreen, detailOf, ENTRIES, RELEASES, REVERSAL_ID, DEMO_LOT_ID, TRACE, TRACE_NOTHING_LEFT } from './fixtures'
 import { designScreen as entryScreen } from './record/fixtures'
 import {
   actionHeld,
   addressState,
+  addressText,
   blankDraft,
   canTrace,
   concernSummary,
+  countsQuery,
   dayInstant,
   draftProblems,
   evidenceSubject,
   nextAction,
+  REGISTER_BAR,
   registerCsv,
   sourceLink,
   splitCodes,
-  tileCounts,
   viewQuery,
-  viewRows,
   // B-TH-267
   MERGED_TABS,
   RECORD_TABS,
@@ -40,42 +42,36 @@ const en = createScopedTranslator('en', messagesFor('en', ['register', 'quality'
 const MANAGE = qualityCan(['compliance.register.view', 'compliance.register.manage'])
 const VIEW_ONLY = qualityCan(['compliance.register.view'])
 
-describe('views, filters and the address', () => {
-  it('reads ?view= first, then the API’s own filters (Today links ?status=OPEN), else every entry', () => {
-    expect(addressState(params('view=closed'))).toEqual({ view: 'closed', filters: { kind: null, risk: null } })
-    expect(addressState(params('status=OPEN'))).toEqual({ view: 'open', filters: { kind: null, risk: null } })
-    expect(addressState(params('status=OPEN&risk=YES')).view).toBe('risk')
-    expect(addressState(params('status=OPEN&risk=ASSESSING&kind=RECALL'))).toEqual({ view: 'assessing', filters: { kind: 'RECALL' } })
-    expect(addressState(params('status=CLOSED&risk=NO'))).toEqual({ view: 'closed', filters: { kind: null, risk: 'NO' } })
-    expect(addressState(params('kind=WRONG&view=nonsense'))).toEqual({ view: 'all', filters: { kind: null, risk: null } })
-    expect(addressState(null).view).toBe('all')
+describe('views, filters and the address (N33)', () => {
+  it('reads ?view= first, then an older link’s own words (Today links ?status=OPEN), else every entry; kind and risk go into the bar', () => {
+    expect(addressState(params('view=closed'))).toEqual({ view: 'closed', f: '', q: '' })
+    expect(addressState(params('status=OPEN'))).toEqual({ view: 'open', f: '', q: '' })
+    expect(addressState(params('status=OPEN&risk=YES'))).toEqual({ view: 'risk', f: '', q: '' })
+    expect(addressState(params('status=OPEN&risk=ASSESSING&kind=RECALL'))).toEqual({ view: 'assessing', f: 'kind:RECALL', q: '' })
+    expect(addressState(params('status=CLOSED&risk=NO'))).toEqual({ view: 'closed', f: 'risk:NO', q: '' })
+    expect(addressState(params('kind=WRONG&view=nonsense'))).toEqual({ view: 'all', f: '', q: '' })
+    expect(addressText(addressState(params('view=risk&risk=NO&kind=RECALL&q=sleeve')))).toBe('?view=risk&f=kind%3ARECALL&q=sleeve')
   })
 
-  it('sends each view as the API’s query; the view’s own risk wins over a risk filter', () => {
-    expect(viewQuery('all', { kind: 'COMPLAINT' }, ' sleeve ', 50)).toEqual({ kind: 'COMPLAINT', risk: null, q: 'sleeve', limit: 50 })
-    expect(viewQuery('risk', { risk: 'NO' }, '', 100)).toMatchObject({ status: 'OPEN', risk: 'YES', limit: 100 })
-    expect(viewQuery('assessing', {}, '', 50)).toMatchObject({ status: 'OPEN', risk: 'ASSESSING' })
-    expect(viewQuery('uninformed', {}, '', 50)).toMatchObject({ status: 'OPEN', risk: null })
-    expect(viewQuery('closed', {}, '', 50)).toMatchObject({ status: 'CLOSED' })
+  it('Open and Closed are the bar’s Status; a view that chooses the risk gives way to a Risk picked in the bar', () => {
+    expect(REGISTER_BAR.term({ view: 'open', f: 'kind:RECALL', q: '' })).toBe('kind:RECALL;status:OPEN')
+    expect(REGISTER_BAR.change({ view: 'all', f: '', q: '' }, 'status:CLOSED')).toMatchObject({ view: 'closed', f: '' })
+    expect(REGISTER_BAR.change({ view: 'notices', f: '', q: '' }, 'risk:NO')).toMatchObject({ view: 'all', f: 'risk:NO' })
+    expect(REGISTER_BAR.change({ view: 'uninformed', f: '', q: '' }, 'risk:NO')).not.toMatchObject({ view: 'all' })
   })
 
-  it('"distributors not yet informed" keeps the open entries not marked as informed (what the row fields prove)', () => {
-    const shown = viewRows('uninformed', ENTRIES).map((entry) => entry.reference)
-    expect(shown).toEqual(['REG-DEMO-2026-0008', 'REG-DEMO-2026-0005', 'REG-DEMO-2026-0002'])
-    expect(viewRows('all', ENTRIES)).toHaveLength(ENTRIES.length)
-  })
-
-  it('counts the tiles with the list’s own rules; a read stopped at the limit says "at least"', () => {
-    const open = ENTRIES.filter((entry) => entry.status === 'OPEN')
-    const closed = ENTRIES.filter((entry) => entry.status === 'CLOSED')
-    const tiles = tileCounts(open, closed)
-    expect(tiles.open).toEqual({ count: 5, complete: true })
-    expect(tiles.risk?.count).toBe(2)
-    expect(tiles.assessing?.count).toBe(2)
-    expect(tiles.uninformed?.count).toBe(viewRows('uninformed', open).length)
-    expect(tiles.closed).toEqual({ count: 3, complete: true })
-    expect(tileCounts(open, null).closed).toBeNull()
-    expect(tileCounts(open, closed, 5).open?.complete).toBe(false)
+  it('the list and its tiles are asked with the view, the bar and the search', async () => {
+    const asked: unknown[] = []
+    const api = { get: async (path: string, options: { query: object }) => (asked.push([path, options.query]), { entries: [], counts: null }) } as unknown as ApiClient
+    const address = { view: 'notices', f: 'kind:RECALL', q: ' sleeve ' } as const
+    await listEntries(api, viewQuery(address, 100))
+    await listEntries(api, viewQuery({ view: 'open', f: '', q: '' }, 50))
+    await countEntries(api, countsQuery(address))
+    expect(asked).toEqual([
+      ['/compliance/register', { view: 'notices', f: 'kind:RECALL', q: 'sleeve', limit: 100 }],
+      ['/compliance/register', { f: 'status:OPEN', limit: 50 }],
+      ['/compliance/register/counts', { f: 'kind:RECALL', q: 'sleeve' }],
+    ])
   })
 })
 

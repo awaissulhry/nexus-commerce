@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { REGISTER_KINDS, REGISTER_LIMITS, REGISTER_RISKS, REGISTER_SOURCE_TYPES, REGISTER_STATUSES } from '@nexus/factory-domain/compliance/register/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 
 /**
@@ -129,6 +130,10 @@ export type EntryDetail = z.infer<typeof entryDetail>
 const one = { 200: output({ entry: entryDetail }) }
 const params = input({ entryId: id() })
 
+/** N33: the saved views of the register that are more than one state: an open entry that may present a risk, is being assessed, whose distributors are not informed, whose authority is not told; an entry with a recall in progress. */
+export const REGISTER_LIST_VIEWS = ['risk', 'assessing', 'uninformed', 'notices', 'recalls'] as const
+export type RegisterListView = (typeof REGISTER_LIST_VIEWS)[number]
+
 export const listEntriesContract = defineContract({
   querystring: input({
     companyId: id().optional(),
@@ -140,9 +145,22 @@ export const listEntriesContract = defineContract({
     from: businessDate().optional(),
     to: businessDate().optional(),
     q: z.string().trim().min(1).max(120).optional(),
+    view: z.enum(REGISTER_LIST_VIEWS).optional(),
+    /** N33: the filter bar (REGISTER_FILTERS). */
+    f: filterTerm(),
     limit: z.coerce.number().int().min(1).max(500).default(200),
   }),
   response: { 200: output({ entries: z.array(entryView) }) },
+})
+
+/** N33: the tiles, under the list's search and bar; each picks its own status (and its own risk). */
+export const countEntriesContract = defineContract({
+  querystring: input({ q: z.string().trim().min(1).max(120).optional(), f: filterTerm() }),
+  response: {
+    200: output({
+      counts: output({ open: z.number().int(), closed: z.number().int(), risk: z.number().int(), assessing: z.number().int(), uninformed: z.number().int(), notices: z.number().int(), recalls: z.number().int() }),
+    }),
+  },
 })
 
 export const getEntryContract = defineContract({ params, response: one })

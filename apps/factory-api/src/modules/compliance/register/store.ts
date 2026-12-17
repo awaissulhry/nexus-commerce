@@ -164,12 +164,12 @@ export interface EntryFilter {
   readonly to?: Date | undefined
   /** In the reference or the description, any case. */
   readonly search?: string | undefined
-  readonly limit: number
+  /** N33: the view and the filter bar. */
+  readonly and?: readonly Prisma.PpeRegisterEntryWhereInput[] | undefined
 }
 
-/** The register, newest report first. */
-export async function readEntries(client: Client, filter: EntryFilter): Promise<EntryRecord[]> {
-  const where: Prisma.PpeRegisterEntryWhereInput = {
+function entriesWhere(filter: EntryFilter): Prisma.PpeRegisterEntryWhereInput {
+  return {
     AND: [
       filter.scope,
       W1_KINDS,
@@ -183,9 +183,17 @@ export async function readEntries(client: Client, filter: EntryFilter): Promise<
       filter.search
         ? { OR: [{ reference: { contains: filter.search, mode: 'insensitive' } }, { description: { contains: filter.search, mode: 'insensitive' } }] }
         : {},
+      ...(filter.and ?? []),
     ],
   }
-  const rows = await client.ppeRegisterEntry.findMany({ where, select: COLUMNS, orderBy: [{ reportedAt: 'desc' }, { reference: 'desc' }, { id: 'asc' }], take: filter.limit })
+}
+
+/** N33: how many entries a tile shows when it is pressed. */
+export const countRows = (client: Client, filter: EntryFilter): Promise<number> => client.ppeRegisterEntry.count({ where: entriesWhere(filter) })
+
+/** The register, newest report first. */
+export async function readEntries(client: Client, filter: EntryFilter & { readonly limit: number }): Promise<EntryRecord[]> {
+  const rows = await client.ppeRegisterEntry.findMany({ where: entriesWhere(filter), select: COLUMNS, orderBy: [{ reportedAt: 'desc' }, { reference: 'desc' }, { id: 'asc' }], take: filter.limit })
   return rows.map(recordOf)
 }
 

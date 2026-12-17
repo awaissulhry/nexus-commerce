@@ -9,25 +9,22 @@ import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { downloadText, liveMatches, useLive } from '../../quality/_shared/hooks'
 import { failedAgain, failedRead, problemKey, qualityCan, ready, reading, type Notice, type Read } from '../../quality/_shared/model'
-import { createEntry, listEntries, listReporters, listStyles, previewTrace, type Entry, type PartyOption, type StyleOption, type Trace } from './api'
+import { countEntries, createEntry, listEntries, listReporters, listStyles, previewTrace, type Entry, type PartyOption, type RegisterCounts, type StyleOption, type Trace } from './api'
 import {
   addressState,
+  addressText,
   blankDraft,
+  countsQuery,
   dayInstant,
   draftProblems,
   LIST_MAX,
   PAGE,
   registerCsv,
   romeToday,
-  tileCounts,
   viewQuery,
-  viewRows,
   type ListDialog,
   type NewEntryDraft,
-  type RegisterFilters,
-  type RegisterView,
-  type TileCount,
-  type TileId,
+  type RegisterAddress,
 } from './model'
 import { RegisterMessages } from './view/parts'
 // B-W2b-271: the tiles "Authority notices due or sent" and "Recalls in progress" (B-W2b-260's reads).
@@ -38,11 +35,11 @@ import { accidentLogLink } from '../../../lib/safety-reports/words'
 
 /**
  * The PPE register's list container (`/w/<company>/compliance/register`, SCR-113): reads the view (`GET
- * /compliance/register` with its filters, 50 a page, a larger page on Show more up to the API's 500), the tiles (every OPEN
- * entry and every CLOSED one, counted with the list's own rules), adds an entry (with the trace preview first), exports
+ * /compliance/register` with its view, its filter bar and its search, 50 a page, a larger page on Show more up to the API's
+ * 500), the tiles (N33: counted by the database under the same bar and search), adds an entry (with the trace preview first), exports
  * the view or the selection as CSV, and listens to the live stream: changes wait behind "N updates · Show" (rows never
- * move under the cursor). `?view=` keeps the view in the address; the API's own `?status=`, `?kind=`, `?risk=` are read
- * (Today links `?status=OPEN`); `?new=1` opens New entry.
+ * move under the cursor). The view, the bar and the search live in the address (an older link's `?status=`, `?kind=`,
+ * `?risk=` are read: Today links `?status=OPEN`); `?new=1` opens New entry.
  */
 export function RegisterPage() {
   return (
@@ -64,16 +61,16 @@ function RegisterContainer() {
   const t = useT('register')
   const can = useMemo(() => qualityCan(session.permissions), [session.permissions])
   const prefix = companyPrefix(session.company?.code ?? '')
-  // The address is read once: later the page keeps it in step with the view (router.replace).
-  const [initial] = useState(() => addressState(params))
-  const [view, setView] = useState<RegisterView>(initial.view)
-  const [filters, setFilters] = useState<RegisterFilters>(initial.filters)
-  const [query, setQuery] = useState('')
-  const [limit, setLimit] = useState(PAGE)
+  // N33: the address is the list (before, it was read once: a saved view or Back changed it and not the rows).
+  const address = useMemo(() => addressState(params), [params])
+  const addressKey = addressText(address)
+  // Show more belongs to the list it was pressed on.
+  const [pages, setPages] = useState({ of: '', limit: PAGE })
+  const limit = pages.of === addressKey ? pages.limit : PAGE
   const [rows, setRows] = useState<Read<readonly Entry[]>>(reading())
   const [loadingMore, setLoadingMore] = useState(false)
   const [pageFull, setPageFull] = useState(false)
-  const [tiles, setTiles] = useState<Partial<Record<TileId, TileCount | null>>>({})
+  const [tiles, setTiles] = useState<RegisterCounts | null | undefined>(undefined)
   // B-W2b-271: the API's own tiles for authority notices and recalls (null: could not be read).
   const [depthTiles, setDepthTiles] = useState<{ notices: NoticeTiles | null; recalls: RecallTiles | null } | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
@@ -101,49 +98,45 @@ function RegisterContainer() {
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
-    const asked = JSON.stringify({ view, filters, query, limit })
+    const asked = `${addressKey} ${limit}`
     try {
-      // B-W2b-271: "Recalls in progress" keeps the entries an ACTIVE recall names (the list's rows carry no recall).
-      const [answer, recalls] = await Promise.all([
-        listEntries(api, viewQuery(view, filters, query, limit), controller.signal),
-        view === 'recalls' ? activeRecalls(api, controller.signal) : Promise.resolve(null),
-      ])
+      const answer = await listEntries(api, viewQuery(address, limit), controller.signal)
       if (controller.signal.aborted) return
-      const shown = viewRows(view, answer, recalls ? new Set(recalls.recalls.map((recall) => recall.entryId)) : null)
-      setRows(ready(shown))
+      setRows(ready(answer))
       shownAsk.current = asked
       setPageFull(answer.length >= limit)
       setAsOf(new Date().toISOString())
       setUpdates(0)
-      setSelected((current) => current.filter((id) => shown.some((row) => row.id === id)))
+      setSelected((current) => current.filter((id) => answer.some((row) => row.id === id)))
     } catch (error) {
-      if ((error as { name?: string } | null)?.name === 'AbortError') return
+      if (controller.signal.aborted || (error as { name?: string } | null)?.name === 'AbortError') return
       setRows(shownAsk.current === asked ? failedAgain(problemKey(error)) : failedRead(problemKey(error)))
     } finally {
-      setLoadingMore(false)
+      if (controller === request.current) setLoadingMore(false)
     }
-  }, [api, can.registerView, view, filters, query, limit])
+  }, [api, can.registerView, address, addressKey, limit])
 
-  const loadTiles = useCallback(async () => {
+  const countsId = useRef(0)
+  const loadCounts = useCallback(async () => {
     if (!can.registerView) return
-    const [open, closed, recalls, notices] = await Promise.all([
-      listEntries(api, { status: 'OPEN', limit: LIST_MAX }).catch(() => null),
-      listEntries(api, { status: 'CLOSED', limit: LIST_MAX }).catch(() => null),
-      activeRecalls(api).catch(() => null),
-      noticeTiles(api).catch(() => null),
-    ])
-    setTiles(tileCounts(open, closed, LIST_MAX, recalls ? recalls.tiles.active : null))
+    const id = ++countsId.current
+    const counts = await countEntries(api, countsQuery(address)).catch(() => null)
+    if (id === countsId.current) setTiles(counts)
+  }, [api, can.registerView, address])
+  // The words under the two W2b tiles are over the whole register: no filter reads them again.
+  const loadHints = useCallback(async () => {
+    if (!can.registerView) return
+    const [recalls, notices] = await Promise.all([activeRecalls(api).catch(() => null), noticeTiles(api).catch(() => null)])
     setDepthTiles({ notices, recalls: recalls?.tiles ?? null })
   }, [api, can.registerView])
+  const loadTiles = useCallback(() => {
+    void loadCounts()
+    void loadHints()
+  }, [loadCounts, loadHints])
 
-  // The search waits for a pause in typing (250 ms); a view or filter change reads at once.
-  useEffect(() => {
-    const timer = setTimeout(() => void load(), query ? 250 : 0)
-    return () => clearTimeout(timer)
-  }, [load, query])
-  useEffect(() => {
-    void loadTiles()
-  }, [loadTiles])
+  useEffect(() => void load(), [load])
+  useEffect(() => void loadCounts(), [loadCounts])
+  useEffect(() => void loadHints(), [loadHints])
 
   const live = useLive(
     (change) => {
@@ -151,7 +144,7 @@ function RegisterContainer() {
     },
     () => {
       void load()
-      void loadTiles()
+      loadTiles()
     },
   )
 
@@ -179,29 +172,10 @@ function RegisterContainer() {
     router.replace(`${pathname}${qs ? `?${qs}` : ''}`, { scroll: false })
   }
 
-  const changeView = (next: RegisterView) => {
-    setView(next)
-    setLimit(PAGE)
-    setRows(reading())
+  const go = (change: Partial<RegisterAddress>) => {
+    if (change.view !== undefined && change.view !== address.view) setRows(reading())
     setSelected([])
-    replaceAddress((search) => {
-      for (const name of ['status', 'risk', 'new']) search.delete(name)
-      if (next === 'all') search.delete('view')
-      else search.set('view', next)
-    })
-  }
-
-  const changeFilters = (next: RegisterFilters) => {
-    setFilters(next)
-    setLimit(PAGE)
-    setSelected([])
-    replaceAddress((search) => {
-      search.delete('new')
-      if (next.kind) search.set('kind', next.kind)
-      else search.delete('kind')
-      if (next.risk) search.set('risk', next.risk)
-      else search.delete('risk')
-    })
+    router.replace(`${pathname}${addressText({ ...address, ...change })}`, { scroll: false })
   }
 
   const openDialog = (next: ListDialog | null) => {
@@ -294,9 +268,7 @@ function RegisterContainer() {
         can,
         accidentLog: accidentLogLink(prefix, session.permissions),
         rows,
-        view,
-        filters,
-        query,
+        address,
         limit,
         tiles,
         depthTiles,
@@ -321,29 +293,19 @@ function RegisterContainer() {
         },
       }}
       actions={{
-        onQuery: (next) => {
-          setQuery(next)
-          setLimit(PAGE)
-        },
-        onView: changeView,
-        onFilters: changeFilters,
-        onClearAll: () => {
-          setQuery('')
-          changeFilters({})
-          changeView('all')
-        },
+        onAddress: go,
         onMore: () => {
           setLoadingMore(true)
-          setLimit((current) => Math.min(LIST_MAX, current + PAGE))
+          setPages({ of: addressKey, limit: Math.min(LIST_MAX, limit + PAGE) })
         },
         onRetry: () => {
           setRows(reading())
           void load()
-          void loadTiles()
+          loadTiles()
         },
         onShowUpdates: () => {
           void load()
-          void loadTiles()
+          loadTiles()
         },
         onSelect: (ids) => setSelected(ids),
         onDialog: openDialog,

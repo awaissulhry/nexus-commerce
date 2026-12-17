@@ -1,12 +1,14 @@
 import { addDays, askProblems, DECLARATION_LIMITS, refuseProblem, cancelProblem, SHOWN_STATUSES, WAITING } from '@nexus/factory-domain/compliance/declarations-asked/rules'
 import { DECLARATION_KINDS } from '@nexus/factory-domain/compliance/substances/rules'
+import { ASKED_DECLARATION_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
+import { termOfAddress, withOlder } from '../../../../list-frame/filters/model'
 import { isApiError } from '../../../../lib/api/errors'
 import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/format'
 import type { AskAnswer, AskBody, DeclarationDetail, DeclarationKind, DeclarationRequest, ShownStatus } from './api'
 
 /**
  * Supplier declarations (B-W2b-267; design compliance.tests sec:ts-decl, the Supplier declaration record, pop:ts-request,
- * pop:ts-decl-review) without React: the address of the view (the API's own filters `shown`, `kind`, `q`; the record
+ * pop:ts-decl-review) without React: the address of the view (the filter bar `f`, the search `q`; an older link's `shown` and `kind` are read into the bar; the record
  * `open` + `tab`; the Request declarations dialog `ask` with its prefill), the tiles as saved filters, every verb held in
  * words with its reason, the record's Activity composed from the request's own facts, the review of a Request declarations
  * per supplier, the decision's checks, and the CSV of a view. Pure.
@@ -21,8 +23,8 @@ export const RECORD_TABS = ['request', 'answer', 'decision', 'activity'] as cons
 export type RecordTab = (typeof RECORD_TABS)[number]
 
 export interface DeclarationsAddress {
-  readonly shown: ShownStatus | null
-  readonly kind: DeclarationKind | null
+  /** N33: the filter bar (ASKED_DECLARATION_FILTERS). */
+  readonly f: string
   readonly q: string
   /** The record open in its DetailModal (`?open=<id>`), its tab. */
   readonly open: string | null
@@ -40,8 +42,7 @@ export function declarationsAddressOf(params: { get(name: string): string | null
   const kind = params?.get('kind') ?? ''
   const tab = params?.get('tab') ?? ''
   return {
-    shown: (SHOWN_STATUSES as readonly string[]).includes(shown) ? (shown as ShownStatus) : null,
-    kind: (DECLARATION_KINDS as readonly string[]).includes(kind) ? (kind as DeclarationKind) : null,
+    f: withOlder(ASKED_DECLARATION_FILTERS, termOfAddress(params), { status: (SHOWN_STATUSES as readonly string[]).includes(shown) ? shown : null, kind: (DECLARATION_KINDS as readonly string[]).includes(kind) ? kind : null }),
     q: params?.get('q') ?? '',
     open: params?.get('open') || null,
     tab: (RECORD_TABS as readonly string[]).includes(tab) ? (tab as RecordTab) : 'request',
@@ -55,8 +56,7 @@ export function declarationsAddressOf(params: { get(name: string): string | null
 export function declarationsAddressText(address: DeclarationsAddress): string {
   const search = new URLSearchParams()
   search.set('view', 'declarations')
-  if (address.shown) search.set('shown', address.shown)
-  if (address.kind) search.set('kind', address.kind)
+  if (address.f) search.set('f', address.f)
   if (address.q.trim()) search.set('q', address.q.trim())
   if (address.open) {
     search.set('open', address.open)

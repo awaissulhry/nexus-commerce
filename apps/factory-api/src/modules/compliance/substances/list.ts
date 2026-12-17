@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { SUBSTANCES_MANAGE } from '@nexus/factory-domain/compliance/substances/permissions'
-import { substanceProblems, SUBSTANCE_LIMITS, type SubstanceList, type SubstanceStatus } from '@nexus/factory-domain/compliance/substances/rules'
+import { substanceProblems, type SubstanceList, type SubstanceStatus } from '@nexus/factory-domain/compliance/substances/rules'
 import { NPE_FAMILY, REACH_URL, STARTER_RULES, STARTER_SUBSTANCES } from '@nexus/factory-domain/compliance/substances/starter'
 import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -49,12 +49,12 @@ export async function listSubstances(request: FastifyRequest, query: ListQuery) 
     })
   }
   return request.withClient(async (db) => {
-    const rows = await db.restrictedSubstance.findMany({ where: { AND: filters }, select: SUBSTANCE_SELECT, orderBy: [{ name: 'asc' }, { id: 'asc' }], take: SUBSTANCE_LIMITS.list + 1 })
+    const rows = await db.restrictedSubstance.findMany({ where: { AND: filters }, select: SUBSTANCE_SELECT, orderBy: [{ name: 'asc' }, { id: 'asc' }] }) // N33: the whole list, its bar and its search work in the page
     const rules = await db.substanceRule.findMany({ where: { status: 'ACTIVE' }, select: RULE_SELECT, orderBy: [{ key: 'asc' }] })
     const versions = await versionsById(db)
     return {
-      substances: rows.slice(0, SUBSTANCE_LIMITS.list).map((row) => substanceView(row, rules, versions)),
-      more: rows.length > SUBSTANCE_LIMITS.list,
+      substances: rows.map((row) => substanceView(row, rules, versions)),
+      more: false,
       asOf: toUtcIso(substancesClock().now()),
       mayManage: mayWrite(actor, SUBSTANCES_MANAGE, null),
     }

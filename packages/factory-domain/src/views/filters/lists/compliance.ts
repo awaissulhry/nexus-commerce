@@ -2,6 +2,11 @@ import { CERTIFICATE_KINDS, certificateKindOf } from '../../../compliance/certif
 import { CERTIFICATE_STATUSES } from '../../../compliance/certificates/rules'
 import { COVERAGE_KINDS } from '../../../compliance/declarations/coverage'
 import { LABEL_KINDS, LABEL_TEMPLATE_STATUSES } from '../../../compliance/labels/rules'
+import { SHOWN_STATUSES } from '../../../compliance/declarations-asked/rules'
+import { REGISTER_KINDS, REGISTER_RISKS, REGISTER_SOURCE_TYPES, REGISTER_STATUSES } from '../../../compliance/register/rules'
+import { ACCIDENT_OUTCOMES, REPORT_STATUSES, SAFETY_SOURCES } from '../../../sales/safety-reports/rules'
+import { DECLARATION_KINDS, RULE_CODES, RULE_MATERIAL_KINDS, RULE_SOURCES, SUBSTANCE_LISTS, SUBSTANCE_STATUSES, SUBSTANCE_TESTS } from '../../../compliance/substances/rules'
+import { PLAN_STATUSES, TEST_FREQUENCIES } from '../../../compliance/test-plans/rules'
 import { CR_VI_STATUSES } from '../../../planning/usable'
 import { ASSESSMENT_STATUSES, TECHNICAL_FILE_STATUSES } from '../../../compliance/techfiles/rules'
 import { DEADLINE_ALWAYS, listFilters, PAST, rowTest, type Ask, type RowValues } from '../spec'
@@ -170,3 +175,162 @@ export const LOT_TEST_FILTERS = listFilters({
     { key: 'site', kind: 'choice' },
   ],
 })
+
+const YES_NO = ['yes', 'no'] as const
+
+/** The restricted substances. The archived ones are shown when the Status asks for them, or with "Show archived". */
+export const SUBSTANCE_FILTERS = listFilters({
+  list: 'compliance.tests.substances',
+  fields: [
+    { key: 'list', kind: 'choice', values: SUBSTANCE_LISTS },
+    { key: 'group', kind: 'choice', codes: true },
+    { key: 'status', kind: 'choice', values: SUBSTANCE_STATUSES },
+  ],
+})
+
+export interface SubstanceBarRow {
+  readonly lists: readonly string[]
+  readonly groupCode: string | null
+  readonly status: string
+}
+const SUBSTANCE_VALUES: RowValues<typeof SUBSTANCE_FILTERS, SubstanceBarRow> = { list: (row) => row.lists, group: (row) => row.groupCode, status: (row) => row.status }
+export const substanceTest = (asks: ReadonlyMap<string, Ask>): ((row: SubstanceBarRow) => boolean) => rowTest<typeof SUBSTANCE_FILTERS, SubstanceBarRow>(SUBSTANCE_FILTERS, asks, SUBSTANCE_VALUES, '')
+
+/** The substance rules. `materialKind`: the kinds it reaches (a rule that names none reaches every material); `on`: its switch. */
+export const SUBSTANCE_RULE_FILTERS = listFilters({
+  list: 'compliance.tests.rules',
+  fields: [
+    { key: 'rule', kind: 'choice', values: RULE_CODES },
+    { key: 'materialKind', kind: 'choice', values: RULE_MATERIAL_KINDS },
+    { key: 'source', kind: 'choice', values: RULE_SOURCES },
+    { key: 'brand', kind: 'choice' },
+    { key: 'on', kind: 'choice', values: YES_NO },
+    { key: 'status', kind: 'choice', values: SUBSTANCE_STATUSES },
+  ],
+})
+
+export interface SubstanceRuleBarRow {
+  readonly code: string
+  readonly materialKinds: readonly string[]
+  readonly source: string
+  readonly customer: { readonly id: string } | null
+  readonly switchedOn: boolean
+  readonly status: string
+}
+const SUBSTANCE_RULE_VALUES: RowValues<typeof SUBSTANCE_RULE_FILTERS, SubstanceRuleBarRow> = {
+  rule: (row) => row.code,
+  materialKind: (row) => (row.materialKinds.length === 0 ? RULE_MATERIAL_KINDS : row.materialKinds),
+  source: (row) => row.source,
+  brand: (row) => row.customer?.id,
+  on: (row) => (row.switchedOn ? 'yes' : 'no'),
+  status: (row) => row.status,
+}
+export const substanceRuleTest = (asks: ReadonlyMap<string, Ask>): ((row: SubstanceRuleBarRow) => boolean) => rowTest<typeof SUBSTANCE_RULE_FILTERS, SubstanceRuleBarRow>(SUBSTANCE_RULE_FILTERS, asks, SUBSTANCE_RULE_VALUES, '')
+
+/** The test plan rules. `materialKind`: the rule's kind, or the kind of its one material. */
+export const TEST_PLAN_FILTERS = listFilters({
+  list: 'compliance.tests.plans',
+  fields: [
+    { key: 'test', kind: 'choice', values: SUBSTANCE_TESTS },
+    { key: 'materialKind', kind: 'choice', values: RULE_MATERIAL_KINDS },
+    { key: 'material', kind: 'choice' },
+    { key: 'frequency', kind: 'choice', values: TEST_FREQUENCIES },
+    { key: 'on', kind: 'choice', values: YES_NO },
+    { key: 'status', kind: 'choice', values: PLAN_STATUSES },
+  ],
+})
+
+export interface TestPlanBarRow {
+  readonly test: string
+  readonly itemKind: string | null
+  readonly item: { readonly id: string; readonly kind: string } | null
+  readonly frequency: string
+  readonly switchedOn: boolean
+  readonly status: string
+}
+const TEST_PLAN_VALUES: RowValues<typeof TEST_PLAN_FILTERS, TestPlanBarRow> = {
+  test: (row) => row.test,
+  materialKind: (row) => row.item?.kind ?? row.itemKind,
+  material: (row) => row.item?.id,
+  frequency: (row) => row.frequency,
+  on: (row) => (row.switchedOn ? 'yes' : 'no'),
+  status: (row) => row.status,
+}
+export const testPlanTest = (asks: ReadonlyMap<string, Ask>): ((row: TestPlanBarRow) => boolean) => rowTest<typeof TEST_PLAN_FILTERS, TestPlanBarRow>(TEST_PLAN_FILTERS, asks, TEST_PLAN_VALUES, '')
+
+/** The declarations asked of suppliers. `status`: as the list shows it (expired and "ask again" are worked out); `due` late: past its day and the supplier has not answered. */
+export const ASKED_DECLARATION_FILTERS = listFilters({
+  list: 'compliance.tests.declarations',
+  fields: [
+    { key: 'supplier', kind: 'choice' },
+    { key: 'material', kind: 'choice' },
+    { key: 'kind', kind: 'choice', values: DECLARATION_KINDS },
+    { key: 'status', kind: 'choice', values: SHOWN_STATUSES },
+    { key: 'due', kind: 'day', words: DEADLINE_ALWAYS },
+  ],
+})
+
+export const PROFILE_STATES = ['INCOMPLETE', 'COMPLETE', 'BLOCKED', 'NONE'] as const
+/** The material profiles. `state` NONE: never evaluated; `country`: the country of origin its profile says. */
+export const MATERIAL_PROFILE_FILTERS = listFilters({
+  list: 'compliance.tests.profiles',
+  fields: [
+    { key: 'materialKind', kind: 'choice', values: RULE_MATERIAL_KINDS },
+    { key: 'state', kind: 'choice', values: PROFILE_STATES },
+    { key: 'supplier', kind: 'choice' },
+    { key: 'country', kind: 'choice', codes: true },
+  ],
+})
+
+// ---- the PPE register --------------------------------------------------------------------------------------------------------
+
+/** Compliance › PPE register & recalls. `source`: the record that opened the entry (NONE: added by hand); `reported`: the day it was received or found. */
+export const REGISTER_FILTERS = listFilters({
+  list: 'compliance.register',
+  fields: [
+    { key: 'kind', kind: 'choice', values: REGISTER_KINDS },
+    { key: 'product', kind: 'choice' },
+    { key: 'risk', kind: 'choice', values: REGISTER_RISKS },
+    { key: 'status', kind: 'choice', values: REGISTER_STATUSES },
+    { key: 'source', kind: 'choice', values: ['NONE', ...REGISTER_SOURCE_TYPES] },
+    { key: 'reported', kind: 'day', words: PAST },
+  ],
+})
+
+// ---- product-safety reports and the accident log -------------------------------------------------------------------------------
+
+/**
+ * Product-safety reports. `owner`: the quality person who follows the report up; `filed`: it has its entry in the PPE register;
+ * `received`: the day it reached us. Never the reporter, what happened or an injury: the list has none of them.
+ */
+export const SAFETY_REPORT_FILTERS = listFilters({
+  list: 'compliance.safetyReports',
+  fields: [
+    { key: 'source', kind: 'choice', values: SAFETY_SOURCES },
+    { key: 'customer', kind: 'choice' },
+    { key: 'product', kind: 'choice' },
+    { key: 'status', kind: 'choice', values: REPORT_STATUSES },
+    { key: 'owner', kind: 'choice' },
+    { key: 'filed', kind: 'choice', values: YES_NO },
+    { key: 'received', kind: 'day', words: PAST },
+  ],
+})
+
+/** The accident log: what the newest revision of each accident says. `outcome` is the coarse one the log shows, never the injury; `told`: the authority was told. */
+export const ACCIDENT_LOG_FILTERS = listFilters({
+  list: 'compliance.accidentLog',
+  fields: [
+    { key: 'outcome', kind: 'choice', values: ACCIDENT_OUTCOMES },
+    { key: 'told', kind: 'choice', values: YES_NO },
+    { key: 'product', kind: 'choice' },
+    { key: 'date', kind: 'day', words: PAST },
+  ],
+})
+interface AccidentBarRow {
+  readonly outcome: string
+  readonly told: boolean
+  readonly styleId: string | null
+  readonly occurredOn: string
+}
+const ACCIDENT_VALUES: RowValues<typeof ACCIDENT_LOG_FILTERS, AccidentBarRow> = { outcome: (row) => row.outcome, told: (row) => (row.told ? 'yes' : 'no'), product: (row) => row.styleId, date: (row) => row.occurredOn }
+export const accidentTest = (asks: ReadonlyMap<string, Ask>, today: string): ((row: AccidentBarRow) => boolean) => rowTest<typeof ACCIDENT_LOG_FILTERS, AccidentBarRow>(ACCIDENT_LOG_FILTERS, asks, ACCIDENT_VALUES, today)

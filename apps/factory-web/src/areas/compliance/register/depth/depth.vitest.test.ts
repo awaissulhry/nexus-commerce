@@ -7,7 +7,7 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { designScreen as noticeScreen } from '../../../../links/public-doc/notice/fixtures'
 import { noticeWords, reachWords } from '../../../../links/public-doc/notice/model'
-import { addressState, draftProblems, blankDraft, noticeDue, tileCounts, TILES, viewQuery, viewRows } from '../model'
+import { addressState, draftProblems, blankDraft, TILES } from '../model'
 import { designScreen as listScreen, ENTRIES } from '../fixtures'
 import { designScreen as entryScreen } from '../record/fixtures'
 import { designScreen as recallScreen, NOTICE_DRAFT, NOTICE_SENT, RECALL_ACTIVE, RECALL_DRAFT, RECIPIENTS, RECIPIENTS_NONE, SURVEILLANCE } from './fixtures'
@@ -46,25 +46,10 @@ const OPEN_YES = { status: 'OPEN' as const, risk: 'YES' as const }
 
 describe('the register list in depth (tiles, views, kinds)', () => {
   it('reads every kind from the address, and the two W2b views', () => {
-    expect(addressState(new URLSearchParams('kind=WITHDRAWAL')).filters.kind).toBe('WITHDRAWAL')
-    expect(addressState(new URLSearchParams('kind=AUTHORITY_REQUEST&view=notices'))).toEqual({ view: 'notices', filters: { kind: 'AUTHORITY_REQUEST', risk: null } })
+    expect(addressState(new URLSearchParams('kind=WITHDRAWAL')).f).toBe('kind:WITHDRAWAL')
+    expect(addressState(new URLSearchParams('kind=AUTHORITY_REQUEST&view=notices'))).toEqual({ view: 'notices', f: 'kind:AUTHORITY_REQUEST', q: '' })
     expect(addressState(new URLSearchParams('view=recalls')).view).toBe('recalls')
     expect(TILES).toEqual(['open', 'risk', 'notices', 'recalls', 'assessing', 'uninformed', 'closed'])
-  })
-
-  it('"authority notice due" = open, risk yes, no notice sent; "recall in progress" = the entries an active recall names', () => {
-    expect(viewQuery('notices', {}, '', 50)).toMatchObject({ status: 'OPEN', risk: 'YES' })
-    const due = viewRows('notices', ENTRIES).map((row) => row.reference)
-    expect(due).toEqual(['REG-DEMO-2026-0007'])
-    expect(noticeDue({ status: 'OPEN', risk: 'YES', authorityNotifiedAt: '2026-10-01T00:00:00Z' })).toBe(false)
-    const seven = ENTRIES.find((row) => row.reference.endsWith('0007'))!
-    expect(viewRows('recalls', ENTRIES, new Set([seven.id])).map((row) => row.reference)).toEqual(['REG-DEMO-2026-0007'])
-    expect(viewRows('recalls', ENTRIES, null)).toEqual([])
-    const open = ENTRIES.filter((row) => row.status === 'OPEN')
-    const tiles = tileCounts(open, [], 500, 2)
-    expect(tiles.notices).toEqual({ count: 1, complete: true })
-    expect(tiles.recalls).toEqual({ count: 2, complete: true })
-    expect(tileCounts(open, [], 500).recalls).toBeNull()
   })
 
   it('a withdrawal names its garments like a recall', () => {

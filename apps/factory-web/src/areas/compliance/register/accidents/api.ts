@@ -94,7 +94,7 @@ const listAnswer = z.object({ reports: z.array(reportRowSchema), nextCursor: z.s
 export type ReportList = z.infer<typeof listAnswer>
 const countsAnswer = z.object({
   tiles: z.object({ notSeen: z.number().int(), assessing: z.number().int(), accidentsToTell: z.number().int() }),
-  rows: z.object({ open: z.number().int(), new: z.number().int(), assessing: z.number().int(), closed: z.number().int(), all: z.number().int() }),
+  rows: z.object({ open: z.number().int(), new: z.number().int(), notSeen: z.number().int(), assessing: z.number().int(), closed: z.number().int(), all: z.number().int() }),
   asOf: z.string(),
 })
 export type ReportCounts = z.infer<typeof countsAnswer>
@@ -117,28 +117,30 @@ export const SAFETY_VIEWS = REPORT_VIEWS
 
 export interface ListQuery {
   readonly view: (typeof REPORT_VIEWS)[number]
-  readonly source: (typeof SAFETY_SOURCES)[number] | null
+  /** N33: the filter bar. */
+  readonly f: string | null
   readonly q: string
   readonly cursor?: string | null
 }
 
 export function listReports(api: ApiClient, query: ListQuery, signal?: AbortSignal): Promise<ReportList> {
-  return api.get('/sales/safety-reports', { query: { view: query.view, source: query.source ?? undefined, q: query.q.trim() || undefined, cursor: query.cursor ?? undefined, limit: 50 }, schema: listAnswer, signal })
+  return api.get('/sales/safety-reports', { query: { view: query.view, f: query.f ?? undefined, q: query.q.trim() || undefined, cursor: query.cursor ?? undefined, limit: 50 }, schema: listAnswer, signal })
 }
 
-export function reportCounts(api: ApiClient, signal?: AbortSignal): Promise<ReportCounts> {
-  return api.get('/sales/safety-reports/counts', { schema: countsAnswer, signal })
+/** The tiles and the saved rows, counted under the list's bar and search (N33). */
+export function reportCounts(api: ApiClient, query: Pick<ListQuery, 'f' | 'q'>, signal?: AbortSignal): Promise<ReportCounts> {
+  return api.get('/sales/safety-reports/counts', { query: { f: query.f ?? undefined, q: query.q.trim() || undefined }, schema: countsAnswer, signal })
 }
 
 export interface LogQuery {
-  readonly from: string | null
-  readonly to: string | null
-  readonly outcome: (typeof ACCIDENT_OUTCOMES)[number] | null
-  readonly told: 'yes' | 'no' | null
+  readonly view: 'toTell' | null
+  /** N33: the filter bar. */
+  readonly f: string | null
+  readonly limit: number
 }
 
 export function accidentLog(api: ApiClient, query: LogQuery, signal?: AbortSignal): Promise<AccidentLog> {
-  return api.get('/sales/safety-reports/accident-log', { query: { from: query.from ?? undefined, to: query.to ?? undefined, outcome: query.outcome ?? undefined, told: query.told ?? undefined, limit: 200 }, schema: logAnswer, signal })
+  return api.get('/sales/safety-reports/accident-log', { query: { view: query.view ?? undefined, f: query.f ?? undefined, limit: query.limit }, schema: logAnswer, signal })
 }
 
 /** Whether the doors from outside are open (the public read; the office says it on the list). */

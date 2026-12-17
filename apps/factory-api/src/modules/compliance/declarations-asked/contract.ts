@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ASK_CHANNELS, DECLARATION_CHANNELS, DECLARATION_STATUSES, SHOWN_STATUSES } from '@nexus/factory-domain/compliance/declarations-asked/rules'
 import { DECLARATION_KINDS, SUBSTANCE_UNITS } from '@nexus/factory-domain/compliance/substances/rules'
+import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 
 /**
@@ -104,6 +105,8 @@ export const listRequestsContract = defineContract({
     partyId: id().optional(),
     itemId: id().optional(),
     q: z.string().trim().min(1).max(100).optional(),
+    /** N33: the filter bar (ASKED_DECLARATION_FILTERS). */
+    f: filterTerm(),
   }),
   response: {
     200: output({

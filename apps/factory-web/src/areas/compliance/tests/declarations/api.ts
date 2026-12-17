@@ -107,13 +107,15 @@ export type DeclarationList = z.infer<typeof listSchema>
 export interface DeclarationQuery {
   readonly shown?: ShownStatus | null
   readonly kind?: DeclarationKind | null
+  /** N33: the filter bar. */
+  readonly f?: string | null
   readonly itemId?: string | null
   readonly q?: string | null
 }
 
 /** GET /compliance/declarations-asked (compliance.certificates.view): up to 500, newest first, with the tiles' counts. */
 export const listRequests = (api: ApiClient, query: DeclarationQuery, signal?: AbortSignal): Promise<DeclarationList> =>
-  api.get('/compliance/declarations-asked', { query: { shown: query.shown ?? undefined, kind: query.kind ?? undefined, itemId: query.itemId ?? undefined, q: query.q?.trim() || undefined }, schema: listSchema, signal })
+  api.get('/compliance/declarations-asked', { query: { shown: query.shown ?? undefined, kind: query.kind ?? undefined, f: query.f || undefined, itemId: query.itemId ?? undefined, q: query.q?.trim() || undefined }, schema: listSchema, signal })
 
 const recordSchema = z.object({ request: detailSchema, mayManage: z.boolean(), asOf: z.string() })
 export type DeclarationRecord = z.infer<typeof recordSchema>

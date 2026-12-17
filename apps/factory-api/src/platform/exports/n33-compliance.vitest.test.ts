@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { certificates } from './sources/certificates'
 import { complianceDeclarations } from './sources/compliance-declarations'
 import { labels } from './sources/labels'
+import { register } from './sources/register'
 
 /** N33 — the files of Compliance ask what their screen asks: the filter bar, the saved row and the older words of a link. */
 
@@ -24,5 +25,11 @@ describe('N33: the files of Compliance', () => {
     expect(ask(complianceDeclarations, 'tile=drafts&f2=language:fr')).toEqual({ f: 'status:DRAFT' })
     expect(ask(complianceDeclarations, 'tile=supersededIn30Days&q=JKT')).toEqual({ f: undefined, recent: 'SUPERSEDED', q: 'JKT' })
     expect(() => ask(complianceDeclarations, 'f=status:LATE')).toThrow(WRONG)
+  })
+  it('PPE register: every view of the page (a notice due, a recall in progress), the search and the bar; a view’s own risk wins', () => {
+    expect(ask(register, `view=notices&risk=NO&kind=RECALL&q=sleeve&f=product:${ID}`)).toEqual({ view: 'notices', f: `product:${ID};kind:RECALL`, q: 'sleeve' })
+    expect(ask(register, 'view=recalls')).toEqual({ view: 'recalls' })
+    expect(ask(register, 'status=CLOSED&risk=NO')).toEqual({ f: 'status:CLOSED;risk:NO' })
+    expect(() => ask(register, 'f=kind:LOST')).toThrow(WRONG)
   })
 })

@@ -56,16 +56,16 @@ export function ProfilesPanel({ frame }: { frame: PageFrame }) {
   }, [])
 
   const go = useCallback((change: Partial<ProfilesAddress>) => router.replace(`${pathname}${profilesAddressText({ ...address, ...change })}`, { scroll: false }), [router, pathname, address])
-  const { state, kind, q } = address
+  const { f, q } = address
   // owr-b-40: the ask the rows on screen answer — a failed read of the SAME ask keeps them (the frame says it could not refresh);
   // a new filter never shows old rows.
   const shownAsk = useRef<string | null>(null)
   const read = useCallback(async () => {
     if (!can.view) return
     const mine = ++turn.current
-    const asked = JSON.stringify({ state, kind, q })
+    const asked = JSON.stringify({ f, q })
     try {
-      const value = await listProfiles(api, { state, kind, q })
+      const value = await listProfiles(api, { f, q })
       if (mine !== turn.current) return
       setList(ready(value))
       shownAsk.current = asked
@@ -75,7 +75,7 @@ export function ProfilesPanel({ frame }: { frame: PageFrame }) {
     } catch (error) {
       if (mine === turn.current) setList(shownAsk.current === asked ? failedAgain(problemKey(error)) : failedRead(problemKey(error)))
     }
-  }, [api, can.view, state, kind, q])
+  }, [api, can.view, f, q])
   useEffect(() => {
     const timer = setTimeout(() => void read(), q ? 250 : 0)
     return () => clearTimeout(timer)

@@ -46,8 +46,8 @@ export type AccidentOutcome = (typeof ACCIDENT_OUTCOMES)[number]
 /** The outcomes GPSR art. 20 asks the authority to be told of (a death, serious adverse effects on health). */
 export const NOTIFIABLE_OUTCOMES = ['SERIOUS_HARM', 'DEATH'] as const satisfies readonly AccidentOutcome[]
 
-/** The saved rows of the list. */
-export const REPORT_VIEWS = ['open', 'new', 'assessing', 'closed', 'all'] as const
+/** The saved rows of the list. `notSeen` (N33): new and not opened by quality yet, what the tile "Not seen" counts. */
+export const REPORT_VIEWS = ['open', 'new', 'notSeen', 'assessing', 'closed', 'all'] as const
 export type SavedView = (typeof REPORT_VIEWS)[number]
 
 export const SAFETY_LIMITS = Object.freeze({
