@@ -393,7 +393,7 @@
       },
       "message": {
         "portal": "Message to the factory",
-        "office": "Internal note (the customer does not see it)"
+        "office": "Office note (the customer does not see it)"
       },
       "files": "Photos of the whole case",
       "attach": "Attach",

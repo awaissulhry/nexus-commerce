@@ -100,16 +100,26 @@ export async function announcePhoto(files: FilesRuntime, request: FastifyRequest
   return { file: { id: answer.file.id, originalName: answer.file.originalName, sizeBytes: answer.file.sizeBytes, status: answer.file.status }, upload: answer.upload }
 }
 
-export async function completePhoto(files: FilesRuntime, request: FastifyRequest, tenantId: string, place: Place, targets: readonly PhotoTarget[], fileId: string, idempotencyKey?: string) {
+/** The photo a confirm brings, for the row that says who added it. */
+export interface AddedPhoto {
+  readonly fileId: string
+  readonly recordType: string
+  readonly recordId: string
+}
+
+/**
+ * The photo's bytes have come. s4 (N30): `own` writes the sender's own row first (whose photo it is: file-acts ownersOf), so no photo
+ * is ever shown without it; should the confirm fail after it, the next one finds the row there (its key is the photo).
+ */
+export async function completePhoto(files: FilesRuntime, request: FastifyRequest, tenantId: string, place: Place, targets: readonly PhotoTarget[], fileId: string, own: (added: AddedPhoto) => Promise<unknown>, idempotencyKey?: string) {
   const uploader = partyUploader(request, tenantId, place)
   const file = isUuid(fileId)
     ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, partyId: place.partyId, kind: 'PHOTO', recordId: { in: targets.map((target) => target.id) } }, select: { id: true, recordType: true, recordId: true, status: true } }))
     : null
   if (!file || !targets.some((target) => target.type === file.recordType && target.id === file.recordId)) throw new NotFoundError('File not found.')
+  if (file.status === 'PENDING_UPLOAD') await own({ fileId: file.id, recordType: file.recordType, recordId: file.recordId })
   const view = await completeUpload(files, uploader, fileId, idempotencyKey)
-  // s4 (N30): `added`: this call brought it (the caller writes the customer's own row: whose photo it is); a repeated confirm says nothing again.
-  const added = file.status === 'PENDING_UPLOAD' && view.status !== 'PENDING_UPLOAD'
-  return { file: { id: view.id, originalName: view.originalName, sizeBytes: view.sizeBytes, status: view.status }, added: added ? { fileId: view.id, recordType: file.recordType, recordId: file.recordId } : null }
+  return { file: { id: view.id, originalName: view.originalName, sizeBytes: view.sizeBytes, status: view.status } }
 }
 
 const STORE = { id: true, status: true, storeAccountId: true, storageKey: true, contentType: true, originalName: true, thumbnailKey: true, recordType: true, recordId: true, partyId: true, visibility: true, kind: true, sha256: true } as const
