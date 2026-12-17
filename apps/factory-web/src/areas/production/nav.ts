@@ -17,7 +17,8 @@ import type { OfficeAreaNav } from '../../shell/nav/office-nav'
 export const officeArea: OfficeAreaNav = {
   // owr-b-2 (the Owner's pick E: the 13 areas kept, the order workflow design's seven first — Today · Sales · Products · Production ·
   // Finance · People · Warehouse with its Shipping heading — then Planning · Purchasing · Quality · Compliance · Plant · Admin): was 7.
-  order: 4,
+  // N21 (2026-12-17): 3, with Design (4) right under it.
+  order: 3,
   area: {
     id: 'production',
     label: 'shell:nav.production.area',

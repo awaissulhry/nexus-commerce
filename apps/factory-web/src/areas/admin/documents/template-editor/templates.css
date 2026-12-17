@@ -149,10 +149,3 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.fw-tpl-row-actions {
-  display: inline-flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: var(--nds-space-6);
-}

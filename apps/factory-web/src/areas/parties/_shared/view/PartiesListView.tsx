@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Archive, ArrowUpDown, Ban, Building2, ChevronDown, MoreHorizontal, Search, ShieldCheck, X } from 'lucide-react'
 import { EmptyState, Menu, MetricStrip, type MenuItemDef, type Metric } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Skeleton } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ListFrame, type ListColumnGroup } from '../../../../list-frame/ListFrame' // owr-s2-10c: + ListColumnGroup
@@ -237,8 +237,6 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
           {viesApplies(data) && <ViesMark standing={data.vies} onCheck={can.vies ? () => live.current.actions?.onCheckVies?.([data.id]) : undefined} />}
         </span>
       ) : null
-    const ActionsCell = ({ data }: ICellRendererParams<PartyRow>) =>
-      data ? <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ className: 'nds-btn sm icon', 'aria-label': t('row.menu', { name: partyName(data) }) }} items={rowItems(data)} /> : null
     // F-CL-101 (K12, settle T15): an act the reader has no right for is not drawn (each act reads its OWN right); held only by state.
     const rowItems = (row: PartyRow): MenuItemDef[] => {
       const href = recordHref(model.prefix, config, row.id)
@@ -268,18 +266,9 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
     const name = sideName ?? column('name', t('list.col.name'), NameCell, { flex: 2.2, minWidth: 220 })
     // F-CL-102 (C1-B9, 10-design §3): the row's ⋯ is a narrow column without a visible header (its name in Customise and on hover),
     // pinned right — so the phone card takes it as its actions, never as a labelled line, and the file never writes it.
-    const actionsColumn: ColDef<PartyRow> = {
-      colId: 'actions',
-      headerName: '',
+    const rowActions: ColDef<PartyRow> = {
+      ...actionsColumn<PartyRow>({ items: rowItems, menuLabel: (data) => t('row.menu', { name: partyName(data) }) }),
       headerTooltip: t('list.col.actions'),
-      cellRenderer: ActionsCell,
-      sortable: false,
-      width: 52,
-      minWidth: 52,
-      maxWidth: 52,
-      pinned: 'right',
-      suppressHeaderMenuButton: true,
-      suppressMovable: true,
       context: { toolLabel: t('list.col.actions') },
     }
     // F-CL-101 (settle T28): a column hidden at first is an opt-in column — Customise shows it again, a saved view keeps it.
@@ -307,7 +296,7 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
         // B-W2a-81: the side's own columns (Customers: Overdue, by the price grain), before Language as the design orders them.
         ...(sideColumns ?? []),
         { colId: 'language', headerName: t('list.col.language'), sortable: false, flex: 0.8, minWidth: 100, valueGetter: (params) => (params.data ? languageName(params.data.language, locale) : '') },
-        actionsColumn,
+        rowActions,
       ])
     return later([
       name,
@@ -319,7 +308,7 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
       // B-W2b-334: the side's own columns (Suppliers: Documents), before Language.
       ...(sideColumns ?? []),
       { colId: 'language', headerName: t('list.col.language'), sortable: false, flex: 0.8, minWidth: 110, valueGetter: (params) => (params.data ? languageName(params.data.language, locale) : '') },
-      actionsColumn,
+      rowActions,
     ])
     // The cells close over the words, the rights and the actions: a change of language or rights rebuilds them.
   }, [t, locale, side, config, model.prefix, can.vies, can.block, can.manage, sideColumns, sideName, sideLeading, sideHidden, sideRowItems, sideBefore])

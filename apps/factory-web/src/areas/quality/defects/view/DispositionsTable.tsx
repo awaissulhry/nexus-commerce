@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { Download, MoreHorizontal, RotateCcw, XCircle } from 'lucide-react'
-import { EmptyState, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, RotateCcw, XCircle } from 'lucide-react'
+import { EmptyState } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, TagGlyph, Toggle } from '@nexus/ui/primitives'
 import { DEFECT_CLASSES } from '@nexus/factory-domain/quality/defects/rules'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -192,15 +192,6 @@ export function DispositionsTable({
           <SaveMark mark={mark(data.id, 'active')} />
         </span>
       ) : null
-    const ActionsCell = ({ data }: ICellRendererParams<Disposition>) => {
-      if (!data) return null
-      const items: MenuItemDef[] = [
-        { id: 'active', label: t(data.active ? 'row.deactivate' : 'row.activate'), disabled: !can, description: can ? undefined : t('held.noManage'), onSelect: () => latest.current.actions?.onCell?.(data, 'active', !data.active) },
-        { id: 'sep', separator: true },
-        { id: 'copy', label: t('row.copyCode'), onSelect: () => void navigator.clipboard?.writeText(data.code) },
-      ]
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { code: data.code }) }} items={items} />
-    }
     const editable = (field: 'labelIt' | 'labelEn'): ColDef<Disposition> => ({
       colId: field,
       headerName: t(field === 'labelIt' ? 'col.it' : 'col.en'),
@@ -241,7 +232,14 @@ export function DispositionsTable({
         cellRenderer: ActiveCell,
         suppressKeyboardEvent: can ? (params: { event: KeyboardEvent; editing: boolean; data?: Disposition }) => cellKeys(() => params.data && latest.current.actions?.onCell?.(params.data, 'active', !params.data.active))(params) : cellKeys(),
       },
-      { colId: 'actions', headerName: t('col.actions'), width: 72, minWidth: 72, cellRenderer: ActionsCell, suppressHeaderMenuButton: true, sortable: false },
+      actionsColumn<Disposition>({
+        items: (data) => [
+          { id: 'active', label: t(data.active ? 'row.deactivate' : 'row.activate'), disabled: !can, description: can ? undefined : t('held.noManage'), onSelect: () => latest.current.actions?.onCell?.(data, 'active', !data.active) },
+          { id: 'sep', separator: true },
+          { id: 'copy', label: t('row.copyCode'), onSelect: () => void navigator.clipboard?.writeText(data.code) },
+        ],
+        menuLabel: (data) => t('row.menu', { code: data.code }),
+      }),
     ]
   }, [t, locale, canManage, seesCost, marksKey])
 

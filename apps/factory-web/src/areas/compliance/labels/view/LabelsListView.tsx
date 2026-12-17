@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { Download, MoreHorizontal, Plus, Search, Tag as TagIcon, X } from 'lucide-react'
 import { EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Skeleton, Tag } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -135,8 +135,6 @@ function Labels({ model, actions }: { model: LabelsListModel; actions?: LabelsLi
         </span>
       )
     }
-    const ActionsCell = ({ data }: ICellRendererParams<LabelTemplate>) =>
-      data ? <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { code: data.code, revision: data.revision }) }} items={rowItems(data)} /> : null
     const rowItems = (row: LabelTemplate): MenuItemDef[] => {
       const href = labelHref(model.prefix, row.id)
       const items: MenuItemDef[] = [
@@ -148,7 +146,7 @@ function Labels({ model, actions }: { model: LabelsListModel; actions?: LabelsLi
       items.push({ id: 'copy', label: t('row.copy'), onSelect: () => live.current.actions?.onCopy?.(row.code) })
       return items
     }
-    const column = (colId: string, header: string, cellRenderer: ColDef<LabelTemplate>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }): ColDef<LabelTemplate> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
+    const column = (colId: string, header: string, cellRenderer: ColDef<LabelTemplate>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<LabelTemplate> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       column('label', t('list.col.label'), LabelCell, { flex: 1.6, minWidth: 190 }),
       column('kind', d('list.col.kind'), KindCell, { flex: 1, minWidth: 150 }),
@@ -162,7 +160,7 @@ function Labels({ model, actions }: { model: LabelsListModel; actions?: LabelsLi
       { colId: 'size', headerName: t('list.col.size'), sortable: false, flex: 0.7, minWidth: 100, valueGetter: (params) => (params.data ? t('list.size', { width: mmWords(params.data.widthMm), height: mmWords(params.data.heightMm) }) : '') },
       // owr-gh-s2-nl-compliance (V04-P09): 165 holds the "Proof waiting approval" chip whole (≈137 px + 2 × 14 px padding).
       column('checks', t('list.col.checks'), ChecksCell, { flex: 1, minWidth: 165 }),
-      { ...column('actions', t('list.col.actions'), ActionsCell, { width: 72, minWidth: 72 }), suppressHeaderMenuButton: true },
+      actionsColumn<LabelTemplate>({ items: rowItems, menuLabel: (data) => t('row.menu', { code: data.code, revision: data.revision }) }),
     ]
     // The W2b reads land after the list: new columns redraw the cells that show them.
   }, [t, d, model.prefix, can.manage, can.styles, depth.waiting, depth.gaps])

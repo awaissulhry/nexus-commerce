@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Check, Copy, MoreHorizontal, Plus, X } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, SegmentedControl, Select, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
@@ -163,18 +163,6 @@ function List({ model, actions }: { model: ChangesListModel; actions?: ChangesLi
       const priority = data.kind === 'request' ? data.request.priority : data.order.priority
       return <Tag tone={PRIORITY_TONE[priority]}>{t(`priority.${priority}`)}</Tag>
     }
-    const MoreCell = ({ data }: ICellRendererParams<ChangeRow>) => {
-      if (!data) return null
-      const held = say(decideHeldOfRow(data, model.can, model.me, offline))
-      const items: MenuItemDef[] = [
-        { id: 'open', label: t('row.open'), href: hrefOf(model.prefix, data) },
-        { id: 'tab', label: t('row.openNewTab'), href: hrefOf(model.prefix, data), target: '_blank' },
-        { id: 'approve', label: data.kind === 'request' ? t('decide.accept') : t('decide.approve'), disabled: !!held, description: held ?? undefined, onSelect: () => act.current?.onDecide?.(data, 'APPROVED') },
-        { id: 'reject', label: t('row.reject'), disabled: !!held, description: held ?? undefined, onSelect: () => act.current?.onDecide?.(data, 'REJECTED') },
-        ...(data.number ? [{ id: 'copy', label: t('row.copy'), onSelect: () => act.current?.onCopy?.([data.number!]) }] : []),
-      ]
-      return <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ 'aria-label': t('row.menu', { number: say(numberPhrase(data)) ?? '' }) }} items={items} />
-    }
     return [
       { colId: 'number', headerName: t('col.number'), minWidth: 150, flex: 0.7, valueGetter: (params) => (params.data ? say(numberPhrase(params.data)) : ''), cellRenderer: NumberCell },
       { colId: 'kind', headerName: t('col.kind'), minWidth: 150, flex: 0.6, valueGetter: (params) => (params.data ? t(`kind.${params.data.kind}`) : ''), cellRenderer: KindCell },
@@ -186,7 +174,19 @@ function List({ model, actions }: { model: ChangesListModel; actions?: ChangesLi
       { colId: 'approvals', headerName: t('col.approvals'), minWidth: 110, flex: 0.5, valueGetter: (params) => (params.data ? (say(approvalsPhrase(params.data)) ?? '—') : '') },
       { colId: 'effective', headerName: t('col.effective'), minWidth: 140, flex: 0.6, valueGetter: (params) => (params.data ? (say(effectivePhrase(params.data)) ?? '—') : '') },
       { colId: 'priority', headerName: t('col.priority'), minWidth: 110, flex: 0.5, valueGetter: (params) => (params.data && params.data.kind !== 'smv' ? t(`priority.${params.data.kind === 'request' ? params.data.request.priority : params.data.order.priority}`) : ''), cellRenderer: PriorityCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<ChangeRow>({
+        items: (data) => {
+          const held = say(decideHeldOfRow(data, model.can, model.me, offline))
+          return [
+            { id: 'open', label: t('row.open'), href: hrefOf(model.prefix, data) },
+            { id: 'tab', label: t('row.openNewTab'), href: hrefOf(model.prefix, data), target: '_blank' },
+            { id: 'approve', label: data.kind === 'request' ? t('decide.accept') : t('decide.approve'), disabled: !!held, description: held ?? undefined, onSelect: () => act.current?.onDecide?.(data, 'APPROVED') },
+            { id: 'reject', label: t('row.reject'), disabled: !!held, description: held ?? undefined, onSelect: () => act.current?.onDecide?.(data, 'REJECTED') },
+            ...(data.number ? [{ id: 'copy', label: t('row.copy'), onSelect: () => act.current?.onCopy?.([data.number!]) }] : []),
+          ]
+        },
+        menuLabel: (data) => t('row.menu', { number: say(numberPhrase(data)) ?? '' }),
+      }),
     ]
     // The cells read the model through these values only.
   }, [t, say, model.prefix, model.me, model.can, offline])

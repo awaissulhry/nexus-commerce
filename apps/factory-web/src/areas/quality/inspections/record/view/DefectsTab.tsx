@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo, useRef, useState } from 'react'
-import { Camera, MoreHorizontal, Plus, TriangleAlert } from 'lucide-react'
-import { Banner, EmptyState, Field, Menu } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Camera, Plus, TriangleAlert } from 'lucide-react'
+import { Banner, EmptyState, Field } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { PhotoCapture } from '@nexus/ui/components/PhotoCapture/index'
 import { Button, Input, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { CellSaveMark, Modal } from '../../../../../lib/i18n/ds-parts'
@@ -217,18 +217,6 @@ function Tab({ model, cells, sampleSize, held, canRaise, saved = {}, dialog, act
         />
       )
     }
-    const ActionsCell = ({ data }: ICellRendererParams<Row>) =>
-      data && editable ? (
-        <Menu
-          align="right"
-          label={<MoreHorizontal size={16} aria-hidden />}
-          triggerProps={{ 'aria-label': t('defects.menuFor', { code: data.code }) }}
-          items={[
-            { id: 'one-more', label: t('defects.oneMore'), onSelect: () => change(data.index, { quantity: data.quantity + 1 }) },
-            { id: 'remove', label: t('defects.remove'), onSelect: () => latest.current.actions?.onLines?.(withoutLine(latest.current.lines, data.index)) },
-          ]}
-        />
-      ) : null
     // Each column's value is what its cell shows: a changed value redraws the cell (a saved line, a new photo, late words).
     const column = (colId: string, headerName: string, cellRenderer: ColDef<Row>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }, value: (row: Row) => string): ColDef<Row> => ({
       colId,
@@ -247,7 +235,17 @@ function Tab({ model, cells, sampleSize, held, canRaise, saved = {}, dialog, act
       column('cause', td('defects.cause'), CauseCell, { flex: 1.2, minWidth: 160 }, (row) => `${row.causeCodeId ?? ''}|${causes?.value ? 'r' : ''}`),
       column('photo', t('defects.photo'), PhotoCell, { flex: 1.1, minWidth: 150 }, (row) => `${row.photoCount}|${row.photoSrc ?? ''}`),
       column('note', t('defects.note'), NoteCell, { flex: 1.5, minWidth: 170 }, (row) => row.note ?? ''),
-      ...(editable ? [{ ...column('actions', t('col.actions'), ActionsCell, { width: 72, minWidth: 72 }, (row) => `${row.index}`), suppressHeaderMenuButton: true }] : []),
+      ...(editable
+        ? [
+            actionsColumn<Row>({
+              items: (data) => [
+                { id: 'one-more', label: t('defects.oneMore'), onSelect: () => change(data.index, { quantity: data.quantity + 1 }) },
+                { id: 'remove', label: t('defects.remove'), onSelect: () => latest.current.actions?.onLines?.(withoutLine(latest.current.lines, data.index)) },
+              ],
+              menuLabel: (data) => t('defects.menuFor', { code: data.code }),
+            }),
+          ]
+        : []),
     ]
     // The cells read the latest model through the ref; the words, the cells and the right rebuild them.
   }, [t, td, locale, editable, cells, causes])

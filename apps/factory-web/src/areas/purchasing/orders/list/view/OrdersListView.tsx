@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Download, Mail, MoreHorizontal, Plus, Search, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, Menu, MetricStrip } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, Mail, Plus, Search, ShieldOff } from 'lucide-react'
+import { Banner, Card, EmptyState, Field, MetricStrip } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { DateField, Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -220,27 +220,6 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
       ? [{ colId: 'newMessages', headerName: lm('column'), headerTooltip: lm('columnHint'), minWidth: 116, flex: 0.6, wrapHeaderText: true, autoHeaderHeight: true, valueGetter: (params) => unreadValue(params.data ? model.unread?.[params.data.id] : undefined), cellRenderer: ({ data }: ICellRendererParams<OrderRow>) => (data ? <LastMessageCell unread={model.unread?.[data.id]} href={newMessagesHref(model.prefix, data.id)} record={data.number} /> : null) }]
       : []
     // ---- end B-TH-240
-    const MoreCell = ({ data }: ICellRendererParams<OrderRow>) =>
-      data ? (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': t('po.list.rowMenu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('common.open'), href: href(data) },
-            { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'answer', label: t('po.tab.answer'), href: `${href(data)}?tab=answer` },
-            { id: 'receipts', label: t('po.tab.receipts'), href: `${href(data)}?tab=receipts` },
-            // B-W2a-69: row verbs Send (drafts) and Cancel (with its reach, on the record).
-            ...(data.status === 'DRAFT' && model.can.poSend ? [{ id: 'send', label: td('list.send'), onSelect: () => actions?.onSendMany?.([data.id]) }] : []),
-            // B-W2b-333: Resend link (a sent order waiting), Chase (sent, not all received), Duplicate (a new draft from its lines).
-            ...(data.status === 'SENT' && model.can.poSend ? [{ id: 'newLink', label: tw('list.resendLink'), href: `${href(data)}?newLink=1` }] : []),
-            ...(model.depthCan && chaseVerbHeld(data.status, model.depthCan) === null ? [{ id: 'chase', label: tw('chase.open'), onSelect: () => actions?.chase?.onOpen?.({ orderId: data.id, number: data.number, supplier: data.supplierName }) }] : []),
-            ...(model.can.poManage ? [{ id: 'duplicate', label: tw('duplicate.open'), href: `${href(data)}?duplicate=1` }] : []),
-            ...(cancelHeld(data, model.can) === null ? [{ id: 'cancel', label: t('po.record.cancel'), tone: 'danger' as const, href: `${href(data)}?cancel=1` }] : []),
-          ]}
-        />
-      ) : null
     return [
       // owr-s5-gh-visual-1 (V09-P20): at 1440 the facts were cut so four rows read the same ("Seed Customer One …", "Confirmed,
       // recorded in th…", "Sent 33 days ago, no ans…"): the supplier, the answer and the dates' second line wrap and the row grows
@@ -257,7 +236,22 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
       { colId: 'lines', headerName: t('po.col.lines'), field: 'lineCount', minWidth: 92, flex: 0.4, type: 'rightAligned' },
       ...(model.can.cost ? [{ colId: 'value', headerName: t('po.col.value'), minWidth: 110, flex: 0.8, type: 'rightAligned', cellRenderer: ValueCell } satisfies ColDef<OrderRow>] : []),
       { colId: 'site', headerName: t('po.col.site'), minWidth: 80, flex: 0.5, valueGetter: (params) => (params.data ? siteName(params.data.siteId) : '') },
-      { colId: 'more', headerName: t('po.col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<OrderRow>({
+        items: (data) => [
+          { id: 'open', label: t('common.open'), href: href(data) },
+          { id: 'tab', label: t('common.openNewTab'), href: href(data), target: '_blank' },
+          { id: 'answer', label: t('po.tab.answer'), href: `${href(data)}?tab=answer` },
+          { id: 'receipts', label: t('po.tab.receipts'), href: `${href(data)}?tab=receipts` },
+          // B-W2a-69: row verbs Send (drafts) and Cancel (with its reach, on the record).
+          ...(data.status === 'DRAFT' && model.can.poSend ? [{ id: 'send', label: td('list.send'), onSelect: () => actions?.onSendMany?.([data.id]) }] : []),
+          // B-W2b-333: Resend link (a sent order waiting), Chase (sent, not all received), Duplicate (a new draft from its lines).
+          ...(data.status === 'SENT' && model.can.poSend ? [{ id: 'newLink', label: tw('list.resendLink'), href: `${href(data)}?newLink=1` }] : []),
+          ...(model.depthCan && chaseVerbHeld(data.status, model.depthCan) === null ? [{ id: 'chase', label: tw('chase.open'), onSelect: () => actions?.chase?.onOpen?.({ orderId: data.id, number: data.number, supplier: data.supplierName }) }] : []),
+          ...(model.can.poManage ? [{ id: 'duplicate', label: tw('duplicate.open'), href: `${href(data)}?duplicate=1` }] : []),
+          ...(cancelHeld(data, model.can) === null ? [{ id: 'cancel', label: t('po.record.cancel'), tone: 'danger' as const, href: `${href(data)}?cancel=1` }] : []),
+        ],
+        menuLabel: (data) => t('po.list.rowMenu', { number: data.number }),
+      }),
     ]
   }, [t, td, tw, locale, model.prefix, model.can.cost, model.can.poSend, model.can.poManage, model.sites, model.depthCan, model.worklist, blocks, worklist, now, lm, model.replies, model.unread /* B-TH-240 */])
 

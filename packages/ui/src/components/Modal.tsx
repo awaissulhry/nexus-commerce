@@ -14,6 +14,14 @@ import { useHydrated } from './useHydrated'
 import { MODAL_LABELS, type ModalLabels } from './ModalLabels'
 import './modalSheet.css'
 
+/**
+ * The narrowest screen on which an anchored dialog is placed beside its anchor; narrower, it takes the usual modal layout.
+ * A phone sheet (`sheet`) is a bottom sheet under 720 px (modalSheet.css), so it anchors only from 720 px: between 640 and
+ * 719 px the anchor's `position: fixed; left; top` pulled the full-width sheet off the page (Factory N1, 2026-12-17: the
+ * notifications window). Every other dialog keeps 640, as before.
+ */
+const anchorFromPx = (sheet: boolean): number => (sheet ? 720 : 640)
+
 /** B-W2b-155 — how far the grab handle of a phone sheet must be pulled down before the sheet closes. */
 const SHEET_CLOSE_PX = 72
 
@@ -145,7 +153,7 @@ export function Modal({
     if (!open || !hydrated || !anchor) { setAnchoredStyle(undefined); return }
     const place = () => {
       const dialog = modalRef.current
-      if (!dialog || !anchor.isConnected || window.innerWidth < 640) { setAnchoredStyle(undefined); return }
+      if (!dialog || !anchor.isConnected || window.innerWidth < anchorFromPx(asSheet)) { setAnchoredStyle(undefined); return }
       const a = anchor.getBoundingClientRect(), d = dialog.getBoundingClientRect(), pad = 8
       const left = Math.max(pad, Math.min(a.left, window.innerWidth - d.width - pad))
       const below = a.bottom + pad, above = a.top - d.height - pad
@@ -155,7 +163,7 @@ export function Modal({
     place(); window.addEventListener('resize', place); window.addEventListener('scroll', place, true)
     const observer = new ResizeObserver(place); if (modalRef.current) observer.observe(modalRef.current)
     return () => { observer.disconnect(); window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
-  }, [open, hydrated, anchor])
+  }, [open, hydrated, anchor, asSheet])
   const closeRef = useRef(onClose)
   closeRef.current = onClose
   const closeHeldRef = useRef(closeHeld)

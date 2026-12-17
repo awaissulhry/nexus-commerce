@@ -1,10 +1,9 @@
 'use client'
 
 import { useMemo, type ReactNode } from 'react'
-import { MoreHorizontal } from 'lucide-react'
-import { EmptyState, Menu } from '@nexus/ui/components'
+import { EmptyState } from '@nexus/ui/components'
 import { MilestoneTracker } from '@nexus/ui/components/MilestoneTracker/index'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -89,18 +88,6 @@ export function OrdersSection({ model, actions, words }: { model: MilestonesMode
       <span className="fw-tna-sub">{t('orders.allDone')}</span>
     )
   }
-  const MoreCell = ({ data }: ICellRendererParams<Order>) =>
-    data ? (
-      <Menu
-        label={<MoreHorizontal size={16} aria-hidden />}
-        align="right"
-        triggerProps={{ 'aria-label': t('orders.menu', { order: data.number }) }}
-        items={[
-          { id: 'add', label: t('orders.add'), disabled: !data.mayAddGate.allowed, onSelect: () => actions?.onAdd?.(data.id) },
-          { id: 'order', label: t('row.orderNewTabShort'), onSelect: () => actions?.onOpenOrder?.(data.id, true) },
-        ]}
-      />
-    ) : null
 
   const columns: ColDef<Order>[] = [
     { colId: 'order', headerName: t('col.order'), minWidth: 170, flex: 1, cellRenderer: OrderCell },
@@ -109,7 +96,13 @@ export function OrdersSection({ model, actions, words }: { model: MilestonesMode
     { colId: 'waiting', headerName: t('col.waiting'), minWidth: 200, flex: 1.2, cellRenderer: WaitingCell, sortable: false },
     { colId: 'late', headerName: t('col.lateCount'), minWidth: 110, flex: 0.5, valueGetter: ({ data }) => (data ? (data.late === 0 ? '—' : t('orders.late', { count: data.late })) : '') },
     { colId: 'next', headerName: t('col.next'), minWidth: 190, flex: 1, cellRenderer: NextCell, sortable: false },
-    { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+    actionsColumn<Order>({
+      items: (data: Order) => [
+        { id: 'add', label: t('orders.add'), disabled: !data.mayAddGate.allowed, onSelect: () => actions?.onAdd?.(data.id) },
+        { id: 'order', label: t('row.orderNewTabShort'), onSelect: () => actions?.onOpenOrder?.(data.id, true) },
+      ],
+      menuLabel: (data: Order) => t('orders.menu', { order: data.number }),
+    }),
   ]
 
   let state: ReactNode = undefined

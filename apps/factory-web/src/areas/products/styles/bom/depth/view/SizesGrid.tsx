@@ -3,9 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Wand2 } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
-import { NexusGrid, SHEET_GRID_OPTIONS, type ColDef, type ColGroupDef, type GridApi, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, NexusGrid, SHEET_GRID_OPTIONS, type ColDef, type ColGroupDef, type GridApi, type ICellRendererParams } from '@nexus/ui/grid'
 import { sizeColumnGroup, type SizeValue } from '@nexus/ui/grid/size-columns/index'
-import { Button } from '@nexus/ui/primitives'
 import { CellSaveMark, useDsWords } from '../../../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
@@ -91,12 +90,6 @@ export function SizesGrid({
           <span className="fw-bmd-sub">{data.sub}</span>
         </span>
       ) : null
-    const FillCell = ({ data }: ICellRendererParams<SizeRow>) =>
-      data?.kind === 'line' ? (
-        <Button size="sm" variant="quiet" heldReason={heldWhy} onClick={() => onFill(data.id)} aria-label={t('sizes.fillOne', { line: data.label })}>
-          <Wand2 size={13} aria-hidden /> {t('sizes.fill')}
-        </Button>
-      ) : null
     const group = sizeColumnGroup<SizeRow>({
       sizes,
       base: bom.style.baseSize,
@@ -134,7 +127,24 @@ export function SizesGrid({
     return [
       { colId: 'line', headerName: tp('bom.col.material'), minWidth: 200, flex: 1.4, pinned: 'left', cellRenderer: LineCell, valueGetter: (params) => params.data?.label ?? '', sortable: false, suppressHeaderMenuButton: true },
       { ...group, children: group.children.map((column) => ({ ...column, cellRenderer: SizeCell })) },
-      { colId: 'fill', headerName: t('sizes.fillCol'), minWidth: 110, maxWidth: 130, pinned: 'right', cellRenderer: FillCell, sortable: false, suppressHeaderMenuButton: true },
+      actionsColumn<SizeRow>({
+        primary: (row) =>
+          row.kind === 'line'
+            ? ([
+                {
+                  id: 'fill',
+                  label: (
+                    <>
+                      <Wand2 size={13} aria-hidden /> {t('sizes.fill')}
+                    </>
+                  ),
+                  onClick: (line: SizeRow) => onFill(line.id),
+                  disabled: () => heldWhy,
+                  ariaLabel: (line: SizeRow) => t('sizes.fillOne', { line: line.label }),
+                },
+              ] as const)
+            : ([] as const),
+      }),
     ]
   }, [t, tp, locale, ds.sizeColumns, sizes.join(','), bom.style.baseSize, heldWhy, marksKey, onFill])
 

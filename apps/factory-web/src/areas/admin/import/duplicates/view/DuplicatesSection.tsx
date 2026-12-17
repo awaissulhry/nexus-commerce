@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Merge, UsersRound } from 'lucide-react'
 import { Banner, EmptyState, Field } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, SegmentedControl, Skeleton } from '@nexus/ui/primitives'
 import { MERGE_REASON, mergeReasonProblem, type DuplicateRecordType } from '@nexus/factory-domain/imports/duplicates/rules'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
@@ -116,26 +116,15 @@ function useColumns(model: DuplicatesSectionModel, actions?: DuplicatesSectionAc
             </Pill>
           ) : null,
       },
-      {
-        colId: 'actions',
-        headerName: t('dup.list.col.actions'),
-        flex: 0.8,
-        minWidth: 120,
-        sortable: false,
-        pinned: 'right',
-        cellRenderer: ({ data }: ICellRendererParams<DuplicatePair>) =>
-          data ? (
-            <Button
-              size="sm"
-              variant="quiet"
-              heldReason={model.canMerge ? null : t('dup.held.noRight')}
-              aria-label={t('dup.list.mergeOne', { dropped: data.b.code, kept: data.a.code })}
-              onClick={() => latest.current?.onMerge?.({ recordType, kept: { id: data.a.id, code: data.a.code }, dropped: { id: data.b.id, code: data.b.code } })}
-            >
-              {t('dup.list.merge')}
-            </Button>
-          ) : null,
-      },
+      actionsColumn<DuplicatePair>({
+        primary: {
+          id: 'merge',
+          label: t('dup.list.merge'),
+          onClick: (data: DuplicatePair) => latest.current?.onMerge?.({ recordType, kept: { id: data.a.id, code: data.a.code }, dropped: { id: data.b.id, code: data.b.code } }),
+          disabled: () => (model.canMerge ? null : t('dup.held.noRight')),
+          ariaLabel: (data: DuplicatePair) => t('dup.list.mergeOne', { dropped: data.b.code, kept: data.a.code }),
+        },
+      }),
     ],
     [t, model.prefix, model.canMerge, recordType, latest],
   )

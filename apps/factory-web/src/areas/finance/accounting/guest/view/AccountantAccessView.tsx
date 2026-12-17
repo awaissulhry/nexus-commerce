@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo, useRef, type ReactNode } from 'react'
-import { CalendarClock, MoreHorizontal, UserMinus, UserPlus } from 'lucide-react'
-import { Banner, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { CalendarClock, UserMinus, UserPlus } from 'lucide-react'
+import { Banner, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, SegmentedControl, Select, Toggle } from '@nexus/ui/primitives'
 import { DateField, StepUpModal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
@@ -105,16 +105,14 @@ function AccessSection({ model, actions }: { model: AccountantAccessModel; actio
           {data.ended ? <Pill tone="neutral">{t('office.row.ended')}</Pill> : data.endsSoon ? <Pill tone="warning">{t('office.row.endsSoon')}</Pill> : null}
         </span>
       ) : null
-    const More = ({ data }: ICellRendererParams<AccountantRow>) => {
-      if (!data) return null
+    const rowMenu = (data: AccountantRow): MenuItemDef[] => {
       const now = latest.current
       const changeHold = changeHeld(data, now.model.may)
       const endHold = endHeld(data, now.model.may)
-      const items: MenuItemDef[] = [
+      return [
         { id: 'change', label: t('office.row.change'), disabled: changeHold !== null, description: changeHold ? t(changeHold) : undefined, onSelect: () => now.actions?.onOpenChange?.(data) },
         { id: 'end', label: t('office.row.end'), disabled: endHold !== null, description: endHold ? t(endHold) : undefined, onSelect: () => now.actions?.onOpenEnd?.([data]) },
       ]
-      return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('office.row.menu', { name: data.displayName }) }} items={items} />
     }
     return [
       { colId: 'person', headerName: t('office.col.person'), flex: 1.3, minWidth: 220, sortable: false, cellRenderer: Person, valueGetter: ({ data }) => data?.displayName ?? '' },
@@ -122,7 +120,7 @@ function AccessSection({ model, actions }: { model: AccountantAccessModel; actio
       { colId: 'status', headerName: t('office.col.status'), flex: 1, minWidth: 190, sortable: false, cellRenderer: Status, valueGetter: ({ data }) => (data ? t(`office.status.${data.status}`) : '') },
       { colId: 'ends', headerName: t('office.col.ends'), flex: 1, minWidth: 200, sortable: false, cellRenderer: Ends, valueGetter: ({ data }) => (data?.accessUntil ? formatDateTime(data.accessUntil, { locale }) : '') },
       { colId: 'signIn', headerName: t('office.col.lastSignIn'), flex: 0.9, minWidth: 160, sortable: false, valueGetter: ({ data }) => (data?.lastSignInAt ? formatDateTime(data.lastSignInAt, { locale }) : t('office.row.never')) },
-      { colId: 'more', headerName: t('office.col.actions'), width: 72, minWidth: 72, maxWidth: 72, sortable: false, pinned: 'right', suppressHeaderMenuButton: true, cellRenderer: More },
+      actionsColumn<AccountantRow>({ items: rowMenu, menuLabel: (data) => t('office.row.menu', { name: data.displayName }) }),
     ]
   }, [t, locale])
 

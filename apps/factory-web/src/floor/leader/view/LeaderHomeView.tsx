@@ -71,6 +71,8 @@ export interface LeaderHomeViewModel {
   readonly forYou: readonly ForYouItem[]
   readonly groups: readonly LeaderGroup[]
   readonly total: number
+  /** N27: the name of the department the Baskets part shows (the phone's head); null or absent: All departments. */
+  readonly department?: string | null
   readonly readAt: number
   readonly people: readonly LeaderPerson[]
   /** The site names no workers: Who has what says so (no give to a person there). */
@@ -205,7 +207,16 @@ function BasketsPart({ model, onAction }: { readonly model: LeaderHomeViewModel;
       ) : null}
       {model.groups.length === 0 ? (
         model.team?.team ? (
-          <FloorEmpty title={tl('leader.empty')} />
+          model.department && !model.filter ? (
+            // N27: none of the team's baskets is in the department picked — say so, and offer All departments (one tap, no network).
+            <FloorEmpty title={tl('leader.emptyDept', { dept: model.department })}>
+              <FloorButton size="md" variant="secondary" icon={<Layers />} onClick={() => onAction({ type: 'pickAll' })}>
+                {tb('dept.all')}
+              </FloorButton>
+            </FloorEmpty>
+          ) : (
+            <FloorEmpty title={tl('leader.empty')} />
+          )
         ) : (
           <FloorEmpty icon={<Users />} title={tl('leader.noTeam')} next={tl('leader.noTeamNext')} />
         )

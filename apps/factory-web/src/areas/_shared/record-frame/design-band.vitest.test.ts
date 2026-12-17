@@ -74,14 +74,15 @@ describe('owb-of-lm20: the design band', () => {
   })
   // owr-b-26 (the lead's measure 2026-11-30 20:5x): the band's parts at the design's sizes on every band (prototype base.css:119, :123,
   // :131/:136/:138 + :48 d-standard, v2.css:78-79, :97, :893).
-  it('owr-b-26: ref 13 px · back 13 px + a 16 px chevron · buttons 30 (the main 34, 13.5 px; no shadow: tokens only) · icons 16 · phone 36 · flags 21 high, 11.5 px, bold', () => {
+  it('owr-b-26 + N17: ref 13 px · back 13 px + a 16 px chevron · buttons ONE height 34 (the main 13.5 px; no shadow: tokens only) · icons 16 · phone 36 · flags 21 high, 11.5 px, bold', () => {
     const css = readFileSync(new URL('./record-frame.css', import.meta.url), 'utf8')
     const rule = (selector: string): string => css.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? ''
     expect(rule('.fw-rcf-dref')).toContain('font-size: var(--nds-font-size-base);') // 13 px
     expect(rule('.fw-rcf-dback')).toContain('font-size: var(--nds-font-size-base);')
     expect(rule('.fw-rcf-dback')).toContain('gap: 4px;')
     expect(rule('.fw-rcf-dband .fw-rcf-dback svg')).toBe(' width: 16px; height: 16px; ')
-    expect(rule('.fw-rcf-dband .fw-rcf-dacts .nds-btn')).toBe(' height: 30px; padding: 0 11px; font-size: var(--nds-font-size-sm-plus); ')
+    // N17 (2026-12-17; prototype v2.css:970-971 "ONE height (before: the main button 34, the others 30)")
+    expect(rule('.fw-rcf-dband .fw-rcf-dacts .nds-btn')).toBe(' height: 34px; padding: 0 11px; font-size: var(--nds-font-size-sm-plus); ')
     expect(rule('.fw-rcf-dband .fw-rcf-dacts .nds-btn.primary')).toBe(' height: 34px; padding: 0 16px; font-size: var(--nds-font-size-base-plus); ')
     expect(rule('.fw-rcf-dband .fw-rcf-dacts .nds-btn svg')).toBe(' width: 16px; height: 16px; ')
     const phone = css.slice(css.lastIndexOf('@media (max-width: 719px)'))
@@ -97,9 +98,10 @@ describe('owb-of-lm20: the design band', () => {
 // toggle sits in the record band's FIRST row only, so the other rows take the full width (S4 SP-3: 5 rows → the design's 3).
 describe('owr-b-33 — the phone record band: the sub-sidebar button in the first row only, never a 48 px column', () => {
   it('the shell takes the toggle out of the flex row on a phone (absolute, top left, no rule) when a record band claims the subheader', () => {
-    const shell = readFileSync(new URL('../../../shell/office/office-shell.css', import.meta.url), 'utf8')
+    // N17 (2026-12-17): the rule is shared by both doors — lib/band/band-row.css
+    const shell = readFileSync(new URL('../../../lib/band/band-row.css', import.meta.url), 'utf8')
     const phone = shell.slice(shell.lastIndexOf('@media (max-width: 719px)'))
-    expect(phone).toContain('.fw-office-subheader .nds-workspace-subheader:has(.fw-band-slot) > .nds-workspace-subheader-toggle {')
+    expect(phone).toContain('html :is(.fw-office-subheader, .fw-pband) .nds-workspace-subheader:has(.nds-detailhdr.dense, .fw-rcf-dband) > .nds-workspace-subheader-toggle {')
     for (const part of ['position: absolute;', 'inset-block-start: 0;', 'inset-inline-start: 0;', 'width: var(--nds-secondary-nav-toggle-w);', 'border-right: 0;']) expect(phone, part).toContain(part)
   })
   it('the band\'s first row starts after the button: 12 padding + 26 + the 10 gap = 48 (owr-b-38)', () => {

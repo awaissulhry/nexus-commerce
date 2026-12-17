@@ -528,8 +528,10 @@ describe('cq fx2: the walk\'s gaps', () => {
     const list = src('../drafts/view/CustomerDraftsList.tsx')
     expect(list).toContain('const roomy = model.room === undefined || model.room === null || model.room >= 1000')
     for (const id of ['files', 'wanted']) expect(list.slice(list.indexOf(`colId: '${id}'`)).split('colId:')[1], id).toContain('hide: !roomy')
-    const narrow = ['draft', 'lines', 'ready', 'changed', 'more'].map((id) => Number(list.slice(list.indexOf(`colId: '${id}'`)).match(/minWidth: (\d+)/)![1]))
-    expect(narrow.reduce((sum, width) => sum + width, 0) + 76 /* the Picture */).toBeLessThanOrEqual(779 - 40)
+    const narrow = ['draft', 'lines', 'ready', 'changed'].map((id) => Number(list.slice(list.indexOf(`colId: '${id}'`)).match(/minWidth: (\d+)/)![1]))
+    // N12 (2026-12-17): the Open button is the design system's actionsColumn (it measures its button; 88 px, the old column's widest).
+    expect(list).toContain('actionsColumn<DraftRow>({')
+    expect(narrow.reduce((sum, width) => sum + width, 0) + 88 /* the Open button */ + 76 /* the Picture */).toBeLessThanOrEqual(779 - 40)
     expect(src('../QuotesIncomingTab.tsx')).toContain('room: tab.room /* cq fx2 W-04 */')
     expect(src('./quotes-tab.css')).toContain('.fw-cwd-cell.is-wrap .fw-cwd-sub')
   })
@@ -537,7 +539,9 @@ describe('cq fx2: the walk\'s gaps', () => {
   it('W-05: narrow headers whole — New messages draws its icon (its words its name), ⋯ draws no word and keeps its button whole', () => {
     for (const view of [quotesView, incomingView]) {
       expect(view).toContain('headerComponent: MessagesHeader /* cq fx2 W-05 */')
-      expect(view).toContain('cellClass: MORE_CELL')
+      // N12 (2026-12-17): the ⋯ is the design system's actionsColumn — no word over it, its button measured whole; no hand-made class.
+      expect(view).toContain('actionsColumn<')
+      expect(view).not.toContain('cellClass: MORE_CELL')
     }
     const heads = src('../../../_shared/list-heads/list-heads.css')
     expect(heads).toContain('.ag-header-cell.fw-list-more .ag-header-cell-text')

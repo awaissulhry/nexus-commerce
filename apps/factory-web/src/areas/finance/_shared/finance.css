@@ -34,11 +34,6 @@
   min-width: 0;
 }
 
-/* owr-gh-s2-nl-finance (V03-P12): a grid cell's buttons on ONE line (a wrap grows past the row's height). */
-.fw-fin-inline--one-line {
-  flex-wrap: nowrap;
-}
-
 .fw-fin-section {
   display: flex;
   flex-direction: column;

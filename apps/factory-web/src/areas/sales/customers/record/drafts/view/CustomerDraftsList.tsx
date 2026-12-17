@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Banner, EmptyState } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../../list-frame/ListFrame'
 import { formatDate, formatTime } from '../../../../../../lib/i18n/format'
@@ -116,12 +116,6 @@ function DraftsList({ model, actions }: { model: CustomerDraftsListModel; action
       // od-w2.3 (R1): "N still open" in the draft part's own words (information, never a hold); nothing open: "Nothing is open."
       return <span className="fw-cwd-inline is-wrap">{ready.open === 0 ? dt('still.none') : ready.open === 1 ? dt('still.count_one', { n: 1 }) : dt('still.count_other', { n: ready.open })}</span>
     }
-    const OpenCell = ({ data }: ICellRendererParams<DraftRow>) =>
-      data ? (
-        <Button size="sm" variant="quiet" aria-label={t('customers.drafts.openOf', { draft: draftTitle(data, untitled(data)) })} onClick={() => latest.current?.onOpen?.(data)}>
-          {t('customers.drafts.open')}
-        </Button>
-      ) : null
     // F-CQ-205: the draft's garment (the one picture part; the batch read names its first style) — only when the host hands its read.
     const pictures = picturesNow.current
     const PictureCell = ({ data }: ICellRendererParams<DraftRow>) => (data ? <RecordPicture source="portalOrder" recordId={data.id} number={draftTitle(data, untitled(data))} size="cell" read={picturesNow.current?.read ?? null} /> : null)
@@ -181,7 +175,14 @@ function DraftsList({ model, actions }: { model: CustomerDraftsListModel; action
             } satisfies ColDef<DraftRow>,
           ]
         : []),
-      { colId: 'more', headerName: '', minWidth: 64, maxWidth: 88, sortable: false, cellRenderer: OpenCell },
+      actionsColumn<DraftRow>({
+        primary: {
+          id: 'open',
+          label: t('customers.drafts.open'),
+          onClick: (row) => latest.current?.onOpen?.(row),
+          ariaLabel: (row) => t('customers.drafts.openOf', { draft: draftTitle(row, untitled(row)) }),
+        },
+      }),
     ]
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the cells read the latest actions through `latest`
   }, [t, dt, locale, wide, price, !!model.pictures /* F-CQ-205 */, roomy /* cq fx2 W-04 */]) // od-fx8: `untitled` reads dt and locale

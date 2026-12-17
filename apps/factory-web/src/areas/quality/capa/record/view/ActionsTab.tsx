@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo, useRef } from 'react'
-import { CheckCheck, PanelRight, Plus, X } from 'lucide-react'
+import { CheckCheck, PanelRight, Plus } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
 import { ACTION_KINDS, CAPA_LIMITS } from '@nexus/factory-domain/quality/capa/rules'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -156,28 +156,6 @@ export function ActionsTab({ model, record, actions }: { model: CapaRecordModel;
           {data.files > 0 && <span className="fw-capa-hint">{t('actions.files', { count: data.files })}</span>}
         </span>
       ) : null
-    const DoCell = ({ data }: ICellRendererParams<CapaAction>) => {
-      if (!data) return null
-      const done = say(doneHeld(data, capa, model.can, model.me)) ?? (offline ? t('held.offline') : null)
-      const cancel = say(actionEditHeld(data, capa, model.can)) ?? (offline ? t('held.offline') : null)
-      return (
-        <span className="fw-capa-row fw-capa-do">
-          <Button size="xs" variant="quiet" aria-label={t('actions.open', { seq: data.seq })} onClick={() => act.current?.onOpenAction?.(data.id)}>
-            <PanelRight size={13} aria-hidden />
-          </Button>
-          {data.status === 'OPEN' && (
-            <>
-              <Button size="xs" heldReason={done} onClick={() => act.current?.onDialog?.({ kind: 'done', actionId: data.id, evidence: '', busy: false, notice: null })}>
-                <CheckCheck size={13} aria-hidden /> {t('actions.done')}
-              </Button>
-              <Button size="xs" variant="quiet" heldReason={cancel} aria-label={t('actions.cancelOne', { seq: data.seq })} onClick={() => act.current?.onDialog?.({ kind: 'cancelAction', actionId: data.id, reason: '', busy: false, notice: null })}>
-                <X size={13} aria-hidden />
-              </Button>
-            </>
-          )}
-        </span>
-      )
-    }
     return [
       { colId: 'action', headerName: t('actions.col.action'), minWidth: 280, flex: 2, cellRenderer: ActionCell },
       { colId: 'kind', headerName: t('actions.col.kind'), minWidth: 140, flex: 0.6, cellRenderer: KindCell },
@@ -187,7 +165,28 @@ export function ActionsTab({ model, record, actions }: { model: CapaRecordModel;
       { colId: 'reminders', headerName: t('actions.col.reminders'), minWidth: 150, flex: 0.6, cellRenderer: RemindersCell },
       { colId: 'escalation', headerName: t('actions.col.escalation'), minWidth: 160, flex: 0.7, cellRenderer: EscalationCell },
       { colId: 'evidence', headerName: t('actions.col.evidence'), minWidth: 180, flex: 1, cellRenderer: EvidenceCell },
-      { colId: 'do', headerName: t('col.more'), minWidth: 190, maxWidth: 210, sortable: false, cellRenderer: DoCell },
+      // The row's verbs: Open (the drawer) and Done as buttons; Cancel in the ⋯ (an open action only), each held one says why.
+      actionsColumn<CapaAction>({
+        primary: (data) => {
+          const open = { id: 'open', label: <PanelRight size={13} aria-hidden />, onClick: (row: CapaAction) => act.current?.onOpenAction?.(row.id), ariaLabel: (row: CapaAction) => t('actions.open', { seq: row.seq }) }
+          if (data.status !== 'OPEN') return [open] as const
+          return [
+            open,
+            {
+              id: 'done',
+              label: <><CheckCheck size={13} aria-hidden /> {t('actions.done')}</>,
+              onClick: (row: CapaAction) => act.current?.onDialog?.({ kind: 'done', actionId: row.id, evidence: '', busy: false, notice: null }),
+              disabled: (row: CapaAction) => say(doneHeld(row, capa, model.can, model.me)) ?? (offline ? t('held.offline') : null),
+            },
+          ] as const
+        },
+        items: (data) => {
+          if (data.status !== 'OPEN') return []
+          const cancel = say(actionEditHeld(data, capa, model.can)) ?? (offline ? t('held.offline') : null)
+          return [{ id: 'cancel', label: t('actions.cancelOne', { seq: data.seq }), tone: 'danger', ...(cancel ? { disabled: true, description: cancel } : {}), onSelect: () => act.current?.onDialog?.({ kind: 'cancelAction', actionId: data.id, reason: '', busy: false, notice: null }) }]
+        },
+        menuLabel: (data) => t('row.menu', { number: t('actions.seq', { seq: data.seq }) }),
+      }),
     ]
     // nameOf / ownerOptions read the people and the record's names, both in the dependencies.
   }, [t, say, locale, capa, record.people, people, model.can, model.cells, model.me, model.today, offline])

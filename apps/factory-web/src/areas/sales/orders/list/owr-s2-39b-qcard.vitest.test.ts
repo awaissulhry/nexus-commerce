@@ -61,7 +61,7 @@ describe('owr-s2-39b step 3 — the phone qcard as the design', () => {
   it('the Work tab’s design card only: its own link (no hrefOf), no Thread door, no row ⋯, no PO line; the other hosts keep theirs', () => {
     expect(view).toContain('const qcard = workCard && !!model.preset?.design')
     expect(view).toContain("cards={{ fields: cardFields, ...(qcard ? {} : { hrefOf: (row: OrderRow) => orderHref(model.prefix, row) })")
-    expect(view).toContain("['picture', 'customer', 'subject', 'status', 'brand', 'promised', 'urgency', 'customerUrgency', 'madeToMeasure', 'newMessages', 'more'].map((id) => [id, hidden])")
+    expect(view).toContain("['picture', 'customer', 'subject', 'status', 'brand', 'promised', 'urgency', 'customerUrgency', 'madeToMeasure', 'newMessages', 'actions'].map((id) => [id, hidden])") // N12: the ⋯ is actionsColumn's 'actions'
     expect(view).toContain('actions?.onCardThread && !qcard ?')
     const block = view.slice(view.indexOf('if (qcard) {'), view.indexOf("const where = (row: OrderRow, half: 'chips' | 'pieces')"))
     expect(block).toContain('size="cell"')

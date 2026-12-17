@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { PackageCheck, Scale } from 'lucide-react'
 import { Banner, EmptyState } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
@@ -53,12 +53,6 @@ export function ReceivedTab({ transfer, model, actions }: { transfer: TransferVi
         )
       ) : null
     const State = ({ data }: ICellRendererParams<LineView>) => (data ? <LineStatePill state={data.state} /> : null)
-    const Resolve = ({ data }: ICellRendererParams<LineView>) =>
-      data && data.state === 'SHORT' ? (
-        <Button size="sm" variant="quiet" heldReason={settleHeld} onClick={() => latest.current?.onDialog?.({ kind: 'settle', draft: { lineId: data.id, resolution: null, note: '' }, busy: false, notice: null })}>
-          <Scale size={13} aria-hidden /> {t('received.settle')}
-        </Button>
-      ) : null
     return [
       { colId: 'line', headerName: t('col.line'), minWidth: 200, flex: 1, valueGetter: (params) => (params.data ? `${params.data.seq} ${params.data.item.code}` : ''), cellRenderer: Line },
       { colId: 'sent', headerName: t('col.sent'), minWidth: 120, flex: 0.5, valueGetter: (params) => params.data?.shippedQuantity ?? '', cellRenderer: Sent },
@@ -68,7 +62,23 @@ export function ReceivedTab({ transfer, model, actions }: { transfer: TransferVi
       { colId: 'resolvedBy', headerName: t('col.resolvedBy'), minWidth: 160, flex: 0.6, valueGetter: (params) => (params.data?.differenceResolution ? t(`resolution.${params.data.differenceResolution}`) : '—') },
       { colId: 'arrived', headerName: t('col.arrived'), minWidth: 140, flex: 0.6, valueGetter: (params) => params.data?.toLocation?.code ?? '', cellRenderer: Arrived },
       { colId: 'state', headerName: t('col.state'), minWidth: 120, flex: 0.5, valueGetter: (params) => (params.data ? t(`state.${params.data.state}`) : ''), cellRenderer: State },
-      { colId: 'resolve', headerName: t('col.resolve'), minWidth: 120, flex: 0.5, sortable: false, suppressHeaderMenuButton: true, cellRenderer: Resolve },
+      actionsColumn<LineView>({
+        primary: (row) =>
+          row.state === 'SHORT'
+            ? [
+                {
+                  id: 'settle',
+                  label: (
+                    <>
+                      <Scale size={13} aria-hidden /> {t('received.settle')}
+                    </>
+                  ),
+                  onClick: (data: LineView) => latest.current?.onDialog?.({ kind: 'settle', draft: { lineId: data.id, resolution: null, note: '' }, busy: false, notice: null }),
+                  disabled: () => settleHeld,
+                },
+              ]
+            : [],
+      }),
     ]
   }, [t, reasonWords, settleHeld])
 

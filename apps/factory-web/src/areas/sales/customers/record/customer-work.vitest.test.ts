@@ -169,7 +169,7 @@ describe('F-SA-276: the four views (no tabs inside the tab)', () => {
     expect(base.shown).not.toContain('status')
     expect(base.shown).not.toContain('brand')
     expect(base.shown).not.toContain('waitingOn') // owr-s2-34: Waiting on us / Late show the same six (Late is the Urgency flag)
-    expect(withPreset({ colId: 'more' }, base, false).hide).toBeUndefined()
+    expect(withPreset({ colId: 'actions' }, base, false).hide).toBeUndefined() // N12: the ⋯ is the design system's actionsColumn
     expect(withPreset({ colId: 'status' }, base, false).hide).toBe(true)
     expect(withPreset({ colId: 'supervisor' }, base, false).hide).toBe(true)
     expect(withPreset({ colId: 'picture' }, base, false).hide).toBe(true) // the picture is the "Picture · order" cell's
@@ -183,8 +183,8 @@ describe('F-SA-276: the four views (no tabs inside the tab)', () => {
   it('F-CW-102: the set\'s own order on screen, its honest widths; Subject and Where it is share the room left (no stretched date)', () => {
     expect(WORK_ORDER).toEqual(['number', 'subject', 'whereItIs', 'promised', 'urgency', 'newMessages', 'picture', 'customerUrgency', 'priority', 'waitingOn', 'deposit', 'units', 'shipped', 'orderDate', 'supervisor'])
     // The sheet draws the host's set in the host's order; its other columns follow in their own order; ⋯ stays last.
-    const sheet = ['picture', 'number', 'brand', 'status', 'whereItIs', 'newMessages', 'deposit', 'promised', 'urgency', 'waitingOn', 'customerUrgency', 'more'].map((colId) => ({ colId }))
-    expect(orderedByPreset(sheet, workPreset()).map((column) => column.colId)).toEqual(['number', 'whereItIs', 'promised', 'urgency', 'newMessages', 'picture', 'customerUrgency', 'waitingOn', 'deposit', 'brand', 'status', 'more'])
+    const sheet = ['picture', 'number', 'brand', 'status', 'whereItIs', 'newMessages', 'deposit', 'promised', 'urgency', 'waitingOn', 'customerUrgency', 'actions'].map((colId) => ({ colId }))
+    expect(orderedByPreset(sheet, workPreset()).map((column) => column.colId)).toEqual(['number', 'whereItIs', 'promised', 'urgency', 'newMessages', 'picture', 'customerUrgency', 'waitingOn', 'deposit', 'brand', 'status', 'actions'])
     expect(orderedByPreset(sheet, null).map((column) => column.colId)).toEqual(sheet.map((column) => column.colId))
     // The honest widths (owr-s2-34): "SEED-SO-W39-01" beside its 30 px picture, "In ritardo" with its mark, "2 nuovi", the date.
     expect(WORK_MIN).toMatchObject({ number: 172, subject: 112, whereItIs: 194, promised: 98, urgency: 108, newMessages: 88, status: 196 })
@@ -202,9 +202,12 @@ describe('F-SA-276: the four views (no tabs inside the tab)', () => {
   })
   it('F-CW-102: the budget — select + the six at their widths + ⋯ fit the 863 px beside the open thread at 1440 (no sideways scroll, S4)', () => {
     const view = readFileSync(new URL('../../orders/list/view/OrdersListView.tsx', import.meta.url), 'utf8')
-    const more = Number(view.match(/colId: 'more'[^}]*?minWidth: (\d+)/)![1])
-    expect([WORK_TICK, WORK_MORE]).toEqual([43, more])
-    const need = WORK_TICK + WORK_SET.reduce((sum, id) => sum + WORK_MIN[id]!, 0) + more
+    // N12: the ⋯ is the design system's actionsColumn (no width written here: it measures its button). Its 28 px ⋯ with the dense
+    // sheet's 10 px a side is the 48 px this budget counts.
+    expect(view).toContain("actionsColumn<OrderRow>({ items: rowItems, menuLabel: (data) => t('list.rowMenu', { number: data.number }) })")
+    expect(view).not.toContain("colId: 'more'")
+    expect([WORK_TICK, WORK_MORE]).toEqual([43, 28 + 2 * 10])
+    const need = WORK_TICK + WORK_SET.reduce((sum, id) => sum + WORK_MIN[id]!, 0) + WORK_MORE
     expect(need).toBe(863)
     // Every column a person may add has its honest width on this page (none left to the sheet's smaller default).
     for (const id of ['picture', 'customerUrgency', 'priority', 'waitingOn', 'deposit', 'units', 'shipped', 'orderDate', 'supervisor', 'status']) expect(WORK_MIN[id], id).toBeGreaterThan(0)

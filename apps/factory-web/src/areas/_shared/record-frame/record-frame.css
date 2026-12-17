@@ -239,7 +239,9 @@
    the band only, it takes the design's; every DS button elsewhere keeps its size. Three classes: above the DS `.nds-btn.sm`. The main's
    1 px shadow is LEFT OUT (kept, why: tokens only — the DS has no shadow token that small, and a colour function is refused here). */
 .fw-rcf-dband .fw-rcf-dback svg { width: 16px; height: 16px; }
-.fw-rcf-dband .fw-rcf-dacts .nds-btn { height: 30px; padding: 0 11px; font-size: var(--nds-font-size-sm-plus); }
+/* N17 (the Owner, 2026-12-17; prototype v2.css:970-971 "the buttons of a title bar have ONE height (before: the main button 34, the others 30)"):
+   every band button is 34 px (the shared band row, lib/band/band-row.css, sets it in the office's band). */
+.fw-rcf-dband .fw-rcf-dacts .nds-btn { height: 34px; padding: 0 11px; font-size: var(--nds-font-size-sm-plus); }
 .fw-rcf-dband .fw-rcf-dacts .nds-btn.primary { height: 34px; padding: 0 16px; font-size: var(--nds-font-size-base-plus); }
 .fw-rcf-dband .fw-rcf-dacts .nds-btn svg { width: 16px; height: 16px; }
 @media (max-width: 719px) {

@@ -180,10 +180,12 @@ describe('every design case draws in both languages with no key left on screen',
   })
 })
 
-/** One cell as the grid would draw it: its renderer with the row, or the text its value getter gives. */
+/** One cell as the grid would draw it: its renderer with the row (and the column's renderer params, as AG passes them: the shared
+    button column's buttons, N12), or the text its value getter gives. */
 function cellNode<T>(column: ColDef<T>, row: T): ReactNode {
   const renderer = column.cellRenderer
-  if (renderer && typeof renderer !== 'string') return createElement(renderer as ComponentType<Record<string, unknown>>, { data: row, value: undefined })
+  const params = (column.cellRendererParams ?? {}) as Record<string, unknown>
+  if (renderer && typeof renderer !== 'string') return createElement(renderer as ComponentType<Record<string, unknown>>, { ...params, data: row, value: undefined })
   const value = typeof column.valueGetter === 'function' ? column.valueGetter({ data: row } as never) : undefined
   return value === null || value === undefined ? '' : String(value)
 }

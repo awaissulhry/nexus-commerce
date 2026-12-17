@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Download, FileStack, Lock, MoreHorizontal, Plus, Trash2, WifiOff } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, FileStack, Lock, Plus, Trash2, WifiOff } from 'lucide-react'
+import { Banner, Card, EmptyState, Field, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Checkbox, Input, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatOfName, PATTERN_FILE_KINDS, type PatternFileFormat, type PatternFileKind } from '@nexus/factory-domain/product/images/rules'
 import { FileDropzone, Modal } from '../../../../../../lib/i18n/ds-parts'
@@ -97,19 +97,6 @@ function Ready({ view, model, actions }: { view: PatternFilesView; model: Patter
       const words = sizesWords(data, range)
       return <span>{t(words.key, words.params)}</span>
     }
-    const MoreCell = ({ data }: ICellRendererParams<PatternFileView>) => {
-      if (!data) return null
-      const held = rowHeld(model, view, data)
-      const why = held ? t(held, { revision: view.revision.revision }) : model.busy ? t('gallery.held.busy') : undefined
-      const items: MenuItemDef[] = [
-        { id: 'download', label: t('patterns.menu.download'), onSelect: () => actions?.onDownload?.(data.id) },
-        { id: 'versions', label: t('patterns.menu.versions', { count: data.versions.length }), onSelect: () => actions?.onDialog?.({ kind: 'versions', id: data.id }) },
-        { id: 'version', label: t('patterns.menu.newVersion'), disabled: !!why || !!uploadHeld, description: why ?? (uploadHeld ? t(uploadHeld) : undefined), onSelect: () => actions?.onDialog?.({ kind: 'version', id: data.id }) },
-        { id: 'edit', label: t('patterns.menu.edit'), disabled: !!why, description: why, onSelect: () => actions?.onDialog?.({ kind: 'edit', id: data.id }) },
-        { id: 'remove', label: t('patterns.menu.remove'), tone: 'danger', disabled: !!why, description: why, onSelect: () => actions?.onDialog?.({ kind: 'remove', ids: [data.id] }) },
-      ]
-      return <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" items={items} triggerProps={{ 'aria-label': t('patterns.menu.label', { name: data.file.name }) }} />
-    }
     return [
       { colId: 'file', headerName: t('patterns.col.file'), field: 'id', minWidth: 220, flex: 2, cellRenderer: FileCell },
       { colId: 'kind', headerName: t('patterns.col.kind'), field: 'kind', minWidth: 120, flex: 1, cellRenderer: KindCell },
@@ -117,7 +104,21 @@ function Ready({ view, model, actions }: { view: PatternFilesView; model: Patter
       { colId: 'sizes', headerName: t('patterns.col.sizes'), field: 'sizes', cellDataType: false, minWidth: 140, flex: 1, cellRenderer: SizesCell },
       { colId: 'note', headerName: t('patterns.col.note'), field: 'note', minWidth: 160, flex: 2, valueFormatter: (params) => (params.value as string | null) ?? '—' },
       { colId: 'updated', headerName: t('patterns.col.updated'), field: 'updatedAt', minWidth: 110, flex: 1, valueFormatter: (params) => (params.value ? formatDate(params.value as string, { locale }) : '—') },
-      { colId: 'more', headerName: t('patterns.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<PatternFileView>({
+        items: (data) => {
+          const held = rowHeld(model, view, data)
+          const why = held ? t(held, { revision: view.revision.revision }) : model.busy ? t('gallery.held.busy') : undefined
+          const items: MenuItemDef[] = [
+            { id: 'download', label: t('patterns.menu.download'), onSelect: () => actions?.onDownload?.(data.id) },
+            { id: 'versions', label: t('patterns.menu.versions', { count: data.versions.length }), onSelect: () => actions?.onDialog?.({ kind: 'versions', id: data.id }) },
+            { id: 'version', label: t('patterns.menu.newVersion'), disabled: !!why || !!uploadHeld, description: why ?? (uploadHeld ? t(uploadHeld) : undefined), onSelect: () => actions?.onDialog?.({ kind: 'version', id: data.id }) },
+            { id: 'edit', label: t('patterns.menu.edit'), disabled: !!why, description: why, onSelect: () => actions?.onDialog?.({ kind: 'edit', id: data.id }) },
+            { id: 'remove', label: t('patterns.menu.remove'), tone: 'danger', disabled: !!why, description: why, onSelect: () => actions?.onDialog?.({ kind: 'remove', ids: [data.id] }) },
+          ]
+          return items
+        },
+        menuLabel: (data) => t('patterns.menu.label', { name: data.file.name }),
+      }),
     ]
   }, [t, locale, range, model, view, actions, uploadHeld])
 

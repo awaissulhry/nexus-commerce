@@ -111,12 +111,15 @@ export function sheetRowsOf(orders: readonly PriceOrder[], shut: ReadonlySet<str
 
 // ---- the columns and the strip --------------------------------------------------------------------------------------------------
 
-export type PriceColumn = 'what' | 'customer' | 'pieces' | 'where' | 'ownPrice' | 'ownTotal' | 'equal' | 'factoryPrice' | 'factoryTotal' | 'act'
-export type PriceGroup = 'order' | 'production' | 'yours' | 'eq' | 'ours' | 'act'
+export type PriceColumn = 'what' | 'customer' | 'pieces' | 'where' | 'ownPrice' | 'ownTotal' | 'equal' | 'factoryPrice' | 'factoryTotal'
+export type PriceGroup = 'order' | 'production' | 'yours' | 'eq' | 'ours'
 
-/** The columns (prototype `sheetCols`, prices): the office adds "Customer" after "Subject · product". */
+/**
+ * The data columns (prototype `sheetCols`, prices): the office adds "Customer" after "Subject · product". N12 (the Owner 2026-12-17): the act
+ * column is no data column — the design system's actionsColumn after the bands, pinned right (view/PriceCells `actColumnOf`).
+ */
 export function columnsOf(door: PricesDoor): PriceColumn[] {
-  return ['what', ...(door === 'office' ? (['customer'] as const) : []), 'pieces', 'where', 'ownPrice', 'ownTotal', 'equal', 'factoryPrice', 'factoryTotal', 'act']
+  return ['what', ...(door === 'office' ? (['customer'] as const) : []), 'pieces', 'where', 'ownPrice', 'ownTotal', 'equal', 'factoryPrice', 'factoryTotal']
 }
 
 export const COLUMN_GROUP: Readonly<Record<PriceColumn, PriceGroup>> = Object.freeze({
@@ -129,17 +132,16 @@ export const COLUMN_GROUP: Readonly<Record<PriceColumn, PriceGroup>> = Object.fr
   equal: 'eq',
   factoryPrice: 'ours',
   factoryTotal: 'ours',
-  act: 'act',
 })
 
 /** The strip's tones (prototype `sheetGroups`): Order slate · Production orange · the customer's prices emerald · "=" slate · the factory's violet. */
-export const GROUP_TONE: Readonly<Record<PriceGroup, string>> = Object.freeze({ order: 'slate', production: 'orange', yours: 'emerald', eq: 'slate', ours: 'violet', act: 'slate' })
+export const GROUP_TONE: Readonly<Record<PriceGroup, string>> = Object.freeze({ order: 'slate', production: 'orange', yours: 'emerald', eq: 'slate', ours: 'violet' })
 
 /** The lock in the strip stands over the side this person cannot change: the factory's on the portal, the customer's in the office. */
 export const lockedGroupOf = (door: PricesDoor): PriceGroup => (door === 'portal' ? 'ours' : 'yours')
 
 /** Each column's first width (px, prototype `sheetCols` prices); the identity column is 256. */
-export const COLUMN_WIDTH: Readonly<Record<PriceColumn, number>> = Object.freeze({ what: 190, customer: 150, pieces: 70, where: 200, ownPrice: 136, ownTotal: 104, equal: 104, factoryPrice: 150, factoryTotal: 104, act: 84 })
+export const COLUMN_WIDTH: Readonly<Record<PriceColumn, number>> = Object.freeze({ what: 190, customer: 150, pieces: 70, where: 200, ownPrice: 136, ownTotal: 104, equal: 104, factoryPrice: 150, factoryTotal: 104 })
 export const IDENTITY_WIDTH = 256
 export const NUMBER_COLUMNS: ReadonlySet<PriceColumn> = new Set<PriceColumn>(['pieces', 'ownPrice', 'ownTotal', 'factoryPrice', 'factoryTotal'])
 /** The columns a person may hide in Customise (the order's subject, the prices and "Equal?" always stay). */

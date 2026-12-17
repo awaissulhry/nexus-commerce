@@ -64,12 +64,13 @@ describe('owr-gh-s2-nl-finance — P2: ids that told rows apart are whole again'
 
   it('SDI inbox: the two buttons stay on one line in an Actions column that holds them', () => {
     const view = source('./payables/inbox/view/SdiInboxSection.tsx')
-    expect(view).toContain('<span className="fw-fin-inline fw-fin-inline--one-line">')
-    const widths = minWidths(view, "colId: 'received'", 'cellRenderer: Actions }')
-    // "Open the file" (~121 px with its icon) + the 8 px gap + "Dismiss…" (~82 px) + the padding.
-    expect(widths.actions).toBeGreaterThanOrEqual(121 + 8 + 82 + PADDING)
-    expect(sum(widths)).toBeLessThanOrEqual(ROOM_1440)
-    expect(source('./_shared/finance.css')).toMatch(/\.fw-fin-inline--one-line \{\n {2}flex-wrap: nowrap;\n\}/)
+    // N12 (2026-12-17): the design system's actions column — one line, pinned right, as wide as its buttons (it measures them).
+    expect(view).toContain('actionsColumn<InboxItem>({')
+    for (const verb of ["id: 'file'", "id: 'reopen'", "id: 'dismiss'"]) expect(view).toContain(verb)
+    expect(view).not.toContain("colId: 'actions'")
+    const widths = minWidths(view, "colId: 'received'", 'actionsColumn<InboxItem>({')
+    // The data columns leave the buttons their room: "Open the file" (~121 px with its icon) + the gap + "Dismiss…" (~82 px) + the padding.
+    expect(sum(widths) + 121 + 8 + 82 + PADDING).toBeLessThanOrEqual(ROOM_1440)
   })
 })
 

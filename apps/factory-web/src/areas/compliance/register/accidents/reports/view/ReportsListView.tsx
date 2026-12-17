@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
-import { Copy, Download, MoreHorizontal, Search, ShieldAlert, X } from 'lucide-react'
+import { Copy, Download, Search, ShieldAlert, X } from 'lucide-react'
 import { REPORT_VIEWS, SAFETY_SOURCES } from '@nexus/factory-domain/sales/safety-reports/rules'
 import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Skeleton, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../../list-frame/ListFrame'
 import { Freshness, NoAccess, PageHead } from '../../../../../quality/_shared/parts'
@@ -132,20 +132,7 @@ function ReportsBody({ model, actions }: { model: ReportsListModel; actions?: Re
           )}
         </span>
       ) : null
-    const ActionsCell = ({ data }: ICellRendererParams<ReportRow>) =>
-      data ? (
-        <Menu
-          align="right"
-          label={<MoreHorizontal size={16} aria-hidden />}
-          triggerProps={{ 'aria-label': t('row.menu', { number: data.number }) }}
-          items={[
-            { id: 'open', label: t('row.open'), href: href(data) },
-            { id: 'tab', label: t('row.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'copy', label: t('row.copy'), onSelect: () => live.current.actions?.onCopy?.([data.number]) },
-          ]}
-        />
-      ) : null
-    const column = (colId: string, header: string, cellRenderer: ColDef<ReportRow>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }): ColDef<ReportRow> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
+    const column = (colId: string, header: string, cellRenderer: ColDef<ReportRow>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<ReportRow> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       column('report', t('list.col.report'), ReportCell, { flex: 1.1, minWidth: 160 }),
       column('source', t('list.col.source'), SourceCell, { flex: 0.9, minWidth: 130 }),
@@ -156,7 +143,14 @@ function ReportsBody({ model, actions }: { model: ReportsListModel; actions?: Re
       { colId: 'filed', headerName: t('list.col.filed'), sortable: false, flex: 0.7, minWidth: 100, valueGetter: (params) => (params.data ? (params.data.filed ? t('list.filedYes') : t('list.filedNo')) : '') },
       column('status', t('list.col.status'), StatusCell, { flex: 0.9, minWidth: 120 }),
       { colId: 'owner', headerName: t('list.col.owner'), sortable: false, flex: 0.9, minWidth: 120, valueGetter: (params) => (params.data ? (nameOf(live.current.model.people, params.data.ownerId) ?? t('list.nobody')) : '') },
-      { ...column('actions', t('list.col.actions'), ActionsCell, { width: 72, minWidth: 72 }), suppressHeaderMenuButton: true },
+      actionsColumn<ReportRow>({
+        items: (data) => [
+          { id: 'open', label: t('row.open'), href: href(data) },
+          { id: 'tab', label: t('row.openNewTab'), href: href(data), target: '_blank' },
+          { id: 'copy', label: t('row.copy'), onSelect: () => live.current.actions?.onCopy?.([data.number]) },
+        ],
+        menuLabel: (data) => t('row.menu', { number: data.number }),
+      }),
     ]
   }, [t, when])
 

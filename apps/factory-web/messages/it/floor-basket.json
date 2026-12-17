@@ -46,6 +46,7 @@
   "dept": {
     "button": "Reparto: {name}. Tocca per cambiarlo.",
     "none": "Scegli un reparto",
+    "all": "Tutti i reparti",
     "title": "Reparto",
     "note": "Questo telefono sta in un reparto. Tocca per cambiarlo.",
     "noteWorker": "L'ufficio stabilisce il reparto di questo dispositivo. Qui puoi toccare per provare ogni reparto.",

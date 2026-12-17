@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import { FileText, FileUp } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
-import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button } from '@nexus/ui/primitives'
 import { SDS_LAW } from '@nexus/factory-domain/safety/chemicals/rules'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
@@ -40,12 +40,6 @@ export function LibrarySection({ model, actions, onHelp }: { model: ChemicalsPag
           </span>
         </a>
       ) : null
-    const ReplaceCell = ({ data }: ICellRendererParams<LibraryRow>) =>
-      data ? (
-        <Button size="sm" variant="quiet" heldReason={data.canManage && canManage ? null : t('held.manage')} aria-label={t('library.replaceNamed', { chemical: data.chemical, language: t(`lang.${data.language}`) })} onClick={() => actions?.onAddress?.({ open: data.chemicalId, mode: 'replace' })}>
-          <FileUp size={13} aria-hidden /> {t('library.replace')}
-        </Button>
-      ) : null
     const site = siteColumn<LibraryRow>(model.scope, (row) => row.siteId, t('register.col.site'))
     return [
       { colId: 'chemical', headerName: t('library.col.chemical'), minWidth: 220, flex: 1.5, valueGetter: (params) => params.data?.chemical ?? '' },
@@ -66,8 +60,19 @@ export function LibrarySection({ model, actions, onHelp }: { model: ChemicalsPag
       },
       { colId: 'file', headerName: t('library.col.file'), minWidth: 200, flex: 1.2, valueGetter: (params) => params.data?.fileName ?? '', cellRenderer: FileCell },
       ...(site ? [site] : []),
-      // The buttons' own width ("Sostituisci SDS"), no lone ⋮ over a column with no name (owr-gh-s2-nl-plant).
-      { colId: 'replace', headerName: '', minWidth: 180, maxWidth: 180, flex: 0, sortable: false, suppressHeaderMenuButton: true, pinned: 'right', valueGetter: () => '', cellRenderer: ReplaceCell },
+      actionsColumn<LibraryRow>({
+        primary: {
+          id: 'replace',
+          label: (
+            <>
+              <FileUp size={13} aria-hidden /> {t('library.replace')}
+            </>
+          ),
+          onClick: (data: LibraryRow) => actions?.onAddress?.({ open: data.chemicalId, mode: 'replace' }),
+          disabled: (data: LibraryRow) => (data.canManage && canManage ? null : t('held.manage')),
+          ariaLabel: (data: LibraryRow) => t('library.replaceNamed', { chemical: data.chemical, language: t(`lang.${data.language}`) }),
+        },
+      }),
     ]
   }, [t, day, model.prefix, model.scope, canManage, actions])
 

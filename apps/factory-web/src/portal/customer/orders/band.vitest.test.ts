@@ -317,22 +317,16 @@ describe('w1.3 — the tab strip: Overview · Lines · Shipments · Files, in th
     expect(wide.slice(0, wide.indexOf('\n}\n'))).toMatch(/\.fw-pband \.nds-detailhdr\.dense \.nds-detailhdr-title h1 \{\s*flex-shrink: 0;\s*\}/)
   })
 
-  // pp-fx6 (re-walk N-02): at 375, scrolled, the band folded but kept 156 px with an EMPTY row — the DS fold fades the pills in place and
-  // keeps a phone band's height on purpose (no page jump); since W-07 the status chip has a line of its own. On a phone the folded
-  // band keeps its pills (no empty row, nothing moves); from 720 px the DS fold is untouched.
-  it('N-02: on a phone the folded band keeps its pills — no faded hole, no empty row; wider bands fold as the DS does', () => {
+  // pp-fx6 (re-walk N-02): at 375, scrolled, the band folded but kept 156 px with an EMPTY row (the DS fold faded the pills in place).
+  // N17 (the Owner, 2026-12-17: "not aligned, especially when you scroll"): the band no longer folds at any width — nothing fades, nothing
+  // shrinks, the band keeps its height before and after scroll (lib/band/band-row.css draws its one row).
+  it('N-02 + N17: the band never folds — no fold class, no fold rule, its pills stay; the shared band row is loaded', () => {
     const css = readFileSync(new URL('../../shell/portal-shell.css', import.meta.url), 'utf8')
-    const at = css.indexOf('.fw-pband.nds-detailhdr-fold.is-folded .nds-detailhdr.dense .nds-detailhdr-meta > *,')
-    expect(at).toBeGreaterThan(css.indexOf('@media (max-width: 719px)'))
-    expect(css.slice(at, at + 260)).toMatch(/\.nds-detailhdr-meta \.nds-pill \{\s*opacity: 1;\s*transform: none;\s*pointer-events: auto;\s*\}/)
-    // Wider bands fold as the DS does; the rules above the phone media that name the fold are owr-s1-17's two-row ORDER band, which keeps
-    // its height (the design: the title is never cut), and owr-s1-19's 17 px title for a band that is NOT folded (the fold keeps the DS's
-    // smaller title) — neither fades anything.
-    const wide = css.slice(0, css.indexOf('@media (max-width: 719px)'))
-    expect(wide.match(/is-folded/g)).toHaveLength(2)
-    expect(wide).toContain('.fw-pband:not(.is-folded) .nds-detailhdr.dense .nds-detailhdr-title h1 {')
-    expect(wide).toContain('.fw-pband.is-two-rows.nds-detailhdr-fold.is-folded .nds-detailhdr.dense {\n    height: auto;')
-    expect(wide).not.toMatch(/is-folded[^{]*\{[^}]*opacity/)
+    const view = readFileSync(new URL('../../shell/view/PortalShellView.tsx', import.meta.url), 'utf8')
+    expect(css.match(/is-folded|nds-detailhdr-fold/g)).toBeNull()
+    expect(view).not.toContain('DETAIL_HEADER_FOLD')
+    expect(view).not.toContain('onScroll')
+    expect(view).toContain("import '../../../lib/band/band-row.css'")
   })
 
   // pp-fx5 (walk W-15; old shell code, 0 sideways at 375 is an Owner rule): a supplier order scrolled 280 px sideways at 375 — the foot, a

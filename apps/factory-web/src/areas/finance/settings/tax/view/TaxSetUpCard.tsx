@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BadgeCheck, MoreHorizontal, Plus } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, Menu, SummaryTable } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { BadgeCheck, Plus } from 'lucide-react'
+import { Banner, Card, EmptyState, Field, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Checkbox, Input, Pill, Select, Skeleton } from '@nexus/ui/primitives'
 import { DateField, Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -110,34 +110,26 @@ function TaxCard({ model, actions }: { model: TaxSetUpModel; actions?: TaxSetUpA
           <span className="fw-fin-cell-sub">{data.verification === 'UNVERIFIED' ? w('tax.unverified') : data.confirmedAt ? w('tax.verified', { date: formatDate(data.confirmedAt, { locale }) }) : w('tax.verifiedBuiltIn')}</span>
         </span>
       ) : null
-    const MoreCell = ({ data }: ICellRendererParams<TaxCode>) => {
-      if (!data) return null
+    const rowMenu = (data: TaxCode): MenuItemDef[] => {
       const now = latest.current
-      return (
-        <Menu
-          label={<MoreHorizontal size={16} aria-hidden />}
-          align="right"
-          triggerProps={{ 'aria-label': w('tax.rowMenu', { code: data.code }) }}
-          items={codeVerbs(data, now.model.can).map((verb) => ({
-            id: verb.id,
-            label: w(`tax.verb.${verb.id}`),
-            ...(verb.id === 'archive' || verb.id === 'delete' ? { tone: 'danger' as const } : {}),
-            disabled: !!verb.held,
-            description: verb.held ? w(verb.held.key) : undefined,
-            onSelect: () =>
-              now.actions?.onDialog?.(verb.id === 'archive' || verb.id === 'delete' || verb.id === 'confirm' ? { kind: 'verb', verb: verb.id, codes: [data] } : { kind: 'form', mode: verb.id, code: data }),
-          }))}
-        />
-      )
+      return codeVerbs(data, now.model.can).map((verb) => ({
+        id: verb.id,
+        label: w(`tax.verb.${verb.id}`),
+        ...(verb.id === 'archive' || verb.id === 'delete' ? { tone: 'danger' as const } : {}),
+        disabled: !!verb.held,
+        description: verb.held ? w(verb.held.key) : undefined,
+        onSelect: () =>
+          now.actions?.onDialog?.(verb.id === 'archive' || verb.id === 'delete' || verb.id === 'confirm' ? { kind: 'verb', verb: verb.id, codes: [data] } : { kind: 'form', mode: verb.id, code: data }),
+      }))
     }
     return [
       { colId: 'code', headerName: w('tax.col.code'), minWidth: 190, flex: 1.3, cellRenderer: CodeCell },
       { colId: 'treatment', headerName: w('tax.col.treatment'), minWidth: 200, flex: 1.4, cellRenderer: TreatmentCell },
       { colId: 'period', headerName: w('tax.col.period'), minWidth: 190, flex: 1.1, cellRenderer: PeriodCell },
       { colId: 'state', headerName: w('tax.col.state'), minWidth: 170, flex: 1, cellRenderer: StateCell },
-      { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
+      actionsColumn<TaxCode>({ items: rowMenu, menuLabel: (data) => w('tax.rowMenu', { code: data.code }) }),
     ]
-  }, [t, w, locale])
+  }, [w, locale])
 
   const picked = (items ?? []).filter((row) => selected.includes(row.id))
   const toConfirm = picked.filter((row) => row.can.confirm)

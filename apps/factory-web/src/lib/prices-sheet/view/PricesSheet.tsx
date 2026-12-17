@@ -83,7 +83,7 @@ import { DeleteDraftWindow } from './DeleteDraftWindow'
 import { EqualWindow } from './EqualWindow'
 import { PriceCards } from './PriceCards'
 import { PriceKpis } from './PriceKpis'
-import { IdentityCell, ValueCell, type GridRow, type PricesContext } from './PriceCells'
+import { IdentityCell, ValueCell, actColumnOf, type GridRow, type PricesContext } from './PriceCells'
 import '../prices-sheet.css'
 
 /**
@@ -381,7 +381,7 @@ function Sheet(props: PricesSheetProps) {
       }
       return {
         colId: id,
-        headerName: id === 'act' ? '' : t(`col.${id}.${door}`),
+        headerName: t(`col.${id}.${door}`),
         width: COLUMN_WIDTH[id],
         minWidth: 64,
         hide: hidden.has(id),
@@ -420,13 +420,16 @@ function Sheet(props: PricesSheetProps) {
       { groupId: 'identity-band', headerName: t(`strip.identity.${door}`), headerClass: bandClass('identity'), children: [identity] },
       ...groupsOf(shown).map(({ group, columns: ids }: { group: PriceGroup; columns: PriceColumn[] }) => ({
         groupId: `${group}:${ids[0]}`,
-        headerName: group === 'act' ? '' : t(`strip.${group}.${door}`),
+        headerName: t(`strip.${group}.${door}`),
         headerClass: bandClass(group),
         headerGroupComponent: group === locked ? StripLockHead : undefined,
         children: ids.map(dataColumn),
       })),
     ]
-    return bands
+    // N12 (the Owner 2026-12-17: "the buttons are cropped … pinned to the right, with proper width"): the act column is the design system's
+    // actionsColumn after the bands — last, pinned right, as wide as its buttons (was a data column of 84 px that cut them). It reads the
+    // door's rights and in-place acts when a row draws (the context's change redraws the cells), so they do not rebuild the columns.
+    return [...bands, actColumnOf(() => ({ t, door, acts: propsRef.current.acts, hrefOf: propsRef.current.hrefOf, onRowAct: propsRef.current.onRowAct }))]
     // `hiddenKey` stands for `hidden` (a new Set when a box changes).
   }, [columns, door, t, hiddenKey])
 

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { BookOpen, Download, MoreHorizontal, Search, X } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Input, Skeleton } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -127,20 +127,7 @@ function RegisterList({ model, actions }: { model: RegisterListModel; actions?: 
           <span className="fw-q-hint">—</span>
         )
       ) : null
-    const ActionsCell = ({ data }: ICellRendererParams<Entry>) =>
-      data ? (
-        <Menu
-          align="right"
-          label={<MoreHorizontal size={16} aria-hidden />}
-          triggerProps={{ 'aria-label': t('row.menu', { reference: data.reference }) }}
-          items={[
-            { id: 'open', label: t('row.open'), href: href(data) },
-            { id: 'tab', label: t('row.openNewTab'), href: href(data), target: '_blank' },
-            { id: 'copy', label: t('row.copy'), onSelect: () => live.current.actions?.onCopy?.(data.reference) },
-          ]}
-        />
-      ) : null
-    const column = (colId: string, header: string, cellRenderer: ColDef<Entry>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }): ColDef<Entry> => ({
+    const column = (colId: string, header: string, cellRenderer: ColDef<Entry>['cellRenderer'], size: { flex?: number; minWidth?: number }): ColDef<Entry> => ({
       colId,
       headerName: header,
       cellRenderer,
@@ -158,7 +145,14 @@ function RegisterList({ model, actions }: { model: RegisterListModel; actions?: 
       column('status', t('list.col.status'), StatusCell, { flex: 0.8, minWidth: 100 }),
       column('informed', t('list.col.informed'), InformedCell, { flex: 1, minWidth: 120 }),
       column('authority', t('list.col.authority'), AuthorityCell, { flex: 1.1, minWidth: 130 }),
-      { ...column('actions', t('list.col.actions'), ActionsCell, { width: 72, minWidth: 72 }), suppressHeaderMenuButton: true },
+      actionsColumn<Entry>({
+        items: (data) => [
+          { id: 'open', label: t('row.open'), href: href(data) },
+          { id: 'tab', label: t('row.openNewTab'), href: href(data), target: '_blank' },
+          { id: 'copy', label: t('row.copy'), onSelect: () => live.current.actions?.onCopy?.(data.reference) },
+        ],
+        menuLabel: (data) => t('row.menu', { reference: data.reference }),
+      }),
     ]
     // The cells close over the words and the prefix: a change of language rebuilds them.
   }, [t, locale, model.prefix])

@@ -12,7 +12,7 @@ import { Ruler } from 'lucide-react'
  * studio with the deposit: orders.view).
  */
 export const officeArea: OfficeAreaNav = {
-  order: 2,
+  order: 1,
   // owb-of-lm15 (LOOK MATCH, lead 88 YES): the Factory designer (orders.view.own) has no Sales › Orders list, as the prototype — she opens
   // her orders from the Design desk (was alsoOpens orders.view.own, owb-lead-end #2098).
   area: {

@@ -7,6 +7,7 @@ import { readFloorBoard } from '../board/api'
 import { problemsOf } from '../board/model'
 import { DepartmentPickWindow } from '../basket/home/view/DepartmentPick'
 import { keptProfileOf, wantProfile } from '../me/api'
+import { allDepartmentsKept, keepAllDepartments } from './all-departments'
 import { headDepartmentOf, phoneHead, useDepartmentPickWith, usePhoneHead } from './phone-head'
 
 /**
@@ -17,10 +18,24 @@ import { headDepartmentOf, phoneHead, useDepartmentPickWith, usePhoneHead } from
  * phone's frame does not stand (owr-s5-4: a production station's tablet takes it on its basket pages).
  * owr-s5-4 F1: for a team leader (`leader`), the Whole floor's board once (`GET /production/baskets/board?scope=floor`, the Board's own
  * read), for the red problems count on the Board tab from the first page; the Board keeps it fresh on each read of the Whole floor.
+ * N27 (2026-12-17): a leader's All departments is kept for the session (`sessionKey`, frame/all-departments.ts): read back once when
+ * the page opens, kept on each change.
  */
-export function PhoneHeadHost({ api, person, on, online, locale, sessionEnded, leader = false }: { readonly api: ApiClient; readonly person: string | null; readonly on: boolean; readonly online: boolean; readonly locale: string; readonly sessionEnded: () => Promise<void>; readonly leader?: boolean }) {
+export function PhoneHeadHost({ api, person, on, online, locale, sessionEnded, leader = false, sessionKey = null }: { readonly api: ApiClient; readonly person: string | null; readonly on: boolean; readonly online: boolean; readonly locale: string; readonly sessionEnded: () => Promise<void>; readonly leader?: boolean; readonly sessionKey?: string | null }) {
   const head = usePhoneHead(person)
   const asked = useRef<{ department: string | null; team: string | null; problems: string | null }>({ department: null, team: null, problems: null })
+  const restored = useRef<string | null>(null)
+
+  // N27: the session's All departments — read back once per session, then kept on each change (a worker never has it).
+  useEffect(() => {
+    if (!leader || !person || !sessionKey) return
+    if (restored.current !== sessionKey) {
+      restored.current = sessionKey
+      if (allDepartmentsKept(sessionKey)) phoneHead.noteAll(person, true)
+      return
+    }
+    keepAllDepartments(sessionKey, head.allDepartments)
+  }, [leader, person, sessionKey, head.allDepartments])
 
   useEffect(() => {
     if (!on || !person || !online) return

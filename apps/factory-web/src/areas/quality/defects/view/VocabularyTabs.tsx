@@ -2,9 +2,9 @@
 
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Download, MoreHorizontal, RotateCcw, Sparkles, XCircle } from 'lucide-react'
-import { Banner, EmptyState, Field, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
+import { Download, RotateCcw, Sparkles, XCircle } from 'lucide-react'
+import { Banner, EmptyState, Field } from '@nexus/ui/components'
+import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Kbd, Pill, Select, TagGlyph, Toggle } from '@nexus/ui/primitives'
 import { CellSaveMark, Modal } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -206,25 +206,18 @@ export function CausesTab({ read, marks, selected, busy, updates, notes, actions
       { colId: 'process', headerName: t('col.process'), minWidth: 140, flex: 0.9, cellRenderer: ({ data }: ICellRendererParams<Cause>) => (data ? <Pill tone="neutral">{locale === 'it' ? data.processWords.it : data.processWords.en}</Pill> : null) },
       usedColumn<Cause>(t),
       statusColumn<Cause>(t, can, latest),
-      {
-        colId: 'actions',
-        headerName: t('col.actions'),
-        width: 72,
-        minWidth: 72,
-        suppressHeaderMenuButton: true,
-        sortable: false,
-        cellRenderer: ({ data }: ICellRendererParams<Cause>) => {
-          if (!data) return null
+      actionsColumn<Cause>({
+        items: (data) => {
           const held = deleteCauseHeld(data, can)
-          const items: MenuItemDef[] = [
+          return [
             { id: 'active', label: t(data.active ? 'row.retire' : 'row.restore'), disabled: !can, description: can ? undefined : t('held.noManage'), onSelect: () => latest.current.onCell?.(data, 'active', !data.active) },
             { id: 'delete', label: t('row.delete'), disabled: !!held, description: held ? t(held.key, held.params) : undefined, onSelect: () => latest.current.actions?.onDelete?.(data.id) },
             { id: 'sep', separator: true },
             { id: 'copy', label: t('row.copyCode'), onSelect: () => void navigator.clipboard?.writeText(data.code) },
           ]
-          return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { code: data.code }) }} items={items} />
         },
-      },
+        menuLabel: (data) => t('row.menu', { code: data.code }),
+      }),
     ],
     [t, locale, can, languages.join(','), marksKey],
   )
@@ -349,23 +342,14 @@ export function GradesTab({ read, marks, selected, busy, updates, notes, prefix,
       },
       usedColumn<Grade>(t),
       statusColumn<Grade>(t, can, latest),
-      {
-        colId: 'actions',
-        headerName: t('col.actions'),
-        width: 72,
-        minWidth: 72,
-        suppressHeaderMenuButton: true,
-        sortable: false,
-        cellRenderer: ({ data }: ICellRendererParams<Grade>) => {
-          if (!data) return null
-          const items: MenuItemDef[] = [
-            { id: 'active', label: t(data.active ? 'row.retire' : 'row.restore'), disabled: !can, description: can ? t('grades.neverDeleted') : t('held.noManage'), onSelect: () => latest.current.onCell?.(data, 'active', !data.active) },
-            { id: 'sep', separator: true },
-            { id: 'copy', label: t('row.copyCode'), onSelect: () => void navigator.clipboard?.writeText(data.code) },
-          ]
-          return <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('row.menu', { code: data.code }) }} items={items} />
-        },
-      },
+      actionsColumn<Grade>({
+        items: (data) => [
+          { id: 'active', label: t(data.active ? 'row.retire' : 'row.restore'), disabled: !can, description: can ? t('grades.neverDeleted') : t('held.noManage'), onSelect: () => latest.current.onCell?.(data, 'active', !data.active) },
+          { id: 'sep', separator: true },
+          { id: 'copy', label: t('row.copyCode'), onSelect: () => void navigator.clipboard?.writeText(data.code) },
+        ],
+        menuLabel: (data) => t('row.menu', { code: data.code }),
+      }),
     ],
     [t, locale, can, languages.join(','), marksKey],
   )
