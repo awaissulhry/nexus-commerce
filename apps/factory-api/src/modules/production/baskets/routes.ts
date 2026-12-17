@@ -34,6 +34,9 @@ import { readBasketDesign } from './design'
 import { passBasket } from './pass'
 import { passContract } from './pass-contract'
 // ---- end owr-s5-20 imports ----
+// S5 N25 (owner round 2026-12-17): who has what, for the office.
+import { officeHands } from './hands'
+import { handsContract } from './hands-contract'
 
 /**
  * Baskets on the floor (owb- order workflow, S5): server A's block (fl1/fl2) and server B's block (fl3/fl4) — see ./manifest.ts.
@@ -145,4 +148,7 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
     return reply.code(replayed ? 200 : 201).send(answer)
   })
   // ---- end owr-s5-c15-fold ----
+
+  // S5 N25: who has what, for the office (a static path: never read as a basket's code).
+  app.get('/production/baskets/hands', { schema: handsContract }, async (request) => officeHands(request, request.query))
 })

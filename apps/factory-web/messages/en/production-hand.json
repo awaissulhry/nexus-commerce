@@ -1,0 +1,86 @@
+{
+  "state": {
+    "HAS": "Has it",
+    "WORKING": "Working",
+    "GIVEN": "Given",
+    "FREE": "Free",
+    "AWAY": "Not signed in"
+  },
+  "basket": {
+    "given": "Given · {name} · {time}",
+    "givenBy": "Given · {name} · {time} by {by}",
+    "givenPlain": "Given · {name}",
+    "works": "{name} works on it",
+    "paused": "{name} paused it",
+    "has": "{name} has it",
+    "wholeStep": "It was given as a whole step: taken back, every basket of that step goes back.",
+    "history": "History of this basket"
+  },
+  "person": {
+    "loading": "Reading what they have…",
+    "failed": "What they have could not be read now.",
+    "retry": "Try again",
+    "noNames": "This site does not name workers: a basket is not given to a person here.",
+    "noAccount": "This person has no sign-in on the floor of this site: no basket can be given to them.",
+    "lend": "Lend…"
+  },
+  "pick": {
+    "back": "Back",
+    "basket": "Give a basket · {name}",
+    "order": "Give a whole order · {name}",
+    "person": "Give it to… · {code}",
+    "noBasket": "No basket of this team is left to give.",
+    "nobody": "Nobody else to give it to.",
+    "baskets_one": "{count} basket",
+    "baskets_other": "{count} baskets",
+    "has": "{name} has it"
+  },
+  "for": {
+    "marked": "Marked “Entered in the office”. The history keeps who and when."
+  },
+  "right": {
+    "give": "Giving and taking back needs the right “{right}”.",
+    "behalf": "Start for and Done for need the right “{right}”."
+  },
+  "anyway": {
+    "NOT_QUALIFIED": "This person is not set up for this step yet.",
+    "TAKE_OVER_RUNNING": "Someone works on it now: it is paused for them first.",
+    "OTHER_RUNNING": "They work on another basket: it is paused first.",
+    "BASKET_OTHER_TEAM": "This basket is another team’s: its own team leader hands it out.",
+    "PERSON_OTHER_TEAM": "This person is in another team today."
+  },
+  "refused": {
+    "WHOLE_STEP_SHARED": "This person has a whole step that also holds baskets of another order. Take that step back by itself.",
+    "ALREADY_REPORTED": "This step is reported already, so it cannot be started again. Use “Done for”: the basket goes on.",
+    "BUNDLE_NOT_OPEN": "This step is reported already for this basket. Move it to its next department first.",
+    "NOT_GIVEN": "This basket is not given to this person any more.",
+    "NOTHING_TO_GIVE": "No basket of this order is left to give.",
+    "NOTHING_TO_TAKE_BACK": "This person has no basket of this order today."
+  },
+  "act": {
+    "giveTo": "Give it to {name}",
+    "giveOrderTo": "Give the order to {name}",
+    "takeBackFrom": "Take back from {name}"
+  },
+  "said": {
+    "given": "{code}: given to {name}.",
+    "orderGiven_one": "{number}: {count} basket given to {name}.",
+    "orderGiven_other": "{number}: {count} baskets given to {name}.",
+    "takenBack": "{code}: taken back from {name}.",
+    "takenBackAll_one": "{count} basket taken back from {name}.",
+    "takenBackAll_other": "{count} baskets taken back from {name}.",
+    "started": "{code}: started for {name}.",
+    "done": "{code}: done for {name}.",
+    "partly": "Some baskets changed meanwhile and stay as they are.",
+    "changed": "It changed meanwhile. The list is read again.",
+    "failed": "It did not go through. Try again."
+  },
+  "undo": {
+    "undo": "Undo",
+    "moveBack": "Move it back",
+    "done": "Undone.",
+    "movedBack": "Moved back to its step.",
+    "changed": "Somebody changed it after you. It stays as it is.",
+    "failed": "Undo did not go through. Try again."
+  }
+}

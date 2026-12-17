@@ -69,6 +69,7 @@
   },
   "people": {
     "label": "Persone di {team}",
+    "open": "Cosa ha ora {name}",
     "lend": "Presta {name}…",
     "leader": "capo",
     "onLoan": "in prestito"

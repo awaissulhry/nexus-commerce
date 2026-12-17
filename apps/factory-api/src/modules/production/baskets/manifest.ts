@@ -70,4 +70,8 @@ export const manifest = defineManifest({
   // 403 for a reader who may pass nothing that stands); the basket through the basket page's wall (./pass.ts) ----
   'POST /production/baskets/:bundleId/pass': { audiences: ['office', 'floor'], permission: SIGNED_IN, scope: 'record' },
   // ---- end owr-s5-c15-fold ----
+  // ---- S5 N25 (owner round 2026-12-17): who has what, for the office's person window (Teams) and basket window: the dispatch board's own
+  // right; the handler holds the brand wall and names people only where the site does (./hands.ts) ----
+  'GET /production/baskets/hands': { audiences: ['office'], permission: 'production.dispatch.view', scope: 'record' },
+  // ---- end S5 N25 ----
 })

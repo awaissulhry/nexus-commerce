@@ -1,0 +1,291 @@
+'use client'
+
+import { useRef, useState, type ReactNode } from 'react'
+import { Undo2 } from 'lucide-react'
+import { useToast } from '@nexus/ui/components'
+import { Button } from '@nexus/ui/primitives'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { newIdempotencyKey } from '../../../lib/api/client'
+import { useT } from '../../../lib/i18n/provider'
+import { basketNameOf } from '../../../lib/production/basket-name'
+import { useOfficeApi } from '../../../lib/session/context'
+import { ActKeys } from '../../../lib/team-hand/act-keys'
+import { basketPieces, handReasonOf, stepPieces, takenBackOf, type HandBasket, type HandReasonKey, type TakeBackRow } from '../../../lib/team-hand/model'
+import { doneForRequest, giveBasketRequest, giveOrderRequest, startForRequest, takeBackRequest, widerOverride, type HandRequest, type HandScanAnswer } from '../../../lib/team-hand/requests'
+import { goOf, HAND_ACTS_NS, type ForAct } from '../../../lib/team-hand/words'
+import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
+import { sendHand } from './api'
+import { askedNow, backOfDone, HAND_NS, handLost, handRefusalWords, handWarningWords, undoOfGive, undoOfOrder, undoOfStart, undoOfTakeBack, undoSaid, type HandCan, type HandUndo } from './model'
+import { ForWindow } from './view/ForWindow'
+import './hand.css'
+
+/**
+ * S5 N25 — the hand acts in the office, ONE engine for the basket window and the Teams person window: Give to · Give a whole order · Take
+ * back (one, all) · Start for · Done for, over the same requests as the leader's phone (lib/team-hand).
+ *   one act at a time    the host's window closes and a toast says it, with the act's ONE Undo; the page is read again
+ *   warnings             409 `override/…` opens "Do it anyway…" over the window and sends the same act again with the reason; a whole order
+ *                        asks step by step: the codes grow, the reason stays. What went before a Cancel stays done, with its Undo
+ *   a lost answer        the same act sent again keeps its Idempotency-Key (ActKeys; an entry for a person: its client id)
+ *   Start for · Done for open their own window (why it is entered for them, the pieces) over the host's
+ */
+
+/** Long enough to read and press Undo (the order's files' own is 8 seconds). */
+const UNDO_MS = 10_000
+
+export interface HandWho {
+  readonly key: string
+  /** The short name, as the buttons say it. */
+  readonly label: string
+}
+type HandThing = Pick<HandBasket, 'bundleId' | 'code' | 'label' | 'pieces' | 'operationId' | 'department'>
+
+/** An act as it is sent: its requests in order, and what it says when they went. */
+interface Job<T> {
+  readonly words: string
+  readonly requests: readonly ((override?: OverrideInput) => HandRequest<T>)[]
+  readonly done: (answers: readonly Answer<T>[], passed: OverrideInput | null) => void
+}
+/** What one of the requests answered: one that did not go left none, so each names its place. */
+interface Answer<T> {
+  readonly index: number
+  readonly value: T
+}
+interface Sent<T> {
+  readonly answers: readonly Answer<T>[]
+  readonly passed: OverrideInput | null
+}
+/** A held act while "Do it anyway…" asks: go on with the reason, or leave it. */
+interface Held {
+  readonly words: string
+  readonly warnings: readonly OverrideWarning[]
+  readonly go: (override: OverrideInput) => void
+  readonly leave: () => void
+}
+interface Entry {
+  readonly act: ForAct
+  readonly who: HandWho
+  readonly basket: HandThing
+  readonly good: number
+  readonly reason: HandReasonKey | null
+  readonly note: string
+}
+
+export interface HandActs {
+  readonly busy: boolean
+  /** The words of the last refusal (null: none). */
+  readonly problem: string | null
+  readonly give: (who: HandWho, basket: Pick<HandThing, 'bundleId' | 'code'>) => void
+  readonly giveOrder: (who: HandWho, order: { readonly salesOrderId: string; readonly number: string }) => void
+  readonly takeBack: (who: HandWho, rows: readonly TakeBackRow[]) => void
+  readonly openFor: (act: ForAct, who: HandWho, basket: HandThing) => void
+  readonly clear: () => void
+  /** The windows over the host's: the entry for a person, "Do it anyway…". */
+  readonly windows: ReactNode
+}
+
+export interface HandActsHost {
+  readonly can: HandCan
+  /** Something changed (an act, its Undo, or somebody else meanwhile): read again. */
+  readonly onChanged: () => void
+  /** An act went: the host closes its window, so the toast's Undo can be pressed (an open DS window makes the page under it inert). */
+  readonly onDone: () => void
+}
+
+export function useHandActs({ can, onChanged, onDone }: HandActsHost): HandActs {
+  const api = useOfficeApi()
+  const t = useT(HAND_NS)
+  const th = useT(HAND_ACTS_NS)
+  const { toast } = useToast()
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [held, setHeld] = useState<Held | null>(null)
+  const [entry, setEntry] = useState<Entry | null>(null)
+  const sending = useRef(false)
+  const keys = useRef(new ActKeys())
+  const lostEntry = useRef<{ readonly body: string; readonly id: string } | null>(null)
+
+  const say = (words: string, undo?: { readonly words: string; readonly done: string; readonly requests: HandUndo } | null) => {
+    if (!undo) return toast(words, 'success')
+    const requests = undo.requests.map((request) => ({ ...request, idempotencyKey: request.idempotencyKey ?? newIdempotencyKey() }))
+    toast(<UndoLine words={words} undo={undo.words} onUndo={() => runUndo(requests, undo.done)} />, 'success', { duration: UNDO_MS })
+  }
+
+  /** The Undo: its requests in order; what changed since stays and is said. true: over (the button goes); false: it may be pressed again. */
+  const runUndo = async (requests: HandUndo, done: string): Promise<boolean> => {
+    let went = 0
+    let said: ReturnType<typeof undoSaid> = 'undo.changed'
+    for (const request of requests) {
+      try {
+        if (!nothingDone(await sendHand(api, request))) went++
+      } catch (error) {
+        said = undoSaid(error)
+        if (handLost(error)) {
+          toast(t(said), 'danger')
+          return false
+        }
+      }
+    }
+    toast(t(went > 0 ? done : said), went > 0 ? 'success' : 'danger')
+    onChanged()
+    return true
+  }
+
+  async function run<T>(job: Job<T>, from = 0, before: Sent<T> = { answers: [], passed: null }): Promise<void> {
+    if (sending.current) return
+    sending.current = true
+    setBusy(true)
+    setProblem(null)
+    setHeld(null)
+    const answers = [...before.answers]
+    let stopped: unknown = null
+    for (let index = from; index < job.requests.length; index++) {
+      const built = job.requests[index]!(before.passed ?? undefined)
+      const request = built.idempotencyKey ? { ...built, idempotencyKey: built.idempotencyKey } : keys.current.keyed(built)
+      try {
+        answers.push({ index, value: await sendHand(api, request) })
+        keys.current.answered(request, false)
+      } catch (error) {
+        keys.current.answered(request, handLost(error))
+        const warnings = askedNow(overrideWarningsOf(error) ?? [], before.passed?.codes ?? [])
+        if (warnings.length > 0) {
+          sending.current = false
+          setBusy(false)
+          const sent: Sent<T> = { answers, passed: before.passed }
+          return setHeld({
+            words: job.words,
+            warnings: handWarningWords(warnings, t),
+            go: (override) => void run(job, index, { answers, passed: widerOverride(before.passed, override.codes, override.reason) }),
+            leave: () => {
+              setHeld(null)
+              if (sent.answers.length > 0) finish(job, sent, null)
+            },
+          })
+        }
+        stopped = error
+        if (handLost(error)) break
+      }
+    }
+    sending.current = false
+    setBusy(false)
+    finish(job, { answers, passed: before.passed }, stopped)
+  }
+
+  function finish<T>(job: Job<T>, sent: Sent<T>, stopped: unknown): void {
+    if (sent.answers.length > 0) {
+      job.done(sent.answers, sent.passed)
+      if (stopped) toast(t('said.partly'), 'danger')
+      onDone()
+    } else if (stopped) setProblem(handRefusalWords(stopped, t))
+    // Changed meanwhile: the list is read again, so the next act is on what is true now.
+    if (sent.answers.length > 0 || !handLost(stopped)) onChanged()
+  }
+
+  // ---- the acts --------------------------------------------------------------------------------------------------------------------
+
+  const undoIt = (requests: HandUndo | null) => (requests && requests.length > 0 ? { words: t('undo.undo'), done: 'undo.done', requests } : null)
+
+  const give: HandActs['give'] = (who, basket) =>
+    void run({
+      words: t('act.giveTo', { name: who.label }),
+      requests: [(override) => giveBasketRequest(who.key, [basket.bundleId], override)],
+      done: ([answer], passed) => say(t('said.given', { code: basketNameOf(basket.code), name: who.label }), undoIt(answer ? undoOfGive(answer.value, basket.bundleId, passed ?? undefined) : null)),
+    })
+
+  const giveOrder: HandActs['giveOrder'] = (who, order) =>
+    void run({
+      words: t('act.giveOrderTo', { name: who.label }),
+      requests: [(override) => giveOrderRequest(order.salesOrderId, who.key, override)],
+      done: ([answer]) => say(t('said.orderGiven', { number: order.number, name: who.label, count: answer?.value.gives.reduce((sum, one) => sum + one.bundleIds.length, 0) ?? 0 }), undoIt(answer ? undoOfOrder(answer.value) : null)),
+    })
+
+  const takeBack: HandActs['takeBack'] = (who, rows) => {
+    if (rows.length === 0) return
+    void run({
+      words: t('act.takeBackFrom', { name: who.label }),
+      requests: rows.map((row) => (override?: OverrideInput) => takeBackRequest(row, override)),
+      done: (answers, passed) => {
+        const taken = answers.map((answer) => takenBackOf(rows[answer.index]!, answer.value.takenBack))
+        const baskets = answers.flatMap((answer) => rows[answer.index]!.baskets)
+        const words = baskets.length === 1 ? t('said.takenBack', { code: basketNameOf(baskets[0]!.code), name: who.label }) : t('said.takenBackAll', { count: baskets.length, name: who.label })
+        say(words, undoIt(undoOfTakeBack(who.key, taken, passed ?? undefined)))
+      },
+    })
+  }
+
+  const openFor: HandActs['openFor'] = (act, who, basket) => {
+    setProblem(null)
+    setEntry({ act, who, basket, good: basketPieces(basket), reason: null, note: '' })
+  }
+
+  const sendEntry = (): void => {
+    if (!entry) return
+    const { act, who, basket } = entry
+    const reason = handReasonOf(entry.reason, entry.note)
+    if (!reason || !basket.operationId) return
+    const body = { code: basket.code, workOrderOperationId: basket.operationId, workerId: who.key, ...reason }
+    const go = goOf(act, who.label, entry.good, basketPieces(basket))
+    const scanId = (override?: OverrideInput): string => {
+      const text = JSON.stringify([act, body, entry.good, override ?? null])
+      if (lostEntry.current?.body !== text) lostEntry.current = { body: text, id: newIdempotencyKey() }
+      return lostEntry.current.id
+    }
+    void run<HandScanAnswer>({
+      words: th(go.key, go.params),
+      requests: [(override) => (act === 'start' ? startForRequest(body, scanId(override), override) : doneForRequest({ ...body, good: entry.good }, scanId(override), override))],
+      done: ([answer]) => {
+        lostEntry.current = null
+        setEntry(null)
+        const named = { code: basketNameOf(basket.code), name: who.label }
+        if (!answer) return
+        if (act === 'start') return say(t('said.started', named), undoIt(undoOfStart(answer.value, newIdempotencyKey())))
+        const back = backOfDone(answer.value, basket, can, newIdempotencyKey())
+        say(t('said.done', named), back?.kind === 'moveBack' ? { words: t('undo.moveBack'), done: 'undo.movedBack', requests: back.requests } : undoIt(back?.requests ?? null))
+      },
+    })
+  }
+
+  const windows = (
+    <>
+      {entry ? (
+        <ForWindow
+          model={{ open: held === null, act: entry.act, name: entry.who.label, basket: entry.basket, good: entry.good, reason: entry.reason, note: entry.note, busy, problem }}
+          actions={{
+            onClose: () => {
+              if (busy) return
+              setProblem(null)
+              setEntry(null)
+            },
+            onPieces: (step) => setEntry((now) => (now ? { ...now, good: stepPieces(now.good, step, basketPieces(now.basket)) } : now)),
+            onReason: (reason) => setEntry((now) => (now ? { ...now, reason } : now)),
+            onNote: (note) => setEntry((now) => (now ? { ...now, note } : now)),
+            onGo: sendEntry,
+          }}
+        />
+      ) : null}
+      <DoItAnywayWindow open={held !== null} onClose={() => held?.leave()} warnings={held?.warnings ?? []} act={{ words: held?.words ?? '', run: (override) => held?.go(override), busy }} />
+    </>
+  )
+  return { busy, problem: entry ? null : problem, give, giveOrder, takeBack, openFor, clear: () => setProblem(null), windows }
+}
+
+/** An Undo that found nothing to undo answers so (a move back that moved nothing, an order that changed since). */
+function nothingDone(answer: unknown): boolean {
+  const { undone, moved } = (answer ?? {}) as { undone?: unknown; moved?: unknown }
+  return undone === 0 || moved === 0 || (Array.isArray(undone) && undone.length === 0)
+}
+
+/** "B-0000CH: given to Omar. Undo" — pressed once; after a lost answer it may be pressed again. */
+function UndoLine({ words, undo, onUndo }: { readonly words: string; readonly undo: string; readonly onUndo: () => Promise<boolean> }) {
+  const [state, setState] = useState<'ready' | 'going' | 'over'>('ready')
+  return (
+    <span className="fw-hd-toast">
+      {words}
+      {state === 'over' ? null : (
+        <Button size="sm" variant="secondary" disabled={state === 'going'} onClick={() => (setState('going'), void onUndo().then((over) => setState(over ? 'over' : 'ready')))}>
+          <Undo2 size={14} aria-hidden /> {undo}
+        </Button>
+      )}
+    </span>
+  )
+}

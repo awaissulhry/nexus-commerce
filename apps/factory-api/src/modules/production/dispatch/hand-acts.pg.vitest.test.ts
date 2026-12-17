@@ -39,6 +39,7 @@ import { startHarness, type Harness } from '../../../platform/auth/sessions/test
  *   own team (G8)          another team's basket or person: a warning passed with a reason; another team's restricted order: refused
  *   restricted             a give opens a restricted basket only while it is open and of today
  *   the reads              the worker home puts today's gives first; the team read says who was given what, never a count of a person
+ *   the office's read      who has what (a basket, a team), names only with the site's legal gate open; another brand: 404
  *   walls                  no money, no customer name on a floor answer; another brand's office user: 404 / 403; another site: 404
  */
 
@@ -86,6 +87,7 @@ const SESSIONS: Record<string, SessionContext> = {
   supervisor: office(OFFICE_RIGHTS),
   // Production › Who had what.
   reader: office(['production.dispatch.view']),
+  readerOtherBrand: office(['production.dispatch.view'], [idOf('party:P2')]),
   // The brand wall: every right, limited to another customer.
   otherBrand: office(OFFICE_RIGHTS, [idOf('party:P2')]),
 }
@@ -604,6 +606,56 @@ describe('the reads (N25 G1, G7; N27)', () => {
     expect(person).toHaveProperty('signedInAt')
     // Statuto art. 4: no number about one person, anywhere in their entry.
     for (const entry of team.people as Json[]) expect(Object.values(entry).filter((value) => typeof value === 'number')).toEqual([])
+  })
+})
+
+describe('who has what, for the office (N25: GET /production/baskets/hands)', () => {
+  /** The site's PERFORMANCE legal gate, open only inside `work`. */
+  const withNames = async (work: () => Promise<void>) => {
+    const notice = (await admin<{ id: string }>(`SELECT id FROM "PrivacyNotice" WHERE "tenantId" = $1 AND "companyId" = $2 AND kind = 'WORKER_FLOOR' AND status = 'PUBLISHED' LIMIT 1`, [A.tenant, A.companyA]))[0]
+    const dpia = (await admin<{ id: string }>(`SELECT id FROM "PrivacyDpia" WHERE "tenantId" = $1 AND "companyId" = $2 AND status = 'STORED' LIMIT 1`, [A.tenant, A.companyA]))[0]
+    const id = newId()
+    await replica(
+      `INSERT INTO "PeopleLegalGate" (id, "tenantId", "companyId", "siteId", purpose, basis, "basisReference", "noticeId", "dpiaId", "switchedOnAt", "switchedOnById", "updatedAt")
+       VALUES ($1, $2, $3, $4, 'PERFORMANCE', 'NOT_REQUIRED', 'SAMPLE - made-up counsel opinion (art. 4 c.2)', $5, $6, now(), $7, now())`,
+      [id, A.tenant, A.companyA, A.siteA1, notice?.id ?? newId(), dpia?.id ?? newId(), newId()],
+    )
+    try {
+      await work()
+    } finally {
+      await replica('DELETE FROM "PeopleLegalGate" WHERE id = $1', [id])
+    }
+  }
+
+  it('a basket: its site’s people with their state, who was given it, when and by whom; a team: its people and their baskets; no number of a person', async () => {
+    const one = await basket()
+    const given = await give('supervisor', A.operator, [one.id])
+    await withNames(async () => {
+      const read = await ok('reader', 'GET', `/production/baskets/hands?bundleId=${one.id}`)
+      expect(read.named).toBe(true)
+      const rows = (read.orders as Json[]).flatMap((entry) => entry.baskets as Json[])
+      expect(rows.map((row) => row.bundleId)).toEqual([one.id])
+      // Given in the office: no worker gave it.
+      expect(rows[0]!.givenTo).toMatchObject({ assignmentId: given.assignment.id, version: given.assignment.version, wholeStep: false, at: expect.any(String), by: null })
+      expect((read.people as Json[]).find((person) => person.key === A.operator)).toMatchObject({ given: [one.code], working: [] })
+      for (const person of read.people as Json[]) expect(Object.values(person).filter((value) => typeof value === 'number')).toEqual([])
+      expect(JSON.stringify(read)).not.toMatch(PRICE_KEY)
+
+      const team = await ok('reader', 'GET', `/production/baskets/hands?teamId=${A.teamA}`)
+      const keys = (team.people as Json[]).map((person) => person.key)
+      expect(keys).toContain(A.operator)
+      expect(keys).toContain(A.second)
+      expect((team.people as Json[]).find((person) => person.key === A.operator)?.given).toContain(one.code)
+    })
+  })
+
+  it('the legal gate closed: no person and no basket; another brand’s user: 404; no right: 403; both or none named: 400', async () => {
+    const one = await basket()
+    expect(await ok('reader', 'GET', `/production/baskets/hands?bundleId=${one.id}`)).toMatchObject({ named: false, people: [], orders: [] })
+    expect((await call('readerOtherBrand', 'GET', `/production/baskets/hands?bundleId=${one.id}`)).statusCode).toBe(404)
+    expect((await call('lead', 'GET', `/production/baskets/hands?bundleId=${one.id}`)).statusCode).toBe(403)
+    expect((await call('reader', 'GET', '/production/baskets/hands')).statusCode).toBe(400)
+    expect((await call('reader', 'GET', `/production/baskets/hands?bundleId=${one.id}&teamId=${A.teamA}`)).statusCode).toBe(400)
   })
 })
 
